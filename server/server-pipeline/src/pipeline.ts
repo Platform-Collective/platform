@@ -54,6 +54,7 @@ import {
   TxValidatorMiddleware
 } from '@hcengineering/middleware'
 import { GifMiddleware } from '@hcengineering/server-gif'
+import { WebhookPermissionsMiddleware } from '@hcengineering/server-webhooks'
 import { WorkspaceNotificationDefaultsMiddleware } from '@hcengineering/server-notification-resources'
 import {
   createBenchmarkAdapter,
@@ -154,6 +155,13 @@ export function createServerPipeline (
         SpaceSecurityMiddleware.create(opt.adapterSecurity ?? false, ctx, context, next),
       SpacePermissionsMiddleware.create,
       GuestPermissionsMiddleware.create,
+      // Webhook authorization: refuse non-Owner Tx on TWebhookSubscription,
+      // all client Tx on service-internal webhook classes, and
+      // destination-changing updates from anyone but the stored owner.
+      // Sits with the other permission middlewares and BEFORE
+      // ApplyTxMiddleware so it sees TxApplyIf wrappers and can walk them
+      // recursively; see docs/webhooks/DESIGN.md.
+      WebhookPermissionsMiddleware.create,
       TxValidatorMiddleware.create,
       ConfigurationMiddleware.create,
       ContextNameMiddleware.create,
