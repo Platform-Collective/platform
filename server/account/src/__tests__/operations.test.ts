@@ -1846,7 +1846,7 @@ describe('account operations', () => {
 
           const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: true })
+          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: true, otpLoginEnabled: true })
         } finally {
           restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
@@ -1863,7 +1863,7 @@ describe('account operations', () => {
 
           const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: false })
+          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: false, otpLoginEnabled: true })
         } finally {
           restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
@@ -1880,7 +1880,7 @@ describe('account operations', () => {
 
           const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(result).toEqual({ signUpEnabled: false, guestLoginAvailable: true })
+          expect(result).toEqual({ signUpEnabled: false, guestLoginAvailable: true, otpLoginEnabled: true })
         } finally {
           restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
@@ -1897,7 +1897,7 @@ describe('account operations', () => {
 
           const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: false })
+          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: false, otpLoginEnabled: true })
           expect(mockDb.person.findOne).not.toHaveBeenCalled()
         } finally {
           restoreEnv('DISABLE_SIGNUP', prevSignup)
@@ -1917,8 +1917,8 @@ describe('account operations', () => {
           const r1 = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
           const r2 = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(r1).toEqual({ signUpEnabled: true, guestLoginAvailable: true })
-          expect(r2).toEqual({ signUpEnabled: true, guestLoginAvailable: true })
+          expect(r1).toEqual({ signUpEnabled: true, guestLoginAvailable: true, otpLoginEnabled: true })
+          expect(r2).toEqual({ signUpEnabled: true, guestLoginAvailable: true, otpLoginEnabled: true })
           // Second call within TTL must be served from cache -> exactly one DB hit.
           expect(mockDb.person.findOne).toHaveBeenCalledTimes(1)
         } finally {

@@ -131,6 +131,9 @@ import {
   isAccountPasswordLocked,
   recordFailedLoginAttempt,
   resetFailedLoginAttempts,
+  assertString,
+  assertOptionalString,
+  isOtpLoginDisabled,
   updatePasswordAgingRule,
   checkPasswordAging,
   generateTotpSecret,
@@ -196,8 +199,9 @@ export async function getLoginCapabilities (
   db: AccountDB,
   branding: Branding | null,
   token: string
-): Promise<{ signUpEnabled: boolean, guestLoginAvailable: boolean }> {
+): Promise<{ signUpEnabled: boolean, guestLoginAvailable: boolean, otpLoginEnabled: boolean }> {
   const signUpEnabled = process.env.DISABLE_SIGNUP !== 'true'
+  const otpLoginEnabled = !isOtpLoginDisabled()
 
   let guestLoginAvailable = false
   if (process.env.DISABLE_GUEST_LOGIN !== 'true') {
@@ -209,7 +213,7 @@ export async function getLoginCapabilities (
     guestLoginAvailable = guestPersonCache.value
   }
 
-  return { signUpEnabled, guestLoginAvailable }
+  return { signUpEnabled, guestLoginAvailable, otpLoginEnabled }
 }
 
 /**
@@ -229,9 +233,8 @@ export async function login (
 ): Promise<LoginInfo> {
   const { email, password } = params
 
-  if (email == null || password == null || email === '' || password === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(email)
+  assertString(password)
 
   const normalizedEmail = cleanEmail(email)
 
@@ -313,11 +316,12 @@ export async function loginOtp (
   token: string,
   params: { email: string }
 ): Promise<OtpInfo> {
+  if (isOtpLoginDisabled()) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+  }
   const { email } = params
 
-  if (email == null || email === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(email)
 
   // Note: can support OTP based on any other social logins later
   const normalizedEmail = cleanEmail(email)
@@ -360,9 +364,10 @@ export async function signUp (
   }
   const { email, password, firstName, lastName } = params
 
-  if (email == null || password == null || firstName == null || email === '' || password === '' || firstName === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(email)
+  assertString(password)
+  assertString(firstName)
+  assertOptionalString(lastName)
 
   const { account, socialId } = await signUpByEmail(ctx, db, branding, email, password, firstName, lastName ?? '')
   const person = await db.person.findOne({ uuid: account })
@@ -402,14 +407,14 @@ export async function signUpOtp (
     lastName?: string
   }
 ): Promise<OtpInfo> {
-  if (process.env.DISABLE_SIGNUP === 'true') {
+  if (process.env.DISABLE_SIGNUP === 'true' || isOtpLoginDisabled()) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
   const { email, firstName, lastName } = params
 
-  if (email == null || firstName == null || email === '' || firstName === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(email)
+  assertString(firstName)
+  assertOptionalString(lastName)
 
   // Note: can support OTP based on any other social logins later
   const normalizedEmail = cleanEmail(email)
@@ -455,8 +460,17 @@ export async function validateOtp (
 ): Promise<LoginInfo> {
   const { email, code, password, action } = params
 
-  if (email == null || code == null || email === '' || code === '') {
+  // Every value below ends up in a DB query: anything but a plain string (e.g. `{ $ne: '' }`)
+  // would be turned into a query operator by the account DB layer.
+  assertString(email)
+  assertString(code)
+  assertOptionalString(password)
+  if (action !== undefined && action !== null && action !== 'verify') {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+
+  if (action !== 'verify' && isOtpLoginDisabled()) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
   // Note: can support OTP based on any other social logins later
@@ -1069,9 +1083,7 @@ export async function join (
 ): Promise<WorkspaceLoginInfo | LoginInfo> {
   const { email, password, inviteId, workspaceUrl } = params
 
-  if (password == null || password === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(password)
 
   const workspaceJoinInfo = await getWorkspaceJoinInfo(ctx, db, email, inviteId, workspaceUrl)
   ctx.info('Joining a workspace using invite', {
@@ -1104,7 +1116,7 @@ export async function getInviteInfo (
 ): Promise<InviteInfo> {
   const { inviteId } = params
 
-  if (inviteId == null || inviteId === '') {
+  if (typeof inviteId !== 'string' || inviteId === '') {
     ctx.error('Mandatory param inviteId is missing in getInviteInfo', { inviteId })
     return { workspaceName: null }
   }
@@ -1136,9 +1148,7 @@ export async function checkJoin (
 ): Promise<WorkspaceLoginInfo> {
   const { inviteId } = params
 
-  if (inviteId == null || inviteId === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(inviteId)
 
   const invite = await getWorkspaceInvite(db, inviteId)
   if (invite == null) {
@@ -1190,9 +1200,7 @@ export async function joinByToken (
 ): Promise<WorkspaceLoginInfo> {
   const { inviteId } = params
 
-  if (inviteId == null || inviteId === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(inviteId)
 
   const invite = await getWorkspaceInvite(db, inviteId)
   if (invite == null) {
@@ -1226,9 +1234,9 @@ export async function checkAutoJoin (
 ): Promise<WorkspaceLoginInfo | WorkspaceInviteInfo> {
   const { inviteId, firstName, lastName } = params
 
-  if (inviteId == null || inviteId === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(inviteId)
+  assertOptionalString(firstName)
+  assertOptionalString(lastName)
 
   const invite = await getWorkspaceInvite(db, inviteId)
   if (invite == null) {
@@ -1350,9 +1358,9 @@ export async function signUpJoin (
 ): Promise<WorkspaceLoginInfo | LoginInfo> {
   const { email, password, first, last, inviteId, workspaceUrl } = params
 
-  if (password == null || password === '' || first == null || first === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(password)
+  assertString(first)
+  assertOptionalString(last)
 
   const workspaceJoinInfo = await getWorkspaceJoinInfo(ctx, db, email, inviteId, workspaceUrl)
   ctx.info('Signing up and joining a workspace using invite', {
@@ -1544,9 +1552,7 @@ export async function requestPasswordReset (
 ): Promise<void> {
   const { email } = params
 
-  if (email == null || email === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(email)
 
   const normalizedEmail = cleanEmail(email)
 
@@ -1682,9 +1688,7 @@ export async function restorePassword (
 ): Promise<LoginInfo> {
   const { password } = params
 
-  if (password == null || password === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(password)
 
   const { account, extra } = decodeTokenVerbose(ctx, token)
   ctx.info('Restoring password', { account, extra })
@@ -1705,6 +1709,9 @@ export async function restorePassword (
   }
 
   await setPassword(ctx, db, branding, account, password)
+  // Resetting the password through the emailed link proves ownership of the email, so it also lifts
+  // the password-login lock. Otherwise OTP login would be the only way to unlock an account.
+  await resetFailedLoginAttempts(db, account)
 
   if (emailSocialId.verifiedOn == null) {
     await db.socialId.update({ key: emailSocialId.key }, { verifiedOn: Date.now() })
@@ -2458,9 +2465,7 @@ export async function findPersonBySocialId (
 ): Promise<PersonUuid | undefined> {
   const { socialId, requireAccount } = params
 
-  if (socialId == null || socialId === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(socialId)
 
   decodeTokenVerbose(ctx, token)
 
@@ -2491,9 +2496,7 @@ export async function findSocialIdBySocialKey (
   const { socialKey, requireAccount } = params
   decodeTokenVerbose(ctx, token)
 
-  if (socialKey == null || socialKey === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(socialKey)
 
   const socialIdObj = await db.socialId.findOne({ key: socialKey })
 
@@ -2928,9 +2931,7 @@ async function addEmailSocialId (
   const { email } = params
   const { account } = decodeTokenVerbose(ctx, token)
 
-  if (email == null || email === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(email)
 
   if (account == null) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountNotFound, { account }))

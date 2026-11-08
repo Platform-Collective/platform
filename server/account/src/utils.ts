@@ -251,6 +251,63 @@ export function reportInvalidToken (ctx: MeasureContext, token: string, err: unk
   ctx.error('Invalid token', { token: fingerprint, error: name, reason: 'unexpected' })
 }
 
+const MAX_PARAMS_DEPTH = 16
+
+/**
+ * Returns true if the value contains an object key starting with `$` at any depth.
+ *
+ * RPC params reach the account DB layer (`findOne`, `find`, `update`, ...) as plain objects,
+ * and both the Postgres and Mongo collections interpret `$`-prefixed keys as query operators
+ * (`$ne`, `$gt`, `$in`, `$like`, ...). Untrusted callers must never be able to smuggle one in,
+ * e.g. `validateOtp({ code: { $ne: '' } })` would otherwise match any pending OTP.
+ * Too deeply nested values are treated as suspicious as well.
+ */
+export function hasQueryOperatorKeys (value: unknown, depth: number = 0): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false
+  }
+  if (depth > MAX_PARAMS_DEPTH) {
+    return true
+  }
+  for (const key of Object.keys(value)) {
+    if (key.startsWith('$')) {
+      return true
+    }
+    if (hasQueryOperatorKeys((value as Record<string, unknown>)[key], depth + 1)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Throws BadRequest unless the value is a string (optionally non-empty).
+ * Use it for every request param that ends up in a DB query.
+ */
+export function assertString (value: unknown, allowEmpty: boolean = false): asserts value is string {
+  if (typeof value !== 'string' || (!allowEmpty && value === '')) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+}
+
+/**
+ * Throws BadRequest unless the value is undefined/null or a string.
+ */
+export function assertOptionalString (value: unknown): asserts value is string | undefined | null {
+  if (value !== undefined && value !== null && typeof value !== 'string') {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+}
+
+/**
+ * OTP login and OTP sign-up can be switched off with DISABLE_OTP_LOGIN=true on the account service.
+ * Verifying an additional email of an already logged in account (validateOtp with action 'verify')
+ * is not a login and stays available.
+ */
+export function isOtpLoginDisabled (env: Record<string, string | undefined> = process.env): boolean {
+  return env.DISABLE_OTP_LOGIN === 'true'
+}
+
 export function wrap (
   accountMethod: (ctx: MeasureContext, db: AccountDB, branding: Branding | null, ...args: any[]) => Promise<any>
 ): AccountMethodHandler {
@@ -280,6 +337,11 @@ export function wrap (
           return { error: new Status(Severity.ERROR, platform.status.Unauthorized, {}) }
         }
       }
+    }
+
+    if (hasQueryOperatorKeys(request?.params)) {
+      ctx.error('Rejected account request with query operators in params', { method: accountMethod.name })
+      return { id: request?.id, error: new Status(Severity.ERROR, platform.status.BadRequest, {}) }
     }
 
     return await accountMethod(ctx, db, branding, token, { ...request.params }, meta)
@@ -705,6 +767,10 @@ export async function sendOtpEmail (
 }
 
 export async function isOtpValid (db: AccountDB, socialId: PersonId, code: string): Promise<boolean> {
+  // Never let a non-string reach the query: `{ $ne: '' }` would match any pending code.
+  if (typeof socialId !== 'string' || typeof code !== 'string' || code === '') {
+    return false
+  }
   const otpData = await db.otp.findOne({ socialId, code })
 
   return (otpData?.expiresOn ?? 0) > Date.now()
@@ -1522,6 +1588,9 @@ export async function getWorkspaceByDataId (
 }
 
 export async function getWorkspaceInvite (db: AccountDB, id: string): Promise<WorkspaceInvite | null> {
+  if (typeof id !== 'string' || id === '') {
+    return null
+  }
   const invite = await db.invite.findOne({ id })
 
   if (invite != null) {
@@ -1536,6 +1605,9 @@ export async function getSocialIdByKey (db: AccountDB, socialKey: string): Promi
 }
 
 export async function getEmailSocialId (db: AccountDB, email: string): Promise<SocialId | null> {
+  if (typeof email !== 'string') {
+    return null
+  }
   return await db.socialId.findOne({ type: SocialIdType.EMAIL, value: email })
 }
 
@@ -1586,9 +1658,9 @@ export async function getWorkspaceJoinInfo (
   inviteId: string,
   workspaceUrl: string
 ): Promise<WorkspaceJoinInfo> {
-  if (email === undefined || email === '' || email === null) {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(email)
+  assertOptionalString(inviteId)
+  assertOptionalString(workspaceUrl)
   const normalizedEmail = cleanEmail(email)
   if (inviteId !== undefined && inviteId !== '' && inviteId !== null) {
     const invite = await getWorkspaceInvite(db, inviteId)
