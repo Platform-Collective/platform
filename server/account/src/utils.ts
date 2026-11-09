@@ -910,6 +910,9 @@ export async function selectWorkspace (
 ): Promise<WorkspaceLoginInfo> {
   const { workspaceUrl, kind, externalRegions = [] } = params
 
+  // workspaceUrl reaches getWorkspaceByUrl; empty string is allowed (falls back to the token's workspace).
+  assertString(workspaceUrl, true)
+
   let workspace: Workspace | null = null
   if (workspaceUrl !== '') {
     workspace = await getWorkspaceByUrl(db, workspaceUrl)
@@ -1573,6 +1576,10 @@ export async function getWorkspacesInfoWithStatusByIds (
 }
 
 export async function getWorkspaceByUrl (db: AccountDB, url: string): Promise<Workspace | null> {
+  // Never let a non-string reach the query: `{ $ne: '' }` would match an arbitrary workspace.
+  if (typeof url !== 'string' || url === '') {
+    return null
+  }
   return await db.workspace.findOne({ url })
 }
 

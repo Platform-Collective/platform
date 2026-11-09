@@ -3181,9 +3181,8 @@ export async function canMergeSpecifiedPersons (
   const decodedToken = decodeTokenVerbose(ctx, token)
 
   const { primaryPerson, secondaryPerson } = params
-  if (primaryPerson == null || primaryPerson === '' || secondaryPerson == null || secondaryPerson === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(primaryPerson)
+  assertString(secondaryPerson)
 
   if (primaryPerson === secondaryPerson) {
     // Nothing to do
@@ -3228,9 +3227,8 @@ export async function mergeSpecifiedPersons (
   const decodedToken = decodeTokenVerbose(ctx, token)
 
   const { primaryPerson, secondaryPerson } = params
-  if (primaryPerson == null || primaryPerson === '' || secondaryPerson == null || secondaryPerson === '') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(primaryPerson)
+  assertString(secondaryPerson)
 
   await verifyMergePersonsAuthority(db, decodedToken, primaryPerson, secondaryPerson)
 
@@ -3297,6 +3295,8 @@ async function getUserProfile (
   }
 ): Promise<PersonWithProfile | null> {
   const { personUuid } = params
+
+  assertOptionalString(personUuid)
 
   // Decode token if provided (optional for public profiles)
   let requestingAccount: PersonUuid | undefined
