@@ -771,7 +771,8 @@ export async function isOtpValid (db: AccountDB, socialId: PersonId, code: strin
   if (typeof socialId !== 'string' || typeof code !== 'string' || code === '') {
     return false
   }
-  const otpData = await db.otp.findOne({ socialId, code })
+  // `$eq` keeps the values literal even if a non-string ever slips past the check above.
+  const otpData = await db.otp.findOne({ socialId: { $eq: socialId }, code: { $eq: code } })
 
   return (otpData?.expiresOn ?? 0) > Date.now()
 }

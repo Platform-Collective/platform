@@ -266,7 +266,10 @@ describe('OTP operator injection', () => {
 
     test('a correct string code still logs in', async () => {
       const result = await validateOtp(mockCtx, db, null, '', { email: victimEmail, code: '424242' })
-      expect(db.otp.findOne).toHaveBeenCalledWith({ socialId: victimSocialId._id, code: '424242' })
+      expect(db.otp.findOne).toHaveBeenCalledWith({
+        socialId: { $eq: victimSocialId._id },
+        code: { $eq: '424242' }
+      })
       expect(result.token).toBeDefined()
     })
   })

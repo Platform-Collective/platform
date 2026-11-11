@@ -176,6 +176,17 @@ export class PostgresDbCollection<T extends Record<string, any>, K extends keyof
       const castType = this.fieldTypes[key]
       const snakeKey = toSnakeCase(key)
       switch (operator) {
+        case '$eq': {
+          const val = Object.values(qKey as object)[0]
+          if (val === null) {
+            whereChunks.push(`"${snakeKey}" IS NULL`)
+          } else {
+            currIdx++
+            whereChunks.push(`"${snakeKey}" = ${formatVar(currIdx, castType)}`)
+            values.push(val)
+          }
+          break
+        }
         case '$in': {
           const inVals = Object.values(qKey as object)[0]
           if (inVals.length === 0) {
