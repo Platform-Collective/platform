@@ -689,7 +689,7 @@ describe('PostgresAccountDB', () => {
                INNER JOIN global_account.workspace_status as s ON s.workspace_uuid = w.uuid
                WHERE s.mode IN ('pending-creation', 'creating')
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR s.mode = 'upgrade-failed')
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
                AND (s.last_processing_time IS NULL OR s.last_processing_time < $1)
                AND (w.region IS NULL OR w.region = '')
                ORDER BY s.last_visit DESC
@@ -762,7 +762,7 @@ describe('PostgresAccountDB', () => {
                   )
                )
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR s.mode = 'upgrade-failed')
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
                AND (s.last_processing_time IS NULL OR s.last_processing_time < $6)
                AND (w.region IS NULL OR w.region = '')
                ORDER BY s.last_visit DESC
@@ -849,7 +849,7 @@ describe('PostgresAccountDB', () => {
                   )
                )
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR s.mode = 'upgrade-failed')
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
                AND (s.last_processing_time IS NULL OR s.last_processing_time < $6)
                AND (w.region IS NULL OR w.region = '')
                ORDER BY s.last_visit DESC
@@ -954,7 +954,7 @@ describe('PostgresAccountDB', () => {
                  s.mode IN ('pending-deletion', 'deleting')
                )
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR s.mode = 'upgrade-failed')
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
                AND (s.last_processing_time IS NULL OR s.last_processing_time < $6)
                AND (w.region IS NULL OR w.region = '')
                ORDER BY s.last_visit DESC
@@ -1010,7 +1010,7 @@ describe('PostgresAccountDB', () => {
                INNER JOIN global_account.workspace_status as s ON s.workspace_uuid = w.uuid
                WHERE s.mode IN ('pending-creation', 'creating')
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR s.mode = 'upgrade-failed')
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
                AND (s.last_processing_time IS NULL OR s.last_processing_time < $1)
                AND region = $2
                ORDER BY s.last_visit DESC
