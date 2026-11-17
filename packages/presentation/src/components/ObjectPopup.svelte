@@ -22,7 +22,7 @@
     type FindOptions,
     type Ref
   } from '@hcengineering/core'
-  import { getNameSearch, getPlainSearch, type IntlString } from '@hcengineering/platform'
+  import { getPlainSearch, type IntlString } from '@hcengineering/platform'
   import { Label } from '@hcengineering/ui'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import presentation, { searchFor } from '..'
@@ -101,7 +101,7 @@
   $: _idExtra = typeof docQuery?._id === 'object' ? docQuery?._id : {}
   $: updateSearch(search, searchMode, category)
 
-  $: fieldSearch = searchField === 'name' ? getNameSearch(search) : getPlainSearch(search)
+  $: fieldSearch = getPlainSearch(search)
   $: fieldMatches = (doc: Doc): boolean => search === '' || fieldSearch.matches(getObjectValue(searchField, doc))
 
   $: fquery = {
