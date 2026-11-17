@@ -22,14 +22,13 @@
     type FindOptions,
     type Ref
   } from '@hcengineering/core'
-  import { getFieldSearch } from '@hcengineering/contact'
-  import type { IntlString } from '@hcengineering/platform'
+  import { getNameSearch, getPlainSearch, type IntlString } from '@hcengineering/platform'
   import { Label } from '@hcengineering/ui'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import presentation, { searchFor } from '..'
   import { toPrefixFulltextQuery } from '../fulltextQuery'
   import { ObjectCreate, type ObjectSearchCategory } from '../types'
-  import { createQuery, getClient } from '../utils'
+  import { createQuery } from '../utils'
   import DocPopup from './DocPopup.svelte'
 
   export let _class: Ref<Class<Doc>>
@@ -91,7 +90,6 @@
   let spotlightPending = false
   let searchPending = false
 
-  const hierarchy = getClient().getHierarchy()
   const query = createQuery()
   const sQuery = createQuery() // Query for selected objects
 
@@ -103,7 +101,7 @@
   $: _idExtra = typeof docQuery?._id === 'object' ? docQuery?._id : {}
   $: updateSearch(search, searchMode, category)
 
-  $: fieldSearch = getFieldSearch(hierarchy, _class, searchField, search)
+  $: fieldSearch = searchField === 'name' ? getNameSearch(search) : getPlainSearch(search)
   $: fieldMatches = (doc: Doc): boolean => search === '' || fieldSearch.matches(getObjectValue(searchField, doc))
 
   $: fquery = {
