@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Ayrıntılar",
+    "PanelSectionPlanning": "Planlama",
+    "PanelSectionDates": "Tarihler",
+    "PanelSectionAttributes": "Öznitelikler",
     "Calendar": "Takvim",
     "ProjectsApplication": "Projeler",
     "GotoProjectsApplication": "Projelere geç",
