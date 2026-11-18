@@ -206,6 +206,8 @@
     "AllFilters": "wszystkie filtry",
     "NoDescription": "Brak opisu",
     "SearchIssue": "Wyszukaj zadanie\u2026",
+    "ShowProjectOwners": "Pokaż właścicieli na pasku bocznym",
+    "HideProjectOwners": "Ukryj właścicieli na pasku bocznym",
     "SearchMilestone": "Wyszukaj cel\u2026",
 
     "StatusHistory": "Historia statusów",
