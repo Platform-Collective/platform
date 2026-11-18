@@ -251,6 +251,7 @@
     "TimeSpendReportDate": "Tarih",
     "TimeSpendReportValue": "Harcanan zaman",
     "TimeSpendReportValueTooltip": "Saat cinsinden harcanan zaman",
+    "TimeSpendReportValuePlaceholder": "örn. 1h 30m",
     "TimeSpendReportDescription": "Açıklama",
     "StartTimer": "Zamanlayıcıyı başlat",
     "StopTimer": "Zamanlayıcıyı durdur",

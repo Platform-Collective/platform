@@ -232,6 +232,7 @@
     "TimeSpendReportDate": "Date",
     "TimeSpendReportValue": "Temps passé",
     "TimeSpendReportValueTooltip": "Temps passé en heures",
+    "TimeSpendReportValuePlaceholder": "ex. 1h 30m",
     "TimeSpendReportDescription": "Description",
     "StartTimer": "Démarrer le chronomètre",
     "StopTimer": "Arrêter le chronomètre",
