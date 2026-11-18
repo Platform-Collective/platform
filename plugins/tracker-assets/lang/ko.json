@@ -357,7 +357,15 @@
     "SourceMessage": "원본 메시지",
     "CopyingAttachments": "첨부 파일 복사 중… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다.",
-    "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}."
+    "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}.",
+    "CopyReleaseList": "Copy release list",
+    "ReleaseListLoading": "Loading completed issues…",
+    "ReleaseListCount": "Completed issues: {count}",
+    "ReleaseListEmpty": "This milestone has no completed issues.",
+    "ReleaseListMarkdown": "Release list (Markdown / plain text)",
+    "ReleaseListCopied": "Release list copied.",
+    "ReleaseListCopyFallback": "Clipboard access failed. The text is selected; copy it with your keyboard or context menu.",
+    "ReleaseListLoadFailed": "The completed issues could not be loaded. Close this dialog and try again."
   },
   "status": {}
 }

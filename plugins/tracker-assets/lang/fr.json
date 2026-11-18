@@ -357,7 +357,15 @@
     "SourceMessage": "Message d’origine",
     "CopyingAttachments": "Copie des pièces jointes… {current}/{total}",
     "MessageAttachmentsTooLarge": "Les pièces jointes de plus de {limit} Mo n’ont pas été incluses.",
-    "MessageAttachmentsNotCopied": "Certaines pièces jointes n’ont pas pu être copiées et n’ont pas été incluses : {names}."
+    "MessageAttachmentsNotCopied": "Certaines pièces jointes n’ont pas pu être copiées et n’ont pas été incluses : {names}.",
+    "CopyReleaseList": "Copy release list",
+    "ReleaseListLoading": "Loading completed issues…",
+    "ReleaseListCount": "Completed issues: {count}",
+    "ReleaseListEmpty": "This milestone has no completed issues.",
+    "ReleaseListMarkdown": "Release list (Markdown / plain text)",
+    "ReleaseListCopied": "Release list copied.",
+    "ReleaseListCopyFallback": "Clipboard access failed. The text is selected; copy it with your keyboard or context menu.",
+    "ReleaseListLoadFailed": "The completed issues could not be loaded. Close this dialog and try again."
   },
   "status": {}
 }

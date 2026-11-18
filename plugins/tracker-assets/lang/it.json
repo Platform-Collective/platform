@@ -357,7 +357,15 @@
     "SourceMessage": "Messaggio originale",
     "CopyingAttachments": "Copia degli allegati… {current}/{total}",
     "MessageAttachmentsTooLarge": "Gli allegati più grandi di {limit} MB non sono stati inclusi.",
-    "MessageAttachmentsNotCopied": "Alcuni allegati non sono stati copiati e non sono stati inclusi: {names}."
+    "MessageAttachmentsNotCopied": "Alcuni allegati non sono stati copiati e non sono stati inclusi: {names}.",
+    "CopyReleaseList": "Copy release list",
+    "ReleaseListLoading": "Loading completed issues…",
+    "ReleaseListCount": "Completed issues: {count}",
+    "ReleaseListEmpty": "This milestone has no completed issues.",
+    "ReleaseListMarkdown": "Release list (Markdown / plain text)",
+    "ReleaseListCopied": "Release list copied.",
+    "ReleaseListCopyFallback": "Clipboard access failed. The text is selected; copy it with your keyboard or context menu.",
+    "ReleaseListLoadFailed": "The completed issues could not be loaded. Close this dialog and try again."
   },
   "status": {}
 }
