@@ -34,8 +34,6 @@
   export let label: IntlString
   export let labelProps: any | undefined = undefined
   export let okAction: () => Promise<void> | void
-  // Enable only for actions whose writes can safely be retried.
-  export let retryOnError = false
   // Prevent dismissing an in-flight action when its caller retains transient state until it settles.
   export let preventCloseWhileProcessing = false
   export let canSave: boolean = false
@@ -90,7 +88,7 @@
       onClose: () => dispatch('close'),
       onError: (status) => {
         actionError = status
-        if (retryOnError) void setPlatformStatus(status)
+        void setPlatformStatus(status)
       }
     })
   }
