@@ -141,7 +141,7 @@ export class IssuesPage extends CommonTrackerPage {
   totalFooter = (): Locator => this.page.locator('.antiCard-content >> .footer')
   reportsPopupButton = (): Locator => this.page.locator('#ReportsPopupAddButton')
   createButton = (): Locator => this.page.locator('button:has-text("Create")')
-  spentTimeInput = (): Locator => this.page.locator('[placeholder="Spent time"]')
+  spentTimeInput = (): Locator => this.page.locator('[placeholder="e.g. 1h 30m"]')
 
   timeSpentReports = (): Locator => this.page.locator('.antiCard-header__title', { hasText: /^Time spent reports$/ })
   addTimeReport = (): Locator => this.page.locator('text="Add time report"')
