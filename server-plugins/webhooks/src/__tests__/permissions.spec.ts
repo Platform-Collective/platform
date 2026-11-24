@@ -292,6 +292,11 @@ describe('WebhookPermissionsMiddleware (rev 6)', () => {
       const { mw } = makeMiddleware()
       const owner = makeAccount(AccountRole.Owner)
       const factory = makeFactory(owner)
+      // Fixture body is irrelevant to the refusal path: these classes are
+      // service-only, so a client Tx is refused before any field shape is
+      // consulted. `INTERNAL_CLASSES` is annotated `Array<Ref<Class<Doc>>>`
+      // so the empty body satisfies `Data<T>` without a cast, keeping this a
+      // pure refusal test (platform-contributions-rules.md #7).
       const tx = factory.createTxCreateDoc(cls, WEBHOOKS_SPACE, {})
       await expect(mw.tx(makeCtx(owner), [tx])).rejects.toThrow()
     })
