@@ -36,6 +36,7 @@ type recordingStorage struct {
 	cancelCalls          int
 	failPart             bool
 	failComplete         bool
+	failFirstCancel      bool
 	lostCompleteResponse bool
 	beforePart           func()
 	beforeComplete       func(context.Context)
@@ -77,6 +78,9 @@ func (s *recordingStorage) MultipartUploadComplete(ctx context.Context, name, id
 
 func (s *recordingStorage) MultipartUploadCancel(context.Context, string, string) error {
 	s.cancelCalls++
+	if s.failFirstCancel && s.cancelCalls == 1 {
+		return errors.New("cancel failed")
+	}
 	return nil
 }
 
@@ -375,8 +379,8 @@ func TestShutdownDoesNotAbortDrainingFinalPatch(t *testing.T) {
 	coordinator.manageRecoveryTimeout(w)
 
 	reader, writer := io.Pipe()
-	defer reader.Close()
-	defer writer.Close()
+	defer func() { _ = reader.Close() }()
+	defer func() { _ = writer.Close() }()
 	data := []byte("recording including final bytes")
 	request := httptest.NewRequest(http.MethodPatch, "/recording/"+w.info.ID, reader)
 	request.Header.Set("Tus-Resumable", "1.0.0")
@@ -463,7 +467,7 @@ func TestHTTPLockerReleasesBlockedPatchBeforeHead(t *testing.T) {
 	defer server.Close()
 	client := &http.Client{Timeout: 5 * time.Second}
 	reader, writer := io.Pipe()
-	defer writer.Close()
+	defer func() { _ = writer.Close() }()
 	request, err := http.NewRequest(http.MethodPatch, server.URL+"/recording/"+w.info.ID, reader)
 	if err != nil {
 		t.Fatal(err)
@@ -578,5 +582,77 @@ func TestCompletionDeadlineAndDeferredCleanup(t *testing.T) {
 	}
 	if stg.cancelCalls != 1 {
 		t.Fatal("expiry cleanup did not cancel multipart")
+	}
+}
+
+// Expiry does not wait for the request body, but it lets a running backend call finish before the
+// abort, so that the abort never races a part upload.
+func TestExpiryWaitsForRunningBackendCall(t *testing.T) {
+	w, stg, ctx := newRecoveryRecording(t)
+	coordinator := NewStreamCoordinator(ctx, &config.Config{
+		Timeout: 200 * time.Millisecond, RecordingRecoveryEnabled: true, RecordingRecoveryAcknowledged: true,
+		EndpointURL: &url.URL{Scheme: "datalake", Host: "localhost"},
+	})
+	coordinator.streams.Store(w.info.ID, w)
+	coordinator.manageRecoveryTimeout(w)
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	stg.beforePart = func() { close(entered); <-release }
+	data := bytes.Repeat([]byte{1}, minPartSize)
+	w.mu.Lock()
+	w.lastActivity = time.Now()
+	w.mu.Unlock()
+	written := make(chan error, 1)
+	go func() {
+		_, err := w.WriteChunk(ctx, 0, bytes.NewReader(data))
+		written <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatalf("part upload did not reach the backend: %v", <-written)
+	}
+
+	// The upload expires while its part upload is blocked in the backend.
+	waitFor(t, func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.terminated
+	}, "upload did not expire")
+	if _, err := coordinator.GetUpload(ctx, w.info.ID); !errors.Is(err, handler.ErrNotFound) {
+		t.Fatalf("expired upload remains visible: %v", err)
+	}
+	if stg.cancelCalls != 0 {
+		t.Fatalf("expiry aborted a running part upload: %d", stg.cancelCalls)
+	}
+
+	close(release)
+	if err := <-written; err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { _, ok := coordinator.streams.Load(w.info.ID); return !ok }, "expired upload was not removed")
+	if stg.cancelCalls != 1 {
+		t.Fatalf("expiry aborted the upload %d times instead of once", stg.cancelCalls)
+	}
+}
+
+// A DELETE whose abort fails keeps the upload terminated, and the cleanup repeats the abort.
+func TestFailedAbortIsRepeatedByCleanup(t *testing.T) {
+	w, stg, ctx := newRecoveryRecording(t)
+	coordinator := NewStreamCoordinator(ctx, &config.Config{
+		Timeout: time.Minute, RecordingRecoveryEnabled: true, RecordingRecoveryAcknowledged: true,
+		EndpointURL: &url.URL{Scheme: "datalake", Host: "localhost"},
+	})
+	coordinator.streams.Store(w.info.ID, w)
+	coordinator.manageRecoveryTimeout(w)
+
+	stg.failFirstCancel = true
+	if err := w.Terminate(ctx); err == nil {
+		t.Fatal("expected the abort to fail")
+	}
+	waitFor(t, func() bool { _, ok := coordinator.streams.Load(w.info.ID); return !ok }, "terminated upload was not removed")
+	if stg.cancelCalls != 2 {
+		t.Fatalf("cleanup repeated the failed abort %d times instead of once", stg.cancelCalls-1)
 	}
 }

@@ -151,6 +151,11 @@ of a PATCH have a one-minute deadline, completion attempts three minutes and the
 reconciliation after an ambiguous completion one more minute; cancellation is bounded to
 thirty seconds. The storage client enforces these deadlines for recovery uploads only.
 
+Only the request that uploads the last bytes, the final PATCH of a recording, completes an
+upload; HEAD reports the in-memory state and never calls the backend. Inside the service,
+HEAD and the lookup of an upload never wait for a backend call, while a DELETE waits for a
+running backend call of the upload so that the abort cannot race the completion.
+
 Upload state, locks and completion markers are process-local. Completed uploads remain in
 the in-memory map for `STREAM_TIMEOUT`, so their metadata and multipart bookkeeping
 accumulate with completed recordings until expiry; recording data buffers are released on
@@ -158,7 +163,8 @@ successful completion. A restart loses active upload state and requires a new up
 server does not persist checkpoints or recording tokens. Storage lifecycle cleanup is
 still required for multipart uploads orphaned by a process crash or failed abort.
 
-Failed completion is hidden from HEAD and left for expiry cleanup.
+An upload without activity for `STREAM_TIMEOUT` is aborted and removed. A failed completion
+is hidden from HEAD and left to this cleanup, which repeats a failed abort once.
 
 This server change does not enable or include browser recording retention or replay.
 

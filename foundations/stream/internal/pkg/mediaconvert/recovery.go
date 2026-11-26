@@ -22,9 +22,16 @@ import (
 
 // recoveryUpload is a recording upload with the recovery protocol enabled. Recording bytes go to
 // the multipart backend only, and the upload is reported as complete only after the backend
-// confirmed the object. State and backend operations are serialized independently of HTTP locks.
+// confirmed the object.
+//
+// mu guards the in-memory state and is never held across a backend call, so HEAD requests and
+// upload lookups do not wait for the backend. op serializes the backend calls of one upload:
+// a PATCH, the completion and the abort of an upload never run at the same time.
 type recoveryUpload struct {
-	mu               sync.Mutex
+	op sync.Mutex
+	mu sync.Mutex
+	// aborted is guarded by op.
+	aborted          bool
 	logger           *zap.Logger
 	info             handler.FileInfo
 	storage          storage.Storage
@@ -43,7 +50,19 @@ var _ handler.ConcatableUpload = (*recoveryUpload)(nil)
 var _ handler.TerminatableUpload = (*recoveryUpload)(nil)
 var _ handler.LengthDeclarableUpload = (*recoveryUpload)(nil)
 
-// WriteChunk reads the request without holding the lifecycle mutex. tusd's locker serializes requests.
+// lookup refreshes the activity timeout and hides uploads that cannot receive more data.
+func (w *recoveryUpload) lookup() (handler.Upload, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.terminated || w.completionFailed {
+		return nil, handler.ErrNotFound
+	}
+	w.lastActivity = time.Now()
+	return w, nil
+}
+
+// WriteChunk reads the request body without holding a lock, so that termination and expiry
+// do not wait for a slow client.
 func (w *recoveryUpload) WriteChunk(ctx context.Context, offset int64, src io.Reader) (int64, error) {
 	ctx, span := tracer.Start(ctx, "WriteChunk", trace.WithAttributes(
 		attribute.String("workspace", w.info.MetaData["workspace"]),
@@ -57,25 +76,35 @@ func (w *recoveryUpload) WriteChunk(ctx context.Context, offset int64, src io.Re
 		tracing.RecordError(span, err)
 		return 0, err
 	}
+
+	w.op.Lock()
+	defer w.op.Unlock()
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	start := w.info.Offset
 	if w.terminated || w.completionFailed {
+		w.mu.Unlock()
 		return 0, handler.ErrNotFound
 	}
-	if w.completed || offset != w.info.Offset {
+	if w.completed || offset != start {
+		w.mu.Unlock()
 		return 0, errors.New("recording offset mismatch or upload already completed")
 	}
-	w.logger.Debug("Write Chunk start", zap.Int64("offset", w.info.Offset))
+	w.mu.Unlock()
+
+	w.logger.Debug("Write Chunk start", zap.Int64("offset", start))
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	n, err := w.multipart.append(ctx, data)
+
+	w.mu.Lock()
+	w.info.Offset += int64(n)
+	w.lastActivity = time.Now()
+	w.logger.Debug("write chunk end", zap.Int64("offset", w.info.Offset), zap.Error(err))
+	w.mu.Unlock()
 	if err != nil {
 		tracing.RecordError(span, err)
 		w.logger.Error("multipart upload part failed", zap.Error(err))
 	}
-	w.info.Offset += int64(n)
-	w.lastActivity = time.Now()
-	w.logger.Debug("write chunk end", zap.Int64("offset", w.info.Offset), zap.Error(err))
 	return int64(n), err
 }
 
@@ -95,18 +124,14 @@ func (w *recoveryUpload) DeclareLength(ctx context.Context, length int64) error 
 	return nil
 }
 
-// GetInfo gates completion visibility on backend success.
+// GetInfo reports the in-memory state and never calls the backend. Only the request that uploads
+// the last bytes, the final PATCH of a recording, completes an upload.
 func (w *recoveryUpload) GetInfo(ctx context.Context) (handler.FileInfo, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.logger.Debug("GetInfo is executed")
 	if w.terminated || w.completionFailed {
 		return handler.FileInfo{}, handler.ErrNotFound
-	}
-	if !w.info.SizeIsDeferred && w.info.Offset == w.info.Size && !w.completed {
-		if err := w.finish(ctx); err != nil {
-			return handler.FileInfo{}, err
-		}
 	}
 	return w.info, nil
 }
@@ -116,7 +141,8 @@ func (w *recoveryUpload) GetReader(ctx context.Context) (io.ReadCloser, error) {
 	return nil, errors.New("recording download is disabled")
 }
 
-// Terminate is idempotent, including when called by timeout and DELETE concurrently.
+// Terminate aborts the upload. It waits for a running backend call of the same upload, so that
+// the abort never races a part upload or a completion.
 func (w *recoveryUpload) Terminate(ctx context.Context) error {
 	ctx, span := tracer.Start(ctx, "Terminate", trace.WithAttributes(
 		attribute.String("workspace", w.info.MetaData["workspace"]),
@@ -124,10 +150,10 @@ func (w *recoveryUpload) Terminate(ctx context.Context) error {
 	))
 	defer span.End()
 
-	w.mu.Lock()
-	defer w.mu.Unlock()
 	w.logger.Debug("terminate upload")
-	err := w.terminateLocked(ctx)
+	w.op.Lock()
+	defer w.op.Unlock()
+	err := w.terminate(ctx)
 	if err != nil {
 		tracing.RecordError(span, err)
 		w.logger.Error("multipart upload cancel failed", zap.Error(err))
@@ -135,13 +161,24 @@ func (w *recoveryUpload) Terminate(ctx context.Context) error {
 	return err
 }
 
-func (w *recoveryUpload) terminateLocked(ctx context.Context) error {
-	if w.terminated || w.completed {
+// terminate stops the upload and aborts it in the backend. The caller must hold op.
+func (w *recoveryUpload) terminate(ctx context.Context) error {
+	w.mu.Lock()
+	completed := w.completed
+	if !completed {
+		w.terminated = true
+		w.doneOnce.Do(func() { close(w.done) })
+	}
+	w.mu.Unlock()
+	// A completed object stays, and a successful abort is not repeated.
+	if completed || w.aborted {
 		return nil
 	}
-	w.terminated = true
-	w.doneOnce.Do(func() { close(w.done) })
-	return w.multipart.cancel(ctx)
+	if err := w.multipart.cancel(ctx); err != nil {
+		return err
+	}
+	w.aborted = true
+	return nil
 }
 
 // ConcatUploads is not used by the recording client.
@@ -150,7 +187,7 @@ func (w *recoveryUpload) ConcatUploads(ctx context.Context, partialUploads []han
 	return errors.New("not implemented")
 }
 
-// FinishUpload publishes the completed object before making completion visible to HEAD.
+// FinishUpload publishes the completed object before making the completion visible to HEAD.
 func (w *recoveryUpload) FinishUpload(ctx context.Context) error {
 	ctx, span := tracer.Start(ctx, "FinishUpload", trace.WithAttributes(
 		attribute.String("workspace", w.info.MetaData["workspace"]),
@@ -158,8 +195,8 @@ func (w *recoveryUpload) FinishUpload(ctx context.Context) error {
 	))
 	defer span.End()
 
-	w.mu.Lock()
-	defer w.mu.Unlock()
+	w.op.Lock()
+	defer w.op.Unlock()
 	w.logger.Debug("finish upload")
 	err := w.finish(ctx)
 	if err != nil {
@@ -170,46 +207,22 @@ func (w *recoveryUpload) FinishUpload(ctx context.Context) error {
 }
 
 func (w *recoveryUpload) finish(ctx context.Context) error {
-	if w.terminated {
+	w.mu.Lock()
+	terminated, completed := w.terminated, w.completed
+	w.mu.Unlock()
+	if terminated {
 		return handler.ErrNotFound
 	}
-	if w.completed {
+	if completed {
 		return nil
 	}
+
 	finishCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	var err error
-	for attempt := 0; attempt < 3; attempt++ {
-		err = w.multipart.complete(finishCtx)
-		if err == nil {
-			break
-		}
-		// The backend may have completed successfully but lost its response. UUIDs are unique per recording.
-		if w.storage != nil && w.multipart.buffer.Len() == 0 && len(w.multipart.parts) > 0 {
-			statCtx := finishCtx
-			cancel := func() {}
-			if finishCtx.Err() != nil {
-				// Completion may have outlived the request. Reconcile with an independent bounded stat.
-				statCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-			}
-			info, statErr := w.storage.StatFile(statCtx, w.info.ID)
-			cancel()
-			if statErr == nil && info.Size == w.info.Offset {
-				w.multipart.markCompleted()
-				err = nil
-				break
-			}
-		}
-		if finishCtx.Err() != nil {
-			break
-		}
-		if attempt < 2 {
-			select {
-			case <-time.After(100 * time.Millisecond):
-			case <-finishCtx.Done():
-			}
-		}
-	}
+	err := w.completeConfirmed(finishCtx, ctx)
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if err != nil {
 		// Hide incomplete metadata from HEAD, but do not abort a completion that may still be running.
 		// Expiry owns cleanup after ambiguous errors.
@@ -224,15 +237,40 @@ func (w *recoveryUpload) finish(ctx context.Context) error {
 	return nil
 }
 
-// lookup refreshes the activity timeout and hides uploads that cannot receive more data.
-func (w *recoveryUpload) lookup() (handler.Upload, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.terminated || w.completionFailed {
-		return nil, handler.ErrNotFound
+// completeConfirmed retries the completion and reconciles a lost response. Upload IDs are unique,
+// so an object of exactly the recorded size proves that an earlier attempt succeeded.
+func (w *recoveryUpload) completeConfirmed(finishCtx, ctx context.Context) error {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		err = w.multipart.complete(finishCtx)
+		if err == nil {
+			return nil
+		}
+		if w.storage != nil && w.multipart.buffer.Len() == 0 && len(w.multipart.parts) > 0 {
+			statCtx := finishCtx
+			cancel := func() {}
+			if finishCtx.Err() != nil {
+				// Completion may have outlived the request. Reconcile with an independent bounded stat.
+				statCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+			}
+			info, statErr := w.storage.StatFile(statCtx, w.info.ID)
+			cancel()
+			if statErr == nil && info.Size == w.info.Offset {
+				w.multipart.markCompleted()
+				return nil
+			}
+		}
+		if finishCtx.Err() != nil {
+			break
+		}
+		if attempt < 2 {
+			select {
+			case <-time.After(100 * time.Millisecond):
+			case <-finishCtx.Done():
+			}
+		}
 	}
-	w.lastActivity = time.Now()
-	return w, nil
+	return err
 }
 
 // recordingContentType validates the recording metadata like the legacy upload does.
@@ -294,7 +332,9 @@ func (s *StreamCoordinator) newRecoveryUpload(ctx context.Context, info handler.
 	return w, nil
 }
 
-// manageRecoveryTimeout removes the upload after Timeout without activity.
+// manageRecoveryTimeout removes the upload after Timeout without activity. A completed upload
+// stays visible for the same duration, so that a client can confirm a completion whose response
+// was lost.
 func (s *StreamCoordinator) manageRecoveryTimeout(w *recoveryUpload) {
 	go func() {
 		done := w.done
@@ -305,22 +345,21 @@ func (s *StreamCoordinator) manageRecoveryTimeout(w *recoveryUpload) {
 				activity = w.completedAt
 			}
 			remaining := time.Until(activity.Add(s.conf.Timeout))
-			// Check expiry and invalidate under the same lock used to refresh activity.
-			if w.terminated || remaining <= 0 {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				if err := w.terminateLocked(ctx); err != nil {
-					w.logger.Warn("recording timeout cleanup failed", zap.Error(err))
-				}
-				cancel()
-				s.streams.Delete(w.info.ID)
-				w.mu.Unlock()
-				return
+			expired := w.terminated || remaining <= 0
+			if expired && !w.completed && !w.terminated {
+				// Invalidate under the lock that refreshes the activity, so that no request revives the upload.
+				w.terminated = true
+				w.doneOnce.Do(func() { close(w.done) })
 			}
 			w.mu.Unlock()
+			if expired {
+				s.expire(w)
+				return
+			}
+
 			timer := time.NewTimer(remaining)
 			select {
 			case <-done:
-				// Retain successful uploads for Timeout to handle a lost final response without duplicating the blob.
 				done = nil
 			case <-timer.C:
 			case <-s.mainContext.Done():
@@ -331,4 +370,14 @@ func (s *StreamCoordinator) manageRecoveryTimeout(w *recoveryUpload) {
 			timer.Stop()
 		}
 	}()
+}
+
+// expire aborts the backend upload once no request uses it anymore and forgets the upload.
+func (s *StreamCoordinator) expire(w *recoveryUpload) {
+	w.op.Lock()
+	defer w.op.Unlock()
+	if err := w.terminate(context.Background()); err != nil {
+		w.logger.Warn("recording upload cleanup failed", zap.Error(err))
+	}
+	s.streams.Delete(w.info.ID)
 }

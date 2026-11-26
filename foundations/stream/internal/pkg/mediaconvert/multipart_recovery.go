@@ -114,9 +114,10 @@ func (w *MultipartUpload) complete(ctx context.Context) error {
 	return nil
 }
 
-// cancel aborts the multipart upload in the backend and releases the buffered bytes.
+// cancel aborts the multipart upload in the backend and releases the buffered bytes. It also runs
+// for an upload that was already terminated, so that a failed abort can be repeated.
 func (w *MultipartUpload) cancel(ctx context.Context) error {
-	if w.terminated || w.completed {
+	if w.completed {
 		return nil
 	}
 	w.terminated = true
