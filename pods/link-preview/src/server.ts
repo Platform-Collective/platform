@@ -14,13 +14,7 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import {
-  MeasureContext,
-  metricsAggregate,
-  redactLogValue,
-  safeHttpLogFormat,
-  safeRequestLog
-} from '@hcengineering/core'
+import { MeasureContext, metricsAggregate, safeHttpLogFormat } from '@hcengineering/core'
 import { getCPUInfo, getMemoryInfo } from '@hcengineering/server-core'
 import { decodeToken, TokenError } from '@hcengineering/server-token'
 
@@ -103,11 +97,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
         const result = await parseLinkPreviewDetails(ctx, config, url)
         res.status(200).json(result)
       } catch (err) {
-        console.error({
-          message: 'failed to parse link preview details',
-          ...safeRequestLog(req, 422),
-          error: redactLogValue(err)
-        })
+        ctx.error('failed to parse link preview details', { url, error: err })
         res.status(422).json({ message: 'Unprocessable Entity' })
       }
     })

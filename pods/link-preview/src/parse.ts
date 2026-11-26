@@ -356,7 +356,7 @@ async function fetchOEmbedData (
 
     // Validate discovered/provider oEmbed URL to prevent SSRF.
     validateUrl(oembedUrl)
-    ctx.info('fetching oEmbed data')
+    ctx.info('fetching oEmbed data', { oembedUrl })
 
     const { response } = await fetchWithValidatedRedirects(
       oembedUrl,
@@ -366,14 +366,15 @@ async function fetchOEmbedData (
 
     if (!response.ok) {
       ctx.warn('oEmbed fetch failed', {
-        status: response.status
+        status: response.status,
+        statusText: response.statusText
       })
       return null
     }
 
     const contentType = response.headers.get('content-type')
     if (contentType === null || !contentType.includes('json')) {
-      ctx.warn('oEmbed response is not JSON')
+      ctx.warn('oEmbed response is not JSON', { contentType: contentType ?? 'null' })
       return null
     }
 
@@ -385,7 +386,7 @@ async function fetchOEmbedData (
       return null
     }
 
-    ctx.info('successfully fetched oEmbed data')
+    ctx.info('successfully fetched oEmbed data', { type: data.type })
     return data
   } catch (error) {
     // Security-related URL validation errors must still fail fast.
@@ -394,7 +395,9 @@ async function fetchOEmbedData (
     }
 
     // Other oEmbed failures should fall back to OG parsing.
-    ctx.warn('failed to fetch oEmbed data')
+    ctx.warn('failed to fetch oEmbed data', {
+      error: error instanceof Error ? error.message : String(error)
+    })
     return null
   }
 }
@@ -562,7 +565,7 @@ async function loadImageSize (ctx: MeasureContext, url: string, config: Config):
     )
 
     if (!response.ok) {
-      ctx.warn('failed to fetch image', { status: response.status })
+      ctx.warn('failed to fetch image', { status: response.status, url })
       return undefined
     }
 
@@ -571,7 +574,7 @@ async function loadImageSize (ctx: MeasureContext, url: string, config: Config):
     if (isNonEmptyString(contentLengthHeader)) {
       const contentLength = parseInt(contentLengthHeader, 10)
       if (!Number.isNaN(contentLength) && contentLength > maxBytes) {
-        ctx.warn('image too large', { contentLength, maxBytes })
+        ctx.warn('image too large', { contentLength, maxBytes, url })
         return undefined
       }
     }
@@ -579,7 +582,7 @@ async function loadImageSize (ctx: MeasureContext, url: string, config: Config):
     // Verify it's actually an image
     const contentType = response.headers.get('content-type')
     if (contentType === null || !contentType.startsWith('image/')) {
-      ctx.warn('URL is not an image')
+      ctx.warn('URL is not an image', { contentType: contentType ?? 'null', url })
       return undefined
     }
 
@@ -587,7 +590,7 @@ async function loadImageSize (ctx: MeasureContext, url: string, config: Config):
 
     // Double-check size after download (in case Content-Length was missing/wrong)
     if (arrayBuffer.byteLength > maxBytes) {
-      ctx.warn('downloaded image too large', { size: arrayBuffer.byteLength, maxBytes })
+      ctx.warn('downloaded image too large', { size: arrayBuffer.byteLength, maxBytes, url })
       return undefined
     }
 
@@ -601,7 +604,10 @@ async function loadImageSize (ctx: MeasureContext, url: string, config: Config):
     return undefined
   } catch (error) {
     // Don't propagate image size errors - they're non-critical
-    ctx.warn('failed to get image size')
+    ctx.warn('failed to get image size', {
+      error: error instanceof Error ? error.message : String(error),
+      url
+    })
     return undefined
   }
 }
@@ -774,12 +780,12 @@ export async function parseLinkPreviewDetails (
   if (oembedData !== null) {
     const ogSiteName = $('meta[property="og:site_name"]').attr('content')
     const hostname = isNonEmptyString(ogSiteName) ? ogSiteName : parsedUrl.hostname
-    ctx.info('using oEmbed data')
+    ctx.info('using oEmbed data', { url: finalUrl })
     return convertOEmbedToPreview(oembedData, finalUrl, hostname, host)
   }
 
   // Fall back to Open Graph / meta tag parsing
-  ctx.info('using Open Graph data')
+  ctx.info('using Open Graph data', { url: finalUrl })
   const preview = parseOpenGraphData($, config, parsedUrl, finalUrl)
 
   // Get image dimensions if we have an image but no dimensions

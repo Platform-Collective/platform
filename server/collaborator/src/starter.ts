@@ -17,7 +17,7 @@
 import { setMetadata } from '@hcengineering/platform'
 import serverToken from '@hcengineering/server-token'
 
-import { redactLogValue, type MeasureContext } from '@hcengineering/core'
+import type { MeasureContext } from '@hcengineering/core'
 import serverClient from '@hcengineering/server-client'
 import type { StorageConfiguration } from '@hcengineering/server-core'
 import { buildStorageFromConfig, storageConfigFromEnv } from '@hcengineering/server-storage'
@@ -44,21 +44,21 @@ export async function startCollaborator (ctx: MeasureContext, onClose?: () => vo
     }
 
     process.on('uncaughtException', (error) => {
-      ctx.error('UncaughtException', { error: redactLogValue(error) })
+      ctx.error('UncaughtException', { error })
     })
     process.on('unhandledRejection', (reason) => {
-      ctx.error('Unhandled Rejection', { error: redactLogValue(reason) })
+      ctx.error('Unhandled Rejection', { error: reason })
     })
     process.on('SIGINT', close)
     process.on('SIGTERM', close)
     process.on('exit', close)
   } catch (error) {
-    ctx.error('Collaborator startup failed', { error: redactLogValue(error) })
+    ctx.error('Collaborator startup failed', { error })
     process.exitCode = 1
     try {
       await storageAdapter?.close()
     } catch (closeError) {
-      ctx.error('Collaborator storage cleanup failed', { error: redactLogValue(closeError) })
+      ctx.error('Collaborator storage cleanup failed', { error: closeError })
     }
     // Metrics timers can keep a failed pod alive even with exitCode set.
     process.exit(1)

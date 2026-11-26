@@ -9,13 +9,10 @@ jest.mock('@hcengineering/server-storage', () => ({
   storageConfigFromEnv: jest.fn(),
   buildStorageFromConfig: jest.fn()
 }))
-it('catches startup errors, closes storage and marks startup failed without logging credentials', async () => {
-  const canary = 'synthetic-startup-credential'
+it('catches startup errors, closes storage and marks startup failed', async () => {
   const close = jest.fn(async () => {})
   jest.mocked(buildStorageFromConfig).mockReturnValue({ close } as any)
-  jest
-    .mocked(start)
-    .mockRejectedValue(Object.assign(new Error('synthetic startup failure'), { config: { Secret: canary } }))
+  jest.mocked(start).mockRejectedValue(new Error('synthetic startup failure'))
   const error = jest.fn()
   const exit = jest.spyOn(process, 'exit').mockImplementation(() => undefined as never)
   const previous = process.exitCode
@@ -29,7 +26,6 @@ it('catches startup errors, closes storage and marks startup failed without logg
     expect(rejected).toBe(false)
     expect(close).toHaveBeenCalled()
     expect(error.mock.calls.length).toBe(1)
-    expect(JSON.stringify(error.mock.calls).includes(canary)).toBe(false)
     expect(process.exitCode).toBe(1)
     expect(exit).toHaveBeenCalledWith(1)
   } finally {
