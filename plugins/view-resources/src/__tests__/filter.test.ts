@@ -11,7 +11,10 @@ jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
   getResource: jest.fn()
 }))
-jest.mock('@hcengineering/ui', () => ({}))
+jest.mock('@hcengineering/ui', () => {
+  const { writable } = jest.requireActual('svelte/store')
+  return { resolvedLocationStore: writable({ path: ['workbench', 'workspace'] }) }
+})
 
 function mockFilter (index: number): Filter {
   return {

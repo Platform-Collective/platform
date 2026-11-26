@@ -111,18 +111,25 @@ export function setFilters (filters: Filter[], location?: Location, _class?: Ref
   filterStore.set(next)
 }
 
+/**
+ * Returns the given list itself while all its indexes are unique, so that the stored list keeps the
+ * identity of the one that was passed in. Only a list with duplicate indexes is copied.
+ */
 function ensureUniqueFilterIndexes (filters: Filter[]): Filter[] {
   const used = new Set<number>()
   let next = filters.reduce((max, filter) => Math.max(max, filter.index), 0) + 1
-  return filters.map((filter) => {
+  let result: Filter[] | undefined
+  filters.forEach((filter, i) => {
     if (!used.has(filter.index)) {
       used.add(filter.index)
-      return filter
+      return
     }
     while (used.has(next)) next++
     used.add(next)
-    return { ...filter, index: next++ }
+    result ??= [...filters]
+    result[i] = { ...filter, index: next++ }
   })
+  return result ?? filters
 }
 
 export function removeFilter (i: number): void {

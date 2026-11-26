@@ -39,7 +39,10 @@ jest.mock('@hcengineering/platform', () => ({
   getResource: jest.fn()
 }))
 jest.mock('@hcengineering/presentation', () => ({ createQuery: jest.fn(), getClient: jest.fn() }))
-jest.mock('@hcengineering/ui', () => ({}))
+jest.mock('@hcengineering/ui', () => {
+  const { writable } = jest.requireActual('svelte/store')
+  return { resolvedLocationStore: writable({ path: ['workbench', 'workspace'] }) }
+})
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
 
 const vacancyClass = 'test:class:Vacancy' as Ref<Class<Space>>
