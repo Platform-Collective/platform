@@ -6,9 +6,14 @@ import { deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
 jest.mock('@hcengineering/core', () => ({ __esModule: true, default: {} }))
 jest.mock('@hcengineering/platform', () => ({}))
 jest.mock('@hcengineering/presentation', () => ({}))
-jest.mock('@hcengineering/ui', () => ({
-  deviceOptionsStore: jest.requireActual('svelte/store').writable({ firstDayOfWeek: 1 })
-}))
+jest.mock('@hcengineering/ui', () => {
+  const { writable } = jest.requireActual('svelte/store')
+  return {
+    deviceOptionsStore: writable({ firstDayOfWeek: 1 }),
+    // The filter module follows navigation to drop unclaimed filters on module load.
+    resolvedLocationStore: writable({ path: ['workbench', 'workspace'] })
+  }
+})
 jest.mock('../plugin', () => ({ __esModule: true, default: {} }))
 
 const filter = { value: [] } as unknown as Filter
