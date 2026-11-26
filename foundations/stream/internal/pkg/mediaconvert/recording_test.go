@@ -5,7 +5,6 @@ package mediaconvert
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,15 +14,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pkg/errors"
+
 	"github.com/hcengineering/stream/internal/pkg/config"
-	"github.com/hcengineering/stream/internal/pkg/log"
-	"github.com/hcengineering/stream/internal/pkg/sharedpipe"
 	"github.com/hcengineering/stream/internal/pkg/storage"
 	"github.com/tus/tusd/v2/pkg/handler"
 	"github.com/tus/tusd/v2/pkg/memorylocker"
 	"go.uber.org/zap"
 )
 
+// The tests below cover the opt-in recovery protocol. recording_legacy_test.go pins the upload
+// handling without it.
+
+// recordingStorage is a controllable multipart backend for a recovery upload.
 type recordingStorage struct {
 	storage.Storage
 	parts                map[int][]byte
@@ -84,34 +87,25 @@ func (s *recordingStorage) StatFile(context.Context, string) (*storage.BlobInfo,
 	return &storage.BlobInfo{Size: int64(len(s.object))}, nil
 }
 
-func recordingContext(t *testing.T) context.Context {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	return log.WithFields(ctx)
-}
-
-func newRecording(t *testing.T) (*Stream, *recordingStorage, context.Context) {
+// newRecoveryRecording creates a recovery upload in front of a controllable backend.
+func newRecoveryRecording(t *testing.T) (*recoveryUpload, *recordingStorage, context.Context) {
 	t.Helper()
 	ctx := recordingContext(t)
 	stg := &recordingStorage{parts: make(map[int][]byte)}
 	info := handler.FileInfo{ID: "recording", SizeIsDeferred: true}
-	multipart, err := NewMultipartUpload(ctx, stg, info, "video/webm", ctx)
+	multipart, err := NewMultipartUpload(ctx, stg, info, "video/webm")
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &Stream{
-		info: info, multipart: multipart, storage: stg, logger: zap.NewNop(), writer: sharedpipe.NewWriter(),
+	w := &recoveryUpload{
+		info: info, multipart: multipart, storage: stg, logger: zap.NewNop(),
 		done: make(chan struct{}), lastActivity: time.Now(),
-	}
-	if err := w.start(); err != nil {
-		t.Fatal(err)
 	}
 	return w, stg, ctx
 }
 
 func TestFailedPartRetainsBytesAndBoundsFurtherAcceptance(t *testing.T) {
-	w, stg, ctx := newRecording(t)
+	w, stg, ctx := newRecoveryRecording(t)
 	data := bytes.Repeat([]byte{7}, minPartSize+13)
 	stg.failPart = true
 	if n, err := w.WriteChunk(ctx, 0, bytes.NewReader(data)); n != int64(len(data)) || err != nil {
@@ -142,7 +136,7 @@ func TestFailedPartRetainsBytesAndBoundsFurtherAcceptance(t *testing.T) {
 
 func TestWriteRejectsUnacceptedBytes(t *testing.T) {
 	t.Run("context canceled after read", func(t *testing.T) {
-		w, _, parent := newRecording(t)
+		w, _, parent := newRecoveryRecording(t)
 		ctx, cancel := context.WithCancel(parent)
 		reader := &cancelOnEOF{Reader: bytes.NewReader([]byte("data")), cancel: cancel}
 		n, err := w.WriteChunk(ctx, 0, reader)
@@ -151,7 +145,7 @@ func TestWriteRejectsUnacceptedBytes(t *testing.T) {
 		}
 	})
 	t.Run("context canceled after retrying a pending part", func(t *testing.T) {
-		w, stg, ctx := newRecording(t)
+		w, stg, ctx := newRecoveryRecording(t)
 		stg.failPart = true
 		data := bytes.Repeat([]byte{1}, minPartSize)
 		if _, err := w.WriteChunk(ctx, 0, bytes.NewReader(data)); err != nil {
@@ -166,7 +160,7 @@ func TestWriteRejectsUnacceptedBytes(t *testing.T) {
 		}
 	})
 	t.Run("terminated", func(t *testing.T) {
-		w, _, ctx := newRecording(t)
+		w, _, ctx := newRecoveryRecording(t)
 		if err := w.Terminate(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -194,20 +188,20 @@ func (r *cancelOnEOF) Read(p []byte) (int, error) {
 }
 
 func TestCompleteRetryDoesNotDuplicateFinalPart(t *testing.T) {
-	w, stg, ctx := newRecording(t)
+	w, stg, ctx := newRecoveryRecording(t)
 	data := []byte("final part")
-	if _, err := w.multipart.Write(ctx, data); err != nil {
-		t.Fatal(err)
+	if n, err := w.multipart.append(ctx, data); n != len(data) || err != nil {
+		t.Fatalf("append: %d, %v", n, err)
 	}
 	stg.failComplete = true
-	if err := w.multipart.Complete(ctx); err == nil {
+	if err := w.multipart.complete(ctx); err == nil {
 		t.Fatal("expected failed complete")
 	}
 	stg.failComplete = false
-	if err := w.multipart.Complete(ctx); err != nil {
+	if err := w.multipart.complete(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.multipart.Complete(ctx); err != nil {
+	if err := w.multipart.complete(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if stg.partCalls != 1 || len(w.multipart.parts) != 1 || !bytes.Equal(stg.object, data) {
@@ -215,7 +209,8 @@ func TestCompleteRetryDoesNotDuplicateFinalPart(t *testing.T) {
 	}
 }
 
-func recordingHTTP(t *testing.T, w *Stream, ctx context.Context) (*StreamCoordinator, http.Handler) {
+// recoveryHTTP puts a prepared upload in front of the tus handler, with the locker of recovery mode.
+func recoveryHTTP(t *testing.T, w *recoveryUpload, ctx context.Context) (*StreamCoordinator, http.Handler) {
 	t.Helper()
 	coordinator := NewStreamCoordinator(ctx, &config.Config{
 		Timeout: time.Minute, RecordingRecoveryEnabled: true, RecordingRecoveryAcknowledged: true,
@@ -234,28 +229,11 @@ func recordingHTTP(t *testing.T, w *Stream, ctx context.Context) (*StreamCoordin
 	return coordinator, http.StripPrefix("/recording/", h)
 }
 
-func recordingRequest(h http.Handler, method string, body []byte, length bool) *httptest.ResponseRecorder {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	r := httptest.NewRequest(method, "/recording/recording", bytes.NewReader(body)).WithContext(ctx)
-	r.Header.Set("Tus-Resumable", "1.0.0")
-	if method == http.MethodPatch {
-		r.Header.Set("Content-Type", "application/offset+octet-stream")
-		r.Header.Set("Upload-Offset", "0")
-		if length {
-			r.Header.Set("Upload-Length", strconv.Itoa(len(body)))
-		}
-	}
-	response := httptest.NewRecorder()
-	h.ServeHTTP(response, r)
-	return response
-}
-
 func TestHTTPCompletionVisibility(t *testing.T) {
 	for _, failure := range []string{"complete", "part", "empty", "lost response", "success"} {
 		t.Run(failure, func(t *testing.T) {
-			w, stg, ctx := newRecording(t)
-			coordinator, h := recordingHTTP(t, w, ctx)
+			w, stg, ctx := newRecoveryRecording(t)
+			coordinator, h := recoveryHTTP(t, w, ctx)
 			data := []byte("full recording including final bytes")
 			if failure == "part" {
 				data = bytes.Repeat([]byte{3}, minPartSize)
@@ -266,8 +244,10 @@ func TestHTTPCompletionVisibility(t *testing.T) {
 			stg.failComplete = failure == "complete"
 			stg.failPart = failure == "part"
 			stg.lostCompleteResponse = failure == "lost response"
-			patch := recordingRequest(h, http.MethodPatch, data, true)
-			head := recordingRequest(h, http.MethodHead, nil, false)
+			patch := serveRecording(h, w.info.ID, http.MethodPatch, map[string]string{
+				"Upload-Offset": "0", "Upload-Length": strconv.Itoa(len(data)),
+			}, data)
+			head := serveRecording(h, w.info.ID, http.MethodHead, nil, nil)
 			if failure == "success" || failure == "lost response" {
 				if patch.Code != http.StatusNoContent || head.Code != http.StatusOK {
 					t.Fatalf("PATCH/HEAD: %d/%d: %s", patch.Code, head.Code, patch.Body)
@@ -322,7 +302,7 @@ func TestCoordinatorMissingAndUnsupportedBackend(t *testing.T) {
 }
 
 func TestTerminateDoesNotBlockOnRequestBodyAndWriteCannotAppendAfterIt(t *testing.T) {
-	w, _, ctx := newRecording(t)
+	w, _, ctx := newRecoveryRecording(t)
 	reader, writer := io.Pipe()
 	finished := make(chan struct{})
 	go func() {
@@ -349,14 +329,15 @@ func TestTerminateDoesNotBlockOnRequestBodyAndWriteCannotAppendAfterIt(t *testin
 }
 
 func TestTimeoutRefreshAndCompletedRetention(t *testing.T) {
-	w, _, ctx := newRecording(t)
+	w, _, ctx := newRecoveryRecording(t)
 	coordinator := NewStreamCoordinator(ctx, &config.Config{
 		Timeout: 80 * time.Millisecond, RecordingRecoveryEnabled: true, RecordingRecoveryAcknowledged: true,
 		EndpointURL: &url.URL{Scheme: "datalake", Host: "localhost"},
 	})
 	coordinator.streams.Store(w.info.ID, w)
-	coordinator.manageTimeout(w)
-	// Simulate a PATCH crossing the original deadline. Expiry must recheck activity after taking the lock.
+	coordinator.manageRecoveryTimeout(w)
+	// A request that refreshes the activity crosses the original deadline. Expiry must recheck the
+	// activity after taking the lock.
 	w.mu.Lock()
 	time.Sleep(100 * time.Millisecond)
 	w.lastActivity = time.Now()
@@ -387,66 +368,60 @@ func TestTimeoutRefreshAndCompletedRetention(t *testing.T) {
 }
 
 func TestShutdownDoesNotAbortDrainingFinalPatch(t *testing.T) {
-	for _, legacy := range []bool{false, true} {
-		t.Run(strconv.FormatBool(legacy), func(t *testing.T) {
-			w, stg, ctx := newRecording(t)
-			w.legacy = legacy
-			mainCtx, cancel := context.WithCancel(ctx)
-			defer cancel()
-			coordinator, h := recordingHTTP(t, w, mainCtx)
-			coordinator.conf.RecordingRecoveryEnabled = !legacy
-			coordinator.manageTimeout(w)
+	w, stg, ctx := newRecoveryRecording(t)
+	mainCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	coordinator, h := recoveryHTTP(t, w, mainCtx)
+	coordinator.manageRecoveryTimeout(w)
 
-			reader, writer := io.Pipe()
-			defer reader.Close()
-			defer writer.Close()
-			data := []byte("recording including final bytes")
-			request := httptest.NewRequest(http.MethodPatch, "/recording/recording", reader)
-			request.Header.Set("Tus-Resumable", "1.0.0")
-			request.Header.Set("Content-Type", "application/offset+octet-stream")
-			request.Header.Set("Upload-Offset", "0")
-			request.Header.Set("Upload-Length", strconv.Itoa(len(data)))
-			response := httptest.NewRecorder()
-			finished := make(chan struct{})
-			go func() {
-				defer close(finished)
-				h.ServeHTTP(response, request)
-			}()
-			// Keep the final PATCH in its body read, where it does not hold the stream mutex.
-			if _, err := writer.Write(data[:9]); err != nil {
-				t.Fatal(err)
-			}
-			cancel()
-			// Allow the timeout worker to observe shutdown before releasing the request body.
-			time.Sleep(50 * time.Millisecond)
-			if _, err := coordinator.GetUpload(request.Context(), w.info.ID); err != nil {
-				t.Fatalf("shutdown removed a draining upload: %v", err)
-			}
-			if _, err := writer.Write(data[9:]); err != nil {
-				t.Fatal(err)
-			}
-			if err := writer.Close(); err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case <-finished:
-			case <-time.After(5 * time.Second):
-				t.Fatal("final PATCH did not finish during shutdown")
-			}
-			if response.Code != http.StatusNoContent {
-				t.Fatalf("final PATCH failed during shutdown: %d: %s", response.Code, response.Body)
-			}
-			w.mu.Lock()
-			defer w.mu.Unlock()
-			if stg.cancelCalls != 0 || !w.completed || !bytes.Equal(stg.object, data) {
-				t.Fatal("shutdown aborted or lost the completed recording")
-			}
-		})
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	data := []byte("recording including final bytes")
+	request := httptest.NewRequest(http.MethodPatch, "/recording/"+w.info.ID, reader)
+	request.Header.Set("Tus-Resumable", "1.0.0")
+	request.Header.Set("Content-Type", "application/offset+octet-stream")
+	request.Header.Set("Upload-Offset", "0")
+	request.Header.Set("Upload-Length", strconv.Itoa(len(data)))
+	response := httptest.NewRecorder()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		h.ServeHTTP(response, request)
+	}()
+	// Keep the final PATCH in its body read, where it holds no lock.
+	if _, err := writer.Write(data[:9]); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	// Allow the timeout worker to observe shutdown before releasing the request body.
+	time.Sleep(50 * time.Millisecond)
+	if _, err := coordinator.GetUpload(request.Context(), w.info.ID); err != nil {
+		t.Fatalf("shutdown removed a draining upload: %v", err)
+	}
+	if _, err := writer.Write(data[9:]); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("final PATCH did not finish during shutdown")
+	}
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("final PATCH failed during shutdown: %d: %s", response.Code, response.Body)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if stg.cancelCalls != 0 || !w.completed || !bytes.Equal(stg.object, data) {
+		t.Fatal("shutdown aborted or lost the completed recording")
 	}
 }
 
 func TestTerminateSerializesWithBackendWrite(t *testing.T) {
-	w, stg, ctx := newRecording(t)
+	w, stg, ctx := newRecoveryRecording(t)
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	stg.beforePart = func() { close(entered); <-release }
@@ -475,8 +450,8 @@ func TestTerminateSerializesWithBackendWrite(t *testing.T) {
 // Exercise tusd's requestRelease with an actual blocked HTTP body. The interrupted PATCH's
 // partial bytes must appear in the next HEAD so that a reconnect resumes at the exact offset.
 func TestHTTPLockerReleasesBlockedPatchBeforeHead(t *testing.T) {
-	w, _, ctx := newRecording(t)
-	_, h := recordingHTTP(t, w, ctx)
+	w, _, ctx := newRecoveryRecording(t)
+	_, h := recoveryHTTP(t, w, ctx)
 	readStarted := make(chan struct{})
 	var readOnce sync.Once
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -489,7 +464,7 @@ func TestHTTPLockerReleasesBlockedPatchBeforeHead(t *testing.T) {
 	client := &http.Client{Timeout: 5 * time.Second}
 	reader, writer := io.Pipe()
 	defer writer.Close()
-	request, err := http.NewRequest(http.MethodPatch, server.URL+"/recording/recording", reader)
+	request, err := http.NewRequest(http.MethodPatch, server.URL+"/recording/"+w.info.ID, reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +487,7 @@ func TestHTTPLockerReleasesBlockedPatchBeforeHead(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("PATCH did not start reading")
 	}
-	head, err := http.NewRequest(http.MethodHead, server.URL+"/recording/recording", nil)
+	head, err := http.NewRequest(http.MethodHead, server.URL+"/recording/"+w.info.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,39 +515,6 @@ func (r *observedBody) Read(data []byte) (int, error) {
 		r.notify()
 	}
 	return n, err
-}
-
-func TestRecoveryProtocolIsOptIn(t *testing.T) {
-	ctx := recordingContext(t)
-	coordinator := NewStreamCoordinator(ctx, &config.Config{Timeout: time.Minute})
-	if _, err := coordinator.GetUpload(ctx, "missing"); err == nil || errors.Is(err, handler.ErrNotFound) {
-		t.Fatal("default missing-upload response changed")
-	}
-	// The legacy no-backend path is preserved until explicitly enabled; recovery mode rejects it above.
-	upload, err := coordinator.NewUpload(ctx, handler.FileInfo{SizeIsDeferred: true, MetaData: handler.MetaData{
-		"width": "100", "height": "200", "contentType": "video/webm", "workspace": "workspace",
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n, err := upload.WriteChunk(ctx, 17, bytes.NewReader([]byte("legacy"))); n != 6 || err != nil {
-		t.Fatalf("default offset behavior changed: %d, %v", n, err)
-	}
-	reader, err := upload.GetReader(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reader.Close()
-	got := make([]byte, 6)
-	if _, err := io.ReadFull(reader, got); err != nil || !bytes.Equal(got, []byte("legacy")) {
-		t.Fatalf("legacy shared pipe changed: %q, %v", got, err)
-	}
-	if err := upload.FinishUpload(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reader.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
-		t.Fatalf("legacy shared pipe did not close: %v", err)
-	}
 }
 
 func TestRecoveryRequiresDeploymentAcknowledgement(t *testing.T) {
@@ -606,114 +548,35 @@ func TestRecoveryMisconfigurationIsHandledAtStartup(t *testing.T) {
 	}
 }
 
-func TestLegacyRequestBodyIsNotTruncated(t *testing.T) {
-	ctx := recordingContext(t)
-	w := &Stream{info: handler.FileInfo{SizeIsDeferred: true}, legacy: true, writer: sharedpipe.NewWriter()}
-	data := bytes.Repeat([]byte{7}, 4*minPartSize+2)
-	if n, err := w.WriteChunk(ctx, 0, bytes.NewReader(data)); n != int64(len(data)) || err != nil {
-		t.Fatalf("legacy body was truncated: %d of %d bytes, %v", n, len(data), err)
-	}
-}
-
-func TestLegacyMultipartWriteReportsFlushErrors(t *testing.T) {
-	ctx := recordingContext(t)
-	stg := &recordingStorage{parts: make(map[int][]byte), failPart: true}
-	info := handler.FileInfo{ID: "legacy", SizeIsDeferred: true}
-	multipart, err := NewMultipartUpload(ctx, stg, info, "video/webm", ctx)
-	if err != nil {
+// Completion can legitimately take minutes: recovery bounds it, hides a failed upload from HEAD
+// and leaves the abort to expiry.
+func TestCompletionDeadlineAndDeferredCleanup(t *testing.T) {
+	w, stg, ctx := newRecoveryRecording(t)
+	if _, err := w.WriteChunk(ctx, 0, bytes.NewReader([]byte("recording"))); err != nil {
 		t.Fatal(err)
 	}
-	w := &Stream{info: info, legacy: true, writer: sharedpipe.NewWriter(), multipart: multipart, logger: zap.NewNop()}
-	if _, err := w.WriteChunk(ctx, 0, bytes.NewReader(bytes.Repeat([]byte{7}, minPartSize))); err == nil {
-		t.Fatal("legacy upload reported success after a failed multipart flush")
+	if err := w.DeclareLength(ctx, 9); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestLegacyMultipartRetryKeepsReaderAndOffsetInSync(t *testing.T) {
-	w, stg, ctx := newRecording(t)
-	w.legacy = true
-	first := bytes.Repeat([]byte{7}, minPartSize)
-	second := []byte("accepted only once")
-	stg.failPart = true
-
-	n, err := w.WriteChunk(ctx, 0, bytes.NewReader(first))
-	if n != int64(len(first)) || err == nil || w.info.Offset != int64(len(first)) {
-		t.Fatalf("initial write: accepted=%d offset=%d err=%v", n, w.info.Offset, err)
-	}
-	for attempt := 0; attempt < 2; attempt++ {
-		n, err = w.WriteChunk(ctx, int64(len(first)), bytes.NewReader(second))
-		if n != 0 || err == nil || w.info.Offset != int64(len(first)) {
-			t.Fatalf("failed retry %d: accepted=%d offset=%d err=%v", attempt, n, w.info.Offset, err)
+	stg.beforeComplete = func(ctx context.Context) {
+		if deadline, bounded := ctx.Deadline(); !bounded || time.Until(deadline) < 2*time.Minute {
+			t.Fatal("recovery completion deadline is too short")
 		}
 	}
-
-	stg.failPart = false
-	n, err = w.WriteChunk(ctx, int64(len(first)), bytes.NewReader(second))
-	if n != int64(len(second)) || err != nil || w.info.Offset != int64(len(first)+len(second)) {
-		t.Fatalf("successful retry: accepted=%d offset=%d err=%v", n, w.info.Offset, err)
+	stg.failComplete = true
+	if err := w.FinishUpload(ctx); err == nil {
+		t.Fatal("expected completion failure")
 	}
-	if err := w.DeclareLength(ctx, w.info.Offset); err != nil {
+	if stg.cancelCalls != 0 || w.terminated {
+		t.Fatal("ambiguous completion aborted immediately")
+	}
+	if _, err := w.GetInfo(ctx); !errors.Is(err, handler.ErrNotFound) {
+		t.Fatal("failed completion metadata exposed")
+	}
+	if err := w.Terminate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.FinishUpload(ctx); err != nil {
-		t.Fatal(err)
-	}
-
-	reader, err := w.GetReader(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reader.Close()
-	got, err := io.ReadAll(reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := append(bytes.Clone(first), second...)
-	if !bytes.Equal(got, want) {
-		t.Fatalf("reader bytes differ after retries: got=%d want=%d", len(got), len(want))
-	}
-	if !bytes.Equal(stg.object, want) {
-		t.Fatal("multipart object differs from reader bytes")
-	}
-}
-
-// Completion can legitimately take minutes; only recovery mode adds a deadline.
-func TestCompletionDeadlineAndDeferredCleanup(t *testing.T) {
-	for _, legacy := range []bool{false, true} {
-		t.Run(strconv.FormatBool(legacy), func(t *testing.T) {
-			w, stg, ctx := newRecording(t)
-			w.legacy = legacy
-			if _, err := w.WriteChunk(ctx, 0, bytes.NewReader([]byte("recording"))); err != nil {
-				t.Fatal(err)
-			}
-			if err := w.DeclareLength(ctx, 9); err != nil {
-				t.Fatal(err)
-			}
-			stg.beforeComplete = func(ctx context.Context) {
-				deadline, bounded := ctx.Deadline()
-				if legacy && bounded {
-					t.Fatal("legacy completion gained a deadline")
-				}
-				if !legacy && (!bounded || time.Until(deadline) < 2*time.Minute) {
-					t.Fatal("recovery completion deadline is too short")
-				}
-			}
-			stg.failComplete = true
-			if err := w.FinishUpload(ctx); err == nil {
-				t.Fatal("expected completion failure")
-			}
-			if stg.cancelCalls != 0 || w.terminated {
-				t.Fatal("ambiguous completion aborted immediately")
-			}
-			if _, err := w.GetInfo(ctx); !errors.Is(err, handler.ErrNotFound) {
-				t.Fatal("failed completion metadata exposed")
-			}
-			if err := w.Terminate(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if stg.cancelCalls != 1 {
-				t.Fatal("expiry cleanup did not cancel multipart")
-			}
-		})
+	if stg.cancelCalls != 1 {
+		t.Fatal("expiry cleanup did not cancel multipart")
 	}
 }

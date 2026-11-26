@@ -52,6 +52,15 @@ type DatalakeStorage struct {
 	token     string
 	logger    *zap.Logger
 	client    fasthttp.Client
+	// honorDeadline is set once after creation and before the first request.
+	honorDeadline bool
+}
+
+var _ DeadlineStorage = (*DatalakeStorage)(nil)
+
+// HonorContextDeadline makes each request fail at the deadline of its context.
+func (d *DatalakeStorage) HonorContextDeadline() {
+	d.honorDeadline = true
 }
 
 // NewDatalakeStorage creates a new datalake client
@@ -645,13 +654,16 @@ var _ Storage = (*DatalakeStorage)(nil)
 var _ MultipartStorage = (*DatalakeStorage)(nil)
 var _ MetaProvider = (*DatalakeStorage)(nil)
 
-// doRequest honors explicit operation deadlines without adding limits to legacy callers.
+// doRequest applies the context deadline only to storages that opted in. Other callers keep the
+// client behavior, which does not limit a request by its context.
 func (d *DatalakeStorage) doRequest(ctx context.Context, req *fasthttp.Request, resp *fasthttp.Response) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if deadline, ok := ctx.Deadline(); ok {
-		return d.client.DoDeadline(req, resp, deadline)
+	if d.honorDeadline {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if deadline, ok := ctx.Deadline(); ok {
+			return d.client.DoDeadline(req, resp, deadline)
+		}
 	}
 	return d.client.Do(req, resp)
 }
