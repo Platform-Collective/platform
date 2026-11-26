@@ -10,7 +10,7 @@ import {
   serializeAllowedDomains
 } from '../inviteDomains'
 import { type WorkspaceInvite } from '../types'
-import { checkInvite } from '../utils'
+import { checkInvite, inviteLogInfo } from '../utils'
 import { accountPlugin } from '../plugin'
 
 describe('inviteDomains', () => {
@@ -206,7 +206,7 @@ describe('checkInvite with allowed domains', () => {
     await expect(checkInvite(ctx, invite, '')).rejects.toThrow()
   })
 
-  test('omits emails and invite records from rejection logs', async () => {
+  test('logs non-secret invite fields only on rejection', async () => {
     const cases = [
       {
         invite: makeInvite({ remainingUses: 0 }),
@@ -232,7 +232,7 @@ describe('checkInvite with allowed domains', () => {
 
     for (const { invite, email, message } of cases) {
       await expect(checkInvite(ctx, invite, email)).rejects.toThrow()
-      expect(ctx.warn).toHaveBeenLastCalledWith(message, { inviteId: invite.id })
+      expect(ctx.warn).toHaveBeenLastCalledWith(message, { email, ...inviteLogInfo(invite) })
     }
   })
 
@@ -246,6 +246,10 @@ describe('checkInvite with allowed domains', () => {
       await expect(checkInvite(ctx, invite, 'user@example.com')).rejects.toThrow(
         new PlatformError(new Status(Severity.ERROR, platform.status.EmailVerificationUnavailable, {}))
       )
+      expect(ctx.warn).toHaveBeenLastCalledWith('Domain restricted invite can not be used without a mail service', {
+        email: 'user@example.com',
+        ...inviteLogInfo(invite)
+      })
     })
 
     test('keeps accepting invites without a domain restriction', async () => {
