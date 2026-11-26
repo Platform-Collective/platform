@@ -53,6 +53,7 @@ import {
   TransientMiddleware,
   TxValidatorMiddleware
 } from '@hcengineering/middleware'
+import { WorkspaceNotificationDefaultsMiddleware } from '@hcengineering/server-notification-resources'
 import {
   createBenchmarkAdapter,
   createInMemoryAdapter,
@@ -164,6 +165,7 @@ export function createServerPipeline (
       VersioningMiddleware.create,
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
       TxValidatorMiddleware.createDerived,
+      WorkspaceNotificationDefaultsMiddleware.create, // Workspace notification defaults editing restrictions
       TransientMiddleware.create,
       TxMiddleware.create, // Store tx into transaction domain
       ...(opt.disableTriggers === true ? [] : [TriggersMiddleware.create]),
