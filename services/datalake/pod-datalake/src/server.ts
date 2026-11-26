@@ -13,10 +13,9 @@
 // limitations under the License.
 //
 
-import { safeRequestLog } from '@hcengineering/core'
 import { Analytics } from '@hcengineering/analytics'
 import { getClient } from '@hcengineering/account-client'
-import { MeasureContext, Tx, metricsAggregate } from '@hcengineering/core'
+import { MeasureContext, Tx, metricsAggregate, safeHttpLogFormat } from '@hcengineering/core'
 import { PlatformQueue, QueueTopic, getCPUInfo, getMemoryInfo } from '@hcengineering/server-core'
 import { decodeToken, TokenError } from '@hcengineering/server-token'
 
@@ -175,18 +174,7 @@ export async function createServer (
       handleRequest(ctx, name, datalake, tempDir, fn, req, res, next)
     }
 
-  app.use(
-    morgan(
-      (_tokens, req, res) =>
-        JSON.stringify(
-          safeRequestLog(req, res.statusCode, {
-            duration: _tokens['response-time'](req, res),
-            bytes: _tokens.res(req, res, 'content-length')
-          })
-        ),
-      { stream: new LogStream() }
-    )
-  )
+  app.use(morgan(safeHttpLogFormat, { stream: new LogStream() }))
 
   if (config.Readonly) {
     app.use(withReadonly)

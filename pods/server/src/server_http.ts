@@ -18,11 +18,11 @@ import {
   isWorkspaceLoginInfo,
   type AccountClient
 } from '@hcengineering/account-client'
-import { safeRequestLog } from '@hcengineering/core'
 import { Analytics } from '@hcengineering/analytics'
 import {
   generateId,
   platformNow,
+  safeHttpLogFormat,
   systemAccountUuid,
   type MeasureContext,
   type Tx,
@@ -121,6 +121,7 @@ export function startHttpServer (
   if (LOGGING_ENABLED) {
     ctx.info('starting server on', {
       port,
+      accountsUrl,
       parallel: os.availableParallelism()
     })
   }
@@ -141,18 +142,7 @@ export function startHttpServer (
 
   const myStream = new MyStream()
 
-  app.use(
-    morgan(
-      (_tokens, req, res) =>
-        JSON.stringify(
-          safeRequestLog(req, res.statusCode, {
-            duration: _tokens['response-time'](req, res),
-            bytes: _tokens.res(req, res, 'content-length')
-          })
-        ),
-      { stream: myStream }
-    )
-  )
+  app.use(morgan(safeHttpLogFormat, { stream: myStream }))
 
   const getUsers = (): any => Array.from(sessions.sessions.entries()).map(([k, v]) => v.session.getUser())
 

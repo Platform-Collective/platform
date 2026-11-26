@@ -24,7 +24,6 @@ import {
 } from '@hcengineering/calendar'
 import contact, { type SocialIdentity, type SocialIdentityRef } from '@hcengineering/contact'
 import core, {
-  redactLogValue,
   type AccountUuid,
   buildSocialIdString,
   type Doc,
@@ -528,8 +527,9 @@ async function migrateIntegrations (client: MigrationClient): Promise<void> {
       client.logger.error('Error while migrating integration', {
         socialId: secret.socialId,
         kind: secret.kind,
-        workspace: secret.workspaceUuid,
-        error: redactLogValue(err)
+        workspaceUuid: secret.workspaceUuid,
+        key: secret.key,
+        error: err
       })
     }
   }

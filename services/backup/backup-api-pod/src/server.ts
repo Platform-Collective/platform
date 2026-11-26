@@ -13,12 +13,12 @@
 // limitations under the License.
 //
 
-import { safeRequestLog } from '@hcengineering/core'
 import { Analytics } from '@hcengineering/analytics'
 import {
   AccountRole,
   MeasureContext,
   metricsAggregate,
+  safeHttpLogFormat,
   type WorkspaceDataId,
   type WorkspaceIds,
   type WorkspaceUuid
@@ -135,18 +135,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
     }
   }
 
-  app.use(
-    morgan(
-      (_tokens, req, res) =>
-        JSON.stringify(
-          safeRequestLog(req, res.statusCode, {
-            duration: _tokens['response-time'](req, res),
-            bytes: _tokens.res(req, res, 'content-length')
-          })
-        ),
-      { stream: new LogStream() }
-    )
-  )
+  app.use(morgan(safeHttpLogFormat, { stream: new LogStream() }))
 
   const wsInfoCache = new Map<WorkspaceUuid, WorkspaceIds>()
 

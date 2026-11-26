@@ -13,9 +13,14 @@
 // limitations under the License.
 //
 
-import { redactLogValue, safeRequestLog } from '@hcengineering/core'
 import { Analytics } from '@hcengineering/analytics'
-import { MeasureContext, metricsAggregate } from '@hcengineering/core'
+import {
+  MeasureContext,
+  metricsAggregate,
+  redactLogValue,
+  safeHttpLogFormat,
+  safeRequestLog
+} from '@hcengineering/core'
 import { getCPUInfo, getMemoryInfo } from '@hcengineering/server-core'
 import { decodeToken, TokenError } from '@hcengineering/server-token'
 
@@ -79,18 +84,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       handleRequest(ctx, name, fn, req, res, next)
     }
 
-  app.use(
-    morgan(
-      (_tokens, req, res) =>
-        JSON.stringify(
-          safeRequestLog(req, res.statusCode, {
-            duration: _tokens['response-time'](req, res),
-            bytes: _tokens.res(req, res, 'content-length')
-          })
-        ),
-      { stream: new LogStream() }
-    )
-  )
+  app.use(morgan(safeHttpLogFormat, { stream: new LogStream() }))
 
   app.get(
     '/details',
