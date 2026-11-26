@@ -75,6 +75,8 @@
     "PushDenied": "Oznámení jsou blokována v nastavení prohlížeče",
     "NotifyLevelAll": "Všechny zprávy",
     "NotifyLevelMentions": "Pouze zmínky",
-    "NotifyLevelNone": "Nic"
+    "NotifyLevelNone": "Nic",
+    "WorkspaceDefaults": "Výchozí nastavení pracovního prostoru",
+    "WorkspaceDefaultsDescription": "Tato nastavení platí pro všechny uživatele pracovního prostoru, kteří je sami nezměnili. Uživatelé je mohou ve svém nastavení stále přepsat. Uživatelé, kteří dříve změnili oznámení ve svém nastavení, si pro něj ponechají svou vlastní hodnotu."
   }
 }

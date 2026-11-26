@@ -75,6 +75,8 @@
     "PushDenied": "Bildirimler tarayıcı ayarlarında engellenmiş",
     "NotifyLevelAll": "Tüm mesajlar",
     "NotifyLevelMentions": "Yalnızca bahsetmeler",
-    "NotifyLevelNone": "Hiçbiri"
+    "NotifyLevelNone": "Hiçbiri",
+    "WorkspaceDefaults": "Çalışma alanı varsayılanları",
+    "WorkspaceDefaultsDescription": "Bu ayarlar, bunları kendisi değiştirmemiş olan tüm çalışma alanı kullanıcılarına uygulanır. Kullanıcılar bunları kendi ayarlarında yine de geçersiz kılabilir. Bir bildirimi daha önce kendi ayarlarında değiştirmiş olan kullanıcılar, bu bildirim için kendi değerlerini korur."
   }
 }
