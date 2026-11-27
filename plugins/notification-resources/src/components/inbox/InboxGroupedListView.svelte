@@ -16,9 +16,10 @@
   import notification, {
     ActivityNotificationViewlet,
     DisplayInboxNotification,
-    DocNotifyContext
+    DocNotifyContext,
+    type InboxNotification
   } from '@hcengineering/notification'
-  import { Ref, Timestamp } from '@hcengineering/core'
+  import { type Doc, Ref, Timestamp } from '@hcengineering/core'
   import { createEventDispatcher } from 'svelte'
   import { ListView } from '@hcengineering/ui'
   import { getClient } from '@hcengineering/presentation'
@@ -27,13 +28,16 @@
   import DocNotifyContextCard from '../DocNotifyContextCard.svelte'
   import { archiveContextNotifications, notificationsComparator, unarchiveContextNotifications } from '../../utils'
   import { InboxData } from '../../types'
+  import { trackSelectedContext } from './rowSelection'
 
   export let data: InboxData
   export let selectedContext: Ref<DocNotifyContext> | undefined
   export let archived = false
 
   const client = getClient()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    click: { context: DocNotifyContext | undefined, object?: Doc, notification?: InboxNotification }
+  }>()
   const inboxClient = InboxNotificationsClientImpl.getClient()
   const contextByIdStore = inboxClient.contextById
 
@@ -82,9 +86,13 @@
       })
     }
 
+    const previous = displayData
     displayData = result.sort(([, notifications1], [, notifications2]) =>
       notificationsComparator(notifications1[0], notifications2[0])
     )
+    // New notifications are inserted on top. The selection stays on its row. Kept on its index, Delete
+    // would archive the row that has taken the index.
+    listSelection = trackSelectedContext(previous, displayData, listSelection)
   }
 
   async function archiveContext(listSelection: number): Promise<void> {
