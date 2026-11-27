@@ -38,20 +38,99 @@ function renderKatex (content: string, element: HTMLElement, options: katex.Kate
   }
 }
 
+// Rules for the `$` delimiters of an inline formula. The rendering, the button and its active state
+// share them. A delimiter is neither part of `$$`, nor escaped, nor directly next to a digit, which
+// keeps prices such as `$11 first month, then $22` plain text.
+const OPENING_DELIMITER = /(?<![\d$\\])\$/
+const CLOSING_DELIMITER = /\$(?![\d$])/
+
+// No whitespace directly inside the delimiters, as in Pandoc. For existing documents, exactly one
+// space on both sides is a formula as well: the button used to insert `$  $` and to leave the cursor
+// between the spaces, which produced `$ x^2 $`.
+const TIGHT_CONTENT = /[^$\s](?:[^$]*[^$\s])?/
+const SPACED_CONTENT = / [^$\s](?:[^$]*[^$\s])? /
+
+const CONTENT = `(?:${TIGHT_CONTENT.source}|${SPACED_CONTENT.source})`
+
+const INLINE_FORMULA = `${OPENING_DELIMITER.source}${CONTENT}${CLOSING_DELIMITER.source}`
+const INLINE_MATH = new RegExp(INLINE_FORMULA, 'g')
+const INLINE_MATH_FIRST = new RegExp(INLINE_FORMULA)
+// Any pair of delimiters, also one without content yet.
+const INLINE_MATH_PAIR = new RegExp(`${OPENING_DELIMITER.source}([^$]*)${CLOSING_DELIMITER.source}`, 'g')
+const INLINE_MATH_CONTENT = new RegExp(`^${CONTENT}$`)
+const BLOCK_MATH = /\$\$([\s\S]+?)\$\$/g
+
+interface MathMatch {
+  index: number
+  length: number
+  content: string
+}
+
+type MathFinder = (node: Node) => MathMatch[]
+
+function textOf (node: Node): string {
+  return node.textBetween(0, node.content.size, null, '\n')
+}
+
+// Stands in for a `$` inside inline code while a block is searched. It is neither whitespace, a digit
+// nor a delimiter.
+const CODE_DOLLAR = '\u0000'
+
+// The text of a text block and a copy of it to search in. Text nodes add their text and other inline
+// nodes what their type declares, as in `textOf`. Inline code is never a formula, so each of its `$` is
+// replaced. Both strings have the same length.
+function blockText (node: Node): { text: string, scan: string } {
+  let text = ''
+  let scan = ''
+  node.forEach((child) => {
+    const part = child.isText ? (child.text ?? '') : (child.type.spec.leafText?.(child) ?? '')
+    const isCode = child.isText && child.marks.some((mark) => mark.type.name === 'code')
+    text += part
+    scan += isCode ? part.replace(/\$/g, CODE_DOLLAR) : part
+  })
+  return { text, scan }
+}
+
+// The formulas of one text block. `scan` is searched, `text` supplies their content.
+function matchMath (regex: RegExp, delimiter: string, text: string, scan: string = text): MathMatch[] {
+  const edge = delimiter.length
+  return Array.from(scan.matchAll(regex), (match) => ({
+    index: match.index,
+    length: match[0].length,
+    content: text.slice(match.index + edge, match.index + match[0].length - edge)
+  }))
+}
+
+const findBlockMath: MathFinder = (node) => matchMath(BLOCK_MATH, '$$', textOf(node))
+const findInlineMath: MathFinder = (node) => {
+  const { text, scan } = blockText(node)
+  return matchMath(INLINE_MATH, '$', text, scan)
+}
+
+function isInInlineCode (state: EditorState, pos: number): boolean {
+  const marks = state.doc.resolve(pos).marks()
+  return marks.some((mark) => mark.type.name === 'code')
+}
+
+// Whether `text` is one complete inline formula, given the characters before and after it.
+function isInlineMath (text: string, before = '', after = ''): boolean {
+  return INLINE_MATH_FIRST.exec(`${before}${text}${after}`)?.[0] === text
+}
+
+// The delimiters of the inline formula around the cursor, as document positions. A pair without
+// content is a formula that is being typed.
 function findInlineMathBoundaries (state: EditorState): { before: number, after: number } | null {
   const { from } = state.selection
   const $pos = state.doc.resolve(from)
-  const parentStart = $pos.start()
-  const parent = $pos.parent
-  const text = parent.textBetween(0, parent.content.size, null, '\n')
-  const posInParent = from - parentStart
-  const before = text.lastIndexOf('$', posInParent - 1)
-  if (before === -1) return null
-  if (before > 0 && text[before - 1] === '$') return null
-  const after = text.indexOf('$', posInParent)
-  if (after === -1 || after < posInParent) return null
-  if (after + 1 < text.length && text[after + 1] === '$') return null
-  return { before: parentStart + before, after: parentStart + after }
+  const { text, scan } = blockText($pos.parent)
+  const posInParent = from - $pos.start()
+  for (const { index, length, content } of matchMath(INLINE_MATH_PAIR, '$', text, scan)) {
+    const after = index + length - 1
+    if (index >= posInParent || after < posInParent) continue
+    if (content.trim() !== '' && !INLINE_MATH_CONTENT.test(content)) return null
+    return { before: $pos.start() + index, after: $pos.start() + after }
+  }
+  return null
 }
 
 function wrapWithMath (
@@ -92,14 +171,17 @@ export async function isMathInlineActive (editor: Editor): Promise<boolean> {
   const { selection } = state
   const { from, to } = selection
   if (!selection.empty) {
+    if (isInInlineCode(state, from)) return false
     const text = state.doc.textBetween(from, to)
-    if (text.startsWith('$') && !text.startsWith('$$') && text.endsWith('$') && !text.endsWith('$$')) return true
+    // One character on each side is enough to apply the delimiter rules to the pair around the selection.
     const before = from > 0 ? state.doc.textBetween(from - 1, from) : ''
     const after = to < state.doc.content.size ? state.doc.textBetween(to, to + 1) : ''
+    // The selection is a formula, `$x^2$`, or the content of one, `x^2` selected in `$x^2$`.
+    if (isInlineMath(text, before, after)) return true
     if (before === '$' && after === '$') {
       const charBefore2 = from > 1 ? state.doc.textBetween(from - 2, from - 1) : ''
       const charAfter2 = to + 1 < state.doc.content.size ? state.doc.textBetween(to + 1, to + 2) : ''
-      return charBefore2 !== '$' && charAfter2 !== '$'
+      return isInlineMath(`$${text}$`, charBefore2, charAfter2)
     }
     return false
   }
@@ -129,13 +211,14 @@ export async function isMathBlockActive (editor: Editor): Promise<boolean> {
 }
 
 function createMathPlugin (
-  regex: RegExp,
+  key: string,
+  findMath: MathFinder,
   katexOptions: katex.KatexOptions,
   editor: Editor,
   shouldRender: (state: EditorState, pos: number, node: Node) => boolean
 ): Plugin {
   return new Plugin({
-    key: new PluginKey('mathematics-' + regex.source),
+    key: new PluginKey(key),
     state: {
       init () {
         return { decorations: undefined as DecorationSet | undefined }
@@ -153,15 +236,9 @@ function createMathPlugin (
           if (!node.inlineContent) return true
           if (!shouldRender(newState, pos, node)) return false
 
-          const text = node.textBetween(0, node.content.size, null, '\n')
-          regex.lastIndex = 0
-          let match: RegExpExecArray | null
-
-          while ((match = regex.exec(text)) !== null) {
-            const from = pos + 1 + match.index
-            const to = from + match[0].length
-            const content = match.slice(1).find(Boolean)
-            if (content === undefined) continue
+          for (const { index, length, content } of findMath(node)) {
+            const from = pos + 1 + index
+            const to = from + length
 
             const isCollapsed = selection.from === selection.to
             const anchorIsInside = selection.anchor >= from && selection.anchor <= to
@@ -277,8 +354,8 @@ export const MathematicsExtension = Mathematics.extend({
               }
               return true
             }
-            const tr = state.tr.insertText('$  $', from)
-            if (dispatch !== undefined) dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 2)))
+            const tr = state.tr.insertText('$$', from)
+            if (dispatch !== undefined) dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1)))
             return true
           }
 
@@ -303,9 +380,16 @@ export const MathematicsExtension = Mathematics.extend({
   },
   addProseMirrorPlugins () {
     return [
-      createMathPlugin(/\$\$([\s\S]+?)\$\$/g, { displayMode: true, throwOnError: false }, this.editor, shouldRender),
       createMathPlugin(
-        /(?<!\$)\$([^$]+?)\$(?!\$)/g,
+        'mathematics-block',
+        findBlockMath,
+        { displayMode: true, throwOnError: false },
+        this.editor,
+        shouldRender
+      ),
+      createMathPlugin(
+        'mathematics-inline',
+        findInlineMath,
         { displayMode: false, throwOnError: false },
         this.editor,
         shouldRender
