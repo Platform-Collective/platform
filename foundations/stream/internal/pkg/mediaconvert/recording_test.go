@@ -332,6 +332,43 @@ func TestTerminateDoesNotBlockOnRequestBodyAndWriteCannotAppendAfterIt(t *testin
 	}
 }
 
+func TestCompletionAcrossInactivityTimeout(t *testing.T) {
+	w, stg, ctx := newRecoveryRecording(t)
+	coordinator, h := recoveryHTTP(t, w, ctx)
+	const timeout = 500 * time.Millisecond
+	coordinator.conf.Timeout = timeout
+	coordinator.manageRecoveryTimeout(w)
+
+	// Keep the backend busy past the upload's inactivity deadline.
+	stg.beforeComplete = func(context.Context) { time.Sleep(2 * timeout) }
+	data := []byte("recording")
+	offset := strconv.Itoa(len(data))
+	patch := serveRecording(h, w.info.ID, http.MethodPatch, map[string]string{
+		"Upload-Offset": "0", "Upload-Length": offset,
+	}, data)
+	if patch.Code != http.StatusNoContent || !bytes.Equal(stg.object, data) {
+		t.Fatalf("final PATCH: %d: %s", patch.Code, patch.Body)
+	}
+
+	head := serveRecording(h, w.info.ID, http.MethodHead, nil, nil)
+	if head.Code != http.StatusOK || head.Header().Get("Upload-Offset") != offset {
+		t.Fatalf("HEAD after successful completion: %d: %s", head.Code, head.Body)
+	}
+	w.mu.Lock()
+	retentionEnd := w.completedAt.Add(timeout)
+	w.mu.Unlock()
+	waitFor(t, func() bool { _, ok := coordinator.streams.Load(w.info.ID); return !ok }, "completed upload did not expire")
+	if time.Now().Before(retentionEnd) {
+		t.Fatal("completed upload expired before the confirmation window elapsed")
+	}
+	if head := serveRecording(h, w.info.ID, http.MethodHead, nil, nil); head.Code != http.StatusNotFound {
+		t.Fatalf("HEAD after completion retention elapsed: %d: %s", head.Code, head.Body)
+	}
+	if stg.cancelCalls != 0 || !bytes.Equal(stg.object, data) {
+		t.Fatal("expiry affected the completed object")
+	}
+}
+
 func TestTimeoutRefreshAndCompletedRetention(t *testing.T) {
 	w, _, ctx := newRecoveryRecording(t)
 	coordinator := NewStreamCoordinator(ctx, &config.Config{

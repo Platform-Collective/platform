@@ -40,6 +40,7 @@ type recoveryUpload struct {
 	doneOnce         sync.Once
 	terminated       bool
 	completed        bool
+	finishing        chan struct{}
 	completionFailed bool
 	lastActivity     time.Time
 	completedAt      time.Time
@@ -208,14 +209,16 @@ func (w *recoveryUpload) FinishUpload(ctx context.Context) error {
 
 func (w *recoveryUpload) finish(ctx context.Context) error {
 	w.mu.Lock()
-	terminated, completed := w.terminated, w.completed
-	w.mu.Unlock()
-	if terminated {
+	if w.terminated {
+		w.mu.Unlock()
 		return handler.ErrNotFound
 	}
-	if completed {
+	if w.completed {
+		w.mu.Unlock()
 		return nil
 	}
+	w.finishing = make(chan struct{})
+	w.mu.Unlock()
 
 	finishCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
@@ -223,6 +226,8 @@ func (w *recoveryUpload) finish(ctx context.Context) error {
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	close(w.finishing)
+	w.finishing = nil
 	if err != nil {
 		// Hide incomplete metadata from HEAD, but do not abort a completion that may still be running.
 		// Expiry owns cleanup after ambiguous errors.
@@ -346,6 +351,17 @@ func (s *StreamCoordinator) manageRecoveryTimeout(w *recoveryUpload) {
 			}
 			remaining := time.Until(activity.Add(s.conf.Timeout))
 			expired := w.terminated || remaining <= 0
+			if expired && w.finishing != nil {
+				// A successful completion starts a new confirmation window.
+				finishing := w.finishing
+				w.mu.Unlock()
+				select {
+				case <-finishing:
+					continue
+				case <-s.mainContext.Done():
+					return
+				}
+			}
 			if expired && !w.completed && !w.terminated {
 				// Invalidate under the lock that refreshes the activity, so that no request revives the upload.
 				w.terminated = true
