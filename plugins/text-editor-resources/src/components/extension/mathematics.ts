@@ -84,14 +84,14 @@ function textOf (node: Node): string {
 // nor a delimiter.
 const CODE_DOLLAR = '\u0000'
 
-// The text of a text block and a copy of it to search in. Text nodes add their text and other inline
-// nodes what their type declares, as in `textOf`. Inline code is never a formula, so each of its `$` is
-// replaced. Both strings have the same length.
+// The text of a text block and a copy of it to search in. A text node adds its text and any other
+// node a line break, as in `textOf`, so the text has one character per position of the block. Inline
+// code is never a formula, so each of its `$` is replaced.
 function blockText (node: Node): { text: string, scan: string } {
   let text = ''
   let scan = ''
   node.forEach((child) => {
-    const part = child.isText ? (child.text ?? '') : (child.type.spec.leafText?.(child) ?? '')
+    const part = child.isText ? (child.text ?? '') : '\n'
     const isCode = child.isText && child.marks.some((mark) => mark.type.name === 'code')
     text += part
     scan += isCode ? part.replace(/\$/g, CODE_DOLLAR) : part

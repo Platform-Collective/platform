@@ -15,6 +15,8 @@
 //
 
 import { Editor } from '@tiptap/core'
+import { type Plugin } from '@tiptap/pm/state'
+import { type DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { isMathInlineActive, isStandaloneMathExpression, MathematicsExtension } from './mathematics'
 
@@ -81,6 +83,23 @@ function rendered (editor: Editor): string[] {
   )
 }
 
+// The formulas that are rendered, with the document text they cover. A line break shows as `\n`.
+function renderedRanges (editor: Editor): Array<{ source: string, range: string }> {
+  // The key of a plugin is not part of its type. It contains the name of the key.
+  const isInlineMath = (plugin: Plugin): boolean =>
+    (plugin.spec.key as unknown as { key: string } | undefined)?.key.includes('mathematics-inline') === true
+  const plugin = editor.state.plugins.find(isInlineMath)
+  if (plugin === undefined) throw new Error('The inline mathematics plugin is missing.')
+  const { decorations } = plugin.getState(editor.state) as { decorations: DecorationSet }
+  return decorations
+    .find(0, editor.state.doc.content.size)
+    .filter((decoration) => decoration.from !== decoration.to)
+    .map((decoration) => ({
+      source: String(decoration.spec.content),
+      range: editor.state.doc.textBetween(decoration.from, decoration.to, null, '\n')
+    }))
+}
+
 describe('inline formulas in the editor', () => {
   it.each([
     '($11 first month, then $22)',
@@ -132,10 +151,18 @@ describe('inline formulas in the editor', () => {
     expect(rendered(editor)).toEqual(['x^2', 'x^2'])
   })
 
-  it('renders a formula that runs over a line break', () => {
+  it('renders a formula that runs over a line break, with the break in its source', () => {
     const editor = createEditor('<p>Value $a +<br>b$ end</p>')
-    expect(rendered(editor)).toEqual(['a +b'])
+    expect(renderedRanges(editor)).toEqual([{ source: 'a +\nb', range: '$a +\nb$' }])
   })
+
+  it.each(['a<br>$x$', '5<br>$x$'])(
+    'renders the formula behind a line break in "%s" from its first delimiter',
+    (html) => {
+      const editor = createEditor(`<p>${html}</p>`)
+      expect(renderedRanges(editor)).toEqual([{ source: 'x', range: '$x$' }])
+    }
+  )
 
   it('leaves block formulas as they are', () => {
     const editor = createEditor('<p>$$a + b$$ and $x^2$</p>')
@@ -297,5 +324,13 @@ describe('inline formula button', () => {
     await expect(isMathInlineActive(editor)).resolves.toBe(true)
     editor.commands.setTextSelection({ from: 8, to: 11 })
     await expect(isMathInlineActive(editor)).resolves.toBe(true)
+  })
+
+  it('is active in a formula behind a line break and removes only its delimiters', async () => {
+    const editor = createEditor('<p>a<br>$x^2$</p>')
+    editor.commands.setTextSelection(5)
+    await expect(isMathInlineActive(editor)).resolves.toBe(true)
+    editor.commands.insertMathInline()
+    expect(editor.getHTML()).toBe('<p>a<br>x^2</p><p></p>')
   })
 })
