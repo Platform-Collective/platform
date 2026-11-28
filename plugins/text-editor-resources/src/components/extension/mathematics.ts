@@ -198,8 +198,10 @@ export async function isMathInlineActive (editor: Editor): Promise<boolean> {
   if (!selection.empty) {
     if (isInInlineCode(state, from)) return false
     const text = state.doc.textBetween(from, to)
-    // Two characters on each side are enough to apply the delimiter rules to the pair around the selection.
-    const readDocument = (start: number, end: number): string => state.doc.textBetween(start, end)
+    // Two characters on each side are enough to apply the delimiter rules to the pair around the
+    // selection. The document may end closer.
+    const readDocument = (start: number, end: number): string =>
+      state.doc.textBetween(Math.max(0, start), Math.min(end, state.doc.content.size))
     const around = contextAround(readDocument, from, to)
     // The selection is a formula, `$x^2$`, or the content of one, `x^2` selected in `$x^2$`.
     if (isInlineMath(text, around.before, around.after)) return true

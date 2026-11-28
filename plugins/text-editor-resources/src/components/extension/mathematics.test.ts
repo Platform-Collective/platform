@@ -55,17 +55,22 @@ afterEach(() => {
   editors = []
 })
 
-// An editor that shows the content followed by an empty paragraph, with the cursor in the empty
-// paragraph. That is the state after typing in the first paragraph and clicking away.
-function createEditor (html: string): Editor {
+// An editor that shows the content as the whole document, with the cursor at its end.
+function createEditorOf (html: string): Editor {
   const editor = new Editor({
     element: document.createElement('div'),
     extensions: [StarterKit, MathematicsExtension],
-    content: `${html}<p></p>`
+    content: html
   })
   editors.push(editor)
   editor.commands.focus('end')
   return editor
+}
+
+// An editor that shows the content followed by an empty paragraph, with the cursor in the empty
+// paragraph. That is the state after typing in the first paragraph and clicking away.
+function createEditor (html: string): Editor {
+  return createEditorOf(`${html}<p></p>`)
 }
 
 // The TeX source of every formula that is shown rendered, in document order.
@@ -282,6 +287,15 @@ describe('inline formula button', () => {
     editor.commands.setTextSelection({ from: 7, to: 14 })
     await expect(isMathInlineActive(editor)).resolves.toBe(true)
     editor.commands.setTextSelection({ from: 8, to: 13 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(true)
+  })
+
+  it('is active for a selected formula and for selected formula content that end the document', async () => {
+    const editor = createEditorOf('<p>Value $x^2$</p>')
+    // "$x^2$" and then "x^2"
+    editor.commands.setTextSelection({ from: 7, to: 12 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(true)
+    editor.commands.setTextSelection({ from: 8, to: 11 })
     await expect(isMathInlineActive(editor)).resolves.toBe(true)
   })
 })
