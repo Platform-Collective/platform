@@ -61,8 +61,8 @@ const INLINE_FORMULA = [
 ].join('|')
 const INLINE_MATH = new RegExp(INLINE_FORMULA, 'g')
 const INLINE_MATH_FIRST = new RegExp(INLINE_FORMULA)
-// Any pair of delimiters, also one without content yet.
-const INLINE_MATH_PAIR = new RegExp(`${OPENING_DELIMITER.source}([^$]*)${CLOSING_DELIMITER.source}`, 'g')
+// A pair of delimiters with nothing but whitespace between them is a formula that is being typed.
+const INLINE_MATH_PAIR = new RegExp(`${OPENING_DELIMITER.source}\\s*${CLOSING_DELIMITER.source}`, 'g')
 const BLOCK_MATH = /\$\$([\s\S]+?)\$\$/g
 
 // The delimiter rules look at up to two characters outside of a formula.
@@ -137,23 +137,23 @@ function contextAround (
   }
 }
 
-// The delimiters of the inline formula around the cursor, as document positions. A pair without
-// content is a formula that is being typed.
+// The delimiters of the inline formula around the cursor, as document positions: a formula that is
+// rendered, or a pair of delimiters with nothing but whitespace between them, which is a formula
+// that is being typed. The rendered formulas are searched first. A search for any pair of delimiters
+// stops at an earlier pair such as `$5 for $` in `Pay $5 for $x^2$`, which takes the opening
+// delimiter of the formula.
 function findInlineMathBoundaries (state: EditorState): { before: number, after: number } | null {
   const { from } = state.selection
   const $pos = state.doc.resolve(from)
-  const { text, scan } = blockText($pos.parent)
   const posInParent = from - $pos.start()
-  const readScan = (start: number, end: number): string => scan.slice(start, end)
-  for (const { index, length, content } of matchMath(INLINE_MATH_PAIR, '$', text, scan)) {
-    const after = index + length - 1
-    if (index >= posInParent || after < posInParent) continue
-    // The delimiter rules also look at the characters around the pair, so the pair is checked where it stands.
-    const around = contextAround(readScan, index, index + length)
-    if (content.trim() !== '' && !isInlineMath(readScan(index, index + length), around.before, around.after)) {
-      return null
+  const { text, scan } = blockText($pos.parent)
+  for (const regex of [INLINE_MATH, INLINE_MATH_PAIR]) {
+    for (const { index, length } of matchMath(regex, '$', text, scan)) {
+      const after = index + length - 1
+      if (index < posInParent && posInParent <= after) {
+        return { before: $pos.start() + index, after: $pos.start() + after }
+      }
     }
-    return { before: $pos.start() + index, after: $pos.start() + after }
   }
   return null
 }

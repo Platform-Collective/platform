@@ -333,4 +333,15 @@ describe('inline formula button', () => {
     editor.commands.insertMathInline()
     expect(editor.getHTML()).toBe('<p>a<br>x^2</p><p></p>')
   })
+
+  it.each([
+    ['Pay $5 for $x^2$ today', 14, 'Pay $5 for x^2 today'],
+    ['a$ $x$', 5, 'a$ x']
+  ])('is active in the formula of "%s" and removes only its delimiters', async (text, pos, result) => {
+    const editor = createEditor(`<p>${text}</p>`)
+    editor.commands.setTextSelection(pos)
+    await expect(isMathInlineActive(editor)).resolves.toBe(true)
+    editor.commands.insertMathInline()
+    expect(editor.state.doc.textContent).toBe(result)
+  })
 })
