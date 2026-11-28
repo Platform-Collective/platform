@@ -50,15 +50,23 @@ const CLOSING_DELIMITER = /\$(?![\d$])/
 const TIGHT_CONTENT = /[^$\s](?:[^$]*[^$\s])?/
 const SPACED_CONTENT = / [^$\s](?:[^$]*[^$\s])? /
 
-const CONTENT = `(?:${TIGHT_CONTENT.source}|${SPACED_CONTENT.source})`
+// In the single-space form, a digit one space outside of a delimiter makes it the sign of a price,
+// as in `$ 5 or $ 7` and `96 $ or 48 $`.
+const SPACED_OPENING_DELIMITER = /(?<!\d )(?<![\d$\\])\$/
+const SPACED_CLOSING_DELIMITER = /\$(?![\d$])(?! \d)/
 
-const INLINE_FORMULA = `${OPENING_DELIMITER.source}${CONTENT}${CLOSING_DELIMITER.source}`
+const INLINE_FORMULA = [
+  `${OPENING_DELIMITER.source}${TIGHT_CONTENT.source}${CLOSING_DELIMITER.source}`,
+  `${SPACED_OPENING_DELIMITER.source}${SPACED_CONTENT.source}${SPACED_CLOSING_DELIMITER.source}`
+].join('|')
 const INLINE_MATH = new RegExp(INLINE_FORMULA, 'g')
 const INLINE_MATH_FIRST = new RegExp(INLINE_FORMULA)
 // Any pair of delimiters, also one without content yet.
 const INLINE_MATH_PAIR = new RegExp(`${OPENING_DELIMITER.source}([^$]*)${CLOSING_DELIMITER.source}`, 'g')
-const INLINE_MATH_CONTENT = new RegExp(`^${CONTENT}$`)
 const BLOCK_MATH = /\$\$([\s\S]+?)\$\$/g
+
+// The delimiter rules look at up to two characters outside of a formula.
+const DELIMITER_CONTEXT = 2
 
 interface MathMatch {
   index: number
@@ -117,6 +125,18 @@ function isInlineMath (text: string, before = '', after = ''): boolean {
   return INLINE_MATH_FIRST.exec(`${before}${text}${after}`)?.[0] === text
 }
 
+// Up to `DELIMITER_CONTEXT` characters before `from` and after `to`, read with `read`.
+function contextAround (
+  read: (from: number, to: number) => string,
+  from: number,
+  to: number
+): { before: string, after: string } {
+  return {
+    before: read(Math.max(0, from - DELIMITER_CONTEXT), from),
+    after: read(to, to + DELIMITER_CONTEXT)
+  }
+}
+
 // The delimiters of the inline formula around the cursor, as document positions. A pair without
 // content is a formula that is being typed.
 function findInlineMathBoundaries (state: EditorState): { before: number, after: number } | null {
@@ -124,10 +144,15 @@ function findInlineMathBoundaries (state: EditorState): { before: number, after:
   const $pos = state.doc.resolve(from)
   const { text, scan } = blockText($pos.parent)
   const posInParent = from - $pos.start()
+  const readScan = (start: number, end: number): string => scan.slice(start, end)
   for (const { index, length, content } of matchMath(INLINE_MATH_PAIR, '$', text, scan)) {
     const after = index + length - 1
     if (index >= posInParent || after < posInParent) continue
-    if (content.trim() !== '' && !INLINE_MATH_CONTENT.test(content)) return null
+    // The delimiter rules also look at the characters around the pair, so the pair is checked where it stands.
+    const around = contextAround(readScan, index, index + length)
+    if (content.trim() !== '' && !isInlineMath(readScan(index, index + length), around.before, around.after)) {
+      return null
+    }
     return { before: $pos.start() + index, after: $pos.start() + after }
   }
   return null
@@ -173,15 +198,14 @@ export async function isMathInlineActive (editor: Editor): Promise<boolean> {
   if (!selection.empty) {
     if (isInInlineCode(state, from)) return false
     const text = state.doc.textBetween(from, to)
-    // One character on each side is enough to apply the delimiter rules to the pair around the selection.
-    const before = from > 0 ? state.doc.textBetween(from - 1, from) : ''
-    const after = to < state.doc.content.size ? state.doc.textBetween(to, to + 1) : ''
+    // Two characters on each side are enough to apply the delimiter rules to the pair around the selection.
+    const readDocument = (start: number, end: number): string => state.doc.textBetween(start, end)
+    const around = contextAround(readDocument, from, to)
     // The selection is a formula, `$x^2$`, or the content of one, `x^2` selected in `$x^2$`.
-    if (isInlineMath(text, before, after)) return true
-    if (before === '$' && after === '$') {
-      const charBefore2 = from > 1 ? state.doc.textBetween(from - 2, from - 1) : ''
-      const charAfter2 = to + 1 < state.doc.content.size ? state.doc.textBetween(to + 1, to + 2) : ''
-      return isInlineMath(`$${text}$`, charBefore2, charAfter2)
+    if (isInlineMath(text, around.before, around.after)) return true
+    if (around.before.endsWith('$') && around.after.startsWith('$')) {
+      const pair = contextAround(readDocument, from - 1, to + 1)
+      return isInlineMath(`$${text}$`, pair.before, pair.after)
     }
     return false
   }

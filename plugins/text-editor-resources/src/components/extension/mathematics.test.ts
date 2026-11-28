@@ -77,8 +77,20 @@ function rendered (editor: Editor): string[] {
 }
 
 describe('inline formulas in the editor', () => {
-  it.each(['($11 first month, then $22)', 'Total: $5 and $10', 'It costs $11 for the first month, then $22.'])(
-    'leaves the prices in "%s" as text',
+  it.each([
+    '($11 first month, then $22)',
+    'Total: $5 and $10',
+    'It costs $11 for the first month, then $22.',
+    '$5-$10',
+    '$5/$6'
+  ])('leaves the prices in "%s" as text', (text) => {
+    const editor = createEditor(`<p>${text}</p>`)
+    expect(rendered(editor)).toEqual([])
+    expect(editor.state.doc.textContent).toBe(text)
+  })
+
+  it.each(['$ 5 or $ 7', 'It costs $ 5, $ 6 or $ 7.', 'It costs 96 $ or 48 $ per month'])(
+    'leaves the prices with a space in "%s" as text',
     (text) => {
       const editor = createEditor(`<p>${text}</p>`)
       expect(rendered(editor)).toEqual([])
@@ -97,6 +109,29 @@ describe('inline formulas in the editor', () => {
     expect(rendered(editor)).toEqual(['x^2', 'a + b', ' x^2 '])
   })
 
+  it('renders the single-space form of a formula that starts with a digit', () => {
+    const editor = createEditor('<p>Value $ 2x + 1 $ end</p>')
+    expect(rendered(editor)).toEqual([' 2x + 1 '])
+  })
+
+  it.each([
+    ['With n = 2 $ x^2 $ grows fast', 'before the opening delimiter'],
+    ['The result is $ x^2 $ 2 times', 'behind the closing delimiter']
+  ])('does not render "%s" because of a digit one space %s', (text) => {
+    const editor = createEditor(`<p>${text}</p>`)
+    expect(rendered(editor)).toEqual([])
+  })
+
+  it('renders a tight formula next to a number', () => {
+    const editor = createEditor('<p>With n = 2 $x^2$ grows fast, and the result is $x^2$ 2 times</p>')
+    expect(rendered(editor)).toEqual(['x^2', 'x^2'])
+  })
+
+  it('renders a formula that runs over a line break', () => {
+    const editor = createEditor('<p>Value $a +<br>b$ end</p>')
+    expect(rendered(editor)).toEqual(['a +b'])
+  })
+
   it('leaves block formulas as they are', () => {
     const editor = createEditor('<p>$$a + b$$ and $x^2$</p>')
     expect(rendered(editor)).toEqual(['a + b', 'x^2'])
@@ -104,9 +139,11 @@ describe('inline formulas in the editor', () => {
 
   it.each([
     ['100$ and $5', 'a digit before the opening delimiter'],
+    ['It costs 96$ today and 48$ tomorrow.', 'a digit before the opening delimiter'],
     ['$x^2$5', 'a digit after the closing delimiter'],
     ['US$5 and AU$7', 'a digit after the closing delimiter'],
-    ['\\$5 and $7', 'an escaped dollar sign']
+    ['\\$5 and $7', 'an escaped dollar sign'],
+    ['It costs \\$x\\$ today.', 'escaped dollar signs']
   ])('does not render "%s" because of %s', (text) => {
     const editor = createEditor(`<p>${text}</p>`)
     expect(rendered(editor)).toEqual([])
@@ -117,6 +154,19 @@ describe('inline formulas in the editor', () => {
     expect(rendered(editor)).toEqual([])
     editor.commands.setTextSelection(25)
     await expect(isMathInlineActive(editor)).resolves.toBe(false)
+  })
+
+  it('renders the formula behind inline code with a single dollar sign', () => {
+    const editor = createEditor('<p>Pass <code>"$f"</code> to $x^2$</p>')
+    expect(rendered(editor)).toEqual(['x^2'])
+  })
+
+  it('leaves long text without a closing dollar sign as text', () => {
+    // Jest aborts a test that takes longer than five seconds.
+    const text = `$ ${'lorem ipsum dolor sit amet '.repeat(4000)}`.trimEnd()
+    const editor = createEditor(`<p>${text}</p>`)
+    expect(rendered(editor)).toEqual([])
+    expect(editor.state.doc.textContent).toBe(text)
   })
 
   it('shows the source of a formula while the cursor is in it and renders it afterwards', () => {
@@ -164,6 +214,26 @@ describe('inline formula button', () => {
     await expect(isMathInlineActive(editor)).resolves.toBe(false)
   })
 
+  it('is not active for monthly amounts, with the cursor and with a selection', async () => {
+    const editor = createEditor('<p>It costs $11 for the first month, then $22.</p>')
+    editor.commands.setTextSelection(13)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    // "$11 for the first month, then $" and then "11 for the first month, then "
+    editor.commands.setTextSelection({ from: 10, to: 41 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    editor.commands.setTextSelection({ from: 11, to: 40 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+  })
+
+  it.each([
+    ['Total: $ 5 or $ 7 today', 11],
+    ['It costs 96 $ or 48 $ per month', 16]
+  ])('is not active between the dollar signs of prices with a space in "%s"', async (text, pos) => {
+    const editor = createEditor(`<p>${text}</p>`)
+    editor.commands.setTextSelection(pos)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+  })
+
   it('is active in the single-space form', async () => {
     const editor = createEditor('<p>Value $ x^2 $ end</p>')
     editor.commands.setTextSelection(10)
@@ -179,12 +249,39 @@ describe('inline formula button', () => {
     await expect(isMathInlineActive(editor)).resolves.toBe(false)
   })
 
+  it('is not active for a selection inside prices with a space', async () => {
+    const editor = createEditor('<p>Total: $ 5 or $ 7 today</p>')
+    // "$ 5 or $" and then " 5 or "
+    editor.commands.setTextSelection({ from: 8, to: 16 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    editor.commands.setTextSelection({ from: 9, to: 15 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+  })
+
+  it('is not active for a selection inside amounts with a space before the dollar sign', async () => {
+    const editor = createEditor('<p>It costs 96 $ or 48 $ per month</p>')
+    // "$ or 48 $" and then " or 48 "
+    editor.commands.setTextSelection({ from: 13, to: 22 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    editor.commands.setTextSelection({ from: 14, to: 21 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+  })
+
   it('is active for a selected formula and for selected formula content', async () => {
     const editor = createEditor('<p>Value $x^2$ end</p>')
     // "$x^2$" and then "x^2"
     editor.commands.setTextSelection({ from: 7, to: 12 })
     await expect(isMathInlineActive(editor)).resolves.toBe(true)
     editor.commands.setTextSelection({ from: 8, to: 11 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(true)
+  })
+
+  it('is active for a selected formula in the single-space form and for its content', async () => {
+    const editor = createEditor('<p>Value $ x^2 $ end</p>')
+    // "$ x^2 $" and then " x^2 ", the content with its spaces
+    editor.commands.setTextSelection({ from: 7, to: 14 })
+    await expect(isMathInlineActive(editor)).resolves.toBe(true)
+    editor.commands.setTextSelection({ from: 8, to: 13 })
     await expect(isMathInlineActive(editor)).resolves.toBe(true)
   })
 })
