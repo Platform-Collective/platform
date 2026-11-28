@@ -42,7 +42,9 @@ function renderKatex (content: string, element: HTMLElement, options: katex.Kate
 // share them. A delimiter is neither part of `$$`, nor escaped, nor directly next to a digit, which
 // keeps prices such as `$11 first month, then $22` plain text.
 const OPENING_DELIMITER = /(?<![\d$\\])\$/
-const CLOSING_DELIMITER = /\$(?![\d$])/
+// A closing delimiter is escaped behind an odd number of backslashes. The source of a formula may
+// end with `\\`.
+const CLOSING_DELIMITER = /(?<=(?:^|[^\\])(?:\\\\)*)\$(?![\d$])/
 
 // No whitespace directly inside the delimiters, as in Pandoc. For existing documents, exactly one
 // space on both sides is a formula as well: the button used to insert `$  $` and to leave the cursor
@@ -51,9 +53,9 @@ const TIGHT_CONTENT = /[^$\s](?:[^$]*[^$\s])?/
 const SPACED_CONTENT = / [^$\s](?:[^$]*[^$\s])? /
 
 // In the single-space form, a digit one space outside of a delimiter makes it the sign of a price,
-// as in `$ 5 or $ 7` and `96 $ or 48 $`.
-const SPACED_OPENING_DELIMITER = /(?<!\d )(?<![\d$\\])\$/
-const SPACED_CLOSING_DELIMITER = /\$(?![\d$])(?! \d)/
+// as in `$ 5 or $ 7` and `96 $ or 48 $`. The two lookarounds are the whole of this rule.
+const SPACED_OPENING_DELIMITER = new RegExp(`(?<!\\d )${OPENING_DELIMITER.source}`)
+const SPACED_CLOSING_DELIMITER = new RegExp(`${CLOSING_DELIMITER.source}(?! \\d)`)
 
 const INLINE_FORMULA = [
   `${OPENING_DELIMITER.source}${TIGHT_CONTENT.source}${CLOSING_DELIMITER.source}`,

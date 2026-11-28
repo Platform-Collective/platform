@@ -138,6 +138,11 @@ describe('inline formulas in the editor', () => {
     expect(rendered(editor)).toEqual([' 2x + 1 '])
   })
 
+  it('renders a formula whose source ends with a double backslash', () => {
+    const editor = createEditor('<p>Value $a\\\\$ end</p>')
+    expect(rendered(editor)).toEqual(['a\\\\'])
+  })
+
   it.each([
     ['With n = 2 $ x^2 $ grows fast', 'before the opening delimiter'],
     ['The result is $ x^2 $ 2 times', 'behind the closing delimiter']
@@ -175,7 +180,9 @@ describe('inline formulas in the editor', () => {
     ['$x^2$5', 'a digit after the closing delimiter'],
     ['US$5 and AU$7', 'a digit after the closing delimiter'],
     ['\\$5 and $7', 'an escaped dollar sign'],
-    ['It costs \\$x\\$ today.', 'escaped dollar signs']
+    ['It costs \\$x\\$ today.', 'escaped dollar signs'],
+    // The two rows above stop at the opening delimiter, this one only at the closing delimiter.
+    ['literal $x\\$ end', 'an escaped closing dollar sign']
   ])('does not render "%s" because of %s', (text) => {
     const editor = createEditor(`<p>${text}</p>`)
     expect(rendered(editor)).toEqual([])
