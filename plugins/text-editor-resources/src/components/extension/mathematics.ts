@@ -111,9 +111,21 @@ function matchMath (regex: RegExp, delimiter: string, text: string, offset = 0):
   }))
 }
 
+function overlapsMath (matches: MathMatch[], from: number, to: number): boolean {
+  return matches.some(({ index, length }) => from < index + length && index < to)
+}
+
+function findInlineMathInRun (run: InlineTextRun, blocks: MathMatch[]): MathMatch[] {
+  return matchMath(INLINE_MATH, '$', run.text, run.start).filter(
+    ({ index, length }) => !overlapsMath(blocks, index, index + length)
+  )
+}
+
 const findBlockMath: MathFinder = (node) => matchMath(BLOCK_MATH, '$$', textOf(node))
-const findInlineMath: MathFinder = (node) =>
-  inlineTextRuns(node).flatMap(({ start, text }) => matchMath(INLINE_MATH, '$', text, start))
+const findInlineMath: MathFinder = (node) => {
+  const blocks = findBlockMath(node)
+  return inlineTextRuns(node).flatMap((run) => findInlineMathInRun(run, blocks))
+}
 
 interface MathBoundaries {
   before: number
@@ -135,7 +147,7 @@ function getInlineSelection (state: EditorState): InlineSelection | undefined {
   const from = $from.pos - position
   const to = $to.pos - position
   const blocks = findBlockMath($from.parent)
-  if (blocks.some(({ index, length }) => from < index + length && index < to)) return
+  if (overlapsMath(blocks, from, to)) return
 
   const run = inlineTextRuns($from.parent).find(({ start, text }) => start <= from && to <= start + text.length)
   if (run !== undefined) return { position, run, blocks }
@@ -146,20 +158,18 @@ function findInlineMathBoundaries (state: EditorState, inline: InlineSelection):
   const { from, to, empty } = state.selection
   const { position, run, blocks } = inline
   const start = position + run.start
-  const overlapsBlock = (before: number, after: number): boolean =>
-    blocks.some(({ index, length }) => before < position + index + length && position + index <= after)
-  const complete = matchMath(INLINE_MATH, '$', run.text, start)
+  const complete = findInlineMathInRun(run, blocks).map((match) => ({ ...match, index: position + match.index }))
   for (const { index, length } of complete) {
     const after = index + length - 1
     if (empty ? index < from && from <= after : index <= from && to <= after + 1) {
-      return overlapsBlock(index, after) ? undefined : { before: index, after }
+      return { before: index, after }
     }
   }
   if (!empty) return
   for (const match of run.text.matchAll(INLINE_MATH_PAIR)) {
     const before = start + match.index
     const after = before + match[1].length - 1
-    if (before >= from || from > after || overlapsBlock(before, after)) continue
+    if (before >= from || from > after || overlapsMath(blocks, before - position, after + 1 - position)) continue
     if (complete.some(({ index, length }) => before < index + length && index <= after)) continue
     return { before, after }
   }

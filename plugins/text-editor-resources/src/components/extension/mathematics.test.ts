@@ -335,7 +335,7 @@ describe('inline formula button', () => {
     expect(editor.commands.insertMathInline()).toBe(false)
     editor.commands.focus('end')
     expect(editor.getHTML()).toBe('<p>$x$<code>$</code>y$$</p><p></p>')
-    expect(rendered(editor)).toContain('y')
+    expect(rendered(editor)).toEqual(['y'])
   })
 
   it('leaves a caret immediately after a digit alone', () => {
