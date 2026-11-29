@@ -16,7 +16,7 @@
   import { AnyAttribute, Doc, getObjectValue } from '@hcengineering/core'
   import notification from '@hcengineering/notification'
   import { getClient, updateAttribute } from '@hcengineering/presentation'
-  import { CheckBox, Component, IconCircles, tooltip, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
+  import ui, { CheckBox, Component, IconCircles, Label, tooltip, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
   import { AttributeModel } from '@hcengineering/view'
   import { createEventDispatcher, getContext, onMount } from 'svelte'
   import { readable } from 'svelte/store'
@@ -160,6 +160,27 @@
         </div>
       {/each}
     </div>
+    {#if fields.extra.length > 0}
+      <details class="card-extra-fields" on:click|stopPropagation>
+        <summary><Label label={ui.string.ShowMore} /></summary>
+        <div class="card-metadata">
+          {#each fields.extra as attributeModel (attributeModel)}
+            <div class="card-field">
+              <ListPresenter
+                {docObject}
+                {attributeModel}
+                {props}
+                {readonly}
+                fixedColumn={false}
+                hideDivider
+                value={getObjectValue(attributeModel.key, docObject)}
+                onChange={getOnChange(docObject, attributeModel)}
+              />
+            </div>
+          {/each}
+        </div>
+      </details>
+    {/if}
   {:else}
     <div class="draggable-container">
       <div class="draggable-mark">
@@ -367,6 +388,16 @@
       align-items: center;
       gap: 0.25rem;
       min-width: 0;
+    }
+    .card-extra-fields {
+      grid-column: 1 / -1;
+      min-width: 0;
+
+      summary {
+        cursor: pointer;
+        min-height: 44px;
+        padding: 0.75rem 0.25rem;
+      }
     }
     .card-field {
       display: flex;

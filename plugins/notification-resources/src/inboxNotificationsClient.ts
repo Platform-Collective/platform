@@ -112,10 +112,10 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
     this.unreadQuery.query(
       notification.class.InboxNotification,
       { user: account.uuid, archived: false, isViewed: false },
-      (result: InboxNotification[]) => {
-        this.unreadCount.set(result.length)
+      (result) => {
+        this.unreadCount.set(result.total)
       },
-      { projection: { _id: 1 } }
+      { limit: 1, total: true, projection: { _id: 1 } }
     )
 
     this.contextsQuery.query(

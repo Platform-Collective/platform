@@ -59,11 +59,13 @@
   let legacyContext: DocNotifyContext | undefined = undefined
   let legacyMessage: ActivityMessage | undefined = undefined
   let needRestoreLoc = true
+  let locationRevision = 0
 
   let urlObjectId: Ref<Doc> | undefined = undefined
   let urlObjectClass: Ref<Class<Doc>> | undefined = undefined
 
   async function syncLocation(loc: Location): Promise<void> {
+    const revision = ++locationRevision
     if (loc.path[2] !== inboxId) {
       return
     }
@@ -90,7 +92,9 @@
     const thread = loc?.path[4] as Ref<ActivityMessage>
 
     if (docInfo._id !== doc?._id) {
-      doc = await client.findOne(docInfo._class, { _id: docInfo._id })
+      const found = await client.findOne(docInfo._class, { _id: docInfo._id })
+      if (revision !== locationRevision) return
+      doc = found
     }
 
     if (doc != null) {
@@ -101,10 +105,12 @@
       if (ctx != null) {
         legacyContext = ctx
       } else if (shouldLookupLegacyContext(doc._id, queryContext, legacyContext)) {
-        legacyContext = await client.findOne(notification.class.DocNotifyContext, {
+        const context = await client.findOne(notification.class.DocNotifyContext, {
           objectId: doc._id,
           user: getCurrentAccount().uuid
         })
+        if (revision !== locationRevision) return
+        legacyContext = context
       }
     }
 
@@ -113,6 +119,7 @@
 
     if (thread !== undefined) {
       const fn = await getResource(chunter.function.OpenThreadInSidebar)
+      if (revision !== locationRevision) return
       void fn(thread, undefined, undefined, messageInfo?.id as Ref<ActivityMessage>, { autofocus: false }, false)
     }
 
@@ -120,7 +127,9 @@
       legacyMessage = get(inboxClient.activityInboxNotifications).find(({ attachedTo }) => attachedTo === messageId)
         ?.$lookup?.attachedTo
       if (legacyMessage === undefined) {
-        legacyMessage = await client.findOne(activity.class.ActivityMessage, { _id: messageId as Ref<ActivityMessage> })
+        const message = await client.findOne(activity.class.ActivityMessage, { _id: messageId as Ref<ActivityMessage> })
+        if (revision !== locationRevision) return
+        legacyMessage = message
       }
     }
   }
@@ -163,6 +172,7 @@
   }
 
   function handleClose(): void {
+    locationRevision++
     closePanel()
     doc = undefined
     legacyContext = undefined

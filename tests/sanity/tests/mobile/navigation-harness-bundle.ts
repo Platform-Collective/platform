@@ -7,9 +7,10 @@ import sveltePreprocess from 'svelte-preprocess'
 
 /** Render shell and meeting lifecycles with controlled services and secondary views. */
 export async function buildNavigationHarnessBundle (shell = false): Promise<string> {
-  if (process.env.MOBILE_PWA_HARNESS_BUNDLE !== undefined) {
-    return await readFile(process.env.MOBILE_PWA_HARNESS_BUNDLE, 'utf8')
-  }
+  const bundle = shell
+    ? process.env.MOBILE_NAVIGATION_SHELL_HARNESS_BUNDLE
+    : process.env.MOBILE_NAVIGATION_HARNESS_BUNDLE
+  if (bundle !== undefined) return await readFile(bundle, 'utf8')
   const root = path.resolve(__dirname, '../../../..')
   const ui = path.join(root, 'packages/ui/src')
   const workbench = path.join(root, 'plugins/workbench-resources/src')
