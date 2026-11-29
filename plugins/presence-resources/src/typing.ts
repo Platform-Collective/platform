@@ -42,7 +42,7 @@ interface TypingRequest {
 interface TypingWrite {
   active: boolean
   next?: TypingRequest
-  known?: { space: Ref<Space> | undefined, until: number }
+  known?: { space: Ref<Space>, until: number }
   cleanup?: ReturnType<typeof setTimeout>
 }
 
@@ -152,9 +152,9 @@ async function writeTyping (
   await done
 }
 
-function knownTyping (entry: TypingWrite): TypingWrite['known'] {
+function knownSpace (entry: TypingWrite): Ref<Space> | undefined {
   const known = entry.known
-  return known !== undefined && known.until > Date.now() ? known : undefined
+  return known !== undefined && known.until > Date.now() ? known.space : undefined
 }
 
 async function readTypingSpace (client: Client, id: Ref<TypingIndicator>): Promise<Ref<Space> | undefined> {
@@ -174,8 +174,7 @@ export async function setTyping (
     const id = typingDocId(objectId, socialId)
     const until = Date.now() + MAX_TYPING_WRITE_AGE
     await writeTyping(client, id, async (entry, isCurrent) => {
-      const known = knownTyping(entry)
-      const existingSpace = known !== undefined ? known.space : await readTypingSpace(client, id)
+      const existingSpace = knownSpace(entry) ?? (await readTypingSpace(client, id))
       if (!isCurrent() || Date.now() >= until) return
       if (existingSpace !== undefined) {
         const result = await client.updateDoc(pulse.class.TypingIndicator, existingSpace, id, { status }, true)
@@ -201,14 +200,11 @@ export async function clearTyping (socialId: PersonId, objectId: string): Promis
     const client = getClient()
     const id = typingDocId(objectId, socialId)
     await writeTyping(client, id, async (entry, isCurrent) => {
-      const known = knownTyping(entry)
-      const space = known !== undefined
-        ? known.space
-        : await readTypingSpace(client, id)
+      const space = knownSpace(entry) ?? (await readTypingSpace(client, id))
       if (!isCurrent() || space === undefined) return
       await client.removeDoc(pulse.class.TypingIndicator, space, id)
-      // The live query may still return this record after the remove is acknowledged.
-      entry.known = { space: undefined, until: Date.now() + MAX_TYPING_WRITE_AGE }
+      // Removal and some failed writes have the same response. Read again on the next operation.
+      entry.known = undefined
     })
   } catch (err) {
     console.warn('failed to clear typing:', err)

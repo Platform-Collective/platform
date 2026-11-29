@@ -191,6 +191,19 @@ it('does not retry an empty update with a create when the record still exists', 
   expect(mockClient.findAllPage).toHaveBeenCalledTimes(2)
 })
 
+it('updates the live indicator when a clear resolves without removing it', async () => {
+  const typing = await tab()
+  await typing.setTyping(person, objectId, space)
+  mockClient.removeDoc.mockResolvedValueOnce(false)
+
+  await typing.clearTyping(person, objectId)
+  await typing.setTyping(person, objectId, space)
+
+  expect(mockClient.createDoc).toHaveBeenCalledTimes(1)
+  expect(mockClient.updateDoc).toHaveBeenCalledTimes(1)
+  expect(records.size).toBe(1)
+})
+
 it('drops a pending write when the presentation proxy switches workspaces', async () => {
   const typing = await tab()
   let finish: (value: { docs: TypingIndicator[] }) => void = () => {}
