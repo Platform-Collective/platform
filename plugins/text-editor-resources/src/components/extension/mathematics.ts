@@ -16,7 +16,7 @@
 import { type Editor } from '@tiptap/core'
 import Mathematics from '@tiptap/extension-mathematics'
 import katex from 'katex'
-import { type Node } from '@tiptap/pm/model'
+import { Fragment, type Node } from '@tiptap/pm/model'
 import { type EditorState, Plugin, PluginKey, type Transaction, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { hasTableMetadataMarker } from './shortcuts/tableMetadata'
@@ -73,8 +73,21 @@ interface MathMatch {
 
 type MathFinder = (node: Node) => MathMatch[]
 
-function textOf (node: Node): string {
-  return node.textBetween(0, node.content.size, null, '\n')
+interface BlockText {
+  text: string
+  positions: number[]
+}
+
+function projectBlockText (node: Node): BlockText {
+  let text = ''
+  const positions: number[] = []
+  // Non-leaf inline nodes add document positions but no enclosing characters to the text.
+  node.descendants((child, offset) => {
+    const part = child.text ?? (child.isLeaf ? '\n' : '')
+    text += part
+    for (let index = 0; index < part.length; index++) positions.push(offset + index)
+  })
+  return { text, positions }
 }
 
 interface InlineTextRun {
@@ -132,7 +145,14 @@ function findInlineMathInRun (run: InlineTextRun, blocks: MathMatch[]): MathMatc
   return matches
 }
 
-const findBlockMath: MathFinder = (node) => matchMath(BLOCK_MATH, '$$', textOf(node))
+const findBlockMath: MathFinder = (node) => {
+  const { text, positions } = projectBlockText(node)
+  return matchMath(BLOCK_MATH, '$$', text).map(({ index, length, content }) => {
+    const start = positions[index]
+    const end = positions[index + length - 1] + 1
+    return { index: start, length: end - start, content }
+  })
+}
 const findInlineMath: MathFinder = (node) => {
   const blocks = findBlockMath(node)
   return inlineTextRuns(node).flatMap((run) => findInlineMathInRun(run, blocks))
@@ -193,12 +213,15 @@ function canInsertInlineMath (state: EditorState, inline: InlineSelection): bool
   const end = to - position - run.start
   const before = run.text.slice(0, start)
   const after = run.text.slice(end)
-  const parentText = textOf(state.selection.$from.parent)
+  const parent = state.selection.$from.parent
   const opening = from - position
   const closing = to - position + 1
-  const withDelimiters =
-    parentText.slice(0, opening) + '$' + parentText.slice(opening, closing - 1) + '$' + parentText.slice(closing - 1)
-  const joinsBlock = matchMath(BLOCK_MATH, '$$', withDelimiters).some(({ index, length }) => {
+  const dollar = Fragment.from(state.schema.text('$'))
+  const left = parent.content.cut(0, opening).append(dollar)
+  const right = dollar.append(parent.content.cut(closing - 1))
+  const getBlocks = (content: Fragment): MathMatch[] => findBlockMath(parent.copy(left.append(content).append(right)))
+  const blocksWithDelimiters = getBlocks(parent.content.cut(opening, closing - 1))
+  const joinsBlock = blocksWithDelimiters.some(({ index, length }) => {
     const end = index + length
     return (index <= opening && opening < end) || (index <= closing && closing < end)
   })
@@ -213,8 +236,7 @@ function canInsertInlineMath (state: EditorState, inline: InlineSelection): bool
   const content = empty ? 'x' : run.text.slice(start, end)
   const formula = '$' + content + '$'
   const text = before + formula + after
-  const prospectiveText = parentText.slice(0, opening) + formula + parentText.slice(to - position)
-  const blocks = matchMath(BLOCK_MATH, '$$', prospectiveText)
+  const blocks = empty ? getBlocks(Fragment.from(state.schema.text(content))) : blocksWithDelimiters
   return findInlineMathInRun({ start: run.start, text }, blocks).some(
     ({ index, length }) => index === opening && length === formula.length
   )
@@ -272,12 +294,14 @@ export async function isMathBlockActive (editor: Editor): Promise<boolean> {
   const $pos = state.doc.resolve(from)
   const parentStart = $pos.start()
   const parent = $pos.parent
-  const text = parent.textBetween(0, parent.content.size, null, '\n')
+  const { text, positions } = projectBlockText(parent)
   const posInParent = from - parentStart
-  const before = text.lastIndexOf('$$', posInParent - 1)
+  const offset = positions.findIndex((position) => position >= posInParent)
+  const posInText = offset === -1 ? text.length : offset
+  const before = text.lastIndexOf('$$', posInText - 1)
   if (before === -1) return false
-  const after = text.indexOf('$$', posInParent)
-  return after !== -1 && after >= posInParent
+  const after = text.indexOf('$$', posInText)
+  return after !== -1 && after >= posInText
 }
 
 function createMathPlugin (

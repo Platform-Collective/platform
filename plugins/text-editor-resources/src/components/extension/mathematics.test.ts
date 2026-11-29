@@ -14,6 +14,7 @@
 // limitations under the License.
 //
 
+import { CommentNode } from '@hcengineering/text'
 import { Editor, Node } from '@tiptap/core'
 import { type Plugin } from '@tiptap/pm/state'
 import { type DecorationSet } from '@tiptap/pm/view'
@@ -70,7 +71,12 @@ afterEach(() => {
 function createEditorOf (html: string): Editor {
   const editor = new Editor({
     element: document.createElement('div'),
-    extensions: [StarterKit, InlineAtom, MathematicsExtension],
+    extensions: [
+      StarterKit,
+      InlineAtom,
+      CommentNode.extend({ renderHTML: () => ['comment', 0] }),
+      MathematicsExtension
+    ],
     content: html
   })
   editors.push(editor)
@@ -93,12 +99,15 @@ function rendered (editor: Editor): string[] {
 }
 
 // The formulas that are rendered, with the document text they cover. A line break shows as `\n`.
-function renderedRanges (editor: Editor): Array<{ source: string, range: string }> {
+function renderedRanges (
+  editor: Editor,
+  kind: 'inline' | 'block' = 'inline'
+): Array<{ source: string, range: string }> {
   // The key of a plugin is not part of its type. It contains the name of the key.
-  const isInlineMath = (plugin: Plugin): boolean =>
-    (plugin.spec.key as unknown as { key: string } | undefined)?.key.includes('mathematics-inline') === true
-  const plugin = editor.state.plugins.find(isInlineMath)
-  if (plugin === undefined) throw new Error('The inline mathematics plugin is missing.')
+  const matchesKind = (plugin: Plugin): boolean =>
+    (plugin.spec.key as unknown as { key: string } | undefined)?.key.includes(`mathematics-${kind}`) === true
+  const plugin = editor.state.plugins.find(matchesKind)
+  if (plugin === undefined) throw new Error(`The ${kind} mathematics plugin is missing.`)
   const { decorations } = plugin.getState(editor.state) as { decorations: DecorationSet }
   return decorations
     .find(0, editor.state.doc.content.size)
@@ -363,6 +372,26 @@ describe('inline formula button', () => {
     editor.commands.focus('end')
     expect(editor.getHTML()).toBe('<p><code>a</code>$b$<code>c</code></p><p></p>')
     expect(rendered(editor)).toEqual(['b'])
+  })
+
+  it('keeps inline and block decoration ranges after a non-leaf inline comment', async () => {
+    const editor = createEditor('<p><comment></comment>$z$ $$b$$</p>')
+    expect(editor.state.doc.firstChild?.firstChild?.type.name).toBe('comment')
+    expect(rendered(editor)).toEqual(['z', 'b'])
+    expect(renderedRanges(editor)).toEqual([{ source: 'z', range: '$z$' }])
+    expect(renderedRanges(editor, 'block')).toEqual([{ source: 'b', range: '$$b$$' }])
+    editor.commands.setTextSelection(4)
+    await expect(isMathInlineActive(editor)).resolves.toBe(true)
+  })
+
+  it('wraps plain text between a non-leaf inline comment and a block', () => {
+    const editor = createEditor('<p><comment></comment>z $$b$$</p>')
+    editor.commands.setTextSelection({ from: 3, to: 4 })
+    expect(editor.commands.insertMathInline()).toBe(true)
+    editor.commands.focus('end')
+    expect(rendered(editor)).toEqual(['z', 'b'])
+    expect(renderedRanges(editor)).toEqual([{ source: 'z', range: '$z$' }])
+    expect(renderedRanges(editor, 'block')).toEqual([{ source: 'b', range: '$$b$$' }])
   })
 
   it('leaves a caret immediately after a digit alone', () => {
