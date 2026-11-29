@@ -168,14 +168,18 @@ function canInsertInlineMath (state: EditorState, inline: InlineSelection): bool
   const end = to - position - run.start
   const before = run.text.slice(0, start)
   const after = run.text.slice(end)
-  if (empty) {
-    const parentText = textOf(state.selection.$from.parent)
-    const offset = from - position
-    const withPair = parentText.slice(0, offset) + '$$' + parentText.slice(offset)
-    if (matchMath(BLOCK_MATH, '$$', withPair).some(({ index, length }) => offset < index + length && index < offset + 2)) {
-      return false
-    }
+  const parentText = textOf(state.selection.$from.parent)
+  const opening = from - position
+  const closing = to - position + 1
+  const withDelimiters =
+    parentText.slice(0, opening) + '$' + parentText.slice(opening, closing - 1) + '$' + parentText.slice(closing - 1)
+  const joinsBlock = matchMath(BLOCK_MATH, '$$', withDelimiters).some(({ index, length }) => {
+    const end = index + length
+    return (index <= opening && opening < end) || (index <= closing && closing < end)
+  })
+  if (joinsBlock) return false
 
+  if (empty) {
     const pairs = Array.from((before + '$$' + after).matchAll(INLINE_MATH_PAIR))
     if (!pairs.some((match) => match.index === start && match[1].length === 2)) return false
   }
