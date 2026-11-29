@@ -195,6 +195,12 @@ describe('inline formulas in the editor', () => {
     await expect(isMathInlineActive(editor)).resolves.toBe(false)
   })
 
+  it('keeps inline code between ordinary dollar signs visible', () => {
+    const editor = createEditor('<p>$x <code>sample</code> y$! $z$</p>')
+    expect(rendered(editor)).toEqual(['z'])
+    expect(editor.view.dom.querySelector('code')?.textContent).toBe('sample')
+  })
+
   it('renders the formula behind inline code with a single dollar sign', () => {
     const editor = createEditor('<p>Pass <code>"$f"</code> to $x^2$</p>')
     expect(rendered(editor)).toEqual(['x^2'])
@@ -245,6 +251,51 @@ describe('inline formula button', () => {
     editor.commands.setTextSelection(9)
     editor.commands.insertMathInline()
     expect(editor.state.doc.textContent).toBe('Value x^2 end')
+  })
+
+  it.each([
+    ['$11', 1, 2, '$$$11'],
+    ['$5 and $10', 2, 8, '$$5 and $$10']
+  ])('does not remove any price characters when wrapping a selection in %s', async (text, from, to, expected) => {
+    const editor = createEditorOf(`<p>${text}</p>`)
+    editor.commands.setTextSelection({ from, to })
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    editor.commands.insertMathInline()
+    expect(editor.state.doc.textContent).toBe(expected)
+  })
+
+  it('does not unwrap the neighboring formulas when inserting between two of them', async () => {
+    const editor = createEditorOf('<p>$x$ $y$</p>')
+    editor.view.dispatch(editor.state.tr.insertText(' ', 5))
+    editor.commands.setTextSelection(5)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    editor.commands.insertMathInline()
+    expect(editor.state.doc.textContent).toBe('$x$ $$ $y$')
+  })
+
+  it.each([
+    ['<p>$<br>x$</p>', 1, 5],
+    ['<p>$x<code>$</code></p>', 1, 4],
+    ['<p>$x</p><p>y$</p>', 1, 7]
+  ])('only recognizes a selection as math when its rendered range matches in %s', async (html, from, to) => {
+    const editor = createEditorOf(html)
+    editor.commands.setTextSelection({ from, to })
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+  })
+
+  it('leaves literal dollar signs in code blocks when the inline command is invoked', async () => {
+    const editor = createEditorOf('<pre><code>$x$</code></pre>')
+    editor.commands.setTextSelection(3)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    expect(editor.commands.insertMathInline()).toBe(false)
+    expect(editor.state.doc.textContent).toBe('$x$')
+  })
+
+  it('removes only the delimiters of a selected rendered formula', () => {
+    const editor = createEditorOf('<p>Pay $5 for $x^2$ today</p>')
+    editor.commands.setTextSelection({ from: 12, to: 17 })
+    editor.commands.insertMathInline()
+    expect(editor.state.doc.textContent).toBe('Pay $5 for x^2 today')
   })
 
   it('is not active between the dollar signs of prices', async () => {
