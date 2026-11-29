@@ -337,8 +337,21 @@
     white-space: normal;
     .card-title {
       grid-column: 1;
+      display: flex;
+      flex-direction: column;
       min-width: 0;
       align-self: center;
+      :global(.presenter-label) {
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+      }
+      :global(a) {
+        display: block;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: normal;
+      }
     }
     .card-selection {
       grid-column: 2;
