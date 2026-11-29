@@ -50,7 +50,9 @@ import { MermaidExtension, mermaidOptions } from '../nodes/mermaid'
 
 function shouldAutoLink (text: string): boolean {
   const value = text.trim()
-  return /^[a-z][a-z\d+.-]*:/i.test(value) || /^www\./i.test(value) || value.includes('@')
+  if (/^www\./i.test(value) || /^[a-z][a-z\d+.-]*:\/\//i.test(value)) return true
+  if (/^[a-z][a-z\d+-]*:/i.test(value)) return true
+  return /^[^\s@/?#:]+@[^\s@/?#:]+$/.test(value)
 }
 
 export const CommonKitFactory = (e: ExtensionFactory) =>
