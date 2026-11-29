@@ -42,7 +42,7 @@ interface TypingRequest {
 interface TypingWrite {
   active: boolean
   next?: TypingRequest
-  known?: { space: Ref<Space>, until: number }
+  known?: { space: Ref<Space> | undefined, until: number }
   cleanup?: ReturnType<typeof setTimeout>
 }
 
@@ -152,9 +152,9 @@ async function writeTyping (
   await done
 }
 
-function knownSpace (entry: TypingWrite): Ref<Space> | undefined {
+function knownTyping (entry: TypingWrite): TypingWrite['known'] {
   const known = entry.known
-  return known !== undefined && known.until > Date.now() ? known.space : undefined
+  return known !== undefined && known.until > Date.now() ? known : undefined
 }
 
 export async function setTyping (
@@ -168,8 +168,10 @@ export async function setTyping (
     const id = typingDocId(objectId, socialId)
     const requestedAt = Date.now()
     await writeTyping(client, id, async (entry, isCurrent) => {
-      const existingSpace =
-        knownSpace(entry) ?? (await client.findOne(pulse.class.TypingIndicator, { _id: id }))?.space
+      const known = knownTyping(entry)
+      const existingSpace = known !== undefined
+        ? known.space
+        : (await client.findOne(pulse.class.TypingIndicator, { _id: id }))?.space
       if (!isCurrent() || Date.now() - requestedAt >= MAX_TYPING_WRITE_AGE) return
       if (existingSpace !== undefined) {
         await client.updateDoc(pulse.class.TypingIndicator, existingSpace, id, { status })
@@ -188,11 +190,14 @@ export async function clearTyping (socialId: PersonId, objectId: string): Promis
     const client = getClient()
     const id = typingDocId(objectId, socialId)
     await writeTyping(client, id, async (entry, isCurrent) => {
-      // A create can be acknowledged before the live query receives its update.
-      const space = knownSpace(entry) ?? (await client.findOne(pulse.class.TypingIndicator, { _id: id }))?.space
+      const known = knownTyping(entry)
+      const space = known !== undefined
+        ? known.space
+        : (await client.findOne(pulse.class.TypingIndicator, { _id: id }))?.space
       if (!isCurrent() || space === undefined) return
       await client.removeDoc(pulse.class.TypingIndicator, space, id)
-      entry.known = undefined
+      // The live query may still return this record after the remove is acknowledged.
+      entry.known = { space: undefined, until: Date.now() + MAX_TYPING_WRITE_AGE }
     })
   } catch (err) {
     console.warn('failed to clear typing:', err)

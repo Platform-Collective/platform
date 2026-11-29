@@ -106,6 +106,8 @@
       return
     }
 
+    const model = client.getModel()
+    const typingObjectId = getTypingObjectId(card._id, card.peerId)
     const markup = event.detail
     const blobsToLoad = attachmentsDraft.blobs
     const linksToLoad = attachmentsDraft.links
@@ -128,7 +130,9 @@
       dispatch('edited')
     }
 
-    void clearTyping(acc.primarySocialId, getTypingObjectId(card._id, card.peerId))
+    if (client.getModel() === model) {
+      void clearTyping(acc.primarySocialId, typingObjectId)
+    }
   }
 
   async function fileSelected(): Promise<void> {

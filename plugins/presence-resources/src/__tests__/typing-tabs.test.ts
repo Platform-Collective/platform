@@ -109,6 +109,21 @@ it('clears an acknowledged record before the notification arrives even when the 
   expect(mockClient.removeDoc).toHaveBeenCalledTimes(1)
 })
 
+it('recreates typing after a clear while the live query still returns the removed record', async () => {
+  const typing = await tab()
+  await typing.setTyping(person, objectId, space)
+  const [record] = Array.from(records.values())
+
+  await typing.clearTyping(person, objectId)
+  expect(records.size).toBe(0)
+  mockClient.findOne.mockResolvedValueOnce(record)
+
+  await typing.setTyping(person, objectId, space)
+
+  expect(records.get(record._id)?.objectId).toBe(objectId)
+  expect(mockClient.updateDoc).not.toHaveBeenCalled()
+})
+
 it('drops a pending write when the presentation proxy switches workspaces', async () => {
   const typing = await tab()
   let finish: (value: undefined) => void = () => {}
