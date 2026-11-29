@@ -143,16 +143,21 @@ it('checks for expiry after a create acknowledgement arrives late', async () => 
   const createRecord = mockClient.createDoc.getMockImplementation()
   if (createRecord === undefined) throw new Error('Missing test record writer')
   let acknowledge: () => void = () => {}
-  const sent = new Promise<void>((resolve) => { acknowledge = resolve })
+  const sent = new Promise<void>((resolve) => {
+    acknowledge = resolve
+  })
+  let reportCreated: () => void = () => {}
+  const created = new Promise<void>((resolve) => {
+    reportCreated = resolve
+  })
   mockClient.createDoc.mockImplementationOnce(async (...args) => {
     await createRecord(...args)
+    reportCreated()
     await sent
   })
 
   const firstWrite = typing.setTyping(person, objectId, space)
-  await Promise.resolve()
-  await Promise.resolve()
-  await Promise.resolve()
+  await created
   expect(records.size).toBe(1)
   jest.advanceTimersByTime(6000)
   records.clear()
