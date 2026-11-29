@@ -292,7 +292,6 @@ export async function getEditorKit (
     newOptions = mergeKitOptions(newOptions, e)
   }
   // Disabling message submission delegates Mod+Enter to the surrounding save owner.
-  // Keep the keymap installed so code blocks cannot reinterpret it as exitCode.
   if (newOptions.submit === false) newOptions = { ...newOptions, submit: {} }
   return kit.configure(newOptions)
 }

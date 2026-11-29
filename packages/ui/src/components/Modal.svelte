@@ -94,7 +94,7 @@
     void submit()
   }}
   use:onEditorSubmit={type === 'type-component' ? undefined : submit}
-  style:max-width={maxWidth || '100%'}
+  style={maxWidth ? `max-width: ${maxWidth};` : ''}
 >
   <Header
     {type}

@@ -225,6 +225,8 @@ export class ChannelPage extends CommonPage {
   async sendReply (messageReply: string): Promise<void> {
     await this.page.keyboard.type(messageReply)
     await this.page.keyboard.press('Enter')
+    await expect(this.textMessageInSidebar(messageReply, true)).toHaveCount(0)
+    await this.page.keyboard.press('ControlOrMeta+Enter')
   }
 
   async closeAndOpenReplyMessage (): Promise<void> {

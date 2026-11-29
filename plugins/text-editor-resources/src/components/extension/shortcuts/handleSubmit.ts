@@ -15,25 +15,19 @@ export const HandleSubmitExtension = Extension.create<HandleSubmitExtensionOptio
   priority: 101,
   addKeyboardShortcuts () {
     const shortcuts: Record<string, KeyboardShortcutCommand> = {
-      Space: () => {
-        if (this.editor.isActive('link')) {
-          this.editor.commands.toggleMark('link')
-        }
+      'Mod-Enter': () => {
+        if (this.options.submit === undefined) return requestEditorSubmit(this.editor)
+        this.options.submit()
+        return true
+      }
+    }
+
+    if (this.options.submit !== undefined) {
+      shortcuts.Space = () => {
+        if (this.editor.isActive('link')) this.editor.commands.toggleMark('link')
         return false
       }
     }
-    const submitHandle = (): boolean => {
-      if (this.options.submit !== undefined) {
-        this.options.submit()
-      } else {
-        // A draft/form owns saving when the editor has no local send action.
-        // Use a separate request: the original key is consumed by ProseMirror.
-        requestEditorSubmit(this.editor)
-      }
-      return true
-    }
-
-    shortcuts['Mod-Enter'] = submitHandle
 
     return shortcuts
   }

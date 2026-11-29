@@ -19,6 +19,7 @@
   import calendar from '@hcengineering/calendar-resources/src/plugin'
   import { getCurrentEmployee } from '@hcengineering/contact'
   import core, { AttachedData, Doc, Ref, SortingOrder, generateId, getCurrentAccount } from '@hcengineering/core'
+  import { setPlatformStatus, unknownError } from '@hcengineering/platform'
   import { SpaceSelector, createQuery, getClient } from '@hcengineering/presentation'
   import tagsPlugin, { TagReference } from '@hcengineering/tags'
   import task, { makeRank } from '@hcengineering/task'
@@ -71,6 +72,17 @@
 
   async function saveToDo(): Promise<void> {
     loading = true
+    try {
+      await createToDo()
+      dispatch('close', true)
+    } catch (error) {
+      await setPlatformStatus(unknownError(error))
+    } finally {
+      loading = false
+    }
+  }
+
+  async function createToDo(): Promise<void> {
     const ops = client.apply(undefined, 'create-todo')
     const latestTodo = await ops.findOne(
       time.class.ToDo,
@@ -124,7 +136,6 @@
       await ops.addCollection(tagsPlugin.class.TagReference, time.space.ToDos, id, time.class.ToDo, 'labels', tag)
     }
     await ops.commit()
-    dispatch('close', true)
   }
 
   let _calendar: Ref<Calendar> = `${myAccount.uuid}_calendar` as Ref<Calendar>

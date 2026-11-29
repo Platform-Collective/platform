@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
+import { Analytics } from '@hcengineering/analytics'
+import { setPlatformStatus, unknownError } from '@hcengineering/platform'
 import { tick } from 'svelte'
 
 function insertBreak (input: HTMLTextAreaElement, event: Event, text: string): void {
@@ -78,13 +80,15 @@ export function onEditorSubmit (
     event.stopPropagation()
     if (pending) return
     pending = true
+    void execute(action).catch(Analytics.handleError)
+  }
+  const execute = async (callback: () => void | Promise<void>): Promise<void> => {
     try {
-      void Promise.resolve(action()).finally(() => {
-        pending = false
-      })
+      await callback()
     } catch (error) {
+      await setPlatformStatus(unknownError(error))
+    } finally {
       pending = false
-      throw error
     }
   }
   const keydown = (event: KeyboardEvent): void => {

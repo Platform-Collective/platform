@@ -19,7 +19,7 @@
   import { Panel } from '@hcengineering/panel'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { Poll } from '@hcengineering/survey'
-  import { Button, DebouncedCaller, IconMoreH, ThrottledCaller, guardSubmit, onEditorSubmit } from '@hcengineering/ui'
+  import { Button, DebouncedCaller, IconMoreH, ThrottledCaller } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { DocNavLink, ParentsNavigator, showMenu } from '@hcengineering/view-resources'
   import { createEventDispatcher, onDestroy } from 'svelte'
@@ -90,12 +90,6 @@
     await getClient().updateDoc(object._class, object.space, object._id, { isCompleted: true })
   }
 
-  const submitOnce = guardSubmit(async () => {
-    if (!editable || !canSubmit) return
-    await flush()
-    await submit()
-  })
-
   function handleChange(patch: Partial<Poll>): void {
     patches = [...patches, { id: patchCounter++, patch }]
     throttle.call(() => {
@@ -147,7 +141,7 @@
           kind={'primary'}
           disabled={!canSubmit}
           showTooltip={{ label: canSubmit ? undefined : survey.string.ValidateFail }}
-          on:click={submitOnce}
+          on:click={submit}
         />
       {:else}
         <Button
@@ -168,7 +162,7 @@
       />
     </svelte:fragment>
 
-    <div class="flex-col flex-grow flex-no-shrink" use:onEditorSubmit={submitOnce}>
+    <div class="flex-col flex-grow flex-no-shrink">
       <EditPoll
         {object}
         readonly={!editable}
