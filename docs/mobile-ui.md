@@ -115,3 +115,49 @@ after rendering and never overrides a more recently opened child.
 
 Browser and assistive-technology acceptance should exercise Back/Forward, reload,
 keyboard dismissal, focus containment and focus return through nested dialogs.
+
+### Popup ancestry and navigator availability
+
+A main overlay opened from a popup suspends that popup and the popup stack below
+it. These ancestors are outside the overlay's child stack. The active focus region
+is the top owned undocked child, or the main dialog when there are no children.
+Only that region and its backdrop accept input. Ancestors retain their original
+inert state when the overlay closes and receive the original trigger focus.
+
+| Event | Transition |
+| --- | --- |
+| Open from a popup | Capture its stack prefix as ancestors; main owns one history level |
+| Open / replace / pin / unpin child | Reconcile only non-ancestor undocked popups; focus follows the top child or main |
+| Close child / Back | Remove one child level, return focus to its trigger; ancestors remain suspended |
+| Back to the main overlay's base | Consume only the overlay entry; do not publish an unchanged application route or dismiss its popups |
+| Close main / Back / select without routing | Close owned children first, consume main level, retain ancestors |
+| Select a different route | Close owned children and main; apply the router's ordinary popup dismissal |
+| Select the current route | Close either navigator through its main and child guards; retain popup ancestors and the application entry |
+| Expand / collapse a tree branch | Keep the navigator and its history level; no destination intent |
+| Select while opening / replacing | Queue behind preceding intents; apply current-route dismissal only if the resulting owner is a navigator |
+| Replace main from within main | Preserve ancestry; replace the main level without adopting ancestors |
+| Open another navigator of the same kind | Transfer instance ownership; only the requested instance renders or closes the overlay |
+| Ancestor removed | Keep that popup lifetime excluded; a new popup reusing its ID is a child |
+| Model unavailable | Navigator is hidden; toggle does nothing and creates no history entry |
+| Model becomes available | Restore desktop preference; compact and floating modes start closed |
+| Model removed while open | Close this navigator's overlay and children; leave other overlay kinds alone |
+| Layout changes | Close compact overlay when leaving compact mode; preserve desktop preference |
+| Child vetoes leaving compact mode | Keep only its owner's overlay; other desktop navigators remain inline |
+
+At rest, navigator visibility implies an available model. Its toggle and rendering
+use the same availability condition. Losing availability cannot persist a hidden
+desktop preference or leave an invisible overlay entry. Popup ancestry, child
+history membership and focus containment always agree; closing a navigator never
+consumes its parent popup as a child level.
+The overlay kind identifies its purpose; a separate source identity identifies
+the mounted owner. Unmounting an inactive instance cannot close the active one.
+
+Destination selection is a routing intent, independent of whether a tree uses a
+button or a link. Both changed-route and current-route selections enter the same
+guarded transition queue. A current-route selection consumes the navigator's
+temporary history levels without adding or publishing an application route,
+changing the desktop preference, or dismissing its popup ancestors. Main or child
+vetoes retain the live navigator. Branch expansion and unrelated actions do not
+submit a routing intent and therefore keep it open.
+Route equality is evaluated when an intent reaches the queue front, so an earlier
+destination cannot cause a later selection of the original route to be discarded.

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: EPL-2.0
 import { Analytics } from '@hcengineering/analytics'
 import { tick } from 'svelte'
-import { readonly, writable } from 'svelte/store'
+import { get, readonly, writable } from 'svelte/store'
 import type { Readable } from 'svelte/store'
 
-export type OverlayKind = 'navigator' | 'component-navigator' | 'widget' | 'properties' | 'create'
+export type OverlayKind = 'navigator' | 'component-navigator' | 'widget' | 'properties' | 'create' | 'more'
 
 interface Entry {
   key: string
@@ -34,6 +34,7 @@ interface Overlay {
   canClose?: () => Promise<boolean>
   entries: Entry[]
   closing: boolean
+  ancestors: ChildPopup[]
 }
 
 interface Transition {
@@ -46,8 +47,11 @@ const HISTORY_KEY = 'hulyOverlay'
 const ENTRY_KEY = 'hulyEntry'
 const session = identity()
 const current = writable<OverlayKind | undefined>(undefined)
+const source = writable<object | undefined>(undefined)
 /** The single main overlay. Child popups retain their existing popup store. */
 export const overlayStore: Readable<OverlayKind | undefined> = readonly(current)
+/** The mounted instance that requested the main overlay, when supplied. */
+export const overlaySourceStore: Readable<object | undefined> = readonly(source)
 let overlay: Overlay | undefined
 let children: ChildPopup[] = []
 const jobs: Transition[] = []
@@ -234,11 +238,16 @@ async function finish (): Promise<void> {
   children = []
   revision++
   current.set(undefined)
+  source.set(undefined)
   await focus(active.triggers)
 }
 
 /** Run one main intent; a pending guard yields the transition queue to its children. */
-async function request (action: () => Promise<boolean>, guard = true): Promise<boolean> {
+async function request (
+  action: () => Promise<boolean>,
+  guard = true,
+  applicable: () => boolean = () => true
+): Promise<boolean> {
   mainRequests++
   return await new Promise<boolean>((resolve, reject) => {
     let result = false
@@ -254,6 +263,10 @@ async function request (action: () => Promise<boolean>, guard = true): Promise<b
     }
     transition(
       async () => {
+        if (!applicable()) {
+          await complete(false)
+          return
+        }
         if (!guard || overlay?.canClose === undefined) {
           await complete(true)
           return
@@ -355,9 +368,10 @@ async function visit (destination: Entry, direction: number): Promise<void> {
     return
   }
   if (checking) return
+  const returningToBase = destination.key === active.entries[0].key
   void request(async () => {
     if (!(await closeMain(destination))) return false
-    publish()
+    if (!returningToBase) publish()
     return true
   }).catch(report)
 }
@@ -421,9 +435,10 @@ if (orphan !== undefined) {
 export async function openOverlay (
   kind: OverlayKind,
   trigger: HTMLElement | null,
-  canClose?: () => Promise<boolean>
-): Promise<void> {
-  await request(async () => {
+  canClose?: () => Promise<boolean>,
+  owner?: object
+): Promise<boolean> {
+  return await request(async () => {
     if (overlay !== undefined) {
       overlay.closing = true
       if (!(await trim(0))) {
@@ -432,13 +447,27 @@ export async function openOverlay (
       }
       overlay = { ...overlay, kind, canClose, triggers: [trigger, ...overlay.triggers], closing: false }
     } else {
-      overlay = { id: identity(), kind, canClose, triggers: [trigger], closing: false, entries: [entry] }
+      const parent = trigger?.closest<HTMLElement>('[data-overlay-popup-id]')?.dataset.overlayPopupId
+      const popups = [...popupRegistry.values()]
+      const ancestors =
+        parent === undefined ? [] : popups.slice(0, popups.findIndex((popup) => popup.id === parent) + 1)
+      overlay = { id: identity(), kind, canClose, triggers: [trigger], closing: false, entries: [entry], ancestors }
       pushLevel()
     }
+    source.set(owner)
     current.set(kind)
     reconcilePopups()
     return true
   })
+}
+
+/** Close an owner's complete overlay branch after the main and child guards accept. */
+export async function closeOverlayBranch (owner: object): Promise<boolean> {
+  return await request(
+    async () => await closeMain(),
+    true,
+    () => overlay !== undefined && get(source) === owner
+  )
 }
 
 /** Close the top child or main overlay; concurrent main closes share one decision. */
@@ -465,27 +494,41 @@ export async function closeOverlay (): Promise<boolean> {
   }
 }
 
-/** @internal Defer synchronous navigation until earlier overlay transitions finish. */
-export function deferOverlayNavigation (navigate: () => void): boolean {
+/** @internal Serialize navigation; current-route selections dismiss navigation menus. */
+export function deferOverlayNavigation (navigate: () => void, sameLocation: () => boolean = () => false): boolean {
   if (executingNavigation || (overlay === undefined && mainRequests === 0 && jobs.length === 0 && !running)) {
     return false
   }
-  void request(async () => {
-    if (!(await closeMain())) return false
-    executingNavigation = true
-    try {
-      navigate()
-    } finally {
-      executingNavigation = false
-    }
-    return true
-  }).catch(report)
+  void request(
+    async () => {
+      if (!(await closeMain())) return false
+      executingNavigation = true
+      try {
+        navigate()
+      } finally {
+        executingNavigation = false
+      }
+      return true
+    },
+    true,
+    () =>
+      !sameLocation() ||
+      overlay?.kind === 'navigator' ||
+      overlay?.kind === 'component-navigator' ||
+      overlay?.kind === 'more'
+  ).catch(report)
   return true
 }
 
 /** @internal Identify the current owner of asynchronously loaded child content. */
 export function getOverlayOwner (): object | undefined {
   return overlay
+}
+
+/** @internal Use the same popup ancestry for focus containment and history membership. */
+export function isOverlayPopupChild (id: string): boolean {
+  const popup = popupRegistry.get(id)
+  return overlay !== undefined && (popup === undefined || !overlay.ancestors.includes(popup))
 }
 
 /** @internal Register visible popup reconciliation without a controller/store import cycle. */
@@ -506,7 +549,10 @@ export function reconcileOverlayPopups (ids: string[]): void {
   transition((): void | Promise<void> => {
     const active = overlay
     if (active === undefined || active.closing) return
-    const next = ids.map((id) => popupRegistry.get(id)).filter((value): value is ChildPopup => value !== undefined)
+    const next = ids
+      .filter(isOverlayPopupChild)
+      .map((id) => popupRegistry.get(id))
+      .filter((value): value is ChildPopup => value !== undefined)
     let common = 0
     while (common < children.length && common < next.length && children[common] === next[common]) common++
     while (children.length > common) {

@@ -57,7 +57,14 @@ export { observeViewport, viewportStore } from './viewport'
 export type { ViewportState } from './viewport'
 export { default as AdaptiveForm } from './components/AdaptiveForm.svelte'
 export { default as AdaptiveOverlay } from './components/AdaptiveOverlay.svelte'
-export { openOverlay, closeOverlay, overlayStore } from './overlay'
+export {
+  openOverlay,
+  closeOverlay,
+  closeOverlayBranch,
+  deferOverlayNavigation,
+  overlayStore,
+  overlaySourceStore
+} from './overlay'
 export type { OverlayKind } from './overlay'
 
 export { default as EditBox } from './components/EditBox.svelte'
@@ -369,3 +376,6 @@ export const deviceOptionsStore = writable<DeviceOptions>({
 })
 
 export default uis
+
+export { rootBarIdentity } from './root-bar-identity'
+export type { RootBarIdentity } from './root-bar-identity'

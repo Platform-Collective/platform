@@ -216,13 +216,14 @@ export class NotificationQuery implements PagedQuery<Notification, NotificationQ
       notification.created.getTime() >= first.created.getTime() &&
       notification.created.getTime() <= last.created.getTime()
 
-    if (!this.result.isTail() && !inRange) {
-      return
-    }
-
     if (this.params.total === true) {
       const total = this.result.getTotal()
       this.result.setTotal(total + 1)
+    }
+
+    if (!this.result.isTail() && !inRange) {
+      if (this.params.total === true) await this.notify()
+      return
     }
 
     if (inRange) {

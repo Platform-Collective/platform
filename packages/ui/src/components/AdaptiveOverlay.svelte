@@ -5,7 +5,7 @@
   import { translateCB } from '@hcengineering/platform'
   import { themeStore } from '@hcengineering/theme'
   import { afterUpdate, onMount } from 'svelte'
-  import { closeOverlay } from '../overlay'
+  import { closeOverlay, isOverlayPopupChild } from '../overlay'
   import { popupstore } from '../popups'
   import ui from '../plugin'
   import { viewportStore } from '../viewport'
@@ -72,13 +72,14 @@
 
     refresh = () => {
       restore()
-      const top = $popupstore.filter((popup) => popup.dock !== true).at(-1)
-      const child =
-        top === undefined
-          ? undefined
-          : Array.from(doc.querySelectorAll<HTMLElement>('[data-overlay-popup-id]')).find(
-              (element) => element.dataset.overlayPopupId === top.id
-            )
+      const popups = Array.from(doc.querySelectorAll<HTMLElement>('[data-overlay-popup-id]'))
+      const ancestors = popups.filter((element) => !isOverlayPopupChild(element.dataset.overlayPopupId ?? ''))
+      // The portal follows its ancestors in paint order, below any later child popup.
+      host.style.zIndex = String(
+        Math.max(9990, ...ancestors.map((element) => Number.parseInt(getComputedStyle(element).zIndex) || 0))
+      )
+      const top = $popupstore.filter((popup) => popup.dock !== true && isOverlayPopupChild(popup.id)).at(-1)
+      const child = top === undefined ? undefined : popups.find((element) => element.dataset.overlayPopupId === top.id)
       const allowed: HTMLElement[] = [child ?? host]
       if (child !== undefined) {
         const backdrop = child.nextElementSibling

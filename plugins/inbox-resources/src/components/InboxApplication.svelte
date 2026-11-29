@@ -23,7 +23,8 @@
     restoreLocation,
     Component,
     closePanel,
-    getCurrentLocation
+    getCurrentLocation,
+    viewportStore
   } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
   import { getClient } from '@hcengineering/presentation'
@@ -217,34 +218,29 @@
 </script>
 
 <div class="hulyPanels-container inbox">
-  {#if $deviceInfo.navigator.visible}
-    <div
-      class="antiPanel-navigator {$deviceInfo.navigator.direction === 'horizontal'
-        ? 'portrait'
-        : 'landscape'} border-left inbox__navigator"
-      class:fly={$deviceInfo.navigator.float}
-    >
+  <div
+    class="inbox__navigator"
+    class:antiPanel-navigator={!$viewportStore.compact}
+    class:hulyComponent={$viewportStore.compact}
+    class:border-left={!$viewportStore.compact}
+    class:inbox-hidden={$viewportStore.compact && doc !== undefined}
+  >
+    <div class="antiPanel-wrap__content hulyNavPanel-container">
+      <InboxHeader />
       <div class="antiPanel-wrap__content hulyNavPanel-container">
-        <InboxHeader />
-        <div class="antiPanel-wrap__content hulyNavPanel-container">
-          <InboxNavigation {doc} {legacyContext} on:select={select} on:clear={handleClose} />
-        </div>
+        <InboxNavigation {doc} {legacyContext} on:select={select} on:clear={handleClose} />
       </div>
-      {#if !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
-        <Separator name="new-inbox" float={$deviceInfo.navigator.float ? 'navigator' : true} index={0} />
-      {/if}
     </div>
-    <Separator
-      name="new-inbox"
-      float={$deviceInfo.navigator.float}
-      index={0}
-      color={'transparent'}
-      separatorSize={0}
-      short
-    />
+  </div>
+  {#if !$viewportStore.compact}
+    <Separator name="new-inbox" index={0} />
   {/if}
 
-  <div bind:this={replacedPanelElement} class="hulyComponent inbox__panel">
+  <div
+    bind:this={replacedPanelElement}
+    class="hulyComponent inbox__panel"
+    class:inbox-hidden={$viewportStore.compact && doc === undefined}
+  >
     {#if doc}
       {@const panel = client.getHierarchy().classHierarchyMixin(doc._class, view.mixin.ObjectPanel)}
       <Component
@@ -265,9 +261,17 @@
 </div>
 
 <style lang="scss">
+  .inbox-hidden {
+    display: none;
+  }
+
   .inbox {
     &__navigator {
       position: relative;
+
+      &.hulyComponent {
+        width: 100%;
+      }
     }
 
     &__panel {

@@ -5,7 +5,13 @@ The [overlay contract](../../../../docs/mobile-ui.md) defines history, focus and
 Phone projects use touch input in portrait and landscape; desktop projects use mouse input.
 The survey checks List and Board views, opening and canceling Create, and separate
 description and comment editors. It does not submit text edits or attachments.
-Browser emulation does not replace physical VoiceOver or TalkBack checks.
+Synthetic navigation tests also cover readiness, session handling and input selection.
+The navigation harness mounts the workbench, component navigator, popup frame and
+test-case selection modal with controlled services. Documents selection mounts
+`DocTreeElement` and `NavItem` with controlled document data and link resolution;
+project/folder trees and application content are substitutes. These tests cover container integration;
+authenticated Tracker, Documents and both Inbox flows need separate application
+coverage. Browser emulation does not replace physical VoiceOver or TalkBack checks.
 
 `MobileStepResult.outcome` is `ui` (UI assertions passed), `url-recovery` (a direct URL
 recovered the diagnostic check), or `not-tested` (the UI path did not complete).

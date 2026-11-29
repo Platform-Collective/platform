@@ -44,6 +44,8 @@ import { isActivityNotification } from './utils'
 export class InboxNotificationsClientImpl implements InboxNotificationsClient {
   protected static _instance: InboxNotificationsClientImpl | undefined = undefined
 
+  readonly unreadCount = writable(0)
+
   readonly contexts = writable<DocNotifyContext[]>([])
   readonly contextByDoc = writable<Map<Ref<Doc>, DocNotifyContext>>(new Map())
   readonly contextById = derived(
@@ -92,6 +94,7 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
     }
   )
 
+  private readonly unreadQuery = createQuery(true)
   private readonly contextsQuery = createQuery(true)
   private readonly otherInboxNotificationsQuery = createQuery(true)
   private readonly activityInboxNotificationsQuery = createQuery(true)
@@ -105,6 +108,15 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
 
   private async init (client: Client, account: Account): Promise<void> {
     this.account = account
+    this.unreadCount.set(0)
+    this.unreadQuery.query(
+      notification.class.InboxNotification,
+      { user: account.uuid, archived: false, isViewed: false },
+      (result: InboxNotification[]) => {
+        this.unreadCount.set(result.length)
+      },
+      { projection: { _id: 1 } }
+    )
 
     this.contextsQuery.query(
       notification.class.DocNotifyContext,

@@ -15,8 +15,11 @@
 <script lang="ts">
   import { createTab, tabsStore, tabIdStore } from '../workbench'
   import { WorkbenchTabs } from '../index'
+  import workbench from '../plugin'
   import WorkbenchTabPresenter from './WorkbenchTabPresenter.svelte'
   import {
+    Button,
+    viewportStore,
     IconAdd,
     IconMoreH,
     ButtonIcon,
@@ -49,13 +52,16 @@
   style:padding={popup ? '.5rem' : mini ? '.25rem .25rem .25rem 0' : '0 .25rem 0 0'}
 >
   {#if popup}
+    <Button label={workbench.string.OpenInNewTab} icon={IconAdd} height="44px" on:click={createTab} />
     <div class="scroll">
       <div class="box flex-gap-1">
-        {#each $tabsStore.filter((ts) => ts._id !== $tabIdStore) as tab (tab._id)}
+        {#each $tabsStore as tab (tab._id)}
           <WorkbenchTabPresenter {tab} />
         {/each}
       </div>
     </div>
+  {:else if $viewportStore.compact}
+    <Button label={workbench.string.Tabs} height="44px" bind:input={element} on:click={showTabs} />
   {:else if !mini}
     <div class="flex-row-center gap-1 py-1 overflow-x-auto">
       {#each $tabsStore as tab (tab._id)}
@@ -69,20 +75,20 @@
         bind:element
         icon={IconMoreH}
         iconProps={{ fill: 'var(--theme-dark-color)' }}
-        size={'extra-small'}
-        kind={'tertiary'}
+        size="extra-small"
+        kind="tertiary"
         hasMenu
         {pressed}
         on:click={showTabs}
       />
     {/if}
   {/if}
-  {#if !popup}
+  {#if !popup && !$viewportStore.compact}
     <ButtonIcon
       icon={IconAdd}
       iconProps={{ fill: 'var(--theme-dark-color)' }}
-      size={'extra-small'}
-      kind={'tertiary'}
+      size="extra-small"
+      kind="tertiary"
       on:click={createTab}
     />
   {/if}

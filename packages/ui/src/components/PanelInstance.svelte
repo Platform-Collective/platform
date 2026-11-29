@@ -15,12 +15,13 @@
 -->
 <script lang="ts">
   import { getResourceC } from '@hcengineering/platform'
-  import { afterUpdate, onMount } from 'svelte'
+  import { afterUpdate, onDestroy, onMount } from 'svelte'
 
   import { deviceOptionsStore as deviceInfo, resizeObserver } from '..'
   import { closePanel, PanelProps, panelstore } from '../panelup'
   import { fitPopupElement, popupstore } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupOptions } from '../types'
+  import { viewportStore } from '../viewport'
   import Spinner from './Spinner.svelte'
 
   export let contentPanel: HTMLElement | undefined
@@ -29,6 +30,8 @@
 
   let modalHTML: HTMLElement
   let oldPanel: HTMLElement | undefined
+  let contentObserver: { destroy: () => void } | undefined
+  onDestroy(() => contentObserver?.destroy())
   let componentInstance: any
 
   let options: PopupOptions = {
@@ -86,8 +89,24 @@
   const fitPopup = (props: PanelProps, contentPanel: HTMLElement): void => {
     if (modalHTML != null) {
       const device: DeviceOptions = $deviceInfo
-      options =
-        device.isMobile && device.docWidth <= 480
+      const bounds = contentPanel.getBoundingClientRect()
+      options = $viewportStore.compact
+        ? {
+            props: {
+              top: `${bounds.top}px`,
+              left: `${bounds.left}px`,
+              width: `${bounds.width}px`,
+              height: `${bounds.height}px`,
+              bottom: '',
+              right: '',
+              maxWidth: '100%',
+              maxHeight: '100%',
+              minWidth: '0'
+            },
+            showOverlay: true,
+            direction: 'bottom'
+          }
+        : device.isMobile && device.docWidth <= 480
           ? {
               props: {
                 top: 'var(--status-bar-height)',
@@ -141,15 +160,18 @@
     if (props != null && contentPanel != null) fitPopup(props, contentPanel)
   })
 
+  $: if ($viewportStore && props != null && contentPanel != null) fitPopup(props, contentPanel)
+
   $: if (contentPanel !== oldPanel) {
+    contentObserver?.destroy()
     oldPanel = contentPanel
+    contentObserver = contentPanel === undefined ? undefined : resizeObserver(contentPanel, checkResize)
     keepSize = false
   }
   $: if (props != null && contentPanel !== undefined) {
     fitPopup(props, contentPanel)
     if (!keepSize && props?.element === 'content') {
       keepSize = true
-      resizeObserver(contentPanel, checkResize)
       if (!contentPanel.hasAttribute('data-id')) contentPanel.setAttribute('data-id', 'contentPanel')
     }
   }

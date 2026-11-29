@@ -2,9 +2,9 @@
 import { get } from 'svelte/store'
 import { addLocation } from '@hcengineering/platform'
 import type { Plugin, PluginModule, Resources } from '@hcengineering/platform'
-import { closeOverlay, openOverlay, overlayStore } from '../overlay'
+import { closeOverlay, closeOverlayBranch, openOverlay, overlayStore, overlaySourceStore } from '../overlay'
 import { closePopup, popupstore, showPopup } from '../popups'
-import { getLocation, navigate } from '../location'
+import { getCurrentLocation, getLocation, navigate } from '../location'
 import type { AnyComponent } from '../types'
 
 function applicationState (state: Record<string, unknown> = history.state): Record<string, unknown> {
@@ -60,15 +60,121 @@ describe('overlay closes once and restores focus', () => {
     expect(go).toHaveBeenCalledTimes(1)
   })
 
+  it('retires an entire owned branch after all children accept', async () => {
+    const owner = {}
+    await openOverlay('more', trigger, undefined, owner)
+    showPopup((() => {}) as unknown as AnyComponent, {})
+    const child = get(popupstore).at(-1)!
+    let allowed = false
+    child.requestClose = () => {
+      if (!allowed) return false
+      child.close()
+      return true
+    }
+    await settle()
+    expect(await closeOverlayBranch(owner)).toBe(false)
+    expect(get(overlayStore)).toBe('more')
+    expect(get(popupstore)).toContain(child)
+    allowed = true
+    expect(await closeOverlayBranch(owner)).toBe(true)
+    expect(get(overlayStore)).toBeUndefined()
+    expect(get(popupstore)).toHaveLength(0)
+    expect(history.state.hulyOverlay).toBeUndefined()
+    await openOverlay('create', trigger, undefined, {})
+    expect(await closeOverlayBranch(owner)).toBe(false)
+    expect(get(overlayStore)).toBe('create')
+  })
+
+  it.each(['close', 'back', 'replace', 'navigate', 'pin', 'parent-pin'])(
+    'retains popup ancestors through navigator %s',
+    async (action) => {
+      const component = (() => {}) as unknown as AnyComponent
+      const lower = showPopup(component, {})
+      const parent = showPopup(component, {})
+      const container = document.createElement('section')
+      container.dataset.overlayPopupId = parent.id
+      const nestedTrigger = document.createElement('button')
+      container.append(nestedTrigger)
+      document.body.append(container)
+      nestedTrigger.focus()
+      await openOverlay('component-navigator', nestedTrigger)
+      await settle()
+      expect(history.state.hulyOverlay.level).toBe(1)
+      expect(get(popupstore).map((popup) => popup.id)).toEqual([lower.id, parent.id])
+      if (action === 'parent-pin') {
+        const { pin, unpin } = await import('../popups')
+        pin(parent.id)
+        await settle()
+        expect(history.state.hulyOverlay.level).toBe(1)
+        unpin()
+        await settle()
+        expect(history.state.hulyOverlay.level).toBe(1)
+      }
+      const child = showPopup(component, {})
+      await settle()
+      expect(history.state.hulyOverlay.level).toBe(2)
+      if (action === 'pin') {
+        const { pin, unpin } = await import('../popups')
+        pin(child.id)
+        await settle()
+        expect(history.state.hulyOverlay.level).toBe(1)
+        unpin()
+        await settle()
+        expect(history.state.hulyOverlay.level).toBe(2)
+      }
+      expect(await closeOverlay()).toBe(true)
+      expect(get(popupstore).map((popup) => popup.id)).toEqual([lower.id, parent.id])
+      expect(history.state.hulyOverlay.level).toBe(1)
+      if (action === 'replace') {
+        await openOverlay('widget', trigger)
+        expect(history.state.hulyOverlay.level).toBe(1)
+      }
+      if (action === 'back') await back()
+      else if (action === 'navigate') {
+        navigate({ path: ['destination'] })
+        await settle()
+        expect(location.pathname).toBe('/destination')
+        await back()
+      } else expect(await closeOverlay()).toBe(true)
+      expect(get(overlayStore)).toBeUndefined()
+      expect(get(popupstore).map((popup) => popup.id)).toEqual(
+        action === 'navigate' ? [lower.id] : [lower.id, parent.id]
+      )
+      expect(history.state.hulyOverlay).toBeUndefined()
+      if (action !== 'replace') expect(document.activeElement).toBe(nestedTrigger)
+    }
+  )
+
+  it('treats a new popup lifetime reusing an ancestor id as a child', async () => {
+    const component = (() => {}) as unknown as AnyComponent
+    const parent = showPopup(component, {})
+    trigger.dataset.overlayPopupId = parent.id
+    await openOverlay('component-navigator', trigger)
+    parent.close()
+    await settle()
+    showPopup(component, {}, undefined, undefined, undefined, { id: parent.id, category: 'popup', overlay: true })
+    await settle()
+    expect(history.state.hulyOverlay.level).toBe(2)
+    expect(await closeOverlay()).toBe(true)
+    expect(get(popupstore)).toHaveLength(0)
+    expect(get(overlayStore)).toBe('component-navigator')
+    expect(await closeOverlay()).toBe(true)
+  })
+
   it('uses one main overlay when replacing the navigator', async () => {
     const push = jest.spyOn(history, 'pushState')
-    await openOverlay('navigator', trigger)
-    await openOverlay('component-navigator', trigger)
+    const first = {}
+    const second = {}
+    await openOverlay('navigator', trigger, undefined, first)
+    expect(get(overlaySourceStore)).toBe(first)
+    await openOverlay('component-navigator', trigger, undefined, second)
+    expect(get(overlaySourceStore)).toBe(second)
     await openOverlay('widget', trigger)
     expect(get(overlayStore)).toBe('widget')
     expect(push).toHaveBeenCalledTimes(1)
     await back()
     expect(get(overlayStore)).toBeUndefined()
+    expect(get(overlaySourceStore)).toBeUndefined()
     expect(document.activeElement).toBe(trigger)
   })
 
@@ -286,13 +392,97 @@ describe('overlay closes once and restores focus', () => {
     expect(get(overlayStore)).toBeUndefined()
   })
 
-  it('keeps an overlay open when navigation has no destination change', async () => {
-    const guard = jest.fn(async () => true)
-    await openOverlay('properties', trigger, guard)
-    expect(navigate({ path: ['issue'], query: { filter: 'open' }, fragment: 'details' })).toBe(false)
+  it.each(['properties', 'create', 'widget'] as const)(
+    'keeps %s open when navigation has no destination change',
+    async (kind) => {
+      const guard = jest.fn(async () => true)
+      await openOverlay(kind, trigger, guard)
+      expect(navigate({ path: ['issue'], query: { filter: 'open' }, fragment: 'details' })).toBe(false)
+      await settle()
+      expect(get(overlayStore)).toBe(kind)
+      expect(guard).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['navigator', 'component-navigator'] as const)(
+    'closes %s on current-route selection through main and child guards',
+    async (kind) => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+      let allowed = false
+      let childAllowed = false
+      const guard = jest.fn(async () => allowed)
+      const component = (() => {}) as unknown as AnyComponent
+      const parent = showPopup(component, {})
+      const container = document.createElement('section')
+      container.dataset.overlayPopupId = parent.id
+      container.append(trigger)
+      document.body.append(container)
+      const url = location.href
+      const route = getLocation()
+      await openOverlay(kind, trigger, guard)
+      showPopup(component, {})
+      const child = get(popupstore)[get(popupstore).length - 1]
+      child.requestClose = () => {
+        if (!childAllowed) return false
+        child.close()
+        return true
+      }
+      await settle()
+      const push = jest.spyOn(history, 'pushState')
+      const publish = jest.fn()
+      window.addEventListener('popstate', publish)
+      try {
+        for (const step of ['main-veto', 'child-veto', 'accept']) {
+          allowed = step !== 'main-veto'
+          childAllowed = step === 'accept'
+          expect(navigate(route)).toBe(false)
+          await settle()
+          expect(location.href).toBe(url)
+          expect(getLocation()).toEqual(route)
+          expect(get(overlayStore)).toBe(step === 'accept' ? undefined : kind)
+          expect(get(popupstore).map((popup) => popup.id)).toEqual(
+            step === 'accept' ? [parent.id] : [parent.id, child.id]
+          )
+          expect(history.state.hulyOverlay?.level).toBe(step === 'accept' ? undefined : 2)
+        }
+        expect(document.activeElement).toBe(trigger)
+        expect(guard).toHaveBeenCalledTimes(3)
+        expect(push).not.toHaveBeenCalled()
+        expect(publish).not.toHaveBeenCalled()
+        expect(applicationState()).toEqual({ application: { selection: 'issue' } })
+      } finally {
+        window.removeEventListener('popstate', publish)
+      }
+    }
+  )
+
+  it.each(['navigator', 'component-navigator', 'properties'] as const)(
+    'orders current-route selection behind a pending %s replacement',
+    async (kind) => {
+      const opening = openOverlay('navigator', trigger)
+      const replacement = openOverlay(kind, trigger)
+      expect(navigate(getCurrentLocation())).toBe(false)
+      await opening
+      await replacement
+      await settle()
+      expect(get(overlayStore)).toBe(kind === 'properties' ? kind : undefined)
+      expect(history.state.hulyOverlay?.level).toBe(kind === 'properties' ? 1 : undefined)
+    }
+  )
+
+  it('evaluates route equality after preceding destination intents finish', async () => {
+    window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+    const original = getCurrentLocation()
+    await openOverlay('navigator', trigger)
+    navigate({ path: ['destination'] })
+    navigate(original)
     await settle()
-    expect(get(overlayStore)).toBe('properties')
-    expect(guard).not.toHaveBeenCalled()
+    expect(get(overlayStore)).toBeUndefined()
+    expect(getLocation()).toEqual(original)
+    await back()
+    expect(getLocation().path).toEqual(['destination'])
+    await back()
+    expect(getLocation()).toEqual(original)
   })
 
   it('restores the external trigger when a replacement was opened inside a dialog', async () => {
@@ -564,5 +754,13 @@ describe('overlay closes once and restores focus', () => {
     await settle()
     expect(push).not.toHaveBeenCalled()
     expect(go).not.toHaveBeenCalled()
+  })
+  it('dismisses More when selecting the current destination', async () => {
+    await openOverlay('more', trigger)
+    navigate(getCurrentLocation())
+    await settle()
+    expect(get(overlayStore)).toBeUndefined()
+    expect(document.activeElement).toBe(trigger)
+    expect(history.state.hulyOverlay).toBeUndefined()
   })
 })

@@ -13,10 +13,20 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Asset, getEmbeddedLabel, IntlString } from '@hcengineering/platform'
+  import { Asset, getEmbeddedLabel, IntlString, translateCB } from '@hcengineering/platform'
   import { createEventDispatcher } from 'svelte'
+  import ui from '../plugin'
 
-  import { AnySvelteComponent, ButtonIcon, Icon, IconClose, Label, tooltip } from '../index'
+  import {
+    AnySvelteComponent,
+    Icon,
+    IconClose,
+    IconMoreH,
+    Label,
+    languageStore,
+    tooltip,
+    viewportStore
+  } from '../index'
 
   export let label: string | undefined = undefined
   export let labelIntl: IntlString | undefined = undefined
@@ -30,8 +40,18 @@
   export let kind: 'primary' | 'secondary' = 'primary'
   export let canClose = true
   export let readonly = false
+  export let hasMenu = false
 
-  const dispatch = createEventDispatcher()
+  let closeLabel = ''
+  let menuLabel = ''
+  $: translateCB(ui.string.Close, {}, $languageStore, (value) => {
+    closeLabel = value
+  })
+  $: translateCB(ui.string.ShowMore, {}, $languageStore, (value) => {
+    menuLabel = value
+  })
+
+  const dispatch = createEventDispatcher<{ contextmenu: MouseEvent, close: void }>()
 
   function handleContextMenu(e: MouseEvent): void {
     if (readonly) return
@@ -41,53 +61,102 @@
   }
 </script>
 
-<!-- svelte-ignore a11y-click-events-have-key-events -->
-<!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   class="container main flex-between flex-gap-2 {orientation} {kind}"
   style:max-width={orientation === 'horizontal' ? maxSize : 'auto'}
   style:max-height={orientation === 'vertical' ? maxSize : 'auto'}
   class:active={highlighted}
+  class:compact={$viewportStore.compact}
   use:tooltip={{ label: label ? getEmbeddedLabel(label) : labelIntl, direction: 'bottom' }}
-  on:click
-  on:contextmenu={handleContextMenu}
 >
   <slot name="prefix" />
 
-  {#if icon}
-    <div class="icon {orientation}">
-      <Icon {icon} size={'x-small'} {iconProps} />
-    </div>
+  <button type="button" class="select" aria-pressed={highlighted} on:click on:contextmenu={handleContextMenu}>
+    {#if icon}
+      <span class="icon {orientation}">
+        <Icon {icon} size="x-small" {iconProps} />
+      </span>
+    {/if}
+
+    <span class="overflow-label flex-grow">
+      {#if label}
+        {label}
+      {:else if labelIntl}
+        <Label label={labelIntl} />
+      {/if}
+      {#if boldLabel}
+        <span class="label">
+          {boldLabel}
+        </span>
+      {:else if boldLabelIntl}
+        <span class="label">
+          <Label label={boldLabelIntl} />
+        </span>
+      {/if}
+    </span>
+  </button>
+  {#if hasMenu && !readonly}
+    <button type="button" class="action" aria-label={menuLabel} on:click={(event) => dispatch('contextmenu', event)}
+      ><Icon icon={IconMoreH} size="x-small" /></button
+    >
   {/if}
-
-  <span class="overflow-label flex-grow">
-    {#if label}
-      {label}
-    {:else if labelIntl}
-      <Label label={labelIntl} />
-    {/if}
-    {#if boldLabel}
-      <span class="label">
-        {boldLabel}
-      </span>
-    {:else if boldLabelIntl}
-      <span class="label">
-        <Label label={boldLabelIntl} />
-      </span>
-    {/if}
-  </span>
-
   {#if canClose && !readonly}
-    <div class="close-button {orientation}">
-      <ButtonIcon icon={IconClose} size="min" on:click={() => dispatch('close')} />
-    </div>
-  {:else if $$slots.postfix === undefined}
-    <div />
+    <button type="button" class="action" aria-label={closeLabel} on:click={() => dispatch('close')}
+      ><Icon icon={IconClose} size="x-small" /></button
+    >
   {/if}
   <slot name="postfix" />
 </div>
 
 <style lang="scss">
+  .select,
+  .action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .select {
+    flex: 1;
+    min-width: 0;
+    text-align: start;
+    writing-mode: inherit;
+  }
+  .action {
+    min-width: 20px;
+    min-height: 20px;
+    writing-mode: horizontal-tb;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--global-focus-BorderColor);
+    outline-offset: -2px;
+  }
+  .container.compact {
+    height: auto;
+    width: auto;
+    min-width: 46px;
+    min-height: 46px;
+    padding: 0;
+    .select,
+    .action {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    &.horizontal {
+      height: auto;
+      padding: 0;
+    }
+    &.vertical {
+      flex-direction: column;
+      padding: 0;
+    }
+  }
   .container {
     font-weight: 500;
     font-size: 0.75rem;
@@ -167,17 +236,6 @@
       &.vertical {
         transform: rotate(90deg);
         text-orientation: upright;
-      }
-    }
-
-    .close-button {
-      display: flex;
-
-      &.horizontal {
-        margin: 0;
-      }
-      &.vertical {
-        transform: rotate(90deg);
       }
     }
   }

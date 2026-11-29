@@ -1,159 +1,216 @@
 // SPDX-License-Identifier: EPL-2.0
-import { test, expect } from '@playwright/test'
-import { activate, MobileBrowserSession, openNavigator, resetOverlays } from './fixtures'
-import { NAVIGATOR_GAP_REASON } from './contracts'
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { buildNavigationHarnessBundle } from './navigation-harness-bundle'
 
-// Synthetic pages exercise harness behavior without a deployment, login or fixture writes.
-test('navigator waits for the authenticated shell before deciding to open', async ({ page }) => {
-  await page.route('http://mobile-harness.invalid/**', async (route) => {
+async function activate (target: Locator): Promise<void> {
+  const use = test.info().project.use
+  if (use.hasTouch === true || use.isMobile === true) await target.tap()
+  else await target.click()
+}
+
+async function mountNavigation (page: Page, route = 'tracker/issue'): Promise<void> {
+  const bundle = await buildNavigationHarnessBundle()
+  await page.route('http://navigation.test/**', async (route) => {
     await route.fulfill({
       contentType: 'text/html',
-      body: `<meta name="viewport" content="width=device-width, initial-scale=1"><script>
-        setTimeout(() => {
-          document.body.innerHTML = '<button id="app-workbench:string:ShowMenu">Menu</button>' +
-            '<main data-id="contentPanel" style="height:40px"></main>' +
-            '<nav class="antiPanel-navigator" style="height:40px" hidden></nav>';
-          document.querySelector('button').onclick = () => {
-            document.querySelector('nav').hidden = false;
-            document.querySelector('button').id = 'app-workbench:string:HideMenu';
-          };
-        }, 250);
-      </script>`
+      body: '<!DOCTYPE html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div>'
     })
   })
-  await resetOverlays(page, 'http://mobile-harness.invalid/')
-  await openNavigator(page)
-  await expect(page.locator('button[id="app-workbench:string:HideMenu"]')).toBeVisible()
-})
+  await page.setViewportSize({ width: 680, height: 850 })
+  await page.goto(`http://navigation.test/workbench/workspace/${route}`)
+  await page.evaluate(() => {
+    localStorage.setItem('hiddenNavigator', 'false')
+  })
+  await page.addScriptTag({ content: bundle })
+  await expect(page.getByRole('button', { name: 'Show menu', exact: true })).toBeVisible()
+}
 
-test('a lost browser session is reported as authentication failure before navigation', async ({ page }) => {
-  await page.route('http://mobile-harness.invalid/**', async (route) => {
-    await route.fulfill({ contentType: 'text/html', body: '<input name="email"><input name="current-password">' })
-  })
-  const failure = await resetOverlays(page, 'http://mobile-harness.invalid/').catch((error: unknown) => error)
-  expect(failure).toBeInstanceOf(Error)
-  expect((failure as Error).name).toBe('BrowserSessionError')
-  expect((failure as Error).message).toContain('account-service cookies')
-})
-
-test('only WebKit restores the captured login token and reauthenticates through the UI', async ({
-  page,
-  browserName
-}) => {
-  const origin = 'http://mobile-harness.invalid'
-  const token = 'synthetic-mobile-session-token'
-  let uiLogins = 0
-  await page.route(`${origin}/**`, async (route) => {
-    const request = route.request()
-    const path = new URL(request.url()).pathname
-    if (path === '/cookie') {
-      expect(request.method()).toBe('PUT')
-      expect((await request.allHeaders()).authorization).toBe(`Bearer ${token}`)
-      await route.fulfill({ body: '' })
-      return
-    }
-    if (path === '/select') {
-      uiLogins++
-      await route.fulfill({
-        contentType: 'text/html',
-        body: `<div class="workspace" onclick="fetch('/cookie', {method:'PUT', headers:{Authorization:'Bearer ${token}'}})
-          .then(() => { history.pushState({}, '', '/workbench/synthetic/tracker');
-          document.body.innerHTML = '<button id=app-workbench:string:ShowMenu>Menu</button><main data-id=contentPanel style=height:40px></main>'; })">synthetic</div>`
-      })
-      return
-    }
-    // WebKit's intercepted requests omit injected Cookie headers. The mock server
-    // uses the context store; the live survey verifies real reload persistence.
-    const authenticated = (await page.context().cookies(origin)).some(
-      (cookie) => cookie.name === 'account-metadata-Token' && cookie.value === token
-    )
-    await route.fulfill({
-      contentType: 'text/html',
-      body:
-        path.startsWith('/workbench/') && authenticated
-          ? '<button id="app-workbench:string:ShowMenu">Menu</button><main data-id="contentPanel" style="height:40px"></main>'
-          : '<input name="email"><input name="current-password"><button onclick="location.href=\'/select\'">Log In</button>'
-    })
-  })
-  const session = new MobileBrowserSession(page, {
-    browserName,
-    baseURL: origin,
-    workspace: 'synthetic',
-    user: 'synthetic',
-    password: 'synthetic'
-  })
-  try {
-    await session.login()
-    expect(session.summary).toEqual({
-      logins: 1,
-      restores: browserName === 'webkit' ? 1 : 0,
-      restoreFailed: 0,
-      uiRelogins: 0
-    })
-    const url = `${origin}/workbench/synthetic/tracker`
-    if (browserName === 'webkit') {
-      const auth = (await page.context().cookies(origin)).find((cookie) => cookie.name === 'account-metadata-Token')
-      expect(auth).toMatchObject({ value: token, httpOnly: true, domain: 'mobile-harness.invalid' })
-      await resetOverlays(page, url)
-      expect(uiLogins).toBe(1)
-      await page.context().clearCookies()
-      await resetOverlays(page, url)
-      expect(session.summary).toEqual({ logins: 2, restores: 2, restoreFailed: 0, uiRelogins: 1 })
-      expect(uiLogins).toBe(2)
-      expect(page.url()).toBe(url)
-    } else {
-      const failure = await resetOverlays(page, url).catch((error: unknown) => error)
-      expect((failure as Error).name).toBe('BrowserSessionError')
-      expect(uiLogins).toBe(1)
-      expect(await page.context().cookies(origin)).toEqual([])
-    }
-  } finally {
-    session.dispose()
+test('Documents branch expansion stays open and current leaf selection closes once', async ({ page }) => {
+  await mountNavigation(page, 'documents/leaf')
+  const menu = page.getByRole('button', { name: 'Show menu', exact: true })
+  const navigator = page.getByRole('dialog', { name: 'Navigator', exact: true })
+  const url = page.url()
+  for (const method of ['pointer', 'keyboard']) {
+    await activate(menu)
+    const chevron = navigator.locator('.hulyNavItem-chevron').first()
+    await activate(chevron)
+    await expect(navigator).toBeVisible()
+    expect(page.url()).toBe(url)
+    await activate(chevron)
+    const leaf = navigator.locator('.hulyNavItem-container').filter({ hasText: 'Document leaf' })
+    await expect(leaf).toHaveClass(/selected/)
+    if (method === 'keyboard') {
+      await leaf.focus()
+      await page.keyboard.press('Enter')
+    } else await activate(leaf)
+    await expect(navigator).toHaveCount(0)
+    await expect(menu).toBeFocused()
+    expect(page.url()).toBe(url)
+    expect(await page.evaluate(() => history.state.hulyOverlay)).toBeUndefined()
+    expect(await page.evaluate(() => localStorage.getItem('hiddenNavigator'))).toBe('false')
   }
+  await activate(menu)
+  await activate(navigator.locator('.hulyNavItem-label').filter({ hasText: 'Document branch' }))
+  await expect(navigator).toHaveCount(0)
+  await expect(page).toHaveURL(/\/documents\/parent$/)
+  await page.goBack()
+  await expect(page).toHaveURL(url)
+  await expect(navigator).toHaveCount(0)
+  expect(await page.evaluate(() => history.state.hulyOverlay)).toBeUndefined()
 })
 
-test('only actual phone navigator interception establishes a known gap', async ({ page }, info) => {
-  await page.setContent(`<div class="workbench-container">
-    <button id="target" style="position:fixed;left:20px;top:20px;width:80px;height:44px">View</button>
-    <nav class="antiPanel-navigator fly" style="position:fixed;inset:0;background:white;z-index:10"></nav>
-  </div>`)
-  page.setDefaultTimeout(300)
-  const touch = info.project.use.hasTouch === true || info.project.use.isMobile === true
-  await page.evaluate(() => Object.defineProperty(navigator, 'maxTouchPoints', { value: 0, configurable: true }))
-  const failure = await activate(page, page.locator('#target')).catch((error: unknown) => error)
-  expect(failure).toBeInstanceOf(Error)
-  expect((failure as Error).name).toBe(touch ? 'NavigatorGapError' : 'TimeoutError')
-  if (touch) expect((failure as Error).message).toBe(NAVIGATOR_GAP_REASON)
+test('component navigation keeps its popup parent through selection and Back', async ({ page }) => {
+  await mountNavigation(page)
+  await activate(page.getByRole('button', { name: 'Select test cases', exact: true }))
+  const parent = page.getByRole('dialog', { name: 'Select test cases', exact: true })
+  const trigger = parent.getByRole('button', { name: 'Test suites', exact: true })
+  await expect(trigger).toBeVisible()
+  const url = page.url()
+  for (const close of ['selection', 'back', 'escape']) {
+    await activate(trigger)
+    const navigator = page.getByRole('dialog', { name: 'Test suites', exact: true })
+    await expect(navigator).toBeVisible()
+    await expect(page.locator('.adaptive-overlay')).toHaveCount(1)
+    expect(await navigator.evaluate((element) => element.closest('[inert]') === null)).toBe(true)
+    expect(await page.evaluate(() => history.state.hulyOverlay.level)).toBe(1)
+    await activate(navigator.getByRole('button', { name: 'Expand folder' }))
+    await expect(navigator).toBeVisible()
+    const childTrigger = navigator.getByRole('button', { name: 'Open child selection' })
+    await activate(childTrigger)
+    const child = page.getByRole('dialog', { name: 'Child selection', exact: true })
+    await expect(child.getByRole('textbox')).toBeFocused()
+    expect(await navigator.evaluate((element) => element.closest('[inert]') !== null)).toBe(true)
+    expect(await page.evaluate(() => history.state.hulyOverlay.level)).toBe(2)
+    await activate(child.getByRole('button', { name: 'Replace selection' }))
+    await expect(child.getByRole('textbox')).toBeFocused()
+    if (close === 'back') await page.goBack()
+    else await activate(child.getByRole('button', { name: 'Confirm selection' }))
+    await expect(child).toHaveCount(0)
+    await expect(childTrigger).toBeFocused()
+    if (close === 'selection') await activate(navigator.getByRole('button', { name: 'Select folder' }))
+    if (close === 'back') await page.goBack()
+    if (close === 'escape') await page.keyboard.press('Escape')
+    await expect(navigator).toHaveCount(0)
+    await expect(parent).toBeVisible()
+    await expect(trigger).toBeFocused()
+    expect(await page.evaluate(() => history.state.hulyOverlay)).toBeUndefined()
+    expect(page.url()).toBe(url)
+  }
+  await activate(trigger)
+  await page.evaluate(() => {
+    ;(window as Window & { navigationHarness?: { removeSelection: () => void } }).navigationHarness?.removeSelection()
+  })
+  await expect(page.locator('.adaptive-overlay')).toHaveCount(0)
+  expect(await page.evaluate(() => history.state.hulyOverlay)).toBeUndefined()
+  await activate(page.getByRole('button', { name: 'Select test cases', exact: true }))
+  await activate(parent.getByRole('button', { name: 'Cancel' }))
+  await expect(parent).toHaveCount(0)
 })
 
-test('phone timeouts without navigator interception remain harness errors', async ({ page }) => {
-  await page.setContent(`<button id="target" disabled>View</button>
-    <nav class="antiPanel-navigator fly" style="position:fixed;inset:0;background:white;z-index:10"></nav>`)
-  page.setDefaultTimeout(300)
-  const failure = await activate(page, page.locator('#target')).catch((error: unknown) => error)
-  expect(failure).toBeInstanceOf(Error)
-  expect((failure as Error).name).toBe('TimeoutError')
-})
+for (const variant of ['inbox', 'notifications']) {
+  test(`navigation without a model never opens an invisible overlay: ${variant}`, async ({ page }) => {
+    await mountNavigation(page)
+    const content = page.getByTestId('contentPanel')
+    await activate(content.getByRole('button', { name: variant === 'inbox' ? 'Inbox' : 'Notifications', exact: true }))
+    await expect(page).toHaveURL(new RegExp(`/${variant}$`))
+    const menu = page.getByRole('button', { name: /^(Show|Hide) menu$/ })
+    await expect(menu).toHaveCount(0)
+    for (const width of [680, 720, 721, 1024, 1025, 680]) {
+      await page.setViewportSize({ width, height: 850 })
+      await expect(menu).toHaveCount(0)
+      await expect(page.locator('.adaptive-overlay')).toHaveCount(0)
+      expect(await page.evaluate(() => history.state.hulyOverlay)).toBeUndefined()
+      expect(await page.evaluate(() => localStorage.getItem('hiddenNavigator'))).toBe('false')
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(/\/tracker\/issue$/)
+    await expect(page.getByRole('button', { name: 'Show menu', exact: true })).toBeVisible()
+    await activate(page.getByRole('button', { name: 'Show menu', exact: true }))
+    await expect(page.getByRole('dialog', { name: 'Navigator', exact: true })).toBeVisible()
+  })
+}
 
-// Deliberately contradict navigator so WebKit cannot silently downgrade phone actions to clicks.
-test('activation follows project input mode even when navigator reports the opposite', async ({ page }, info) => {
-  const touch = info.project.use.hasTouch === true || info.project.use.isMobile === true
-  await page.setContent(
-    '<meta name="viewport" content="width=device-width, initial-scale=1"><button id="target">View</button>'
-  )
-  await page.evaluate(
-    (reportedPoints) => {
-      Object.defineProperty(navigator, 'maxTouchPoints', { value: reportedPoints, configurable: true })
-      document.querySelector('button')?.addEventListener('touchstart', () => {
-        document.body.dataset.touches = String(Number(document.body.dataset.touches ?? 0) + 1)
-      })
-      document.querySelector('button')?.addEventListener('click', () => {
-        document.body.dataset.activated = 'true'
-      })
-    },
-    touch ? 0 : 5
-  )
-  await activate(page, page.locator('#target'))
-  await expect(page.locator('body')).toHaveAttribute('data-activated', 'true')
-  expect(await page.locator('body').getAttribute('data-touches')).toBe(touch ? '1' : null)
+test('navigation closes on destination only', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => {
+    errors.push(error.message)
+  })
+  const bundle = await buildNavigationHarnessBundle()
+  await page.route('http://navigation.test/**', async (route) => {
+    await route.fulfill({
+      contentType: 'text/html',
+      body: '<!DOCTYPE html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div>'
+    })
+  })
+  await page.goto('http://navigation.test/workbench/workspace/tracker/issue')
+  await page.evaluate(() => {
+    localStorage.setItem('hiddenNavigator', 'false')
+    localStorage.removeItem('componentNavigator')
+  })
+  await page.setViewportSize({ width: 680, height: 850 })
+  await page.addScriptTag({ content: bundle })
+  expect(errors).toEqual([])
+  const menu = page.getByRole('button', { name: /^(Show|Hide) menu$/ })
+  await expect(menu).toBeVisible()
+  const content = page.getByTestId('contentPanel').getByRole('article', { name: 'Content' })
+  await expect(content).toBeVisible()
+  const draft = content.getByRole('textbox', { name: 'Draft' })
+  await draft.fill('Preserved draft')
+  await info.attach('navigation-ready', { body: 'Containers mounted', contentType: 'text/plain' })
+  await expect(page.locator('.antiPanel-navigator')).toHaveCount(0)
+  const url = page.url()
+  await activate(menu)
+  const navigator = page.getByRole('dialog', { name: 'Navigator', exact: true })
+  await expect(navigator).toBeVisible()
+  await activate(navigator.getByRole('button', { name: 'Expand project' }))
+  await expect(navigator).toBeVisible()
+  expect(page.url()).toBe(url)
+  await activate(navigator.getByRole('button', { name: 'Open project' }))
+  await expect(navigator).toHaveCount(0)
+  await expect(page).toHaveURL(/\/tracker\/project$/)
+  await expect(menu).toBeFocused()
+  await page.goBack()
+  await expect(page).toHaveURL(url)
+  await expect(navigator).toHaveCount(0)
+
+  const folders = page.getByRole('button', { name: 'Folders', exact: true })
+  await activate(folders)
+  const component = page.getByRole('dialog', { name: 'Folders', exact: true })
+  await expect(component).toBeVisible()
+  await activate(component.getByRole('button', { name: 'Expand folder' }))
+  await expect(component).toBeVisible()
+  await activate(component.getByRole('button', { name: 'Select folder' }))
+  await expect(component).toHaveCount(0)
+  await expect(folders).toBeFocused()
+  expect(page.url()).toBe(url)
+  await expect(draft).toHaveValue('Preserved draft')
+
+  await activate(menu)
+  await page.evaluate(() => {
+    const harness = (window as Window & { navigationHarness?: { widget: () => void } }).navigationHarness
+    harness?.widget()
+  })
+  await expect(navigator).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Widget', exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(menu).toBeFocused()
+  await activate(menu)
+  await page.screenshot({ path: info.outputPath('navigator.png') })
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+
+  for (const width of [681, 720, 721, 900, 901, 1024, 1025, 680]) {
+    await page.setViewportSize({ width, height: 850 })
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(await page.evaluate(() => localStorage.getItem('hiddenNavigator'))).toBe('false')
+    expect(await page.evaluate(() => localStorage.getItem('componentNavigator'))).toBeNull()
+    await expect(draft).toHaveValue('Preserved draft')
+  }
+  await activate(content.getByRole('button', { name: 'Inbox', exact: true }))
+  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(content).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(errors).toEqual([])
 })

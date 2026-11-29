@@ -213,14 +213,17 @@ export function setLocationStorageKey (storageKey: string): void {
 export function navigate (location: PlatformLocation, replace = false): boolean {
   const cur = locationToUrl(getCurrentLocation())
   const url = locationToUrl(location)
-  if (cur === url) return false
   if (
-    deferOverlayNavigation(() => {
-      navigate(location, replace)
-    })
+    deferOverlayNavigation(
+      () => {
+        navigate(location, replace)
+      },
+      () => locationToUrl(getCurrentLocation()) === url
+    )
   ) {
     return false
   }
+  if (cur === url) return false
   closePopup()
   if (cur !== url) {
     const data = !desktopPlatform ? null : { location }

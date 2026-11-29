@@ -15,6 +15,8 @@
 
 import core, { type Client, type Doc, type FindResult, setCurrentAccount } from '@hcengineering/core'
 import { createQuery, refreshClient, setClient } from '../utils'
+import { get, type Writable } from 'svelte/store'
+import type { RootBarIdentity } from '@hcengineering/ui'
 
 interface Subscription {
   query: Record<string, any>
@@ -51,7 +53,14 @@ jest.mock('svelte/store', () => {
   }
   return { writable, get, derived: () => writable(undefined), readable: writable }
 })
-jest.mock('@hcengineering/ui', () => ({ getRawCurrentLocation: () => ({ path: [] }), workspaceId: undefined }))
+jest.mock('@hcengineering/ui', () => {
+  const { writable } = jest.requireMock('svelte/store')
+  return {
+    getRawCurrentLocation: () => ({ path: [] }),
+    workspaceId: writable('workspace'),
+    rootBarIdentity: writable(undefined)
+  }
+})
 // Records subscriptions and answers each with its own query.
 jest.mock('@hcengineering/query', () => ({
   LiveQuery: class {
@@ -90,6 +99,19 @@ describe('LiveQuery', () => {
   beforeAll(async () => {
     setCurrentAccount({ uuid: 'test', role: 'USER', primarySocialId: 'test', socialIds: ['test'] } as any)
     await setClient({ findAll: async () => [], notify: () => {}, close: async () => {} } as unknown as Client)
+  })
+
+  it('publishes the connected workspace identity instead of a newer URL', async () => {
+    const ui = jest.requireMock<{
+      workspaceId: Writable<string>
+      rootBarIdentity: Writable<RootBarIdentity | undefined>
+    }>('@hcengineering/ui')
+    const client = { findAll: async () => [], notify: () => {}, close: async () => {} } as unknown as Client
+    ui.workspaceId.set('destination')
+    await setClient(client, { workspace: 'origin', account: 'test' })
+    expect(get(ui.rootBarIdentity)).toBeUndefined()
+    await setClient(client, { workspace: 'destination', account: 'test' })
+    expect(get(ui.rootBarIdentity)).toEqual({ client, workspace: 'destination', account: 'test' })
   })
 
   it('resubscribes to A after A -> B -> A within one tick', async () => {

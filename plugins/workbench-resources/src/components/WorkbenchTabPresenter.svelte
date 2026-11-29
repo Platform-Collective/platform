@@ -101,6 +101,7 @@
 
 <ModernTab
   label={name}
+  hasMenu
   {icon}
   {iconProps}
   maxSize="12rem"
