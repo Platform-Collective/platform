@@ -41,14 +41,18 @@ export function trackMultilineChange (input: HTMLTextAreaElement): { destroy: ()
   }
 }
 
-/** Install before forwarded key handlers so a paragraph cannot also submit a field. */
-export function multilineKeydown (event: KeyboardEvent, composing = false): void {
-  if (event.key !== 'Enter') return
+/** Keep IME confirmation away from forwarded save and navigation handlers. */
+export function guardMultilineComposition (event: KeyboardEvent, composing = false): boolean {
   if (event.isComposing || composing || event.keyCode === 229) {
-    // Preserve the IME default action, but do not forward confirmation to save owners.
     event.stopImmediatePropagation()
-    return
+    return true
   }
+  return false
+}
+
+/** Run after forwarded field handlers so they can reserve Enter before paragraph insertion. */
+export function multilineKeydown (event: KeyboardEvent, composing = false): void {
+  if (event.key !== 'Enter' || guardMultilineComposition(event, composing)) return
   if (isSubmitKey(event)) {
     const input = event.currentTarget as HTMLTextAreaElement
     event.preventDefault()

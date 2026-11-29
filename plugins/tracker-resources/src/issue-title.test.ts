@@ -99,4 +99,20 @@ describe('handleIssueTitleKeyDown with an Enter callback', () => {
 
     expect(preventDefault).not.toHaveBeenCalled()
   })
+
+  it.each([
+    { ctrlKey: true, shiftKey: true },
+    { metaKey: true, altKey: true }
+  ])('blocks an unsupported save modifier combination: %j', (modifiers) => {
+    const preventDefault = jest.fn()
+
+    handleIssueTitleKeyDown({
+      key: 'Enter',
+      isComposing: false,
+      preventDefault,
+      ...modifiers
+    })
+
+    expect(preventDefault).toHaveBeenCalledTimes(1)
+  })
 })

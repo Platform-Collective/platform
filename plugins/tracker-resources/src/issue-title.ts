@@ -21,7 +21,11 @@ export function handleIssueTitleKeyDown (event: IssueTitleKeyEvent, onEnter?: ()
   if (event.key !== 'Enter' || event.isComposing) {
     return
   }
-  if (event.ctrlKey === true || event.metaKey === true) {
+  if (
+    (event.ctrlKey === true || event.metaKey === true) &&
+    event.shiftKey !== true &&
+    event.altKey !== true
+  ) {
     return
   }
   event.preventDefault()

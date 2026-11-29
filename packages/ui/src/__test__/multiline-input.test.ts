@@ -300,6 +300,18 @@ describe('native multiline input', () => {
     expect(input.value).toBe('AlphaBeta')
   })
 
+  it('keeps EditBox IME confirmation away from a wrapping single-line owner', () => {
+    const input = mount('EditBox', { format: 'text-multiline' })
+    const owner = jest.fn()
+    component.$on('keydown', owner)
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    key(input)
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    key(input, { keyCode: 229 })
+    expect(owner).not.toHaveBeenCalled()
+    expect(input.value).toBe('AlphaBeta')
+  })
+
   it('Modal owns Ctrl+Enter and delegated editor saves exactly once', async () => {
     const action = jest.fn()
     const C = runtime.evaluate(
