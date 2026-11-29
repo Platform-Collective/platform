@@ -140,7 +140,7 @@
   }
 
   // Check if pending join is for THIS session (same browser tab)
-  const currentSessionId = getMetadata(presentation.metadata.SessionId)
+  $: currentSessionId = getMetadata(presentation.metadata.SessionId)
   $: hasPendingJoinInThisSession = $myConnectingSessionId !== null && $myConnectingSessionId === currentSessionId
 
   $: checkActiveMeeting($location, $lkSessionConnected, $currentRoom?._id, hasPendingJoinInThisSession)
