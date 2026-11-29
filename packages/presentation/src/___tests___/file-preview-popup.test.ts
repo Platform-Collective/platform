@@ -255,6 +255,7 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
     ComponentExtensions: slot,
     Component: slot,
     Loading: slot,
+    Scroller: slot,
     Button: slot,
     get Label () {
       return load(resolve(ui, 'Label.svelte')).default
