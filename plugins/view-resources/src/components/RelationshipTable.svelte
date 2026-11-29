@@ -73,10 +73,10 @@
 
   export let prefferedSorting: string = 'modifiedOn'
 
-  export let limit = TABLE_INITIAL_SIZE
+  export let limit: number | undefined = undefined
   $: sizePreference = viewOptions?.[INITIAL_LIST_SIZE_KEY]
-  let loadedLimit = limit
-  $: setLoadedLimit(getInitialListSize(sizePreference, limit))
+  let loadedLimit = limit ?? TABLE_INITIAL_SIZE
+  $: setLoadedLimit(limit ?? getInitialListSize(sizePreference, TABLE_INITIAL_SIZE))
 
   function setLoadedLimit(value: number): void {
     loadedLimit = value
@@ -628,6 +628,8 @@
       return cur
     })
   })
+  $: canLoadNextPage = resultOptions?.limit === undefined && objects.length > 0 && objects.length < total
+
   function loadNextPage(): void {
     if (loading === 0) loadedLimit += 100
   }
@@ -727,6 +729,13 @@
       </tbody>
     {/if}
   </table>
+  {#if showFooter && canLoadNextPage}
+    <div
+      class="page-boundary"
+      aria-hidden="true"
+      use:autoLoadMore={{ count: objects.length, loading: loading > 0, loadMore: loadNextPage }}
+    />
+  {/if}
   {#if loading > 0}<Loading />{/if}
 {/if}
 {#if showFooter}
@@ -749,16 +758,18 @@
         </span>
       {/if}
 
-      {#if resultOptions?.limit === undefined && objects.length > 0 && objects.length < total}
-        <div use:autoLoadMore={{ count: objects.length, loading: loading > 0, loadMore: loadNextPage }}>
-          <Button label={ui.string.ShowMore} kind="ghost" size="small" on:click={loadNextPage} />
-        </div>
+      {#if canLoadNextPage}
+        <Button label={ui.string.ShowMore} kind="ghost" size="small" on:click={loadNextPage} />
       {/if}
     </div>
   </div>
 {/if}
 
 <style lang="scss">
+  .page-boundary {
+    height: 1px;
+  }
+
   .space {
     flex-grow: 1;
     height: 100%;

@@ -100,7 +100,7 @@
   export let parentCategories: number = 0
   export let limiter: RateLimiter
   export let listProvider: SelectionFocusProvider
-  export let singleCategoryLimit = 50
+  export let singleCategoryLimit: number | undefined = undefined
   export let readonly: boolean = false
 
   $: lastLevel = level + 1 >= viewOptions.groupBy.length
@@ -114,7 +114,7 @@
   let loading = false
   $: initialLimit = !lastLevel
     ? undefined
-    : getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], singleCat ? singleCategoryLimit : GROUP_INITIAL_SIZE)
+    : singleCategoryLimit ?? getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], GROUP_INITIAL_SIZE)
   let limit: number | undefined
   $: setInitialLimit(initialLimit)
 
@@ -205,7 +205,7 @@
       collapsed =
         (!disableHeader &&
           !singleCat &&
-          itemProj.length > (lastLevel ? autoFoldLimit : singleCategoryLimit) / (level + 1)) ||
+          itemProj.length > (lastLevel ? autoFoldLimit : (singleCategoryLimit ?? GROUP_INITIAL_SIZE)) / (level + 1)) ||
         parentCategories > 10 ||
         (level > 1 && parentCategories > 5)
     }

@@ -27,9 +27,11 @@
    * popup duplicate is undesired.
    */
   export let hideKeys: string[] = []
+  export let allowInitialListSize = false
 
   const dispatch = createEventDispatcher()
   $: showInitialListSize =
+    allowInitialListSize &&
     !hideGroupingAndOrdering &&
     [view.viewlet.List, view.viewlet.Table, view.viewlet.RelationshipTable].includes(viewlet.descriptor)
   $: initialSize = viewlet.descriptor === view.viewlet.List ? GROUP_INITIAL_SIZE : TABLE_INITIAL_SIZE
