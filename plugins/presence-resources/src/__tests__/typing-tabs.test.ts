@@ -11,7 +11,9 @@ const objectId = 'test:object'
 
 const factory = new TxFactory(core.account.System)
 const records = new Map<Ref<TypingIndicator>, TypingIndicator>()
+const initialModel = {}
 const mockClient = {
+  getModel: jest.fn(() => initialModel),
   findOne: jest.fn(async (_class, { _id }: { _id: Ref<TypingIndicator> }) => records.get(_id)),
   createDoc: jest.fn(async (_class, space: Ref<Space>, data: Data<TypingIndicator>, id: Ref<TypingIndicator>) => {
     const tx = factory.createTxCreateDoc(pulse.class.TypingIndicator, space, data, id)
@@ -43,6 +45,7 @@ async function tab (): Promise<typeof Typing> {
 beforeEach(() => {
   records.clear()
   jest.clearAllMocks()
+  mockClient.getModel.mockReturnValue(initialModel)
 })
 
 it('keeps another tab typing when one tab stops and reports the person once', async () => {
@@ -73,4 +76,20 @@ it('serializes writes for the same tab and clears after a pending create', async
   expect(mockClient.update).toHaveBeenCalledTimes(1)
   expect(mockClient.removeDoc).toHaveBeenCalledTimes(1)
   expect(records.size).toBe(0)
+})
+
+it('drops a pending write when the presentation proxy switches workspaces', async () => {
+  const typing = await tab()
+  let finish: (value: undefined) => void = () => {}
+  const blocked = new Promise<undefined>((resolve) => { finish = resolve })
+  mockClient.findOne.mockReturnValueOnce(blocked)
+
+  const update = typing.setTyping(person, objectId, space)
+  await Promise.resolve()
+  expect(mockClient.findOne).toHaveBeenCalledTimes(1)
+  mockClient.getModel.mockReturnValue({})
+  finish(undefined)
+  await update
+
+  expect(mockClient.createDoc).not.toHaveBeenCalled()
 })

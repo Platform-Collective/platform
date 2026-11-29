@@ -32,7 +32,8 @@ export interface TypingActionParams {
 
 const tabId = generateId()
 type Client = ReturnType<typeof getClient>
-const pendingWrites = new WeakMap<Client, Map<Ref<TypingIndicator>, Promise<void>>>()
+type WorkspaceModel = ReturnType<Client['getModel']>
+const pendingWrites = new WeakMap<WorkspaceModel, Map<Ref<TypingIndicator>, Promise<void>>>()
 
 function typingDocId (objectId: string, socialId: PersonId): Ref<TypingIndicator> {
   return `typing:${objectId}:${socialId}:${tabId}` as Ref<TypingIndicator>
@@ -82,15 +83,25 @@ export function typing (node: HTMLElement, params: TypingActionParams): any {
   }
 }
 
-async function writeTyping (client: Client, id: Ref<TypingIndicator>, action: () => Promise<void>): Promise<void> {
-  let pending = pendingWrites.get(client)
+async function writeTyping (
+  client: Client,
+  id: Ref<TypingIndicator>,
+  action: (isCurrentWorkspace: () => boolean) => Promise<void>
+): Promise<void> {
+  // The presentation client is a proxy and retains its identity across workspace changes.
+  const model = client.getModel()
+  const isCurrentWorkspace = (): boolean => client.getModel() === model
+  let pending = pendingWrites.get(model)
   if (pending === undefined) {
     pending = new Map()
-    pendingWrites.set(client, pending)
+    pendingWrites.set(model, pending)
   }
 
+  const run = async (): Promise<void> => {
+    if (isCurrentWorkspace()) await action(isCurrentWorkspace)
+  }
   const previous = pending.get(id)
-  const write = previous === undefined ? Promise.resolve().then(action) : previous.then(action, action)
+  const write = previous === undefined ? Promise.resolve().then(run) : previous.then(run, run)
   pending.set(id, write)
   try {
     await write
@@ -108,8 +119,9 @@ export async function setTyping (
   try {
     const client = getClient()
     const id = typingDocId(objectId, socialId)
-    await writeTyping(client, id, async () => {
+    await writeTyping(client, id, async (isCurrentWorkspace) => {
       const existing = await client.findOne(pulse.class.TypingIndicator, { _id: id })
+      if (!isCurrentWorkspace()) return
       if (existing !== undefined) {
         await client.update(existing, { status })
       } else {
@@ -125,8 +137,9 @@ export async function clearTyping (socialId: PersonId, objectId: string): Promis
   try {
     const client = getClient()
     const id = typingDocId(objectId, socialId)
-    await writeTyping(client, id, async () => {
+    await writeTyping(client, id, async (isCurrentWorkspace) => {
       const existing = await client.findOne(pulse.class.TypingIndicator, { _id: id })
+      if (!isCurrentWorkspace()) return
       if (existing !== undefined) {
         await client.removeDoc(pulse.class.TypingIndicator, existing.space, existing._id)
       }
