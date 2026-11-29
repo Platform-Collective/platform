@@ -308,6 +308,16 @@ describe('inline formula button', () => {
     expect(rendered(editor)).toEqual([])
   })
 
+  it('does not pair a new empty insertion with existing block delimiters', async () => {
+    const editor = createEditor('<p>See $$x$$ end</p>')
+    editor.commands.setTextSelection(1)
+    expect(editor.commands.insertMathInline()).toBe(false)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    editor.commands.focus('end')
+    expect(editor.state.doc.textContent).toBe('See $$x$$ end')
+    expect(rendered(editor)).toEqual(['x'])
+  })
+
   it('leaves a caret immediately after a digit alone', () => {
     const editor = createEditorOf('<p>Step 2</p>')
     expect(editor.commands.insertMathInline()).toBe(false)
