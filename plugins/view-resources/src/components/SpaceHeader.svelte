@@ -94,7 +94,7 @@
     {#if showLabelSelector}
       <slot name="label_selector" />
     {:else if label}
-      <Breadcrumb {icon} title={label} size={'large'} isCurrent />
+      <Breadcrumb {icon} title={label} size="large" isCurrent />
     {/if}
     {#if $$slots.type_selector}
       <div class="ml-2">
@@ -141,7 +141,7 @@
     <svelte:fragment slot="extra">
       <slot name="extra" />
       {#if modeSelectorProps !== undefined}
-        <ModeSelector kind={'subtle'} props={modeSelectorProps} />
+        <ModeSelector kind="subtle" props={modeSelectorProps} />
       {/if}
       <!-- Trailing extra cluster. Lives AFTER the ModeSelector (All/Active/
          Backlog) so consumer-supplied trailing icons (e.g. the Gantt

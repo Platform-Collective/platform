@@ -5,8 +5,10 @@
   import { translateCB } from '@hcengineering/platform'
   import { themeStore } from '@hcengineering/theme'
   import { afterUpdate, onMount } from 'svelte'
+  import type { Action } from 'svelte/action'
   import { closeOverlay, isOverlayPopupChild } from '../overlay'
   import { popupstore } from '../popups'
+  import { portal } from '../portal'
   import ui from '../plugin'
   import { viewportStore } from '../viewport'
   import Label from './Label.svelte'
@@ -40,8 +42,9 @@
     }
   }
 
+  const putInBody: Action<HTMLDivElement> = (element) => portal(element, element.ownerDocument.body)
+
   onMount(() => {
-    host.ownerDocument.body.append(host)
     const doc = host.ownerDocument
     const previousOverflow = doc.body.style.overflow
     doc.body.style.overflow = 'hidden'
@@ -137,12 +140,11 @@
       doc.removeEventListener('focusin', focusin, true)
       restore()
       doc.body.style.overflow = previousOverflow
-      host.remove()
     }
   })
 </script>
 
-<div class="adaptive-overlay" bind:this={host}>
+<div class="adaptive-overlay" bind:this={host} use:putInBody>
   <button class="backdrop" tabindex="-1" aria-label={translatedCloseLabel} on:click={close} />
   <section
     class="sheet"

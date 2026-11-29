@@ -1049,14 +1049,14 @@
           <Button
             icon={TopMenu}
             label={$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}
-            height={'44px'}
+            height="44px"
             on:click={toggleNav}
           />
         {:else}
           <Button
             icon={TopMenu}
             label={workbench.string.MobileMore}
-            height={'44px'}
+            height="44px"
             on:click={(event) => {
               void openOverlay(
                 'more',
@@ -1071,7 +1071,7 @@
         <Button
           icon={IconSearch}
           label={workbench.string.Search}
-          height={'44px'}
+          height="44px"
           on:click={() => showPopup(view.component.ActionsPopup, {}, 'top')}
         />
       </header>
@@ -1108,7 +1108,7 @@
               <Button
                 icon={TopMenu}
                 label={$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}
-                height={'44px'}
+                height="44px"
                 on:click={toggleNav}
               />
             {:else if navigatorAvailable}
@@ -1249,13 +1249,13 @@
                 {#if mobileAdaptive}
                   <Button
                     label={workbench.string.SwitchWorkspace}
-                    height={'44px'}
+                    height="44px"
                     on:click={() => showPopup(SelectWorkspaceMenu, {}, 'top')}
                   />
                   <Button
                     label={ui.string.Search}
                     icon={IconSearch}
-                    height={'44px'}
+                    height="44px"
                     on:click={() => showPopup(view.component.ActionsPopup, {}, 'top')}
                   />
                 {/if}
