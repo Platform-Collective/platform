@@ -1526,6 +1526,13 @@
     }
   }
 
+  @media (max-width: 767px) {
+    .workbench-container.inner > [data-id='contentPanel'] {
+      // The separator's inline desktop minimum must not cover the widget rail on narrow screens.
+      min-width: 0 !important;
+    }
+  }
+
   .hamburger-container {
     position: relative;
     display: flex;
