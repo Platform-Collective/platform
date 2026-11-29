@@ -633,7 +633,6 @@
   function loadNextPage(): void {
     if (loading === 0) loadedLimit += 100
   }
-
 </script>
 
 {#if !model || isBuildingModel}

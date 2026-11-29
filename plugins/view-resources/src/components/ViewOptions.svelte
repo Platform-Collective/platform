@@ -36,7 +36,6 @@
     [view.viewlet.List, view.viewlet.Table, view.viewlet.RelationshipTable].includes(viewlet.descriptor)
   $: initialSize = viewlet.descriptor === view.viewlet.List ? GROUP_INITIAL_SIZE : TABLE_INITIAL_SIZE
 
-
   const groups =
     viewOptions.groupBy[viewOptions.groupBy.length - 1] === noCategory ||
     viewOptions.groupBy.length === config.groupDepth

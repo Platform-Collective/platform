@@ -114,7 +114,7 @@
   let loading = false
   $: initialLimit = !lastLevel
     ? undefined
-    : singleCategoryLimit ?? getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], GROUP_INITIAL_SIZE)
+    : (singleCategoryLimit ?? getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], GROUP_INITIAL_SIZE))
   let limit: number | undefined
   $: setInitialLimit(initialLimit)
 
@@ -202,11 +202,11 @@
 
   function initCollapsed(singleCat: boolean, lastLevel: boolean, level: number): void {
     if (localStorage.getItem(categoryCollapseKey) === null) {
-      const foldLimit = lastLevel ? autoFoldLimit : (level === 0 ? singleCategoryLimit : undefined) ?? GROUP_INITIAL_SIZE
+      const foldLimit = lastLevel
+        ? autoFoldLimit
+        : ((level === 0 ? singleCategoryLimit : undefined) ?? GROUP_INITIAL_SIZE)
       collapsed =
-        (!disableHeader &&
-          !singleCat &&
-          itemProj.length > foldLimit / (level + 1)) ||
+        (!disableHeader && !singleCat && itemProj.length > foldLimit / (level + 1)) ||
         parentCategories > 10 ||
         (level > 1 && parentCategories > 5)
     }
