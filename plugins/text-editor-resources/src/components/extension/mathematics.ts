@@ -414,7 +414,7 @@ export const MathematicsExtension = Mathematics.extend({
           const inline = getInlineSelection(state)
           if (inline === undefined) return false
 
-          const { from, to, empty } = state.selection
+          const { from, to, empty, $from, $to } = state.selection
           const boundaries = findInlineMathBoundaries(state, inline)
           if (boundaries === undefined && !canInsertInlineMath(state, inline)) return false
           if (dispatch === undefined) return true
@@ -425,7 +425,9 @@ export const MathematicsExtension = Mathematics.extend({
             const tr = state.tr.insertText('$$', from)
             dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1)))
           } else {
-            dispatch(state.tr.insertText('$', to).insertText('$', from))
+            const opening = state.schema.text('$', $from.nodeAfter?.marks)
+            const closing = state.schema.text('$', $to.nodeBefore?.marks)
+            dispatch(state.tr.insert(to, closing).insert(from, opening))
           }
           return true
         },

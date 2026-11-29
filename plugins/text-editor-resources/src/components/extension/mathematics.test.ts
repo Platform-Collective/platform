@@ -356,6 +356,15 @@ describe('inline formula button', () => {
     expect(rendered(editor)).toEqual(['x', 'b'])
   })
 
+  it('wraps selected plain text without inheriting the adjacent code mark', () => {
+    const editor = createEditor('<p><code>a</code>b<code>c</code></p>')
+    editor.commands.setTextSelection({ from: 2, to: 3 })
+    expect(editor.commands.insertMathInline()).toBe(true)
+    editor.commands.focus('end')
+    expect(editor.getHTML()).toBe('<p><code>a</code>$b$<code>c</code></p><p></p>')
+    expect(rendered(editor)).toEqual(['b'])
+  })
+
   it('leaves a caret immediately after a digit alone', () => {
     const editor = createEditorOf('<p>Step 2</p>')
     expect(editor.commands.insertMathInline()).toBe(false)
