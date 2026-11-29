@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: EPL-2.0
 /** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
 
 import { CommonKit } from '@hcengineering/text'
 import { Editor } from '@tiptap/core'
