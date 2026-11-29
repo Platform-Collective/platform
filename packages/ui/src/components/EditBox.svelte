@@ -216,8 +216,8 @@
           on:compositionend={() => (composing = false)}
           use:trackMultilineChange
           on:beforeinput={(event) => multilineBeforeInput(event, composing)}
-          on:keydown={(event) => multilineKeydown(event, composing)}
           on:keydown
+          on:keydown={(event) => multilineKeydown(event, composing)}
           on:keypress
           on:blur={() => {
             dispatch('blur', value)

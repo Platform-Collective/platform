@@ -291,6 +291,15 @@ describe('native multiline input', () => {
     expect(input.value).toBe('Alpha\n\nBeta')
   })
 
+  it('lets an EditBox owner reserve Enter for a wrapping single-line field', () => {
+    const input = mount('EditBox', { format: 'text-multiline' })
+    component.$on('keydown', (event) => {
+      if ((event as KeyboardEvent).key === 'Enter') event.preventDefault()
+    })
+    expect(key(input).defaultPrevented).toBe(true)
+    expect(input.value).toBe('AlphaBeta')
+  })
+
   it('Modal owns Ctrl+Enter and delegated editor saves exactly once', async () => {
     const action = jest.fn()
     const C = runtime.evaluate(

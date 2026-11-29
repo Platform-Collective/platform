@@ -86,4 +86,17 @@ describe('handleIssueTitleKeyDown with an Enter callback', () => {
 
     expect(preventDefault).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['ctrlKey', 'metaKey'] as const)('leaves %s Enter to the surrounding save owner', (modifier) => {
+    const preventDefault = jest.fn()
+
+    handleIssueTitleKeyDown({
+      key: 'Enter',
+      isComposing: false,
+      preventDefault,
+      [modifier]: true
+    })
+
+    expect(preventDefault).not.toHaveBeenCalled()
+  })
 })
