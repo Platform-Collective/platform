@@ -21,6 +21,11 @@ import { type DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { isMathInlineActive, isStandaloneMathExpression, MathematicsExtension } from './mathematics'
 
+// Use the production node without loading the text package's standalone HTML parser in Jest.
+jest.mock('@hcengineering/text', () =>
+  jest.requireActual('../../../../../foundations/core/packages/text/src/nodes/comment')
+)
+
 describe('isStandaloneMathExpression', () => {
   it('matches standalone inline math', () => {
     expect(isStandaloneMathExpression('$x + y$')).toBe(true)
