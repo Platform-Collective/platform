@@ -6,14 +6,18 @@ import type { LinkOptions } from '../../tiptapExtensions'
 
 // Use the kit that consumers use, so these tests also run on the unfixed base.
 function configuredLink (): Mark<LinkOptions> {
-  const { extension, options } = CommonKitFactory((extension, options) => ({ extension, options: options ?? true })).link
+  const { extension, options } = CommonKitFactory((extension, options) => ({
+    extension,
+    options: options ?? true
+  })).link
   return extension.configure(typeof options === 'object' ? options : {})
 }
 
 function pastedLinks (text: string): PasteRuleMatch[] {
   const link = configuredLink()
-  const rules: PasteRule[] = getExtensionField(link, 'addPasteRules', { name: link.name, options: link.options })?.() ?? []
-  return rules.flatMap((rule) => typeof rule.find === 'function' ? rule.find(text) ?? [] : [])
+  const rules: PasteRule[] =
+    getExtensionField(link, 'addPasteRules', { name: link.name, options: link.options })?.() ?? []
+  return rules.flatMap((rule) => (typeof rule.find === 'function' ? (rule.find(text) ?? []) : []))
 }
 
 describe('CommonKit automatic links', () => {
