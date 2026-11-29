@@ -13,8 +13,6 @@
 // limitations under the License.
 //
 
-import type { RootBarIdentity } from '@hcengineering/ui'
-import type * as SvelteStore from 'svelte/store'
 import core, { type Client, type Doc, type FindResult, setCurrentAccount } from '@hcengineering/core'
 import { createQuery, refreshClient, setClient } from '../utils'
 
@@ -102,10 +100,10 @@ describe('LiveQuery', () => {
   })
 
   it('publishes the connected workspace identity instead of a newer URL', async () => {
-    const { get } = jest.requireMock<typeof SvelteStore>('svelte/store')
+    const { get } = jest.requireMock<{ get: (store: unknown) => unknown }>('svelte/store')
     const ui = jest.requireMock<{
-      workspaceId: SvelteStore.Writable<string>
-      rootBarIdentity: SvelteStore.Writable<RootBarIdentity | undefined>
+      workspaceId: { set: (workspace: string) => void }
+      rootBarIdentity: unknown
     }>('@hcengineering/ui')
     const client = { findAll: async () => [], notify: () => {}, close: async () => {} } as unknown as Client
     ui.workspaceId.set('destination')
