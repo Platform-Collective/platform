@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: EPL-2.0
 /** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
 import { get } from 'svelte/store'
 import type { Writable } from 'svelte/store'
 import type * as SvelteStore from 'svelte/store'

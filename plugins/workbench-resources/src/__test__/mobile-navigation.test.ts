@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: EPL-2.0
 /** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
 import { deferOverlayNavigation, getCurrentLocation, navigate } from '@hcengineering/ui'
 import type { Location } from '@hcengineering/ui'
 import { setFilters, selectedFilterStore } from '@hcengineering/view-resources'
