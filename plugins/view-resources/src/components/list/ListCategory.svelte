@@ -202,10 +202,11 @@
 
   function initCollapsed(singleCat: boolean, lastLevel: boolean, level: number): void {
     if (localStorage.getItem(categoryCollapseKey) === null) {
+      const foldLimit = lastLevel ? autoFoldLimit : (level === 0 ? singleCategoryLimit : undefined) ?? GROUP_INITIAL_SIZE
       collapsed =
         (!disableHeader &&
           !singleCat &&
-          itemProj.length > (lastLevel ? autoFoldLimit : (singleCategoryLimit ?? GROUP_INITIAL_SIZE)) / (level + 1)) ||
+          itemProj.length > foldLimit / (level + 1)) ||
         parentCategories > 10 ||
         (level > 1 && parentCategories > 5)
     }
