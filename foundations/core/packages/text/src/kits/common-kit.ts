@@ -48,6 +48,11 @@ import { CodeBlockExtension, codeBlockOptions, CommentNode, MarkdownNode, TodoIt
 import { CodeExtension, codeOptions } from '../marks/code'
 import { MermaidExtension, mermaidOptions } from '../nodes/mermaid'
 
+function shouldAutoLink (text: string): boolean {
+  const value = text.trim()
+  return /^[a-z][a-z\d+.-]*:/i.test(value) || /^www\./i.test(value) || value.includes('@')
+}
+
 export const CommonKitFactory = (e: ExtensionFactory) =>
   ({
     text: e(Text),
@@ -76,7 +81,9 @@ export const CommonKitFactory = (e: ExtensionFactory) =>
             const find = rule.find
             if (typeof find === 'function') {
               // Keep markup delimiters out of URLs without changing match positions in the original text.
-              rule.find = (text, event) => find(text.replace(/[<>"]/g, ' '), event)
+              rule.find = (text, event) => {
+                return find(text.replace(/[<>"]/g, ' '), event)?.filter((match) => shouldAutoLink(match.text))
+              }
             }
           }
           return rules
@@ -84,6 +91,7 @@ export const CommonKitFactory = (e: ExtensionFactory) =>
       }),
       {
         openOnClick: false,
+        shouldAutoLink,
         HTMLAttributes: { class: 'cursor-pointer', rel: 'noopener noreferrer', target: '_blank' }
       }
     ),
