@@ -233,6 +233,14 @@ export class NotificationQuery implements PagedQuery<Notification, NotificationQ
           ? a.created.getTime() - b.created.getTime()
           : b.created.getTime() - a.created.getTime()
       )
+      if (this.params.strict === true && this.params.limit !== undefined && this.result.length > this.params.limit) {
+        this.result.pop()
+        if (this.params.order === SortingOrder.Ascending) {
+          this.result.setTail(false)
+        } else {
+          this.result.setHead(false)
+        }
+      }
     } else if (this.params.order === SortingOrder.Ascending) {
       if (this.params.limit !== undefined && this.result.length === this.params.limit && this.params.strict === true) {
         this.result.setTail(false)

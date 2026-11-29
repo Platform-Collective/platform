@@ -133,6 +133,11 @@
         size="medium"
         on:value={(event) => dispatch('check', { docs: [docObject], value: event.detail })}
       />
+      <Component
+        is={notification.component.NotificationPresenter}
+        showLoading={false}
+        props={{ value: docObject, kind: 'block' }}
+      />
     </div>
     <div class="card-metadata">
       {#each fields.metadata as attributeModel (attributeModel)}
@@ -379,6 +384,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 0.25rem;
       min-height: 44px;
     }
     .card-metadata {

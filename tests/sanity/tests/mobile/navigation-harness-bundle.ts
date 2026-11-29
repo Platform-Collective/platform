@@ -315,7 +315,7 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
       </script>`
     )
     components['guarded-child'] =
-      `<script>export function canClose(){return window.navigationHarness.allowChild}</script><div role="dialog" aria-label="Guarded child">Guarded child</div>`
+      `<script>export function canClose(){window.navigationHarness.childCloseAttempts++;return window.navigationHarness.allowChild}</script><div role="dialog" aria-label="Guarded child">Guarded child</div>`
     components['status-view'] = '<script>export let status;</script><span>{status.message}</span>'
     components['sidebar-mini'] = '<button>Calendar</button>'
     modules.presentation += `export {default} from 'fixture:plugin';`
@@ -346,6 +346,7 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
       import GuardedChild from 'fixture:guarded-child';import {rootBarExtensions,rootBarIdentity} from 'fixture:utils';import {get} from 'svelte/store';import {popupstore} from '${ui}/popups';import {overlayStore,openOverlay} from '${ui}/overlay';import {tabsStore,tabIdStore,confirmConnection} from 'fixture:state';import {navigate} from '${ui}/location';
       window.navigationHarness.branch=()=>showPopup(GuardedChild,{});
       window.navigationHarness.allowChild=false;
+      window.navigationHarness.childCloseAttempts=0;
       window.navigationHarness.configurationWidgets=()=>get(popupstore).at(-1).props.widgets.map(widget=>widget._id);
       window.navigationHarness.requestWidget=()=>openWidget(widgets.find(w=>w._id==='calendar'));
       window.navigationHarness.overlay=()=>get(overlayStore);

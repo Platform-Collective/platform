@@ -8,6 +8,7 @@ interface ShellHarnessControls {
   configurationWidgets: () => string[]
   branch: () => void
   allowChild: boolean
+  childCloseAttempts: number
   requestWidget: () => void
   overlay: () => string | undefined
   seedTarget: () => void
@@ -418,12 +419,21 @@ for (const entry of ['bottom bar', 'inbox header', 'notifications header']) {
     })
     await expect(page.getByRole('dialog', { name: 'Guarded child', exact: true })).toBeVisible()
     await page.setViewportSize({ width: 1025, height: 850 })
+    await expect
+      .poll(async () =>
+        await page.evaluate(
+          () => (window as unknown as { navigationHarness: ShellHarnessControls }).navigationHarness.childCloseAttempts
+        )
+      )
+      .toBeGreaterThan(0)
     await expect(page.getByRole('dialog', { name: 'More', exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Guarded child', exact: true })).toBeVisible()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.locator('.workbench-container.compact-shell')).toBeVisible()
     await page.evaluate(() => {
       ;(window as unknown as { navigationHarness: ShellHarnessControls }).navigationHarness.allowChild = true
     })
-    await page.setViewportSize({ width: 390, height: 844 })
-    await expect(page.locator('.adaptive-overlay .sheet.compact').first()).toBeVisible()
     await page.setViewportSize({ width: 1025, height: 850 })
     await expect(page.locator('.adaptive-overlay')).toHaveCount(0)
     await expect

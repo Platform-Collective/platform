@@ -449,7 +449,7 @@
 
   $: if (isCommunicationEnabled) {
     const notificationCountQuery = createNotificationsQuery()
-    notificationCountQuery.query({ read: false, limit: 1, total: true }, (res) => {
+    notificationCountQuery.query({ read: false, limit: 1, total: true, strict: true }, (res) => {
       const total = res.getTotal()
       newInboxUnread = total
       hasNewInboxNotifications = total > 0

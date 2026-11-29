@@ -8,7 +8,7 @@ import { InboxNotificationsClientImpl } from './inboxNotificationsClient'
 jest.mock('./utils', () => ({ isActivityNotification: jest.fn() }))
 jest.mock('@hcengineering/presentation', () => ({ createQuery: jest.fn(), getClient: jest.fn(), onClient: jest.fn() }))
 
-test('legacy unread totals use a live unpaginated unread query', async () => {
+test('legacy unread totals use the total of a bounded live query', async () => {
   const queries: Array<{ query: jest.Mock }> = []
   jest.mocked(createQuery).mockImplementation(() => {
     const query = { query: jest.fn() }
@@ -40,12 +40,12 @@ test('legacy unread totals use a live unpaginated unread query', async () => {
   const countQuery = queries.flatMap((query) => query.query.mock.calls).find((call) => call[1].isViewed === false)
   expect(countQuery).toBeDefined()
   expect(countQuery?.[1]).toEqual({ user: 'account', archived: false, isViewed: false })
-  expect(countQuery?.[3]?.limit).toBeUndefined()
-  countQuery?.[2](Array.from({ length: 1001 }, () => ({ _id: 'notification' })))
+  expect(countQuery?.[3]).toEqual({ limit: 1, total: true, projection: { _id: 1 } })
+  countQuery?.[2](Object.assign([{ _id: 'notification' }], { total: 1001 }))
   const unread = client.unreadCount
   expect(get(unread)).toBe(1001)
   client.activityInboxNotifications.set([])
   expect(get(unread)).toBe(1001)
-  countQuery?.[2]([])
+  countQuery?.[2](Object.assign([], { total: 0 }))
   expect(get(unread)).toBe(0)
 })
