@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import core, { TxFactory, TxProcessor, type Data, type PersonId, type Ref, type Space } from '@hcengineering/core'
+import pulse, { type TypingIndicator } from '@hcengineering/pulse'
+import type * as Typing from '../typing'
+
+const person = 'email:writer' as PersonId
+const reader = 'email:reader' as PersonId
+const space = 'test:space' as Ref<Space>
+const objectId = 'test:object'
+
+const factory = new TxFactory(core.account.System)
+const records = new Map<Ref<TypingIndicator>, TypingIndicator>()
+const mockClient = {
+  findOne: jest.fn(async (_class, { _id }: { _id: Ref<TypingIndicator> }) => records.get(_id)),
+  createDoc: jest.fn(async (_class, space: Ref<Space>, data: Data<TypingIndicator>, id: Ref<TypingIndicator>) => {
+    const tx = factory.createTxCreateDoc(pulse.class.TypingIndicator, space, data, id)
+    records.set(id, TxProcessor.createDoc2Doc(tx, false))
+  }),
+  update: jest.fn(async () => {}),
+  removeDoc: jest.fn(async (_class, _space, id: Ref<TypingIndicator>) => records.delete(id))
+}
+
+jest.mock('@hcengineering/presentation', () => ({
+  getClient: () => mockClient,
+  createQuery: () => ({
+    query: (_class: unknown, _query: unknown, receive: (docs: TypingIndicator[]) => void) => {
+      receive(Array.from(records.values()))
+    },
+    unsubscribe: () => {}
+  })
+}))
+
+async function tab (): Promise<typeof Typing> {
+  let module: typeof Typing | undefined
+  await jest.isolateModulesAsync(async () => {
+    module = await import('../typing')
+  })
+  if (module === undefined) throw new Error('The typing module did not load')
+  return module
+}
+
+beforeEach(() => {
+  records.clear()
+  jest.clearAllMocks()
+})
+
+it('keeps another tab typing when one tab stops and reports the person once', async () => {
+  const first = await tab()
+  const second = await tab()
+  await Promise.all([first.setTyping(person, objectId, space), second.setTyping(person, objectId, space)])
+  expect(records.size).toBe(2)
+
+  const observe = jest.fn()
+  const action = first.typing(Object.create(null) as HTMLElement, { socialId: reader, objectId, onTyping: observe })
+  expect(observe).toHaveBeenLastCalledWith(new Map([[person, { socialId: person, objectId, status: undefined }]]))
+  action.destroy()
+
+  await first.clearTyping(person, objectId)
+  expect(records.size).toBe(1)
+  await second.clearTyping(person, objectId)
+  expect(records.size).toBe(0)
+})
+
+it('serializes writes for the same tab and clears after a pending create', async () => {
+  const typing = await tab()
+  await Promise.all([
+    typing.setTyping(person, objectId, space),
+    typing.setTyping(person, objectId, space),
+    typing.clearTyping(person, objectId)
+  ])
+  expect(mockClient.createDoc).toHaveBeenCalledTimes(1)
+  expect(mockClient.update).toHaveBeenCalledTimes(1)
+  expect(mockClient.removeDoc).toHaveBeenCalledTimes(1)
+  expect(records.size).toBe(0)
+})
