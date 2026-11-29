@@ -39,6 +39,8 @@ describe('link clicks in the editor', () => {
     ['plain editable click', true, {}, false],
     ['Ctrl editable click', true, { ctrlKey: true }, true],
     ['Cmd editable click', true, { metaKey: true }, true],
+    ['Alt editable click', true, { altKey: true }, false],
+    ['Shift editable click', true, { shiftKey: true }, false],
     ['plain read-only click', false, {}, true]
   ])('%s', (_label, editable, modifiers, shouldOpen) => {
     const plugin = LinkClickHandlerPlugin({ type: schema.marks.link })
