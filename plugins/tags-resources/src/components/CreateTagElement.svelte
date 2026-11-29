@@ -47,7 +47,7 @@
     const attribute = hierarchy.findAttribute(target, 'labels')
     const type = attribute?.type
     const itemLabel = type?._class === core.class.Collection ? (type as Collection<AttachedDoc>).itemLabel : undefined
-    translateCB(itemLabel ?? attribute?.label ?? tags.string.Tag, {}, language, (value) => {
+    translateCB(itemLabel ?? attribute?.label ?? tags.string.TagLabel, {}, language, (value) => {
       if (request === labelRequest) fallbackKeyTitle = language === 'en' ? value.toLowerCase() : value
     })
   }
