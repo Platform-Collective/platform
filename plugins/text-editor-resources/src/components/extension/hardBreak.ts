@@ -1,29 +1,11 @@
-import { type KeyboardShortcutCommand } from '@tiptap/core'
-import HardBreak, { type HardBreakOptions as HardBreakOptionsBase } from '@tiptap/extension-hard-break'
+import HardBreak from '@tiptap/extension-hard-break'
 
-export interface HardBreakOptions extends HardBreakOptionsBase {
-  shortcuts?: 'full' | 'compact'
-}
-
-export const HardBreakExtension = HardBreak.extend<HardBreakOptions>({
+// Keep line breaks identical in compact composers and full document editors.
+// Mod+Enter belongs to the submit/save owner, including editors with submit disabled.
+export const HardBreakExtension = HardBreak.extend({
   addKeyboardShortcuts () {
-    let shortcuts: Record<string, KeyboardShortcutCommand> = {}
-
-    switch (this.options.shortcuts) {
-      case 'compact':
-        shortcuts = {
-          'Ctrl-Enter': () => this.editor.commands.setHardBreak(),
-          'Alt-Enter': () => this.editor.commands.setHardBreak()
-        }
-        break
-      case 'full':
-      default:
-        shortcuts = {
-          'Shift-Enter': () => this.editor.commands.setHardBreak()
-        }
-        break
+    return {
+      'Shift-Enter': () => this.editor.commands.setHardBreak()
     }
-
-    return shortcuts
   }
 })

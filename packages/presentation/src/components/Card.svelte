@@ -23,7 +23,8 @@
     deviceOptionsStore as deviceInfo,
     resizeObserver,
     IconBack,
-    getFocusManager
+    getFocusManager,
+    onEditorSubmit
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation from '..'
@@ -61,9 +62,10 @@
   function handleKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLInputElement
 
-    if (target) {
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    if (target && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229) {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.altKey && !event.shiftKey) {
         event.preventDefault()
+        event.stopPropagation()
         handleOkClick()
       } else if (event.key === 'Enter') {
         // ignore customized editable divs to not interrupt multiline behavior
@@ -101,6 +103,9 @@
   class="antiCard {$deviceInfo.isMobile ? 'mobile' : 'dialog'} {width}"
   class:full={fullSize}
   on:keydown={handleKeyDown}
+  use:onEditorSubmit={() => {
+    void handleOkClick()
+  }}
   on:submit|preventDefault={() => {}}
   use:resizeObserver={() => {
     dispatch('changeContent')

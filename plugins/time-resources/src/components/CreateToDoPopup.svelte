@@ -24,7 +24,16 @@
   import task, { makeRank } from '@hcengineering/task'
   import { StyledTextBox } from '@hcengineering/text-editor-resources'
   import { TimeEvents, ToDo, ToDoPriority, WorkSlot } from '@hcengineering/time'
-  import { Button, Component, EditBox, IconClose, Label, Scroller } from '@hcengineering/ui'
+  import {
+    onEditorSubmit,
+    guardSubmit,
+    Button,
+    Component,
+    EditBox,
+    IconClose,
+    Label,
+    Scroller
+  } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import time from '../plugin'
   import DueDateEditor from './DueDateEditor.svelte'
@@ -57,6 +66,8 @@
   }
 
   let loading = false
+
+  const saveOnce = guardSubmit(() => (!loading && todo?.title ? saveToDo() : undefined))
 
   async function saveToDo(): Promise<void> {
     loading = true
@@ -189,7 +200,7 @@
   let tags: AttachedData<TagReference>[] = []
 </script>
 
-<div class="eventPopup-container">
+<div class="eventPopup-container" use:onEditorSubmit={saveOnce}>
   <div class="header flex-between">
     <EditBox
       bind:value={todo.title}
@@ -277,7 +288,7 @@
         kind="primary"
         {loading}
         label={time.string.AddToDo}
-        on:click={saveToDo}
+        on:click={saveOnce}
         disabled={todo?.title === undefined || todo?.title === ''}
       />
     </div>

@@ -363,3 +363,5 @@ export const deviceOptionsStore = writable<DeviceOptions>({
 })
 
 export default uis
+
+export { onEditorSubmit, guardSubmit } from './multiline-input'

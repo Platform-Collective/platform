@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
+  import { isSubmitKey, onEditorSubmit } from '../multiline-input'
   import { IntlString } from '@hcengineering/platform'
   import Header from './Header.svelte'
   import Label from './Label.svelte'
@@ -42,6 +43,17 @@
   export let scrollableContent = true
 
   const dispatch = createEventDispatcher()
+  let submitting = false
+
+  async function submit(): Promise<void> {
+    if (!canSave || okLoading || submitting) return
+    submitting = true
+    try {
+      await okAction()
+    } finally {
+      submitting = false
+    }
+  }
 
   function close(): void {
     if (onCancel !== undefined) {
@@ -70,11 +82,19 @@
 
 <svelte:window on:keydown={onKeyDown} />
 
+<!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   class="hulyModal-container {type} {width ?? ''}"
   class:hidden
   class:noTopIndent
-  style={maxWidth ? `max-width: ${maxWidth};` : ''}
+  on:keydown={(event) => {
+    if (type === 'type-component' || !isSubmitKey(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    void submit()
+  }}
+  use:onEditorSubmit={type === 'type-component' ? undefined : submit}
+  style:max-width={maxWidth || '100%'}
 >
   <Header
     {type}
@@ -120,7 +140,7 @@
         tooltip={okTooltip}
         label={okLabel}
         loading={okLoading}
-        on:click={okAction}
+        on:click={submit}
         disabled={!canSave}
       />
       {#if showCancelButton}

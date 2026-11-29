@@ -19,6 +19,8 @@
   import presentation, { ComponentExtensions, getClient } from '@hcengineering/presentation'
   import { StyledTextBox } from '@hcengineering/text-editor-resources'
   import {
+    onEditorSubmit,
+    guardSubmit,
     Button,
     EditBox,
     FocusHandler,
@@ -73,6 +75,8 @@
   export function canClose(): boolean {
     return title !== undefined && title.trim().length === 0 && participants.length === 0
   }
+
+  const saveOnce = guardSubmit(saveEvent)
 
   async function saveEvent() {
     if (readOnly) {
@@ -158,7 +162,7 @@
 
 <FocusHandler {manager} />
 
-<div class="eventPopup-container">
+<div class="eventPopup-container" use:onEditorSubmit={saveOnce}>
   <div class="header flex-between">
     <EditBox
       bind:value={title}
@@ -234,7 +238,7 @@
       label={presentation.string.Save}
       focusIndex={10011}
       disabled={readOnly}
-      on:click={saveEvent}
+      on:click={saveOnce}
     />
   </div>
 </div>

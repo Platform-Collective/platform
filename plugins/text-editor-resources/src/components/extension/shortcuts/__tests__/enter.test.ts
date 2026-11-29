@@ -1,0 +1,134 @@
+/** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
+
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { HandleSubmitExtension, requestEditorSubmit } from '../handleSubmit'
+import { HardBreakExtension } from '../../hardBreak'
+
+// Exercise the ProseMirror keymaps with real documents, transactions and DOM events.
+describe('multiline editor Enter keys', () => {
+  let editor: Editor
+  const submit = jest.fn()
+
+  afterEach(() => {
+    editor?.destroy()
+    submit.mockClear()
+  })
+
+  function create (supportSubmit = true, content = '<p>one</p>'): void {
+    editor = new Editor({
+      element: document.createElement('div'),
+      extensions: [
+        // Match production order: submit is installed before the code-block extension.
+        HandleSubmitExtension.configure({ submit: supportSubmit ? submit : undefined }),
+        StarterKit.configure({ hardBreak: false }),
+        HardBreakExtension
+      ],
+      content
+    })
+    editor.commands.setTextSelection(4)
+  }
+
+  function press (modifiers: KeyboardEventInit = {}): void {
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...modifiers })
+    )
+  }
+
+  it('Enter creates a paragraph without submitting', () => {
+    create()
+    press()
+    expect(submit).not.toHaveBeenCalled()
+    expect(editor.getHTML()).toBe('<p>one</p><p></p>')
+  })
+
+  it('Shift+Enter inserts a hard break', () => {
+    create()
+    press({ shiftKey: true })
+    expect(submit).not.toHaveBeenCalled()
+    expect(editor.getJSON().content).toEqual([
+      { type: 'paragraph', content: [{ type: 'text', text: 'one' }, { type: 'hardBreak' }] }
+    ])
+  })
+
+  it('Ctrl+Enter submits once without changing content', () => {
+    create()
+    press({ ctrlKey: true })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(editor.getHTML()).toBe('<p>one</p>')
+  })
+
+  it('delegated submit leaves a paragraph unchanged on Ctrl+Enter', () => {
+    create(false)
+    press({ ctrlKey: true })
+    expect(submit).not.toHaveBeenCalled()
+    expect(editor.getHTML()).toBe('<p>one</p>')
+  })
+
+  it('Enter keeps code block newline behavior', () => {
+    create(true, '<pre><code>one</code></pre>')
+    press()
+    expect(submit).not.toHaveBeenCalled()
+    expect(editor.getText()).toBe('one\n')
+  })
+
+  it('composing Enter does not submit', () => {
+    create()
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    press({ ctrlKey: true, isComposing: true })
+    expect(submit).not.toHaveBeenCalled()
+  })
+  it('Mod+Enter submits from a code block instead of exiting it', () => {
+    create(true, '<pre><code>one</code></pre>')
+    press({ ctrlKey: true })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(editor.getHTML()).toBe('<pre><code>one</code></pre>')
+  })
+  it('delegated Mod+Enter requests the nearest save owner without exiting code', () => {
+    create(false, '<pre><code>one</code></pre>')
+    const outer = document.createElement('div')
+    const inner = document.createElement('div')
+    outer.append(inner)
+    inner.append(editor.view.dom)
+    const outerSave = jest.fn()
+    const innerSave = jest.fn((event: Event) => {
+      event.preventDefault()
+      event.stopPropagation()
+    })
+    outer.addEventListener('editor-submit', outerSave)
+    inner.addEventListener('editor-submit', innerSave)
+    press({ ctrlKey: true })
+    expect(innerSave).toHaveBeenCalledTimes(1)
+    expect(outerSave).not.toHaveBeenCalled()
+    expect(submit).not.toHaveBeenCalled()
+    expect(editor.getHTML()).toBe('<pre><code>one</code></pre>')
+  })
+
+  it('local submission does not request an outer save', () => {
+    create()
+    const request = jest.fn()
+    editor.view.dom.addEventListener('editor-submit', request)
+    press({ ctrlKey: true })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('Enter splits a list item instead of sending', () => {
+    create(true, '<ul><li><p>one</p></li></ul>')
+    editor.commands.setTextSelection(6)
+    press()
+    expect(submit).not.toHaveBeenCalled()
+    expect(editor.getHTML()).toBe('<ul><li><p>one</p></li><li><p></p></li></ul>')
+  })
+  it('reports whether a form claimed the save so standalone fields can save locally', () => {
+    create()
+    expect(requestEditorSubmit(editor)).toBe(false)
+    const owner = jest.fn((event: Event) => {
+      event.preventDefault()
+    })
+    editor.view.dom.addEventListener('editor-submit', owner)
+    expect(requestEditorSubmit(editor)).toBe(true)
+    expect(owner).toHaveBeenCalledTimes(1)
+  })
+})
