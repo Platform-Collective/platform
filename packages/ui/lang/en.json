@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "Type text...",
         "Ok": "Ok",
         "Cancel": "Cancel",
+        "Close": "Close",
+        "UnableToCloseOverlay": "Unable to close this view. Please try again.",
         "Save": "Save",
         "Publish": "Publish",
         "SaveDraft": "Save draft",

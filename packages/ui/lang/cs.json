@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "Napište text...",
         "Ok": "OK",
         "Cancel": "Zrušit",
+        "Close": "Close",
+        "UnableToCloseOverlay": "Unable to close this view. Please try again.",
         "Save": "Uložit",
         "Publish": "Publikovat",
         "SaveDraft": "Uložit koncept",

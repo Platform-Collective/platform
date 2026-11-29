@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "Text eingeben...",
         "Ok": "Ok",
         "Cancel": "Abbrechen",
+        "Close": "Schließen",
+        "UnableToCloseOverlay": "Die Ansicht konnte nicht geschlossen werden. Bitte erneut versuchen.",
         "Save": "Speichern",
         "Publish": "Veröffentlichen",
         "SaveDraft": "Entwurf speichern",

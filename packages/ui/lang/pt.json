@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "Digite o texto...",
         "Ok": "Ok",
         "Cancel": "Cancelar",
+        "Close": "Close",
+        "UnableToCloseOverlay": "Unable to close this view. Please try again.",
         "Save": "Guardar",
         "Publish": "Publicar",
         "SaveDraft": "Guardar rascunho",

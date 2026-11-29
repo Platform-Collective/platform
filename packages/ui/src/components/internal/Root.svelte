@@ -23,6 +23,7 @@
   import Settings from './Settings.svelte'
   import { isAppFocusedStore } from '../../stores'
   import { loadFirstDayOfWeek, resolveFirstDayOfWeek } from '../../firstDayOfWeek'
+  import { observeViewport, viewportStore } from '../../viewport'
 
   let application: AnyComponent | undefined
 
@@ -59,6 +60,38 @@
     window.addEventListener('focus', handleWindowFocus)
     window.addEventListener('blur', handleWindowBlur)
     window.addEventListener('beforeunload', handleWindowBeforeUnload)
+    const dispose = observeViewport(window)
+    const style = document.documentElement.style
+    const properties = [
+      '--app-height',
+      '--viewport-layout-width',
+      '--viewport-layout-height',
+      '--viewport-visible-height',
+      '--viewport-offset-top',
+      '--viewport-offset-left',
+      '--viewport-scale'
+    ]
+    const previous = properties.map((name) => [name, style.getPropertyValue(name), style.getPropertyPriority(name)])
+    const unsubscribe = viewportStore.subscribe((viewport) => {
+      const values = [
+        `${viewport.visibleHeight}px`,
+        `${viewport.layoutWidth}px`,
+        `${viewport.layoutHeight}px`,
+        `${viewport.visibleHeight}px`,
+        `${viewport.offsetTop}px`,
+        `${viewport.offsetLeft}px`,
+        `${viewport.scale}`
+      ]
+      properties.forEach((name, i) => style.setProperty(name, values[i]))
+    })
+    return () => {
+      unsubscribe()
+      dispose()
+      previous.forEach(([name, value, priority]) => {
+        if (value === '') style.removeProperty(name)
+        else style.setProperty(name, value, priority)
+      })
+    }
   })
 
   onDestroy(() => {
@@ -133,8 +166,8 @@
     }
   })
 
-  let docWidth: number = window.innerWidth
-  let docHeight: number = window.innerHeight
+  $: docWidth = $viewportStore.layoutWidth || window.innerWidth
+  $: docHeight = $viewportStore.layoutHeight || window.innerHeight
 
   let isMobile: boolean
   const alwaysMobile: boolean = false
@@ -151,52 +184,21 @@
   $: $deviceInfo.language = $themeStore.language
   $: $deviceInfo.fontSize = $themeStore.fontSize
 
-  $: document.documentElement.style.setProperty('--app-height', `${docHeight}px`)
-
-  let doubleTouchStartTimestamp = 0
-  document.addEventListener('touchstart', (event) => {
-    const now = +new Date()
-    if (doubleTouchStartTimestamp + 500 > now) {
-      event.preventDefault()
-    }
-    doubleTouchStartTimestamp = now
-  })
-  document.addEventListener('dblclick', (event) => {
-    event.preventDefault()
-  })
-
-  let remove: any = null
   const sizes: Record<WidthType, boolean> = { xs: false, sm: false, md: false, lg: false, xl: false, xxl: false }
-  const css: Record<WidthType, string> = { xs: '', sm: '', md: '', lg: '', xl: '', xxl: '' }
-  deviceSizes.forEach((ds, i) => {
-    if (i === 0) css[ds] = `(max-width: ${deviceWidths[i]}px)`
-    else if (i === deviceSizes.length - 1) css[ds] = `(min-width: ${deviceWidths[i - 1]}.01px)`
-    else css[ds] = `(min-width: ${deviceWidths[i - 1]}.01px) and (max-width: ${deviceWidths[i]}px)`
-  })
   const getSize = (width: number): WidthType => {
-    return deviceSizes[
-      deviceWidths.findIndex((it) => (it === -1 ? deviceWidths[deviceWidths.length - 2] < width : it > width))
-    ]
+    return deviceSizes[deviceWidths.findIndex((it) => it === -1 || width <= it)]
   }
-  const updateDeviceSize = () => {
-    if (remove !== null) remove()
-    const size = getSize(docWidth)
-    const mqString = css[size]
-    const media = matchMedia(mqString)
-
+  const updateDeviceSize = (width: number): void => {
+    const size = getSize(width)
     deviceWidths.forEach((_, i) => (sizes[deviceSizes[i]] = false))
     deviceWidths.forEach((dw, i) => {
       sizes[deviceSizes[i]] =
-        dw === -1 ? deviceWidths[deviceWidths.length - 2] < docWidth : docWidth > dw || size === deviceSizes[i]
+        dw === -1 ? deviceWidths[deviceWidths.length - 2] < width : width > dw || size === deviceSizes[i]
     })
     $deviceInfo.size = size
     $deviceInfo.sizes = sizes
-    media.addEventListener('change', updateDeviceSize)
-    remove = () => {
-      media.removeEventListener('change', updateDeviceSize)
-    }
   }
-  updateDeviceSize()
+  $: updateDeviceSize(docWidth)
 
   $: secondRow = checkAdaptiveMatching($deviceInfo.size, 'xs')
   $: appsMini =
@@ -207,12 +209,7 @@
   $deviceInfo.firstDayOfWeek = resolveFirstDayOfWeek(loadFirstDayOfWeek(), getLocalWeekStart())
 </script>
 
-<svelte:window
-  bind:innerWidth={docWidth}
-  bind:innerHeight={docHeight}
-  on:dragover|preventDefault
-  on:drop|preventDefault
-/>
+<svelte:window on:dragover|preventDefault on:drop|preventDefault />
 
 <Theme>
   <div id="ui-root" class:mobile-theme={isMobile}>
@@ -311,10 +308,15 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    // height: 100vh;
-    height: calc(100% - var(--huly-top-indent, 0rem));
-    height: calc(100dvh - var(--huly-top-indent, 0rem));
-    // height: var(--app-height);
+    box-sizing: border-box;
+    // Protect every route when viewport-fit=cover exposes the unsafe edges.
+    // Fixed AdaptiveForm frames own their padding independently of this box.
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    height: calc(var(--app-height, 100vh) - var(--huly-top-indent, 0rem));
+    height: calc(var(--viewport-visible-height, 100dvh) - var(--huly-top-indent, 0rem));
 
     .antiStatusBar {
       -webkit-app-region: drag;

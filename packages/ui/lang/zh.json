@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "输入文本...",
         "Ok": "确定",
         "Cancel": "取消",
+        "Close": "Close",
+        "UnableToCloseOverlay": "Unable to close this view. Please try again.",
         "Save": "保存",
         "Publish": "发布",
         "SaveDraft": "保存草稿",

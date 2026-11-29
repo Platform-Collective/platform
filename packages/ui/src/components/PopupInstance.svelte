@@ -94,12 +94,15 @@
     close()
   }
 
-  function escapeClose(): void {
+  function escapeClose(): boolean {
     if (componentInstance?.canClose) {
-      if (!componentInstance.canClose()) return
+      if (!componentInstance.canClose()) return false
     }
     _close(undefined)
+    return true
   }
+
+  $: popup.requestClose = escapeClose
 
   const fitPopup = (
     modalHTML: HTMLElement,
@@ -281,6 +284,7 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   id={popup.options.refId}
+  data-overlay-popup-id={popup.id}
   class="popup {testing ? 'endShow' : showing === undefined ? 'endShow' : !showing ? 'preShow' : 'startShow'}"
   class:testing
   class:anim={(element === 'float' || element === 'centered') && !testing && !drag && ALLOW_ANIMATION}

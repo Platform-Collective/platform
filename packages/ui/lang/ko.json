@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "텍스트 입력...",
         "Ok": "확인",
         "Cancel": "취소",
+        "Close": "Close",
+        "UnableToCloseOverlay": "Unable to close this view. Please try again.",
         "Save": "저장",
         "Publish": "게시",
         "SaveDraft": "초안 저장",

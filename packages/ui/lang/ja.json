@@ -3,6 +3,8 @@
     "EditBoxPlaceholder": "テキストを入力…",
     "Ok": "OK",
     "Cancel": "キャンセル",
+    "Close": "Close",
+    "UnableToCloseOverlay": "Unable to close this view. Please try again.",
     "Save": "保存",
     "Publish": "公開",
     "SaveDraft": "下書きを保存",
