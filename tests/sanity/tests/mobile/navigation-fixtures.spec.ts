@@ -39,14 +39,20 @@ test('recognizes a workbench with a nested content panel and no navigator', asyn
 })
 
 test('waits for delayed compact view controls and opens the disclosure before activating them', async ({ page }) => {
-  await page.setContent('<main data-id="contentPanel"></main>')
+  await page.setContent(`
+    <main data-id="contentPanel"></main>
+    <template>
+      <button class="compact-tools-toggle" aria-expanded="false">Customize view</button>
+      <button id="view" hidden>List</button>
+      <output></output>
+    </template>
+  `)
   await page.evaluate(() => {
     setTimeout(() => {
       const panel = document.querySelector('main')
-      if (panel === null) return
-      panel.innerHTML =
-        '<button class="compact-tools-toggle" aria-expanded="false">Customize view</button>' +
-        '<button id="view" hidden>List</button><output></output>'
+      const controls = document.querySelector('template')
+      if (panel === null || controls === null) return
+      panel.append(controls.content)
       const disclosure = panel.querySelector('button')
       const view = panel.querySelector<HTMLButtonElement>('#view')
       if (disclosure === null || view === null) return
