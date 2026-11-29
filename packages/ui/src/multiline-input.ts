@@ -20,36 +20,23 @@ function insertBreak (input: HTMLTextAreaElement, event: Event, text: string): v
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-interface MultilineChange {
-  value: string
-  edited: boolean
-}
+const editedFields = new WeakSet<HTMLTextAreaElement>()
 
-const changes = new WeakMap<HTMLTextAreaElement, MultilineChange>()
-
-/** Observe user edits separately from bound or programmatically assigned values. */
+/** Track native input since the last published change. */
 export function trackMultilineChange (input: HTMLTextAreaElement): { destroy: () => void } {
-  const state = { value: input.value, edited: false }
-  const edit = (): void => { state.edited = true }
+  const edit = (): void => {
+    editedFields.add(input)
+  }
   const publish = (): void => {
-    state.value = input.value
-    state.edited = false
+    editedFields.delete(input)
   }
-  const focus = (): void => {
-    if (!state.edited) publish()
-  }
-  changes.set(input, state)
   input.addEventListener('input', edit)
   input.addEventListener('change', publish)
-  input.addEventListener('focus', focus)
-  // Bindings can assign the initial value later in the mount flush.
-  void tick().then(focus)
   return {
     destroy: () => {
-      changes.delete(input)
+      publish()
       input.removeEventListener('input', edit)
       input.removeEventListener('change', publish)
-      input.removeEventListener('focus', focus)
     }
   }
 }
@@ -68,8 +55,7 @@ export function multilineKeydown (event: KeyboardEvent, composing = false): void
     event.stopImmediatePropagation()
     if (!input.disabled && !input.readOnly) {
       // Publish user edits before a form reads its current state.
-      const pending = changes.get(input)
-      if (pending?.edited === true && input.value !== pending.value) {
+      if (editedFields.has(input)) {
         input.dispatchEvent(new Event('change', { bubbles: true }))
       }
       void tick().then(() => {

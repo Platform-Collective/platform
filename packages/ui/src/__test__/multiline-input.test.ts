@@ -136,6 +136,35 @@ describe('native multiline input', () => {
     expect(addQuestion).toHaveBeenCalledWith('A question')
   })
 
+  it('publishes a cleared question after the same focused field is promoted to an existing row', async () => {
+    const save = jest.fn()
+    const C = runtime.evaluate(
+      `<script>
+        import EditBox from "./EditBox.svelte"
+        import { onEditorSubmit } from "../multiline-input"
+        export let save
+        let value = ""
+        let published
+        $: if (published === undefined && value !== "") published = value
+      </script>
+      <div use:onEditorSubmit={() => save(published)}>
+        <EditBox format="text-multiline" bind:value on:change={() => { published = value }} />
+      </div>`,
+      resolve(src, 'components/SurveyQuestionFixture.svelte')
+    ).default as ComponentConstructor
+    component = new C({ target: document.body, props: { save } })
+    const input = document.querySelector('textarea') as HTMLTextAreaElement
+    input.focus()
+    input.value = 'A'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await runtime.tick()
+    input.value = ''
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    key(input, { ctrlKey: true })
+    await runtime.tick()
+    expect(save).toHaveBeenCalledWith('')
+  })
+
   it('delegates a native field to its save owner once', async () => {
     const input = mount()
     const save = jest.fn()
