@@ -43,7 +43,7 @@ export function trackMultilineChange (input: HTMLTextAreaElement): { destroy: ()
 
 /** Keep IME confirmation away from forwarded save and navigation handlers. */
 export function guardMultilineComposition (event: KeyboardEvent, composing = false): boolean {
-  if (event.isComposing || composing || event.keyCode === 229) {
+  if (event.key === 'Enter' && (event.isComposing || composing || event.keyCode === 229)) {
     event.stopImmediatePropagation()
     return true
   }

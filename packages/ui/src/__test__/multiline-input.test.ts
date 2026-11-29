@@ -312,6 +312,15 @@ describe('native multiline input', () => {
     expect(input.value).toBe('AlphaBeta')
   })
 
+  it('keeps non-Enter EditBox navigation available during composition', () => {
+    const input = mount('EditBox', { format: 'text-multiline' })
+    const owner = jest.fn()
+    component.$on('keydown', owner)
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    expect(owner).toHaveBeenCalledTimes(1)
+  })
+
   it('Modal owns Ctrl+Enter and delegated editor saves exactly once', async () => {
     const action = jest.fn()
     const C = runtime.evaluate(
