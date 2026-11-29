@@ -80,7 +80,9 @@ export function onEditorSubmit (
     event.stopPropagation()
     if (pending) return
     pending = true
-    void execute(action).catch(Analytics.handleError)
+    void execute(action).catch((error) => {
+      Analytics.handleError(error)
+    })
   }
   const execute = async (callback: () => void | Promise<void>): Promise<void> => {
     try {

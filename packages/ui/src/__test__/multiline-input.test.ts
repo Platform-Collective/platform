@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: EPL-2.0
 import { resolve } from 'node:path'
+import type * as MultilineInput from '../multiline-input'
 import { componentRuntime, type ComponentConstructor, type MountedComponent } from './svelte-component'
 
 const src = resolve(__dirname, '..')
 
 describe('native multiline input', () => {
-  let onEditorSubmit: typeof import('../multiline-input').onEditorSubmit
-  let guardSubmit: typeof import('../multiline-input').guardSubmit
+  let onEditorSubmit: typeof MultilineInput.onEditorSubmit
+  let guardSubmit: typeof MultilineInput.guardSubmit
   let component: MountedComponent
   let runtime: ReturnType<typeof componentRuntime>
   const showStatus = jest.fn()
@@ -243,7 +244,7 @@ describe('native multiline input', () => {
     const pending = new Promise<void>((resolve) => {
       finish = resolve
     })
-    const save = jest.fn(() => pending)
+    const save = jest.fn<Promise<void>, []>().mockReturnValue(pending)
     const action = onEditorSubmit(node, save)
     try {
       node.dispatchEvent(new Event('editor-submit', { bubbles: true, cancelable: true }))
@@ -282,7 +283,7 @@ describe('native multiline input', () => {
       const pending = new Promise<void>((resolve) => {
         finish = resolve
       })
-      const persist = jest.fn(() => pending)
+      const persist = jest.fn<Promise<void>, []>().mockReturnValue(pending)
       const save = guardSubmit(persist)
       const action = onEditorSubmit(node, save)
       try {

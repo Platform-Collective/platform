@@ -85,7 +85,9 @@
       await okAction()
       dispatch('close')
     } catch (error) {
-      await setPlatformStatus(unknownError(error)).catch(Analytics.handleError)
+      await setPlatformStatus(unknownError(error)).catch((statusError) => {
+        Analytics.handleError(statusError)
+      })
     } finally {
       okProcessing = false
     }
