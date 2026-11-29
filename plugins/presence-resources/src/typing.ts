@@ -128,11 +128,7 @@ async function drainTypingWrites (
   }
 }
 
-async function writeTyping (
-  client: Client,
-  id: Ref<TypingIndicator>,
-  action: TypingRequest['action']
-): Promise<void> {
+async function writeTyping (client: Client, id: Ref<TypingIndicator>, action: TypingRequest['action']): Promise<void> {
   // The presentation client is a proxy and retains its identity across workspace changes.
   const model = client.getModel()
   let pending = pendingWrites.get(model)
