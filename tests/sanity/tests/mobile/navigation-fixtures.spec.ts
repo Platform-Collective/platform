@@ -77,6 +77,9 @@ test('only WebKit restores the captured login token and reauthenticates through 
 }) => {
   const origin = 'http://mobile-harness.invalid'
   const token = 'synthetic-mobile-session-token'
+  const shell =
+    '<button id=app-workbench:string:ShowMenu>Menu</button>' +
+    '<div class=&quot;workbench-container inner&quot;><main data-id=contentPanel style=height:40px></main></div>'
   let uiLogins = 0
   await page.route(`${origin}/**`, async (route) => {
     const request = route.request()
@@ -93,7 +96,7 @@ test('only WebKit restores the captured login token and reauthenticates through 
         contentType: 'text/html',
         body: `<div class="workspace" onclick="fetch('/cookie', {method:'PUT', headers:{Authorization:'Bearer ${token}'}})
           .then(() => { history.pushState({}, '', '/workbench/synthetic/tracker');
-          document.body.innerHTML = '<button id=app-workbench:string:ShowMenu>Menu</button><div class="workbench-container inner"><main data-id=contentPanel style=height:40px></main></div>'; })">synthetic</div>`
+          document.body.innerHTML = '${shell}'; })">synthetic</div>`
       })
       return
     }
@@ -106,7 +109,7 @@ test('only WebKit restores the captured login token and reauthenticates through 
       contentType: 'text/html',
       body:
         path.startsWith('/workbench/') && authenticated
-          ? '<button id="app-workbench:string:ShowMenu">Menu</button><div class="workbench-container inner"><main data-id="contentPanel" style="height:40px"></main></div>'
+          ? shell.replaceAll('&quot;', '"')
           : '<input name="email"><input name="current-password"><button onclick="location.href=\'/select\'">Log In</button>'
     })
   })
