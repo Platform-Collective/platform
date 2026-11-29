@@ -13,12 +13,15 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { readable } from 'svelte/store'
+  import { compactListLayoutKey } from '../../list-layout'
+  import type { CompactListLayout } from '../../list-layout'
   import { Class, Doc, DocumentQuery, FindOptions, Ref, Space } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { ActionContext } from '@hcengineering/presentation'
   import { AnyComponent, Scroller, resizeObserver } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
-  import { onMount } from 'svelte'
+  import { getContext, onMount } from 'svelte'
   import { ListSelectionProvider, SelectDirection, focusStore } from '../..'
 
   import List from './List.svelte'
@@ -59,6 +62,8 @@
   onMount(() => {
     ;(document.activeElement as HTMLElement)?.blur()
   })
+  const layout = getContext<CompactListLayout | undefined>(compactListLayoutKey)
+  const cardEnabled = layout?.enabled ?? readable(false)
 </script>
 
 <ActionContext
@@ -71,9 +76,11 @@
     listWidth = evt.clientWidth
   }}
   class="w-full h-full py-4 clear-mins"
+  class:compact-list={$cardEnabled}
 >
   <Scroller
     bind:this={scroll}
+    noStretch={$cardEnabled}
     bind:divScroll
     fade={{ multipler: { top: 2.75 * viewOptions.groupBy.length, bottom: 0 } }}
     padding={'0 1rem'}
@@ -118,3 +125,10 @@
     />
   </Scroller>
 </div>
+
+<style lang="scss">
+  .compact-list :global(.scroll) {
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y pinch-zoom;
+  }
+</style>

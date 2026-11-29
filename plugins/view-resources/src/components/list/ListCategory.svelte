@@ -13,6 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { readable } from 'svelte/store'
+  import { compactListLayoutKey } from '../../list-layout'
+  import type { CompactListLayout } from '../../list-layout'
   import {
     AggregateValue,
     Class,
@@ -41,7 +44,7 @@
   } from '@hcengineering/ui'
   import { AttributeModel, BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { Analytics } from '@hcengineering/analytics'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { createEventDispatcher, getContext, onDestroy } from 'svelte'
   import { fade } from 'svelte/transition'
   import { showMenu } from '../../actions'
   import { FocusSelection, SelectionFocusProvider, focusStore } from '../../selection'
@@ -516,6 +519,8 @@
 
     return []
   }
+  const layout = getContext<CompactListLayout | undefined>(compactListLayoutKey)
+  const cardEnabled = layout?.enabled ?? readable(false)
 </script>
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -523,6 +528,7 @@
   in:fade|local={{ duration: 50 }}
   bind:this={div}
   class="category-container"
+  class:compact-cards={$cardEnabled}
   class:listGrid-container={level === 0}
   class:collapsed
   class:category-one={oneCat}
@@ -571,7 +577,7 @@
       }}
     />
   {/if}
-  <Scroller horizontal shrink noFade={false} showOverflowArrows>
+  <Scroller horizontal={!$cardEnabled} noStretch={$cardEnabled} shrink noFade={false} showOverflowArrows={!$cardEnabled}>
     <ExpandCollapse isExpanded={!collapsed || dragItemIndex !== undefined}>
       {#if lastLevel && itemProj.length === 0 && items.length === 0}
         <div class="empty-drop-area" />
@@ -679,6 +685,25 @@
 </div>
 
 <style lang="scss">
+  .compact-cards {
+    // Compact groups grow with their cards. The outer ListView owns vertical scrolling.
+    > :global(.scroller-container) {
+      height: auto;
+      overflow: visible;
+      > :global(.horizontalBox),
+      > :global(.horizontalBox > .scroll) {
+        height: auto;
+        overflow: visible !important;
+      }
+    }
+    min-width: 0;
+    max-width: 100%;
+    :global(.expandcollapse-content) {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100%;
+    }
+  }
   .empty-drop-area {
     min-height: 2.75rem;
   }

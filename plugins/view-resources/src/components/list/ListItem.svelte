@@ -18,7 +18,10 @@
   import { getClient, updateAttribute } from '@hcengineering/presentation'
   import { CheckBox, Component, IconCircles, tooltip, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
   import { AttributeModel } from '@hcengineering/view'
-  import { createEventDispatcher, onMount } from 'svelte'
+  import { createEventDispatcher, getContext, onMount } from 'svelte'
+  import { readable } from 'svelte/store'
+  import { compactListLayoutKey, getCompactListFields } from '../../list-layout'
+  import type { CompactListLayout } from '../../list-layout'
   import view from '../../plugin'
   import GrowPresenter from './GrowPresenter.svelte'
   import ListPresenter from './ListPresenter.svelte'
@@ -68,6 +71,11 @@
     }
   }
 
+  const layout = getContext<CompactListLayout | undefined>(compactListLayoutKey)
+  const cardEnabled = layout?.enabled ?? readable(false)
+  $: fields = layout === undefined ? undefined : getCompactListFields(model, layout)
+  $: cardLayout = $cardEnabled && fields !== undefined
+
   $: mobile = $deviceInfo.isMobile
   $: needCompact =
     model.filter((m) => m.displayProps?.optional || m.displayProps?.compression || m.displayProps?.suffix).length > 0
@@ -87,12 +95,13 @@
   bind:this={elem}
   class="listGrid antiList__row row flex-gap-2 flex-grow"
   class:compactMode
+  class:compact-card={cardLayout}
   class:checking={checked}
   class:mListGridSelected={selected}
   class:last
   class:lastCat
   style:visibility={dragHidden ? 'hidden' : undefined}
-  draggable={true}
+  draggable={!cardLayout}
   on:contextmenu
   on:focus
   on:mouseenter
@@ -103,6 +112,55 @@
   on:drop
   on:dragstart
 >
+  {#if cardLayout && fields !== undefined}
+    {#if fields.primary !== undefined}
+      <div class="card-title">
+        <ListPresenter
+          {docObject}
+          attributeModel={fields.primary}
+          {props}
+          {readonly}
+          fixedColumn={false}
+          hideDivider
+          value={getObjectValue(fields.primary.key, docObject)}
+          onChange={getOnChange(docObject, fields.primary)}
+        />
+      </div>
+    {/if}
+    <div class="card-selection" use:tooltip={{ label: view.string.Select }}>
+      <CheckBox
+        {checked}
+        size="medium"
+        on:value={(event) => dispatch('check', { docs: [docObject], value: event.detail })}
+      />
+    </div>
+    <div class="card-metadata">
+      {#each fields.metadata as attributeModel (attributeModel)}
+        {@const fieldKey = attributeModel.displayProps?.key ?? attributeModel.key}
+        <div class="card-field">
+          <ListPresenter
+            {docObject}
+            {attributeModel}
+            props={{
+              ...props,
+              ...(fieldKey === 'assignee'
+                ? { shouldShowName: false, avatarSize: 'small' }
+                : fieldKey === 'priority'
+                  ? { shouldShowLabel: false }
+                  : fieldKey === 'status'
+                    ? { kind: 'link', shouldShowLabel: true }
+                    : {})
+            }}
+            {readonly}
+            fixedColumn={false}
+            hideDivider
+            value={getObjectValue(attributeModel.key, docObject)}
+            onChange={getOnChange(docObject, attributeModel)}
+          />
+        </div>
+      {/each}
+    </div>
+  {:else}
   <div class="draggable-container">
     <div class="draggable-mark">
       <IconCircles size={'small'} />
@@ -252,6 +310,7 @@
       </div>
     </div>
   {/if}
+  {/if}
 </div>
 
 <!--
@@ -259,3 +318,89 @@
   /* Global styles in components.scss */
 </style>
 -->
+
+<style lang="scss">
+  .listGrid.compact-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: start;
+    gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    padding: 0.75rem;
+    margin: 0.5rem 0;
+    border: 1px solid var(--theme-divider-color);
+    border-radius: 0.5rem;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    .card-title {
+      grid-column: 1;
+      min-width: 0;
+      align-self: center;
+    }
+    .card-selection {
+      grid-column: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+    }
+    .card-metadata {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem;
+      min-width: 0;
+    }
+    .card-field {
+      display: flex;
+      align-items: center;
+      flex: 0 0 auto;
+      min-height: 44px;
+      min-width: 0;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow-wrap: normal;
+      word-break: normal;
+      :global(.priority-container),
+      :global(.employee-presenter .antiPresenter) {
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+      }
+      :global(.overflow-label),
+      :global(.cropped-text-presenter),
+      :global(.presenter-label) {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        word-break: normal;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+    :global(.checkbox-container),
+    :global(button),
+    :global(a) {
+      min-height: 44px;
+      min-width: 44px;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    :global(.checkbox-container) {
+      width: 44px;
+    }
+    :global(button) {
+      height: auto;
+    }
+    :global(.overflow-label),
+    :global(.cropped-text-presenter),
+    :global(.presenter-label) {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+</style>
