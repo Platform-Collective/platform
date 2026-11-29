@@ -27,7 +27,10 @@ const mockClient = {
     const tx = factory.createTxCreateDoc(pulse.class.TypingIndicator, space, data, id)
     records.set(id, TxProcessor.createDoc2Doc(tx, false))
   }),
-  updateDoc: jest.fn(async () => {}),
+  updateDoc: jest.fn(async (_class, _space: Ref<Space>, id: Ref<TypingIndicator>) => {
+    const object = records.get(id)
+    return object === undefined ? {} : { object }
+  }),
   removeDoc: jest.fn(async (_class, _space, id: Ref<TypingIndicator>) => records.delete(id))
 }
 
@@ -133,6 +136,42 @@ it('recreates typing after a clear while the live query still returns the remove
 
   expect(records.get(record._id)?.objectId).toBe(objectId)
   expect(mockClient.updateDoc).not.toHaveBeenCalled()
+})
+
+it('checks for expiry after a create acknowledgement arrives late', async () => {
+  const typing = await tab()
+  const createRecord = mockClient.createDoc.getMockImplementation()
+  if (createRecord === undefined) throw new Error('Missing test record writer')
+  let acknowledge: () => void = () => {}
+  const sent = new Promise<void>((resolve) => { acknowledge = resolve })
+  mockClient.createDoc.mockImplementationOnce(async (...args) => {
+    await createRecord(...args)
+    await sent
+  })
+
+  const firstWrite = typing.setTyping(person, objectId, space)
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(records.size).toBe(1)
+  jest.advanceTimersByTime(6000)
+  records.clear()
+  acknowledge()
+  await firstWrite
+
+  await typing.setTyping(person, objectId, space)
+  expect(records.size).toBe(1)
+  expect(mockClient.updateDoc).not.toHaveBeenCalled()
+})
+
+it('creates a record when the attempted update finds it has expired', async () => {
+  const typing = await tab()
+  await typing.setTyping(person, objectId, space)
+  records.clear()
+
+  await typing.setTyping(person, objectId, space)
+  expect(mockClient.updateDoc).toHaveBeenCalledTimes(1)
+  expect(records.size).toBe(1)
 })
 
 it('drops a pending write when the presentation proxy switches workspaces', async () => {

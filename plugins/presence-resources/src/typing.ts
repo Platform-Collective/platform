@@ -172,19 +172,22 @@ export async function setTyping (
   try {
     const client = getClient()
     const id = typingDocId(objectId, socialId)
-    const requestedAt = Date.now()
+    const until = Date.now() + MAX_TYPING_WRITE_AGE
     await writeTyping(client, id, async (entry, isCurrent) => {
       const known = knownTyping(entry)
-      const existingSpace = known !== undefined
-        ? known.space
-        : await readTypingSpace(client, id)
-      if (!isCurrent() || Date.now() - requestedAt >= MAX_TYPING_WRITE_AGE) return
+      const existingSpace = known !== undefined ? known.space : await readTypingSpace(client, id)
+      if (!isCurrent() || Date.now() >= until) return
       if (existingSpace !== undefined) {
-        await client.updateDoc(pulse.class.TypingIndicator, existingSpace, id, { status })
-      } else {
-        await client.createDoc(pulse.class.TypingIndicator, space, { objectId, socialId, status }, id)
+        const result = await client.updateDoc(pulse.class.TypingIndicator, existingSpace, id, { status }, true)
+        if (result != null && 'object' in result && result.object != null) {
+          entry.known = { space: existingSpace, until }
+          return
+        }
+        // The transient record can expire between the read and the update.
+        if (!isCurrent() || Date.now() >= until) return
       }
-      entry.known = { space: existingSpace ?? space, until: Date.now() + MAX_TYPING_WRITE_AGE }
+      await client.createDoc(pulse.class.TypingIndicator, space, { objectId, socialId, status }, id)
+      entry.known = { space, until }
     })
   } catch (err) {
     console.warn('failed to set typing:', err)
