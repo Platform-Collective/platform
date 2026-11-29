@@ -78,6 +78,7 @@
     "NoGrouping": "无分组",
     "Grouping": "分组",
     "Ordering": "排序",
+    "InitialListSize": "列表初始大小",
     "Manual": "手动",
 
     "FilteredViews": "筛选视图",

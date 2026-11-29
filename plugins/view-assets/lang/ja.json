@@ -75,6 +75,7 @@
     "NoGrouping": "グループ化なし",
     "Grouping": "グループ化",
     "Ordering": "順序",
+    "InitialListSize": "リストの初期サイズ",
     "Manual": "手動",
     "FilteredViews": "フィルターされたビュー",
     "NewFilteredView": "新しいフィルターされたビュー",

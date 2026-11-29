@@ -55,6 +55,8 @@
   import ListHeader from './ListHeader.svelte'
   import ListItem from './ListItem.svelte'
 
+  import { GROUP_INITIAL_SIZE, INITIAL_LIST_SIZE_KEY, autoLoadMore, getInitialListSize } from '../../list-auto-load'
+
   export let category: PrimitiveType | AggregateValue
   export let headerComponent: AttributeModel | undefined
   export let singleCat: boolean
@@ -108,11 +110,17 @@
   const docsQuery = createQuery()
 
   const autoFoldLimit = 20
-  const defaultLimit = 20
 
   let loading = false
-  $: initialLimit = !lastLevel ? undefined : singleCat ? singleCategoryLimit : defaultLimit
-  $: limit = initialLimit
+  $: initialLimit = !lastLevel
+    ? undefined
+    : getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], singleCat ? singleCategoryLimit : GROUP_INITIAL_SIZE)
+  let limit: number | undefined
+  $: setInitialLimit(initialLimit)
+
+  function setInitialLimit(value: number | undefined): void {
+    limit = value
+  }
 
   $: selection = $focusStore.provider?.selection
 
@@ -182,6 +190,10 @@
   let wasLoaded = false
 
   const dispatch = createEventDispatcher()
+
+  function loadNextPage(): void {
+    if (!loading && limit !== undefined) limit += GROUP_INITIAL_SIZE
+  }
 
   function limitGroup(items: Doc[], limit: number | undefined): Doc[] {
     const res = limit !== undefined ? items.slice(0, limit) : items
@@ -657,9 +669,8 @@
                 on:mouseenter={() => {
                   $focusStore.focus = undefined
                 }}
-                on:click={() => {
-                  if (limit !== undefined) limit += 50
-                }}
+                on:click={loadNextPage}
+                use:autoLoadMore={{ count: HLimited, loading, loadMore: loadNextPage }}
               >
                 <span class="caption-color"><Label label={ui.string.ShowMore} /></span>
                 {#if loading}
