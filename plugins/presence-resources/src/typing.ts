@@ -157,6 +157,12 @@ function knownTyping (entry: TypingWrite): TypingWrite['known'] {
   return known !== undefined && known.until > Date.now() ? known : undefined
 }
 
+async function readTypingSpace (client: Client, id: Ref<TypingIndicator>): Promise<Ref<Space> | undefined> {
+  // The paged read bypasses the live-query cache, which can still contain an expired or removed record.
+  const { docs } = await client.findAllPage(pulse.class.TypingIndicator, { _id: id }, { limit: 1 })
+  return docs[0]?.space
+}
+
 export async function setTyping (
   socialId: PersonId,
   objectId: string,
@@ -171,7 +177,7 @@ export async function setTyping (
       const known = knownTyping(entry)
       const existingSpace = known !== undefined
         ? known.space
-        : (await client.findOne(pulse.class.TypingIndicator, { _id: id }))?.space
+        : await readTypingSpace(client, id)
       if (!isCurrent() || Date.now() - requestedAt >= MAX_TYPING_WRITE_AGE) return
       if (existingSpace !== undefined) {
         await client.updateDoc(pulse.class.TypingIndicator, existingSpace, id, { status })
@@ -193,7 +199,7 @@ export async function clearTyping (socialId: PersonId, objectId: string): Promis
       const known = knownTyping(entry)
       const space = known !== undefined
         ? known.space
-        : (await client.findOne(pulse.class.TypingIndicator, { _id: id }))?.space
+        : await readTypingSpace(client, id)
       if (!isCurrent() || space === undefined) return
       await client.removeDoc(pulse.class.TypingIndicator, space, id)
       // The live query may still return this record after the remove is acknowledged.

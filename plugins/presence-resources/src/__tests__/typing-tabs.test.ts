@@ -12,9 +12,17 @@ const objectId = 'test:object'
 const factory = new TxFactory(core.account.System)
 const records = new Map<Ref<TypingIndicator>, TypingIndicator>()
 const initialModel = {}
+async function lookup (_class: unknown, { _id }: { _id: Ref<TypingIndicator> }): Promise<TypingIndicator | undefined> {
+  return records.get(_id)
+}
+async function lookupPage (_class: unknown, query: { _id: Ref<TypingIndicator> }): Promise<{ docs: TypingIndicator[] }> {
+  const record = await lookup(_class, query)
+  return { docs: record !== undefined ? [record] : [] }
+}
 const mockClient = {
   getModel: jest.fn(() => initialModel),
-  findOne: jest.fn(async (_class, { _id }: { _id: Ref<TypingIndicator> }) => records.get(_id)),
+  findOne: jest.fn(lookup),
+  findAllPage: jest.fn(lookupPage),
   createDoc: jest.fn(async (_class, space: Ref<Space>, data: Data<TypingIndicator>, id: Ref<TypingIndicator>) => {
     const tx = factory.createTxCreateDoc(pulse.class.TypingIndicator, space, data, id)
     records.set(id, TxProcessor.createDoc2Doc(tx, false))
@@ -47,6 +55,8 @@ beforeEach(() => {
   records.clear()
   jest.clearAllMocks()
   mockClient.getModel.mockReturnValue(initialModel)
+  mockClient.findOne.mockReset().mockImplementation(lookup)
+  mockClient.findAllPage.mockReset().mockImplementation(lookupPage)
 })
 
 afterEach(() => {
@@ -92,7 +102,7 @@ it('clears an acknowledged create without waiting for its notification and skips
   finish()
   await Promise.all([create, heartbeat, clear])
 
-  expect(mockClient.findOne).toHaveBeenCalledTimes(1)
+  expect(mockClient.findAllPage).toHaveBeenCalledTimes(1)
   expect(mockClient.createDoc).toHaveBeenCalledTimes(1)
   expect(mockClient.updateDoc).not.toHaveBeenCalled()
   expect(mockClient.removeDoc).toHaveBeenCalledTimes(1)
@@ -105,7 +115,7 @@ it('clears an acknowledged record before the notification arrives even when the 
   await typing.setTyping(person, objectId, space)
   await typing.clearTyping(person, objectId)
 
-  expect(mockClient.findOne).toHaveBeenCalledTimes(1)
+  expect(mockClient.findAllPage).toHaveBeenCalledTimes(1)
   expect(mockClient.removeDoc).toHaveBeenCalledTimes(1)
 })
 
@@ -116,6 +126,7 @@ it('recreates typing after a clear while the live query still returns the remove
 
   await typing.clearTyping(person, objectId)
   expect(records.size).toBe(0)
+  jest.advanceTimersByTime(3001)
   mockClient.findOne.mockResolvedValueOnce(record)
 
   await typing.setTyping(person, objectId, space)
@@ -126,16 +137,19 @@ it('recreates typing after a clear while the live query still returns the remove
 
 it('drops a pending write when the presentation proxy switches workspaces', async () => {
   const typing = await tab()
-  let finish: (value: undefined) => void = () => {}
-  const blocked = new Promise<undefined>((resolve) => { finish = resolve })
-  mockClient.findOne.mockReturnValueOnce(blocked)
+  let finish: (value: { docs: TypingIndicator[] }) => void = () => {}
+  const blocked = new Promise<{ docs: TypingIndicator[] }>((resolve) => {
+    finish = resolve
+  })
+  mockClient.findAllPage.mockReturnValueOnce(blocked)
 
   const update = typing.setTyping(person, objectId, space)
   await Promise.resolve()
-  expect(mockClient.findOne).toHaveBeenCalledTimes(1)
+  expect(mockClient.findAllPage).toHaveBeenCalledTimes(1)
   mockClient.getModel.mockReturnValue({})
-  finish(undefined)
+  finish({ docs: [] })
   await update
 
   expect(mockClient.createDoc).not.toHaveBeenCalled()
+  expect(mockClient.updateDoc).not.toHaveBeenCalled()
 })

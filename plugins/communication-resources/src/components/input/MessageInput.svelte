@@ -106,8 +106,8 @@
       return
     }
 
-    const model = client.getModel()
-    const typingObjectId = getTypingObjectId(card._id, card.peerId)
+    // Queue the clear before the editor can accept typing for the next draft.
+    void clearTyping(acc.primarySocialId, getTypingObjectId(card._id, card.peerId))
     const markup = event.detail
     const blobsToLoad = attachmentsDraft.blobs
     const linksToLoad = attachmentsDraft.links
@@ -128,10 +128,6 @@
     } else {
       await updateMessage(card, message, markdown, blobsToLoad, appletsToLoad, applets, linksToLoad)
       dispatch('edited')
-    }
-
-    if (client.getModel() === model) {
-      void clearTyping(acc.primarySocialId, typingObjectId)
     }
   }
 
