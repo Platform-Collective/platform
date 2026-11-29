@@ -31,6 +31,8 @@ interface PreviewFixture {
   tick: () => Promise<void>
   fileUrls: jest.Mock<string, [string, string, string?]>
   finishPreviewType: () => Promise<void>
+  mountCard: (okAction: () => Promise<void>) => MountedComponent
+  showStatus: jest.Mock
 }
 
 interface PreviewStorage {
@@ -146,7 +148,7 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
     cache.set(filename, module)
     let source = readFileSync(filename, 'utf8')
     if (filename.endsWith('.svelte')) {
-      if (filename === resolve(components, 'FilePreview.svelte')) {
+      if (['FilePreview.svelte', 'Card.svelte'].some((name) => filename === resolve(components, name))) {
         source = source.replace(/<style[\s\S]*?<\/style>/, '')
       }
       source = source.replace(/<script lang="ts">([\s\S]*?)<\/script>/, (_, script: string) => {
@@ -225,6 +227,12 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
       metadata: { WorkspaceUuid: 'workspace', FileStorage: 'storage' }
     },
     Analytics: { handleError: jest.fn() },
+    getFocusManager: () => undefined,
+    unknownError: (error: unknown) => error,
+    setPlatformStatus: jest.fn(async () => {}),
+    get onEditorSubmit () {
+      return load(resolve(ui, '../multiline-input.ts')).onEditorSubmit
+    },
     SortingOrder: { Descending: -1 },
     generateId: () => 'preview',
     concatLink,
@@ -338,6 +346,11 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
     pendingActions,
     tick,
     fileUrls,
+    mountCard: (okAction) => {
+      const Card = load(resolve(components, 'Card.svelte')).default as ComponentConstructor
+      return new Card({ target: document.body, props: { label: 'Create', canSave: true, okAction } })
+    },
+    showStatus: mocks.setPlatformStatus,
     finishPreviewType: async (): Promise<void> => {
       previewType.resolve(undefined)
       await previewType.promise
@@ -636,4 +649,33 @@ describe('file preview keyboard focus', () => {
       }
     }
   )
+})
+
+test('Card reports a failed keyboard save and closes after a successful retry', async () => {
+  const fixture = createPreview()
+  const failure = new Error('Save failed')
+  const save = jest.fn().mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined)
+  const card = fixture.mountCard(save)
+  const close = jest.fn()
+  card.$on('close', close)
+  try {
+    const form = document.querySelector('form.antiCard')
+    if (form === null) throw new Error('Card form was not rendered')
+    form.dispatchEvent(new Event('editor-submit', { bubbles: true, cancelable: true }))
+    await fixture.tick()
+    await Promise.resolve()
+    expect(fixture.showStatus).toHaveBeenCalledTimes(1)
+    expect(fixture.showStatus).toHaveBeenCalledWith(failure)
+    expect(close).not.toHaveBeenCalled()
+
+    form.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }))
+    await fixture.tick()
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(close).toHaveBeenCalledTimes(1)
+  } finally {
+    card.$destroy()
+    fixture.popup.$destroy()
+    fixture.actionHandler.$destroy()
+    document.body.innerHTML = ''
+  }
 })
