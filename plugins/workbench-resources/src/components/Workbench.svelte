@@ -281,7 +281,8 @@
   const navigatorVisible = navigatorState.visible
   const navigatorOverlay = navigatorState.overlay
   $: navigatorAvailable = currentApplication !== undefined && navigatorModel !== undefined
-  $: void navigatorState.setAvailable(navigatorAvailable).catch(Analytics.handleError)
+  // Desktop modules such as Chat use the shared visibility for their own navigator.
+  $: void navigatorState.setAvailable(!mobileAdaptive || navigatorAvailable).catch(Analytics.handleError)
   onDestroy(() => {
     void navigatorState.setAvailable(false).catch(Analytics.handleError)
   })
@@ -292,7 +293,7 @@
   )
 
   async function toggleNav(event?: Event): Promise<void> {
-    if (!navigatorAvailable) return
+    if (mobileAdaptive && !navigatorAvailable) return
     closeTooltip()
     try {
       await navigatorState.toggle(
@@ -1112,7 +1113,7 @@
                 height="44px"
                 on:click={toggleNav}
               />
-            {:else if navigatorAvailable}
+            {:else if !mobileAdaptive}
               <AppItem
                 icon={TopMenu}
                 label={$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}

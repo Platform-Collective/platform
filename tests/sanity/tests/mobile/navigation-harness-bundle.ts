@@ -110,8 +110,9 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
       const menuLabels={'workbench:string:ShowMenu':'Show menu','workbench:string:HideMenu':'Hide menu'};
       $: display=label in menuLabels?getEmbeddedLabel(menuLabels[label]):label;</script>
       <button {id} bind:this={input} on:click><Label label={display} /></button>`,
-    appitem: `<script>import Label from '${ui}/components/Label.svelte';export let label;</script><button on:click><Label {label} /></button>`,
-    component: `<script>import {createEventDispatcher} from 'svelte';import {navigate} from '${ui}/location';
+    appitem: `<script>import Button from 'fixture:button';export let label;</script><Button {label} on:click />`,
+    component: `<script>import {createEventDispatcher} from 'svelte';import {navigate,location} from '${ui}/location';
+      import {deviceOptionsStore} from 'fixture:state';
       import {showPopup,closePopup} from '${ui}/popups';import Child from 'fixture:child';
       export let is;export let props={};const dispatch=createEventDispatcher();let expanded=false;
       function openChild(){showPopup(Child,{onReplace:()=>{closePopup();openChild()}})}</script>
@@ -119,6 +120,9 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
         <button on:click={openChild}>Open child selection</button>
         {#if expanded}<button on:click={()=>dispatch('select','folder')}>Select folder</button>{/if}
       {:else}<article aria-label="Content"><h1>Issue</h1><label>Draft<textarea /></label>
+        {#if $location.path[2]==='notifications' && $deviceOptionsStore.navigator.visible}
+          <nav aria-label="Module navigation">Folders</nav>
+        {/if}
         <button on:click={()=>navigate({path:['workbench','workspace','inbox']})}>Inbox</button>
         <button on:click={()=>navigate({path:['workbench','workspace','notifications']})}>Notifications</button>
         <button on:click={()=>navigate({path:['workbench','workspace','tracker','issue']})}>Tracker</button></article>{/if}`,

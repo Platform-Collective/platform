@@ -119,7 +119,8 @@ for (const variant of ['inbox', 'notifications']) {
     await expect(menu).toHaveCount(0)
     for (const width of [680, 720, 721, 1024, 1025, 680]) {
       await page.setViewportSize({ width, height: 850 })
-      await expect(menu).toHaveCount(0)
+      if (width <= 680) await expect(menu).toHaveCount(0)
+      else await expect(menu).toBeVisible()
       await expect(page.locator('.adaptive-overlay')).toHaveCount(0)
       expect(await page.evaluate(() => history.state.hulyOverlay)).toBeUndefined()
       expect(await page.evaluate(() => localStorage.getItem('hiddenNavigator'))).toBe('false')
@@ -131,6 +132,21 @@ for (const variant of ['inbox', 'notifications']) {
     await expect(page.getByRole('dialog', { name: 'Navigator', exact: true })).toBeVisible()
   })
 }
+
+test('desktop module navigation follows the workbench menu without a workbench model', async ({ page }) => {
+  await mountNavigation(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const content = page.getByTestId('contentPanel')
+  await activate(content.getByRole('button', { name: 'Notifications', exact: true }))
+  await expect(page).toHaveURL(/\/notifications$/)
+  const navigation = content.getByRole('navigation', { name: 'Module navigation' })
+  await expect(navigation).toBeVisible()
+  await activate(page.getByRole('button', { name: 'Hide menu', exact: true }))
+  await expect(navigation).toHaveCount(0)
+  await activate(page.getByRole('button', { name: 'Show menu', exact: true }))
+  await expect(navigation).toBeVisible()
+  await expect(page.locator('.adaptive-overlay')).toHaveCount(0)
+})
 
 test('navigation closes on destination only', async ({ page }, info) => {
   const errors: string[] = []
