@@ -183,8 +183,10 @@ export async function setTyping (
           entry.known = { space: existingSpace, until }
           return
         }
-        // The transient record can expire between the read and the update.
+        // An empty update result can also signal a failed write, so confirm the record has expired.
         if (!isCurrent() || Date.now() >= until) return
+        const remainingSpace = await readTypingSpace(client, id)
+        if (!isCurrent() || Date.now() >= until || remainingSpace !== undefined) return
       }
       await client.createDoc(pulse.class.TypingIndicator, space, { objectId, socialId, status }, id)
       entry.known = { space, until }

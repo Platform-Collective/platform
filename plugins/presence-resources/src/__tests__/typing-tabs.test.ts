@@ -179,6 +179,18 @@ it('creates a record when the attempted update finds it has expired', async () =
   expect(records.size).toBe(1)
 })
 
+it('does not retry an empty update with a create when the record still exists', async () => {
+  const typing = await tab()
+  await typing.setTyping(person, objectId, space)
+  mockClient.updateDoc.mockResolvedValueOnce({})
+
+  await typing.setTyping(person, objectId, space)
+
+  expect(mockClient.updateDoc).toHaveBeenCalledTimes(1)
+  expect(mockClient.createDoc).toHaveBeenCalledTimes(1)
+  expect(mockClient.findAllPage).toHaveBeenCalledTimes(2)
+})
+
 it('drops a pending write when the presentation proxy switches workspaces', async () => {
   const typing = await tab()
   let finish: (value: { docs: TypingIndicator[] }) => void = () => {}
