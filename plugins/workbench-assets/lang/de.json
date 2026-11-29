@@ -2,14 +2,14 @@
   "string": {
     "Navigation": "Navigation",
     "Issues": "Aufgaben",
-    "Search": "Suche",
+    "Search": "Suchen",
     "MobileMore": "Mehr",
     "Account": "Konto",
     "Applications": "Anwendungen",
-    "WorkspaceClock": "Workspace-Uhr",
+    "WorkspaceClock": "Arbeitsbereichsuhr",
 
-    "Navigator": "Navigation",
-    "CloseNavigator": "Navigation schließen",
+    "Navigator": "Navigator",
+    "CloseNavigator": "Navigator schließen",
     "SwitchWorkspace": "Arbeitsbereich wechseln",
     "Tabs": "Tabs",
     "More": "Mehr...",
