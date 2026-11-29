@@ -17,7 +17,7 @@
 import { CommentNode } from '@hcengineering/text'
 import { Editor, Node } from '@tiptap/core'
 import { type Plugin } from '@tiptap/pm/state'
-import { type DecorationSet } from '@tiptap/pm/view'
+import { type Decoration, type DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { isMathInlineActive, isStandaloneMathExpression, MathematicsExtension } from './mathematics'
 
@@ -103,24 +103,32 @@ function rendered (editor: Editor): string[] {
   )
 }
 
-// The formulas that are rendered, with the document text they cover. A line break shows as `\n`.
-function renderedRanges (
-  editor: Editor,
-  kind: 'inline' | 'block' = 'inline'
-): Array<{ source: string, range: string }> {
+function mathDecorations (editor: Editor, kind: 'inline' | 'block'): Decoration[] {
   // The key of a plugin is not part of its type. It contains the name of the key.
   const matchesKind = (plugin: Plugin): boolean =>
     (plugin.spec.key as unknown as { key: string } | undefined)?.key.includes(`mathematics-${kind}`) === true
   const plugin = editor.state.plugins.find(matchesKind)
   if (plugin === undefined) throw new Error(`The ${kind} mathematics plugin is missing.`)
   const { decorations } = plugin.getState(editor.state) as { decorations: DecorationSet }
-  return decorations
-    .find(0, editor.state.doc.content.size)
-    .filter((decoration) => decoration.from !== decoration.to)
-    .map((decoration) => ({
-      source: String(decoration.spec.content),
-      range: editor.state.doc.textBetween(decoration.from, decoration.to, null, '\n')
-    }))
+  return decorations.find(0, editor.state.doc.content.size).filter((decoration) => decoration.from !== decoration.to)
+}
+
+// The formulas that are rendered, with the document text they cover. A line break shows as `\n`.
+function renderedRanges (
+  editor: Editor,
+  kind: 'inline' | 'block' = 'inline'
+): Array<{ source: string, range: string }> {
+  return mathDecorations(editor, kind).map((decoration) => ({
+    source: String(decoration.spec.content),
+    range: editor.state.doc.textBetween(decoration.from, decoration.to, null, '\n')
+  }))
+}
+
+function expectCommentMathRanges (editor: Editor): void {
+  expect(mathDecorations(editor, 'inline').map(({ from, to }) => [from, to])).toEqual([[3, 6]])
+  expect(mathDecorations(editor, 'block').map(({ from, to }) => [from, to])).toEqual([[7, 12]])
+  expect(renderedRanges(editor)).toEqual([{ source: 'z', range: '$z$' }])
+  expect(renderedRanges(editor, 'block')).toEqual([{ source: 'b', range: '$$b$$' }])
 }
 
 describe('inline formulas in the editor', () => {
@@ -383,8 +391,7 @@ describe('inline formula button', () => {
     const editor = createEditor('<p><comment></comment>$z$ $$b$$</p>')
     expect(editor.state.doc.firstChild?.firstChild?.type.name).toBe('comment')
     expect(rendered(editor)).toEqual(['z', 'b'])
-    expect(renderedRanges(editor)).toEqual([{ source: 'z', range: '$z$' }])
-    expect(renderedRanges(editor, 'block')).toEqual([{ source: 'b', range: '$$b$$' }])
+    expectCommentMathRanges(editor)
     editor.commands.setTextSelection(4)
     await expect(isMathInlineActive(editor)).resolves.toBe(true)
   })
@@ -395,8 +402,7 @@ describe('inline formula button', () => {
     expect(editor.commands.insertMathInline()).toBe(true)
     editor.commands.focus('end')
     expect(rendered(editor)).toEqual(['z', 'b'])
-    expect(renderedRanges(editor)).toEqual([{ source: 'z', range: '$z$' }])
-    expect(renderedRanges(editor, 'block')).toEqual([{ source: 'b', range: '$$b$$' }])
+    expectCommentMathRanges(editor)
   })
 
   it('leaves a caret immediately after a digit alone', () => {
