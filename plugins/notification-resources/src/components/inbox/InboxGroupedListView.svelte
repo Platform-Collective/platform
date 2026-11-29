@@ -62,16 +62,24 @@
   }
   $: updateDisplayData(data)
 
-  // Keep the highlighted row stable while the currently selected context is
-  // being removed from displayData (e.g. right after archiving it) instead
-  // of momentarily losing the highlight (findIndex would return -1 for one
-  // render until the parent updates `selectedContext`).
   let stableIndex = 0
-  $: {
-    const idx = displayData.findIndex(([context]) => context === selectedContext)
-    if (idx !== -1) {
-      stableIndex = idx
+  let observedContext: Ref<DocNotifyContext> | undefined
+  let pendingContext: Ref<DocNotifyContext> | undefined
+  $: syncParentSelection(selectedContext, displayData)
+
+  function syncParentSelection(context: Ref<DocNotifyContext> | undefined, rows: typeof displayData): void {
+    if (context !== observedContext) {
+      observedContext = context
+      pendingContext = context
     }
+    if (pendingContext === undefined) return
+
+    const index = rows.findIndex(([id]) => id === pendingContext)
+    if (index === -1) return
+
+    stableIndex = index
+    listSelection = index
+    pendingContext = undefined
   }
 
   function updateDisplayData(data: InboxData): void {
@@ -160,6 +168,7 @@
       const contextId = displayData[listSelection]?.[0]
       const context = $contextByIdStore.get(contextId)
 
+      if (context !== undefined) stableIndex = listSelection
       dispatch('click', { context })
     }
   }
@@ -218,8 +227,9 @@
           isArchiving={archivingContexts.has(contextId)}
           on:archive={() => archiveContext(itemIndex)}
           on:click={(event) => {
-            dispatch('click', event.detail)
+            stableIndex = itemIndex
             listSelection = itemIndex
+            dispatch('click', event.detail)
           }}
         />
       {/if}
