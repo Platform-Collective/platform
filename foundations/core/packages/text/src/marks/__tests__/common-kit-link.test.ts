@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { getExtensionField, type PasteRule } from '@tiptap/core'
+import { getExtensionField, type Mark, type PasteRule, type PasteRuleMatch } from '@tiptap/core'
 import { CommonKitFactory } from '../../kits/common-kit'
+import type { LinkOptions } from '../../tiptapExtensions'
 
 // Use the kit that consumers use, so these tests also run on the unfixed base.
-function configuredLink () {
+function configuredLink (): Mark<LinkOptions> {
   const { extension, options } = CommonKitFactory((extension, options) => ({ extension, options: options ?? true })).link
   return extension.configure(typeof options === 'object' ? options : {})
 }
 
-function pastedLinks (text: string) {
+function pastedLinks (text: string): PasteRuleMatch[] {
   const link = configuredLink()
   const rules: PasteRule[] = getExtensionField(link, 'addPasteRules', { name: link.name, options: link.options })?.() ?? []
   return rules.flatMap((rule) => typeof rule.find === 'function' ? rule.find(text) ?? [] : [])
