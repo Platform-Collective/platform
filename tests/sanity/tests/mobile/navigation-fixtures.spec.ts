@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: EPL-2.0
 import { test, expect } from '@playwright/test'
-import { activate, activateViewControl, MobileBrowserSession, openNavigator, resetOverlays, workbenchReady } from './fixtures'
+import {
+  activate,
+  activateViewControl,
+  MobileBrowserSession,
+  openNavigator,
+  resetOverlays,
+  workbenchReady
+} from './fixtures'
 import { NAVIGATOR_GAP_REASON } from './contracts'
 
 // Synthetic pages exercise harness behavior without a deployment, login or fixture writes.
@@ -60,7 +67,9 @@ test('waits for delayed compact view controls and opens the disclosure before ac
         disclosure.setAttribute('aria-expanded', 'true')
         view.hidden = false
       }
-      view.onclick = () => { panel.querySelector('output')!.textContent = 'List selected' }
+      view.onclick = () => {
+        panel.querySelector('output')!.textContent = 'List selected'
+      }
     }, 250)
   })
   await activateViewControl(page, page.locator('#view'))

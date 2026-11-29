@@ -420,10 +420,12 @@ for (const entry of ['bottom bar', 'inbox header', 'notifications header']) {
     await expect(page.getByRole('dialog', { name: 'Guarded child', exact: true })).toBeVisible()
     await page.setViewportSize({ width: 1025, height: 850 })
     await expect
-      .poll(async () =>
-        await page.evaluate(
-          () => (window as unknown as { navigationHarness: ShellHarnessControls }).navigationHarness.childCloseAttempts
-        )
+      .poll(
+        async () =>
+          await page.evaluate(
+            () =>
+              (window as unknown as { navigationHarness: ShellHarnessControls }).navigationHarness.childCloseAttempts
+          )
       )
       .toBeGreaterThan(0)
     await expect(page.getByRole('dialog', { name: 'More', exact: true })).toBeVisible()

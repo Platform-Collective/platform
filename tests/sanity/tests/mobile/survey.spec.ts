@@ -2,7 +2,16 @@
 import tracker from '@hcengineering/tracker'
 import type { Ref } from '@hcengineering/core'
 import type { Viewlet } from '@hcengineering/view'
-import { activate, activateViewControl, capture, expect, issueEditors, openNavigator, resetOverlays, test } from './fixtures'
+import {
+  activate,
+  activateViewControl,
+  capture,
+  expect,
+  issueEditors,
+  openNavigator,
+  resetOverlays,
+  test
+} from './fixtures'
 import { isSurveyComplete } from './contracts'
 import type { MobileSurvey } from './fixtures'
 import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'

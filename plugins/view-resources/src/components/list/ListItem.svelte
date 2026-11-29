@@ -16,7 +16,14 @@
   import { AnyAttribute, Doc, getObjectValue } from '@hcengineering/core'
   import notification from '@hcengineering/notification'
   import { getClient, updateAttribute } from '@hcengineering/presentation'
-  import ui, { CheckBox, Component, IconCircles, Label, tooltip, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
+  import ui, {
+    CheckBox,
+    Component,
+    IconCircles,
+    Label,
+    tooltip,
+    deviceOptionsStore as deviceInfo
+  } from '@hcengineering/ui'
   import { AttributeModel } from '@hcengineering/view'
   import { createEventDispatcher, getContext, onMount } from 'svelte'
   import { readable } from 'svelte/store'
