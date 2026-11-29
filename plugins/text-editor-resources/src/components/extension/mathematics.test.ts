@@ -281,6 +281,33 @@ describe('inline formula button', () => {
     expect(editor.state.doc.textContent).toBe('$$x$$')
   })
 
+  it.each([2, 5])('leaves a block delimiter across an inline code mark unchanged at position %i', async (pos) => {
+    const editor = createEditorOf('<p>$$<code>x</code>$$</p>')
+    editor.commands.setTextSelection(pos)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    expect(editor.commands.insertMathInline()).toBe(false)
+    expect(editor.state.doc.textContent).toBe('$$x$$')
+  })
+
+  it('refuses to insert math when inline code is enabled before typing', async () => {
+    const editor = createEditorOf('<p></p>')
+    expect(editor.commands.toggleCode()).toBe(true)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    expect(editor.commands.insertMathInline()).toBe(false)
+    expect(editor.state.doc.textContent).toBe('')
+  })
+
+  it('does not offer a pair when typing in it would turn an earlier price into a formula', async () => {
+    const editor = createEditor('<p>Total $5.</p>')
+    editor.commands.setTextSelection(10)
+    expect(editor.commands.insertMathInline()).toBe(false)
+    editor.view.dispatch(editor.state.tr.insertText(' x^2'))
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    editor.commands.focus('end')
+    expect(editor.state.doc.textContent).toBe('Total $5. x^2')
+    expect(rendered(editor)).toEqual([])
+  })
+
   it('leaves a caret immediately after a digit alone', () => {
     const editor = createEditorOf('<p>Step 2</p>')
     expect(editor.commands.insertMathInline()).toBe(false)

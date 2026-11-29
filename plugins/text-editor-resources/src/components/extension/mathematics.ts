@@ -128,18 +128,16 @@ interface InlineSelection {
 function getInlineSelection (state: EditorState): InlineSelection | undefined {
   const { $from, $to, empty } = state.selection
   if (!$from.sameParent($to) || !$from.parent.inlineContent || !supportsInlineMath($from.parent)) return
-  if (empty && $from.marks().some((mark) => mark.type.name === 'code')) return
+  if (empty && (state.storedMarks ?? $from.marks()).some((mark) => mark.type.name === 'code')) return
 
   const position = $from.start()
   const from = $from.pos - position
   const to = $to.pos - position
-  const run = inlineTextRuns($from.parent).find(({ start, text }) => start <= from && to <= start + text.length)
-  if (run === undefined) return empty ? { position, run: { start: from, text: '' } } : undefined
+  if (findBlockMath($from.parent).some(({ index, length }) => from < index + length && index < to)) return
 
-  const overlapsBlock = matchMath(BLOCK_MATH, '$$', run.text, run.start).some(
-    ({ index, length }) => from < index + length && index < to
-  )
-  return overlapsBlock ? undefined : { position, run }
+  const run = inlineTextRuns($from.parent).find(({ start, text }) => start <= from && to <= start + text.length)
+  if (run !== undefined) return { position, run }
+  return empty ? { position, run: { start: from, text: '' } } : undefined
 }
 
 function findInlineMathBoundaries (state: EditorState, inline: InlineSelection): MathBoundaries | undefined {
@@ -168,14 +166,17 @@ function canInsertInlineMath (state: EditorState, inline: InlineSelection): bool
   const { from, to, empty } = state.selection
   const start = from - position - run.start
   const end = to - position - run.start
-  const text = run.text.slice(0, start) + '$' + run.text.slice(start, end) + '$' + run.text.slice(end)
+  const before = run.text.slice(0, start)
+  const after = run.text.slice(end)
   if (empty) {
-    for (const match of text.matchAll(INLINE_MATH_PAIR)) {
-      if (match.index === start && match[1].length === 2) return true
-    }
-    return false
+    const pairs = Array.from((before + '$$' + after).matchAll(INLINE_MATH_PAIR))
+    if (!pairs.some((match) => match.index === start && match[1].length === 2)) return false
   }
-  return matchMath(INLINE_MATH, '$', text).some(({ index, length }) => index === start && length === end - start + 2)
+
+  // Check where the delimiters will pair after typing begins, including any earlier dollar sign.
+  const content = empty ? 'x' : run.text.slice(start, end)
+  const text = before + '$' + content + '$' + after
+  return matchMath(INLINE_MATH, '$', text).some(({ index, length }) => index === start && length === content.length + 2)
 }
 
 function wrapWithMath (
