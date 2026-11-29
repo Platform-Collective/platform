@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 import { test, expect } from '@playwright/test'
-import { activate, MobileBrowserSession, openNavigator, resetOverlays } from './fixtures'
+import { activate, activateViewControl, MobileBrowserSession, openNavigator, resetOverlays } from './fixtures'
 import { NAVIGATOR_GAP_REASON } from './contracts'
 
 // Synthetic pages exercise harness behavior without a deployment, login or fixture writes.
@@ -24,6 +24,29 @@ test('navigator waits for the authenticated shell before deciding to open', asyn
   await resetOverlays(page, 'http://mobile-harness.invalid/')
   await openNavigator(page)
   await expect(page.locator('button[id="app-workbench:string:HideMenu"]')).toBeVisible()
+})
+
+test('waits for delayed compact view controls and opens the disclosure before activating them', async ({ page }) => {
+  await page.setContent('<main data-id="contentPanel"></main>')
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const panel = document.querySelector('main')
+      if (panel === null) return
+      panel.innerHTML =
+        '<button class="compact-tools-toggle" aria-expanded="false">Customize view</button>' +
+        '<button id="view" hidden>List</button><output></output>'
+      const disclosure = panel.querySelector('button')
+      const view = panel.querySelector<HTMLButtonElement>('#view')
+      if (disclosure === null || view === null) return
+      disclosure.onclick = () => {
+        disclosure.setAttribute('aria-expanded', 'true')
+        view.hidden = false
+      }
+      view.onclick = () => { panel.querySelector('output')!.textContent = 'List selected' }
+    }, 250)
+  })
+  await activateViewControl(page, page.locator('#view'))
+  await expect(page.locator('output')).toHaveText('List selected')
 })
 
 test('a lost browser session is reported as authentication failure before navigation', async ({ page }) => {

@@ -196,6 +196,14 @@ export async function activate (page: Page, locator: Locator, info: TestInfo = b
   }
 }
 
+/** Wait for the tracker control before inspecting its compact header. */
+export async function activateViewControl (page: Page, control: Locator): Promise<void> {
+  await expect(control).toBeAttached()
+  const disclosure = page.getByTestId('contentPanel').locator('button.compact-tools-toggle[aria-expanded="false"]')
+  if (await disclosure.isVisible()) await activate(page, disclosure)
+  await activate(page, control)
+}
+
 /** A URL and absence of overlays can both match before the authenticated app mounts. */
 export async function workbenchReady (page: Page): Promise<void> {
   const menu = page.locator('button[id="app-workbench:string:ShowMenu"], button[id="app-workbench:string:HideMenu"]')

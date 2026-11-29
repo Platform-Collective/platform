@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { buildNavigationHarnessBundle } from './navigation-harness-bundle'
+import { openNavigator, workbenchReady } from './fixtures'
 
 async function activate (target: Locator): Promise<void> {
   const use = test.info().project.use
@@ -151,6 +152,7 @@ test('navigation closes on destination only', async ({ page }, info) => {
   await page.setViewportSize({ width: 680, height: 850 })
   await page.addScriptTag({ content: bundle })
   expect(errors).toEqual([])
+  await workbenchReady(page)
   const menu = page.getByRole('button', { name: /^(Show|Hide) menu$/ })
   await expect(menu).toBeVisible()
   const content = page.getByTestId('contentPanel').getByRole('article', { name: 'Content' })
@@ -160,7 +162,7 @@ test('navigation closes on destination only', async ({ page }, info) => {
   await info.attach('navigation-ready', { body: 'Containers mounted', contentType: 'text/plain' })
   await expect(page.locator('.antiPanel-navigator')).toHaveCount(0)
   const url = page.url()
-  await activate(menu)
+  await openNavigator(page)
   const navigator = page.getByRole('dialog', { name: 'Navigator', exact: true })
   await expect(navigator).toBeVisible()
   await activate(navigator.getByRole('button', { name: 'Expand project' }))
