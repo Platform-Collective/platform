@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { Editor } from '@tiptap/core'
+import Link from '@tiptap/extension-link'
 import StarterKit from '@tiptap/starter-kit'
 import { HandleSubmitExtension, requestEditorSubmit } from '../handleSubmit'
 import { HardBreakExtension } from '../../hardBreak'
@@ -23,6 +24,7 @@ describe('multiline editor Enter keys', () => {
         // Match production order: submit is installed before the code-block extension.
         HandleSubmitExtension.configure({ submit: supportSubmit ? submit : undefined }),
         StarterKit.configure({ hardBreak: false }),
+        Link.configure({ openOnClick: false }),
         HardBreakExtension
       ],
       content
@@ -64,6 +66,15 @@ describe('multiline editor Enter keys', () => {
     press({ ctrlKey: true })
     expect(submit).not.toHaveBeenCalled()
     expect(editor.getHTML()).toBe('<p>one</p>')
+  })
+
+  it('keeps Space available to linked text in an editor with delegated submission', () => {
+    create(false, '<p><a href="https://example.com">linked text</a></p>')
+    editor.commands.setTextSelection(4)
+    expect(editor.isActive('link')).toBe(true)
+    press({ key: ' ' })
+    expect(editor.state.storedMarks).toBeNull()
+    expect(editor.isActive('link')).toBe(true)
   })
 
   it('Enter keeps code block newline behavior', () => {

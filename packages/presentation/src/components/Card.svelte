@@ -16,6 +16,7 @@
 <script lang="ts">
   import type { IntlString } from '@hcengineering/platform'
   import {
+    onEditorSubmit,
     Button,
     IconClose,
     Label,
@@ -23,8 +24,7 @@
     deviceOptionsStore as deviceInfo,
     resizeObserver,
     IconBack,
-    getFocusManager,
-    onEditorSubmit
+    getFocusManager
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation from '..'
