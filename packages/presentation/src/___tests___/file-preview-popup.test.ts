@@ -165,6 +165,7 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
       if (id.endsWith('/disclose-version')) return {}
       if (id === '../context') return load(resolve(components, '../context.ts'))
       if (id === '../file') return load(resolve(components, '../file.ts'))
+      if (id === '../multiline-input') return load(resolve(ui, '../multiline-input.ts'))
       if (id === './utils' && filename.startsWith(storageClients)) return load(resolve(storageClients, 'utils.ts'))
       if (id.startsWith('@hcengineering/') || mockedImports.includes(id)) return mocks
       if (id.endsWith('.svelte')) {
