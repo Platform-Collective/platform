@@ -142,7 +142,9 @@ describe('native multiline input', () => {
     const empty = runtime.modules.get(resolve(src, 'components/Label.svelte')) as { default: unknown }
     runtime.modules.set('@hcengineering/ui', { EditBox, ButtonIcon: empty.default })
     runtime.modules.set('@hcengineering/survey', { QuestionKind: { STRING: 'string' } })
-    runtime.modules.set('fast-equals', { deepEqual: (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b) })
+    runtime.modules.set('fast-equals', {
+      deepEqual: (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+    })
     runtime.modules.set(resolve(surveySrc, 'plugin'), { default: { string: {}, icon: {} } })
     const Question = runtime.load(resolve(surveySrc, 'components/EditQuestion.svelte')).default as ComponentConstructor
     component = new Question({
