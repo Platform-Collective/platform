@@ -423,6 +423,7 @@ for (const entry of ['bottom bar', 'inbox header', 'notifications header']) {
       ;(window as unknown as { navigationHarness: ShellHarnessControls }).navigationHarness.allowChild = true
     })
     await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.locator('.adaptive-overlay .sheet.compact').first()).toBeVisible()
     await page.setViewportSize({ width: 1025, height: 850 })
     await expect(page.locator('.adaptive-overlay')).toHaveCount(0)
     await expect
