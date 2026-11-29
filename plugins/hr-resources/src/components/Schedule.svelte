@@ -255,7 +255,7 @@
             bind:loading
             viewletQuery={{ _id: hr.viewlet.StaffStats }}
           />
-          <ViewletSettingButton bind:viewOptions bind:viewlet />
+          <ViewletSettingButton bind:viewOptions bind:viewlet allowInitialListSize={false} />
         {/if}
       </svelte:fragment>
 

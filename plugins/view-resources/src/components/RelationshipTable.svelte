@@ -74,7 +74,7 @@
   export let prefferedSorting: string = 'modifiedOn'
 
   export let limit: number | undefined = undefined
-  $: sizePreference = viewOptions?.[INITIAL_LIST_SIZE_KEY]
+  $: sizePreference = showFooter ? viewOptions?.[INITIAL_LIST_SIZE_KEY] : undefined
   let loadedLimit = limit ?? TABLE_INITIAL_SIZE
   $: setLoadedLimit(limit ?? getInitialListSize(sizePreference, TABLE_INITIAL_SIZE))
 
