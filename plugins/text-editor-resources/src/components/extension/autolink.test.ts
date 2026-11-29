@@ -1,4 +1,7 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"customExportConditions":["node","node-addons"]}
+ */
 // SPDX-License-Identifier: EPL-2.0
 
 import { CommonKit } from '@hcengineering/text'
