@@ -206,7 +206,7 @@ export async function activateViewControl (page: Page, control: Locator): Promis
 
 /** A URL and absence of overlays can both match before the authenticated app mounts. */
 export async function workbenchReady (page: Page): Promise<void> {
-  const panel = page.getByTestId('contentPanel')
+  const panel = page.locator('.workbench-container.inner > [data-id="contentPanel"]')
   const login = page.locator('input[name="email"]')
   await expect.poll(async () => (await panel.isVisible()) || (await login.isVisible())).toBe(true)
   if (await login.isVisible()) throw new BrowserSessionError()

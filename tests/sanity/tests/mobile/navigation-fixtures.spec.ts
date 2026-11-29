@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 import { test, expect } from '@playwright/test'
-import { activate, activateViewControl, MobileBrowserSession, openNavigator, resetOverlays } from './fixtures'
+import { activate, activateViewControl, MobileBrowserSession, openNavigator, resetOverlays, workbenchReady } from './fixtures'
 import { NAVIGATOR_GAP_REASON } from './contracts'
 
 // Synthetic pages exercise harness behavior without a deployment, login or fixture writes.
@@ -11,7 +11,7 @@ test('navigator waits for the authenticated shell before deciding to open', asyn
       body: `<meta name="viewport" content="width=device-width, initial-scale=1"><script>
         setTimeout(() => {
           document.body.innerHTML = '<button id="app-workbench:string:ShowMenu">Menu</button>' +
-            '<main data-id="contentPanel" style="height:40px"></main>' +
+            '<div class="workbench-container inner"><main data-id="contentPanel" style="height:40px"></main></div>' +
             '<nav class="antiPanel-navigator" style="height:40px" hidden></nav>';
           document.querySelector('button').onclick = () => {
             document.querySelector('nav').hidden = false;
@@ -24,6 +24,18 @@ test('navigator waits for the authenticated shell before deciding to open', asyn
   await resetOverlays(page, 'http://mobile-harness.invalid/')
   await openNavigator(page)
   await expect(page.locator('button[id="app-workbench:string:HideMenu"]')).toBeVisible()
+})
+
+test('recognizes a workbench with a nested content panel and no navigator', async ({ page }) => {
+  await page.setContent(`
+    <div class="workbench-container inner">
+      <main data-id="contentPanel">
+        <section data-id="contentPanel">Notification detail</section>
+      </main>
+    </div>
+  `)
+  await workbenchReady(page)
+  await expect(page.getByRole('button', { name: 'Show menu' })).toHaveCount(0)
 })
 
 test('waits for delayed compact view controls and opens the disclosure before activating them', async ({ page }) => {
@@ -81,7 +93,7 @@ test('only WebKit restores the captured login token and reauthenticates through 
         contentType: 'text/html',
         body: `<div class="workspace" onclick="fetch('/cookie', {method:'PUT', headers:{Authorization:'Bearer ${token}'}})
           .then(() => { history.pushState({}, '', '/workbench/synthetic/tracker');
-          document.body.innerHTML = '<button id=app-workbench:string:ShowMenu>Menu</button><main data-id=contentPanel style=height:40px></main>'; })">synthetic</div>`
+          document.body.innerHTML = '<button id=app-workbench:string:ShowMenu>Menu</button><div class="workbench-container inner"><main data-id=contentPanel style=height:40px></main></div>'; })">synthetic</div>`
       })
       return
     }
@@ -94,7 +106,7 @@ test('only WebKit restores the captured login token and reauthenticates through 
       contentType: 'text/html',
       body:
         path.startsWith('/workbench/') && authenticated
-          ? '<button id="app-workbench:string:ShowMenu">Menu</button><main data-id="contentPanel" style="height:40px"></main>'
+          ? '<button id="app-workbench:string:ShowMenu">Menu</button><div class="workbench-container inner"><main data-id="contentPanel" style="height:40px"></main></div>'
           : '<input name="email"><input name="current-password"><button onclick="location.href=\'/select\'">Log In</button>'
     })
   })
