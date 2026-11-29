@@ -14,7 +14,7 @@
 // limitations under the License.
 //
 
-import { Editor } from '@tiptap/core'
+import { Editor, Node } from '@tiptap/core'
 import { type Plugin } from '@tiptap/pm/state'
 import { type DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
@@ -48,6 +48,15 @@ describe('isStandaloneMathExpression', () => {
   })
 })
 
+const InlineAtom = Node.create({
+  name: 'inlineAtom',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  parseHTML: () => [{ tag: 'img' }],
+  renderHTML: () => ['img']
+})
+
 let editors: Editor[] = []
 
 afterEach(() => {
@@ -61,7 +70,7 @@ afterEach(() => {
 function createEditorOf (html: string): Editor {
   const editor = new Editor({
     element: document.createElement('div'),
-    extensions: [StarterKit, MathematicsExtension],
+    extensions: [StarterKit, InlineAtom, MathematicsExtension],
     content: html
   })
   editors.push(editor)
@@ -254,14 +263,42 @@ describe('inline formula button', () => {
   })
 
   it.each([
-    ['$11', 1, 2, '$$$11'],
-    ['$5 and $10', 2, 8, '$$5 and $$10']
-  ])('does not remove any price characters when wrapping a selection in %s', async (text, from, to, expected) => {
+    ['$11', 1, 2],
+    ['$5 and $10', 2, 8]
+  ])('leaves a selection containing price delimiters unchanged in %s', async (text, from, to) => {
     const editor = createEditorOf(`<p>${text}</p>`)
     editor.commands.setTextSelection({ from, to })
     await expect(isMathInlineActive(editor)).resolves.toBe(false)
-    editor.commands.insertMathInline()
-    expect(editor.state.doc.textContent).toBe(expected)
+    expect(editor.commands.insertMathInline()).toBe(false)
+    expect(editor.state.doc.textContent).toBe(text)
+  })
+
+  it.each([2, 5])('does not remove a block delimiter from the inline action at position %i', async (pos) => {
+    const editor = createEditorOf('<p>$$x$$</p>')
+    editor.commands.setTextSelection(pos)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    expect(editor.commands.insertMathInline()).toBe(false)
+    expect(editor.state.doc.textContent).toBe('$$x$$')
+  })
+
+  it('leaves a caret immediately after a digit alone', () => {
+    const editor = createEditorOf('<p>Step 2</p>')
+    expect(editor.commands.insertMathInline()).toBe(false)
+    expect(editor.state.doc.textContent).toBe('Step 2')
+  })
+
+  it('leaves a selection immediately after a digit alone', () => {
+    const editor = createEditorOf('<p>2x^2</p>')
+    editor.commands.setTextSelection({ from: 2, to: 5 })
+    expect(editor.commands.insertMathInline()).toBe(false)
+    expect(editor.state.doc.textContent).toBe('2x^2')
+  })
+
+  it('can insert immediately after an inline node without covering it', () => {
+    const editor = createEditorOf('<p><img></p>')
+    editor.commands.setTextSelection(2)
+    expect(editor.commands.insertMathInline()).toBe(true)
+    expect(editor.getHTML()).toBe('<p><img>$$</p>')
   })
 
   it('does not unwrap the neighboring formulas when inserting between two of them', async () => {

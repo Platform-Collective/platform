@@ -134,8 +134,12 @@ function getInlineSelection (state: EditorState): InlineSelection | undefined {
   const from = $from.pos - position
   const to = $to.pos - position
   const run = inlineTextRuns($from.parent).find(({ start, text }) => start <= from && to <= start + text.length)
-  if (run !== undefined) return { position, run }
-  if (empty && $from.parent.content.size === 0) return { position, run: { start: 0, text: '' } }
+  if (run === undefined) return empty ? { position, run: { start: from, text: '' } } : undefined
+
+  const overlapsBlock = matchMath(BLOCK_MATH, '$$', run.text, run.start).some(
+    ({ index, length }) => from < index + length && index < to
+  )
+  return overlapsBlock ? undefined : { position, run }
 }
 
 function findInlineMathBoundaries (state: EditorState, inline: InlineSelection): MathBoundaries | undefined {
@@ -157,6 +161,21 @@ function findInlineMathBoundaries (state: EditorState, inline: InlineSelection):
     if (complete.some(({ index, length }) => before < index + length && index <= after)) continue
     return { before, after }
   }
+}
+
+function canInsertInlineMath (state: EditorState, inline: InlineSelection): boolean {
+  const { position, run } = inline
+  const { from, to, empty } = state.selection
+  const start = from - position - run.start
+  const end = to - position - run.start
+  const text = run.text.slice(0, start) + '$' + run.text.slice(start, end) + '$' + run.text.slice(end)
+  if (empty) {
+    for (const match of text.matchAll(INLINE_MATH_PAIR)) {
+      if (match.index === start && match[1].length === 2) return true
+    }
+    return false
+  }
+  return matchMath(INLINE_MATH, '$', text).some(({ index, length }) => index === start && length === end - start + 2)
 }
 
 function wrapWithMath (
@@ -355,6 +374,7 @@ export const MathematicsExtension = Mathematics.extend({
 
           const { from, to, empty } = state.selection
           const boundaries = findInlineMathBoundaries(state, inline)
+          if (boundaries === undefined && !canInsertInlineMath(state, inline)) return false
           if (dispatch === undefined) return true
           if (boundaries !== undefined) {
             const { before, after } = boundaries
