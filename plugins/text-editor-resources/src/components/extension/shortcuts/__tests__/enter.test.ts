@@ -17,12 +17,12 @@ describe('multiline editor Enter keys', () => {
     submit.mockClear()
   })
 
-  function create (supportSubmit = true, content = '<p>one</p>'): void {
+  function create (supportSubmit = true, content = '<p>one</p>', breakLinkOnSpace?: boolean): void {
     editor = new Editor({
       element: document.createElement('div'),
       extensions: [
         // Match production order: submit is installed before the code-block extension.
-        HandleSubmitExtension.configure({ submit: supportSubmit ? submit : undefined }),
+        HandleSubmitExtension.configure({ submit: supportSubmit ? submit : undefined, breakLinkOnSpace }),
         StarterKit.configure({ hardBreak: false }),
         Link.configure({ openOnClick: false }),
         HardBreakExtension
@@ -75,6 +75,24 @@ describe('multiline editor Enter keys', () => {
     press({ key: ' ' })
     expect(editor.state.storedMarks).toBeNull()
     expect(editor.isActive('link')).toBe(true)
+  })
+
+  it('preserves a link when a rich-text field saves with the keyboard', () => {
+    create(true, '<p><a href="https://example.com">linked text</a></p>', false)
+    press({ key: ' ' })
+    expect(editor.isActive('link')).toBe(true)
+    editor.view.dispatch(editor.state.tr.insertText(' '))
+    expect(editor.getHTML()).toContain('lin ked text</a>')
+    press({ ctrlKey: true })
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the existing link exit on Space in a message composer', () => {
+    create(true, '<p><a href="https://example.com">linked text</a></p>')
+    press({ key: ' ' })
+    expect(editor.isActive('link')).toBe(false)
+    editor.view.dispatch(editor.state.tr.insertText(' '))
+    expect(editor.getHTML()).toContain('</a> <a')
   })
 
   it('Enter keeps code block newline behavior', () => {

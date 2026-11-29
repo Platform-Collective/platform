@@ -7,6 +7,7 @@ export function requestEditorSubmit (editor: Editor): boolean {
 
 export interface HandleSubmitExtensionOptions {
   submit?: () => void
+  breakLinkOnSpace?: boolean
 }
 
 export const HandleSubmitExtension = Extension.create<HandleSubmitExtensionOptions>({
@@ -22,7 +23,7 @@ export const HandleSubmitExtension = Extension.create<HandleSubmitExtensionOptio
       }
     }
 
-    if (this.options.submit !== undefined) {
+    if (this.options.submit !== undefined && this.options.breakLinkOnSpace !== false) {
       shortcuts.Space = () => {
         if (this.editor.isActive('link')) this.editor.commands.toggleMark('link')
         return false

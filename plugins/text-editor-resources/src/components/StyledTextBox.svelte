@@ -308,7 +308,7 @@
         emoji: true,
         textColorStyling: true,
         // Drafts can explicitly delegate to their form with kitOptions.submit=false.
-        submit: { submit: saveFromKeyboard },
+        submit: { submit: saveFromKeyboard, breakLinkOnSpace: false },
         ...(enableTodoList ? { lists: { todoItem: true, todoList: true } } : {}),
         hooks: {
           focus: {
