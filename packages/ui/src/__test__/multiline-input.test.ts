@@ -9,17 +9,22 @@ describe('native multiline input', () => {
   let guardSubmit: typeof import('../multiline-input').guardSubmit
   let component: MountedComponent
   let runtime: ReturnType<typeof componentRuntime>
+  const showStatus = jest.fn()
 
   beforeEach(() => {
     runtime = componentRuntime()
-    const actions = runtime.load(resolve(src, 'multiline-input.ts'))
-    onEditorSubmit = actions.onEditorSubmit as typeof onEditorSubmit
-    guardSubmit = actions.guardSubmit as typeof guardSubmit
+    showStatus.mockClear()
+    runtime.modules.set('@hcengineering/analytics', { Analytics: { handleError: jest.fn() } })
     runtime.modules.set('@hcengineering/platform', {
+      setPlatformStatus: showStatus,
+      unknownError: (error: unknown) => error,
       translateCB: (_key: unknown, _params: unknown, _language: unknown, onTranslate: (s: string) => void) => {
         onTranslate('Type here')
       }
     })
+    const actions = runtime.load(resolve(src, 'multiline-input.ts'))
+    onEditorSubmit = actions.onEditorSubmit as typeof onEditorSubmit
+    guardSubmit = actions.guardSubmit as typeof guardSubmit
     runtime.modules.set('@hcengineering/theme', {
       themeStore: {
         subscribe: (fn: (v: unknown) => void) => {
@@ -125,24 +130,27 @@ describe('native multiline input', () => {
   })
 
   it('flushes a native change binding before requesting the enclosing save', async () => {
-    const input = mount('EditBox', { format: 'text-multiline' })
-    let published = ''
-    component.$on('change', () => {
-      published = input.value
-    })
-    let saved = ''
-    const save = jest.fn(() => {
-      saved = published
-    })
-    const owner = onEditorSubmit(document.body, save)
-    try {
-      key(input, { ctrlKey: true })
-      await runtime.tick()
-      expect(save).toHaveBeenCalledTimes(1)
-      expect(saved).toBe('AlphaBeta')
-    } finally {
-      owner.destroy()
-    }
+    const save = jest.fn()
+    const C = runtime.evaluate(
+      `<script>
+        import EditBox from "./EditBox.svelte"
+        import { onEditorSubmit } from "../multiline-input"
+        export let save
+        let value = "AlphaBeta"
+      </script>
+      <div use:onEditorSubmit={() => save(value)}>
+        <EditBox format="text-multiline" bind:value />
+      </div>`,
+      resolve(src, 'components/EditBoxSaveFixture.svelte')
+    ).default as ComponentConstructor
+    component = new C({ target: document.body, props: { save } })
+    const input = document.querySelector('textarea') as HTMLTextAreaElement
+    input.value = 'Updated draft'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    key(input, { ctrlKey: true })
+    await runtime.tick()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith('Updated draft')
   })
 
   it('prefers an explicit field save callback over its enclosing owner', async () => {
@@ -201,7 +209,7 @@ describe('native multiline input', () => {
     expect(input.value).toBe('Alpha\n\nBeta')
   })
 
-  it('Modal owns Ctrl+Enter and delegated editor saves exactly once', () => {
+  it('Modal owns Ctrl+Enter and delegated editor saves exactly once', async () => {
     const action = jest.fn()
     const C = runtime.evaluate(
       '<script>import Modal from "./Modal.svelte"; export let okAction;</script><Modal type="type-popup" canSave={true} {okAction}><textarea/></Modal>',
@@ -211,6 +219,10 @@ describe('native multiline input', () => {
     const input = document.querySelector('textarea') as HTMLTextAreaElement
     key(input, { ctrlKey: true })
     expect(action).toHaveBeenCalledTimes(1)
+    await runtime.tick()
+    await Promise.resolve()
+    input.dispatchEvent(new Event('editor-submit', { bubbles: true, cancelable: true }))
+    expect(action).toHaveBeenCalledTimes(2)
   })
   it('leaves save requests in ownerless component Modals available to the field', () => {
     const C = runtime.evaluate(
@@ -246,6 +258,23 @@ describe('native multiline input', () => {
       action.destroy()
     }
   })
+  it('reports a rejected save and permits a second request', async () => {
+    const node = document.createElement('div')
+    const failure = new Error('Save failed')
+    const save = jest.fn().mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined)
+    const action = onEditorSubmit(node, save)
+    try {
+      node.dispatchEvent(new Event('editor-submit', { cancelable: true }))
+      await runtime.tick()
+      await Promise.resolve()
+      expect(showStatus).toHaveBeenCalledWith(failure)
+      node.dispatchEvent(new Event('editor-submit', { cancelable: true }))
+      expect(save).toHaveBeenCalledTimes(2)
+    } finally {
+      action.destroy()
+    }
+  })
+
   for (const first of ['button', 'shortcut']) {
     it(`shares pending state between ${first} and the other save trigger`, async () => {
       const node = document.createElement('div')
