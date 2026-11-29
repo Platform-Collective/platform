@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License
 
-import { type PersonId, type Ref, type Space } from '@hcengineering/core'
+import { generateId, type PersonId, type Ref, type Space } from '@hcengineering/core'
 import { type IntlString } from '@hcengineering/platform'
 import { createQuery, getClient } from '@hcengineering/presentation'
 import pulse, { type TypingIndicator } from '@hcengineering/pulse'
@@ -30,8 +30,12 @@ export interface TypingActionParams {
   onTyping: (typing: Map<string, TypingInfo>) => void
 }
 
+const tabId = generateId()
+type Client = ReturnType<typeof getClient>
+const pendingWrites = new WeakMap<Client, Map<Ref<TypingIndicator>, Promise<void>>>()
+
 function typingDocId (objectId: string, socialId: PersonId): Ref<TypingIndicator> {
-  return `typing:${objectId}:${socialId}` as Ref<TypingIndicator>
+  return `typing:${objectId}:${socialId}:${tabId}` as Ref<TypingIndicator>
 }
 
 export function typing (node: HTMLElement, params: TypingActionParams): any {
@@ -44,12 +48,15 @@ export function typing (node: HTMLElement, params: TypingActionParams): any {
 
   function runQuery (): void {
     liveQuery.query(pulse.class.TypingIndicator, { objectId }, (result) => {
-      const next = new Map<string, TypingInfo>()
+      const latest = new Map<PersonId, TypingIndicator>()
       for (const doc of result) {
         if (doc.socialId === socialId) continue
-        next.set(doc._id, { socialId: doc.socialId, objectId: doc.objectId, status: doc.status })
+        const previous = latest.get(doc.socialId)
+        if (previous === undefined || doc.modifiedOn > previous.modifiedOn) latest.set(doc.socialId, doc)
       }
-      state = next
+      state = new Map(
+        Array.from(latest, ([id, { socialId, objectId, status }]) => [id, { socialId, objectId, status }])
+      )
       onTyping(state)
     })
   }
@@ -75,6 +82,23 @@ export function typing (node: HTMLElement, params: TypingActionParams): any {
   }
 }
 
+async function writeTyping (client: Client, id: Ref<TypingIndicator>, action: () => Promise<void>): Promise<void> {
+  let pending = pendingWrites.get(client)
+  if (pending === undefined) {
+    pending = new Map()
+    pendingWrites.set(client, pending)
+  }
+
+  const previous = pending.get(id)
+  const write = previous === undefined ? Promise.resolve().then(action) : previous.then(action, action)
+  pending.set(id, write)
+  try {
+    await write
+  } finally {
+    if (pending.get(id) === write) pending.delete(id)
+  }
+}
+
 export async function setTyping (
   socialId: PersonId,
   objectId: string,
@@ -84,12 +108,14 @@ export async function setTyping (
   try {
     const client = getClient()
     const id = typingDocId(objectId, socialId)
-    const existing = await client.findOne(pulse.class.TypingIndicator, { _id: id })
-    if (existing !== undefined) {
-      await client.diffUpdate(existing, { status })
-      return
-    }
-    await client.createDoc(pulse.class.TypingIndicator, space, { objectId, socialId, status }, id)
+    await writeTyping(client, id, async () => {
+      const existing = await client.findOne(pulse.class.TypingIndicator, { _id: id })
+      if (existing !== undefined) {
+        await client.update(existing, { status })
+      } else {
+        await client.createDoc(pulse.class.TypingIndicator, space, { objectId, socialId, status }, id)
+      }
+    })
   } catch (err) {
     console.warn('failed to set typing:', err)
   }
@@ -99,10 +125,12 @@ export async function clearTyping (socialId: PersonId, objectId: string): Promis
   try {
     const client = getClient()
     const id = typingDocId(objectId, socialId)
-    const existing = await client.findOne(pulse.class.TypingIndicator, { _id: id })
-    if (existing !== undefined) {
-      await client.removeDoc(pulse.class.TypingIndicator, existing.space, existing._id)
-    }
+    await writeTyping(client, id, async () => {
+      const existing = await client.findOne(pulse.class.TypingIndicator, { _id: id })
+      if (existing !== undefined) {
+        await client.removeDoc(pulse.class.TypingIndicator, existing.space, existing._id)
+      }
+    })
   } catch (err) {
     console.warn('failed to clear typing:', err)
   }
