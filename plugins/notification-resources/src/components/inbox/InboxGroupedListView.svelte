@@ -95,7 +95,9 @@
     }
 
     setDisplayData(
-      result.sort(([, notifications1], [, notifications2]) => notificationsComparator(notifications1[0], notifications2[0]))
+      result.sort(([, notifications1], [, notifications2]) =>
+        notificationsComparator(notifications1[0], notifications2[0])
+      )
     )
   }
 
