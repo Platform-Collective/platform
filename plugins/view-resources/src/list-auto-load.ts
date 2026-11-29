@@ -5,7 +5,8 @@ export const TABLE_INITIAL_SIZE = 200
 export const INITIAL_LIST_SIZE_KEY = 'initialListSize'
 export const INITIAL_LIST_SIZES = [50, 100, 200, 250, 500, 1000, 2000, 5000]
 
-export function getInitialListSize (value: unknown, fallback: number): number {
+export function getInitialListSize (value: unknown, fallback: number, usePreference = true): number {
+  if (!usePreference) return fallback
   const selected = typeof value === 'string' || typeof value === 'number' ? Number(value) : undefined
   return selected !== undefined && INITIAL_LIST_SIZES.includes(selected) ? selected : fallback
 }

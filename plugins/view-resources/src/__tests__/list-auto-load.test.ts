@@ -11,6 +11,12 @@ describe('list pagination', () => {
     }
   })
 
+  it('keeps the table default when the view renders without a paging footer', () => {
+    const getTableSize: (value: unknown, fallback: number, showFooter: boolean) => number = getInitialListSize
+    expect(getTableSize(50, 200, false)).toBe(200)
+    expect(getTableSize(50, 200, true)).toBe(50)
+  })
+
   it('requests one page per observed row count and rechecks visibility after the page arrives', () => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, 'IntersectionObserver')
     const observe = jest.fn()
