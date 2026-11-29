@@ -15,8 +15,6 @@
 
 import core, { type Client, type Doc, type FindResult, setCurrentAccount } from '@hcengineering/core'
 import { createQuery, refreshClient, setClient } from '../utils'
-import { get, type Writable } from 'svelte/store'
-import type { RootBarIdentity } from '@hcengineering/ui'
 
 interface Subscription {
   query: Record<string, any>
@@ -102,9 +100,10 @@ describe('LiveQuery', () => {
   })
 
   it('publishes the connected workspace identity instead of a newer URL', async () => {
+    const { get } = jest.requireMock<typeof import('svelte/store')>('svelte/store')
     const ui = jest.requireMock<{
-      workspaceId: Writable<string>
-      rootBarIdentity: Writable<RootBarIdentity | undefined>
+      workspaceId: import('svelte/store').Writable<string>
+      rootBarIdentity: typeof import('@hcengineering/ui').rootBarIdentity
     }>('@hcengineering/ui')
     const client = { findAll: async () => [], notify: () => {}, close: async () => {} } as unknown as Client
     ui.workspaceId.set('destination')

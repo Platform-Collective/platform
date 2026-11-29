@@ -30,8 +30,6 @@
 
   let modalHTML: HTMLElement
   let oldPanel: HTMLElement | undefined
-  let contentObserver: { destroy: () => void } | undefined
-  onDestroy(() => contentObserver?.destroy())
   let componentInstance: any
 
   let options: PopupOptions = {
@@ -52,6 +50,9 @@
 
   let component: AnySvelteComponent | undefined
   let keepSize: boolean = false
+
+  let contentObserver: { destroy: () => void } | undefined
+  onDestroy(() => contentObserver?.destroy())
 
   let props: PanelProps | undefined
   function _close(): void {
