@@ -577,7 +577,13 @@
       }}
     />
   {/if}
-  <Scroller horizontal={!$cardEnabled} noStretch={$cardEnabled} shrink noFade={false} showOverflowArrows={!$cardEnabled}>
+  <Scroller
+    horizontal={!$cardEnabled}
+    noStretch={$cardEnabled}
+    shrink
+    noFade={false}
+    showOverflowArrows={!$cardEnabled}
+  >
     <ExpandCollapse isExpanded={!collapsed || dragItemIndex !== undefined}>
       {#if lastLevel && itemProj.length === 0 && items.length === 0}
         <div class="empty-drop-area" />

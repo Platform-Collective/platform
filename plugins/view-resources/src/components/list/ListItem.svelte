@@ -161,120 +161,139 @@
       {/each}
     </div>
   {:else}
-  <div class="draggable-container">
-    <div class="draggable-mark">
-      <IconCircles size={'small'} />
+    <div class="draggable-container">
+      <div class="draggable-mark">
+        <IconCircles size={'small'} />
+      </div>
     </div>
-  </div>
-  <div class="flex-center relative mr-1" use:tooltip={{ label: view.string.Select, direction: 'bottom' }}>
-    <div class="antiList-cells__notifyCell">
-      <div class="antiList-cells__checkCell">
-        <CheckBox
-          {checked}
-          size={'medium'}
-          on:value={(event) => {
-            dispatch('check', { docs: [docObject], value: event.detail })
-          }}
+    <div class="flex-center relative mr-1" use:tooltip={{ label: view.string.Select, direction: 'bottom' }}>
+      <div class="antiList-cells__notifyCell">
+        <div class="antiList-cells__checkCell">
+          <CheckBox
+            {checked}
+            size={'medium'}
+            on:value={(event) => {
+              dispatch('check', { docs: [docObject], value: event.detail })
+            }}
+          />
+        </div>
+        <Component
+          is={notification.component.NotificationPresenter}
+          showLoading={false}
+          props={{ value: docObject, kind: 'table' }}
         />
       </div>
-      <Component
-        is={notification.component.NotificationPresenter}
-        showLoading={false}
-        props={{ value: docObject, kind: 'table' }}
-      />
     </div>
-  </div>
-  {#each model.filter((p) => !(p.displayProps?.optional === true || p.displayProps?.compression === true || p.displayProps?.suffix === true)) as attributeModel, i}
-    {@const displayProps = attributeModel.displayProps}
-    {#if !groupByKey || displayProps?.excludeByKey !== groupByKey}
-      {#if displayProps?.grow}
-        {#if !(compactMode && mobile)}
-          {#each model.filter((p) => p.displayProps?.suffix === true) as attrModel}
-            <ListPresenter
-              {docObject}
-              attributeModel={attrModel}
-              {props}
-              {readonly}
-              {compactMode}
-              value={getObjectValue(attrModel.key, docObject)}
-              onChange={getOnChange(docObject, attrModel)}
-            />
-          {/each}
-        {/if}
-        <GrowPresenter />
-        {#if !compactMode}
-          <div class="compression-bar" style:min-width={`${minWidth}px`}>
-            {#each model.filter((p) => p.displayProps?.compression === true) as attrModel, index}
+    {#each model.filter((p) => !(p.displayProps?.optional === true || p.displayProps?.compression === true || p.displayProps?.suffix === true)) as attributeModel, i}
+      {@const displayProps = attributeModel.displayProps}
+      {#if !groupByKey || displayProps?.excludeByKey !== groupByKey}
+        {#if displayProps?.grow}
+          {#if !(compactMode && mobile)}
+            {#each model.filter((p) => p.displayProps?.suffix === true) as attrModel}
               <ListPresenter
                 {docObject}
                 attributeModel={attrModel}
                 {props}
+                {readonly}
+                {compactMode}
                 value={getObjectValue(attrModel.key, docObject)}
                 onChange={getOnChange(docObject, attrModel)}
-                {readonly}
-                on:resize={(e) => {
-                  if (e.detail == null) return
-                  sizes.set(index, e.detail)
-                  calcSizes()
-                }}
               />
             {/each}
-          </div>
-          {#each model.filter((p) => p.displayProps?.optional === true) as attrModel}
-            <ListPresenter
-              {docObject}
-              attributeModel={attrModel}
-              {readonly}
-              {props}
-              value={getObjectValue(attrModel.key, docObject)}
-              onChange={getOnChange(docObject, attrModel)}
-            />
-          {/each}
+          {/if}
+          <GrowPresenter />
+          {#if !compactMode}
+            <div class="compression-bar" style:min-width={`${minWidth}px`}>
+              {#each model.filter((p) => p.displayProps?.compression === true) as attrModel, index}
+                <ListPresenter
+                  {docObject}
+                  attributeModel={attrModel}
+                  {props}
+                  value={getObjectValue(attrModel.key, docObject)}
+                  onChange={getOnChange(docObject, attrModel)}
+                  {readonly}
+                  on:resize={(e) => {
+                    if (e.detail == null) return
+                    sizes.set(index, e.detail)
+                    calcSizes()
+                  }}
+                />
+              {/each}
+            </div>
+            {#each model.filter((p) => p.displayProps?.optional === true) as attrModel}
+              <ListPresenter
+                {docObject}
+                attributeModel={attrModel}
+                {readonly}
+                {props}
+                value={getObjectValue(attrModel.key, docObject)}
+                onChange={getOnChange(docObject, attrModel)}
+              />
+            {/each}
+          {/if}
+        {:else}
+          <ListPresenter
+            {docObject}
+            {attributeModel}
+            {props}
+            {readonly}
+            value={getObjectValue(attributeModel.key, docObject)}
+            onChange={getOnChange(docObject, attributeModel)}
+            hideDivider={i === 0}
+            {compactMode}
+          />
         {/if}
-      {:else}
-        <ListPresenter
-          {docObject}
-          {attributeModel}
-          {props}
-          {readonly}
-          value={getObjectValue(attributeModel.key, docObject)}
-          onChange={getOnChange(docObject, attributeModel)}
-          hideDivider={i === 0}
-          {compactMode}
-        />
       {/if}
-    {/if}
-  {/each}
-  {#if compactMode && needCompact}
-    <div class="panel-trigger" tabindex="-1">
-      <IconCircles size={'small'} />
-    </div>
-    <div class="hidden-panel" tabindex="-1">
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <div
-        class="header"
-        on:click={(ev) => {
-          ev.currentTarget.blur()
-        }}
-      >
+    {/each}
+    {#if compactMode && needCompact}
+      <div class="panel-trigger" tabindex="-1">
         <IconCircles size={'small'} />
       </div>
-      <div class="scroll-box gap-2">
-        {#if mobile}
-          {#each model.filter((p) => p.displayProps?.suffix === true) as attrModel}
-            <ListPresenter
-              {docObject}
-              attributeModel={attrModel}
-              {props}
-              {readonly}
-              {compactMode}
-              value={getObjectValue(attrModel.key, docObject)}
-              onChange={getOnChange(docObject, attrModel)}
-            />
-          {/each}
-        {/if}
-        <div class="compression-bar">
-          {#each model.filter((m) => m.displayProps?.compression) as attributeModel, j}
+      <div class="hidden-panel" tabindex="-1">
+        <!-- svelte-ignore a11y-click-events-have-key-events -->
+        <div
+          class="header"
+          on:click={(ev) => {
+            ev.currentTarget.blur()
+          }}
+        >
+          <IconCircles size={'small'} />
+        </div>
+        <div class="scroll-box gap-2">
+          {#if mobile}
+            {#each model.filter((p) => p.displayProps?.suffix === true) as attrModel}
+              <ListPresenter
+                {docObject}
+                attributeModel={attrModel}
+                {props}
+                {readonly}
+                {compactMode}
+                value={getObjectValue(attrModel.key, docObject)}
+                onChange={getOnChange(docObject, attrModel)}
+              />
+            {/each}
+          {/if}
+          <div class="compression-bar">
+            {#each model.filter((m) => m.displayProps?.compression) as attributeModel, j}
+              {@const displayProps = attributeModel.displayProps}
+              {@const value = getObjectValue(attributeModel.key, docObject)}
+              {#if displayProps?.excludeByKey !== groupByKey && value !== undefined}
+                <ListPresenter
+                  {docObject}
+                  {attributeModel}
+                  {props}
+                  {readonly}
+                  value={getObjectValue(attributeModel.key, docObject)}
+                  onChange={getOnChange(docObject, attributeModel)}
+                  hideDivider={j === 0}
+                />
+              {/if}
+            {/each}
+          </div>
+          {#each model.filter((m) => m.displayProps?.optional) as attributeModel, j}
+            {#if j === 0}
+              <GrowPresenter />
+            {/if}
             {@const displayProps = attributeModel.displayProps}
             {@const value = getObjectValue(attributeModel.key, docObject)}
             {#if displayProps?.excludeByKey !== groupByKey && value !== undefined}
@@ -285,31 +304,12 @@
                 {readonly}
                 value={getObjectValue(attributeModel.key, docObject)}
                 onChange={getOnChange(docObject, attributeModel)}
-                hideDivider={j === 0}
               />
             {/if}
           {/each}
         </div>
-        {#each model.filter((m) => m.displayProps?.optional) as attributeModel, j}
-          {#if j === 0}
-            <GrowPresenter />
-          {/if}
-          {@const displayProps = attributeModel.displayProps}
-          {@const value = getObjectValue(attributeModel.key, docObject)}
-          {#if displayProps?.excludeByKey !== groupByKey && value !== undefined}
-            <ListPresenter
-              {docObject}
-              {attributeModel}
-              {props}
-              {readonly}
-              value={getObjectValue(attributeModel.key, docObject)}
-              onChange={getOnChange(docObject, attributeModel)}
-            />
-          {/if}
-        {/each}
       </div>
-    </div>
-  {/if}
+    {/if}
   {/if}
 </div>
 
@@ -391,6 +391,10 @@
     }
     :global(.checkbox-container) {
       width: 44px;
+    }
+    :global(a) {
+      display: inline-flex;
+      align-items: center;
     }
     :global(button) {
       height: auto;
