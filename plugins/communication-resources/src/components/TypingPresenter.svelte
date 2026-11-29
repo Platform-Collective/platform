@@ -40,12 +40,14 @@
 
   let typingInfo = new Map<string, TypingInfo>()
   let typingGroups: TypingGroup[] = []
+  let lookupRevision = 0
 
   $: objectId = peerId ? `peer${peerId}` : cardId
 
   $: void updateTypingPersons(typingInfo)
 
   async function updateTypingPersons(typingInfo: Map<string, TypingInfo>): Promise<void> {
+    const revision = ++lookupRevision
     if (typingInfo.size === 0) {
       typingGroups = []
       return
@@ -82,7 +84,7 @@
 
     groups.sort((a, b) => a.status.localeCompare(b.status))
 
-    typingGroups = groups
+    if (revision === lookupRevision) typingGroups = groups
   }
 
   function handleTyping(typing: Map<string, TypingInfo>): void {

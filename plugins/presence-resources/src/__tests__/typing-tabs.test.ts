@@ -19,7 +19,7 @@ const mockClient = {
     const tx = factory.createTxCreateDoc(pulse.class.TypingIndicator, space, data, id)
     records.set(id, TxProcessor.createDoc2Doc(tx, false))
   }),
-  update: jest.fn(async () => {}),
+  updateDoc: jest.fn(async () => {}),
   removeDoc: jest.fn(async (_class, _space, id: Ref<TypingIndicator>) => records.delete(id))
 }
 
@@ -65,17 +65,32 @@ it('keeps another tab typing when one tab stops and reports the person once', as
   expect(records.size).toBe(0)
 })
 
-it('serializes writes for the same tab and clears after a pending create', async () => {
+it('clears an acknowledged create without waiting for its notification and skips queued heartbeats', async () => {
   const typing = await tab()
-  await Promise.all([
-    typing.setTyping(person, objectId, space),
-    typing.setTyping(person, objectId, space),
-    typing.clearTyping(person, objectId)
-  ])
+  let finish: () => void = () => {}
+  const acknowledgement = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  let reportStarted: () => void = () => {}
+  const started = new Promise<void>((resolve) => {
+    reportStarted = resolve
+  })
+  mockClient.createDoc.mockImplementationOnce(async () => {
+    reportStarted()
+    await acknowledgement
+  })
+
+  const create = typing.setTyping(person, objectId, space)
+  await started
+  const heartbeat = typing.setTyping(person, objectId, space)
+  const clear = typing.clearTyping(person, objectId)
+  finish()
+  await Promise.all([create, heartbeat, clear])
+
+  expect(mockClient.findOne).toHaveBeenCalledTimes(1)
   expect(mockClient.createDoc).toHaveBeenCalledTimes(1)
-  expect(mockClient.update).toHaveBeenCalledTimes(1)
+  expect(mockClient.updateDoc).not.toHaveBeenCalled()
   expect(mockClient.removeDoc).toHaveBeenCalledTimes(1)
-  expect(records.size).toBe(0)
 })
 
 it('drops a pending write when the presentation proxy switches workspaces', async () => {
