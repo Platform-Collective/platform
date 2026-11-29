@@ -116,6 +116,26 @@ describe('native multiline input', () => {
     expect(input.value).toBe('AlphaBeta')
   })
 
+  it('does not publish a new survey question until its multiline field changes', async () => {
+    const input = mount('EditBox', { format: 'text-multiline', value: '' })
+    const addQuestion = jest.fn()
+    component.$on('change', () => addQuestion(input.value))
+
+    input.focus()
+    key(input, { ctrlKey: true })
+    await runtime.tick()
+    expect(addQuestion).not.toHaveBeenCalled()
+
+    input.value = 'A question'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    key(input, { ctrlKey: true })
+    await runtime.tick()
+    key(input, { ctrlKey: true })
+    await runtime.tick()
+    expect(addQuestion).toHaveBeenCalledTimes(1)
+    expect(addQuestion).toHaveBeenCalledWith('A question')
+  })
+
   it('delegates a native field to its save owner once', async () => {
     const input = mount()
     const save = jest.fn()
@@ -180,9 +200,12 @@ describe('native multiline input', () => {
     component.$on('change', () => {
       published = input.value
     })
+    input.focus()
+    input.value = 'Updated draft'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
     key(input, { ctrlKey: true })
     await runtime.tick()
-    expect(saved).toBe('AlphaBeta')
+    expect(saved).toBe('Updated draft')
   })
 
   it('TextAreaEditor submits once with Ctrl+Enter and preserves ordinary Enter', async () => {

@@ -18,11 +18,12 @@ describe('multiline editor Enter keys', () => {
   })
 
   function create (supportSubmit = true, content = '<p>one</p>', breakLinkOnSpace?: boolean): void {
+    const options = { submit: supportSubmit ? submit : undefined, breakLinkOnSpace }
     editor = new Editor({
       element: document.createElement('div'),
       extensions: [
         // Match production order: submit is installed before the code-block extension.
-        HandleSubmitExtension.configure({ submit: supportSubmit ? submit : undefined, breakLinkOnSpace }),
+        HandleSubmitExtension.configure(options),
         StarterKit.configure({ hardBreak: false }),
         Link.configure({ openOnClick: false }),
         HardBreakExtension

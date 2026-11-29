@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { multilineKeydown, multilineBeforeInput, onMultilineSubmit } from '../multiline-input'
+  import { multilineKeydown, multilineBeforeInput, onMultilineSubmit, trackMultilineChange } from '../multiline-input'
   import type { IntlString } from '@hcengineering/platform'
   import { translateCB } from '@hcengineering/platform'
   import { themeStore } from '@hcengineering/theme'
@@ -75,6 +75,7 @@
   on:keydown={(event) => multilineKeydown(event, composing)}
   on:compositionstart={() => (composing = true)}
   on:compositionend={() => (composing = false)}
+  use:trackMultilineChange
   on:beforeinput={(event) => multilineBeforeInput(event, composing)}
   on:change
   on:keydown
