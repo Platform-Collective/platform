@@ -114,10 +114,7 @@ function mathDecorations (editor: Editor, kind: 'inline' | 'block'): Decoration[
 }
 
 // The formulas that are rendered, with the document text they cover. A line break shows as `\n`.
-function renderedRanges (
-  editor: Editor,
-  kind: 'inline' | 'block' = 'inline'
-): Array<{ source: string, range: string }> {
+function renderedRanges (editor: Editor, kind: 'inline' | 'block' = 'inline'): Array<{ source: string, range: string }> {
   return mathDecorations(editor, kind).map((decoration) => ({
     source: String(decoration.spec.content),
     range: editor.state.doc.textBetween(decoration.from, decoration.to, null, '\n')
