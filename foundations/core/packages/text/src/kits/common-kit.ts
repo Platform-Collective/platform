@@ -40,6 +40,7 @@ import {
   Underline
 } from '../tiptapExtensions'
 
+import { test as isLink } from 'linkifyjs'
 import { ExtensionFactory, extensionKit } from '../kit'
 import { BackgroundColor, TextColor } from '../marks/colors'
 import { InlineCommentMark } from '../marks/inlineComment'
@@ -52,7 +53,7 @@ function shouldAutoLink (text: string): boolean {
   const value = text.trim()
   if (/^www\./i.test(value) || /^[a-z][a-z\d+.-]*:\/\//i.test(value)) return true
   if (/^[a-z][a-z\d+-]*:/i.test(value)) return true
-  return /^[^\s@/?#:]+@[^\s@/?#:]+$/.test(value)
+  return isLink(value, 'email')
 }
 
 export const CommonKitFactory = (e: ExtensionFactory) =>

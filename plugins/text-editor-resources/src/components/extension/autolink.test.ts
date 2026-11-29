@@ -64,11 +64,17 @@ describe('automatic links in the shared editor kit', () => {
     expect(links()).toEqual([{ text, href: text }])
   })
 
-  it('links an email when pasted', () => {
-    const text = 'user@example.com'
-    paste(text)
-    expect(links()).toEqual([{ text, href: 'mailto:' + text }])
-  })
+  for (const text of ['user@example.com', 'support#ops@example.com']) {
+    it(`marks the full address when typing ${text}`, () => {
+      type(text)
+      expect(links()).toEqual([{ text, href: 'mailto:' + text }])
+    })
+
+    it(`marks the full address when pasting ${text}`, () => {
+      paste(text)
+      expect(links()).toEqual([{ text, href: 'mailto:' + text }])
+    })
+  }
 
   it.each([
     ['https://example.com', 'https://example.com'],
