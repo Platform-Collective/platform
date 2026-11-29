@@ -66,9 +66,10 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
         ['inbox','notifications'].includes(app?.alias)?undefined:{spaces:[],specials:[]};
       export const logOut=async()=>{};export const reportWorkspaceRead=async()=>{};export const refreshWorkspaces=async()=>{};`,
     plugin: `import {getEmbeddedLabel} from '@hcengineering/platform';
-      const group=name=>new Proxy({},{get:(_,key)=>name==='string'?getEmbeddedLabel({ShowMenu:'Show menu',HideMenu:'Hide menu',
+      const group=name=>new Proxy({},{get:(_,key)=>name==='string'?(
+        key==='ShowMenu'||key==='HideMenu'?'workbench:string:'+key:getEmbeddedLabel({
         Navigator:'Navigator',CloseNavigator:'Close navigator',SwitchWorkspace:'Switch workspace',Tabs:'Tabs',Tab:'Tab',Widget:'Widget',Navigation:'Navigation',Issues:'Issues',Search:'Search',MobileMore:'More',HelpAndSupport:'Help & Support',
-        TestSuites:'Test suites',SelectTestCases:'Select test cases',Cancel:'Cancel'}[key]??key):key});
+        TestSuites:'Test suites',SelectTestCases:'Select test cases',Cancel:'Cancel'}[key]??key)):key});
       export const loginId='login';export const inboxId='inbox';export const supportLink='';
       export default new Proxy({},{get:(_,name)=>group(name)});`,
     platform: `export {translate,translateCB,getEmbeddedLabel} from '@hcengineering/platform';
@@ -101,7 +102,11 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
     dialog:
       '<div role="dialog" aria-label="Select test cases"><slot name="title" /><slot /><slot name="footerRight" /></div>',
     instance: '<script>export const fitPopupInstance=()=>{};</script>',
-    button: `<script>import Label from '${ui}/components/Label.svelte';export let label='Toggle folders';export let input;export let element;</script><button bind:this={input} on:click><Label {label} /></button>`,
+    button: `<script>import Label from '${ui}/components/Label.svelte';import {getEmbeddedLabel} from '@hcengineering/platform';
+      export let label='Toggle folders';export let id;export let input;export let element;
+      const menuLabels={'workbench:string:ShowMenu':'Show menu','workbench:string:HideMenu':'Hide menu'};
+      $: display=label in menuLabels?getEmbeddedLabel(menuLabels[label]):label;</script>
+      <button {id} bind:this={input} on:click><Label label={display} /></button>`,
     appitem: `<script>import Label from '${ui}/components/Label.svelte';export let label;</script><button on:click><Label {label} /></button>`,
     component: `<script>import {createEventDispatcher} from 'svelte';import {navigate} from '${ui}/location';
       import {showPopup,closePopup} from '${ui}/popups';import Child from 'fixture:child';

@@ -206,19 +206,20 @@ export async function activateViewControl (page: Page, control: Locator): Promis
 
 /** A URL and absence of overlays can both match before the authenticated app mounts. */
 export async function workbenchReady (page: Page): Promise<void> {
-  const menu = page.locator('button[id="app-workbench:string:ShowMenu"], button[id="app-workbench:string:HideMenu"]')
+  const panel = page.getByTestId('contentPanel')
   const login = page.locator('input[name="email"]')
-  await expect(menu.or(login)).toBeVisible()
+  await expect.poll(async () => (await panel.isVisible()) || (await login.isVisible())).toBe(true)
   if (await login.isVisible()) throw new BrowserSessionError()
-  await expect(page.getByTestId('contentPanel')).toBeVisible()
 }
 
-/** Wait for the shell before deciding whether its navigator needs opening. */
+/** The tracker action waits for the menu on routes that provide a navigator. */
 export async function openNavigator (page: Page): Promise<void> {
   await workbenchReady(page)
   const show = page.locator('button[id="app-workbench:string:ShowMenu"]')
+  const navigator = page.locator('.antiPanel-navigator:not(.second)')
+  await expect.poll(async () => (await navigator.isVisible()) || (await show.isVisible())).toBe(true)
   if (await show.isVisible()) await activate(page, show)
-  await expect(page.locator('.antiPanel-navigator:not(.second)')).toBeVisible()
+  await expect(navigator).toBeVisible()
 }
 
 /** End each independent path at a fresh page, without carrying a panel or child popup. */

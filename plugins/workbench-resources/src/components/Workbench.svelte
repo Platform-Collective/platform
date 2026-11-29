@@ -1049,7 +1049,7 @@
           <Button
             icon={TopMenu}
             label={$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}
-            id={$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}
+            id={`app-${$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}`}
             height="44px"
             on:click={toggleNav}
           />
