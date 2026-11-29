@@ -294,7 +294,7 @@ describe('native multiline input', () => {
   it('lets an EditBox owner reserve Enter for a wrapping single-line field', () => {
     const input = mount('EditBox', { format: 'text-multiline' })
     component.$on('keydown', (event) => {
-      if ((event as KeyboardEvent).key === 'Enter') event.preventDefault()
+      if ((event as unknown as KeyboardEvent).key === 'Enter') event.preventDefault()
     })
     expect(key(input).defaultPrevented).toBe(true)
     expect(input.value).toBe('AlphaBeta')
