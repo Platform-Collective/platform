@@ -12,7 +12,7 @@ import {
   type TrackPublication,
   type Participant
 } from 'livekit-client'
-import { translate } from '@hcengineering/platform'
+import { setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
 import { getMediaDevices, getSelectedSpeakerId, type MediaSession } from '@hcengineering/media'
 import { LoveEvents } from '@hcengineering/love'
 import { useMedia } from '@hcengineering/media-resources'
@@ -555,10 +555,11 @@ export class LiveKitClient {
     try {
       await this.liveKitRoom.localParticipant.setScreenShareEnabled(value, { audio: withAudio })
     } catch (e) {
-      console.log(e)
-      if (isScreenShareCancelled(e)) return
       if (value) {
+        if (isScreenShareCancelled(e)) return
         await this.showScreenShareError(e)
+      } else {
+        await setPlatformStatus(unknownError(e))
       }
     }
   }

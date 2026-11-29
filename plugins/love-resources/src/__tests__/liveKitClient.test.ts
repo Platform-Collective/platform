@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import { setPlatformStatus, unknownError } from '@hcengineering/platform'
 import { addNotification, NotificationSeverity } from '@hcengineering/ui'
 import { SimpleNotification } from '@hcengineering/view-resources'
 import { LiveKitClient } from '../liveKitClient'
@@ -25,7 +26,11 @@ jest.mock('livekit-client', () => ({
   })),
   RoomEvent: { Connected: 'connected', Disconnected: 'disconnected' }
 }))
-jest.mock('@hcengineering/platform', () => ({ translate: jest.fn(async (key: string) => key) }))
+jest.mock('@hcengineering/platform', () => ({
+  setPlatformStatus: jest.fn(),
+  translate: jest.fn(async (key: string) => key),
+  unknownError: jest.fn((error: Error) => ({ message: error.message }))
+}))
 jest.mock('@hcengineering/media', () => ({ getSelectedSpeakerId: jest.fn() }))
 jest.mock('@hcengineering/love', () => ({}))
 jest.mock('@hcengineering/media-resources', () => ({}))
@@ -91,6 +96,19 @@ describe('LiveKitClient screen share notifications', () => {
 
     await client.setScreenShareEnabled(true)
 
+    expect(addNotification).not.toHaveBeenCalled()
+  })
+
+  it.each(['Error', 'AbortError'])('reports a failed stop as a platform error (%s)', async (name) => {
+    const client = new LiveKitClient()
+    const error = new Error('Could not stop screen sharing')
+    error.name = name
+    jest.spyOn(client.liveKitRoom.localParticipant, 'setScreenShareEnabled').mockRejectedValue(error)
+
+    await client.setScreenShareEnabled(false)
+
+    expect(unknownError).toHaveBeenCalledWith(error)
+    expect(setPlatformStatus).toHaveBeenCalledWith({ message: error.message })
     expect(addNotification).not.toHaveBeenCalled()
   })
 
