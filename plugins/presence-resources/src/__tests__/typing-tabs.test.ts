@@ -43,9 +43,14 @@ async function tab (): Promise<typeof Typing> {
 }
 
 beforeEach(() => {
+  jest.useFakeTimers()
   records.clear()
   jest.clearAllMocks()
   mockClient.getModel.mockReturnValue(initialModel)
+})
+
+afterEach(() => {
+  jest.useRealTimers()
 })
 
 it('keeps another tab typing when one tab stops and reports the person once', async () => {
@@ -90,6 +95,17 @@ it('clears an acknowledged create without waiting for its notification and skips
   expect(mockClient.findOne).toHaveBeenCalledTimes(1)
   expect(mockClient.createDoc).toHaveBeenCalledTimes(1)
   expect(mockClient.updateDoc).not.toHaveBeenCalled()
+  expect(mockClient.removeDoc).toHaveBeenCalledTimes(1)
+})
+
+it('clears an acknowledged record before the notification arrives even when the queue was idle', async () => {
+  const typing = await tab()
+  mockClient.createDoc.mockResolvedValueOnce(undefined)
+
+  await typing.setTyping(person, objectId, space)
+  await typing.clearTyping(person, objectId)
+
+  expect(mockClient.findOne).toHaveBeenCalledTimes(1)
   expect(mockClient.removeDoc).toHaveBeenCalledTimes(1)
 })
 

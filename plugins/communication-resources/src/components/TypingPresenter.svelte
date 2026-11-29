@@ -23,6 +23,7 @@
   import { CardID } from '@hcengineering/communication-types'
 
   import communication from '../plugin'
+  import { getTypingObjectId } from '../typing-object'
 
   export let cardId: CardID
   export let peerId: string | undefined
@@ -42,7 +43,7 @@
   let typingGroups: TypingGroup[] = []
   let lookupRevision = 0
 
-  $: objectId = peerId ? `peer${peerId}` : cardId
+  $: objectId = getTypingObjectId(cardId, peerId)
 
   $: void updateTypingPersons(typingInfo)
 

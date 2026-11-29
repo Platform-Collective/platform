@@ -14,6 +14,7 @@
 -->
 
 <script lang="ts">
+  import { getTypingObjectId } from '../../typing-object'
   import { Card } from '@hcengineering/card'
   import { isAppletAttachment, isBlobAttachment } from '@hcengineering/communication-shared'
   import { BlobParams, LinkPreviewParams, Message, MessageID, BlobID } from '@hcengineering/communication-types'
@@ -127,7 +128,7 @@
       dispatch('edited')
     }
 
-    void clearTyping(acc.primarySocialId, card._id)
+    void clearTyping(acc.primarySocialId, getTypingObjectId(card._id, card.peerId))
   }
 
   async function fileSelected(): Promise<void> {
@@ -306,7 +307,7 @@
     if (message !== undefined) return
     if (!isEmptyMarkup(markup)) {
       throttle.call(() => {
-        void setTyping(acc.primarySocialId, card.peerId ? `peer:${card.peerId}` : card._id, card.space)
+        void setTyping(acc.primarySocialId, getTypingObjectId(card._id, card.peerId), card.space)
       })
     }
   }
