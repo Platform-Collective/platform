@@ -136,6 +136,33 @@ describe('native multiline input', () => {
     expect(addQuestion).toHaveBeenCalledWith('A question')
   })
 
+  it('does not request adding a survey question when a placeholder edit is discarded', async () => {
+    const surveySrc = resolve(src, '../../../plugins/survey-resources/src')
+    const EditBox = runtime.load(resolve(src, 'components/EditBox.svelte')).default
+    const empty = runtime.modules.get(resolve(src, 'components/Label.svelte')) as { default: unknown }
+    runtime.modules.set('@hcengineering/ui', { EditBox, ButtonIcon: empty.default })
+    runtime.modules.set('@hcengineering/survey', { QuestionKind: { STRING: 'string' } })
+    runtime.modules.set('fast-equals', { deepEqual: (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b) })
+    runtime.modules.set(resolve(surveySrc, 'plugin'), { default: { string: {}, icon: {} } })
+    const Question = runtime.load(resolve(surveySrc, 'components/EditQuestion.svelte')).default as ComponentConstructor
+    component = new Question({
+      target: document.body,
+      props: { question: { name: '', kind: 'string' }, isNewQuestion: true }
+    })
+    const enqueueAppend = jest.fn()
+    component.$on('change', enqueueAppend)
+    const input = document.querySelector('textarea') as HTMLTextAreaElement
+    input.focus()
+    for (const value of [' ', '']) {
+      input.value = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await runtime.tick()
+    }
+    key(input, { ctrlKey: true })
+    await runtime.tick()
+    expect(enqueueAppend).not.toHaveBeenCalled()
+  })
+
   it('publishes a cleared question after the same focused field is promoted to an existing row', async () => {
     const save = jest.fn()
     const C = runtime.evaluate(
