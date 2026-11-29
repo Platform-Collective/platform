@@ -38,8 +38,14 @@ async function openProject (page: Page, survey: MobileSurvey): Promise<void> {
   await navigatorClosed(page)
 }
 
+async function expandViewTools (page: Page): Promise<void> {
+  const disclosure = page.locator('button.compact-tools-toggle[aria-expanded="false"]')
+  if (await disclosure.isVisible()) await activate(page, disclosure)
+}
+
 async function chooseView (page: Page, survey: MobileSurvey, id: Ref<Viewlet>): Promise<void> {
   survey.phase('select concrete viewlet and All mode')
+  await expandViewTools(page)
   const tab = page.getByTestId(`tab-${id}`)
   await activate(page, tab)
   await activate(page, new IssuesPage(page).modelSelectorAll())
@@ -74,6 +80,7 @@ test('survey reaches real list board and create', async ({ page, survey }, info)
       },
       async () => {
         await resetOverlays(page, projectURL)
+        await expandViewTools(page)
         await activate(page, new IssuesPage(page).modelSelectorAll())
         await expect(new IssuesPage(page).issuesList()).toContainText(survey.issue.title)
       }
