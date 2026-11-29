@@ -132,7 +132,12 @@
           style={getTagStyle(getPlatformColorDef(color, $themeStore.dark))}
           on:click={showColorPopup}
         />
-        <EditBox bind:value={title} placeholder={tags.string.TagName} placeholderParam={{ word: labelWord }} autoFocus />
+        <EditBox
+          bind:value={title}
+          placeholder={tags.string.TagName}
+          placeholderParam={{ word: labelWord }}
+          autoFocus
+        />
       </div>
 
       <div class="fs-title mt-4 flex-grow">
