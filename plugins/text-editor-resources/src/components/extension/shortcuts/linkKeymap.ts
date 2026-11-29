@@ -60,6 +60,10 @@ export function LinkClickHandlerPlugin (options: LinkClickHandlerPluginOptions):
     key: new PluginKey('handleClickLink'),
     props: {
       handleClick: (view, pos, event) => {
+        // In an editable editor a plain click places the caret, so the link can be edited or removed.
+        // Cmd/Ctrl + click opens the link.
+        if (view.editable && !event.metaKey && !event.ctrlKey) return false
+
         const $pos = view.state.doc.resolve(pos)
         const link = options.type.isInSet($pos.marks())
         if (typeof link?.attrs.href === 'string') {
