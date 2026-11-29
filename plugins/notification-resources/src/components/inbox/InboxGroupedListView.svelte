@@ -86,17 +86,19 @@
       })
     }
 
-    const previous = displayData
-    displayData = result.sort(([, notifications1], [, notifications2]) =>
-      notificationsComparator(notifications1[0], notifications2[0])
+    setDisplayData(
+      result.sort(([, notifications1], [, notifications2]) => notificationsComparator(notifications1[0], notifications2[0]))
     )
-    // New notifications are inserted on top. The selection stays on its row. Kept on its index, Delete
-    // would archive the row that has taken the index.
-    listSelection = trackSelectedContext(previous, displayData, listSelection)
   }
 
-  async function archiveContext(listSelection: number): Promise<void> {
-    const contextId = displayData[listSelection]?.[0]
+  function setDisplayData(next: typeof displayData): void {
+    listSelection = trackSelectedContext(displayData, next, listSelection)
+    stableIndex = trackSelectedContext(displayData, next, stableIndex)
+    displayData = next
+  }
+
+  async function archiveContext(index: number): Promise<void> {
+    const contextId = displayData[index]?.[0]
     const context = $contextByIdStore.get(contextId)
     if (contextId === undefined || context === undefined) {
       return
@@ -104,7 +106,7 @@
 
     archivingContexts = archivingContexts.add(contextId)
     try {
-      const nextContextId = displayData[listSelection + 1]?.[0] ?? displayData[listSelection - 1]?.[0]
+      const nextContextId = displayData[index + 1]?.[0] ?? displayData[index - 1]?.[0]
       const nextContext = $contextByIdStore.get(nextContextId)
 
       if (archived) {
@@ -113,9 +115,8 @@
         void archiveContextNotifications(context)
       }
 
-      list.select(Math.min(listSelection, displayData.length - 2))
       archivedContexts = archivedContexts.set(contextId, context.lastUpdateTimestamp ?? 0)
-      displayData = displayData.filter(([id]) => id !== contextId)
+      setDisplayData(displayData.filter(([id]) => id !== contextId))
 
       if (selectedContext === contextId || selectedContext === undefined) {
         dispatch('click', { context: nextContext })
@@ -175,7 +176,8 @@
   function selectIndex(index: number): void {
     if (displayData.length === 0) return
 
-    list.select(Math.max(0, Math.min(index, displayData.length - 1)))
+    listSelection = Math.max(0, Math.min(index, displayData.length - 1))
+    list.select(listSelection)
   }
 </script>
 

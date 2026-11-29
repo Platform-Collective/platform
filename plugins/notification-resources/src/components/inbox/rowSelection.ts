@@ -8,7 +8,7 @@ type ContextRows = Array<[Ref<DocNotifyContext>, DisplayInboxNotification[]]>
 /**
  * The index of the row the selection was on before the rows changed. Rows are identified by their
  * context, so the selection follows its row when a newer context is inserted above it. A row that is
- * gone leaves the selection on its index, where the following row moved up.
+ * gone leaves the selection at the previous index, clamped to the row count.
  */
 export function trackSelectedContext (previous: ContextRows, next: ContextRows, selection: number): number {
   const contextId = previous[selection]?.[0]

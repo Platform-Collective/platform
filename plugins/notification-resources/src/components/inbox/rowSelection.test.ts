@@ -26,6 +26,12 @@ describe('trackSelectedContext', () => {
     expect(trackSelectedContext(rows('a', 'b', 'c'), rows('a', 'b'), 2)).toBe(1)
   })
 
+  test('tracks the fallback row through a second refresh', () => {
+    const afterRemoval = rows('a', 'c')
+    const fallback = trackSelectedContext(rows('a', 'b', 'c'), afterRemoval, 1)
+    expect(trackSelectedContext(afterRemoval, rows('n', 'a', 'c'), fallback)).toBe(2)
+  })
+
   test('starts on the first row of a list that was empty', () => {
     expect(trackSelectedContext([], rows('a', 'b'), 0)).toBe(0)
     expect(trackSelectedContext(rows('a'), [], 0)).toBe(0)
