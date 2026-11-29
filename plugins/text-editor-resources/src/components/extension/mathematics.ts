@@ -123,6 +123,7 @@ interface MathBoundaries {
 interface InlineSelection {
   position: number
   run: InlineTextRun
+  blocks: MathMatch[]
 }
 
 function getInlineSelection (state: EditorState): InlineSelection | undefined {
@@ -133,29 +134,32 @@ function getInlineSelection (state: EditorState): InlineSelection | undefined {
   const position = $from.start()
   const from = $from.pos - position
   const to = $to.pos - position
-  if (findBlockMath($from.parent).some(({ index, length }) => from < index + length && index < to)) return
+  const blocks = findBlockMath($from.parent)
+  if (blocks.some(({ index, length }) => from < index + length && index < to)) return
 
   const run = inlineTextRuns($from.parent).find(({ start, text }) => start <= from && to <= start + text.length)
-  if (run !== undefined) return { position, run }
-  return empty ? { position, run: { start: from, text: '' } } : undefined
+  if (run !== undefined) return { position, run, blocks }
+  return empty ? { position, run: { start: from, text: '' }, blocks } : undefined
 }
 
 function findInlineMathBoundaries (state: EditorState, inline: InlineSelection): MathBoundaries | undefined {
   const { from, to, empty } = state.selection
-  const { position, run } = inline
+  const { position, run, blocks } = inline
   const start = position + run.start
+  const overlapsBlock = (before: number, after: number): boolean =>
+    blocks.some(({ index, length }) => before < position + index + length && position + index <= after)
   const complete = matchMath(INLINE_MATH, '$', run.text, start)
   for (const { index, length } of complete) {
     const after = index + length - 1
     if (empty ? index < from && from <= after : index <= from && to <= after + 1) {
-      return { before: index, after }
+      return overlapsBlock(index, after) ? undefined : { before: index, after }
     }
   }
   if (!empty) return
   for (const match of run.text.matchAll(INLINE_MATH_PAIR)) {
     const before = start + match.index
     const after = before + match[1].length - 1
-    if (before >= from || from > after) continue
+    if (before >= from || from > after || overlapsBlock(before, after)) continue
     if (complete.some(({ index, length }) => before < index + length && index <= after)) continue
     return { before, after }
   }

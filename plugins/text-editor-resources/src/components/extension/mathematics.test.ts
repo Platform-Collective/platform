@@ -328,6 +328,16 @@ describe('inline formula button', () => {
     expect(rendered(editor)).toEqual(['y'])
   })
 
+  it.each([2, { from: 2, to: 3 }])('keeps a shared closing dollar that also opens a block: %j', async (selection) => {
+    const editor = createEditor('<p>$x$<code>$</code>y$$</p>')
+    editor.commands.setTextSelection(selection)
+    await expect(isMathInlineActive(editor)).resolves.toBe(false)
+    expect(editor.commands.insertMathInline()).toBe(false)
+    editor.commands.focus('end')
+    expect(editor.getHTML()).toBe('<p>$x$<code>$</code>y$$</p><p></p>')
+    expect(rendered(editor)).toContain('y')
+  })
+
   it('leaves a caret immediately after a digit alone', () => {
     const editor = createEditorOf('<p>Step 2</p>')
     expect(editor.commands.insertMathInline()).toBe(false)
