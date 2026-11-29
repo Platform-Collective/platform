@@ -85,7 +85,9 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
       export const setFilters=()=>{};export const selectedFilterStore=writable(undefined);export const showMenu=()=>{window.navigationHarness.menuOpened=true};export const updateFocus=()=>{};export const parseLinkId=async()=>'';
       export {default as NavLink} from 'fixture:slot';export {default as ActionHandler} from 'fixture:empty';`,
     'contact-resources': `import {writable} from 'svelte/store';export const myEmployeeStore=writable({_id:'employee'});`,
-    sidebar: `export {sidebarStore,SidebarVariant} from 'fixture:state';export const syncSidebarState=()=>{};`,
+    sidebar: `import {sidebarStore,SidebarVariant} from 'fixture:state';export {sidebarStore,SidebarVariant};
+      export const syncSidebarState=()=>{};export const getSidebarOwner=()=>undefined;
+      export const minimizeSidebar=()=>sidebarStore.update(state=>({...state,variant:SidebarVariant.MINI,widget:undefined}));`,
     workbench: `import {tabsStore,tabIdStore} from 'fixture:state';export {tabsStore,tabIdStore,prevTabIdStore} from 'fixture:state';export const getTabDataByLocation=async loc=>({name:loc.path.at(-1)});
       export const syncWorkbenchTab=()=>{};export const selectTab=id=>tabIdStore.set(id);export const getTabLocation=tab=>({path:['workbench','workspace','tracker',tab._id]});export const closeTab=async tab=>tabsStore.update(t=>t.filter(i=>i._id!==tab._id));export const createTab=()=>{};`,
     mobile: 'export const subscribeMobile=()=>{};',
@@ -102,7 +104,8 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
     dialog:
       '<div role="dialog" aria-label="Select test cases"><slot name="title" /><slot /><slot name="footerRight" /></div>',
     instance: '<script>export const fitPopupInstance=()=>{};</script>',
-    button: `<script>import Label from '${ui}/components/Label.svelte';import {getEmbeddedLabel} from '@hcengineering/platform';
+    button: `<script>import Label from '${ui}/components/Label.svelte';
+      import {getEmbeddedLabel} from '@hcengineering/platform';
       export let label='Toggle folders';export let id;export let input;export let element;
       const menuLabels={'workbench:string:ShowMenu':'Show menu','workbench:string:HideMenu':'Hide menu'};
       $: display=label in menuLabels?getEmbeddedLabel(menuLabels[label]):label;</script>
