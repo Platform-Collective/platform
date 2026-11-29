@@ -61,7 +61,6 @@ const INLINE_FORMULA = [
   `${OPENING_DELIMITER.source}${TIGHT_CONTENT.source}${CLOSING_DELIMITER.source}`,
   `${SPACED_OPENING_DELIMITER.source}${SPACED_CONTENT.source}${SPACED_CLOSING_DELIMITER.source}`
 ].join('|')
-const INLINE_MATH = new RegExp(INLINE_FORMULA, 'g')
 // A pair of delimiters with nothing but whitespace between them is a formula that is being typed.
 const INLINE_MATH_PAIR = new RegExp(`(?=(${OPENING_DELIMITER.source}\\s*${CLOSING_DELIMITER.source}))`, 'g')
 const BLOCK_MATH = /\$\$([\s\S]+?)\$\$/g
@@ -103,9 +102,9 @@ function inlineTextRuns (node: Node): InlineTextRun[] {
   return runs
 }
 
-function matchMath (regex: RegExp, delimiter: string, text: string, offset = 0): MathMatch[] {
+function matchMath (regex: RegExp, delimiter: string, text: string): MathMatch[] {
   return Array.from(text.matchAll(regex), (match) => ({
-    index: match.index + offset,
+    index: match.index,
     length: match[0].length,
     content: match[0].slice(delimiter.length, -delimiter.length)
   }))
@@ -116,9 +115,21 @@ function overlapsMath (matches: MathMatch[], from: number, to: number): boolean 
 }
 
 function findInlineMathInRun (run: InlineTextRun, blocks: MathMatch[]): MathMatch[] {
-  return matchMath(INLINE_MATH, '$', run.text, run.start).filter(
-    ({ index, length }) => !overlapsMath(blocks, index, index + length)
-  )
+  const pattern = new RegExp(INLINE_FORMULA, 'g')
+  const matches: MathMatch[] = []
+  let block = 0
+  for (let match = pattern.exec(run.text); match !== null; match = pattern.exec(run.text)) {
+    const index = run.start + match.index
+    const length = match[0].length
+    while (block < blocks.length && blocks[block].index + blocks[block].length <= index) block++
+    if (block < blocks.length && blocks[block].index < index + length) {
+      // Resume after the block so its dollar cannot consume the next inline opener.
+      pattern.lastIndex = blocks[block].index + blocks[block].length - run.start
+      continue
+    }
+    matches.push({ index, length, content: match[0].slice(1, -1) })
+  }
+  return matches
 }
 
 const findBlockMath: MathFinder = (node) => matchMath(BLOCK_MATH, '$$', textOf(node))
@@ -200,8 +211,13 @@ function canInsertInlineMath (state: EditorState, inline: InlineSelection): bool
 
   // Check where the delimiters will pair after typing begins, including any earlier dollar sign.
   const content = empty ? 'x' : run.text.slice(start, end)
-  const text = before + '$' + content + '$' + after
-  return matchMath(INLINE_MATH, '$', text).some(({ index, length }) => index === start && length === content.length + 2)
+  const formula = '$' + content + '$'
+  const text = before + formula + after
+  const prospectiveText = parentText.slice(0, opening) + formula + parentText.slice(to - position)
+  const blocks = matchMath(BLOCK_MATH, '$$', prospectiveText)
+  return findInlineMathInRun({ start: run.start, text }, blocks).some(
+    ({ index, length }) => index === opening && length === formula.length
+  )
 }
 
 function wrapWithMath (

@@ -338,6 +338,24 @@ describe('inline formula button', () => {
     expect(rendered(editor)).toEqual(['y'])
   })
 
+  it('matches an independent inline formula after a split block delimiter', async () => {
+    const editor = createEditor('<p>$$x<code>$</code>$($b$)</p>')
+    editor.commands.focus('end')
+    expect(rendered(editor)).toEqual(['x', 'b'])
+    editor.commands.setTextSelection(8)
+    await expect(isMathInlineActive(editor)).resolves.toBe(true)
+    expect(editor.commands.insertMathInline()).toBe(true)
+    expect(editor.getHTML()).toBe('<p>$$x<code>$</code>$(b)</p><p></p>')
+  })
+
+  it('wraps text in an inline formula after a split block delimiter', () => {
+    const editor = createEditor('<p>$$x<code>$</code>$(b)</p>')
+    editor.commands.setTextSelection({ from: 7, to: 8 })
+    expect(editor.commands.insertMathInline()).toBe(true)
+    editor.commands.focus('end')
+    expect(rendered(editor)).toEqual(['x', 'b'])
+  })
+
   it('leaves a caret immediately after a digit alone', () => {
     const editor = createEditorOf('<p>Step 2</p>')
     expect(editor.commands.insertMathInline()).toBe(false)
