@@ -12,7 +12,7 @@ else
 fi
 
 # Rush tests connect from the host and need the replica set to have a primary.
-if ! docker compose -f docker-compose.yaml -p sanity start --wait --wait-timeout 120 mongodb; then
+if ! docker compose -f docker-compose.yaml -p sanity up --wait --wait-timeout 120 --no-deps mongodb; then
     echo "MongoDB did not reach primary readiness" >&2
     exit 1
 fi
