@@ -49,6 +49,67 @@ test.describe('Tracker sub-issues tests', () => {
     await checkIssueDraft(page, props)
   })
 
+  test('configures and resizes sub-issue columns', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const parent = { title: 'Column layout parent ' + generateId(), description: 'Sub-issue columns fixture' }
+    const child = {
+      title: 'Column layout child ' + generateId() + ' with a long title that uses the available space in the panel',
+      description: 'Sub-issue columns fixture'
+    }
+    await issuesPage.clickModelSelectorAll()
+    await issuesPage.createNewIssue(parent)
+    await issuesPage.searchIssueByName(parent.title)
+    await issuesPage.openIssueByName(parent.title)
+    await issuesDetailsPage.clickButtonAddSubIssue()
+    await issuesPage.fillNewIssueForm(child)
+    await issuesPage.clickButtonCreateIssue()
+
+    const link = page.locator('div.listGrid a', { hasText: child.title })
+    const group = page.locator('.category-container').filter({ has: link })
+    await expect(link).toBeVisible()
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 960, height: 768 }]) {
+      await page.setViewportSize(viewport)
+      await group.screenshot({ path: testInfo.outputPath('sub-issues-' + viewport.width + '.png') })
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const titleHeading = group.locator('.column-header [data-column-key="subtitle"]')
+    const titleCell = group.locator('.column-cell[data-column-key="subtitle"]').filter({ has: link })
+    const separator = titleHeading.getByRole('separator')
+    const identifier = group.locator('.column-header [data-column-key="subissue"]')
+    await expect(titleHeading).toHaveText('Title')
+    await expect(link.locator('..')).toHaveAttribute('title', child.title)
+    const titleBox = await titleHeading.boundingBox()
+    const cellBox = await titleCell.boundingBox()
+    expect(titleBox?.width).toBeCloseTo(cellBox?.width ?? 0, 0)
+
+    const identifierBox = await identifier.boundingBox()
+    const handle = await identifier.getByRole('separator').boundingBox()
+    if (handle === null || identifierBox === null) throw new Error('Identifier resize handle is not visible')
+    const x = handle.x + handle.width / 2
+    const y = handle.y + handle.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 32, y, { steps: 4 })
+    await page.mouse.up()
+    await expect.poll(async () => (await identifier.boundingBox())?.width).toBeCloseTo(identifierBox.width + 32, 0)
+    await page.reload()
+    await expect.poll(async () => (await identifier.boundingBox())?.width).toBeCloseTo(identifierBox.width + 32, 0)
+
+    const settings = issuesDetailsPage.buttonAddSubIssue().locator('..').getByTestId('btn-viewSetting')
+    await settings.click()
+    const menu = page.locator('.viewlet-settings')
+    await menu.locator('.menu-item', { hasText: 'Due date' }).locator('label.toggle').click()
+    await expect(group.locator('.column-header [data-column-key="subdueDate"]')).toHaveCount(0)
+    await menu.getByText('Restore defaults', { exact: true }).click()
+    await expect(group.locator('.column-header [data-column-key="subdueDate"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(link).toBeVisible()
+    await expect(separator).toHaveCount(0)
+  })
+
   test('Edit a sub-issue', async () => {
     const newIssue: NewIssue = {
       title: `Issue for the sub-issue-${generateId()}`,
