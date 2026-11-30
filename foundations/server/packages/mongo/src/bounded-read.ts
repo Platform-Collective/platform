@@ -20,11 +20,16 @@ export async function readBoundedCursor (
   return await db.client.withSession(async (session) => {
     let cursorId = Long.ZERO
     const rows: Document[] = []
+    let commandTimeout: AbortSignal | undefined
     try {
       let request = Object.fromEntries(Object.entries(command).filter(([, value]) => value !== undefined))
       do {
         const timeoutMS = read.takeAttempt()
-        const result = await db.command(request, { session, signal: read.signal, timeoutMS })
+        // getMore inherits the initial command's server-side deadline. A finite
+        // driver timeout would inject maxTimeMS, which MongoDB rejects here.
+        commandTimeout = cursorId.isZero() ? undefined : AbortSignal.timeout(timeoutMS)
+        const signal = commandTimeout === undefined ? read.signal : AbortSignal.any([read.signal, commandTimeout])
+        const result = await db.command(request, { session, signal, timeoutMS: cursorId.isZero() ? timeoutMS : 0 })
         const cursor = result.cursor as CursorReply
         cursorId = typeof cursor.id === 'number' ? Long.fromNumber(cursor.id) : cursor.id
         rows.push(...(cursor.firstBatch ?? cursor.nextBatch ?? []))
@@ -32,7 +37,11 @@ export async function readBoundedCursor (
       } while (!cursorId.isZero())
       return rows
     } catch (err) {
-      if (err instanceof MongoOperationTimeoutError || (err instanceof MongoServerError && err.code === 50)) {
+      if (
+        commandTimeout?.aborted === true ||
+        err instanceof MongoOperationTimeoutError ||
+        (err instanceof MongoServerError && err.code === 50)
+      ) {
         read.timeout()
       }
       throw err

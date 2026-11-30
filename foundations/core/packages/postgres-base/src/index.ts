@@ -60,6 +60,9 @@ async function executeBoundedRead (
   parameters: ParameterOrJSON<any>[] | undefined,
   read: PostgresReadControl
 ): Promise<DBResult> {
+  if (client.options.target_session_attrs != null) {
+    throw new Error('Configured SQL topology selection is outside the bounded read profile')
+  }
   const remainingMs = read.takeAttempt()
   const deadline = performance.now() + remainingMs
   // A canceled command must never share a connection with another caller.
@@ -70,8 +73,13 @@ async function executeBoundedRead (
     connect_timeout: Math.ceil(remainingMs / 1000),
     connection: { ...client.options.connection, statement_timeout: remainingMs }
   })
+  let cancelQuery: (() => void) | undefined
   const abort = (): void => {
-    void sql.end({ timeout: 0 }).catch(() => {})
+    if (cancelQuery !== undefined) {
+      cancelQuery()
+    } else {
+      void sql.end({ timeout: 0 }).catch(() => {})
+    }
   }
   read.signal.addEventListener('abort', abort, { once: true })
   let connection: postgres.ReservedSql | undefined
@@ -83,14 +91,32 @@ async function executeBoundedRead (
     read.signal.throwIfAborted()
     await connection.unsafe(`SET statement_timeout TO ${statementMs}`)
     read.signal.throwIfAborted()
-    return await connection.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+    const pending = connection.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+    cancelQuery = () => cancelPendingRead(pending)
+    return await pending
   } catch (err) {
+    read.signal.throwIfAborted()
     if (err instanceof postgres.PostgresError && err.code === '57014') read.timeout()
     throw err
   } finally {
     read.signal.removeEventListener('abort', abort)
     connection?.release()
     await sql.end({ timeout: 0 })
+  }
+}
+
+function cancelPendingRead (query: postgres.PendingQuery<postgres.Row[]>): void {
+  // postgres.js exposes cancel() as void and drops the transport promise. Observe
+  // that promise so a failed cancel connection falls back to statement_timeout.
+  const pending = query as typeof query & {
+    canceller?: (query: typeof query) => Promise<void>
+  }
+  const cancel = pending.canceller
+  if (cancel !== undefined) {
+    pending.canceller = async (query) => {
+      await cancel(query).catch(() => {})
+    }
+    query.cancel()
   }
 }
 
