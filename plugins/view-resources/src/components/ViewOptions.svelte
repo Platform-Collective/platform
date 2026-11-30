@@ -106,7 +106,7 @@
   })
 </script>
 
-<div class="antiCard dialog menu">
+<div class="antiCard dialog menu view-options-scroll">
   <div class="antiCard-menu__spacer" />
   {#if !hideGroupingAndOrdering && hasMultipleSelections(config.groupBy)}
     {#each groups as group, i}
@@ -204,3 +204,16 @@
   <slot name="extra" />
   <div class="antiCard-menu__spacer" />
 </div>
+
+<style>
+  .view-options-scroll {
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-bar-color) transparent;
+  }
+  .view-options-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+</style>
