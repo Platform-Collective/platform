@@ -79,13 +79,15 @@ it.each([false, true])('detaches a retiring indexer before accepting new work (p
   const entry = pending ? Promise.resolve(indexer) : indexer
   manager.indexers.set(workspace, entry)
 
-  const closing = manager.closeWorkspace(workspace)
   const operation = jest.fn(async () => {})
-  const attempts = await manager.withIndexer(ctx, workspace, undefined, false, operation)
+  const waitingWork = pending ? manager.withIndexer(ctx, workspace, undefined, false, operation) : undefined
+  const closing = manager.closeWorkspace(workspace)
+  const accepted = await manager.withIndexer(ctx, workspace, undefined, false, operation)
 
   releaseClose()
   await closing
-  expect(attempts).toBe(false)
+  expect(accepted).toBe(false)
+  if (waitingWork !== undefined) await expect(waitingWork).resolves.toBe(false)
   expect(operation).not.toHaveBeenCalled()
   expect(closeCommunication).toHaveBeenCalledTimes(1)
   expect(manager.indexers.has(workspace)).toBe(false)
