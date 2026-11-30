@@ -59,11 +59,6 @@
 
   let translatedTooltip = ''
   let translationRequest = 0
-  $: hasIconOnlyName = title === undefined &&
-    label === undefined &&
-    !(hasSlottedContent ?? $$slots.default !== undefined) &&
-    icon !== undefined
-  $: translateTooltip(hasIconOnlyName ? tooltip : undefined, $themeStore.language)
 
   function translateTooltip(value: LabelAndProps | undefined, language: string): void {
     const request = ++translationRequest
@@ -75,6 +70,12 @@
       if (request === translationRequest) translatedTooltip = result
     })
   }
+
+  $: hasIconOnlyName = title === undefined &&
+    label === undefined &&
+    !(hasSlottedContent ?? $$slots.default !== undefined) &&
+    icon !== undefined
+  $: translateTooltip(hasIconOnlyName ? tooltip : undefined, $themeStore.language)
 
   export function focus() {
     element?.focus()
@@ -131,7 +132,7 @@
   on:keydown
 >
   {#if loading}
-    <div class="icon no-gap"><Spinner size={'small'} /></div>
+    <div class="icon no-gap"><Spinner size="small" /></div>
   {:else if icon}
     <div class="icon no-gap"><Icon {icon} {iconProps} size={actualIconSize} /></div>
   {/if}

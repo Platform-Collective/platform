@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: EPL-2.0
 import { resolve } from 'node:path'
-import { readable } from 'svelte/store'
 import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const ui = resolve(__dirname, '..')
@@ -8,12 +7,19 @@ const ui = resolve(__dirname, '..')
 function fixture (): ReturnType<typeof componentRuntime> & { icon: unknown, translateCB: jest.Mock } {
   const runtime = componentRuntime()
   const empty = runtime.evaluate('', resolve(ui, 'button-base-empty.svelte')).default
-  runtime.modules.set('@hcengineering/theme', { themeStore: readable({ language: 'en' }) })
+  runtime.modules.set('@hcengineering/theme', {
+    themeStore: {
+      subscribe: (run: (theme: { language: string }) => void) => {
+        run({ language: 'en' })
+        return () => {}
+      }
+    }
+  })
   runtime.modules.set(resolve(ui, 'focus'), { registerFocus: () => ({ idx: -1, focusManager: undefined }) })
   runtime.modules.set(resolve(ui, 'tooltips'), { tooltip: () => ({ destroy: () => {} }) })
   const translateCB = jest.fn(
-    (_label: string, params: Record<string, string>, _language: string, callback: (value: string) => void) => {
-      callback(`Open ${params.name}`)
+    (_label: string, params: Record<string, string>, _language: string, resolveTranslation: (value: string) => void) => {
+      resolveTranslation(`Open ${params.name}`)
     }
   )
   runtime.modules.set('@hcengineering/platform', { translateCB })
