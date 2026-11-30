@@ -464,6 +464,24 @@ describe('read batch wire contract', () => {
     }
   })
 
+  it('advertises the installed read profile in the ordinary session ping', async () => {
+    const response = await fetch(`${url}/ping/${WORKSPACE}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      pong: true,
+      batch: {
+        version: 1,
+        operations: [
+          { name: 'core.findOne', modes: ['bestEffort'], classProfile: 'scalarProjection' },
+          { name: 'core.findAll', modes: ['bestEffort'], classProfile: 'scalarProjection' }
+        ],
+        limits: BATCH_LIMITS
+      }
+    })
+  })
+
   it('uses the same last-slot rule as a single RPC', async () => {
     const freshLimiter = (): SlidingWindowRateLimitter => new SlidingWindowRateLimitter(2, 60000, () => 0)
     const ping = async (): Promise<Response> =>

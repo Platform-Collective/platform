@@ -52,7 +52,7 @@ import type { OutgoingHttpHeaders } from 'http2'
 import { compress } from 'snappy'
 import { promisify } from 'util'
 import { gzip } from 'zlib'
-import { createBatchHandler, createBatchRegistry, sendBatchJson, type BatchRegistryFactory } from './batch'
+import { createBatchHandler, createBatchRegistry, READ_BATCH_CAPABILITY, sendBatchJson, type BatchRegistryFactory } from './batch'
 import { retrieveJson } from './utils'
 
 import platform, { PlatformError, unknownError } from '@hcengineering/platform'
@@ -322,7 +322,8 @@ export function registerRPC (
         {
           pong: true,
           lastTx: ctx.pipeline.context.lastTx,
-          lastHash: ctx.pipeline.context.lastHash
+          lastHash: ctx.pipeline.context.lastHash,
+          ...(batchRegistry === createBatchRegistry ? { batch: READ_BATCH_CAPABILITY } : {})
         },
         rateLimitToHeaders(rateLimit)
       )

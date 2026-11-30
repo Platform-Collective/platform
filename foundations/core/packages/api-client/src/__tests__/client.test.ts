@@ -33,6 +33,7 @@ jest.mock('@hcengineering/client', () => ({
 }))
 
 jest.mock('@hcengineering/core', () => ({
+  ...jest.requireActual('@hcengineering/core'),
   TxOperations: jest.fn(() => ({ createDoc: mockCreateDoc, updateDoc: mockUpdateDoc })),
   generateId: jest.fn(() => 'generated-id'),
   pickPrimarySocialId: jest.fn((socialIds) => socialIds[0])
@@ -59,6 +60,9 @@ jest.mock('../utils', () => ({
   getWorkspaceToken: jest.fn(async () => ({ endpoint: 'wss://endpoint.example.com', token: 'token' }))
 }))
 
+import { BATCH_LIMITS, ClientConnectEvent } from '@hcengineering/core'
+import type { ClientFactoryOptions } from '@hcengineering/client'
+import { batchBuilder } from '../batch'
 import { connect } from '../client'
 import { MarkupContent } from '../markup'
 
@@ -70,6 +74,40 @@ describe('PlatformClient', () => {
     mockUpdateMarkup.mockResolvedValue(undefined)
     mockCreateDoc.mockResolvedValue('document-id')
     mockUpdateDoc.mockResolvedValue({})
+  })
+
+  it('sends a read batch to the transactor and probes again after reconnect', async () => {
+    let socketOptions: ClientFactoryOptions | undefined
+    mockGetResource.mockResolvedValue(async (_token: string, _endpoint: string, options: ClientFactoryOptions) => {
+      socketOptions = options
+      return { close: jest.fn() }
+    })
+    const platformClient = await connect('https://api.example.com', { token: 'token', workspace: 'workspace' })
+    const input = batchBuilder()
+      .step('read', 'core.findOne', { class: 'class:test.Doc', where: { _id: 'id' }, select: ['_id'] })
+      .build()
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      return new Response(JSON.stringify(init?.method === 'GET'
+        ? { pong: true, batch: { version: 1, limits: BATCH_LIMITS, operations: [
+          { name: 'core.findOne', modes: ['bestEffort'], classProfile: 'scalarProjection' }
+        ] } }
+        : { outcome: 'completed', results: [{ id: 'read', index: 0, state: 'ok', value: { doc: null } }] }))
+    })
+    try {
+      await platformClient.batch(input)
+      await platformClient.batch(input)
+      await socketOptions?.onConnect?.(ClientConnectEvent.Refresh, undefined, undefined)
+      await platformClient.batch(input)
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        'https://endpoint.example.com/api/v1/ping/workspace-id',
+        'https://endpoint.example.com/api/v1/batch/workspace-id',
+        'https://endpoint.example.com/api/v1/batch/workspace-id',
+        'https://endpoint.example.com/api/v1/ping/workspace-id',
+        'https://endpoint.example.com/api/v1/batch/workspace-id'
+      ])
+    } finally {
+      fetchMock.mockRestore()
+    }
   })
 
   it('waits for markup uploads before creating a document', async () => {

@@ -45,6 +45,8 @@ import {
 } from '@hcengineering/core'
 import { addLocation, getResource } from '@hcengineering/platform'
 
+import type { BatchClient } from './batch'
+import { BatchTransport } from './batch-transport'
 import { type ServerConfig, loadServerConfig } from './config'
 import {
   type MarkupFormat,
@@ -59,7 +61,7 @@ import { getWorkspaceToken } from './utils'
 /**
  * Create platform client
  * @public */
-export async function connect (url: string, options: ConnectOptions): Promise<PlatformClient> {
+export async function connect (url: string, options: ConnectOptions): Promise<PlatformClient & BatchClient> {
   const config = await loadServerConfig(url)
 
   const { endpoint, token } = await getWorkspaceToken(url, options, config)
@@ -90,7 +92,7 @@ async function createClient (
   account: Account,
   config: ServerConfig,
   options: ConnectOptions
-): Promise<PlatformClient> {
+): Promise<PlatformClient & BatchClient> {
   addLocation(clientId, () => {
     // In Node/Jest environments, dynamic import callbacks can fail without
     // --experimental-vm-modules. Use require there and keep dynamic import
@@ -104,16 +106,22 @@ async function createClient (
 
   const { socketFactory, connectionTimeout } = options
 
+  const batch = new BatchTransport(() => endpoint, workspaceUuid, token)
   const clientFactory = await getResource(client.function.GetClient)
   const connection = await clientFactory(token, endpoint, {
     socketFactory,
-    connectionTimeout
+    connectionTimeout,
+    async onConnect () {
+      batch.invalidate()
+    }
   })
 
-  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account)
+  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account, batch)
 }
 
-class PlatformClientImpl implements PlatformClient {
+class PlatformClientImpl implements PlatformClient, BatchClient {
+  readonly batch: BatchClient['batch']
+
   private readonly client: TxOperations
   private readonly markup: MarkupOperations
 
@@ -123,8 +131,10 @@ class PlatformClientImpl implements PlatformClient {
     private readonly token: string,
     private readonly config: ServerConfig,
     private readonly connection: Client,
-    private readonly account: Account
+    private readonly account: Account,
+    private readonly batchTransport: BatchTransport
   ) {
+    this.batch = batchTransport.batch
     this.client = new TxOperations(connection, account.primarySocialId)
     this.markup = createMarkupOperations(url, workspace, token, config)
   }
@@ -176,6 +186,7 @@ class PlatformClientImpl implements PlatformClient {
   }
 
   async close (): Promise<void> {
+    this.batchTransport.invalidate()
     await this.connection.close()
   }
 
