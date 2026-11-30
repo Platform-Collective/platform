@@ -61,11 +61,13 @@ async function executeBoundedRead (
   read: PostgresReadControl
 ): Promise<DBResult> {
   const remainingMs = read.takeAttempt()
+  const deadline = performance.now() + remainingMs
   // A canceled command must never share a connection with another caller.
   const sql = postgres({
     ...client.options,
     max: 1,
     max_pipeline: 1,
+    fetch_types: false,
     connect_timeout: Math.ceil(remainingMs / 1000),
     connection: { ...client.options.connection, statement_timeout: remainingMs }
   })
@@ -73,14 +75,22 @@ async function executeBoundedRead (
     void sql.end({ timeout: 0 }).catch(() => {})
   }
   read.signal.addEventListener('abort', abort, { once: true })
+  let connection: postgres.ReservedSql | undefined
   try {
     read.signal.throwIfAborted()
-    return await sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+    connection = await sql.reserve()
+    const statementMs = Math.floor(deadline - performance.now())
+    if (statementMs < 1) read.timeout()
+    read.signal.throwIfAborted()
+    await connection.unsafe(`SET statement_timeout TO ${statementMs}`)
+    read.signal.throwIfAborted()
+    return await connection.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
   } catch (err) {
     if (err instanceof postgres.PostgresError && err.code === '57014') read.timeout()
     throw err
   } finally {
     read.signal.removeEventListener('abort', abort)
+    connection?.release()
     await sql.end({ timeout: 0 })
   }
 }

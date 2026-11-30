@@ -106,6 +106,11 @@ describe('mongo operations', () => {
     takeAttempt.mockReset().mockReturnValue(2000)
     await expect(readBoundedCursor(db, collection, command, read)).resolves.toHaveLength(2)
     expect(takeAttempt.mock.calls.length).toBeGreaterThan(1)
+
+    const abort = new AbortController()
+    const reason = new Error('Read canceled')
+    abort.abort(reason)
+    await expect(readBoundedCursor(db, collection, command, { ...read, signal: abort.signal })).rejects.toBe(reason)
   })
 
   async function initDb (): Promise<void> {
