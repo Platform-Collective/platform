@@ -3,6 +3,7 @@
 import core, {
   AccountRole,
   ClassifierKind,
+  DOMAIN_CONFIGURATION,
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
@@ -13,11 +14,12 @@ import core, {
   type Doc,
   type Domain,
   type Ref,
+  type SessionData,
   type Space,
   type Tx,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { ApplyTxMiddleware } from '@hcengineering/middleware'
+import { ApplyTxMiddleware, ConfigurationMiddleware } from '@hcengineering/middleware'
 import type { IntlString } from '@hcengineering/platform'
 import {
   BaseMiddleware,
@@ -39,6 +41,7 @@ const SPACE = 'members' as Ref<Space>
 const FOREIGN = 'foreign' as Ref<Space>
 const EXAMPLE = 'test.class.BulkDocument' as Ref<Class<Doc>>
 const DOCUMENT = { class: EXAMPLE, attributes: {} }
+const PROTECTED_CLASS = 'test.class.Configuration' as Ref<Class<Doc>>
 
 describe('bulk write HTTP', () => {
   let server: Server
@@ -61,6 +64,12 @@ describe('bulk write HTTP', () => {
         label: 'Example' as IntlString,
         extends: core.class.Doc,
         domain: 'bulk-test' as Domain
+      }),
+      createClass(PROTECTED_CLASS, {
+        kind: ClassifierKind.CLASS,
+        label: 'Protected configuration' as IntlString,
+        extends: core.class.Doc,
+        domain: DOMAIN_CONFIGURATION
       })
     ]) {
       hierarchy.tx(tx)
@@ -83,10 +92,13 @@ describe('bulk write HTTP', () => {
       }
     })()
     const apply = await ApplyTxMiddleware.create(measure, context, storage)
-    const ctx = { ctx: measure, pipeline: { context } } as ClientSessionCtx
+    const pipeline = await ConfigurationMiddleware.create(measure, context, apply)
     account = { role: AccountRole.User, primarySocialId: core.account.System }
+    const operation = measure as MeasureMetricsContext<SessionData>
+    operation.contextData = { account, admin: false } as SessionData
+    const ctx = { ctx: operation, pipeline: { context } } as ClientSessionCtx
     txRaw = jest.fn(async (_ctx: ClientSessionCtx, tx: Tx) => ({
-      result: await apply.tx(measure, [tx]),
+      result: await pipeline.tx(operation, [tx]),
       broadcastPromise: Promise.resolve(),
       asyncsPromise: undefined
     }))
@@ -181,7 +193,7 @@ describe('bulk write HTTP', () => {
     expect(limited.status).toBe(429)
     expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0)
     expect(writes).toHaveLength(384)
-    expect(txRaw).toHaveBeenCalledTimes(3)
+    expect(txRaw).toHaveBeenCalledTimes(384)
   })
 
   it('halts on an uncertain result and reserves the key for the recorded outcome', async () => {
@@ -189,9 +201,24 @@ describe('bulk write HTTP', () => {
     const input = { groups: [group(), group()] }
     const first = await post('uncertain', input)
     expect(first.status).toBe(200)
-    expect(await first.json()).toEqual({ groups: [{ status: 'unknown' }, { status: 'not_attempted' }] })
+    const result = await first.json()
+    expect(result.groups[0].status).toBe('unknown')
+    expect(result.groups[0].attemptedIds).toHaveLength(1)
+    expect(result.groups[1]).toEqual({ status: 'not_attempted' })
     const replay = await post('uncertain', input)
-    expect(await replay.json()).toEqual({ groups: [{ status: 'unknown' }, { status: 'not_attempted' }] })
+    expect(await replay.json()).toEqual(result)
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs the standard configuration write guard before reaching storage', async () => {
+    const response = await post('guard', {
+      groups: [{ space: SPACE, documents: [{ class: PROTECTED_CLASS, attributes: {} }] }, group()]
+    })
+    expect(response.status).toBe(200)
+    const { groups } = await response.json()
+    expect(groups[0].status).toBe('unknown')
+    expect(groups[1].status).toBe('not_attempted')
+    expect(writes).toHaveLength(0)
     expect(txRaw).toHaveBeenCalledTimes(1)
   })
 

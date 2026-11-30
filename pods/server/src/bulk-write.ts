@@ -44,7 +44,8 @@ interface Batch {
 
 type GroupResult =
   | { status: 'acknowledged', ids: Ref<Doc>[] }
-  | { status: 'forbidden' | 'invalid' | 'unknown' | 'not_attempted' }
+  | { status: 'unknown', attemptedIds: Ref<Doc>[] }
+  | { status: 'forbidden' | 'invalid' | 'not_attempted' }
 
 interface Receipt {
   hash: string
@@ -207,20 +208,22 @@ async function executeGroup (
     return { status: 'invalid' }
   }
 
-  const txes = group.documents.map((item) => factory.createTxCreateDoc(item.class, group.space, item.attributes))
+  const ids: Ref<Doc>[] = []
   try {
-    const apply = factory.createTxApplyIf(group.space, undefined, [], [], txes, undefined)
-    const { result, broadcastPromise, asyncsPromise } = await session.txRaw(ctx, apply)
-    const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])
-    if (followUp.some((outcome) => outcome.status === 'rejected')) return { status: 'unknown' }
-    const decision: unknown = Array.isArray(result) ? result[0] : result
-    if (record(decision) && decision.success === true) {
-      return { status: 'acknowledged', ids: txes.map((tx) => tx.objectId) }
+    for (const item of group.documents) {
+      const tx = factory.createTxCreateDoc(item.class, group.space, item.attributes)
+      ids.push(tx.objectId)
+      const { broadcastPromise, asyncsPromise } = await session.txRaw(ctx, tx)
+      const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])
+      if (followUp.some((outcome) => outcome.status === 'rejected')) {
+        return { status: 'unknown', attemptedIds: ids }
+      }
     }
+    return { status: 'acknowledged', ids }
   } catch (err) {
     ctx.ctx.error('Bulk write outcome unknown', { errorType: err instanceof Error ? err.name : typeof err })
+    return { status: 'unknown', attemptedIds: ids }
   }
-  return { status: 'unknown' }
 }
 
 export class BulkWrite {
@@ -248,7 +251,12 @@ export class BulkWrite {
         if (previous.hash !== hash) throw new BulkWriteError(409, 'idempotency_key_conflict')
         const results = previous.results
         if (results === undefined) throw new BulkWriteError(409, 'outcome_unknown')
-        const spaces = groups.filter((_, index) => results[index].status === 'acknowledged').map((group) => group.space)
+        const spaces = groups
+          .filter((_, index) => {
+            const result = results[index]
+            return result.status === 'acknowledged' || (result.status === 'unknown' && result.attemptedIds.length > 0)
+          })
+          .map((group) => group.space)
         if (spaces.length > 0) {
           const ids = [...new Set(spaces)]
           const allowed = await writableSpaces(ctx, session, ids)
@@ -283,7 +291,7 @@ export class BulkWrite {
         }
       } catch (err) {
         ctx.ctx.error('Bulk write group could not be checked', { errorType: err instanceof Error ? err.name : typeof err })
-        results.push({ status: 'unknown' })
+        results.push({ status: 'unknown', attemptedIds: [] })
         while (results.length < groups.length) results.push({ status: 'not_attempted' })
       }
       receipt.results = results
