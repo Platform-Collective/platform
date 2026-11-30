@@ -26,7 +26,7 @@
     takeNavigationFilters,
     updateFilter
   } from '../../filter'
-  import { createFilterPersistence, isSavedFilterLocation } from '../../filter-persistence'
+  import { createFilterPersistence, isSavedFilterLocation, isUnchangedSavedView } from '../../filter-persistence'
   import view from '../../plugin'
   import FilterTypePopup from './FilterTypePopup.svelte'
   import { onDestroy } from 'svelte'
@@ -56,10 +56,12 @@
 
   onDestroy(
     filterStore.subscribe((filters) => {
+      // Compare with the saved view itself: clearing or editing its filters
+      // happens while it is still selected, and must update the draft.
       persistence.save(
         getFilterKey(_class),
         filters,
-        isSavedFilterLocation($selectedFilterStore, $resolvedLocationStore)
+        isUnchangedSavedView($selectedFilterStore, $resolvedLocationStore, filters)
       )
     })
   )
