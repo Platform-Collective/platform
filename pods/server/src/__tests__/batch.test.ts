@@ -375,7 +375,10 @@ describe('read batch wire contract', () => {
         req.steps[0],
         {
           ...req.steps[1],
-          args: { ...req.steps[1].args, where: { _id: { $in: Array.from({ length: 17 }, () => ({ $ref: ['first', 'doc', '_id'] })) } } }
+          args: {
+            ...req.steps[1].args,
+            where: { _id: { $in: Array.from({ length: 17 }, () => ({ $ref: ['first', 'doc', '_id'] })) } }
+          }
         }
       ]
     })
