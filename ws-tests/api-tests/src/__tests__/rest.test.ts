@@ -38,6 +38,7 @@ import core, {
   type TxCreateDoc,
   type TxRemoveDoc,
   type TxOperations,
+  type BatchRequest,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import platform from '@hcengineering/platform'
@@ -151,6 +152,85 @@ describe('rest-api-server', () => {
     expect(spaces.length).toBeGreaterThanOrEqual(20)
     const personSpace = spaces.find((it) => it.name === 'Pesonal space' && it.private)
     expect(personSpace).not.toBeNull()
+  })
+
+  it.each(['default', 'cr'])('reads a batch through the workspace session (%s)', async (backend) => {
+    const ws = backend === 'default' ? apiWorkspace1 : apiWorkspace2
+    const user = connect(ws)
+    const system = await createRestTxOperations(
+      ws.endpoint,
+      ws.workspaceId,
+      generateToken(systemAccountUuid, ws.workspaceId, undefined, 'secret')
+    )
+    const visible = 'chunter:space:General' as Ref<Space>
+    const hidden = await system.createDoc(core.class.Space, core.space.Space, {
+      name: 'Batch test private space',
+      description: '',
+      private: true,
+      archived: false,
+      members: [],
+      autoJoin: false
+    })
+    const missing = generateId<Space>()
+    const headers = { authorization: `Bearer ${ws.token}` }
+    const batchUrl = concatLink(ws.endpoint, `/api/v1/batch/${ws.workspaceId}`)
+    const request = (id: string): BatchRequest => ({
+      version: 1,
+      mode: 'bestEffort',
+      steps: [
+        { id: 'first', op: 'core.findOne', args: { class: core.class.Space, where: { _id: id }, select: ['_id'] } },
+        {
+          id: 'second',
+          op: 'core.findAll',
+          args: {
+            class: core.class.Space,
+            where: { _id: { $ref: ['first', 'doc', '_id'] } },
+            select: ['_id'],
+            limit: 1
+          }
+        },
+        { id: 'independent', op: 'core.findOne', args: { class: core.class.Space, where: { _id: visible }, select: ['_id'] } }
+      ]
+    })
+    const post = async (id: string): Promise<Response> => await fetch(batchUrl, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json', 'If-None-Match': '*' },
+      body: JSON.stringify(request(id))
+    })
+
+    try {
+      expect(await user.findOne(core.class.Space, { _id: visible })).toBeDefined()
+      expect(await system.findOne(core.class.Space, { _id: hidden })).toBeDefined()
+      expect(await user.findOne(core.class.Space, { _id: hidden })).toBeUndefined()
+      const response = await post(visible)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual({
+        outcome: 'completed',
+        results: [
+          { id: 'first', index: 0, state: 'ok', value: { doc: { _id: visible } } },
+          { id: 'second', index: 1, state: 'ok', value: { docs: [{ _id: visible }] } },
+          { id: 'independent', index: 2, state: 'ok', value: { doc: { _id: visible } } }
+        ]
+      })
+
+      const hiddenResponse = await post(hidden)
+      const missingResponse = await post(missing)
+      expect(hiddenResponse.status).toBe(200)
+      expect(missingResponse.status).toBe(200)
+      const hiddenResult: unknown = await hiddenResponse.json()
+      expect(hiddenResult).toEqual(await missingResponse.json())
+      expect(hiddenResult).toEqual({
+        outcome: 'partial',
+        results: [
+          { id: 'first', index: 0, state: 'ok', value: { doc: null } },
+          { id: 'second', index: 1, state: 'skipped', error: { code: 'dependencyFailed' } },
+          { id: 'independent', index: 2, state: 'ok', value: { doc: { _id: visible } } }
+        ]
+      })
+    } finally {
+      await system.removeDoc(core.class.Space, core.space.Space, hidden)
+    }
   })
 
   it('find spaces limit', async () => {

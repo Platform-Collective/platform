@@ -39,6 +39,7 @@ import core, {
 import { rpcJSONReplacer, type RateLimitInfo } from '@hcengineering/rpc'
 import {
   wrapPipeline,
+  type BatchRegistry,
   type ClientSessionCtx,
   type ConnectionSocket,
   type Session,
@@ -147,9 +148,15 @@ async function sendJson (
   res.end(body)
 }
 
-export function registerRPC (app: Express, sessions: SessionManager, ctx: MeasureContext, accountsUrl: string): void {
+export function registerRPC (
+  app: Express,
+  sessions: SessionManager,
+  ctx: MeasureContext,
+  accountsUrl: string,
+  batchRegistry: BatchRegistry = createBatchRegistry()
+): void {
   const rpcSessions = new Map<string, RPCClientInfo>()
-  const handleBatch = createBatchHandler(createBatchRegistry())
+  const handleBatch = createBatchHandler(batchRegistry)
 
   function getAccountClient (token?: string): AccountClient {
     return getAccountClientRaw(accountsUrl, token)
@@ -270,6 +277,7 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
       )
       if (rateLimit !== undefined) {
         if (batch) {
+          if (res.destroyed) return
           sendBatchJson(res, 429, { error: { code: 'rejected' } }, {
             ...rateLimitToHeaders(rateLimit),
             Connection: 'close'

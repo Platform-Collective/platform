@@ -10,6 +10,7 @@ import core, {
   type Class,
   type Doc,
   type DocumentQuery,
+  type Domain,
   type Hierarchy,
   type Ref
 } from '@hcengineering/core'
@@ -68,7 +69,7 @@ function createFindOperation (list: boolean): BatchOperation {
       }
       const objectClass = input.class as Ref<Class<Doc>>
       const select: string[] = input.select
-      const domain = hierarchy.findDomain(objectClass)
+      const domain = findBatchDomain(hierarchy, objectClass)
       if (
         domain === undefined ||
         domain === DOMAIN_MODEL ||
@@ -154,13 +155,23 @@ function createFindOperation (list: boolean): BatchOperation {
   }
 }
 
+function findBatchDomain (hierarchy: Hierarchy, objectClass: Ref<Class<Doc>>): Domain | undefined {
+  const seen = new Set<string>()
+  let current = hierarchy.findClass(objectClass)
+  while (current !== undefined && !seen.has(current._id)) {
+    if (current.domain !== undefined) return current.domain
+    seen.add(current._id)
+    current = current.extends === undefined ? undefined : hierarchy.findClass(current.extends)
+  }
+}
+
 function canSelect (hierarchy: Hierarchy, objectClass: Ref<Class<Doc>>, field: string): boolean {
   if (IDENTIFIER_FIELDS.has(field)) return true
   const attribute = hierarchy.findAttribute(objectClass, field)
   return attribute !== undefined && attribute.hidden !== true && SCALAR_TYPES.has(attribute.type._class)
 }
 
-export function createBatchRegistry (): BatchRegistry {
+export function createBatchRegistry (): Map<string, BatchOperation> {
   const operations = new Map<string, BatchOperation>()
   registerBatchOperation(operations, createFindOperation(false))
   registerBatchOperation(operations, createFindOperation(true))
@@ -218,9 +229,9 @@ export function createBatchHandler (registry: BatchRegistry): (
       }
       const input = await readLimitedJson(req, BATCH_LIMITS.inputBytes, signal)
       const result = await executeBatch(session, ctx, input, { registry, signal })
-      if (!signal.aborted || !disconnected.signal.aborted) sendBatchJson(res, 200, result, headers)
+      if (!res.destroyed && !disconnected.signal.aborted) sendBatchJson(res, 200, result, headers)
     } catch (err) {
-      if (disconnected.signal.aborted || res.headersSent) return
+      if (res.destroyed || disconnected.signal.aborted || res.headersSent) return
       if (err instanceof BatchError) {
         const code = err.code
         const status = { invalidBatch: 400, tooLarge: 413, unsupportedOperationOrMode: 422, budgetExceeded: 422 }[code]
