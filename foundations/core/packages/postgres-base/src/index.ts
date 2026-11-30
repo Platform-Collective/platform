@@ -24,6 +24,7 @@ export type DBResult = any[] & { count: number }
 export interface PostgresReadControl {
   readonly signal: AbortSignal
   takeAttempt: () => number
+  timeout: () => never
 }
 
 export interface DBClient {
@@ -75,6 +76,9 @@ async function executeBoundedRead (
   try {
     read.signal.throwIfAborted()
     return await sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+  } catch (err) {
+    if (err instanceof postgres.PostgresError && err.code === '57014') read.timeout()
+    throw err
   } finally {
     read.signal.removeEventListener('abort', abort)
     await sql.end({ timeout: 0 })

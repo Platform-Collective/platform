@@ -226,6 +226,9 @@ export async function executeBatch (
       }
       remainingAttempts--
       return remainingMs
+    },
+    timeout (): never {
+      throw new BatchError('budgetExceeded')
     }
   }
   const values = new Map<string, BatchValue>()

@@ -6,6 +6,7 @@ export interface DatabaseReadControl {
   readonly signal: AbortSignal
   /** Charge one driver read command and return its remaining time in milliseconds. */
   takeAttempt: () => number
+  timeout: () => never
 }
 
 const databaseReadControl = new AsyncLocalStorage<DatabaseReadControl>()

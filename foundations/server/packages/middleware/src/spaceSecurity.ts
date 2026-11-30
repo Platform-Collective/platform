@@ -51,6 +51,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   BaseMiddleware,
+  getDatabaseReadControl,
   type Middleware,
   type PipelineContext,
   type ServerFindOptions,
@@ -72,6 +73,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
   private readonly systemSpaces = new Set<Ref<Space>>()
 
   wasInit: Promise<void> | boolean = false
+  private spacesGeneration = 0
 
   private readonly mainSpaces = new Set([
     core.space.Configuration,
@@ -100,6 +102,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
   }
 
   private resyncDomains (): void {
+    this.spacesGeneration++
     this.wasInit = false
   }
 
@@ -121,45 +124,45 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     }
   }
 
+  private async initializeSpaces (ctx: MeasureContext): Promise<void> {
+    const generation = this.spacesGeneration
+    const read = getDatabaseReadControl()
+    const spaces = await ctx.with('init-space-security', {}, async (ctx) => {
+      ctx.contextData = undefined
+      return await this.next?.findAll(ctx, core.class.Space, {}, {
+        projection: { archived: 1, private: 1, _class: 1, _id: 1, members: 1 }
+      }) ?? []
+    })
+    read?.signal.throwIfAborted()
+    if (this.wasInit === true) return
+    if (generation !== this.spacesGeneration) throw new Error('Space state changed during initialization')
+    this.spacesMap.clear()
+    this.publicSpaces.clear()
+    this.systemSpaces.clear()
+    for (const space of spaces) {
+      if (space._class === core.class.SystemSpace) {
+        this.systemSpaces.add(space._id)
+      } else {
+        this.addSpace(space)
+      }
+    }
+    this.wasInit = true
+  }
+
   async init (ctx: MeasureContext): Promise<void> {
-    if (this.wasInit === true) {
+    if (this.wasInit === true) return
+    // Share settled security state, but never share a batch's signal or attempt budget.
+    if (getDatabaseReadControl() !== undefined) {
+      await this.initializeSpaces(ctx)
       return
     }
-    if (this.wasInit === false) {
-      this.wasInit = (async () => {
-        await ctx.with('init-space-security', {}, async (ctx) => {
-          ctx.contextData = undefined
-          const spaces: SpaceWithMembers[] =
-            (await this.next?.findAll(
-              ctx,
-              core.class.Space,
-              {},
-              {
-                projection: {
-                  archived: 1,
-                  private: 1,
-                  _class: 1,
-                  _id: 1,
-                  members: 1
-                }
-              }
-            )) ?? []
-          this.spacesMap.clear()
-          this.publicSpaces.clear()
-          this.systemSpaces.clear()
-          for (const space of spaces) {
-            if (space._class === core.class.SystemSpace) {
-              this.systemSpaces.add(space._id)
-            } else {
-              this.addSpace(space)
-            }
-          }
-        })
-      })()
-    }
-    if (this.wasInit instanceof Promise) {
-      await this.wasInit
-      this.wasInit = true
+    if (this.wasInit === false) this.wasInit = this.initializeSpaces(ctx)
+    const pending = this.wasInit
+    try {
+      await pending
+    } catch (err) {
+      if (this.wasInit === pending) this.wasInit = false
+      throw err
     }
   }
 
@@ -544,16 +547,27 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
   }
 
   async getDomainSpaces (ctx: MeasureContext, domain: Domain): Promise<Set<Ref<Space>>> {
-    let domainSpaces = this._domainSpaces.get(domain)
-    if (domainSpaces === undefined) {
-      const p = (
-        this.next?.groupBy<Ref<Space>, Doc>(ctx, domain, this.getKey(domain)) ?? Promise.resolve(new Map())
-      ).then((r) => new Set<Ref<Space>>(r.keys()))
-      this._domainSpaces.set(domain, p)
-      domainSpaces = await p
-      this._domainSpaces.set(domain, domainSpaces)
+    const current = this._domainSpaces.get(domain)
+    if (current instanceof Set) return current
+    const read = getDatabaseReadControl()
+    if (read === undefined && current !== undefined) return await current
+
+    const load = async (): Promise<Set<Ref<Space>>> => {
+      const result = await this.next?.groupBy<Ref<Space>, Doc>(ctx, domain, this.getKey(domain))
+      read?.signal.throwIfAborted()
+      return new Set(result?.keys())
     }
-    return domainSpaces instanceof Promise ? await domainSpaces : domainSpaces
+    const pending = load()
+    if (read === undefined) this._domainSpaces.set(domain, pending)
+    const assigned = read === undefined ? pending : current
+    try {
+      const spaces = await pending
+      if (this._domainSpaces.get(domain) === assigned) this._domainSpaces.set(domain, spaces)
+      return spaces
+    } catch (err) {
+      if (this._domainSpaces.get(domain) === pending) this._domainSpaces.delete(domain)
+      throw err
+    }
   }
 
   private async filterByDomain (
