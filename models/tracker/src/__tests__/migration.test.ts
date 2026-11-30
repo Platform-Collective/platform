@@ -27,7 +27,8 @@ import {
   ensureDefaultLabelCategory,
   migrateAddStartDate,
   migrateIssueDependencyCollection,
-  migrateRelationActivityAttachment
+  migrateRelationActivityAttachment,
+  repairIssueRelationCounters
 } from '../migration'
 import { issuesOptions } from '../viewlets'
 import trackerModel from '../plugin'
@@ -152,6 +153,41 @@ describe('migrateIssueDependencyCollection', () => {
     update.mockClear()
     await migrateIssueDependencyCollection(client)
     expect(update).not.toHaveBeenCalled()
+  })
+})
+
+describe('repairIssueRelationCounters', () => {
+  it('repairs numeric residues, including zero, and preserves ordinary references', async () => {
+    const legacy = 'legacy' as Ref<Issue>
+    const deleted = 'deleted' as Ref<Issue>
+    const intact = 'intact' as Ref<Issue>
+    const ordinary = [{ _id: legacy, _class: tracker.class.Issue }]
+    const next = jest
+      .fn()
+      .mockResolvedValueOnce([
+        { _id: legacy, relations: 2 },
+        { _id: deleted, relations: 0 },
+        { _id: intact, relations: ordinary }
+      ])
+      .mockResolvedValueOnce(null)
+    const close = jest.fn().mockResolvedValue(undefined)
+    const traverse = jest.fn().mockResolvedValue({ next, close })
+    const bulk = jest.fn().mockResolvedValue(undefined)
+    const builder = new Builder()
+    builder.createModel(TIssue)
+
+    await repairIssueRelationCounters({ traverse, bulk, hierarchy: builder.hierarchy })
+
+    expect(traverse).toHaveBeenCalledWith(
+      DOMAIN_TASK,
+      { _class: { $in: [tracker.class.Issue] }, relations: { $exists: true } },
+      { projection: { _id: 1, relations: 1 } }
+    )
+    expect(bulk).toHaveBeenCalledWith(DOMAIN_TASK, [
+      { filter: { _id: legacy }, update: { relations: [] } },
+      { filter: { _id: deleted }, update: { relations: [] } }
+    ])
+    expect(close).toHaveBeenCalledTimes(1)
   })
 })
 

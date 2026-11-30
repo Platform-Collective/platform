@@ -518,6 +518,30 @@ export async function migrateIssueDependencyCollection (
   }
 }
 
+/** Restore the ordinary reference field where the legacy collection stored a numeric counter. */
+export async function repairIssueRelationCounters (
+  client: Pick<MigrationClient, 'traverse' | 'bulk' | 'hierarchy'>
+): Promise<void> {
+  const issueClasses = client.hierarchy.getDescendants(tracker.class.Issue)
+  const cursor = await client.traverse<Issue>(
+    DOMAIN_TASK,
+    { _class: { $in: issueClasses }, relations: { $exists: true } },
+    { projection: { _id: 1, relations: 1 } }
+  )
+  try {
+    let issues = await cursor.next(500)
+    while (issues !== null && issues.length > 0) {
+      const repairs = issues
+        .filter(({ relations }) => typeof relations === 'number')
+        .map(({ _id }) => ({ filter: { _id }, update: { relations: [] } }))
+      if (repairs.length > 0) await client.bulk<Issue>(DOMAIN_TASK, repairs)
+      issues = await cursor.next(500)
+    }
+  } finally {
+    await cursor.close()
+  }
+}
+
 /**
  * Activity-Log Remove-Detail Fix.
  *
@@ -641,6 +665,11 @@ export const trackerOperation: MigrateOperation = {
         state: 'issue-dependency-collection',
         mode: 'upgrade',
         func: migrateIssueDependencyCollection
+      },
+      {
+        state: 'issue-dependency-relations-array',
+        mode: 'upgrade',
+        func: repairIssueRelationCounters
       },
       {
         // Activity-Log Remove-Detail Fix.
