@@ -588,15 +588,6 @@ export interface Component extends Doc {
  */
 export const trackerId = 'tracker' as Plugin
 export * from './analytics'
-export { reviewIssueImport } from './issue-import-draft'
-export type {
-  IssueImportCatalog,
-  IssueImportDraft,
-  IssueImportProblem,
-  IssueImportProject,
-  IssueImportReview,
-  IssueImportRow
-} from './issue-import-draft'
 
 const pluginState = plugin(trackerId, {
   class: {
