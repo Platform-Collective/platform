@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { convertTimeZone, fromTzToCurrent, getTimeZoneName, stepDateInputDay } from '../components/calendar/internal/DateUtils'
+import {
+  convertTimeZone,
+  fromTzToCurrent,
+  getTimeZoneName,
+  stepDateInputDay
+} from '../components/calendar/internal/DateUtils'
 
 // Avoid loading the UI barrel's Svelte components when testing date utilities.
 jest.mock('..', () => ({}))
