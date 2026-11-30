@@ -29,5 +29,5 @@ const brandingPath = process.env.BRANDING_PATH
 
 void serveAccount(metricsContext, loadBrandingMap(brandingPath)).catch((err: unknown) => {
   metricsContext.error('Account service startup failed', { err })
-  process.exitCode = 1
+  process.exit(1)
 })

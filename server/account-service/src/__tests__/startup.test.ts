@@ -66,3 +66,18 @@ it.each(['postgresql://localhost/account', 'mongodb://localhost/account'])(
     expect(closeDb).toHaveBeenCalledTimes(1)
   }
 )
+
+it('rejects startup and closes the database when the server cannot bind', async () => {
+  delete process.env.OLD_ACCOUNTS_URL
+  const server = new Server()
+  const bindError = Object.assign(new Error('address already in use'), { code: 'EADDRINUSE' })
+  jest.mocked(Koa.prototype.listen).mockImplementation(() => {
+    void Promise.resolve().then(() => {
+      if (server.listenerCount('error') > 0) server.emit('error', bindError)
+    })
+    return server
+  })
+
+  await expect(serveAccount(ctx, {})).rejects.toBe(bindError)
+  expect(closeDb).toHaveBeenCalledTimes(1)
+})

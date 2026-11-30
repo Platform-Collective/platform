@@ -26,6 +26,7 @@ import serverToken, { decodeToken, decodeTokenVerbose, generateToken } from '@hc
 import cors from '@koa/cors'
 import type Cookies from 'cookies'
 import { type IncomingHttpHeaders } from 'http'
+import { once } from 'node:events'
 import Koa from 'koa'
 import bodyParser from 'koa-bodyparser'
 import Router from 'koa-router'
@@ -483,6 +484,13 @@ export async function serveAccount (
     void unreadQueue?.shutdown()
     closeAccountsDb()
     server.close()
+  }
+
+  try {
+    await once(server, 'listening')
+  } catch (err) {
+    close()
+    throw err
   }
 
   process.on('uncaughtException', (e) => {
