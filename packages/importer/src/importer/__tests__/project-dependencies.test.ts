@@ -11,7 +11,7 @@ import core, {
   type TxCreateDoc
 } from '@hcengineering/core'
 import task from '@hcengineering/task'
-import tracker, { type Issue, type IssueRelation } from '@hcengineering/tracker'
+import tracker, { type Issue } from '@hcengineering/tracker'
 import { WorkspaceImporter, type ImportIssue } from '../importer'
 
 test('imports two issues and attaches the predecessor edge to the source issue', async () => {
@@ -71,7 +71,7 @@ test('imports two issues and attaches the predecessor edge to the source issue',
       target: target.id,
       kind: 'finish-to-start',
       lag: 0
-    } satisfies Partial<IssueRelation>
+    }
   ])
   expect(logger.error).not.toHaveBeenCalled()
 })

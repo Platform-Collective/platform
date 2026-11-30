@@ -21,8 +21,7 @@
  */
 
 import type { Doc, Ref, Space, Timestamp } from '@hcengineering/core'
-import { issueDependencyCollection } from '@hcengineering/tracker'
-import type { DependencyKind, Issue, IssueRelation } from '@hcengineering/tracker'
+import { issueDependencyCollection, type DependencyKind, type Issue, type IssueRelation } from '@hcengineering/tracker'
 import { wouldCreateCycle } from './scheduler'
 
 // ---- Entry types -----------------------------------------------------------
