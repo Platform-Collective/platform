@@ -14,7 +14,7 @@ import core, {
 import { addLocation, type IntlString, type Plugin } from '@hcengineering/platform'
 import type { AnyComponent } from '@hcengineering/ui'
 import view from '@hcengineering/view'
-import { findAttributePresenter, getPresenter } from '../utils'
+import type * as ViewUtils from '../utils'
 
 // The presentation package does not load under Jest. Only the classification of the attribute type
 // comes from here; the lookup under test, the hierarchy and its mixin proxies are the real ones.
@@ -84,6 +84,18 @@ function createClient (hierarchy: Hierarchy): Client {
   const model = { findAllSync: () => [] }
   return { getModel: () => model, getHierarchy: () => hierarchy } as unknown as Client
 }
+
+let findAttributePresenter: typeof ViewUtils.findAttributePresenter
+let getPresenter: typeof ViewUtils.getPresenter
+
+beforeAll(async () => {
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {} })
+  ;({ findAttributePresenter, getPresenter } = await import('../utils'))
+})
+
+afterAll(() => {
+  Reflect.deleteProperty(globalThis, 'localStorage')
+})
 
 describe('findAttributePresenter of an array attribute', () => {
   const client = createClient(createHierarchy())
