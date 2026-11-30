@@ -14,11 +14,12 @@ import core, {
 } from '@hcengineering/core'
 import notification, { type ReactionInboxNotification } from '@hcengineering/notification'
 import { translate } from '@hcengineering/platform'
-import type { ReceiverInfo } from '@hcengineering/server-notification'
 import type { TriggerControl } from '@hcengineering/server-core'
 import { getCommonNotificationTxes, getReceiversInfo } from '@hcengineering/server-notification-resources'
 
 import { createReactionNotifications } from '../index'
+
+type ReceiverInfo = Awaited<ReturnType<typeof getReceiversInfo>>[number]
 
 jest.mock('@hcengineering/server-contact', () => ({
   ...jest.requireActual('@hcengineering/server-contact'),
