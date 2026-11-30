@@ -137,7 +137,9 @@ test('desktop module navigation follows the workbench menu without a workbench m
   await mountNavigation(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   // The fixture omits the production utility classes that stretch the desktop workbench.
-  await page.addStyleTag({ content: '.workbench-container.inner { min-width: 1000px; }' })
+  await page.locator('.workbench-container.inner').evaluate((element) => {
+    element.style.minWidth = '1000px'
+  })
   const content = page.getByTestId('contentPanel')
   await activate(content.getByRole('button', { name: 'Notifications', exact: true }))
   await expect(page).toHaveURL(/\/notifications$/)
