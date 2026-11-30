@@ -33,6 +33,7 @@ import {
   executeBatch,
   validateBatch,
   type ClientSessionCtx,
+  type PipelineContext,
   type Session
 } from '@hcengineering/server-core'
 import { decodeToken, generateToken } from '@hcengineering/server-token'
@@ -71,12 +72,31 @@ function makeRequest (target: string = VISIBLE): BatchRequest {
   }
 }
 
+class FixtureStorage extends BaseMiddleware {
+  constructor (context: PipelineContext) {
+    super(context)
+  }
+
+  override async findAll<T extends Doc> (
+    _ctx: MeasureContext,
+    objectClass: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    options?: FindOptions<T>
+  ): Promise<FindResult<T>> {
+    return await this.context.modelDb.findAll(objectClass, query, options)
+  }
+
+  override async groupBy<T> (): Promise<Map<T, number>> {
+    return new Map([VISIBLE, HIDDEN, LONG_ID].map((id) => [id as T, 1]))
+  }
+}
+
 describe('read batch wire contract', () => {
   let server: Server
   let url: string
   let manager: TSessionManager
-  let rate: jest.SpyInstance
-  let read: jest.SpyInstance
+  let rate: jest.SpyInstance<ReturnType<TSessionManager['checkRate']>, Parameters<TSessionManager['checkRate']>>
+  let read: jest.SpyInstance<ReturnType<Session['findAllRaw']>, Parameters<Session['findAllRaw']>>
   let session: Session
   let clientCtx: ClientSessionCtx
 
@@ -114,21 +134,7 @@ describe('read batch wire contract', () => {
       ctx,
       [
         async (ctx, context, next) => await SpaceSecurityMiddleware.create(false, ctx, context, next),
-        async (_ctx, context) =>
-          new (class extends BaseMiddleware {
-            override async findAll<T extends Doc> (
-              _ctx: MeasureContext,
-              objectClass: Ref<Class<T>>,
-              query: DocumentQuery<T>,
-              options?: FindOptions<T>
-            ): Promise<FindResult<T>> {
-              return await modelDb.findAll(objectClass, query, options)
-            }
-
-            override async groupBy<T> (): Promise<Map<T, number>> {
-              return new Map([VISIBLE, HIDDEN, LONG_ID].map((id) => [id as T, 1]))
-            }
-          })(context)
+        async (_ctx, context) => new FixtureStorage(context)
       ],
       { hierarchy, modelDb, workspace, branding: null, contextVars: {} }
     )
@@ -357,7 +363,7 @@ describe('read batch wire contract', () => {
     const req = makeRequest()
     const expensive = {
       ...req.steps[1],
-      args: { ...req.steps[1].args, limit: 32, where: { _id: { $in: Array(32).fill(VISIBLE) } } }
+      args: { ...req.steps[1].args, limit: 32, where: { _id: { $in: Array.from({ length: 32 }, () => VISIBLE) } } }
     }
     read.mockClear()
     const work = await post({ ...req, steps: [req.steps[0], expensive, { ...expensive, id: 'third' }] })
@@ -369,7 +375,7 @@ describe('read batch wire contract', () => {
         req.steps[0],
         {
           ...req.steps[1],
-          args: { ...req.steps[1].args, where: { _id: { $in: Array(17).fill({ $ref: ['first', 'doc', '_id'] }) } } }
+          args: { ...req.steps[1].args, where: { _id: { $in: Array.from({ length: 17 }, () => ({ $ref: ['first', 'doc', '_id'] })) } } }
         }
       ]
     })
