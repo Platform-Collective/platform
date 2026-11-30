@@ -39,7 +39,7 @@ test('remembers issue filters between views and browser profiles', async ({ page
   await issues.checkFilter('Priority', 'is', 'Urgent')
 
   await navigator.openIssuesForProject(`Filter draft ${second}`)
-  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeEnabled()
   await issues.selectFilter('Priority', 'Low')
   await page.keyboard.press('Escape')
   await issues.checkFilter('Priority', 'is', 'Low')
@@ -47,7 +47,7 @@ test('remembers issue filters between views and browser profiles', async ({ page
   await navigator.openIssuesForProject(`Filter draft ${first}`)
   await issues.checkFilter('Priority', 'is', 'Urgent')
   await issues.clickModalSelectorActive()
-  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeEnabled()
   await issues.clickModelSelectorAll()
   await issues.checkFilter('Priority', 'is', 'Urgent')
 
@@ -58,9 +58,12 @@ test('remembers issue filters between views and browser profiles', async ({ page
     await secondPage.goto(projectUrl)
     await secondIssues.checkFilter('Priority', 'is', 'Urgent')
     await secondIssues.buttonClearFilers().click()
-    await expect(secondPage.getByRole('button', { name: 'Filter', exact: true })).toBeVisible()
+    await expect(secondPage.getByRole('button', { name: 'Filter', exact: true })).toBeEnabled()
+    await new IssuesPage(secondPage).linkSidebarMyIssue().click()
+    await new TrackerNavigationMenuPage(secondPage).openIssuesForProject(`Filter draft ${first}`)
+    await expect(secondPage.getByRole('button', { name: 'Filter', exact: true })).toBeEnabled()
     await secondPage.reload()
-    await expect(secondPage.getByRole('button', { name: 'Filter', exact: true })).toBeVisible()
+    await expect(secondPage.getByRole('button', { name: 'Filter', exact: true })).toBeEnabled()
   } finally {
     await profile.close()
   }
@@ -68,5 +71,5 @@ test('remembers issue filters between views and browser profiles', async ({ page
   await navigator.openIssuesForProject(`Filter draft ${second}`)
   await issues.checkFilter('Priority', 'is', 'Low')
   await navigator.openIssuesForProject(`Filter draft ${first}`)
-  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeEnabled()
 })

@@ -39,7 +39,8 @@ interface Visit {
 export function createViewFilterDraft (
   storage: ViewFilterStorage,
   restore: (filters: Filter[]) => void,
-  reportError: (error: unknown) => void
+  reportError: (error: unknown) => void,
+  setLoading: (loading: boolean) => void = () => {}
 ): {
     enter: (scope: ViewFilterScope, savedView: boolean, override?: Filter[]) => void
     edit: (key: string, filters: Filter[]) => void
@@ -55,6 +56,7 @@ export function createViewFilterDraft (
       const current = { scope, savedView, override }
       visit = current
       pending = undefined
+      setLoading(!savedView && override === undefined)
       if (savedView && override === undefined) return
       restore(override ?? [])
       if (override !== undefined) return
@@ -63,15 +65,21 @@ export function createViewFilterDraft (
         .read(scope)
         .then((value) => {
           if (pending === current) {
-            pending = undefined
             restore(parseDraft(value))
           }
         })
         .catch(reportError)
+        .finally(() => {
+          if (pending === current) {
+            pending = undefined
+            setLoading(false)
+          }
+        })
     },
     edit (key, filters) {
       if (visit?.scope.key !== key) return
       pending = undefined
+      setLoading(false)
       try {
         void storage.write(visit.scope, JSON.stringify(filters)).catch(reportError)
       } catch (error) {

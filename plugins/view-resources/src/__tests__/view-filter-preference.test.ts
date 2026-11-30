@@ -90,6 +90,14 @@ describe('server filter preferences', () => {
     expect(documents.size).toBe(1)
   })
 
+  it('imports a legacy key shared by multiple views into only one destination', async () => {
+    const { profile, documents } = fixture()
+    const browser = profile(user, value)
+    const secondScope = { ...scope, key: 'other/issues' }
+    expect(await Promise.all([browser.read(scope), browser.read(secondScope)])).toEqual([value, undefined])
+    expect(documents.size).toBe(1)
+  })
+
   it('does not import malformed browser data', async () => {
     const { profile, documents } = fixture()
     expect(await profile(user, '{}').read(scope)).toBeUndefined()

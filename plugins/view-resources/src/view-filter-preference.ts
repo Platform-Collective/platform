@@ -34,6 +34,11 @@ export function createViewFilterStorage (
     createdBy: { $in: account.socialIds }
   })
 
+  // Old browser keys can cover multiple server views. Complete one migration before another
+  // destination is allowed to read or clear that same browser value.
+  const operationKey = (key: string, legacyKey: string | undefined): string =>
+    legacyKey === undefined ? scopeFor(key) : JSON.stringify(['legacy-filter', legacyKey])
+
   async function find (key: string): Promise<ViewFilterPreference | undefined> {
     return await client.findOne(preferenceClass, queryFor(key))
   }
@@ -73,7 +78,7 @@ export function createViewFilterStorage (
 
   return {
     async read ({ key, legacyKey }) {
-      return await serialize(client.client, scopeFor(key), async () => {
+      return await serialize(client.client, operationKey(key, legacyKey), async () => {
         const current = await find(key)
         if (current !== undefined) {
           consumeLegacy(legacyKey)
@@ -87,7 +92,7 @@ export function createViewFilterStorage (
       })
     },
     async write ({ key, legacyKey }, filters) {
-      await serialize(client.client, scopeFor(key), async () => {
+      await serialize(client.client, operationKey(key, legacyKey), async () => {
         let current = await find(key)
         if (current === undefined && !(await create(key, filters))) current = await findConcurrentPreference(key)
         if (current !== undefined && current.filters !== filters) await client.update(current, { filters })

@@ -83,7 +83,7 @@
   $: hasStatusFilter = $filterStore.some((f) => f.key.key === 'status')
 
   $: if (mode !== undefined) {
-    query = hasStatusFilter && mode !== 'all' ? { ...spaceQuery } : { ...(queries as any)[mode] }
+    query = hasStatusFilter && mode !== 'all' ? { ...all } : { ...(queries as any)[mode] }
     modeSelectorProps = {
       config,
       mode,

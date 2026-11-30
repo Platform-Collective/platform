@@ -51,11 +51,15 @@
     account.role !== AccountRole.DocGuest &&
     hierarchy.findClass(view.class.ViewFilterPreference) !== undefined
   const legacy = maySavePreferences ? undefined : createFilterPersistence(localStorage, setFilters)
+  let restoringDraft = false
   const draft = maySavePreferences
     ? createViewFilterDraft(
       createViewFilterStorage(new TxOperations(client.client, account.primarySocialId), account, localStorage),
       setFilters,
-      (error) => Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+      (error) => Analytics.handleError(error instanceof Error ? error : new Error(String(error))),
+      (loading) => {
+        restoringDraft = loading
+      }
     )
     : undefined
 
@@ -125,6 +129,7 @@
        button); the old toggle behaviour left users with no way to add a
        second filter once one was present. -->
   <Button
+    disabled={restoringDraft}
     icon={$filterStore.length === 0 ? IconFilter : IconAdd}
     label={adaptive ? undefined : $filterStore.length === 0 ? view.string.Filter : view.string.AddFilter}
     kind={'regular'}
