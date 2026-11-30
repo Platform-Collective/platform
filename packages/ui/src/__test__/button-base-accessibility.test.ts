@@ -18,7 +18,12 @@ function fixture (): ReturnType<typeof componentRuntime> & { icon: unknown, tran
   runtime.modules.set(resolve(ui, 'focus'), { registerFocus: () => ({ idx: -1, focusManager: undefined }) })
   runtime.modules.set(resolve(ui, 'tooltips'), { tooltip: () => ({ destroy: () => {} }) })
   const translateCB = jest.fn(
-    (_label: string, params: Record<string, string>, _language: string, resolveTranslation: (value: string) => void) => {
+    (
+      _label: string,
+      params: Record<string, string>,
+      _language: string,
+      resolveTranslation: (value: string) => void
+    ) => {
       resolveTranslation(`Open ${params.name}`)
     }
   )

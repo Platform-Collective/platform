@@ -71,7 +71,8 @@
     })
   }
 
-  $: hasIconOnlyName = title === undefined &&
+  $: hasIconOnlyName =
+    title === undefined &&
     label === undefined &&
     !(hasSlottedContent ?? $$slots.default !== undefined) &&
     icon !== undefined
