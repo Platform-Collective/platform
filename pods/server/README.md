@@ -26,8 +26,8 @@ documents with model class IDs and attributes.
 ```
 
 The server requires a workspace role of User or higher and checks active space membership or ownership
-before each group. The endpoint accepts ordinary workspace sessions and rejects delegated grants and upgrade sessions.
-Each document goes through the regular transaction pipeline. The API
+at the start of each group. The endpoint accepts ordinary workspace sessions and rejects delegated grants and
+upgrade sessions. Each document goes through the regular transaction pipeline. The API
 accepts ordinary standalone documents with declared writable attributes. It generates document IDs and
 sets authorship. Space administration, model writes, attachments, blobs, updates and deletes are outside
 this contract.

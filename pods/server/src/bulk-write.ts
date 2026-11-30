@@ -295,7 +295,9 @@ export class BulkWrite {
           stopped = result.status === 'unknown'
         }
       } catch (err) {
-        ctx.ctx.error('Bulk write group could not be checked', { errorType: err instanceof Error ? err.name : typeof err })
+        ctx.ctx.error('Bulk write group could not be checked', {
+          errorType: err instanceof Error ? err.name : typeof err
+        })
         results.push({ status: 'unknown', attemptedIds: [] })
         while (results.length < groups.length) results.push({ status: 'not_attempted' })
       }
