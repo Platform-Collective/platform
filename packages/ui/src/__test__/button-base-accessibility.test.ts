@@ -5,7 +5,7 @@ import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const ui = resolve(__dirname, '..')
 
-test('ButtonBase exposes the translated tooltip for an icon-only button', async () => {
+test.each(['ButtonBase', 'ModernButton'])('%s names an icon-only button from its tooltip', async (component) => {
   const runtime = componentRuntime()
   const empty = runtime.evaluate('', resolve(ui, 'button-base-empty.svelte')).default
   runtime.modules.set('@hcengineering/theme', { themeStore: readable({ language: 'en' }) })
@@ -20,8 +20,8 @@ test('ButtonBase exposes the translated tooltip for an icon-only button', async 
   for (const component of ['Icon.svelte', 'Label.svelte', 'Spinner.svelte']) {
     runtime.modules.set(resolve(ui, 'components', component), { default: empty })
   }
-  const ButtonBase = runtime.load(resolve(ui, 'components/ButtonBase.svelte')).default as ComponentConstructor
-  const button = new ButtonBase({
+  const Button = runtime.load(resolve(ui, 'components', `${component}.svelte`)).default as ComponentConstructor
+  const button = new Button({
     target: document.body,
     props: {
       kind: 'secondary',

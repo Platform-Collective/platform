@@ -46,6 +46,7 @@
   export let shape: 'rectangle' | 'round' = 'rectangle'
   export let id: string | undefined = undefined
   export let dataId: string | undefined = undefined
+  export let hasSlottedContent: boolean | undefined = undefined
 
   let actualIconSize: IconSize = 'small'
 
@@ -58,7 +59,11 @@
 
   let translatedTooltip = ''
   let translationRequest = 0
-  $: translateTooltip(iconOnly ? tooltip : undefined, $themeStore.language)
+  $: hasIconOnlyName = title === undefined &&
+    label === undefined &&
+    !(hasSlottedContent ?? $$slots.default !== undefined) &&
+    icon !== undefined
+  $: translateTooltip(hasIconOnlyName ? tooltip : undefined, $themeStore.language)
 
   function translateTooltip(value: LabelAndProps | undefined, language: string): void {
     const request = ++translationRequest
