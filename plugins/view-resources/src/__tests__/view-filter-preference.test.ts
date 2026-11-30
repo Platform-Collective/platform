@@ -24,7 +24,9 @@ function fixture (): {
   function find (query: PreferenceQuery): ViewFilterPreference | undefined {
     return [...documents.values()].find(
       (doc) =>
-        doc.attachedTo === query.attachedTo && doc.createdBy !== undefined && query.createdBy.$in.includes(doc.createdBy)
+        doc.attachedTo === query.attachedTo &&
+        doc.createdBy !== undefined &&
+        query.createdBy.$in.includes(doc.createdBy)
     )
   }
 

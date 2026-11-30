@@ -42,10 +42,10 @@ export function createViewFilterDraft (
   reportError: (error: unknown) => void,
   setLoading: (loading: boolean) => void = () => {}
 ): {
-    enter: (scope: ViewFilterScope, savedView: boolean, override?: Filter[]) => void
-    edit: (key: string, filters: Filter[]) => void
-    dispose: () => void
-  } {
+  enter: (scope: ViewFilterScope, savedView: boolean, override?: Filter[]) => void
+  edit: (key: string, filters: Filter[]) => void
+  dispose: () => void
+} {
   let visit: Visit | undefined
   let pending: Visit | undefined
 

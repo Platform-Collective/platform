@@ -54,13 +54,13 @@
   let restoringDraft = false
   const draft = maySavePreferences
     ? createViewFilterDraft(
-      createViewFilterStorage(new TxOperations(client.client, account.primarySocialId), account, localStorage),
-      setFilters,
-      (error) => Analytics.handleError(error instanceof Error ? error : new Error(String(error))),
-      (loading) => {
-        restoringDraft = loading
-      }
-    )
+        createViewFilterStorage(new TxOperations(client.client, account.primarySocialId), account, localStorage),
+        setFilters,
+        (error) => Analytics.handleError(error instanceof Error ? error : new Error(String(error))),
+        (loading) => {
+          restoringDraft = loading
+        }
+      )
     : undefined
 
   $: if (_class !== undefined) {
