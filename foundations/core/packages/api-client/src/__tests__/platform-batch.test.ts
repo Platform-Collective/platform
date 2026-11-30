@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { ClientFactoryOptions } from '@hcengineering/client'
-import { BATCH_LIMITS, ClientConnectEvent } from '@hcengineering/core'
-
-import { batchBuilder } from '../batch'
-import { connect } from '../client'
-
 const mockGetResource = jest.fn()
 
 jest.mock('@hcengineering/account-client', () => ({
@@ -34,6 +28,12 @@ jest.mock('../config', () => ({
 jest.mock('../utils', () => ({
   getWorkspaceToken: async () => ({ endpoint: 'wss://endpoint.example.test', token: 'workspace-token' })
 }))
+
+import type { ClientFactoryOptions } from '@hcengineering/client'
+import { BATCH_LIMITS, ClientConnectEvent } from '@hcengineering/core'
+
+import { batchBuilder } from '../batch'
+import { connect } from '../client'
 
 it('sends a platform batch to the transactor and probes again after reconnect', async () => {
   let socketOptions: ClientFactoryOptions | undefined
