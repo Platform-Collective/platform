@@ -5,6 +5,7 @@ import core, {
   type AccountUuid,
   type Class,
   type Doc,
+  type DocumentQuery,
   type Domain,
   type FindResult,
   Hierarchy,
@@ -46,7 +47,8 @@ class SpaceStorage extends BaseMiddleware {
 
   override async findAll<T extends Doc> (
     ctx: MeasureContext<SessionData>,
-    _class: Ref<Class<T>>
+    _class: Ref<Class<T>>,
+    _query: DocumentQuery<T>
   ): Promise<FindResult<T>> {
     return toFindResult((_class === core.class.Space ? this.spaces : []) as unknown as T[])
   }

@@ -50,9 +50,13 @@ function wrapDBClient (client: postgres.Sql, release: () => void, root: postgres
     release,
     reserve: async () => {
       const reserved = await client.reserve()
-      return wrapDBClient(reserved, () => {
-        reserved.release()
-      }, root)
+      return wrapDBClient(
+        reserved,
+        () => {
+          reserved.release()
+        },
+        root
+      )
     },
     raw: () => client
   }
@@ -117,7 +121,7 @@ function cancelPendingRead (query: postgres.PendingQuery<postgres.Row[]>): void 
   // postgres.js exposes cancel() as void and drops the transport promise. Observe
   // that promise so a failed cancel connection falls back to statement_timeout.
   const pending = query as typeof query & {
-    canceller?: (query: typeof query) => Promise<void>
+    canceller?: (pendingQuery: typeof query) => Promise<void>
   }
   const cancel = pending.canceller
   if (cancel !== undefined) {
