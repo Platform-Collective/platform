@@ -220,6 +220,7 @@ export class UndoManager {
         return { kind: 'conflicted', entry }
       }
       const affected = await this.applyInverse(entry)
+      if (affected === undefined) return { kind: 'conflicted', entry }
       this.redoStack.push(entry)
       return { kind: 'success', entry, affectedIds: affected }
     } catch (err) {
@@ -242,6 +243,7 @@ export class UndoManager {
       const conflicted = await this.checkConflict(entry, 'redo')
       if (conflicted) return { kind: 'conflicted', entry }
       const affected = await this.applyForward(entry)
+      if (affected === undefined) return { kind: 'conflicted', entry }
       this.undoStack.push(entry)
       return { kind: 'success', entry, affectedIds: affected }
     } catch (err) {
@@ -278,7 +280,7 @@ export class UndoManager {
   // -- Apply paths ----------------------------------------------------------
 
   /** Returns the issue/relation IDs that were touched (for flash feedback). */
-  private async applyInverse(entry: UndoEntry): Promise<string[]> {
+  private async applyInverse(entry: UndoEntry): Promise<string[] | undefined> {
     const ops = this.client.apply(UNDO_MARKER)
     const affected: string[] = []
     switch (entry.kind) {
@@ -303,14 +305,7 @@ export class UndoManager {
       case 'relation-create': {
         // inverse of create = delete; use removeCollection so the
         // activity DUM keeps Issue-side attachment.
-        await ops.removeCollection(
-          entry.relation._class,
-          entry.relation.space,
-          entry.relation._id,
-          entry.relation.attachedTo,
-          entry.relation.attachedToClass,
-          entry.relation.collection
-        )
+        if (!(await this.removeRelation(ops, entry.relation._id))) return undefined
         affected.push(String(entry.relation._id))
         break
       }
@@ -354,7 +349,7 @@ export class UndoManager {
     return affected
   }
 
-  private async applyForward(entry: UndoEntry): Promise<string[]> {
+  private async applyForward(entry: UndoEntry): Promise<string[] | undefined> {
     const ops = this.client.apply(UNDO_MARKER)
     const affected: string[] = []
     switch (entry.kind) {
@@ -394,14 +389,7 @@ export class UndoManager {
       }
       case 'relation-delete': {
         // redo delete = remove again, see  above.
-        await ops.removeCollection(
-          entry.relation._class,
-          entry.relation.space,
-          entry.relation._id,
-          entry.relation.attachedTo,
-          entry.relation.attachedToClass,
-          entry.relation.collection
-        )
+        if (!(await this.removeRelation(ops, entry.relation._id))) return undefined
         affected.push(String(entry.relation._id))
         break
       }
@@ -425,6 +413,21 @@ export class UndoManager {
     const r = await ops.commit()
     if (r.result === false) throw new Error('Redo: commit returned non-success result')
     return affected
+  }
+
+  private async removeRelation(ops: UndoApplyOps, id: Ref<IssueRelation>): Promise<boolean> {
+    const relation = (await this.client.findOne(this.relationClass, { _id: id })) as IssueRelation | undefined
+    if (relation === undefined) return false
+    // An upgrade or a previous undo may have moved the stored edge to the dependency collection.
+    await ops.removeCollection(
+      relation._class,
+      relation.space,
+      relation._id,
+      relation.attachedTo,
+      relation.attachedToClass,
+      relation.collection
+    )
+    return true
   }
 
   // -- Conflict detection ---------------------------------------------------
@@ -454,30 +457,18 @@ export class UndoManager {
         return false
       }
       case 'relation-create': {
-        // mode='undo' (we want to remove it): the relation must still exist.
-        // mode='redo' (we want to re-create it): it must currently be absent.
-        const existing = (await this.client.findOne(this.relationClass, { _id: entry.relation._id })) as
-          | IssueRelation
-          | undefined
-        if (mode === 'undo') return existing === undefined
-        return existing !== undefined
+        // The removal path checks existence while resolving the stored collection.
+        if (mode === 'undo') return false
+        return (await this.client.findOne(this.relationClass, { _id: entry.relation._id })) !== undefined
       }
       case 'relation-delete': {
-        // mode='undo' (re-create): must be absent, and re-creating must not
-        // form a cycle in the current graph.
-        // mode='redo' (delete again): must still be present.
-        const existing = (await this.client.findOne(this.relationClass, { _id: entry.relation._id })) as
-          | IssueRelation
-          | undefined
-        if (mode === 'undo') {
-          if (existing !== undefined) return true
-          const allRels = (await this.client.findAll(this.relationClass, {
-            space: entry.relation.space
-          })) as IssueRelation[]
-          if (wouldCreateCycle(entry.relation.attachedTo, entry.relation.target, allRels)) return true
-          return false
-        }
-        return existing === undefined
+        if (mode === 'redo') return false
+        const existing = await this.client.findOne(this.relationClass, { _id: entry.relation._id })
+        if (existing !== undefined) return true
+        const allRels = (await this.client.findAll(this.relationClass, {
+          space: entry.relation.space
+        })) as IssueRelation[]
+        return wouldCreateCycle(entry.relation.attachedTo, entry.relation.target, allRels)
       }
       case 'relation-edit': {
         const expected = mode === 'undo' ? entry.after : entry.before

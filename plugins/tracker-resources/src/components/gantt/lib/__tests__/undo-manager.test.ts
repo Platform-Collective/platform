@@ -67,7 +67,7 @@ interface MockOps {
     attributes: Record<string, unknown>
     id?: string
   }>
-  removed: Array<{ _class: string; space: string; id: string }>
+  removed: Array<{ _class: string; space: string; id: string; collection: string }>
   removeDocCount: number
 }
 
@@ -147,9 +147,9 @@ function makeClient(initial: { issues?: Issue[]; relations?: IssueRelation[] } =
           id: string,
           _attachedTo: string,
           _attachedToClass: string,
-          _collection: string
+          collection: string
         ) {
-          mockOps.removed.push({ _class: clazz, space: spc, id })
+          mockOps.removed.push({ _class: clazz, space: spc, id, collection })
           pending.push(() => {
             relations.delete(id)
           })
@@ -534,6 +534,17 @@ describe('UndoManager — relation entries', () => {
     const r = await mgr.redo()
     expect(r.kind).toBe('success')
     expect(client.state.relations.has('r1')).toBe(false)
+    expect(client.state.mockOps.removed[0].collection).toBe('dependencies')
+  })
+
+  it('uses the migrated collection when undoing the creation of a legacy edge', async () => {
+    const legacy = makeRelation('r1', 'a', 'b')
+    const client = makeClient({ relations: [{ ...legacy, collection: 'dependencies' }] })
+    const mgr = new UndoManager(client)
+    mgr.push({ kind: 'relation-create', relation: legacy, description: 'Create dependency' })
+
+    expect((await mgr.undo()).kind).toBe('success')
+    expect(client.state.mockOps.removed[0].collection).toBe('dependencies')
   })
 
   it('undo of relation-edit restores before {kind, lag}', async () => {
