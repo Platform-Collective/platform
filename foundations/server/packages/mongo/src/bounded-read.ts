@@ -32,7 +32,7 @@ export async function readBoundedCursor (
         const result = await db.command(request, { session, signal, timeoutMS: cursorId.isZero() ? timeoutMS : 0 })
         const cursor = result.cursor as CursorReply
         cursorId = typeof cursor.id === 'number' ? Long.fromNumber(cursor.id) : cursor.id
-        rows.push(...(cursor.firstBatch ?? cursor.nextBatch ?? []))
+        for (const row of cursor.firstBatch ?? cursor.nextBatch ?? []) rows.push(row)
         request = { getMore: cursorId, collection }
       } while (!cursorId.isZero())
       return rows

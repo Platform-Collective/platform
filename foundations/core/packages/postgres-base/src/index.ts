@@ -38,17 +38,21 @@ export interface DBClient {
 }
 
 export function createDBClient (client: postgres.Sql, release: () => void = () => {}): DBClient {
+  return wrapDBClient(client, release, client)
+}
+
+function wrapDBClient (client: postgres.Sql, release: () => void, root: postgres.Sql): DBClient {
   return {
     execute: (query, parameters, read) =>
       read === undefined
         ? client.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
-        : executeBoundedRead(client, query, parameters, read),
+        : executeBoundedRead(root, query, parameters, read),
     release,
     reserve: async () => {
       const reserved = await client.reserve()
-      return createDBClient(reserved, () => {
+      return wrapDBClient(reserved, () => {
         reserved.release()
-      })
+      }, root)
     },
     raw: () => client
   }
@@ -92,8 +96,12 @@ async function executeBoundedRead (
     await connection.unsafe(`SET statement_timeout TO ${statementMs}`)
     read.signal.throwIfAborted()
     const pending = connection.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
-    cancelQuery = () => cancelPendingRead(pending)
-    return await pending
+    cancelQuery = () => {
+      cancelPendingRead(pending)
+    }
+    const result = await pending
+    read.signal.throwIfAborted()
+    return result
   } catch (err) {
     read.signal.throwIfAborted()
     if (err instanceof postgres.PostgresError && err.code === '57014') read.timeout()
