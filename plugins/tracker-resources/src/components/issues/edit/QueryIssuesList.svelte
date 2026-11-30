@@ -37,7 +37,6 @@
   const defaultHiddenColumns = [
     'subkind',
     tracker.string.SubIssues,
-    tracker.string.Extensions,
     'subcomments',
     'subattachments',
     'labels',
