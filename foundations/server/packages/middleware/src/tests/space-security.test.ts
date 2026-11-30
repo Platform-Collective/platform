@@ -5,6 +5,7 @@ import core, {
   type AccountUuid,
   type Class,
   type Doc,
+  type Domain,
   type FindResult,
   Hierarchy,
   type MeasureContext,
@@ -21,7 +22,7 @@ import core, {
   TxProcessor,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { BaseMiddleware, type PipelineContext } from '@hcengineering/server-core'
+import { BaseMiddleware, withDatabaseReadControl, type PipelineContext } from '@hcengineering/server-core'
 import { BroadcastMiddleware } from '../broadcast'
 import { SpaceSecurityMiddleware } from '../spaceSecurity'
 
@@ -57,6 +58,8 @@ async function setup (
 ): Promise<{
   ctx: MeasureContext<SessionData>
   broadcast: BroadcastMiddleware
+  security: SpaceSecurityMiddleware
+  storage: SpaceStorage
   send: jest.Mock
 }> {
   const hierarchy = new Hierarchy()
@@ -90,11 +93,12 @@ async function setup (
       SPACE
     )
   )
-  const security = await SpaceSecurityMiddleware.create(false, ctx, context, new SpaceStorage(context, [space]))
+  const storage = new SpaceStorage(context, [space])
+  const security = await SpaceSecurityMiddleware.create(false, ctx, context, storage)
   await security.tx(ctx, [])
   const send = jest.fn()
   const broadcast = new BroadcastMiddleware(context, security, { broadcast: send, broadcastSessions: jest.fn() })
-  return { ctx, broadcast, send }
+  return { ctx, broadcast, security, storage, send }
 }
 
 function createTxes (isDerived: boolean, space = SPACE): Tx[] {
@@ -161,4 +165,36 @@ describe.each([false, true])('space security broadcast (derived: %s)', (isDerive
       expect(send).toHaveBeenCalledWith(ctx, txes, undefined, [])
     }
   )
+})
+
+it('keeps the ordinary domain cache and applies an explicit bounded batch space filter', async () => {
+  const { ctx, security, storage } = await setup([MEMBER])
+  const domain = 'test' as Domain
+  let complete: (result: Map<Ref<Space>, number>) => void = () => {}
+  const pending = new Promise<Map<Ref<Space>, number>>((resolve) => {
+    complete = resolve
+  })
+  const groupBy = jest.spyOn(storage, 'groupBy').mockImplementationOnce(async () => await pending)
+  const findAll = jest.spyOn(storage, 'findAll')
+  const ordinary = security.getDomainSpaces(ctx, domain)
+  try {
+    await withDatabaseReadControl({
+      signal: new AbortController().signal,
+      takeAttempt: () => 1000,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }, async () => await security.findAll(ctx, TEST_DOC_CLASS, {}, { limit: 1 }))
+    expect(groupBy).toHaveBeenCalledTimes(1)
+    expect(findAll.mock.calls.at(-1)?.[2]).toEqual({
+      space: { $in: expect.arrayContaining([SPACE]) }
+    })
+  } finally {
+    complete(new Map([[SPACE, 1]]))
+  }
+  const spaces = await ordinary
+  const hiddenSpace = 'test:space:NewPrivate' as Ref<Space>
+  spaces.add(hiddenSpace)
+  expect(await security.getDomainSpaces(ctx, domain)).toBe(spaces)
+  expect(spaces.has(hiddenSpace)).toBe(true)
 })

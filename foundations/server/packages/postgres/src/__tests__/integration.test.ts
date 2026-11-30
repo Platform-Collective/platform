@@ -31,6 +31,7 @@ import core, {
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
+import { setTimeout as delay } from 'node:timers/promises'
 import { ConnectionMgr, createDBClient } from '@hcengineering/postgres-base'
 import { type DbAdapter, withDatabaseReadControl, wrapAdapterToClient } from '@hcengineering/server-core'
 import { runSharedIntegrationTests } from '@hcengineering/server-core/src/__tests__/shared-integration'
@@ -205,6 +206,42 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
     expect(takeAttempt).toHaveBeenCalledTimes(1)
     await expect(connection.execute('SELECT 1')).resolves.toHaveLength(1)
   })
+
+  it('cancels an in-flight bounded batch SQL read on the database server', async () => {
+    const admin = await adminClientRef.getClient()
+    const connection = createDBClient(admin)
+    const abort = new AbortController()
+    const reason = new Error('Read canceled')
+    const query = 'SELECT pg_sleep(4) /* bounded-batch-abort */'
+    const result = connection.execute(query, undefined, {
+      signal: abort.signal,
+      takeAttempt: () => 5000,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }).then(() => undefined, (err: unknown) => err)
+    const isActive = async (): Promise<boolean> => {
+      const active = await admin`SELECT 1 FROM pg_catalog.pg_stat_activity WHERE query = ${query} AND state = 'active'`
+      return active.length > 0
+    }
+    try {
+      const limit = performance.now() + 1800
+      let active = await isActive()
+      while (!active && performance.now() < limit) {
+        await delay(20)
+        active = await isActive()
+      }
+      expect(active).toBe(true)
+      const canceledAt = performance.now()
+      abort.abort(reason)
+      expect(await result).toBe(reason)
+      expect(performance.now() - canceledAt).toBeLessThan(1800)
+      expect(await isActive()).toBe(false)
+    } finally {
+      abort.abort(reason)
+      await result
+    }
+  }, 10000)
 
   it('charges the next physical bounded batch SQL attempt after a retry', async () => {
     const manager = new ConnectionMgr(createDBClient(await adminClientRef.getClient()))
