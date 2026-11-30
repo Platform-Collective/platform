@@ -503,9 +503,7 @@
 
   $: showColumns = $columnLayout !== undefined
   $: columnModel = showColumns
-    ? mergeColumnModels(
-        limited.map((doc) => getDocItemModel(Hierarchy.mixinOrClass(doc), itemModels))
-      )
+    ? mergeColumnModels(limited.map((doc) => getDocItemModel(Hierarchy.mixinOrClass(doc), itemModels)))
     : undefined
 
   function getDocItemModel(
