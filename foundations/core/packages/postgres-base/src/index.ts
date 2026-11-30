@@ -84,32 +84,31 @@ async function executeBoundedRead (
   // The driver accepts its normalized options, including host and port arrays.
   const sql = postgres(options as unknown as postgres.Options<Record<never, never>>)
   let cancelQuery: (() => void) | undefined
+  let cancellationRequested = false
   const closeConnection = (): void => {
     void sql.end({ timeout: 0 }).catch(() => {})
   }
   const abort = (): void => {
-    if (cancelQuery !== undefined) {
-      const cancel = cancelQuery
-      cancelQuery = undefined
-      cancel()
-    } else if (connection === undefined) {
-      closeConnection()
-    }
+    if (cancellationRequested) return
+    cancellationRequested = true
+    if (cancelQuery !== undefined) cancelQuery()
+    else closeConnection()
   }
-  let connection: postgres.ReservedSql | undefined
   const deadlineTimer = setTimeout(abort, remainingMs)
   // Leave time for the server cancellation response, then close a stalled transport.
   const closeTimer = setTimeout(closeConnection, remainingMs + 250)
   read.signal.addEventListener('abort', abort, { once: true })
   try {
     read.signal.throwIfAborted()
-    connection = await sql.reserve()
+    // This pool is dedicated to this command. Open it before setting the final
+    // statement deadline, without reserving from a fresh no-type-discovery pool.
+    await sql.unsafe('SET statement_timeout TO DEFAULT')
     const statementMs = Math.floor(deadline - performance.now())
     if (statementMs < 1) read.timeout()
     read.signal.throwIfAborted()
-    await connection.unsafe(`SET statement_timeout TO ${statementMs}`)
+    await sql.unsafe(`SET statement_timeout TO ${statementMs}`)
     read.signal.throwIfAborted()
-    const pending = connection.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+    const pending = sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
     cancelQuery = () => {
       cancelPendingRead(pending)
     }
@@ -126,7 +125,6 @@ async function executeBoundedRead (
     clearTimeout(deadlineTimer)
     clearTimeout(closeTimer)
     read.signal.removeEventListener('abort', abort)
-    connection?.release()
     await sql.end({ timeout: 0 })
   }
 }
