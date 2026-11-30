@@ -22,7 +22,10 @@ jest.mock('@hcengineering/platform', () => ({
 }))
 
 jest.mock('../config', () => ({
-  loadServerConfig: async () => ({ ACCOUNTS_URL: 'https://accounts.example.test' })
+  loadServerConfig: async () => ({
+    ACCOUNTS_URL: 'https://accounts.example.test',
+    COLLABORATOR_URL: 'https://collaborator.example.test'
+  })
 }))
 
 jest.mock('../utils', () => ({
