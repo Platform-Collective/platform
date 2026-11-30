@@ -117,7 +117,7 @@ export async function createReactionNotifications (tx: TxCreateDoc<Reaction>, co
   if (account == null) return []
 
   const receiver = (await getReceiversInfo(control.ctx, [account], control))[0]
-  if (receiver === undefined) return []
+  if (receiver === undefined || receiver.socialIds.includes(tx.modifiedBy)) return []
 
   const res: Tx[] = []
 
