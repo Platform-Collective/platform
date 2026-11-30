@@ -502,7 +502,11 @@
   const listItems: ListItem[] = []
 
   $: showColumns = $columnLayout !== undefined
-  $: columnModel = showColumns ? mergeColumnModels([itemModels.get(_class) ?? [], ...itemModels.values()]) : undefined
+  $: columnModel = showColumns
+    ? mergeColumnModels(
+        limited.map((doc) => getDocItemModel(Hierarchy.mixinOrClass(doc), itemModels))
+      )
+    : undefined
 
   function getDocItemModel(
     docClass: Ref<Class<Doc>>,

@@ -68,6 +68,7 @@
     savedWidths = readListColumnWidths(widthKey)
     previewWidth = {}
   }
+  $: if (compactMode) previewWidth = {}
   $: $columnLayout = adjustableColumns
     ? {
         compact: compactMode,

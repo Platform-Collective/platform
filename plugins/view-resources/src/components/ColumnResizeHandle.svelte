@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
 
   export let width: number
   export let minWidth = 80
@@ -52,6 +52,10 @@
     dispatch('cancel')
   }
 
+  onDestroy(() => {
+    if (pointer !== undefined) dispatch('cancel')
+  })
+
   function onKeyDown(event: KeyboardEvent): void {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
@@ -74,6 +78,7 @@
   on:pointerdown|stopPropagation={onPointerDown}
   on:pointermove={onPointerMove}
   on:pointerup={onPointerUp}
+  on:pointercancel={cancel}
   on:lostpointercapture={cancel}
   on:keydown={onKeyDown}
 />
