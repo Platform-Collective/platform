@@ -7,6 +7,7 @@ import { subIssueQuery } from '../utils'
 jest.mock('@hcengineering/presentation', () => ({ createQuery: jest.fn(), onClient: jest.fn() }))
 jest.mock('@hcengineering/task-resources', () => ({}))
 jest.mock('@hcengineering/view-resources', () => ({}))
+jest.mock('svelte/store', () => ({ derived: jest.fn(), writable: jest.fn() }))
 
 describe('subIssueQuery', () => {
   const query: DocumentQuery<Issue> = { title: 'Work' }
