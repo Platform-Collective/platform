@@ -82,15 +82,23 @@ async function executeBoundedRead (
     connection: { ...client.options.connection, statement_timeout: remainingMs }
   })
   let cancelQuery: (() => void) | undefined
+  const closeConnection = (): void => {
+    void sql.end({ timeout: 0 }).catch(() => {})
+  }
   const abort = (): void => {
     if (cancelQuery !== undefined) {
-      cancelQuery()
-    } else {
-      void sql.end({ timeout: 0 }).catch(() => {})
+      const cancel = cancelQuery
+      cancelQuery = undefined
+      cancel()
+    } else if (connection === undefined) {
+      closeConnection()
     }
   }
-  read.signal.addEventListener('abort', abort, { once: true })
   let connection: postgres.ReservedSql | undefined
+  const deadlineTimer = setTimeout(abort, remainingMs)
+  // Leave time for the server cancellation response, then close a stalled transport.
+  const closeTimer = setTimeout(closeConnection, remainingMs + 250)
+  read.signal.addEventListener('abort', abort, { once: true })
   try {
     read.signal.throwIfAborted()
     connection = await sql.reserve()
@@ -108,9 +116,13 @@ async function executeBoundedRead (
     return result
   } catch (err) {
     read.signal.throwIfAborted()
-    if (err instanceof postgres.PostgresError && err.code === '57014') read.timeout()
+    if (performance.now() >= deadline || (err instanceof postgres.PostgresError && err.code === '57014')) {
+      read.timeout()
+    }
     throw err
   } finally {
+    clearTimeout(deadlineTimer)
+    clearTimeout(closeTimer)
     read.signal.removeEventListener('abort', abort)
     connection?.release()
     await sql.end({ timeout: 0 })
@@ -124,7 +136,7 @@ function cancelPendingRead (query: postgres.PendingQuery<postgres.Row[]>): void 
     canceller?: (pendingQuery: typeof query) => Promise<void>
   }
   const cancel = pending.canceller
-  if (cancel !== undefined) {
+  if (typeof cancel === 'function') {
     pending.canceller = async (query) => {
       await cancel(query).catch(() => {})
     }
