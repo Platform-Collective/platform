@@ -56,7 +56,7 @@
 
   let values = new Set<any>()
   let selectedValues: Set<any> = new Set<any>(filter.value.map((p) => p[0]))
-  const realValues = new Map<any, Set<any>>()
+  const realValues = new Map<unknown, Set<unknown>>(filter.value.map(([key, items]) => [key, new Set(items)]))
 
   let objectsPromise: Promise<FindResult<Doc>> | undefined
 
@@ -67,8 +67,8 @@
     const enumVal = await client.findOne(core.class.Enum, { _id: enumId })
     if (enumVal !== undefined) {
       for (const realValue of enumVal.enumValues) {
-        const value = getValue(realValue) as string
-        if (search !== '' && !value.includes(search.toUpperCase())) continue
+        const value: unknown = getValue(realValue)
+        if (search !== '' && (typeof value !== 'string' || !value.includes(search.toUpperCase()))) continue
         values.add(value)
         realValues.set(value, (realValues.get(value) ?? new Set()).add(realValue))
       }
