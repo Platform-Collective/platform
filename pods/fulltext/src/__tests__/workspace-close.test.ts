@@ -18,7 +18,7 @@ function createIndexer (): {
   const cancel = jest.fn()
   const closeCommunication = jest.fn().mockResolvedValue(undefined)
   const closePipeline = jest.fn().mockResolvedValue(undefined)
-  const indexer = new WorkspaceIndexer({} as FullTextAdapter)
+  const indexer = new WorkspaceIndexer(Object.create(null) as FullTextAdapter)
   indexer.fulltext = { cancel, communicationApi: { close: closeCommunication } } as unknown as FullTextIndexPipeline
   indexer.pipeline = { close: closePipeline } as unknown as Pipeline
   return { indexer, cancel, closeCommunication, closePipeline }
