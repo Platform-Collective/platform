@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import core, {
+  AccountRole,
+  ClassifierKind,
+  Hierarchy,
+  MeasureMetricsContext,
+  ModelDb,
+  toFindResult,
+  type Account,
+  type AccountUuid,
+  type Class,
+  type Doc,
+  type Domain,
+  type Ref,
+  type Space,
+  type Tx,
+  type WorkspaceUuid
+} from '@hcengineering/core'
+import { ApplyTxMiddleware } from '@hcengineering/middleware'
+import type { IntlString } from '@hcengineering/platform'
+import {
+  BaseMiddleware,
+  type ClientSessionCtx,
+  type PipelineContext,
+  type Session,
+  type SessionManager,
+  type TxMiddlewareResult
+} from '@hcengineering/server-core'
+import { generateToken } from '@hcengineering/server-token'
+import express from 'express'
+import type { Server } from 'http'
+import { registerRPC } from '../rpc'
+import { createClass, genMinModel } from './minmodel'
+
+const WORKSPACE = '123e4567-e89b-12d3-a456-426614174001' as WorkspaceUuid
+const USER = '123e4567-e89b-12d3-a456-426614174000' as AccountUuid
+const SPACE = 'members' as Ref<Space>
+const FOREIGN = 'foreign' as Ref<Space>
+const EXAMPLE = 'test.class.BulkDocument' as Ref<Class<Doc>>
+const DOCUMENT = { class: EXAMPLE, attributes: {} }
+
+describe('bulk write HTTP', () => {
+  let server: Server
+  let url: string
+  let activeMember: boolean
+  let writes: Tx[]
+  let txRaw: jest.MockedFunction<Session['txRaw']>
+  let account: Pick<Account, 'role' | 'primarySocialId'>
+  const token = generateToken(USER, WORKSPACE)
+
+  beforeEach(async () => {
+    activeMember = true
+    writes = []
+    const measure = new MeasureMetricsContext('test', {})
+    const hierarchy = new Hierarchy()
+    for (const tx of [
+      ...genMinModel(),
+      createClass(EXAMPLE, {
+        kind: ClassifierKind.CLASS,
+        label: 'Example' as IntlString,
+        extends: core.class.Doc,
+        domain: 'bulk-test' as Domain
+      })
+    ]) {
+      hierarchy.tx(tx)
+    }
+    const context = {
+      hierarchy,
+      workspace: { uuid: WORKSPACE, url: '' },
+      modelDb: new ModelDb(hierarchy),
+      branding: null,
+      contextVars: {}
+    } satisfies PipelineContext
+    const storage = new (class extends BaseMiddleware {
+      constructor () {
+        super(context)
+      }
+
+      override async tx (_ctx: MeasureMetricsContext, txes: Tx[]): Promise<TxMiddlewareResult> {
+        writes.push(...txes)
+        return {}
+      }
+    })()
+    const apply = await ApplyTxMiddleware.create(measure, context, storage)
+    const ctx = { ctx: measure, pipeline: { context } } as ClientSessionCtx
+    account = { role: AccountRole.User, primarySocialId: core.account.System }
+    txRaw = jest.fn(async (_ctx: ClientSessionCtx, tx: Tx) => ({
+      result: await apply.tx(measure, [tx]),
+      broadcastPromise: Promise.resolve(),
+      asyncsPromise: undefined
+    }))
+    const session = {
+      workspace: { uuid: WORKSPACE },
+      token: {},
+      getUser: () => USER,
+      getRawAccount: () => account,
+      isUpgradeClient: () => false,
+      findAllRaw: async () =>
+        toFindResult([
+          { _id: SPACE, _class: core.class.Space, members: activeMember ? [USER] : [], archived: false },
+          { _id: FOREIGN, _class: core.class.Space, members: [], archived: false }
+        ]),
+      txRaw
+    } as unknown as Session
+    const sessions: Pick<SessionManager, 'addSession' | 'handleRPC'> = {
+      addSession: async () => ({ session, workspaceId: WORKSPACE, context: measure }),
+      handleRPC: async (_ctx, _session, _method, _socket, cb) => {
+        await cb(ctx, undefined)
+        return undefined
+      }
+    }
+    const app = express()
+    registerRPC(app, sessions as SessionManager, measure, '')
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', resolve)
+    })
+    const address = server.address()
+    if (address === null || typeof address === 'string') throw new Error('Expected TCP address')
+    url = `http://127.0.0.1:${address.port}/api/v1/bulk-write/${WORKSPACE}`
+  })
+
+  afterEach(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => {
+        if (err != null) reject(err)
+        else resolve()
+      })
+    })
+  })
+
+  async function post (key: string, body: unknown): Promise<globalThis.Response> {
+    return await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify(body)
+    })
+  }
+
+  function group (space = SPACE, count = 1): { space: Ref<Space>, documents: Array<typeof DOCUMENT> } {
+    return { space, documents: Array.from({ length: count }, () => DOCUMENT) }
+  }
+
+  it('authorizes groups in order and only forwards the permitted groups', async () => {
+    const response = await post('partial', { groups: [group(), group(FOREIGN), group()] })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result.groups.map(({ status }: { status: string }) => status)).toEqual([
+      'acknowledged',
+      'forbidden',
+      'acknowledged'
+    ])
+    expect(txRaw).toHaveBeenCalledTimes(2)
+    expect(writes).toHaveLength(2)
+    expect(writes.map((tx) => tx.objectSpace)).toEqual([SPACE, SPACE])
+    expect(result.groups[0].ids).toHaveLength(1)
+  })
+
+  it('replays identical bytes, rejects a different body and rechecks current membership', async () => {
+    const input = { groups: [group()] }
+    const first = await post('retry', input)
+    expect(first.status).toBe(200)
+    const replay = await post('retry', input)
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toEqual(await first.json())
+    const conflict = await post('retry', { groups: [group(), group()] })
+    expect(conflict.status).toBe(409)
+    activeMember = false
+    const revoked = await post('retry', input)
+    expect(revoked.status).toBe(403)
+    expect(writes).toHaveLength(1)
+  })
+
+  it('charges document count in addition to the number of requests', async () => {
+    for (let index = 0; index < 3; index++) {
+      const allowed = await post(`batch-${index}`, { groups: [group(SPACE, 128)] })
+      expect(allowed.status).toBe(200)
+      await allowed.json()
+    }
+    const limited = await post('batch-over-limit', { groups: [group(SPACE, 128)] })
+    expect(limited.status).toBe(429)
+    expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0)
+    expect(writes).toHaveLength(384)
+    expect(txRaw).toHaveBeenCalledTimes(3)
+  })
+
+  it('halts on an uncertain result and reserves the key for the recorded outcome', async () => {
+    txRaw.mockRejectedValueOnce(new Error('pipeline interrupted'))
+    const input = { groups: [group(), group()] }
+    const first = await post('uncertain', input)
+    expect(first.status).toBe(200)
+    expect(await first.json()).toEqual({ groups: [{ status: 'unknown' }, { status: 'not_attempted' }] })
+    const replay = await post('uncertain', input)
+    expect(await replay.json()).toEqual({ groups: [{ status: 'unknown' }, { status: 'not_attempted' }] })
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns an invalid group without bypassing the document field restrictions', async () => {
+    const response = await post('bad-field', {
+      groups: [{ space: SPACE, documents: [{ ...DOCUMENT, attributes: { space: FOREIGN } }] }, group()]
+    })
+    expect(response.status).toBe(200)
+    const { groups } = await response.json()
+    expect(groups[0]).toEqual({ status: 'invalid' })
+    expect(groups[1].status).toBe('acknowledged')
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects an oversized body and a read-only account', async () => {
+    const oversized = await post('large', { groups: [], padding: 'x'.repeat(256 * 1024) })
+    expect(oversized.status).toBe(413)
+    account.role = AccountRole.ReadOnlyGuest
+    const readOnly = await post('readonly', { groups: [group()] })
+    expect(readOnly.status).toBe(403)
+    expect(txRaw).not.toHaveBeenCalled()
+  })
+})
