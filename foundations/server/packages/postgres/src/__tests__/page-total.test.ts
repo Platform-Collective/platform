@@ -69,13 +69,14 @@ describe('PostgreSQL page totals', () => {
   it.each([0, 1, 2])('counts separately only when the requested page is full (%i rows)', async (rows) => {
     const { adapter, execute } = setup()
     const page = Array.from({ length: rows }, (_, index) => ({ ...doc, _id: `doc-${index}`, data: {} }))
-    execute.mockImplementation(async (sql: string) => (sql.startsWith('SELECT COUNT') ? [{ count: '5' }] : page))
+    const total = rows === 2 ? 5 : rows
+    execute.mockImplementation(async (sql: string) => (sql.startsWith('SELECT COUNT') ? [{ count: String(total) }] : page))
 
     const result = await adapter.findAll(ctx, core.class.Doc, {}, { limit: 2, lookup: {}, total: true })
 
     expect(result.map((row) => row._id)).toEqual(page.map((row) => row._id))
     expect(result.map((row) => row.$lookup)).toEqual(page.map(() => ({})))
-    expect(result.total).toBe(rows === 2 ? 5 : rows)
+    expect(result.total).toBe(total)
     const counts = execute.mock.calls.filter(([sql]) => String(sql).startsWith('SELECT COUNT'))
     expect(counts).toHaveLength(rows === 2 ? 1 : 0)
   })
