@@ -109,15 +109,16 @@ export async function createReactionNotifications (tx: TxCreateDoc<Reaction>, co
   if (doc === undefined) return []
 
   const userSocialId = parentMessage.createdBy
+  const senderSocialId = tx.createdBy ?? tx.modifiedBy
 
-  if (userSocialId === undefined || userSocialId === core.account.System || userSocialId === tx.modifiedBy) return []
+  if (userSocialId === undefined || userSocialId === core.account.System || userSocialId === senderSocialId) return []
 
   const account = await getAccountBySocialId(control, userSocialId)
 
   if (account == null) return []
 
   const receiver = (await getReceiversInfo(control.ctx, [account], control))[0]
-  if (receiver === undefined || receiver.socialIds.includes(tx.modifiedBy)) return []
+  if (receiver === undefined || receiver.socialIds.includes(senderSocialId)) return []
 
   const res: Tx[] = []
 
@@ -130,9 +131,9 @@ export async function createReactionNotifications (tx: TxCreateDoc<Reaction>, co
     ...content
   }
 
-  const senderPerson = await getPerson(control, tx.createdBy ?? tx.modifiedBy)
+  const senderPerson = await getPerson(control, senderSocialId)
   const sender = {
-    socialId: tx.createdBy ?? tx.modifiedBy,
+    socialId: senderSocialId,
     person: senderPerson
   }
   const type: NotificationType = control.modelDb.findAllSync(notification.class.NotificationType, {

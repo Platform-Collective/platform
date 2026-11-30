@@ -42,7 +42,7 @@ const authorSocialA = 'author-social-a' as PersonId
 const authorSocialB = 'author-social-b' as PersonId
 const otherSocial = 'other-social' as PersonId
 
-function fixture (actor: PersonId): { tx: TxCreateDoc<Reaction>, control: TriggerControl } {
+function fixture (actor: PersonId, modifier: PersonId = actor): { tx: TxCreateDoc<Reaction>, control: TriggerControl } {
   const doc: Doc = {
     _id: 'document' as Ref<Doc>,
     _class: 'test:class:Document' as Doc['_class'],
@@ -101,9 +101,14 @@ function fixture (actor: PersonId): { tx: TxCreateDoc<Reaction>, control: Trigge
     emoji: 'thumbsup',
     createBy: actor
   })
-  tx.attachedTo = parentMessage._id
-  tx.attachedToClass = parentMessage._class
-  return { tx, control }
+  const wrapped = new TxFactory(modifier).createTxCollectionCUD(
+    parentMessage._class,
+    parentMessage._id,
+    core.space.Workspace,
+    'reactions',
+    tx
+  )
+  return { tx: { ...tx, ...wrapped }, control }
 }
 
 describe('reaction notification sender identity', () => {
@@ -111,8 +116,8 @@ describe('reaction notification sender identity', () => {
     jest.clearAllMocks()
   })
 
-  it('does not notify the author when they react using a linked social ID', async () => {
-    const { tx, control } = fixture(authorSocialB)
+  it.each([authorSocialB, otherSocial])('suppresses a self-reaction with modifier %s', async (modifier) => {
+    const { tx, control } = fixture(authorSocialB, modifier)
 
     const result: Tx[] = await createReactionNotifications(tx, control)
 
@@ -120,13 +125,16 @@ describe('reaction notification sender identity', () => {
     expect(getCommonNotificationTxes).not.toHaveBeenCalled()
   })
 
-  it('notifies the comment author once when another person reacts', async () => {
-    const { tx, control } = fixture(otherSocial)
+  it.each([otherSocial, authorSocialA, authorSocialB])(
+    'notifies the author when another person reacts with modifier %s',
+    async (modifier) => {
+      const { tx, control } = fixture(otherSocial, modifier)
 
-    const result = await createReactionNotifications(tx, control)
+      const result = await createReactionNotifications(tx, control)
 
-    expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({ objectClass: notification.class.ReactionInboxNotification })
-    expect(getCommonNotificationTxes).toHaveBeenCalledTimes(1)
-  })
+      expect(result).toHaveLength(1)
+      expect(result[0]).toMatchObject({ objectClass: notification.class.ReactionInboxNotification })
+      expect(getCommonNotificationTxes).toHaveBeenCalledTimes(1)
+    }
+  )
 })
