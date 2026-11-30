@@ -78,7 +78,7 @@ it('rejects startup and closes the database when the server cannot bind', async 
     return server
   })
 
-  await expect(serveAccount(ctx, {})).rejects.toBe(bindError)
+  await expect(Promise.resolve().then(async () => await serveAccount(ctx, {}))).rejects.toBe(bindError)
   expect(closeDb).toHaveBeenCalledTimes(1)
 })
 
@@ -98,4 +98,15 @@ it('registers providers and begins listening after a successful migration', asyn
   expect(Koa.prototype.listen).toHaveBeenCalledTimes(1)
   expect(registerProviders).toHaveBeenCalledTimes(1)
   expect(closeDb).not.toHaveBeenCalled()
+})
+
+it('closes the database when opening the listener throws synchronously', async () => {
+  delete process.env.OLD_ACCOUNTS_URL
+  const bindError = Object.assign(new Error('invalid port'), { code: 'ERR_SOCKET_BAD_PORT' })
+  jest.mocked(Koa.prototype.listen).mockImplementation(() => {
+    throw bindError
+  })
+
+  await expect(Promise.resolve().then(async () => await serveAccount(ctx, {}))).rejects.toBe(bindError)
+  expect(closeDb).toHaveBeenCalledTimes(1)
 })

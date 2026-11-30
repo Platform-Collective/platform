@@ -471,10 +471,7 @@ export async function serveAccount (
 
   app.use(router.routes()).use(router.allowedMethods())
 
-  const server = app.listen(ACCOUNT_PORT, () => {
-    console.log(`server started on port ${ACCOUNT_PORT}`)
-  })
-
+  let server: ReturnType<Koa['listen']> | undefined
   const close = (): void => {
     if (authProviderShutdownController.signal.aborted) return
     authProviderShutdownController.abort()
@@ -483,10 +480,13 @@ export async function serveAccount (
     void unreadConsumer?.close()
     void unreadQueue?.shutdown()
     closeAccountsDb()
-    server.close()
+    server?.close()
   }
 
   try {
+    server = app.listen(ACCOUNT_PORT, () => {
+      console.log(`server started on port ${ACCOUNT_PORT}`)
+    })
     await once(server, 'listening')
   } catch (err) {
     close()
