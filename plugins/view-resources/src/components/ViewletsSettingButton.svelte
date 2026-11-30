@@ -96,7 +96,7 @@
     {/if}
     <ButtonIcon
       icon={view.icon.Configure}
-      dataId={'btn-viewSetting'}
+      dataId="btn-viewSetting"
       {kind}
       size={'small'}
       iconSize={'small'}
