@@ -25,6 +25,7 @@ export interface DelayedEventRecord {
 }
 
 const delayedEventsTable = 'time_machine.delayed_events'
+const EXPIRED_EVENT_BATCH_SIZE = 100
 
 export class TimeMachineDB {
   constructor (private readonly client: postgres.Sql) {}
@@ -49,6 +50,8 @@ export class TimeMachineDB {
         );
 
         CREATE INDEX IF NOT EXISTS idx_delayed_events_target_date ON ${delayedEventsTable} (target_date);
+        CREATE INDEX IF NOT EXISTS idx_delayed_events_due_order
+          ON ${delayedEventsTable} (target_date, workspace, id);
     `
 
     await client.unsafe(sql)
@@ -79,6 +82,8 @@ export class TimeMachineDB {
       SELECT id, workspace, target_date, topic, data 
       FROM time_machine.delayed_events 
       WHERE target_date <= ${now}
+      ORDER BY target_date, workspace, id
+      LIMIT ${EXPIRED_EVENT_BATCH_SIZE}
     `
     return res.map((r: any) => ({
       id: r.id,
