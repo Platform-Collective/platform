@@ -61,7 +61,8 @@ export async function readLimitedJson (req: Request, limit: number, signal: Abor
     function onEnd (): void {
       cleanup()
       try {
-        resolve(JSON.parse(Buffer.concat(chunks, bytes).toString('utf8')))
+        const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes))
+        resolve(JSON.parse(body))
       } catch {
         reject(new BatchError('invalidBatch'))
       }

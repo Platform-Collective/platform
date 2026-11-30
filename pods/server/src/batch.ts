@@ -118,7 +118,10 @@ function createFindOperation (list: boolean): BatchOperation {
           return {
             args: { class: objectClass, where, select, limit },
             async execute ({ findAll }) {
-              const result = await findAll(objectClass, where, {
+              // Keep inclusion predicates set-valued when the visibility pipeline intersects them with allowed IDs.
+              const uniqueIds = [...new Set(ids)]
+              const query: DocumentQuery<Doc> = { _id: uniqueIds.length === 1 ? uniqueIds[0] : { $in: uniqueIds } }
+              const result = await findAll(objectClass, query, {
                 limit,
                 sort: { _id: SortingOrder.Ascending }
               })

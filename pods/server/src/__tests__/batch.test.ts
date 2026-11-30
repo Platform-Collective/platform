@@ -2,6 +2,7 @@
 
 import core, {
   AccountRole,
+  BATCH_LIMITS,
   ClassifierKind,
   DOMAIN_SPACE,
   Hierarchy,
@@ -26,12 +27,20 @@ import { SpaceSecurityMiddleware } from '@hcengineering/middleware'
 import type { IntlString } from '@hcengineering/platform'
 import { SlidingWindowRateLimitter } from '@hcengineering/rpc'
 import { TSessionManager } from '@hcengineering/server'
-import { BaseMiddleware, createDummyQueue, createPipeline } from '@hcengineering/server-core'
+import {
+  BaseMiddleware,
+  createDummyQueue,
+  createPipeline,
+  executeBatch,
+  type ClientSessionCtx,
+  type Session
+} from '@hcengineering/server-core'
 import { decodeToken, generateToken } from '@hcengineering/server-token'
 import express from 'express'
 import { request, type Server } from 'http'
 import type { AddressInfo } from 'net'
 
+import { createBatchRegistry } from '../batch'
 import { registerRPC } from '../rpc'
 import { createClass, genMinModel, txFactory } from './minmodel'
 
@@ -39,6 +48,7 @@ const WORKSPACE = 'e8c71ab3-35bd-4248-8a1c-94b3d63f3478' as WorkspaceUuid
 const ACCOUNT = '9eb16892-828a-4db4-a0f1-9e8e6422347d' as AccountUuid
 const VISIBLE = 'visible' as Ref<Space>
 const HIDDEN = 'hidden' as Ref<Space>
+const LONG_ID = 'x'.repeat(256) as Ref<Space>
 const token = generateToken(ACCOUNT, WORKSPACE)
 
 function makeRequest (target: string = VISIBLE): BatchRequest {
@@ -67,6 +77,8 @@ describe('read batch wire contract', () => {
   let manager: TSessionManager
   let rate: jest.SpyInstance
   let read: jest.SpyInstance
+  let session: Session
+  let clientCtx: ClientSessionCtx
 
   beforeAll(async () => {
     const ctx = new MeasureMetricsContext('batch-test', {})
@@ -80,13 +92,13 @@ describe('read batch wire contract', () => {
       domain: DOMAIN_SPACE
     }))
     const modelDb = new ModelDb(hierarchy)
-    for (const id of [VISIBLE, HIDDEN]) {
-      const tx = txFactory.createTxCreateDoc(core.class.Space, core.space.Space, {
+    for (const id of [VISIBLE, HIDDEN, LONG_ID]) {
+      const tx = txFactory.createTxCreateDoc(core.class.Space, id === VISIBLE ? HIDDEN : core.space.Space, {
         name: id,
         description: '',
         private: id === HIDDEN,
         archived: false,
-        members: id === VISIBLE ? [ACCOUNT] : [],
+        members: id === HIDDEN ? [] : [ACCOUNT],
         autoJoin: false
       }, id)
       modelDb.addDoc(TxProcessor.createDoc2Doc(tx))
@@ -104,7 +116,7 @@ describe('read batch wire contract', () => {
         }
 
         override async groupBy<T> (): Promise<Map<T, number>> {
-          return new Map([[VISIBLE as T, 1], [HIDDEN as T, 1]])
+          return new Map([VISIBLE, HIDDEN, LONG_ID].map((id) => [id as T, 1]))
         }
       }(context)
     ], { hierarchy, modelDb, workspace, branding: null, contextVars: {} })
@@ -121,7 +133,7 @@ describe('read batch wire contract', () => {
         role: AccountRole.User
       }
     }
-    const session = manager.createSession(decodeToken(token), workspace, {
+    session = manager.createSession(decodeToken(token), workspace, {
       account: ACCOUNT,
       workspaces,
       socialIds: [{
@@ -132,6 +144,15 @@ describe('read batch wire contract', () => {
         personUuid: ACCOUNT as PersonUuid
       }]
     })
+    clientCtx = {
+      ctx,
+      pipeline,
+      requestId: undefined,
+      socialStringsToUsers: new Map(),
+      sendResponse: async () => {},
+      sendPong: () => {},
+      sendError: async () => {}
+    }
     read = jest.spyOn(session, 'findAllRaw')
     jest.spyOn(manager, 'addSession').mockResolvedValue({ session, context: ctx, workspaceId: WORKSPACE })
     jest.spyOn(manager.workspaces, 'get').mockReturnValue({
@@ -202,6 +223,44 @@ describe('read batch wire contract', () => {
         { id: 'first', index: 0, state: 'ok', value: { doc: null } },
         { id: 'second', index: 1, state: 'skipped', error: { code: 'dependencyFailed' } },
         { id: 'third', index: 2, state: 'ok', value: { doc: { _id: VISIBLE } } }
+      ]
+    })
+  })
+
+  it('checks visibility again for a target reached by a reference', async () => {
+    const req = makeRequest()
+    req.steps[0].args.select = ['space']
+    req.steps[1].args.where._id = { $ref: ['first', 'doc', 'space'] }
+    const res = await post(req)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      outcome: 'completed',
+      results: [
+        { id: 'first', index: 0, state: 'ok', value: { doc: { space: HIDDEN } } },
+        { id: 'second', index: 1, state: 'ok', value: { docs: [] } }
+      ]
+    })
+  })
+
+  it('stops at an expanded argument that exceeds the byte budget', async () => {
+    const req = makeRequest(LONG_ID)
+    req.steps[1].args.where._id = { $in: Array.from({ length: 12 }, () => ({ $ref: ['first', 'doc', '_id'] })) }
+    req.steps.push({ ...makeRequest().steps[0], id: 'third' })
+    const inputBytes = 1024
+    expect(Buffer.byteLength(JSON.stringify(req))).toBeLessThan(inputBytes)
+    read.mockClear()
+    const result = await executeBatch(session, clientCtx, req, {
+      registry: createBatchRegistry(),
+      signal: new AbortController().signal,
+      limits: { ...BATCH_LIMITS, inputBytes }
+    })
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(result).toEqual({
+      outcome: 'partial',
+      results: [
+        { id: 'first', index: 0, state: 'ok', value: { doc: { _id: LONG_ID } } },
+        { id: 'second', index: 1, state: 'failed', error: { code: 'budgetExceeded' } },
+        { id: 'third', index: 2, state: 'skipped', error: { code: 'notStarted' } }
       ]
     })
   })
