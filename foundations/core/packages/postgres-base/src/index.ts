@@ -66,7 +66,6 @@ async function executeBoundedRead (
   const sql = postgres({
     ...client.options,
     max: 1,
-    max_pipeline: 1,
     fetch_types: false,
     connect_timeout: Math.ceil(remainingMs / 1000),
     connection: { ...client.options.connection, statement_timeout: remainingMs }
