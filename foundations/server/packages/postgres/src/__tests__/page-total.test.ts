@@ -70,7 +70,8 @@ describe('PostgreSQL page totals', () => {
     const { adapter, execute } = setup()
     const page = Array.from({ length: rows }, (_, index) => ({ ...doc, _id: `doc-${index}`, data: {} }))
     const total = rows === 2 ? 5 : rows
-    execute.mockImplementation(async (sql: string) => (sql.startsWith('SELECT COUNT') ? [{ count: String(total) }] : page))
+    const countResult = [{ count: String(total) }]
+    execute.mockImplementation(async (sql: string) => (sql.startsWith('SELECT COUNT') ? countResult : page))
 
     const result = await adapter.findAll(ctx, core.class.Doc, {}, { limit: 2, lookup: {}, total: true })
 
