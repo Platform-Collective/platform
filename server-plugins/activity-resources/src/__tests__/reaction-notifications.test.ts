@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: EPL-2.0
 import activity, { type ActivityMessage, type Reaction } from '@hcengineering/activity'
 import core, {
+  AccountRole,
   MeasureMetricsContext,
   TxFactory,
   type AccountUuid,
-  type Data,
   type Doc,
   type PersonId,
   type Ref,
   type SessionData,
   type Tx,
-  type TxCreateDoc
+  type TxCreateDoc,
+  type WorkspaceUuid
 } from '@hcengineering/core'
 import notification, { type ReactionInboxNotification } from '@hcengineering/notification'
 import { translate } from '@hcengineering/platform'
@@ -67,24 +68,55 @@ function fixture (actor: PersonId, modifier: PersonId = actor): { tx: TxCreateDo
     socialIds: [authorSocialA, authorSocialB],
     space: 'author-space' as ReceiverInfo['space']
   }
-  const notificationTx = new TxFactory(actor).createTxCreateDoc<ReactionInboxNotification>(
+  const factory = new TxFactory(actor)
+  const tx = factory.createTxCreateDoc<Reaction>(activity.class.Reaction, core.space.Workspace, {
+    attachedTo: parentMessage._id,
+    attachedToClass: parentMessage._class,
+    collection: 'reactions',
+    emoji: 'thumbsup',
+    createBy: actor
+  })
+  const notificationTx = factory.createTxCreateDoc<ReactionInboxNotification>(
     notification.class.ReactionInboxNotification,
     core.space.Workspace,
-    {} as Data<ReactionInboxNotification>
+    {
+      user: authorAccount,
+      isViewed: false,
+      docNotifyContext: 'context' as ReactionInboxNotification['docNotifyContext'],
+      objectId: doc._id,
+      objectClass: doc._class,
+      archived: false,
+      emoji: 'thumbsup',
+      ref: tx.objectId,
+      attachedTo: parentMessage._id,
+      attachedToClass: parentMessage._class
+    }
   )
   jest.mocked(getReceiversInfo).mockResolvedValue([receiver])
   jest.mocked(getCommonNotificationTxes).mockResolvedValue([notificationTx])
   jest.mocked(translate).mockResolvedValue('Message')
 
-  const ctx = new MeasureMetricsContext('reaction-test', {})
+  const ctx = new MeasureMetricsContext<SessionData>('reaction-test', {})
   ctx.contextData = {
+    broadcast: { txes: [], targets: {}, queue: [], sessions: {} },
+    contextCache: new Map(),
+    removedMap: new Map(),
+    account: {
+      uuid: actor === otherSocial ? otherAccount : authorAccount,
+      role: AccountRole.User,
+      primarySocialId: actor,
+      socialIds: [actor],
+      fullSocialIds: []
+    },
+    service: '',
+    sessionId: 'reaction-test',
+    workspace: { uuid: 'workspace' as WorkspaceUuid, url: 'workspace' },
     socialStringsToUsers: new Map([
-      [authorSocialA, { accontUuid: authorAccount }],
-      [authorSocialB, { accontUuid: authorAccount }],
-      [otherSocial, { accontUuid: otherAccount }]
-    ]),
-    account: { socialIds: [] }
-  } as SessionData
+      [authorSocialA, { accontUuid: authorAccount, role: AccountRole.User }],
+      [authorSocialB, { accontUuid: authorAccount, role: AccountRole.User }],
+      [otherSocial, { accontUuid: otherAccount, role: AccountRole.User }]
+    ])
+  }
   const control = {
     ctx,
     hierarchy: {},
@@ -95,13 +127,6 @@ function fixture (actor: PersonId, modifier: PersonId = actor): { tx: TxCreateDo
       return []
     })
   } as unknown as TriggerControl
-  const tx = new TxFactory(actor).createTxCreateDoc<Reaction>(activity.class.Reaction, core.space.Workspace, {
-    attachedTo: parentMessage._id,
-    attachedToClass: parentMessage._class,
-    collection: 'reactions',
-    emoji: 'thumbsup',
-    createBy: actor
-  })
   const wrapped = new TxFactory(modifier).createTxCollectionCUD(
     parentMessage._class,
     parentMessage._id,
@@ -109,7 +134,14 @@ function fixture (actor: PersonId, modifier: PersonId = actor): { tx: TxCreateDo
     'reactions',
     tx
   )
-  return { tx: { ...tx, ...wrapped }, control }
+  const wrappedTx: TxCreateDoc<Reaction> = {
+    ...tx,
+    attachedTo: wrapped.attachedTo,
+    attachedToClass: wrapped.attachedToClass,
+    collection: wrapped.collection,
+    modifiedBy: wrapped.modifiedBy
+  }
+  return { tx: wrappedTx, control }
 }
 
 describe('reaction notification sender identity', () => {
