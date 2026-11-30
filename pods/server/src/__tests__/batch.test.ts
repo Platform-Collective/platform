@@ -73,7 +73,10 @@ function makeRequest (target: string = VISIBLE): BatchRequest {
 }
 
 class FixtureStorage extends BaseMiddleware {
-  constructor (context: PipelineContext) {
+  constructor (
+    context: PipelineContext,
+    private readonly spaceIds: readonly Ref<Space>[]
+  ) {
     super(context)
   }
 
@@ -87,7 +90,7 @@ class FixtureStorage extends BaseMiddleware {
   }
 
   override async groupBy<T> (): Promise<Map<T, number>> {
-    return new Map([VISIBLE, HIDDEN, LONG_ID].map((id) => [id as T, 1]))
+    return new Map(this.spaceIds.map((id) => [id as T, 1]))
   }
 }
 
@@ -114,7 +117,8 @@ describe('read batch wire contract', () => {
       })
     )
     const modelDb = new ModelDb(hierarchy)
-    for (const id of [VISIBLE, HIDDEN, LONG_ID]) {
+    const spaceIds = [VISIBLE, HIDDEN, LONG_ID]
+    for (const id of spaceIds) {
       const tx = txFactory.createTxCreateDoc(
         core.class.Space,
         id === VISIBLE ? HIDDEN : core.space.Space,
@@ -134,7 +138,7 @@ describe('read batch wire contract', () => {
       ctx,
       [
         async (ctx, context, next) => await SpaceSecurityMiddleware.create(false, ctx, context, next),
-        async (_ctx, context) => new FixtureStorage(context)
+        async (_ctx, context) => new FixtureStorage(context, spaceIds)
       ],
       { hierarchy, modelDb, workspace, branding: null, contextVars: {} }
     )
