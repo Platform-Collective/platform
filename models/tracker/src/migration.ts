@@ -19,6 +19,7 @@ import core, {
   DOMAIN_TX,
   DOMAIN_STATUS,
   type Ref,
+  SortingOrder,
   type Status,
   type TxCreateDoc,
   TxOperations,
@@ -41,6 +42,7 @@ import tags from '@hcengineering/tags'
 import task from '@hcengineering/task'
 import {
   type Issue,
+  issueDependencyCollection,
   type IssueRelation,
   type IssueStatus,
   type Project,
@@ -476,6 +478,46 @@ async function migrateIssueStatuses (client: MigrationClient): Promise<void> {
   )
 }
 
+/** Move legacy typed edges and rebuild the dependency counters for their source issues. */
+export async function migrateIssueDependencyCollection (
+  client: Pick<MigrationClient, 'find' | 'groupBy' | 'bulk' | 'update' | 'hierarchy'>
+): Promise<void> {
+  const legacy = { _class: tracker.class.IssueRelation, collection: 'relations' } as const
+  let previous: Ref<IssueRelation> | undefined
+  while (true) {
+    const batch = await client.find<IssueRelation>(DOMAIN_TRACKER, legacy, {
+      limit: 500,
+      sort: { _id: SortingOrder.Ascending },
+      projection: { _id: 1, attachedTo: 1 }
+    })
+    if (batch.length === 0) return
+    if (batch[0]._id === previous) throw new Error('Issue dependency migration made no progress')
+    previous = batch[0]._id
+
+    const sources = { $in: [...new Set(batch.map((edge) => edge.attachedTo))] }
+    const counts = await client.groupBy<Ref<Issue>, IssueRelation>(DOMAIN_TRACKER, 'attachedTo', {
+      _class: tracker.class.IssueRelation,
+      attachedTo: sources,
+      collection: { $in: ['relations', issueDependencyCollection] }
+    })
+    const issueClasses = client.hierarchy.getDescendants(tracker.class.Issue)
+    // Write absolute counts first. If a write fails, legacy edges still select the
+    // affected issues on retry. Both names contribute until the last edge moves.
+    await client.bulk<Issue>(
+      DOMAIN_TASK,
+      Array.from(counts, ([_id, dependencies]) => ({
+        filter: { _id, _class: { $in: issueClasses } },
+        update: { dependencies }
+      }))
+    )
+    await client.update<IssueRelation>(
+      DOMAIN_TRACKER,
+      { ...legacy, attachedTo: sources },
+      { collection: issueDependencyCollection }
+    )
+  }
+}
+
 /**
  * Activity-Log Remove-Detail Fix.
  *
@@ -496,7 +538,9 @@ async function migrateIssueStatuses (client: MigrationClient): Promise<void> {
  * (cannot import across package layers — models/tracker is below
  * tracker-resources). The helper module is the one with unit tests.
  */
-export async function migrateRelationActivityAttachment (client: MigrationClient): Promise<void> {
+export async function migrateRelationActivityAttachment (
+  client: Pick<MigrationClient, 'find' | 'update'>
+): Promise<void> {
   const issueClass = tracker.class.Issue
   const dums = await client.find<DocUpdateMessage>(DOMAIN_ACTIVITY, {
     _class: activity.class.DocUpdateMessage,
@@ -505,8 +549,9 @@ export async function migrateRelationActivityAttachment (client: MigrationClient
   })
   if (dums.length === 0) return
   for (const dum of dums) {
-    const isBroken = dum.attachedToClass !== issueClass || dum.updateCollection !== 'relations'
-    if (!isBroken) continue
+    const hasDependencyCollection =
+      dum.updateCollection === 'relations' || dum.updateCollection === issueDependencyCollection
+    if (dum.attachedToClass === issueClass && hasDependencyCollection) continue
     // Find the create-tx for this relation. The relation objectId remains
     // the same across the doc's whole life — that's the key we look up.
     const createTxes = await client.find<TxCreateDoc<IssueRelation>>(
@@ -529,7 +574,7 @@ export async function migrateRelationActivityAttachment (client: MigrationClient
       // attachedTo as-is (the runtime DocUpdateMessageObjectValue will
       // still try buildRemovedDoc with objectId, which often succeeds
       // even when the create-tx for the *DUM's* attachedTo is gone).
-      if (dum.updateCollection === 'relations') continue
+      if (hasDependencyCollection) continue
       patch.updateCollection = 'relations'
     }
     await client.update<DocUpdateMessage>(DOMAIN_ACTIVITY, { _id: dum._id }, patch)
@@ -591,6 +636,11 @@ export const trackerOperation: MigrateOperation = {
         state: 'gantt-add-working-days-config',
         mode: 'upgrade',
         func: async () => {}
+      },
+      {
+        state: 'issue-dependency-collection',
+        mode: 'upgrade',
+        func: migrateIssueDependencyCollection
       },
       {
         // Activity-Log Remove-Detail Fix.

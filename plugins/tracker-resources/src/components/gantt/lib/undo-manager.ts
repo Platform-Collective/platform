@@ -21,6 +21,7 @@
  */
 
 import type { Doc, Ref, Space, Timestamp } from '@hcengineering/core'
+import { issueDependencyCollection } from '@hcengineering/tracker'
 import type { DependencyKind, Issue, IssueRelation } from '@hcengineering/tracker'
 import { wouldCreateCycle } from './scheduler'
 
@@ -321,7 +322,7 @@ export class UndoManager {
           entry.relation.space,
           entry.relation.attachedTo,
           String(entry.relation.attachedToClass),
-          entry.relation.collection,
+          issueDependencyCollection,
           {
             target: entry.relation.target,
             kind: entry.relation.kind,
@@ -381,7 +382,7 @@ export class UndoManager {
           entry.relation.space,
           entry.relation.attachedTo,
           String(entry.relation.attachedToClass),
-          entry.relation.collection,
+          issueDependencyCollection,
           {
             target: entry.relation.target,
             kind: entry.relation.kind,
