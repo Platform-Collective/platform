@@ -8,6 +8,7 @@ import core, {
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
+  type PersonId,
   type Ref,
   type SessionData,
   systemAccount,
@@ -18,7 +19,7 @@ import core, {
 import type { PipelineContext } from '@hcengineering/server-core'
 import { DOMAIN_PREFERENCE, PrivateMiddleware } from '../private'
 
-it('assigns a private broadcast target to a conditional preference creation', async () => {
+it('routes each conditional preference change to its own account', async () => {
   const hierarchy = new Hierarchy()
   const context: PipelineContext = {
     hierarchy,
@@ -27,26 +28,43 @@ it('assigns a private broadcast target to a conditional preference creation', as
     branding: null,
     contextVars: {}
   }
-  const account = { ...systemAccount, uuid: 'preference-owner' as AccountUuid, role: AccountRole.User }
+  const first = 'person-one' as PersonId
+  const second = 'person-two' as PersonId
+  const owner = 'account-one' as AccountUuid
+  const other = 'account-two' as AccountUuid
   const session: SessionData = {
     broadcast: { txes: [], targets: {}, queue: [], sessions: {} },
     contextCache: new Map(),
     removedMap: new Map(),
-    account,
+    account: systemAccount,
     service: 'test',
     sessionId: 'test-session',
     workspace: context.workspace,
-    socialStringsToUsers: new Map()
+    socialStringsToUsers: new Map([
+      [first, { accontUuid: owner, role: AccountRole.User }],
+      [second, { accontUuid: other, role: AccountRole.User }]
+    ])
   }
   const ctx = Object.assign(new MeasureMetricsContext('test', {}), { contextData: session })
   jest.spyOn(hierarchy, 'getDomain').mockReturnValue(DOMAIN_PREFERENCE)
   const middleware = await PrivateMiddleware.create(ctx, context, undefined)
-  const factory = new TxFactory(account.primarySocialId)
-  const preference = factory.createTxCreateDoc('test:class:Preference' as Ref<Class<Doc>>, core.space.Workspace, {})
-  const transaction = factory.createTxApplyIf(core.space.Tx, 'preference', [], [], [preference], undefined)
+  const factory = new TxFactory(systemAccount.primarySocialId)
+  const makePreference = (by: PersonId): ReturnType<typeof factory.createTxCreateDoc<Doc>> =>
+    factory.createTxCreateDoc('test:class:Preference' as Ref<Class<Doc>>, core.space.Workspace, {}, undefined, undefined, by)
+  const firstPreference = makePreference(first)
+  const secondPreference = makePreference(second)
+  const transaction = factory.createTxApplyIf(
+    core.space.Tx,
+    'preference',
+    [],
+    [],
+    [firstPreference, secondPreference],
+    undefined
+  )
 
   await middleware.tx(ctx, [transaction])
 
-  const target = session.broadcast.targets['checkDomain' + account.uuid]
-  expect(await target?.(preference)).toEqual({ target: [account.uuid, systemAccountUuid] })
+  const target = session.broadcast.targets['checkDomain' + systemAccountUuid]
+  expect(await target?.(firstPreference)).toEqual({ target: [systemAccountUuid, systemAccountUuid, owner] })
+  expect(await target?.(secondPreference)).toEqual({ target: [systemAccountUuid, systemAccountUuid, other] })
 })

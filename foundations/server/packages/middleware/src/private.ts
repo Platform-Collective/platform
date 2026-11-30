@@ -71,28 +71,26 @@ export class PrivateMiddleware extends BaseMiddleware implements Middleware {
   tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
     // Conditional transactions are unpacked downstream, after private broadcast targets are assigned.
     const candidates = txes.flatMap((tx) => (tx._class === core.class.TxApplyIf ? (tx as TxApplyIf).txes : [tx]))
+    const { account, broadcast, socialStringsToUsers } = ctx.contextData
+    let hasPreference = false
     for (const tx of candidates) {
-      if (this.isTargetDomain(tx)) {
-        const account = ctx.contextData.account
-        if (
-          !account.socialIds.includes(tx.modifiedBy) &&
-          account.uuid !== systemAccountUuid &&
-          account.role !== AccountRole.Owner
-        ) {
-          throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-        }
-        const modifiedByAccount = ctx.contextData.socialStringsToUsers.get(tx.modifiedBy)?.accontUuid
+      if (!this.isTargetDomain(tx)) continue
+      hasPreference = true
+      if (
+        !account.socialIds.includes(tx.modifiedBy) &&
+        account.uuid !== systemAccountUuid &&
+        account.role !== AccountRole.Owner
+      ) {
+        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+      }
+    }
+    if (hasPreference) {
+      broadcast.targets['checkDomain' + account.uuid] = async (tx) => {
+        if (!this.isTargetDomain(tx)) return
+        const modifiedByAccount = socialStringsToUsers.get(tx.modifiedBy)?.accontUuid
         const target = [account.uuid, systemAccountUuid]
-        if (modifiedByAccount !== undefined && !target.includes(modifiedByAccount)) {
-          target.push(modifiedByAccount)
-        }
-        ctx.contextData.broadcast.targets['checkDomain' + account.uuid] = async (tx) => {
-          if (this.isTargetDomain(tx)) {
-            return {
-              target
-            }
-          }
-        }
+        if (modifiedByAccount !== undefined && !target.includes(modifiedByAccount)) target.push(modifiedByAccount)
+        return { target }
       }
     }
     return this.provideTx(ctx, txes)
