@@ -53,7 +53,7 @@ describe('bulk write HTTP', () => {
   let activeMember: boolean
   let writes: Tx[]
   let txRaw: jest.MockedFunction<Session['txRaw']>
-  let account: Pick<Account, 'role' | 'primarySocialId'>
+  let account: Account
   const token = generateToken(USER, WORKSPACE)
 
   beforeEach(async () => {
@@ -102,10 +102,21 @@ describe('bulk write HTTP', () => {
     })()
     const apply = await ApplyTxMiddleware.create(measure, context, storage)
     const pipeline = await ConfigurationMiddleware.create(measure, context, apply)
-    account = { role: AccountRole.User, primarySocialId: 'email:bulk@example.test' as PersonId }
+    const socialId = 'email:bulk@example.test' as PersonId
+    account = { uuid: USER, role: AccountRole.User, primarySocialId: socialId, socialIds: [socialId], fullSocialIds: [] }
     const operation = measure as MeasureContext<SessionData>
-    operation.contextData = { account, admin: false } as SessionData
-    const ctx = { ctx: operation, pipeline: { context } } as ClientSessionCtx
+    operation.contextData = {
+      account,
+      admin: false,
+      broadcast: { txes: [], targets: {}, queue: [], sessions: {} },
+      contextCache: new Map(),
+      removedMap: new Map(),
+      service: 'test',
+      sessionId: 'test',
+      workspace: context.workspace,
+      socialStringsToUsers: new Map()
+    }
+    const ctx = { ctx: operation, pipeline: { context } }
     txRaw = jest.fn(async (_ctx: ClientSessionCtx, tx: Tx) => ({
       result: await pipeline.tx(operation, [tx]),
       broadcastPromise: Promise.resolve(),
@@ -117,17 +128,27 @@ describe('bulk write HTTP', () => {
       getUser: () => USER,
       getRawAccount: () => account,
       isUpgradeClient: () => false,
-      findAllRaw: async () =>
-        toFindResult([
-          { _id: SPACE, _class: core.class.Space, members: activeMember ? [USER] : [], archived: false },
-          { _id: FOREIGN, _class: core.class.Space, members: [], archived: false }
-        ]),
+      findAllRaw: async () => {
+        const space: Space = {
+          _id: SPACE,
+          _class: core.class.Space,
+          space: core.space.Model,
+          modifiedBy: socialId,
+          modifiedOn: 0,
+          name: 'Member space',
+          description: '',
+          private: true,
+          archived: false,
+          members: activeMember ? [USER] : []
+        }
+        return toFindResult([space, { ...space, _id: FOREIGN, name: 'Foreign space', members: [] }])
+      },
       txRaw
     } as unknown as Session
     const sessions: Pick<SessionManager, 'addSession' | 'handleRPC'> = {
       addSession: async () => ({ session, workspaceId: WORKSPACE, context: measure }),
       handleRPC: async (_ctx, _session, _method, _socket, cb) => {
-        await cb(ctx, undefined)
+        await cb(ctx as ClientSessionCtx, undefined)
         return undefined
       }
     }
