@@ -81,3 +81,21 @@ it('rejects startup and closes the database when the server cannot bind', async 
   await expect(serveAccount(ctx, {})).rejects.toBe(bindError)
   expect(closeDb).toHaveBeenCalledTimes(1)
 })
+
+it('registers providers and begins listening after a successful migration', async () => {
+  const server = new Server()
+  jest.mocked(migrateFromOldAccounts).mockResolvedValue(undefined)
+  jest.mocked(Koa.prototype.listen).mockImplementation(() => {
+    expect(migrateFromOldAccounts).toHaveBeenCalledTimes(1)
+    void Promise.resolve().then(() => server.emit('listening'))
+    return server
+  })
+  const starting = serveAccount(ctx, {})
+
+  expect(Koa.prototype.listen).not.toHaveBeenCalled()
+  expect(registerProviders).not.toHaveBeenCalled()
+  await expect(starting).resolves.toBeUndefined()
+  expect(Koa.prototype.listen).toHaveBeenCalledTimes(1)
+  expect(registerProviders).toHaveBeenCalledTimes(1)
+  expect(closeDb).not.toHaveBeenCalled()
+})
