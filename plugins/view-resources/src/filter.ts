@@ -101,7 +101,7 @@ export function setFilters (filters: Filter[], location?: Location, _class?: Ref
     activeNavigationFilters = undefined
     navigationOrigin = [...get(resolvedLocationStore).path]
     navigationTargetReached = isNavigationTarget(location, get(resolvedLocationStore))
-    navigationFilterStore.set({ location, filters, _class })
+    navigationFilterStore.set({ location, filters: ensureUniqueFilterIndexes(filters), _class })
     return
   }
   const old = get(filterStore)
