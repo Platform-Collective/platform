@@ -57,12 +57,18 @@ describe('date-only input day stepping', () => {
     expect(initial.getDate()).toBe(initialDay)
   })
 
-  it('preserves the selected day when the popup uses a different time zone', () => {
+  it('clamps the last day according to the popup month', () => {
     const timeZone = 'America/Los_Angeles'
-    const firstDay = fromTzToCurrent(new Date(2025, 1, 1, 0), timeZone)
-    const secondDay = fromTzToCurrent(new Date(2025, 1, 2, 0), timeZone)
+    const lastDay = fromTzToCurrent(new Date(2025, 1, 28, 20), timeZone)
 
-    expect(stepDateInputDay(firstDay, 0, timeZone)).toEqual(firstDay)
-    expect(stepDateInputDay(firstDay, 2, timeZone)).toEqual(secondDay)
+    expect(stepDateInputDay(lastDay, 29, timeZone)).toEqual(lastDay)
+  })
+
+  it('preserves midnight in the popup when a day step crosses daylight saving time', () => {
+    const timeZone = 'America/Los_Angeles'
+    const springForward = fromTzToCurrent(new Date(2025, 2, 9, 0), timeZone)
+    const nextMidnight = fromTzToCurrent(new Date(2025, 2, 10, 0), timeZone)
+
+    expect(stepDateInputDay(springForward, 10, timeZone)).toEqual(nextMidnight)
   })
 })
