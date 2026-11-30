@@ -92,3 +92,35 @@ it.each([false, true])('detaches a retiring indexer before accepting new work (p
   expect(closeCommunication).toHaveBeenCalledTimes(1)
   expect(manager.indexers.has(workspace)).toBe(false)
 })
+
+it('rechecks restore state when a pending indexer is retired', async () => {
+  const { indexer } = createIndexer()
+  const replacement = createIndexer().indexer
+  const manager = Object.create(WorkspaceManager.prototype) as WorkspaceManager
+  manager.restoring = new Set()
+  manager.indexers = new Map()
+  const workspace = 'workspace' as WorkspaceUuid
+  const ctx = new MeasureMetricsContext('indexer-restore', {})
+  const operation = jest.fn(async () => {})
+  manager.indexers.set(workspace, Promise.resolve(indexer))
+
+  jest.useFakeTimers()
+  try {
+    const waiting = manager.withIndexer(ctx, workspace, undefined, true, operation)
+    manager.restoring.add(workspace)
+    const closing = manager.closeWorkspace(workspace)
+    manager.indexers.set(workspace, replacement)
+
+    await jest.advanceTimersByTimeAsync(0)
+    expect(operation).not.toHaveBeenCalled()
+
+    manager.restoring.delete(workspace)
+    await jest.advanceTimersByTimeAsync(1000)
+    await expect(waiting).resolves.toBe(true)
+    expect(operation).toHaveBeenCalledTimes(1)
+    expect(operation).toHaveBeenCalledWith(replacement)
+    await closing
+  } finally {
+    jest.useRealTimers()
+  }
+})

@@ -364,10 +364,11 @@ export class WorkspaceManager {
     create: boolean = false,
     op: (indexer: WorkspaceIndexer) => Promise<void>
   ): Promise<boolean> {
-    while (this.restoring.has(workspace)) {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-    }
     for (;;) {
+      while (this.restoring.has(workspace)) {
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+      }
+
       let entry = this.indexers.get(workspace)
       if (entry === undefined && create) {
         entry = this.createIndexer(ctx, workspace, token)
