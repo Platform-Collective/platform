@@ -10,11 +10,11 @@
   "scripts": {
     "build": "compile",
     "build:watch": "compile",
-    "test": "echo 'run api-test' for API-tests",
+    "test": "jest --config jest.unit.config.js --passWithNoTests --runInBand",
     "api-test": "jest --passWithNoTests --silent --forceExit",
     "format": "format src",
     "_phase:build": "compile transpile src",
-    "_phase:test": "echo 'run api-test' for API-tests",
+    "_phase:test": "jest --config jest.unit.config.js --passWithNoTests --runInBand",
     "_phase:format": "format src",
     "_phase:validate": "compile validate"
   },
