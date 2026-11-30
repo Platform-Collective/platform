@@ -7,6 +7,7 @@ import contact, {
   type SocialIdentityRef
 } from '@hcengineering/contact'
 import core, {
+  BATCH_LIMITS,
   buildSocialIdString,
   generateId,
   pickPrimarySocialId,
@@ -51,6 +52,7 @@ import type { OutgoingHttpHeaders } from 'http2'
 import { compress } from 'snappy'
 import { promisify } from 'util'
 import { gzip } from 'zlib'
+import { createBatchHandler, createBatchRegistry, sendBatchJson } from './batch'
 import { retrieveJson } from './utils'
 
 import platform, { PlatformError, unknownError } from '@hcengineering/platform'
@@ -147,6 +149,7 @@ async function sendJson (
 
 export function registerRPC (app: Express, sessions: SessionManager, ctx: MeasureContext, accountsUrl: string): void {
   const rpcSessions = new Map<string, RPCClientInfo>()
+  const handleBatch = createBatchHandler(createBatchRegistry())
 
   function getAccountClient (token?: string): AccountClient {
     return getAccountClientRaw(accountsUrl, token)
@@ -192,19 +195,30 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
       token: string
     ) => Promise<void>
   ): Promise<void> {
+    const batch = method === 'batch'
+    const rejectBatch = (status: number, code: string): void => {
+      if (!res.destroyed && !res.headersSent) {
+        sendBatchJson(res, status, { error: { code } }, { Connection: 'close' })
+      }
+    }
     try {
       if (req.params.workspaceId === undefined || req.params.workspaceId === '') {
         res.writeHead(400, {})
         res.end('Missing workspace')
         return
       }
-      let token = req.headers.authorization as string
+      const authorization = req.headers.authorization
+      if (batch && (authorization === undefined || !/^Bearer +\S+$/i.test(authorization))) {
+        rejectBatch(401, 'unauthorized')
+        return
+      }
+      let token = authorization as string
       if (token === null) {
         sendError(res, 401, { message: 'Missing Authorization header' })
         return
       }
-      const workspaceId = decodeURIComponent(req.params.workspaceId)
-      token = token.split(' ')[1]
+      const workspaceId = batch ? req.params.workspaceId : decodeURIComponent(req.params.workspaceId)
+      token = batch ? token.slice(6).trim() : token.split(' ')[1]
 
       // Verify signature, expiry, and (for revokable API tokens) revocation.
       let decodedToken: Token
@@ -214,11 +228,13 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         // Keep the response opaque, but leave operators something to debug with:
         // expired, revoked and unverifiable all look identical from outside.
         ctx.warn('REST token rejected', { method, error: err?.message })
-        sendError(res, 401, { message: 'Invalid or revoked token' })
+        if (batch) rejectBatch(401, 'unauthorized')
+        else sendError(res, 401, { message: 'Invalid or revoked token' })
         return
       }
       if (workspaceId !== decodedToken.workspace) {
-        sendError(res, 403, { message: 'Invalid workspace', workspace: decodedToken.workspace })
+        if (batch) rejectBatch(403, 'forbidden')
+        else sendError(res, 403, { message: 'Invalid workspace', workspace: decodedToken.workspace })
         return
       }
 
@@ -228,6 +244,10 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         const cs: ConnectionSocket = createClosingSocket(token, rpcSessions)
         const s = await sessions.addSession(ctx, cs, decodedToken, token, token)
         if (!('session' in s)) {
+          if (batch) {
+            rejectBatch(403, 'forbidden')
+            return
+          }
           sendError(res, 403, {
             message: 'Failed to create session',
             mode: 'specialError' in s ? (s.specialError ?? '') : 'upgrading'
@@ -249,6 +269,13 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         }
       )
       if (rateLimit !== undefined) {
+        if (batch) {
+          sendBatchJson(res, 429, { error: { code: 'rejected' } }, {
+            ...rateLimitToHeaders(rateLimit),
+            Connection: 'close'
+          })
+          return
+        }
         const { remaining, limit, reset, retryAfter } = rateLimit
         const retryHeaders: OutgoingHttpHeaders = {
           ...keepAliveOptions,
@@ -269,7 +296,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         )
       }
     } catch (err: any) {
-      sendError(res, 500, { message: 'Failed to execute operation', error: err.message })
+      if (batch) rejectBatch(503, 'unavailable')
+      else sendError(res, 500, { message: 'Failed to execute operation', error: err.message })
     }
   }
 
@@ -309,6 +337,13 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
 
       const result = await session.findAllRaw(ctx, _class, query, options)
       await sendJson(req, res, result, rateLimitToHeaders(rateLimit))
+    })
+  })
+
+  app.post('/api/v1/batch/:workspaceId', (req, res) => {
+    const deadline = AbortSignal.timeout(BATCH_LIMITS.durationMs)
+    void withSession(req, res, 'batch', async (ctx, session, rateLimit) => {
+      await handleBatch(req, res, ctx, session, rateLimitToHeaders(rateLimit), deadline)
     })
   })
 

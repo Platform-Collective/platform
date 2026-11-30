@@ -36,3 +36,5 @@ export * from './service'
 export * from './stats'
 export * from './triggers'
 export * from './queue'
+
+export * from './batch'
