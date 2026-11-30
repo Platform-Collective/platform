@@ -74,7 +74,7 @@ function record (value: unknown): value is Record<string, unknown> {
 }
 
 function isReference (value: unknown): value is string {
-  return typeof value === 'string' && /^[A-Za-z0-9_.:@-]{1,160}$/.test(value)
+  return typeof value === 'string' && value.length > 0 && value.length <= 160 && !/[^A-Za-z0-9_.:@-]/.test(value)
 }
 
 function isSafeValue (value: unknown, depth = 0): boolean {
@@ -161,8 +161,13 @@ function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
     return false
   }
   const domain = hierarchy.findDomain(item.class)
-  if (domain === undefined || domain === DOMAIN_MODEL || domain === DOMAIN_MODEL_TX ||
-    domain === DOMAIN_SPACE || domain === DOMAIN_TX) {
+  if (
+    domain === undefined ||
+    domain === DOMAIN_MODEL ||
+    domain === DOMAIN_MODEL_TX ||
+    domain === DOMAIN_SPACE ||
+    domain === DOMAIN_TX
+  ) {
     return false
   }
   const attributes = hierarchy.getAllAttributes(item.class)

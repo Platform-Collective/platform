@@ -7,12 +7,15 @@ import core, {
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
+  TxFactory,
   toFindResult,
   type Account,
   type AccountUuid,
   type Class,
   type Doc,
   type Domain,
+  type MeasureContext,
+  type PersonId,
   type Ref,
   type SessionData,
   type Space,
@@ -45,6 +48,7 @@ const PROTECTED_CLASS = 'test.class.Configuration' as Ref<Class<Doc>>
 
 describe('bulk write HTTP', () => {
   let server: Server
+  let baseUrl: string
   let url: string
   let activeMember: boolean
   let writes: Tx[]
@@ -86,15 +90,15 @@ describe('bulk write HTTP', () => {
         super(context)
       }
 
-      override async tx (_ctx: MeasureMetricsContext, txes: Tx[]): Promise<TxMiddlewareResult> {
+      override async tx (_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
         writes.push(...txes)
         return {}
       }
     })()
     const apply = await ApplyTxMiddleware.create(measure, context, storage)
     const pipeline = await ConfigurationMiddleware.create(measure, context, apply)
-    account = { role: AccountRole.User, primarySocialId: core.account.System }
-    const operation = measure as MeasureMetricsContext<SessionData>
+    account = { role: AccountRole.User, primarySocialId: 'email:bulk@example.test' as PersonId }
+    const operation = measure as MeasureContext<SessionData>
     operation.contextData = { account, admin: false } as SessionData
     const ctx = { ctx: operation, pipeline: { context } } as ClientSessionCtx
     txRaw = jest.fn(async (_ctx: ClientSessionCtx, tx: Tx) => ({
@@ -129,7 +133,8 @@ describe('bulk write HTTP', () => {
     })
     const address = server.address()
     if (address === null || typeof address === 'string') throw new Error('Expected TCP address')
-    url = `http://127.0.0.1:${address.port}/api/v1/bulk-write/${WORKSPACE}`
+    baseUrl = `http://127.0.0.1:${address.port}/api/v1`
+    url = `${baseUrl}/bulk-write/${WORKSPACE}`
   })
 
   afterEach(async () => {
@@ -166,6 +171,37 @@ describe('bulk write HTTP', () => {
     expect(writes).toHaveLength(2)
     expect(writes.map((tx) => tx.objectSpace)).toEqual([SPACE, SPACE])
     expect(result.groups[0].ids).toHaveLength(1)
+  })
+
+  it('sends 100 creates in one HTTP request with four result groups', async () => {
+    const factory = new TxFactory(account.primarySocialId)
+    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+    for (let index = 0; index < 4; index++) {
+      const txes = Array.from({ length: 25 }, () => factory.createTxCreateDoc(EXAMPLE, SPACE, {}))
+      const apply = factory.createTxApplyIf(SPACE, undefined, [], [], txes, undefined)
+      const response = await fetch(`${baseUrl}/tx/${WORKSPACE}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(apply)
+      })
+      expect(response.status).toBe(200)
+      await response.json()
+    }
+    expect(writes).toHaveLength(100)
+    expect(txRaw).toHaveBeenCalledTimes(4)
+
+    const start = writes.length
+    const groups = Array.from({ length: 4 }, () => group(SPACE, 25))
+    const response = await post('four-groups', { groups })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result.groups).toHaveLength(4)
+    for (const groupResult of result.groups) {
+      expect(groupResult.status).toBe('acknowledged')
+      expect(groupResult.ids).toHaveLength(25)
+    }
+    expect(writes.slice(start)).toHaveLength(100)
+    expect(txRaw).toHaveBeenCalledTimes(104)
   })
 
   it('replays identical bytes, rejects a different body and rechecks current membership', async () => {
