@@ -564,12 +564,12 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
       read?.signal.throwIfAborted()
       return new Set(result?.keys())
     }
+    if (read !== undefined) return await load()
     const pending = load()
-    if (read === undefined) this._domainSpaces.set(domain, pending)
-    const assigned = read === undefined ? pending : current
+    this._domainSpaces.set(domain, pending)
     try {
       const spaces = await pending
-      if (this._domainSpaces.get(domain) === assigned) this._domainSpaces.set(domain, spaces)
+      if (this._domainSpaces.get(domain) === pending) this._domainSpaces.set(domain, spaces)
       return spaces
     } catch (err) {
       if (this._domainSpaces.get(domain) === pending) this._domainSpaces.delete(domain)
@@ -581,7 +581,11 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     ctx: MeasureContext,
     domain: Domain,
     spaces: Ref<Space>[]
-  ): Promise<{ result: Set<Ref<Space>>, allDomainSpaces: boolean, domainSpaces: Set<Ref<Space>> }> {
+  ): Promise<{ result: Set<Ref<Space>>, allDomainSpaces: boolean, domainSpaces?: Set<Ref<Space>> }> {
+    if (getDatabaseReadControl() !== undefined) {
+      // Keep a concrete authorization predicate even if a concurrent write adds a new domain space.
+      return { result: new Set(spaces), allDomainSpaces: false }
+    }
     const domainSpaces = await this.getDomainSpaces(ctx, domain)
     const result = new Set(spaces.filter((p) => domainSpaces.has(p)))
     return {
@@ -612,7 +616,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
       }
     } else if (query.$in != null) {
       query.$in = query.$in.filter((p) => spaces.result.has(p))
-      if (query.$in.length === spaces.domainSpaces.size) {
+      if (query.$in.length === spaces.domainSpaces?.size) {
         // all domain spaces
         delete query.$in
       }
@@ -683,7 +687,11 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
             }
           } else {
             // Check if spaces are greater than 85% of all domain spaces. In this case, return all and filter on the client.
-            if (spaces.result.size / spaces.domainSpaces.size > 0.85 && options?.limit === undefined) {
+            if (
+              spaces.domainSpaces !== undefined &&
+              spaces.result.size / spaces.domainSpaces.size > 0.85 &&
+              options?.limit === undefined
+            ) {
               clientFilterSpaces = spaces.result
               delete newQuery.space
             } else {
