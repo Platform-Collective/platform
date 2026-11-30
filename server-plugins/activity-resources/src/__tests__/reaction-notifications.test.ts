@@ -96,8 +96,8 @@ function fixture (actor: PersonId, modifier: PersonId = actor): { tx: TxCreateDo
   jest.mocked(getCommonNotificationTxes).mockResolvedValue([notificationTx])
   jest.mocked(translate).mockResolvedValue('Message')
 
-  const ctx = new MeasureMetricsContext<SessionData>('reaction-test', {})
-  ctx.contextData = {
+  const ctx = new MeasureMetricsContext('reaction-test', {})
+  const session: SessionData = {
     broadcast: { txes: [], targets: {}, queue: [], sessions: {} },
     contextCache: new Map(),
     removedMap: new Map(),
@@ -117,6 +117,7 @@ function fixture (actor: PersonId, modifier: PersonId = actor): { tx: TxCreateDo
       [otherSocial, { accontUuid: otherAccount, role: AccountRole.User }]
     ])
   }
+  ctx.contextData = session
   const control = {
     ctx,
     hierarchy: {},
