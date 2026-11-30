@@ -39,7 +39,6 @@ import core, {
 import { rpcJSONReplacer, type RateLimitInfo } from '@hcengineering/rpc'
 import {
   wrapPipeline,
-  type BatchRegistry,
   type ClientSessionCtx,
   type ConnectionSocket,
   type Session,
@@ -53,7 +52,7 @@ import type { OutgoingHttpHeaders } from 'http2'
 import { compress } from 'snappy'
 import { promisify } from 'util'
 import { gzip } from 'zlib'
-import { createBatchHandler, createBatchRegistry, sendBatchJson } from './batch'
+import { createBatchHandler, createBatchRegistry, sendBatchJson, type BatchRegistryFactory } from './batch'
 import { retrieveJson } from './utils'
 
 import platform, { PlatformError, unknownError } from '@hcengineering/platform'
@@ -153,7 +152,7 @@ export function registerRPC (
   sessions: SessionManager,
   ctx: MeasureContext,
   accountsUrl: string,
-  batchRegistry: BatchRegistry = createBatchRegistry()
+  batchRegistry: BatchRegistryFactory = createBatchRegistry()
 ): void {
   const rpcSessions = new Map<string, RPCClientInfo>()
   const handleBatch = createBatchHandler(batchRegistry)
@@ -277,7 +276,7 @@ export function registerRPC (
       )
       if (rateLimit !== undefined) {
         if (batch) {
-          if (res.destroyed) return
+          if (res.destroyed || res.headersSent) return
           sendBatchJson(res, 429, { error: { code: 'rejected' } }, {
             ...rateLimitToHeaders(rateLimit),
             Connection: 'close'
@@ -350,9 +349,17 @@ export function registerRPC (
 
   app.post('/api/v1/batch/:workspaceId', (req, res) => {
     const deadline = AbortSignal.timeout(BATCH_LIMITS.durationMs)
+    const onTimeout = (): void => {
+      if (!res.destroyed && !res.headersSent) {
+        sendBatchJson(res, 422, { error: { code: 'budgetExceeded' } }, { Connection: 'close' })
+      }
+    }
+    deadline.addEventListener('abort', onTimeout, { once: true })
     void withSession(req, res, 'batch', async (ctx, session, rateLimit) => {
+      deadline.removeEventListener('abort', onTimeout)
+      if (res.destroyed || res.headersSent) return
       await handleBatch(req, res, ctx, session, rateLimitToHeaders(rateLimit), deadline)
-    })
+    }).finally(() => deadline.removeEventListener('abort', onTimeout))
   })
 
   app.post('/api/v1/find-all/:workspaceId', (req, res) => {

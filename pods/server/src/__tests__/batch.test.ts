@@ -18,7 +18,6 @@ import core, {
   type FindOptions,
   type FindResult,
   type MeasureContext,
-  type PersonUuid,
   type Ref,
   type Space,
   type WorkspaceUuid
@@ -32,6 +31,7 @@ import {
   createDummyQueue,
   createPipeline,
   executeBatch,
+  validateBatch,
   type ClientSessionCtx,
   type Session
 } from '@hcengineering/server-core'
@@ -141,7 +141,7 @@ describe('read batch wire contract', () => {
         type: SocialIdType.EMAIL,
         value: 'batch@example.test',
         key: 'email:batch@example.test',
-        personUuid: ACCOUNT as PersonUuid
+        personUuid: ACCOUNT
       }]
     })
     clientCtx = {
@@ -196,6 +196,7 @@ describe('read batch wire contract', () => {
     expect(res.headers.get('etag')).toBeNull()
     expect(rate).toHaveBeenCalledTimes(1)
     expect(read).toHaveBeenCalledTimes(2)
+    expect(read.mock.calls[0][3]).toMatchObject({ projection: { _id: 1, _class: 1, space: 1 } })
     expect(await res.json()).toEqual({
       outcome: 'completed',
       results: [
@@ -250,7 +251,7 @@ describe('read batch wire contract', () => {
     expect(Buffer.byteLength(JSON.stringify(req))).toBeLessThan(inputBytes)
     read.mockClear()
     const result = await executeBatch(session, clientCtx, req, {
-      registry: createBatchRegistry(),
+      registry: createBatchRegistry(clientCtx.pipeline.context.hierarchy),
       signal: new AbortController().signal,
       limits: { ...BATCH_LIMITS, inputBytes }
     })
@@ -263,6 +264,36 @@ describe('read batch wire contract', () => {
         { id: 'third', index: 2, state: 'skipped', error: { code: 'notStarted' } }
       ]
     })
+  })
+
+  it('returns the failed position when a read stalls and starts no later reads', async () => {
+    const registry = createBatchRegistry(clientCtx.pipeline.context.hierarchy)
+    expect(validateBatch(makeRequest(), registry, BATCH_LIMITS)).toHaveLength(2)
+    const abort = new AbortController()
+    const interrupted = jest.fn()
+    let finish: (result: FindResult<Doc>) => void = () => {}
+    const pending = new Promise<FindResult<Doc>>((resolve) => { finish = resolve })
+    read.mockClear().mockImplementationOnce(() => {
+      abort.abort()
+      return pending
+    })
+    try {
+      await expect(executeBatch(session, clientCtx, makeRequest(), {
+        registry,
+        signal: abort.signal,
+        onInterrupted: interrupted
+      })).resolves.toEqual({
+        outcome: 'partial',
+        results: [
+          { id: 'first', index: 0, state: 'failed', error: { code: 'budgetExceeded' } },
+          { id: 'second', index: 1, state: 'skipped', error: { code: 'notStarted' } }
+        ]
+      })
+      expect(interrupted).toHaveBeenCalledTimes(1)
+      expect(read).toHaveBeenCalledTimes(1)
+    } finally {
+      finish(await clientCtx.pipeline.context.modelDb.findAll(core.class.Doc, { _id: 'missing' as Ref<Doc> }))
+    }
   })
 
   it.each([
@@ -340,6 +371,46 @@ describe('read batch wire contract', () => {
     })
     expect(status).toBe(extra === 0 ? 200 : 413)
     expect(read).toHaveBeenCalledTimes(extra === 0 ? 2 : 0)
+  })
+
+  it('charges weighted work across requests and replenishes it after the window', async () => {
+    const req: BatchRequest = {
+      version: 1,
+      mode: 'bestEffort',
+      steps: [{
+        id: 'first',
+        op: 'core.findAll',
+        args: {
+          class: core.class.Space,
+          where: { _id: { $in: Array.from({ length: 32 }, (_, index) => `missing-${index}`) } },
+          select: ['_id'],
+          limit: 32
+        }
+      }]
+    }
+    const now = performance.now()
+    const clock = jest.spyOn(performance, 'now').mockReturnValue(now + BATCH_LIMITS.workWindowMs)
+    try {
+      for (let index = 0; index < 3; index++) {
+        const response = await post(req)
+        expect(response.status).toBe(200)
+        await response.json()
+      }
+      read.mockClear()
+      const exhausted = await post(req)
+      expect(exhausted.status).toBe(429)
+      expect(exhausted.headers.get('retry-after')).toBe('30')
+      expect(await exhausted.json()).toEqual({ error: { code: 'rejected' } })
+      expect(read).not.toHaveBeenCalled()
+
+      clock.mockReturnValue(now + 2 * BATCH_LIMITS.workWindowMs)
+      const replenished = await post(req)
+      expect(replenished.status).toBe(200)
+      await replenished.json()
+      expect(read).toHaveBeenCalledTimes(1)
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('uses the same last-slot rule as a single RPC', async () => {

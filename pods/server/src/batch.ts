@@ -12,9 +12,11 @@ import core, {
   type DocumentQuery,
   type Domain,
   type Hierarchy,
+  type Projection,
   type Ref
 } from '@hcengineering/core'
 import {
+  BatchAdmissionError,
   BatchError,
   executeBatch,
   isBatchIdentifier,
@@ -48,10 +50,10 @@ function isField (value: unknown): value is string {
   )
 }
 
-function createFindOperation (list: boolean): BatchOperation {
+function createFindOperation (hierarchy: Hierarchy, list: boolean): BatchOperation {
   return {
     name: list ? 'core.findAll' : 'core.findOne',
-    prepare (input, { identifier, limits, hierarchy }) {
+    prepare (input, { identifier, limits }) {
       if (
         !isBatchRecord(input) ||
         Object.keys(input).length !== (list ? 4 : 3) ||
@@ -97,6 +99,13 @@ function createFindOperation (list: boolean): BatchOperation {
       }
       if (items.length > limits.inValues) throw new BatchError('tooLarge')
       const identifiers = items.map(identifier)
+      // Keep visibility fields available to middleware, then apply the requested public projection.
+      const projection: Projection<Doc> = {
+        _id: 1,
+        _class: 1,
+        space: 1,
+        ...Object.fromEntries(select.map((field) => [field, 1]))
+      }
 
       return {
         rows: Math.min(limit, items.length),
@@ -122,8 +131,9 @@ function createFindOperation (list: boolean): BatchOperation {
               const uniqueIds = [...new Set(ids)]
               const query: DocumentQuery<Doc> = { _id: uniqueIds.length === 1 ? uniqueIds[0] : { $in: uniqueIds } }
               const result = await findAll(objectClass, query, {
-                limit,
-                sort: { _id: SortingOrder.Ascending }
+                limit: Math.min(limit, uniqueIds.length),
+                sort: { _id: SortingOrder.Ascending },
+                projection
               })
               const docs: BatchDocument[] = []
               let projectedBytes = 0
@@ -161,7 +171,7 @@ function createFindOperation (list: boolean): BatchOperation {
 function findBatchDomain (hierarchy: Hierarchy, objectClass: Ref<Class<Doc>>): Domain | undefined {
   const seen = new Set<string>()
   let current = hierarchy.findClass(objectClass)
-  while (current !== undefined && !seen.has(current._id)) {
+  while (current !== undefined && !seen.has(current._id) && seen.size < 128) {
     if (current.domain !== undefined) return current.domain
     seen.add(current._id)
     current = current.extends === undefined ? undefined : hierarchy.findClass(current.extends)
@@ -174,10 +184,12 @@ function canSelect (hierarchy: Hierarchy, objectClass: Ref<Class<Doc>>, field: s
   return attribute !== undefined && attribute.hidden !== true && SCALAR_TYPES.has(attribute.type._class)
 }
 
-export function createBatchRegistry (): Map<string, BatchOperation> {
+export type BatchRegistryFactory = (hierarchy: Hierarchy) => BatchRegistry
+
+export function createBatchRegistry (hierarchy: Hierarchy): Map<string, BatchOperation> {
   const operations = new Map<string, BatchOperation>()
-  registerBatchOperation(operations, createFindOperation(false))
-  registerBatchOperation(operations, createFindOperation(true))
+  registerBatchOperation(operations, createFindOperation(hierarchy, false))
+  registerBatchOperation(operations, createFindOperation(hierarchy, true))
   return operations
 }
 
@@ -197,7 +209,14 @@ export function sendBatchJson (
   res.end(body)
 }
 
-export function createBatchHandler (registry: BatchRegistry): (
+interface WorkWindow {
+  expires: number
+  work: number
+}
+
+const MAX_WORK_WINDOWS = 4096
+
+export function createBatchHandler (createRegistry: BatchRegistryFactory): (
   req: Request,
   res: Response,
   ctx: ClientSessionCtx,
@@ -205,8 +224,30 @@ export function createBatchHandler (registry: BatchRegistry): (
   headers: OutgoingHttpHeaders,
   deadline: AbortSignal
 ) => Promise<void> {
+  const registries = new WeakMap<Hierarchy, BatchRegistry>()
   const active = new Map<string, number>()
+  const workWindows = new Map<string, WorkWindow>()
   let total = 0
+
+  function admitWork (key: string, work: number): void {
+    const now = performance.now()
+    for (const [key, window] of workWindows) {
+      if (window.expires > now) break
+      workWindows.delete(key)
+    }
+    const window = workWindows.get(key)
+    if (window !== undefined) {
+      if (window.work + work > BATCH_LIMITS.workPerAccountWorkspace) {
+        throw new BatchAdmissionError(window.expires - now)
+      }
+      window.work += work
+    } else {
+      if (workWindows.size >= MAX_WORK_WINDOWS) {
+        throw new BatchAdmissionError(BATCH_LIMITS.workWindowMs)
+      }
+      workWindows.set(key, { expires: now + BATCH_LIMITS.workWindowMs, work })
+    }
+  }
 
   return async (req, res, ctx, session, headers, deadline) => {
     if (session.getRawAccount().role === AccountRole.DocGuest || session.token.grant != null) {
@@ -224,18 +265,44 @@ export function createBatchHandler (registry: BatchRegistry): (
     const disconnected = new AbortController()
     const onClose = (): void => disconnected.abort()
     res.once('close', onClose)
-    const signal = AbortSignal.any([deadline, disconnected.signal])
+    const signals = [deadline, disconnected.signal]
+    if (session.token.exp !== undefined) {
+      const remainingMs = session.token.exp * 1000 - Date.now()
+      if (remainingMs <= BATCH_LIMITS.durationMs) {
+        signals.push(remainingMs > 0 ? AbortSignal.timeout(Math.ceil(remainingMs)) : AbortSignal.abort())
+      }
+    }
+    const signal = AbortSignal.any(signals)
+    let pending: Promise<unknown> | undefined
 
     try {
       if (req.headers['content-encoding'] != null && req.headers['content-encoding'] !== 'identity') {
         throw new BatchError('invalidBatch')
       }
       const input = await readLimitedJson(req, BATCH_LIMITS.inputBytes, signal)
-      const result = await executeBatch(session, ctx, input, { registry, signal })
+      const { hierarchy, workspace } = ctx.pipeline.context
+      let registry = registries.get(hierarchy)
+      if (registry === undefined) {
+        registry = createRegistry(hierarchy)
+        registries.set(hierarchy, registry)
+      }
+      const result = await executeBatch(session, ctx, input, {
+        registry,
+        signal,
+        admitWork: (work) => admitWork(`${actor}/${workspace.uuid}`, work),
+        onInterrupted: (read) => { pending = read }
+      })
       if (!res.destroyed && !disconnected.signal.aborted) sendBatchJson(res, 200, result, headers)
     } catch (err) {
       if (res.destroyed || disconnected.signal.aborted || res.headersSent) return
-      if (err instanceof BatchError) {
+      if (err instanceof BatchAdmissionError) {
+        sendBatchJson(res, 429, { error: { code: 'rejected' } }, {
+          ...headers,
+          'Retry-After': String(Math.ceil(err.retryAfterMs / 1000)),
+          'Retry-After-ms': String(Math.ceil(err.retryAfterMs)),
+          Connection: 'close'
+        })
+      } else if (err instanceof BatchError) {
         const code = err.code
         const status = { invalidBatch: 400, tooLarge: 413, unsupportedOperationOrMode: 422, budgetExceeded: 422 }[code]
         sendBatchJson(res, status, { error: { code, step: err.step } }, { ...headers, Connection: 'close' })
@@ -244,6 +311,8 @@ export function createBatchHandler (registry: BatchRegistry): (
       }
     } finally {
       res.off('close', onClose)
+      // Keep the workspace and concurrency slot occupied until an interrupted adapter read settles.
+      await pending?.catch(() => {})
       total--
       const count = active.get(actor) ?? 1
       if (count <= 1) active.delete(actor)

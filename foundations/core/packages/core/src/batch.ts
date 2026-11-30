@@ -53,6 +53,8 @@ export interface BatchLimits {
   listRows: number
   totalRows: number
   work: number
+  workPerAccountWorkspace: number
+  workWindowMs: number
   durationMs: number
   activePerAccount: number
   activeTotal: number
@@ -67,6 +69,8 @@ export const BATCH_LIMITS: Readonly<BatchLimits> = {
   listRows: 32,
   totalRows: 64,
   work: 96,
+  workPerAccountWorkspace: 192,
+  workWindowMs: 30000,
   durationMs: 5000,
   activePerAccount: 2,
   activeTotal: 16

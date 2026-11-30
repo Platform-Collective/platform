@@ -11,7 +11,6 @@ import {
   type DocumentQuery,
   type FindOptions,
   type FindResult,
-  type Hierarchy,
   type Ref
 } from '@hcengineering/core'
 
@@ -24,9 +23,15 @@ type Identifier = (values: StepValues) => string
 export class BatchError extends Error {
   constructor (
     readonly code: 'invalidBatch' | 'tooLarge' | 'unsupportedOperationOrMode' | 'budgetExceeded',
-    readonly step?: { id: string, index: number }
+    readonly step?: { id?: string, index: number }
   ) {
     super(code)
+  }
+}
+
+export class BatchAdmissionError extends Error {
+  constructor (readonly retryAfterMs: number) {
+    super('Batch work allowance exhausted')
   }
 }
 
@@ -43,7 +48,6 @@ export interface AuthorizedBatchStep {
 
 export interface BatchPreparation {
   limits: Readonly<BatchLimits>
-  hierarchy: Hierarchy
   identifier: (input: unknown) => Identifier
 }
 
@@ -87,7 +91,6 @@ export function validateBatch (
   input: unknown,
   registry: BatchRegistry,
   limits: Readonly<BatchLimits>,
-  hierarchy: Hierarchy
 ): PreparedStep[] {
   if (
     !isBatchRecord(input) ||
@@ -110,7 +113,7 @@ export function validateBatch (
   let work = 0
   return input.steps.map((step: unknown, index: number): PreparedStep => {
     if (!isBatchRecord(step) || typeof step.id !== 'string' || !/^[\w-]{1,32}$/.test(step.id)) {
-      throw new BatchError('invalidBatch')
+      throw new BatchError('invalidBatch', { index })
     }
     const position = { id: step.id, index }
     if (Object.keys(step).length !== 3 || typeof step.op !== 'string' || !Object.hasOwn(step, 'args')) {
@@ -124,7 +127,6 @@ export function validateBatch (
     try {
       operation = handler.prepare(step.args, {
         limits,
-        hierarchy,
         identifier (value) {
           if (isBatchIdentifier(value)) return () => value
           if (
@@ -154,6 +156,10 @@ export function validateBatch (
       if (err instanceof BatchError) throw new BatchError(err.code, position)
       throw err
     }
+    if (!Number.isSafeInteger(operation.rows) || operation.rows < 0 ||
+      !Number.isSafeInteger(operation.work) || operation.work < 1) {
+      throw new Error('Invalid batch operation estimate')
+    }
     rows += operation.rows
     work += operation.work
     if (rows > limits.totalRows || work > limits.work) throw new BatchError('tooLarge', position)
@@ -170,15 +176,44 @@ export interface BatchExecutionOptions {
   registry: BatchRegistry
   limits?: Readonly<BatchLimits>
   signal: AbortSignal
+  admitWork?: (work: number) => void
+  onInterrupted?: (pending: Promise<unknown>) => void
+}
+
+function runUntilAborted<T> (
+  pending: Promise<T>,
+  signal: AbortSignal,
+  onInterrupted: BatchExecutionOptions['onInterrupted']
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => {
+      onInterrupted?.(pending)
+      reject(new BatchError('budgetExceeded'))
+    }
+    if (signal.aborted) onAbort()
+    else signal.addEventListener('abort', onAbort, { once: true })
+    void pending.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (err: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(err)
+      }
+    )
+  })
 }
 
 export async function executeBatch (
   session: Pick<Session, 'findAllRaw'>,
   ctx: ClientSessionCtx,
   input: unknown,
-  { registry, limits = BATCH_LIMITS, signal }: BatchExecutionOptions
+  { registry, limits = BATCH_LIMITS, signal, admitWork, onInterrupted }: BatchExecutionOptions
 ): Promise<BatchResult> {
-  const steps = validateBatch(input, registry, limits, ctx.pipeline.context.hierarchy)
+  const steps = validateBatch(input, registry, limits)
+  if (signal.aborted) throw new BatchError('budgetExceeded')
+  admitWork?.(steps.reduce((work, step) => work + step.operation.work, 0))
   const values = new Map<string, BatchValue>()
   const results: BatchStepResult[] = []
   // Reserve room for the envelope and a terminal status for every step.
@@ -200,10 +235,20 @@ export async function executeBatch (
       const { args, execute } = operation.resolve(values)
       expandedBytes += Buffer.byteLength(JSON.stringify(args))
       if (expandedBytes > limits.inputBytes) throw new BatchError('budgetExceeded')
-      const value = await execute({
-        findAll: async (objectClass, query, options) => await session.findAllRaw(ctx, objectClass, query, options),
+      let remainingWork = operation.work
+      let remainingRows = operation.rows
+      const pending = execute({
+        findAll: async (objectClass, query, options) => {
+          const limit = options.limit ?? 0
+          if (signal.aborted || --remainingWork < 0 || limit < 1 || limit > remainingRows) {
+            throw new BatchError('budgetExceeded')
+          }
+          remainingRows -= limit
+          return await session.findAllRaw(ctx, objectClass, query, options)
+        },
         signal
       })
+      const value = await runUntilAborted(pending, signal, onInterrupted)
       const result: BatchStepResult = { id, index, state: 'ok', value }
       outputBytes += Buffer.byteLength(JSON.stringify(result)) + 1
       if (signal.aborted || outputBytes > limits.outputBytes) throw new BatchError('budgetExceeded')
