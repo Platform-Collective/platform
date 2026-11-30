@@ -587,7 +587,6 @@ export function buildConfigLookup<T extends Doc> (
 }
 
 export async function buildModel (options: BuildModelOptions): Promise<AttributeModel[]> {
-  // eslint-disable-next-line array-callback-return
   const model = options.keys
     .map((key) => (typeof key === 'string' ? { key } : key))
     .map(async (key) => {

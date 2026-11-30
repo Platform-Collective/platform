@@ -3,10 +3,10 @@
 import core, {
   ClassifierKind,
   Hierarchy,
+  ModelDb,
   TxFactory,
   type Class,
   type Client,
-  type Data,
   type Doc,
   type Obj,
   type Ref
@@ -49,7 +49,7 @@ function createHierarchy (): Hierarchy {
       txFactory.createTxCreateDoc(
         core.class.Class,
         core.space.Model,
-        { kind: ClassifierKind.CLASS, ...data } as unknown as Data<Class<Obj>>,
+        { kind: ClassifierKind.CLASS, label: 'Fixture' as IntlString, ...data },
         _id
       )
     )
@@ -58,6 +58,7 @@ function createHierarchy (): Hierarchy {
   createClass(core.class.Doc, { extends: core.class.Obj })
   createClass(core.class.Class, { extends: core.class.Doc })
   createClass(core.class.Attribute, { extends: core.class.Doc })
+  createClass(view.class.AttrPresenter, { extends: core.class.Doc })
   createClass(view.mixin.AttributePresenter, { extends: core.class.Class, kind: ClassifierKind.MIXIN })
 
   createClass(ownerWithArray, { extends: core.class.Doc })
@@ -80,9 +81,9 @@ function createHierarchy (): Hierarchy {
 }
 
 function createClient (hierarchy: Hierarchy): Client {
-  // No presenter override in the model, so the lookup continues with the class hierarchy.
-  const model = { findAllSync: () => [] }
-  return { getModel: () => model, getHierarchy: () => hierarchy } as unknown as Client
+  const model = new ModelDb(hierarchy)
+  const client: Pick<Client, 'getModel' | 'getHierarchy'> = { getModel: () => model, getHierarchy: () => hierarchy }
+  return client as Client
 }
 
 let findAttributePresenter: typeof ViewUtils.findAttributePresenter
