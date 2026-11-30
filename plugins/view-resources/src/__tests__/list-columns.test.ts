@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { AttributeModel } from '@hcengineering/view'
-import {
-  columnFlex,
-  columnKey,
-  columnWidth,
-  listColumns,
-  type ListColumnLayout
-} from '../components/list/list-columns'
+import { columnFlex, columnKey, columnWidth, listColumns, type ListColumnLayout } from '../components/list/list-columns'
 
 function field (key: string, displayProps: AttributeModel['displayProps'] = {}): AttributeModel {
   return {

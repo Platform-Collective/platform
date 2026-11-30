@@ -28,12 +28,7 @@
   {#each columns as field, index}
     {@const key = columnKey(field)}
     {@const width = columnWidth(key, layout)}
-    <div
-      class="heading"
-      class:flexible={columnFlex(key, layout)}
-      data-column-key={key}
-      style:min-width={`${width}px`}
-    >
+    <div class="heading" class:flexible={columnFlex(key, layout)} data-column-key={key} style:min-width={`${width}px`}>
       <span id={`${id}-${index}`} use:tooltip={{ label: field.label }}><Label label={field.label} /></span>
       {#if key !== '' && !layout.compact && layout.resize !== undefined}
         <ColumnResizeHandle

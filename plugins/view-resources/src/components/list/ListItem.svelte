@@ -123,7 +123,10 @@
       <IconCircles size={'small'} />
     </div>
   </div>
-  <div class="selection-cell flex-center relative mr-1" use:tooltip={{ label: view.string.Select, direction: 'bottom' }}>
+  <div
+    class="selection-cell flex-center relative mr-1"
+    use:tooltip={{ label: view.string.Select, direction: 'bottom' }}
+  >
     <div class="antiList-cells__notifyCell">
       <div class="antiList-cells__checkCell">
         <CheckBox

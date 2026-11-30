@@ -22,7 +22,7 @@ export const MIN_COLUMN_WIDTH = 48
 export const MAX_COLUMN_WIDTH = 800
 
 export function columnKey (field: string | BuildModelKey): string {
-  return typeof field === 'string' ? field : field.displayProps?.key ?? (field.key || field.label || '')
+  return typeof field === 'string' ? field : (field.displayProps?.key ?? (field.key || field.label || ''))
 }
 
 export function listColumns (

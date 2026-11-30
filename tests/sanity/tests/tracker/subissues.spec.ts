@@ -67,7 +67,10 @@ test.describe('Tracker sub-issues tests', () => {
     const link = page.locator('div.listGrid a', { hasText: child.title })
     const group = page.locator('.category-container').filter({ has: link })
     await expect(link).toBeVisible()
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 960, height: 768 }]) {
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 960, height: 768 }
+    ]) {
       await page.setViewportSize(viewport)
       await group.screenshot({ path: testInfo.outputPath('sub-issues-' + viewport.width + '.png') })
     }

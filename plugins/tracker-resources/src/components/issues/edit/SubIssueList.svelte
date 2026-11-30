@@ -95,11 +95,8 @@
   }
 
   $: savedConfig = preference.find((it) => it.attachedTo === viewlet._id)?.config
-  $: config =
-    savedConfig ?? viewlet.config.filter((field) => !defaultHiddenColumns.includes(columnKey(field)))
-  $: listConfigurations = adjustableColumns
-    ? { ...configurations, [tracker.class.Issue]: config }
-    : configurations
+  $: config = savedConfig ?? viewlet.config.filter((field) => !defaultHiddenColumns.includes(columnKey(field)))
+  $: listConfigurations = adjustableColumns ? { ...configurations, [tracker.class.Issue]: config } : configurations
 
   let list: List
 
