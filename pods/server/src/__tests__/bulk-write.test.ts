@@ -63,6 +63,11 @@ describe('bulk write HTTP', () => {
     const hierarchy = new Hierarchy()
     for (const tx of [
       ...genMinModel(),
+      createClass(core.class.TxApplyIf, {
+        kind: ClassifierKind.CLASS,
+        label: 'Conditional write' as IntlString,
+        extends: core.class.Tx
+      }),
       createClass(EXAMPLE, {
         kind: ClassifierKind.CLASS,
         label: 'Example' as IntlString,
