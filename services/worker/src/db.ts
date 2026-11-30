@@ -25,7 +25,7 @@ export interface DelayedEventRecord {
 }
 
 const delayedEventsTable = 'time_machine.delayed_events'
-const EXPIRED_EVENT_BATCH_SIZE = 100
+export const EXPIRED_EVENT_BATCH_SIZE = 100
 
 export class TimeMachineDB {
   constructor (private readonly client: postgres.Sql) {}
