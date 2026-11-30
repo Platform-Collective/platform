@@ -167,7 +167,7 @@
 
   let search: string = ''
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ changeContent: void }>()
 
   $: getValues(search)
 </script>
@@ -176,8 +176,8 @@
   <div class="header">
     <EditWithIcon
       icon={IconSearch}
-      size={'large'}
-      width={'100%'}
+      size="large"
+      width="100%"
       autoFocus={!$deviceOptionsStore.isMobile}
       bind:value={search}
       placeholder={presentation.string.Search}
@@ -189,7 +189,7 @@
         {#if objectsPromise}
           <Loading />
         {:else}
-          {#each [...values.keys()] as value}
+          {#each [...values.keys()] as value (value)}
             {@const realValue = [...(realValues.get(value) ?? [])][0]}
             <button
               class="menu-item no-focus content-pointer-events-none"
@@ -211,7 +211,7 @@
               {/if}
               <div class="check pointer-events-none">
                 {#if isSelected(value, selectedValues)}
-                  <Icon icon={IconCheck} size={'small'} />
+                  <Icon icon={IconCheck} size="small" />
                 {/if}
               </div>
             </button>
