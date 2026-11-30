@@ -54,7 +54,7 @@
     rollbackCategoryDrop
   } from './category-drag'
   import ListColumnHeader from './ListColumnHeader.svelte'
-  import { listColumnLayoutKey, type ListColumnLayoutStore } from './list-columns'
+  import { listColumnLayoutKey, mergeColumnModels, type ListColumnLayoutStore } from './list-columns'
   import ListHeader from './ListHeader.svelte'
   import ListItem from './ListItem.svelte'
 
@@ -501,15 +501,18 @@
 
   const listItems: ListItem[] = []
 
-  function getDocItemModel(docClass: Ref<Class<Doc>>): AttributeModel[] {
-    let res = itemModels.get(docClass)
+  $: showColumns = $columnLayout !== undefined
+  $: columnModel = showColumns ? mergeColumnModels([itemModels.get(_class) ?? [], ...itemModels.values()]) : undefined
+
+  function getDocItemModel(docClass: Ref<Class<Doc>>, models: Map<Ref<Class<Doc>>, AttributeModel[]>): AttributeModel[] {
+    let res = models.get(docClass)
     if (res) {
       return res
     }
 
     try {
       for (const ac of client.getHierarchy().getAncestors(docClass)) {
-        res = itemModels.get(ac)
+        res = models.get(ac)
 
         if (res !== undefined) {
           return res
@@ -611,7 +614,6 @@
       {:else if itemModels != null && itemModels.size > 0 && (!collapsed || wasLoaded || dragItemIndex !== undefined)}
         {@const HLimited = lastLevel ? limited.length : itemProj.length}
         {#if limited}
-          {@const columnModel = $columnLayout === undefined ? undefined : itemModels.get(_class)}
           {#if $columnLayout !== undefined && columnModel !== undefined && limited.length > 0}
             <ListColumnHeader model={columnModel} {groupByKey} layout={$columnLayout} />
           {/if}
@@ -620,7 +622,8 @@
               <ListItem
                 bind:this={listItems[i]}
                 {docObject}
-                model={columnModel ?? getDocItemModel(Hierarchy.mixinOrClass(docObject))}
+                model={getDocItemModel(Hierarchy.mixinOrClass(docObject), itemModels)}
+                {columnModel}
                 {groupByKey}
                 selected={isSelected(docObject, $focusStore)}
                 {readonly}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { AttributeModel } from '@hcengineering/view'
-import { columnFlex, columnKey, columnWidth, listColumns, type ListColumnLayout } from '../components/list/list-columns'
+import { columnFlex, columnKey, columnWidth, listColumns, mergeColumnModels, type ListColumnLayout } from '../components/list/list-columns'
 
 function field (key: string, displayProps: AttributeModel['displayProps'] = {}): AttributeModel {
   return {
@@ -36,6 +36,16 @@ describe('list column layout', () => {
     expect(listColumns(model, 'component', layout).map(columnKey)).toEqual(['identifier', 'summary'])
     expect(columnWidth(columnKey(identifier), layout)).toBe(128)
     expect(columnFlex(columnKey(title), layout)).toBe(true)
+  })
+
+  it('aligns extra subclass columns without replacing the base headings', () => {
+    const derivedTitle = { ...title, presenter: {} as AttributeModel['presenter'] }
+    const customField = field('custom-field')
+    expect(mergeColumnModels([[identifier, title], [derivedTitle, customField]])).toEqual([
+      identifier,
+      title,
+      customField
+    ])
   })
 
   it('fits essential columns on narrow panels without overwriting the desktop widths', () => {

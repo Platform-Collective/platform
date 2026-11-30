@@ -99,6 +99,26 @@ test.describe('Tracker sub-issues tests', () => {
     await page.reload()
     await expect.poll(async () => (await identifier.boundingBox())?.width).toBeCloseTo(identifierBox.width + 32, 0)
 
+    const touchHandle = await identifier.getByRole('separator').boundingBox()
+    if (touchHandle === null) throw new Error('Identifier resize handle is missing after reload')
+    const touchX = Math.round(touchHandle.x + touchHandle.width / 2)
+    const touchY = Math.round(touchHandle.y + touchHandle.height / 2)
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: touchX, y: touchY }]
+      })
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: touchX + 24, y: touchY }]
+      })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await cdp.detach()
+    }
+    await expect.poll(async () => (await identifier.boundingBox())?.width).toBeCloseTo(identifierBox.width + 56, 0)
+
     const settings = issuesDetailsPage.buttonAddSubIssue().locator('..').getByTestId('btn-viewSetting')
     await settings.click()
     const menu = page.locator('.viewlet-settings')
@@ -111,6 +131,10 @@ test.describe('Tracker sub-issues tests', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(link).toBeVisible()
     await expect(separator).toHaveCount(0)
+    const more = group.getByRole('button', { name: 'Show more', exact: true })
+    await more.click()
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    await expect(group.locator('.compact-panel')).toBeVisible()
   })
 
   test('Edit a sub-issue', async () => {

@@ -23,7 +23,11 @@
   $: columns = listColumns(model, groupByKey, layout)
 </script>
 
-<div class="listGrid row flex-gap-2 column-header" style:min-width={minimumRowWidth(columns, layout)}>
+<div
+  class="listGrid row flex-gap-2 column-header"
+  class:compact-columns={layout.compact}
+  style:min-width={minimumRowWidth(columns, layout)}
+>
   <div class="controls" />
   {#each columns as field, index}
     {@const key = columnKey(field)}
@@ -38,6 +42,7 @@
           labelledBy={`${id}-${index}`}
           on:preview={(event) => layout.resize?.(key, event.detail, false)}
           on:commit={(event) => layout.resize?.(key, event.detail, true)}
+          on:cancel={() => layout.cancelResize?.()}
         />
       {/if}
     </div>
@@ -52,6 +57,10 @@
     background: var(--theme-bg-color);
     font-size: 0.75rem;
     cursor: default;
+
+    &.compact-columns {
+      padding-right: 2.5rem;
+    }
   }
   .controls {
     flex: 0 0 32px;

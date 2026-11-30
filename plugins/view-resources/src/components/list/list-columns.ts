@@ -11,6 +11,7 @@ export interface ListColumnLayout {
   defaults: Readonly<Record<string, number>>
   widths: Readonly<Record<string, number>>
   resize?: (key: string, width: number, commit: boolean) => void
+  cancelResize?: () => void
 }
 
 /** @public */
@@ -40,6 +41,17 @@ export function listColumns (
   })
 }
 
+export function mergeColumnModels (models: Iterable<AttributeModel[]>): AttributeModel[] {
+  const fields = new Map<string, AttributeModel>()
+  for (const model of models) {
+    for (const field of model) {
+      const key = columnKey(field)
+      if (!fields.has(key)) fields.set(key, field)
+    }
+  }
+  return Array.from(fields.values())
+}
+
 export function columnWidth (key: string, layout: ListColumnLayout): number {
   return (layout.compact ? layout.compactWidths[key] : layout.widths[key]) ?? layout.defaults[key] ?? 88
 }
@@ -50,7 +62,7 @@ export function columnFlex (key: string, layout: ListColumnLayout): boolean {
 
 export function minimumRowWidth (columns: AttributeModel[], layout: ListColumnLayout): string {
   const widths = columns.reduce((sum, field) => sum + columnWidth(columnKey(field), layout), 0)
-  return `calc(${widths + 32}px + ${1.5 + columns.length * 0.5}rem + 2px)`
+  return `calc(${widths + 32}px + ${(layout.compact ? 3.25 : 1.5) + columns.length * 0.5}rem + 2px)`
 }
 
 /** @public */

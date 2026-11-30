@@ -75,7 +75,10 @@
         flexibleKey: 'subtitle',
         defaults: defaultWidths,
         widths: { ...savedWidths, ...previewWidth },
-        resize
+        resize,
+        cancelResize: () => {
+          previewWidth = {}
+        }
       }
     : undefined
 

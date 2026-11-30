@@ -1,16 +1,15 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { createEventDispatcher } from 'svelte'
 
   export let width: number
   export let minWidth = 80
   export let maxWidth = 800
   export let labelledBy: string | undefined = undefined
 
-  const dispatch = createEventDispatcher<{ preview: number, commit: number }>()
+  const dispatch = createEventDispatcher<{ preview: number, commit: number, cancel: void }>()
 
-  let resizing = false
-  let moved = false
+  let pointer: number | undefined
   let startX = 0
   let startWidth = 0
 
@@ -19,34 +18,38 @@
   }
 
   function currentWidth(element: HTMLElement): number {
-    const measured = element.parentElement?.getBoundingClientRect().width
-    return measured !== undefined && measured > 0 ? measured : width
+    return element.parentElement?.getBoundingClientRect().width ?? width
   }
 
-  function onWindowMove(event: MouseEvent): void {
-    if (!resizing || (!moved && event.clientX === startX)) return
-    moved = true
-    dispatch('preview', clamp(startWidth + event.clientX - startX))
-  }
-
-  function onWindowUp(event: MouseEvent): void {
-    if (!resizing || event.button !== 0) return
-    resizing = false
-    window.removeEventListener('mousemove', onWindowMove)
-    window.removeEventListener('mouseup', onWindowUp)
-    if (moved || event.clientX !== startX) dispatch('commit', clamp(startWidth + event.clientX - startX))
-  }
-
-  function onMouseDown(event: MouseEvent): void {
-    if (event.button !== 0 || resizing) return
+  function onPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 || pointer !== undefined) return
+    const element = event.currentTarget as HTMLElement
     event.preventDefault()
-    event.stopPropagation()
-    resizing = true
-    moved = false
+    element.focus()
+    element.setPointerCapture(event.pointerId)
+    pointer = event.pointerId
     startX = event.clientX
-    startWidth = currentWidth(event.currentTarget as HTMLElement)
-    window.addEventListener('mousemove', onWindowMove)
-    window.addEventListener('mouseup', onWindowUp)
+    startWidth = currentWidth(element)
+  }
+
+  function onPointerMove(event: PointerEvent): void {
+    if (pointer === event.pointerId) dispatch('preview', clamp(startWidth + event.clientX - startX))
+  }
+
+  function onPointerUp(event: PointerEvent): void {
+    if (pointer !== event.pointerId) return
+    pointer = undefined
+    if (event.clientX !== startX) {
+      dispatch('commit', clamp(startWidth + event.clientX - startX))
+    } else {
+      dispatch('cancel')
+    }
+  }
+
+  function cancel(event: PointerEvent): void {
+    if (pointer !== event.pointerId) return
+    pointer = undefined
+    dispatch('cancel')
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -56,16 +59,11 @@
     const actualWidth = currentWidth(event.currentTarget as HTMLElement)
     dispatch('commit', clamp(actualWidth + (event.key === 'ArrowRight' ? 8 : -8)))
   }
-
-  onDestroy(() => {
-    window.removeEventListener('mousemove', onWindowMove)
-    window.removeEventListener('mouseup', onWindowUp)
-  })
 </script>
 
 <div
   class="resize-handle"
-  class:resizing
+  class:resizing={pointer !== undefined}
   role="separator"
   aria-orientation="vertical"
   aria-valuemin={minWidth}
@@ -73,7 +71,10 @@
   aria-valuenow={width}
   aria-labelledby={labelledBy}
   tabindex="0"
-  on:mousedown={onMouseDown}
+  on:pointerdown|stopPropagation={onPointerDown}
+  on:pointermove={onPointerMove}
+  on:pointerup={onPointerUp}
+  on:lostpointercapture={cancel}
   on:keydown={onKeyDown}
 />
 
