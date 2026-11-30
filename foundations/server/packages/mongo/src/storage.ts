@@ -904,12 +904,17 @@ abstract class MongoAdapterBase implements DbAdapter {
       const grResult =
         read === undefined
           ? await coll.aggregate(pipeline).toArray()
-          : await readBoundedCursor(this.db, coll.collectionName, {
-            aggregate: coll.collectionName,
-            pipeline,
-            cursor: {},
-            readConcern: this.db.readConcern
-          }, read)
+          : await readBoundedCursor(
+              this.db,
+              coll.collectionName,
+              {
+                aggregate: coll.collectionName,
+                pipeline,
+                cursor: {},
+                readConcern: this.db.readConcern
+              },
+              read
+            )
       return new Map(grResult.map((it) => [it._id as unknown as T, it.count]))
     })
   }
@@ -941,14 +946,19 @@ abstract class MongoAdapterBase implements DbAdapter {
           throw new Error('This MongoDB find is outside the bounded read profile')
         }
         const { collectionName } = this.collection(domain)
-        const rows = await readBoundedCursor(this.db, collectionName, {
-          find: collectionName,
-          filter: pageQuery,
-          limit: options?.limit,
-          sort: this.collectSort(options, _class),
-          projection: this.calcProjection(options, _class),
-          readConcern: this.db.readConcern
-        }, read)
+        const rows = await readBoundedCursor(
+          this.db,
+          collectionName,
+          {
+            find: collectionName,
+            filter: pageQuery,
+            limit: options?.limit,
+            sort: this.collectSort(options, _class),
+            projection: this.calcProjection(options, _class),
+            readConcern: this.db.readConcern
+          },
+          read
+        )
         const docs = this.stripHash(rows as unknown as T[]) as T[]
         this.handleEvent(domain, 'read', docs.length)
         return toFindResult(docs, -1)

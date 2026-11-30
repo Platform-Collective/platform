@@ -167,13 +167,19 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
   it('charges bounded batch adapter reads including security grouping', async () => {
     const ctx = new MeasureMetricsContext('bounded-read', {})
     const exhausted = new Error('Read budget exhausted')
-    const takeAttempt = jest.fn().mockReturnValueOnce(2000).mockReturnValueOnce(2000).mockImplementation(() => {
-      throw exhausted
-    })
+    const takeAttempt = jest
+      .fn()
+      .mockReturnValueOnce(2000)
+      .mockReturnValueOnce(2000)
+      .mockImplementation(() => {
+        throw exhausted
+      })
     const read = {
       signal: new AbortController().signal,
       takeAttempt,
-      timeout (): never { throw new Error('Read timed out') }
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
     }
     await withDatabaseReadControl(read, async () => {
       await serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })
@@ -187,11 +193,15 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
     const connection = createDBClient(await adminClientRef.getClient())
     const deadline = new Error('Read deadline')
     const takeAttempt = jest.fn(() => 150)
-    await expect(connection.execute('SELECT pg_sleep(1)', undefined, {
-      signal: new AbortController().signal,
-      takeAttempt,
-      timeout (): never { throw deadline }
-    })).rejects.toBe(deadline)
+    await expect(
+      connection.execute('SELECT pg_sleep(1)', undefined, {
+        signal: new AbortController().signal,
+        takeAttempt,
+        timeout (): never {
+          throw deadline
+        }
+      })
+    ).rejects.toBe(deadline)
     expect(takeAttempt).toHaveBeenCalledTimes(1)
     await expect(connection.execute('SELECT 1')).resolves.toHaveLength(1)
   })
@@ -199,19 +209,35 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
   it('charges the next physical bounded batch SQL attempt after a retry', async () => {
     const manager = new ConnectionMgr(createDBClient(await adminClientRef.getClient()))
     const exhausted = new Error('Read budget exhausted')
-    const takeAttempt = jest.fn().mockReturnValueOnce(2000).mockImplementation(() => {
-      throw exhausted
-    })
+    const takeAttempt = jest
+      .fn()
+      .mockReturnValueOnce(2000)
+      .mockImplementation(() => {
+        throw exhausted
+      })
     const signal = new AbortController().signal
-    const read = { signal, takeAttempt, timeout (): never { throw new Error('Read timed out') } }
+    const read = {
+      signal,
+      takeAttempt,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
     const attempt = jest.fn(async () => {
       throw Object.assign(new Error('Serialization failure'), { code: '40001' })
     })
     try {
-      await expect(manager.retry(undefined, 'bounded-read', async (connection) => {
-        await connection.execute('SELECT 1', undefined, read)
-        await attempt()
-      }, signal)).rejects.toBe(exhausted)
+      await expect(
+        manager.retry(
+          undefined,
+          'bounded-read',
+          async (connection) => {
+            await connection.execute('SELECT 1', undefined, read)
+            await attempt()
+          },
+          signal
+        )
+      ).rejects.toBe(exhausted)
       expect(takeAttempt).toHaveBeenCalledTimes(2)
       expect(attempt).toHaveBeenCalledTimes(1)
     } finally {

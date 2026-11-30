@@ -129,9 +129,16 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     const read = getDatabaseReadControl()
     const spaces = await ctx.with('init-space-security', {}, async (ctx) => {
       ctx.contextData = undefined
-      return await this.next?.findAll(ctx, core.class.Space, {}, {
-        projection: { archived: 1, private: 1, _class: 1, _id: 1, members: 1 }
-      }) ?? []
+      return (
+        (await this.next?.findAll(
+          ctx,
+          core.class.Space,
+          {},
+          {
+            projection: { archived: 1, private: 1, _class: 1, _id: 1, members: 1 }
+          }
+        )) ?? []
+      )
     })
     read?.signal.throwIfAborted()
     if (this.wasInit === true) return

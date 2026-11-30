@@ -275,8 +275,9 @@ export async function executeBatch (
           }
           remainingWork--
           remainingRows -= limit
-          return await withDatabaseReadControl(readControl, async () =>
-            await session.findAllRaw(ctx, objectClass, query, options)
+          return await withDatabaseReadControl(
+            readControl,
+            async () => await session.findAllRaw(ctx, objectClass, query, options)
           )
         },
         signal

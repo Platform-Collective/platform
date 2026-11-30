@@ -71,13 +71,19 @@ describe('mongo operations', () => {
   it('charges bounded batch adapter reads including security grouping', async () => {
     const ctx = new MeasureMetricsContext('bounded-read', {})
     const exhausted = new Error('Read budget exhausted')
-    const takeAttempt = jest.fn().mockReturnValueOnce(2000).mockReturnValueOnce(2000).mockImplementation(() => {
-      throw exhausted
-    })
+    const takeAttempt = jest
+      .fn()
+      .mockReturnValueOnce(2000)
+      .mockReturnValueOnce(2000)
+      .mockImplementation(() => {
+        throw exhausted
+      })
     const read = {
       signal: new AbortController().signal,
       takeAttempt,
-      timeout (): never { throw new Error('Read timed out') }
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
     }
     await withDatabaseReadControl(read, async () => {
       await serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })
@@ -92,14 +98,19 @@ describe('mongo operations', () => {
     const collection = 'bounded-read-test'
     await db.collection(collection).insertMany([{ value: 1 }, { value: 2 }])
     const exhausted = new Error('Read budget exhausted')
-    const takeAttempt = jest.fn().mockReturnValueOnce(2000).mockImplementation(() => {
-      throw exhausted
-    })
+    const takeAttempt = jest
+      .fn()
+      .mockReturnValueOnce(2000)
+      .mockImplementation(() => {
+        throw exhausted
+      })
     const command = { find: collection, filter: {}, batchSize: 1 }
     const read = {
       signal: new AbortController().signal,
       takeAttempt,
-      timeout (): never { throw new Error('Read timed out') }
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
     }
     await expect(readBoundedCursor(db, collection, command, read)).rejects.toBe(exhausted)
     expect(takeAttempt).toHaveBeenCalledTimes(2)
