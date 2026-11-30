@@ -949,7 +949,7 @@ abstract class MongoAdapterBase implements DbAdapter {
           projection: this.calcProjection(options, _class),
           readConcern: this.db.readConcern
         }, read)
-        const docs = this.stripHash(rows) as unknown as T[]
+        const docs = this.stripHash(rows as unknown as T[]) as T[]
         this.handleEvent(domain, 'read', docs.length)
         return toFindResult(docs, -1)
       }

@@ -25,9 +25,10 @@ import core, {
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { type DbAdapter, wrapAdapterToClient } from '@hcengineering/server-core'
+import { type DbAdapter, withDatabaseReadControl, wrapAdapterToClient } from '@hcengineering/server-core'
 import { runSharedIntegrationTests } from '@hcengineering/server-core/src/__tests__/shared-integration'
 import { createMongoAdapter, createMongoTxAdapter } from '..'
+import { readBoundedCursor } from '../bounded-read'
 import { getMongoClient, type MongoClientReference, shutdownMongo } from '../utils'
 import { genMinModel } from './minmodel'
 import { createTaskModel, type Task, type TaskComment, taskPlugin } from './tasks'
@@ -65,6 +66,46 @@ describe('mongo operations', () => {
       await (await mongoClient.getClient()).db(dbUuid).dropDatabase()
     } catch (eee) {}
     await serverStorage.close()
+  })
+
+  it('charges bounded batch adapter reads including security grouping', async () => {
+    const ctx = new MeasureMetricsContext('bounded-read', {})
+    const exhausted = new Error('Read budget exhausted')
+    const takeAttempt = jest.fn().mockReturnValueOnce(2000).mockReturnValueOnce(2000).mockImplementation(() => {
+      throw exhausted
+    })
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt,
+      timeout (): never { throw new Error('Read timed out') }
+    }
+    await withDatabaseReadControl(read, async () => {
+      await serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })
+      await serverStorage.groupBy(ctx, hierarchy.getDomain(taskPlugin.class.Task), 'space')
+      await expect(serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })).rejects.toBe(exhausted)
+    })
+    expect(takeAttempt).toHaveBeenCalledTimes(3)
+  })
+
+  it('charges the bounded batch MongoDB cursor continuation before reading it', async () => {
+    const db = (await mongoClient.getClient()).db(dbUuid)
+    const collection = 'bounded-read-test'
+    await db.collection(collection).insertMany([{ value: 1 }, { value: 2 }])
+    const exhausted = new Error('Read budget exhausted')
+    const takeAttempt = jest.fn().mockReturnValueOnce(2000).mockImplementation(() => {
+      throw exhausted
+    })
+    const command = { find: collection, filter: {}, batchSize: 1 }
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt,
+      timeout (): never { throw new Error('Read timed out') }
+    }
+    await expect(readBoundedCursor(db, collection, command, read)).rejects.toBe(exhausted)
+    expect(takeAttempt).toHaveBeenCalledTimes(2)
+    takeAttempt.mockReset().mockReturnValue(2000)
+    await expect(readBoundedCursor(db, collection, command, read)).resolves.toHaveLength(2)
+    expect(takeAttempt.mock.calls.length).toBeGreaterThan(1)
   })
 
   async function initDb (): Promise<void> {
