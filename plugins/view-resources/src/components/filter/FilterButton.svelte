@@ -53,7 +53,7 @@
   const legacy = maySavePreferences ? undefined : createFilterPersistence(localStorage, setFilters)
   const draft = maySavePreferences
     ? createViewFilterDraft(
-      createViewFilterStorage(new TxOperations(client.client, account.primarySocialId), account.uuid, localStorage),
+      createViewFilterStorage(new TxOperations(client.client, account.primarySocialId), account, localStorage),
       setFilters,
       (error) => Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
     )

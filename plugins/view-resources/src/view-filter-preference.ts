@@ -1,46 +1,47 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, { type AccountUuid, type Client, type Ref, type TxOperations } from '@hcengineering/core'
+import core, { type Account, type Client, type TxOperations } from '@hcengineering/core'
 import view, { type ViewFilterPreference } from '@hcengineering/view'
 import type { ViewFilterStorage } from './view-filter-draft'
 
-const pending = new WeakMap<Client, Map<Ref<ViewFilterPreference>, Promise<unknown>>>()
+const pending = new WeakMap<Client, Map<string, Promise<unknown>>>()
 
-function serialize<T> (
-  client: TxOperations,
-  id: Ref<ViewFilterPreference>,
-  operation: () => Promise<T>
-): Promise<T> {
-  let operations = pending.get(client.client)
+function serialize<T> (client: Client, scope: string, operation: () => Promise<T>): Promise<T> {
+  let operations = pending.get(client)
   if (operations === undefined) {
     operations = new Map()
-    pending.set(client.client, operations)
+    pending.set(client, operations)
   }
   const queue = operations
-  const previous = queue.get(id) ?? Promise.resolve()
+  const previous = queue.get(scope) ?? Promise.resolve()
   const next = previous.then(operation, operation).finally(() => {
-    if (queue.get(id) === next) queue.delete(id)
+    if (queue.get(scope) === next) queue.delete(scope)
   })
-  queue.set(id, next)
+  queue.set(scope, next)
   return next
 }
 
 /** Stores independent drafts in the same private preference domain as column settings. */
 export function createViewFilterStorage (
   client: TxOperations,
-  account: AccountUuid,
+  account: Pick<Account, 'uuid' | 'socialIds'>,
   browser: Pick<Storage, 'getItem' | 'removeItem'>
 ): ViewFilterStorage {
-  function idFor (key: string): Ref<ViewFilterPreference> {
-    return `view-filter:${JSON.stringify([account, key])}` as Ref<ViewFilterPreference>
+  const preferenceClass = view.class.ViewFilterPreference
+  const scopeFor = (key: string): string => JSON.stringify(['view-filter', account.uuid, key])
+  const queryFor = (key: string): { attachedTo: string, createdBy: { $in: Account['socialIds'] } } => ({
+    attachedTo: key,
+    createdBy: { $in: account.socialIds }
+  })
+
+  async function find (key: string): Promise<ViewFilterPreference | undefined> {
+    return await client.findOne(preferenceClass, queryFor(key))
   }
 
-  async function find (id: Ref<ViewFilterPreference>): Promise<ViewFilterPreference | undefined> {
-    return await client.findOne(view.class.ViewFilterPreference, { _id: id })
-  }
-
-  async function create (id: Ref<ViewFilterPreference>, key: string, filters: string): Promise<void> {
-    await client.createDoc(view.class.ViewFilterPreference, core.space.Workspace, { attachedTo: key, filters }, id)
+  async function create (key: string, filters: string): Promise<boolean> {
+    const operation = client.apply(scopeFor(key)).notMatch(preferenceClass, queryFor(key))
+    await operation.createDoc(preferenceClass, core.space.Workspace, { attachedTo: key, filters })
+    return (await operation.commit()).result
   }
 
   function legacyValue (key: string | undefined): string | undefined {
@@ -64,45 +65,32 @@ export function createViewFilterStorage (
     }
   }
 
+  async function findConcurrentPreference (key: string): Promise<ViewFilterPreference> {
+    const existing = await find(key)
+    if (existing === undefined) throw new Error('The filter preference could not be created.')
+    return existing
+  }
+
   return {
     async read ({ key, legacyKey }) {
-      const id = idFor(key)
-      return await serialize(client, id, async () => {
-        const current = await find(id)
+      return await serialize(client.client, scopeFor(key), async () => {
+        const current = await find(key)
         if (current !== undefined) {
           consumeLegacy(legacyKey)
           return current.filters
         }
         const legacy = legacyValue(legacyKey)
         if (legacy === undefined) return undefined
-        try {
-          await create(id, key, legacy)
-          consumeLegacy(legacyKey)
-          return legacy
-        } catch (error) {
-          // A preference created by another profile during migration takes precedence.
-          const winner = await find(id)
-          if (winner === undefined) throw error
-          consumeLegacy(legacyKey)
-          return winner.filters
-        }
+        const filters = (await create(key, legacy)) ? legacy : (await findConcurrentPreference(key)).filters
+        consumeLegacy(legacyKey)
+        return filters
       })
     },
     async write ({ key, legacyKey }, filters) {
-      const id = idFor(key)
-      await serialize(client, id, async () => {
-        const current = await find(id)
-        if (current !== undefined) {
-          if (current.filters !== filters) await client.update(current, { filters })
-        } else {
-          try {
-            await create(id, key, filters)
-          } catch (error) {
-            const winner = await find(id)
-            if (winner === undefined) throw error
-            if (winner.filters !== filters) await client.update(winner, { filters })
-          }
-        }
+      await serialize(client.client, scopeFor(key), async () => {
+        let current = await find(key)
+        if (current === undefined && !(await create(key, filters))) current = await findConcurrentPreference(key)
+        if (current !== undefined && current.filters !== filters) await client.update(current, { filters })
         consumeLegacy(legacyKey)
       })
     }

@@ -1,34 +1,54 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { AccountUuid, Ref, TxOperations } from '@hcengineering/core'
+import type { Account, AccountUuid, PersonId, Ref, TxOperations } from '@hcengineering/core'
 import type { ViewFilterPreference } from '@hcengineering/view'
 import { createViewFilterStorage } from '../view-filter-preference'
 
+type Owner = Pick<Account, 'uuid' | 'socialIds'>
+interface PreferenceQuery {
+  attachedTo: string
+  createdBy: { $in: PersonId[] }
+}
+
 const scope = { key: 'project/issues', legacyKey: 'filter/legacy' }
-const user = 'account-one' as AccountUuid
-const other = 'account-two' as AccountUuid
+const user: Owner = { uuid: 'account-one' as AccountUuid, socialIds: ['person-one' as PersonId] }
+const other: Owner = { uuid: 'account-two' as AccountUuid, socialIds: ['person-two' as PersonId] }
 const value = '[{"index":1}]'
 
 function fixture (): {
-  profile: (account: AccountUuid, legacy?: string) => ReturnType<typeof createViewFilterStorage>
+  profile: (account: Owner, legacy?: string) => ReturnType<typeof createViewFilterStorage>
   documents: Map<Ref<ViewFilterPreference>, ViewFilterPreference>
 } {
   const documents = new Map<Ref<ViewFilterPreference>, ViewFilterPreference>()
+
+  function find (query: PreferenceQuery): ViewFilterPreference | undefined {
+    return [...documents.values()].find(
+      (doc) => doc.attachedTo === query.attachedTo && doc.createdBy !== undefined && query.createdBy.$in.includes(doc.createdBy)
+    )
+  }
+
   return {
     profile (account, legacy) {
       const browser = new Map(legacy === undefined ? [] : [['filter/legacy', legacy]])
       const client = {
         client: {},
-        findOne: async (_class: string, query: { _id: Ref<ViewFilterPreference> }) => documents.get(query._id),
-        createDoc: async (
-          _class: string,
-          _space: string,
-          data: Pick<ViewFilterPreference, 'filters' | 'attachedTo'>,
-          id: Ref<ViewFilterPreference>
-        ) => {
-          if (documents.has(id)) throw new Error('duplicate preference')
-          documents.set(id, { _id: id, ...data } as ViewFilterPreference)
-        },
+        findOne: async (_class: string, query: PreferenceQuery) => find(query),
+        apply: () => ({
+          notMatch: (_class: string, query: PreferenceQuery) => {
+            let data: Pick<ViewFilterPreference, 'filters' | 'attachedTo'>
+            return {
+              createDoc: async (_class: string, _space: string, attributes: typeof data) => {
+                data = attributes
+              },
+              commit: async () => {
+                if (find(query) !== undefined) return { result: false }
+                const id = `preference-${documents.size}` as Ref<ViewFilterPreference>
+                documents.set(id, { _id: id, ...data, createdBy: account.socialIds[0] } as ViewFilterPreference)
+                return { result: true }
+              }
+            }
+          }
+        }),
         update: async (doc: ViewFilterPreference, update: Pick<ViewFilterPreference, 'filters'>) => {
           documents.set(doc._id, { ...doc, ...update })
         }
