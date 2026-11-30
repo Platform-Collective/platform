@@ -3,6 +3,7 @@
 import { type AccountDB, getAccountDB } from '@hcengineering/account'
 import { registerProviders } from '@hcengineering/auth-providers'
 import { MeasureMetricsContext } from '@hcengineering/core'
+import { Server } from 'http'
 import Koa from 'koa'
 
 import { serveAccount } from '../index'
@@ -30,8 +31,7 @@ beforeEach(() => {
   })
   delete process.env.QUEUE_CONFIG
   jest.mocked(getAccountDB).mockResolvedValue([db, closeDb])
-  jest.mocked(migrateFromOldAccounts).mockRejectedValue(failure)
-  jest.spyOn(Koa.prototype, 'listen').mockReturnValue({ close: jest.fn() } as ReturnType<Koa['listen']>)
+  jest.spyOn(Koa.prototype, 'listen').mockReturnValue(new Server())
   jest.spyOn(process, 'on').mockReturnValue(process)
   jest.spyOn(console, 'log').mockImplementation(() => {})
   jest.useFakeTimers()
@@ -48,10 +48,17 @@ it.each(['postgresql://localhost/account', 'mongodb://localhost/account'])(
   async (url) => {
     process.env.DB_URL = url
     process.env.PROCEED_V7_MONGO = 'true'
+    let failMigration: (error: Error) => void = () => {}
+    jest.mocked(migrateFromOldAccounts).mockReturnValue(
+      new Promise((resolve, reject) => {
+        failMigration = reject
+      })
+    )
     const starting = serveAccount(ctx, {})
 
     expect(Koa.prototype.listen).not.toHaveBeenCalled()
     expect(registerProviders).not.toHaveBeenCalled()
+    failMigration(failure)
     await expect(starting).rejects.toBe(failure)
     expect(migrateFromOldAccounts).toHaveBeenCalledWith(process.env.OLD_ACCOUNTS_URL, db, process.env.OLD_ACCOUNTS_NS)
     expect(Koa.prototype.listen).not.toHaveBeenCalled()
