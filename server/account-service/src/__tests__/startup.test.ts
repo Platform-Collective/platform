@@ -10,6 +10,7 @@ import { serveAccount } from '../index'
 import { migrateFromOldAccounts } from '../migration/migration'
 
 jest.mock('@hcengineering/account', () => ({
+  __esModule: true,
   ...jest.requireActual('@hcengineering/account'),
   getAccountDB: jest.fn()
 }))
