@@ -51,6 +51,7 @@ export class WorkspaceIndexer {
 
   operations: number = 0
   closing: boolean = false
+  private closePromise?: Promise<void>
 
   constructor (readonly fulltextAdapter: FullTextAdapter) {}
 
@@ -188,15 +189,23 @@ export class WorkspaceIndexer {
 
   async close (): Promise<boolean> {
     this.closing = true
-    if (this.operations === 0) {
+    if (this.operations !== 0) return false
+
+    this.closePromise ??= this.closeResources()
+    await this.closePromise
+    return true
+  }
+
+  private async closeResources (): Promise<void> {
+    try {
+      this.fulltext.cancel()
       try {
-        this.fulltext.cancel()
+        await this.fulltext.communicationApi?.close()
+      } finally {
         await this.pipeline.close()
-      } catch (err: any) {
-        console.error('error during closing', { err })
       }
-      return true
+    } catch (err: unknown) {
+      console.error('error during closing', { err })
     }
-    return false
   }
 }
