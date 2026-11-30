@@ -1,29 +1,17 @@
 import { uncompress } from 'snappyjs'
 
-export async function withRetry<T> (
-  fn: (lastAttempt: boolean) => Promise<T>,
-  ignoreAttemptCheck?: (err: any) => boolean
-): Promise<T> {
+export async function withRetry<T> (fn: () => Promise<T>, hasRetryDelay?: (err: unknown) => boolean): Promise<T> {
   const maxRetries = 3
-  let lastError: any
-
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     try {
-      return await fn(attempt === maxRetries - 1)
-    } catch (err: any) {
-      if (ignoreAttemptCheck !== undefined && ignoreAttemptCheck(err)) {
-        // Do not decrement attempt
-        attempt--
-      } else {
-        lastError = err
+      return await fn()
+    } catch (err: unknown) {
+      if (attempt === maxRetries - 1) throw err
+      if (hasRetryDelay?.(err) !== true) {
+        await new Promise((resolve) => setTimeout(resolve, Math.pow(2, attempt) * 100))
       }
-      if (attempt === maxRetries - 1) {
-        throw lastError
-      }
-      await new Promise((resolve) => setTimeout(resolve, Math.pow(2, attempt) * 100))
     }
   }
-  throw lastError
 }
 
 function rpcJSONReceiver (key: string, value: any): any {
