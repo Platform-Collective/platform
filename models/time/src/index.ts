@@ -32,6 +32,7 @@ import {
   type Timestamp,
   type Type
 } from '@hcengineering/core'
+import gmail from '@hcengineering/gmail'
 import lead from '@hcengineering/lead'
 import {
   Collection,
@@ -422,12 +423,13 @@ export function createModel (builder: Builder): void {
     {
       hidden: false,
       generated: false,
+      allowedForAuthor: true,
       label: time.string.NewToDo,
       group: time.ids.TimeNotificationGroup as Ref<NotificationGroup>,
       txClasses: [core.class.TxCreateDoc],
       objectClass: time.class.ProjectToDo,
       onlyOwn: true,
-      defaultEnabled: true,
+      defaultEnabled: false,
       templates: {
         textTemplate: '{body}',
         htmlTemplate: '<p>{body}</p>',
@@ -439,6 +441,13 @@ export function createModel (builder: Builder): void {
 
   builder.createDoc(notification.class.NotificationProviderDefaults, core.space.Model, {
     provider: notification.providers.InboxNotificationProvider,
+    ignoredTypes: [],
+    enabledTypes: [time.ids.ToDoCreated]
+  })
+
+  // Email only: push and sound keep their defaults (off) for this type
+  builder.createDoc(notification.class.NotificationProviderDefaults, core.space.Model, {
+    provider: gmail.providers.EmailNotificationProvider,
     ignoredTypes: [],
     enabledTypes: [time.ids.ToDoCreated]
   })

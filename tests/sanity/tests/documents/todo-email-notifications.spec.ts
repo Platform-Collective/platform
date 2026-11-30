@@ -30,6 +30,7 @@ import { NewDocument, NewTeamspace } from '../model/documents/types'
 import { LeftSideMenuPage } from '../model/left-side-menu-page'
 import { DocumentsPage } from '../model/documents/documents-page'
 import { DocumentContentPage } from '../model/documents/document-content-page'
+import { InboxPage } from '../model/inbox.ts/inbox-page'
 
 // Email notifications go from the transactor through the mail service to Mailpit
 // (see the mail contour in tests/docker-compose.yaml).
@@ -144,7 +145,7 @@ test.describe('Action item email notifications', () => {
     await mailpit.waitForMessage(second.email, knownSecond, isActionItemEmail(todo))
   })
 
-  test('author does not receive an email for an action item assigned to themselves', async ({
+  test('author gets an inbox item but no email for an action item assigned to themselves', async ({
     page,
     request,
     browser
@@ -173,5 +174,9 @@ test.describe('Action item email notifications', () => {
     // The delegated item proves notifications from this author were processed
     await mailpit.waitForMessage(other.email, knownOther, isActionItemEmail(otherTodo))
     await mailpit.expectNoNewMessages(author.email, knownAuthor)
+
+    // The inbox item for a self-assigned action item is kept
+    await new LeftSideMenuPage(authorPage).clickNotification()
+    await expect(new InboxPage(authorPage).toDoName().filter({ hasText: selfTodo })).toBeVisible()
   })
 })
