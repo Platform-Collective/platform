@@ -36,6 +36,7 @@
   let broken: boolean = false
   let loading = false
   const withoutDoc: Ref<Doc>[] = [contact.mention.Here, contact.mention.Everyone]
+  const iconSeparator = ' '
 
   $: clazz = _class ? hierarchy.findClass(_class) : undefined
 
@@ -85,9 +86,9 @@
   <span class="antiMention" class:transparent class:broken on:click={onBrokenLinkClick}>
     {#if icon}{#if icon === view.ids.IconWithEmoji}<IconWithEmoji
           icon={clazz?.color ?? 0}
-          size={'smaller'}
+          size="smaller"
           inline
-        />{:else}<Icon {icon} size="small" />{/if}{' '}{:else}@{/if}{#if _id === contact.mention.Here}<span
+        />{:else}<Icon {icon} size="small" />{/if}{iconSeparator}{:else}@{/if}{#if _id === contact.mention.Here}<span
         class="lower"><Label label={contact.string.Here} /></span
       >{:else if _id === contact.mention.Everyone}<span class="lower"><Label label={contact.string.Everyone} /></span
       >{:else}{title}{/if}
