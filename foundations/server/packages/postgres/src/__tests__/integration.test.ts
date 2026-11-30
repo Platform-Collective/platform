@@ -209,10 +209,16 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
 
   it('cancels an in-flight bounded batch SQL read on the database server', async () => {
     const admin = await adminClientRef.getClient()
-    const connection = createDBClient(admin)
+    const [{ version }] = await admin<{ version: string }[]>`SELECT version()`
+    const cockroach = version.includes('CockroachDB')
+    const application = 'bounded-batch-abort'
+    const readUrl = new URL(baseDbUri)
+    readUrl.searchParams.set('application_name', application)
+    const reader = getDBClient(readUrl.toString())
+    const connection = createDBClient(await reader.getClient())
     const abort = new AbortController()
     const reason = new Error('Read canceled')
-    const query = 'SELECT pg_sleep(4) /* bounded-batch-abort */'
+    const query = 'SELECT pg_sleep(4)'
     const result = connection
       .execute(query, undefined, {
         signal: abort.signal,
@@ -226,7 +232,12 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
         (err: unknown) => err
       )
     const isActive = async (): Promise<boolean> => {
-      const active = await admin`SELECT 1 FROM pg_catalog.pg_stat_activity WHERE query = ${query} AND state = 'active'`
+      const active = cockroach
+        ? await admin`SELECT 1 FROM [SHOW CLUSTER QUERIES] WHERE application_name = ${application}`
+        : await admin`
+            SELECT 1 FROM pg_catalog.pg_stat_activity
+            WHERE application_name = ${application} AND query = ${query} AND state = 'active'
+          `
       return active.length > 0
     }
     try {
@@ -245,6 +256,7 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
     } finally {
       abort.abort(reason)
       await result
+      reader.close()
     }
   }, 10000)
 
