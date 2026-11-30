@@ -5,7 +5,7 @@ import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const ui = resolve(__dirname, '..')
 
-test.each(['ButtonBase', 'ModernButton'])('%s names an icon-only button from its tooltip', async (component) => {
+function fixture (): ReturnType<typeof componentRuntime> & { icon: unknown, translateCB: jest.Mock } {
   const runtime = componentRuntime()
   const empty = runtime.evaluate('', resolve(ui, 'button-base-empty.svelte')).default
   runtime.modules.set('@hcengineering/theme', { themeStore: readable({ language: 'en' }) })
@@ -20,6 +20,11 @@ test.each(['ButtonBase', 'ModernButton'])('%s names an icon-only button from its
   for (const component of ['Icon.svelte', 'Label.svelte', 'Spinner.svelte']) {
     runtime.modules.set(resolve(ui, 'components', component), { default: empty })
   }
+  return { ...runtime, icon: empty, translateCB }
+}
+
+test.each(['ButtonBase', 'ModernButton'])('%s names an icon-only button from its tooltip', async (component) => {
+  const runtime = fixture()
   const Button = runtime.load(resolve(ui, 'components', `${component}.svelte`)).default as ComponentConstructor
   const button = new Button({
     target: document.body,
@@ -27,7 +32,7 @@ test.each(['ButtonBase', 'ModernButton'])('%s names an icon-only button from its
       kind: 'secondary',
       size: 'large',
       type: 'type-button-icon',
-      icon: empty,
+      icon: runtime.icon,
       tooltip: { label: 'open', props: { name: 'issue' } }
     }
   })
@@ -36,9 +41,29 @@ test.each(['ButtonBase', 'ModernButton'])('%s names an icon-only button from its
   button.$set({ title: 'Open issue details' })
   await runtime.tick()
   expect(document.querySelector('button')?.getAttribute('aria-label')).toBeNull()
-  button.$set({ title: undefined, tooltip: { component: empty } })
+  button.$set({ title: undefined, tooltip: { component: runtime.icon } })
   await runtime.tick()
   expect(document.querySelector('button')?.getAttribute('aria-label')).toBeNull()
-  expect(translateCB).toHaveBeenCalledTimes(1)
+  expect(runtime.translateCB).toHaveBeenCalledTimes(1)
   button.$destroy()
+})
+
+test('ModernButton leaves accessible naming to visible slot text', async () => {
+  const runtime = fixture()
+  const View = runtime.evaluate(
+    `<script>
+      import ModernButton from './components/ModernButton.svelte';
+      export let icon;
+    </script>
+    <ModernButton {icon} tooltip={{ label: 'open', props: { name: 'issue' } }}>Open details</ModernButton>`,
+    resolve(ui, 'button-slot-fixture.svelte')
+  ).default as ComponentConstructor
+  const component = new View({ target: document.body, props: { icon: runtime.icon } })
+
+  await runtime.tick()
+  const button = document.querySelector('button')
+  expect(button?.textContent?.trim()).toBe('Open details')
+  expect(button?.getAttribute('aria-label')).toBeNull()
+  expect(runtime.translateCB).not.toHaveBeenCalled()
+  component.$destroy()
 })
