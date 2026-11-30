@@ -13,7 +13,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Asset, IntlString } from '@hcengineering/platform'
+  import { translateCB, type Asset, type IntlString } from '@hcengineering/platform'
+  import { themeStore } from '@hcengineering/theme'
   import { AnySvelteComponent, ButtonBaseKind, ButtonBaseSize, ButtonBaseType, IconSize, LabelAndProps } from '../types'
   import { tooltip as tp } from '../tooltips'
   import { registerFocus } from '../focus'
@@ -54,6 +55,21 @@
     actualIconSize = 'medium'
   }
   $: iconOnly = title === undefined && label === undefined && $$slots.default === undefined && icon !== undefined
+
+  let translatedTooltip = ''
+  let translationRequest = 0
+  $: translateTooltip(iconOnly ? tooltip : undefined, $themeStore.language)
+
+  function translateTooltip(value: LabelAndProps | undefined, language: string): void {
+    const request = ++translationRequest
+    if (value === undefined) {
+      translatedTooltip = ''
+      return
+    }
+    translateCB(value.label, value.props ?? {}, language, (result) => {
+      if (request === translationRequest) translatedTooltip = result
+    })
+  }
 
   export function focus() {
     element?.focus()
@@ -104,6 +120,7 @@
   class:no-focus={noFocus}
   disabled={loading || disabled}
   data-id={dataId}
+  aria-label={translatedTooltip || undefined}
   use:tp={tooltip}
   on:click|stopPropagation|preventDefault
   on:keydown
