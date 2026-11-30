@@ -43,7 +43,7 @@ export function daysInMonth (date: Date): number {
 
 export function stepDateInputDay (date: Date, day: number): Date {
   const result = new Date(date)
-  result.setDate(day)
+  result.setDate(Math.max(1, Math.min(day, daysInMonth(date))))
   return result
 }
 
