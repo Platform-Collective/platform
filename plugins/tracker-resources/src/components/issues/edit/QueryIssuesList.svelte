@@ -32,6 +32,20 @@
   export let viewletId = tracker.viewlet.SubIssues
   export let createLabel = tracker.string.AddIssue
   export let hasSubIssues = false
+  export let adjustableColumns = false
+
+  const defaultHiddenColumns = [
+    'subkind',
+    tracker.string.SubIssues,
+    tracker.string.Extensions,
+    'subcomments',
+    'subattachments',
+    'labels',
+    'submilestone',
+    'subpredecessors',
+    'subestimation',
+    'submodified'
+  ]
   /**
    * When provided, the "+ Add" button calls this instead of opening
    * CreateIssue directly. SubIssues.svelte uses it to inject the
@@ -143,7 +157,13 @@
   {/if}
   <div class="flex-row-center gap-2 no-print">
     {#if hasSubIssues}
-      <ViewletsSettingButton bind:viewOptions viewletQuery={{ _id: viewletId }} kind={'tertiary'} bind:viewlet />
+      <ViewletsSettingButton
+        bind:viewOptions
+        viewletQuery={{ _id: viewletId }}
+        kind={'tertiary'}
+        bind:viewlet
+        defaultHiddenColumns={adjustableColumns ? defaultHiddenColumns : []}
+      />
     {/if}
     <slot name="buttons" />
     {#if !$restrictionStore.readonly}
@@ -187,6 +207,8 @@
           {viewlet}
           {viewOptions}
           {query}
+          {adjustableColumns}
+          defaultHiddenColumns={adjustableColumns ? defaultHiddenColumns : []}
           compactMode={listWidth <= 600}
           on:docs
         />

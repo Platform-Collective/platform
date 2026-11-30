@@ -41,7 +41,8 @@
   } from '@hcengineering/ui'
   import { AttributeModel, BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { Analytics } from '@hcengineering/analytics'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { createEventDispatcher, getContext, onDestroy } from 'svelte'
+  import { readable } from 'svelte/store'
   import { fade } from 'svelte/transition'
   import { showMenu } from '../../actions'
   import { FocusSelection, SelectionFocusProvider, focusStore } from '../../selection'
@@ -52,6 +53,8 @@
     removeDragPreview,
     rollbackCategoryDrop
   } from './category-drag'
+  import ListColumnHeader from './ListColumnHeader.svelte'
+  import { listColumnLayoutKey, type ListColumnLayoutStore } from './list-columns'
   import ListHeader from './ListHeader.svelte'
   import ListItem from './ListItem.svelte'
 
@@ -100,6 +103,8 @@
   export let listProvider: SelectionFocusProvider
   export let singleCategoryLimit = 50
   export let readonly: boolean = false
+
+  const columnLayout = getContext<ListColumnLayoutStore | undefined>(listColumnLayoutKey) ?? readable(undefined)
 
   $: lastLevel = level + 1 >= viewOptions.groupBy.length
 
@@ -605,12 +610,16 @@
       {:else if itemModels != null && itemModels.size > 0 && (!collapsed || wasLoaded || dragItemIndex !== undefined)}
         {@const HLimited = lastLevel ? limited.length : itemProj.length}
         {#if limited}
+          {@const columnModel = $columnLayout === undefined ? undefined : itemModels.get(_class)}
+          {#if $columnLayout !== undefined && columnModel !== undefined && limited.length > 0}
+            <ListColumnHeader model={columnModel} {groupByKey} layout={$columnLayout} />
+          {/if}
           {#key configurationsVersion}
             {#each limited as docObject, i (docObject._id)}
               <ListItem
                 bind:this={listItems[i]}
                 {docObject}
-                model={getDocItemModel(Hierarchy.mixinOrClass(docObject))}
+                model={columnModel ?? getDocItemModel(Hierarchy.mixinOrClass(docObject))}
                 {groupByKey}
                 selected={isSelected(docObject, $focusStore)}
                 {readonly}
