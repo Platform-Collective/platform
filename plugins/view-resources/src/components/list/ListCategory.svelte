@@ -504,7 +504,10 @@
   $: showColumns = $columnLayout !== undefined
   $: columnModel = showColumns ? mergeColumnModels([itemModels.get(_class) ?? [], ...itemModels.values()]) : undefined
 
-  function getDocItemModel(docClass: Ref<Class<Doc>>, models: Map<Ref<Class<Doc>>, AttributeModel[]>): AttributeModel[] {
+  function getDocItemModel(
+    docClass: Ref<Class<Doc>>,
+    models: Map<Ref<Class<Doc>>, AttributeModel[]>
+  ): AttributeModel[] {
     let res = models.get(docClass)
     if (res) {
       return res
