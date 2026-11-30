@@ -1412,12 +1412,12 @@ export async function createWorkspaceRecord (
 
 export async function checkInvite (ctx: MeasureContext, invite: WorkspaceInvite, email: string): Promise<WorkspaceUuid> {
   if (invite.remainingUses === 0) {
-    ctx.warn('Invite limit exceeded', { email, ...inviteLogInfo(invite) })
+    ctx.warn('Invite limit exceeded', inviteLogInfo(invite))
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
   if (invite.expiresOn > 0 && invite.expiresOn < Date.now()) {
-    ctx.warn('Invite link expired', { email, ...inviteLogInfo(invite) })
+    ctx.warn('Invite link expired', inviteLogInfo(invite))
     throw new PlatformError(new Status(Severity.ERROR, platform.status.ExpiredLink, {}))
   }
 
@@ -1434,7 +1434,7 @@ export async function checkInvite (ctx: MeasureContext, invite: WorkspaceInvite,
   // }
 
   if (invite.email != null && invite.email.trim().length > 0 && invite.email !== email) {
-    ctx.warn("Invite doesn't allow this email address", { email, ...inviteLogInfo(invite) })
+    ctx.warn("Invite doesn't allow this email address", inviteLogInfo(invite))
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
@@ -1442,11 +1442,11 @@ export async function checkInvite (ctx: MeasureContext, invite: WorkspaceInvite,
     // Without a mail service sign up confirms e-mail addresses automatically, so an address
     // from an allowed domain would not prove that the user owns it. Fail closed instead.
     if (!isMailServiceConfigured()) {
-      ctx.warn('Domain restricted invite can not be used without a mail service', { email, ...inviteLogInfo(invite) })
+      ctx.warn('Domain restricted invite can not be used without a mail service', inviteLogInfo(invite))
       throw new PlatformError(new Status(Severity.ERROR, platform.status.EmailVerificationUnavailable, {}))
     }
     if (!isEmailAllowedByDomains(email, invite.allowedDomains)) {
-      ctx.warn("Invite doesn't allow this email domain", { email, ...inviteLogInfo(invite) })
+      ctx.warn("Invite doesn't allow this email domain", inviteLogInfo(invite))
       throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
     }
   }

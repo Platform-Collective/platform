@@ -232,9 +232,16 @@ describe('checkInvite with allowed domains', () => {
 
     for (const { invite, email, message } of cases) {
       await expect(checkInvite(ctx, invite, email)).rejects.toThrow()
-      expect(ctx.warn).toHaveBeenLastCalledWith(message, { email, ...inviteLogInfo(invite) })
+      expectPrivateRejectionLog(message, invite)
     }
   })
+
+  function expectPrivateRejectionLog (message: string, invite: WorkspaceInvite): void {
+    expect(ctx.warn).toHaveBeenLastCalledWith(message, inviteLogInfo(invite))
+    const payload = jest.mocked(ctx.warn).mock.lastCall?.[1]
+    expect(payload).not.toHaveProperty('email')
+    expect(payload).not.toHaveProperty('inviteId')
+  }
 
   describe('without a mail service', () => {
     beforeEach(() => {
@@ -246,10 +253,7 @@ describe('checkInvite with allowed domains', () => {
       await expect(checkInvite(ctx, invite, 'user@example.com')).rejects.toThrow(
         new PlatformError(new Status(Severity.ERROR, platform.status.EmailVerificationUnavailable, {}))
       )
-      expect(ctx.warn).toHaveBeenLastCalledWith('Domain restricted invite can not be used without a mail service', {
-        email: 'user@example.com',
-        ...inviteLogInfo(invite)
-      })
+      expectPrivateRejectionLog('Domain restricted invite can not be used without a mail service', invite)
     })
 
     test('keeps accepting invites without a domain restriction', async () => {
