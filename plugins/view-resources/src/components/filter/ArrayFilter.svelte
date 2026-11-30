@@ -40,6 +40,7 @@
   import { FILTER_DEBOUNCE_MS } from '../../filter'
   import view from '../../plugin'
   import { getPresenter } from '../../utils'
+  import { clearArrayFilterOptions } from './array-filter-values'
 
   export let _class: Ref<Class<Doc>>
   export let space: Ref<Space> | undefined = undefined
@@ -81,7 +82,7 @@
     }
     objectsPromise = undefined
     values.clear()
-    realValues.clear()
+    clearArrayFilterOptions(realValues, selectedValues)
     if ((filter.key.attribute.type as ArrOf<Doc>).of._class === core.class.EnumOf) {
       await getEnumValues(search)
       return
