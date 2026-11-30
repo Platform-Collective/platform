@@ -152,7 +152,7 @@ export function registerRPC (
   sessions: SessionManager,
   ctx: MeasureContext,
   accountsUrl: string,
-  batchRegistry: BatchRegistryFactory = createBatchRegistry()
+  batchRegistry: BatchRegistryFactory = createBatchRegistry
 ): void {
   const rpcSessions = new Map<string, RPCClientInfo>()
   const handleBatch = createBatchHandler(batchRegistry)
