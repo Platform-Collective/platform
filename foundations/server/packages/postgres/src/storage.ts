@@ -503,8 +503,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
           }
 
           return (await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
-            let total = options?.total === true ? 0 : -1
-            if (options?.total === true) {
+            const count = async (): Promise<number> => {
               const pvars = new ValuesVariables()
               const totalChunks: string[] = []
               const joins = this.buildJoin(_class, options?.lookup)
@@ -521,8 +520,17 @@ abstract class PostgresAdapterBase implements DbAdapter {
               const totalSql = [totalReq, ...totalChunks].join(' ')
               const totalResult = await connection.execute(totalSql, pvars.getValues())
               const parsed = Number.parseInt(totalResult[0].count)
-              total = Number.isNaN(parsed) ? 0 : parsed
+              return Number.isNaN(parsed) ? 0 : parsed
             }
+            // Without joins or a cursor, an underfilled first page contains every matching row.
+            const firstPageLimit =
+              joins.length === 0 &&
+              options?.associations === undefined &&
+              options?.pagination === undefined &&
+              options?.memoryLimit === undefined
+                ? options?.limit
+                : undefined
+            let total = options?.total === true && firstPageLimit === undefined ? await count() : -1
 
             const finalSql: string = [select, ...sqlChunks].join(' ')
             fquery = finalSql
@@ -558,6 +566,9 @@ abstract class PostgresAdapterBase implements DbAdapter {
                 ctx.error('Error in findAll', { err, sql: fquery, sqlFull, query })
                 throw err
               }
+            }
+            if (options?.total === true && firstPageLimit !== undefined) {
+              total = result.length < firstPageLimit ? result.length : await count()
             }
             if (options?.lookup === undefined && options?.associations === undefined) {
               return toFindResult(
