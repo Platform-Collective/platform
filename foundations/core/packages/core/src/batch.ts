@@ -52,6 +52,7 @@ export interface BatchLimits {
   inValues: number
   listRows: number
   totalRows: number
+  readAttempts: number
   work: number
   workPerAccountWorkspace: number
   workWindowMs: number
@@ -68,6 +69,7 @@ export const BATCH_LIMITS: Readonly<BatchLimits> = {
   inValues: 32,
   listRows: 32,
   totalRows: 64,
+  readAttempts: 96,
   work: 96,
   workPerAccountWorkspace: 192,
   workWindowMs: 30000,

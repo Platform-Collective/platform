@@ -353,6 +353,7 @@ export function registerRPC (
   })
 
   app.post('/api/v1/batch/:workspaceId', (req, res) => {
+    const deadlineAt = performance.now() + BATCH_LIMITS.durationMs
     const deadline = AbortSignal.timeout(BATCH_LIMITS.durationMs)
     const onTimeout = (): void => {
       if (!res.destroyed && !res.headersSent) {
@@ -363,7 +364,7 @@ export function registerRPC (
     void withSession(req, res, 'batch', async (ctx, session, rateLimit) => {
       deadline.removeEventListener('abort', onTimeout)
       if (res.destroyed || res.headersSent) return
-      await handleBatch(req, res, ctx, session, rateLimitToHeaders(rateLimit), deadline)
+      await handleBatch(req, res, ctx, session, rateLimitToHeaders(rateLimit), deadline, deadlineAt)
     }).finally(() => {
       deadline.removeEventListener('abort', onTimeout)
     })

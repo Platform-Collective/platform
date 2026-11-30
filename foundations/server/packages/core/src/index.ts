@@ -38,3 +38,4 @@ export * from './triggers'
 export * from './queue'
 
 export * from './batch'
+export * from './read-control'

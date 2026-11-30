@@ -14,6 +14,7 @@ import {
   type Ref
 } from '@hcengineering/core'
 
+import { withDatabaseReadControl } from './read-control'
 import type { ClientSessionCtx, Session } from './types'
 
 type BatchValue = BatchOperationMap[keyof BatchOperationMap]['value']
@@ -177,6 +178,7 @@ export interface BatchExecutionOptions {
   limits?: Readonly<BatchLimits>
   signal: AbortSignal
   admitWork?: (work: number) => void
+  deadlineAt?: number
   onInterrupted?: (pending: Promise<unknown>) => void
 }
 
@@ -209,10 +211,23 @@ export async function executeBatch (
   session: Pick<Session, 'findAllRaw'>,
   ctx: ClientSessionCtx,
   input: unknown,
-  { registry, limits = BATCH_LIMITS, signal, admitWork, onInterrupted }: BatchExecutionOptions
+  { registry, limits = BATCH_LIMITS, signal, admitWork, deadlineAt, onInterrupted }: BatchExecutionOptions
 ): Promise<BatchResult> {
   const steps = validateBatch(input, registry, limits)
   if (signal.aborted) throw new BatchError('budgetExceeded')
+  const physicalDeadline = deadlineAt ?? performance.now() + limits.durationMs
+  let remainingAttempts = limits.readAttempts
+  const readControl = {
+    signal,
+    takeAttempt (): number {
+      const remainingMs = Math.floor(physicalDeadline - performance.now())
+      if (signal.aborted || remainingMs < 1 || remainingAttempts === 0) {
+        throw new BatchError('budgetExceeded')
+      }
+      remainingAttempts--
+      return remainingMs
+    }
+  }
   const values = new Map<string, BatchValue>()
   const results: BatchStepResult[] = []
   // Reserve room for the envelope and a terminal status for every step.
@@ -257,7 +272,9 @@ export async function executeBatch (
           }
           remainingWork--
           remainingRows -= limit
-          return await session.findAllRaw(ctx, objectClass, query, options)
+          return await withDatabaseReadControl(readControl, async () =>
+            await session.findAllRaw(ctx, objectClass, query, options)
+          )
         },
         signal
       })

@@ -220,7 +220,8 @@ export function createBatchHandler (
   ctx: ClientSessionCtx,
   session: Session,
   headers: OutgoingHttpHeaders,
-  deadline: AbortSignal
+  deadline: AbortSignal,
+  deadlineAt: number
 ) => Promise<void> {
   const registries = new WeakMap<Hierarchy, BatchRegistry>()
   const active = new Map<string, number>()
@@ -247,7 +248,7 @@ export function createBatchHandler (
     }
   }
 
-  return async (req, res, ctx, session, headers, deadline) => {
+  return async (req, res, ctx, session, headers, deadline, deadlineAt) => {
     if (session.getRawAccount().role === AccountRole.DocGuest || session.token.grant != null) {
       sendBatchJson(res, 403, { error: { code: 'forbidden' } }, { Connection: 'close' })
       return
@@ -266,8 +267,10 @@ export function createBatchHandler (
     }
     res.once('close', onClose)
     const signals = [deadline, disconnected.signal]
+    let physicalDeadline = deadlineAt
     if (session.token.exp !== undefined) {
       const remainingMs = session.token.exp * 1000 - Date.now()
+      physicalDeadline = Math.min(physicalDeadline, performance.now() + remainingMs)
       if (remainingMs <= BATCH_LIMITS.durationMs) {
         signals.push(remainingMs > 0 ? AbortSignal.timeout(Math.ceil(remainingMs)) : AbortSignal.abort())
       }
@@ -289,6 +292,7 @@ export function createBatchHandler (
       const result = await executeBatch(session, ctx, input, {
         registry,
         signal,
+        deadlineAt: physicalDeadline,
         admitWork: (work) => {
           admitWork(`${actor}/${workspace.uuid}`, work)
         },
