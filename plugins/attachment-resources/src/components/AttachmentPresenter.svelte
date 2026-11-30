@@ -14,11 +14,13 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { Analytics } from '@hcengineering/analytics'
   import contact, { PermissionsStore } from '@hcengineering/contact'
   import type { Attachment } from '@hcengineering/attachment'
   import core, { BlobType, type WithLookup } from '@hcengineering/core'
   import presentation, {
     canPreviewFile,
+    type FilePreviewExtension,
     getBlobRef,
     getFileUrl,
     previewTypes,
@@ -84,13 +86,21 @@
   let useDefaultIcon = false
   const canLinkPreview = value?.type.includes('link-preview') ?? false
 
-  $: if (value !== undefined) {
-    void canPreviewFile(value.type, $previewTypes).then((res) => {
-      canPreview = res
-    })
-  } else {
+  let previewRequest = 0
+
+  async function updatePreview(type: string | undefined, types: FilePreviewExtension[]): Promise<void> {
+    const request = ++previewRequest
     canPreview = false
+    if (type === undefined) return
+    try {
+      const available = await canPreviewFile(type, types)
+      if (request === previewRequest) canPreview = available
+    } catch {
+      Analytics.handleError(new Error('Attachment preview availability check failed'))
+    }
   }
+
+  $: void updatePreview(value?.type, $previewTypes)
 
   async function clickHandler(e: MouseEvent): Promise<void> {
     if (value === undefined || (!canPreview && !canShowImage)) return
