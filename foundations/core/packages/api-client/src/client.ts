@@ -186,7 +186,7 @@ class PlatformClientImpl implements PlatformClient, BatchClient {
   }
 
   async close (): Promise<void> {
-    this.batchTransport.invalidate()
+    this.batchTransport.close()
     await this.connection.close()
   }
 

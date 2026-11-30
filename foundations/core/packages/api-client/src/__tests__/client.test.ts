@@ -98,6 +98,8 @@ describe('PlatformClient', () => {
       await platformClient.batch(input)
       await socketOptions?.onConnect?.(ClientConnectEvent.Refresh, undefined, undefined)
       await platformClient.batch(input)
+      await platformClient.close()
+      await expect(platformClient.batch(input)).rejects.toMatchObject({ kind: 'aborted' })
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
         'https://endpoint.example.com/api/v1/ping/workspace-id',
         'https://endpoint.example.com/api/v1/batch/workspace-id',

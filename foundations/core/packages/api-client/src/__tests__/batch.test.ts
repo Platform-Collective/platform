@@ -3,6 +3,7 @@
 import { BATCH_LIMITS } from '@hcengineering/core'
 
 import { batchBuilder, createRestClient, type BatchOptions, type PlatformClient, type RestClient } from '..'
+import { BatchTransport } from '../batch-transport'
 
 const workspace = 'workspace'
 const endpoint = 'https://example.test/socket'
@@ -183,6 +184,24 @@ describe('read batch SDK', () => {
     })
     await expect(read.batch(one)).rejects.toMatchObject({ kind: 'unknown' })
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([pingUrl, batchUrl, batchUrl])
+  })
+
+  it.each(['invalidate', 'close'] as const)('blocks a pending probe after %s', async (action) => {
+    const transport = new BatchTransport(() => endpoint, workspace, 'workspace-token')
+    fetchMock.mockImplementationOnce(async () => {
+      transport[action]()
+      return ping()
+    })
+    await expect(transport.batch(one)).rejects.toMatchObject({ kind: 'aborted' })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([pingUrl])
+    if (action === 'close') {
+      await expect(transport.batch(one)).rejects.toMatchObject({ kind: 'aborted' })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } else {
+      fetchMock.mockResolvedValueOnce(ping()).mockResolvedValueOnce(success())
+      await expect(transport.batch(one)).resolves.toMatchObject({ outcome: 'completed' })
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([pingUrl, pingUrl, batchUrl])
+    }
   })
 
   it('uses the abort signal for both the capability probe and the POST', async () => {

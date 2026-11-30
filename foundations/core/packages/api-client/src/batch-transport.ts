@@ -91,10 +91,6 @@ function isResult<Steps extends readonly BatchStep[]> (
   return valid && partial === (value.outcome === 'partial')
 }
 
-function abortError (caller?: AbortSignal): BatchClientError {
-  return new BatchClientError(caller?.aborted === true ? 'aborted' : 'unknown')
-}
-
 function httpEndpoint (endpoint: string): string {
   return endpoint.replace(/^ws(s?):/i, 'http$1:')
 }
@@ -119,6 +115,7 @@ async function rejectHttp (response: Response, posting: boolean): Promise<never>
 export class BatchTransport implements BatchClient {
   private cached?: { endpoint: string, expires: number, capability?: Capability }
   private generation = 0
+  private readonly closed = new AbortController()
 
   constructor (
     private readonly endpoint: () => string,
@@ -131,16 +128,25 @@ export class BatchTransport implements BatchClient {
     this.generation++
   }
 
+  close (): void {
+    this.closed.abort()
+    this.invalidate()
+  }
+
   readonly batch = async <Steps extends readonly BatchStep[]> (
     input: BatchRequest<Steps>,
     { signal: caller }: BatchOptions = {}
   ): Promise<BatchResult<Steps>> => {
-    if (caller?.aborted === true) throw abortError(caller)
+    const wasCancelled = (): boolean => this.closed.signal.aborted || caller?.aborted === true
+    const abortError = (): BatchClientError => new BatchClientError(wasCancelled() ? 'aborted' : 'unknown')
+    if (wasCancelled()) throw abortError()
     const { request, body } = snapshot(input)
     const endpoint = httpEndpoint(this.endpoint())
     const generation = this.generation
     const deadline = AbortSignal.timeout(BATCH_LIMITS.durationMs)
-    const signal = caller === undefined ? deadline : AbortSignal.any([caller, deadline])
+    const signals = [deadline, this.closed.signal]
+    if (caller !== undefined) signals.push(caller)
+    const signal = AbortSignal.any(signals)
     const path = (route: 'ping' | 'batch'): string =>
       concatLink(endpoint, `/api/v1/${route}/${encodeURIComponent(this.workspace)}`)
     const headers = { Authorization: `Bearer ${this.token}` }
@@ -157,14 +163,14 @@ export class BatchTransport implements BatchClient {
           signal
         })
       } catch {
-        throw abortError(caller)
+        throw abortError()
       }
     }
     const json = async (response: Response): Promise<unknown> => {
       try {
         return await response.json()
       } catch {
-        throw abortError(caller)
+        throw abortError()
       }
     }
 
@@ -176,7 +182,8 @@ export class BatchTransport implements BatchClient {
       cached = { endpoint, expires: performance.now() + CAPABILITY_TTL_MS, capability }
       if (generation === this.generation && !signal.aborted) this.cached = cached
     }
-    if (signal.aborted) throw abortError(caller)
+    if (signal.aborted) throw abortError()
+    if (generation !== this.generation) throw new BatchClientError('aborted')
     const capability = cached.capability
     if (capability === undefined || request.steps.some((step) => !capability.operations.has(step.op))) {
       throw new BatchClientError('unsupported', { code: 'unsupportedOperationOrMode' })
@@ -185,7 +192,7 @@ export class BatchTransport implements BatchClient {
 
     const response = await send('batch')
     if (!response.ok) {
-      if (response.status === 404 && generation === this.generation) this.invalidate()
+      if (response.status === 404 && generation === this.generation) this.cached = undefined
       return await rejectHttp(response, true)
     }
     const result = await json(response)
