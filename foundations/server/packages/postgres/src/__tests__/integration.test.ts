@@ -233,7 +233,10 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
       )
     const isActive = async (): Promise<boolean> => {
       const active = cockroach
-        ? await admin`SELECT 1 FROM [SHOW CLUSTER QUERIES] WHERE application_name = ${application}`
+        ? await admin`
+            SELECT 1 FROM [SHOW CLUSTER QUERIES]
+            WHERE application_name = ${application} AND query ILIKE '%pg_sleep%'
+          `
         : await admin`
             SELECT 1 FROM pg_catalog.pg_stat_activity
             WHERE application_name = ${application} AND query = ${query} AND state = 'active'
