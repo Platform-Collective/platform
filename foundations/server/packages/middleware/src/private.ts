@@ -27,6 +27,7 @@ import core, {
   type Ref,
   type SessionData,
   type Tx,
+  type TxApplyIf,
   type TxCUD,
   TxProcessor,
   systemAccountUuid
@@ -68,7 +69,9 @@ export class PrivateMiddleware extends BaseMiddleware implements Middleware {
   }
 
   tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
-    for (const tx of txes) {
+    // Conditional transactions are unpacked downstream, after private broadcast targets are assigned.
+    const candidates = txes.flatMap((tx) => (tx._class === core.class.TxApplyIf ? (tx as TxApplyIf).txes : [tx]))
+    for (const tx of candidates) {
       if (this.isTargetDomain(tx)) {
         const account = ctx.contextData.account
         if (
