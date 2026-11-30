@@ -6,7 +6,7 @@ import type { Readable } from 'svelte/store'
 /** @public */
 export interface ListColumnLayout {
   compact: boolean
-  compactKeys: readonly string[]
+  compactWidths: Readonly<Record<string, number>>
   flexibleKey: string
   defaults: Readonly<Record<string, number>>
   widths: Readonly<Record<string, number>>
@@ -35,13 +35,13 @@ export function listColumns (
     return (
       field.displayProps?.grow !== true &&
       (groupByKey === undefined || field.displayProps?.excludeByKey !== groupByKey) &&
-      (!layout.compact || layout.compactKeys.includes(key))
+      (!layout.compact || Object.hasOwn(layout.compactWidths, key))
     )
   })
 }
 
 export function columnWidth (key: string, layout: ListColumnLayout): number {
-  return (layout.compact ? undefined : layout.widths[key]) ?? layout.defaults[key] ?? 88
+  return (layout.compact ? layout.compactWidths[key] : layout.widths[key]) ?? layout.defaults[key] ?? 88
 }
 
 export function columnFlex (key: string, layout: ListColumnLayout): boolean {

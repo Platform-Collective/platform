@@ -24,7 +24,7 @@ function field (key: string, displayProps: AttributeModel['displayProps'] = {}):
 
 const layout: ListColumnLayout = {
   compact: false,
-  compactKeys: ['summary', 'identifier'],
+  compactWidths: { summary: 80, identifier: 80 },
   flexibleKey: 'summary',
   defaults: { summary: 144, identifier: 96 },
   widths: { identifier: 128 }
@@ -48,7 +48,7 @@ describe('list column layout', () => {
     const resized = { ...layout, widths: { ...layout.widths, summary: 250 } }
     const compact = { ...resized, compact: true }
     expect(listColumns(model, 'status', compact).map(columnKey)).toEqual(['identifier', 'summary'])
-    expect(columnWidth(columnKey(title), compact)).toBe(144)
+    expect(columnWidth(columnKey(title), compact)).toBe(80)
     expect(columnWidth(columnKey(title), resized)).toBe(250)
     expect(columnFlex(columnKey(title), compact)).toBe(true)
     expect(columnFlex(columnKey(title), resized)).toBe(false)

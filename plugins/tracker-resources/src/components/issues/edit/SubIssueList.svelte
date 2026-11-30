@@ -49,7 +49,7 @@
   const columnLayout = writable<ListColumnLayout | undefined>(undefined)
   setContext(listColumnLayoutKey, columnLayout)
 
-  const compactKeys = ['subissue', 'substatus', 'subtitle']
+  const compactWidths = { subissue: 80, substatus: 52, subtitle: 80 }
   const defaultWidths = {
     priority: 58,
     subissue: 96,
@@ -71,7 +71,7 @@
   $: $columnLayout = adjustableColumns
     ? {
         compact: compactMode,
-        compactKeys,
+        compactWidths,
         flexibleKey: 'subtitle',
         defaults: defaultWidths,
         widths: { ...savedWidths, ...previewWidth },

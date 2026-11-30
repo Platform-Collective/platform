@@ -533,6 +533,7 @@
   class:category-one={oneCat}
   class:category-last={lastCat}
   class:disableHeader
+  class:column-layout={$columnLayout !== undefined}
   on:drop={dropItemHandle}
   on:dragover={dragOverCat}
   on:dragenter={dragEnterCat}
@@ -688,6 +689,10 @@
 </div>
 
 <style lang="scss">
+  .column-layout :global(.expandcollapse-content) {
+    width: 100% !important;
+  }
+
   .empty-drop-area {
     min-height: 2.75rem;
   }
