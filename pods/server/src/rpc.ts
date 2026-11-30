@@ -52,7 +52,13 @@ import type { OutgoingHttpHeaders } from 'http2'
 import { compress } from 'snappy'
 import { promisify } from 'util'
 import { gzip } from 'zlib'
-import { createBatchHandler, createBatchRegistry, READ_BATCH_CAPABILITY, sendBatchJson, type BatchRegistryFactory } from './batch'
+import {
+  createBatchHandler,
+  createBatchRegistry,
+  READ_BATCH_CAPABILITY,
+  sendBatchJson,
+  type BatchRegistryFactory
+} from './batch'
 import { retrieveJson } from './utils'
 
 import platform, { PlatformError, unknownError } from '@hcengineering/platform'

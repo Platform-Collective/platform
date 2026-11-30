@@ -30,30 +30,40 @@ export interface BatchRequest<Steps extends readonly BatchStep[] = readonly Batc
   readonly steps: Steps
 }
 
-type StepResult<Step extends BatchStep> =
-  | (Omit<Extract<BatchStepResult, { state: 'ok' }>, 'id' | 'value'> & {
-    id: Step['id']
-    value: BatchOperationMap[Step['op']]['value']
-  })
-  | (Exclude<BatchStepResult, { state: 'ok' }> & { id: Step['id'] })
-
-export interface BatchResult<Steps extends readonly BatchStep[] = readonly BatchStep[]> {
-  outcome: 'completed' | 'partial'
-  results: { [Index in keyof Steps]: StepResult<Steps[Index]> }
+interface SuccessfulStep<Step extends BatchStep> {
+  id: Step['id']
+  index: number
+  state: 'ok'
+  value: BatchOperationMap[Step['op']]['value']
 }
+
+type StepFailure<Step extends BatchStep> = Exclude<BatchStepResult, { state: 'ok' }> & { id: Step['id'] }
+
+/** A completed batch contains only successful steps. A partial batch may also contain failed or skipped steps. */
+export type BatchResult<Steps extends readonly BatchStep[] = readonly BatchStep[]> =
+  | { outcome: 'completed', results: { [Index in keyof Steps]: SuccessfulStep<Steps[Index]> } }
+  | { outcome: 'partial', results: { [Index in keyof Steps]: SuccessfulStep<Steps[Index]> | StepFailure<Steps[Index]> } }
 
 export interface BatchOptions {
   signal?: AbortSignal
 }
 
 export interface BatchClient {
-  batch: <Steps extends readonly BatchStep[]>(request: BatchRequest<Steps>, options?: BatchOptions) => Promise<BatchResult<Steps>>
+  batch: <Steps extends readonly BatchStep[]>(
+    request: BatchRequest<Steps>,
+    options?: BatchOptions
+  ) => Promise<BatchResult<Steps>>
 }
 
 export class BatchClientError extends Error {
   constructor (
     readonly kind: 'invalid' | 'unsupported' | 'rejected' | 'aborted' | 'unknown',
-    readonly details: { status?: number, code?: string, retryAfter?: string, step?: { index: number, id?: string } } = {}
+    readonly details: {
+      status?: number
+      code?: string
+      retryAfter?: string
+      step?: { index: number, id?: string }
+    } = {}
   ) {
     super(details.code ?? kind)
     this.name = 'BatchClientError'
@@ -94,7 +104,12 @@ function checkReference (value: unknown, previous: ReadonlyMap<string, BatchStep
   const [id, container, key, listField]: unknown[] = value.$ref
   const source = typeof id === 'string' ? previous.get(id) : undefined
   const field = container === 'doc' ? key : listField
-  if (source === undefined || typeof field !== 'string' || !idFields.has(field) || !source.args.select.includes(field)) {
+  if (
+    source === undefined ||
+    typeof field !== 'string' ||
+    !idFields.has(field) ||
+    !source.args.select.includes(field)
+  ) {
     invalid()
   }
   if (source.op === 'core.findOne' && container === 'doc' && value.$ref.length === 3) return
@@ -106,22 +121,27 @@ function checkReference (value: unknown, previous: ReadonlyMap<string, BatchStep
     Number.isSafeInteger(key) &&
     key >= 0 &&
     key < source.args.limit
-  ) return
+  ) {
+    return
+  }
   invalid()
 }
 
 export function checkRequest (request: BatchRequest, body: string, limits: ReadLimits): void {
+  if (!Array.isArray(request.steps) || request.steps.length === 0) invalid()
   if (request.version !== 1 || request.mode !== 'bestEffort') {
     throw new BatchClientError('unsupported', { code: 'unsupportedOperationOrMode' })
   }
-  if (!Array.isArray(request.steps) || request.steps.length === 0) invalid()
   if (request.steps.length > limits.steps || encoder.encode(body).length > limits.inputBytes) invalid('tooLarge')
   const previous = new Map<string, BatchStep>()
   let references = 0
   let rows = 0
   let work = 0
   for (const step of request.steps as readonly BatchStep[]) {
-    if (!record(step) || typeof step.id !== 'string' || !/^[\w-]{1,32}$/.test(step.id) || previous.has(step.id)) invalid()
+    if (!record(step) || typeof step.id !== 'string' || !/^[\w-]{1,32}$/.test(step.id) || previous.has(step.id)) {
+      invalid()
+    }
+    if (Object.keys(step).length !== 3 || typeof step.op !== 'string' || !Object.hasOwn(step, 'args')) invalid()
     if (step.op !== 'core.findOne' && step.op !== 'core.findAll') {
       throw new BatchClientError('unsupported', { code: 'unsupportedOperationOrMode' })
     }
@@ -144,9 +164,10 @@ export function checkRequest (request: BatchRequest, body: string, limits: ReadL
           field !== 'prototype' &&
           !Object.hasOwn(Object.prototype, field)
       ) ||
-      Object.keys(args).length !== (step.op === 'core.findAll' ? 4 : 3) ||
-      Object.keys(step).length !== 3
-    ) invalid()
+      Object.keys(args).length !== (step.op === 'core.findAll' ? 4 : 3)
+    ) {
+      invalid()
+    }
     const limit = step.op === 'core.findAll' ? step.args.limit : 1
     const filter = args.where._id
     const inclusion = record(filter) && Object.hasOwn(filter, '$in')
@@ -179,7 +200,9 @@ export function snapshot<Steps extends readonly BatchStep[]> (
   if (typeof body !== 'string') invalid()
   if (encoder.encode(body).length > BATCH_LIMITS.inputBytes) invalid('tooLarge')
   const copy: unknown = JSON.parse(body)
-  if (!record(copy) || Object.keys(copy).length !== 3) invalid()
+  if (!record(copy) || Object.keys(copy).length !== 3 || !Object.hasOwn(copy, 'version') || !Object.hasOwn(copy, 'mode')) {
+    invalid()
+  }
   const parsed = copy as unknown as BatchRequest<Steps>
   checkRequest(parsed, body, BATCH_LIMITS)
   return { request: parsed, body }

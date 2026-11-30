@@ -82,12 +82,12 @@ describe('read batch SDK', () => {
       })
     )
     const result = await client().batch(two)
-    expect(result.outcome).toBe('completed')
+    if (result.outcome !== 'completed') throw new Error('Expected a completed batch')
     const [point, list] = result.results
     const id: 'first' = point.id
     expect(id).toBe('first')
-    expect(point.state === 'ok' && point.value.doc?._id).toBe('visible')
-    expect(list.state === 'ok' && list.value.docs[0]?._id).toBe('visible')
+    expect(point.value.doc?._id).toBe('visible')
+    expect(list.value.docs[0]?._id).toBe('visible')
     expect(fetchMock.mock.calls).toHaveLength(2)
     expect(fetchMock).toHaveBeenNthCalledWith(1, pingUrl, expect.objectContaining({ method: 'GET' }))
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -132,6 +132,11 @@ describe('read batch SDK', () => {
     await expect(client().batch({ ...one, steps })).rejects.toMatchObject({
       kind: 'invalid',
       details: { code: 'tooLarge' }
+    })
+    const malformed = { version: 1, mod: 'bestEffort', steps: one.steps }
+    await expect(client().batch(malformed as unknown as typeof one)).rejects.toMatchObject({
+      kind: 'invalid',
+      details: { code: 'invalidBatch' }
     })
     await expect(client().batch({ ...one, mode: 'atomic' as never })).rejects.toMatchObject({ kind: 'unsupported' })
     expect(fetchMock).not.toHaveBeenCalled()

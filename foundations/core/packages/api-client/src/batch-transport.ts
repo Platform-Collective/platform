@@ -70,7 +70,9 @@ function isResult<Steps extends readonly BatchStep[]> (
     (value.outcome !== 'completed' && value.outcome !== 'partial') ||
     !Array.isArray(value.results) ||
     value.results.length !== request.steps.length
-  ) return false
+  ) {
+    return false
+  }
   let partial = false
   const valid = value.results.every((item: unknown, index: number) => {
     const step = request.steps[index]
@@ -101,7 +103,10 @@ async function rejectHttp (response: Response, posting: boolean): Promise<never>
   const code = typeof error?.code === 'string' && /^[a-zA-Z]{1,40}$/.test(error.code) ? error.code : undefined
   const position = error?.step
   const step =
-    record(position) && typeof position.index === 'number' && Number.isSafeInteger(position.index) && position.index >= 0
+    record(position) &&
+    typeof position.index === 'number' &&
+    Number.isSafeInteger(position.index) &&
+    position.index >= 0
       ? { index: position.index, id: typeof position.id === 'string' ? position.id : undefined }
       : undefined
   throw new BatchClientError(posting && response.status === 404 ? 'unsupported' : 'rejected', {

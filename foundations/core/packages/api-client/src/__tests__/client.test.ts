@@ -87,11 +87,20 @@ describe('PlatformClient', () => {
       .step('read', 'core.findOne', { class: 'class:test.Doc', where: { _id: 'id' }, select: ['_id'] })
       .build()
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-      return new Response(JSON.stringify(init?.method === 'GET'
-        ? { pong: true, batch: { version: 1, limits: BATCH_LIMITS, operations: [
-          { name: 'core.findOne', modes: ['bestEffort'], classProfile: 'scalarProjection' }
-        ] } }
-        : { outcome: 'completed', results: [{ id: 'read', index: 0, state: 'ok', value: { doc: null } }] }))
+      return new Response(
+        JSON.stringify(
+          init?.method === 'GET'
+            ? {
+                pong: true,
+                batch: {
+                  version: 1,
+                  limits: BATCH_LIMITS,
+                  operations: [{ name: 'core.findOne', modes: ['bestEffort'], classProfile: 'scalarProjection' }]
+                }
+              }
+            : { outcome: 'completed', results: [{ id: 'read', index: 0, state: 'ok', value: { doc: null } }] }
+        )
+      )
     })
     try {
       await platformClient.batch(input)
