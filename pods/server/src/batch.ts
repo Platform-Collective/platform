@@ -228,7 +228,7 @@ export function createBatchHandler (
   let total = 0
 
   function admitWork (key: string, work: number): void {
-    const now = performance.now()
+    const now = Math.floor(performance.now())
     for (const [key, window] of workWindows) {
       if (window.expires > now) break
       workWindows.delete(key)
