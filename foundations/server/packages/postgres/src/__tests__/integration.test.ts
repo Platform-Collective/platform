@@ -213,13 +213,18 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
     const abort = new AbortController()
     const reason = new Error('Read canceled')
     const query = 'SELECT pg_sleep(4) /* bounded-batch-abort */'
-    const result = connection.execute(query, undefined, {
-      signal: abort.signal,
-      takeAttempt: () => 5000,
-      timeout (): never {
-        throw new Error('Read timed out')
-      }
-    }).then(() => undefined, (err: unknown) => err)
+    const result = connection
+      .execute(query, undefined, {
+        signal: abort.signal,
+        takeAttempt: () => 5000,
+        timeout (): never {
+          throw new Error('Read timed out')
+        }
+      })
+      .then(
+        () => undefined,
+        (err: unknown) => err
+      )
     const isActive = async (): Promise<boolean> => {
       const active = await admin`SELECT 1 FROM pg_catalog.pg_stat_activity WHERE query = ${query} AND state = 'active'`
       return active.length > 0

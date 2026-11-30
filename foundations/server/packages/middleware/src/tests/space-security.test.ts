@@ -178,13 +178,16 @@ it('keeps the ordinary domain cache and applies an explicit bounded batch space 
   const findAll = jest.spyOn(storage, 'findAll')
   const ordinary = security.getDomainSpaces(ctx, domain)
   try {
-    await withDatabaseReadControl({
-      signal: new AbortController().signal,
-      takeAttempt: () => 1000,
-      timeout (): never {
-        throw new Error('Read timed out')
-      }
-    }, async () => await security.findAll(ctx, TEST_DOC_CLASS, {}, { limit: 1 }))
+    await withDatabaseReadControl(
+      {
+        signal: new AbortController().signal,
+        takeAttempt: () => 1000,
+        timeout (): never {
+          throw new Error('Read timed out')
+        }
+      },
+      async () => await security.findAll(ctx, TEST_DOC_CLASS, {}, { limit: 1 })
+    )
     expect(groupBy).toHaveBeenCalledTimes(1)
     expect(findAll.mock.calls.at(-1)?.[2]).toEqual({
       space: { $in: expect.arrayContaining([SPACE]) }
