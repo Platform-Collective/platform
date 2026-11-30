@@ -175,7 +175,7 @@ export function checkRequest (request: BatchRequest, body: string, limits: ReadL
     const filter = args.where._id
     const inclusion = record(filter) && Object.hasOwn(filter, '$in')
     if (inclusion && (Object.keys(filter).length !== 1 || !Array.isArray(filter.$in))) invalid()
-    const ids: readonly unknown[] = inclusion ? (filter.$in as readonly unknown[]) : [filter]
+    const ids: readonly unknown[] = inclusion ? filter.$in : [filter]
     if (!Number.isSafeInteger(limit) || limit < 1 || ids.length === 0) invalid()
     if (limit > limits.listRows || ids.length > limits.inValues) invalid('tooLarge')
     for (const id of ids) {
@@ -232,7 +232,8 @@ export class BatchBuilder<Steps extends readonly BatchStep[] = readonly []> {
     op: Op,
     args: Args
   ): BatchBuilder<readonly [...Steps, { readonly id: Id, readonly op: Op, readonly args: Args } & BatchStep]> {
-    return new BatchBuilder(this.mode, [...this.steps, { id, op, args } as { id: Id, op: Op, args: Args } & BatchStep])
+    const step = { id, op, args }
+    return new BatchBuilder(this.mode, [...this.steps, step as { id: Id, op: Op, args: Args } & BatchStep])
   }
 
   ref (...path: ReferencePath<Steps[number]>): BatchReference {
