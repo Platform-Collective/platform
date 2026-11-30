@@ -126,7 +126,7 @@ function createFindOperation (hierarchy: Hierarchy, list: boolean): BatchOperati
           const where: DocumentQuery<Doc> = { _id: isIn ? { $in: ids } : ids[0] }
           return {
             args: { class: objectClass, where, select, limit },
-            async execute ({ findAll }) {
+            async execute ({ findAll, signal }) {
               // Keep inclusion predicates set-valued when the visibility pipeline intersects them with allowed IDs.
               const uniqueIds = [...new Set(ids)]
               const query: DocumentQuery<Doc> = { _id: uniqueIds.length === 1 ? uniqueIds[0] : { $in: uniqueIds } }
@@ -135,6 +135,7 @@ function createFindOperation (hierarchy: Hierarchy, list: boolean): BatchOperati
                 sort: { _id: SortingOrder.Ascending },
                 projection
               })
+              signal.throwIfAborted()
               const docs: BatchDocument[] = []
               let projectedBytes = 0
               for (const doc of result.slice(0, limit)) {

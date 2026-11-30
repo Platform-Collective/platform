@@ -213,7 +213,6 @@ export async function executeBatch (
 ): Promise<BatchResult> {
   const steps = validateBatch(input, registry, limits)
   if (signal.aborted) throw new BatchError('budgetExceeded')
-  admitWork?.(steps.reduce((work, step) => work + step.operation.work, 0))
   const values = new Map<string, BatchValue>()
   const results: BatchStepResult[] = []
   // Reserve room for the envelope and a terminal status for every step.
@@ -223,6 +222,8 @@ export async function executeBatch (
     state: 'skipped',
     error: { code: 'dependencyFailed' }
   })))) + 64
+  if (outputBytes > limits.outputBytes) throw new BatchError('tooLarge')
+  admitWork?.(steps.reduce((work, step) => work + step.operation.work, 0))
   let expandedBytes = 0
   let stopped = false
   for (const { id, index, operation } of steps) {
@@ -240,9 +241,16 @@ export async function executeBatch (
       const pending = execute({
         findAll: async (objectClass, query, options) => {
           const limit = options.limit ?? 0
-          if (signal.aborted || --remainingWork < 0 || limit < 1 || limit > remainingRows) {
+          if (
+            signal.aborted ||
+            remainingWork === 0 ||
+            !Number.isSafeInteger(limit) ||
+            limit < 1 ||
+            limit > remainingRows
+          ) {
             throw new BatchError('budgetExceeded')
           }
+          remainingWork--
           remainingRows -= limit
           return await session.findAllRaw(ctx, objectClass, query, options)
         },
