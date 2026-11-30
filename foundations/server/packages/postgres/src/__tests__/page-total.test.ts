@@ -76,6 +76,7 @@ describe('PostgreSQL page totals', () => {
     expect(result.map((row) => row._id)).toEqual(page.map((row) => row._id))
     expect(result.map((row) => row.$lookup)).toEqual(page.map(() => ({})))
     expect(result.total).toBe(rows === 2 ? 5 : rows)
-    expect(execute.mock.calls.filter(([sql]) => String(sql).startsWith('SELECT COUNT'))).toHaveLength(rows === 2 ? 1 : 0)
+    const counts = execute.mock.calls.filter(([sql]) => String(sql).startsWith('SELECT COUNT'))
+    expect(counts).toHaveLength(rows === 2 ? 1 : 0)
   })
 })
