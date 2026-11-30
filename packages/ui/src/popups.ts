@@ -213,7 +213,12 @@ export function showPopup (
   const replaceable = existing === undefined || dismissThrough(existing, true)
   if (replaceable && previous !== undefined) invalidate(previous)
   const owner = getOverlayOwner()
-  const parent = owner === undefined ? undefined : get(popupstore).filter((popup) => popup.dock !== true).at(-1)
+  const parent =
+    owner === undefined
+      ? undefined
+      : get(popupstore)
+          .filter((popup) => popup.dock !== true)
+          .at(-1)
   const request: PopupRequest = {
     id,
     category: options.category,
