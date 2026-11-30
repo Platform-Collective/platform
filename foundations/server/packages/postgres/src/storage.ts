@@ -80,6 +80,7 @@ import {
   type DbAdapterHandler,
   type DomainHelperOperations,
   estimateDocSize,
+  getDatabaseReadControl,
   type RawFindIterator,
   type ServerFindOptions,
   type TxAdapter
@@ -466,6 +467,10 @@ abstract class PostgresAdapterBase implements DbAdapter {
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
+    const read = getDatabaseReadControl()
+    if (read !== undefined && options?.memoryLimit !== undefined) {
+      throw new Error('Cursor reads are outside the bounded read profile')
+    }
     let fquery: any = ''
     const vars = new ValuesVariables()
     return ctx.with(
@@ -518,7 +523,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
               }
               const totalReq = `SELECT COUNT(${domain}._id) as count FROM ${domain}`
               const totalSql = [totalReq, ...totalChunks].join(' ')
-              const totalResult = await connection.execute(totalSql, pvars.getValues())
+              const totalResult = await connection.execute(totalSql, pvars.getValues(), read)
               const parsed = Number.parseInt(totalResult[0].count)
               return Number.isNaN(parsed) ? 0 : parsed
             }
@@ -537,7 +542,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
 
             let result: DBResult = Object.assign([], { count: 0 })
             if (options?.memoryLimit === undefined) {
-              result = await connection.execute(finalSql, vars.getValues())
+              result = await connection.execute(finalSql, vars.getValues(), read)
             } else {
               let currentSize = 0
               // For unlimited requests, use cursor and check for sizes
@@ -579,7 +584,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
               const res = await this.parseLookup<T>(ctx, result, joins, projection, options.associations, domain)
               return toFindResult(res, total)
             }
-          })) as FindResult<T>
+          }, read?.signal)) as FindResult<T>
         } catch (err) {
           const sqlFull = vars.injectVars(fquery)
           ctx.error('Error in findAll', { err, sql: fquery, sqlFull, query })
@@ -1850,6 +1855,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     field: string,
     query?: DocumentQuery<P>
   ): Promise<Map<T, number>> {
+    const read = getDatabaseReadControl()
     const key = isDataField(domain, field) ? `data ->> '${field}'` : `"${field}"`
     return ctx.with('groupBy', { domain }, async (ctx) => {
       try {
@@ -1862,11 +1868,11 @@ abstract class PostgresAdapterBase implements DbAdapter {
         ]
         const finalSql = sqlChunks.join(' ')
         return await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
-          const result = await connection.execute(finalSql, vars.getValues())
+          const result = await connection.execute(finalSql, vars.getValues(), read)
           return new Map(
             result.map((r) => [r[`_${field.toLowerCase()}`], typeof r.count === 'string' ? parseInt(r.count) : r.count])
           )
-        })
+        }, read?.signal)
       } catch (err) {
         ctx.error('Error while grouping by', { domain, field })
         throw err

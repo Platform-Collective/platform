@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import { setTimeout as delay } from 'node:timers/promises'
 import postgres, { type Options, type ParameterOrJSON } from 'postgres'
 
 const clientRefs = new Map<number, ClientRef>()
@@ -20,8 +21,13 @@ const clientRefs = new Map<number, ClientRef>()
 let clId = 0
 
 export type DBResult = any[] & { count: number }
+export interface PostgresReadControl {
+  readonly signal: AbortSignal
+  takeAttempt: () => number
+}
+
 export interface DBClient {
-  execute: (query: string, parameters?: ParameterOrJSON<any>[] | undefined) => Promise<DBResult>
+  execute: (query: string, parameters?: ParameterOrJSON<any>[], read?: PostgresReadControl) => Promise<DBResult>
 
   release: () => void
 
@@ -32,8 +38,10 @@ export interface DBClient {
 
 export function createDBClient (client: postgres.Sql, release: () => void = () => {}): DBClient {
   return {
-    execute: (query, parameters) =>
-      client.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare()),
+    execute: (query, parameters, read) =>
+      read === undefined
+        ? client.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+        : executeBoundedRead(client, query, parameters, read),
     release,
     reserve: async () => {
       const reserved = await client.reserve()
@@ -42,6 +50,34 @@ export function createDBClient (client: postgres.Sql, release: () => void = () =
       })
     },
     raw: () => client
+  }
+}
+
+async function executeBoundedRead (
+  client: postgres.Sql,
+  query: string,
+  parameters: ParameterOrJSON<any>[] | undefined,
+  read: PostgresReadControl
+): Promise<DBResult> {
+  const remainingMs = read.takeAttempt()
+  // A canceled command must never share a connection with another caller.
+  const sql = postgres({
+    ...client.options,
+    max: 1,
+    max_pipeline: 1,
+    connect_timeout: Math.ceil(remainingMs / 1000),
+    connection: { ...client.options.connection, statement_timeout: remainingMs }
+  })
+  const abort = (): void => {
+    void sql.end({ timeout: 0 }).catch(() => {})
+  }
+  read.signal.addEventListener('abort', abort, { once: true })
+  try {
+    read.signal.throwIfAborted()
+    return await sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+  } finally {
+    read.signal.removeEventListener('abort', abort)
+    await sql.end({ timeout: 0 })
   }
 }
 
@@ -345,7 +381,13 @@ export class ConnectionMgr {
     }
   }
 
-  async retry (id: string | undefined, mgrId: string, fn: (client: DBClient) => Promise<any>): Promise<any> {
+  async retry (
+    id: string | undefined,
+    mgrId: string,
+    fn: (client: DBClient) => Promise<any>,
+    signal?: AbortSignal
+  ): Promise<any> {
+    signal?.throwIfAborted()
     const backoffInterval = 25 // millis
     const maxTries = 5
     let tries = 0
@@ -356,11 +398,14 @@ export class ConnectionMgr {
 
     try {
       while (true) {
+        signal?.throwIfAborted()
         const retry: false | { result: any } | Error = await connection.withReserve(async (client) => {
           tries++
           try {
+            signal?.throwIfAborted()
             return { result: await fn(client) }
           } catch (err: any) {
+            signal?.throwIfAborted()
             console.error({ message: 'failed to process sql', error: err.message, cause: err })
             if (!this.isRetryableError(err) || tries === maxTries) {
               return err
@@ -377,7 +422,7 @@ export class ConnectionMgr {
         }
         if (retry === false) {
           // Retry for a timeout
-          await new Promise((resolve) => setTimeout(resolve, backoffInterval))
+          await delay(backoffInterval, undefined, { signal })
           continue
         }
         return retry.result
