@@ -42,7 +42,10 @@ type StepFailure<Step extends BatchStep> = Exclude<BatchStepResult, { state: 'ok
 /** A completed batch contains only successful steps. A partial batch may also contain failed or skipped steps. */
 export type BatchResult<Steps extends readonly BatchStep[] = readonly BatchStep[]> =
   | { outcome: 'completed', results: { [Index in keyof Steps]: SuccessfulStep<Steps[Index]> } }
-  | { outcome: 'partial', results: { [Index in keyof Steps]: SuccessfulStep<Steps[Index]> | StepFailure<Steps[Index]> } }
+  | {
+      outcome: 'partial'
+      results: { [Index in keyof Steps]: SuccessfulStep<Steps[Index]> | StepFailure<Steps[Index]> }
+    }
 
 export interface BatchOptions {
   signal?: AbortSignal
@@ -200,7 +203,12 @@ export function snapshot<Steps extends readonly BatchStep[]> (
   if (typeof body !== 'string') invalid()
   if (encoder.encode(body).length > BATCH_LIMITS.inputBytes) invalid('tooLarge')
   const copy: unknown = JSON.parse(body)
-  if (!record(copy) || Object.keys(copy).length !== 3 || !Object.hasOwn(copy, 'version') || !Object.hasOwn(copy, 'mode')) {
+  if (
+    !record(copy) ||
+    Object.keys(copy).length !== 3 ||
+    !Object.hasOwn(copy, 'version') ||
+    !Object.hasOwn(copy, 'mode')
+  ) {
     invalid()
   }
   const parsed = copy as unknown as BatchRequest<Steps>
