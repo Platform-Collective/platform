@@ -422,13 +422,12 @@ export function createModel (builder: Builder): void {
     {
       hidden: false,
       generated: false,
-      allowedForAuthor: true,
       label: time.string.NewToDo,
       group: time.ids.TimeNotificationGroup as Ref<NotificationGroup>,
       txClasses: [core.class.TxCreateDoc],
       objectClass: time.class.ProjectToDo,
       onlyOwn: true,
-      defaultEnabled: false,
+      defaultEnabled: true,
       templates: {
         textTemplate: '{body}',
         htmlTemplate: '<p>{body}</p>',
