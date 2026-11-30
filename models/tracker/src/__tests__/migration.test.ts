@@ -8,6 +8,7 @@
 import core, {
   DOMAIN_TX,
   Hierarchy,
+  SortingOrder,
   findProperty,
   type Doc,
   type Domain,
@@ -158,36 +159,41 @@ describe('migrateIssueDependencyCollection', () => {
 
 describe('repairIssueRelationCounters', () => {
   it('repairs numeric residues, including zero, and preserves ordinary references', async () => {
-    const legacy = 'legacy' as Ref<Issue>
     const deleted = 'deleted' as Ref<Issue>
     const intact = 'intact' as Ref<Issue>
+    const legacy = 'legacy' as Ref<Issue>
     const ordinary = [{ _id: legacy, _class: tracker.class.Issue }]
-    const next = jest
+    const interrupted = new Error('read interrupted')
+    const find = jest
       .fn()
       .mockResolvedValueOnce([
-        { _id: legacy, relations: 2 },
         { _id: deleted, relations: 0 },
-        { _id: intact, relations: ordinary }
+        { _id: intact, relations: ordinary },
+        { _id: legacy, relations: 2 }
       ])
-      .mockResolvedValueOnce(null)
-    const close = jest.fn().mockResolvedValue(undefined)
-    const traverse = jest.fn().mockResolvedValue({ next, close })
+      .mockRejectedValueOnce(interrupted)
     const bulk = jest.fn().mockResolvedValue(undefined)
     const builder = new Builder()
     builder.createModel(TIssue)
 
-    await repairIssueRelationCounters({ traverse, bulk, hierarchy: builder.hierarchy })
+    await expect(repairIssueRelationCounters({ find, bulk, hierarchy: builder.hierarchy })).rejects.toBe(interrupted)
 
-    expect(traverse).toHaveBeenCalledWith(
+    expect(find).toHaveBeenNthCalledWith(
+      1,
       DOMAIN_TASK,
-      { _class: { $in: [tracker.class.Issue] }, relations: { $exists: true } },
-      { projection: { _id: 1, relations: 1 } }
+      { _class: { $in: [tracker.class.Issue] } },
+      { limit: 500, sort: { _id: SortingOrder.Ascending }, projection: { _id: 1, relations: 1 } }
+    )
+    expect(find).toHaveBeenNthCalledWith(
+      2,
+      DOMAIN_TASK,
+      { _class: { $in: [tracker.class.Issue] }, _id: { $gt: legacy } },
+      expect.objectContaining({ limit: 500 })
     )
     expect(bulk).toHaveBeenCalledWith(DOMAIN_TASK, [
-      { filter: { _id: legacy }, update: { relations: [] } },
-      { filter: { _id: deleted }, update: { relations: [] } }
+      { filter: { _id: deleted }, update: { relations: [] } },
+      { filter: { _id: legacy }, update: { relations: [] } }
     ])
-    expect(close).toHaveBeenCalledTimes(1)
   })
 })
 

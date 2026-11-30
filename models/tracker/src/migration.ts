@@ -29,6 +29,7 @@ import core, {
 import {
   type MigrateOperation,
   type MigrationClient,
+  type MigrationDocumentQuery,
   type MigrationUpgradeClient,
   type ModelLogger,
   createOrUpdate,
@@ -520,25 +521,27 @@ export async function migrateIssueDependencyCollection (
 
 /** Restore the ordinary reference field where the legacy collection stored a numeric counter. */
 export async function repairIssueRelationCounters (
-  client: Pick<MigrationClient, 'traverse' | 'bulk' | 'hierarchy'>
+  client: Pick<MigrationClient, 'find' | 'bulk' | 'hierarchy'>
 ): Promise<void> {
   const issueClasses = client.hierarchy.getDescendants(tracker.class.Issue)
-  const cursor = await client.traverse<Issue>(
-    DOMAIN_TASK,
-    { _class: { $in: issueClasses }, relations: { $exists: true } },
-    { projection: { _id: 1, relations: 1 } }
-  )
-  try {
-    let issues = await cursor.next(500)
-    while (issues !== null && issues.length > 0) {
-      const repairs = issues
-        .filter(({ relations }) => typeof relations === 'number')
-        .map(({ _id }) => ({ filter: { _id }, update: { relations: [] } }))
-      if (repairs.length > 0) await client.bulk<Issue>(DOMAIN_TASK, repairs)
-      issues = await cursor.next(500)
-    }
-  } finally {
-    await cursor.close()
+  let after: Ref<Issue> | undefined
+  while (true) {
+    const filter: MigrationDocumentQuery<Issue> = { _class: { $in: issueClasses } }
+    // Raw migrations support ordering and comparing string IDs in both adapters.
+    if (after !== undefined) Object.assign(filter, { _id: { $gt: after } })
+    const issues = await client.find<Issue>(DOMAIN_TASK, filter, {
+      limit: 500,
+      sort: { _id: SortingOrder.Ascending },
+      projection: { _id: 1, relations: 1 }
+    })
+    if (issues.length === 0) return
+    const lastId = issues[issues.length - 1]._id
+    if (lastId === after) throw new Error('Issue relations repair made no progress')
+    const repairs = issues
+      .filter(({ relations }) => typeof relations === 'number')
+      .map(({ _id }) => ({ filter: { _id }, update: { relations: [] } }))
+    if (repairs.length > 0) await client.bulk<Issue>(DOMAIN_TASK, repairs)
+    after = lastId
   }
 }
 
