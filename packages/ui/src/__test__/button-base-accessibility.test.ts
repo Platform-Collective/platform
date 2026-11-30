@@ -23,6 +23,10 @@ function fixture (): ReturnType<typeof componentRuntime> & { icon: unknown, tran
   return { ...runtime, icon: empty, translateCB }
 }
 
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
 test.each(['ButtonBase', 'ModernButton'])('%s names an icon-only button from its tooltip', async (component) => {
   const runtime = fixture()
   const Button = runtime.load(resolve(ui, 'components', `${component}.svelte`)).default as ComponentConstructor
