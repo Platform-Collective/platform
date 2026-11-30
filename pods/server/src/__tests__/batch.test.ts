@@ -182,11 +182,13 @@ describe('read batch wire contract', () => {
     }
     read = jest.spyOn(session, 'findAllRaw')
     jest.spyOn(manager, 'addSession').mockResolvedValue({ session, context: ctx, workspaceId: WORKSPACE })
-    jest.spyOn(manager.workspaces, 'get').mockReturnValue({
+    type Workspace = NonNullable<ReturnType<typeof manager.workspaces.get>>
+    const workspaceFixture: Pick<Workspace, 'wsId' | 'sessions' | 'with'> = {
       wsId: workspace,
       sessions: new Map(),
-      with: async <T> (operation: (value: typeof pipeline) => Promise<T>): Promise<T> => await operation(pipeline)
-    } as NonNullable<ReturnType<typeof manager.workspaces.get>>)
+      with: async (operation) => await operation(pipeline)
+    }
+    jest.spyOn(manager.workspaces, 'get').mockReturnValue(workspaceFixture as Workspace)
 
     manager.limitter = new SlidingWindowRateLimitter(100, 60000, () => 0)
     rate = jest.spyOn(manager, 'checkRate')
@@ -201,7 +203,10 @@ describe('read batch wire contract', () => {
   afterAll(async () => {
     if (server !== undefined) {
       await new Promise<void>((resolve, reject) => {
-        server.close((err) => (err === undefined ? resolve() : reject(err)))
+        server.close((err) => {
+          if (err === undefined) resolve()
+          else reject(err)
+        })
       })
     }
   })
@@ -399,7 +404,9 @@ describe('read batch wire contract', () => {
         },
         (response) => {
           response.resume()
-          response.once('end', () => resolve(response.statusCode))
+          response.once('end', () => {
+            resolve(response.statusCode)
+          })
           response.once('error', reject)
         }
       )

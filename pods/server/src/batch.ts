@@ -261,7 +261,9 @@ export function createBatchHandler (
     active.set(actor, count + 1)
     total++
     const disconnected = new AbortController()
-    const onClose = (): void => disconnected.abort()
+    const onClose = (): void => {
+      disconnected.abort()
+    }
     res.once('close', onClose)
     const signals = [deadline, disconnected.signal]
     if (session.token.exp !== undefined) {
@@ -287,7 +289,9 @@ export function createBatchHandler (
       const result = await executeBatch(session, ctx, input, {
         registry,
         signal,
-        admitWork: (work) => admitWork(`${actor}/${workspace.uuid}`, work),
+        admitWork: (work) => {
+          admitWork(`${actor}/${workspace.uuid}`, work)
+        },
         onInterrupted: (read) => {
           pending = read
         }

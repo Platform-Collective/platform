@@ -364,7 +364,9 @@ export function registerRPC (
       deadline.removeEventListener('abort', onTimeout)
       if (res.destroyed || res.headersSent) return
       await handleBatch(req, res, ctx, session, rateLimitToHeaders(rateLimit), deadline)
-    }).finally(() => deadline.removeEventListener('abort', onTimeout))
+    }).finally(() => {
+      deadline.removeEventListener('abort', onTimeout)
+    })
   })
 
   app.post('/api/v1/find-all/:workspaceId', (req, res) => {
