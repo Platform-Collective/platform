@@ -182,12 +182,37 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
     route('issue')
     await controller.openOverlay('properties', trigger)
     popups.showPopup(component, {})
-    history.go(-3)
-    const closing = controller.closeOverlay()
-    await settle()
-    await closing
-    expect(get(controller.overlayStore)).toBeUndefined()
-    expect(router.getLocation().path).toEqual(['previous'])
+    let unsubscribe = (): void => {}
+    const arrived = new Promise<void>((resolve) => {
+      unsubscribe = router.location.subscribe(({ path }) => {
+        if (path[0] === 'previous') resolve()
+      })
+    })
+    try {
+      history.go(-3)
+      await Promise.all([controller.closeOverlay(), arrived])
+      expect(get(controller.overlayStore)).toBeUndefined()
+      expect(router.getLocation().path).toEqual(['previous'])
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('keeps a confirmation opened by a regular popup before that popup closes', () => {
+    const form = popups.showPopup(component, {})
+    const confirmation = popups.showPopup(component, {})
+    form.close()
+    expect(get(popups.popupstore).map(({ id }) => id)).toEqual([confirmation.id])
+  })
+
+  it('closes a regular popup category beneath a submenu from a different category', () => {
+    popups.showPopup(component, {})
+    const submenu = popups.showPopup(component, {}, undefined, undefined, undefined, {
+      category: 'submenu',
+      overlay: false
+    })
+    popups.closePopup('popup')
+    expect(get(popups.popupstore).map(({ id }) => id)).toEqual([submenu.id])
   })
 
   it.each(['close-navigate', 'two-navigations', 'open-navigate'])('serializes %s intents', async (mode) => {

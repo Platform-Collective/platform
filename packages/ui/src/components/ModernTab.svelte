@@ -101,14 +101,19 @@
     >
   {/if}
   {#if canClose && !readonly}
-    <button type="button" class="action" aria-label={closeLabel} on:click={() => dispatch('close')}
-      ><Icon icon={IconClose} size="x-small" /></button
-    >
+    <div class="close-button">
+      <button type="button" class="action" aria-label={closeLabel} on:click={() => dispatch('close')}
+        ><Icon icon={IconClose} size="x-small" /></button
+      >
+    </div>
   {/if}
   <slot name="postfix" />
 </div>
 
 <style lang="scss">
+  .close-button {
+    display: flex;
+  }
   .select,
   .action {
     display: flex;

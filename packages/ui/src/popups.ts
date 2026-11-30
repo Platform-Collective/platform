@@ -125,6 +125,8 @@ function dismiss (popup: CompAndProps, authorized = false): boolean {
 
 // Check structural barriers before any mutation; then close from the top down.
 function dismissThrough (popup: CompAndProps, authorized = false, category?: string): boolean {
+  if (getOverlayOwner() === undefined) return dismiss(popup, authorized)
+
   const stack = get(popupstore).filter((candidate) => candidate.dock !== true)
   const index = stack.indexOf(popup)
   const above = index < 0 ? [] : stack.slice(index + 1)
@@ -210,13 +212,12 @@ export function showPopup (
   const previous = requests.get(id)
   const replaceable = existing === undefined || dismissThrough(existing, true)
   if (replaceable && previous !== undefined) invalidate(previous)
-  const parent = get(popupstore)
-    .filter((popup) => popup.dock !== true)
-    .at(-1)
+  const owner = getOverlayOwner()
+  const parent = owner === undefined ? undefined : get(popupstore).filter((popup) => popup.dock !== true).at(-1)
   const request: PopupRequest = {
     id,
     category: options.category,
-    owner: getOverlayOwner(),
+    owner,
     parent: parent === undefined ? undefined : requests.get(parent.id),
     cancelled: !replaceable
   }
@@ -288,7 +289,8 @@ export function closePopup (category?: string): void {
     category === undefined ? popup.options.fixed !== true : popup.options.category === category
   )
   for (const popup of candidates.reverse()) {
-    if (!dismissThrough(popup, false, category)) break
+    if (category !== undefined && getOverlayOwner() === undefined) removePopup(popup)
+    else if (!dismissThrough(popup, false, category)) break
     if (category === undefined) break
   }
 }
