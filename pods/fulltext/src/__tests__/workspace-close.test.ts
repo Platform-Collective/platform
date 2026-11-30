@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import { MeasureMetricsContext, type WorkspaceUuid } from '@hcengineering/core'
 import { type FullTextAdapter, type Pipeline } from '@hcengineering/server-core'
 import { type FullTextIndexPipeline } from '@hcengineering/server-indexer'
 
+import { WorkspaceManager } from '../manager'
 import { WorkspaceIndexer } from '../workspace'
 
 jest.mock('franc-min', () => ({ franc: () => 'en' }), { virtual: true })
@@ -59,4 +61,32 @@ it('finishes deferred cleanup when the active operation rejects', async () => {
   await expect(operation).rejects.toBe(failure)
   expect(closeCommunication).toHaveBeenCalledTimes(1)
   expect(closePipeline).toHaveBeenCalledTimes(1)
+})
+
+it.each([false, true])('detaches a retiring indexer before accepting new work (pending=%s)', async (pending) => {
+  const { indexer, closeCommunication } = createIndexer()
+  const manager = Object.create(WorkspaceManager.prototype) as WorkspaceManager
+  manager.restoring = new Set()
+  manager.indexers = new Map()
+  const workspace = 'workspace' as WorkspaceUuid
+  const ctx = new MeasureMetricsContext('indexer-close', {})
+  let releaseClose: () => void = () => {}
+  closeCommunication.mockReturnValue(
+    new Promise<void>((resolve) => {
+      releaseClose = resolve
+    })
+  )
+  const entry = pending ? Promise.resolve(indexer) : indexer
+  manager.indexers.set(workspace, entry)
+
+  const closing = manager.closeWorkspace(workspace)
+  const operation = jest.fn(async () => {})
+  const attempts = await manager.withIndexer(ctx, workspace, undefined, false, operation)
+
+  releaseClose()
+  await closing
+  expect(attempts).toBe(false)
+  expect(operation).not.toHaveBeenCalled()
+  expect(closeCommunication).toHaveBeenCalledTimes(1)
+  expect(manager.indexers.has(workspace)).toBe(false)
 })
