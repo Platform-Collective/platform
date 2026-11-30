@@ -136,6 +136,8 @@ for (const variant of ['inbox', 'notifications']) {
 test('desktop module navigation follows the workbench menu without a workbench model', async ({ page }) => {
   await mountNavigation(page)
   await page.setViewportSize({ width: 1440, height: 900 })
+  // The fixture omits the production utility classes that stretch the desktop workbench.
+  await page.addStyleTag({ content: '.workbench-container.inner { min-width: 1000px; }' })
   const content = page.getByTestId('contentPanel')
   await activate(content.getByRole('button', { name: 'Notifications', exact: true }))
   await expect(page).toHaveURL(/\/notifications$/)
