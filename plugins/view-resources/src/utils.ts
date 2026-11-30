@@ -312,14 +312,15 @@ export function findAttributePresenter (
   _class: Ref<Class<Obj>>,
   key: string,
   mixinClass: Ref<Mixin<CollectionPresenter>> = view.mixin.CollectionPresenter,
-  _category?: AttributeCategory
+  requestedCategory?: AttributeCategory
 ): AnyComponent | undefined {
   const model = client.getModel()
   const hierarchy = client.getHierarchy()
 
   const attribute = hierarchy.findAttribute(_class, key)
   if (attribute === undefined) return
-  const { attrClass, category } = getAttributePresenterClass(hierarchy, attribute.type)
+  const { attrClass, category: inferredCategory } = getAttributePresenterClass(hierarchy, attribute.type)
+  const category = requestedCategory ?? inferredCategory
   let overridedPresenter = model.findAllSync(view.class.AttrPresenter, {
     objectClass: _class,
     attribute: attribute._id,
