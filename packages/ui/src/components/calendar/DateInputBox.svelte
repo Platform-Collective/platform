@@ -166,8 +166,7 @@
           const val = ev.code === 'ArrowUp' ? edits[index].value + 1 : edits[index].value - 1
           if (currentDate) {
             if (ed === 'day' && !withTime) {
-              const displayDate = timeZone ? fromCurrentToTz(currentDate, timeZone) : currentDate
-              currentDate = stepDateInputDay(displayDate, val)
+              currentDate = stepDateInputDay(currentDate, val, timeZone)
             } else {
               currentDate = setValue(val, currentDate, ed)
             }

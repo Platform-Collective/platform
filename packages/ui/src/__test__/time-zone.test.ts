@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { convertTimeZone, getTimeZoneName, stepDateInputDay } from '../components/calendar/internal/DateUtils'
+import { convertTimeZone, fromTzToCurrent, getTimeZoneName, stepDateInputDay } from '../components/calendar/internal/DateUtils'
 
 // Avoid loading the UI barrel's Svelte components when testing date utilities.
 jest.mock('..', () => ({}))
@@ -50,5 +50,14 @@ describe('date-only input day stepping', () => {
     const initial = new Date(year, month, initialDay, 12)
     expect(stepDateInputDay(initial, nextDay)).toEqual(new Date(year, month, expectedDay, 12))
     expect(initial.getDate()).toBe(initialDay)
+  })
+
+  it('preserves the selected day when the popup uses a different time zone', () => {
+    const timeZone = 'America/Los_Angeles'
+    const firstDay = fromTzToCurrent(new Date(2025, 1, 1, 0), timeZone)
+    const secondDay = fromTzToCurrent(new Date(2025, 1, 2, 0), timeZone)
+
+    expect(stepDateInputDay(firstDay, 0, timeZone)).toEqual(firstDay)
+    expect(stepDateInputDay(firstDay, 2, timeZone)).toEqual(secondDay)
   })
 })
