@@ -46,3 +46,17 @@ it('still closes the pipeline when the Communication API close fails', async () 
     log.mockRestore()
   }
 })
+
+it('finishes deferred cleanup when the active operation rejects', async () => {
+  const { indexer, closeCommunication, closePipeline } = createIndexer()
+  const failure = new Error('operation failed')
+
+  const operation = indexer.doOperation(async () => {
+    expect(await indexer.close()).toBe(false)
+    throw failure
+  })
+
+  await expect(operation).rejects.toBe(failure)
+  expect(closeCommunication).toHaveBeenCalledTimes(1)
+  expect(closePipeline).toHaveBeenCalledTimes(1)
+})

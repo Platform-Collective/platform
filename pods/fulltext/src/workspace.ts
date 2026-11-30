@@ -174,17 +174,14 @@ export class WorkspaceIndexer {
     return await this.fulltext.getIndexClassess()
   }
 
-  async doOperation (op: (indexer: WorkspaceIndexer) => Promise<void>): Promise<boolean> {
+  async doOperation (op: (indexer: WorkspaceIndexer) => Promise<void>): Promise<void> {
     this.operations++
     try {
       await op(this)
     } finally {
       this.operations--
+      if (this.closing) await this.close()
     }
-    if (this.closing) {
-      return await this.close()
-    }
-    return false
   }
 
   async close (): Promise<boolean> {

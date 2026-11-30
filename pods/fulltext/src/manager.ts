@@ -384,8 +384,12 @@ export class WorkspaceManager {
       this.indexers.delete(workspace)
       return false
     }
-    if (await idx.doOperation(op)) {
-      this.indexers.delete(workspace)
+    try {
+      await idx.doOperation(op)
+    } finally {
+      if (idx.closing && (await idx.close()) && this.indexers.get(workspace) === idx) {
+        this.indexers.delete(workspace)
+      }
     }
     return true
   }
