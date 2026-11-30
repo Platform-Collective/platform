@@ -62,7 +62,7 @@
 
   function translateTooltip(value: LabelAndProps | undefined, language: string): void {
     const request = ++translationRequest
-    if (value === undefined) {
+    if (value?.label === undefined) {
       translatedTooltip = ''
       return
     }

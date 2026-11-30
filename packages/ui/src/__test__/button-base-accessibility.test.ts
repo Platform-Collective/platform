@@ -11,11 +11,12 @@ test('ButtonBase exposes the translated tooltip for an icon-only button', async 
   runtime.modules.set('@hcengineering/theme', { themeStore: readable({ language: 'en' }) })
   runtime.modules.set(resolve(ui, 'focus'), { registerFocus: () => ({ idx: -1, focusManager: undefined }) })
   runtime.modules.set(resolve(ui, 'tooltips'), { tooltip: () => ({ destroy: () => {} }) })
-  runtime.modules.set('@hcengineering/platform', {
-    translateCB: (_label: string, params: Record<string, string>, _language: string, callback: (value: string) => void) => {
+  const translateCB = jest.fn(
+    (_label: string, params: Record<string, string>, _language: string, callback: (value: string) => void) => {
       callback(`Open ${params.name}`)
     }
-  })
+  )
+  runtime.modules.set('@hcengineering/platform', { translateCB })
   for (const component of ['Icon.svelte', 'Label.svelte', 'Spinner.svelte']) {
     runtime.modules.set(resolve(ui, 'components', component), { default: empty })
   }
@@ -35,5 +36,9 @@ test('ButtonBase exposes the translated tooltip for an icon-only button', async 
   button.$set({ title: 'Open issue details' })
   await runtime.tick()
   expect(document.querySelector('button')?.getAttribute('aria-label')).toBeNull()
+  button.$set({ title: undefined, tooltip: { component: empty } })
+  await runtime.tick()
+  expect(document.querySelector('button')?.getAttribute('aria-label')).toBeNull()
+  expect(translateCB).toHaveBeenCalledTimes(1)
   button.$destroy()
 })
