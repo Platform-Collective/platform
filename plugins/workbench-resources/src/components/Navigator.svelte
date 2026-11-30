@@ -82,7 +82,7 @@
   let requestIndex = 0
   async function update(model: NavigatorModel, spaces: Space[], preferences: Map<Ref<Doc>, SpacePreference>) {
     shownSpaces = spaces.filter((sp) => !sp.archived && (model.hideStarred || !preferences.has(sp._id)))
-    starred = model.hideStarred ? [] : spaces.filter((sp) => preferences.has(sp._id))
+    starred = model.hideStarred ? [] : spaces.filter((sp) => !sp.archived && preferences.has(sp._id))
     if (model.specials !== undefined) {
       const [sp, resIndex] = await updateSpecials(model.specials, spaces, ++requestIndex)
       if (resIndex !== requestIndex) return

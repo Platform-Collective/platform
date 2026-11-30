@@ -113,16 +113,20 @@ test.describe('Tracker Projects tests', () => {
 
     await test.step('User archive project', async () => {
       await trackerNavigationMenuPage.checkProjectExist(archiveProjectData.title)
-      await trackerNavigationMenuPage.makeActionWithProject(archiveProjectData.title, 'Archive')
+      await trackerNavigationMenuPage.makeActionWithProject(archiveProjectData.title, 'Star')
+      await trackerNavigationMenuPage.checkProjectStarred(archiveProjectData.title)
+      await trackerNavigationMenuPage.makeActionWithStarredProject(archiveProjectData.title, 'Archive')
       await trackerNavigationMenuPage.pressYesForPopup(page)
-      await trackerNavigationMenuPage.checkProjectNotExist(archiveProjectData.title)
       await trackerNavigationMenuPage.openAllProjects()
       await allProjectsPage.checkProjectExistInTable(`${archiveProjectData.title} (archived)`)
+      await trackerNavigationMenuPage.checkProjectWillBeRemovedFromStarred(archiveProjectData.title)
     })
 
     await test.step('User unarchive project', async () => {
       await allProjectsPage.unarchiveProject(archiveProjectData.title)
       await allProjectsPage.checkProjecInTableIsNotArchived(`${archiveProjectData.title}`)
+      await trackerNavigationMenuPage.checkProjectStarred(archiveProjectData.title)
+      await trackerNavigationMenuPage.makeActionWithStarredProject(archiveProjectData.title, 'Unstar')
       await trackerNavigationMenuPage.checkProjectExist(archiveProjectData.title)
     })
 
