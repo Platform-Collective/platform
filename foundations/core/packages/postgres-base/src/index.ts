@@ -74,13 +74,15 @@ async function executeBoundedRead (
   const remainingMs = read.takeAttempt()
   const deadline = performance.now() + remainingMs
   // A canceled command must never share a connection with another caller.
-  const sql = postgres({
+  const options = {
     ...client.options,
     max: 1,
     fetch_types: false,
     connect_timeout: Math.ceil(remainingMs / 1000),
     connection: { ...client.options.connection, statement_timeout: remainingMs }
-  })
+  }
+  // The driver accepts its normalized options, including host and port arrays.
+  const sql = postgres(options as unknown as postgres.Options<Record<never, never>>)
   let cancelQuery: (() => void) | undefined
   const closeConnection = (): void => {
     void sql.end({ timeout: 0 }).catch(() => {})
@@ -129,7 +131,7 @@ async function executeBoundedRead (
   }
 }
 
-function cancelPendingRead (query: postgres.PendingQuery<postgres.Row[]>): void {
+function cancelPendingRead<Rows extends postgres.Row[]> (query: postgres.PendingQuery<Rows>): void {
   // postgres.js exposes cancel() as void and drops the transport promise. Observe
   // that promise so a failed cancel connection falls back to statement_timeout.
   const pending = query as typeof query & {
