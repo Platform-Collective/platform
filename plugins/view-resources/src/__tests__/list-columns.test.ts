@@ -16,7 +16,7 @@ function field (key: string, displayProps: AttributeModel['displayProps'] = {}):
     displayProps,
     _class: 'core.class.Doc' as AttributeModel['_class'],
     label: key as AttributeModel['label'],
-    presenter: {} as AttributeModel['presenter'],
+    presenter: jest.fn(),
     sortingKey: key,
     collectionAttr: false,
     isLookup: false
@@ -46,7 +46,7 @@ describe('list column layout', () => {
   })
 
   it('aligns extra subclass columns without replacing the base headings', () => {
-    const derivedTitle = { ...title, presenter: {} as AttributeModel['presenter'] }
+    const derivedTitle: AttributeModel = { ...title, presenter: jest.fn() }
     const customField = field('custom-field')
     expect(
       mergeColumnModels([

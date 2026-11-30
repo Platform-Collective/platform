@@ -162,7 +162,7 @@
     </div>
   </div>
   {#if $columnLayout !== undefined}
-    {#each columns as column}
+    {#each columns as column (column)}
       {@const key = columnKey(column)}
       {@const attributeModel = columnFields?.get(key)}
       <div
@@ -196,12 +196,12 @@
           showOverflow = !showOverflow
         }}
       >
-        <IconCircles size={'small'} />
+        <IconCircles size="small" />
         <span class="overflow-label"><Label label={ui.string.ShowMore} /></span>
       </button>
       <div class="hidden-panel compact-panel" class:shown={showOverflow} hidden={!showOverflow}>
         <div class="scroll-box gap-2">
-          {#each overflowFields as attributeModel}
+          {#each overflowFields as attributeModel (attributeModel)}
             <ListPresenter
               {docObject}
               {attributeModel}
