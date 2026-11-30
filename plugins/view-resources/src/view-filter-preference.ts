@@ -6,7 +6,7 @@ import type { ViewFilterStorage } from './view-filter-draft'
 
 const pending = new WeakMap<Client, Map<string, Promise<unknown>>>()
 
-function serialize<T> (client: Client, scope: string, operation: () => Promise<T>): Promise<T> {
+async function serialize<T> (client: Client, scope: string, operation: () => Promise<T>): Promise<T> {
   let operations = pending.get(client)
   if (operations === undefined) {
     operations = new Map()
@@ -18,7 +18,7 @@ function serialize<T> (client: Client, scope: string, operation: () => Promise<T
     if (queue.get(scope) === next) queue.delete(scope)
   })
   queue.set(scope, next)
-  return next
+  return await next
 }
 
 /** Stores independent drafts in the same private preference domain as column settings. */

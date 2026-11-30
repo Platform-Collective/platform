@@ -50,7 +50,14 @@ it('routes each conditional preference change to its own account', async () => {
   const middleware = await PrivateMiddleware.create(ctx, context, undefined)
   const factory = new TxFactory(systemAccount.primarySocialId)
   const makePreference = (by: PersonId): ReturnType<typeof factory.createTxCreateDoc<Doc>> =>
-    factory.createTxCreateDoc('test:class:Preference' as Ref<Class<Doc>>, core.space.Workspace, {}, undefined, undefined, by)
+    factory.createTxCreateDoc(
+      'test:class:Preference' as Ref<Class<Doc>>,
+      core.space.Workspace,
+      {},
+      undefined,
+      undefined,
+      by
+    )
   const firstPreference = makePreference(first)
   const secondPreference = makePreference(second)
   const transaction = factory.createTxApplyIf(

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { Account, AccountUuid, PersonId, Ref, TxOperations } from '@hcengineering/core'
-import type { ViewFilterPreference } from '@hcengineering/view'
+import core, { type Account, type AccountUuid, type PersonId, type Ref, type TxOperations } from '@hcengineering/core'
+import view, { type ViewFilterPreference } from '@hcengineering/view'
 import { createViewFilterStorage } from '../view-filter-preference'
 
 type Owner = Pick<Account, 'uuid' | 'socialIds'>
@@ -23,7 +23,8 @@ function fixture (): {
 
   function find (query: PreferenceQuery): ViewFilterPreference | undefined {
     return [...documents.values()].find(
-      (doc) => doc.attachedTo === query.attachedTo && doc.createdBy !== undefined && query.createdBy.$in.includes(doc.createdBy)
+      (doc) =>
+        doc.attachedTo === query.attachedTo && doc.createdBy !== undefined && query.createdBy.$in.includes(doc.createdBy)
     )
   }
 
@@ -43,7 +44,16 @@ function fixture (): {
               commit: async () => {
                 if (find(query) !== undefined) return { result: false }
                 const id = `preference-${documents.size}` as Ref<ViewFilterPreference>
-                documents.set(id, { _id: id, ...data, createdBy: account.socialIds[0] } as ViewFilterPreference)
+                const doc: ViewFilterPreference = {
+                  _id: id,
+                  _class: view.class.ViewFilterPreference,
+                  space: core.space.Workspace,
+                  ...data,
+                  createdBy: account.socialIds[0],
+                  modifiedBy: account.socialIds[0],
+                  modifiedOn: 0
+                }
+                documents.set(id, doc)
                 return { result: true }
               }
             }

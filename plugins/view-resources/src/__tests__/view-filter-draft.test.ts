@@ -7,7 +7,9 @@ const project = { path: ['workbench', 'workspace', 'tracker', 'project', 'issues
 const otherProject = { path: ['workbench', 'workspace', 'tracker', 'other-project', 'issues'] }
 const scope = { key: viewFilterKey(project, 'issue', 'project', 'all') }
 const other = { key: viewFilterKey(otherProject, 'issue', 'other-project', 'all') }
-const priority = [{ index: 1, key: { key: 'priority' }, value: ['urgent'], modes: [], mode: 'in' }] as unknown as Filter[]
+const priority = [
+  { index: 1, key: { key: 'priority' }, value: ['urgent'], modes: [], mode: 'in' }
+] as unknown as Filter[]
 const saved = [{ ...priority[0], value: ['low'] }]
 
 describe('view filter drafts', () => {
@@ -15,9 +17,9 @@ describe('view filter drafts', () => {
     expect(scope.key).not.toBe(other.key)
     expect(scope.key).not.toBe(viewFilterKey(project, 'issue', 'project', 'active'))
     expect(scope.key).not.toBe(viewFilterKey(project, 'component', 'project', 'all'))
-    expect(viewFilterKey({ ...project, query: { search: 'query' }, fragment: 'issue' }, 'issue', 'project', 'all')).toBe(
-      scope.key
-    )
+    expect(
+      viewFilterKey({ ...project, query: { search: 'query' }, fragment: 'issue' }, 'issue', 'project', 'all')
+    ).toBe(scope.key)
   })
 
   it('restores a draft read in a fresh controller and keeps the other project empty', async () => {
@@ -46,8 +48,8 @@ describe('view filter drafts', () => {
   it('ignores stale reads after navigating, opening a saved view, or editing before load completes', async () => {
     let complete: (value: string) => void = () => {}
     const read = jest.fn(
-      () =>
-        new Promise<string>((resolve) => {
+      async () =>
+        await new Promise<string>((resolve) => {
           complete = resolve
         })
     )
@@ -61,13 +63,13 @@ describe('view filter drafts', () => {
     completeFirst(JSON.stringify(priority))
     draft.enter(other, true)
     complete(JSON.stringify(priority))
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(restore.mock.calls).toEqual([[[]], [[]]])
 
     draft.enter(scope, false)
     draft.edit(scope.key, saved)
     complete(JSON.stringify(priority))
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(restore).toHaveBeenLastCalledWith([])
     expect(write).toHaveBeenCalledWith(scope, JSON.stringify(saved))
   })
