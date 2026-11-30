@@ -183,11 +183,7 @@ function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
   })
 }
 
-async function writableSpaces (
-  ctx: ClientSessionCtx,
-  session: Session,
-  ids: Ref<Space>[]
-): Promise<Set<Ref<Space>>> {
+async function writableSpaces (ctx: ClientSessionCtx, session: Session, ids: Ref<Space>[]): Promise<Set<Ref<Space>>> {
   const spaces = await session.findAllRaw(ctx, core.class.Space, { _id: { $in: ids } }, { limit: ids.length })
   const hierarchy = ctx.pipeline.context.hierarchy
   const account = session.getUser()
@@ -195,9 +191,9 @@ async function writableSpaces (
     spaces
       .filter(
         (space) =>
-          space.archived !== true &&
+          !space.archived &&
           !hierarchy.isDerived(space._class, core.class.SystemSpace) &&
-          (space.members?.includes(account) === true || space.owners?.includes(account) === true)
+          (space.members?.includes(account) || space.owners?.includes(account) === true)
       )
       .map((space) => space._id)
   )

@@ -103,7 +103,13 @@ describe('bulk write HTTP', () => {
     const apply = await ApplyTxMiddleware.create(measure, context, storage)
     const pipeline = await ConfigurationMiddleware.create(measure, context, apply)
     const socialId = 'email:bulk@example.test' as PersonId
-    account = { uuid: USER, role: AccountRole.User, primarySocialId: socialId, socialIds: [socialId], fullSocialIds: [] }
+    account = {
+      uuid: USER,
+      role: AccountRole.User,
+      primarySocialId: socialId,
+      socialIds: [socialId],
+      fullSocialIds: []
+    }
     const operation = measure as MeasureContext<SessionData>
     operation.contextData = {
       account,
