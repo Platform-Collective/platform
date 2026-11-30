@@ -17,6 +17,11 @@ on:
           - minor
           - major
         default: patch
+      version:
+        description: 'Explicit version to release, e.g. s0.8.0 or 0.8.0 (leave empty to auto-bump; overrides "bump")'
+        type: string
+        required: false
+        default: ''
       dry_run:
         description: 'Compute the next tag and merge locally, but do not push anything'
         type: boolean
@@ -68,6 +73,11 @@ jobs:
 
       - name: Compute next staging tag
         id: version
+        env:
+          # Passed via env (not inlined into the script) to avoid shell injection
+          # from free-form workflow_dispatch input.
+          BUMP: ${{ inputs.bump }}
+          CUSTOM_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           git fetch --tags origin
@@ -83,13 +93,32 @@ jobs:
             IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
           fi
 
-          case "${{ inputs.bump }}" in
-            major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
-            minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
-            *)     PATCH=$((PATCH + 1)) ;;
-          esac
+          # Trim surrounding whitespace from the custom version.
+          CUSTOM_VERSION="${CUSTOM_VERSION:-}"
+          CUSTOM_VERSION="${CUSTOM_VERSION#"${CUSTOM_VERSION%%[![:space:]]*}"}"
+          CUSTOM_VERSION="${CUSTOM_VERSION%"${CUSTOM_VERSION##*[![:space:]]}"}"
 
-          NEXT="s${MAJOR}.${MINOR}.${PATCH}"
+          if [ -n "$CUSTOM_VERSION" ]; then
+            # Accept both "s0.8.0" and "0.8.0"; normalise to the s-prefixed form.
+            NEXT="s${CUSTOM_VERSION#s}"
+            if ! echo "$NEXT" | grep -qE '^s[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::Invalid version '$CUSTOM_VERSION'. Expected s<major>.<minor>.<patch> or <major>.<minor>.<patch>, e.g. s0.8.0."
+              exit 1
+            fi
+            echo "Using explicit version $NEXT (bump input '$BUMP' ignored)."
+
+            # Warn (but don't fail) if the explicit version is not newer than the latest tag.
+            if [ -n "$LATEST" ] && [ "$(printf '%s\n%s\n' "$LATEST" "$NEXT" | sort -V | tail -n1)" != "$NEXT" ]; then
+              echo "::warning::Explicit version $NEXT is not newer than the latest staging tag $LATEST."
+            fi
+          else
+            case "$BUMP" in
+              major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+              minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+              *)     PATCH=$((PATCH + 1)) ;;
+            esac
+            NEXT="s${MAJOR}.${MINOR}.${PATCH}"
+          fi
 
           # Guard against a tag that somehow already exists.
           if git rev-parse -q --verify "refs/tags/$NEXT" >/dev/null; then
@@ -122,5 +151,6 @@ jobs:
             echo "- Previous tag: \`${{ steps.version.outputs.previous }}\`"
             echo "- New tag: \`${{ steps.version.outputs.tag }}\`"
             echo "- Staging channel: \`staging → ${{ steps.version.outputs.tag }}\`"
+            echo "- Version source: \`${{ inputs.version != '' && 'explicit' || format('bump: {0}', inputs.bump) }}\`"
             echo "- Dry run: \`${{ inputs.dry_run }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
