@@ -108,7 +108,7 @@ async function executeBoundedRead (
     read.signal.throwIfAborted()
     await sql.unsafe(`SET statement_timeout TO ${statementMs}`)
     read.signal.throwIfAborted()
-    const pending = sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+    const pending = sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), { prepare: false })
     cancelQuery = () => {
       cancelPendingRead(pending)
     }
