@@ -73,7 +73,10 @@ function makeRequest (target: string = VISIBLE): BatchRequest {
 }
 
 class FixtureStorage extends BaseMiddleware {
-  constructor (context: PipelineContext, private readonly spaceIds: readonly Ref<Space>[]) {
+  constructor (
+    context: PipelineContext,
+    private readonly spaceIds: readonly Ref<Space>[]
+  ) {
     super(context)
   }
 
