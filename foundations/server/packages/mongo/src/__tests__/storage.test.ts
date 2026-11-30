@@ -37,7 +37,7 @@ const txes = genMinModel()
 createTaskModel(txes)
 
 describe('mongo operations', () => {
-  const mongodbUri: string = process.env.MONGO_URL ?? 'mongodb://localhost:27018'
+  const mongodbUri: string = process.env.MONGO_URL ?? 'mongodb://localhost:27018/?directConnection=true'
   let mongoClient!: MongoClientReference
   let dbUuid = crypto.randomUUID() as WorkspaceUuid
   let hierarchy: Hierarchy
