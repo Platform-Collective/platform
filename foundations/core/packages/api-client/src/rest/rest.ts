@@ -70,10 +70,6 @@ export async function connectRest (url: string, options: AuthOptions): Promise<R
 
 const rateLimitError = 'rate-limit'
 
-function isRLE (err: any): boolean {
-  return err.message === rateLimitError
-}
-
 export class RestClientImpl implements RestClient {
   endpoint: string
 
@@ -120,15 +116,15 @@ export class RestClientImpl implements RestClient {
       params.append('options', JSON.stringify(options))
     }
     const requestUrl = concatLink(this.endpoint, `/api/v1/find-all/${this.workspace}?${params.toString()}`)
-    const result = await withRetry<FindResult<T> & { error?: Status }>(async () => {
+    const result = await withRetry<FindResult<T> & { error?: Status }>(async (lastAttempt) => {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
       return await extractJson<FindResult<T>>(response)
-    }, isRLE)
+    })
 
     if (result.error !== undefined) {
       throw new PlatformError(result.error)
@@ -174,7 +170,7 @@ export class RestClientImpl implements RestClient {
     options: FindPageOptions<T>
   ): Promise<FindPageResult<T>> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/find-page/${this.workspace}`)
-    const result = await withRetry<FindPageResult<T> & { error?: Status }>(async () => {
+    const result = await withRetry<FindPageResult<T> & { error?: Status }>(async (lastAttempt) => {
       const response = await fetch(requestUrl, {
         method: 'POST',
         keepalive: true,
@@ -182,12 +178,12 @@ export class RestClientImpl implements RestClient {
         body: JSON.stringify({ _class, query, options })
       })
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
       return await extractJson<FindPageResult<T>>(response)
-    }, isRLE)
+    })
 
     if (result.error !== undefined) {
       throw new PlatformError(result.error)
@@ -264,7 +260,7 @@ export class RestClientImpl implements RestClient {
     this.currentRateLimit = { remaining, limit: rateLimitLimit }
   }
 
-  private async checkRateLimits (response: Response): Promise<void> {
+  private async checkRateLimits (response: Response, lastAttempt: boolean): Promise<void> {
     if (response.status === 429) {
       // Extract rate limit information from headers
       const retryAfter = response.headers.get('Retry-After')
@@ -279,7 +275,9 @@ export class RestClientImpl implements RestClient {
           : rateLimitReset != null
             ? new Date(parseInt(rateLimitReset)).getTime() - Date.now()
             : 1000) // Default to 1 seconds if no headers are provided
-      await new Promise((resolve) => setTimeout(resolve, waitTime))
+      if (!lastAttempt) {
+        await new Promise((resolve) => setTimeout(resolve, waitTime))
+      }
       throw new Error(rateLimitError)
     }
   }
@@ -287,10 +285,10 @@ export class RestClientImpl implements RestClient {
   async getAccount (): Promise<Account> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/account/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry<Account & { error?: Status }>(async () => {
+    const result = await withRetry<Account & { error?: Status }>(async (lastAttempt) => {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
@@ -308,10 +306,10 @@ export class RestClientImpl implements RestClient {
       requestUrl.searchParams.append('full', 'true')
     }
     await this.checkRate()
-    const result = await withRetry<{ hierarchy: Hierarchy, model: ModelDb, error?: Status }>(async () => {
+    const result = await withRetry<{ hierarchy: Hierarchy, model: ModelDb, error?: Status }>(async (lastAttempt) => {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
@@ -325,7 +323,7 @@ export class RestClientImpl implements RestClient {
       buildModel(ctx, modelResponse, undefined, hierarchy, model)
 
       return { hierarchy, model }
-    }, isRLE)
+    })
     if (result.error !== undefined) {
       throw new PlatformError(result.error)
     }
@@ -343,7 +341,7 @@ export class RestClientImpl implements RestClient {
   async tx (tx: Tx): Promise<TxResult> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/tx/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry<TxResult & { error?: Status }>(async () => {
+    const result = await withRetry<TxResult & { error?: Status }>(async (lastAttempt) => {
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: this.jsonHeaders(),
@@ -351,12 +349,12 @@ export class RestClientImpl implements RestClient {
         body: JSON.stringify(tx)
       })
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
       return await extractJson<TxResult>(response)
-    }, isRLE)
+    })
     if (result.error !== undefined) {
       throw new PlatformError(result.error)
     }
@@ -364,7 +362,7 @@ export class RestClientImpl implements RestClient {
   }
 
   async searchFulltext (query: SearchQuery, options: SearchOptions): Promise<SearchResult> {
-    const result = await withRetry<SearchResult & { error?: Status }>(async () => {
+    const result = await withRetry<SearchResult & { error?: Status }>(async (lastAttempt) => {
       const params = new URLSearchParams()
       params.append('query', query.query)
       if (query.classes != null && Object.keys(query.classes).length > 0) {
@@ -383,7 +381,7 @@ export class RestClientImpl implements RestClient {
         keepalive: true
       })
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
@@ -403,7 +401,7 @@ export class RestClientImpl implements RestClient {
     const requestUrl = concatLink(this.endpoint, `/api/v1/request/${domain}/${this.workspace}`)
 
     await this.checkRate()
-    return await withRetry(async () => {
+    return await withRetry(async (lastAttempt) => {
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: this.jsonHeaders(),
@@ -411,13 +409,13 @@ export class RestClientImpl implements RestClient {
         body: JSON.stringify(params)
       })
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
       const value = await extractJson<T>(response)
       return { domain, value }
-    }, isRLE)
+    })
   }
 
   async ensurePerson (
@@ -429,7 +427,7 @@ export class RestClientImpl implements RestClient {
   ): Promise<{ uuid: PersonUuid, socialId: PersonId, localPerson: string }> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/ensure-person/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry(async () => {
+    const result = await withRetry(async (lastAttempt) => {
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: this.jsonHeaders(),
@@ -443,12 +441,12 @@ export class RestClientImpl implements RestClient {
         })
       })
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
       return await extractJson<{ uuid: PersonUuid, socialId: PersonId, localPerson: string }>(response)
-    }, isRLE)
+    })
     if (result.error !== undefined) {
       throw new PlatformError(result.error)
     }
@@ -458,7 +456,7 @@ export class RestClientImpl implements RestClient {
   private async v1op<T extends Doc, P> (op: string, data: any): Promise<P> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/${op}/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry<{ result?: Ref<T>, error?: Status }>(async () => {
+    const result = await withRetry<{ result?: Ref<T>, error?: Status }>(async (lastAttempt) => {
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: this.jsonHeaders(),
@@ -466,12 +464,12 @@ export class RestClientImpl implements RestClient {
         body: JSON.stringify(data)
       })
       if (!response.ok) {
-        await this.checkRateLimits(response)
+        await this.checkRateLimits(response, lastAttempt)
         throw new PlatformError(unknownError(response.statusText))
       }
       this.updateRateLimit(response)
       return await extractJson<TxResult>(response)
-    }, isRLE)
+    })
     if (result.error !== undefined) {
       throw new PlatformError(result.error)
     }

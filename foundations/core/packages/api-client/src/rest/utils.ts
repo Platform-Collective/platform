@@ -1,12 +1,15 @@
 import { uncompress } from 'snappyjs'
 
-export async function withRetry<T> (fn: () => Promise<T>, ignoreAttemptCheck?: (err: any) => boolean): Promise<T> {
+export async function withRetry<T> (
+  fn: (lastAttempt: boolean) => Promise<T>,
+  ignoreAttemptCheck?: (err: any) => boolean
+): Promise<T> {
   const maxRetries = 3
   let lastError: any
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      return await fn()
+      return await fn(attempt === maxRetries - 1)
     } catch (err: any) {
       if (ignoreAttemptCheck !== undefined && ignoreAttemptCheck(err)) {
         // Do not decrement attempt
