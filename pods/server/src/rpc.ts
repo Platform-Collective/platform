@@ -277,10 +277,15 @@ export function registerRPC (
       if (rateLimit !== undefined) {
         if (batch) {
           if (res.destroyed || res.headersSent) return
-          sendBatchJson(res, 429, { error: { code: 'rejected' } }, {
-            ...rateLimitToHeaders(rateLimit),
-            Connection: 'close'
-          })
+          sendBatchJson(
+            res,
+            429,
+            { error: { code: 'rejected' } },
+            {
+              ...rateLimitToHeaders(rateLimit),
+              Connection: 'close'
+            }
+          )
           return
         }
         const { remaining, limit, reset, retryAfter } = rateLimit

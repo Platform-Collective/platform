@@ -87,11 +87,7 @@ export function isBatchIdentifier (value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && Buffer.byteLength(value) <= 256
 }
 
-export function validateBatch (
-  input: unknown,
-  registry: BatchRegistry,
-  limits: Readonly<BatchLimits>,
-): PreparedStep[] {
+export function validateBatch (input: unknown, registry: BatchRegistry, limits: Readonly<BatchLimits>): PreparedStep[] {
   if (
     !isBatchRecord(input) ||
     Object.keys(input).length !== 3 ||
@@ -156,8 +152,12 @@ export function validateBatch (
       if (err instanceof BatchError) throw new BatchError(err.code, position)
       throw err
     }
-    if (!Number.isSafeInteger(operation.rows) || operation.rows < 0 ||
-      !Number.isSafeInteger(operation.work) || operation.work < 1) {
+    if (
+      !Number.isSafeInteger(operation.rows) ||
+      operation.rows < 0 ||
+      !Number.isSafeInteger(operation.work) ||
+      operation.work < 1
+    ) {
       throw new Error('Invalid batch operation estimate')
     }
     rows += operation.rows
@@ -216,12 +216,17 @@ export async function executeBatch (
   const values = new Map<string, BatchValue>()
   const results: BatchStepResult[] = []
   // Reserve room for the envelope and a terminal status for every step.
-  let outputBytes = Buffer.byteLength(JSON.stringify(steps.map(({ id, index }) => ({
-    id,
-    index,
-    state: 'skipped',
-    error: { code: 'dependencyFailed' }
-  })))) + 64
+  let outputBytes =
+    Buffer.byteLength(
+      JSON.stringify(
+        steps.map(({ id, index }) => ({
+          id,
+          index,
+          state: 'skipped',
+          error: { code: 'dependencyFailed' }
+        }))
+      )
+    ) + 64
   if (outputBytes > limits.outputBytes) throw new BatchError('tooLarge')
   admitWork?.(steps.reduce((work, step) => work + step.operation.work, 0))
   let expandedBytes = 0

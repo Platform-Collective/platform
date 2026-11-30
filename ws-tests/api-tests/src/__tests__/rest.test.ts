@@ -189,14 +189,19 @@ describe('rest-api-server', () => {
             limit: 1
           }
         },
-        { id: 'independent', op: 'core.findOne', args: { class: core.class.Space, where: { _id: visible }, select: ['_id'] } }
+        {
+          id: 'independent',
+          op: 'core.findOne',
+          args: { class: core.class.Space, where: { _id: visible }, select: ['_id'] }
+        }
       ]
     })
-    const post = async (id: string): Promise<Response> => await fetch(batchUrl, {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json', 'If-None-Match': '*' },
-      body: JSON.stringify(request(id))
-    })
+    const post = async (id: string): Promise<Response> =>
+      await fetch(batchUrl, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json', 'If-None-Match': '*' },
+        body: JSON.stringify(request(id))
+      })
 
     try {
       expect(await user.findOne(core.class.Space, { _id: visible })).toBeDefined()

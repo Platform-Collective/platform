@@ -85,44 +85,63 @@ describe('read batch wire contract', () => {
     const workspace = { uuid: WORKSPACE, url: 'workspace' }
     const hierarchy = new Hierarchy()
     for (const tx of genMinModel().filter((tx) => tx.objectId !== core.class.Space)) hierarchy.tx(tx)
-    hierarchy.tx(createClass(core.class.Space, {
-      label: 'Space' as IntlString,
-      extends: core.class.Doc,
-      kind: ClassifierKind.CLASS,
-      domain: DOMAIN_SPACE
-    }))
+    hierarchy.tx(
+      createClass(core.class.Space, {
+        label: 'Space' as IntlString,
+        extends: core.class.Doc,
+        kind: ClassifierKind.CLASS,
+        domain: DOMAIN_SPACE
+      })
+    )
     const modelDb = new ModelDb(hierarchy)
     for (const id of [VISIBLE, HIDDEN, LONG_ID]) {
-      const tx = txFactory.createTxCreateDoc(core.class.Space, id === VISIBLE ? HIDDEN : core.space.Space, {
-        name: id,
-        description: '',
-        private: id === HIDDEN,
-        archived: false,
-        members: id === HIDDEN ? [] : [ACCOUNT],
-        autoJoin: false
-      }, id)
+      const tx = txFactory.createTxCreateDoc(
+        core.class.Space,
+        id === VISIBLE ? HIDDEN : core.space.Space,
+        {
+          name: id,
+          description: '',
+          private: id === HIDDEN,
+          archived: false,
+          members: id === HIDDEN ? [] : [ACCOUNT],
+          autoJoin: false
+        },
+        id
+      )
       modelDb.addDoc(TxProcessor.createDoc2Doc(tx))
     }
-    const pipeline = await createPipeline(ctx, [
-      async (ctx, context, next) => await SpaceSecurityMiddleware.create(false, ctx, context, next),
-      async (_ctx, context) => new class extends BaseMiddleware {
-        override async findAll<T extends Doc> (
-          _ctx: MeasureContext,
-          objectClass: Ref<Class<T>>,
-          query: DocumentQuery<T>,
-          options?: FindOptions<T>
-        ): Promise<FindResult<T>> {
-          return await modelDb.findAll(objectClass, query, options)
-        }
+    const pipeline = await createPipeline(
+      ctx,
+      [
+        async (ctx, context, next) => await SpaceSecurityMiddleware.create(false, ctx, context, next),
+        async (_ctx, context) =>
+          new (class extends BaseMiddleware {
+            override async findAll<T extends Doc> (
+              _ctx: MeasureContext,
+              objectClass: Ref<Class<T>>,
+              query: DocumentQuery<T>,
+              options?: FindOptions<T>
+            ): Promise<FindResult<T>> {
+              return await modelDb.findAll(objectClass, query, options)
+            }
 
-        override async groupBy<T> (): Promise<Map<T, number>> {
-          return new Map([VISIBLE, HIDDEN, LONG_ID].map((id) => [id as T, 1]))
-        }
-      }(context)
-    ], { hierarchy, modelDb, workspace, branding: null, contextVars: {} })
+            override async groupBy<T> (): Promise<Map<T, number>> {
+              return new Map([VISIBLE, HIDDEN, LONG_ID].map((id) => [id as T, 1]))
+            }
+          })(context)
+      ],
+      { hierarchy, modelDb, workspace, branding: null, contextVars: {} }
+    )
     manager = new TSessionManager(
-      ctx, { pingTimeout: 10000, reconnectTimeout: 30 }, {}, undefined, '', false, false,
-      createDummyQueue(), async () => pipeline
+      ctx,
+      { pingTimeout: 10000, reconnectTimeout: 30 },
+      {},
+      undefined,
+      '',
+      false,
+      false,
+      createDummyQueue(),
+      async () => pipeline
     )
     const workspaces = {
       [WORKSPACE]: {
@@ -136,13 +155,15 @@ describe('read batch wire contract', () => {
     session = manager.createSession(decodeToken(token), workspace, {
       account: ACCOUNT,
       workspaces,
-      socialIds: [{
-        _id: core.account.System,
-        type: SocialIdType.EMAIL,
-        value: 'batch@example.test',
-        key: 'email:batch@example.test',
-        personUuid: ACCOUNT
-      }]
+      socialIds: [
+        {
+          _id: core.account.System,
+          type: SocialIdType.EMAIL,
+          value: 'batch@example.test',
+          key: 'email:batch@example.test',
+          personUuid: ACCOUNT
+        }
+      ]
     })
     clientCtx = {
       ctx,
@@ -158,7 +179,7 @@ describe('read batch wire contract', () => {
     jest.spyOn(manager.workspaces, 'get').mockReturnValue({
       wsId: workspace,
       sessions: new Map(),
-      with: async <T>(operation: (value: typeof pipeline) => Promise<T>): Promise<T> => await operation(pipeline)
+      with: async <T> (operation: (value: typeof pipeline) => Promise<T>): Promise<T> => await operation(pipeline)
     } as NonNullable<ReturnType<typeof manager.workspaces.get>>)
 
     manager.limitter = new SlidingWindowRateLimitter(100, 60000, () => 0)
@@ -174,7 +195,7 @@ describe('read batch wire contract', () => {
   afterAll(async () => {
     if (server !== undefined) {
       await new Promise<void>((resolve, reject) => {
-        server.close((err) => err === undefined ? resolve() : reject(err))
+        server.close((err) => (err === undefined ? resolve() : reject(err)))
       })
     }
   })
@@ -272,17 +293,21 @@ describe('read batch wire contract', () => {
     const abort = new AbortController()
     const interrupted = jest.fn()
     let finish: (result: FindResult<Doc>) => void = () => {}
-    const pending = new Promise<FindResult<Doc>>((resolve) => { finish = resolve })
+    const pending = new Promise<FindResult<Doc>>((resolve) => {
+      finish = resolve
+    })
     read.mockClear().mockImplementationOnce(() => {
       abort.abort()
       return pending
     })
     try {
-      await expect(executeBatch(session, clientCtx, makeRequest(), {
-        registry,
-        signal: abort.signal,
-        onInterrupted: interrupted
-      })).resolves.toEqual({
+      await expect(
+        executeBatch(session, clientCtx, makeRequest(), {
+          registry,
+          signal: abort.signal,
+          onInterrupted: interrupted
+        })
+      ).resolves.toEqual({
         outcome: 'partial',
         results: [
           { id: 'first', index: 0, state: 'failed', error: { code: 'budgetExceeded' } },
@@ -357,14 +382,18 @@ describe('read batch wire contract', () => {
     const json = JSON.stringify(makeRequest())
     read.mockClear()
     const status = await new Promise<number | undefined>((resolve, reject) => {
-      const req = request(`${url}/batch/${WORKSPACE}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
-      }, (response) => {
-        response.resume()
-        response.once('end', () => resolve(response.statusCode))
-        response.once('error', reject)
-      })
+      const req = request(
+        `${url}/batch/${WORKSPACE}`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+        },
+        (response) => {
+          response.resume()
+          response.once('end', () => resolve(response.statusCode))
+          response.once('error', reject)
+        }
+      )
       req.once('error', reject)
       req.write(json)
       req.end(' '.repeat(64 * 1024 - json.length + extra))
@@ -377,16 +406,18 @@ describe('read batch wire contract', () => {
     const req: BatchRequest = {
       version: 1,
       mode: 'bestEffort',
-      steps: [{
-        id: 'first',
-        op: 'core.findAll',
-        args: {
-          class: core.class.Space,
-          where: { _id: { $in: Array.from({ length: 32 }, (_, index) => `missing-${index}`) } },
-          select: ['_id'],
-          limit: 32
+      steps: [
+        {
+          id: 'first',
+          op: 'core.findAll',
+          args: {
+            class: core.class.Space,
+            where: { _id: { $in: Array.from({ length: 32 }, (_, index) => `missing-${index}`) } },
+            select: ['_id'],
+            limit: 32
+          }
         }
-      }]
+      ]
     }
     const now = performance.now()
     const clock = jest.spyOn(performance, 'now').mockReturnValue(now + BATCH_LIMITS.workWindowMs)
@@ -415,9 +446,10 @@ describe('read batch wire contract', () => {
 
   it('uses the same last-slot rule as a single RPC', async () => {
     const freshLimiter = (): SlidingWindowRateLimitter => new SlidingWindowRateLimitter(2, 60000, () => 0)
-    const ping = async (): Promise<Response> => await fetch(`${url}/ping/${WORKSPACE}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
+    const ping = async (): Promise<Response> =>
+      await fetch(`${url}/ping/${WORKSPACE}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
     manager.limitter = freshLimiter()
     expect((await ping()).status).toBe(200)
     const lastPing = await ping()
@@ -432,5 +464,4 @@ describe('read batch wire contract', () => {
     expect(await lastBatch.json()).toEqual({ error: { code: 'rejected' } })
     expect(read).not.toHaveBeenCalled()
   })
-
 })

@@ -194,12 +194,7 @@ export function createBatchRegistry (hierarchy: Hierarchy): Map<string, BatchOpe
   return operations
 }
 
-export function sendBatchJson (
-  res: Response,
-  status: number,
-  payload: object,
-  headers: OutgoingHttpHeaders = {}
-): void {
+export function sendBatchJson (res: Response, status: number, payload: object, headers: OutgoingHttpHeaders = {}): void {
   const body = JSON.stringify(payload)
   res.writeHead(status, {
     ...headers,
@@ -217,7 +212,9 @@ interface WorkWindow {
 
 const MAX_WORK_WINDOWS = 4096
 
-export function createBatchHandler (createRegistry: BatchRegistryFactory): (
+export function createBatchHandler (
+  createRegistry: BatchRegistryFactory
+): (
   req: Request,
   res: Response,
   ctx: ClientSessionCtx,
@@ -291,18 +288,25 @@ export function createBatchHandler (createRegistry: BatchRegistryFactory): (
         registry,
         signal,
         admitWork: (work) => admitWork(`${actor}/${workspace.uuid}`, work),
-        onInterrupted: (read) => { pending = read }
+        onInterrupted: (read) => {
+          pending = read
+        }
       })
       if (!res.destroyed && !disconnected.signal.aborted) sendBatchJson(res, 200, result, headers)
     } catch (err) {
       if (res.destroyed || disconnected.signal.aborted || res.headersSent) return
       if (err instanceof BatchAdmissionError) {
-        sendBatchJson(res, 429, { error: { code: 'rejected' } }, {
-          ...headers,
-          'Retry-After': String(Math.ceil(err.retryAfterMs / 1000)),
-          'Retry-After-ms': String(Math.ceil(err.retryAfterMs)),
-          Connection: 'close'
-        })
+        sendBatchJson(
+          res,
+          429,
+          { error: { code: 'rejected' } },
+          {
+            ...headers,
+            'Retry-After': String(Math.ceil(err.retryAfterMs / 1000)),
+            'Retry-After-ms': String(Math.ceil(err.retryAfterMs)),
+            Connection: 'close'
+          }
+        )
       } else if (err instanceof BatchError) {
         const code = err.code
         const status = { invalidBatch: 400, tooLarge: 413, unsupportedOperationOrMode: 422, budgetExceeded: 422 }[code]
