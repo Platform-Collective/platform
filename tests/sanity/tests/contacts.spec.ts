@@ -24,7 +24,7 @@ test.describe('contact tests', () => {
   test('create-contact', async () => {
     await contractPage.clickAppContact()
     await contractPage.clickEmployeeNavElement('Person')
-    await contractPage.clickEmployeeButton('Person')
+    await contractPage.clickCreateContact('Person')
     await contractPage.clickFirstNameInput()
     await contractPage.fillFirstNameInput(first)
     await contractPage.clickLastNameInput()
@@ -57,7 +57,7 @@ test.describe('contact tests', () => {
   test('delete-contact', async () => {
     await contractPage.clickAppContact()
     await contractPage.clickEmployeeNavElement('Person')
-    await contractPage.clickEmployeeButton('Person')
+    await contractPage.clickCreateContact('Person')
     await contractPage.clickFirstNameInput()
     await contractPage.fillFirstNameInput(first)
     await contractPage.clickLastNameInput()
@@ -74,7 +74,7 @@ test.describe('contact tests', () => {
     await contractPage.clickAppContact()
     // Create employee
     await contractPage.clickEmployeeNavElement('Employee')
-    await contractPage.clickEmployeeButton('Employee')
+    await contractPage.clickCreateContact('Employee')
     await contractPage.clickFirstNameInput()
     await contractPage.fillFirstNameInput(first)
     await contractPage.clickLastNameInput()
@@ -92,7 +92,7 @@ test.describe('contact tests', () => {
   test('add new application', async ({ page }) => {
     await contractPage.clickAppContact()
     await contractPage.clickEmployeeNavElement('Person')
-    await contractPage.clickEmployeeButton('Person')
+    await contractPage.clickCreateContact('Person')
     await contractPage.clickFirstNameInput()
     await contractPage.fillFirstNameInput(first)
     await contractPage.clickLastNameInput()
