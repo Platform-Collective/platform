@@ -191,7 +191,12 @@
       <GanttToolbarBar section="cluster" />
       <InlineFilterChips _class={tracker.class.Issue} {space} constrained />
       <GanttToolbarBar section="settings" />
-      <FilterButton _class={tracker.class.Issue} {space} />
+      <FilterButton
+        _class={tracker.class.Issue}
+        {space}
+        draftView={modeSelectorProps?.mode}
+        migrateLegacyDraft={modeSelectorProps === undefined || modeSelectorProps.mode === modeSelectorProps.config[0]?.[0]}
+      />
       {#if modeSelectorProps !== undefined && (viewOptions?.showQuickModeSelector ?? true) !== false}
         <ModeSelector kind={'subtle'} props={modeSelectorProps} />
       {/if}
@@ -208,7 +213,12 @@
         scope={viewOptions?.searchScope ?? 'all'}
         collapsed
       />
-      <FilterButton _class={tracker.class.Issue} {space} />
+      <FilterButton
+        _class={tracker.class.Issue}
+        {space}
+        draftView={modeSelectorProps?.mode}
+        migrateLegacyDraft={modeSelectorProps === undefined || modeSelectorProps.mode === modeSelectorProps.config[0]?.[0]}
+      />
     {/if}
   </svelte:fragment>
 

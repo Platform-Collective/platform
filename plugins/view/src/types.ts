@@ -757,6 +757,11 @@ export interface ViewletPreference extends Preference {
   config: (BuildModelKey | string)[]
 }
 
+/** @public */
+export interface ViewFilterPreference extends Preference {
+  filters: string
+}
+
 /**
  * @public
  */

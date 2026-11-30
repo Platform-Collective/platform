@@ -13,7 +13,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Class, Doc, Ref, Space } from '@hcengineering/core'
+  import { AccountRole, Class, Doc, Ref, Space, TxOperations, getCurrentAccount } from '@hcengineering/core'
+  import { Analytics } from '@hcengineering/analytics'
   import { getClient } from '@hcengineering/presentation'
   import { Button, IconAdd, IconFilter, eventToHTMLElement, resolvedLocationStore, showPopup } from '@hcengineering/ui'
   import { Filter, ViewOptions } from '@hcengineering/view'
@@ -21,6 +22,7 @@
     filterStore,
     getFilterKey,
     navigationFilterStore,
+    onFilterEdit,
     selectedFilterStore,
     setFilters,
     takeNavigationFilters,
@@ -28,41 +30,61 @@
   } from '../../filter'
   import { createFilterPersistence, isSavedFilterLocation } from '../../filter-persistence'
   import view from '../../plugin'
+  import { createViewFilterDraft, viewFilterKey } from '../../view-filter-draft'
+  import { createViewFilterStorage } from '../../view-filter-preference'
   import FilterTypePopup from './FilterTypePopup.svelte'
   import { onDestroy } from 'svelte'
 
   export let _class: Ref<Class<Doc>> | undefined
   export let space: Ref<Space> | undefined = undefined
   export let viewOptions: ViewOptions | undefined = undefined
+  export let draftView: string | undefined = undefined
+  export let migrateLegacyDraft: boolean = true
   export let adaptive: boolean = false
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
 
-  const persistence = createFilterPersistence(localStorage, setFilters)
+  const account = getCurrentAccount()
+  const maySavePreferences =
+    account.role !== AccountRole.ReadOnlyGuest &&
+    account.role !== AccountRole.DocGuest &&
+    hierarchy.findClass(view.class.ViewFilterPreference) !== undefined
+  const legacy = maySavePreferences ? undefined : createFilterPersistence(localStorage, setFilters)
+  const draft = maySavePreferences
+    ? createViewFilterDraft(
+      createViewFilterStorage(new TxOperations(client.client, account.primarySocialId), account.uuid, localStorage),
+      setFilters,
+      (error) => Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+    )
+    : undefined
 
   $: if (_class !== undefined) {
     const override = takeNavigationFilters($resolvedLocationStore, _class, $navigationFilterStore)
-    if (override !== undefined) {
-      selectedFilterStore.set(undefined)
-    }
-    persistence.load(
-      getFilterKey(_class, $resolvedLocationStore),
-      isSavedFilterLocation($selectedFilterStore, $resolvedLocationStore),
-      override,
-      JSON.stringify($resolvedLocationStore.path)
+    if (override !== undefined) selectedFilterStore.set(undefined)
+    const savedView =
+      $resolvedLocationStore.query?.filterViewId != null ||
+      isSavedFilterLocation($selectedFilterStore, $resolvedLocationStore)
+    const legacyKey = getFilterKey(_class, $resolvedLocationStore)
+    legacy?.load(legacyKey, savedView, override, JSON.stringify($resolvedLocationStore.path))
+    draft?.enter(
+      {
+        key: viewFilterKey($resolvedLocationStore, _class, space, draftView),
+        legacyKey: migrateLegacyDraft ? legacyKey : undefined
+      },
+      savedView,
+      override
     )
   }
 
   onDestroy(
-    filterStore.subscribe((filters) => {
-      persistence.save(
-        getFilterKey(_class),
-        filters,
-        isSavedFilterLocation($selectedFilterStore, $resolvedLocationStore)
-      )
+    onFilterEdit((filters) => {
+      if (_class === undefined) return
+      legacy?.save(getFilterKey(_class), filters, false)
+      draft?.edit(viewFilterKey($resolvedLocationStore, _class, space, draftView), filters)
     })
   )
+  onDestroy(() => draft?.dispose())
 
   function nextFilterIndex(): number {
     const current = $filterStore.map((f) => f.index)

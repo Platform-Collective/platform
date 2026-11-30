@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import type { Location } from '@hcengineering/ui'
+import type { Filter } from '@hcengineering/view'
+
+export interface ViewFilterScope {
+  key: string
+  legacyKey?: string
+}
+
+export interface ViewFilterStorage {
+  read: (scope: ViewFilterScope) => Promise<string | undefined>
+  write: (scope: ViewFilterScope, value: string) => Promise<void>
+}
+
+/** The server already scopes preferences to the workspace and account. */
+export function viewFilterKey (location: Location, objectClass: string, space?: string, view?: string): string {
+  return JSON.stringify([location.path.slice(2), objectClass, space ?? null, view ?? null])
+}
+
+function parseDraft (value: string | undefined): Filter[] {
+  if (value === undefined) return []
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (Array.isArray(parsed)) return parsed
+  } catch {
+    // A malformed draft should not prevent opening the view.
+  }
+  return []
+}
+
+interface Visit {
+  scope: ViewFilterScope
+  savedView: boolean
+  override?: Filter[]
+}
+
+/** Restores drafts on entry and ignores reads superseded by navigation or a user edit. */
+export function createViewFilterDraft (
+  storage: ViewFilterStorage,
+  restore: (filters: Filter[]) => void,
+  reportError: (error: unknown) => void
+): {
+    enter: (scope: ViewFilterScope, savedView: boolean, override?: Filter[]) => void
+    edit: (key: string, filters: Filter[]) => void
+    dispose: () => void
+  } {
+  let visit: Visit | undefined
+  let pending: Visit | undefined
+
+  return {
+    enter (scope, savedView, override) {
+      if (visit?.scope.key === scope.key && visit.savedView === savedView && override === undefined) return
+      if (visit?.scope.key === scope.key && visit.override === override && override !== undefined) return
+      const current = { scope, savedView, override }
+      visit = current
+      pending = undefined
+      if (savedView && override === undefined) return
+      restore(override ?? [])
+      if (override !== undefined) return
+      pending = current
+      void storage
+        .read(scope)
+        .then((value) => {
+          if (pending === current) {
+            pending = undefined
+            restore(parseDraft(value))
+          }
+        })
+        .catch(reportError)
+    },
+    edit (key, filters) {
+      if (visit?.scope.key !== key) return
+      pending = undefined
+      try {
+        void storage.write(visit.scope, JSON.stringify(filters)).catch(reportError)
+      } catch (error) {
+        reportError(error)
+      }
+    },
+    dispose () {
+      visit = undefined
+      pending = undefined
+    }
+  }
+}
