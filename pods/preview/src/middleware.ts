@@ -21,7 +21,13 @@ import { type Response, type Request, type NextFunction, type RequestHandler, ty
 import { LRUCache } from 'lru-cache'
 import { HttpError } from './error'
 
-const previewRoles = new Set([AccountRole.Guest, AccountRole.User, AccountRole.Maintainer, AccountRole.Owner, AccountRole.Admin])
+const previewRoles = new Set([
+  AccountRole.Guest,
+  AccountRole.User,
+  AccountRole.Maintainer,
+  AccountRole.Owner,
+  AccountRole.Admin
+])
 
 const workspaceMemberships = new LRUCache<AccountUuid, Set<string>, string>({
   max: 1000,

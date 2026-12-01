@@ -236,7 +236,7 @@ it('refreshes preview permissions after the workspace cache expires', async () =
   downgraded.workspaces[workspaceA].role = AccountRole.ReadOnlyGuest
   getLoginWithWorkspaceInfo.mockResolvedValue(downgraded)
   expect((await thumbnail(token, workspaceA)).status).toBe(200)
-  expect(getLoginWithWorkspaceInfo).toHaveBeenCalledTimes(1)
+  expect(getUserWorkspaces).toHaveBeenCalledTimes(1)
 
   const clock = jest.spyOn(performance, 'now').mockReturnValue(performance.now() + 31_000)
   try {

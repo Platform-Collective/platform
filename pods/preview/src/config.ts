@@ -50,8 +50,8 @@ const config: Config = (() => {
     throw Error(`Missing config for attributes: ${missingEnv.join(', ')}`)
   }
 
-  const validated = params as Config
-  return { ...validated, AccountsUrl: process.env.ACCOUNTS_URL }
+  params.AccountsUrl = process.env.ACCOUNTS_URL
+  return params as Config
 })()
 
 export default config
