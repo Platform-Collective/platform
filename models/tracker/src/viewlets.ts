@@ -1031,7 +1031,6 @@ export function defineViewlets (builder: Builder): void {
       descriptor: view.viewlet.List,
       viewOptions: projectListOptions,
       configOptions: {
-        strict: true,
         hiddenKeys: ['identifier', 'name', 'description']
       },
       config: [
