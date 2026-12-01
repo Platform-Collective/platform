@@ -124,7 +124,6 @@
     "Filter": "Filter",
     "AllMatchValue": "Alle passenden Werte",
     "FirstMatchValue": "Erster passender Wert",
-    "ConfigLabel": "Prozesskonfiguration",
     "ConfigDescription": "Definieren Sie Prozesse, um Workflows und Geschäftsprozesse zu automatisieren.",
     "RunProcessPermission": "Prozess ausführen",
     "CancelProcessPermission": "Prozess abbrechen",

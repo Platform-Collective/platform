@@ -126,7 +126,6 @@
     "Filter": "Фильтр",
     "AllMatchValue": "Все подходящие значения",
     "FirstMatchValue": "Первое подходящее значение",
-    "ConfigLabel": "Конфигурация процессов",
     "ConfigDescription": "Определяйте процессы для автоматизации рабочих процессов и бизнес-процессов.",
     "RunProcessPermission": "Запустить процесс",
     "CancelProcessPermission": "Отменить процесс",

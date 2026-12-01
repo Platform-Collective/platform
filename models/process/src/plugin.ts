@@ -44,7 +44,6 @@ export default mergeIds(processId, process, {
   },
   string: {
     NewProcessToDo: '' as IntlString,
-    ConfigLabel: '' as IntlString,
     ConfigDescription: '' as IntlString,
     LogAction: '' as IntlString
   }
