@@ -173,7 +173,6 @@
     : []
   $: similarProjects = matches.map(({ project }) => project)
   $: incompleteHintRead = isNew && !(publicProjectsReady && privateMemberProjectsReady)
-  $: checkingSimilarProjects = incompleteHintRead && !hintReadTimedOut
 
   onMount(() => {
     if (project !== undefined) return
@@ -184,8 +183,9 @@
   })
 
   async function handleSave(): Promise<void> {
-    if (isSaving || confirmingDuplicate || checkingSimilarProjects) return
+    if (isSaving || confirmingDuplicate) return
     if (isNew) {
+      // The hint never delays saving: only matches already loaded can ask for confirmation.
       if (matches.some(({ score }) => score >= HIGH_PROJECT_SIMILARITY)) {
         const confirmedName = name
         const confirmedIdentifier = identifier
@@ -509,7 +509,6 @@
   }
 
   $: canSave =
-    !checkingSimilarProjects &&
     name.trim().length > 0 &&
     identifier.trim().length > 0 &&
     !projectsIdentifiers.has(identifier.toUpperCase()) &&
