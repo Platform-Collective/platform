@@ -190,6 +190,10 @@ export class IssuesPage extends CommonTrackerPage {
    */
   async clearSavedFilters (): Promise<void> {
     const clear = this.buttonClearFilers()
+    await expect(this.buttonFilter()).toBeEnabled()
+    if (!(await clear.isVisible())) {
+      await this.page.reload()
+    }
     for (let attempt = 0; attempt < 3; attempt++) {
       await expect(this.buttonFilter()).toBeEnabled()
       if (!(await clear.isVisible())) return
