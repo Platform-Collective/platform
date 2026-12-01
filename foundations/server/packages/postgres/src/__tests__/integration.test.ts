@@ -192,15 +192,17 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
 
   it('binds multiple text array values in a bounded SQL read', async () => {
     const connection = createDBClient(await adminClientRef.getClient())
+    const takeAttempt = jest.fn(() => 2000)
     const values = ['first', 'second, with a comma']
     const result = await connection.execute('SELECT unnest($1::text[]) AS id', [values], {
       signal: new AbortController().signal,
-      takeAttempt: () => 2000,
+      takeAttempt,
       timeout (): never {
         throw new Error('Read timed out')
       }
     })
     expect(result.map(({ id }) => id)).toEqual(values)
+    expect(takeAttempt).toHaveBeenCalledTimes(1)
   })
 
   it('ends a bounded batch SQL statement at its driver deadline', async () => {
