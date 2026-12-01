@@ -179,7 +179,8 @@ describe('rest-api-server', () => {
     const expectedIds = [visible, publicSpace].sort()
     const missing = generateId<Space>()
     const headers = { authorization: `Bearer ${ws.token}` }
-    const batchUrl = concatLink(ws.endpoint, `/api/v1/batch/${ws.workspaceId}`)
+    const httpEndpoint = ws.endpoint.replace(/^ws(s?):/i, 'http$1:')
+    const batchUrl = concatLink(httpEndpoint, `/api/v1/batch/${ws.workspaceId}`)
     const request = (id: string): BatchRequest => ({
       version: 1,
       mode: 'bestEffort',
