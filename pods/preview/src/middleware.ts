@@ -14,11 +14,21 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import { MeasureContext, systemAccountUuid } from '@hcengineering/core'
-import { extractToken } from '@hcengineering/server-client'
+import { type AccountUuid, MeasureContext, systemAccountUuid } from '@hcengineering/core'
+import { extractToken, getAccountClient, readToken } from '@hcengineering/server-client'
 import { Token } from '@hcengineering/server-token'
 import { type Response, type Request, type NextFunction, type RequestHandler, type ErrorRequestHandler } from 'express'
+import { LRUCache } from 'lru-cache'
 import { HttpError } from './error'
+
+const workspaceMemberships = new LRUCache<AccountUuid, Set<string>, string>({
+  max: 1000,
+  ttl: 30_000,
+  fetchMethod: async (_account, _cached, { context: credential }) => {
+    const workspaces = await getAccountClient(credential).getUserWorkspaces()
+    return new Set(workspaces.map((workspace) => workspace.uuid))
+  }
+})
 
 export interface KeepAliveOptions {
   timeout: number
@@ -71,7 +81,7 @@ export const withAuthorization = (req: RequestWithAuth, res: Response, next: Nex
  * the workspace taken from the URL. Must run after `withAuthorization`, which
  * guarantees a token is present.
  */
-export const withBlob = (req: RequestWithAuth, res: Response, next: NextFunction): void => {
+export const withBlob = async (req: RequestWithAuth, res: Response, next: NextFunction): Promise<void> => {
   try {
     const workspace = req.params.workspace
     const name = req.params.name
@@ -91,7 +101,19 @@ export const withBlob = (req: RequestWithAuth, res: Response, next: NextFunction
     const hasWorkspaceAccess =
       (token.workspace as string) === workspace || token.account === systemAccountUuid || token.extra?.admin === 'true'
     if (!hasWorkspaceAccess) {
-      throw new HttpError(401, 'Unauthorized')
+      const credential = token.workspace == null ? readToken(req.headers) : undefined
+      if (credential === undefined) {
+        throw new HttpError(401, 'Unauthorized')
+      }
+
+      const memberships = await workspaceMemberships.fetch(token.account, { context: credential }).catch(() => {
+        throw new HttpError(503, 'Workspace membership could not be verified')
+      })
+      if (memberships?.has(workspace) !== true) {
+        throw new HttpError(401, 'Unauthorized')
+      }
+
+      res.setHeader('Cache-Control', 'private, no-store')
     }
 
     next()

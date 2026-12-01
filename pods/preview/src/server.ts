@@ -36,7 +36,7 @@ import { TemporaryDir } from './tempdir'
 const KEEP_ALIVE_TIMEOUT = 5 // seconds
 const KEEP_ALIVE_MAX = 1000
 
-const cacheControl = 'public, max-age=31536000, immutable'
+const cacheControl = 'private, max-age=31536000, immutable'
 const cacheControlNoCache = 'public, no-store, no-cache, must-revalidate, max-age=0'
 
 type AsyncRequestHandler = (ctx: MeasureContext, req: RequestWithAuth, res: Response) => Promise<void>
@@ -123,7 +123,9 @@ async function writeToResponse (
   headers: { contentType: string, cacheControl: string }
 ): Promise<void> {
   res.setHeader('Content-Type', headers.contentType)
-  res.setHeader('Cache-Control', headers.cacheControl)
+  if (!res.hasHeader('Cache-Control')) {
+    res.setHeader('Cache-Control', headers.cacheControl)
+  }
 
   try {
     await pipeline(stream, res)

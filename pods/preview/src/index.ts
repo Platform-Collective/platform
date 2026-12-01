@@ -18,6 +18,7 @@ import { configureAnalytics, createOpenTelemetryMetricsContext, SplitLogger } fr
 import { newMetrics } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import { initStatisticsContext } from '@hcengineering/server-core'
+import serverClient from '@hcengineering/server-client'
 import serverToken from '@hcengineering/server-token'
 import { join } from 'path'
 
@@ -29,8 +30,9 @@ const application = config.ServiceID
 const setupMetadata = (): void => {
   setMetadata(serverToken.metadata.Secret, config.Secret)
   setMetadata(serverToken.metadata.Service, config.ServiceID)
-  // setMetadata(serverClient.metadata.Endpoint, config.AccountsUrl)
-  // setMetadata(serverClient.metadata.UserAgent, config.ServiceID)
+  if (config.AccountsUrl !== undefined) {
+    setMetadata(serverClient.metadata.Endpoint, config.AccountsUrl)
+  }
 }
 
 async function main (): Promise<void> {
