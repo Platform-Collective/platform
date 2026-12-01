@@ -57,7 +57,8 @@ class SpaceStorage extends BaseMiddleware {
 async function setup (
   members: AccountUuid[],
   isPrivate = true,
-  spaceClass: Ref<Class<Space>> = core.class.Space
+  spaceClass: Ref<Class<Space>> = core.class.Space,
+  otherSpaces: Space[] = []
 ): Promise<{
   ctx: MeasureContext<SessionData>
   security: SpaceSecurityMiddleware
@@ -103,7 +104,7 @@ async function setup (
       SPACE
     )
   )
-  const storage = new SpaceStorage(context, [space])
+  const storage = new SpaceStorage(context, [space, ...otherSpaces])
   const security = await SpaceSecurityMiddleware.create(false, ctx, context, storage)
   await security.tx(ctx, [])
   const send = jest.fn()
@@ -206,7 +207,16 @@ describe.each([false, true])('space security broadcast (derived: %s)', (isDerive
 })
 
 it('keeps the ordinary domain cache and applies an explicit bounded batch space filter', async () => {
-  const { ctx, security, storage } = await setup([MEMBER])
+  const hiddenSpace = 'test:space:Hidden' as Ref<Space>
+  const hidden = TxProcessor.createDoc2Doc(
+    new TxFactory(AUTHOR).createTxCreateDoc(
+      core.class.Space,
+      core.space.Space,
+      { name: 'Hidden', description: '', private: true, archived: false, members: [UNRELATED] },
+      hiddenSpace
+    )
+  )
+  const { ctx, security, storage } = await setup([MEMBER], true, core.class.Space, [hidden])
   const domain = 'test' as Domain
   let complete: (result: Map<Ref<Space>, number>) => void = () => {}
   const pending = new Promise<Map<Ref<Space>, number>>((resolve) => {
@@ -227,15 +237,16 @@ it('keeps the ordinary domain cache and applies an explicit bounded batch space 
       async () => await security.findAll(ctx, TEST_DOC_CLASS, {}, { limit: 1 })
     )
     expect(groupBy).toHaveBeenCalledTimes(1)
-    expect(findAll.mock.calls.at(-1)?.[2]).toEqual({
-      space: { $in: expect.arrayContaining([SPACE]) }
-    })
+    // The bounded read filters by the member's spaces and never widens to a private space it cannot see.
+    const filter = findAll.mock.calls.at(-1)?.[2] as { space: { $in: Ref<Space>[] } }
+    expect(filter.space.$in).toContain(SPACE)
+    expect(filter.space.$in).not.toContain(hiddenSpace)
   } finally {
-    complete(new Map([[SPACE, 1]]))
+    complete(new Map([[SPACE, 1], [hiddenSpace, 1]]))
   }
   const spaces = await ordinary
-  const hiddenSpace = 'test:space:NewPrivate' as Ref<Space>
-  spaces.add(hiddenSpace)
+  expect(spaces).toEqual(new Set([SPACE, hiddenSpace]))
+  // The ordinary path caches the settled set; the bounded read did not replace it.
   expect(await security.getDomainSpaces(ctx, domain)).toBe(spaces)
-  expect(spaces.has(hiddenSpace)).toBe(true)
+  expect(groupBy).toHaveBeenCalledTimes(1)
 })
