@@ -409,16 +409,16 @@ class Connection implements ClientConnection {
         ) {
           try {
             Analytics.handleError(new PlatformError(resp.error))
-          } catch {
-            // An analytics failure must not replace the server response.
+          } catch (err) {
+            console.error('RPC analytics observer failed', err)
           }
         }
         this.closed = true
         this.websocket?.close()
         try {
           this.opt?.onError?.(resp.error.code)
-        } catch {
-          // Continue rejecting the pending request if the observer throws.
+        } catch (err) {
+          console.error('RPC error observer failed', err)
         }
       }
 

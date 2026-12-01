@@ -78,8 +78,9 @@ describe('Connection request replay', () => {
   it.each(['analytics', 'onError'])('rejects the terminal request even when %s throws', async (observer) => {
     const analytics = jest.spyOn(Analytics, 'handleError')
     const onError = jest.fn()
+    const observerError = new Error('Observer failed')
     const fail = (): never => {
-      throw new Error('Observer failed')
+      throw observerError
     }
     if (observer === 'analytics') analytics.mockImplementationOnce(fail)
     if (observer === 'onError') onError.mockImplementationOnce(fail)
@@ -94,6 +95,8 @@ describe('Connection request replay', () => {
     client.requests.set(7, { startTime: Date.now(), reconnect: jest.fn(), reject, sendData: jest.fn() })
     const error = { code: 'test:error', severity: Severity.ERROR, params: {} }
 
+    const logError = jest.spyOn(console, 'error').mockImplementation(() => {})
+
     try {
       client.handleMsg(1, { id: 7, terminate: true, error })
 
@@ -101,7 +104,12 @@ describe('Connection request replay', () => {
       expect(reject).toHaveBeenCalledTimes(1)
       expect(reject).toHaveBeenCalledWith(expect.objectContaining({ status: error }))
       expect(client.requests.has(7)).toBe(false)
+      expect(logError).toHaveBeenCalledWith(
+        observer === 'analytics' ? 'RPC analytics observer failed' : 'RPC error observer failed',
+        observerError
+      )
     } finally {
+      logError.mockRestore()
       analytics.mockRestore()
       await client.close()
     }
