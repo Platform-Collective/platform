@@ -190,6 +190,19 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
     expect(takeAttempt).toHaveBeenCalledTimes(3)
   })
 
+  it('binds multiple text array values in a bounded SQL read', async () => {
+    const connection = createDBClient(await adminClientRef.getClient())
+    const values = ['first', 'second, with a comma']
+    const result = await connection.execute('SELECT unnest($1::text[]) AS id', [values], {
+      signal: new AbortController().signal,
+      takeAttempt: () => 2000,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    })
+    expect(result.map(({ id }) => id)).toEqual(values)
+  })
+
   it('ends a bounded batch SQL statement at its driver deadline', async () => {
     const connection = createDBClient(await adminClientRef.getClient())
     const deadline = new Error('Read deadline')

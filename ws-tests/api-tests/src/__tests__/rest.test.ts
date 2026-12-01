@@ -32,6 +32,7 @@ import core, {
   pickPrimarySocialId,
   SocialIdType,
   systemAccountUuid,
+  TxFactory,
   type Ref,
   type SocialId,
   type Space,
@@ -157,13 +158,10 @@ describe('rest-api-server', () => {
   it.each(['default', 'cr'])('reads a batch through the workspace session (%s)', async (backend) => {
     const ws = backend === 'default' ? apiWorkspace1 : apiWorkspace2
     const user = connect(ws)
-    const system = await createRestTxOperations(
-      ws.endpoint,
-      ws.workspaceId,
-      generateToken(systemAccountUuid, ws.workspaceId, undefined, 'secret')
-    )
+    const system = connect(ws, true)
+    const txFactory = new TxFactory(core.account.System)
     const visible = 'chunter:space:General' as Ref<Space>
-    const hidden = await system.createDoc(core.class.Space, core.space.Space, {
+    const createHidden = txFactory.createTxCreateDoc(core.class.Space, core.space.Model, {
       name: 'Batch test private space',
       description: '',
       private: true,
@@ -171,6 +169,8 @@ describe('rest-api-server', () => {
       members: [],
       autoJoin: false
     })
+    await system.tx(createHidden)
+    const hidden = createHidden.objectId
     const missing = generateId<Space>()
     const headers = { authorization: `Bearer ${ws.token}` }
     const batchUrl = concatLink(ws.endpoint, `/api/v1/batch/${ws.workspaceId}`)
@@ -234,7 +234,7 @@ describe('rest-api-server', () => {
         ]
       })
     } finally {
-      await system.removeDoc(core.class.Space, core.space.Space, hidden)
+      await system.tx(txFactory.createTxRemoveDoc(core.class.Space, core.space.Model, hidden))
     }
   })
 
