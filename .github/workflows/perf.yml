@@ -1,0 +1,190 @@
+# Performance scenarios (ws-tests/perf).
+#
+# - nightly on develop: runs the suite and appends results to the history
+#   (kept in the Actions cache), alerts on regressions;
+# - on a PR labeled `perf`: runs the suite, compares with the latest nightly
+#   and posts a sticky comment with the results. Never blocks merging.
+# - manually via workflow_dispatch.
+
+name: Perf
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, synchronize, labeled]
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: 'Samples per scenario (PERF_ITERATIONS)'
+        required: false
+        default: '300'
+      filter:
+        description: 'Regexp to select scenarios (PERF_FILTER)'
+        required: false
+        default: ''
+
+env:
+  PERF_HISTORY_DIR: perf-history
+  PERF_RESULTS_DIR: ws-tests/perf/perf-results
+  IS_HISTORY_RUN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' }}
+
+jobs:
+  perf:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'perf')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: tree:0
+          submodules: recursive
+      - name: Free space
+        uses: ./.github/actions/free-disk-space
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+      - name: Cache node modules
+        uses: actions/cache@v6
+        env:
+          cache-name: cache-node-platform
+        with:
+          path: |
+            common/temp
+          key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+
+      - name: Installing...
+        run: node common/scripts/install-run-rush.js install
+
+      - name: Build perf suite
+        run: node common/scripts/install-run-rush.js build -t @hcengineering/perf-tests
+
+      - name: Login to Docker Hub
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        uses: docker/login-action@v4.8.0
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_ACCESS_TOKEN }}
+      - name: Docker Build
+        run: node common/scripts/install-run-rush.js docker
+        env:
+          DOCKER_CLI_HINTS: false
+          DOCKER_BUILDKIT: 1
+      - name: Configure /etc/hosts
+        run: |
+          sudo echo "127.0.0.1 huly.local" | sudo tee -a /etc/hosts
+      - name: Prepare server
+        run: |
+          cd ./ws-tests
+          export DO_CLEAN=true
+          ./prepare.sh
+
+      - name: Run perf scenarios
+        env:
+          PERF_ITERATIONS: ${{ inputs.iterations || '300' }}
+          PERF_FILTER: ${{ inputs.filter || '' }}
+          PERF_OUTPUT_DIR: perf-results
+        run: |
+          cd ./ws-tests/perf
+          node ../../common/scripts/install-run-rushx.js perf
+
+      - name: Restore perf history
+        if: always()
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.PERF_HISTORY_DIR }}
+          key: perf-history-${{ github.run_id }}
+          restore-keys: |
+            perf-history-
+
+      - name: Ensure history folder
+        if: always()
+        run: mkdir -p "$PERF_HISTORY_DIR"
+
+      - name: Compare with history
+        if: always() && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          name: Platform perf
+          tool: customSmallerIsBetter
+          output-file-path: ${{ env.PERF_RESULTS_DIR }}/benchmark.json
+          external-data-json-path: ${{ env.PERF_HISTORY_DIR }}/benchmark-data.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          # Shared runners are noisy: only flag big regressions, never fail.
+          alert-threshold: '130%'
+          fail-on-alert: false
+          comment-on-alert: false
+          summary-always: true
+          save-data-file: ${{ env.IS_HISTORY_RUN }}
+          max-items-in-chart: 120
+
+      - name: Save perf history
+        if: always() && env.IS_HISTORY_RUN == 'true' && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.PERF_HISTORY_DIR }}
+          key: perf-history-${{ github.run_id }}
+
+      - name: Write job summary
+        if: always() && hashFiles('ws-tests/perf/perf-results/summary.md') != ''
+        run: |
+          {
+            echo '## Perf results'
+            echo
+            cat ${{ env.PERF_RESULTS_DIR }}/summary.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare PR comment
+        if: always() && github.event_name == 'pull_request' && hashFiles('ws-tests/perf/perf-results/summary.md') != ''
+        run: |
+          {
+            echo '### Perf results'
+            echo
+            echo "Commit ${{ github.event.pull_request.head.sha }}. Shared CI runner: treat differences under ~30% as noise."
+            echo "Comparison with the latest nightly on develop is in the [job summary](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+            echo
+            cat ${{ env.PERF_RESULTS_DIR }}/summary.md
+          } > perf-comment.md
+      - name: Post PR comment
+        if: always() && github.event_name == 'pull_request' && hashFiles('perf-comment.md') != ''
+        continue-on-error: true # read-only token on fork PRs
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: perf
+          path: perf-comment.md
+
+      - name: Upload perf results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: perf-results
+          path: |
+            ${{ env.PERF_RESULTS_DIR }}
+            ${{ env.PERF_HISTORY_DIR }}
+      - name: Store docker logs
+        if: failure()
+        run: |
+          mkdir -p ./ws-tests/perf/logs
+          cd ./ws-tests/perf/logs
+          docker ps -a --format '{{.Names}}' | xargs -I {} sh -c 'docker logs {} > {}_logs.log 2>&1'
+      - name: Upload docker logs
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: docker-logs-perf
+          path: ./ws-tests/perf/logs

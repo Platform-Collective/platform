@@ -1,0 +1,59 @@
+# Perf scenarios
+
+Set of core platform scenarios used to track performance regressions.
+It is a plain Node script, not a test suite: it measures and reports, but it never fails because something got slower.
+It exits with a non-zero code only when a scenario is broken functionally (throws).
+
+## Running locally
+
+```bash
+cd ws-tests
+./prepare.sh                      # start the ws-tests stack and create workspaces
+cd perf
+rushx build && rushx perf
+```
+
+Results are written to `perf-results/`:
+
+- `summary.md`: table with p50/p90/p95/p99/max per scenario;
+- `benchmark.json`: p50 and p95 per scenario in `customSmallerIsBetter` format of [github-action-benchmark](https://github.com/benchmark-action/github-action-benchmark);
+- `results.json`: full stats and run options.
+
+### Environment
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PERF_ITERATIONS` | `300` | Samples per scenario (multiplied by the scenario `weight`) |
+| `PERF_ROUNDS` | `3` | Scenarios are interleaved over this many rounds to spread runner noise |
+| `PERF_WARMUP` | `20` | Unmeasured calls per scenario before measuring |
+| `PERF_FILTER` | – | Regexp; run only matching scenarios, e.g. `^rest\.find` |
+| `PERF_OUTPUT_DIR` | `perf-results` | Output folder |
+| `PERF_URL` | `http://huly.local:8083` | Front URL |
+| `PERF_EMAIL` / `PERF_PASSWORD` | `user1` / `1234` | Account |
+| `PERF_WORKSPACE` | `api-tests` | Main workspace |
+| `PERF_REGION_WORKSPACE` | `api-tests-cr` | Second-region workspace, empty to skip `region.*` |
+| `PERF_SECRET` | `secret` | Server secret, used only to create the Employee mixin during setup |
+
+## Adding a scenario
+
+Add an entry to `src/scenarios.ts`. `prepare()` runs once (not measured) and returns the operation that is measured on each sample.
+Return `undefined` from `prepare()` to skip the scenario in environments where it does not apply.
+Use `weight` < 1 for slow or write-heavy operations.
+
+Keep scenario names stable: they are the keys of the history.
+
+## CI
+
+`.github/workflows/perf.yml`:
+
+- **nightly on `develop`**: appends results to the history (stored in the Actions cache) and shows the comparison with the previous run in the job summary;
+- **PR with the `perf` label**: posts a sticky comment with the results and compares with the latest nightly in the job summary. It never blocks merging;
+- **manual** (`workflow_dispatch`) with custom iterations and filter.
+
+## Roadmap
+
+- A/B in one job: run the same scenarios against `develop` and the PR on the same runner and compare the two runs (removes most runner noise);
+- seeded workspace of fixed size (issues, documents, messages) for scenarios on realistic data volumes;
+- websocket scenarios: connect + model load, tx → subscriber event latency;
+- server-side timings from tracing next to client-side numbers;
+- dedicated runner for stable numbers.
