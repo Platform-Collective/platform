@@ -183,6 +183,24 @@ export class IssuesPage extends CommonTrackerPage {
     await this.page.keyboard.press('Escape')
   }
 
+  /**
+   * Filters are saved per view for the account, so a filter left behind by one test
+   * would be restored in later tests. Clears the filters of the current view and
+   * reloads to confirm the cleared state was saved.
+   */
+  async clearSavedFilters (): Promise<void> {
+    const clear = this.buttonClearFilers()
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await expect(this.buttonFilter()).toBeEnabled()
+      if (!(await clear.isVisible())) return
+      await clear.click()
+      await expect(clear).toBeHidden()
+      await this.page.reload()
+    }
+    await expect(this.buttonFilter()).toBeEnabled()
+    await expect(clear).toBeHidden()
+  }
+
   async createAndOpenIssue (name: string, assignee: string, status: string, taskType?: string): Promise<void> {
     try {
       await this.notificationTimeoutSetting('5000')

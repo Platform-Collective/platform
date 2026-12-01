@@ -16,6 +16,7 @@ import core, {
   TxFactory,
   type WorkspaceUuid
 } from '@hcengineering/core'
+import platform from '@hcengineering/platform'
 import type { PipelineContext } from '@hcengineering/server-core'
 import { DOMAIN_PREFERENCE, PrivateMiddleware } from '../private'
 
@@ -74,4 +75,57 @@ it('routes each conditional preference change to its own account', async () => {
   const target = session.broadcast.targets['checkDomain' + systemAccountUuid]
   expect(await target?.(firstPreference)).toEqual({ target: [systemAccountUuid, systemAccountUuid, owner] })
   expect(await target?.(secondPreference)).toEqual({ target: [systemAccountUuid, systemAccountUuid, other] })
+})
+
+describe('conditional preference author check', () => {
+  const own = 'person-own' as PersonId
+  const foreign = 'person-foreign' as PersonId
+
+  async function submit (by: PersonId): Promise<void> {
+    const hierarchy = new Hierarchy()
+    const context: PipelineContext = {
+      hierarchy,
+      modelDb: new ModelDb(hierarchy),
+      workspace: { uuid: 'test-workspace' as WorkspaceUuid, url: 'test-workspace' },
+      branding: null,
+      contextVars: {}
+    }
+    const session: SessionData = {
+      broadcast: { txes: [], targets: {}, queue: [], sessions: {} },
+      contextCache: new Map(),
+      removedMap: new Map(),
+      account: {
+        ...systemAccount,
+        uuid: 'account-own' as AccountUuid,
+        role: AccountRole.User,
+        primarySocialId: own,
+        socialIds: [own]
+      },
+      service: 'test',
+      sessionId: 'test-session',
+      workspace: context.workspace,
+      socialStringsToUsers: new Map()
+    }
+    const ctx = Object.assign(new MeasureMetricsContext('test', {}), { contextData: session })
+    jest.spyOn(hierarchy, 'getDomain').mockReturnValue(DOMAIN_PREFERENCE)
+    const middleware = await PrivateMiddleware.create(ctx, context, undefined)
+    const factory = new TxFactory(own)
+    const preference = factory.createTxCreateDoc(
+      'test:class:Preference' as Ref<Class<Doc>>,
+      core.space.Workspace,
+      {},
+      undefined,
+      undefined,
+      by
+    )
+    await middleware.tx(ctx, [factory.createTxApplyIf(core.space.Tx, 'preference', [], [], [preference], undefined)])
+  }
+
+  it('accepts a conditional preference change by the current user', async () => {
+    await submit(own)
+  })
+
+  it('rejects a conditional preference change on behalf of another user', async () => {
+    await expect(submit(foreign)).rejects.toMatchObject({ status: { code: platform.status.Forbidden } })
+  })
 })

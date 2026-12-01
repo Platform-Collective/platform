@@ -31,10 +31,6 @@
   export let clearFiltersLabel: IntlString
   export let broaderScopeLabel: IntlString | undefined = undefined
   export let onBroaderScope: (() => void) | undefined = undefined
-
-  function clearFilters(): void {
-    clearFilters()
-  }
 </script>
 
 <div class="search-empty-state" role="region" aria-live="polite">

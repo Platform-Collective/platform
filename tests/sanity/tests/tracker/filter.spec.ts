@@ -24,6 +24,11 @@ test.describe('Tracker filters tests', () => {
     await (await page.goto(`${PlatformURI}/workbench/sanity-ws`))?.finished()
   })
 
+  test.afterEach(async () => {
+    // Filters are saved per view on the server; keep them from leaking into later tests.
+    await issuesPage.clearSavedFilters()
+  })
+
   // TODO: We need to split them into separate one's and fix.
   test.skip('Modified date', async () => {
     const newIssue: NewIssue = {
