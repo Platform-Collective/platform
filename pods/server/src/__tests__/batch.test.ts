@@ -22,7 +22,7 @@ import core, {
   type Space,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { SpaceSecurityMiddleware } from '@hcengineering/middleware'
+import { LookupMiddleware, SpaceSecurityMiddleware } from '@hcengineering/middleware'
 import type { IntlString } from '@hcengineering/platform'
 import { SlidingWindowRateLimitter } from '@hcengineering/rpc'
 import { TSessionManager } from '@hcengineering/server'
@@ -137,6 +137,7 @@ describe('read batch wire contract', () => {
     const pipeline = await createPipeline(
       ctx,
       [
+        async (ctx, context, next) => await LookupMiddleware.create(ctx, context, next),
         async (ctx, context, next) => await SpaceSecurityMiddleware.create(false, ctx, context, next),
         async (_ctx, context) => new FixtureStorage(context, spaceIds)
       ],

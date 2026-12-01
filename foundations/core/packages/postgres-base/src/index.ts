@@ -38,110 +38,59 @@ export interface DBClient {
 }
 
 export function createDBClient (client: postgres.Sql, release: () => void = () => {}): DBClient {
-  return wrapDBClient(client, release, client)
-}
-
-function wrapDBClient (client: postgres.Sql, release: () => void, root: postgres.Sql): DBClient {
   return {
     execute: (query, parameters, read) =>
       read === undefined
         ? client.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
-        : executeBoundedRead(root, query, parameters, read),
+        : executeBoundedRead(client, query, parameters, read),
     release,
     reserve: async () => {
       const reserved = await client.reserve()
-      return wrapDBClient(
-        reserved,
-        () => {
-          reserved.release()
-        },
-        root
-      )
+      return createDBClient(reserved, () => {
+        reserved.release()
+      })
     },
     raw: () => client
   }
 }
 
+/**
+ * Run one bounded read in a driver-managed transaction on the shared pool.
+ *
+ * The read runs in its own READ ONLY transaction whose statement_timeout is the
+ * read budget remaining during setup. The caller can stop waiting on abort
+ * while the database timeout bounds work still running on the connection.
+ */
 async function executeBoundedRead (
   client: postgres.Sql,
   query: string,
   parameters: ParameterOrJSON<any>[] | undefined,
   read: PostgresReadControl
 ): Promise<DBResult> {
-  if (client.options.target_session_attrs != null) {
-    throw new Error('Configured SQL topology selection is outside the bounded read profile')
+  read.signal.throwIfAborted()
+  // The driver types also give reserved clients a begin() method, which they lack at runtime.
+  if (typeof (client as Partial<Pick<postgres.Sql, 'begin'>>).begin !== 'function') {
+    throw new Error('Bounded reads require a pooled SQL client')
   }
-  const remainingMs = read.takeAttempt()
-  const deadline = performance.now() + remainingMs
-  // A canceled command must never share a connection with another caller.
-  const options = {
-    ...client.options,
-    max: 1,
-    fetch_types: false,
-    connect_timeout: Math.ceil(remainingMs / 1000),
-    connection: { ...client.options.connection, statement_timeout: remainingMs }
+  const deadline = performance.now() + read.takeAttempt()
+  const remaining = (): number => {
+    read.signal.throwIfAborted()
+    const ms = Math.floor(deadline - performance.now())
+    return ms < 1 ? read.timeout() : ms
   }
-  // The driver accepts its normalized options, including host and port arrays.
-  const sql = postgres(options as unknown as postgres.Options<Record<never, never>>)
-  let cancelQuery: (() => void) | undefined
-  let cancellationRequested = false
-  const closeConnection = (): void => {
-    void sql.end({ timeout: 0 }).catch(() => {})
-  }
-  const abort = (): void => {
-    if (cancellationRequested) return
-    cancellationRequested = true
-    if (cancelQuery !== undefined) cancelQuery()
-    else closeConnection()
-  }
-  const deadlineTimer = setTimeout(abort, remainingMs)
-  // Leave time for the server cancellation response, then close a stalled transport.
-  const closeTimer = setTimeout(closeConnection, remainingMs + 250)
-  read.signal.addEventListener('abort', abort, { once: true })
   try {
-    read.signal.throwIfAborted()
-    // This pool is dedicated to this command. Open it before setting the final
-    // statement deadline, without reserving from a fresh no-type-discovery pool.
-    await sql.unsafe('SET statement_timeout TO DEFAULT')
-    const statementMs = Math.floor(deadline - performance.now())
-    if (statementMs < 1) read.timeout()
-    read.signal.throwIfAborted()
-    await sql.unsafe(`SET statement_timeout TO ${statementMs}`)
-    read.signal.throwIfAborted()
-    // This pool skips type discovery, so the driver cannot serialize array parameters.
-    const pending = sql.unsafe(query, convertArrayParams(parameters), { prepare: false })
-    cancelQuery = () => {
-      cancelPendingRead(pending)
-    }
-    const result = await pending
-    read.signal.throwIfAborted()
-    return result
+    // The driver returns the connection to the pool only after the transaction ends.
+    return (await client.begin('read only', async (sql) => {
+      await sql.unsafe(`SET LOCAL statement_timeout = ${remaining()}`)
+      remaining()
+      return await sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+    })) as DBResult
   } catch (err) {
     read.signal.throwIfAborted()
     if (performance.now() >= deadline || (err instanceof postgres.PostgresError && err.code === '57014')) {
       read.timeout()
     }
     throw err
-  } finally {
-    clearTimeout(deadlineTimer)
-    clearTimeout(closeTimer)
-    read.signal.removeEventListener('abort', abort)
-    await sql.end({ timeout: 0 })
-  }
-}
-
-function cancelPendingRead<Rows extends postgres.Row[]> (query: postgres.PendingQuery<Rows>): void {
-  // postgres.js exposes cancel() as void and drops the transport promise. Observe
-  // that promise so a failed cancel connection falls back to statement_timeout.
-  const pending = query as typeof query & {
-    canceller?: (pendingQuery: typeof query) => Promise<void>
-  }
-  const cancel = pending.canceller
-  if (typeof cancel === 'function') {
-    pending.canceller = async (query) => {
-      await cancel(query).catch(() => {})
-    }
-    query.cancel()
   }
 }
 
