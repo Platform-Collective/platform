@@ -220,7 +220,9 @@ it('rejects membership without a role', async () => {
 })
 
 it('fails closed on workspace role lookup errors and retries on the next request', async () => {
-  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('09')).mockRejectedValueOnce(new Error('Account service unavailable'))
+  getLoginWithWorkspaceInfo
+    .mockResolvedValue(loginInfo('09'))
+    .mockRejectedValueOnce(new Error('Account service unavailable'))
   const token = memberToken('09')
   expect((await thumbnail(token, workspaceA)).status).toBe(503)
   expect((await thumbnail(token, workspaceA)).status).toBe(200)

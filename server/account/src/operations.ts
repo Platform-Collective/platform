@@ -425,9 +425,9 @@ export async function signUp (
     socialId,
     token: !forceConfirmation
       ? generateToken(account, undefined, {
-            accountSession: 'true',
-            ...(isAdminEmail(email) ? { admin: 'true' } : {})
-          })
+          accountSession: 'true',
+          ...(isAdminEmail(email) ? { admin: 'true' } : {})
+        })
       : undefined
   }
 }
