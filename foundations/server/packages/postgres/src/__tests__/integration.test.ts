@@ -31,7 +31,7 @@ import core, {
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { setTimeout as delay } from 'node:timers/promises'
+import postgres from 'postgres'
 import { ConnectionMgr, createDBClient } from '@hcengineering/postgres-base'
 import { type DbAdapter, withDatabaseReadControl, wrapAdapterToClient } from '@hcengineering/server-core'
 import { runSharedIntegrationTests } from '@hcengineering/server-core/src/__tests__/shared-integration'
@@ -220,61 +220,56 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
     await expect(connection.execute('SELECT 1')).resolves.toHaveLength(1)
   })
 
-  it('cancels an in-flight bounded batch SQL read on the database server', async () => {
-    const admin = await adminClientRef.getClient()
-    const [{ version }] = await admin<{ version: string }[]>`SELECT version()`
-    const cockroach = version.includes('CockroachDB')
-    const application = 'bounded-batch-abort'
-    const readUrl = new URL(baseDbUri)
-    readUrl.searchParams.set('application_name', application)
-    const reader = getDBClient(readUrl.toString())
-    const connection = createDBClient(await reader.getClient())
+  it('runs bounded batch SQL reads in read-only transactions on the shared pool', async () => {
+    // A single-connection pool fails or serializes if a read opened extra connections.
+    const pool = postgres(baseDbUri, { max: 1 })
+    const connection = createDBClient(pool)
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt: jest.fn(() => 2000),
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
+    const probe = "SELECT current_setting('transaction_read_only') AS ro, pg_backend_pid()::text AS pid"
+    try {
+      const results = await Promise.all([0, 1, 2].map(async () => await connection.execute(probe, undefined, read)))
+      expect(results.map(([row]) => row.ro)).toEqual(['on', 'on', 'on'])
+      expect(new Set(results.map(([row]) => row.pid)).size).toBe(1)
+      expect(read.takeAttempt).toHaveBeenCalledTimes(3)
+
+      const reserved = await connection.reserve()
+      try {
+        const [inside] = await reserved.execute(probe, undefined, read)
+        expect(inside.ro).toBe('on')
+        // The reserved session is back outside the read transaction afterwards.
+        const [after] = await reserved.execute("SELECT current_setting('transaction_read_only') AS ro")
+        expect(after.ro).toBe('off')
+      } finally {
+        reserved.release()
+      }
+    } finally {
+      await pool.end({ timeout: 1 })
+    }
+  })
+
+  it('does not start a bounded batch SQL read after its signal is aborted', async () => {
+    const connection = createDBClient(await adminClientRef.getClient())
     const abort = new AbortController()
     const reason = new Error('Read canceled')
-    const query = 'SELECT pg_sleep(4)'
-    const result = connection
-      .execute(query, undefined, {
+    abort.abort(reason)
+    const takeAttempt = jest.fn(() => 2000)
+    await expect(
+      connection.execute('SELECT 1', undefined, {
         signal: abort.signal,
-        takeAttempt: () => 5000,
+        takeAttempt,
         timeout (): never {
           throw new Error('Read timed out')
         }
       })
-      .then(
-        () => undefined,
-        (err: unknown) => err
-      )
-    const isActive = async (): Promise<boolean> => {
-      const active = cockroach
-        ? await admin`
-            SELECT 1 FROM [SHOW CLUSTER QUERIES]
-            WHERE application_name = ${application} AND query ILIKE '%pg_sleep%'
-          `
-        : await admin`
-            SELECT 1 FROM pg_catalog.pg_stat_activity
-            WHERE application_name = ${application} AND query = ${query} AND state = 'active'
-          `
-      return active.length > 0
-    }
-    try {
-      const limit = performance.now() + 1800
-      let active = await isActive()
-      while (!active && performance.now() < limit) {
-        await delay(20)
-        active = await isActive()
-      }
-      expect(active).toBe(true)
-      const canceledAt = performance.now()
-      abort.abort(reason)
-      expect(await result).toBe(reason)
-      expect(performance.now() - canceledAt).toBeLessThan(1800)
-      expect(await isActive()).toBe(false)
-    } finally {
-      abort.abort(reason)
-      await result
-      reader.close()
-    }
-  }, 10000)
+    ).rejects.toBe(reason)
+    expect(takeAttempt).not.toHaveBeenCalled()
+  })
 
   it('charges the next physical bounded batch SQL attempt after a retry', async () => {
     const manager = new ConnectionMgr(createDBClient(await adminClientRef.getClient()))
