@@ -50,7 +50,8 @@ test.describe('Tracker sub-issues tests', () => {
   })
 
   test('configures and resizes sub-issue columns', async ({ page }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
+    const desktopViewport = { width: 1920, height: 900 }
+    await page.setViewportSize(desktopViewport)
     const parent = { title: 'Column layout parent ' + generateId(), description: 'Sub-issue columns fixture' }
     const child = {
       title: 'Column layout child ' + generateId() + ' with a long title that uses the available space in the panel',
@@ -76,7 +77,8 @@ test.describe('Tracker sub-issues tests', () => {
       await group.screenshot({ path: testInfo.outputPath('sub-issues-' + viewport.width + '.png') })
     }
 
-    await page.setViewportSize({ width: 1440, height: 900 })
+    // The navigator and issue sidebar share the viewport with the list.
+    await page.setViewportSize(desktopViewport)
     const titleHeading = group.locator('.column-header [data-column-key="subtitle"]')
     const titleCell = row.locator('.column-cell[data-column-key="subtitle"]')
     const separator = titleHeading.getByRole('separator')
@@ -88,8 +90,10 @@ test.describe('Tracker sub-issues tests', () => {
     const cellBox = await titleCell.boundingBox()
     expect(titleBox?.width).toBeCloseTo(cellBox?.width ?? 0, 0)
 
+    const identifierSeparator = identifier.getByRole('separator')
+    await expect(identifierSeparator).toBeVisible()
     const identifierBox = await identifier.boundingBox()
-    const handle = await identifier.getByRole('separator').boundingBox()
+    const handle = await identifierSeparator.boundingBox()
     if (handle === null || identifierBox === null) throw new Error('Identifier resize handle is not visible')
     const x = handle.x + handle.width / 2
     const y = handle.y + handle.height / 2
@@ -101,7 +105,7 @@ test.describe('Tracker sub-issues tests', () => {
     await page.reload()
     await expect.poll(async () => (await identifier.boundingBox())?.width).toBeCloseTo(identifierBox.width + 32, 0)
 
-    const touchHandle = await identifier.getByRole('separator').boundingBox()
+    const touchHandle = await identifierSeparator.boundingBox()
     if (touchHandle === null) throw new Error('Identifier resize handle is missing after reload')
     const touchX = Math.round(touchHandle.x + touchHandle.width / 2)
     const touchY = Math.round(touchHandle.y + touchHandle.height / 2)
