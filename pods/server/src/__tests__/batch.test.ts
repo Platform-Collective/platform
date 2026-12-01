@@ -137,7 +137,7 @@ describe('read batch wire contract', () => {
     const pipeline = await createPipeline(
       ctx,
       [
-        LookupMiddleware.create,
+        async (ctx, context, next) => await LookupMiddleware.create(ctx, context, next),
         async (ctx, context, next) => await SpaceSecurityMiddleware.create(false, ctx, context, next),
         async (_ctx, context) => new FixtureStorage(context, spaceIds)
       ],
