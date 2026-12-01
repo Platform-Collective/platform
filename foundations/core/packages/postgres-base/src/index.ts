@@ -58,10 +58,8 @@ export function createDBClient (client: postgres.Sql, release: () => void = () =
  * Run one bounded read in a driver-managed transaction on the shared pool.
  *
  * The read runs in its own READ ONLY transaction whose statement_timeout is the
- * remaining read budget, so the database ends the statement at the deadline
- * without opening extra connections. An abort does not send a server-side
- * cancel: the caller stops waiting, and statement_timeout bounds the work that
- * is still running on the connection.
+ * read budget remaining during setup. The caller can stop waiting on abort
+ * while the database timeout bounds work still running on the connection.
  */
 async function executeBoundedRead (
   client: postgres.Sql,

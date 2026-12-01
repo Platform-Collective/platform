@@ -162,10 +162,9 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
   }
 
   async init (ctx: MeasureContext): Promise<void> {
-    if (this.wasInit === true) return
     // Share settled security state, but never share a batch's signal or attempt budget.
     if (getDatabaseReadControl() !== undefined) {
-      await this.initializeSpaces(ctx)
+      if (this.wasInit !== true) await this.initializeSpaces(ctx)
       return
     }
     while (this.wasInit !== true) {
