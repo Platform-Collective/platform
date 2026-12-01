@@ -76,6 +76,16 @@ export const withAuthorization = (req: RequestWithAuth, res: Response, next: Nex
   }
 }
 
+function isAccountSession (token: Token): boolean {
+  // Action tokens and scoped grants must not gain the account's workspace memberships.
+  return (
+    token.workspace == null &&
+    token.grant == null &&
+    token.sub == null &&
+    Object.keys(token.extra ?? {}).every((key) => key === 'authMethod' || key === 'admin')
+  )
+}
+
 /**
  * Validates blob route params and ensures the caller's token grants access to
  * the workspace taken from the URL. Must run after `withAuthorization`, which
@@ -101,7 +111,7 @@ export const withBlob = async (req: RequestWithAuth, res: Response, next: NextFu
     const hasWorkspaceAccess =
       (token.workspace as string) === workspace || token.account === systemAccountUuid || token.extra?.admin === 'true'
     if (!hasWorkspaceAccess) {
-      const credential = token.workspace == null ? readToken(req.headers) : undefined
+      const credential = isAccountSession(token) ? readToken(req.headers) : undefined
       if (credential === undefined) {
         throw new HttpError(401, 'Unauthorized')
       }

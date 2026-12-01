@@ -68,12 +68,12 @@ async function thumbnail (token: string, workspace: WorkspaceUuid): Promise<Resp
   return response
 }
 
-function memberToken (id: string, workspace?: WorkspaceUuid): string {
-  return generateToken(`00000000-0000-4000-8000-0000000000${id}` as AccountUuid, workspace)
+function memberToken (id: string, extra?: Record<string, string>): string {
+  return generateToken(`00000000-0000-4000-8000-0000000000${id}` as AccountUuid, undefined, extra)
 }
 
 it('allows a regular member with a workspace-less cookie', async () => {
-  const token = memberToken('01')
+  const token = memberToken('01', { authMethod: 'password' })
   const response = await thumbnail(token, workspaceA)
   expect(response.status).toBe(200)
   expect(response.headers.get('Cache-Control')).toBe('private, no-store')
@@ -98,6 +98,8 @@ it('shares membership checks for concurrent thumbnails and keeps accounts separa
   const results = await Promise.all([thumbnail(token, workspaceA), thumbnail(token, workspaceA)])
   expect(results.map((result) => result.status)).toEqual([200, 200])
   expect((await thumbnail(token, workspaceB)).status).toBe(401)
+  const actionToken = memberToken('05', { restoreEmail: 'member@example.com' })
+  expect((await thumbnail(actionToken, workspaceA)).status).toBe(401)
   expect(getUserWorkspaces).toHaveBeenCalledTimes(1)
 
   getUserWorkspaces.mockResolvedValueOnce([])
