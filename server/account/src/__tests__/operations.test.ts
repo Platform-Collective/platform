@@ -349,7 +349,12 @@ describe('account operations', () => {
 
       const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, 'invalid-token')
 
-      expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: true, workspaceCreationAllowed: false })
+      expect(result).toEqual({
+        signUpEnabled: true,
+        guestLoginAvailable: true,
+        otpLoginEnabled: true,
+        workspaceCreationAllowed: false
+      })
     })
 
     test.each(['admin', 'unknown'])('reads signed capability tokens in restricted mode %p', async (policy) => {
