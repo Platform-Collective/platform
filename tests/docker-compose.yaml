@@ -28,9 +28,15 @@ services:
     restart: unless-stopped
   mongodb:
     image: 'mongo:7-jammy'
-    command: mongod --port 27018
+    # Multi-document transaction tests need a replica set, including primary election.
+    command: mongod --port 27018 --replSet huly-ci
     healthcheck:
-      test: echo "try { db.currentOp().ok } catch (err) { }" | mongosh --port 27018 --quiet
+      test: >-
+        mongosh --quiet "mongodb://localhost:27018/?directConnection=true" --eval
+        'try { rs.status() } catch (error) {
+          if (error.code !== 94) throw error;
+          rs.initiate({_id: "huly-ci", members: [{_id: 0, host: "mongodb:27018"}]})
+        }; quit(db.hello().isWritablePrimary ? 0 : 1)'
       interval: 5s
       timeout: 30s
       start_period: 0s

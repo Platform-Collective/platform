@@ -194,6 +194,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     this.spacesMap.delete(_id)
     this.privateSpaces.delete(_id)
     this.publicSpaces.delete(_id)
+    this.systemSpaces.delete(_id)
   }
 
   private async handeCollaborator (ctx: MeasureContext<SessionData>, tx: TxCUD<Collaborator>): Promise<void> {
