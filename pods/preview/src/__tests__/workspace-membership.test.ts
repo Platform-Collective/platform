@@ -1,19 +1,34 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { type AccountUuid, type WorkspaceInfoWithStatus, type WorkspaceUuid } from '@hcengineering/core'
+import {
+  type AccountUuid,
+  MeasureMetricsContext,
+  type WorkspaceInfoWithStatus,
+  type WorkspaceUuid
+} from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import { getAccountClient } from '@hcengineering/server-client'
 import serverToken, { generateToken } from '@hcengineering/server-token'
-import express, { type ErrorRequestHandler } from 'express'
+import express from 'express'
 import { type Server } from 'http'
 import { type AddressInfo } from 'net'
 
-import { withAuthorization, withBlob } from '../middleware'
+import { createServer } from '../server'
 
 const getUserWorkspaces = jest.fn<Promise<WorkspaceInfoWithStatus[]>, []>()
 jest.mock('@hcengineering/server-client', () => ({
   ...jest.requireActual('@hcengineering/server-client'),
   getAccountClient: jest.fn(() => ({ getUserWorkspaces }))
+}))
+
+jest.mock('@hcengineering/server-storage', () => ({
+  storageConfigFromEnv: jest.fn(),
+  buildStorageFromConfig: jest.fn()
+}))
+jest.mock('../service', () => ({
+  createPreviewService: () => ({
+    thumbnail: () => Promise.resolve({ filePath: __filename, mimeType: 'image/png' })
+  })
 }))
 
 const workspaceA = '00000000-0000-4000-8000-00000000000a' as WorkspaceUuid
@@ -32,17 +47,24 @@ const memberWorkspace: WorkspaceInfoWithStatus = {
 
 let server: Server
 let baseUrl: string
+let closePreview: () => void
+let onRequest: (() => void) | undefined
 
 beforeAll(async () => {
   setMetadata(serverToken.metadata.Secret, 'preview-test-secret')
-  const app = express()
-  app.get('/image/:transform/:workspace/:name', withAuthorization, withBlob, (_req, res) => {
-    res.sendStatus(200)
+  const preview = await createServer(new MeasureMetricsContext('preview-test', {}), {
+    Port: 0,
+    Secret: 'preview-test-secret',
+    ServiceID: 'preview-test',
+    Cache: { enabled: false, cachePath: undefined, cacheSize: undefined, gcInterval: undefined }
   })
-  const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
-    res.sendStatus(err.code)
-  }
-  app.use(errorHandler)
+  closePreview = preview.close
+  const app = express()
+  app.use((_req, _res, next) => {
+    next()
+    onRequest?.()
+  })
+  app.use(preview.app)
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', resolve)
   })
@@ -50,26 +72,31 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  closePreview()
   await new Promise<void>((resolve, reject) => {
     server.close((err) => (err != null ? reject(err) : resolve()))
   })
 })
 
 beforeEach(() => {
+  onRequest = undefined
   jest.clearAllMocks()
   getUserWorkspaces.mockReset().mockResolvedValue([memberWorkspace])
 })
 
 async function thumbnail (token: string, workspace: WorkspaceUuid): Promise<Response> {
   const response = await fetch(`${baseUrl}/image/width=128/${workspace}/blob`, {
-    headers: { Cookie: `token=${token}` }
+    headers: { Cookie: `account-metadata-Token=${token}` }
   })
   await response.text()
   return response
 }
 
 function memberToken (id: string, extra?: Record<string, string>): string {
-  return generateToken(`00000000-0000-4000-8000-0000000000${id}` as AccountUuid, undefined, extra)
+  return generateToken(`00000000-0000-4000-8000-0000000000${id}` as AccountUuid, undefined, {
+    accountSessionCookie: 'true',
+    ...extra
+  })
 }
 
 it('allows a regular member with a workspace-less cookie', async () => {
@@ -95,9 +122,27 @@ it('fails closed on account service errors and checks again on the next request'
 
 it('shares membership checks for concurrent thumbnails and keeps accounts separate', async () => {
   const token = memberToken('05')
-  const results = await Promise.all([thumbnail(token, workspaceA), thumbnail(token, workspaceA)])
-  expect(results.map((result) => result.status)).toEqual([200, 200])
+  let resolveLookup: (workspaces: WorkspaceInfoWithStatus[]) => void = () => {}
+  getUserWorkspaces.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveLookup = resolve
+    })
+  )
+  const arrived = new Promise<void>((resolve) => {
+    let count = 0
+    onRequest = () => {
+      if (++count === 2) resolve()
+    }
+  })
+  const results = Promise.all([thumbnail(token, workspaceA), thumbnail(token, workspaceA)])
+  await arrived
+  const callsWhilePending = getUserWorkspaces.mock.calls.length
+  resolveLookup([memberWorkspace])
+  expect((await results).map((result) => result.status)).toEqual([200, 200])
+  expect(callsWhilePending).toBe(1)
   expect((await thumbnail(token, workspaceB)).status).toBe(401)
+  const oldCookie = generateToken('00000000-0000-4000-8000-000000000005' as AccountUuid)
+  expect((await thumbnail(oldCookie, workspaceA)).status).toBe(401)
   const actionToken = memberToken('05', { restoreEmail: 'member@example.com' })
   expect((await thumbnail(actionToken, workspaceA)).status).toBe(401)
   expect(getUserWorkspaces).toHaveBeenCalledTimes(1)

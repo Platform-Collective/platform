@@ -82,7 +82,8 @@ function isAccountSession (token: Token): boolean {
     token.workspace == null &&
     token.grant == null &&
     token.sub == null &&
-    Object.keys(token.extra ?? {}).every((key) => key === 'authMethod' || key === 'admin')
+    token.extra?.accountSessionCookie === 'true' &&
+    Object.keys(token.extra).every((key) => key === 'accountSessionCookie' || key === 'authMethod' || key === 'admin')
   )
 }
 
