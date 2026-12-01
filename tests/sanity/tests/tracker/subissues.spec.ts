@@ -65,8 +65,9 @@ test.describe('Tracker sub-issues tests', () => {
     await issuesPage.fillNewIssueForm(child)
     await issuesPage.clickButtonCreateIssue()
 
-    const link = page.locator('a', { hasText: child.title })
-    const row = page.locator('div.listGrid').filter({ has: link })
+    const childLink = page.locator('a', { hasText: child.title })
+    const row = page.locator('div.listGrid').filter({ has: childLink })
+    const link = row.locator('a', { hasText: child.title })
     const group = page.locator('.category-container').filter({ has: row })
     await expect(link).toBeVisible()
     for (const viewport of [
