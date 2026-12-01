@@ -22,6 +22,7 @@ function fold (value: string): string {
     .replaceAll('ł', 'l')
 }
 
+// Leading numeric codes such as years are ignored, unless the title has no other words.
 export function projectTitleKey (name: string): string {
   const words = fold(name).match(/[\p{L}\p{N}]+/gu) ?? []
   const firstWord = words.findIndex((word) => !/^\p{N}+$/u.test(word))
