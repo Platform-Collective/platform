@@ -246,3 +246,10 @@ it('refreshes preview permissions after the workspace cache expires', async () =
     clock.mockRestore()
   }
 })
+
+it('varies browser-cacheable thumbnails by the preview credential', async () => {
+  const response = await thumbnail(generateToken(accountUuid('11'), workspaceA), workspaceA)
+
+  expect(response.status).toBe(200)
+  expect(response.headers.get('Vary')?.split(', ')).toEqual(expect.arrayContaining(['Cookie', 'Authorization']))
+})

@@ -125,6 +125,8 @@ async function writeToResponse (
   res.setHeader('Content-Type', headers.contentType)
   if (!res.hasHeader('Cache-Control')) {
     res.setHeader('Cache-Control', headers.cacheControl)
+    res.vary('Cookie')
+    res.vary('Authorization')
   }
 
   try {
