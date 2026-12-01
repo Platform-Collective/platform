@@ -25,7 +25,7 @@ import {
   systemAccountUuid
 } from '@hcengineering/core'
 import platform, { PlatformError, Status, Severity, getMetadata } from '@hcengineering/platform'
-import serverToken, { decodeToken, decodeTokenVerbose, TokenError } from '@hcengineering/server-token'
+import serverToken, { decodeToken, decodeTokenVerbose, generateToken, TokenError } from '@hcengineering/server-token'
 import { Analytics } from '@hcengineering/analytics'
 
 import * as utils from '../utils'
@@ -1841,6 +1841,11 @@ describe('account operations', () => {
           socialId: 'social-id',
           tfaRequired: false
         })
+        expect(generateToken).toHaveBeenCalledWith(
+          mockAccountId,
+          undefined,
+          expect.objectContaining({ accountSession: 'true' })
+        )
       })
 
       test('should not return token if no social ids are confirmed', async () => {

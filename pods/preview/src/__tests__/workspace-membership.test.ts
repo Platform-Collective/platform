@@ -27,7 +27,8 @@ jest.mock('@hcengineering/server-storage', () => ({
 }))
 jest.mock('../service', () => ({
   createPreviewService: () => ({
-    thumbnail: () => Promise.resolve({ filePath: __filename, mimeType: 'image/png' })
+    thumbnail: () => Promise.resolve({ filePath: __filename, mimeType: 'image/png' }),
+    metadata: () => Promise.resolve({ width: 128, height: 128 })
   })
 }))
 
@@ -94,7 +95,7 @@ async function thumbnail (token: string, workspace: WorkspaceUuid): Promise<Resp
 
 function memberToken (id: string, extra?: Record<string, string>): string {
   return generateToken(`00000000-0000-4000-8000-0000000000${id}` as AccountUuid, undefined, {
-    accountSessionCookie: 'true',
+    accountSession: 'true',
     ...extra
   })
 }
@@ -105,6 +106,14 @@ it('allows a regular member with a workspace-less cookie', async () => {
   expect(response.status).toBe(200)
   expect(response.headers.get('Cache-Control')).toBe('private, no-store')
   expect(getAccountClient).toHaveBeenCalledWith(token)
+
+  const metadata = await fetch(`${baseUrl}/metadata/${workspaceA}/blob`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  expect(await metadata.json()).toMatchObject({ width: 128, height: 128 })
+  expect(metadata.status).toBe(200)
+  expect(metadata.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(getUserWorkspaces).toHaveBeenCalledTimes(1)
 })
 
 it('rejects a workspace-less cookie for a workspace outside the membership list', async () => {

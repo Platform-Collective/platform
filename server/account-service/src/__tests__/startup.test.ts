@@ -119,14 +119,12 @@ it('closes the database when opening the listener throws synchronously', async (
   expect(closeDb).toHaveBeenCalledTimes(1)
 })
 
-it('marks ordinary account cookies and preserves authority restrictions on other credentials', async () => {
+it('preserves session provenance and authority restrictions when issuing cookies', async () => {
   jest.useRealTimers()
   delete process.env.OLD_ACCOUNTS_URL
 
   const accountUuid = '00000000-0000-4000-8000-000000000001' as AccountUuid
   const workspace = '00000000-0000-4000-8000-000000000002' as WorkspaceUuid
-  const findOne = jest.fn().mockResolvedValue({ uuid: accountUuid, automatic: false })
-  jest.mocked(getAccountDB).mockResolvedValue([Object.assign({}, db, { account: { findOne } }), closeDb])
   let server = new Server()
   listen.mockImplementation(function (this: Koa) {
     server = new Server(this.callback())
@@ -134,11 +132,11 @@ it('marks ordinary account cookies and preserves authority restrictions on other
   })
   await serveAccount(ctx, {})
 
-  async function issueCookie (token: string): Promise<ReturnType<typeof decodeToken>> {
+  async function issueCookie (token: string, viaCookie = false): Promise<ReturnType<typeof decodeToken>> {
     const { port } = server.address() as AddressInfo
     const response = await fetch(`http://127.0.0.1:${port}/cookie`, {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${token}` }
+      headers: viaCookie ? { Cookie: `account-metadata-Token=${token}` } : { Authorization: `Bearer ${token}` }
     })
     expect(response.status).toBe(204)
     const cookie = response.headers.getSetCookie()[0]
@@ -150,20 +148,22 @@ it('marks ordinary account cookies and preserves authority restrictions on other
     const nbf = now - 60
     const exp = now + 60
     const session = await issueCookie(
-      generateToken(accountUuid, workspace, { authMethod: 'password' }, undefined, { nbf, exp })
+      generateToken(accountUuid, workspace, { authMethod: 'password', accountSession: 'true' }, undefined, {
+        nbf,
+        exp
+      })
     )
     expect(session.workspace).toBeUndefined()
-    expect(session.extra?.accountSessionCookie).toBe('true')
+    expect(session.extra?.accountSession).toBe('true')
     expect(session).toMatchObject({ account: accountUuid, nbf, exp })
 
     const grant = { workspace, role: AccountRole.User }
     const limited = await issueCookie(generateToken(accountUuid, undefined, undefined, undefined, { grant, exp, nbf }))
     expect(limited).toMatchObject({ account: accountUuid, grant, nbf, exp })
-    expect(limited.extra?.accountSessionCookie).toBeUndefined()
+    expect(limited.extra?.accountSession).toBeUndefined()
 
-    findOne.mockResolvedValueOnce({ uuid: accountUuid, automatic: true })
-    const automatic = await issueCookie(generateToken(accountUuid))
-    expect(automatic.extra?.accountSessionCookie).toBeUndefined()
+    const legacy = await issueCookie(generateToken(accountUuid), true)
+    expect(legacy.extra?.accountSession).toBeUndefined()
   } finally {
     const close = jest.mocked(process.on).mock.calls.find(([event]) => event === 'SIGTERM')?.[1]
     close?.('SIGTERM')

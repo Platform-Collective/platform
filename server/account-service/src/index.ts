@@ -9,7 +9,6 @@ import account, {
   EndpointKind,
   accountId,
   getAccountDB,
-  getAccount,
   getAllTransactors,
   getMethods,
   cleanExpiredOtp,
@@ -339,16 +338,9 @@ export async function serveAccount (
       return
     }
 
+    // Strip workspace scope without changing the authentication or delegation claims.
     const { account, extra, grant, sub, nbf, exp } = decodeTokenVerbose(measureCtx, token)
-    const { accountSessionCookie: _accountSessionCookie, ...claims } = extra ?? {}
-    if (grant == null && sub == null && Object.keys(claims).every((key) => key === 'authMethod' || key === 'admin')) {
-      // Legacy cookies may have lost their grant. Automatic accounts must stay scoped.
-      const user = await getAccount(db, account)
-      if (user != null && user.automatic !== true) {
-        claims.accountSessionCookie = 'true'
-      }
-    }
-    const tokenWithoutWorkspace = generateToken(account, undefined, claims, undefined, { grant, sub, nbf, exp })
+    const tokenWithoutWorkspace = generateToken(account, undefined, extra, undefined, { grant, sub, nbf, exp })
 
     const cookieOpts = getCookieOptions(ctx)
     for (const opt of cookieOpts) {
