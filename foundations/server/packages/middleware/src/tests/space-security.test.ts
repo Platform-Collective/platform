@@ -267,7 +267,12 @@ it('keeps the ordinary domain cache and applies an explicit bounded batch space 
     expect(filter.space.$in).toContain(SPACE)
     expect(filter.space.$in).not.toContain(hiddenSpace)
   } finally {
-    complete(new Map([[SPACE, 1], [hiddenSpace, 1]]))
+    complete(
+      new Map([
+        [SPACE, 1],
+        [hiddenSpace, 1]
+      ])
+    )
   }
   const spaces = await ordinary
   expect(spaces).toEqual(new Set([SPACE, hiddenSpace]))
