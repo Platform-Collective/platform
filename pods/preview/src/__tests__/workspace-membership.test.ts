@@ -81,7 +81,13 @@ beforeAll(async () => {
 afterAll(async () => {
   closePreview()
   await new Promise<void>((resolve, reject) => {
-    server.close((err) => (err != null ? reject(err) : resolve()))
+    server.close((err) => {
+      if (err != null) {
+        reject(err)
+      } else {
+        resolve()
+      }
+    })
   })
 })
 
@@ -124,6 +130,7 @@ it('allows a regular member with a workspace-less cookie', async () => {
 })
 
 it('rejects a workspace-less cookie for a workspace outside the membership list', async () => {
+  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('02', AccountRole.User))
   expect((await thumbnail(memberToken('02'), workspaceB)).status).toBe(401)
   expect(getUserWorkspaces).toHaveBeenCalledTimes(1)
 })
@@ -207,7 +214,9 @@ it('preserves the read-only guest restriction for preview routes', async () => {
 it('rejects membership without a role', async () => {
   getUserWorkspaces.mockResolvedValue([memberWorkspace, { ...memberWorkspace, uuid: workspaceB }])
   getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('08'))
-  expect((await thumbnail(memberToken('08'), workspaceB)).status).toBe(401)
+  const token = memberToken('08')
+  expect((await thumbnail(token, workspaceA)).status).toBe(200)
+  expect((await thumbnail(token, workspaceB)).status).toBe(401)
 })
 
 it('fails closed on workspace role lookup errors and retries on the next request', async () => {
@@ -216,4 +225,24 @@ it('fails closed on workspace role lookup errors and retries on the next request
   expect((await thumbnail(token, workspaceA)).status).toBe(503)
   expect((await thumbnail(token, workspaceA)).status).toBe(200)
   expect(getLoginWithWorkspaceInfo).toHaveBeenCalledTimes(2)
+})
+
+it('refreshes preview permissions after the workspace cache expires', async () => {
+  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('10'))
+  const token = memberToken('10')
+  expect((await thumbnail(token, workspaceA)).status).toBe(200)
+
+  const downgraded = loginInfo('10')
+  downgraded.workspaces[workspaceA].role = AccountRole.ReadOnlyGuest
+  getLoginWithWorkspaceInfo.mockResolvedValue(downgraded)
+  expect((await thumbnail(token, workspaceA)).status).toBe(200)
+  expect(getLoginWithWorkspaceInfo).toHaveBeenCalledTimes(1)
+
+  const clock = jest.spyOn(performance, 'now').mockReturnValue(performance.now() + 31_000)
+  try {
+    expect((await thumbnail(token, workspaceA)).status).toBe(401)
+    expect(getLoginWithWorkspaceInfo).toHaveBeenCalledTimes(2)
+  } finally {
+    clock.mockRestore()
+  }
 })

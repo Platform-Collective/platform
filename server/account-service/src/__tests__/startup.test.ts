@@ -24,6 +24,7 @@ const closeDb = jest.fn()
 const failure = new Error('migration failed')
 const ctx = new MeasureMetricsContext('account-startup', {})
 let listen: jest.SpiedFunction<Koa['listen']>
+let on: jest.SpiedFunction<typeof process.on>
 
 beforeEach(() => {
   jest.replaceProperty(process, 'env', {
@@ -36,7 +37,7 @@ beforeEach(() => {
   delete process.env.QUEUE_CONFIG
   jest.mocked(getAccountDB).mockResolvedValue([db, closeDb])
   listen = jest.spyOn(Koa.prototype, 'listen').mockReturnValue(new Server())
-  jest.spyOn(process, 'on').mockReturnValue(process)
+  on = jest.spyOn(process, 'on').mockReturnValue(process)
   jest.spyOn(console, 'log').mockImplementation(() => {})
   jest.useFakeTimers()
 })
@@ -127,7 +128,10 @@ it('preserves session provenance and authority restrictions when issuing cookies
   const workspace = '00000000-0000-4000-8000-000000000002' as WorkspaceUuid
   let server = new Server()
   listen.mockImplementation(function (this: Koa) {
-    server = new Server(this.callback())
+    const handleRequest = this.callback()
+    server = new Server((req, res) => {
+      void handleRequest(req, res)
+    })
     return server.listen(0, '127.0.0.1')
   })
   await serveAccount(ctx, {})
@@ -165,7 +169,7 @@ it('preserves session provenance and authority restrictions when issuing cookies
     const legacy = await issueCookie(generateToken(accountUuid), true)
     expect(legacy.extra?.accountSession).toBeUndefined()
   } finally {
-    const close = jest.mocked(process.on).mock.calls.find(([event]) => event === 'SIGTERM')?.[1]
+    const close = on.mock.calls.find(([event]) => event === 'SIGTERM')?.[1]
     close?.('SIGTERM')
     server.closeAllConnections()
   }

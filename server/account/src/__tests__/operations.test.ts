@@ -168,7 +168,6 @@ describe('account operations', () => {
   })
 
   describe('getMailboxSecret', () => {
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const getMailboxSecret = getMethods().getMailboxSecret!
     const mailbox = 'alice@example.com'
     const request = { id: 1, params: { mailbox } }

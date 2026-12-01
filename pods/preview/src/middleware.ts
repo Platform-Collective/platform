@@ -14,19 +14,34 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import { type AccountUuid, MeasureContext, systemAccountUuid } from '@hcengineering/core'
+import { type AccountUuid, AccountRole, MeasureContext, systemAccountUuid } from '@hcengineering/core'
 import { extractToken, getAccountClient, readToken } from '@hcengineering/server-client'
 import { Token } from '@hcengineering/server-token'
 import { type Response, type Request, type NextFunction, type RequestHandler, type ErrorRequestHandler } from 'express'
 import { LRUCache } from 'lru-cache'
 import { HttpError } from './error'
 
+const previewRoles = new Set([AccountRole.Guest, AccountRole.User, AccountRole.Maintainer, AccountRole.Owner, AccountRole.Admin])
+
 const workspaceMemberships = new LRUCache<AccountUuid, Set<string>, string>({
   max: 1000,
   ttl: 30_000,
-  fetchMethod: async (_account, _cached, { context: credential }) => {
-    const workspaces = await getAccountClient(credential).getUserWorkspaces()
-    return new Set(workspaces.map((workspace) => workspace.uuid))
+  fetchMethod: async (account, _cached, { context: credential }) => {
+    const client = getAccountClient(credential)
+    // Keep the membership endpoint's workspace status checks and require a role from the login endpoint.
+    const [workspaces, loginInfo] = await Promise.all([client.getUserWorkspaces(), client.getLoginWithWorkspaceInfo()])
+    if (loginInfo.account !== account) {
+      return new Set()
+    }
+
+    const allowed = new Set<string>()
+    for (const { uuid } of workspaces) {
+      const role = loginInfo.workspaces[uuid]?.role
+      if (role != null && previewRoles.has(role)) {
+        allowed.add(uuid)
+      }
+    }
+    return allowed
   }
 })
 
@@ -92,7 +107,11 @@ function isAccountSession (token: Token): boolean {
  * the workspace taken from the URL. Must run after `withAuthorization`, which
  * guarantees a token is present.
  */
-export const withBlob = async (req: RequestWithAuth, res: Response, next: NextFunction): Promise<void> => {
+export const withBlob: RequestHandler = (req: RequestWithAuth, res, next) => {
+  void authorizeBlob(req, res, next)
+}
+
+async function authorizeBlob (req: RequestWithAuth, res: Response, next: NextFunction): Promise<void> {
   try {
     const workspace = req.params.workspace
     const name = req.params.name
