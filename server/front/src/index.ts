@@ -278,6 +278,7 @@ export function start (
     linkPreviewUrl?: string
     pushPublicKey?: string
     disableSignUp?: string
+    disableOtpLogin?: string
     hideLocalLogin?: string
     streamUrl?: string
     mailUrl?: string
@@ -357,6 +358,7 @@ export function start (
       PREVIEW_URL: config.previewUrl,
       PUSH_PUBLIC_KEY: config.pushPublicKey,
       DISABLE_SIGNUP: config.disableSignUp,
+      DISABLE_OTP_LOGIN: config.disableOtpLogin,
       HIDE_LOCAL_LOGIN: config.hideLocalLogin,
       MAIL_URL: config.mailUrl,
       BILLING_URL: config.billingUrl,
