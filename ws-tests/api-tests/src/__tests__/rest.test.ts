@@ -358,25 +358,32 @@ describe('rest-api-server', () => {
 })
 
 async function checkFindPerformance (conn: RestClient): Promise<void> {
-  let ops = 0
-  let total = 0
   const attempts = 500
   const warmup = 20
   // Warm up connection, server caches and JIT before measuring
   for (let i = 0; i < warmup; i++) {
     await conn.findAll(core.class.Space, {})
   }
+  const times: number[] = []
   for (let i = 0; i < attempts; i++) {
     const st = performance.now()
     const spaces = await conn.findAll(core.class.Space, {})
+    times.push(performance.now() - st)
     expect(spaces.length).toBeGreaterThanOrEqual(21)
-    const ed = performance.now()
-    ops++
-    total += ed - st
   }
-  const avg = total / ops
-  // console.log('ops:', ops, 'total:', total, 'avg:', )
-  expect(ops).toEqual(attempts)
+  expect(times.length).toEqual(attempts)
+
+  // Use percentiles instead of mean: mean is too sensitive to rare outliers
+  // (GC pauses, CI runner hiccups) and makes the test flaky.
+  times.sort((a, b) => a - b)
+  const pct = (p: number): number => times[Math.min(times.length - 1, Math.floor(times.length * p))]
+  const median = pct(0.5)
+  const p90 = pct(0.9)
+  const avg = times.reduce((a, b) => a + b, 0) / times.length
+  console.log(
+    `findAll: median=${median.toFixed(1)} p90=${p90.toFixed(1)} avg=${avg.toFixed(1)} max=${times[times.length - 1].toFixed(1)}`
+  )
   // TODO: UBERF-16037 - Investigate why this become slower in builds since 0.7.974
-  expect(avg).toBeLessThan(20)
+  expect(median).toBeLessThan(20)
+  expect(p90).toBeLessThan(40)
 }
