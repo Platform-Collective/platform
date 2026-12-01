@@ -1679,13 +1679,13 @@ export async function getWorkspaceInvite (db: AccountDB, id: string): Promise<Wo
   if (typeof id !== 'string' || id === '') {
     return null
   }
-  const invite = await db.invite.findOne({ id })
+  const invite = await db.invite.findOne({ id: { $eq: id } })
 
   if (invite != null) {
     return invite
   }
 
-  return await db.invite.findOne({ migratedFrom: id })
+  return await db.invite.findOne({ migratedFrom: { $eq: id } })
 }
 
 export async function getSocialIdByKey (db: AccountDB, socialKey: string): Promise<SocialId | null> {
@@ -1696,7 +1696,7 @@ export async function getEmailSocialId (db: AccountDB, email: string): Promise<S
   if (typeof email !== 'string') {
     return null
   }
-  return await db.socialId.findOne({ type: SocialIdType.EMAIL, value: email })
+  return await db.socialId.findOne({ type: SocialIdType.EMAIL, value: { $eq: email } })
 }
 
 export function getMailUrl (): { mailURL: string, mailAuth: string | undefined } {

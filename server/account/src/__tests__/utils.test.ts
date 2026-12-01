@@ -1249,7 +1249,7 @@ describe('account utils', () => {
 
           expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
             type: SocialIdType.EMAIL,
-            value: 'test@example.com'
+            value: { $eq: 'test@example.com' }
           })
         })
       })
@@ -1267,7 +1267,7 @@ describe('account utils', () => {
           expect(result).toEqual(mockSocialId)
           expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
             type: SocialIdType.EMAIL,
-            value: 'test@example.com'
+            value: { $eq: 'test@example.com' }
           })
         })
 
@@ -1670,7 +1670,7 @@ describe('account utils', () => {
 
       expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
         type: SocialIdType.EMAIL,
-        value: normalizedEmail
+        value: { $eq: normalizedEmail }
       })
       expect(mockDb.socialId.insertOne).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2101,7 +2101,7 @@ describe('account utils', () => {
 
       const result = await getWorkspaceInvite(mockDb, 'test-invite')
       expect(result).toEqual(mockInvite)
-      expect(mockDb.invite.findOne).toHaveBeenCalledWith({ id: 'test-invite' })
+      expect(mockDb.invite.findOne).toHaveBeenCalledWith({ id: { $eq: 'test-invite' } })
     })
 
     test('should check migrated invites when not found by id', async () => {
@@ -2110,7 +2110,7 @@ describe('account utils', () => {
 
       const result = await getWorkspaceInvite(mockDb, 'old-id')
       expect(result).toEqual(mockInvite)
-      expect(mockDb.invite.findOne).toHaveBeenCalledWith({ migratedFrom: 'old-id' })
+      expect(mockDb.invite.findOne).toHaveBeenCalledWith({ migratedFrom: { $eq: 'old-id' } })
     })
 
     test('should return null when invite not found', async () => {

@@ -2561,7 +2561,7 @@ export async function findSocialIdBySocialKey (
 
   assertString(socialKey)
 
-  const socialIdObj = await db.socialId.findOne({ key: socialKey })
+  const socialIdObj = await db.socialId.findOne({ key: { $eq: socialKey } })
 
   if (socialIdObj == null) {
     return
