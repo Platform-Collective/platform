@@ -705,7 +705,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
 
     for (const row of rows) {
-      const doc = toWithLookup<T>(parseDoc(row, getSchema(row._class)))
+      const doc = toWithLookup<T>(parseDoc(row, getSchema(domain)))
 
       const lookup = doc.$lookup as Record<string, any>
 
@@ -789,7 +789,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
       const nextParentMap = new Map<string, WithLookup<Doc>>()
       for (const row of rows) {
         const parentId = row.parent_id
-        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(row._class))
+        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(domain))
 
         const parent = parentMap.get(parentId)
         if (parent === undefined) continue
