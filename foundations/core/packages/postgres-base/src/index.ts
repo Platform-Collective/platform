@@ -108,7 +108,8 @@ async function executeBoundedRead (
     read.signal.throwIfAborted()
     await sql.unsafe(`SET statement_timeout TO ${statementMs}`)
     read.signal.throwIfAborted()
-    const pending = sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), { prepare: false })
+    // This pool skips type discovery, so the driver cannot serialize array parameters.
+    const pending = sql.unsafe(query, convertArrayParams(parameters), { prepare: false })
     cancelQuery = () => {
       cancelPendingRead(pending)
     }
