@@ -136,15 +136,16 @@ test.describe('Tracker sub-issues tests', () => {
     await page.keyboard.press('Escape')
 
     await page.setViewportSize({ width: 390, height: 844 })
-    const compactGroup = page.getByTestId('contentPanel').locator('.category-container').filter({ has: row })
+    const compactRow = page.locator('.listGrid.compact-columns').filter({ has: childLink })
+    const compactGroup = page.locator('.category-container.column-layout').filter({ has: compactRow })
     const compactHeading = compactGroup.locator(titleHeadingSelector)
-    await expect(compactGroup.locator(link)).toBeVisible()
+    await expect(compactGroup.locator(compactRow).locator(childLink)).toBeVisible()
     await expect(compactHeading).toBeVisible()
     await expect(compactHeading.getByRole('separator')).toHaveCount(0)
-    const more = compactGroup.getByRole('button', { name: 'Show more', exact: true })
+    const more = compactGroup.locator(compactRow).getByRole('button', { name: 'Show more', exact: true })
     await more.click()
     await expect(more).toHaveAttribute('aria-expanded', 'true')
-    await expect(compactGroup.locator('.compact-panel')).toBeVisible()
+    await expect(compactGroup.locator(compactRow).locator('.compact-panel')).toBeVisible()
   })
 
   test('Edit a sub-issue', async () => {
