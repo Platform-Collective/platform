@@ -253,7 +253,7 @@ jobs:
         env:
           DB_URL: 'postgresql://root@localhost:26258/defaultdb?sslmode=disable'
           ELASTIC_URL: 'http://localhost:9201'
-          MONGO_URL: 'mongodb://localhost:27018'
+          MONGO_URL: 'mongodb://localhost:27018/?directConnection=true'
   uitest:
     runs-on: ubuntu-latest
     timeout-minutes: 60
