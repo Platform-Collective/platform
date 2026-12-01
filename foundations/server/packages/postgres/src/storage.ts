@@ -297,11 +297,11 @@ abstract class PostgresAdapterBase implements DbAdapter {
   }
 
   /** Retry a read through the connection manager, stopping when the bounded read is aborted. */
-  private async retryRead<T> (
+  private async retryRead (
     id: string | undefined,
     signal: AbortSignal | undefined,
-    fn: (client: DBClient) => Promise<T>
-  ): Promise<T> {
+    fn: (client: DBClient) => Promise<any>
+  ): Promise<any> {
     return await this.mgr.retry(id, this.mgrId, fn, signal)
   }
 
