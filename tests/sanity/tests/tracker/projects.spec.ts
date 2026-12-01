@@ -120,6 +120,7 @@ test.describe('Tracker Projects tests', () => {
       await trackerNavigationMenuPage.openAllProjects()
       await allProjectsPage.checkProjectExistInTable(`${archiveProjectData.title} (archived)`)
       await trackerNavigationMenuPage.checkProjectWillBeRemovedFromStarred(archiveProjectData.title)
+      await trackerNavigationMenuPage.checkProjectNotExist(archiveProjectData.title)
     })
 
     await test.step('User unarchive project', async () => {
