@@ -321,7 +321,7 @@ class ConnectionInfo {
         reserved = await this.client.reserve()
       }
     } else {
-      reserved = this.available.shift()
+      reserved = this.available.shift() as DBClient
     }
 
     try {
