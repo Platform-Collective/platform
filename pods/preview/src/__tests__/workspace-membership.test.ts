@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import {
+  AccountRole,
   type AccountUuid,
   MeasureMetricsContext,
   type WorkspaceInfoWithStatus,
@@ -15,10 +16,12 @@ import { type AddressInfo } from 'net'
 
 import { createServer } from '../server'
 
+type LoginInfo = Awaited<ReturnType<ReturnType<typeof getAccountClient>['getLoginWithWorkspaceInfo']>>
+const getLoginWithWorkspaceInfo = jest.fn<Promise<LoginInfo>, []>()
 const getUserWorkspaces = jest.fn<Promise<WorkspaceInfoWithStatus[]>, []>()
 jest.mock('@hcengineering/server-client', () => ({
   ...jest.requireActual('@hcengineering/server-client'),
-  getAccountClient: jest.fn(() => ({ getUserWorkspaces }))
+  getAccountClient: jest.fn(() => ({ getUserWorkspaces, getLoginWithWorkspaceInfo }))
 }))
 
 jest.mock('@hcengineering/server-storage', () => ({
@@ -34,6 +37,9 @@ jest.mock('../service', () => ({
 
 const workspaceA = '00000000-0000-4000-8000-00000000000a' as WorkspaceUuid
 const workspaceB = '00000000-0000-4000-8000-00000000000b' as WorkspaceUuid
+function accountUuid (id: string): AccountUuid {
+  return `00000000-0000-4000-8000-0000000000${id}` as AccountUuid
+}
 const memberWorkspace: WorkspaceInfoWithStatus = {
   uuid: workspaceA,
   name: 'Workspace A',
@@ -83,6 +89,7 @@ beforeEach(() => {
   onRequest = undefined
   jest.clearAllMocks()
   getUserWorkspaces.mockReset().mockResolvedValue([memberWorkspace])
+  getLoginWithWorkspaceInfo.mockReset().mockResolvedValue(loginInfo('01'))
 })
 
 async function thumbnail (token: string, workspace: WorkspaceUuid): Promise<Response> {
@@ -94,7 +101,7 @@ async function thumbnail (token: string, workspace: WorkspaceUuid): Promise<Resp
 }
 
 function memberToken (id: string, extra?: Record<string, string>): string {
-  return generateToken(`00000000-0000-4000-8000-0000000000${id}` as AccountUuid, undefined, {
+  return generateToken(accountUuid(id), undefined, {
     accountSession: 'true',
     ...extra
   })
@@ -123,6 +130,7 @@ it('rejects a workspace-less cookie for a workspace outside the membership list'
 
 it('fails closed on account service errors and checks again on the next request', async () => {
   getUserWorkspaces.mockRejectedValueOnce(new Error('Account service unavailable'))
+  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('04'))
   const token = memberToken('04')
   expect((await thumbnail(token, workspaceA)).status).toBe(503)
   expect((await thumbnail(token, workspaceA)).status).toBe(200)
@@ -130,6 +138,7 @@ it('fails closed on account service errors and checks again on the next request'
 })
 
 it('shares membership checks for concurrent thumbnails and keeps accounts separate', async () => {
+  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('05'))
   const token = memberToken('05')
   let resolveLookup: (workspaces: WorkspaceInfoWithStatus[]) => void = () => {}
   getUserWorkspaces.mockReturnValueOnce(
@@ -157,6 +166,54 @@ it('shares membership checks for concurrent thumbnails and keeps accounts separa
   expect(getUserWorkspaces).toHaveBeenCalledTimes(1)
 
   getUserWorkspaces.mockResolvedValueOnce([])
+  getLoginWithWorkspaceInfo.mockResolvedValueOnce(loginInfo('06'))
   expect((await thumbnail(memberToken('06'), workspaceA)).status).toBe(401)
   expect(getUserWorkspaces).toHaveBeenCalledTimes(2)
+})
+
+function loginInfo (id: string, roleInB: AccountRole | null = null): LoginInfo {
+  const workspaceInfo: LoginInfo['workspaces'][WorkspaceUuid] = {
+    url: 'workspace-a',
+    mode: 'active',
+    endpoint: { internalUrl: '', externalUrl: '', region: '' },
+    version: { versionMajor: 0, versionMinor: 7, versionPatch: 0 },
+    role: AccountRole.User
+  }
+  return {
+    account: accountUuid(id),
+    workspaces: {
+      [workspaceA]: workspaceInfo,
+      [workspaceB]: { ...workspaceInfo, url: 'workspace-b', role: roleInB }
+    },
+    socialIds: []
+  }
+}
+
+it('preserves the read-only guest restriction for preview routes', async () => {
+  getUserWorkspaces.mockResolvedValue([memberWorkspace, { ...memberWorkspace, uuid: workspaceB, url: 'workspace-b' }])
+  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('07', AccountRole.ReadOnlyGuest))
+
+  const token = memberToken('07')
+  expect((await thumbnail(token, workspaceA)).status).toBe(200)
+  expect((await thumbnail(token, workspaceB)).status).toBe(401)
+  const metadata = await fetch(`${baseUrl}/metadata/${workspaceB}/blob`, {
+    headers: { Cookie: `account-metadata-Token=${token}` }
+  })
+  await metadata.text()
+  expect(metadata.status).toBe(401)
+  expect(getLoginWithWorkspaceInfo).toHaveBeenCalledTimes(1)
+})
+
+it('rejects membership without a role', async () => {
+  getUserWorkspaces.mockResolvedValue([memberWorkspace, { ...memberWorkspace, uuid: workspaceB }])
+  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('08'))
+  expect((await thumbnail(memberToken('08'), workspaceB)).status).toBe(401)
+})
+
+it('fails closed on workspace role lookup errors and retries on the next request', async () => {
+  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('09')).mockRejectedValueOnce(new Error('Account service unavailable'))
+  const token = memberToken('09')
+  expect((await thumbnail(token, workspaceA)).status).toBe(503)
+  expect((await thumbnail(token, workspaceA)).status).toBe(200)
+  expect(getLoginWithWorkspaceInfo).toHaveBeenCalledTimes(2)
 })
