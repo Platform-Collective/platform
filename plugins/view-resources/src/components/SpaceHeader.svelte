@@ -3,7 +3,12 @@
   import { IModeSelector, ModeSelector, SearchInput, Header, Breadcrumb, HeaderAdaptive } from '@hcengineering/ui'
   import type { Asset } from '@hcengineering/platform'
   import { ComponentExtensions, getClient } from '@hcengineering/presentation'
-  import view, { Viewlet, type ViewletViewAction } from '@hcengineering/view'
+  import view, {
+    Viewlet,
+    type ViewletDescriptor,
+    type ViewletPreference,
+    type ViewletViewAction
+  } from '@hcengineering/view'
   import { getViewletSpecialActions } from '../viewletUtils'
   import ViewletSelector from './ViewletSelector.svelte'
   import FilterButton from './filter/FilterButton.svelte'
@@ -12,6 +17,8 @@
   export let _class: Ref<Class<Doc>>
   export let icon: Asset | undefined = undefined
   export let viewlet: WithLookup<Viewlet> | undefined
+  export let viewletPreference: ViewletPreference | undefined = undefined
+  export let defaultViewletDescriptor: Ref<ViewletDescriptor> | undefined = undefined
   export let viewletQuery: DocumentQuery<Viewlet> | undefined = undefined
   export let viewlets: Array<WithLookup<Viewlet>> = []
   export let label: string
@@ -70,7 +77,14 @@
   hideExtra={!$$slots.extra && !$$slots['extra-trailing'] && modeSelectorProps === undefined}
 >
   <svelte:fragment slot="beforeTitle">
-    <ViewletSelector bind:viewlet bind:viewlets ignoreFragment viewletQuery={viewletQuery ?? { attachTo: _class }} />
+    <ViewletSelector
+      bind:viewlet
+      bind:preference={viewletPreference}
+      bind:viewlets
+      {defaultViewletDescriptor}
+      ignoreFragment
+      viewletQuery={viewletQuery ?? { attachTo: _class }}
+    />
     <slot name="header-tools" />
   </svelte:fragment>
 
