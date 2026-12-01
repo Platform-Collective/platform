@@ -80,9 +80,9 @@ test.describe('Tracker sub-issues tests', () => {
 
     // The navigator and issue sidebar share the viewport with the list.
     await page.setViewportSize(desktopViewport)
-    const titleHeading = group.locator('.column-header [data-column-key="subtitle"]')
+    const titleHeadingSelector = '.column-header [data-column-key="subtitle"]'
+    const titleHeading = group.locator(titleHeadingSelector)
     const titleCell = row.locator('.column-cell[data-column-key="subtitle"]')
-    const separator = titleHeading.getByRole('separator')
     const identifier = group.locator('.column-header [data-column-key="subissue"]')
     await expect(titleHeading).toHaveText('Title')
     const titleLink = titleCell.locator('a', { hasText: child.title })
@@ -136,12 +136,15 @@ test.describe('Tracker sub-issues tests', () => {
     await page.keyboard.press('Escape')
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await expect(link).toBeVisible()
-    await expect(separator).toHaveCount(0)
-    const more = group.getByRole('button', { name: 'Show more', exact: true })
+    const compactGroup = page.getByTestId('contentPanel').locator('.category-container').filter({ has: row })
+    const compactHeading = compactGroup.locator(titleHeadingSelector)
+    await expect(compactGroup.locator(link)).toBeVisible()
+    await expect(compactHeading).toBeVisible()
+    await expect(compactHeading.getByRole('separator')).toHaveCount(0)
+    const more = compactGroup.getByRole('button', { name: 'Show more', exact: true })
     await more.click()
     await expect(more).toHaveAttribute('aria-expanded', 'true')
-    await expect(group.locator('.compact-panel')).toBeVisible()
+    await expect(compactGroup.locator('.compact-panel')).toBeVisible()
   })
 
   test('Edit a sub-issue', async () => {
