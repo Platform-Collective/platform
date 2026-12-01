@@ -153,6 +153,7 @@ export interface AccountClient {
     signUpEnabled: boolean
     guestLoginAvailable: boolean
     otpLoginEnabled?: boolean
+    workspaceCreationAllowed?: boolean
   }>
   isReadOnlyGuest: () => Promise<boolean>
   getPerson: () => Promise<Person>
@@ -750,6 +751,7 @@ class AccountClientImpl implements AccountClient {
     signUpEnabled: boolean
     guestLoginAvailable: boolean
     otpLoginEnabled?: boolean
+    workspaceCreationAllowed?: boolean
   }> {
     const request = {
       method: 'getLoginCapabilities' as const,

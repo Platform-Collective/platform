@@ -166,6 +166,33 @@ export async function getAccountDB (
 
 export const assignableRoles = [AccountRole.Guest, AccountRole.User, AccountRole.Maintainer, AccountRole.Owner]
 
+/**
+ * Invite id is the secret part of an invite link, so only its keyed hash may appear in logs.
+ */
+export function inviteIdLogHash (inviteId: string | null | undefined): string | undefined {
+  if (inviteId == null || inviteId === '') return undefined
+  const secret = getMetadata(serverToken.metadata.Secret)
+  if (secret == null || secret === '') return undefined
+  const key = createHmac('sha256', secret).update('account:invite-id').digest()
+  return createHmac('sha256', key).update(inviteId).digest('hex').slice(0, 16)
+}
+
+/**
+ * Non-secret invite fields for logging.
+ */
+export function inviteLogInfo (invite: WorkspaceInvite): Record<string, any> {
+  return {
+    inviteIdHash: inviteIdLogHash(invite.id),
+    workspaceUuid: invite.workspaceUuid,
+    role: invite.role,
+    expiresOn: invite.expiresOn,
+    remainingUses: invite.remainingUses,
+    autoJoin: invite.autoJoin,
+    restrictedToEmail: invite.email != null && invite.email !== '',
+    hasEmailPattern: invite.emailPattern != null && invite.emailPattern !== ''
+  }
+}
+
 export function getRolePower (role: AccountRole): number {
   return roleOrder[role]
 }
@@ -766,15 +793,54 @@ export async function sendOtpEmail (
   }
 }
 
-export async function isOtpValid (db: AccountDB, socialId: PersonId, code: string): Promise<boolean> {
+function getOtpMaxAttempts (): number {
+  // 0 or negative value means no limit
+  const value = getMetadata(accountPlugin.metadata.OtpMaxAttempts) ?? 5
+  return Number.isFinite(value) ? value : 5
+}
+
+export type OtpVerificationResult = 'valid' | 'invalid' | 'locked'
+
+export async function verifyOtpAttempt (
+  db: AccountDB,
+  socialId: PersonId,
+  code: string
+): Promise<OtpVerificationResult> {
   // Never let a non-string reach the query: `{ $ne: '' }` would match any pending code.
   if (typeof socialId !== 'string' || typeof code !== 'string' || code === '') {
-    return false
+    return 'invalid'
   }
-  // `$eq` keeps the values literal even if a non-string ever slips past the check above.
-  const otpData = await db.otp.findOne({ socialId: { $eq: socialId }, code: { $eq: code } })
 
-  return (otpData?.expiresOn ?? 0) > Date.now()
+  const now = Date.now()
+  const maxAttempts = getOtpMaxAttempts()
+
+  // Only the newest active code is accepted: a resend supersedes older codes,
+  // so an attempt is always counted on the same code it is checked against.
+  // `$eq` keeps the values literal even if a non-string ever slips past the check above.
+  const [latest] = await db.otp.find(
+    { socialId: { $eq: socialId }, expiresOn: { $gt: now } },
+    { createdOn: 'descending' },
+    1
+  )
+  if (latest === undefined) {
+    return 'invalid'
+  }
+
+  // Count the attempt before checking the code and re-read the counter,
+  // so concurrent requests cannot exceed the limit.
+  const otpQuery = { socialId: { $eq: socialId }, code: { $eq: latest.code } }
+  await db.otp.update(otpQuery, { $inc: { attempts: 1 } })
+  const otpData = await db.otp.findOne(otpQuery)
+  if (otpData == null) {
+    // Consumed or cleaned up concurrently
+    return 'invalid'
+  }
+
+  if (maxAttempts > 0 && (otpData.attempts ?? 0) > maxAttempts) {
+    return 'locked'
+  }
+
+  return otpData.code === code ? 'valid' : 'invalid'
 }
 
 /**
@@ -871,7 +937,11 @@ export async function signUpByGrant (
   const lastName = grant.lastName ?? info?.lastName
 
   if (firstName == null || firstName === '') {
-    ctx.error('First name is required for grant sign up', { grant, info })
+    ctx.error('First name is required for grant sign up', {
+      workspace: grant.workspace,
+      role: grant.role,
+      grantedBy: grant.grantedBy
+    })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
 
@@ -945,7 +1015,12 @@ export async function selectWorkspace (
   }
 
   if (workspace == null) {
-    ctx.error('Workspace not found in selectWorkspace', { workspaceUrl, kind, accountUuid, extra })
+    ctx.error('Workspace not found in selectWorkspace', {
+      workspaceUrl,
+      kind,
+      accountUuid,
+      extraKeys: Object.keys(extra ?? {})
+    })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, { workspaceUrl }))
   }
 
@@ -965,7 +1040,12 @@ export async function selectWorkspace (
   if (isGuest(accountUuid, extra)) {
     const workspace = await getWorkspaceByUrl(db, workspaceUrl)
     if (workspace == null) {
-      ctx.error('Workspace not found in selectWorkspace', { workspaceUrl, kind, accountUuid, extra })
+      ctx.error('Workspace not found in selectWorkspace', {
+        workspaceUrl,
+        kind,
+        accountUuid,
+        extraKeys: Object.keys(extra ?? {})
+      })
       throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, { workspaceUrl }))
     }
 
@@ -1407,12 +1487,12 @@ export async function createWorkspaceRecord (
 
 export async function checkInvite (ctx: MeasureContext, invite: WorkspaceInvite, email: string): Promise<WorkspaceUuid> {
   if (invite.remainingUses === 0) {
-    ctx.warn('Invite limit exceeded', { email, ...invite })
+    ctx.warn('Invite limit exceeded', { email, ...inviteLogInfo(invite) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
   if (invite.expiresOn > 0 && invite.expiresOn < Date.now()) {
-    ctx.warn('Invite link expired', { email, ...invite })
+    ctx.warn('Invite link expired', { email, ...inviteLogInfo(invite) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.ExpiredLink, {}))
   }
 
@@ -1429,7 +1509,7 @@ export async function checkInvite (ctx: MeasureContext, invite: WorkspaceInvite,
   // }
 
   if (invite.email != null && invite.email.trim().length > 0 && invite.email !== email) {
-    ctx.warn("Invite doesn't allow this email address", { email, ...invite })
+    ctx.warn("Invite doesn't allow this email address", { email, ...inviteLogInfo(invite) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 

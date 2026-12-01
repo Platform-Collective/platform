@@ -109,9 +109,13 @@ describe('OTP operator injection', () => {
     }
     db = {
       otp: {
+        find: jest
+          .fn()
+          .mockResolvedValue([{ socialId: victimSocialId._id, code: '424242', expiresOn: Date.now() + 60_000 }]),
         findOne: jest
           .fn()
           .mockResolvedValue({ socialId: victimSocialId._id, code: '424242', expiresOn: Date.now() + 60_000 }),
+        update: jest.fn(),
         deleteMany: jest.fn()
       },
       socialId: {
@@ -222,7 +226,7 @@ describe('OTP operator injection', () => {
     })
 
     test('lets ordinary requests through', async () => {
-      jest.spyOn(utils, 'isOtpValid').mockResolvedValue(false)
+      jest.spyOn(utils, 'verifyOtpAttempt').mockResolvedValue('invalid')
       const handler = (getMethods() as Record<string, any>).validateOtp
       const response = await handler(mockCtx, db, null, {
         id: 2,
@@ -230,13 +234,14 @@ describe('OTP operator injection', () => {
         params: { email: victimEmail, code: '000000' }
       })
       expect(response.error).toEqual(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
-      expect(utils.isOtpValid).toHaveBeenCalledWith(db, victimSocialId._id, '000000')
+      expect(utils.verifyOtpAttempt).toHaveBeenCalledWith(db, victimSocialId._id, '000000')
     })
   })
 
   describe('validateOtp type checks (method called directly, without wrap)', () => {
     test.each(OPERATOR_PAYLOADS)('login: rejects code %p', async (code) => {
       await expect(validateOtp(mockCtx, db, null, '', { email: victimEmail, code })).rejects.toThrow(badRequest)
+      expect(db.otp.find).not.toHaveBeenCalled()
       expect(db.otp.findOne).not.toHaveBeenCalled()
       expect(db.socialId.update).not.toHaveBeenCalled()
     })
@@ -245,6 +250,7 @@ describe('OTP operator injection', () => {
       await expect(
         validateOtp(mockCtx, db, null, 'attacker-token', { email: victimEmail, code, action: 'verify' })
       ).rejects.toThrow(badRequest)
+      expect(db.otp.find).not.toHaveBeenCalled()
       expect(db.otp.findOne).not.toHaveBeenCalled()
       expect(db.socialId.update).not.toHaveBeenCalled()
     })
@@ -266,6 +272,11 @@ describe('OTP operator injection', () => {
 
     test('a correct string code still logs in', async () => {
       const result = await validateOtp(mockCtx, db, null, '', { email: victimEmail, code: '424242' })
+      expect(db.otp.find).toHaveBeenCalledWith(
+        { socialId: { $eq: victimSocialId._id }, expiresOn: { $gt: expect.any(Number) } },
+        { createdOn: 'descending' },
+        1
+      )
       expect(db.otp.findOne).toHaveBeenCalledWith({
         socialId: { $eq: victimSocialId._id },
         code: { $eq: '424242' }
@@ -274,15 +285,19 @@ describe('OTP operator injection', () => {
     })
   })
 
-  describe('isOtpValid / getEmailSocialId / getWorkspaceInvite', () => {
-    test.each(OPERATOR_PAYLOADS)('isOtpValid refuses %p without a DB query', async (code) => {
-      await expect(utils.isOtpValid(db, victimSocialId._id, code)).resolves.toBe(false)
+  describe('verifyOtpAttempt / getEmailSocialId / getWorkspaceInvite', () => {
+    test.each(OPERATOR_PAYLOADS)('verifyOtpAttempt refuses %p without a DB query', async (code) => {
+      await expect(utils.verifyOtpAttempt(db, victimSocialId._id, code)).resolves.toBe('invalid')
+      expect(db.otp.find).not.toHaveBeenCalled()
+      expect(db.otp.update).not.toHaveBeenCalled()
       expect(db.otp.findOne).not.toHaveBeenCalled()
     })
 
-    test('isOtpValid refuses a non-string social id and an empty code', async () => {
-      await expect(utils.isOtpValid(db, { $ne: '' } as any, '123456')).resolves.toBe(false)
-      await expect(utils.isOtpValid(db, victimSocialId._id, '')).resolves.toBe(false)
+    test('verifyOtpAttempt refuses a non-string social id and an empty code', async () => {
+      await expect(utils.verifyOtpAttempt(db, { $ne: '' } as any, '123456')).resolves.toBe('invalid')
+      await expect(utils.verifyOtpAttempt(db, victimSocialId._id, '')).resolves.toBe('invalid')
+      expect(db.otp.find).not.toHaveBeenCalled()
+      expect(db.otp.update).not.toHaveBeenCalled()
       expect(db.otp.findOne).not.toHaveBeenCalled()
     })
 
@@ -345,7 +360,7 @@ describe('OTP operator injection', () => {
     })
 
     test('validateOtp with action "verify" (adding an email to a logged in account) still works', async () => {
-      jest.spyOn(utils, 'isOtpValid').mockResolvedValue(false)
+      jest.spyOn(utils, 'verifyOtpAttempt').mockResolvedValue('invalid')
       await expect(
         validateOtp(mockCtx, db, null, 'token', { email: victimEmail, code: '000000', action: 'verify' })
       ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {})))
@@ -357,7 +372,8 @@ describe('OTP operator injection', () => {
       await expect(getLoginCapabilities(mockCtx, db, null, '')).resolves.toEqual({
         signUpEnabled: true,
         guestLoginAvailable: false,
-        otpLoginEnabled: false
+        otpLoginEnabled: false,
+        workspaceCreationAllowed: expect.any(Boolean)
       })
     })
 

@@ -1,4 +1,4 @@
-FROM node:24.22.1
+FROM node:24.22.3
 
 RUN apt-get update
 RUN apt-get install libjemalloc2 dumb-init
