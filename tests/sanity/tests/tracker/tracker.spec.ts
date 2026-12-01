@@ -112,6 +112,12 @@ test.describe('Tracker tests', () => {
     const issuesPage = new IssuesPage(page)
     await navigate(page)
     await issuesPage.navigateToIssues()
+    await expect(issuesPage.buttonFilter()).toBeEnabled()
+    const clearFilters = issuesPage.buttonClearFilers()
+    if (await clearFilters.isVisible()) {
+      await clearFilters.click()
+      await expect(clearFilters).toBeHidden()
+    }
     const values = [2, 4, 6, 8]
     const assignee = 'Chen Rosamund'
     const status = 'In Progress'
