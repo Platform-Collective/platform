@@ -64,8 +64,9 @@ test.describe('Tracker sub-issues tests', () => {
     await issuesPage.fillNewIssueForm(child)
     await issuesPage.clickButtonCreateIssue()
 
-    const link = page.locator('div.listGrid a', { hasText: child.title })
-    const group = page.locator('.category-container').filter({ has: link })
+    const link = page.locator('a', { hasText: child.title })
+    const row = page.locator('div.listGrid').filter({ has: link })
+    const group = page.locator('.category-container').filter({ has: row })
     await expect(link).toBeVisible()
     for (const viewport of [
       { width: 1440, height: 900 },
@@ -77,7 +78,7 @@ test.describe('Tracker sub-issues tests', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 })
     const titleHeading = group.locator('.column-header [data-column-key="subtitle"]')
-    const titleCell = group.locator('.column-cell[data-column-key="subtitle"]').filter({ has: link })
+    const titleCell = row.locator('.column-cell[data-column-key="subtitle"]')
     const separator = titleHeading.getByRole('separator')
     const identifier = group.locator('.column-header [data-column-key="subissue"]')
     await expect(titleHeading).toHaveText('Title')
