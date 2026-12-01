@@ -37,7 +37,7 @@
     setWorkspaceGuestAutoJoinRoles
   } from '@hcengineering/core'
   import { Asset } from '@hcengineering/platform'
-  import presentation, { IconWithEmoji, Card, createQuery, getClient } from '@hcengineering/presentation'
+  import presentation, { Card, IconWithEmoji, MessageBox, createQuery, getClient } from '@hcengineering/presentation'
   import task, { ProjectType, TaskType } from '@hcengineering/task'
   import { taskTypeStore, typeStore } from '@hcengineering/task-resources'
   import { IssueStatus, Project, TimeReportDayType, TrackerEvents, WorkingDaysConfig } from '@hcengineering/tracker'
@@ -56,9 +56,11 @@
   import view from '@hcengineering/view'
   import { IconPicker } from '@hcengineering/view-resources'
   import { deepEqual } from 'fast-equals'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount } from 'svelte'
 
   import tracker from '../../plugin'
+  import { findSimilarProjects, HIGH_PROJECT_SIMILARITY } from '../../project-similarity'
+  import SimilarProjects from './SimilarProjects.svelte'
   import StatusSelector from '../issues/StatusSelector.svelte'
   import { workingDaysUpdate } from '../gantt/lib/working-days-editor'
   import WorkingDaysEditor from './WorkingDaysEditor.svelte'
@@ -71,6 +73,20 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
   const projectsQuery = createQuery()
+  const publicProjectsQuery = createQuery()
+  const privateMemberProjectsQuery = createQuery()
+  const projectHintOptions = {
+    showArchived: true,
+    projection: { _id: 1, _class: 1, space: 1, name: 1, identifier: 1, private: 1, members: 1, owners: 1, archived: 1 }
+  } as const
+  let publicProjects: Project[] = []
+  let privateMemberProjects: Project[] = []
+  const FIRST_HINT_READ_TIMEOUT_MS = 5000
+  let publicProjectsReady = false
+  let privateMemberProjectsReady = false
+  let hintReadTimedOut = false
+  let identifierEdited = false
+  let confirmingDuplicate = false
 
   let name: string = project?.name ?? namePlaceholder
   let description: string = project?.description ?? descriptionPlaceholder
@@ -115,9 +131,78 @@
   }
 
   $: isNew = project == null
+  $: if (isNew) {
+    publicProjectsQuery.query(
+      tracker.class.Project,
+      { private: false },
+      (result) => {
+        publicProjects = result.filter((candidate) => candidate.private === false)
+        publicProjectsReady = true
+      },
+      projectHintOptions
+    )
+    privateMemberProjectsQuery.query(
+      tracker.class.Project,
+      {
+        private: true,
+        members: getCurrentAccount().uuid
+      },
+      (result) => {
+        privateMemberProjects = result.filter(
+          (candidate) => candidate.private === true && candidate.members?.includes(getCurrentAccount().uuid) === true
+        )
+        privateMemberProjectsReady = true
+      },
+      projectHintOptions
+    )
+  } else {
+    publicProjectsQuery.unsubscribe()
+    privateMemberProjectsQuery.unsubscribe()
+  }
+
+  $: matches = isNew
+    ? findSimilarProjects(
+        [...publicProjects, ...privateMemberProjects],
+        name,
+        identifierEdited || name.trim().length > 0 ? identifier : ''
+      )
+    : []
+  $: similarProjects = matches.map(({ project }) => project)
+  $: incompleteHintRead = isNew && !(publicProjectsReady && privateMemberProjectsReady)
+  $: checkingSimilarProjects = incompleteHintRead && !hintReadTimedOut
+
+  onMount(() => {
+    if (project !== undefined) return
+    const timeout = setTimeout(() => {
+      hintReadTimedOut = true
+    }, FIRST_HINT_READ_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  })
 
   async function handleSave(): Promise<void> {
+    if (isSaving || confirmingDuplicate || checkingSimilarProjects) return
     if (isNew) {
+      if (matches.some(({ score }) => score >= HIGH_PROJECT_SIMILARITY)) {
+        const confirmedName = name
+        const confirmedIdentifier = identifier
+        confirmingDuplicate = true
+        showPopup(
+          MessageBox,
+          {
+            label: tracker.string.SimilarProjects,
+            message: tracker.string.ConfirmSimilarProject,
+            okLabel: tracker.string.CreateSimilarProjectAnyway
+          },
+          'top',
+          (confirmed) => {
+            confirmingDuplicate = false
+            if (confirmed === true && canSave && name === confirmedName && identifier === confirmedIdentifier) {
+              void createProject()
+            }
+          }
+        )
+        return
+      }
       await createProject()
     } else {
       await updateProject()
@@ -332,9 +417,14 @@
 
   let membersChanged: boolean = false
 
-  $: projectsQuery.query(tracker.class.Project, { _id: { $nin: project ? [project._id] : [] } }, (res) => {
-    projectsIdentifiers = new Set(res.map(({ identifier }) => identifier))
-  })
+  $: projectsQuery.query(
+    tracker.class.Project,
+    { _id: { $nin: project ? [project._id] : [] } },
+    (res) => {
+      projectsIdentifiers = new Set(res.map(({ identifier }) => identifier))
+    },
+    { projection: { _id: 1, identifier: 1 } }
+  )
 
   function handleTypeChange(evt: CustomEvent<Ref<ProjectType>>): void {
     if (fixedProjectType !== undefined) return
@@ -398,6 +488,7 @@
   }
 
   $: canSave =
+    !checkingSimilarProjects &&
     name.trim().length > 0 &&
     identifier.trim().length > 0 &&
     !projectsIdentifiers.has(identifier.toUpperCase()) &&
@@ -470,6 +561,9 @@
           placeholder={tracker.string.ProjectIdentifierPlaceholder}
           kind={'large-style'}
           uppercase
+          on:input={() => {
+            identifierEdited = true
+          }}
         />
         {#if !isSaving && projectsIdentifiers.has(identifier.toUpperCase())}
           <div class="absolute overflow-label duplicated-identifier">
@@ -478,7 +572,14 @@
         {/if}
       </div>
     </div>
+  </div>
 
+  {#if incompleteHintRead && hintReadTimedOut}
+    <p role="status"><Label label={tracker.string.SimilarProjectsUnavailable} /></p>
+  {/if}
+  <SimilarProjects projects={similarProjects} disabled={isSaving} on:open={() => close()} />
+
+  <div class="antiGrid">
     <div class="antiGrid-row">
       <div class="antiGrid-row__header topAlign">
         <Label label={tracker.string.Description} />
