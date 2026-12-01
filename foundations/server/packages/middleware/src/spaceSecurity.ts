@@ -142,8 +142,13 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     })
     read?.signal.throwIfAborted()
     if (this.wasInit === true) return
-    if (generation !== this.spacesGeneration) throw new Error('Space state changed during initialization')
+    if (generation !== this.spacesGeneration) {
+      if (read !== undefined) throw new Error('Space state changed during initialization')
+      return
+    }
     this.spacesMap.clear()
+    this.allowedSpaces = {}
+    this.privateSpaces.clear()
     this.publicSpaces.clear()
     this.systemSpaces.clear()
     for (const space of spaces) {
@@ -157,19 +162,20 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
   }
 
   async init (ctx: MeasureContext): Promise<void> {
-    if (this.wasInit === true) return
     // Share settled security state, but never share a batch's signal or attempt budget.
     if (getDatabaseReadControl() !== undefined) {
-      await this.initializeSpaces(ctx)
+      if (this.wasInit !== true) await this.initializeSpaces(ctx)
       return
     }
-    if (this.wasInit === false) this.wasInit = this.initializeSpaces(ctx)
-    const pending = this.wasInit
-    try {
-      await pending
-    } catch (err) {
-      if (this.wasInit === pending) this.wasInit = false
-      throw err
+    while (this.wasInit !== true) {
+      if (this.wasInit === false) this.wasInit = this.initializeSpaces(ctx)
+      const pending = this.wasInit
+      try {
+        await pending
+      } catch (err) {
+        if (this.wasInit === pending) this.wasInit = false
+        throw err
+      }
     }
   }
 

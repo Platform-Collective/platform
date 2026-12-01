@@ -296,6 +296,16 @@ abstract class PostgresAdapterBase implements DbAdapter {
     this.refClient.close()
   }
 
+  /** Retry a read through the connection manager, stopping when the bounded read is aborted. */
+  private async retryRead (
+    id: string | undefined,
+    signal: AbortSignal | undefined,
+    fn: (client: DBClient) => Promise<any>
+  ): Promise<any> {
+    // Bounded reads use the pool's transaction API instead of a session reservation.
+    return await this.mgr.retry(signal === undefined ? id : undefined, this.mgrId, fn, signal)
+  }
+
   async rawFindAll<T extends Doc> (_domain: Domain, query: DocumentQuery<T>, options?: FindOptions<T>): Promise<T[]> {
     const domain = translateDomain(_domain)
     const vars = new ValuesVariables()
@@ -507,89 +517,84 @@ abstract class PostgresAdapterBase implements DbAdapter {
             sqlChunks.push(`LIMIT ${escape(options.limit)}`)
           }
 
-          return (await this.mgr.retry(
-            ctx.id,
-            this.mgrId,
-            async (connection) => {
-              const count = async (): Promise<number> => {
-                const pvars = new ValuesVariables()
-                const totalChunks: string[] = []
-                const joins = this.buildJoin(_class, options?.lookup)
-                if (joins.length > 0) {
-                  totalChunks.push(this.buildJoinString(pvars, joins))
-                }
-                totalChunks.push(`WHERE ${this.buildQuery(pvars, _class, domain, query, joins, options)}`)
-                const showArchived = shouldShowArchived(query, options)
-                const secJoin = this.addSecurity(_class, pvars, query, showArchived, domain, ctx.contextData)
-                if (secJoin !== undefined) {
-                  totalChunks.push(secJoin)
-                }
-                const totalReq = `SELECT COUNT(${domain}._id) as count FROM ${domain}`
-                const totalSql = [totalReq, ...totalChunks].join(' ')
-                const totalResult = await connection.execute(totalSql, pvars.getValues(), read)
-                const parsed = Number.parseInt(totalResult[0].count)
-                return Number.isNaN(parsed) ? 0 : parsed
+          return (await this.retryRead(ctx.id, read?.signal, async (connection) => {
+            const count = async (): Promise<number> => {
+              const pvars = new ValuesVariables()
+              const totalChunks: string[] = []
+              const joins = this.buildJoin(_class, options?.lookup)
+              if (joins.length > 0) {
+                totalChunks.push(this.buildJoinString(pvars, joins))
               }
-              // Without joins or a cursor, an underfilled first page contains every matching row.
-              const firstPageLimit =
-                joins.length === 0 &&
-                options?.associations === undefined &&
-                options?.pagination === undefined &&
-                options?.memoryLimit === undefined
-                  ? options?.limit
-                  : undefined
-              let total = options?.total === true && firstPageLimit === undefined ? await count() : -1
+              totalChunks.push(`WHERE ${this.buildQuery(pvars, _class, domain, query, joins, options)}`)
+              const showArchived = shouldShowArchived(query, options)
+              const secJoin = this.addSecurity(_class, pvars, query, showArchived, domain, ctx.contextData)
+              if (secJoin !== undefined) {
+                totalChunks.push(secJoin)
+              }
+              const totalReq = `SELECT COUNT(${domain}._id) as count FROM ${domain}`
+              const totalSql = [totalReq, ...totalChunks].join(' ')
+              const totalResult = await connection.execute(totalSql, pvars.getValues(), read)
+              const parsed = Number.parseInt(totalResult[0].count)
+              return Number.isNaN(parsed) ? 0 : parsed
+            }
+            // Without joins or a cursor, an underfilled first page contains every matching row.
+            const firstPageLimit =
+              joins.length === 0 &&
+              options?.associations === undefined &&
+              options?.pagination === undefined &&
+              options?.memoryLimit === undefined
+                ? options?.limit
+                : undefined
+            let total = options?.total === true && firstPageLimit === undefined ? await count() : -1
 
-              const finalSql: string = [select, ...sqlChunks].join(' ')
-              fquery = finalSql
+            const finalSql: string = [select, ...sqlChunks].join(' ')
+            fquery = finalSql
 
-              let result: DBResult = Object.assign([], { count: 0 })
-              if (options?.memoryLimit === undefined) {
-                result = await connection.execute(finalSql, vars.getValues(), read)
-              } else {
-                let currentSize = 0
-                // For unlimited requests, use cursor and check for sizes
-                const params = vars.getValues()
-                const cursor = connection
-                  .raw()
-                  .unsafe(finalSql, doFetchTypes ? params : convertArrayParams(params))
-                  .cursor(options.bulkSize ?? 1000)
+            let result: DBResult = Object.assign([], { count: 0 })
+            if (options?.memoryLimit === undefined) {
+              result = await connection.execute(finalSql, vars.getValues(), read)
+            } else {
+              let currentSize = 0
+              // For unlimited requests, use cursor and check for sizes
+              const params = vars.getValues()
+              const cursor = connection
+                .raw()
+                .unsafe(finalSql, doFetchTypes ? params : convertArrayParams(params))
+                .cursor(options.bulkSize ?? 1000)
 
-                try {
-                  for await (const part of cursor) {
-                    for (const pp of part) {
-                      result.push(pp)
-                      currentSize += estimateDocSize(pp)
-                      if (currentSize > options.memoryLimit) {
-                        throw new Error(
-                          `Memory limit of ${options.memoryLimit} bytes exceeded in findAll. Current size: ${currentSize} bytes`
-                        )
-                      }
+              try {
+                for await (const part of cursor) {
+                  for (const pp of part) {
+                    result.push(pp)
+                    currentSize += estimateDocSize(pp)
+                    if (currentSize > options.memoryLimit) {
+                      throw new Error(
+                        `Memory limit of ${options.memoryLimit} bytes exceeded in findAll. Current size: ${currentSize} bytes`
+                      )
                     }
-                    // Properly update count.
-                    result.count += part.length
                   }
-                } catch (err) {
-                  const sqlFull = vars.injectVars(fquery)
-                  ctx.error('Error in findAll', { err, sql: fquery, sqlFull, query })
-                  throw err
+                  // Properly update count.
+                  result.count += part.length
                 }
+              } catch (err) {
+                const sqlFull = vars.injectVars(fquery)
+                ctx.error('Error in findAll', { err, sql: fquery, sqlFull, query })
+                throw err
               }
-              if (options?.total === true && firstPageLimit !== undefined) {
-                total = result.length < firstPageLimit ? result.length : await count()
-              }
-              if (options?.lookup === undefined && options?.associations === undefined) {
-                return toFindResult(
-                  result.map((p) => parseDocWithProjection(p, domain, projection)),
-                  total
-                )
-              } else {
-                const res = await this.parseLookup<T>(ctx, result, joins, projection, options.associations, domain)
-                return toFindResult(res, total)
-              }
-            },
-            read?.signal
-          )) as FindResult<T>
+            }
+            if (options?.total === true && firstPageLimit !== undefined) {
+              total = result.length < firstPageLimit ? result.length : await count()
+            }
+            if (options?.lookup === undefined && options?.associations === undefined) {
+              return toFindResult(
+                result.map((p) => parseDocWithProjection(p, domain, projection)),
+                total
+              )
+            } else {
+              const res = await this.parseLookup<T>(ctx, result, joins, projection, options.associations, domain)
+              return toFindResult(res, total)
+            }
+          })) as FindResult<T>
         } catch (err) {
           const sqlFull = vars.injectVars(fquery)
           ctx.error('Error in findAll', { err, sql: fquery, sqlFull, query })
@@ -1872,20 +1877,12 @@ abstract class PostgresAdapterBase implements DbAdapter {
           `GROUP BY _${field}`
         ]
         const finalSql = sqlChunks.join(' ')
-        return await this.mgr.retry(
-          ctx.id,
-          this.mgrId,
-          async (connection) => {
-            const result = await connection.execute(finalSql, vars.getValues(), read)
-            return new Map(
-              result.map((r) => [
-                r[`_${field.toLowerCase()}`],
-                typeof r.count === 'string' ? parseInt(r.count) : r.count
-              ])
-            )
-          },
-          read?.signal
-        )
+        return await this.retryRead(ctx.id, read?.signal, async (connection) => {
+          const result = await connection.execute(finalSql, vars.getValues(), read)
+          return new Map(
+            result.map((r) => [r[`_${field.toLowerCase()}`], typeof r.count === 'string' ? parseInt(r.count) : r.count])
+          )
+        })
       } catch (err) {
         ctx.error('Error while grouping by', { domain, field })
         throw err

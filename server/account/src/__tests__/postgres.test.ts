@@ -88,6 +88,15 @@ describe('PostgresDbCollection', () => {
       )
     })
 
+    it('should handle $eq operator', async () => {
+      await collection.find({ mode: { $eq: 'active' as const }, name: { $eq: null } })
+
+      expect(mockClient.unsafe).toHaveBeenCalledWith(
+        'SELECT * FROM global_account.workspace WHERE "mode" = $1 AND "name" IS NULL',
+        ['active']
+      )
+    })
+
     it('should handle comparison operators', async () => {
       await collection.find({
         processingAttempts: { $lt: 3 },
