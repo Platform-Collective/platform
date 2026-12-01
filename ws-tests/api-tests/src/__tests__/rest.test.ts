@@ -161,16 +161,22 @@ describe('rest-api-server', () => {
     const system = connect(ws, true)
     const txFactory = new TxFactory(core.account.System)
     const visible = 'chunter:space:General' as Ref<Space>
-    const createHidden = txFactory.createTxCreateDoc(core.class.Space, core.space.Model, {
-      name: 'Batch test private space',
-      description: '',
-      private: true,
-      archived: false,
-      members: [],
-      autoJoin: false
-    })
+    const createSpace = (name: string, isPrivate: boolean): TxCreateDoc<Space> =>
+      txFactory.createTxCreateDoc(core.class.Space, core.space.Model, {
+        name,
+        description: '',
+        private: isPrivate,
+        archived: false,
+        members: [],
+        autoJoin: false
+      })
+    const createHidden = createSpace('Batch test private space', true)
+    const createPublic = createSpace('Batch test public space', false)
     await system.tx(createHidden)
     const hidden = createHidden.objectId
+    const publicSpace = createPublic.objectId
+    const multipleIds = { $in: [visible, publicSpace, hidden] }
+    const expectedIds = [visible, publicSpace].sort()
     const missing = generateId<Space>()
     const headers = { authorization: `Bearer ${ws.token}` }
     const batchUrl = concatLink(ws.endpoint, `/api/v1/batch/${ws.workspaceId}`)
@@ -193,6 +199,11 @@ describe('rest-api-server', () => {
           id: 'independent',
           op: 'core.findOne',
           args: { class: core.class.Space, where: { _id: visible }, select: ['_id'] }
+        },
+        {
+          id: 'multiple',
+          op: 'core.findAll',
+          args: { class: core.class.Space, where: { _id: multipleIds }, select: ['_id'], limit: 3 }
         }
       ]
     })
@@ -204,9 +215,13 @@ describe('rest-api-server', () => {
       })
 
     try {
+      await system.tx(createPublic)
+      expect((await user.getAccount()).role).toBe('USER')
       expect(await user.findOne(core.class.Space, { _id: visible })).toBeDefined()
       expect(await system.findOne(core.class.Space, { _id: hidden })).toBeDefined()
       expect(await user.findOne(core.class.Space, { _id: hidden })).toBeUndefined()
+      const ordinary = await user.findAll(core.class.Space, { _id: multipleIds })
+      expect(ordinary.map(({ _id }) => _id).sort()).toEqual(expectedIds)
       const response = await post(visible)
       expect(response.status).toBe(200)
       expect(response.headers.get('cache-control')).toBe('no-store')
@@ -215,7 +230,8 @@ describe('rest-api-server', () => {
         results: [
           { id: 'first', index: 0, state: 'ok', value: { doc: { _id: visible } } },
           { id: 'second', index: 1, state: 'ok', value: { docs: [{ _id: visible }] } },
-          { id: 'independent', index: 2, state: 'ok', value: { doc: { _id: visible } } }
+          { id: 'independent', index: 2, state: 'ok', value: { doc: { _id: visible } } },
+          { id: 'multiple', index: 3, state: 'ok', value: { docs: expectedIds.map((_id) => ({ _id })) } }
         ]
       })
 
@@ -230,11 +246,13 @@ describe('rest-api-server', () => {
         results: [
           { id: 'first', index: 0, state: 'ok', value: { doc: null } },
           { id: 'second', index: 1, state: 'skipped', error: { code: 'dependencyFailed' } },
-          { id: 'independent', index: 2, state: 'ok', value: { doc: { _id: visible } } }
+          { id: 'independent', index: 2, state: 'ok', value: { doc: { _id: visible } } },
+          { id: 'multiple', index: 3, state: 'ok', value: { docs: expectedIds.map((_id) => ({ _id })) } }
         ]
       })
     } finally {
       await system.tx(txFactory.createTxRemoveDoc(core.class.Space, core.space.Model, hidden))
+      await system.tx(txFactory.createTxRemoveDoc(core.class.Space, core.space.Model, publicSpace))
     }
   })
 
