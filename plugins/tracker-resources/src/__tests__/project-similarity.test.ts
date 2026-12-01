@@ -5,14 +5,11 @@ import { findSimilarProjects, HIGH_PROJECT_SIMILARITY } from '../project-similar
 const controlling = { name: 'Controlling Ops', identifier: 'CNTRL' }
 
 describe('similar projects', () => {
-  it.each(['Ops Controlling', '2027 Ops / Cöntrôlling', 'Ops Controllng'])(
-    'recognizes %s as a high match',
-    (name) => {
-      const [match] = findSimilarProjects([controlling], name, 'FINC')
-      expect(match?.project).toEqual(controlling)
-      expect(match?.score).toBeGreaterThanOrEqual(HIGH_PROJECT_SIMILARITY)
-    }
-  )
+  it.each(['Ops Controlling', '2027 Ops / Cöntrôlling', 'Ops Controllng'])('recognizes %s as a high match', (name) => {
+    const [match] = findSimilarProjects([controlling], name, 'FINC')
+    expect(match?.project).toEqual(controlling)
+    expect(match?.score).toBeGreaterThanOrEqual(HIGH_PROJECT_SIMILARITY)
+  })
 
   it('folds Polish diacritics and German sharp s', () => {
     const project = { name: 'Straße Łódź', identifier: 'ROAD' }
