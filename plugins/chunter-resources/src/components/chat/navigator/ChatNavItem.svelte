@@ -17,7 +17,7 @@
   import { getResource } from '@hcengineering/platform'
   import { copyTextToClipboard, getClient } from '@hcengineering/presentation'
   import { Action, IconEdit } from '@hcengineering/ui'
-  import { getActions, getLink, getObjectLinkId } from '@hcengineering/view-resources'
+  import { getActions, getObjectLinkId } from '@hcengineering/view-resources'
   import {
     getNotificationsCount,
     InboxNotificationsClientImpl,
@@ -30,7 +30,7 @@
 
   import NavItem from './NavItem.svelte'
   import { ChatNavItemModel } from '../types'
-  import { openChannel } from '../../../navigation'
+  import { getChannelLink, openChannel } from '../../../navigation'
   import chunter from '../../../plugin'
 
   export let context: DocNotifyContext | undefined
@@ -92,8 +92,9 @@
       label: chunter.string.CopyLink,
       group: 'copy',
       action: async () => {
+        // Link to the conversation itself (same target as "Open"), not to the object's own app.
         // Pass the promise so the clipboard item is created within the user gesture (Safari)
-        await copyTextToClipboard(getLink(object))
+        await copyTextToClipboard(getChannelLink(object))
       }
     })
 

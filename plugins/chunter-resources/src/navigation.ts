@@ -122,6 +122,25 @@ export async function getMessageLink (message: ActivityMessage): Promise<string>
   return concatLink(protocolAndHost, path)
 }
 
+/**
+ * Builds a link that opens the given document's conversation in the chat app,
+ * the same place the "Open" action in the chat navigator goes to.
+ * Unlike `getLink` from view-resources, it ignores the class's own link provider
+ * (e.g. issues would otherwise point to Tracker).
+ */
+export async function getChannelLink (doc: Doc): Promise<string> {
+  const client = getClient()
+  const location = getCurrentResolvedLocation()
+  const providers = client.getModel().findAllSync(view.mixin.LinkIdProvider, {})
+
+  const _id = await getObjectLinkId(providers, doc._id, doc._class, doc)
+  const id = encodeURIComponent(encodeObjectURI(_id, doc._class))
+  const frontUrl = getMetadata(presentation.metadata.FrontUrl)
+  const protocolAndHost = frontUrl ?? `${window.location.protocol}//${window.location.host}`
+  const path = `${workbenchId}/${location.path[1]}/${chunterId}/${id}`
+  return concatLink(protocolAndHost, path)
+}
+
 export async function chunterSpaceLinkFragmentProvider (doc: ChunterSpace): Promise<Location> {
   const loc = getCurrentResolvedLocation()
   const client = getClient()

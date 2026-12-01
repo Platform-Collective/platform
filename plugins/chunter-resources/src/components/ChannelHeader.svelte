@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { Class, Doc, Ref } from '@hcengineering/core'
-  import { getDocTitle, getLink } from '@hcengineering/view-resources'
+  import { getDocTitle } from '@hcengineering/view-resources'
   import { copyTextToClipboard, getClient } from '@hcengineering/presentation'
   import { Channel } from '@hcengineering/chunter'
   import { ActivityMessagesFilter, WithReferences } from '@hcengineering/activity'
@@ -24,6 +24,7 @@
   import Header from './Header.svelte'
   import chunter from '../plugin'
   import { getObjectIcon, getChannelName } from '../utils'
+  import { getChannelLink } from '../navigation'
   import PinnedMessages from './PinnedMessages.svelte'
 
   export let _id: Ref<Doc>
@@ -67,7 +68,8 @@
 
   function copyChannelLink(): void {
     if (object === undefined) return
-    void copyTextToClipboard(getLink(object))
+    // Pass the promise so the clipboard item is created within the user gesture (Safari)
+    void copyTextToClipboard(getChannelLink(object))
   }
 </script>
 
