@@ -221,7 +221,6 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
   })
 
   it('runs bounded batch SQL reads in read-only transactions on the shared pool', async () => {
-    // A single-connection pool fails or serializes if a read opened extra connections.
     const pool = postgres(baseDbUri, { max: 1 })
     const connection = createDBClient(pool)
     const read = {
@@ -231,23 +230,55 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
         throw new Error('Read timed out')
       }
     }
-    const probe = "SELECT current_setting('transaction_read_only') AS ro, pg_backend_pid()::text AS pid"
+    const probe = `SELECT current_setting('transaction_read_only') AS ro,
+      current_setting('statement_timeout') AS timeout, pg_backend_pid()::text AS pid`
     try {
+      await connection.execute('SET statement_timeout = 5000')
+      const [before] = await connection.execute(probe)
+      expect(before.ro).toBe('off')
       const results = await Promise.all([0, 1, 2].map(async () => await connection.execute(probe, undefined, read)))
       expect(results.map(([row]) => row.ro)).toEqual(['on', 'on', 'on'])
-      expect(new Set(results.map(([row]) => row.pid)).size).toBe(1)
+      expect(results.map(([row]) => row.pid)).toEqual(Array(3).fill(before.pid))
+      expect(results.every(([row]) => row.timeout !== before.timeout)).toBe(true)
       expect(read.takeAttempt).toHaveBeenCalledTimes(3)
+      const [afterCommit] = await connection.execute(probe)
+      expect(afterCommit).toEqual(before)
 
-      const reserved = await connection.reserve()
-      try {
-        const [inside] = await reserved.execute(probe, undefined, read)
-        expect(inside.ro).toBe('on')
-        // The reserved session is back outside the read transaction afterwards.
-        const [after] = await reserved.execute("SELECT current_setting('transaction_read_only') AS ro")
-        expect(after.ro).toBe('off')
-      } finally {
-        reserved.release()
+      read.takeAttempt.mockReturnValue(150)
+      await expect(connection.execute('SELECT pg_sleep(1)', undefined, read)).rejects.toThrow('Read timed out')
+      const [afterRollback] = await connection.execute(probe)
+      expect(afterRollback).toEqual(before)
+    } finally {
+      await pool.end({ timeout: 1 })
+    }
+  })
+
+  it('does not send the data statement if the batch aborts during timeout setup', async () => {
+    const abort = new AbortController()
+    const reason = new Error('Read canceled')
+    const statements: string[] = []
+    const pool = postgres(baseDbUri, {
+      max: 1,
+      debug: (_id, query) => {
+        statements.push(query)
+        if (query.startsWith('SET LOCAL statement_timeout')) abort.abort(reason)
       }
+    })
+    const connection = createDBClient(pool)
+    const dataStatement = 'SELECT 42 AS bounded_result'
+    try {
+      await expect(
+        connection.execute(dataStatement, undefined, {
+          signal: abort.signal,
+          takeAttempt: () => 2000,
+          timeout (): never {
+            throw new Error('Read timed out')
+          }
+        })
+      ).rejects.toBe(reason)
+      expect(statements.some((query) => query.startsWith('SET LOCAL statement_timeout'))).toBe(true)
+      expect(statements).not.toContain(dataStatement)
+      await expect(connection.execute('SELECT 1')).resolves.toHaveLength(1)
     } finally {
       await pool.end({ timeout: 1 })
     }

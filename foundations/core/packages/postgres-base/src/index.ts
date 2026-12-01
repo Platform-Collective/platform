@@ -55,7 +55,7 @@ export function createDBClient (client: postgres.Sql, release: () => void = () =
 }
 
 /**
- * Run one bounded read on the caller's reserved connection or on the shared pool.
+ * Run one bounded read in a driver-managed transaction on the shared pool.
  *
  * The read runs in its own READ ONLY transaction whose statement_timeout is the
  * remaining read budget, so the database ends the statement at the deadline
@@ -70,30 +70,23 @@ async function executeBoundedRead (
   read: PostgresReadControl
 ): Promise<DBResult> {
   read.signal.throwIfAborted()
+  // The driver types also give reserved clients a begin() method, which they lack at runtime.
+  if (typeof (client as Partial<Pick<postgres.Sql, 'begin'>>).begin !== 'function') {
+    throw new Error('Bounded reads require a pooled SQL client')
+  }
   const deadline = performance.now() + read.takeAttempt()
-  const run = async (sql: postgres.Sql | postgres.TransactionSql): Promise<DBResult> => {
-    // Waiting for a pooled connection may have used up the budget.
+  const remaining = (): number => {
     read.signal.throwIfAborted()
-    const statementMs = Math.floor(deadline - performance.now())
-    if (statementMs < 1) read.timeout()
-    await sql.unsafe(`SET LOCAL statement_timeout = ${statementMs}`)
-    return await sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+    const ms = Math.floor(deadline - performance.now())
+    return ms < 1 ? read.timeout() : ms
   }
   try {
-    if (isReservedConnection(client)) {
-      // A reserved connection keeps every statement of the transaction on one session.
-      await client.unsafe('BEGIN READ ONLY')
-      try {
-        const result = await run(client)
-        await client.unsafe('COMMIT')
-        return result
-      } catch (err) {
-        await client.unsafe('ROLLBACK').catch(() => {})
-        throw err
-      }
-    }
-    // begin() takes one connection from the shared pool and returns it afterwards.
-    return (await client.begin('read only', run)) as DBResult
+    // The driver returns the connection to the pool only after the transaction ends.
+    return (await client.begin('read only', async (sql) => {
+      await sql.unsafe(`SET LOCAL statement_timeout = ${remaining()}`)
+      remaining()
+      return await sql.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare())
+    })) as DBResult
   } catch (err) {
     read.signal.throwIfAborted()
     if (performance.now() >= deadline || (err instanceof postgres.PostgresError && err.code === '57014')) {
@@ -101,11 +94,6 @@ async function executeBoundedRead (
     }
     throw err
   }
-}
-
-function isReservedConnection (client: postgres.Sql): boolean {
-  // Pools expose begin(); reserved connections only expose release().
-  return typeof (client as Partial<Pick<postgres.Sql, 'begin'>>).begin !== 'function'
 }
 
 export function convertArrayParams (params?: unknown[]): any[] | undefined {
