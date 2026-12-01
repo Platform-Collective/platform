@@ -90,13 +90,26 @@ export async function fetchLoginCapabilities (token: string | null = null): Prom
   signUpEnabled: boolean
   guestLoginAvailable: boolean
   workspaceCreationAllowed: boolean
+  publicJoinSignUpEnabled: boolean
+  guestSettingsLocked: boolean
 }> {
   try {
     const accountClient = getAccountClient(token)
     const capabilities = await accountClient.getLoginCapabilities()
-    return { ...capabilities, workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true }
+    return {
+      ...capabilities,
+      workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true,
+      publicJoinSignUpEnabled: capabilities.publicJoinSignUpEnabled ?? true,
+      guestSettingsLocked: capabilities.guestSettingsLocked ?? false
+    }
   } catch {
-    return { signUpEnabled: true, guestLoginAvailable: true, workspaceCreationAllowed: true }
+    return {
+      signUpEnabled: true,
+      guestLoginAvailable: true,
+      workspaceCreationAllowed: true,
+      publicJoinSignUpEnabled: true,
+      guestSettingsLocked: false
+    }
   }
 }
 
