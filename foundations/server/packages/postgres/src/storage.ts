@@ -302,7 +302,8 @@ abstract class PostgresAdapterBase implements DbAdapter {
     signal: AbortSignal | undefined,
     fn: (client: DBClient) => Promise<any>
   ): Promise<any> {
-    return await this.mgr.retry(id, this.mgrId, fn, signal)
+    // Bounded reads use the pool's transaction API instead of a session reservation.
+    return await this.mgr.retry(signal === undefined ? id : undefined, this.mgrId, fn, signal)
   }
 
   async rawFindAll<T extends Doc> (_domain: Domain, query: DocumentQuery<T>, options?: FindOptions<T>): Promise<T[]> {
