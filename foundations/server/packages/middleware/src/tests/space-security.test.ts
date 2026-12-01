@@ -23,7 +23,12 @@ import core, {
   TxProcessor,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { BaseMiddleware, withDatabaseReadControl, type PipelineContext } from '@hcengineering/server-core'
+import {
+  BaseMiddleware,
+  createBroadcastEvent,
+  withDatabaseReadControl,
+  type PipelineContext
+} from '@hcengineering/server-core'
 import { BroadcastMiddleware } from '../broadcast'
 import { SpaceSecurityMiddleware } from '../spaceSecurity'
 
@@ -204,6 +209,26 @@ describe.each([false, true])('space security broadcast (derived: %s)', (isDerive
       expect(send).toHaveBeenCalledWith(ctx, txes, undefined, [])
     }
   )
+})
+
+it('retries normal space initialization when a bulk update invalidates an in-flight load', async () => {
+  const { ctx, security, storage } = await setup([MEMBER])
+  const invalidate = async (): Promise<void> => {
+    ctx.contextData.broadcast.txes.push(createBroadcastEvent([core.class.Space]))
+    await security.handleBroadcast(ctx)
+    ctx.contextData.broadcast.txes.length = 0
+  }
+  await invalidate()
+  const findAll = storage.findAll.bind(storage)
+  const load = jest.spyOn(storage, 'findAll').mockImplementationOnce(async (ctx, objectClass, query) => {
+    const snapshot = await findAll(ctx, objectClass, query)
+    await invalidate()
+    return snapshot
+  })
+
+  await security.init(ctx)
+  await security.init(ctx)
+  expect(load).toHaveBeenCalledTimes(2)
 })
 
 it('keeps the ordinary domain cache and applies an explicit bounded batch space filter', async () => {
