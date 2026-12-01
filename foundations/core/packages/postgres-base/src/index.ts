@@ -71,7 +71,7 @@ async function executeBoundedRead (
 ): Promise<DBResult> {
   read.signal.throwIfAborted()
   const deadline = performance.now() + read.takeAttempt()
-  const run = async (sql: postgres.Sql): Promise<DBResult> => {
+  const run = async (sql: postgres.Sql | postgres.TransactionSql): Promise<DBResult> => {
     // Waiting for a pooled connection may have used up the budget.
     read.signal.throwIfAborted()
     const statementMs = Math.floor(deadline - performance.now())
