@@ -131,6 +131,7 @@ test('removing a preview extension refreshes availability for the current MIME t
 })
 
 test('a failed preview lookup leaves download available and reports its cause', async () => {
+  const handleError = jest.spyOn(Analytics, 'handleError')
   const cause = new Error('test preview failure')
   jest.mocked(canPreviewFile).mockRejectedValueOnce(cause)
   const target = document.createElement('div')
@@ -144,7 +145,7 @@ test('a failed preview lookup leaves download available and reports its cause', 
     link?.dispatchEvent(click)
     expect(click.defaultPrevented).toBe(false)
     expect(openAttachmentInSidebar).not.toHaveBeenCalled()
-    expect(Analytics.handleError).toHaveBeenCalledWith(
+    expect(handleError).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Attachment preview availability check failed', cause })
     )
   } finally {
