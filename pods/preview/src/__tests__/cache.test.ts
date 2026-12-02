@@ -33,3 +33,28 @@ it('keeps thumbnail validators paired with bytes for distinct cache keys', async
     await rm(root, { force: true, recursive: true })
   }
 })
+
+it('reclaims abandoned cache files when the preview cache is recreated', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'preview-cache-test-'))
+  const ctx = new MeasureMetricsContext('preview-cache-test', {})
+  const options = { enabled: true, cachePath: join(root, 'cache'), cacheSize: 1024, gcInterval: undefined }
+  const cache = createCache(ctx, options)
+  let restarted: ReturnType<typeof createCache> | undefined
+  try {
+    const sourcePath = join(root, 'source')
+    const unrelatedPath = join(options.cachePath, 'unrelated')
+    await writeFile(sourcePath, 'thumbnail')
+    await writeFile(unrelatedPath, 'preserve this file')
+    const cached = await cache.put('workspace/blob', { filePath: sourcePath, mimeType: 'image/png' })
+
+    // Simulate an earlier process that exited before its cache could close.
+    restarted = createCache(ctx, options)
+    await expect(readFile(cached.filePath)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readFile(unrelatedPath, 'utf8')).toBe('preserve this file')
+    expect(restarted.get('workspace/blob')).toBeUndefined()
+  } finally {
+    await restarted?.close()
+    await cache.close()
+    await rm(root, { force: true, recursive: true })
+  }
+})
