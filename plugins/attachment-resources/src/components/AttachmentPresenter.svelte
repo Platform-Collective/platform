@@ -95,12 +95,13 @@
     try {
       const available = await canPreviewFile(type, types)
       if (request === previewRequest) canPreview = available
-    } catch {
-      Analytics.handleError(new Error('Attachment preview availability check failed'))
+    } catch (cause) {
+      Analytics.handleError(new Error('Attachment preview availability check failed', { cause }))
     }
   }
 
-  $: void updatePreview(value?.type, $previewTypes)
+  $: contentType = value?.type
+  $: void updatePreview(contentType, $previewTypes)
 
   async function clickHandler(e: MouseEvent): Promise<void> {
     if (value === undefined || (!canPreview && !canShowImage)) return
