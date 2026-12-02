@@ -13,11 +13,11 @@ docker compose up -d --force-recreate
 
 Set `ACCOUNTS_URL` on the preview service to enable previews for signed-in members whose session cookie has no workspace.
 The Compose configuration already sets it. If the setting is absent, the service warns once at startup and workspace-less
-account sessions receive HTTP 401 on preview routes. Workspace-scoped and privileged preview requests still work.
+nonprivileged account sessions receive HTTP 401 on preview routes. Workspace-scoped and privileged preview requests still work.
 
 When upgrading, upgrade the account and account-service components, then sign out and back in to replace existing
-session cookies. Newly added members may wait up to 30 seconds for previews. Removed members may retain preview
-access for up to 30 seconds while the preview service refreshes its cached membership decision.
+session cookies. For workspace-less member cookies, new members may wait up to 30 seconds for thumbnails and removed
+members may retain thumbnail access for up to 30 seconds while the service refreshes its cached membership decision.
 
 Purge previously cached authenticated thumbnail responses from any CDN or shared cache. Authenticated thumbnail
 responses now use private caching, so shared caches that honor `Cache-Control` will no longer serve hits for them.
