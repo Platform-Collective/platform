@@ -27,6 +27,8 @@ before responding to a matching ETag with 304. This applies to workspace-less, w
 thumbnail requests. Browsers can continue using responses cached earlier until their original freshness expires.
 With the preview disk cache enabled, a matching validator skips reading the thumbnail body on a cache hit.
 Without the disk cache, the pod still generates the thumbnail, and a 304 saves the transfer to the browser.
+Give each preview instance its own `CACHE_PATH`. At startup it reclaims cache files left by the previous process.
+If the directory still holds files from a pre-upgrade version, clear that cache directory after stopping its old pod.
 
 Bypass CDN and other shared caches for authenticated thumbnails during the preview rollout. After the last old
 preview replica stops serving, purge its previously cached authenticated thumbnails before restoring normal routing.

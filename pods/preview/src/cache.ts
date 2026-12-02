@@ -16,7 +16,7 @@
 import { type MeasureContext } from '@hcengineering/core'
 
 import { randomUUID } from 'crypto'
-import { existsSync, mkdirSync } from 'fs'
+import { mkdirSync, opendirSync, rmSync } from 'fs'
 import { rm, rename, stat } from 'fs/promises'
 import { LRUCache } from 'lru-cache'
 import { isAbsolute, join, normalize, resolve } from 'path'
@@ -58,6 +58,9 @@ class NoopCache implements Cache {
 
 type DiskCacheEntry = PreviewFile & { size: number }
 
+const cacheFilePrefix = 'preview-cache-'
+const cacheFileName = /^preview-cache-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 class DiskCache implements Cache {
   private readonly disposed: Set<DiskCacheEntry> = new Set<DiskCacheEntry>()
   private readonly cache: LRUCache<string, DiskCacheEntry>
@@ -71,9 +74,8 @@ class DiskCache implements Cache {
   ) {
     this.cachePath = normalize(options.cachePath)
 
-    if (!existsSync(this.cachePath)) {
-      mkdirSync(this.cachePath, { recursive: true })
-    }
+    mkdirSync(this.cachePath, { recursive: true })
+    this.reclaimCacheFiles()
 
     this.cache = new LRUCache({
       maxSize: options.cacheSize,
@@ -101,6 +103,22 @@ class DiskCache implements Cache {
     clearInterval(this.gcInterval)
     await this.gcPromise
     await rm(this.cachePath, { force: true, recursive: true })
+  }
+
+  private reclaimCacheFiles (): void {
+    // The in-memory index does not survive process termination.
+    const directory = opendirSync(this.cachePath)
+    try {
+      let entry = directory.readSync()
+      while (entry != null) {
+        if (entry.isFile() && cacheFileName.test(entry.name)) {
+          rmSync(join(this.cachePath, entry.name), { force: true })
+        }
+        entry = directory.readSync()
+      }
+    } finally {
+      directory.closeSync()
+    }
   }
 
   private async gc (): Promise<void> {
@@ -141,7 +159,7 @@ class DiskCache implements Cache {
 
     const { size } = await stat(value.filePath)
     // Each insertion owns its file so eviction cannot delete a replacement entry.
-    const filePath = join(this.cachePath, randomUUID())
+    const filePath = join(this.cachePath, cacheFilePrefix + randomUUID())
     try {
       await rename(value.filePath, filePath)
     } catch (err) {
