@@ -15,12 +15,17 @@ Set `ACCOUNTS_URL` on the preview service to enable previews for signed-in membe
 The Compose configuration already sets it. If the setting is absent, the service warns once at startup and workspace-less
 nonprivileged account sessions receive HTTP 401 on preview routes. Workspace-scoped and privileged preview requests still work.
 
-When upgrading, upgrade the account and account-service components, then sign out and back in to replace existing
-session cookies. For workspace-less member cookies, new members may wait up to 30 seconds for thumbnails and removed
-members may retain thumbnail access for up to 30 seconds while the service refreshes its cached membership decision.
+Upgrade the account and preview pods. After the upgrade, existing users need to sign out and back in to replace
+their session cookies. A new workspace-scoped token from auto-join works for the invited workspace. A session
+cookie created from a newly issued auto-join token cannot use the workspace-less membership lookup.
 
-Purge previously cached authenticated thumbnail responses from any CDN or shared cache. Authenticated thumbnail
-responses now use private caching, so shared caches that honor `Cache-Control` will no longer serve hits for them.
+For workspace-less member cookies, new members may wait up to 30 seconds for thumbnails and removed members may
+retain thumbnail access for up to 30 seconds while the service refreshes its cached membership decision.
+
+Bypass CDN and other shared caches for authenticated thumbnails during the preview rollout. After the last old
+preview replica stops serving, purge its previously cached authenticated thumbnails before restoring normal routing.
+Shared caches that honor `Cache-Control` will no longer serve hits for authenticated thumbnails. Bypass shared
+caching again before rolling back to a preview version that serves these thumbnails with public caching.
 
 ## Receiving emails locally
 
