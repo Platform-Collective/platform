@@ -25,7 +25,6 @@ import { createHash } from 'crypto'
 import { open, type FileHandle } from 'fs/promises'
 import { type Server } from 'http'
 import morgan from 'morgan'
-import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
 
 import { createCache } from './cache'
@@ -40,6 +39,8 @@ const KEEP_ALIVE_MAX = 1000
 
 const thumbnailCacheControl = 'private, no-cache'
 const cacheControlNoCache = 'public, no-store, no-cache, must-revalidate, max-age=0'
+
+type ThumbnailValidators = WeakMap<PreviewFile, { identity: string, etag: string }>
 
 type AsyncRequestHandler = (ctx: MeasureContext, req: RequestWithAuth, res: Response) => Promise<void>
 
@@ -121,7 +122,7 @@ function parseThumbnailParams (accept: string, transform: string): ThumbnailPara
 async function thumbnailETag (
   file: FileHandle,
   thumbnail: PreviewFile,
-  validators: WeakMap<PreviewFile, { identity: string, etag: string }>
+  validators: ThumbnailValidators
 ): Promise<string> {
   const { dev, ino, size, mtimeNs, ctimeNs } = await file.stat({ bigint: true })
   const identity = [dev, ino, size, mtimeNs, ctimeNs, thumbnail.mimeType].join(':')
@@ -143,17 +144,40 @@ async function thumbnailETag (
   return etag
 }
 
-async function writeToResponse (ctx: MeasureContext, stream: Readable, res: Response): Promise<void> {
+async function writeThumbnail (
+  ctx: MeasureContext,
+  req: RequestWithAuth,
+  res: Response,
+  thumbnail: PreviewFile,
+  validators: ThumbnailValidators
+): Promise<void> {
   try {
-    await pipeline(stream, res)
-  } catch (err: any) {
-    // ignore abort errors to avoid flooding the logs
-    if (err.name === 'AbortError' || err.code === 'ERR_STREAM_PREMATURE_CLOSE') {
+    const file = await open(thumbnail.filePath, 'r')
+    try {
+      res.setHeader('ETag', await thumbnailETag(file, thumbnail, validators))
+      res.setHeader('Cache-Control', thumbnailCacheControl)
+      res.vary('Accept')
+      res.vary('Cookie')
+      res.vary('Authorization')
+      // The route's authorization middleware runs before this freshness check.
+      if (req.fresh) {
+        res.status(304).end()
+        return
+      }
+
+      res.setHeader('Content-Type', thumbnail.mimeType)
+      await pipeline(file.createReadStream({ start: 0 }), res)
+    } finally {
+      await file.close()
+    }
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err))
+    // Ignore abort errors to avoid flooding the logs.
+    if (error.name === 'AbortError' || ('code' in error && error.code === 'ERR_STREAM_PREMATURE_CLOSE')) {
       return
     }
-    Analytics.handleError(err)
-    const error = err instanceof Error ? err.message : String(err)
-    ctx.error('error writing response', { error })
+    Analytics.handleError(error)
+    ctx.error('error writing response', { error: error.message })
     if (!res.headersSent) {
       res.status(500).send('Internal Server Error')
     }
@@ -167,7 +191,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
 
   const cache = createCache(ctx, config.Cache)
   const service = createPreviewService(storageAdapter, cache, tempDir)
-  const validators = new WeakMap<PreviewFile, { identity: string, etag: string }>()
+  const validators: ThumbnailValidators = new WeakMap()
 
   const checkAccountMembership = (config.AccountsUrl?.trim() ?? '') !== ''
   if (!checkAccountMembership) {
@@ -224,24 +248,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       const params = getThumbnailParams(accept, transform)
 
       const thumbnail = await service.thumbnail(ctx, workspace, name, params)
-      const file = await open(thumbnail.filePath, 'r')
-      try {
-        res.setHeader('ETag', await thumbnailETag(file, thumbnail, validators))
-        res.setHeader('Cache-Control', thumbnailCacheControl)
-        res.vary('Accept')
-        res.vary('Cookie')
-        res.vary('Authorization')
-        // The route's authorization middleware runs before this freshness check.
-        if (req.fresh) {
-          res.status(304).end()
-          return
-        }
-
-        res.setHeader('Content-Type', thumbnail.mimeType)
-        await writeToResponse(ctx, file.createReadStream({ start: 0 }), res)
-      } finally {
-        await file.close()
-      }
+      await writeThumbnail(ctx, req, res, thumbnail, validators)
     })
   )
 
