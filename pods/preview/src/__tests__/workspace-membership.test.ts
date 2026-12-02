@@ -10,9 +10,14 @@ import {
 import { setMetadata } from '@hcengineering/platform'
 import { getAccountClient } from '@hcengineering/server-client'
 import serverToken, { generateToken } from '@hcengineering/server-token'
+import { createHash } from 'crypto'
 import express from 'express'
+import { readFileSync } from 'fs'
+import { mkdtemp, rename, rm, writeFile } from 'fs/promises'
 import { type Server } from 'http'
 import { type AddressInfo } from 'net'
+import { tmpdir } from 'os'
+import { join } from 'path'
 
 import { createServer } from '../server'
 
@@ -28,11 +33,16 @@ jest.mock('@hcengineering/server-storage', () => ({
   storageConfigFromEnv: jest.fn(),
   buildStorageFromConfig: jest.fn()
 }))
-const thumbnailETag = '"fixture-thumbnail"'
+const thumbnailFixture = { filePath: __filename, mimeType: 'image/png' }
+const thumbnailETag = expectedETag(readFileSync(__filename))
+
+function expectedETag (bytes: Buffer | string): string {
+  return `"${createHash('sha256').update('image/png\0').update(bytes).digest('hex')}"`
+}
 
 jest.mock('../service', () => ({
   createPreviewService: () => ({
-    thumbnail: () => Promise.resolve({ filePath: __filename, mimeType: 'image/png', etag: thumbnailETag }),
+    thumbnail: () => Promise.resolve(thumbnailFixture),
     metadata: () => Promise.resolve({ width: 128, height: 128 })
   })
 }))
@@ -366,4 +376,29 @@ it('uses the same revalidation policy for privileged thumbnails', async () => {
     'Cache-Control': 'max-age=0'
   })
   expect(changed.status).toBe(200)
+})
+
+it('uses the validator of the opened file when a thumbnail path is replaced', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'preview-validator-test-'))
+  const filePath = join(root, 'thumbnail')
+  const replacement = join(root, 'replacement')
+  const token = generateToken(accountUuid('15'), workspaceA)
+  thumbnailFixture.filePath = filePath
+  try {
+    await writeFile(filePath, 'first thumbnail')
+    const conditional = { 'If-None-Match': expectedETag('first thumbnail'), 'Cache-Control': 'max-age=0' }
+    expect((await thumbnail(token, workspaceA, undefined, conditional)).status).toBe(304)
+
+    await writeFile(replacement, 'second thumbnail')
+    await rename(replacement, filePath)
+    const response = await fetch(`${previewServer.baseUrl}/image/width=128/${workspaceA}/blob`, {
+      headers: { Cookie: `account-metadata-Token=${token}`, ...conditional }
+    })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('ETag')).toBe(expectedETag('second thumbnail'))
+    expect(await response.text()).toBe('second thumbnail')
+  } finally {
+    thumbnailFixture.filePath = __filename
+    await rm(root, { force: true, recursive: true })
+  }
 })
