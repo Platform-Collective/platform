@@ -24,7 +24,9 @@ retain thumbnail access for up to 30 seconds while the service refreshes its cac
 
 Browsers can store thumbnails and must revalidate them before reuse. The preview pod checks authorization
 before responding to a matching ETag with 304. This applies to workspace-less, workspace-scoped, and privileged
-thumbnail requests.
+thumbnail requests. Browsers can continue using responses cached earlier until their original freshness expires.
+With the preview disk cache enabled, a matching validator skips reading the thumbnail body on a cache hit.
+Without the disk cache, the pod still generates the thumbnail, and a 304 saves the transfer to the browser.
 
 Bypass CDN and other shared caches for authenticated thumbnails during the preview rollout. After the last old
 preview replica stops serving, purge its previously cached authenticated thumbnails before restoring normal routing.

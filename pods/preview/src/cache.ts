@@ -15,10 +15,11 @@
 
 import { type MeasureContext } from '@hcengineering/core'
 
+import { randomUUID } from 'crypto'
 import { existsSync, mkdirSync } from 'fs'
-import { rm, rename, mkdir, stat } from 'fs/promises'
+import { rm, rename, stat } from 'fs/promises'
 import { LRUCache } from 'lru-cache'
-import { dirname, isAbsolute, join, normalize, relative, resolve } from 'path'
+import { isAbsolute, join, normalize, resolve } from 'path'
 import { Readable } from 'stream'
 
 import { type CacheConfig } from './config'
@@ -134,23 +135,18 @@ class DiskCache implements Cache {
   }
 
   async put (key: string, value: PreviewFile): Promise<PreviewFile> {
-    let filePath = normalize(value.filePath)
-
     if (key.length === 0) {
       throw new Error('Invalid key')
     }
 
     const { size } = await stat(value.filePath)
-
-    if (!filePath.startsWith(this.cachePath)) {
-      try {
-        filePath = this.getFilePath(key)
-        await mkdir(dirname(filePath), { recursive: true })
-        await rename(value.filePath, filePath)
-      } catch (err) {
-        this.ctx.error('Failed to move file to cache', { filePath, error: err })
-        throw err
-      }
+    // Each insertion owns its file so eviction cannot delete a replacement entry.
+    const filePath = join(this.cachePath, randomUUID())
+    try {
+      await rename(value.filePath, filePath)
+    } catch (err) {
+      this.ctx.error('Failed to move file to cache', { filePath, error: err })
+      throw err
     }
 
     const entry = { ...value, filePath, size }
@@ -161,33 +157,6 @@ class DiskCache implements Cache {
 
   delete (key: string): void {
     this.cache.delete(key)
-  }
-
-  private getFilePath (key: string): string {
-    if (key.length === 0) {
-      throw new Error('Key cannot be empty')
-    }
-
-    if (key.includes('..') || key.includes('./') || key.includes('/.')) {
-      throw new Error('Key contains invalid path sequences')
-    }
-
-    key = key.replace(/[^a-zA-Z0-9-_/]/g, '_')
-    const path = join(this.cachePath, key)
-
-    if (!this.isPathWithinCache(path)) {
-      throw new Error('Cache path is outside of cache directory')
-    }
-
-    return path
-  }
-
-  private isPathWithinCache (filePath: string): boolean {
-    const normalizedPath = resolve(normalize(filePath))
-    const relativePath = relative(this.cachePath, normalizedPath)
-
-    // If the relative path starts with '..', it's outside the cache directory
-    return !relativePath.startsWith('..') && !isAbsolute(relativePath)
   }
 }
 
