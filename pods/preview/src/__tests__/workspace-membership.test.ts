@@ -402,3 +402,19 @@ it('uses the validator of the opened file when a thumbnail path is replaced', as
     await rm(root, { force: true, recursive: true })
   }
 })
+
+it('returns a generic error when a thumbnail file cannot be opened', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'preview-validator-test-'))
+  const token = generateToken(accountUuid('16'), workspaceA)
+  thumbnailFixture.filePath = join(root, 'missing')
+  try {
+    const response = await fetch(`${previewServer.baseUrl}/image/width=128/${workspaceA}/blob`, {
+      headers: { Cookie: `account-metadata-Token=${token}` }
+    }).catch(() => undefined)
+    expect(await response?.text()).toBe('Internal Server Error')
+    expect(response?.status).toBe(500)
+  } finally {
+    thumbnailFixture.filePath = __filename
+    await rm(root, { force: true, recursive: true })
+  }
+})
