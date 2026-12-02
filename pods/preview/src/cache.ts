@@ -158,6 +158,11 @@ class DiskCache implements Cache {
     }
 
     const { size } = await stat(value.filePath)
+    if (size === 0 || size > this.cache.maxEntrySize) {
+      this.cache.delete(key)
+      return value
+    }
+
     // Each insertion owns its file so eviction cannot delete a replacement entry.
     const filePath = join(this.cachePath, cacheFilePrefix + randomUUID())
     try {
