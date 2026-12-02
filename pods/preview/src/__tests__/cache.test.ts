@@ -22,7 +22,11 @@ it('keeps thumbnail validators paired with bytes for distinct cache keys', async
     await writeFile(secondPath, 'second thumbnail')
 
     const first = await cache.put('workspace/blob.1', { filePath: firstPath, mimeType: 'image/png', etag: '"first"' })
-    const second = await cache.put('workspace/blob_1', { filePath: secondPath, mimeType: 'image/png', etag: '"second"' })
+    const second = await cache.put('workspace/blob_1', {
+      filePath: secondPath,
+      mimeType: 'image/png',
+      etag: '"second"'
+    })
 
     expect(cache.get('workspace/blob.1')).toEqual(first)
     expect(await readFile(first.filePath, 'utf8')).toBe('first thumbnail')
