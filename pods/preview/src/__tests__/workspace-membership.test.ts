@@ -28,9 +28,11 @@ jest.mock('@hcengineering/server-storage', () => ({
   storageConfigFromEnv: jest.fn(),
   buildStorageFromConfig: jest.fn()
 }))
+const thumbnailETag = '"fixture-thumbnail"'
+
 jest.mock('../service', () => ({
   createPreviewService: () => ({
-    thumbnail: () => Promise.resolve({ filePath: __filename, mimeType: 'image/png' }),
+    thumbnail: () => Promise.resolve({ filePath: __filename, mimeType: 'image/png', etag: thumbnailETag }),
     metadata: () => Promise.resolve({ width: 128, height: 128 })
   })
 }))
@@ -116,10 +118,11 @@ beforeEach(() => {
 async function thumbnail (
   token: string,
   workspace: WorkspaceUuid,
-  baseUrl: string = previewServer.baseUrl
+  baseUrl: string = previewServer.baseUrl,
+  headers?: Record<string, string>
 ): Promise<Response> {
   const response = await fetch(`${baseUrl}/image/width=128/${workspace}/blob`, {
-    headers: { Cookie: `account-metadata-Token=${token}` }
+    headers: { Cookie: `account-metadata-Token=${token}`, ...headers }
   })
   await response.text()
   return response
@@ -136,7 +139,7 @@ it('allows a regular member with a workspace-less cookie', async () => {
   const token = memberToken('01', { authMethod: 'password' })
   const response = await thumbnail(token, workspaceA)
   expect(response.status).toBe(200)
-  expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(response.headers.get('Cache-Control')).toBe('private, no-cache')
   expect(getAccountClient).toHaveBeenCalledWith(token)
 
   const metadata = await fetch(`${previewServer.baseUrl}/metadata/${workspaceA}/blob`, {
@@ -314,5 +317,53 @@ it('varies browser-cacheable thumbnails by the preview credential', async () => 
   const response = await thumbnail(generateToken(accountUuid('11'), workspaceA), workspaceA)
 
   expect(response.status).toBe(200)
-  expect(response.headers.get('Vary')?.split(', ')).toEqual(expect.arrayContaining(['Cookie', 'Authorization']))
+  expect(response.headers.get('Vary')?.split(', ')).toEqual(
+    expect.arrayContaining(['Accept', 'Cookie', 'Authorization'])
+  )
+})
+
+it('revalidates a matching thumbnail only while the caller remains authorized', async () => {
+  getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('13'))
+  const token = memberToken('13')
+  const conditional = { 'If-None-Match': thumbnailETag, 'Cache-Control': 'max-age=0' }
+  const initial = await thumbnail(token, workspaceA)
+  expect(initial.status).toBe(200)
+
+  const revalidated = await thumbnail(token, workspaceA, undefined, conditional)
+  expect(revalidated.status).toBe(304)
+  expect(revalidated.headers.get('ETag')).toBe(thumbnailETag)
+  expect(initial.headers.get('ETag')).toBe(thumbnailETag)
+  expect(revalidated.headers.get('Cache-Control')).toBe('private, no-cache')
+  expect(revalidated.headers.get('Vary')).toBe(initial.headers.get('Vary'))
+  expect(revalidated.headers.get('Content-Type')).toBeNull()
+
+  getUserWorkspaces.mockResolvedValue([])
+  const clock = jest.spyOn(performance, 'now').mockReturnValue(performance.now() + 31_000)
+  try {
+    expect((await thumbnail(token, workspaceA, undefined, conditional)).status).toBe(401)
+    expect(getUserWorkspaces).toHaveBeenCalledTimes(2)
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it('uses the same revalidation policy for privileged thumbnails', async () => {
+  const token = generateToken(accountUuid('14'), undefined, { admin: 'true' })
+  const initial = await thumbnail(token, workspaceA)
+  expect(initial.status).toBe(200)
+
+  const revalidated = await thumbnail(token, workspaceA, undefined, {
+    'If-None-Match': `"different", W/${thumbnailETag}`,
+    'Cache-Control': 'max-age=0'
+  })
+  expect(revalidated.status).toBe(304)
+  expect(revalidated.headers.get('ETag')).toBe(initial.headers.get('ETag'))
+  expect(revalidated.headers.get('Cache-Control')).toBe('private, no-cache')
+  expect(getAccountClient).not.toHaveBeenCalled()
+
+  const changed = await thumbnail(token, workspaceA, undefined, {
+    'If-None-Match': '"different"',
+    'Cache-Control': 'max-age=0'
+  })
+  expect(changed.status).toBe(200)
 })
