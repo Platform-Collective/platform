@@ -18,7 +18,6 @@ import { type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
 export interface PreviewFile {
   filePath: string
   mimeType: string
-  etag?: string
 }
 
 export interface ThumbnailPreviewMetadata {

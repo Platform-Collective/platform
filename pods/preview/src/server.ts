@@ -21,7 +21,8 @@ import { decodeToken, TokenError } from '@hcengineering/server-token'
 
 import cors from 'cors'
 import express, { type Express, type NextFunction, type Response } from 'express'
-import { createReadStream } from 'fs'
+import { createHash } from 'crypto'
+import { open, type FileHandle } from 'fs/promises'
 import { type Server } from 'http'
 import morgan from 'morgan'
 import { Readable } from 'stream'
@@ -32,6 +33,7 @@ import { type Config } from './config'
 import { createBlobAuthorization, errorHandler, keepAlive, withAuthorization, type RequestWithAuth } from './middleware'
 import { createPreviewService, ThumbnailParams } from './service'
 import { TemporaryDir } from './tempdir'
+import { type PreviewFile } from './types'
 
 const KEEP_ALIVE_TIMEOUT = 5 // seconds
 const KEEP_ALIVE_MAX = 1000
@@ -116,6 +118,31 @@ function parseThumbnailParams (accept: string, transform: string): ThumbnailPara
   return params
 }
 
+async function thumbnailETag (
+  file: FileHandle,
+  thumbnail: PreviewFile,
+  validators: WeakMap<PreviewFile, { identity: string, etag: string }>
+): Promise<string> {
+  const { dev, ino, size, mtimeNs, ctimeNs } = await file.stat({ bigint: true })
+  const identity = [dev, ino, size, mtimeNs, ctimeNs, thumbnail.mimeType].join(':')
+  const cached = validators.get(thumbnail)
+  if (cached?.identity === identity) return cached.etag
+
+  const hash = createHash('sha256').update(thumbnail.mimeType).update('\0')
+  const buffer = Buffer.allocUnsafe(64 * 1024)
+  let offset = 0
+  while (true) {
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, offset)
+    if (bytesRead === 0) break
+    hash.update(buffer.subarray(0, bytesRead))
+    offset += bytesRead
+  }
+
+  const etag = `"${hash.digest('hex')}"`
+  validators.set(thumbnail, { identity, etag })
+  return etag
+}
+
 async function writeToResponse (ctx: MeasureContext, stream: Readable, res: Response): Promise<void> {
   try {
     await pipeline(stream, res)
@@ -140,6 +167,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
 
   const cache = createCache(ctx, config.Cache)
   const service = createPreviewService(storageAdapter, cache, tempDir)
+  const validators = new WeakMap<PreviewFile, { identity: string, etag: string }>()
 
   const checkAccountMembership = (config.AccountsUrl?.trim() ?? '') !== ''
   if (!checkAccountMembership) {
@@ -195,22 +223,25 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       const transform = req.params.transform
       const params = getThumbnailParams(accept, transform)
 
-      const { mimeType, filePath, etag } = await service.thumbnail(ctx, workspace, name, params)
-      res.setHeader('Cache-Control', thumbnailCacheControl)
-      res.vary('Accept')
-      res.vary('Cookie')
-      res.vary('Authorization')
-      if (etag !== undefined) {
-        res.setHeader('ETag', etag)
+      const thumbnail = await service.thumbnail(ctx, workspace, name, params)
+      const file = await open(thumbnail.filePath, 'r')
+      try {
+        res.setHeader('ETag', await thumbnailETag(file, thumbnail, validators))
+        res.setHeader('Cache-Control', thumbnailCacheControl)
+        res.vary('Accept')
+        res.vary('Cookie')
+        res.vary('Authorization')
         // The route's authorization middleware runs before this freshness check.
         if (req.fresh) {
           res.status(304).end()
           return
         }
-      }
 
-      res.setHeader('Content-Type', mimeType)
-      await writeToResponse(ctx, createReadStream(filePath), res)
+        res.setHeader('Content-Type', thumbnail.mimeType)
+        await writeToResponse(ctx, file.createReadStream({ start: 0 }), res)
+      } finally {
+        await file.close()
+      }
     })
   )
 

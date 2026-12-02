@@ -15,11 +15,10 @@
 
 import { type MeasureContext } from '@hcengineering/core'
 
-import { randomUUID } from 'crypto'
-import { mkdirSync, opendirSync, rmSync } from 'fs'
-import { rm, rename, stat } from 'fs/promises'
+import { existsSync, mkdirSync } from 'fs'
+import { rm, rename, mkdir, stat } from 'fs/promises'
 import { LRUCache } from 'lru-cache'
-import { isAbsolute, join, normalize, resolve } from 'path'
+import { dirname, isAbsolute, join, normalize, relative, resolve } from 'path'
 import { Readable } from 'stream'
 
 import { type CacheConfig } from './config'
@@ -58,9 +57,6 @@ class NoopCache implements Cache {
 
 type DiskCacheEntry = PreviewFile & { size: number }
 
-const cacheFilePrefix = 'preview-cache-'
-const cacheFileName = /^preview-cache-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-
 class DiskCache implements Cache {
   private readonly disposed: Set<DiskCacheEntry> = new Set<DiskCacheEntry>()
   private readonly cache: LRUCache<string, DiskCacheEntry>
@@ -74,8 +70,9 @@ class DiskCache implements Cache {
   ) {
     this.cachePath = normalize(options.cachePath)
 
-    mkdirSync(this.cachePath, { recursive: true })
-    this.reclaimCacheFiles()
+    if (!existsSync(this.cachePath)) {
+      mkdirSync(this.cachePath, { recursive: true })
+    }
 
     this.cache = new LRUCache({
       maxSize: options.cacheSize,
@@ -103,22 +100,6 @@ class DiskCache implements Cache {
     clearInterval(this.gcInterval)
     await this.gcPromise
     await rm(this.cachePath, { force: true, recursive: true })
-  }
-
-  private reclaimCacheFiles (): void {
-    // The in-memory index does not survive process termination.
-    const directory = opendirSync(this.cachePath)
-    try {
-      let entry = directory.readSync()
-      while (entry != null) {
-        if (entry.isFile() && cacheFileName.test(entry.name)) {
-          rmSync(join(this.cachePath, entry.name), { force: true })
-        }
-        entry = directory.readSync()
-      }
-    } finally {
-      directory.closeSync()
-    }
   }
 
   private async gc (): Promise<void> {
@@ -153,23 +134,23 @@ class DiskCache implements Cache {
   }
 
   async put (key: string, value: PreviewFile): Promise<PreviewFile> {
+    let filePath = normalize(value.filePath)
+
     if (key.length === 0) {
       throw new Error('Invalid key')
     }
 
     const { size } = await stat(value.filePath)
-    if (size === 0 || size > this.cache.maxEntrySize) {
-      this.cache.delete(key)
-      return value
-    }
 
-    // Each insertion owns its file so eviction cannot delete a replacement entry.
-    const filePath = join(this.cachePath, cacheFilePrefix + randomUUID())
-    try {
-      await rename(value.filePath, filePath)
-    } catch (err) {
-      this.ctx.error('Failed to move file to cache', { filePath, error: err })
-      throw err
+    if (!filePath.startsWith(this.cachePath)) {
+      try {
+        filePath = this.getFilePath(key)
+        await mkdir(dirname(filePath), { recursive: true })
+        await rename(value.filePath, filePath)
+      } catch (err) {
+        this.ctx.error('Failed to move file to cache', { filePath, error: err })
+        throw err
+      }
     }
 
     const entry = { ...value, filePath, size }
@@ -180,6 +161,33 @@ class DiskCache implements Cache {
 
   delete (key: string): void {
     this.cache.delete(key)
+  }
+
+  private getFilePath (key: string): string {
+    if (key.length === 0) {
+      throw new Error('Key cannot be empty')
+    }
+
+    if (key.includes('..') || key.includes('./') || key.includes('/.')) {
+      throw new Error('Key contains invalid path sequences')
+    }
+
+    key = key.replace(/[^a-zA-Z0-9-_/]/g, '_')
+    const path = join(this.cachePath, key)
+
+    if (!this.isPathWithinCache(path)) {
+      throw new Error('Cache path is outside of cache directory')
+    }
+
+    return path
+  }
+
+  private isPathWithinCache (filePath: string): boolean {
+    const normalizedPath = resolve(normalize(filePath))
+    const relativePath = relative(this.cachePath, normalizedPath)
+
+    // If the relative path starts with '..', it's outside the cache directory
+    return !relativePath.startsWith('..') && !isAbsolute(relativePath)
   }
 }
 
