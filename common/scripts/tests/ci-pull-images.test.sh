@@ -41,8 +41,14 @@ for scenario in miss hit config-failure empty pull-failure save-failure; do
       grep -qx 'pull pgsty/silo' "$fixture/calls"
       grep -qx 'pull registry.example/service:latest' "$fixture/calls"
       if [ "$scenario" = hit ]; then
-        ! grep -q '^pull postgres:' "$fixture/calls"
-        ! grep -q '^save ' "$fixture/calls"
+        if grep -q '^pull postgres:' "$fixture/calls"; then
+          echo 'Cache hit pulled an already available pinned image' >&2
+          exit 1
+        fi
+        if grep -q '^save ' "$fixture/calls"; then
+          echo 'Cache hit wrote an image archive' >&2
+          exit 1
+        fi
       else
         grep -qx 'pull postgres:18.1' "$fixture/calls"
       fi ;;

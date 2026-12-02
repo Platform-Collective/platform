@@ -320,7 +320,7 @@ jobs:
         uses: ./.github/actions/cache-test-images
         with:
           directory: tests
-          services: mongodb cockroach postgres redpanda redpanda_console minio elastic
+          services: mongodb cockroach postgres redpanda redpanda_console minio elastic mailpit
       - name: Prepare server
         run: |
           cd ./tests
@@ -460,7 +460,7 @@ jobs:
         uses: ./.github/actions/cache-test-images
         with:
           directory: tests
-          services: mongodb cockroach postgres redpanda redpanda_console minio elastic
+          services: mongodb cockroach postgres redpanda redpanda_console minio elastic mailpit
       - name: Prepare server
         run: |
           cd ./tests

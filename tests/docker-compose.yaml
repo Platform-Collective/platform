@@ -349,6 +349,7 @@ services:
   # docker-compose.override.yaml and docker-compose.purepg.yaml).
   mailpit:
     image: axllent/mailpit:v1.29
+    pull_policy: ${CI_TEST_PULL_POLICY:-missing}
     ports:
       - 127.0.0.1:8025:8025 # Web UI + REST API used by tests to read OTP codes
     restart: unless-stopped
