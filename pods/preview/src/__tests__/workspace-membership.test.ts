@@ -52,43 +52,56 @@ const memberWorkspace: WorkspaceInfoWithStatus = {
   processingAttemps: 0
 }
 
-let server: Server
-let baseUrl: string
-let closePreview: () => void
+interface PreviewServer {
+  baseUrl: string
+  close: () => Promise<void>
+}
+
+let previewServer: PreviewServer
+const ctx = new MeasureMetricsContext('preview-test', {})
 let onRequest: (() => void) | undefined
 
-beforeAll(async () => {
-  setMetadata(serverToken.metadata.Secret, 'preview-test-secret')
-  const preview = await createServer(new MeasureMetricsContext('preview-test', {}), {
+async function startPreview (accountsUrl?: string): Promise<PreviewServer> {
+  const preview = await createServer(ctx, {
     Port: 0,
     Secret: 'preview-test-secret',
     ServiceID: 'preview-test',
+    AccountsUrl: accountsUrl,
     Cache: { enabled: false, cachePath: undefined, cacheSize: undefined, gcInterval: undefined }
   })
-  closePreview = preview.close
   const app = express()
   app.use((_req, _res, next) => {
     next()
     onRequest?.()
   })
   app.use(preview.app)
-  await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', resolve)
+  const server = await new Promise<Server>((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener))
   })
-  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  return {
+    baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: async () => {
+      preview.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((err) => {
+          if (err != null) {
+            reject(err)
+          } else {
+            resolve()
+          }
+        })
+      })
+    }
+  }
+}
+
+beforeAll(async () => {
+  setMetadata(serverToken.metadata.Secret, 'preview-test-secret')
+  previewServer = await startPreview('http://account.example')
 })
 
 afterAll(async () => {
-  closePreview()
-  await new Promise<void>((resolve, reject) => {
-    server.close((err) => {
-      if (err != null) {
-        reject(err)
-      } else {
-        resolve()
-      }
-    })
-  })
+  await previewServer.close()
 })
 
 beforeEach(() => {
@@ -98,7 +111,11 @@ beforeEach(() => {
   getLoginWithWorkspaceInfo.mockReset().mockResolvedValue(loginInfo('01'))
 })
 
-async function thumbnail (token: string, workspace: WorkspaceUuid): Promise<Response> {
+async function thumbnail (
+  token: string,
+  workspace: WorkspaceUuid,
+  baseUrl: string = previewServer.baseUrl
+): Promise<Response> {
   const response = await fetch(`${baseUrl}/image/width=128/${workspace}/blob`, {
     headers: { Cookie: `account-metadata-Token=${token}` }
   })
@@ -120,7 +137,7 @@ it('allows a regular member with a workspace-less cookie', async () => {
   expect(response.headers.get('Cache-Control')).toBe('private, no-store')
   expect(getAccountClient).toHaveBeenCalledWith(token)
 
-  const metadata = await fetch(`${baseUrl}/metadata/${workspaceA}/blob`, {
+  const metadata = await fetch(`${previewServer.baseUrl}/metadata/${workspaceA}/blob`, {
     headers: { Authorization: `Bearer ${token}` }
   })
   expect(await metadata.json()).toMatchObject({ width: 128, height: 128 })
@@ -133,6 +150,48 @@ it('rejects a workspace-less cookie for a workspace outside the membership list'
   getLoginWithWorkspaceInfo.mockResolvedValue(loginInfo('02', AccountRole.User))
   expect((await thumbnail(memberToken('02'), workspaceB)).status).toBe(401)
   expect(getUserWorkspaces).toHaveBeenCalledTimes(1)
+})
+
+it('warns once when the account URL is missing and keeps workspace-scoped previews available', async () => {
+  const warn = jest.spyOn(ctx, 'warn')
+  const unconfigured = await startPreview(' ')
+  try {
+    expect((await thumbnail(memberToken('01'), workspaceA, unconfigured.baseUrl)).status).toBe(401)
+    const metadata = await fetch(`${unconfigured.baseUrl}/metadata/${workspaceA}/blob`, {
+      headers: { Authorization: `Bearer ${memberToken('01')}` }
+    })
+    expect(await metadata.json()).toEqual({ message: 'Unauthorized' })
+    expect(metadata.status).toBe(401)
+    const scopedToken = generateToken(accountUuid('01'), workspaceA)
+    expect((await thumbnail(scopedToken, workspaceA, unconfigured.baseUrl)).status).toBe(200)
+    expect(getAccountClient).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('ACCOUNTS_URL'))
+  } finally {
+    warn.mockRestore()
+    await unconfigured.close()
+  }
+})
+
+it('logs the account service failure code without exposing its details', async () => {
+  const log = jest.spyOn(ctx, 'error')
+  const cause = Object.assign(new Error('sensitive connection details'), { code: 'ECONNREFUSED' })
+  getUserWorkspaces.mockRejectedValueOnce(new TypeError('fetch failed', { cause }))
+  try {
+    const response = await fetch(`${previewServer.baseUrl}/metadata/${workspaceA}/blob`, {
+      headers: { Authorization: `Bearer ${memberToken('12')}` }
+    })
+
+    expect(await response.json()).toEqual({ message: 'Workspace membership could not be verified' })
+    expect(response.status).toBe(503)
+    expect(log).toHaveBeenCalledWith('Workspace membership could not be verified', {
+      code: 503,
+      message: 'Workspace membership could not be verified',
+      cause: 'ECONNREFUSED'
+    })
+  } finally {
+    log.mockRestore()
+  }
 })
 
 it('fails closed on account service errors and checks again on the next request', async () => {
@@ -203,7 +262,7 @@ it('preserves the read-only guest restriction for preview routes', async () => {
   const token = memberToken('07')
   expect((await thumbnail(token, workspaceA)).status).toBe(200)
   expect((await thumbnail(token, workspaceB)).status).toBe(401)
-  const metadata = await fetch(`${baseUrl}/metadata/${workspaceB}/blob`, {
+  const metadata = await fetch(`${previewServer.baseUrl}/metadata/${workspaceB}/blob`, {
     headers: { Cookie: `account-metadata-Token=${token}` }
   })
   await metadata.text()
