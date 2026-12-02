@@ -62,3 +62,26 @@ it('reclaims abandoned cache files when the preview cache is recreated', async (
     await rm(root, { force: true, recursive: true })
   }
 })
+
+it('leaves files the cache cannot retain in their temporary location', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'preview-cache-test-'))
+  const cache = createCache(new MeasureMetricsContext('preview-cache-test', {}), {
+    enabled: true,
+    cachePath: join(root, 'cache'),
+    cacheSize: 2,
+    gcInterval: undefined
+  })
+  try {
+    for (const [key, contents] of [['oversized', 'thumbnail'], ['empty', '']]) {
+      const filePath = join(root, key)
+      await writeFile(filePath, contents)
+      const result = await cache.put(key, { filePath, mimeType: 'image/png' })
+
+      expect(result.filePath).toBe(filePath)
+      expect(cache.get(key)).toBeUndefined()
+    }
+  } finally {
+    await cache.close()
+    await rm(root, { force: true, recursive: true })
+  }
+})
