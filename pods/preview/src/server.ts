@@ -29,7 +29,7 @@ import { pipeline } from 'stream/promises'
 
 import { createCache } from './cache'
 import { type Config } from './config'
-import { type RequestWithAuth, errorHandler, keepAlive, withAuthorization, withBlob } from './middleware'
+import { createBlobAuthorization, errorHandler, keepAlive, withAuthorization, type RequestWithAuth } from './middleware'
 import { createPreviewService, ThumbnailParams } from './service'
 import { TemporaryDir } from './tempdir'
 
@@ -152,6 +152,12 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
 
   const cache = createCache(ctx, config.Cache)
   const service = createPreviewService(storageAdapter, cache, tempDir)
+
+  const checkAccountMembership = (config.AccountsUrl?.trim() ?? '') !== ''
+  if (!checkAccountMembership) {
+    ctx.warn('ACCOUNTS_URL is not set. Preview requests with workspace-less account sessions are disabled.')
+  }
+  const withBlob = createBlobAuthorization(checkAccountMembership)
 
   const app = express()
 

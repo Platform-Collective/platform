@@ -30,7 +30,7 @@ const application = config.ServiceID
 const setupMetadata = (): void => {
   setMetadata(serverToken.metadata.Secret, config.Secret)
   setMetadata(serverToken.metadata.Service, config.ServiceID)
-  if (config.AccountsUrl !== undefined) {
+  if (config.AccountsUrl != null && config.AccountsUrl !== '') {
     setMetadata(serverClient.metadata.Endpoint, config.AccountsUrl)
   }
 }

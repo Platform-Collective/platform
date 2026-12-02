@@ -50,7 +50,7 @@ const config: Config = (() => {
     throw Error(`Missing config for attributes: ${missingEnv.join(', ')}`)
   }
 
-  params.AccountsUrl = process.env.ACCOUNTS_URL
+  params.AccountsUrl = process.env.ACCOUNTS_URL?.trim()
   return params as Config
 })()
 

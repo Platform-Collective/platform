@@ -15,6 +15,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import { type AccountUuid, AccountRole, MeasureContext, systemAccountUuid } from '@hcengineering/core'
+import { PlatformError } from '@hcengineering/platform'
 import { extractToken, getAccountClient, readToken } from '@hcengineering/server-client'
 import { Token } from '@hcengineering/server-token'
 import { type Response, type Request, type NextFunction, type RequestHandler, type ErrorRequestHandler } from 'express'
@@ -27,6 +28,16 @@ const previewRoles = new Set([
   AccountRole.Maintainer,
   AccountRole.Owner,
   AccountRole.Admin
+])
+
+const networkErrorCodes = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET'
 ])
 
 const workspaceMemberships = new LRUCache<AccountUuid, Set<string>, string>({
@@ -113,11 +124,18 @@ function isAccountSession (token: Token): boolean {
  * the workspace taken from the URL. Must run after `withAuthorization`, which
  * guarantees a token is present.
  */
-export const withBlob: RequestHandler = (req: RequestWithAuth, res, next) => {
-  void authorizeBlob(req, res, next)
+export function createBlobAuthorization (checkAccountMembership: boolean): RequestHandler {
+  return (req: RequestWithAuth, res, next) => {
+    void authorizeBlob(req, res, next, checkAccountMembership)
+  }
 }
 
-async function authorizeBlob (req: RequestWithAuth, res: Response, next: NextFunction): Promise<void> {
+async function authorizeBlob (
+  req: RequestWithAuth,
+  res: Response,
+  next: NextFunction,
+  checkAccountMembership: boolean
+): Promise<void> {
   try {
     const workspace = req.params.workspace
     const name = req.params.name
@@ -137,13 +155,13 @@ async function authorizeBlob (req: RequestWithAuth, res: Response, next: NextFun
     const hasWorkspaceAccess =
       (token.workspace as string) === workspace || token.account === systemAccountUuid || token.extra?.admin === 'true'
     if (!hasWorkspaceAccess) {
-      const credential = isAccountSession(token) ? readToken(req.headers) : undefined
+      const credential = checkAccountMembership && isAccountSession(token) ? readToken(req.headers) : undefined
       if (credential === undefined) {
         throw new HttpError(401, 'Unauthorized')
       }
 
-      const memberships = await workspaceMemberships.fetch(token.account, { context: credential }).catch(() => {
-        throw new HttpError(503, 'Workspace membership could not be verified')
+      const memberships = await workspaceMemberships.fetch(token.account, { context: credential }).catch((cause) => {
+        throw new HttpError(503, 'Workspace membership could not be verified', { cause })
       })
       if (memberships?.has(workspace) !== true) {
         throw new HttpError(401, 'Unauthorized')
@@ -158,6 +176,26 @@ async function authorizeBlob (req: RequestWithAuth, res: Response, next: NextFun
   }
 }
 
+function accountFailureReason (cause: unknown): string {
+  if (cause instanceof Error) {
+    const networkError: unknown = cause.cause
+    if (networkError instanceof Error && 'code' in networkError) {
+      const code = networkError.code
+      if (typeof code === 'string' && networkErrorCodes.has(code)) {
+        return code
+      }
+    }
+    const status = /^Failed to fetch: ([45]\d{2})(?: |$)/.exec(cause.message)?.[1]
+    if (status !== undefined) {
+      return `HTTP ${status}`
+    }
+    if (cause instanceof PlatformError) return 'Account service RPC error'
+    if (cause instanceof SyntaxError) return 'Invalid account service response'
+    if (cause instanceof TypeError) return 'Account service request failed'
+  }
+  return 'Account service lookup failed'
+}
+
 export interface ErrorHandlerOptions {
   ctx: MeasureContext
 }
@@ -166,13 +204,17 @@ export const errorHandler = (options: ErrorHandlerOptions): ErrorRequestHandler 
   const { ctx } = options
 
   return (err: any, req: Request, res: Response, _next: NextFunction): void => {
-    ctx.error(err.message, { code: err.code, message: err.message })
-
     if (err instanceof HttpError) {
+      ctx.error(err.message, {
+        code: err.code,
+        message: err.message,
+        ...(err.cause !== undefined ? { cause: accountFailureReason(err.cause) } : {})
+      })
       res.status(err.code).json({ message: err.message })
       return
     }
 
+    ctx.error(err.message, { code: err.code, message: err.message })
     Analytics.handleError(err)
 
     res.status(500).json({ message: err.message ?? 'Internal Server Error' })
