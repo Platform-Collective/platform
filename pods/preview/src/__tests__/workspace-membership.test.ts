@@ -76,7 +76,9 @@ async function startPreview (accountsUrl?: string): Promise<PreviewServer> {
   })
   app.use(preview.app)
   const server = await new Promise<Server>((resolve) => {
-    const listener = app.listen(0, '127.0.0.1', () => resolve(listener))
+    const listener = app.listen(0, '127.0.0.1', () => {
+      resolve(listener)
+    })
   })
   return {
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
