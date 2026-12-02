@@ -22,6 +22,10 @@ cookie created from a newly issued auto-join token cannot use the workspace-less
 For workspace-less member cookies, new members may wait up to 30 seconds for thumbnails and removed members may
 retain thumbnail access for up to 30 seconds while the service refreshes its cached membership decision.
 
+Browsers can store thumbnails and must revalidate them before reuse. The preview pod checks authorization
+before responding to a matching ETag with 304. This applies to workspace-less, workspace-scoped, and privileged
+thumbnail requests.
+
 Bypass CDN and other shared caches for authenticated thumbnails during the preview rollout. After the last old
 preview replica stops serving, purge its previously cached authenticated thumbnails before restoring normal routing.
 Shared caches that honor `Cache-Control` will no longer serve hits for authenticated thumbnails. Bypass shared

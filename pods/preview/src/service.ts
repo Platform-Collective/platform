@@ -15,6 +15,8 @@
 
 import { type Blob, type MeasureContext, type WorkspaceUuid, RateLimiter, withContext } from '@hcengineering/core'
 import { type StorageAdapter } from '@hcengineering/server-core'
+import { createHash } from 'crypto'
+import { createReadStream } from 'fs'
 
 import { type Cache, withCache } from './cache'
 import { BadRequestError, NotFoundError } from './error'
@@ -118,9 +120,16 @@ class PreviewServiceImpl implements PreviewService {
           transformImage(image.filePath, thumbPath, params)
         )
 
+        // Hash each generated thumbnail once. Cache hits reuse the validator without reading the file body.
+        const hash = createHash('sha256').update(contentType).update('\0')
+        for await (const chunk of createReadStream(thumbPath)) {
+          hash.update(chunk as Buffer)
+        }
+
         return {
           filePath: thumbPath,
-          mimeType: contentType
+          mimeType: contentType,
+          etag: `"${hash.digest('hex')}"`
         }
       })
     })

@@ -36,7 +36,7 @@ import { TemporaryDir } from './tempdir'
 const KEEP_ALIVE_TIMEOUT = 5 // seconds
 const KEEP_ALIVE_MAX = 1000
 
-const cacheControl = 'private, max-age=31536000, immutable'
+const thumbnailCacheControl = 'private, no-cache'
 const cacheControlNoCache = 'public, no-store, no-cache, must-revalidate, max-age=0'
 
 type AsyncRequestHandler = (ctx: MeasureContext, req: RequestWithAuth, res: Response) => Promise<void>
@@ -116,19 +116,7 @@ function parseThumbnailParams (accept: string, transform: string): ThumbnailPara
   return params
 }
 
-async function writeToResponse (
-  ctx: MeasureContext,
-  stream: Readable,
-  res: Response,
-  headers: { contentType: string, cacheControl: string }
-): Promise<void> {
-  res.setHeader('Content-Type', headers.contentType)
-  if (!res.hasHeader('Cache-Control')) {
-    res.setHeader('Cache-Control', headers.cacheControl)
-    res.vary('Cookie')
-    res.vary('Authorization')
-  }
-
+async function writeToResponse (ctx: MeasureContext, stream: Readable, res: Response): Promise<void> {
   try {
     await pipeline(stream, res)
   } catch (err: any) {
@@ -207,9 +195,22 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       const transform = req.params.transform
       const params = getThumbnailParams(accept, transform)
 
-      const { mimeType: contentType, filePath } = await service.thumbnail(ctx, workspace, name, params)
-      const stream = createReadStream(filePath)
-      await writeToResponse(ctx, stream, res, { contentType, cacheControl })
+      const { mimeType, filePath, etag } = await service.thumbnail(ctx, workspace, name, params)
+      res.setHeader('Cache-Control', thumbnailCacheControl)
+      res.vary('Accept')
+      res.vary('Cookie')
+      res.vary('Authorization')
+      if (etag !== undefined) {
+        res.setHeader('ETag', etag)
+        // The route's authorization middleware runs before this freshness check.
+        if (req.fresh) {
+          res.status(304).end()
+          return
+        }
+      }
+
+      res.setHeader('Content-Type', mimeType)
+      await writeToResponse(ctx, createReadStream(filePath), res)
     })
   )
 
