@@ -5,10 +5,11 @@ import { createTables } from '../utils'
 import type * as schemas from '../schemas'
 import type * as utils from '../utils'
 
-function createCtx (errors: any[] = []): MeasureContext {
+function createCtx (errors: any[] = [], warnings: any[] = []): MeasureContext {
   return {
     with: async (_name: string, _params: any, op: any) => await op(),
-    error: (message: string, params: any) => errors.push({ message, ...params })
+    error: (message: string, params: any) => errors.push({ message, ...params }),
+    warn: (message: string, params: any) => warnings.push({ message, ...params })
   } as unknown as MeasureContext
 }
 
@@ -19,6 +20,9 @@ interface MockDb {
   // existing indexes
   indexes?: Array<{ table_name: string, index_name: string, valid: boolean }>
   failOn?: string
+  // pg_stat_progress_create_index: a build is running on the table / the view is unavailable (CockroachDB)
+  building?: boolean
+  noProgressView?: boolean
 }
 
 // Like postgres.js, DDL resolves with count === null.
@@ -27,7 +31,14 @@ function createMockClient (db: MockDb | string[] = {}): {
   queries: string[]
   txQueries: string[]
 } {
-  const { tables = [], columns = {}, indexes = [], failOn } = Array.isArray(db) ? { tables: db } : db
+  const {
+    tables = [],
+    columns = {},
+    indexes = [],
+    failOn,
+    building = false,
+    noProgressView = false
+  } = Array.isArray(db) ? { tables: db } : db
   const queries: string[] = []
   const txQueries: string[] = []
   const make = (inTx: boolean): any => ({
@@ -48,6 +59,10 @@ function createMockClient (db: MockDb | string[] = {}): {
           cols.map((c) => ({ column_name: c, data_type: 'text', is_nullable: 'YES', table_name: table }))
         )
         return Object.assign(rows, { count: rows.length })
+      }
+      if (query.includes('pg_stat_progress_create_index')) {
+        if (noProgressView) throw new Error('relation "pg_stat_progress_create_index" does not exist')
+        return Object.assign(building ? [{ '?column?': 1 }] : [], { count: building ? 1 : 0 })
       }
       if (query.includes('pg_index')) {
         return Object.assign([...indexes], { count: indexes.length })
@@ -259,6 +274,42 @@ describe('createTables - existing tables', () => {
       `DROP INDEX CONCURRENTLY IF EXISTS ${domain}_space_idx`,
       `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${domain}_space_idx ON ${domain} ("space")`
     ])
+  })
+
+  it('leaves an invalid index in place while a build is running on the table', async () => {
+    const { url, domain } = uniq()
+    declare(domain)
+    const warnings: any[] = []
+    const { client, queries } = createMockClient({
+      tables: [domain],
+      columns: { [domain]: ['_id', 'space'] },
+      indexes: [{ table_name: domain, index_name: `${domain}_space_idx`, valid: false }],
+      building: true
+    })
+
+    await createTables(createCtx([], warnings), client, url, [domain])
+
+    const ddl = queries.filter((q) => /(CREATE|DROP) INDEX/.test(q))
+    expect(ddl).toEqual([])
+    expect(warnings).toMatchObject([{ name: `${domain}_space_idx`, building: true }])
+  })
+
+  it('leaves an invalid index in place when build progress is unknown (CockroachDB)', async () => {
+    const { url, domain } = uniq()
+    declare(domain)
+    const warnings: any[] = []
+    const { client, queries } = createMockClient({
+      tables: [domain],
+      columns: { [domain]: ['_id', 'space'] },
+      indexes: [{ table_name: domain, index_name: `${domain}_space_idx`, valid: false }],
+      noProgressView: true
+    })
+
+    await createTables(createCtx([], warnings), client, url, [domain])
+
+    const ddl = queries.filter((q) => /(CREATE|DROP) INDEX/.test(q))
+    expect(ddl).toEqual([])
+    expect(warnings).toMatchObject([{ name: `${domain}_space_idx`, building: undefined }])
   })
 
   // PostgreSQL folds the unquoted event_attachedTo_idx, so the catalog returns it in lowercase.
