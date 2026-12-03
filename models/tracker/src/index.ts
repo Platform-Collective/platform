@@ -873,7 +873,7 @@ function defineSpaceType (builder: Builder): void {
     task.class.ProjectTypeDescriptor,
     core.space.Model,
     {
-      name: tracker.string.TrackerApplication,
+      name: tracker.string.TrackerProjectType,
       description: tracker.string.ManageWorkflowStatuses,
       icon: task.icon.Task,
       baseClass: tracker.class.Project,
