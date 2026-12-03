@@ -1912,7 +1912,10 @@ export async function loginOrSignUpWithProvider (
     }
 
     await confirmHulyIds(ctx, db, personUuid as AccountUuid)
-    const extraToken: Record<string, string> = isAdminEmail(normalizedEmail) ? { admin: 'true' } : {}
+    const extraToken: Record<string, string> = {
+      accountSession: 'true',
+      ...(isAdminEmail(normalizedEmail) ? { admin: 'true' } : {})
+    }
     ctx.info('Provider login succeeded', { email, normalizedEmail, emailSocialId, socialId, ...extraToken })
 
     return {
@@ -1971,7 +1974,7 @@ export async function joinWithProvider (
     ctx,
     db,
     branding,
-    generateToken(loginInfo.account, workspaceUuid),
+    generateToken(loginInfo.account, workspaceUuid, { accountSession: 'true' }),
     loginInfo.account,
     workspace,
     invite
