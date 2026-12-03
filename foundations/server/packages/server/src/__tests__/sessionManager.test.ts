@@ -23,12 +23,15 @@ import {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import type { LoginInfoWorkspace } from '@hcengineering/account-client'
-import type { ConnectionSocket } from '@hcengineering/server-core'
-import platform from '@hcengineering/platform'
+import type { ClientSessionCtx, ConnectionSocket, Pipeline, Session } from '@hcengineering/server-core'
+import platform, { unknownError } from '@hcengineering/platform'
+import { SlidingWindowRateLimitter } from '@hcengineering/rpc'
 import type { Token } from '@hcengineering/server-token'
 
 // Import the module under test after mocks are set up
 import { TSessionManager, type Timeouts } from '../sessionManager'
+import { sendResponse } from '../utils'
+import type { Workspace } from '../workspace'
 
 // Mock modules before importing the module under test
 jest.mock('@hcengineering/account-client', () => ({
@@ -516,6 +519,62 @@ describe('TSessionManager', () => {
   })
 
   describe('checkRate', () => {
+    it.each(['RPC', 'WebSocket'])('admits the final %s request before throttling', async (transport) => {
+      const workspaceId = 'ws-limit' as WorkspaceUuid
+      const pipeline = {}
+      const workspace = {
+        wsId: { uuid: workspaceId },
+        sessions: new Map(),
+        with: async (run: (pipeline: Pipeline) => Promise<void>) => {
+          await run(pipeline as Pipeline)
+        }
+      }
+      sessionManager.workspaces.set(workspaceId, workspace as unknown as Workspace)
+      sessionManager.limitter = new SlidingWindowRateLimitter(1, 1000, () => 10000)
+
+      const error = unknownError('Operation failed')
+      const findAll = jest.fn(async (ctx: ClientSessionCtx) => {
+        await ctx.sendError(ctx.requestId, undefined, error)
+      })
+      const session = {
+        workspace: { uuid: workspaceId },
+        token: {},
+        binaryMode: false,
+        useCompression: false,
+        getUser: () => 'user-1' as AccountUuid,
+        getRawAccount: () => ({}),
+        requests: new Map(),
+        updateLast: jest.fn(),
+        findAll
+      } as unknown as Session
+      const send = jest.fn().mockResolvedValue(undefined)
+      const socket = { send, isBackpressure: () => false } as unknown as ConnectionSocket
+
+      const request = { id: 1, method: 'findAll', params: [] }
+      if (transport === 'RPC') {
+        const result = await sessionManager.handleRPC(mockContext, session, 'findAll', socket, findAll)
+        expect(result).toBeUndefined()
+      } else {
+        await sessionManager.handleRequest(mockContext, session, socket, request, workspaceId)
+      }
+      expect(findAll).toHaveBeenCalledTimes(1)
+      expect(jest.mocked(sendResponse).mock.lastCall?.[3]).toMatchObject({ error })
+      expect(jest.mocked(sendResponse).mock.lastCall?.[3]?.rateLimit).toBeUndefined()
+
+      await expect(sessionManager.handleRPC(mockContext, session, 'findAll', socket, findAll)).resolves.toMatchObject({
+        remaining: 0,
+        retryAfter: 1001
+      })
+      await sessionManager.handleRequest(mockContext, session, socket, { ...request, id: 2 }, workspaceId)
+      expect(send).toHaveBeenCalledWith(
+        mockContext,
+        expect.objectContaining({ id: 2, rateLimit: expect.objectContaining({ retryAfter: 1001 }) }),
+        false,
+        false
+      )
+      expect(findAll).toHaveBeenCalledTimes(1)
+    })
+
     it('should check rate limit for regular user', () => {
       const mockSession = {
         getUser: jest.fn().mockReturnValue('user-1'),
