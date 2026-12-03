@@ -22,6 +22,7 @@
     "svelte-loader": "^3.2.0",
     "svelte-preprocess": "^5.1.4",
     "@hcengineering/platform-rig": "workspace:^0.7.21",
+    "@hcengineering/text": "workspace:^0.7.19",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.13.3",
     "@typescript-eslint/eslint-plugin": "^8.67.0",
