@@ -14,23 +14,11 @@
 //
 
 /**
- * Fills a disposable workspace with tracker data of a chosen size, for manual checks and
- * performance scenarios on realistic volumes:
+ * Fills an existing disposable workspace with tracker data: employees, a project with components,
+ * issues and SEED_UPDATES assignee changes per issue. Incremental: only adds what is missing.
+ * See README, "Generating data".
  *
- * - employees (Person + Employee mixin, active);
- * - one classic tracker project with components (random leads);
- * - issues with a random assignee and component;
- * - change history: SEED_UPDATES assignee changes per issue, each one a TxUpdateDoc in `tx`.
- *
- *   node lib/seed-workspace.js
- *
- * Seeding is incremental: it only adds what is missing up to the requested counts, so a workspace
- * can be grown step by step (e.g. 100/1000, then 500/5000) and a partial run can be resumed.
- *
- * The workspace must exist and the PERF_EMAIL account must have access to it. In ws-tests the default
- * region is MongoDB and the "europe" region is CockroachDB (create it with tool-europe.sh --region europe).
- *
- * Tracker ids are used as strings so the package does not need tracker/task dependencies.
+ * Tracker ids are strings to avoid tracker/task dependencies.
  */
 
 import core, {
@@ -61,12 +49,10 @@ const env = {
   workspace: process.env.SEED_WORKSPACE ?? 'perf-seed',
   users: Number(process.env.SEED_USERS ?? 100),
   issues: Number(process.env.SEED_ISSUES ?? 1000),
-  /** Assignee changes per new issue (history rows in tx). */
+  /** Assignee changes per issue. */
   updates: Number(process.env.SEED_UPDATES ?? 3),
   components: Number(process.env.SEED_COMPONENTS ?? 10),
-  // Keep this low: the transactor's postgres pool has 10 connections and a request can hold more than one,
-  // so ~16 concurrent tx requests to one workspace can starve the pool and hang the workspace
-  // (per-request connection reservation, USE_RESERVE_CTX).
+  // Keep low: ~16 concurrent tx requests can exhaust the transactor's DB pool (see README).
   concurrency: Number(process.env.SEED_CONCURRENCY ?? 2)
 }
 
@@ -101,8 +87,7 @@ async function seed (): Promise<void> {
   const ctx = await createPerfContext({ ...config, workspace: env.workspace, regionWorkspace: '', writeWorkspace: '' })
   const ws = ctx.main
   const systemToken = generateToken(systemAccountUuid, ws.workspaceId, undefined, config.secret)
-  // The system account has no social ids, so createRestTxOperations would send modifiedBy: undefined,
-  // which NormalizeTxMiddleware rejects with 400. Sign the txes as core.account.System instead.
+  // The system account has no social ids (modifiedBy would be undefined), so sign as core.account.System.
   const base = await createRestTxOperations(ws.endpoint, ws.workspaceId, systemToken)
   const ops = new TxOperations(base.client, core.account.System)
 
@@ -189,7 +174,7 @@ async function seed (): Promise<void> {
   const issueCount = (await ops.findAll(tracker.Issue, { space }, { limit: 1, total: true })).total
   const issuesToCreate = Math.max(0, env.issues - issueCount)
   console.log(`issues: ${issueCount} exist, creating ${issuesToCreate} (+${env.updates} assignee changes each)`)
-  // project.sequence is bumped only at the end, so after a partial run take the highest existing number instead.
+  // sequence is updated only at the end; after a partial run continue from the highest number.
   const last: any = await ops.findOne(tracker.Issue, { space }, { sort: { number: SortingOrder.Descending } })
   const start = Math.max((project.sequence as number) ?? 0, (last?.number as number) ?? 0)
   done = 0
@@ -244,7 +229,7 @@ seed().then(
   () => process.exit(0),
   (err) => {
     console.error(err)
-    // fetch() connection errors hide the target; print the addresses Node tried to connect to.
+    // fetch() hides the connection target; print it.
     const causes: any[] = err?.cause?.errors ?? (err?.cause !== undefined ? [err.cause] : [])
     const targets = causes
       .filter((e) => e?.address !== undefined)
