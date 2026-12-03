@@ -1,7 +1,7 @@
 # Performance scenarios (ws-tests/perf).
 #
 # - nightly on develop: runs the suite and, if it succeeds, appends results to
-#   the history (kept in the Actions cache) used as the baseline;
+#   the history (kept in the Actions cache). The latest entry is the baseline;
 # - on a PR labeled `perf`: runs the suite and compares with the latest nightly
 #   in the job summary. The separate `report` job posts a sticky PR comment;
 #   it needs write access, so it is skipped for fork PRs.
@@ -17,7 +17,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only PR runs are superseded; a manual run on develop must not cancel the nightly.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   schedule:
@@ -113,37 +114,35 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.PERF_HISTORY_DIR }}
-          key: perf-history-${{ github.run_id }}
+          key: perf-history-v2-${{ github.run_id }}
           restore-keys: |
-            perf-history-
+            perf-history-v2-
 
-      - name: Ensure history folder
-        if: always()
-        run: mkdir -p "$PERF_HISTORY_DIR"
-
-      - name: Compare with history
+      # The baseline is the latest successful scheduled run, even on the same commit.
+      - name: Compare with nightly baseline
         if: always() && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
-        uses: benchmark-action/github-action-benchmark@v1
-        with:
-          name: Platform perf
-          tool: customSmallerIsBetter
-          output-file-path: ${{ env.PERF_RESULTS_DIR }}/benchmark.json
-          external-data-json-path: ${{ env.PERF_HISTORY_DIR }}/benchmark-data.json
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          # Shared runners are noisy: only flag big regressions, never fail.
-          alert-threshold: '130%'
-          fail-on-alert: false
-          comment-on-alert: false
-          summary-always: true
-          save-data-file: ${{ env.IS_HISTORY_RUN }}
-          max-items-in-chart: 120
+        run: |
+          cd ./ws-tests/perf
+          node lib/compare.js \
+            --current perf-results/benchmark.json \
+            --history "$GITHUB_WORKSPACE/$PERF_HISTORY_DIR/history.json" \
+            --out perf-results/comparison.md
+
+      - name: Append to perf history
+        if: success() && env.IS_HISTORY_RUN == 'true'
+        run: |
+          cd ./ws-tests/perf
+          node lib/compare.js \
+            --current perf-results/benchmark.json \
+            --history "$GITHUB_WORKSPACE/$PERF_HISTORY_DIR/history.json" \
+            --save --run-id "${{ github.run_id }}" --sha "${{ github.sha }}"
 
       - name: Save perf history
-        if: success() && env.IS_HISTORY_RUN == 'true' && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
+        if: success() && env.IS_HISTORY_RUN == 'true'
         uses: actions/cache/save@v6
         with:
           path: ${{ env.PERF_HISTORY_DIR }}
-          key: perf-history-${{ github.run_id }}
+          key: perf-history-v2-${{ github.run_id }}
 
       - name: Write job summary
         if: always() && hashFiles('ws-tests/perf/perf-results/summary.md') != ''
@@ -152,6 +151,8 @@ jobs:
             echo '## Perf results'
             echo
             cat ${{ env.PERF_RESULTS_DIR }}/summary.md
+            echo
+            cat ${{ env.PERF_RESULTS_DIR }}/comparison.md 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare PR comment
@@ -160,10 +161,12 @@ jobs:
           {
             echo '### Perf results'
             echo
-            echo "Commit ${{ github.event.pull_request.head.sha }}. Shared CI runner: treat differences under ~30% as noise."
-            echo "Comparison with the latest nightly on develop is in the [job summary](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+            echo "PR head ${{ github.event.pull_request.head.sha }}, tested merge ${{ github.sha }}. Shared CI runner: treat differences under ~30% as noise."
+            echo "Full results are in the [job summary](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
             echo
             cat ${{ env.PERF_RESULTS_DIR }}/summary.md
+            echo
+            cat ${{ env.PERF_RESULTS_DIR }}/comparison.md 2>/dev/null || true
           } > perf-comment.md
       - name: Upload PR comment
         if: always() && hashFiles('perf-comment.md') != ''

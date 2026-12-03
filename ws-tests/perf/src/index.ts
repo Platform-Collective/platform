@@ -16,6 +16,7 @@
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { configFromEnv, createPerfContext } from './context'
+import { type BenchmarkEntry } from './report'
 import { scenarios, type Operation, type Scenario } from './scenarios'
 import { computeStats, type Stats } from './stats'
 
@@ -52,14 +53,6 @@ interface ScenarioResult {
   error?: string
 }
 
-/** Entry format of github-action-benchmark `customSmallerIsBetter` tool. */
-interface BenchmarkEntry {
-  name: string
-  unit: string
-  value: number
-  extra?: string
-}
-
 const fmt = (v: number): string => v.toFixed(2)
 
 async function main (): Promise<void> {
@@ -72,7 +65,7 @@ async function main (): Promise<void> {
   )
   const ctx = await createPerfContext(config)
 
-  const prepared: Array<{ scenario: Scenario, op: Operation, samples: number[], perRound: number }> = []
+  const prepared: Array<{ scenario: Scenario, op: Operation, samples: number[], total: number }> = []
   const results = new Map<string, ScenarioResult>()
 
   for (const scenario of selected) {
@@ -83,8 +76,8 @@ async function main (): Promise<void> {
         continue
       }
       for (let i = 0; i < opts.warmup; i++) await op()
-      const total = Math.max(opts.rounds, Math.round(opts.iterations * (scenario.weight ?? 1)))
-      prepared.push({ scenario, op, samples: [], perRound: Math.ceil(total / opts.rounds) })
+      const total = Math.max(1, Math.round(opts.iterations * (scenario.weight ?? 1)))
+      prepared.push({ scenario, op, samples: [], total })
     } catch (err: any) {
       results.set(scenario.name, {
         name: scenario.name,
@@ -100,7 +93,9 @@ async function main (): Promise<void> {
     for (const p of prepared) {
       if (results.has(p.scenario.name)) continue // failed in a previous round
       try {
-        for (let i = 0; i < p.perRound; i++) {
+        // Spread `total` samples over the rounds, e.g. 10 over 3 rounds as 4, 3, 3.
+        const inRound = Math.floor(p.total / opts.rounds) + (round < p.total % opts.rounds ? 1 : 0)
+        for (let i = 0; i < inRound; i++) {
           const st = performance.now()
           await p.op()
           p.samples.push(performance.now() - st)

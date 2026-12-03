@@ -108,7 +108,11 @@ export const scenarios: Scenario[] = [
     weight: 0.25,
     prepare: async (ctx) => {
       if (ctx.config.writeWorkspace === '') return undefined
-      const conn = ctx.connect(await ctx.openWorkspace(ctx.config.writeWorkspace))
+      const write = await ctx.openWorkspace(ctx.config.writeWorkspace)
+      if (write.workspaceId === ctx.main.workspaceId || write.workspaceId === ctx.region?.workspaceId) {
+        throw new Error('PERF_WRITE_WORKSPACE must be separate from both read workspaces')
+      }
+      const conn = ctx.connect(write)
       const account = await conn.getAccount()
       return async () => {
         const objectId = generateId<Space>()
