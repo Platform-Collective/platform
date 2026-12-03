@@ -31,14 +31,18 @@ it.each([
     findAll,
     queryFind: jest.fn().mockResolvedValue([])
   } as unknown as TriggerControl
-  const tx = new TxFactory(actor, derived).createTxCreateDoc<UserProfile>(contact.class.UserProfile, card.space.Default, {
-    person: 'joining-person' as Ref<Person>,
-    title: 'Joining person',
-    rank: '0|test:',
-    content: '' as MarkupBlobRef,
-    parentInfo: [],
-    blobs: {}
-  })
+  const tx = new TxFactory(actor, derived).createTxCreateDoc<UserProfile>(
+    contact.class.UserProfile,
+    card.space.Default,
+    {
+      person: 'joining-person' as Ref<Person>,
+      title: 'Joining person',
+      rank: '0|test:',
+      content: '' as MarkupBlobRef,
+      parentInfo: [],
+      blobs: {}
+    }
+  )
 
   await (await resources()).trigger.OnCardCreate([tx], control)
 
