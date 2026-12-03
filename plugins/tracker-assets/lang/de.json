@@ -1,10 +1,11 @@
 {
   "string": {
     "Calendar": "Kalender",
+    "ProjectsApplication": "Projekte",
+    "GotoProjectsApplication": "Zu Projekten wechseln",
     "CalendarWithoutDueDate": "Aufgaben ohne Fälligkeitsdatum: {count}",
     "CalendarUpdateFailed": "Die Aufgabendaten konnten nicht aktualisiert werden. Bitte erneut versuchen.",
-    "TrackerApplication": "Projekte",
-    "TrackerProjectType": "Tracker",
+    "TrackerApplication": "Tracker",
     "Projects": "Deine Projekte",
     "More": "Mehr",
     "Default": "Standard",
@@ -188,7 +189,7 @@
     "GotoBacklog": "Zum Backlog",
     "GotoComponents": "Zu Komponenten",
     "GotoMyIssues": "Zu meinen Aufgaben",
-    "GotoTrackerApplication": "Zu Projekten wechseln",
+    "GotoTrackerApplication": "Zum Tracker wechseln",
 
     "CreatedOne": "Erstellt",
     "MoveIssues": "Aufgaben verschieben",
@@ -309,7 +310,7 @@
     "CreatedIssue": "Aufgabe erstellt",
     "CreatedSubIssue": "Unteraufgabe erstellt",
     "ChangeStatus": "Status ändern",
-    "ConfigLabel": "Projekte",
+    "ConfigLabel": "Tracker",
     "ConfigDescription": "Erweiterung zur Verwaltung von Arbeitsaufgaben und deren Erledigung.",
     "NoStatusFound": "Kein passender Status gefunden",
     "CreateMissingStatus": "Fehlenden Status erstellen",

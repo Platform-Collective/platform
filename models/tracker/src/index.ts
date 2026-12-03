@@ -366,7 +366,7 @@ function defineApplication (
     workbench.class.Application,
     core.space.Model,
     {
-      label: tracker.string.TrackerApplication,
+      label: tracker.string.ProjectsApplication,
       icon: tracker.icon.TrackerApplication,
       alias: trackerId,
       hidden: false,
@@ -873,7 +873,7 @@ function defineSpaceType (builder: Builder): void {
     task.class.ProjectTypeDescriptor,
     core.space.Model,
     {
-      name: tracker.string.TrackerProjectType,
+      name: tracker.string.TrackerApplication,
       description: tracker.string.ManageWorkflowStatuses,
       icon: task.icon.Task,
       baseClass: tracker.class.Project,

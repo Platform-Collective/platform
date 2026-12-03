@@ -1,10 +1,11 @@
 {
   "string": {
     "Calendar": "Календарь",
+    "ProjectsApplication": "Проекты",
+    "GotoProjectsApplication": "Перейти к проектам",
     "CalendarWithoutDueDate": "Задач без срока выполнения: {count}",
     "CalendarUpdateFailed": "Не удалось обновить даты задачи. Попробуйте ещё раз.",
-    "TrackerApplication": "Проекты",
-    "TrackerProjectType": "Трекер",
+    "TrackerApplication": "Трекер",
     "Projects": "Проекты",
     "More": "Больше",
     "Default": "По умолчанию",
@@ -174,7 +175,7 @@
     "GotoBacklog": "Перейти к пулу задач",
     "GotoComponents": "Перейти к компоненту",
     "GotoMyIssues": "Перейти к моим задачам",
-    "GotoTrackerApplication": "Перейти к проектам",
+    "GotoTrackerApplication": "Перейти к приложению Трекер",
 
     "CreatedOne": "Создана",
     "MoveIssues": "Переместить задачи",
@@ -295,7 +296,7 @@
     "CreatedIssue": "Создал(а) задачу",
     "CreatedSubIssue": "Создал(а) подзадачу",
     "ChangeStatus": "Изменение статуса",
-    "ConfigLabel": "Проекты",
+    "ConfigLabel": "Трекер",
     "ConfigDescription": "Расширение по управлению задачами, чтобы все было в срок.",
     "NoStatusFound": "Статус не найдет",
     "CreateMissingStatus": "Создать отсутствующий статус",

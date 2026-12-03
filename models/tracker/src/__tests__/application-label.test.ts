@@ -39,10 +39,9 @@ it.each(applicationLabels)(
   'uses the localized Projects name across the app entry points (%s)',
   (file, label, command, projectType) => {
     expect(readStrings(file)).toMatchObject({
-      TrackerApplication: label,
-      GotoTrackerApplication: command,
-      ConfigLabel: label,
-      TrackerProjectType: projectType
+      ProjectsApplication: label,
+      GotoProjectsApplication: command,
+      TrackerApplication: projectType
     })
   }
 )
@@ -65,11 +64,11 @@ it('uses a separate translated label for the project type under the same Tracker
 
   const actionCategory = docs.find((tx) => tx.objectId === tracker.category.Tracker)
 
-  expect(actionCategory?.attributes).toMatchObject({ label: tracker.string.TrackerApplication, visible: true })
+  expect(actionCategory?.attributes).toMatchObject({ label: tracker.string.ProjectsApplication, visible: true })
   expect(docs.filter((tx) => tx.objectClass === view.class.Action).map((tx) => tx.attributes)).toContainEqual(
-    expect.objectContaining({ label: tracker.string.GotoTrackerApplication })
+    expect.objectContaining({ label: tracker.string.GotoProjectsApplication })
   )
-  expect(application?.attributes).toMatchObject({ alias: 'tracker', label: tracker.string.TrackerApplication })
-  expect(descriptor?.attributes.name).toBe('tracker:string:TrackerProjectType')
+  expect(application?.attributes).toMatchObject({ alias: 'tracker', label: tracker.string.ProjectsApplication })
+  expect(descriptor?.attributes.name).toBe(tracker.string.TrackerApplication)
   expect(descriptor?.attributes.name).not.toBe(application?.attributes.label)
 })

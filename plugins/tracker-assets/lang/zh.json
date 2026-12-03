@@ -1,10 +1,11 @@
 {
   "string": {
     "Calendar": "日历",
+    "ProjectsApplication": "项目",
+    "GotoProjectsApplication": "切换到项目",
     "CalendarWithoutDueDate": "没有截止日期的问题：{count}",
     "CalendarUpdateFailed": "无法更新问题日期。请重试。",
-    "TrackerApplication": "项目",
-    "TrackerProjectType": "追踪器",
+    "TrackerApplication": "追踪器",
     "Projects": "您的项目",
     "More": "更多",
     "Default": "默认",
@@ -157,7 +158,7 @@
     "GotoBacklog": "前往积压",
     "GotoComponents": "前往组件",
     "GotoMyIssues": "前往我的问题",
-    "GotoTrackerApplication": "切换到项目",
+    "GotoTrackerApplication": "切换到追踪器应用",
 
     "CreatedOne": "已创建",
     "MoveIssues": "移动问题",
@@ -278,7 +279,7 @@
     "CreatedIssue": "已创建问题",
     "CreatedSubIssue": "已创建子问题",
     "ChangeStatus": "更改状态",
-    "ConfigLabel": "项目",
+    "ConfigLabel": "追踪器",
     "ConfigDescription": "扩展用于管理工作项并完成所有工作。",
     "NoStatusFound": "未找到匹配的状态",
     "CreateMissingStatus": "创建缺失的状态",

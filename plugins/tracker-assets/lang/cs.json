@@ -1,10 +1,11 @@
 {
   "string": {
     "Calendar": "Kalendář",
+    "ProjectsApplication": "Projekty",
+    "GotoProjectsApplication": "Přejít na projekty",
     "CalendarWithoutDueDate": "Počet úkolů bez termínu: {count}",
     "CalendarUpdateFailed": "Termíny úkolu se nepodařilo aktualizovat. Zkuste to znovu.",
-    "TrackerApplication": "Projekty",
-    "TrackerProjectType": "Přehled",
+    "TrackerApplication": "Přehled",
     "Projects": "Vaše projekty",
     "More": "Více",
     "Default": "Výchozí",
@@ -147,7 +148,7 @@
     "GotoBacklog": "Přejít na návrhy",
     "GotoComponents": "Přejít na komponenty",
     "GotoMyIssues": "Přejít na mé úkoly",
-    "GotoTrackerApplication": "Přejít na projekty",
+    "GotoTrackerApplication": "Přepnout na aplikaci Přehled",
 
     "CreatedOne": "Vytvořeno",
     "MoveIssues": "Přesunout úkoly",
@@ -268,7 +269,7 @@
     "CreatedIssue": "Úkol vytvořen",
     "CreatedSubIssue": "Podúkol vytvořen",
     "ChangeStatus": "Změnit stav",
-    "ConfigLabel": "Projekty",
+    "ConfigLabel": "Přehled",
     "ConfigDescription": "Rozšíření pro správu pracovních úkolů a projektů.",
     "NoStatusFound": "Nebyl nalezen odpovídající stav",
     "CreateMissingStatus": "Vytvořit chybějící stav",
