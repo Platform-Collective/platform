@@ -1,6 +1,6 @@
 import { type MeasureContext } from '@hcengineering/core'
 import type postgres from 'postgres'
-import { addSchema, domainSchemas, getSchema, translateDomain, type Schema } from '../schemas'
+import { addSchema, domainCompositeIndexes, domainSchemas, getSchema, translateDomain, type Schema } from '../schemas'
 import { createTables } from '../utils'
 import type * as schemas from '../schemas'
 import type * as utils from '../utils'
@@ -142,6 +142,33 @@ describe('createTables - index creation', () => {
     }
   })
 
+  it('creates composite indexes after the single-column ones', async () => {
+    const { url, domain } = uniq()
+    addSchema(domain, {
+      _id: { type: 'text', notNull: true, index: false },
+      space: { type: 'text', notNull: true, index: true },
+      objectId: { type: 'text', notNull: false, index: false }
+    })
+    domainCompositeIndexes[domain] = [['workspaceId', 'objectId']]
+    const { client, queries } = createMockClient()
+
+    await createTables(createCtx(), client, url, [domain])
+
+    expect(indexQueries(queries)).toEqual([
+      `CREATE INDEX IF NOT EXISTS ${domain}_space_idx ON ${domain} ("space")`,
+      `CREATE INDEX IF NOT EXISTS ${domain}_workspaceid_objectid_idx ON ${domain} ("workspaceId", "objectId")`
+    ])
+  })
+
+  it('declares a (workspaceId, objectId) index on tx, named as in the documented manual workaround', async () => {
+    const { client, queries } = createMockClient()
+    await createTables(createCtx(), client, 'postgresql://test/real-tx-composite', ['tx'])
+
+    expect(indexQueries(queries)).toContain(
+      'CREATE INDEX IF NOT EXISTS tx_workspaceid_objectid_idx ON tx ("workspaceId", "objectId")'
+    )
+  })
+
   it('declares a GIN index for event.participants (array columns need an inverted index on CockroachDB)', () => {
     expect(getSchema('event').participants).toMatchObject({ type: 'text[]', index: true, indexType: 'gin' })
   })
@@ -150,11 +177,12 @@ describe('createTables - index creation', () => {
 describe('createTables - existing tables', () => {
   // `loadedTables` is cached per process after the first lookup, so each test gets fresh modules.
   let addSchema: typeof schemas.addSchema
+  let domainCompositeIndexes: typeof schemas.domainCompositeIndexes
   let getSchema: typeof schemas.getSchema
   let createTables: typeof utils.createTables
   beforeEach(() => {
     jest.isolateModules(() => {
-      ;({ addSchema, getSchema } = require('../schemas'))
+      ;({ addSchema, getSchema, domainCompositeIndexes } = require('../schemas'))
       ;({ createTables } = require('../utils'))
     })
   })
@@ -263,6 +291,61 @@ describe('createTables - existing tables', () => {
       'DROP INDEX CONCURRENTLY IF EXISTS event_attachedto_idx',
       'CREATE INDEX CONCURRENTLY IF NOT EXISTS event_attachedto_idx ON event ("attachedTo")'
     ])
+  })
+
+  it('creates a missing composite index concurrently on an existing table', async () => {
+    const { url, domain } = uniq()
+    addSchema(domain, {
+      _id: { type: 'text', notNull: true, index: false },
+      objectId: { type: 'text', notNull: false, index: false }
+    })
+    domainCompositeIndexes[domain] = [['workspaceId', 'objectId']]
+    const { client, queries, txQueries } = createMockClient({
+      tables: [domain],
+      columns: { [domain]: ['_id', 'objectId'] }
+    })
+
+    await createTables(createCtx(), client, url, [domain])
+
+    expect(indexQueries(txQueries)).toEqual([])
+    expect(indexQueries(queries)).toEqual([
+      `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${domain}_workspaceid_objectid_idx ON ${domain} ("workspaceId", "objectId")`
+    ])
+  })
+
+  it('skips a composite index that already exists, e.g. created manually as a workaround', async () => {
+    const { url, domain } = uniq()
+    addSchema(domain, {
+      _id: { type: 'text', notNull: true, index: false },
+      objectId: { type: 'text', notNull: false, index: false }
+    })
+    domainCompositeIndexes[domain] = [['workspaceId', 'objectId']]
+    const { client, queries } = createMockClient({
+      tables: [domain],
+      columns: { [domain]: ['_id', 'objectId'] },
+      indexes: [{ table_name: domain, index_name: `${domain}_workspaceid_objectid_idx`, valid: true }]
+    })
+
+    await createTables(createCtx(), client, url, [domain])
+
+    expect(indexQueries(queries)).toEqual([])
+  })
+
+  it('skips a composite index when one of its columns is missing in the existing table', async () => {
+    const { url, domain } = uniq()
+    addSchema(domain, {
+      _id: { type: 'text', notNull: true, index: false },
+      objectId: { type: 'text', notNull: false, index: false }
+    })
+    domainCompositeIndexes[domain] = [['workspaceId', 'objectId']]
+    const { client, queries } = createMockClient({
+      tables: [domain],
+      columns: { [domain]: ['_id'] }
+    })
+
+    await createTables(createCtx(), client, url, [domain])
+
+    expect(indexQueries(queries)).toEqual([])
   })
 
   it('logs and continues when an index build fails', async () => {
