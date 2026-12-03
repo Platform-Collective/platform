@@ -67,6 +67,7 @@
     "PushSubscribeError": "Push-Benachrichtigungen konnten nicht abonniert werden. Bitte versuchen Sie es erneut.",
     "PushSubscribeErrorPermissionDenied": "Die Benachrichtigungsberechtigung wurde verweigert. Erlauben Sie Benachrichtigungen für diese Website in den Browsereinstellungen.",
     "PushSubscribeErrorNetwork": "Der Push-Dienst konnte nicht erreicht werden. Überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "PushSubscribeErrorBrowserBrave": "Die Push-Einrichtung in Brave konnte nicht abgeschlossen werden. Prüfen Sie unter Einstellungen → Datenschutz und Sicherheit, ob „Google-Dienste für Push-Nachrichten verwenden“ eingeschaltet ist. Falls nicht, schalten Sie die Option ein, starten Sie Brave neu und versuchen Sie es erneut.",
     "PushSubscribeErrorNotSupported": "Push-Benachrichtigungen werden von diesem Browser nicht unterstützt.",
     "PushOnDesktop": "In der Desktop-App nicht verfügbar",
     "AlreadySubscribed": "Dieser Browser ist bereits abonniert",

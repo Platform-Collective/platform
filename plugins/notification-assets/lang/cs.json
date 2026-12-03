@@ -67,6 +67,7 @@
     "PushSubscribeError": "Nepodařilo se přihlásit k odběru push oznámení. Zkuste to prosím znovu.",
     "PushSubscribeErrorPermissionDenied": "Oprávnění k oznámením bylo zamítnuto. Povolte oznámení pro tento web v nastavení prohlížeče.",
     "PushSubscribeErrorNetwork": "Nepodařilo se spojit se službou push. Zkontrolujte připojení a zkuste to znovu.",
+    "PushSubscribeErrorBrowserBrave": "Nastavení push oznámení se v Brave nepodařilo dokončit. V nabídce Nastavení → Soukromí a zabezpečení zkontrolujte možnost „Používat služby Google pro zasílání push zpráv“. Pokud je vypnutá, zapněte ji, restartujte Brave a zkuste to znovu.",
     "PushSubscribeErrorNotSupported": "Tento prohlížeč nepodporuje push oznámení.",
     "PushOnDesktop": "Není k dispozici v desktopové aplikaci",
     "AlreadySubscribed": "Tento prohlížeč je již přihlášen k odběru",

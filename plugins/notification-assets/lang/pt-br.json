@@ -67,6 +67,7 @@
     "PushSubscribeError": "Não foi possível se inscrever nas notificações push. Tente novamente.",
     "PushSubscribeErrorPermissionDenied": "A permissão de notificações foi negada. Permita as notificações para este site nas configurações do navegador.",
     "PushSubscribeErrorNetwork": "Não foi possível acessar o serviço de push. Verifique sua conexão e tente novamente.",
+    "PushSubscribeErrorBrowserBrave": "O Brave não conseguiu concluir a configuração das notificações push. Em Configurações → Privacidade e segurança, confira a opção “Usar os serviços do Google para mensagens push”. Se estiver desativada, ative-a, reinicie o Brave e tente novamente.",
     "PushSubscribeErrorNotSupported": "Este navegador não oferece suporte a notificações push.",
     "PushOnDesktop": "Não disponível no aplicativo para desktop",
     "AlreadySubscribed": "Este navegador já está inscrito",
