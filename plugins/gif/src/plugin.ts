@@ -84,7 +84,9 @@ export const gifPlugin = plugin(gifId, {
     //
     // Privacy, for operators: GIPHY GIFs are hot-linked, also by GIPHY's terms, so every member who
     // searches GIPHY or reads a message containing a GIPHY GIF contacts GIPHY from their browser.
-    // Leave GIPHY_API_KEY unset to keep the picker inside the workspace.
+    // Leave GIPHY_API_KEY unset to keep the picker inside the workspace. Removing the key later
+    // only hides the GIPHY tab: rendering a message never reads the key, so GIFs that were already
+    // sent keep loading from GIPHY's media host in messages and previews.
     GiphyApiKey: '' as Metadata<string>
   }
 })

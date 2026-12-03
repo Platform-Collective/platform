@@ -109,18 +109,22 @@ test('clearing the search input before debounce fires does not search for the er
   expect(mockGiphyTrending).toHaveBeenCalledTimes(1)
 })
 
-test('typing then reverting to the previous query before debounce still cancels the pending search', async () => {
+test('changing the query and typing it back before debounce does not send another search', async () => {
   const { target } = await mount()
   await settle()
-  expect(mockGiphyTrending).toHaveBeenCalledTimes(1)
 
   await typeQuery(target, 'cats')
-  await typeQuery(target, '')
+  jest.advanceTimersByTime(DEBOUNCE_MS)
+  await settle()
+  expect(mockGiphySearch).toHaveBeenCalledTimes(1)
+
+  await typeQuery(target, 'dogs')
+  await typeQuery(target, 'cats')
 
   jest.advanceTimersByTime(DEBOUNCE_MS)
   await settle()
 
-  expect(mockGiphySearch).not.toHaveBeenCalled()
+  expect(mockGiphySearch).toHaveBeenCalledTimes(1)
 })
 
 test('a search response that lands after the input changed does not repaint the grid', async () => {
