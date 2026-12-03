@@ -4,6 +4,7 @@ import { Builder } from '@hcengineering/model'
 import { createModel as createCoreModel } from '@hcengineering/model-core'
 import { createModel as createTaskModel } from '@hcengineering/model-task'
 import { type ProjectTypeDescriptor } from '@hcengineering/task'
+import view from '@hcengineering/view'
 import { type Application } from '@hcengineering/workbench'
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -62,6 +63,12 @@ it('uses a separate translated label for the project type under the same Tracker
     (tx): tx is TxCreateDoc<ProjectTypeDescriptor> => tx.objectId === tracker.descriptors.ProjectType
   )
 
+  const actionCategory = docs.find((tx) => tx.objectId === tracker.category.Tracker)
+
+  expect(actionCategory?.attributes).toMatchObject({ label: tracker.string.TrackerApplication, visible: true })
+  expect(docs.filter((tx) => tx.objectClass === view.class.Action).map((tx) => tx.attributes)).toContainEqual(
+    expect.objectContaining({ label: tracker.string.GotoTrackerApplication })
+  )
   expect(application?.attributes).toMatchObject({ alias: 'tracker', label: tracker.string.TrackerApplication })
   expect(descriptor?.attributes.name).toBe('tracker:string:TrackerProjectType')
   expect(descriptor?.attributes.name).not.toBe(application?.attributes.label)
