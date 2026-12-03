@@ -68,6 +68,7 @@
       // A newer request started while this one was in flight: drop the result on the floor
       // rather than appending page 2 of an old query onto a new result set.
       if (mine !== generation) return
+      if (q !== query) return
       rateLimited = false
       gifs = append ? mergeGifs(gifs, page.gifs) : mergeGifs([], page.gifs)
       // Paging follows what GIPHY returned, not what survived filtering out items without a
@@ -93,6 +94,9 @@
     // hourly budget that is already exhausted, and it cannot succeed until the hour rolls.
     if (rateLimited) return
     timer = setTimeout(() => {
+      // The debounced string can be stale if the user cleared or changed the input,
+      // or if a 429 landed while the timer was already armed.
+      if (rateLimited || q !== query) return
       lastRequested = q
       void run(q, 0, false)
     }, DEBOUNCE_MS)
@@ -179,10 +183,11 @@
       {#if more}
         <button
           class="giphyTab-more"
-          disabled={loading || rateLimited}
+          disabled={loading || rateLimited || query !== lastRequested}
           on:click={() => {
             // Paging keeps the same query, so lastRequested must not change or leaving and
             // returning to the tab would look like a new search and re-fetch page 1.
+            if (query !== lastRequested) return
             void run(query, offset, true)
           }}
         >
