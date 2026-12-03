@@ -1704,6 +1704,52 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
     })
   })
 
+  describe('Connection pool', () => {
+    // Each tx request reserves a connection context (reserveContext). A context used to reserve one more
+    // pooled connection per concurrent query, so with more contexts than pool connections (max: 10) each
+    // context held one and waited for another forever. Contexts must hold at most one connection.
+    it('does not deadlock when concurrent request contexts exceed the pool size', async () => {
+      const contexts = 12
+      const releases: Array<() => void> = []
+      const run = async (i: number): Promise<void> => {
+        const id = `pool-test-${i}`
+        const release = serverStorage.reserveContext?.(id)
+        if (release !== undefined) releases.push(release)
+        const ctx = new MeasureMetricsContext('pool-test', {})
+        ctx.id = id
+        // After the first query the context holds a connection...
+        await serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 })
+        // ...then runs concurrent queries.
+        await Promise.all([
+          serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 }),
+          serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 })
+        ])
+        release?.()
+      }
+
+      let timer: any
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('requests did not finish: connection pool deadlock'))
+        }, 15000)
+      })
+      try {
+        await Promise.race([
+          Promise.all(
+            Array.from({ length: contexts }, async (_, i) => {
+              await run(i)
+            })
+          ),
+          timeout
+        ])
+      } finally {
+        clearTimeout(timer)
+        // Unblock waiting queries if the test failed, so cleanup can close the pool.
+        for (const release of releases) release()
+      }
+    }, 30000)
+  })
+
   // Run shared integration tests
   runSharedIntegrationTests('PostgreSQL', () => ({
     client,

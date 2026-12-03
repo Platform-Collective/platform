@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import { AsyncLocalStorage } from 'async_hooks'
 import postgres, { type Options, type ParameterOrJSON } from 'postgres'
 
 const clientRefs = new Map<number, ClientRef>()
@@ -236,11 +237,18 @@ export function getDBClient (
   return new ClientRef(existing, existing.mgr)
 }
 
+// The managed context whose action is currently running, to detect nested calls.
+const activeContext = new AsyncLocalStorage<ConnectionInfo>()
+
 class ConnectionInfo {
   // It should preserve at least one available connection in pool, other connection should be closed
   available: DBClient[] = []
 
   released: boolean = false
+
+  // Managed contexts: tail of the queue of actions waiting for the held connection.
+  private queue: Promise<void> = Promise.resolve()
+  private busy = false
 
   constructor (
     readonly connectionId: string,
@@ -250,6 +258,9 @@ class ConnectionInfo {
   ) {}
 
   async withReserve (action: (reservedClient: DBClient) => Promise<any>, forced: boolean = false): Promise<any> {
+    if (this.managed && !this.released) {
+      return await this.withHeld(action)
+    }
     let reserved: DBClient | undefined
 
     // Check if we have at least one available connection and reserve one more if required.
@@ -284,7 +295,46 @@ class ConnectionInfo {
     }
   }
 
+  /**
+   * A managed (per-request) context holds at most one connection; its concurrent queries wait for it.
+   * Reserving one more per concurrent query let ~10 concurrent requests exhaust the pool while each
+   * waited for another connection, hanging the workspace.
+   */
+  private async withHeld (action: (reservedClient: DBClient) => Promise<any>): Promise<any> {
+    if (activeContext.getStore() === this && this.available.length > 0) {
+      // Nested call from a running action of this context: waiting would deadlock, reuse its connection.
+      return await action(this.available[0])
+    }
+    const prev = this.queue
+    let done = (): void => {}
+    this.queue = new Promise<void>((resolve) => {
+      done = resolve
+    })
+    await prev
+    this.busy = true
+    try {
+      if (this.available.length === 0) {
+        this.available.push(await this.client.reserve())
+      }
+      const conn = this.available[0]
+      return await activeContext.run(this, async () => await action(conn))
+    } catch (err: any) {
+      console.error(err)
+      throw err
+    } finally {
+      this.busy = false
+      if (this.released) {
+        this.release()
+      }
+      done()
+    }
+  }
+
   release (): void {
+    if (this.busy) {
+      // Released by the running action when it finishes.
+      return
+    }
     for (const c of [...this.available]) {
       c.release()
     }
