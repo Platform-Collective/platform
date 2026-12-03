@@ -183,12 +183,12 @@ describe('rest-api-server', () => {
 
   it('find avg', async () => {
     const conn = connect()
-    await checkFindPerformance(conn) // 5ms max per operation
+    await checkFindPerformance(conn)
   }, 20000)
 
   it('find avg-europe', async () => {
     const conn = connect(apiWorkspace2)
-    await checkFindPerformance(conn) // 5ms max per operation
+    await checkFindPerformance(conn)
   }, 20000)
 
   it('add space', async () => {
@@ -360,7 +360,6 @@ describe('rest-api-server', () => {
 async function checkFindPerformance (conn: RestClient): Promise<void> {
   const attempts = 500
   const warmup = 20
-  // Warm up connection, server caches and JIT before measuring
   for (let i = 0; i < warmup; i++) {
     await conn.findAll(core.class.Space, {})
   }
@@ -371,19 +370,21 @@ async function checkFindPerformance (conn: RestClient): Promise<void> {
     times.push(performance.now() - st)
     expect(spaces.length).toBeGreaterThanOrEqual(21)
   }
-  expect(times.length).toEqual(attempts)
 
-  // Use percentiles instead of mean: mean is too sensitive to rare outliers
-  // (GC pauses, CI runner hiccups) and makes the test flaky.
+  // Percentiles instead of mean: rare outliers on CI runners made the mean-based check flaky.
   times.sort((a, b) => a - b)
-  const pct = (p: number): number => times[Math.min(times.length - 1, Math.floor(times.length * p))]
-  const median = pct(0.5)
-  const p90 = pct(0.9)
+  const middle = Math.floor(times.length / 2)
+  const median = (times[Math.ceil(times.length / 2) - 1] + times[middle]) / 2
+  const p90 = times[Math.ceil(times.length * 0.9) - 1]
   const avg = times.reduce((a, b) => a + b, 0) / times.length
-  console.log(
-    `findAll: median=${median.toFixed(1)} p90=${p90.toFixed(1)} avg=${avg.toFixed(1)} max=${times[times.length - 1].toFixed(1)}`
-  )
+  const stats = `findAll: median=${median.toFixed(1)} p90=${p90.toFixed(1)} avg=${avg.toFixed(1)} max=${times[times.length - 1].toFixed(1)} ms`
+  // console.* is muted by `jest --silent` in CI
+  process.stdout.write(stats + '\n')
+
   // TODO: UBERF-16037 - Investigate why this become slower in builds since 0.7.974
-  expect(median).toBeLessThan(20)
-  expect(p90).toBeLessThan(40)
+  const medianLimit = 20
+  const p90Limit = 40
+  if (median >= medianLimit || p90 >= p90Limit) {
+    throw new Error(`findAll is too slow (limits: median < ${medianLimit} ms, p90 < ${p90Limit} ms). ${stats}`)
+  }
 }
