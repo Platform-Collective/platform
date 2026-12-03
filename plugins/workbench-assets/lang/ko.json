@@ -1,5 +1,17 @@
 {
     "string": {
+    "Navigation": "탐색",
+    "Issues": "이슈",
+    "Search": "검색",
+    "MobileMore": "더 보기",
+    "Account": "계정",
+    "Applications": "애플리케이션",
+    "WorkspaceClock": "작업 공간 시계",
+
+    "Navigator": "탐색기",
+    "CloseNavigator": "탐색기 닫기",
+    "SwitchWorkspace": "작업 공간 전환",
+    "Tabs": "탭",
         "More": "더 보기...",
         "Delete": "삭제",
         "ShowMenu": "메뉴 표시",

@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "Scrivi testo...",
         "Ok": "Ok",
         "Cancel": "Annulla",
+        "Close": "Chiudi",
+        "UnableToCloseOverlay": "Impossibile chiudere questa vista. Riprova.",
         "Save": "Salva",
         "Publish": "Pubblica",
         "SaveDraft": "Salva bozza",

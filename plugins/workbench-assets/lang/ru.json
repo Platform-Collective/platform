@@ -1,5 +1,17 @@
 {
   "string": {
+    "Navigation": "Навигация",
+    "Issues": "Задачи",
+    "Search": "Поиск",
+    "MobileMore": "Ещё",
+    "Account": "Аккаунт",
+    "Applications": "Приложения",
+    "WorkspaceClock": "Часы рабочего пространства",
+
+    "Navigator": "Навигатор",
+    "CloseNavigator": "Закрыть навигатор",
+    "SwitchWorkspace": "Сменить рабочее пространство",
+    "Tabs": "Вкладки",
     "More": "Еще...",
     "Delete": "Удалить",
     "ShowMenu": "Показать меню",

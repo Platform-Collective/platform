@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { Analytics } from '@hcengineering/analytics'
   import { Action, Menu, ModernTab, showPopup } from '@hcengineering/ui'
   import { Widget, WidgetTab } from '@hcengineering/workbench'
   import { getResource } from '@hcengineering/platform'
@@ -22,12 +23,17 @@
   export let selected = false
   export let actions: Action[] = []
 
-  $: icon = tab.icon ?? widget.icon
+  let icon: WidgetTab['icon']
+  let iconRequest = 0
+  $: void updateIcon(tab, widget).catch(Analytics.handleError)
 
-  $: if (tab.iconComponent) {
-    void getResource(tab.iconComponent).then((res) => {
-      icon = res
-    })
+  async function updateIcon(tab: WidgetTab, widget: Widget): Promise<void> {
+    const request = ++iconRequest
+    icon = tab.icon ?? widget.icon
+    if (tab.iconComponent !== undefined) {
+      const component = await getResource(tab.iconComponent)
+      if (request === iconRequest) icon = component
+    }
   }
 
   function handleMenu(event: CustomEvent<MouseEvent>): void {
@@ -43,6 +49,7 @@
 
 <ModernTab
   label={tab.name}
+  hasMenu={actions.length > 0}
   labelIntl={tab.label ?? widget.label}
   highlighted={selected}
   orientation="vertical"

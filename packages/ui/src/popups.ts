@@ -14,6 +14,13 @@ import type {
 
 import { Analytics } from '@hcengineering/analytics'
 import { modalStore } from './modals'
+import {
+  getOverlayOwner,
+  overlayPopupClosed,
+  overlayPopupOpened,
+  reconcileOverlayPopups,
+  setOverlayPopupReconciler
+} from './overlay'
 
 export interface CompAndProps {
   type?: 'popup'
@@ -34,6 +41,7 @@ export interface CompAndProps {
   dock?: boolean
 
   // Internal
+  requestClose?: () => boolean
   closing?: boolean
 }
 
@@ -63,11 +71,94 @@ export function updatePopup (id: string, props: Partial<CompAndProps>): void {
   })
 }
 
-function addPopup (props: CompAndProps): void {
-  modalStore.update((modals) => {
-    modals.push(props)
-    return modals
-  })
+interface PopupRequest {
+  id: string
+  category: string
+  owner: object | undefined
+  parent?: PopupRequest
+  cancelled: boolean
+}
+
+const requests = new Map<string, PopupRequest>()
+const closingPopups = new Set<string>()
+
+function reconcile (): void {
+  reconcileOverlayPopups(
+    get(popupstore)
+      .filter((popup) => popup.dock !== true)
+      .map((popup) => popup.id)
+  )
+}
+setOverlayPopupReconciler(reconcile)
+
+function invalidate (request: PopupRequest): void {
+  request.cancelled = true
+  for (const candidate of requests.values()) {
+    if (candidate.parent === request) invalidate(candidate)
+  }
+  if (requests.get(request.id) === request) requests.delete(request.id)
+}
+
+function removePopup (popup: CompAndProps): void {
+  const request = requests.get(popup.id)
+  if (request !== undefined) invalidate(request)
+  modalStore.update((modals) => modals.filter((modal) => modal !== popup))
+  overlayPopupClosed(popup.id)
+  reconcile()
+}
+
+function dismiss (popup: CompAndProps, authorized = false): boolean {
+  if (closingPopups.has(popup.id)) {
+    removePopup(popup)
+    return true
+  }
+  closingPopups.add(popup.id)
+  try {
+    if (!authorized && popup.requestClose !== undefined) return popup.requestClose()
+    if (!authorized) popup.onClose?.(undefined)
+    removePopup(popup)
+    return true
+  } finally {
+    closingPopups.delete(popup.id)
+  }
+}
+
+// Check structural barriers before any mutation; then close from the top down.
+function dismissThrough (popup: CompAndProps, authorized = false, category?: string): boolean {
+  if (getOverlayOwner() === undefined) return dismiss(popup, authorized)
+
+  const stack = get(popupstore).filter((candidate) => candidate.dock !== true)
+  const index = stack.indexOf(popup)
+  const above = index < 0 ? [] : stack.slice(index + 1)
+  if (
+    above.some(
+      (candidate) =>
+        candidate.options.fixed === true || (category !== undefined && candidate.options.category !== category)
+    )
+  ) {
+    return false
+  }
+  for (const candidate of above.reverse()) {
+    if (!dismiss(candidate)) return false
+  }
+  return dismiss(popup, authorized)
+}
+
+function addPopup (props: CompAndProps, anchor: HTMLElement | null): void {
+  if (
+    !overlayPopupOpened(
+      props.id,
+      () => {
+        if (props.options.fixed === true) return false
+        return dismiss(props)
+      },
+      anchor
+    )
+  ) {
+    return
+  }
+  modalStore.update((modals) => [...modals, props])
+  reconcile()
 }
 
 function checkDockPosition (refId: string | undefined): boolean {
@@ -87,9 +178,11 @@ function wrapPopupCallback (
 ): ((result: any) => void) | undefined {
   if (callback === undefined) return undefined
 
-  return (result) => {
+  return (result): void => {
     void Promise.resolve()
-      .then(() => callback(result))
+      .then(async () => {
+        await callback(result)
+      })
       .catch((err) => {
         Analytics.handleError(err)
         console.error(err)
@@ -115,16 +208,32 @@ export function showPopup (
   }
 ): PopupResult {
   const id = options?.id ?? `${popupId++}`
-  const closePopupOp = (): void => {
-    modalStore.update((popups) => {
-      const pos = popups.findIndex((p) => (p as CompAndProps).id === id && p.type === 'popup')
-      if (pos !== -1) {
-        popups.splice(pos, 1)
-      }
-      return popups
-    })
+  const existing = get(popupstore).find((popup) => popup.id === id)
+  const previous = requests.get(id)
+  const replaceable = existing === undefined || dismissThrough(existing, true)
+  if (replaceable && previous !== undefined) invalidate(previous)
+  const owner = getOverlayOwner()
+  const parent =
+    owner === undefined
+      ? undefined
+      : get(popupstore)
+          .filter((popup) => popup.dock !== true)
+          .at(-1)
+  const request: PopupRequest = {
+    id,
+    category: options.category,
+    owner,
+    parent: parent === undefined ? undefined : requests.get(parent.id),
+    cancelled: !replaceable
   }
-  closePopupOp()
+  if (replaceable) requests.set(id, request)
+  const closePopupOp = (): void => {
+    if (request.cancelled || requests.get(id) !== request) return
+    const popup = get(popupstore).find((candidate) => candidate.id === id)
+    if (popup === undefined) invalidate(request)
+    else if (closingPopups.has(id)) removePopup(popup)
+    else dismissThrough(popup, true)
+  }
   const anchor = document.activeElement as HTMLElement
   const editable = anchor?.isContentEditable || anchor?.tagName === 'INPUT' || anchor?.tagName === 'TEXTAREA'
   if (anchor != null && !editable) anchor.blur()
@@ -146,14 +255,22 @@ export function showPopup (
   if (typeof component === 'string') {
     getResource(component)
       .then((resolved) => {
-        addPopup({ ...data, is: resolved })
+        if (
+          request.cancelled ||
+          requests.get(id) !== request ||
+          (request.owner !== undefined && getOverlayOwner() !== request.owner) ||
+          request.parent?.cancelled === true
+        ) {
+          return
+        }
+        addPopup({ ...data, is: resolved }, anchor)
       })
       .catch((err) => {
         Analytics.handleError(err)
         console.error(err)
       })
-  } else {
-    addPopup({ ...data, is: component })
+  } else if (!request.cancelled) {
+    addPopup({ ...data, is: component }, anchor)
   }
   return {
     id,
@@ -165,30 +282,22 @@ export function showPopup (
 }
 
 export function closePopup (category?: string): void {
-  modalStore.update((popups) => {
-    if (category !== undefined) {
-      popups = popups.filter((p) => p.type === 'popup' && p.options.category !== category)
-    } else {
-      for (let i = popups.length - 1; i >= 0; i--) {
-        if (popups[i].type !== 'popup') continue
-        const popi = popups[i] as CompAndProps
-        if (popi.options.fixed !== true) {
-          const isClosing = popi.closing ?? false
-          if (popups[i].type === 'popup') {
-            popi.closing = true
-          }
-          if (!isClosing) {
-            // To prevent possible recursion, we need to check if we call some code from popup close, to do close.
-            popi.onClose?.(undefined)
-          }
-          popi.closing = false
-          popups.splice(i, 1)
-          break
-        }
-      }
+  for (const request of [...requests.values()]) {
+    if (
+      (category === undefined || request.category === category) &&
+      !get(popupstore).some((popup) => popup.id === request.id)
+    ) {
+      invalidate(request)
     }
-    return popups
-  })
+  }
+  const candidates = get(popupstore).filter((popup) =>
+    category === undefined ? popup.options.fixed !== true : popup.options.category === category
+  )
+  for (const popup of candidates.reverse()) {
+    if (category !== undefined && getOverlayOwner() === undefined) removePopup(popup)
+    else if (!dismissThrough(popup, false, category)) break
+    if (category === undefined) break
+  }
 }
 
 /**
@@ -497,6 +606,7 @@ export function pin (id: string): void {
     }
     return popups
   })
+  reconcile()
 }
 
 export function unpin (): void {
@@ -505,4 +615,5 @@ export function unpin (): void {
     return popups
   })
   localStorage.removeItem('dock-popup')
+  reconcile()
 }

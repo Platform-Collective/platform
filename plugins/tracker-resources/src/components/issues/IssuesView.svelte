@@ -5,6 +5,7 @@
   import { Issue, TrackerEvents } from '@hcengineering/tracker'
   import {
     Button,
+    deviceOptionsStore,
     IconAdd,
     IModeSelector,
     ModeSelector,
@@ -14,6 +15,7 @@
   } from '@hcengineering/ui'
   import { ViewOptions, Viewlet } from '@hcengineering/view'
   import {
+    compactListLayoutKey,
     FilterBar,
     FilterButton,
     InlineFilterChips,
@@ -29,11 +31,19 @@
     shouldShowSearchEmptyState,
     viewOptionStore
   } from '@hcengineering/view-resources'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, setContext } from 'svelte'
+  import { derived } from 'svelte/store'
+  import type { CompactListLayout } from '@hcengineering/view-resources'
   import tracker from '../../plugin'
   import CreateIssue from '../CreateIssue.svelte'
   import GanttToolbarBar from '../gantt/GanttToolbarBar.svelte'
   import SearchEmptyState from '../SearchEmptyState.svelte'
+
+  setContext<CompactListLayout>(compactListLayoutKey, {
+    enabled: derived(deviceOptionsStore, (device) => device.docWidth <= 767),
+    primaryKey: 'title',
+    metadataKeys: ['issue', 'status', 'assignee', 'priority']
+  })
 
   function newIssue(): void {
     showPopup(CreateIssue, { space, shouldSaveDraft: true }, 'top')
@@ -158,6 +168,7 @@
   modeSelectorProps={isGanttMode ? undefined : modeSelectorProps}
   overrideSearch={true}
   shrinkSearch={isGanttMode}
+  compact={$deviceOptionsStore.docWidth <= 767 && !isGanttMode}
 >
   <svelte:fragment slot="header-tools">
     <ViewletSettingButton
@@ -206,7 +217,7 @@
         value={searchRaw}
         on:change={onSearchChange}
         scope={viewOptions?.searchScope ?? 'all'}
-        collapsed
+        collapsed={$deviceOptionsStore.docWidth > 767}
       />
       <FilterButton _class={tracker.class.Issue} {space} />
     {/if}

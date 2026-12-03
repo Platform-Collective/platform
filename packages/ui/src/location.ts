@@ -19,6 +19,7 @@ import { type Plugin } from '@hcengineering/platform'
 import { derived, get, writable } from 'svelte/store'
 
 import { closePopup } from './popups'
+import { deferOverlayNavigation } from './overlay'
 import { type Location as PlatformLocation } from './types'
 
 export function locationToUrl (location: PlatformLocation): string {
@@ -140,9 +141,22 @@ function isRunningInElectron (): boolean {
 }
 
 export const desktopPlatform = window.desktopPlatform ?? isRunningInElectron()
-const locationWritable = writable(getRawCurrentLocation())
+function initialLocation (): PlatformLocation {
+  const stored: unknown = history.state?.location
+  if (
+    desktopPlatform &&
+    stored !== null &&
+    typeof stored === 'object' &&
+    'path' in stored &&
+    Array.isArray(stored.path) &&
+    stored.path.every((segment: unknown) => typeof segment === 'string')
+  ) {
+    return clone(stored)
+  }
+  return getRawCurrentLocation()
+}
 
-console.log('desktopPlatform', window.desktopPlatform)
+const locationWritable = writable(initialLocation())
 
 if (!desktopPlatform) {
   window.addEventListener('popstate', () => {
@@ -150,7 +164,7 @@ if (!desktopPlatform) {
   })
 } else {
   window.addEventListener('popstate', (state) => {
-    if (state.state.location !== undefined) {
+    if (state.state?.location !== undefined) {
       locationWritable.set(state.state.location)
     }
   })
@@ -172,8 +186,8 @@ export function getLocation (): PlatformLocation {
   return clone(get(location))
 }
 
-export const resolvedLocationStore = writable(getRawCurrentLocation())
-let resolvedLocation = getRawCurrentLocation()
+export const resolvedLocationStore = writable(initialLocation())
+let resolvedLocation = initialLocation()
 
 export function setResolvedLocation (location: PlatformLocation): void {
   resolvedLocation = location
@@ -197,9 +211,20 @@ export function setLocationStorageKey (storageKey: string): void {
 }
 
 export function navigate (location: PlatformLocation, replace = false): boolean {
-  closePopup()
   const cur = locationToUrl(getCurrentLocation())
   const url = locationToUrl(location)
+  if (
+    deferOverlayNavigation(
+      () => {
+        navigate(location, replace)
+      },
+      () => locationToUrl(getCurrentLocation()) === url
+    )
+  ) {
+    return false
+  }
+  if (cur === url) return false
+  closePopup()
   if (cur !== url) {
     const data = !desktopPlatform ? null : { location }
     const _url = !desktopPlatform ? url : undefined

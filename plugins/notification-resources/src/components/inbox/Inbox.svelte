@@ -33,7 +33,8 @@
     Scroller,
     Separator,
     TabItem,
-    TabList
+    TabList,
+    viewportStore
   } from '@hcengineering/ui'
   import view, { decodeObjectURI } from '@hcengineering/view'
   import { parseLinkId } from '@hcengineering/view-resources'
@@ -71,6 +72,7 @@
   const linkProviders = client.getModel().findAllSync(view.mixin.LinkIdProvider, {})
 
   let syncLocationToken = 0
+  let needRestoreLoc = true
 
   let urlObjectId: Ref<Doc> | undefined = undefined
   let urlObjectClass: Ref<Class<Doc>> | undefined = undefined
@@ -176,13 +178,19 @@
     }
 
     if (loc?.loc.path[3] == null) {
+      selectedContextId = undefined
       selectedContext = undefined
+      selectedMessage = undefined
       urlObjectId = undefined
       urlObjectClass = undefined
-      restoreLocation(newLocation, notificationId)
+      if (needRestoreLoc) {
+        needRestoreLoc = false
+        restoreLocation(newLocation, notificationId)
+      }
       return
     }
 
+    needRestoreLoc = false
     const [id, _class] = decodeObjectURI(loc?.loc.path[3] ?? '')
     const _id = await parseLinkId(linkProviders, id, _class)
     if (token !== syncLocationToken) return
@@ -435,49 +443,48 @@
 />
 
 <div class="hulyPanels-container">
-  {#if $deviceInfo.navigator.visible}
-    <div
-      class="antiPanel-navigator {$deviceInfo.navigator.direction === 'horizontal'
-        ? 'portrait'
-        : 'landscape'} border-left"
-      class:fly={$deviceInfo.navigator.float}
-    >
-      <div class="antiPanel-wrap__content hulyNavPanel-container">
-        <div class="hulyNavPanel-header withButton small">
-          <span class="overflow-label"><Label label={notification.string.Inbox} /></span>
-          <div class="flex-row-center flex-gap-2">
-            <SettingsButton {items} />
-            <InboxMenuButton />
-          </div>
+  <div
+    class="inbox-list"
+    class:antiPanel-navigator={!$viewportStore.compact}
+    class:hulyComponent={$viewportStore.compact}
+    class:border-left={!$viewportStore.compact}
+    class:inbox-hidden={$viewportStore.compact && selectedContextId !== undefined}
+  >
+    <div class="antiPanel-wrap__content hulyNavPanel-container">
+      <div class="hulyNavPanel-header withButton small">
+        <span class="overflow-label"><Label label={notification.string.Inbox} /></span>
+        <div class="flex-row-center flex-gap-2">
+          <SettingsButton {items} />
+          <InboxMenuButton />
         </div>
+      </div>
 
-        <div class="tabs">
-          <TabList items={tabItems} selected={selectedTabId} on:select={selectTab} padding={'var(--spacing-1) 0'} />
-        </div>
+      <div class="tabs">
+        <TabList items={tabItems} selected={selectedTabId} on:select={selectTab} padding="var(--spacing-1) 0" />
+      </div>
 
-        <Scroller bind:divScroll={inboxScroller} padding="0" onScroll={handleInboxScroll}>
+      <Scroller bind:divScroll={inboxScroller} padding="0" onScroll={handleInboxScroll}>
+        {#if filteredData.size === 0}
+          <div class="inbox-empty"><Label label={notification.string.NoNotifications} /></div>
+        {:else}
           <InboxGroupedListView
             data={filteredData}
             selectedContext={selectedContextId}
             archived={showArchive}
             on:click={selectContext}
           />
-        </Scroller>
-      </div>
-      {#if !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
-        <Separator name="inbox" float={$deviceInfo.navigator.float ? 'navigator' : true} index={0} />
-      {/if}
+        {/if}
+      </Scroller>
     </div>
-    <Separator
-      name="inbox"
-      float={$deviceInfo.navigator.float}
-      index={0}
-      color={'transparent'}
-      separatorSize={0}
-      short
-    />
+  </div>
+  {#if !$viewportStore.compact}
+    <Separator name="inbox" index={0} />
   {/if}
-  <div bind:this={replacedPanel} class="hulyComponent">
+  <div
+    bind:this={replacedPanel}
+    class="hulyComponent"
+    class:inbox-hidden={$viewportStore.compact && selectedContextId === undefined}
+  >
     {#if selectedContext && selectedComponent}
       <Component
         is={selectedComponent}
@@ -501,6 +508,21 @@
 </div>
 
 <style lang="scss">
+  .inbox-hidden {
+    display: none;
+  }
+
+  .inbox-list.hulyComponent {
+    width: 100%;
+  }
+
+  .inbox-empty {
+    display: flex;
+    justify-content: center;
+    padding: var(--spacing-2);
+    color: var(--global-secondary-TextColor);
+  }
+
   .tabs {
     display: flex;
     align-items: center;

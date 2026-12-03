@@ -25,7 +25,8 @@ export class ChannelPage extends CommonPage {
   readonly channelName = (channel: string): Locator => this.page.getByText('general random').getByText(channel)
   readonly channelTab = (): Locator => this.page.getByRole('link', { name: 'Channels' }).getByRole('button')
   readonly channelTable = (): Locator => this.page.getByRole('table')
-  readonly channel = (channel: string): Locator => this.page.getByRole('button', { name: channel })
+  readonly channel = (channel: string): Locator =>
+    this.page.getByTestId('contentPanel').getByRole('button', { name: channel })
   readonly channelNameOnDetail = (channel: string): Locator =>
     this.page
       .locator('span.labelOnPanel', { hasText: 'Name' })

@@ -94,6 +94,10 @@ export class ContractPage {
     await this.employeeButton(Employee).click()
   }
 
+  async clickCreateContact (name: 'Person' | 'Employee'): Promise<void> {
+    await this.page.getByRole('button', { name, exact: true }).and(this.page.locator('button[type="submit"]')).click()
+  }
+
   async clickFirstNameInput (): Promise<void> {
     await this.firstNameInput().click()
   }

@@ -584,7 +584,7 @@ export async function connect (title: string): Promise<Client | undefined> {
   document.title = [wsUrl, title].filter((it) => it).join(' - ')
   _clientSet = true
   await ctx.with('set-client', {}, async () => {
-    await setClient(newClient)
+    await setClient(newClient, { workspace: wsUrl, account: me.uuid })
     await setCommunicationClient(newClient)
   })
   await ctx.with('broadcast-connected', {}, async () => {

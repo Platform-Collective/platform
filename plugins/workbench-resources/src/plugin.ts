@@ -21,7 +21,19 @@ import { type AnyComponent } from '@hcengineering/ui/src/types'
 
 export default mergeIds(workbenchId, workbench, {
   string: {
+    Navigation: '' as IntlString,
+    Issues: '' as IntlString,
+    Search: '' as IntlString,
+    MobileMore: '' as IntlString,
+    Account: '' as IntlString,
+    Applications: '' as IntlString,
+    WorkspaceClock: '' as IntlString,
+
     More: '' as IntlString,
+    Navigator: '' as IntlString,
+    CloseNavigator: '' as IntlString,
+    SwitchWorkspace: '' as IntlString,
+    Tabs: '' as IntlString,
     Delete: '' as IntlString,
     ShowMenu: '' as IntlString,
     HideMenu: '' as IntlString,

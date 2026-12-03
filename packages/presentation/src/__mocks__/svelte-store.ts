@@ -36,6 +36,10 @@ export interface Derived<T> extends Readable<T> {
   _getValue?: () => T
 }
 
+export const readonly = <T> (store: Readable<T>): Readable<T> => ({
+  subscribe: store.subscribe.bind(store)
+})
+
 export const writable = <T> (initialValue: T): Writable<T> => {
   let value = initialValue
   const subscribers = new Set<Subscriber<T>>()

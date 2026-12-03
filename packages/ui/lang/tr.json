@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "Metin yazın...",
         "Ok": "Tamam",
         "Cancel": "İptal",
+        "Close": "Kapat",
+        "UnableToCloseOverlay": "Bu görünüm kapatılamadı. Lütfen tekrar deneyin.",
         "Save": "Kaydet",
         "Publish": "Yayınla",
         "SaveDraft": "Taslak kaydet",
