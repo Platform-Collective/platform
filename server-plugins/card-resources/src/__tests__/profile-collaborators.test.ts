@@ -15,7 +15,7 @@ it.each([
   { derived: false, actor: socialId, lookup: contact.class.SocialIdentity }
 ])('looks up the derived profile actor using $lookup', async ({ derived, actor, lookup }) => {
   const ctx = new MeasureMetricsContext('profile-collaborators', {})
-  ctx.contextData = {
+  const session: Pick<SessionData, 'account'> = {
     account: {
       uuid: accountId,
       role: AccountRole.User,
@@ -23,7 +23,8 @@ it.each([
       socialIds: [socialId],
       fullSocialIds: []
     }
-  } as SessionData
+  }
+  ctx.contextData = session
   const findAll = jest.fn().mockResolvedValue([])
   const control = {
     ctx,
