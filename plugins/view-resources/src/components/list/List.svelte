@@ -33,6 +33,8 @@
   import { buildConfigLookup } from '../../utils'
   import { getResultOptions, getResultQuery } from '../../viewOptions'
   import ListCategories from './ListCategories.svelte'
+  import { getCategoryReadOptions } from './category-read-options'
+  import { getListSorting } from './sorting'
 
   export let _class: Ref<Class<Doc>>
   export let space: Ref<Space> | undefined = undefined
@@ -100,12 +102,13 @@
   const docsQuery = createQuery()
   const docsQuerySlow = createQuery()
 
+  let configOptions: FindOptions<Doc> | undefined
   $: lookup = buildConfigLookup(client.getHierarchy(), _class, config, options?.lookup)
   $: configOptions = options
   $: resultOptions = {
     ...configOptions,
     ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
-    ...(orderBy !== undefined ? { sort: { [orderBy[0]]: orderBy[1] } } : {})
+    ...(orderBy !== undefined ? { sort: getListSorting(hierarchy, _class, orderBy) } : {})
   }
 
   const updateOptions = reduceCalls(async function (options: FindOptions<Doc> | undefined, viewOptions: ViewOptions) {
@@ -143,7 +146,7 @@
 
   let categoryQueryOptions: Partial<FindOptions<Doc>>
   $: categoryQueryOptions = {
-    ...noLookupSortingOptions(resultOptions),
+    ...getCategoryReadOptions(queryNoLookup, resultOptions),
     projection: {
       ...resultOptions.projection,
       _id: 1,
@@ -211,11 +214,6 @@
       }
     }
     return newQuery
-  }
-
-  function noLookupSortingOptions(options: FindOptions<Doc>): FindOptions<Doc> {
-    const { lookup, sort, ...resultOptions } = options
-    return resultOptions
   }
 
   const dispatch = createEventDispatcher()

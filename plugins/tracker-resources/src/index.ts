@@ -53,11 +53,13 @@ import CreateIssue from './components/CreateIssue.svelte'
 import EditRelatedTargets from './components/EditRelatedTargets.svelte'
 import EditRelatedTargetsPopup from './components/EditRelatedTargetsPopup.svelte'
 import GanttView from './components/gantt/GanttView.svelte'
+import CalendarView from './components/issues/CalendarView.svelte'
 import AssigneeEditor from './components/issues/AssigneeEditor.svelte'
 import DueDatePresenter from './components/issues/DueDatePresenter.svelte'
 import EditIssue from './components/issues/edit/EditIssue.svelte'
 import IssueExtra from './components/issues/IssueExtra.svelte'
 import IssueItem from './components/issues/IssueItem.svelte'
+import MilestoneSearchItem from './components/milestones/MilestoneSearchItem.svelte'
 import IssuePresenter from './components/issues/IssuePresenter.svelte'
 import IssuePreview from './components/issues/IssuePreview.svelte'
 import Issues from './components/issues/Issues.svelte'
@@ -103,6 +105,7 @@ import {
   resolveLocation
 } from './issues'
 import tracker from './plugin'
+import { copyIssueBranch } from './copy-issue-branch'
 import { formatIssueValue } from './issueTableFormatter'
 
 import MilestoneEditor from './components/milestones/MilestoneEditor.svelte'
@@ -234,6 +237,30 @@ export async function queryIssue<D extends Issue> (
     title: e.identifier,
     icon: tracker.icon.TrackerApplication,
     component: IssueItem
+  }))
+}
+
+export async function queryMilestone (
+  client: Client,
+  search: string,
+  filter?: { in?: RelatedDocument[], nin?: RelatedDocument[] }
+): Promise<ObjectSearchResult[]> {
+  const q: DocumentQuery<Milestone> = { label: { $like: `%${search}%` } }
+  if (filter?.in !== undefined || filter?.nin !== undefined) {
+    q._id = {}
+    if (filter.in !== undefined) {
+      q._id.$in = filter.in?.map((it) => it._id as Ref<Milestone>)
+    }
+    if (filter.nin !== undefined) {
+      q._id.$nin = filter.nin?.map((it) => it._id as Ref<Milestone>)
+    }
+  }
+
+  return (await client.findAll(tracker.class.Milestone, q, { limit: 200 })).map((e) => ({
+    doc: e,
+    title: e.label,
+    icon: tracker.icon.Milestone,
+    component: MilestoneSearchItem
   }))
 }
 
@@ -392,7 +419,7 @@ async function openIssuesOfTaskType (taskType: TaskType): Promise<void> {
       mode: view.filter.FilterObjectIn,
       index: 1
     } as unknown as Filter
-    setFilters([filter])
+    setFilters([filter], loc, tracker.class.Issue)
   }
   if (taskType === undefined) return
   const loc = getCurrentResolvedLocation()
@@ -400,9 +427,7 @@ async function openIssuesOfTaskType (taskType: TaskType): Promise<void> {
   loc.path[3] = 'all-issues'
   loc.path.length = 4
   navigate(loc)
-  setTimeout(() => {
-    setFilterTag(taskType)
-  }, 200)
+  setFilterTag(taskType)
 }
 
 export default async (): Promise<Resources> => ({
@@ -442,6 +467,7 @@ export default async (): Promise<Resources> => ({
     IssuesView,
     KanbanView,
     GanttView,
+    CalendarView,
     ProjectComponents,
     IssuePreview,
     RelationsPopup,
@@ -502,7 +528,12 @@ export default async (): Promise<Resources> => ({
   },
   completion: {
     IssueQuery: async (client: Client, query: string, filter?: { in?: RelatedDocument[], nin?: RelatedDocument[] }) =>
-      await queryIssue(tracker.class.Issue, client, query, filter)
+      await queryIssue(tracker.class.Issue, client, query, filter),
+    MilestoneQuery: async (
+      client: Client,
+      query: string,
+      filter?: { in?: RelatedDocument[], nin?: RelatedDocument[] }
+    ) => await queryMilestone(client, query, filter)
   },
   function: {
     IssueIdentifierProvider: issueIdentifierProvider,
@@ -537,6 +568,7 @@ export default async (): Promise<Resources> => ({
     FormatIssueMarkdownValue: formatIssueValue
   },
   actionImpl: {
+    CopyIssueBranch: copyIssueBranch,
     Move: move,
     EditWorkflowStatuses: editWorkflowStatuses,
     EditProject: editProject,

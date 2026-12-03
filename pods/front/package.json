@@ -30,7 +30,7 @@
     "_phase:validate": "compile validate"
   },
   "bashScripts": {
-    "package": "rm -rf ./dist && cp -r ../../dev/prod/dist . && cp -r ../../dev/prod/public/* ./dist/ && rm ./dist/config.json",
+    "package": "rm -rf ./dist && cp -r ../../dev/prod/dist . && cp -r ../../dev/prod/public/* ./dist/ && rm ./dist/config.json && node ./compress-static.cjs ./dist",
     "run-local": "cross-env MINIO_ACCESS_KEY=minioadmin MINIO_SECRET_KEY=minioadmin MINIO_ENDPOINT=localhost SERVER_SECRET='secret' ACCOUNTS_URL=http://localhost:3000 UPLOAD_URL=/files MODEL_VERSION=$(node ../../common/scripts/show_version.js) VERSION=$(node ../../common/scripts/show_tag.js) PUBLIC_DIR='.' ts-node ./src/__start.ts"
   },
   "devDependencies": {
@@ -69,7 +69,7 @@
     "@hcengineering/server-core": "workspace:^0.7.19",
     "@hcengineering/server-token": "workspace:^0.7.18",
     "@hcengineering/attachment": "workspace:^0.7.0",
-    "body-parser": "^1.20.3",
+    "body-parser": "^1.20.9",
     "sharp": "~0.35.3",
     "@hcengineering/analytics": "workspace:^0.7.19",
     "@hcengineering/analytics-service": "workspace:^0.7.19"

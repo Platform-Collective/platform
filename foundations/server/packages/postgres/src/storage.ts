@@ -94,6 +94,7 @@ import {
   translateDomain
 } from './schemas'
 import { type ValueType } from './types'
+import { buildSortingRules } from './sorting'
 import {
   convertArrayParams,
   convertDoc,
@@ -251,7 +252,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     const sqlChunks: string[] = [`SELECT * FROM ${tdomain}`]
     sqlChunks.push(`WHERE ${this.buildRawQuery(vars, tdomain, query, options)}`)
     if (options?.sort !== undefined) {
-      sqlChunks.push(this.buildRawOrder(tdomain, options.sort))
+      sqlChunks.push(this.buildRawOrder(tdomain, options.sort, vars))
     }
     if (options?.limit !== undefined) {
       sqlChunks.push(`LIMIT ${options.limit}`)
@@ -301,7 +302,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     const sqlChunks: string[] = []
     sqlChunks.push(`WHERE ${this.buildRawQuery(vars, domain, query, options)}`)
     if (options?.sort !== undefined) {
-      sqlChunks.push(this.buildRawOrder(domain, options.sort))
+      sqlChunks.push(this.buildRawOrder(domain, options.sort, vars))
     }
     if (options?.limit !== undefined) {
       sqlChunks.push(`LIMIT ${options.limit}`)
@@ -313,7 +314,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return result.map((p) => parseDocWithProjection(p, domain, options?.projection))
   }
 
-  buildRawOrder<T extends Doc> (domain: string, sort: SortingQuery<T>): string {
+  buildRawOrder<T extends Doc> (domain: string, sort: SortingQuery<T>, vars: ValuesVariables): string {
     const res: string[] = []
     for (const key in sort) {
       const val = sort[key]
@@ -323,7 +324,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
       if (typeof val === 'number') {
         res.push(`${this.transformKey(domain, core.class.Doc, key, false)} ${val === 1 ? 'ASC' : 'DESC'}`)
       } else {
-        // todo handle custom sorting
+        const expression = this.transformKey(domain, core.class.Doc, key, false)
+        res.push(
+          buildSortingRules(
+            val,
+            (query) => this.translateQueryValue(vars, expression, query, 'common'),
+            (v) => vars.add(v, inferType(v))
+          )
+        )
       }
     }
     if (res.length > 0) {
@@ -488,15 +496,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
             sqlChunks.push(secJoin)
           }
           if (options?.sort !== undefined) {
-            sqlChunks.push(this.buildOrder(_class, domain, options.sort, joins, options.pagination !== undefined))
+            sqlChunks.push(this.buildOrder(vars, _class, domain, options.sort, joins, options.pagination !== undefined))
           }
           if (options?.limit !== undefined) {
             sqlChunks.push(`LIMIT ${escape(options.limit)}`)
           }
 
           return (await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
-            let total = options?.total === true ? 0 : -1
-            if (options?.total === true) {
+            const count = async (): Promise<number> => {
               const pvars = new ValuesVariables()
               const totalChunks: string[] = []
               const joins = this.buildJoin(_class, options?.lookup)
@@ -513,8 +520,17 @@ abstract class PostgresAdapterBase implements DbAdapter {
               const totalSql = [totalReq, ...totalChunks].join(' ')
               const totalResult = await connection.execute(totalSql, pvars.getValues())
               const parsed = Number.parseInt(totalResult[0].count)
-              total = Number.isNaN(parsed) ? 0 : parsed
+              return Number.isNaN(parsed) ? 0 : parsed
             }
+            // Without joins or a cursor, an underfilled first page contains every matching row.
+            const firstPageLimit =
+              joins.length === 0 &&
+              options?.associations === undefined &&
+              options?.pagination === undefined &&
+              options?.memoryLimit === undefined
+                ? options?.limit
+                : undefined
+            let total = options?.total === true && firstPageLimit === undefined ? await count() : -1
 
             const finalSql: string = [select, ...sqlChunks].join(' ')
             fquery = finalSql
@@ -550,6 +566,9 @@ abstract class PostgresAdapterBase implements DbAdapter {
                 ctx.error('Error in findAll', { err, sql: fquery, sqlFull, query })
                 throw err
               }
+            }
+            if (options?.total === true && firstPageLimit !== undefined) {
+              total = result.length < firstPageLimit ? result.length : await count()
             }
             if (options?.lookup === undefined && options?.associations === undefined) {
               return toFindResult(
@@ -676,7 +695,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
 
     for (const row of rows) {
-      const doc = toWithLookup<T>(parseDoc(row, getSchema(row._class)))
+      const doc = toWithLookup<T>(parseDoc(row, getSchema(domain)))
 
       const lookup = doc.$lookup as Record<string, any>
 
@@ -760,7 +779,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
       const nextParentMap = new Map<string, WithLookup<Doc>>()
       for (const row of rows) {
         const parentId = row.parent_id
-        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(row._class))
+        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(domain))
 
         const parent = parentMap.get(parentId)
         if (parent === undefined) continue
@@ -1049,6 +1068,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
   }
 
   private buildOrder<T extends Doc> (
+    vars: ValuesVariables,
     _class: Ref<Class<T>>,
     baseDomain: string,
     sort: SortingQuery<T>,
@@ -1094,7 +1114,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
           )
         }
       } else {
-        // todo handle custom sorting
+        const expression = this.getKey(_class, baseDomain, escape(_key), joins)
+        res.push(
+          buildSortingRules(
+            val,
+            (query) => this.translateQueryValue(vars, expression, query, 'common'),
+            (v) => vars.add(v, inferType(v))
+          )
+        )
       }
     }
     if (res.length > 0) {
@@ -1428,9 +1455,13 @@ abstract class PostgresAdapterBase implements DbAdapter {
           case '$in':
             switch (type) {
               case 'common':
-                if (Array.isArray(val) && val.includes(null)) {
-                  const vv = vars.addArray(val, valType)
-                  res.push(`(${tlkey} = ANY(${vv}) OR ${tkey} IS NULL)`)
+                if (Array.isArray(val) && val.some((it) => it == null)) {
+                  if (val.every((it) => it == null)) {
+                    res.push(`${tkey} IS NULL`)
+                  } else {
+                    const vv = vars.addArray(val, valType)
+                    res.push(`(${tlkey} = ANY(${vv}) OR ${tkey} IS NULL)`)
+                  }
                 } else {
                   if (val.length > 0) {
                     res.push(`${tlkey} = ANY(${vars.addArray(val, valType)})`)
@@ -1454,8 +1485,12 @@ abstract class PostgresAdapterBase implements DbAdapter {
             }
             break
           case '$nin':
-            if (Array.isArray(val) && val.includes(null)) {
-              res.push(`(${tlkey} != ALL(${vars.addArray(val, valType)}) AND ${tkey} IS NOT NULL)`)
+            if (Array.isArray(val) && val.some((it) => it == null)) {
+              if (val.every((it) => it == null)) {
+                res.push(`${tkey} IS NOT NULL`)
+              } else {
+                res.push(`(${tlkey} != ALL(${vars.addArray(val, valType)}) AND ${tkey} IS NOT NULL)`)
+              }
             } else if (Array.isArray(val) && val.length > 0) {
               res.push(`${tlkey} != ALL(${vars.addArray(val, valType)})`)
             }

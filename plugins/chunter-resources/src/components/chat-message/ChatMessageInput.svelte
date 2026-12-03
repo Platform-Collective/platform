@@ -20,12 +20,15 @@
   import { Class, Doc, generateId, getCurrentAccount, Ref, type CommitResult } from '@hcengineering/core'
   import { createQuery, DraftController, draftsStore, getClient } from '@hcengineering/presentation'
   import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount } from 'svelte'
   import { getObjectId } from '@hcengineering/view-resources'
   import { ThrottledCaller } from '@hcengineering/ui'
   import { getSpace, editingMessageStore } from '@hcengineering/activity-resources'
+  import { isElementFromSidebar } from '@hcengineering/workbench-resources'
 
   import { getChannelSpace } from '../../utils'
+  import { getChatMessageEditData, type ChatMessageInputData } from '../../chat-message-utils'
+  import { registerQuoteInput } from '../../quote-action'
   import ChannelTypingInfo from '../ChannelTypingInfo.svelte'
 
   export let object: Doc
@@ -66,6 +69,17 @@
   let _id = currentMessage._id
   let inputContent = currentMessage.message
 
+  onMount(() => {
+    if (chatMessage !== undefined || _class === chunter.class.ThreadMessage) return
+
+    return registerQuoteInput({
+      objectId: object._id,
+      isSidebar: boundary !== undefined && isElementFromSidebar(boundary),
+      element: boundary,
+      appendMarkup: (markup) => inputRef.appendMarkup(markup)
+    })
+  })
+
   $: if (currentDraft != null) {
     createdMessageQuery.query(_class, { _id, space: getSpace(object) }, (result: ChatMessage[]) => {
       if (result.length > 0 && _id !== chatMessage?._id) {
@@ -80,6 +94,7 @@
   function clear(): void {
     currentMessage = getDefault()
     _id = currentMessage._id
+    inputContent = EmptyMarkup
     inputRef.removeDraft(false)
   }
 
@@ -205,12 +220,11 @@
     return await operations.commit()
   }
 
-  async function editMessage(event: CustomEvent): Promise<void> {
+  async function editMessage(event: CustomEvent<ChatMessageInputData>): Promise<void> {
     if (chatMessage === undefined) {
       return
     }
-    const { message, attachments } = event.detail
-    await client.update(chatMessage, { message, attachments, editedOn: Date.now() })
+    await client.update(chatMessage, getChatMessageEditData(event.detail, Date.now()))
   }
   export function submit(): void {
     inputRef.submit()
