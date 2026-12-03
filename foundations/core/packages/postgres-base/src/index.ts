@@ -258,7 +258,8 @@ class ConnectionInfo {
   ) {}
 
   async withReserve (action: (reservedClient: DBClient) => Promise<any>, forced: boolean = false): Promise<any> {
-    if (this.managed && !this.released) {
+    if (this.managed) {
+      // Also after release: queue behind a running action instead of taking its connection.
       return await this.withHeld(action)
     }
     let reserved: DBClient | undefined

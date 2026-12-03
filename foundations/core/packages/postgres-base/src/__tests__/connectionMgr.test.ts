@@ -5,9 +5,10 @@ import { ConnectionMgr, type DBClient } from '..'
 /** Fake pool: reserve() waits for a free connection, like postgres.js. */
 function createPool (max: number): {
   client: DBClient
-  stats: { reserved: number, maxReserved: number, totalReserves: number }
+  stats: { reserved: number, maxReserved: number, totalReserves: number, overlaps: number }
 } {
-  const stats = { reserved: 0, maxReserved: 0, totalReserves: 0 }
+  // overlaps: BEGIN on a connection that already has an open transaction.
+  const stats = { reserved: 0, maxReserved: 0, totalReserves: 0, overlaps: 0 }
   const waiters: Array<() => void> = []
   const execute = async (): Promise<any> => {
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -15,8 +16,17 @@ function createPool (max: number): {
   }
   const reserved = (): DBClient => {
     let released = false
+    let inTx = false
     return {
-      execute,
+      execute: async (query: string) => {
+        if (query.startsWith('BEGIN')) {
+          if (inTx) stats.overlaps++
+          inTx = true
+        } else if (query.startsWith('COMMIT') || query.startsWith('ROLLBACK')) {
+          inTx = false
+        }
+        return await execute()
+      },
       raw: () => undefined as any,
       reserve: async () => {
         throw new Error('nested reserve')
@@ -135,6 +145,50 @@ describe('ConnectionMgr managed contexts', () => {
 
     resume()
     await running
+    expect(stats.reserved).toBe(0)
+  })
+
+  it('does not give a running connection to a retry after the context is released', async () => {
+    const { client, stats } = createPool(4)
+    const mgr = new ConnectionMgr(client)
+    mgr.getConnection('req', 'm', true)
+
+    // B fails with a retryable error and backs off...
+    let attempts = 0
+    let onFailed = (): void => {}
+    const failed = new Promise<void>((resolve) => {
+      onFailed = resolve
+    })
+    const b = mgr.write('req', 'm', async (c) => {
+      if (attempts++ === 0) {
+        onFailed()
+        throw Object.assign(new Error('retry'), { code: '40001' })
+      }
+      await c.execute('b')
+    })
+    await failed
+
+    // ...while A holds the connection inside a transaction, and the context is released.
+    let unblock = (): void => {}
+    let onStarted = (): void => {}
+    const started = new Promise<void>((resolve) => {
+      onStarted = resolve
+    })
+    const a = mgr.write('req', 'm', async (c) => {
+      onStarted()
+      await new Promise<void>((resolve) => {
+        unblock = resolve
+      })
+      await c.execute('a')
+    })
+    await started
+    mgr.release('req')
+    await new Promise((resolve) => setTimeout(resolve, 60)) // B retries now
+    unblock()
+
+    await withTimeout(Promise.all([a, b]))
+    expect(attempts).toBe(2)
+    expect(stats.overlaps).toBe(0)
     expect(stats.reserved).toBe(0)
   })
 
