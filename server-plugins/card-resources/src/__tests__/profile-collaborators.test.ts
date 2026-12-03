@@ -2,8 +2,8 @@
 import card from '@hcengineering/card'
 import contact, { type Person, type UserProfile } from '@hcengineering/contact'
 import { AccountRole, MeasureMetricsContext, TxFactory } from '@hcengineering/core'
-import type { AccountUuid, MarkupBlobRef, PersonId, Rank, Ref } from '@hcengineering/core'
-import type { SessionData, TriggerControl } from '@hcengineering/server-core'
+import type { AccountUuid, MarkupBlobRef, PersonId, Ref, SessionData } from '@hcengineering/core'
+import type { TriggerControl } from '@hcengineering/server-core'
 import resources from '../index'
 
 const socialId = 'joining-identity' as PersonId
@@ -34,7 +34,7 @@ it.each([
   const tx = new TxFactory(actor, derived).createTxCreateDoc<UserProfile>(contact.class.UserProfile, card.space.Default, {
     person: 'joining-person' as Ref<Person>,
     title: 'Joining person',
-    rank: '0|test:' as Rank,
+    rank: '0|test:',
     content: '' as MarkupBlobRef,
     parentInfo: [],
     blobs: {}
