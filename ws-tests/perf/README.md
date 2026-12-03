@@ -37,6 +37,39 @@ Results are written to `perf-results/`:
 | `PERF_WRITE_WORKSPACE` | `perf-write` | Disposable workspace for write scenarios, empty to skip them. Must differ from both read workspaces |
 | `PERF_SECRET` | `secret` | Server secret, used only to create the Employee mixin during setup |
 
+## Generating data
+
+`src/seed-workspace.ts` fills a disposable workspace with tracker data of a chosen size, for manual checks and for scenarios on realistic volumes. It creates:
+
+- employees;
+- one tracker project (`SEED`) with components;
+- issues with a random assignee and component;
+- a change history of a few assignee changes per issue (`TxUpdateDoc` rows in `tx`).
+
+Seeding is incremental: it only adds what is missing up to the requested counts, so you can grow a workspace step by step or resume a partial run.
+
+```bash
+cd ws-tests
+./tool.sh create-workspace perf-seed email:user1      # MongoDB region
+# or, for CockroachDB: ./tool-europe.sh create-workspace perf-seed email:user1 --region europe
+./tool.sh assign-workspace user1 perf-seed
+cd perf
+rushx build && SEED_USERS=500 SEED_ISSUES=5000 rushx seed
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SEED_WORKSPACE` | `perf-seed` | Target workspace. Must not be `api-tests` / `api-tests-cr` |
+| `SEED_USERS` | `100` | Employees |
+| `SEED_ISSUES` | `1000` | Issues |
+| `SEED_UPDATES` | `3` | Assignee changes per issue |
+| `SEED_COMPONENTS` | `10` | Components |
+| `SEED_CONCURRENCY` | `2` | Parallel requests |
+
+The `PERF_URL`, `PERF_EMAIL`, `PERF_PASSWORD` and `PERF_SECRET` variables are reused.
+
+Keep `SEED_CONCURRENCY` low. The transactor's PostgreSQL/CockroachDB pool has 10 connections, and with per-request connection reservation (`USE_RESERVE_CTX`, on by default) a request can hold more than one. Around 16 concurrent tx requests to one workspace can exhaust the pool and hang that workspace until the transactor is restarted.
+
 ## Adding a scenario
 
 Add an entry to `src/scenarios.ts`. `prepare()` runs once (not measured) and returns the operation that is measured on each sample.

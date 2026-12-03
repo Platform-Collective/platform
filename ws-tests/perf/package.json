@@ -11,6 +11,7 @@
     "build:watch": "compile",
     "test": "echo 'run perf' for performance scenarios",
     "perf": "node lib/index.js",
+    "seed": "node lib/seed-workspace.js",
     "format": "format src",
     "_phase:build": "compile transpile src",
     "_phase:test": "echo 'run perf' for performance scenarios",
