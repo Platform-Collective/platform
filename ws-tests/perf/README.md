@@ -9,6 +9,8 @@ It exits with a non-zero code only when a scenario is broken functionally (throw
 ```bash
 cd ws-tests
 ./prepare.sh                      # start the ws-tests stack and create workspaces
+./tool.sh create-workspace perf-write email:user1   # disposable workspace for write scenarios
+./tool.sh assign-workspace user1 perf-write
 cd perf
 rushx build && rushx perf
 ```
@@ -32,6 +34,7 @@ Results are written to `perf-results/`:
 | `PERF_EMAIL` / `PERF_PASSWORD` | `user1` / `1234` | Account |
 | `PERF_WORKSPACE` | `api-tests` | Main workspace |
 | `PERF_REGION_WORKSPACE` | `api-tests-cr` | Second-region workspace, empty to skip `region.*` |
+| `PERF_WRITE_WORKSPACE` | `perf-write` | Disposable workspace for write scenarios, empty to skip them |
 | `PERF_SECRET` | `secret` | Server secret, used only to create the Employee mixin during setup |
 
 ## Adding a scenario
@@ -39,6 +42,7 @@ Results are written to `perf-results/`:
 Add an entry to `src/scenarios.ts`. `prepare()` runs once (not measured) and returns the operation that is measured on each sample.
 Return `undefined` from `prepare()` to skip the scenario in environments where it does not apply.
 Use `weight` < 1 for slow or write-heavy operations.
+Scenarios that write data must use `PERF_WRITE_WORKSPACE` (see `rest.tx.create-remove`) and clean up after themselves, even on errors, so read scenarios always measure the same dataset.
 
 Keep scenario names stable: they are the keys of the history.
 
@@ -46,9 +50,11 @@ Keep scenario names stable: they are the keys of the history.
 
 `.github/workflows/perf.yml`:
 
-- **nightly on `develop`**: appends results to the history (stored in the Actions cache) and shows the comparison with the previous run in the job summary;
-- **PR with the `perf` label**: posts a sticky comment with the results and compares with the latest nightly in the job summary. It never blocks merging;
-- **manual** (`workflow_dispatch`) with custom iterations and filter.
+- **nightly on `develop`**: if the suite succeeds, appends results to the history (stored in the Actions cache), which is the baseline for comparisons. The job summary shows the comparison with the previous nightly;
+- **PR with the `perf` label**: compares results with the latest nightly in the job summary. The sticky comment requires write access. For fork PRs with a read-only token, use the job summary (or the `perf-results` artifact);
+- **manual** (`workflow_dispatch`) with custom iterations and filter. Manual runs never update the baseline.
+
+Latency alerts never fail the job, but setup and scenario errors do. Keep this check optional in branch protection.
 
 ## Roadmap
 

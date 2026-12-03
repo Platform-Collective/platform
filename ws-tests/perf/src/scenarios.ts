@@ -33,7 +33,7 @@ export interface Scenario {
   prepare: (ctx: PerfContext) => Promise<Operation | undefined>
 }
 
-function assert(cond: boolean, message: string): void {
+function assert (cond: boolean, message: string): void {
   if (!cond) throw new Error(message)
 }
 
@@ -104,10 +104,11 @@ export const scenarios: Scenario[] = [
   },
   {
     name: 'rest.tx.create-remove',
-    description: 'TxCreateDoc + TxRemoveDoc of a Space (write path)',
+    description: 'TxCreateDoc + TxRemoveDoc of a Space (write path), in a separate disposable workspace',
     weight: 0.25,
     prepare: async (ctx) => {
-      const conn = ctx.connect()
+      if (ctx.config.writeWorkspace === '') return undefined
+      const conn = ctx.connect(await ctx.openWorkspace(ctx.config.writeWorkspace))
       const account = await conn.getAccount()
       return async () => {
         const objectId = generateId<Space>()
@@ -129,7 +130,6 @@ export const scenarios: Scenario[] = [
           objectClass: core.class.Space,
           objectId
         }
-        await conn.tx(create)
         const remove: TxRemoveDoc<Space> = {
           _class: core.class.TxRemoveDoc,
           space: core.space.Tx,
@@ -140,7 +140,14 @@ export const scenarios: Scenario[] = [
           objectClass: core.class.Space,
           objectId
         }
-        await conn.tx(remove)
+        try {
+          await conn.tx(create)
+          await conn.tx(remove)
+        } catch (err) {
+          // The create may have been applied even if the call failed, so try to clean up anyway.
+          await conn.tx(remove).catch(() => {})
+          throw err
+        }
       }
     }
   },

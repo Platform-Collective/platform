@@ -1,10 +1,14 @@
 # Performance scenarios (ws-tests/perf).
 #
-# - nightly on develop: runs the suite and appends results to the history
-#   (kept in the Actions cache), alerts on regressions;
-# - on a PR labeled `perf`: runs the suite, compares with the latest nightly
-#   and posts a sticky comment with the results. Never blocks merging.
-# - manually via workflow_dispatch.
+# - nightly on develop: runs the suite and, if it succeeds, appends results to
+#   the history (kept in the Actions cache) used as the baseline;
+# - on a PR labeled `perf`: runs the suite and compares with the latest nightly
+#   in the job summary. The separate `report` job posts a sticky PR comment;
+#   it needs write access, so it is skipped for fork PRs.
+# - manually via workflow_dispatch; manual runs never update the baseline.
+#
+# Latency alerts never fail the job, but setup or scenario errors do,
+# so keep this check optional in branch protection.
 
 name: Perf
 
@@ -35,7 +39,7 @@ on:
 env:
   PERF_HISTORY_DIR: perf-history
   PERF_RESULTS_DIR: ws-tests/perf/perf-results
-  IS_HISTORY_RUN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' }}
+  IS_HISTORY_RUN: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/develop' }}
 
 jobs:
   perf:
@@ -44,7 +48,6 @@ jobs:
     timeout-minutes: 75
     permissions:
       contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -93,6 +96,8 @@ jobs:
           cd ./ws-tests
           export DO_CLEAN=true
           ./prepare.sh
+          ./tool.sh create-workspace perf-write email:user1
+          ./tool.sh assign-workspace user1 perf-write
 
       - name: Run perf scenarios
         env:
@@ -134,7 +139,7 @@ jobs:
           max-items-in-chart: 120
 
       - name: Save perf history
-        if: always() && env.IS_HISTORY_RUN == 'true' && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
+        if: success() && env.IS_HISTORY_RUN == 'true' && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
         uses: actions/cache/save@v6
         with:
           path: ${{ env.PERF_HISTORY_DIR }}
@@ -160,12 +165,11 @@ jobs:
             echo
             cat ${{ env.PERF_RESULTS_DIR }}/summary.md
           } > perf-comment.md
-      - name: Post PR comment
-        if: always() && github.event_name == 'pull_request' && hashFiles('perf-comment.md') != ''
-        continue-on-error: true # read-only token on fork PRs
-        uses: marocchino/sticky-pull-request-comment@v2
+      - name: Upload PR comment
+        if: always() && hashFiles('perf-comment.md') != ''
+        uses: actions/upload-artifact@v6
         with:
-          header: perf
+          name: perf-comment
           path: perf-comment.md
 
       - name: Upload perf results
@@ -188,3 +192,28 @@ jobs:
         with:
           name: docker-logs-perf
           path: ./ws-tests/perf/logs
+
+  report:
+    needs: [perf]
+    # Fork PRs get a read-only token; their results stay in the perf job summary and artifacts.
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      contains(github.event.pull_request.labels.*.name, 'perf') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download PR comment
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: perf-comment
+      - name: Post PR comment
+        if: steps.download.outcome == 'success'
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: perf
+          path: perf-comment.md

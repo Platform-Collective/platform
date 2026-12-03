@@ -27,13 +27,13 @@ export interface Stats {
 /**
  * Nearest-rank percentile over an already sorted array.
  */
-export function percentile(sorted: number[], p: number): number {
+export function percentile (sorted: number[], p: number): number {
   if (sorted.length === 0) return NaN
   const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1))
   return sorted[idx]
 }
 
-export function computeStats(samples: number[]): Stats {
+export function computeStats (samples: number[]): Stats {
   const sorted = [...samples].sort((a, b) => a - b)
   const sum = sorted.reduce((a, b) => a + b, 0)
   return {

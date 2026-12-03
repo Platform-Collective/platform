@@ -35,17 +35,20 @@ export interface PerfConfig {
   workspace: string
   /** Workspace in a second region; region scenarios are skipped when empty. */
   regionWorkspace: string
+  /** Disposable workspace for write scenarios, so their data never affects read scenarios. */
+  writeWorkspace: string
   /** Server secret used to issue a system token for test setup only. */
   secret: string
 }
 
-export function configFromEnv(): PerfConfig {
+export function configFromEnv (): PerfConfig {
   return {
     url: process.env.PERF_URL ?? 'http://huly.local:8083',
     email: process.env.PERF_EMAIL ?? 'user1',
     password: process.env.PERF_PASSWORD ?? '1234',
     workspace: process.env.PERF_WORKSPACE ?? 'api-tests',
     regionWorkspace: process.env.PERF_REGION_WORKSPACE ?? 'api-tests-cr',
+    writeWorkspace: process.env.PERF_WRITE_WORKSPACE ?? 'perf-write',
     secret: process.env.PERF_SECRET ?? 'secret'
   }
 }
@@ -56,9 +59,10 @@ export interface PerfContext {
   main: WorkspaceToken
   region?: WorkspaceToken
   connect: (ws?: WorkspaceToken) => RestClient
+  openWorkspace: (workspace: string) => Promise<WorkspaceToken>
 }
 
-async function ensureEmployeeFor(config: PerfConfig, serverConfig: ServerConfig, ws: WorkspaceToken): Promise<void> {
+async function ensureEmployeeFor (config: PerfConfig, serverConfig: ServerConfig, ws: WorkspaceToken): Promise<void> {
   const accountClient = getAccountClient(serverConfig.ACCOUNTS_URL, ws.token)
   const person = await accountClient.getPerson()
   const socialIds: SocialId[] = await accountClient.getSocialIds(true)
@@ -83,19 +87,19 @@ async function ensureEmployeeFor(config: PerfConfig, serverConfig: ServerConfig,
   )
 }
 
-export async function createPerfContext(config: PerfConfig): Promise<PerfContext> {
+export async function createPerfContext (config: PerfConfig): Promise<PerfContext> {
   const serverConfig = await loadServerConfig(config.url)
   const login = async (workspace: string): Promise<WorkspaceToken> =>
     await getWorkspaceToken(config.url, { email: config.email, password: config.password, workspace }, serverConfig)
 
-  const main = await login(config.workspace)
-  await ensureEmployeeFor(config, serverConfig, main)
-
-  let region: WorkspaceToken | undefined
-  if (config.regionWorkspace !== '') {
-    region = await login(config.regionWorkspace)
-    await ensureEmployeeFor(config, serverConfig, region)
+  const openWorkspace = async (workspace: string): Promise<WorkspaceToken> => {
+    const ws = await login(workspace)
+    await ensureEmployeeFor(config, serverConfig, ws)
+    return ws
   }
+
+  const main = await openWorkspace(config.workspace)
+  const region = config.regionWorkspace !== '' ? await openWorkspace(config.regionWorkspace) : undefined
 
   return {
     config,
@@ -105,6 +109,7 @@ export async function createPerfContext(config: PerfConfig): Promise<PerfContext
     connect: (ws?: WorkspaceToken) => {
       const tok = ws ?? main
       return createRestClient(tok.endpoint, tok.workspaceId, tok.token)
-    }
+    },
+    openWorkspace
   }
 }

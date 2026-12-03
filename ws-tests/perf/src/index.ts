@@ -27,7 +27,7 @@ interface Options {
   filter?: RegExp
 }
 
-function optionsFromEnv(): Options {
+function optionsFromEnv (): Options {
   const num = (name: string, def: number): number => {
     const v = Number(process.env[name])
     return Number.isFinite(v) && v > 0 ? v : def
@@ -62,7 +62,7 @@ interface BenchmarkEntry {
 
 const fmt = (v: number): string => v.toFixed(2)
 
-async function main(): Promise<void> {
+async function main (): Promise<void> {
   const opts = optionsFromEnv()
   const config = configFromEnv()
   const selected = scenarios.filter((s) => opts.filter === undefined || opts.filter.test(s.name))
@@ -72,7 +72,7 @@ async function main(): Promise<void> {
   )
   const ctx = await createPerfContext(config)
 
-  const prepared: Array<{ scenario: Scenario; op: Operation; samples: number[]; perRound: number }> = []
+  const prepared: Array<{ scenario: Scenario, op: Operation, samples: number[], perRound: number }> = []
   const results = new Map<string, ScenarioResult>()
 
   for (const scenario of selected) {
@@ -134,7 +134,7 @@ async function main(): Promise<void> {
   }
 }
 
-function writeReports(opts: Options, results: ScenarioResult[]): void {
+function writeReports (opts: Options, results: ScenarioResult[]): void {
   mkdirSync(opts.outDir, { recursive: true })
 
   const benchmark: BenchmarkEntry[] = []
