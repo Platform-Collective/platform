@@ -237,8 +237,12 @@ export function getDBClient (
   return new ClientRef(existing, existing.mgr)
 }
 
-// Managed context of the running action, to detect nested calls.
-const activeContext = new AsyncLocalStorage<ConnectionInfo>()
+interface ManagedAction {
+  connection: ConnectionInfo
+  active: boolean
+}
+
+const activeContext = new AsyncLocalStorage<ManagedAction>()
 
 class ConnectionInfo {
   // It should preserve at least one available connection in pool, other connection should be closed
@@ -298,7 +302,8 @@ class ConnectionInfo {
 
   /** A managed context holds at most one connection; its concurrent queries wait for it (else the pool deadlocks). */
   private async withHeld (action: (reservedClient: DBClient) => Promise<any>): Promise<any> {
-    if (activeContext.getStore() === this && this.available.length > 0) {
+    const current = activeContext.getStore()
+    if (current?.connection === this && current.active) {
       // Nested call: reuse the held connection instead of waiting for itself.
       return await action(this.available[0])
     }
@@ -309,21 +314,26 @@ class ConnectionInfo {
     })
     await prev
     this.busy = true
+    const scope = { connection: this, active: true }
     try {
       if (this.available.length === 0) {
         this.available.push(await this.client.reserve())
       }
       const conn = this.available[0]
-      return await activeContext.run(this, async () => await action(conn))
+      return await activeContext.run(scope, async () => await action(conn))
     } catch (err: any) {
       console.error(err)
       throw err
     } finally {
+      scope.active = false
       this.busy = false
-      if (this.released) {
-        this.release()
+      try {
+        if (this.released) {
+          this.release()
+        }
+      } finally {
+        done()
       }
-      done()
     }
   }
 
@@ -351,6 +361,10 @@ export class ConnectionMgr {
     const realId = id ?? `${++clId}`
 
     const connection = this.getConnection(realId, mgrId, false)
+    const current = activeContext.getStore()
+    if (current?.connection === connection && current.active) {
+      throw new Error('Nested writes are not supported in a managed PostgreSQL context')
+    }
 
     try {
       while (true) {
@@ -452,9 +466,8 @@ export class ConnectionMgr {
       if (mgrId !== undefined && conn.mgrId !== mgrId) {
         continue
       }
-      cnts.delete(k)
       try {
-        conn.release()
+        this.release(k)
       } catch (err: any) {
         console.error('failed to release connection')
       }
