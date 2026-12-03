@@ -1,21 +1,8 @@
-//
-// Copyright © 2026 Hardcore Engineering Inc.
-//
-// Licensed under the Eclipse Public License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License. You may
-// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-//
-// See the License for the specific language governing permissions and
-// limitations under the License.
-//
+// SPDX-License-Identifier: EPL-2.0
 
 import { ConnectionMgr, type DBClient } from '..'
 
-/** Fake pool: reserve() waits until a connection is free, like postgres.js with `max` connections. */
+/** Fake pool: reserve() waits for a free connection, like postgres.js. */
 function createPool (max: number): {
   client: DBClient
   stats: { reserved: number, maxReserved: number, totalReserves: number }
@@ -90,8 +77,7 @@ describe('ConnectionMgr managed contexts', () => {
   })
 
   it('does not deadlock when concurrent requests exceed the pool', async () => {
-    // Before: after its first query each request kept a connection and reserved another one for
-    // concurrent queries, so requests that already held all pool connections waited for each other.
+    // Previously each context held a connection and waited for another one.
     const { client, stats } = createPool(2)
     const mgr = new ConnectionMgr(client)
     const requests = Array.from({ length: 2 }, async (_, i) => {

@@ -237,7 +237,7 @@ export function getDBClient (
   return new ClientRef(existing, existing.mgr)
 }
 
-// The managed context whose action is currently running, to detect nested calls.
+// Managed context of the running action, to detect nested calls.
 const activeContext = new AsyncLocalStorage<ConnectionInfo>()
 
 class ConnectionInfo {
@@ -246,7 +246,7 @@ class ConnectionInfo {
 
   released: boolean = false
 
-  // Managed contexts: tail of the queue of actions waiting for the held connection.
+  // Managed contexts: queue for the held connection.
   private queue: Promise<void> = Promise.resolve()
   private busy = false
 
@@ -295,14 +295,10 @@ class ConnectionInfo {
     }
   }
 
-  /**
-   * A managed (per-request) context holds at most one connection; its concurrent queries wait for it.
-   * Reserving one more per concurrent query let ~10 concurrent requests exhaust the pool while each
-   * waited for another connection, hanging the workspace.
-   */
+  /** A managed context holds at most one connection; its concurrent queries wait for it (else the pool deadlocks). */
   private async withHeld (action: (reservedClient: DBClient) => Promise<any>): Promise<any> {
     if (activeContext.getStore() === this && this.available.length > 0) {
-      // Nested call from a running action of this context: waiting would deadlock, reuse its connection.
+      // Nested call: reuse the held connection instead of waiting for itself.
       return await action(this.available[0])
     }
     const prev = this.queue
@@ -332,7 +328,7 @@ class ConnectionInfo {
 
   release (): void {
     if (this.busy) {
-      // Released by the running action when it finishes.
+      // Released when the running action finishes.
       return
     }
     for (const c of [...this.available]) {
