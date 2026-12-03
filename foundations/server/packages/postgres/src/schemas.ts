@@ -321,14 +321,9 @@ export const domainSchemas: Record<string, Schema> = {
   kanban: defaultSchema
 }
 
-/**
- * Multi-column btree indexes per table, created next to the single-column ones declared in the schema.
- * `workspaceId` is not part of the schema but exists in every table, so it can be used here.
- */
+/** Multi-column btree indexes per table. `workspaceId` exists in every table. */
 export const domainCompositeIndexes: Record<string, string[][]> = {
-  // Lookups of an object's history (e.g. the previous assignees of an issue) filter tx by objectId
-  // within a workspace. Without this index they scan the whole workspace history, and on CockroachDB
-  // the planner may pick tx__class_idx with an index join per TxUpdateDoc instead.
+  // Object history lookups (tx by objectId); without it they scan the workspace's whole history.
   [DOMAIN_TX]: [['workspaceId', 'objectId']]
 }
 

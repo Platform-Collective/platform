@@ -183,7 +183,7 @@ async function createMissingIndexes (ctx: MeasureContext, client: postgres.Sql, 
       await ensureIndex(domain, key, getIndexName(domain, key), `${getIndex(val)} ("${key}")`)
     }
     for (const columns of getCompositeIndexes(domain)) {
-      // The schema here is introspected from the table: skip if a column is not there (yet).
+      // Introspected schema: skip if a column is missing.
       if (!columns.every((c) => c === 'workspaceId' || schema[c] !== undefined)) continue
       await ensureIndex(domain, columns.join(','), getCompositeIndexName(domain, columns), compositeColumns(columns))
     }
