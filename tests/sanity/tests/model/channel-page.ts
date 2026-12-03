@@ -66,6 +66,7 @@ export class ChannelPage extends CommonPage {
   readonly openReplyMessage = (): Locator => this.page.getByText('1 reply Last reply less than')
   readonly editMessageButton = (): Locator => this.page.getByRole('button', { name: 'Edit' })
   readonly copyLinkButton = (): Locator => this.page.getByRole('button', { name: 'Copy link' })
+  readonly copyChannelLinkHeaderButton = (): Locator => this.page.locator('button[data-id="copy-channel-link"]')
   readonly deleteMessageButton = (): Locator => this.page.getByRole('button', { name: 'Delete' })
   readonly updateButton = (): Locator => this.page.getByRole('button', { name: 'Update' })
   readonly openChannelDetails = (): Locator => this.page.getByTestId('aside-toggle')
@@ -177,6 +178,10 @@ export class ChannelPage extends CommonPage {
 
   async clickCopyLinkButton (): Promise<void> {
     await this.copyLinkButton().click()
+  }
+
+  async clickCopyChannelLinkInHeader (): Promise<void> {
+    await this.copyChannelLinkHeaderButton().click()
   }
 
   async clickOnUpdateButton (): Promise<void> {
