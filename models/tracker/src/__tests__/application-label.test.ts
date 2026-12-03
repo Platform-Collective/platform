@@ -57,10 +57,10 @@ it('uses a separate translated label for the project type under the same Tracker
   createTaskModel(builder)
   createModel(builder)
   const docs = builder.getTxes().filter((tx): tx is TxCreateDoc<Doc> => tx._class === core.class.TxCreateDoc)
-  const application = docs.find((tx) => tx.objectId === tracker.app.Tracker) as TxCreateDoc<Application> | undefined
-  const descriptor = docs.find((tx) => tx.objectId === tracker.descriptors.ProjectType) as
-    | TxCreateDoc<ProjectTypeDescriptor>
-    | undefined
+  const application = docs.find((tx): tx is TxCreateDoc<Application> => tx.objectId === tracker.app.Tracker)
+  const descriptor = docs.find(
+    (tx): tx is TxCreateDoc<ProjectTypeDescriptor> => tx.objectId === tracker.descriptors.ProjectType
+  )
 
   expect(application?.attributes).toMatchObject({ alias: 'tracker', label: tracker.string.TrackerApplication })
   expect(descriptor?.attributes.name).toBe('tracker:string:TrackerProjectType')
