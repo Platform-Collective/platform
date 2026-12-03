@@ -67,7 +67,7 @@
     "PushSubscribeError": "Nie udało się zasubskrybować powiadomień push. Spróbuj ponownie.",
     "PushSubscribeErrorPermissionDenied": "Odmówiono uprawnień do powiadomień. Zezwól na powiadomienia dla tej witryny w ustawieniach przeglądarki.",
     "PushSubscribeErrorNetwork": "Nie można połączyć się z usługą push. Sprawdź połączenie i spróbuj ponownie.",
-    "PushSubscribeErrorBrowserBrave": "Brave nie ukończył konfiguracji powiadomień push. W menu Ustawienia → Prywatność i bezpieczeństwo sprawdź opcję „Używaj usług Google do obsługi wiadomości push”. Jeśli jest wyłączona, włącz ją, uruchom ponownie Brave i spróbuj jeszcze raz.",
+    "PushSubscribeErrorBrowserBrave": "Brave nie ukończył konfiguracji powiadomień push. W Brave na komputerze w menu Ustawienia → Prywatność i bezpieczeństwo sprawdź opcję „Używaj usług Google do obsługi wiadomości push”. Jeśli jest wyłączona, włącz ją, uruchom ponownie Brave i spróbuj jeszcze raz. Jeśli opcja jest niedostępna lub już włączona, sprawdź połączenie z internetem i spróbuj ponownie.",
     "PushSubscribeErrorNotSupported": "Ta przeglądarka nie obsługuje powiadomień push.",
     "PushOnDesktop": "Niedostępne w aplikacji desktopowej",
     "AlreadySubscribed": "Ta przeglądarka jest już zasubskrybowana",

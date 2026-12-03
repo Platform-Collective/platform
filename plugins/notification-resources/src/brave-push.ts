@@ -8,8 +8,8 @@ export async function isBravePushRegistrationFailure (
   error: unknown,
   navigator: Navigator | BraveNavigator
 ): Promise<boolean> {
-  if (error instanceof Error && error.name === 'NotAllowedError') return false
   try {
+    if (typeof error !== 'object' || error === null || !('name' in error) || error.name !== 'AbortError') return false
     return 'brave' in navigator && (await navigator.brave?.isBrave()) === true
   } catch {
     return false

@@ -67,7 +67,7 @@
     "PushSubscribeError": "プッシュ通知に登録できませんでした。もう一度お試しください。",
     "PushSubscribeErrorPermissionDenied": "通知の許可が拒否されました。ブラウザの設定でこのサイトの通知を許可してください。",
     "PushSubscribeErrorNetwork": "プッシュサービスに接続できませんでした。接続を確認してもう一度お試しください。",
-    "PushSubscribeErrorBrowserBrave": "Brave でプッシュ通知の設定を完了できませんでした。設定 → プライバシーとセキュリティで「プッシュメッセージに Google サービスを使用する」を確認してください。オフの場合はオンにして、Brave を再起動してからもう一度お試しください。",
+    "PushSubscribeErrorBrowserBrave": "Brave でプッシュ通知の設定を完了できませんでした。デスクトップ版の Brave では、設定 → プライバシーとセキュリティで「プッシュメッセージに Google サービスを使用する」を確認してください。オフの場合はオンにして、Brave を再起動してからもう一度お試しください。 この項目が見つからない場合やすでにオンの場合は、インターネット接続を確認してからもう一度お試しください。",
     "PushSubscribeErrorNotSupported": "このブラウザはプッシュ通知に対応していません。",
     "PushOnDesktop": "デスクトップアプリでは利用できません",
     "AlreadySubscribed": "このブラウザはすでに登録されています",

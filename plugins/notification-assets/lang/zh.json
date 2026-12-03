@@ -67,7 +67,7 @@
     "PushSubscribeError": "无法订阅推送通知。请重试。",
     "PushSubscribeErrorPermissionDenied": "通知权限被拒绝。请在浏览器设置中允许此网站的通知。",
     "PushSubscribeErrorNetwork": "无法连接到推送服务。请检查网络连接后重试。",
-    "PushSubscribeErrorBrowserBrave": "Brave 未能完成推送通知设置。请前往“设置 → 隐私和安全”，检查“使用 Google 服务发送推送消息”。如果该选项已关闭，请开启该选项，重启 Brave 后再试。",
+    "PushSubscribeErrorBrowserBrave": "Brave 未能完成推送通知设置。在桌面版 Brave 中，请前往“设置 → 隐私和安全”，检查“使用 Google 服务发送推送消息”。如果该选项已关闭，请开启该选项，重启 Brave 后再试。如果找不到该选项或该选项已开启，请检查网络连接后重试。",
     "PushSubscribeErrorNotSupported": "此浏览器不支持推送通知。",
     "PushOnDesktop": "桌面应用中不可用",
     "AlreadySubscribed": "此浏览器已订阅",

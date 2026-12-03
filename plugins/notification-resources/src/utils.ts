@@ -815,6 +815,7 @@ export async function subscribePush (): Promise<PushSubscribeResult> {
           })
           .catch(async (error: unknown) => {
             if (!(await isBravePushRegistrationFailure(error, navigator))) throw error
+            console.error('Service Worker registration failed:', error)
             return undefined
           })
         if (subscription === undefined) {

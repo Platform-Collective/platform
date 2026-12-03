@@ -89,6 +89,26 @@ it('reports a Brave registration failure when the push manager rejects', async (
   expect(createDoc).not.toHaveBeenCalled()
 })
 
+it('logs the original Brave push registration error exactly once', async () => {
+  const error = new DOMException('Registration failed', 'AbortError')
+  subscribe.mockRejectedValue(error)
+
+  await expect(subscribePush()).resolves.toBe('brave_registration_error')
+  expect(console.error).toHaveBeenCalledTimes(1)
+  expect(console.error).toHaveBeenCalledWith('Service Worker registration failed:', error)
+})
+
+it('reports a network error when the service worker is inactive in Brave', async () => {
+  const error = new DOMException('No active service worker', 'InvalidStateError')
+  subscribe.mockRejectedValue(error)
+
+  await expect(subscribePush()).resolves.toBe('network_error')
+  expect(isBrave).not.toHaveBeenCalled()
+  expect(createDoc).not.toHaveBeenCalled()
+  expect(console.error).toHaveBeenCalledTimes(1)
+  expect(console.error).toHaveBeenCalledWith('Service Worker registration failed:', error)
+})
+
 it('reports permission denial when the push manager rejects with NotAllowedError in Brave', async () => {
   subscribe.mockRejectedValue(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }))
 
