@@ -67,6 +67,7 @@ test('handles calendar windows crossing year and leap-day boundaries', () => {
 test('renders empty periods and escapes repository and author text', () => {
   const empty = renderActivity(summarize())
   assert.match(empty, /No activity in this period/)
+  assert.doesNotMatch(empty, /Peak:/)
   assert.ok(!/NaN|Infinity/.test(empty))
   const data = summarize([commit('a', '2026-12-01T00:00:00Z')])
   data.repository = '<script>&"test"'
@@ -76,6 +77,19 @@ test('renders empty periods and escapes repository and author text', () => {
   assert.ok(!svg.includes('<svg onload='))
   assert.match(svg, /&lt;script&gt;&amp;&quot;test&quot;/)
   assert.match(svg, /Updated 2026-12-04 04:00 UTC/)
+})
+
+test('labels the daily peak and shows only nonzero contributor counts', () => {
+  const date = '2026-12-01T00:00:00Z'
+  const svg = renderActivity(summarize([commit('a', date)], [
+    issue(1, date, { pull_request: {} }),
+    issue(2, date, { pull_request: {} }),
+    issue(3, '2026-12-02T00:00:00Z', { user: { login: 'bob', type: 'User' } })
+  ]))
+  assert.match(svg, />Peak: 3<\/text>/)
+  assert.match(svg, />1 commit · 2 PRs opened<\/text>/)
+  assert.match(svg, />1 issue opened<\/text>/)
+  assert.doesNotMatch(svg, />0 (commits|PRs|issues)|· 0 (commits|PRs|issues)/)
 })
 
 test('follows all result pages and authenticates requests', async () => {
