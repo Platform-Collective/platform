@@ -154,38 +154,61 @@ export function renderActivity (activity) {
   const text = (x, y, value, className = '', extra = '') =>
     `<text x="${x}" y="${y}" class="${className}" ${extra}>${escapeXml(value)}</text>`
   const cards = [
-    ['Commits', totals.commits, `on ${activity.branch}`],
+    ['Commits', totals.commits],
     ['PRs opened', totals.pullRequestsOpened, `${totals.pullRequestsClosed} closed, including merged`],
     ['Issues opened', totals.issuesOpened, `${totals.issuesClosed} closed`],
     ['Contributors', contributors.length, 'commit and opened-item authors']
   ].map(([label, count, detail], index) => {
     const x = 24 + index * 240
-    return `<rect x="${x}" y="106" width="228" height="112" rx="10" class="panel"/>` +
-      text(x + 16, 132, label, 'muted label') + text(x + 16, 171, count, 'number') +
-      text(x + 16, 199, detail, 'muted small')
+    return `<rect x="${x}" y="58" width="228" height="112" rx="10" class="panel"/>` +
+      text(x + 16, 84, label, 'muted label') + text(x + 16, 123, count, 'number') +
+      (detail === undefined ? '' : text(x + 16, 151, detail, 'muted small'))
   }).join('')
-  const max = Math.max(1, ...daily.map((day) => day.commits + day.pullRequests + day.issues))
+  const dailyTotals = daily.map((day) => day.commits + day.pullRequests + day.issues)
+  const max = Math.max(...dailyTotals)
+  const chartBottom = 362
+  const chartHeight = 132
+  const barWidth = 21
+  const barLeft = (index) => 48 + index * 31
   const bars = daily.map((day, index) => {
-    let y = 410
-    return Object.entries(colors).map(([category, color]) => {
-      const height = day[category] / max * 132
-      y -= height
-      return `<rect x="${48 + index * 31}" y="${y.toFixed(2)}" width="21" height="${height.toFixed(2)}" rx="2" fill="${color}"><title>${escapeXml(`${day.date}: ${day[category]} ${category}`)}</title></rect>`
+    const x = barLeft(index)
+    let count = 0
+    let y = chartBottom
+    const segments = Object.entries(colors).map(([category, color]) => {
+      if (day[category] === 0) return ''
+      const bottom = y
+      count += day[category]
+      y = Number((chartBottom - count / max * chartHeight).toFixed(2))
+      return `<rect x="${x}" y="${y}" width="${barWidth}" height="${(bottom - y).toFixed(2)}" fill="${color}"><title>${escapeXml(`${day.date}: ${day[category]} ${category}`)}</title></rect>`
     }).join('')
+    if (count === 0) return ''
+    const clipId = `activity-bar-${index}`
+    return `<defs><clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${barWidth}" height="${(chartBottom - y).toFixed(2)}" rx="2"/></clipPath></defs>` +
+      `<g clip-path="url(#${clipId})">${segments}</g>`
   }).join('')
+  const peak = max > 0
+    ? text(barLeft(dailyTotals.indexOf(max)) + barWidth / 2, chartBottom - chartHeight - 8, `Peak: ${max}`,
+      'muted small', 'text-anchor="middle"')
+    : ''
   const people = contributors.slice(0, 6).map((person, index) => {
     const x = 40 + (index % 2) * 478
-    const y = 505 + Math.floor(index / 2) * 49
+    const y = 457 + Math.floor(index / 2) * 49
     const name = person.name.length > 28 ? `${person.name.slice(0, 27)}…` : person.name
-    return text(x, y, name, 'label') + text(x, y + 19,
-      `${person.commits} commits · ${person.pullRequests} PRs · ${person.issues} issues opened`, 'muted small')
+    const counts = [
+      [person.commits, 'commit', 'commits'],
+      [person.pullRequests, 'PR opened', 'PRs opened'],
+      [person.issues, 'issue opened', 'issues opened']
+    ].filter(([count]) => count > 0)
+      .map(([count, singular, plural]) => `${count} ${count === 1 ? singular : plural}`)
+      .join(' · ')
+    return text(x, y, name, 'label') + text(x, y + 19, counts, 'muted small')
   }).join('')
   const legend = Object.entries(colors).map(([category, color], index) =>
-    `<circle cx="${590 + index * 133}" cy="249" r="4" fill="${color}"/>` +
-    text(600 + index * 133, 253, { commits: 'Commits', pullRequests: 'PRs opened', issues: 'Issues opened' }[category], 'muted small')
+    `<circle cx="${590 + index * 133}" cy="201" r="4" fill="${color}"/>` +
+    text(600 + index * 133, 205, { commits: 'Commits', pullRequests: 'PRs opened', issues: 'Issues opened' }[category], 'muted small')
   ).join('')
   const updated = activity.generatedAt.replace('T', ' ').slice(0, 16)
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700" role="img" aria-labelledby="title description">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="652" viewBox="0 0 1000 652" role="img" aria-labelledby="title description">
   <title id="title">${escapeXml(activity.repository)} activity over 30 UTC calendar days</title>
   <desc id="description">${escapeXml(`${totals.commits} commits, ${totals.pullRequestsOpened} PRs opened, ${totals.issuesOpened} issues opened. Updated ${updated} UTC. Bots excluded.`)}</desc>
   <style>
@@ -204,21 +227,19 @@ export function renderActivity (activity) {
       .muted { fill: #a5b2c5; }
     }
   </style>
-  <rect x="1" y="1" width="998" height="698" rx="14" class="background"/>
-  ${text(24, 39, 'Repository activity', 'heading')}
-  ${text(24, 65, activity.repository, 'muted label')}
-  ${text(24, 87, `${activity.since.slice(0, 10)} — ${activity.until.slice(0, 10)} · 30 UTC calendar days · bots excluded`, 'muted small')}
+  <rect x="1" y="1" width="998" height="650" rx="14" class="background"/>
+  ${text(24, 39, 'Last 30 days · bots excluded', 'heading')}
   ${cards}
-  ${text(24, 254, 'Daily activity', 'label')}${legend}
-  ${text(24, 280, max, 'muted small')}
-  <path d="M 40 410 H 970" stroke="#8795a8" stroke-opacity="0.4"/>
+  ${text(24, 206, 'Daily activity', 'label')}${legend}
+  ${peak}
+  <path d="M 40 ${chartBottom} H 970" stroke="#8795a8" stroke-opacity="0.4"/>
   ${bars}
-  ${text(48, 433, daily[0].date, 'muted small')}
-  ${text(969, 433, daily[29].date, 'muted small', 'text-anchor="end"')}
-  ${text(24, 473, 'Top contributors', 'label')}
-  ${people || text(40, 510, 'No activity in this period.', 'muted label')}
-  ${text(24, 647, 'Ranked by commits + PRs opened + issues opened. PRs and issues cover all branches.', 'muted small')}
-  ${text(24, 674, `Updated ${updated} UTC · Generated daily with GitHub Actions`, 'muted small')}
+  ${text(48, 385, daily[0].date, 'muted small')}
+  ${text(969, 385, daily[29].date, 'muted small', 'text-anchor="end"')}
+  ${text(24, 425, 'Top contributors', 'label')}
+  ${people || text(40, 462, 'No activity in this period.', 'muted label')}
+  ${text(24, 599, `Commits on ${activity.branch} · PRs and issues repository-wide`, 'muted small')}
+  ${text(24, 626, `Updated ${updated} UTC`, 'muted small')}
 </svg>\n`
 }
 
