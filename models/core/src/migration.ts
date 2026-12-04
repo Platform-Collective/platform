@@ -42,6 +42,7 @@ import core, {
   type PersonId,
   type Ref,
   type Role,
+  type RolesAssignment,
   type SocialKey,
   type Space,
   type SpaceType,
@@ -865,6 +866,60 @@ async function processMigrateJsonForDoc (
   return update
 }
 
+async function copyLegacySpaceRoleAssignments (client: MigrationClient): Promise<void> {
+  const spaceTypes = toIdMap(client.model.findAllSync(core.class.SpaceType, {}))
+  const rolesByType = groupByArray(client.model.findAllSync(core.class.Role, {}), (role) => role.attachedTo)
+  let updatedSpaces = 0
+  let copiedRoles = 0
+  const iterator = await client.traverse<TypedSpace>(DOMAIN_SPACE, { type: { $exists: true } })
+
+  try {
+    while (true) {
+      const spaces = await iterator.next(200)
+      if (spaces === null || spaces.length === 0) break
+
+      const operations: { filter: MigrationDocumentQuery<TypedSpace>, update: MigrateUpdate<TypedSpace> }[] = []
+      for (const space of spaces) {
+        if (!client.hierarchy.isDerived(space._class, core.class.TypedSpace)) continue
+        const type = spaceTypes.get(space.type)
+        if (type === undefined) continue
+
+        const existing: RolesAssignment | undefined = Reflect.get(space, type.targetClass)
+        const additions: RolesAssignment = {}
+        let copied = 0
+        for (const role of rolesByType.get(type._id) ?? []) {
+          const legacy: AccountUuid[] | undefined = Reflect.get(space, role._id)
+          if (!Array.isArray(legacy)) continue
+          const current = existing?.[role._id]
+          if (current === undefined) {
+            additions[role._id] = legacy
+            copied++
+          } else if (current?.length !== legacy.length || !legacy.every((account, i) => account === current[i])) {
+            client.logger.log('conflicting space role assignment', { space: space._id, role: role._id })
+          }
+        }
+
+        if (copied > 0) {
+          operations.push({
+            filter: { _id: space._id },
+            update: { [type.targetClass]: { ...existing, ...additions } }
+          })
+          copiedRoles += copied
+        }
+      }
+
+      if (operations.length > 0) {
+        await client.bulk(DOMAIN_SPACE, operations)
+        updatedSpaces += operations.length
+      }
+    }
+  } finally {
+    await iterator.close()
+  }
+
+  client.logger.log('finished copying legacy space role assignments', { updatedSpaces, copiedRoles })
+}
+
 export const coreOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
     await tryMigrate(mode, client, coreId, [
@@ -981,6 +1036,11 @@ export const coreOperation: MigrateOperation = {
         func: async (client) => {
           await client.fullReindex()
         }
+      },
+      {
+        state: 'copy-legacy-space-role-assignments',
+        mode: 'upgrade',
+        func: copyLegacySpaceRoleAssignments
       }
       // ,
       // {
