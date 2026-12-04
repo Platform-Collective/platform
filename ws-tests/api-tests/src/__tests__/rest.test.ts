@@ -32,12 +32,14 @@ import core, {
   pickPrimarySocialId,
   SocialIdType,
   systemAccountUuid,
+  TxFactory,
   type Ref,
   type SocialId,
   type Space,
   type TxCreateDoc,
   type TxRemoveDoc,
   type TxOperations,
+  type BatchRequest,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import platform from '@hcengineering/platform'
@@ -151,6 +153,108 @@ describe('rest-api-server', () => {
     expect(spaces.length).toBeGreaterThanOrEqual(20)
     const personSpace = spaces.find((it) => it.name === 'Pesonal space' && it.private)
     expect(personSpace).not.toBeNull()
+  })
+
+  it.each(['default', 'cr'])('reads a batch through the workspace session (%s)', async (backend) => {
+    const ws = backend === 'default' ? apiWorkspace1 : apiWorkspace2
+    const user = connect(ws)
+    const system = connect(ws, true)
+    const txFactory = new TxFactory(core.account.System)
+    const visible = 'chunter:space:General' as Ref<Space>
+    const createSpace = (name: string, isPrivate: boolean): TxCreateDoc<Space> =>
+      txFactory.createTxCreateDoc(core.class.Space, core.space.Model, {
+        name,
+        description: '',
+        private: isPrivate,
+        archived: false,
+        members: [],
+        autoJoin: false
+      })
+    const createHidden = createSpace('Batch test private space', true)
+    const createPublic = createSpace('Batch test public space', false)
+    await system.tx(createHidden)
+    const hidden = createHidden.objectId
+    const publicSpace = createPublic.objectId
+    const multipleIds = { $in: [visible, publicSpace, hidden] }
+    const expectedIds = [visible, publicSpace].sort()
+    const missing = generateId<Space>()
+    const headers = { authorization: `Bearer ${ws.token}` }
+    const httpEndpoint = ws.endpoint.replace(/^ws(s?):/i, 'http$1:')
+    const batchUrl = concatLink(httpEndpoint, `/api/v1/batch/${ws.workspaceId}`)
+    const request = (id: string): BatchRequest => ({
+      version: 1,
+      mode: 'bestEffort',
+      steps: [
+        { id: 'first', op: 'core.findOne', args: { class: core.class.Space, where: { _id: id }, select: ['_id'] } },
+        {
+          id: 'second',
+          op: 'core.findAll',
+          args: {
+            class: core.class.Space,
+            where: { _id: { $ref: ['first', 'doc', '_id'] } },
+            select: ['_id'],
+            limit: 1
+          }
+        },
+        {
+          id: 'independent',
+          op: 'core.findOne',
+          args: { class: core.class.Space, where: { _id: visible }, select: ['_id'] }
+        },
+        {
+          id: 'multiple',
+          op: 'core.findAll',
+          args: { class: core.class.Space, where: { _id: multipleIds }, select: ['_id'], limit: 3 }
+        }
+      ]
+    })
+    const post = async (id: string): Promise<Response> =>
+      await fetch(batchUrl, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json', 'If-None-Match': '*' },
+        body: JSON.stringify(request(id))
+      })
+
+    try {
+      await system.tx(createPublic)
+      expect((await user.getAccount()).role).toBe('USER')
+      expect(await user.findOne(core.class.Space, { _id: visible })).toBeDefined()
+      expect(await system.findOne(core.class.Space, { _id: hidden })).toBeDefined()
+      expect(await user.findOne(core.class.Space, { _id: hidden })).toBeUndefined()
+      const ordinary = await user.findAll(core.class.Space, { _id: multipleIds })
+      expect(ordinary.map(({ _id }) => _id).sort()).toEqual(expectedIds)
+      const response = await post(visible)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual({
+        outcome: 'completed',
+        results: [
+          { id: 'first', index: 0, state: 'ok', value: { doc: { _id: visible } } },
+          { id: 'second', index: 1, state: 'ok', value: { docs: [{ _id: visible }] } },
+          { id: 'independent', index: 2, state: 'ok', value: { doc: { _id: visible } } },
+          { id: 'multiple', index: 3, state: 'ok', value: { docs: expectedIds.map((_id) => ({ _id })) } }
+        ]
+      })
+
+      const hiddenResponse = await post(hidden)
+      const missingResponse = await post(missing)
+      expect(hiddenResponse.status).toBe(200)
+      expect(missingResponse.status).toBe(200)
+      const hiddenResult: unknown = await hiddenResponse.json()
+      expect(hiddenResult).toEqual(await missingResponse.json())
+      expect(hiddenResult).toEqual({
+        outcome: 'partial',
+        results: [
+          { id: 'first', index: 0, state: 'ok', value: { doc: null } },
+          { id: 'second', index: 1, state: 'skipped', error: { code: 'dependencyFailed' } },
+          { id: 'independent', index: 2, state: 'ok', value: { doc: { _id: visible } } },
+          { id: 'multiple', index: 3, state: 'ok', value: { docs: expectedIds.map((_id) => ({ _id })) } }
+        ]
+      })
+    } finally {
+      await system.tx(txFactory.createTxRemoveDoc(core.class.Space, core.space.Model, hidden))
+      await system.tx(txFactory.createTxRemoveDoc(core.class.Space, core.space.Model, publicSpace))
+    }
   })
 
   it('find spaces limit', async () => {
