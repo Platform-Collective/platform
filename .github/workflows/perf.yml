@@ -1,7 +1,7 @@
 # Performance scenarios (ws-tests/perf).
 #
 # - nightly on develop: runs the suite and, if it succeeds, appends results to
-#   the history (kept in the Actions cache). The latest entry is the baseline;
+#   the history (kept in the Actions cache). Comparison uses the latest other run;
 # - on a PR labeled `perf`: runs the suite and compares with the latest nightly
 #   in the job summary. The separate `report` job posts a sticky PR comment;
 #   it needs write access, so it is skipped for fork PRs.
@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Only PR runs are superseded; a manual run on develop must not cancel the nightly.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # Only PR runs are superseded. Manual runs have their own pending slot.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
@@ -110,6 +110,7 @@ jobs:
           node ../../common/scripts/install-run-rushx.js perf
 
       - name: Restore perf history
+        id: restore-history
         if: always()
         uses: actions/cache/restore@v6
         with:
@@ -118,7 +119,7 @@ jobs:
           restore-keys: |
             perf-history-v2-
 
-      # The baseline is the latest successful scheduled run, even on the same commit.
+      # Use the latest successful nightly from a different run, even on the same commit.
       - name: Compare with nightly baseline
         if: always() && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
         run: |
@@ -126,19 +127,23 @@ jobs:
           node lib/compare.js \
             --current perf-results/benchmark.json \
             --history "$GITHUB_WORKSPACE/$PERF_HISTORY_DIR/history.json" \
-            --out perf-results/comparison.md
+            --out perf-results/comparison.md --run-id "$GITHUB_RUN_ID"
 
       - name: Append to perf history
-        if: success() && env.IS_HISTORY_RUN == 'true'
+        id: append-history
+        if: >-
+          success() && env.IS_HISTORY_RUN == 'true' &&
+          steps.restore-history.outputs.cache-hit != 'true' &&
+          hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
         run: |
           cd ./ws-tests/perf
           node lib/compare.js \
             --current perf-results/benchmark.json \
             --history "$GITHUB_WORKSPACE/$PERF_HISTORY_DIR/history.json" \
-            --save --run-id "${{ github.run_id }}" --sha "${{ github.sha }}"
+            --save --run-id "$GITHUB_RUN_ID" --sha "$GITHUB_SHA"
 
       - name: Save perf history
-        if: success() && env.IS_HISTORY_RUN == 'true'
+        if: success() && steps.append-history.outputs.appended == 'true'
         uses: actions/cache/save@v6
         with:
           path: ${{ env.PERF_HISTORY_DIR }}
@@ -162,7 +167,7 @@ jobs:
             echo '### Perf results'
             echo
             echo "PR head ${{ github.event.pull_request.head.sha }}, tested merge ${{ github.sha }}. Shared CI runner: treat differences under ~30% as noise."
-            echo "Full results are in the [job summary](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+            echo "See the [job summary](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for results and, when a nightly baseline is available, the comparison."
             echo
             cat ${{ env.PERF_RESULTS_DIR }}/summary.md
             echo

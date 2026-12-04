@@ -2,7 +2,7 @@
 
 Set of core platform scenarios used to track performance regressions.
 It is a plain Node script, not a test suite: it measures and reports, but it never fails because something got slower.
-It exits with a non-zero code only when a scenario is broken functionally (throws).
+Invalid configuration, setup errors, and scenario failures produce a non-zero exit code.
 
 ## Running locally
 
@@ -26,7 +26,7 @@ Results are written to `perf-results/`:
 | Variable | Default | Meaning |
 |---|---|---|
 | `PERF_ITERATIONS` | `300` | Samples per scenario (multiplied by the scenario `weight`), spread over the rounds: 10 over 3 rounds is 4, 3, 3 |
-| `PERF_ROUNDS` | `3` | Scenarios are interleaved over this many rounds to spread runner noise |
+| `PERF_ROUNDS` | `3` | Positive safe integer. Scenarios are interleaved over this many rounds to spread runner noise |
 | `PERF_WARMUP` | `20` | Unmeasured calls per scenario before measuring |
 | `PERF_FILTER` | – | Regexp; run only matching scenarios, e.g. `^rest\.find` |
 | `PERF_OUTPUT_DIR` | `perf-results` | Output folder |
@@ -51,16 +51,16 @@ Keep scenario names stable: they are the keys of the history.
 `.github/workflows/perf.yml`:
 
 - **nightly on `develop`**: if the suite succeeds, appends results to the history (stored in the Actions cache). The job summary shows the comparison with the previous nightly;
-- **PR with the `perf` label**: compares results with the latest nightly in the job summary. The sticky comment requires write access. For fork PRs with a read-only token, use the job summary (or the `perf-results` artifact);
-- **manual** (`workflow_dispatch`) with custom iterations and filter. Manual runs never update the baseline.
+- **PR with the `perf` label**: shows results and any available nightly comparison in the job summary. The sticky comment requires write access. For fork PRs with a read-only token, use the job summary (or the `perf-results` artifact);
+- **manual** (`workflow_dispatch`) with custom iterations and filter. Manual runs use a separate concurrency group and never update the baseline.
 
 Latency alerts never fail the job, but setup and scenario errors do. Keep this check optional in branch protection.
 
 ### Comparison with the baseline
 
-`src/compare.ts` compares `benchmark.json` with the latest entry of the history. It flags a metric (in the report and as a workflow warning) when its ratio to the baseline is above 1.30 and it rose by at least 1 ms, so sub-millisecond jitter on fast metrics is not flagged (`--threshold`, `--min-delta`). It never fails the job.
+`src/compare.ts` compares `benchmark.json` with the nightly baseline. It flags a metric in the report and as a workflow warning when its ratio to the baseline is above 1.30 and it rose by at least 1 ms (`--threshold`, `--min-delta`). The warning is advisory.
 
-The baseline is the latest successful scheduled run by run order, even if it was measured on the same commit. Entries are appended only by successful scheduled runs on `develop`, and the history keeps the last 120 of them. When there is no history yet (for example, after a cache eviction) or it cannot be read, the report says so and the next successful nightly starts a new history.
+The baseline is the latest successful scheduled run in the restored history with a different run ID, even if it measured the same commit. History keeps the last 120 successful scheduled runs on `develop`, with one entry per run ID across retries. The report indicates when a baseline is unavailable or none of the current metrics have a positive baseline value.
 
 ```bash
 # compare and write the report

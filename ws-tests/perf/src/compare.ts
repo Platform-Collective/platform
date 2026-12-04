@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname } from 'path'
 import { type BenchmarkEntry } from './report'
 
@@ -57,7 +57,7 @@ function parseArgs (argv: string[]): Args {
   const history = get('history')
   if (current === undefined || history === undefined) {
     throw new Error(
-      'Usage: compare --current <benchmark.json> --history <history.json> [--out <comparison.md>] [--threshold 1.3] [--min-delta 1]\n' +
+      'Usage: compare --current <benchmark.json> --history <history.json> [--out <comparison.md>] [--run-id <id>] [--threshold 1.3] [--min-delta 1]\n' +
         '       compare --current <benchmark.json> --history <history.json> --save --run-id <id> --sha <sha> [--max-entries 120]'
     )
   }
@@ -104,7 +104,7 @@ function runLink (runId: string): string {
  */
 function compare (current: BenchmarkEntry[], history: History, args: Args, problem?: string): string {
   const { threshold, minDelta } = args
-  const baseline = history.entries[history.entries.length - 1]
+  const baseline = history.entries.findLast((entry) => entry.runId !== args.runId)
   if (baseline === undefined) {
     const why =
       problem !== undefined
@@ -115,6 +115,7 @@ function compare (current: BenchmarkEntry[], history: History, args: Args, probl
   const base = new Map(baseline.metrics.map((m) => [m.name, m.value]))
   const rows: string[] = []
   const flagged: string[] = []
+  let compared = 0
   for (const m of current) {
     const b = base.get(m.name)
     if (b === undefined) {
@@ -125,11 +126,18 @@ function compare (current: BenchmarkEntry[], history: History, args: Args, probl
       rows.push(`| \`${m.name}\` | ${b.toFixed(2)} | ${m.value.toFixed(2)} | – |`)
       continue
     }
-    const ratio = m.value / b
+    // Drop floating-point noise at the boundaries of the decimal thresholds.
+    const ratio = Number((m.value / b).toPrecision(15))
+    const delta = Number((m.value - b).toPrecision(15))
+    compared++
     // Sub-millisecond jitter easily exceeds the ratio on fast metrics, so require an absolute rise too.
-    const over = ratio > threshold && m.value - b >= minDelta
+    const over = ratio > threshold && delta >= minDelta
     if (over) flagged.push(`${m.name}: ${b.toFixed(2)} → ${m.value.toFixed(2)} ms (×${ratio.toFixed(2)})`)
     rows.push(`| \`${m.name}\` | ${b.toFixed(2)} | ${m.value.toFixed(2)} | ${over ? '⚠️ ' : ''}${ratio.toFixed(2)} |`)
+  }
+  let comparisonStatus = 'No metric had a positive nightly baseline for comparison.'
+  if (compared > 0) {
+    comparisonStatus = flagged.length > 0 ? `**${flagged.length} metric(s) flagged.**` : 'No metric flagged.'
   }
   const lines = [
     '### Comparison with nightly baseline',
@@ -138,7 +146,7 @@ function compare (current: BenchmarkEntry[], history: History, args: Args, probl
       `Ratios above ${threshold.toFixed(2)} with a rise of at least ${minDelta} ms are flagged with ⚠️. ` +
       'Shared CI runners are noisy, so this is advisory.',
     '',
-    flagged.length > 0 ? `**${flagged.length} metric(s) flagged.**` : 'No metric flagged.',
+    comparisonStatus,
     '',
     '| Metric | baseline, ms | current, ms | ratio |',
     '|---|---:|---:|---:|',
@@ -165,10 +173,16 @@ function main (): void {
 
   if (args.save) {
     if (args.runId === '' || args.sha === '') throw new Error('--save requires --run-id and --sha')
+    if (history.entries.some((entry) => entry.runId === args.runId)) {
+      console.log(`perf: run ${args.runId} is already in ${args.history}`)
+      return
+    }
     history.entries.push({ runId: args.runId, sha: args.sha, date: new Date().toISOString(), metrics: current })
     history.entries = history.entries.slice(-args.maxEntries)
     mkdirSync(dirname(args.history), { recursive: true })
     writeFileSync(args.history, JSON.stringify(history, undefined, 2))
+    const githubOutput = process.env.GITHUB_OUTPUT
+    if (githubOutput !== undefined && githubOutput !== '') appendFileSync(githubOutput, 'appended=true\n')
     console.log(`perf: appended run ${args.runId} to ${args.history} (${history.entries.length} entries)`)
   }
 }

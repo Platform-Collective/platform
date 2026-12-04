@@ -33,10 +33,15 @@ function optionsFromEnv (): Options {
     const v = Number(process.env[name])
     return Number.isFinite(v) && v > 0 ? v : def
   }
+  const rawRounds = process.env.PERF_ROUNDS
+  const rounds = rawRounds === undefined || rawRounds === '' ? 3 : Number(rawRounds)
+  if (!Number.isSafeInteger(rounds) || rounds <= 0) {
+    throw new Error(`Invalid PERF_ROUNDS: ${rawRounds}. Expected a positive safe integer.`)
+  }
   return {
     iterations: num('PERF_ITERATIONS', 300),
     warmup: num('PERF_WARMUP', 20),
-    rounds: num('PERF_ROUNDS', 3),
+    rounds,
     outDir: process.env.PERF_OUTPUT_DIR ?? 'perf-results',
     filter:
       process.env.PERF_FILTER !== undefined && process.env.PERF_FILTER !== ''
@@ -89,7 +94,8 @@ async function main (): Promise<void> {
 
   // Interleave scenarios across rounds so short-lived noise on the runner
   // (GC, noisy neighbours) is spread over all scenarios instead of hitting one.
-  for (let round = 0; round < opts.rounds; round++) {
+  const activeRounds = prepared.reduce((max, p) => Math.max(max, Math.min(p.total, opts.rounds)), 0)
+  for (let round = 0; round < activeRounds; round++) {
     for (const p of prepared) {
       if (results.has(p.scenario.name)) continue // failed in a previous round
       try {
