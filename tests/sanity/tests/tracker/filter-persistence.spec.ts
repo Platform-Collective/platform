@@ -20,6 +20,8 @@ test('remembers issue filters between views and browser profiles', async ({ page
 
   const first = generateProjectId()
   const second = generateProjectId()
+  const firstTitle = 'first project draft'
+  const secondTitle = 'second project draft'
   for (const id of [first, second]) {
     await navigator.pressCreateProjectButton()
     await projectPage.inputTitle().fill(`Filter draft ${id}`)
@@ -35,30 +37,30 @@ test('remembers issue filters between views and browser profiles', async ({ page
   await navigator.openIssuesForProject(`Filter draft ${first}`)
   await expect(page).toHaveURL(/\/issues(?:[?#]|$)/)
   const projectUrl = page.url()
-  await issues.selectFilter('Priority', 'Urgent')
+  await issues.selectFilter('Title', firstTitle)
   await page.keyboard.press('Escape')
-  await issues.checkFilter('Priority', 'is', 'Urgent')
+  await issues.checkFilter('Title', 'contains', firstTitle)
 
   await navigator.openIssuesForProject(`Filter draft ${second}`)
   await expect(issues.buttonFilter()).toBeEnabled()
-  await issues.selectFilter('Priority', 'Low')
+  await issues.selectFilter('Title', secondTitle)
   await page.keyboard.press('Escape')
-  await issues.checkFilter('Priority', 'is', 'Low')
+  await issues.checkFilter('Title', 'contains', secondTitle)
 
   await navigator.openIssuesForProject(`Filter draft ${first}`)
-  await issues.checkFilter('Priority', 'is', 'Urgent')
+  await issues.checkFilter('Title', 'contains', firstTitle)
   await issues.clickModalSelectorActive()
   await expect(issues.buttonFilter()).toBeEnabled()
   await expect(issues.buttonClearFilers()).toBeHidden()
   await issues.clickModelSelectorAll()
-  await issues.checkFilter('Priority', 'is', 'Urgent')
+  await issues.checkFilter('Title', 'contains', firstTitle)
 
   const profile = await browser.newContext({ storageState: PlatformSetting })
   try {
     const secondPage = await profile.newPage()
     const secondIssues = new IssuesPage(secondPage)
     await secondPage.goto(projectUrl)
-    await secondIssues.checkFilter('Priority', 'is', 'Urgent')
+    await secondIssues.checkFilter('Title', 'contains', firstTitle)
     await secondIssues.buttonClearFilers().click()
     await expect(secondIssues.buttonClearFilers()).toBeHidden()
     await new IssuesPage(secondPage).linkSidebarMyIssue().click()
@@ -72,7 +74,7 @@ test('remembers issue filters between views and browser profiles', async ({ page
   }
 
   await navigator.openIssuesForProject(`Filter draft ${second}`)
-  await issues.checkFilter('Priority', 'is', 'Low')
+  await issues.checkFilter('Title', 'contains', secondTitle)
   await navigator.openIssuesForProject(`Filter draft ${first}`)
   await expect(issues.buttonFilter()).toBeEnabled()
   await expect(issues.buttonClearFilers()).toBeHidden()
