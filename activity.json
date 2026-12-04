@@ -1,0 +1,246 @@
+{
+  "repository": "Platform-Collective/platform",
+  "branch": "develop",
+  "since": "2026-11-05T00:00:00.000Z",
+  "until": "2026-12-04T07:54:54.197Z",
+  "generatedAt": "2026-12-04T07:54:54.197Z",
+  "totals": {
+    "commits": 138,
+    "pullRequestsOpened": 186,
+    "pullRequestsClosed": 140,
+    "issuesOpened": 5,
+    "issuesClosed": 1
+  },
+  "daily": [
+    {
+      "date": "2026-11-05",
+      "commits": 10,
+      "pullRequests": 1,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-06",
+      "commits": 0,
+      "pullRequests": 1,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-07",
+      "commits": 4,
+      "pullRequests": 3,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-08",
+      "commits": 14,
+      "pullRequests": 20,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-09",
+      "commits": 5,
+      "pullRequests": 0,
+      "issues": 1
+    },
+    {
+      "date": "2026-11-10",
+      "commits": 10,
+      "pullRequests": 2,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-11",
+      "commits": 0,
+      "pullRequests": 4,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-12",
+      "commits": 3,
+      "pullRequests": 16,
+      "issues": 1
+    },
+    {
+      "date": "2026-11-13",
+      "commits": 4,
+      "pullRequests": 3,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-14",
+      "commits": 0,
+      "pullRequests": 3,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-15",
+      "commits": 1,
+      "pullRequests": 15,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-16",
+      "commits": 8,
+      "pullRequests": 0,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-17",
+      "commits": 5,
+      "pullRequests": 2,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-18",
+      "commits": 6,
+      "pullRequests": 21,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-19",
+      "commits": 0,
+      "pullRequests": 3,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-20",
+      "commits": 6,
+      "pullRequests": 3,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-21",
+      "commits": 0,
+      "pullRequests": 1,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-22",
+      "commits": 0,
+      "pullRequests": 0,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-23",
+      "commits": 2,
+      "pullRequests": 0,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-24",
+      "commits": 0,
+      "pullRequests": 2,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-25",
+      "commits": 5,
+      "pullRequests": 4,
+      "issues": 1
+    },
+    {
+      "date": "2026-11-26",
+      "commits": 8,
+      "pullRequests": 1,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-27",
+      "commits": 4,
+      "pullRequests": 0,
+      "issues": 1
+    },
+    {
+      "date": "2026-11-28",
+      "commits": 0,
+      "pullRequests": 0,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-29",
+      "commits": 0,
+      "pullRequests": 13,
+      "issues": 0
+    },
+    {
+      "date": "2026-11-30",
+      "commits": 17,
+      "pullRequests": 44,
+      "issues": 0
+    },
+    {
+      "date": "2026-12-01",
+      "commits": 11,
+      "pullRequests": 16,
+      "issues": 1
+    },
+    {
+      "date": "2026-12-02",
+      "commits": 0,
+      "pullRequests": 0,
+      "issues": 0
+    },
+    {
+      "date": "2026-12-03",
+      "commits": 13,
+      "pullRequests": 3,
+      "issues": 0
+    },
+    {
+      "date": "2026-12-04",
+      "commits": 2,
+      "pullRequests": 5,
+      "issues": 0
+    }
+  ],
+  "contributors": [
+    {
+      "name": "MichaelUray",
+      "commits": 106,
+      "pullRequests": 143,
+      "issues": 0
+    },
+    {
+      "name": "ArtyomSavchenko",
+      "commits": 25,
+      "pullRequests": 33,
+      "issues": 0
+    },
+    {
+      "name": "fdzalex",
+      "commits": 6,
+      "pullRequests": 8,
+      "issues": 1
+    },
+    {
+      "name": "ahmadoqsrawi",
+      "commits": 1,
+      "pullRequests": 2,
+      "issues": 0
+    },
+    {
+      "name": "Dennis4720",
+      "commits": 0,
+      "pullRequests": 0,
+      "issues": 1
+    },
+    {
+      "name": "hboyd2003",
+      "commits": 0,
+      "pullRequests": 0,
+      "issues": 1
+    },
+    {
+      "name": "maciek1992",
+      "commits": 0,
+      "pullRequests": 0,
+      "issues": 1
+    },
+    {
+      "name": "olgaOGR",
+      "commits": 0,
+      "pullRequests": 0,
+      "issues": 1
+    }
+  ]
+}
