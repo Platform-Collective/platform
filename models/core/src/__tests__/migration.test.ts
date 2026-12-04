@@ -167,35 +167,41 @@ it('copies only missing role assignments and leaves the space data unchanged on 
 })
 
 it('loads relocated custom roles and preserves a revocation during a direct upgrade', async () => {
-  const { hierarchy, model } = await buildCoreModel()
-  const type = 'fixture:spaceType:Custom' as Ref<SpaceType>
-  const granted = 'fixture:role:Granted' as Ref<Role>
-  const revoked = 'fixture:role:Revoked' as Ref<Role>
-  const mixin = core.mixin.SpacesTypeData
-  const space = {
-    ...base,
-    _id: 'direct-upgrade' as Ref<TypedSpace>,
-    type,
-    [granted]: [core.account.System],
-    [revoked]: [systemAccountUuid],
-    [mixin]: { [revoked]: [], unrelated: true }
+  for (const pendingMove of [true, false]) {
+    const { hierarchy, model } = await buildCoreModel()
+    const type = 'fixture:spaceType:Custom' as Ref<SpaceType>
+    const granted = 'fixture:role:Granted' as Ref<Role>
+    const revoked = 'fixture:role:Revoked' as Ref<Role>
+    const mixin = core.mixin.SpacesTypeData
+    const space = {
+      ...base,
+      _id: 'direct-upgrade' as Ref<TypedSpace>,
+      type,
+      [granted]: [core.account.System],
+      [revoked]: [systemAccountUuid],
+      [mixin]: { [revoked]: [], unrelated: true }
+    }
+    const pending = new Set(['accounts-to-social-ids', 'clean-old-model'])
+    if (pendingMove) pending.add('move-model-txes')
+    const states = priorStates.filter((state) => !pending.has(state))
+    const { client, logger } = migrationFixture(hierarchy, model, [space], states)
+    const defaultType = model.findAllSync(core.class.SpaceType, { _id: core.spaceType.SpacesType })[0]
+    const defaultRole = model.findAllSync(core.class.Role, { _id: core.role.Admin })[0]
+    const reload = jest.fn(async () => {
+      model.addDoc({ ...defaultType, _id: type })
+      model.addDoc({ ...defaultRole, _id: granted, attachedTo: type })
+      model.addDoc({ ...defaultRole, _id: revoked, attachedTo: type })
+    })
+    Object.assign(client, { reloadModel: reload })
+
+    await coreOperation.migrate(client, 'upgrade')
+
+    expect(space[mixin]).toEqual({ [granted]: [systemAccountUuid], [revoked]: [], unrelated: true })
+    expect(space[granted]).toEqual([core.account.System])
+    expect(space[revoked]).toEqual([systemAccountUuid])
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(client.deleteMany).toHaveBeenCalledTimes(1)
+    expect(client.move).toHaveBeenCalledTimes(pendingMove ? 1 : 0)
+    expect(logger.error).not.toHaveBeenCalled()
   }
-  const states = priorStates.filter((state) => state !== 'move-model-txes' && state !== 'accounts-to-social-ids')
-  const { client, logger } = migrationFixture(hierarchy, model, [space], states)
-  const defaultType = model.findAllSync(core.class.SpaceType, { _id: core.spaceType.SpacesType })[0]
-  const defaultRole = model.findAllSync(core.class.Role, { _id: core.role.Admin })[0]
-  const reload = jest.fn(async () => {
-    model.addDoc({ ...defaultType, _id: type })
-    model.addDoc({ ...defaultRole, _id: granted, attachedTo: type })
-    model.addDoc({ ...defaultRole, _id: revoked, attachedTo: type })
-  })
-  Object.assign(client, { reloadModel: reload })
-
-  await coreOperation.migrate(client, 'upgrade')
-
-  expect(space[mixin]).toEqual({ [granted]: [systemAccountUuid], [revoked]: [], unrelated: true })
-  expect(space[granted]).toEqual([core.account.System])
-  expect(space[revoked]).toEqual([systemAccountUuid])
-  expect(reload).toHaveBeenCalledTimes(1)
-  expect(logger.error).not.toHaveBeenCalled()
 })

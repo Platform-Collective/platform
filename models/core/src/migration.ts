@@ -926,6 +926,16 @@ export const coreOperation: MigrateOperation = {
     const states = client.migrateState.get(coreId)
     let modelTransactionsMoved = states?.has('move-model-txes') === true
     let accountsMigrated = states?.has('accounts-to-social-ids') === true
+    let modelReady = modelTransactionsMoved && states?.has('clean-old-model') === true
+    const prepareLegacyModel = async (): Promise<void> => {
+      if (modelReady) return
+      if (!modelTransactionsMoved) throw new Error('Model transactions have not been moved')
+      // Remove relocated system transactions before reloading workspace-defined types and roles.
+      await cleanOldModel(client)
+      await client.reloadModel()
+      modelReady = true
+    }
+
     await tryMigrate(mode, client, coreId, [
       {
         state: 'statuses-to-model',
@@ -1017,9 +1027,6 @@ export const coreOperation: MigrateOperation = {
             },
             DOMAIN_MODEL_TX
           )
-          // Remove the relocated system model before reading the workspace-defined types and roles.
-          await cleanOldModel(client)
-          await client.reloadModel()
           modelTransactionsMoved = true
         }
       },
@@ -1032,7 +1039,7 @@ export const coreOperation: MigrateOperation = {
         state: 'accounts-to-social-ids',
         mode: 'upgrade',
         func: async (client) => {
-          if (!modelTransactionsMoved) throw new Error('Model transactions have not been moved')
+          await prepareLegacyModel()
           await migrateAccounts(client)
           accountsMigrated = true
         }
@@ -1040,7 +1047,7 @@ export const coreOperation: MigrateOperation = {
       {
         state: 'clean-old-model',
         mode: 'upgrade',
-        func: cleanOldModel
+        func: prepareLegacyModel
       },
       {
         state: 'reindex-after-elastic-mapping-change',
@@ -1053,8 +1060,8 @@ export const coreOperation: MigrateOperation = {
         state: 'copy-legacy-space-role-assignments',
         mode: 'upgrade',
         func: async (client) => {
-          if (!modelTransactionsMoved) throw new Error('Model transactions have not been moved')
           if (!accountsMigrated) throw new Error('Legacy accounts have not been migrated')
+          await prepareLegacyModel()
           await copyLegacySpaceRoleAssignments(client)
         }
       }
