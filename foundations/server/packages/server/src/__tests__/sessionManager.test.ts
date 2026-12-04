@@ -1453,7 +1453,7 @@ describe('TSessionManager', () => {
         wsId: session.workspace,
         context: mockContext,
         sessions: new Map(),
-        with: async <T>(op: (pipeline: Pipeline) => Promise<T>): Promise<T> => {
+        with: async <T> (op: (pipeline: Pipeline) => Promise<T>): Promise<T> => {
           const operation = op(pipeline)
           operations.push(operation)
           return await operation
@@ -1462,7 +1462,13 @@ describe('TSessionManager', () => {
       sessionManager.workspaces.set(workspace, ws)
       const socket = { send: jest.fn().mockResolvedValue(undefined) } as unknown as ConnectionSocket
 
-      await sessionManager.handleRequest(mockContext, session, socket, { id: -1, method: 'hello', params: [] }, workspace)
+      await sessionManager.handleRequest(
+        mockContext,
+        session,
+        socket,
+        { id: -1, method: 'hello', params: [] },
+        workspace
+      )
       await Promise.all(operations)
 
       expect(findAll).toHaveBeenCalledWith(expect.anything(), core.class.UserStatus, { user }, { limit: 1 })
