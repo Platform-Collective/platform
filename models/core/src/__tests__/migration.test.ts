@@ -3,12 +3,15 @@
 import core, {
   coreId,
   DOMAIN_SPACE,
+  type Hierarchy,
   ModelDb,
+  systemAccountUuid,
   TxProcessor,
   type AccountUuid,
   type Doc,
   type Ref,
   type Role,
+  type SpaceType,
   type TypedSpace
 } from '@hcengineering/core'
 import { Builder, type MigrationClient } from '@hcengineering/model'
@@ -31,7 +34,20 @@ const priorStates = [
   'reindex-after-elastic-mapping-change'
 ]
 
-it('copies only missing role assignments and leaves the space data unchanged on retry', async () => {
+const base: Omit<TypedSpace, '_id'> = {
+  _class: core.class.TypedSpace,
+  space: core.space.Space,
+  type: core.spaceType.SpacesType,
+  name: 'Fixture',
+  description: '',
+  private: false,
+  archived: false,
+  members: [],
+  modifiedBy: core.account.System,
+  modifiedOn: 0
+}
+
+async function buildCoreModel (): Promise<{ hierarchy: Hierarchy, model: ModelDb }> {
   const builder = new Builder()
   createModel(builder)
   const { hierarchy } = builder
@@ -40,50 +56,38 @@ it('copies only missing role assignments and leaves the space data unchanged on 
     await model.tx(tx)
   }
 
-  const role = core.role.Admin
-  const secondRole = 'fixture:role:Operator' as Ref<Role>
-  const mixin = core.mixin.SpacesTypeData
-  const legacy = ['legacy' as AccountUuid]
-  const current = ['current' as AccountUuid]
-  model.addDoc({ ...model.findAllSync(core.class.Role, { _id: role })[0], _id: secondRole })
+  return { hierarchy, model }
+}
 
-  const base: Omit<TypedSpace, '_id'> = {
-    _class: core.class.TypedSpace,
-    space: core.space.Space,
-    type: core.spaceType.SpacesType,
-    name: 'Fixture',
-    description: '',
-    private: false,
-    archived: false,
-    members: [],
-    modifiedBy: core.account.System,
-    modifiedOn: 0
-  }
-  const fixtures = [
-    { ...base, _id: 'legacy-only' as Ref<TypedSpace>, [role]: legacy },
-    {
-      ...base,
-      _id: 'partially-populated' as Ref<TypedSpace>,
-      [role]: legacy,
-      [mixin]: { [secondRole]: current, custom: true }
-    },
-    { ...base, _id: 'mixin-only' as Ref<TypedSpace>, [mixin]: { [role]: current } },
-    { ...base, _id: 'matching' as Ref<TypedSpace>, [role]: current, [mixin]: { [role]: current } },
-    { ...base, _id: 'conflicting' as Ref<TypedSpace>, [role]: legacy, [mixin]: { [role]: [] } }
-  ]
-  const previousAssignments = fixtures.map((space) => Reflect.get(hierarchy.as(space, mixin), role))
-  const stored = structuredClone(fixtures)
+interface MigrationFixture {
+  client: MigrationClient
+  bulk: jest.SpyInstance
+  close: jest.Mock
+  logger: { log: jest.Mock, error: jest.Mock }
+}
+
+function migrationFixture (hierarchy: Hierarchy, model: ModelDb, stored: Doc[], states: string[]): MigrationFixture {
   const close = jest.fn()
   const logger = { log: jest.fn(), error: jest.fn() }
   const client: Pick<
     MigrationClient,
-    'hierarchy' | 'model' | 'migrateState' | 'traverse' | 'bulk' | 'create' | 'logger'
+    | 'hierarchy'
+    | 'model'
+    | 'migrateState'
+    | 'traverse'
+    | 'bulk'
+    | 'create'
+    | 'logger'
+    | 'find'
+    | 'groupBy'
+    | 'move'
+    | 'deleteMany'
   > = {
     hierarchy,
     model,
-    migrateState: new Map([[coreId, new Set(priorStates)]]),
+    migrateState: new Map([[coreId, new Set(states)]]),
     traverse: async <T extends Doc>() => {
-      const remaining = [...stored] as Doc[] as T[]
+      const remaining = [...stored] as T[]
       return {
         next: async (count: number) => remaining.splice(0, count),
         close: async () => {
@@ -100,11 +104,43 @@ it('copies only missing role assignments and leaves the space data unchanged on 
       }
     },
     create: jest.fn(),
+    find: async () => [],
+    groupBy: async () => new Map(),
+    move: jest.fn(),
+    deleteMany: jest.fn(),
     logger
   }
   const bulk = jest.spyOn(client, 'bulk')
 
-  await coreOperation.migrate(client as MigrationClient, 'upgrade')
+  return { client: client as MigrationClient, bulk, close, logger }
+}
+
+it('copies only missing role assignments and leaves the space data unchanged on retry', async () => {
+  const { hierarchy, model } = await buildCoreModel()
+  const role = core.role.Admin
+  const secondRole = 'fixture:role:Operator' as Ref<Role>
+  const mixin = core.mixin.SpacesTypeData
+  const legacy = ['legacy' as AccountUuid]
+  const current = ['current' as AccountUuid]
+  model.addDoc({ ...model.findAllSync(core.class.Role, { _id: role })[0], _id: secondRole })
+
+  const fixtures = [
+    { ...base, _id: 'legacy-only' as Ref<TypedSpace>, [role]: legacy },
+    {
+      ...base,
+      _id: 'partially-populated' as Ref<TypedSpace>,
+      [role]: legacy,
+      [mixin]: { [secondRole]: current, custom: true }
+    },
+    { ...base, _id: 'mixin-only' as Ref<TypedSpace>, [mixin]: { [role]: current } },
+    { ...base, _id: 'matching' as Ref<TypedSpace>, [role]: current, [mixin]: { [role]: current } },
+    { ...base, _id: 'conflicting' as Ref<TypedSpace>, [role]: legacy, [mixin]: { [role]: [] } }
+  ]
+  const previousAssignments = fixtures.map((space) => Reflect.get(hierarchy.as(space, mixin), role))
+  const stored = structuredClone(fixtures)
+  const { client, bulk, close, logger } = migrationFixture(hierarchy, model, stored, priorStates)
+
+  await coreOperation.migrate(client, 'upgrade')
 
   expect(stored).toEqual([
     { ...fixtures[0], [mixin]: { [role]: legacy } },
@@ -122,10 +158,44 @@ it('copies only missing role assignments and leaves the space data unchanged on 
 
   const migrated = structuredClone(stored)
   // Simulate a retry after the writes succeeded but the completion marker was lost.
-  await coreOperation.migrate(client as MigrationClient, 'upgrade')
+  await coreOperation.migrate(client, 'upgrade')
 
   expect(stored).toEqual(migrated)
   expect(bulk).toHaveBeenCalledTimes(1)
   expect(logger.error).not.toHaveBeenCalled()
   expect(close).toHaveBeenCalledTimes(2)
+})
+
+it('loads relocated custom roles and preserves a revocation during a direct upgrade', async () => {
+  const { hierarchy, model } = await buildCoreModel()
+  const type = 'fixture:spaceType:Custom' as Ref<SpaceType>
+  const granted = 'fixture:role:Granted' as Ref<Role>
+  const revoked = 'fixture:role:Revoked' as Ref<Role>
+  const mixin = core.mixin.SpacesTypeData
+  const space = {
+    ...base,
+    _id: 'direct-upgrade' as Ref<TypedSpace>,
+    type,
+    [granted]: [core.account.System],
+    [revoked]: [systemAccountUuid],
+    [mixin]: { [revoked]: [], unrelated: true }
+  }
+  const states = priorStates.filter((state) => state !== 'move-model-txes' && state !== 'accounts-to-social-ids')
+  const { client, logger } = migrationFixture(hierarchy, model, [space], states)
+  const defaultType = model.findAllSync(core.class.SpaceType, { _id: core.spaceType.SpacesType })[0]
+  const defaultRole = model.findAllSync(core.class.Role, { _id: core.role.Admin })[0]
+  const reload = jest.fn(async () => {
+    model.addDoc({ ...defaultType, _id: type })
+    model.addDoc({ ...defaultRole, _id: granted, attachedTo: type })
+    model.addDoc({ ...defaultRole, _id: revoked, attachedTo: type })
+  })
+  Object.assign(client, { reloadModel: reload })
+
+  await coreOperation.migrate(client, 'upgrade')
+
+  expect(space[mixin]).toEqual({ [granted]: [systemAccountUuid], [revoked]: [], unrelated: true })
+  expect(space[granted]).toEqual([core.account.System])
+  expect(space[revoked]).toEqual([systemAccountUuid])
+  expect(reload).toHaveBeenCalledTimes(1)
+  expect(logger.error).not.toHaveBeenCalled()
 })

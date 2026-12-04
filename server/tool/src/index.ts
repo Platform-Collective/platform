@@ -269,10 +269,7 @@ export async function upgradeModel (
     throw Error('Model txes must target only core.space.Model')
   }
 
-  const newModelRes = await ctx.with('load-model', {}, (ctx) => pipeline.loadModel(ctx, 0))
-  const newModel = Array.isArray(newModelRes) ? newModelRes : newModelRes.transactions
-
-  const { hierarchy, modelDb, model } = await buildModel(ctx, newModel)
+  const { hierarchy, modelDb, model } = await loadWorkspaceModel(ctx, pipeline)
   const { migrateClient: preMigrateClient } = await prepareMigrationClient(
     ctx,
     pipeline,
@@ -325,8 +322,8 @@ export async function upgradeModel (
     // Create update indexes
     await createUpdateIndexes(
       ctx,
-      hierarchy,
-      modelDb,
+      migrateClient.hierarchy,
+      migrateClient.model,
       pipeline,
       async (value) => {
         await progress(10 + (Math.min(value, 100) / 100) * 10)
@@ -412,6 +409,7 @@ async function prepareMigrationClient (
     accountClient,
     wsIds,
     queue,
+    async () => await loadWorkspaceModel(ctx, pipeline),
     ctx
   )
   const states = await migrateClient.find<MigrationState>(DOMAIN_MIGRATION, { _class: core.class.MigrationState })
@@ -426,6 +424,14 @@ async function prepareMigrationClient (
   migrateClient.migrateState = migrateState
 
   return { migrateClient, migrateState }
+}
+
+async function loadWorkspaceModel (
+  ctx: MeasureContext,
+  pipeline: Pipeline
+): Promise<{ hierarchy: Hierarchy, modelDb: ModelDb, model: Tx[] }> {
+  const result = await ctx.with('load-model', {}, async (ctx) => await pipeline.loadModel(ctx, 0))
+  return await buildModel(ctx, Array.isArray(result) ? result : result.transactions)
 }
 
 export async function buildModel (

@@ -537,6 +537,7 @@ async function migrateAccounts (client: MigrationClient): Promise<void> {
           const mixin = hierarchy.as(space, type.targetClass)
           if (mixin !== undefined) {
             const roles = rolesBySpaceType.get(type._id)
+            const existing: RolesAssignment | undefined = Reflect.get(space, type.targetClass)
 
             for (const role of roles ?? []) {
               const oldAssignees: string[] | undefined = (mixin as any)[role._id]
@@ -549,7 +550,7 @@ async function migrateAccounts (client: MigrationClient): Promise<void> {
                 )
 
                 if (update[`${type.targetClass}`] == null) {
-                  update[`${type.targetClass}`] = {}
+                  update[`${type.targetClass}`] = { ...existing }
                 }
                 update[`${type.targetClass}`][role._id] = newAssignees
               }
@@ -922,6 +923,9 @@ async function copyLegacySpaceRoleAssignments (client: MigrationClient): Promise
 
 export const coreOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
+    const states = client.migrateState.get(coreId)
+    let modelTransactionsMoved = states?.has('move-model-txes') === true
+    let accountsMigrated = states?.has('accounts-to-social-ids') === true
     await tryMigrate(mode, client, coreId, [
       {
         state: 'statuses-to-model',
@@ -1013,6 +1017,10 @@ export const coreOperation: MigrateOperation = {
             },
             DOMAIN_MODEL_TX
           )
+          // Remove the relocated system model before reading the workspace-defined types and roles.
+          await cleanOldModel(client)
+          await client.reloadModel()
+          modelTransactionsMoved = true
         }
       },
       {
@@ -1023,7 +1031,11 @@ export const coreOperation: MigrateOperation = {
       {
         state: 'accounts-to-social-ids',
         mode: 'upgrade',
-        func: migrateAccounts
+        func: async (client) => {
+          if (!modelTransactionsMoved) throw new Error('Model transactions have not been moved')
+          await migrateAccounts(client)
+          accountsMigrated = true
+        }
       },
       {
         state: 'clean-old-model',
@@ -1040,7 +1052,11 @@ export const coreOperation: MigrateOperation = {
       {
         state: 'copy-legacy-space-role-assignments',
         mode: 'upgrade',
-        func: copyLegacySpaceRoleAssignments
+        func: async (client) => {
+          if (!modelTransactionsMoved) throw new Error('Model transactions have not been moved')
+          if (!accountsMigrated) throw new Error('Legacy accounts have not been migrated')
+          await copyLegacySpaceRoleAssignments(client)
+        }
       }
       // ,
       // {
