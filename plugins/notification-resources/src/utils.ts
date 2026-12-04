@@ -813,7 +813,7 @@ export async function subscribePush (): Promise<PushSubscribeResult> {
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(publicKey)
           })
-          .catch(async (error: unknown) => {
+          .catch(async (error: unknown): Promise<undefined> => {
             if (!(await isBravePushRegistrationFailure(error, navigator))) throw error
             console.error('Service Worker registration failed:', error)
             return undefined
