@@ -49,6 +49,7 @@ test('remembers issue filters between views and browser profiles', async ({ page
   await issues.checkFilter('Priority', 'is', 'Urgent')
   await issues.clickModalSelectorActive()
   await expect(issues.buttonFilter()).toBeEnabled()
+  await expect(issues.buttonClearFilers()).toBeHidden()
   await issues.clickModelSelectorAll()
   await issues.checkFilter('Priority', 'is', 'Urgent')
 
