@@ -79,7 +79,7 @@ test('renders empty periods and escapes repository and author text', () => {
   assert.match(svg, /Updated 2026-12-04 04:00 UTC/)
 })
 
-test('labels the daily peak and shows only nonzero contributor counts', () => {
+test('clips each daily stack, labels the peak and shows only nonzero contributor counts', () => {
   const date = '2026-12-01T00:00:00Z'
   const svg = renderActivity(summarize([commit('a', date)], [
     issue(1, date, { pull_request: {} }),
@@ -87,6 +87,11 @@ test('labels the daily peak and shows only nonzero contributor counts', () => {
     issue(3, '2026-12-02T00:00:00Z', { user: { login: 'bob', type: 'User' } })
   ]))
   assert.match(svg, />Peak: 3<\/text>/)
+  const clipIds = [...svg.matchAll(/<clipPath id="([^"]+)"/g)].map((match) => match[1])
+  const stackClipIds = [...svg.matchAll(/<g clip-path="url\(#([^)]+)\)"/g)].map((match) => match[1])
+  assert.equal(clipIds.length, 2)
+  assert.equal(new Set(clipIds).size, 2)
+  assert.deepEqual(stackClipIds, clipIds)
   assert.match(svg, />1 commit · 2 PRs opened<\/text>/)
   assert.match(svg, />1 issue opened<\/text>/)
   assert.doesNotMatch(svg, />0 (commits|PRs|issues)|· 0 (commits|PRs|issues)/)
