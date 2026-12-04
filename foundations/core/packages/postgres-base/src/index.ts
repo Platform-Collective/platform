@@ -260,6 +260,7 @@ class ConnectionInfo {
   private busy = false
 
   constructor (
+    readonly manager: ConnectionMgr,
     readonly connectionId: string,
     protected readonly client: DBClient,
     readonly managed: boolean,
@@ -482,9 +483,16 @@ export class ConnectionMgr {
   }
 
   getConnection (id: string, mgrId: string, managed: boolean = true): ConnectionInfo {
+    const scope = activeContext.getStore()
+    if (!managed && scope?.active === true) {
+      const conn = scope.connection
+      if (conn.released && conn.manager === this && conn.connectionId === id && conn.mgrId === mgrId) {
+        throw new Error('PostgreSQL context has been released')
+      }
+    }
     let conn = this.connections.get(id)
     if (conn === undefined) {
-      conn = new ConnectionInfo(id, this.client, managed, mgrId)
+      conn = new ConnectionInfo(this, id, this.client, managed, mgrId)
     }
     if (managed) {
       this.connections.set(id, conn)

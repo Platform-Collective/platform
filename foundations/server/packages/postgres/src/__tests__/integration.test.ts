@@ -1733,6 +1733,11 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
           if (phase === 'running callback') {
             await mgr.retry(id, owner, async (conn) => {
               mgr.close(owner)
+              for (const method of ['retry', 'write'] as const) {
+                await expect(
+                  mgr[method](id, owner, async (nested) => await nested.execute('SELECT 1'))
+                ).rejects.toThrow('PostgreSQL context has been released')
+              }
               await conn.execute('SELECT 1')
             })
           } else {
