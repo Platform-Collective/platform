@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 const API_URL = 'https://api.github.com'
 const DAY_MS = 86400000
+const MAX_RETRY_DELAY_MS = 60000
 
 /** GitHub REST client with bounded retries and complete Link-header pagination. */
 export function createClient (token, { fetchImpl = fetch, wait = sleep } = {}) {
@@ -31,16 +32,23 @@ export function createClient (token, { fetchImpl = fetch, wait = sleep } = {}) {
         continue
       }
       if (response.ok) return { data: await response.json(), headers: response.headers }
-      const rateLimited = response.status === 429 ||
-        (response.status === 403 && (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after')))
       const retryAfter = response.headers.get('retry-after')
       const reset = response.headers.get('x-ratelimit-reset')
+      const rateLimitStatus = response.status === 403 || response.status === 429
+      const primaryLimit = rateLimitStatus && response.headers.get('x-ratelimit-remaining') === '0'
+      const errorBody = response.status === 403 && !primaryLimit && retryAfter === null
+        ? await response.json().catch(() => undefined)
+        : undefined
+      const secondaryLimit = !primaryLimit && (response.status === 429 ||
+        (response.status === 403 && (retryAfter !== null ||
+          (typeof errorBody?.message === 'string' && /secondary rate limit/i.test(errorBody.message)))))
+      const rateLimited = primaryLimit || secondaryLimit
       const delay = retryAfter !== null
         ? Number(retryAfter) * 1000
-        : rateLimited && reset !== null
+        : primaryLimit && reset !== null
           ? Math.max(1000, Number(reset) * 1000 - Date.now() + 1000)
-          : 1000 * 2 ** attempt
-      if (attempt < 3 && (rateLimited || response.status >= 500) && Number.isFinite(delay) && delay <= 60000) {
+          : (rateLimited ? MAX_RETRY_DELAY_MS : 1000) * 2 ** attempt
+      if (attempt < 3 && (rateLimited || response.status >= 500) && delay >= 0 && delay <= MAX_RETRY_DELAY_MS) {
         await wait(delay)
         continue
       }
@@ -124,10 +132,11 @@ export async function collectActivity (client, repository, branch, now = new Dat
   const base = `/repos/${repository}`
   const metadata = await client.get(base)
   branch = branch || metadata.default_branch
+  const { commit: { sha } } = await client.get(`${base}/branches/${encodeURIComponent(branch)}`)
   const { since, until } = aggregateActivity({ repository, branch, commits: [], issues: [], now })
   const query = (params) => new URLSearchParams({ per_page: '100', ...params })
   const [commits, issues] = await Promise.all([
-    client.list(`${base}/commits?${query({ sha: branch, since, until })}`),
+    client.list(`${base}/commits?${query({ sha, since, until })}`),
     client.list(`${base}/issues?${query({ state: 'all', since, sort: 'created', direction: 'asc' })}`)
   ])
   return aggregateActivity({ repository, branch, commits, issues, now })

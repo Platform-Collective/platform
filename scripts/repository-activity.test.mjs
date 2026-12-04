@@ -120,6 +120,40 @@ test('retries transient errors and fails on permissions or long rate limits', as
   }
 })
 
+test('waits a minute for secondary rate limits without Retry-After', async () => {
+  for (const [status, response] of [
+    [429, () => new Response(null, { status: 429 })],
+    [403, () => Response.json({ message: 'You have exceeded a secondary rate limit.' }, {
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '42', 'x-ratelimit-reset': '1' }
+    })]
+  ]) {
+    const waits = []
+    let calls = 0
+    const client = createClient('', { fetchImpl: async () => {
+      calls++
+      return response()
+    }, wait: async (ms) => { waits.push(ms) } })
+    await assert.rejects(client.get('/items'), new RegExp(`GitHub API ${status}.*rate limit reached`))
+    assert.deepEqual(waits, [60000])
+    assert.equal(calls, 2)
+  }
+})
+
+test('waits for the primary rate limit reset', async (t) => {
+  t.mock.method(Date, 'now', () => NOW.getTime())
+  const waits = []
+  const client = createClient('', { fetchImpl: async () => waits.length === 0
+    ? new Response(null, { status: 403, headers: {
+      'x-ratelimit-remaining': '0',
+      'x-ratelimit-reset': String(NOW.getTime() / 1000 + 10)
+    } })
+    : Response.json({ ok: true }),
+  wait: async (ms) => { waits.push(ms) } })
+  assert.deepEqual(await client.get('/items'), { ok: true })
+  assert.deepEqual(waits, [11000])
+})
+
 test('never returns incomplete statistics after a later page fails', async () => {
   let requests = 0
   const client = createClient('', { fetchImpl: async () => {
@@ -142,6 +176,7 @@ test('counts every issue and PR when an item is updated between page requests', 
   let pages = 0
   const client = createClient('', { fetchImpl: async (url) => {
     if (url.pathname.endsWith('/commits')) return new Response('[]')
+    if (url.pathname.endsWith('/branches/develop')) return Response.json({ commit: { sha: 'original-head' } })
     if (!url.pathname.endsWith('/issues')) return new Response('{"default_branch":"develop"}')
     const page = Number(url.searchParams.get('page') ?? 1)
     const size = Number(url.searchParams.get('per_page'))
@@ -166,19 +201,67 @@ test('counts every issue and PR when an item is updated between page requests', 
   assert.equal(result.contributors[0].issues, 100)
 })
 
+test('paginates the original commit history when the branch moves', async () => {
+  const date = '2026-12-01T00:00:00Z'
+  const original = Array.from({ length: 200 }, (_, index) => commit(`original-${index}`, date))
+  const updated = [commit('newly-reachable-first', date), ...original, commit('newly-reachable-last', date)]
+  let head = 'original-head'
+  let branchLookups = 0
+  const requestedRefs = []
+  const client = createClient('', { fetchImpl: async (url) => {
+    switch (url.pathname) {
+      case '/repos/owner/repo': return Response.json({ default_branch: 'develop' })
+      case '/repos/owner/repo/branches/develop':
+        branchLookups++
+        return Response.json({ commit: { sha: head } })
+      case '/repos/owner/repo/issues': return Response.json([])
+      case '/repos/owner/repo/commits': {
+        const ref = url.searchParams.get('sha')
+        requestedRefs.push(ref)
+        const resolvedRef = ref === 'develop' ? head : ref
+        const history = resolvedRef === 'original-head' ? original : updated
+        const page = Number(url.searchParams.get('page') ?? 1)
+        const size = Number(url.searchParams.get('per_page'))
+        const headers = {}
+        if (page * size < history.length) {
+          const next = new URL(url)
+          next.searchParams.set('page', String(page + 1))
+          headers.link = `<${next.href}>; rel="next"`
+        }
+        head = 'updated-head'
+        return Response.json(history.slice((page - 1) * size, page * size), { headers })
+      }
+      default: assert.fail(`Unexpected request for ${url.pathname}`)
+    }
+  } })
+  const result = await collectActivity(client, 'owner/repo', undefined, NOW)
+  assert.equal(result.totals.commits, 200)
+  assert.deepEqual(requestedRefs, ['original-head', 'original-head'])
+  assert.equal(branchLookups, 1)
+  assert.equal(result.branch, 'develop')
+})
+
 test('collection selects branch explicitly and fetches updated items without search truncation', async () => {
   const paths = []
   const client = {
-    async get () { return { default_branch: 'main' } },
+    async get (path) {
+      switch (path) {
+        case '/repos/owner/repo': return { default_branch: 'main' }
+        case '/repos/owner/repo/branches/feature%2Fnext': return { commit: { sha: 'feature-head' } }
+        case '/repos/owner/repo/branches/main': return { commit: { sha: 'main-head' } }
+        default: assert.fail(`Unexpected request for ${path}`)
+      }
+    },
     async list (path) { paths.push(new URL(path, 'https://api.github.com')); return [] }
   }
   const result = await collectActivity(client, 'owner/repo', 'feature/next', NOW)
   assert.equal(result.branch, 'feature/next')
-  assert.equal(paths[0].searchParams.get('sha'), 'feature/next')
+  assert.equal(paths[0].searchParams.get('sha'), 'feature-head')
   assert.equal(paths[1].searchParams.get('state'), 'all')
   assert.equal(paths[1].searchParams.get('since'), result.since)
   assert.equal(paths[1].searchParams.get('sort'), 'created')
   assert.equal(paths[1].searchParams.get('direction'), 'asc')
   assert.equal((await collectActivity(client, 'owner/repo', undefined, NOW)).branch, 'main')
+  assert.equal(paths[2].searchParams.get('sha'), 'main-head')
   await assert.rejects(collectActivity(client, '../bad', undefined, NOW), /owner\/repository/)
 })
