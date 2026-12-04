@@ -56,38 +56,72 @@ describe('createTables - concurrent index build (PostgreSQL)', () => {
 
     // An open writer makes CREATE INDEX CONCURRENTLY wait mid-build, with the index invalid.
     const tx = await writer.reserve()
-    await tx.unsafe('BEGIN')
-    await tx.unsafe('LOCK TABLE tx IN ROW EXCLUSIVE MODE')
-
-    const build = first.unsafe(`CREATE INDEX CONCURRENTLY ${INDEX} ON tx ("workspaceId", "objectId")`)
+    let build: Promise<void> | undefined
+    let secondInit: Promise<void> | undefined
+    let buildError: unknown
+    let secondError: unknown
     let oid: string | undefined
-    for (let i = 0; i < 100 && oid === undefined; i++) {
-      const rows = await second.unsafe(
+    try {
+      await tx.unsafe('BEGIN')
+      await tx.unsafe('LOCK TABLE tx IN ROW EXCLUSIVE MODE')
+
+      // Postgres.js queries are lazy: execute before polling, and handle rejection immediately.
+      build = first
+        .unsafe(`CREATE INDEX CONCURRENTLY ${INDEX} ON tx ("workspaceId", "objectId")`)
+        .execute()
+        .then(
+          () => {},
+          (err: unknown) => {
+            buildError = err
+          }
+        )
+      for (let i = 0; i < 100 && oid === undefined; i++) {
+        const rows = await second.unsafe(
+          `SELECT c.oid::text AS oid, x.indisvalid AS valid FROM pg_class c
+           JOIN pg_index x ON x.indexrelid = c.oid WHERE c.relname = '${INDEX}'`
+        )
+        if (rows.length > 0) {
+          expect(rows[0].valid).toBe(false)
+          oid = rows[0].oid
+        } else {
+          await sleep(50)
+        }
+      }
+      expect(oid).toBeDefined()
+
+      // Startup must finish before the writer releases its lock and allows the build to complete.
+      let secondDone = false
+      secondInit = createTables(createCtx(errors), second, `${dbUrl}#second`, ['tx']).then(
+        () => {
+          secondDone = true
+        },
+        (err: unknown) => {
+          secondError = err
+        }
+      )
+      for (let i = 0; i < 100; i++) {
+        if (secondDone || secondError !== undefined) break
+        await sleep(50)
+      }
+      expect(secondError).toBeUndefined()
+      expect(secondDone).toBe(true)
+      const during = await second.unsafe(
         `SELECT c.oid::text AS oid, x.indisvalid AS valid FROM pg_class c
          JOIN pg_index x ON x.indexrelid = c.oid WHERE c.relname = '${INDEX}'`
       )
-      if (rows.length > 0) {
-        expect(rows[0].valid).toBe(false)
-        oid = rows[0].oid
-      } else {
-        await sleep(50)
+      expect(during).toHaveLength(1)
+      expect(during[0].oid).toBe(oid)
+      expect(during[0].valid).toBe(false)
+    } finally {
+      try {
+        await tx.unsafe('ROLLBACK')
+      } finally {
+        tx.release()
+        await Promise.all([build, secondInit])
       }
     }
-    expect(oid).toBeDefined()
-
-    // The second process starts while the build is still running.
-    let secondDone = false
-    const secondInit = createTables(createCtx(errors), second, `${dbUrl}#second`, ['tx']).then(() => {
-      secondDone = true
-    })
-    await sleep(2000)
-    // Before the fix it waited in DROP INDEX CONCURRENTLY for the build, then rebuilt the index.
-    expect(secondDone).toBe(true)
-
-    await tx.unsafe('COMMIT')
-    tx.release()
-    await build
-    await secondInit
+    expect(buildError).toBeUndefined()
+    expect(secondError).toBeUndefined()
 
     const after = await first.unsafe(
       `SELECT c.oid::text AS oid, x.indisvalid AS valid FROM pg_class c

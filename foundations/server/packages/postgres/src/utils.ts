@@ -179,19 +179,17 @@ async function createMissingIndexes (ctx: MeasureContext, client: postgres.Sql, 
     if (index?.valid === true) return
     try {
       if (index !== undefined) {
-        // Invalid: either a failed CONCURRENTLY build or one still running (e.g. by another transactor).
+        // The catalog snapshot may be stale: a concurrent build can finish before the progress query.
+        // Progress is diagnostic only; leave recovery to an operator rather than dropping a live index.
         const building = await isIndexBuildRunning(client, index.tableOid)
-        if (building !== false) {
-          ctx.warn('invalid index left in place', {
-            domain,
-            key,
-            name,
-            building,
-            fix: `REINDEX INDEX CONCURRENTLY ${name}`
-          })
-          return
-        }
-        await client.unsafe(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`)
+        ctx.warn('index observed as invalid; left in place for inspection', {
+          domain,
+          key,
+          name,
+          building,
+          fix: `Inspect current index state before recovery: REINDEX INDEX CONCURRENTLY ${name}`
+        })
+        return
       }
       await client.unsafe(`CREATE INDEX CONCURRENTLY IF NOT EXISTS ${name} ON ${domain}${definition}`)
     } catch (err: any) {
