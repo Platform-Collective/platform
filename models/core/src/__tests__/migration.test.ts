@@ -86,7 +86,7 @@ function migrationFixture (hierarchy: Hierarchy, model: ModelDb, stored: Doc[], 
     hierarchy,
     model,
     migrateState: new Map([[coreId, new Set(states)]]),
-    traverse: async <T extends Doc>() => {
+    traverse: async <T extends Doc> () => {
       const remaining = [...stored] as T[]
       return {
         next: async (count: number) => remaining.splice(0, count),
