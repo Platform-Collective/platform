@@ -1081,6 +1081,7 @@ export class TSessionManager implements SessionManager {
 
       const clientCtx: ClientSessionCtx = {
         requestId: undefined,
+        trackActivity: false,
         pipeline,
         sendResponse: async () => {
           // No response
