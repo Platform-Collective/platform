@@ -244,6 +244,11 @@ interface ManagedAction {
 
 const activeContext = new AsyncLocalStorage<ManagedAction>()
 
+function isActiveConnection (connection: ConnectionInfo): boolean {
+  const current = activeContext.getStore()
+  return current?.connection === connection && current.active
+}
+
 class ConnectionInfo {
   // It should preserve at least one available connection in pool, other connection should be closed
   available: DBClient[] = []
@@ -302,8 +307,7 @@ class ConnectionInfo {
 
   /** A managed context holds at most one connection; its concurrent queries wait for it (else the pool deadlocks). */
   private async withHeld (action: (reservedClient: DBClient) => Promise<any>): Promise<any> {
-    const current = activeContext.getStore()
-    if (current?.connection === this && current.active) {
+    if (isActiveConnection(this)) {
       // Nested call: reuse the held connection instead of waiting for itself.
       return await action(this.available[0])
     }
@@ -361,8 +365,7 @@ export class ConnectionMgr {
     const realId = id ?? `${++clId}`
 
     const connection = this.getConnection(realId, mgrId, false)
-    const current = activeContext.getStore()
-    if (current?.connection === connection && current.active) {
+    if (isActiveConnection(connection)) {
       throw new Error('Nested writes are not supported in a managed PostgreSQL context')
     }
 
@@ -414,6 +417,10 @@ export class ConnectionMgr {
     const realId = id ?? `${++clId}`
     // Will reuse reserved if had and use new one if not
     const connection = this.getConnection(realId, mgrId, false)
+    if (isActiveConnection(connection)) {
+      // The outer action must handle retries, since the current transaction may be aborted.
+      return await connection.withReserve(fn)
+    }
 
     try {
       while (true) {

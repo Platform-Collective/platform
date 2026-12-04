@@ -128,6 +128,90 @@ describe('ConnectionMgr managed contexts', () => {
     mgr.release('req')
   })
 
+  it('retries the outer managed read when a nested read fails with a serialization error', async () => {
+    const { client } = createPool(1)
+    const mgr = new ConnectionMgr(client)
+    mgr.getConnection('req', 'm')
+
+    let outerAttempts = 0
+    let nestedAttempts = 0
+    try {
+      const result = await mgr.retry('req', 'm', async (outer) => {
+        outerAttempts++
+        return await mgr.retry('req', 'm', async (inner) => {
+          expect(inner).toBe(outer)
+          nestedAttempts++
+          if (nestedAttempts === 1) {
+            throw Object.assign(new Error('Serialization failure'), { code: '40001' })
+          }
+          return 'read result'
+        })
+      })
+
+      expect(result).toBe('read result')
+      expect(outerAttempts).toBe(2)
+      expect(nestedAttempts).toBe(2)
+    } finally {
+      mgr.release('req')
+    }
+  })
+
+  it('propagates the nested read error when the outer managed read exhausts its retries', async () => {
+    const { client } = createPool(1)
+    const mgr = new ConnectionMgr(client)
+    mgr.getConnection('req', 'm')
+
+    const serializationError = Object.assign(new Error('Serialization failure'), { code: '40001' })
+    let outerAttempts = 0
+    let nestedAttempts = 0
+    try {
+      await expect(
+        mgr.retry('req', 'm', async () => {
+          outerAttempts++
+          return await mgr.retry('req', 'm', async () => {
+            nestedAttempts++
+            throw serializationError
+          })
+        })
+      ).rejects.toBe(serializationError)
+
+      expect(outerAttempts).toBe(5)
+      expect(nestedAttempts).toBe(5)
+    } finally {
+      mgr.release('req')
+    }
+  })
+
+  it('retries the whole managed write when a nested read fails with a serialization error', async () => {
+    const { client } = createPool(1)
+    const mgr = new ConnectionMgr(client)
+    mgr.getConnection('req', 'm')
+
+    let writeAttempts = 0
+    let readAttempts = 0
+    try {
+      await mgr.write('req', 'm', async (outer) => {
+        writeAttempts++
+        await mgr.retry('req', 'm', async (inner) => {
+          expect(inner).toBe(outer)
+          readAttempts++
+          if (readAttempts === 1) {
+            throw Object.assign(new Error('Serialization failure'), { code: '40001' })
+          }
+          if (writeAttempts === 1) {
+            throw Object.assign(new Error('Current transaction is aborted'), { code: '25P02' })
+          }
+          await inner.execute('nested')
+        })
+      })
+
+      expect(writeAttempts).toBe(2)
+      expect(readAttempts).toBe(2)
+    } finally {
+      mgr.release('req')
+    }
+  })
+
   it('returns the connection after the running action when released mid-flight', async () => {
     const { client, stats } = createPool(2)
     const mgr = new ConnectionMgr(client)
