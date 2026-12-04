@@ -486,7 +486,7 @@ export class ConnectionMgr {
     const scope = activeContext.getStore()
     if (!managed && scope?.active === true) {
       const conn = scope.connection
-      if (conn.released && conn.manager === this && conn.connectionId === id && conn.mgrId === mgrId) {
+      if (conn.released && conn.manager === this && conn.connectionId === id) {
         throw new Error('PostgreSQL context has been released')
       }
     }

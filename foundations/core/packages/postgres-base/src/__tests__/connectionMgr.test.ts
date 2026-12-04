@@ -128,18 +128,23 @@ describe('ConnectionMgr managed contexts', () => {
     mgr.release('req')
   })
 
-  it.each(['retry', 'write'] as const)('rejects a nested %s after release', async (method) => {
+  it.each([
+    ['retry', 'first-adapter'],
+    ['write', 'first-adapter'],
+    ['retry', 'second-adapter'],
+    ['write', 'second-adapter']
+  ] as const)('rejects a nested %s after release when called by %s', async (method, adapterId) => {
     const { client, stats } = createPool(1)
     const mgr = new ConnectionMgr(client)
-    mgr.getConnection('req', 'm')
+    mgr.getConnection('req', 'first-adapter')
 
-    await mgr.retry('req', 'm', async () => {
+    await mgr.retry('req', adapterId, async () => {
       mgr.release('req')
       expect(stats.reserved).toBe(1)
       const reserve = jest.spyOn(client, 'reserve').mockRejectedValue(new Error('Unexpected second reserve'))
       const nested = jest.fn(async () => 'unexpected nested callback')
       try {
-        await expect(mgr[method]('req', 'm', nested)).rejects.toThrow('PostgreSQL context has been released')
+        await expect(mgr[method]('req', adapterId, nested)).rejects.toThrow('PostgreSQL context has been released')
         expect(nested).not.toHaveBeenCalled()
         expect(reserve).not.toHaveBeenCalled()
       } finally {
