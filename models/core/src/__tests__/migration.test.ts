@@ -188,17 +188,19 @@ it('loads relocated custom roles and preserves a revocation during a direct upgr
     const defaultType = model.findAllSync(core.class.SpaceType, { _id: core.spaceType.SpacesType })[0]
     const defaultRole = model.findAllSync(core.class.Role, { _id: core.role.Admin })[0]
     const reload = jest.fn(async () => {
+      const grantedRole: Role = { ...defaultRole, _id: granted, attachedTo: type }
+      const revokedRole: Role = { ...defaultRole, _id: revoked, attachedTo: type }
       model.addDoc({ ...defaultType, _id: type })
-      model.addDoc({ ...defaultRole, _id: granted, attachedTo: type })
-      model.addDoc({ ...defaultRole, _id: revoked, attachedTo: type })
+      model.addDoc(grantedRole)
+      model.addDoc(revokedRole)
     })
     Object.assign(client, { reloadModel: reload })
 
     await coreOperation.migrate(client, 'upgrade')
 
-    expect(space[mixin]).toEqual({ [granted]: [systemAccountUuid], [revoked]: [], unrelated: true })
-    expect(space[granted]).toEqual([core.account.System])
-    expect(space[revoked]).toEqual([systemAccountUuid])
+    expect(Reflect.get(space, mixin)).toEqual({ [granted]: [systemAccountUuid], [revoked]: [], unrelated: true })
+    expect(Reflect.get(space, granted)).toEqual([core.account.System])
+    expect(Reflect.get(space, revoked)).toEqual([systemAccountUuid])
     expect(reload).toHaveBeenCalledTimes(1)
     expect(client.deleteMany).toHaveBeenCalledTimes(1)
     expect(client.move).toHaveBeenCalledTimes(pendingMove ? 1 : 0)
