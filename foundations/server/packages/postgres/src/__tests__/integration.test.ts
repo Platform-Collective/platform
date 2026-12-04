@@ -1749,7 +1749,9 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
           await Promise.race([
             mgr.retry(undefined, 'other-adapter', async (conn) => await conn.execute('SELECT 1')),
             new Promise<never>((_resolve, reject) => {
-              timeout = setTimeout(() => { reject(new Error('Closed adapter still holds the pool slot')); }, 2000)
+              timeout = setTimeout(() => {
+                reject(new Error('Closed adapter still holds the pool slot'))
+              }, 2000)
             })
           ])
         } finally {
