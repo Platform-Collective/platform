@@ -269,7 +269,10 @@ export async function upgradeModel (
     throw Error('Model txes must target only core.space.Model')
   }
 
-  const { hierarchy, modelDb, model } = await loadWorkspaceModel(ctx, pipeline)
+  const newModelRes = await ctx.with('load-model', {}, (ctx) => pipeline.loadModel(ctx, 0))
+  const newModel = Array.isArray(newModelRes) ? newModelRes : newModelRes.transactions
+
+  const { hierarchy, modelDb, model } = await buildModel(ctx, newModel)
   const { migrateClient: preMigrateClient } = await prepareMigrationClient(
     ctx,
     pipeline,
@@ -409,7 +412,10 @@ async function prepareMigrationClient (
     accountClient,
     wsIds,
     queue,
-    async () => await loadWorkspaceModel(ctx, pipeline),
+    async () => {
+      const result = await ctx.with('reload-model', {}, (ctx) => pipeline.loadModel(ctx, 0))
+      return await buildModel(ctx, Array.isArray(result) ? result : result.transactions)
+    },
     ctx
   )
   const states = await migrateClient.find<MigrationState>(DOMAIN_MIGRATION, { _class: core.class.MigrationState })
@@ -424,14 +430,6 @@ async function prepareMigrationClient (
   migrateClient.migrateState = migrateState
 
   return { migrateClient, migrateState }
-}
-
-async function loadWorkspaceModel (
-  ctx: MeasureContext,
-  pipeline: Pipeline
-): Promise<{ hierarchy: Hierarchy, modelDb: ModelDb, model: Tx[] }> {
-  const result = await ctx.with('load-model', {}, async (ctx) => await pipeline.loadModel(ctx, 0))
-  return await buildModel(ctx, Array.isArray(result) ? result : result.transactions)
 }
 
 export async function buildModel (
