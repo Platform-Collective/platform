@@ -106,19 +106,46 @@ export function setFilters (filters: Filter[], location?: Location, _class?: Ref
   filterStore.set(filters)
 }
 
+const filterEdits = new Set<(filters: Filter[], reset: boolean) => void>()
+
+/** Subscribe to changes made by the user, excluding restores and saved-view application. */
+export function onFilterEdit (listener: (filters: Filter[], reset: boolean) => void): () => void {
+  filterEdits.add(listener)
+  return () => {
+    filterEdits.delete(listener)
+  }
+}
+
+function publishFilterEdit (filters: Filter[], reset = false): void {
+  filterEdits.forEach((listener) => {
+    listener(filters, reset)
+  })
+}
+
+/** Clear the active draft even when the displayed filters came from a saved view. */
+export function clearFilters (): void {
+  const filters: Filter[] = []
+  setFilters(filters)
+  publishFilterEdit(filters, true)
+}
+
 export function removeFilter (i: number): void {
   const old = get(filterStore)
   old[i]?.onRemove?.()
   // Emit a fresh array rather than splicing in place, so reference-memo
   // consumers (and reduceCalls queue coalescing) always see a new identity.
-  filterStore.set(old.filter((_, idx) => idx !== i))
+  const filters = old.filter((_, idx) => idx !== i)
+  filterStore.set(filters)
+  publishFilterEdit(filters)
 }
 
 export function updateFilter (filter: Filter): void {
   const old = get(filterStore)
   const index = old.findIndex((p) => p.index === filter.index)
   // Build a new array instead of mutating `old` in place.
-  filterStore.set(index === -1 ? [...old, filter] : old.map((p, idx) => (idx === index ? filter : p)))
+  const filters = index === -1 ? [...old, filter] : old.map((p, idx) => (idx === index ? filter : p))
+  filterStore.set(filters)
+  publishFilterEdit(filters)
 }
 
 export async function arrayAllResult (filter: Filter): Promise<ObjQueryType<any>> {
