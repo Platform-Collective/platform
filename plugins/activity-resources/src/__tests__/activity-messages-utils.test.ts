@@ -72,12 +72,17 @@ beforeEach(() => {
 })
 
 describe('combineActivityMessages history preservation', () => {
-  it('keeps set, reset, and an identical later set as three activity entries', () => {
+  it.each([
+    ['plain', {}],
+    ['pinned', { isPinned: true }],
+    ['reacted to', { reactions: 1 }],
+    ['replied to', { replies: 1 }]
+  ])('keeps set, %s reset, and an identical later set as three activity entries', (_kind, resetMetadata) => {
     const setStartDate = createAttributeUpdate(['2026-10-19'], undefined)
     const resetStartDate = createAttributeUpdate([null], '2026-10-19')
     const messages = [
       createMessage('set-first', 1_000, 'update', setStartDate),
-      createMessage('reset', 2_000, 'update', resetStartDate),
+      { ...createMessage('reset', 2_000, 'update', resetStartDate), ...resetMetadata },
       createMessage('set-again', 3_000, 'update', setStartDate)
     ]
 
