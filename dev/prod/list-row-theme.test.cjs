@@ -43,3 +43,20 @@ test('the list row check counts added literals and permits defaults on inherited
     { line: 13, property: 'min-height' }
   ])
 })
+
+test('the list row check distinguishes CSS colour keywords from other words', () => {
+  const { countFixedDeclarations } = require('./check-list-row-values.cjs')
+  const styles = [
+    '.listGrid {',
+    '  border: thin solid red;',
+    '  background: linear-gradient(rebeccapurple, blue);',
+    '  background: repeat;',
+    '  height: 1e2px;',
+    '}'
+  ].join('\n')
+  assert.deepEqual(countFixedDeclarations(styles, new Set([2, 3, 4, 5])), [
+    { line: 2, property: 'border' },
+    { line: 3, property: 'background' },
+    { line: 5, property: 'height' }
+  ])
+})
