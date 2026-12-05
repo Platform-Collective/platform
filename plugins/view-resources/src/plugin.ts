@@ -86,6 +86,7 @@ export default mergeIds(viewId, typedView, {
     MarkupEditor: '' as IntlString,
     Grouping: '' as IntlString,
     Ordering: '' as IntlString,
+    InitialListSize: '' as IntlString,
     Manual: '' as IntlString,
     ShowPreviewOnClick: '' as IntlString,
     Shown: '' as IntlString,

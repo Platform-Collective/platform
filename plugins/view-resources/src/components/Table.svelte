@@ -49,6 +49,7 @@
   import view from '../plugin'
   import { LoadingProps, buildConfigAssociation, buildConfigLookup, buildModel, restrictionStore } from '../utils'
   import IconUpDown from './icons/UpDown.svelte'
+  import { INITIAL_LIST_SIZE_KEY, TABLE_INITIAL_SIZE, autoLoadMore, getInitialListSize } from '../list-auto-load'
   import { getResultOptions, getResultQuery } from '../viewOptions'
   import { canEditSpace } from '../visibilityTester'
   import contact, { PermissionsStore } from '@hcengineering/contact'
@@ -75,7 +76,14 @@
 
   export let prefferedSorting: string = 'modifiedOn'
 
-  export let limit = 200
+  export let limit: number | undefined = undefined
+  $: sizePreference = viewOptions?.[INITIAL_LIST_SIZE_KEY]
+  let loadedLimit = limit ?? TABLE_INITIAL_SIZE
+  $: setLoadedLimit(limit ?? getInitialListSize(sizePreference, TABLE_INITIAL_SIZE, showFooter))
+
+  function setLoadedLimit(value: number): void {
+    loadedLimit = value
+  }
 
   // If defined, will show a number of dummy items before real data will appear.
   export let loadingProps: LoadingProps | undefined = undefined
@@ -180,7 +188,7 @@
     sortOrder,
     lookup,
     associations,
-    limit,
+    loadedLimit,
     resultOptions,
     viewOptionsConfig,
     viewOptions
@@ -393,6 +401,11 @@
     }
     return true
   }
+  $: canLoadNextPage = resultOptions?.limit === undefined && objects.length > 0 && objects.length < total
+
+  function loadNextPage(): void {
+    if (loading === 0) loadedLimit += 100
+  }
 </script>
 
 {#if !model || isBuildingModel}
@@ -580,6 +593,13 @@
       </tbody>
     {/if}
   </table>
+  {#if showFooter && canLoadNextPage}
+    <div
+      class="page-boundary"
+      aria-hidden="true"
+      use:autoLoadMore={{ count: objects.length, loading: loading > 0, loadMore: loadNextPage }}
+    />
+  {/if}
   {#if loading > 0}<Loading />{/if}
 {/if}
 {#if showFooter}
@@ -602,22 +622,18 @@
         </span>
       {/if}
 
-      {#if objects.length > 0 && objects.length < total}
-        <!-- svelte-ignore a11y-click-events-have-key-events -->
-        <Button
-          label={ui.string.ShowMore}
-          kind={'ghost'}
-          size={'small'}
-          on:click={() => {
-            limit = limit + 100
-          }}
-        />
+      {#if canLoadNextPage}
+        <Button label={ui.string.ShowMore} kind="ghost" size="small" on:click={loadNextPage} />
       {/if}
     </div>
   </div>
 {/if}
 
 <style lang="scss">
+  .page-boundary {
+    height: 1px;
+  }
+
   .space {
     flex-grow: 1;
     height: 100%;

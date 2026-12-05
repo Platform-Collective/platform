@@ -75,6 +75,7 @@
     "NoGrouping": "Nessun raggruppamento",
     "Grouping": "Raggruppamento",
     "Ordering": "Ordinamento",
+    "InitialListSize": "Dimensione iniziale dell'elenco",
     "Manual": "Manuale",
     "FilteredViews": "Viste filtrate",
     "NewFilteredView": "Nuova vista filtrata",

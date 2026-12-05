@@ -75,6 +75,7 @@
         "NoGrouping": "그룹화 없음",
         "Grouping": "그룹화",
         "Ordering": "정렬",
+    "InitialListSize": "목록 초기 크기",
         "Manual": "수동",
         "FilteredViews": "필터링된 뷰",
         "NewFilteredView": "새 필터링된 뷰",

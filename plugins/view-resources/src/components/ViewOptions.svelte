@@ -8,6 +8,9 @@
   import { isDropdownType, isToggleType, noCategory } from '../viewOptions'
   import { SortingOrder } from '@hcengineering/core'
 
+  import { GROUP_INITIAL_SIZE, INITIAL_LIST_SIZE_KEY, TABLE_INITIAL_SIZE } from '../list-auto-load'
+  import InitialListSizeOption from './InitialListSizeOption.svelte'
+
   export let viewlet: Viewlet
   export let config: ViewOptionsModel
   export let viewOptions: ViewOptions
@@ -24,8 +27,14 @@
    * popup duplicate is undesired.
    */
   export let hideKeys: string[] = []
+  export let allowInitialListSize = false
 
   const dispatch = createEventDispatcher()
+  $: showInitialListSize =
+    allowInitialListSize &&
+    !hideGroupingAndOrdering &&
+    [view.viewlet.List, view.viewlet.Table, view.viewlet.RelationshipTable].includes(viewlet.descriptor)
+  $: initialSize = viewlet.descriptor === view.viewlet.List ? GROUP_INITIAL_SIZE : TABLE_INITIAL_SIZE
 
   const groups =
     viewOptions.groupBy[viewOptions.groupBy.length - 1] === noCategory ||
@@ -153,6 +162,16 @@
         }}
       />
     </div>
+  {/if}
+  {#if showInitialListSize}
+    <InitialListSizeOption
+      selected={viewOptions[INITIAL_LIST_SIZE_KEY]}
+      fallback={initialSize}
+      on:selected={({ detail }) => {
+        viewOptions[INITIAL_LIST_SIZE_KEY] = detail
+        dispatch('update', { key: INITIAL_LIST_SIZE_KEY, value: detail })
+      }}
+    />
   {/if}
   {#if visibleOthers.length > 0 && !hideGroupingAndOrdering && (hasMultipleSelections(config.groupBy) || hasMultipleSelections(config.orderBy))}
     <div class="antiCard-menu__divider" />
