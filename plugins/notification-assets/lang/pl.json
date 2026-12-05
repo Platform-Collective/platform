@@ -73,6 +73,9 @@
     "PushNotConfigured": "Powiadomienia push nie są skonfigurowane na tym serwerze",
     "PushNotSupported": "Nieobsługiwane przez tę przeglądarkę",
     "PushDenied": "Powiadomienia są zablokowane w ustawieniach przeglądarki",
+    "NotifyLevelAll": "Wszystkie wiadomości",
+    "NotifyLevelMentions": "Tylko wzmianki",
+    "NotifyLevelNone": "Nic",
     "WorkspaceDefaults": "Domyślne ustawienia obszaru roboczego",
     "WorkspaceDefaultsDescription": "Te ustawienia dotyczą wszystkich użytkowników obszaru roboczego, którzy sami ich nie zmienili. Użytkownicy nadal mogą je zastąpić we własnych ustawieniach. Użytkownicy, którzy wcześniej zmienili powiadomienie we własnych ustawieniach, zachowują dla niego własną wartość."
   }

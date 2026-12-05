@@ -360,6 +360,17 @@ export interface DisplayActivityInboxNotification extends ActivityInboxNotificat
 export type DisplayInboxNotification = DisplayActivityInboxNotification | InboxNotification
 
 /**
+ * Per user, per document notification level.
+ * 'all' (default) - notify about every message,
+ * 'mentions' - notify only when the user is mentioned; @here counts only
+ * when the user is online at the time the message triggers the notification,
+ * 'none' - do not notify at all.
+ *
+ * @public
+ */
+export type DocNotifyLevel = 'all' | 'mentions' | 'none'
+
+/**
  * @public
  */
 export interface DocNotifyContext extends Doc<PersonSpace> {
@@ -371,6 +382,8 @@ export interface DocNotifyContext extends Doc<PersonSpace> {
 
   isPinned: boolean
   hidden: boolean
+  // Unset means 'all'
+  notifyLevel?: DocNotifyLevel
   lastViewedTimestamp?: Timestamp
   lastUpdateTimestamp?: Timestamp
 
@@ -473,6 +486,7 @@ const notification = plugin(notificationId, {
     NotificationPresenter: '' as AnyComponent,
     CollaboratorsChanged: '' as AnyComponent,
     DocNotifyContextPresenter: '' as AnyComponent,
+    DocNotifyLevelSelector: '' as AnyComponent,
     NotificationCollaboratorsChanged: '' as AnyComponent,
     GeneralPreferencesGroup: '' as AnyComponent,
     CollaboratorEditor: '' as AnyComponent,
@@ -538,6 +552,9 @@ const notification = plugin(notificationId, {
     PushSubscribeErrorNetwork: '' as IntlString,
     PushSubscribeErrorNotSupported: '' as IntlString,
     PushOnDesktop: '' as IntlString,
+    NotifyLevelAll: '' as IntlString,
+    NotifyLevelMentions: '' as IntlString,
+    NotifyLevelNone: '' as IntlString,
     AlreadySubscribed: '' as IntlString,
     PushNotConfigured: '' as IntlString,
     PushNotSupported: '' as IntlString,
