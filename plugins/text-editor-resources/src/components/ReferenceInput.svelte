@@ -235,19 +235,21 @@
         {/if}
       </div>
 
-      {#if showCancel && showSend}
-        <div class="buttons-group {shrinkButtons ? 'xxsmall-gap' : 'xsmall-gap'}">
-          <Button
-            {loading}
-            icon={IconClose}
-            iconProps={{ size: buttonSize }}
-            kind={kindCancel}
-            size={buttonSize}
-            showTooltip={{
-              label: labelCancel ?? view.string.Cancel
-            }}
-            on:click={onCancel}
-          />
+      {#if showSend}
+        <div class="buttons-group send-actions {shrinkButtons ? 'xxsmall-gap' : 'xsmall-gap'}">
+          {#if showCancel}
+            <Button
+              {loading}
+              icon={IconClose}
+              iconProps={{ size: buttonSize }}
+              kind={kindCancel}
+              size={buttonSize}
+              showTooltip={{
+                label: labelCancel ?? view.string.Cancel
+              }}
+              on:click={onCancel}
+            />
+          {/if}
           <Button
             {loading}
             disabled={!canSubmit}
@@ -261,20 +263,6 @@
             on:click={submit}
           />
         </div>
-      {/if}
-      {#if showSend && !showCancel}
-        <Button
-          {loading}
-          disabled={!canSubmit}
-          icon={iconSend ?? Send}
-          iconProps={{ size: buttonSize }}
-          kind={kindSend}
-          size={buttonSize}
-          showTooltip={{
-            label: labelSend ?? textEditor.string.Send
-          }}
-          on:click={submit}
-        />
       {/if}
     </div>
   {/if}
@@ -312,6 +300,26 @@
 
   .buttons-panel {
     flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
     padding: 0.325rem 0.75rem;
+
+    .buttons-group {
+      display: flex;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .send-actions {
+      justify-content: flex-end;
+      margin-inline-start: auto;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .buttons-panel :global(button) {
+      min-width: 44px;
+      min-height: 44px;
+    }
   }
 </style>

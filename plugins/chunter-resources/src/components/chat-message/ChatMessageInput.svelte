@@ -248,6 +248,7 @@
 </script>
 
 <AttachmentRefInput
+  focusable
   {focusIndex}
   bind:this={inputRef}
   bind:content={inputContent}
