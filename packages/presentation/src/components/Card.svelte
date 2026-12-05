@@ -14,8 +14,10 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { IntlString } from '@hcengineering/platform'
+  import { Analytics } from '@hcengineering/analytics'
+  import { setPlatformStatus, unknownError, type IntlString } from '@hcengineering/platform'
   import {
+    onEditorSubmit,
     Button,
     IconClose,
     Label,
@@ -61,10 +63,11 @@
   function handleKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLInputElement
 
-    if (target) {
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    if (target && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229) {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.altKey && !event.shiftKey) {
         event.preventDefault()
-        handleOkClick()
+        event.stopPropagation()
+        void handleOkClick()
       } else if (event.key === 'Enter') {
         // ignore customized editable divs to not interrupt multiline behavior
         if (!target.isContentEditable && target.nodeName !== 'TEXTAREA') {
@@ -75,22 +78,18 @@
     }
   }
 
-  function handleOkClick(): void {
-    if (canSave) {
-      if (okProcessing) {
-        return
-      }
-      okProcessing = true
-      const r = okAction()
-      if (r instanceof Promise) {
-        r.then(() => {
-          okProcessing = false
-          dispatch('close')
-        })
-      } else {
-        okProcessing = false
-        dispatch('close')
-      }
+  async function handleOkClick(): Promise<void> {
+    if (!canSave || okProcessing) return
+    okProcessing = true
+    try {
+      await okAction()
+      dispatch('close')
+    } catch (error) {
+      await setPlatformStatus(unknownError(error)).catch((statusError) => {
+        Analytics.handleError(statusError)
+      })
+    } finally {
+      okProcessing = false
     }
   }
 </script>
@@ -101,6 +100,7 @@
   class="antiCard {$deviceInfo.isMobile ? 'mobile' : 'dialog'} {width}"
   class:full={fullSize}
   on:keydown={handleKeyDown}
+  use:onEditorSubmit={handleOkClick}
   on:submit|preventDefault={() => {}}
   use:resizeObserver={() => {
     dispatch('changeContent')

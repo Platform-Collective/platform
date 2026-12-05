@@ -23,6 +23,12 @@
   import { floorFractionDigits } from '../utils'
   import Label from './Label.svelte'
   import { resizeObserver } from '../resize'
+  import {
+    guardMultilineComposition,
+    multilineKeydown,
+    multilineBeforeInput,
+    trackMultilineChange
+  } from '../multiline-input'
 
   export let id: string | undefined = undefined
   export let label: IntlString | undefined = undefined
@@ -48,6 +54,7 @@
 
   const dispatch = createEventDispatcher()
 
+  let composing = false
   let input: HTMLInputElement | HTMLTextAreaElement
   let phTranslate: string = ''
 
@@ -210,7 +217,13 @@
           placeholder={phTranslate}
           on:input={handleInput}
           on:change
+          on:compositionstart={() => (composing = true)}
+          on:compositionend={() => (composing = false)}
+          use:trackMultilineChange
+          on:beforeinput={(event) => multilineBeforeInput(event, composing)}
+          on:keydown={(event) => guardMultilineComposition(event, composing)}
           on:keydown
+          on:keydown={(event) => multilineKeydown(event, composing)}
           on:keypress
           on:blur={() => {
             dispatch('blur', value)
