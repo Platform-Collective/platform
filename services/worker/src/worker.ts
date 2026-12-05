@@ -17,7 +17,7 @@ import { MeasureMetricsContext, newMetrics } from '@hcengineering/core'
 import { getPlatformQueue } from '@hcengineering/kafka'
 import { QueueTopic } from '@hcengineering/server-core'
 import { TimeMachineMessage } from '@hcengineering/server-process'
-import { TimeMachineDB } from './db'
+import { EXPIRED_EVENT_BATCH_SIZE, TimeMachineDB } from './db'
 import { SendTimeEvent } from './activities'
 import config from './config'
 
@@ -63,6 +63,7 @@ export async function runWorker (): Promise<void> {
 
   // 2. Polling loop for expired events
   const poll = async (): Promise<void> => {
+    let nextPollDelay = config.PollInterval
     try {
       const expiredEvents = await db.getExpiredEvents()
       if (expiredEvents.length > 0) {
@@ -81,13 +82,16 @@ export async function runWorker (): Promise<void> {
           await SendTimeEvent(ctx, event.workspace, event.topic, event.data)
         }
         await db.deleteEvents(expiredEvents)
+        if (expiredEvents.length === EXPIRED_EVENT_BATCH_SIZE) {
+          nextPollDelay = 0
+        }
       }
     } catch (err) {
       ctx.error('Error in Time Machine polling loop', { err })
     } finally {
       setTimeout(() => {
         void poll()
-      }, config.PollInterval)
+      }, nextPollDelay)
     }
   }
 
