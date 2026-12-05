@@ -1358,12 +1358,10 @@
   }
 
   .cover {
-    position: fixed;
+    // Cover the main pane while keeping the adjacent sidebar interactive.
+    position: absolute;
+    inset: 0;
     display: none;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
     z-index: 10;
 
     &.shown {
