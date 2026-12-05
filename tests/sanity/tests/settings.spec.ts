@@ -9,30 +9,33 @@ import { TaskTypes } from './model/types'
 test.use({
   storageState: PlatformSetting
 })
-for (const [region, german, english] of [
-  ['en-US', 'Sonntag', 'Sunday'],
-  ['en-GB', 'Montag', 'Monday']
+for (const [region, french, english] of [
+  ['en-US', 'Dimanche', 'Sunday'],
+  ['en-GB', 'Lundi', 'Monday']
 ]) {
   test.describe(`appearance in browser region ${region}`, () => {
     test.use({ locale: region })
 
     test('names the system weekday in the app language', async ({ page }) => {
-      await page.goto(`${PlatformURI}/workbench/sanity-ws`)
+      const issuesUrl = `${PlatformURI}/workbench/sanity-ws/tracker/tracker%3Aproject%3ADefaultProject/issues`
+      await page.goto(issuesUrl)
+      await expect(page.getByRole('button', { name: 'New issue', exact: true })).toBeVisible()
+      await expect(page).toHaveURL(issuesUrl)
       await page.getByRole('button', { name: 'Appearance and language', exact: true }).click()
       const appearance = page.locator('.antiPopup.thinStyle').filter({
-        has: page.getByRole('button', { name: /Start of the week|Wochenstart/ })
+        has: page.getByRole('button', { name: /Start of the week|Début de semaine/ })
       })
 
-      const languages = page.locator('.hulyPopup-container .hulyPopup-row__label')
+      const languages = page.locator('.hulyPopup-container')
       await appearance.getByRole('button', { name: /^Language/ }).click()
-      await languages.getByText('Deutsch', { exact: true }).click()
+      await languages.getByRole('button', { name: /Français$/ }).click()
       try {
-        await expect(appearance.getByRole('button', { name: /Wochenstart/ })).toContainText(
-          `Systemeinstellung (${german})`
+        await expect(appearance.getByRole('button', { name: /^Début de semaine/ })).toContainText(
+          `Configuration du système (${french})`
         )
       } finally {
-        await appearance.getByRole('button', { name: /^Sprache/ }).click()
-        await languages.getByText('Englisch', { exact: true }).click()
+        await appearance.getByRole('button', { name: /^Langue/ }).click()
+        await languages.getByRole('button', { name: /English$/ }).click()
       }
 
       await expect(appearance.getByRole('button', { name: /Start of the week/ })).toContainText(
