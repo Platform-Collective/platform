@@ -283,7 +283,6 @@ class Connection implements ClientConnection {
             socketId
           })
         }
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
         void this.sendRequest({
           method: pingConst,
           params: [],
@@ -408,11 +407,19 @@ class Connection implements ClientConnection {
           resp.error.code !== platform.status.WorkspaceArchived &&
           resp.error.code !== platform.status.WorkspaceNotFound
         ) {
-          Analytics.handleError(new PlatformError(resp.error))
+          try {
+            Analytics.handleError(new PlatformError(resp.error))
+          } catch {
+            // An analytics failure must not replace the server response.
+          }
         }
         this.closed = true
         this.websocket?.close()
-        this.opt?.onError?.(resp.error.code)
+        try {
+          this.opt?.onError?.(resp.error.code)
+        } catch {
+          // Continue rejecting the pending request if the observer throws.
+        }
       }
 
       if (resp.id !== undefined) {
