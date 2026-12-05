@@ -24,7 +24,7 @@
     isActivityNotification,
     isMentionNotification
   } from '@hcengineering/notification-resources'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
   import view from '@hcengineering/view'
   import { Doc } from '@hcengineering/core'
 
@@ -48,17 +48,19 @@
   let count: number | null = null
   let actions: Action[] = []
 
-  notificationClient.inboxNotificationsByContext.subscribe((res) => {
-    if (context === undefined) {
-      return
-    }
+  onDestroy(
+    notificationClient.inboxNotificationsByContext.subscribe((res) => {
+      if (context === undefined) {
+        return
+      }
 
-    notifications = (res.get(context._id) ?? []).filter((n) => {
-      if (isActivityNotification(n)) return true
+      notifications = (res.get(context._id) ?? []).filter((n) => {
+        if (isActivityNotification(n)) return true
 
-      return isMentionNotification(n) && hierarchy.isDerived(n.mentionedInClass, chunter.class.ChatMessage)
+        return isMentionNotification(n) && hierarchy.isDerived(n.mentionedInClass, chunter.class.ChatMessage)
+      })
     })
-  })
+  )
 
   $: void getNotificationsCount(context, notifications).then((res) => {
     count = res === 0 ? null : res

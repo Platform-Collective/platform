@@ -21,11 +21,7 @@
 
   export let _id: Ref<ActivityMessage>
 
-  let selectedMessageId: Ref<ActivityMessage> | undefined = undefined
-
-  locationStore.subscribe((newLocation) => {
-    selectedMessageId = newLocation.query?.message as Ref<ActivityMessage> | undefined
-  })
+  $: selectedMessageId = $locationStore.query?.message as Ref<ActivityMessage> | undefined
 </script>
 
 <div class="antiPanel-component">

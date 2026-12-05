@@ -26,7 +26,7 @@
     IconSettings,
     IconToDetails
   } from '@hcengineering/ui'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
   import view from '@hcengineering/view'
   import { openDoc } from '@hcengineering/view-resources'
   import { getClient } from '@hcengineering/presentation'
@@ -66,7 +66,7 @@
   const dispatch = createEventDispatcher()
 
   export let searchValue: string = ''
-  userSearch.subscribe((v) => (searchValue = v))
+  onDestroy(userSearch.subscribe((v) => (searchValue = v)))
 </script>
 
 <Header
