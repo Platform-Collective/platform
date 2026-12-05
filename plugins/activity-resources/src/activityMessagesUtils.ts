@@ -343,8 +343,9 @@ export function combineActivityMessages (
     )
     const cantMergeIds = new Set(cantMerge.map(({ _id }) => _id))
 
-    const canMerge = groupedMessages.filter(({ _id }) => !cantMergeIds.has(_id))
-    const forMerge = groupByTime(canMerge).flatMap(splitAttributeUpdatesAtResets)
+    const forMerge = splitAttributeUpdatesAtResets(groupedMessages).flatMap((messages) =>
+      groupByTime(messages.filter(({ _id }) => !cantMergeIds.has(_id)))
+    )
 
     forMerge.forEach((messagesForMerge) => {
       const mergedNotification = mergeDocUpdateMessages(messagesForMerge)
