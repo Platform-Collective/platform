@@ -8,7 +8,7 @@ const filename = 'packages/theme/styles/components.scss'
 const rowSelector = /\.listGrid(?![\w-])/
 const lengths = /(?:^|[^\w.-])-?(?:\d*\.)?\d+(?:e[+-]?\d+)?(?:px|pt|pc|cm|mm|q|in|r?(?:em|ch|ex|ic|lh|cap)|(?:[sld]v|v)(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max))\b/i
 const colors = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i
-const colorProperty = /(?:^|-)color$|^(?:background(?:-image)?|border(?:-top|-right|-bottom|-left)?|outline|fill|stroke|(?:box|text)-shadow)$/i
+const colorProperty = /(?:^|-)color$|^(?:background(?:-image)?|border(?:-(?:top|right|bottom|left|(?:block|inline)(?:-start|-end)?))?|outline|fill|stroke|(?:box|text)-shadow)$/i
 // CSS named colours are fixed values. System colours, currentColor and transparent are contextual.
 const namedColors = new Set(`
   aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood
@@ -57,7 +57,7 @@ function countFixedDeclarations (styles, addedLines) {
     if (prop.startsWith('--') || prop.startsWith('$')) continue
     const literal = stripTokenFallbacks(value).replace(/url\([^)]*\)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gi, '')
     const words = literal.toLowerCase().split(/[^\w-]+/)
-    const hasColor = colorProperty.test(prop) && (colors.test(literal) || words.some((word) => namedColors.has(word)))
+    const hasColor = colors.test(literal) || (colorProperty.test(prop) && words.some((word) => namedColors.has(word)))
     if (!hasColor && !lengths.test(literal)) continue
 
     for (let line = source.start.line; line <= source.end.line; line++) {

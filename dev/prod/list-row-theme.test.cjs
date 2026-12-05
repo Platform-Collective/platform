@@ -52,11 +52,15 @@ test('the list row check distinguishes CSS colour keywords from other words', ()
     '  background: linear-gradient(rebeccapurple, blue);',
     '  background: repeat;',
     '  height: 1e2px;',
+    '  border-inline-start: solid #f00;',
+    '  border-block-end: solid red;',
     '}'
   ].join('\n')
-  assert.deepEqual(countFixedDeclarations(styles, new Set([2, 3, 4, 5])), [
+  assert.deepEqual(countFixedDeclarations(styles, new Set([2, 3, 4, 5, 6, 7])), [
     { line: 2, property: 'border' },
     { line: 3, property: 'background' },
-    { line: 5, property: 'height' }
+    { line: 5, property: 'height' },
+    { line: 6, property: 'border-inline-start' },
+    { line: 7, property: 'border-block-end' }
   ])
 })
