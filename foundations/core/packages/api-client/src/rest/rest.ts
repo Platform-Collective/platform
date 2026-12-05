@@ -403,7 +403,7 @@ export class RestClientImpl implements RestClient {
     const requestUrl = concatLink(this.endpoint, `/api/v1/request/${domain}/${this.workspace}`)
 
     await this.checkRate()
-    return await withRetry(async () => {
+    const send = async (): Promise<DomainResult<T>> => {
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: this.jsonHeaders(),
@@ -417,7 +417,8 @@ export class RestClientImpl implements RestClient {
       this.updateRateLimit(response)
       const value = await extractJson<T>(response)
       return { domain, value }
-    }, isRLE)
+    }
+    return await (options?.retry === true ? withRetry(send, isRLE) : send())
   }
 
   async ensurePerson (
