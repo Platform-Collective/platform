@@ -416,10 +416,19 @@
         width: calc(100% - 7.5rem);
         max-width: 54rem;
 
+        @media screen {
+          width: calc(100% - var(--theme-detail-panel-content-gutters, 7.5rem));
+          max-width: var(--theme-detail-panel-content-max-width, 54rem);
+        }
+
         &.side-content-space {
           --side-content-space: 21rem;
           max-width: calc(54rem + var(--side-content-space));
           padding-right: var(--side-content-space);
+
+          @media screen {
+            max-width: calc(var(--theme-detail-panel-content-max-width, 54rem) + var(--side-content-space));
+          }
         }
 
         &.max {
