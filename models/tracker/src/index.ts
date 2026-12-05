@@ -419,7 +419,9 @@ function defineApplication (
             componentProps: {
               _class: tracker.class.Project,
               icon: view.icon.List,
-              label: tracker.string.AllProjects
+              label: tracker.string.AllProjects,
+              createLabel: tracker.string.CreateProject,
+              createComponent: tracker.component.CreateProject
             }
           },
           {

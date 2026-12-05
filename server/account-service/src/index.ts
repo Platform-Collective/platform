@@ -338,9 +338,9 @@ export async function serveAccount (
       return
     }
 
-    // Ensure we don't set the token with workspace to the cookie
-    const { account, extra } = decodeTokenVerbose(measureCtx, token)
-    const tokenWithoutWorkspace = generateToken(account, undefined, extra)
+    // Strip workspace scope without changing the authentication or delegation claims.
+    const { account, extra, grant, sub, nbf, exp } = decodeTokenVerbose(measureCtx, token)
+    const tokenWithoutWorkspace = generateToken(account, undefined, extra, undefined, { grant, sub, nbf, exp })
 
     const cookieOpts = getCookieOptions(ctx)
     for (const opt of cookieOpts) {

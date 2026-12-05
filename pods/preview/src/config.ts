@@ -27,6 +27,7 @@ export interface Config {
   Port: number
   Secret: string
   ServiceID: string
+  AccountsUrl?: string
   Cache: CacheConfig
 }
 
@@ -49,6 +50,7 @@ const config: Config = (() => {
     throw Error(`Missing config for attributes: ${missingEnv.join(', ')}`)
   }
 
+  params.AccountsUrl = process.env.ACCOUNTS_URL?.trim()
   return params as Config
 })()
 

@@ -31,10 +31,10 @@ import core, {
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import postgres from 'postgres'
 import { ConnectionMgr, createDBClient } from '@hcengineering/postgres-base'
 import { type DbAdapter, withDatabaseReadControl, wrapAdapterToClient } from '@hcengineering/server-core'
 import { runSharedIntegrationTests } from '@hcengineering/server-core/src/__tests__/shared-integration'
+import postgres from 'postgres'
 import {
   createPostgresAdapter,
   createPostgresTxAdapter,
@@ -252,6 +252,49 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
       expect(afterRollback).toEqual(before)
     } finally {
       await pool.end({ timeout: 1 })
+    }
+  })
+
+  it('lets a queued bounded read use the sole pool slot after a managed adapter closes', async () => {
+    const pool = postgres(dbUri, { max: 1 })
+    const manager = new ConnectionMgr(createDBClient(pool))
+    const id = 'closing-managed-read'
+    const owner = 'closing-adapter'
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt: jest.fn(() => 4000),
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
+    const probe = `SELECT current_setting('transaction_read_only') AS ro, pg_backend_pid()::text AS pid`
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    manager.getConnection(id, owner)
+    try {
+      const { before, bounded } = await manager.retry(id, owner, async (held) => {
+        manager.close(owner)
+        const [before] = await held.execute(probe)
+        // The managed callback still holds the only connection when the bounded transaction queues.
+        const bounded = manager.retry(
+          undefined,
+          'batch-adapter',
+          async (connection) => await connection.execute(probe, undefined, read),
+          read.signal
+        )
+        return { before, bounded }
+      })
+      const completion = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('Managed adapter did not return the pool slot to the bounded read'))
+        }, 2000)
+      })
+      expect(before.ro).toBe('off')
+      await expect(Promise.race([bounded, completion])).resolves.toEqual([{ ro: 'on', pid: before.pid }])
+      expect(read.takeAttempt).toHaveBeenCalledTimes(1)
+    } finally {
+      clearTimeout(timer)
+      await pool.end({ timeout: 0 })
     }
   })
 
@@ -1882,6 +1925,140 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
         expect(cursorResult[0].rate).toBe(0)
       })
     })
+  })
+
+  describe('Connection pool', () => {
+    it.each(['running callback', 'pending reservation'])(
+      'returns the pool slot after close during a %s',
+      async (phase) => {
+        const sql = postgres(dbUri, { max: 1 })
+        const db = createDBClient(sql)
+        let markReserving = (): void => {}
+        const reserving = new Promise<void>((resolve) => {
+          markReserving = resolve
+        })
+        const mgr = new ConnectionMgr({
+          ...db,
+          reserve: async () => {
+            markReserving()
+            return await db.reserve()
+          }
+        })
+        const id = 'closing-request'
+        const owner = 'closing-adapter'
+        let timeout: ReturnType<typeof setTimeout> | undefined
+
+        mgr.getConnection(id, owner)
+        try {
+          if (phase === 'running callback') {
+            await mgr.retry(id, owner, async (conn) => {
+              mgr.close(owner)
+              for (const method of ['retry', 'write'] as const) {
+                await expect(
+                  mgr[method](id, owner, async (nested) => await nested.execute('SELECT 1'))
+                ).rejects.toThrow('PostgreSQL context has been released')
+              }
+              await conn.execute('SELECT 1')
+            })
+          } else {
+            const held = await db.reserve()
+            const running = mgr.retry(id, owner, async (conn) => await conn.execute('SELECT 1'))
+            await reserving
+            mgr.close(owner)
+            held.release()
+            await running
+          }
+          mgr.release(id)
+
+          // A different adapter must be able to use the sole connection.
+          await Promise.race([
+            mgr.retry(undefined, 'other-adapter', async (conn) => await conn.execute('SELECT 1')),
+            new Promise<never>((_resolve, reject) => {
+              timeout = setTimeout(() => {
+                reject(new Error('Closed adapter still holds the pool slot'))
+              }, 2000)
+            })
+          ])
+        } finally {
+          clearTimeout(timeout)
+          await sql.end({ timeout: 0 })
+        }
+      }
+    )
+
+    it('rolls back the outer insert after rejecting a nested write', async () => {
+      const ref = getDBClient(dbUri)
+      const sql = await ref.getClient()
+      const id = 'nested-write-request'
+      const owner = 'nested-write-adapter'
+      const outerError = new Error('Abort outer write')
+      ref.mgr.getConnection(id, owner)
+
+      try {
+        await sql`CREATE TABLE nested_write_test (id INT PRIMARY KEY)`
+        let nestedError: unknown
+        await expect(
+          ref.mgr.write(id, owner, async (conn) => {
+            await conn.execute('INSERT INTO nested_write_test VALUES (1)')
+            try {
+              await ref.mgr.write(id, owner, async (nested) => {
+                await nested.execute('INSERT INTO nested_write_test VALUES (2)')
+              })
+            } catch (err) {
+              nestedError = err
+            }
+            throw outerError
+          })
+        ).rejects.toBe(outerError)
+        expect(await sql`SELECT id FROM nested_write_test`).toHaveLength(0)
+        expect(nestedError).toEqual(new Error('Nested writes are not supported in a managed PostgreSQL context'))
+      } finally {
+        ref.mgr.release(id)
+        ref.close()
+      }
+    })
+
+    // More request contexts than pool connections (10): each must hold at most one, or they deadlock.
+    it('does not deadlock when concurrent request contexts exceed the pool size', async () => {
+      const contexts = 12
+      const releases: Array<() => void> = []
+      const run = async (i: number): Promise<void> => {
+        const id = `pool-test-${i}`
+        const release = serverStorage.reserveContext?.(id)
+        if (release !== undefined) releases.push(release)
+        const ctx = new MeasureMetricsContext('pool-test', {})
+        ctx.id = id
+        // The context now holds a connection...
+        await serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 })
+        // ...and runs concurrent queries.
+        await Promise.all([
+          serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 }),
+          serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 })
+        ])
+        release?.()
+      }
+
+      let timer: any
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('requests did not finish: connection pool deadlock'))
+        }, 15000)
+      })
+      try {
+        await Promise.race([
+          Promise.all(
+            Array.from({ length: contexts }, async (_, i) => {
+              await run(i)
+            })
+          ),
+          timeout
+        ])
+      } finally {
+        clearTimeout(timer)
+        // Unblock on failure so cleanup can close the pool.
+        for (const release of releases) release()
+      }
+    }, 30000)
   })
 
   // Run shared integration tests
