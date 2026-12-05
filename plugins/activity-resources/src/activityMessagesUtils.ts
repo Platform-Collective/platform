@@ -343,8 +343,9 @@ export function combineActivityMessages (
     )
     const cantMergeIds = new Set(cantMerge.map(({ _id }) => _id))
 
-    const canMerge = groupedMessages.filter(({ _id }) => !cantMergeIds.has(_id))
-    const forMerge = groupByTime(canMerge)
+    const forMerge = splitAttributeUpdatesAtResets(groupedMessages).flatMap((messages) =>
+      groupByTime(messages.filter(({ _id }) => !cantMergeIds.has(_id)))
+    )
 
     forMerge.forEach((messagesForMerge) => {
       const mergedNotification = mergeDocUpdateMessages(messagesForMerge)
@@ -398,7 +399,7 @@ function combineMarkupUpdates (messages: DocUpdateMessage[]): DisplayDocUpdateMe
 
   const result: DisplayDocUpdateMessage[] = []
   for (const [, groupedMessages] of groupedByRun) {
-    for (const messagesForMerge of groupByAuthorRun(groupedMessages)) {
+    for (const messagesForMerge of groupByAuthorRun(groupedMessages).flatMap(splitAttributeUpdatesAtResets)) {
       const mergedNotification = mergeDocUpdateMessages(messagesForMerge)
       if (mergedNotification !== undefined) result.push(mergedNotification)
     }
@@ -428,6 +429,33 @@ function groupByTime<T extends ActivityMessage> (messages: T[]): T[][] {
       }
     }
 
+    result.push(forMerge)
+  }
+
+  return result
+}
+
+function splitAttributeUpdatesAtResets (messages: DocUpdateMessage[]): DocUpdateMessage[][] {
+  if (messages[0].action !== 'update') {
+    return [messages]
+  }
+
+  const result: DocUpdateMessage[][] = []
+  let forMerge: DocUpdateMessage[] = []
+
+  for (const message of messages) {
+    if (message.attributeUpdates?.set.includes(null) === true) {
+      if (forMerge.length > 0) {
+        result.push(forMerge)
+        forMerge = []
+      }
+      result.push([message])
+    } else {
+      forMerge.push(message)
+    }
+  }
+
+  if (forMerge.length > 0) {
     result.push(forMerge)
   }
 
