@@ -215,8 +215,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          node --test common/scripts/list-row-theme.test.cjs
-          node common/scripts/check-list-row-values.cjs "$BASE_SHA"
+          node --test dev/prod/list-row-theme.test.cjs
+          node dev/prod/check-list-row-values.cjs "$BASE_SHA"
 
       - name: Formatting...
         run: node common/scripts/install-run-rush.js fast-format --branch ${{ github.base_ref || 'develop' }}
