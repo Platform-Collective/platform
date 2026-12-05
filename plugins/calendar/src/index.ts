@@ -353,3 +353,5 @@ const calendarPlugin = plugin(calendarId, {
 
 export default calendarPlugin
 export * from './utils'
+
+export * from './calendar-day'
