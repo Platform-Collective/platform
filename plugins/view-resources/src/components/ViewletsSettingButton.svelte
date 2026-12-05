@@ -32,6 +32,7 @@
   export let viewlets: Array<WithLookup<Viewlet>> = []
   export let preference: ViewletPreference | undefined = undefined
   export let loading = true
+  export let defaultHiddenColumns: readonly string[] = []
   export let disabled: boolean = false
 
   const dispatch = createEventDispatcher()
@@ -42,7 +43,7 @@
   function clickHandler(event: MouseEvent) {
     pressed = true
     closeTooltip()
-    showPopup(ViewletSetting, { viewlet }, btn, () => {
+    showPopup(ViewletSetting, { viewlet, defaultHiddenColumns }, btn, () => {
       pressed = false
     })
   }
@@ -95,6 +96,7 @@
     {/if}
     <ButtonIcon
       icon={view.icon.Configure}
+      dataId="btn-viewSetting"
       {kind}
       size={'small'}
       iconSize={'small'}

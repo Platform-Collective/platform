@@ -41,7 +41,8 @@
   } from '@hcengineering/ui'
   import { AttributeModel, BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { Analytics } from '@hcengineering/analytics'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { createEventDispatcher, getContext, onDestroy } from 'svelte'
+  import { readable } from 'svelte/store'
   import { fade } from 'svelte/transition'
   import { showMenu } from '../../actions'
   import { FocusSelection, SelectionFocusProvider, focusStore } from '../../selection'
@@ -52,6 +53,8 @@
     removeDragPreview,
     rollbackCategoryDrop
   } from './category-drag'
+  import ListColumnHeader from './ListColumnHeader.svelte'
+  import { listColumnLayoutKey, mergeColumnModels, type ListColumnLayoutStore } from './list-columns'
   import ListHeader from './ListHeader.svelte'
   import ListItem from './ListItem.svelte'
 
@@ -100,6 +103,8 @@
   export let listProvider: SelectionFocusProvider
   export let singleCategoryLimit = 50
   export let readonly: boolean = false
+
+  const columnLayout = getContext<ListColumnLayoutStore | undefined>(listColumnLayoutKey) ?? readable(undefined)
 
   $: lastLevel = level + 1 >= viewOptions.groupBy.length
 
@@ -496,15 +501,23 @@
 
   const listItems: ListItem[] = []
 
-  function getDocItemModel(docClass: Ref<Class<Doc>>): AttributeModel[] {
-    let res = itemModels.get(docClass)
+  $: showColumns = $columnLayout !== undefined
+  $: columnModel = showColumns
+    ? mergeColumnModels(limited.map((doc) => getDocItemModel(Hierarchy.mixinOrClass(doc), itemModels)))
+    : undefined
+
+  function getDocItemModel(
+    docClass: Ref<Class<Doc>>,
+    models: Map<Ref<Class<Doc>>, AttributeModel[]>
+  ): AttributeModel[] {
+    let res = models.get(docClass)
     if (res) {
       return res
     }
 
     try {
       for (const ac of client.getHierarchy().getAncestors(docClass)) {
-        res = itemModels.get(ac)
+        res = models.get(ac)
 
         if (res !== undefined) {
           return res
@@ -528,6 +541,7 @@
   class:category-one={oneCat}
   class:category-last={lastCat}
   class:disableHeader
+  class:column-layout={$columnLayout !== undefined}
   on:drop={dropItemHandle}
   on:dragover={dragOverCat}
   on:dragenter={dragEnterCat}
@@ -605,12 +619,16 @@
       {:else if itemModels != null && itemModels.size > 0 && (!collapsed || wasLoaded || dragItemIndex !== undefined)}
         {@const HLimited = lastLevel ? limited.length : itemProj.length}
         {#if limited}
+          {#if $columnLayout !== undefined && columnModel !== undefined && limited.length > 0}
+            <ListColumnHeader model={columnModel} {groupByKey} layout={$columnLayout} />
+          {/if}
           {#key configurationsVersion}
             {#each limited as docObject, i (docObject._id)}
               <ListItem
                 bind:this={listItems[i]}
                 {docObject}
-                model={getDocItemModel(Hierarchy.mixinOrClass(docObject))}
+                model={getDocItemModel(Hierarchy.mixinOrClass(docObject), itemModels)}
+                {columnModel}
                 {groupByKey}
                 selected={isSelected(docObject, $focusStore)}
                 {readonly}
@@ -679,6 +697,10 @@
 </div>
 
 <style lang="scss">
+  .column-layout :global(.expandcollapse-content) {
+    width: 100% !important;
+  }
+
   .empty-drop-area {
     min-height: 2.75rem;
   }
