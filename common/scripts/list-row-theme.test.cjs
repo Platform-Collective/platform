@@ -15,3 +15,25 @@ test('shared list rows read inherited tokens with their original defaults', () =
   assert.ok(rows.includes('var(--theme-list-row-padding-right, 2.5rem)'), 'missing theme-list-row-padding-right consumer')
   assert.ok(rows.includes('var(--theme-list-row-compact-padding-right, 1.125rem)'), 'missing theme-list-row-compact-padding-right consumer')
 })
+
+test('the list row check counts added literals and permits defaults on inherited tokens', () => {
+  const { countFixedDeclarations, getAddedLines } = require('./check-list-row-values.cjs')
+  const lines = [
+    '.listGrid {',
+    '  height: 2rem;',
+    '  width: 5rem;',
+    '  color: #123;',
+    '  padding: var(--row-padding, 1rem);',
+    '  border-radius: .5em;',
+    '}',
+    '.listGrid-container {',
+    '  height: 4rem;',
+    '}'
+  ]
+  const diff = '@@ -4,0 +3,4 @@\n+  width: 5rem;\n+  color: #123;\n+  padding: var(--row-padding, 1rem);\n+  border-radius: .5em;\n@@ -8,0 +9 @@\n+  height: 4rem;'
+  assert.deepEqual(countFixedDeclarations(lines, getAddedLines(diff)), [
+    { line: 3, property: 'width' },
+    { line: 4, property: 'color' },
+    { line: 6, property: 'border-radius' }
+  ])
+})
