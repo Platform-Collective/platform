@@ -1,6 +1,8 @@
 {
   "string": {
     "Calendar": "Calendário",
+    "ProjectsApplication": "Projetos",
+    "GotoProjectsApplication": "Mudar para Projetos",
     "CalendarWithoutDueDate": "Tarefas sem data de vencimento: {count}",
     "CalendarUpdateFailed": "Não foi possível atualizar as datas da tarefa. Tente novamente.",
     "TrackerApplication": "Seguimento",

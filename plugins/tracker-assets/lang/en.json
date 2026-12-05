@@ -1,6 +1,8 @@
 {
   "string": {
     "Calendar": "Calendar",
+    "ProjectsApplication": "Projects",
+    "GotoProjectsApplication": "Switch to Projects",
     "CalendarWithoutDueDate": "Issues without a due date: {count}",
     "CalendarUpdateFailed": "Could not update issue dates. Please try again.",
     "TrackerApplication": "Tracker",

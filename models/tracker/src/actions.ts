@@ -59,7 +59,7 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       mode: 'app',
       application: trackerId
     },
-    label: tracker.string.GotoTrackerApplication,
+    label: tracker.string.GotoProjectsApplication,
     icon: view.icon.ArrowRight,
     input: 'none',
     category: view.category.Navigation,
@@ -175,7 +175,7 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
   builder.createDoc(
     view.class.ActionCategory,
     core.space.Model,
-    { label: tracker.string.TrackerApplication, visible: true },
+    { label: tracker.string.ProjectsApplication, visible: true },
     tracker.category.Tracker
   )
 
