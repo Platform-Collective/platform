@@ -1,5 +1,15 @@
 {
   "string": {
+    "SimilarProjects": "類似プロジェクト",
+    "SimilarProjectsUnavailable": "一部の類似プロジェクトを確認できませんでした。",
+    "ConfirmSimilarProject": "非常によく似たプロジェクトが既に存在します。別のプロジェクトを作成しますか？",
+    "CreateSimilarProjectAnyway": "このまま作成",
+    "SimilarProjectOwners": "オーナー: {owners}",
+    "SimilarProjectOwnersUnavailable": "オーナーを取得できません",
+    "SimilarProjectMember": "メンバー",
+    "SimilarProjectNotMember": "メンバーではありません",
+    "JoinSimilarProject": "参加",
+    "SimilarProjectActionFailed": "プロジェクトのメンバーシップを更新できませんでした。もう一度お試しください。",
     "Calendar": "カレンダー",
     "CalendarWithoutDueDate": "期限のない課題: {count}",
     "CalendarUpdateFailed": "課題の日付を更新できませんでした。もう一度お試しください。",

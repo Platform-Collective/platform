@@ -1,5 +1,15 @@
 {
   "string": {
+    "SimilarProjects": "Podobné projekty",
+    "SimilarProjectsUnavailable": "Některé podobné projekty se nepodařilo zkontrolovat.",
+    "ConfirmSimilarProject": "Velmi podobný projekt již existuje. Chcete vytvořit další projekt?",
+    "CreateSimilarProjectAnyway": "Přesto vytvořit",
+    "SimilarProjectOwners": "Vlastníci: {owners}",
+    "SimilarProjectOwnersUnavailable": "Vlastníci nejsou k dispozici",
+    "SimilarProjectMember": "Člen",
+    "SimilarProjectNotMember": "Není členem",
+    "JoinSimilarProject": "Připojit se",
+    "SimilarProjectActionFailed": "Členství v projektu se nepodařilo aktualizovat. Zkuste to znovu.",
     "Calendar": "Kalendář",
     "CalendarWithoutDueDate": "Počet úkolů bez termínu: {count}",
     "CalendarUpdateFailed": "Termíny úkolu se nepodařilo aktualizovat. Zkuste to znovu.",
@@ -141,7 +151,7 @@
     "MoveToProject": "Přesunout do projektu",
     "Duplicate": "Duplikovat",
 
-     "GotoIssues": "Přejít na úkoly",
+    "GotoIssues": "Přejít na úkoly",
     "GotoActive": "Přejít na aktivní úkoly",
     "GotoBacklog": "Přejít na návrhy",
     "GotoComponents": "Přejít na komponenty",

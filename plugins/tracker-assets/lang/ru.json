@@ -1,5 +1,15 @@
 {
   "string": {
+    "SimilarProjects": "Похожие проекты",
+    "SimilarProjectsUnavailable": "Не удалось проверить некоторые похожие проекты.",
+    "ConfirmSimilarProject": "Уже есть очень похожий проект. Создать ещё один?",
+    "CreateSimilarProjectAnyway": "Всё равно создать",
+    "SimilarProjectOwners": "Владельцы: {owners}",
+    "SimilarProjectOwnersUnavailable": "Сведения о владельцах недоступны",
+    "SimilarProjectMember": "Участник",
+    "SimilarProjectNotMember": "Не участник",
+    "JoinSimilarProject": "Вступить",
+    "SimilarProjectActionFailed": "Не удалось обновить состав участников проекта. Попробуйте ещё раз.",
     "Calendar": "Календарь",
     "CalendarWithoutDueDate": "Задач без срока выполнения: {count}",
     "CalendarUpdateFailed": "Не удалось обновить даты задачи. Попробуйте ещё раз.",

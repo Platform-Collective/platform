@@ -1,5 +1,15 @@
 {
   "string": {
+    "SimilarProjects": "Benzer projeler",
+    "SimilarProjectsUnavailable": "Bazı benzer projeler kontrol edilemedi.",
+    "ConfirmSimilarProject": "Çok benzer bir proje zaten var. Başka bir proje oluşturmak istiyor musunuz?",
+    "CreateSimilarProjectAnyway": "Yine de oluştur",
+    "SimilarProjectOwners": "Sahipler: {owners}",
+    "SimilarProjectOwnersUnavailable": "Sahip bilgisi kullanılamıyor",
+    "SimilarProjectMember": "Üye",
+    "SimilarProjectNotMember": "Üye değil",
+    "JoinSimilarProject": "Katıl",
+    "SimilarProjectActionFailed": "Proje üyeliği güncellenemedi. Tekrar deneyin.",
     "Calendar": "Takvim",
     "CalendarWithoutDueDate": "Bitiş tarihi olmayan sorunlar: {count}",
     "CalendarUpdateFailed": "Sorun tarihleri güncellenemedi. Lütfen tekrar deneyin.",
