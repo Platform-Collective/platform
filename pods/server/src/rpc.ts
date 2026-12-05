@@ -46,11 +46,12 @@ import {
 import { setApiTokenRevocationChecker, verifyToken, type Token } from '@hcengineering/server-token'
 
 import { createHash } from 'crypto'
-import { type Express, type Response as ExpressResponse, type Request } from 'express'
+import { raw, type Express, type Response as ExpressResponse, type Request } from 'express'
 import type { OutgoingHttpHeaders } from 'http2'
 import { compress } from 'snappy'
 import { promisify } from 'util'
 import { gzip } from 'zlib'
+import { BULK_BODY_LIMIT, BulkWrite, BulkWriteError } from './bulk-write'
 import { retrieveJson } from './utils'
 
 import platform, { PlatformError, unknownError } from '@hcengineering/platform'
@@ -337,6 +338,45 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
           return
         }
         throw err
+      }
+    })
+  })
+
+  const bulkWrite = new BulkWrite()
+  const parseBulkBody = raw({ type: 'application/json', limit: BULK_BODY_LIMIT, inflate: false })
+  app.post('/api/v1/bulk-write/:workspaceId', (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    if (req.get('Authorization') === undefined) {
+      res.status(401).json({ error: 'authorization_required' })
+      return
+    }
+    void withSession(req, res, 'bulk-write', async (ctx, session) => {
+      try {
+        const body = await new Promise<unknown>((resolve, reject) => {
+          parseBulkBody(req, res, (err?: unknown) => {
+            if (err != null) reject(err)
+            else resolve(req.body)
+          })
+        })
+        if (!Buffer.isBuffer(body)) {
+          res.status(415).json({ error: 'application_json_required' })
+          return
+        }
+        const groups = await bulkWrite.run(ctx, session, req.get('Idempotency-Key'), body)
+        res.json({ groups })
+      } catch (err) {
+        if (err instanceof BulkWriteError) {
+          if (err.retryAfter !== undefined) res.set('Retry-After', String(err.retryAfter))
+          res.status(err.status).json({ error: err.code })
+          return
+        }
+        const status = (err as { status?: number } | undefined)?.status
+        if (status === 413 || status === 415 || status === 400) {
+          res.status(status).json({ error: 'invalid_body' })
+          return
+        }
+        ctx.ctx.error('Bulk write request failed', { errorType: err instanceof Error ? err.name : typeof err })
+        res.status(503).json({ error: 'bulk_write_unavailable' })
       }
     })
   })
