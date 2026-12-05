@@ -28,7 +28,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 const { combineActivityMessages } = jest.requireActual<typeof ActivityMessagesUtils>('../activityMessagesUtils')
 
-function createAttributeUpdate (set: (string | null)[], prevValue: string | undefined): DocAttributeUpdates {
+function createAttributeUpdate (set: Array<string | null>, prevValue: string | undefined): DocAttributeUpdates {
   return {
     attrKey: 'startDate',
     attrClass: 'core:class:TypeDate' as Ref<Class<Doc>>,
