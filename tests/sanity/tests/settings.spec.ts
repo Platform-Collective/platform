@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { PlatformSetting, PlatformURI, generateId } from './utils'
 import { UserProfilePage } from './model/profile/user-profile-page'
 import { TemplatePage } from './model/tracker/templates-page'
@@ -9,6 +9,39 @@ import { TaskTypes } from './model/types'
 test.use({
   storageState: PlatformSetting
 })
+for (const [region, german, english] of [
+  ['en-US', 'Sonntag', 'Sunday'],
+  ['en-GB', 'Montag', 'Monday']
+]) {
+  test.describe(`appearance in browser region ${region}`, () => {
+    test.use({ locale: region })
+
+    test('names the system weekday in the app language', async ({ page }) => {
+      await page.goto(`${PlatformURI}/workbench/sanity-ws`)
+      await page.getByRole('button', { name: 'Appearance and language', exact: true }).click()
+      const appearance = page.locator('.antiPopup.thinStyle').filter({
+        has: page.getByRole('button', { name: /Start of the week|Wochenstart/ })
+      })
+
+      const languages = page.locator('.hulyPopup-container .hulyPopup-row__label')
+      await appearance.getByRole('button', { name: /^Language/ }).click()
+      await languages.getByText('Deutsch', { exact: true }).click()
+      try {
+        await expect(appearance.getByRole('button', { name: /Wochenstart/ })).toContainText(
+          `Systemeinstellung (${german})`
+        )
+      } finally {
+        await appearance.getByRole('button', { name: /^Sprache/ }).click()
+        await languages.getByText('Englisch', { exact: true }).click()
+      }
+
+      await expect(appearance.getByRole('button', { name: /Start of the week/ })).toContainText(
+        `System setting (${english})`
+      )
+    })
+  })
+}
+
 test.describe('settings tests', () => {
   let userProfilePage: UserProfilePage
   let templatePage: TemplatePage
