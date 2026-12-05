@@ -50,7 +50,8 @@ import {
   TxMiddleware,
   TxOrderingMiddleware,
   UserStatusMiddleware,
-  TransientMiddleware
+  TransientMiddleware,
+  TxValidatorMiddleware
 } from '@hcengineering/middleware'
 import { WorkspaceNotificationDefaultsMiddleware } from '@hcengineering/server-notification-resources'
 import {
@@ -73,8 +74,6 @@ import {
 import { generateToken } from '@hcengineering/server-token'
 import { createStorageDataAdapter } from './blobStorage'
 import { CommunicationMiddleware, type CommunicationApiFactory } from './communication'
-
-import { RatingMiddleware } from '@hcengineering/server-rating'
 
 /**
  * @public
@@ -154,6 +153,7 @@ export function createServerPipeline (
         SpaceSecurityMiddleware.create(opt.adapterSecurity ?? false, ctx, context, next),
       SpacePermissionsMiddleware.create,
       GuestPermissionsMiddleware.create,
+      TxValidatorMiddleware.create,
       ConfigurationMiddleware.create,
       ContextNameMiddleware.create,
       MarkDerivedEntryMiddleware.create,
@@ -164,7 +164,7 @@ export function createServerPipeline (
       ApplyTxMiddleware.create, // Extract apply
       VersioningMiddleware.create,
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
-      RatingMiddleware.create, // Rating editing restrictions
+      TxValidatorMiddleware.createDerived,
       WorkspaceNotificationDefaultsMiddleware.create, // Workspace notification defaults editing restrictions
       TransientMiddleware.create,
       TxMiddleware.create, // Store tx into transaction domain
