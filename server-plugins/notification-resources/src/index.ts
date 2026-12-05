@@ -227,12 +227,15 @@ export async function getContentByTemplate (
   const app = control.branding?.title ?? 'Huly'
   const linkText = await translate(notification.string.ViewIn, { app })
 
-  params.link = `<a href='${link}'>${linkText}</a>`
-
+  params.link = link
   const text = fillTemplate(notificationType.templates.textTemplate, sender, textPart, data, params)
-  const htmlPart = await getHtmlPart(doc, control)
-  const html = fillTemplate(notificationType.templates.htmlTemplate, sender, htmlPart ?? textPart, data, params)
   const subject = fillTemplate(notificationType.templates.subjectTemplate, sender, textPart, data, params)
+
+  const htmlPart = await getHtmlPart(doc, control)
+  const html = fillTemplate(notificationType.templates.htmlTemplate, sender, htmlPart ?? textPart, data, {
+    ...params,
+    link: `<a href='${link}'>${linkText}</a>`
+  })
 
   if (subject === '') return
 
@@ -1668,6 +1671,7 @@ async function OnDocRemove (txes: TxCUD<Doc>[], control: TriggerControl): Promis
 export * from './push'
 export * from './types'
 export * from './utils'
+export * from './workspaceDefaults'
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export default async () => ({

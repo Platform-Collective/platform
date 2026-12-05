@@ -28,7 +28,7 @@ on:
         required: false
         default: 'refs/heads/develop'
       skip_publish:
-        description: 'Skip all publishing (npm, Docker, R2) when testing release flow'
+        description: 'Skip publishing (Docker, R2) when testing release flow'
         required: false
         default: false
         type: boolean
@@ -61,6 +61,20 @@ env:
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
+  stream-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.ref || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: foundations/stream/go.mod
+          cache-dependency-path: foundations/stream/go.sum
+      - name: Test stream
+        working-directory: foundations/stream
+        run: go test ./...
   # This workflow contains a single job called "build"
   build:
     runs-on: ubuntu-latest
@@ -253,7 +267,7 @@ jobs:
         env:
           DB_URL: 'postgresql://root@localhost:26258/defaultdb?sslmode=disable'
           ELASTIC_URL: 'http://localhost:9201'
-          MONGO_URL: 'mongodb://localhost:27018'
+          MONGO_URL: 'mongodb://localhost:27018/?directConnection=true'
   uitest:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -791,45 +805,3 @@ jobs:
         with:
           name: Huly-Linux
           path: ./desktop-package/deploy/Huly-linux-*.zip
-
-  publish-npm:
-    if: startsWith(github.event.inputs.ref || github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || github.event.inputs.skip_publish != 'true')
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.inputs.ref || github.ref }}
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-      - name: Cache node modules
-        uses: actions/cache@v6
-        env:
-          cache-name: cache-node-platform
-        with:
-          path: common/temp
-          key: ${{ runner.os }}-build-cache-node-platform-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-build-cache-node-platform-
-      - name: Installing...
-        run: node common/scripts/install-run-rush.js install
-      - name: Building...
-        run: node common/scripts/install-run-rush.js build
-      - name: Emit TypeScript declarations
-        run: node common/scripts/install-run-rush.js validate
-      - name: Publish to npm
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/common/config/rush/.npmrc-publish
-        run: |
-          if [ -z "$NPM_TOKEN" ]; then
-            echo "::error::NPM_TOKEN secret is not set. Add it in repository Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-          REF="${{ github.event.inputs.ref || github.ref }}"
-          VERSION="${REF#refs/tags/v}"
-          VERSION="${VERSION#v}"
-          node common/scripts/bump.js --check "$VERSION"
-          node common/scripts/safe-publish.js
