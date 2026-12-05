@@ -575,7 +575,7 @@
   }
 </script>
 
-<div class="selectPopup" use:resizeObserver={() => dispatch('changeContent')}>
+<div class="selectPopup viewlet-settings" use:resizeObserver={() => dispatch('changeContent')}>
   <div class="menu-space" />
   <div class="scroll">
     <div class="box">
@@ -618,3 +618,17 @@
   </div>
   <div class="menu-space" />
 </div>
+
+<style>
+  .viewlet-settings {
+    max-height: min(22rem, calc(100vh - 2rem));
+    max-height: min(22rem, calc(100dvh - 2rem));
+  }
+  .scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-bar-color) transparent;
+  }
+  .viewlet-settings .scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+</style>

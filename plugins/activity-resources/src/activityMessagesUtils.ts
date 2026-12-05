@@ -23,18 +23,20 @@ import core, {
   type Hierarchy,
   type Mixin,
   type Ref,
+  type RefTo,
   SortingOrder
 } from '@hcengineering/core'
 import view, { type AttributeModel } from '@hcengineering/view'
 import { getClient, getFiltredKeys } from '@hcengineering/presentation'
 import {
   buildRemovedDoc,
+  findAttributePresenter,
   getAttributePresenter,
   getDocLinkTitle,
   hasAttributePresenter
 } from '@hcengineering/view-resources'
 import contact, { type Person } from '@hcengineering/contact'
-import { type IntlString } from '@hcengineering/platform'
+import { getResource, type IntlString } from '@hcengineering/platform'
 import { type AnyComponent } from '@hcengineering/ui'
 import activity, {
   type ActivityMessage,
@@ -47,7 +49,9 @@ import activity, {
 // Use 5 minutes to combine similar messages
 const combineThresholdMs = 5 * 60 * 1000
 // Use 10 seconds to combine update messages after creation.
-const createCombineThreshold = parseInt(localStorage.getItem('platform.activity.threshold') ?? '10 * 1000')
+const createCombineThreshold = parseInt(
+  (typeof localStorage === 'undefined' ? null : localStorage.getItem('platform.activity.threshold')) ?? '10 * 1000'
+)
 
 const valueTypes: ReadonlyArray<Ref<Class<Doc>>> = [
   core.class.TypeString,
@@ -137,6 +141,13 @@ export async function getAttributeModel (
     attrObjectClass = keyedAttribute.attr.attributeOf
   }
 
+  if (findAttributePresenter(client, attrObjectClass, attrKey, view.mixin.ActivityAttributePresenter) === undefined) {
+    const refModel = await getRefAttributeModel(client, attrObjectClass, attrKey)
+    if (refModel !== undefined) {
+      return refModel
+    }
+  }
+
   const model = await getAttributePresenterSafe(client, attrObjectClass, attrKey, view.mixin.ActivityAttributePresenter)
 
   if (model !== undefined) {
@@ -144,6 +155,63 @@ export async function getAttributeModel (
   }
 
   return await getAttributePresenterSafe(client, attrObjectClass, attrKey)
+}
+
+/**
+ * A reference to a class that has no attribute presenter, such as an issue's parent, would
+ * otherwise leave the activity entry empty. Its value is a document, which is shown with the
+ * object presenter of the class it refers to.
+ */
+async function getRefAttributeModel (
+  client: Client,
+  _class: Ref<Class<Doc>>,
+  attrKey: string
+): Promise<AttributeModel | undefined> {
+  const hierarchy = client.getHierarchy()
+  const attribute = hierarchy.findAttribute(_class, attrKey)
+
+  if (attribute === undefined || attribute.type._class !== core.class.RefTo) {
+    return undefined
+  }
+
+  const refClass = (attribute.type as RefTo<Doc>).to
+  const presenter = hierarchy.classHierarchyMixin(refClass, view.mixin.ObjectPresenter)?.presenter
+
+  if (presenter === undefined) {
+    return undefined
+  }
+
+  return {
+    key: attrKey,
+    sortingKey: attrKey,
+    _class: refClass,
+    label: attribute.shortLabel ?? attribute.label,
+    presenter: await getResource(presenter),
+    attribute,
+    collectionAttr: false,
+    isLookup: false
+  }
+}
+
+/**
+ * True when the activity entry for this attribute is drawn with the object presenter of the
+ * class it refers to (see getRefAttributeModel) and none of its values is an existing or removed
+ * document. Clearing an issue's parent stores a placeholder id, for example: there is nothing to
+ * present, so the entry says the attribute was unset.
+ * @param resolvedValues the result of getAttributeValues
+ */
+export function isUnresolvedObjectRef (client: Client, attributeModel: AttributeModel, resolvedValues: any[]): boolean {
+  const attribute = attributeModel.attribute
+  if (attribute === undefined || attribute.type._class !== core.class.RefTo) {
+    return false
+  }
+  if (resolvedValues.length === 0 || resolvedValues.some((value) => typeof value !== 'string')) {
+    return false
+  }
+  return (
+    findAttributePresenter(client, attribute.attributeOf, attribute.name, view.mixin.ActivityAttributePresenter) ===
+    undefined
+  )
 }
 
 export function hasAttributeModel (
@@ -207,6 +275,11 @@ function combineByCreateThreshold (docUpdateMessages: DocUpdateMessage[]): DocUp
       return true
     }
 
+    // Preserve other authors' collaborative edits while folding the creator's initial markup.
+    if (isMarkupUpdate(message) && createMsg.createdBy !== message.createdBy) {
+      return true
+    }
+
     if (createMsg._id === _id) {
       return true
     }
@@ -252,9 +325,17 @@ export function combineActivityMessages (
     return sortActivityMessages(uncombined, sortingOrder)
   }
 
-  const result: Array<DisplayActivityMessage | undefined> = [...uncombined]
+  // Only markup is combined per author run, in chronological order. Every other update keeps the
+  // generic grouping and the incoming order.
+  const result: Array<DisplayActivityMessage | undefined> = [
+    ...uncombined,
+    ...combineMarkupUpdates(docUpdateMessages.filter(isMarkupUpdate))
+  ]
 
-  const groupedByType: Map<string, DocUpdateMessage[]> = groupByArray(docUpdateMessages, getDocUpdateMessageKey)
+  const groupedByType: Map<string, DocUpdateMessage[]> = groupByArray(
+    docUpdateMessages.filter((message) => !isMarkupUpdate(message)),
+    getDocUpdateMessageKey
+  )
 
   for (const [, groupedMessages] of groupedByType) {
     const cantMerge = groupedMessages.filter(
@@ -298,6 +379,31 @@ function canCombineMessage (message: ActivityMessage): boolean {
   const hasReplies = message.replies !== undefined && message.replies > 0
 
   return !hasReactions && !isPinned && !hasReplies
+}
+
+function isMarkupUpdate (message: DocUpdateMessage): boolean {
+  return message.attributeUpdates?.attrClass === core.class.TypeMarkup
+}
+
+/** Combines consecutive compatible markup diffs of each author run, in chronological order. */
+function combineMarkupUpdates (messages: DocUpdateMessage[]): DisplayDocUpdateMessage[] {
+  const authorRuns = new Map<string, { author: DocUpdateMessage['createdBy'], run: number }>()
+  const groupedByRun = groupByArray(sortActivityMessages(messages), (message) => {
+    const key = `${message.attachedTo}_${message.attributeUpdates?.attrKey ?? ''}`
+    const previous = authorRuns.get(key)
+    const run = previous === undefined ? 0 : previous.run + (previous.author === message.createdBy ? 0 : 1)
+    authorRuns.set(key, { author: message.createdBy, run })
+    return `${getDocUpdateMessageKey(message)}_${run}`
+  })
+
+  const result: DisplayDocUpdateMessage[] = []
+  for (const [, groupedMessages] of groupedByRun) {
+    for (const messagesForMerge of groupByAuthorRun(groupedMessages).flatMap(splitAttributeUpdatesAtResets)) {
+      const mergedNotification = mergeDocUpdateMessages(messagesForMerge)
+      if (mergedNotification !== undefined) result.push(mergedNotification)
+    }
+  }
+  return result
 }
 
 function groupByTime<T extends ActivityMessage> (messages: T[]): T[][] {
@@ -352,6 +458,27 @@ function splitAttributeUpdatesAtResets (messages: DocUpdateMessage[]): DocUpdate
     result.push(forMerge)
   }
 
+  return result
+}
+
+function groupByAuthorRun (messages: DocUpdateMessage[]): DocUpdateMessage[][] {
+  const result: DocUpdateMessage[][] = []
+  for (const message of messages) {
+    const run = result[result.length - 1]
+    const previous = run?.[run.length - 1]
+    if (
+      previous !== undefined &&
+      previous.createdBy === message.createdBy &&
+      previous.attributeUpdates?.set[0] === message.attributeUpdates?.prevValue &&
+      canCombineMessage(previous) &&
+      canCombineMessage(message) &&
+      getMessageTime(message) - getMessageTime(run[0]) < combineThresholdMs
+    ) {
+      run.push(message)
+    } else {
+      result.push([message])
+    }
+  }
   return result
 }
 
