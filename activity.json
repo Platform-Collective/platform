@@ -1,23 +1,17 @@
 {
   "repository": "Platform-Collective/platform",
   "branch": "develop",
-  "since": "2026-11-06T00:00:00.000Z",
-  "until": "2026-12-05T12:06:28.774Z",
-  "generatedAt": "2026-12-05T12:06:28.774Z",
+  "since": "2026-11-07T00:00:00.000Z",
+  "until": "2026-12-06T12:03:54.754Z",
+  "generatedAt": "2026-12-06T12:03:54.754Z",
   "totals": {
     "commits": 130,
-    "pullRequestsOpened": 189,
-    "pullRequestsClosed": 132,
-    "issuesOpened": 5,
+    "pullRequestsOpened": 194,
+    "pullRequestsClosed": 131,
+    "issuesOpened": 6,
     "issuesClosed": 1
   },
   "daily": [
-    {
-      "date": "2026-11-06",
-      "commits": 0,
-      "pullRequests": 1,
-      "issues": 0
-    },
     {
       "date": "2026-11-07",
       "commits": 4,
@@ -189,15 +183,21 @@
     {
       "date": "2026-12-05",
       "commits": 1,
-      "pullRequests": 3,
+      "pullRequests": 6,
       "issues": 0
+    },
+    {
+      "date": "2026-12-06",
+      "commits": 0,
+      "pullRequests": 3,
+      "issues": 1
     }
   ],
   "contributors": [
     {
       "name": "MichaelUray",
       "commits": 97,
-      "pullRequests": 145,
+      "pullRequests": 150,
       "issues": 0
     },
     {
@@ -226,6 +226,12 @@
     },
     {
       "name": "hboyd2003",
+      "commits": 0,
+      "pullRequests": 0,
+      "issues": 1
+    },
+    {
+      "name": "kaburagisec",
       "commits": 0,
       "pullRequests": 0,
       "issues": 1
