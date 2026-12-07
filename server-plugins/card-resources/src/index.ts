@@ -977,8 +977,9 @@ async function createCollaborators (control: TriggerControl, ctx: TxCreateDoc<Ca
 
     if (personSpace != null && personSpace.person !== modifier?._id) {
       const spacePerson = (await control.findAll(control.ctx, contact.class.Person, { _id: personSpace.person }))[0]
-      if (spacePerson?.personUuid != null) {
-        collaborators.push(spacePerson.personUuid as AccountUuid)
+      const spaceAccount = spacePerson?.personUuid as AccountUuid | undefined
+      if (spaceAccount != null && !collaborators.includes(spaceAccount)) {
+        collaborators.push(spaceAccount)
       }
     }
 
