@@ -16,16 +16,20 @@
   import type { Class, Doc, Ref } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import { Label } from '@hcengineering/ui'
+  import { resolveClassRefs } from './ClassRefPresenter.svelte.helpers'
 
-  export let value: Ref<Class<Doc>>
+  // An array arrives for ArrOf(TypeRef(<class>)) attributes, for example CardSpace.types.
+  export let value: Ref<Class<Doc>> | Array<Ref<Class<Doc>>> | undefined
   export let shrink: boolean = false
 
   const client = getClient()
-  const _class = value !== undefined ? client.getModel().findObject(value) : undefined
+  $: classes = resolveClassRefs(client.getModel(), value)
 </script>
 
-{#if _class}
+{#if classes.length > 0}
   <div class="whitespace-nowrap" class:flex-no-shrink={!shrink}>
-    <Label label={_class.label} />
+    {#each classes as _class, i (_class._id)}
+      {#if i > 0}<span>,&nbsp;</span>{/if}<Label label={_class.label} />
+    {/each}
   </div>
 {/if}
