@@ -21,7 +21,7 @@ function lookup (labels: string[]): ClassLookup {
     })
   }
   return {
-    findObject: <T extends Doc>(_id: Ref<T>): T | undefined => {
+    findObject: <T extends Doc> (_id: Ref<T>): T | undefined => {
       // A single-object lookup never matches an array key; the previous presenter threw here.
       if (typeof _id !== 'string') throw new Error(`ObjectNotFound ${JSON.stringify({ _id })}`)
       return classes.get(_id) as T | undefined

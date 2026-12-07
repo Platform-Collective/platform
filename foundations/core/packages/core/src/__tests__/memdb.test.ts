@@ -1142,8 +1142,8 @@ describe.each([true, false])('model transaction replay (clone=%s)', (doClone) =>
     const ops = (f: TxFactory, value: string): Tx =>
       mixin
         ? f.createTxMixin<Space, ReplaySpace>(create.objectId, core.class.Space, core.space.Model, spaceMixin, {
-          arr: [value]
-        })
+            arr: [value]
+          })
         : f.createTxUpdateDoc<ReplaySpace>(core.class.Space, core.space.Model, create.objectId, { name: value })
     const system = ops(factory, 'system')
     system.modifiedOn = 100

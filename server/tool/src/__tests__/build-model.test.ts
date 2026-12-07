@@ -13,13 +13,7 @@
 // limitations under the License.
 //
 
-import core, {
-  type MeasureContext,
-  type Ref,
-  type Space,
-  TxFactory,
-  type WorkspaceUuid
-} from '@hcengineering/core'
+import core, { type MeasureContext, type Ref, type Space, TxFactory, type WorkspaceUuid } from '@hcengineering/core'
 import type { DbAdapter, StorageAdapter } from '@hcengineering/server-core'
 import { buildModel, initModel } from '../index'
 
