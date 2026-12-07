@@ -74,14 +74,16 @@ export const activeProjects = derived(taskActiveProjects, (projects) => {
 // Time values also appear in archived projects. Share one projected query across presenters.
 export const timeProjects = writable<Map<Ref<Project>, Pick<Project, '_id' | 'hoursPerDay'>>>(new Map())
 const timeProjectsQuery = createQuery(true)
-timeProjectsQuery.query<Project>(
-  tracker.class.Project,
-  {},
-  (projects) => {
-    timeProjects.set(toIdMap(projects))
-  },
-  { projection: { _id: 1, hoursPerDay: 1 } }
-)
+onClient(() => {
+  timeProjectsQuery.query<Project>(
+    tracker.class.Project,
+    {},
+    (projects) => {
+      timeProjects.set(toIdMap(projects))
+    },
+    { projection: { _id: 1, hoursPerDay: 1 } }
+  )
+})
 export * from './types'
 
 export type ComponentsFilterMode = 'all' | 'backlog' | 'active' | 'closed'
