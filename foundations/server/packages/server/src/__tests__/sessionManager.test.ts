@@ -13,13 +13,14 @@
 // limitations under the License.
 //
 
-import {
+import core, {
   AccountRole,
   generateId,
   MeasureMetricsContext,
   systemAccountUuid,
   type AccountUuid,
   type MeasureContext,
+  type PersonId,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import type { LoginInfoWorkspace } from '@hcengineering/account-client'
@@ -29,6 +30,7 @@ import { SlidingWindowRateLimitter } from '@hcengineering/rpc'
 import type { Token } from '@hcengineering/server-token'
 
 // Import the module under test after mocks are set up
+import type { ClientSession } from '../client'
 import { TSessionManager, type Timeouts } from '../sessionManager'
 import { sendResponse } from '../utils'
 import type { Workspace } from '../workspace'
@@ -1417,6 +1419,62 @@ describe('TSessionManager', () => {
 
       // Should not throw
       sessionManager.broadcastSessions(mockContext, sessionIds)
+    })
+  })
+
+  describe('presence updates', () => {
+    it.each([false, true])('preserves client activity time when a status write is needed: %s', async (writeStatus) => {
+      const { ClientSession: SessionClass } = jest.requireActual<{ ClientSession: typeof ClientSession }>('../client')
+      const user = 'presence-user' as AccountUuid
+      const workspace = 'presence-workspace' as WorkspaceUuid
+      const primarySocialId = 'presence-social-id' as PersonId
+      const session = new SessionClass(
+        { account: user, workspace, extra: {} },
+        { uuid: workspace, url: 'presence-workspace' },
+        { uuid: user, role: AccountRole.User, primarySocialId, socialIds: [primarySocialId], fullSocialIds: [] },
+        { account: user, socialIds: [], workspaces: {} },
+        false,
+        sessionManager.counters
+      )
+      const lastRequest = session.lastRequest - 1000
+      session.lastRequest = lastRequest
+      const findAll = jest.fn().mockResolvedValue(writeStatus ? [] : [{ online: true }])
+      const tx = jest.fn().mockResolvedValue({})
+      const handleBroadcast = jest.fn().mockResolvedValue(undefined)
+      const pipeline = {
+        context: { modelDb: {}, hierarchy: { findDomain: () => 'status' } },
+        findAll,
+        tx,
+        handleBroadcast
+      } as unknown as Pipeline
+
+      const operations: Array<Promise<unknown>> = []
+      const ws = {
+        wsId: session.workspace,
+        context: mockContext,
+        sessions: new Map(),
+        with: async <T> (op: (pipeline: Pipeline) => Promise<T>): Promise<T> => {
+          const operation = op(pipeline)
+          operations.push(operation)
+          return await operation
+        }
+      } as unknown as Workspace
+      sessionManager.workspaces.set(workspace, ws)
+      const socket = { send: jest.fn().mockResolvedValue(undefined) } as unknown as ConnectionSocket
+
+      await sessionManager.handleRequest(
+        mockContext,
+        session,
+        socket,
+        { id: -1, method: 'hello', params: [] },
+        workspace
+      )
+      await Promise.all(operations)
+
+      expect(findAll).toHaveBeenCalledWith(expect.anything(), core.class.UserStatus, { user }, { limit: 1 })
+      expect(tx).toHaveBeenCalledTimes(writeStatus ? 1 : 0)
+      expect(handleBroadcast).toHaveBeenCalledTimes(writeStatus ? 1 : 0)
+      expect(session.lastRequest).toBe(lastRequest)
     })
   })
 

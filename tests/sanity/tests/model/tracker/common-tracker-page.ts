@@ -52,7 +52,7 @@ export class CommonTrackerPage extends CalendarPage {
 
   submitDatePopup = (): Locator => this.page.locator('div.date-popup-container button[type="submit"]')
 
-  trackerApplicationButton = (): Locator => this.page.locator('[id="app-tracker\\:string\\:TrackerApplication"]')
+  trackerApplicationButton = (): Locator => this.page.getByTestId('app-sidebar-tracker')
   componentsLink = (): Locator => this.page.locator('.antiPanel-navigator').locator('text=Components')
   createComponentButton = (): Locator => this.page.getByRole('button', { name: 'Component', exact: true })
   componentNameInput = (): Locator => this.page.locator('[placeholder="Component\\ name"]')
