@@ -238,7 +238,7 @@ describe('OIDC login transaction', () => {
       Object.assign(committedState, stagedState)
       return result
     })
-    db.transaction = async <T>(operation: (transactionDb: AccountDB) => Promise<T>): Promise<T> =>
+    db.transaction = async <T> (operation: (transactionDb: AccountDB) => Promise<T>): Promise<T> =>
       (await transaction(operation)) as T
     const user = {
       sub: 'subject',
