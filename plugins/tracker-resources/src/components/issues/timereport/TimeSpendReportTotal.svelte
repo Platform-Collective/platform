@@ -14,25 +14,64 @@
 -->
 <script lang="ts">
   import { Doc } from '@hcengineering/core'
+  import { getClient } from '@hcengineering/presentation'
   import { TimeSpendReport } from '@hcengineering/tracker'
   import { floorFractionDigits } from '@hcengineering/ui'
+  import tracker from '../../../plugin'
   import TimePresenter from './TimePresenter.svelte'
+  import {
+    calcTimeReportGroupTotal,
+    getMissingTimeReportIds,
+    getTimeReportQueryBatches,
+    type TimeReportTotalEntry
+  } from './time-report-total'
 
   export let docs: TimeSpendReport[] = []
-  export let allDocs: Doc[] = []
+  // All documents of the group, docs may hold only the loaded part of it.
+  export let allDocs: Doc[] | undefined = undefined
 
-  $: firstSpace = docs[0]?.space
-  $: space = docs.every((it) => it.space === firstSpace) ? firstSpace : undefined
+  const client = getClient()
+  let fetched: TimeReportTotalEntry[] | undefined = undefined
+  let fetchedIds = new Set<TimeSpendReport['_id']>()
+  let fetchSeq = 0
 
-  // Do not open a workspace-sized subscription for every group. Only show an
-  // exact total when the list has loaded every report belonging to the group.
-  $: total =
-    docs.length === allDocs.length
-      ? floorFractionDigits(
-          docs.reduce((sum, it) => sum + (it.value ?? 0), 0),
-          3
+  $: missingIds = getMissingTimeReportIds(allDocs, docs)
+  $: void fetchMissing(missingIds)
+
+  // One-shot fetch of the value and project of the reports that are not
+  // loaded, repeated only when the group gains reports that were not fetched.
+  async function fetchMissing(ids: Array<TimeSpendReport['_id']>): Promise<void> {
+    if (ids.every((id) => fetchedIds.has(id))) return
+
+    const seq = ++fetchSeq
+    fetchedIds = new Set(ids)
+    fetched = undefined
+
+    try {
+      const responses = await Promise.all(
+        getTimeReportQueryBatches(ids).map((batch) =>
+          client.findAll(
+            tracker.class.TimeSpendReport,
+            { _id: { $in: batch } },
+            { projection: { _id: 1, value: 1, space: 1 } }
+          )
         )
-      : undefined
+      )
+      if (seq === fetchSeq) {
+        fetched = responses.flat()
+      }
+    } catch (err: unknown) {
+      if (seq === fetchSeq) {
+        // Allow a later retry and keep the total hidden instead of showing a partial sum.
+        fetchedIds = new Set()
+      }
+      console.error('Failed to load time reports for the group total', err)
+    }
+  }
+
+  $: groupTotal = calcTimeReportGroupTotal(allDocs, docs, fetched)
+  $: total = groupTotal !== undefined ? floorFractionDigits(groupTotal.total, 3) : undefined
+  $: space = groupTotal?.space
 </script>
 
 {#if total !== undefined}
