@@ -14,6 +14,28 @@
 //
 
 /**
+ * Shared helpers for rendering workspace selection UI (login page, in-app
+ * workspace switcher). Kept here so both places stay visually consistent
+ * without introducing a dependency between the plugins that own them.
+ * @public
+ */
+export function getWorkspaceInitial (name: string | undefined): string {
+  const initial = (name ?? '').trim().charAt(0).toUpperCase()
+  return initial === '' ? '?' : initial
+}
+
+/**
+ * @public
+ */
+export function getWorkspaceLastVisitDays (lastVisit: number | null | undefined): number | undefined {
+  // The account service returns null for a workspace that was never visited.
+  if (lastVisit == null || lastVisit === 0) {
+    return undefined
+  }
+  return Math.round((Date.now() - lastVisit) / (1000 * 3600 * 24))
+}
+
+/**
  * Number of workspaces above which the workspace selectors show a search box.
  * @public
  */
