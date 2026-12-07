@@ -1369,6 +1369,14 @@
     }
   }
 
+  @media (max-width: 480px) {
+    // The floating navigator spans the main pane in the mobile layout, so the cover has to reach
+    // the strip beside it to keep tap-outside-to-close working.
+    :global(.mobile-theme) .cover {
+      position: fixed;
+    }
+  }
+
   @media print {
     .workbench-container:has(~ .panel-instance) {
       display: none;
