@@ -197,7 +197,7 @@ export class ClientSession implements Session {
     query: DocumentQuery<T>,
     options?: FindOptions<T>
   ): Promise<FindResult<T>> {
-    this.lastRequest = Date.now()
+    if (ctx.trackActivity !== false) this.lastRequest = Date.now()
     this.total.find++
     this.current.find++
     this.includeSessionContext(ctx)
@@ -346,7 +346,7 @@ export class ClientSession implements Session {
     broadcastPromise: Promise<void>
     asyncsPromise: Promise<void> | undefined
   }> {
-    this.lastRequest = Date.now()
+    if (ctx.trackActivity !== false) this.lastRequest = Date.now()
     this.total.tx++
     this.current.tx++
     this.includeSessionContext(ctx)

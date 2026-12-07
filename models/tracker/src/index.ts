@@ -366,7 +366,7 @@ function defineApplication (
     workbench.class.Application,
     core.space.Model,
     {
-      label: tracker.string.TrackerApplication,
+      label: tracker.string.ProjectsApplication,
       icon: tracker.icon.TrackerApplication,
       alias: trackerId,
       hidden: false,

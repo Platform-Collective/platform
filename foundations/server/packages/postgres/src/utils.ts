@@ -38,6 +38,7 @@ import {
   addSchema,
   type DataType,
   getDocFieldsByDomains,
+  getCompositeIndexes,
   getIndex,
   getSchema,
   getSchemaAndFields,
@@ -135,21 +136,65 @@ function getIndexName (domain: string, key: string): string {
   return `${domain}_${key}_idx`.toLowerCase()
 }
 
+function getCompositeIndexName (domain: string, columns: string[]): string {
+  return getIndexName(domain, columns.join('_'))
+}
+
+function compositeColumns (columns: string[]): string {
+  return ` (${columns.map((c) => `"${c}"`).join(', ')})`
+}
+
+/**
+ * Whether an index build is running on the table (PostgreSQL 12+), or undefined if unknown
+ * (e.g. CockroachDB, which has no pg_stat_progress_create_index and rolls failed builds back itself).
+ */
+async function isIndexBuildRunning (client: postgres.Sql, tableOid: string): Promise<boolean | undefined> {
+  try {
+    const res = await client.unsafe('SELECT 1 FROM pg_stat_progress_create_index WHERE relid = $1::oid', [tableOid])
+    return res.length > 0
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Existing tables never got their declared indexes (the old `count > 0` check never fired),
  * so create the missing ones. `CONCURRENTLY` avoids blocking writes on populated tables;
  * it must run outside a transaction. CockroachDB accepts it (all its index builds are online).
  */
 async function createMissingIndexes (ctx: MeasureContext, client: postgres.Sql, domains: string[]): Promise<void> {
-  const rows =
-    await client.unsafe(`SELECT t.relname::text AS table_name, i.relname::text AS index_name, x.indisvalid AS valid
+  const rows = await client.unsafe(`SELECT t.relname::text AS table_name, i.relname::text AS index_name,
+      x.indisvalid AS valid, t.oid::text AS table_oid
     FROM pg_catalog.pg_index x
     JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
     JOIN pg_catalog.pg_class t ON t.oid = x.indrelid
     WHERE t.relname IN (${domains.map((it) => `'${it}'`).join(', ')})`)
-  const existing = new Map<string, boolean>()
+  const existing = new Map<string, { valid: boolean, tableOid: string }>()
   for (const row of rows) {
-    existing.set(row.index_name, row.valid !== false)
+    existing.set(row.index_name, { valid: row.valid !== false, tableOid: row.table_oid })
+  }
+
+  const ensureIndex = async (domain: string, key: string, name: string, definition: string): Promise<void> => {
+    const index = existing.get(name)
+    if (index?.valid === true) return
+    try {
+      if (index !== undefined) {
+        // The catalog snapshot may be stale: a concurrent build can finish before the progress query.
+        // Progress is diagnostic only; leave recovery to an operator rather than dropping a live index.
+        const building = await isIndexBuildRunning(client, index.tableOid)
+        ctx.warn('index observed as invalid; left in place for inspection', {
+          domain,
+          key,
+          name,
+          building,
+          fix: `Inspect current index state before recovery: REINDEX INDEX CONCURRENTLY ${name}`
+        })
+        return
+      }
+      await client.unsafe(`CREATE INDEX CONCURRENTLY IF NOT EXISTS ${name} ON ${domain}${definition}`)
+    } catch (err: any) {
+      ctx.error('failed to create index', { domain, key, name, err })
+    }
   }
 
   for (const domain of domains) {
@@ -157,18 +202,12 @@ async function createMissingIndexes (ctx: MeasureContext, client: postgres.Sql, 
     for (const key in schema) {
       const val = schema[key]
       if (!val.index) continue
-      const name = getIndexName(domain, key)
-      const valid = existing.get(name)
-      if (valid === true) continue
-      try {
-        if (valid === false) {
-          // A failed CONCURRENTLY build leaves an invalid index behind, which IF NOT EXISTS would skip.
-          await client.unsafe(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`)
-        }
-        await client.unsafe(`CREATE INDEX CONCURRENTLY IF NOT EXISTS ${name} ON ${domain}${getIndex(val)} ("${key}")`)
-      } catch (err: any) {
-        ctx.error('failed to create index', { domain, key, name, err })
-      }
+      await ensureIndex(domain, key, getIndexName(domain, key), `${getIndex(val)} ("${key}")`)
+    }
+    for (const columns of getCompositeIndexes(domain)) {
+      // Introspected schema: skip if a column is missing.
+      if (!columns.every((c) => c === 'workspaceId' || schema[c] !== undefined)) continue
+      await ensureIndex(domain, columns.join(','), getCompositeIndexName(domain, columns), compositeColumns(columns))
     }
   }
 }
@@ -238,6 +277,11 @@ async function createTable (client: postgres.Sql, domain: string): Promise<void>
         CREATE INDEX IF NOT EXISTS ${getIndexName(domain, key)} ON ${domain} ${getIndex(val)} ("${key}")
       `)
     }
+  }
+  for (const columns of getCompositeIndexes(domain)) {
+    await client.unsafe(`
+        CREATE INDEX IF NOT EXISTS ${getCompositeIndexName(domain, columns)} ON ${domain}${compositeColumns(columns)}
+      `)
   }
 }
 

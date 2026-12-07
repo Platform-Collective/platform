@@ -1,6 +1,8 @@
 {
   "string": {
     "Calendar": "Calendario",
+    "ProjectsApplication": "Progetti",
+    "GotoProjectsApplication": "Passa a Progetti",
     "CalendarWithoutDueDate": "Issue senza data di scadenza: {count}",
     "CalendarUpdateFailed": "Impossibile aggiornare le date dell’issue. Riprova.",
     "TrackerApplication": "Tracker",
@@ -233,6 +235,7 @@
     "TimeSpendHours": "{value}h",
     "TimeSpendMinutes": "{value}m",
     "ChildEstimation": "Stima delle subissue",
+    "ShowEstimationSum": "Mostra la somma delle stime nei gruppi",
     "ChildReportedTime": "Tempo delle subissue",
     "CapacityValue": "di {value}d",
     "NewRelatedIssue": "Nuova issue correlata",

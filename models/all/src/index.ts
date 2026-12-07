@@ -309,7 +309,7 @@ export default function buildModel (): Builder {
       trackerModel,
       trackerId,
       {
-        label: tracker.string.ConfigLabel,
+        label: tracker.string.ProjectsApplication,
         description: tracker.string.ConfigDescription,
         enabled: true,
         beta: false,

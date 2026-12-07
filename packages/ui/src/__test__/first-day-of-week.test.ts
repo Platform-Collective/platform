@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import {
-  firstDayOfWeekStorageKey,
-  parseFirstDayOfWeek,
-  resolveFirstDayOfWeek,
-  saveFirstDayOfWeek
-} from '../firstDayOfWeek'
+import * as weekdayPreferences from '../firstDayOfWeek'
+
+const { firstDayOfWeekStorageKey, parseFirstDayOfWeek, resolveFirstDayOfWeek, saveFirstDayOfWeek } = weekdayPreferences
 
 describe('first day of the week', () => {
   beforeEach(() => {
@@ -26,6 +23,16 @@ describe('first day of the week', () => {
 
   it.each(['7', '-1', 'NaN', 'monday', '1.5'])('falls back to the system for the invalid value %p', (stored) => {
     expect(parseFirstDayOfWeek(stored)).toBe('system')
+  })
+
+  it('uses the app language for Sunday and Monday labels', () => {
+    const localizedWeekdayNames = Reflect.get(weekdayPreferences, 'localizedWeekdayNames') as
+      | ((locale: string) => string[])
+      | undefined
+
+    expect(localizedWeekdayNames).toEqual(expect.any(Function))
+    expect(localizedWeekdayNames?.('de').slice(0, 2)).toEqual(['Sonntag', 'Montag'])
+    expect(localizedWeekdayNames?.('en').slice(0, 2)).toEqual(['Sunday', 'Monday'])
   })
 
   it('uses the locale week start for the system preference', () => {
