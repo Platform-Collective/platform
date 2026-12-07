@@ -1,0 +1,106 @@
+name: Repository activity
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-activity
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Test generator
+        run: node --test scripts/repository-activity.test.mjs
+      - name: Generate activity card
+        run: node scripts/repository-activity.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ACTIVITY_BRANCH: develop
+          ACTIVITY_OUTPUT: ${{ runner.temp }}/repository-activity
+      - uses: actions/upload-artifact@v6
+        with:
+          name: repository-activity
+          path: ${{ runner.temp }}/repository-activity/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: generate
+    # Publish only from the default branch, including manually dispatched runs.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: repository-activity
+          path: activity
+      - name: Publish generated files to stats branch
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { readFile } = require('node:fs/promises')
+            const repo = context.repo
+            const branch = 'stats'
+            if (context.payload.repository.default_branch === branch) {
+              throw new Error('The stats branch must not be the default branch')
+            }
+            let parent
+            try {
+              const { data } = await github.rest.git.getRef({ ...repo, ref: `heads/${branch}` })
+              parent = data.object.sha
+            } catch (error) {
+              if (error.status !== 404) throw error
+            }
+            let baseTree
+            if (parent) {
+              const { data } = await github.rest.git.getCommit({ ...repo, commit_sha: parent })
+              baseTree = data.tree.sha
+            }
+            const tree = await Promise.all(['activity.svg', 'activity.json'].map(async (path) => ({
+              path,
+              mode: '100644',
+              type: 'blob',
+              content: await readFile(`activity/${path}`, 'utf8')
+            })))
+            const { data: newTree } = await github.rest.git.createTree({
+              ...repo, tree, ...(baseTree ? { base_tree: baseTree } : {})
+            })
+            const { data: commit } = await github.rest.git.createCommit({
+              ...repo,
+              message: 'Update repository activity [skip ci]',
+              tree: newTree.sha,
+              parents: parent ? [parent] : []
+            })
+            if (parent) {
+              await github.rest.git.updateRef({ ...repo, ref: `heads/${branch}`, sha: commit.sha, force: false })
+            } else {
+              await github.rest.git.createRef({ ...repo, ref: `refs/heads/${branch}`, sha: commit.sha })
+            }
+            await core.summary
+              .addHeading('Repository activity published')
+              .addLink('View activity card', `https://github.com/${repo.owner}/${repo.repo}/blob/stats/activity.svg`)
+              .write()

@@ -34,6 +34,7 @@ services:
       - 'huly.local:host-gateway'
     container_name: preview
     environment:
+      - ACCOUNTS_URL=http://huly.local:3000
       - SECRET=secret
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - CACHE_PATH=/data/cache
