@@ -1,6 +1,8 @@
 {
   "string": {
     "Calendar": "Календарь",
+    "ProjectsApplication": "Проекты",
+    "GotoProjectsApplication": "Перейти к проектам",
     "CalendarWithoutDueDate": "Задач без срока выполнения: {count}",
     "CalendarUpdateFailed": "Не удалось обновить даты задачи. Попробуйте ещё раз.",
     "TrackerApplication": "Трекер",

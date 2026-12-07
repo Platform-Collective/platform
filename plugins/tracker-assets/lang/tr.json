@@ -1,6 +1,8 @@
 {
   "string": {
     "Calendar": "Takvim",
+    "ProjectsApplication": "Projeler",
+    "GotoProjectsApplication": "Projelere geç",
     "CalendarWithoutDueDate": "Bitiş tarihi olmayan sorunlar: {count}",
     "CalendarUpdateFailed": "Sorun tarihleri güncellenemedi. Lütfen tekrar deneyin.",
     "TrackerApplication": "Tracker",

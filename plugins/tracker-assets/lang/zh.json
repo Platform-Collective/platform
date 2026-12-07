@@ -1,6 +1,8 @@
 {
   "string": {
     "Calendar": "日历",
+    "ProjectsApplication": "项目",
+    "GotoProjectsApplication": "切换到项目",
     "CalendarWithoutDueDate": "没有截止日期的问题：{count}",
     "CalendarUpdateFailed": "无法更新问题日期。请重试。",
     "TrackerApplication": "追踪器",
