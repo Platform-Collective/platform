@@ -213,8 +213,8 @@
     position: sticky;
     top: 0;
     padding: 0 2.5rem 0 0.75rem;
-    height: 2.75rem;
-    min-height: 2.75rem;
+    height: var(--theme-list-header-height, 2.75rem);
+    min-height: var(--theme-list-header-height, 2.75rem);
     min-width: 0;
     background: var(--theme-bg-color);
 
@@ -316,8 +316,8 @@
     &.flat {
       background: var(--header-bg-color);
       background-blend-mode: darken;
-      min-height: 2.5rem;
-      height: 2.5rem;
+      min-height: var(--theme-list-header-flat-height, 2.5rem);
+      height: var(--theme-list-header-flat-height, 2.5rem);
       padding: 0 0.375rem 0 0.75rem;
     }
   }
