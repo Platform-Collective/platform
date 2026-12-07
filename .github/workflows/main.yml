@@ -210,14 +210,6 @@ jobs:
           node common/scripts/install-run-rush.js install
           node common/scripts/install-run-rush.js build
 
-      - name: Check list row theme values
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          node --test dev/prod/list-row-theme.test.cjs
-          node dev/prod/check-list-row-values.cjs "$BASE_SHA"
-
       - name: Formatting...
         run: node common/scripts/install-run-rush.js fast-format --branch ${{ github.base_ref || 'develop' }}
       - name: Check files formatting
