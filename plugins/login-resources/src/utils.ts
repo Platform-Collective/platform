@@ -911,6 +911,26 @@ export function getHref (path: Pages): string {
   return host + url
 }
 
+/**
+ * Logs in with the result of joining a workspace by invite.
+ *
+ * When email confirmation is required the server returns no token. Calling logIn() then triggers
+ * PUT /cookie without Authorization (401), so the user is sent to the confirmation page instead.
+ * The login info is not stored in that case: there is no session or workspace to store yet.
+ *
+ * @returns true if logged in, false if redirected to the confirmation page
+ */
+export async function logInOrConfirm (result: WorkspaceLoginInfo): Promise<boolean> {
+  if (result.token == null) {
+    goTo('confirmationSend')
+    return false
+  }
+
+  await logIn(result)
+  setLoginInfo(result)
+  return true
+}
+
 export async function afterConfirm (clearQuery = false): Promise<void> {
   const joinedWS = await getWorkspaces()
   if (joinedWS.length === 0) {
