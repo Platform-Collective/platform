@@ -94,7 +94,7 @@
     navigateUrl = loc.query?.navigateUrl ?? undefined
     tfaToken = loc.query?.token ?? undefined
     oidcGroupNotAllowed = loc.query?.oidcError === 'group_not_allowed'
-    oidcRoleSyncFailed = loc.query?.error === 'oidc_role_sync_failed'
+    oidcRoleSyncFailed = loc.query?.oidcError === 'role_sync_failed'
   }
 
   async function chooseToken(): Promise<void> {

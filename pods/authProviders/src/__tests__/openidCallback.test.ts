@@ -244,7 +244,7 @@ describe('OpenID callback redirects', () => {
     })
 
     expect(handleProviderAuth).not.toHaveBeenCalled()
-    expect(redirect).toHaveBeenCalledWith('https://front.example/login?error=oidc_role_sync_failed')
+    expect(redirect).toHaveBeenCalledWith('https://front.example/login?oidcError=role_sync_failed')
   })
 
   test('ignores an invalid OPENID_PROMPT and logs one warning without its value', async () => {

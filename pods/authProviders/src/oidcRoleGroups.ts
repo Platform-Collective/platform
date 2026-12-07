@@ -136,7 +136,10 @@ export function getOidcWorkspaceRoles (
   rules: ResolvedOidcRoleGroupRule[]
 ): OidcWorkspaceRole[] | undefined {
   const oidcGroups = getOidcGroups(claims)
-  if (oidcGroups.state !== 'available') return
+  // Group overage means the user has groups that the token does not list, so
+  // nothing can be decided. A missing claim is treated as "no groups": some
+  // identity providers omit the claim instead of sending an empty list.
+  if (oidcGroups.state === 'overage') return
 
   const groups = new Set(oidcGroups.groups)
   const roles = new Map<WorkspaceUuid, OidcWorkspaceRole>()

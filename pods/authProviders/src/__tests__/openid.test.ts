@@ -419,7 +419,7 @@ describe('B. registerOpenid wiring — non-blocking startup, 503 pending window,
     const syncFailure = new Error('workspace synchronization unavailable')
     ;(handleProviderAuth as jest.Mock).mockRejectedValueOnce(new ProviderAuthenticationHookError(syncFailure))
     const failedHandlerCtx = await invokeCallbackRoute(router)
-    expect(failedHandlerCtx.redirect).toHaveBeenCalledWith('http://front.example.com/login?error=oidc_role_sync_failed')
+    expect(failedHandlerCtx.redirect).toHaveBeenCalledWith('http://front.example.com/login?oidcError=role_sync_failed')
     expect(ctx.error).toHaveBeenCalledWith('OIDC workspace role synchronization failed', { err: syncFailure })
     expect(ctx.error).not.toHaveBeenCalledWith('OIDC callback failed', expect.anything())
   })

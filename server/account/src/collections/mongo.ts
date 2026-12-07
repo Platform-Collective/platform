@@ -626,6 +626,10 @@ export class MongoAccountDB implements AccountDB {
    * transaction this count-and-mutate operation cannot be made race-free, so
    * this is intentionally best effort. PostgreSQL/Cockroach deployments use a
    * serialized conditional mutation for OIDC owner changes.
+   *
+   * OIDC role synchronization requires a transactional account database, so
+   * it never reaches this method on MongoDB today. It is kept to complete the
+   * AccountDB interface.
    */
   async updateOrUnassignWorkspaceOwnerIfNotLast (
     accountId: AccountUuid,

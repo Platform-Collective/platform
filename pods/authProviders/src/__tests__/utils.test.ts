@@ -123,4 +123,56 @@ describe('handleProviderAuth', () => {
     expect(loginOrSignUpWithProvider).toHaveBeenCalledTimes(2)
     expect(onAuthenticated).toHaveBeenCalledTimes(1)
   })
+
+  test.each([
+    ['a serialization error code', Object.assign(new Error('could not serialize access'), { code: '40001' })],
+    ['a restart message', new Error('restart transaction: TransactionRetryWithProtoRefreshError: RETRY_SERIALIZABLE')]
+  ])('lets the database retry a login whose role synchronization hit %s', async (_name, conflict) => {
+    jest.clearAllMocks()
+    const measureCtx = { info: jest.fn(), error: jest.fn() } as any
+    const transactionDb = { transactionActive: true }
+    // Mirrors the retry predicate of PostgresAccountDB.withRetry
+    const isRetryable = (err: any): boolean =>
+      err?.code === '40001' || String(err?.message ?? '').includes('RETRY_SERIALIZABLE')
+    const transaction = jest.fn(async (operation) => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await operation(transactionDb)
+        } catch (err: any) {
+          if (!isRetryable(err) || attempt >= 3) throw err
+        }
+      }
+    })
+    const onAuthenticated = jest.fn().mockRejectedValueOnce(conflict).mockResolvedValue(undefined)
+    ;(loginOrSignUpWithProvider as jest.Mock).mockResolvedValue({ account: 'account-id', token: 'token' })
+
+    const result = await handleProviderAuth(
+      measureCtx,
+      { transaction } as any,
+      {},
+      'https://front.example',
+      'openid',
+      undefined,
+      undefined,
+      'person@example.com',
+      'Person',
+      'Example',
+      {} as any,
+      false,
+      onAuthenticated
+    )
+
+    expect(result).toContain('/login/auth?')
+    expect(loginOrSignUpWithProvider).toHaveBeenCalledTimes(2)
+    expect(onAuthenticated).toHaveBeenCalledTimes(2)
+  })
+
+  test('keeps the cause, code and message of a hook failure on the wrapper', () => {
+    const conflict = Object.assign(new Error('RETRY_SERIALIZABLE'), { code: '40001' })
+    const wrapped = new ProviderAuthenticationHookError(conflict)
+
+    expect(wrapped.cause).toBe(conflict)
+    expect(wrapped.code).toBe('40001')
+    expect(wrapped.message).toContain('RETRY_SERIALIZABLE')
+  })
 })

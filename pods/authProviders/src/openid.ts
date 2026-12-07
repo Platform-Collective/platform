@@ -428,7 +428,7 @@ export function registerOpenid (
       const subject = typeof user._idClaims?.sub === 'string' ? user._idClaims.sub : undefined
       if (workspaceRoles !== undefined && workspaceRoles.length > 0 && db.transaction === undefined) {
         measureCtx.error('OIDC workspace role synchronization requires a transactional account database')
-        ctx.redirect(loginUrl + '?error=oidc_role_sync_failed')
+        ctx.redirect(loginUrl + '?oidcError=role_sync_failed')
         return
       }
       if (resolvedRoleRules.length > 0 && oidcGroups.state !== 'available') {
@@ -474,7 +474,7 @@ export function registerOpenid (
           } catch (err) {
             if (err instanceof ProviderAuthenticationHookError) {
               measureCtx.error('OIDC workspace role synchronization failed', { err: err.cause })
-              return '/login?error=oidc_role_sync_failed'
+              return '/login?oidcError=role_sync_failed'
             }
             throw err
           }

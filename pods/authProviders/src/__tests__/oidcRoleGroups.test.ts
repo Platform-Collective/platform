@@ -51,8 +51,18 @@ describe('OIDC workspace role group rules', () => {
     ])
   })
 
-  test.each([{ sub: 'subject' }, { _claim_names: { groups: 'source' } }])(
-    'does not produce changes for unavailable groups',
+  test.each([{ sub: 'subject' }, { sub: 'subject', groups: 'not-a-list' }, undefined])(
+    'treats a missing groups claim as no groups and removes configured memberships',
+    (claims) => {
+      expect(getOidcWorkspaceRoles(claims as any, rules)).toEqual([
+        { workspaceUuid: workspaceOne, workspaceUrl: 'engineering', role: null },
+        { workspaceUuid: workspaceTwo, workspaceUrl: 'guests', role: null }
+      ])
+    }
+  )
+
+  test.each([{ _claim_names: { groups: 'source' } }, { hasgroups: true }])(
+    'does not produce changes when group overage is indicated',
     (claims) => {
       expect(getOidcWorkspaceRoles(claims, rules)).toBeUndefined()
     }

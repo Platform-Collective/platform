@@ -277,7 +277,7 @@ describe('OIDC login transaction', () => {
       await handlers[1](ctx, async () => {})
     })
 
-    expect(redirect).toHaveBeenCalledWith('https://front.example/login?error=oidc_role_sync_failed')
+    expect(redirect).toHaveBeenCalledWith('https://front.example/login?oidcError=role_sync_failed')
     expect(transaction).toHaveBeenCalledTimes(1)
     expect(committedState).toEqual(emptyState())
   })

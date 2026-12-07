@@ -29,8 +29,11 @@ linking:
   `groups` claim values as `OPENID_ALLOWED_GROUPS`. For each configured
   workspace, the highest matching role wins; a matching user is added or
   updated, and a user with no matching group is removed. Workspaces without
-  rules are never changed. If the groups claim is missing or group overage is
-  indicated, no workspace role is changed. Group names containing ':', '=' or ','
+  rules are never changed. A missing `groups` claim is treated as "no groups",
+  because some identity providers omit the claim for a user without groups
+  instead of sending an empty list: such a user is removed from every
+  configured workspace (a workspace's last owner is still kept). If group overage is indicated, no
+  workspace role is changed. Group names containing ':', '=' or ','
   cannot be expressed in OPENID_ROLE_GROUPS.
 
   Rules are resolved against the account database on every OIDC callback.

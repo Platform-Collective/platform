@@ -52,9 +52,23 @@ export interface AuthState {
  * workspace role synchronization cannot be completed.
  */
 export class ProviderAuthenticationHookError extends Error {
+  /**
+   * Database error code of the cause, if any. The account database retries a
+   * transaction based on the code and message of the thrown error, so both are
+   * copied from the cause to keep serialization conflicts retryable.
+   */
+  readonly code?: unknown
+
   constructor (readonly cause: unknown) {
-    super('Provider authentication hook failed')
+    const causeMessage = cause instanceof Error ? cause.message : undefined
+    super(
+      causeMessage !== undefined && causeMessage !== ''
+        ? `Provider authentication hook failed: ${causeMessage}`
+        : 'Provider authentication hook failed'
+    )
     this.name = 'ProviderAuthenticationHookError'
+    const code = (cause as { code?: unknown } | null | undefined)?.code
+    if (code !== undefined) this.code = code
   }
 }
 
