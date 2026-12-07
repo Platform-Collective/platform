@@ -59,7 +59,7 @@ jobs:
           name: repository-activity
           path: activity
       - name: Publish generated files to stats branch
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const { readFile } = require('node:fs/promises')
