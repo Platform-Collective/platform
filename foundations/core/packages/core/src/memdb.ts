@@ -396,11 +396,6 @@ export class TxDb extends MemDb {
 }
 
 /**
- * Hold model objects and classes
- *
- * @public
- */
-/**
  * Thrown by `ModelDb.addTxes` after the whole batch was applied when required
  * transactions could not be applied.
  * @public
@@ -412,6 +407,11 @@ export class RequiredModelTxError extends Error {
   }
 }
 
+/**
+ * Hold model objects and classes
+ *
+ * @public
+ */
 export class ModelDb extends MemDb {
   protected override async txCreateDoc (tx: TxCreateDoc<Doc>): Promise<TxResult> {
     this.addDoc(TxProcessor.createDoc2Doc(tx))
@@ -425,6 +425,10 @@ export class ModelDb extends MemDb {
     const orphans: Tx[] = []
     const skipped = new Map<Ref<Tx>, Tx>()
     const pending = new Map<Ref<Doc>, Array<TxUpdateDoc<Doc> | TxMixin<Doc, Doc>>>()
+    // Generations whose create arrived after some of their mutations. Input order is not chronological
+    // there (MongoDB returns system transactions first), so their mutations are applied by time when
+    // the generation ends: at its remove, at a replacing create, or at the end of the batch.
+    const deferred = new Map<Ref<Doc>, Array<TxUpdateDoc<Doc> | TxMixin<Doc, Doc>>>()
     const applyHierarchy = (tx: Tx, doc?: Doc): void => {
       try {
         this.hierarchy.tx(tx, doc)
@@ -449,9 +453,21 @@ export class ModelDb extends MemDb {
       applyHierarchy(tx)
       return true
     }
+    const flushDeferred = (objectId: Ref<Doc>): void => {
+      const waiting = deferred.get(objectId)
+      if (waiting === undefined) return
+      deferred.delete(objectId)
+      // Array.prototype.sort is stable: equal times keep the supplied order.
+      waiting.sort((a, b) => a.modifiedOn - b.modifiedOn)
+      for (const mutation of waiting) {
+        if (!applyMutation(mutation)) orphans.push(mutation)
+      }
+    }
     for (const tx of txes) {
       switch (tx._class) {
         case core.class.TxCreateDoc: {
+          // A replacing create ends the previous generation of the same object.
+          flushDeferred((tx as TxCreateDoc<Doc>).objectId)
           const doc = TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc>, doClone)
           this.objectById.set(doc._id, doc)
           created.push({ doc, tx })
@@ -459,16 +475,17 @@ export class ModelDb extends MemDb {
           applyHierarchy(tx, doc)
           const waiting = pending.get(doc._id)
           pending.delete(doc._id)
-          // Replay only this object's current generation, before any later input mutation.
-          for (const mutation of waiting ?? []) {
-            if (!applyMutation(mutation)) orphans.push(mutation)
-          }
+          // Only this object's current generation is replayed; later mutations of it join the same queue.
+          if (waiting !== undefined) deferred.set(doc._id, waiting)
           break
         }
         case core.class.TxUpdateDoc:
         case core.class.TxMixin: {
           const mutation = tx as TxUpdateDoc<Doc> | TxMixin<Doc, Doc>
-          if (!applyMutation(mutation)) {
+          const queue = deferred.get(mutation.objectId)
+          if (queue !== undefined) {
+            queue.push(mutation)
+          } else if (!applyMutation(mutation)) {
             const waiting = pending.get(mutation.objectId) ?? []
             waiting.push(mutation)
             pending.set(mutation.objectId, waiting)
@@ -477,6 +494,7 @@ export class ModelDb extends MemDb {
         }
         case core.class.TxRemoveDoc: {
           const objectId = (tx as TxRemoveDoc<Doc>).objectId
+          flushDeferred(objectId)
           // A remove closes the pending generation even when its document never arrived.
           for (const mutation of pending.get(objectId) ?? []) orphans.push(mutation)
           pending.delete(objectId)
@@ -492,6 +510,7 @@ export class ModelDb extends MemDb {
           applyHierarchy(tx)
       }
     }
+    for (const objectId of Array.from(deferred.keys())) flushDeferred(objectId)
     for (const waiting of pending.values()) {
       for (const mutation of waiting) orphans.push(mutation)
     }

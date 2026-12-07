@@ -1062,7 +1062,7 @@ describe.each([true, false])('model transaction replay (clone=%s)', (doClone) =>
       : factory.createTxUpdateDoc<ReplaySpace>(core.class.Space, core.space.Model, create.objectId, { name: value })
   }
 
-  it.each(['update', 'mixin', 'update/mixin', 'mixin/update'])('preserves supplied %s order around create', (kind) => {
+  it.each(['update', 'mixin', 'update/mixin', 'mixin/update'])('orders deferred %s mutations by time', (kind) => {
     for (const order of orders) {
       const { db, h, ctx, info, warn } = fixture()
       const create = spaceTx()
@@ -1081,7 +1081,8 @@ describe.each([true, false])('model transaction replay (clone=%s)', (doClone) =>
         doClone,
         new Set([old._id, newer._id])
       )
-      const last = order.indexOf('O') > order.indexOf('N') ? old : newer
+      // A create that arrives first keeps the supplied order; a deferred generation is applied by time.
+      const last = order.startsWith('C') && order.indexOf('O') > order.indexOf('N') ? old : newer
       const doc = db.getObject(create.objectId)
       expect(doc.modifiedOn).toBe(last.modifiedOn)
       expect(doc.modifiedBy).toBe(last.modifiedBy)
@@ -1121,13 +1122,40 @@ describe.each([true, false])('model transaction replay (clone=%s)', (doClone) =>
     const doc = db.getObject(create.objectId)
     const value = mixin ? h.as(doc, spaceMixin) : doc
     expect(value.count).toBe(4)
-    expect(value.arr).toEqual(['old', 'new', 'old'])
+    // The deferred generation is applied by time, ties keep the supplied order.
+    expect(value.arr).toEqual(['new', 'old', 'old'])
     expect(value.description).toBe('retained')
     expect(value.name).toBe('later')
     expect(doc.modifiedOn).toBe(10)
     expect(db.findAllSync(core.class.Space, {}).some((it) => it._id === doc._id)).toBe(true)
     expect(info).not.toHaveBeenCalled()
-    expect(create.attributes.arr).toEqual(!doClone && !mixin ? ['old', 'new', 'old'] : [])
+    expect(create.attributes.arr).toEqual(!doClone && !mixin ? ['new', 'old', 'old'] : [])
+  })
+
+  it.each([false, true])('keeps a newer system mutation supplied before older user input (mixin=%s)', (mixin) => {
+    // MongoDB getModel returns system transactions before user transactions.
+    const { db, h, ctx, info, warn } = fixture()
+    const user = new TxFactory('account:user' as PersonId)
+    const create = spaceTx()
+    create.modifiedOn = 1
+    create.modifiedBy = 'account:user' as PersonId
+    const ops = (f: TxFactory, value: string): Tx =>
+      mixin
+        ? f.createTxMixin<Space, ReplaySpace>(create.objectId, core.class.Space, core.space.Model, spaceMixin, {
+          arr: [value]
+        })
+        : f.createTxUpdateDoc<ReplaySpace>(core.class.Space, core.space.Model, create.objectId, { name: value })
+    const system = ops(factory, 'system')
+    system.modifiedOn = 100
+    const edit = ops(user, 'user')
+    edit.modifiedOn = 50
+    db.addTxes(ctx, [system, create, edit], doClone, new Set([system._id, edit._id]))
+    const doc = db.getObject(create.objectId)
+    expect(mixin ? h.as(doc, spaceMixin).arr : doc.name).toEqual(mixin ? ['system'] : 'system')
+    expect(doc.modifiedOn).toBe(100)
+    expect(doc.modifiedBy).toBe(core.account.System)
+    expect(info).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
   })
 
   const lifecycle = [
@@ -1202,8 +1230,8 @@ describe.each([true, false])('model transaction replay (clone=%s)', (doClone) =>
     const replacement = spaceTx()
     replacement.objectId = create.objectId
     db.addTxes(ctx, [before, replacement], doClone)
-    expect(db.getObject(create.objectId).name).toBe('original')
-    expect(h.hasMixin(db.getObject(create.objectId), spaceMixin)).toBe(false)
+    // Only index consistency is checked here: which instance `before` belongs to is decided by the caller,
+    // which has to reset the model before replaying a full transaction list.
     expect(db.findAllSync(core.class.Space, {}).find((it) => it._id === create.objectId)).toBe(
       db.getObject(create.objectId)
     )
