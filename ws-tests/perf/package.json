@@ -9,11 +9,11 @@
   "scripts": {
     "build": "compile",
     "build:watch": "compile",
-    "test": "echo 'run perf' for performance scenarios",
+    "test": "node --test lib/__tests__/compare.test.js",
     "perf": "node lib/index.js",
     "format": "format src",
     "_phase:build": "compile transpile src",
-    "_phase:test": "echo 'run perf' for performance scenarios",
+    "_phase:test": "node --test lib/__tests__/compare.test.js",
     "_phase:format": "format src",
     "_phase:validate": "compile validate"
   },

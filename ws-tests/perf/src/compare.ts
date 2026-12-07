@@ -18,14 +18,17 @@ import { dirname } from 'path'
 import { type BenchmarkEntry } from './report'
 
 interface HistoryEntry {
+  /** Identity of the run, stable across retries. */
   runId: string
+  /** Order of the run within the workflow, stable across retries. */
+  runNumber: number
   sha: string
   date: string
   metrics: BenchmarkEntry[]
 }
 
 interface History {
-  version: 1
+  version: 2
   entries: HistoryEntry[]
 }
 
@@ -37,6 +40,7 @@ interface Args {
   minDelta: number
   save: boolean
   runId: string
+  runNumber?: number
   sha: string
   maxEntries: number
 }
@@ -46,19 +50,20 @@ function parseArgs (argv: string[]): Args {
     const i = argv.indexOf(`--${name}`)
     return i >= 0 ? argv[i + 1] : undefined
   }
-  const num = (name: string, def: number, isValid: (v: number) => boolean): number => {
+  const optNum = (name: string, isValid: (v: number) => boolean): number | undefined => {
     const raw = get(name)
-    if (raw === undefined) return def
+    if (raw === undefined) return undefined
     const v = Number(raw)
     if (!Number.isFinite(v) || !isValid(v)) throw new Error(`Invalid --${name}: ${raw}`)
     return v
   }
+  const num = (name: string, def: number, isValid: (v: number) => boolean): number => optNum(name, isValid) ?? def
   const current = get('current')
   const history = get('history')
   if (current === undefined || history === undefined) {
     throw new Error(
-      'Usage: compare --current <benchmark.json> --history <history.json> [--out <comparison.md>] [--run-id <id>] [--threshold 1.3] [--min-delta 1]\n' +
-        '       compare --current <benchmark.json> --history <history.json> --save --run-id <id> --sha <sha> [--max-entries 120]'
+      'Usage: compare --current <benchmark.json> --history <history.json> [--out <comparison.md>] [--run-id <id>] [--run-number <n>] [--threshold 1.3] [--min-delta 1]\n' +
+        '       compare --current <benchmark.json> --history <history.json> --save --run-id <id> --run-number <n> --sha <sha> [--max-entries 120]'
     )
   }
   return {
@@ -69,6 +74,7 @@ function parseArgs (argv: string[]): Args {
     minDelta: num('min-delta', 1, (v) => v >= 0),
     save: argv.includes('--save'),
     runId: get('run-id') ?? '',
+    runNumber: optNum('run-number', (v) => Number.isSafeInteger(v) && v > 0),
     sha: get('sha') ?? '',
     maxEntries: num('max-entries', 120, (v) => Number.isInteger(v) && v > 0)
   }
@@ -79,11 +85,11 @@ function parseArgs (argv: string[]): Args {
  * does not block comparisons and new entries until the cache is evicted.
  */
 function readHistory (path: string): { history: History, problem?: string } {
-  const empty: History = { version: 1, entries: [] }
+  const empty: History = { version: 2, entries: [] }
   if (!existsSync(path)) return { history: empty }
   try {
     const history = JSON.parse(readFileSync(path, 'utf8')) as History
-    if (history.version !== 1 || !Array.isArray(history.entries)) {
+    if (history.version !== 2 || !Array.isArray(history.entries)) {
       return { history: empty, problem: 'unsupported history format' }
     }
     return { history }
@@ -99,12 +105,23 @@ function runLink (runId: string): string {
 }
 
 /**
- * The baseline is the latest entry by run, even when it was measured on the same commit:
- * entries are appended only by successful scheduled runs, in run order.
+ * The baseline is the nightly with the highest run number, even when it was measured on the same commit.
+ * With `runNumber` (scheduled runs) only earlier nightlies qualify, so a late retry is not compared with a newer one.
+ * The order of entries is not used: a retry can be saved after a newer nightly.
  */
+function selectBaseline (history: History, runId: string, runNumber?: number): HistoryEntry | undefined {
+  let baseline: HistoryEntry | undefined
+  for (const entry of history.entries) {
+    if (entry.runId === runId) continue
+    if (runNumber !== undefined && entry.runNumber >= runNumber) continue
+    if (baseline === undefined || entry.runNumber > baseline.runNumber) baseline = entry
+  }
+  return baseline
+}
+
 function compare (current: BenchmarkEntry[], history: History, args: Args, problem?: string): string {
   const { threshold, minDelta } = args
-  const baseline = history.entries.findLast((entry) => entry.runId !== args.runId)
+  const baseline = selectBaseline(history, args.runId, args.runNumber)
   if (baseline === undefined) {
     const why =
       problem !== undefined
@@ -172,18 +189,27 @@ function main (): void {
   }
 
   if (args.save) {
-    if (args.runId === '' || args.sha === '') throw new Error('--save requires --run-id and --sha')
-    if (history.entries.some((entry) => entry.runId === args.runId)) {
-      console.log(`perf: run ${args.runId} is already in ${args.history}`)
+    const { runId, runNumber, sha } = args
+    if (runId === '' || runNumber === undefined || sha === '') {
+      throw new Error('--save requires --run-id, --run-number and --sha')
+    }
+    if (history.entries.some((entry) => entry.runId === runId)) {
+      console.log(`perf: run ${runId} is already in ${args.history}`)
       return
     }
-    history.entries.push({ runId: args.runId, sha: args.sha, date: new Date().toISOString(), metrics: current })
+    history.entries.push({ runId, runNumber, sha, date: new Date().toISOString(), metrics: current })
+    // Keep the newest nightlies by run number, so a late retry cannot evict a newer one.
+    history.entries.sort((a, b) => a.runNumber - b.runNumber)
     history.entries = history.entries.slice(-args.maxEntries)
+    if (!history.entries.some((entry) => entry.runId === runId)) {
+      console.log(`perf: run ${runId} is older than the ${args.maxEntries} retained entries, not saved`)
+      return
+    }
     mkdirSync(dirname(args.history), { recursive: true })
     writeFileSync(args.history, JSON.stringify(history, undefined, 2))
     const githubOutput = process.env.GITHUB_OUTPUT
     if (githubOutput !== undefined && githubOutput !== '') appendFileSync(githubOutput, 'appended=true\n')
-    console.log(`perf: appended run ${args.runId} to ${args.history} (${history.entries.length} entries)`)
+    console.log(`perf: appended run ${runId} to ${args.history} (${history.entries.length} entries)`)
   }
 }
 

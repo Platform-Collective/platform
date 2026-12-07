@@ -1,7 +1,7 @@
 # Performance scenarios (ws-tests/perf).
 #
 # - nightly on develop: runs the suite and, if it succeeds, appends results to
-#   the history (kept in the Actions cache). Comparison uses the latest other run;
+#   the history (kept in the Actions cache). Comparison uses the newest earlier nightly;
 # - on a PR labeled `perf`: runs the suite and compares with the latest nightly
 #   in the job summary. The separate `report` job posts a sticky PR comment;
 #   it needs write access, so it is skipped for fork PRs.
@@ -119,15 +119,20 @@ jobs:
           restore-keys: |
             perf-history-v2-
 
-      # Use the latest successful nightly from a different run, even on the same commit.
+      # Scheduled runs use the newest earlier nightly, so a late retry is not compared with
+      # a newer one. PR and manual runs use the newest nightly in the restored history.
       - name: Compare with nightly baseline
         if: always() && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
         run: |
           cd ./ws-tests/perf
+          args=(--run-id "$GITHUB_RUN_ID")
+          if [ "$IS_HISTORY_RUN" = 'true' ]; then
+            args+=(--run-number "$GITHUB_RUN_NUMBER")
+          fi
           node lib/compare.js \
             --current perf-results/benchmark.json \
             --history "$GITHUB_WORKSPACE/$PERF_HISTORY_DIR/history.json" \
-            --out perf-results/comparison.md --run-id "$GITHUB_RUN_ID"
+            --out perf-results/comparison.md "${args[@]}"
 
       - name: Append to perf history
         id: append-history
@@ -140,7 +145,7 @@ jobs:
           node lib/compare.js \
             --current perf-results/benchmark.json \
             --history "$GITHUB_WORKSPACE/$PERF_HISTORY_DIR/history.json" \
-            --save --run-id "$GITHUB_RUN_ID" --sha "$GITHUB_SHA"
+            --save --run-id "$GITHUB_RUN_ID" --run-number "$GITHUB_RUN_NUMBER" --sha "$GITHUB_SHA"
 
       - name: Save perf history
         if: success() && steps.append-history.outputs.appended == 'true'

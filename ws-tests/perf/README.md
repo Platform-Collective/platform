@@ -50,7 +50,7 @@ Keep scenario names stable: they are the keys of the history.
 
 `.github/workflows/perf.yml`:
 
-- **nightly on `develop`**: if the suite succeeds, appends results to the history (stored in the Actions cache). The job summary shows the comparison with the previous nightly;
+- **nightly on `develop`**: if the suite succeeds, appends results to the history (stored in the Actions cache). The job summary shows the comparison with the newest earlier nightly;
 - **PR with the `perf` label**: shows results and any available nightly comparison in the job summary. The sticky comment requires write access. For fork PRs with a read-only token, use the job summary (or the `perf-results` artifact);
 - **manual** (`workflow_dispatch`) with custom iterations and filter. Manual runs use a separate concurrency group and never update the baseline.
 
@@ -60,14 +60,16 @@ Latency alerts never fail the job, but setup and scenario errors do. Keep this c
 
 `src/compare.ts` compares `benchmark.json` with the nightly baseline. It flags a metric in the report and as a workflow warning when its ratio to the baseline is above 1.30 and it rose by at least 1 ms (`--threshold`, `--min-delta`). The warning is advisory.
 
-The baseline is the latest successful scheduled run in the restored history with a different run ID, even if it measured the same commit. History keeps the last 120 successful scheduled runs on `develop`, with one entry per run ID across retries. The report indicates when a baseline is unavailable or none of the current metrics have a positive baseline value.
+The baseline is a successful scheduled run from the restored history, even if it measured the same commit. Nightlies are ordered by run number, not by the time they were saved: scheduled runs use the newest earlier nightly (`--run-number`), while PR and manual runs use the newest one available. A late retry of an old nightly therefore never replaces a newer baseline. History keeps the 120 newest successful scheduled runs on `develop` by run number, with one entry per run ID across retries. The report indicates when a baseline is unavailable or none of the current metrics have a positive baseline value.
 
 ```bash
 # compare and write the report
 node lib/compare.js --current perf-results/benchmark.json --history ../perf-history/history.json --out perf-results/comparison.md
 # append the run to the history (no report)
-node lib/compare.js --current perf-results/benchmark.json --history ../perf-history/history.json --save --run-id 123 --sha abc
+node lib/compare.js --current perf-results/benchmark.json --history ../perf-history/history.json --save --run-id 123 --run-number 45 --sha abc
 ```
+
+`rushx build && rushx test` runs the tests of baseline selection and history retention. They do not need the ws-tests stack.
 
 ## Roadmap
 
