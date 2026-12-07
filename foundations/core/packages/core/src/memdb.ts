@@ -428,6 +428,7 @@ export class ModelDb extends MemDb {
     // Generations whose create arrived after some of their mutations. Input order is not chronological
     // there (MongoDB returns system transactions first), so their mutations are applied by time when
     // the generation ends: at its remove, at a replacing create, or at the end of the batch.
+    // A generation whose create comes first keeps the supplied order, as before.
     const deferred = new Map<Ref<Doc>, Array<TxUpdateDoc<Doc> | TxMixin<Doc, Doc>>>()
     const applyHierarchy = (tx: Tx, doc?: Doc): void => {
       try {

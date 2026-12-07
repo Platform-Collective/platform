@@ -41,6 +41,11 @@ describe('resolveClassRefs', () => {
     expect(resolveClassRefs(model, types[0]).map((it) => it.label)).toEqual(['File'])
   })
 
+  it('lists a repeated class reference once', () => {
+    const result = resolveClassRefs(model, [types[0], types[1], types[0]])
+    expect(result.map((it) => it._id)).toEqual(types)
+  })
+
   it('skips references missing from the model', () => {
     const missing = 'card:types:Missing' as Ref<Class<Doc>>
     expect(resolveClassRefs(model, [missing, types[1]]).map((it) => it.label)).toEqual(['Document'])
