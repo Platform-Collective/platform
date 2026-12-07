@@ -16,9 +16,7 @@
 //
 
 import { Editor } from '@tiptap/core'
-import Document from '@tiptap/extension-document'
-import Paragraph from '@tiptap/extension-paragraph'
-import Text from '@tiptap/extension-text'
+import StarterKit from '@tiptap/starter-kit'
 import { GifExtension } from './gifExt'
 
 const GIPHY_URL = 'https://media2.giphy.com/media/abc/giphy.gif?cid=xyz&rid=giphy.gif'
@@ -38,7 +36,13 @@ jest.mock('@hcengineering/text', () => {
       group: 'inline',
       inline: true,
       addAttributes () {
-        return { 'file-id': { default: null }, src: { default: null }, width: { default: null }, height: { default: null }, alt: { default: null } }
+        return {
+          'file-id': { default: null },
+          src: { default: null },
+          width: { default: null },
+          height: { default: null },
+          alt: { default: null }
+        }
       },
       renderHTML ({ HTMLAttributes }: { HTMLAttributes: Record<string, unknown> }) {
         return ['img', HTMLAttributes]
@@ -57,9 +61,7 @@ function createEditor (editable: boolean, attrs: Record<string, unknown>): { edi
     element,
     editable,
     extensions: [
-      Document,
-      Paragraph,
-      Text,
+      StarterKit,
       GifExtension.configure({ getBlobRef: async (file: string) => ({ src: `blob:${file}`, srcset: '' }) })
     ],
     content: {

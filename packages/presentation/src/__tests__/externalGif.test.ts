@@ -16,17 +16,17 @@
 //
 
 import { tick } from 'svelte'
-import ExternalGif from '../../../../packages/presentation/src/components/markup/ExternalGif.svelte'
-import NodeContent from '../../../../packages/presentation/src/components/markup/NodeContent.svelte'
-import LiteNodeContent from '../../../../packages/presentation/src/components/markup/lite/LiteNodeContent.svelte'
+import ExternalGif from '../components/markup/ExternalGif.svelte'
+import NodeContent from '../components/markup/NodeContent.svelte'
+import LiteNodeContent from '../components/markup/lite/LiteNodeContent.svelte'
+
+// The text package pulls in @tiptap/html, which is ESM-only and does not load under jest. The gif
+// node type is the only thing the components need from it here.
+jest.mock('@hcengineering/text', () => ({ MarkupNodeType: { gif: 'gif' }, MarkupMarkType: {} }))
+const MarkupNodeType = { gif: 'gif' }
+type MarkupNode = any
 
 const GIPHY_URL = 'https://media2.giphy.com/media/abc/giphy.gif?cid=xyz&rid=giphy.gif'
-
-jest.mock('@hcengineering/text', () => ({
-  MarkupNodeType: { gif: 'gif', text: 'text', paragraph: 'paragraph', doc: 'doc' }
-}))
-const MarkupNodeType = { gif: 'gif' }
-type MarkupNode = { type: string, attrs?: Record<string, unknown> }
 
 jest.mock('@hcengineering/ui', () => ({
   Label: jest.requireActual('./mocks/LabelMock.svelte').default,
@@ -35,16 +35,24 @@ jest.mock('@hcengineering/ui', () => ({
 }))
 
 // A library gif is served from the workspace blob store; this stands in for that lookup.
-jest.mock('../../../../packages/presentation/src/preview', () => ({
+jest.mock('../preview', () => ({
   getBlobRef: async () => ({ src: 'blob:workspace-library-gif', srcset: '' })
 }))
 
 // The sibling renderers pull in the whole presentation package graph (theme, drafts, ui), which
 // does not load under jest, and the gif branch under test does not use them.
-jest.mock('../../../../packages/presentation/src/components/markup/ObjectNode.svelte', () => ({ default: jest.requireActual('./mocks/EmptyMock.svelte').default }))
-jest.mock('../../../../packages/presentation/src/components/markup/CodeBlockNode.svelte', () => ({ default: jest.requireActual('./mocks/EmptyMock.svelte').default }))
-jest.mock('../../../../packages/presentation/src/components/markup/MarkdownNode.svelte', () => ({ default: jest.requireActual('./mocks/EmptyMock.svelte').default }))
-jest.mock('../../../../packages/presentation/src/components/markup/NodeMarks.svelte', () => ({ default: jest.requireActual('./mocks/EmptyMock.svelte').default }))
+jest.mock('../components/markup/ObjectNode.svelte', () => ({
+  default: jest.requireActual('./mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/markup/CodeBlockNode.svelte', () => ({
+  default: jest.requireActual('./mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/markup/MarkdownNode.svelte', () => ({
+  default: jest.requireActual('./mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/markup/NodeMarks.svelte', () => ({
+  default: jest.requireActual('./mocks/EmptyMock.svelte').default
+}))
 
 function mentionsGiphy (target: HTMLElement): boolean {
   return target.innerHTML.includes('giphy.com')
@@ -63,7 +71,7 @@ const libraryGif: MarkupNode = { type: MarkupNodeType.gif, attrs: { 'file-id': '
 describe('click-to-load for external GIFs in sent messages', () => {
   it('ExternalGif renders a placeholder with the title and no GIPHY URL until clicked', async () => {
     const target = document.createElement('div')
-    new ExternalGif({ target, props: { src: GIPHY_URL, alt: 'happy dance' } })
+    const component = new ExternalGif({ target, props: { src: GIPHY_URL, alt: 'happy dance' } })
     await settle()
 
     expect(target.querySelector('img')).toBeNull()
@@ -79,11 +87,13 @@ describe('click-to-load for external GIFs in sent messages', () => {
     const img = target.querySelector('img')
     expect(img?.getAttribute('src')).toBe(GIPHY_URL)
     expect(target.querySelector('button')).toBeNull()
+
+    component.$destroy()
   })
 
   it('NodeContent (full message) does not put the GIPHY URL in the DOM until the reader clicks', async () => {
     const target = document.createElement('div')
-    new NodeContent({ target, props: { node: externalGif } })
+    const component = new NodeContent({ target, props: { node: externalGif } })
     await settle()
 
     expect(target.querySelector('img')).toBeNull()
@@ -93,11 +103,13 @@ describe('click-to-load for external GIFs in sent messages', () => {
     await settle()
 
     expect(target.querySelector('img')?.getAttribute('src')).toBe(GIPHY_URL)
+
+    component.$destroy()
   })
 
   it('LiteNodeContent (preview) does not put the GIPHY URL in the DOM until the reader clicks', async () => {
     const target = document.createElement('div')
-    new LiteNodeContent({ target, props: { node: externalGif } })
+    const component = new LiteNodeContent({ target, props: { node: externalGif } })
     await settle()
 
     expect(target.querySelector('img')).toBeNull()
@@ -107,14 +119,18 @@ describe('click-to-load for external GIFs in sent messages', () => {
     await settle()
 
     expect(target.querySelector('img')?.getAttribute('src')).toBe(GIPHY_URL)
+
+    component.$destroy()
   })
 
   it('a library GIF (workspace blob) in NodeContent still loads without a click', async () => {
     const target = document.createElement('div')
-    new NodeContent({ target, props: { node: libraryGif } })
+    const component = new NodeContent({ target, props: { node: libraryGif } })
     await settle()
 
     expect(target.querySelector('img')?.getAttribute('src')).toBe('blob:workspace-library-gif')
     expect(target.querySelector('button.externalGif')).toBeNull()
+
+    component.$destroy()
   })
 })
