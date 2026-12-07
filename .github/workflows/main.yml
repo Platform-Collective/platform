@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.ref || github.sha }}
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: foundations/stream/go.mod
           cache-dependency-path: foundations/stream/go.sum
