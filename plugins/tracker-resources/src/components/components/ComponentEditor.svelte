@@ -110,7 +110,11 @@
 
 {#if kind === 'list'}
   {#if !Array.isArray(value) && value.component}
-    <div bind:this={element} class={compression ? 'label-wrapper' : 'clear-mins'} style:max-width={maxWidth}>
+    <div
+      bind:this={element}
+      class={compression ? 'label-wrapper' : 'clear-mins'}
+      style:max-width={maxWidth === undefined ? '100%' : `min(100%, ${maxWidth})`}
+    >
       <ComponentSelector
         {kind}
         {size}

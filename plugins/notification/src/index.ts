@@ -536,6 +536,7 @@ const notification = plugin(notificationId, {
     PushSubscribeError: '' as IntlString,
     PushSubscribeErrorPermissionDenied: '' as IntlString,
     PushSubscribeErrorNetwork: '' as IntlString,
+    PushSubscribeErrorBrowserBrave: '' as IntlString,
     PushSubscribeErrorNotSupported: '' as IntlString,
     PushOnDesktop: '' as IntlString,
     AlreadySubscribed: '' as IntlString,

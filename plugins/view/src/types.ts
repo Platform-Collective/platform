@@ -645,6 +645,9 @@ export interface ViewContext {
 
   // Optional groupping
   group?: ActionGroup
+
+  // When set, place the action in the first menu group, in ascending order.
+  menuOrder?: number
 }
 
 /**
