@@ -68,7 +68,12 @@
       // A newer request started while this one was in flight: drop the result on the floor
       // rather than appending page 2 of an old query onto a new result set.
       if (mine !== generation) return
-      if (q !== query) return
+      if (q !== query) {
+        // The first page of this term was thrown away, so nothing on screen is for it. Forget
+        // that it was requested, or typing it again would match lastRequested and never refetch.
+        if (!append) lastRequested = undefined
+        return
+      }
       rateLimited = false
       gifs = append ? mergeGifs(gifs, page.gifs) : mergeGifs([], page.gifs)
       // Paging follows what GIPHY returned, not what survived filtering out items without a

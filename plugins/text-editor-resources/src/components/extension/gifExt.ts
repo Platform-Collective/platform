@@ -14,8 +14,48 @@
 //
 
 import { type Blob, type Ref } from '@hcengineering/core'
-import { getBlobRef } from '@hcengineering/presentation'
+import presentation, { getBlobRef } from '@hcengineering/presentation'
+import { translate } from '@hcengineering/platform'
 import { GifNode } from '@hcengineering/text'
+
+// Placeholder for an external GIF in a read-only editor view. The external URL is only assigned
+// to the image after the reader clicks (or presses Enter/Space), so the browser does not contact
+// the external host (GIPHY) before that. The placeholder shows "GIF", the alt/title and "Load GIF".
+function createExternalGifPlaceholder (alt: unknown, onLoad: () => void): HTMLElement {
+  const placeholder = document.createElement('span')
+  placeholder.className = 'text-editor-gif-placeholder'
+  placeholder.setAttribute('role', 'button')
+  placeholder.setAttribute('tabindex', '0')
+  if (typeof alt === 'string' && alt !== '') placeholder.title = alt
+
+  const provider = document.createElement('span')
+  provider.className = 'text-editor-gif-placeholder-provider'
+  const title = document.createElement('span')
+  title.className = 'text-editor-gif-placeholder-title'
+  if (typeof alt === 'string') title.textContent = alt
+  const loadLabel = document.createElement('span')
+  loadLabel.className = 'text-editor-gif-placeholder-load'
+  placeholder.append(provider, title, loadLabel)
+  void translate(presentation.string.ExternalGif, {}).then((text) => {
+    provider.textContent = text
+  })
+  void translate(presentation.string.LoadGif, {}).then((text) => {
+    loadLabel.textContent = text
+  })
+
+  placeholder.addEventListener('click', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    onLoad()
+  })
+  placeholder.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      onLoad()
+    }
+  })
+  return placeholder
+}
 
 export interface GifExtensionOptions {
   getBlobRef: (fileId: Ref<Blob>, filename?: string, size?: number) => Promise<{ src: string, srcset: string }>
@@ -31,7 +71,7 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
   },
 
   addNodeView () {
-    return ({ node, HTMLAttributes }) => {
+    return ({ editor, node }) => {
       const img = document.createElement('img')
       img.setAttribute('data-type', this.name)
       img.className = 'text-editor-gif'
@@ -52,7 +92,38 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
       } else if (node.attrs.src != null) {
         // An external source. The URL is used exactly as provided: some providers forbid
         // modifying their media URLs, including stripping query parameters.
-        img.src = node.attrs.src
+        const src: string = node.attrs.src
+        // The node view's own DOM node must stay stable for ProseMirror, so the placeholder and
+        // the image are swapped inside a wrapper rather than replacing the node view element.
+        const wrapper = document.createElement('span')
+        wrapper.className = 'text-editor-gif-wrapper'
+        let loaded = false
+        const load = (): void => {
+          if (loaded) return
+          loaded = true
+          img.src = src
+          wrapper.replaceChildren(img)
+        }
+        // Collaborative editors are created read-only and turn editable once synced, and a
+        // message being edited switches too, so follow editor events: when the editor is
+        // editable (composer or editing) the GIF is shown directly, as before.
+        const sync = (): void => {
+          if (editor.isEditable) load()
+        }
+        if (editor.isEditable) {
+          load()
+        } else {
+          wrapper.appendChild(createExternalGifPlaceholder(alt, load))
+          editor.on('transaction', sync)
+          editor.on('update', sync)
+        }
+        return {
+          dom: wrapper,
+          destroy: () => {
+            editor.off('transaction', sync)
+            editor.off('update', sync)
+          }
+        }
       }
 
       return { dom: img }

@@ -173,3 +173,60 @@ test('load more stays off until the debounced search matches the current query',
   await settle()
   expect(mockGiphySearch).toHaveBeenLastCalledWith('beta', PAGE, 0, expect.any(AbortSignal))
 })
+
+test('returning to a term whose first page was discarded fetches it again at offset zero', async () => {
+  let finishBeta: (page: { gifs: GiphyGif[], count: number }) => void = () => {}
+  const beta = new Promise<{ gifs: GiphyGif[], count: number }>((resolve) => {
+    finishBeta = resolve
+  })
+  mockGiphySearch.mockResolvedValueOnce(fullPage('alpha-0')).mockImplementationOnce(() => beta)
+
+  const { target } = await mount()
+  await settle()
+
+  await typeQuery(target, 'alpha')
+  jest.advanceTimersByTime(DEBOUNCE_MS)
+  await settle()
+  expect(target.querySelector('[title^="alpha-"]')).not.toBeNull()
+
+  await typeQuery(target, 'beta')
+  jest.advanceTimersByTime(DEBOUNCE_MS)
+  await settle()
+  expect(mockGiphySearch).toHaveBeenCalledTimes(2)
+
+  await typeQuery(target, 'gamma')
+  finishBeta(fullPage('beta-0'))
+  await settle()
+  expect(target.querySelector('[title^="beta-"]')).toBeNull()
+
+  await typeQuery(target, 'beta')
+  jest.advanceTimersByTime(DEBOUNCE_MS)
+  await settle()
+
+  expect(mockGiphySearch).toHaveBeenCalledTimes(3)
+  expect(mockGiphySearch).toHaveBeenLastCalledWith('beta', PAGE, 0, expect.any(AbortSignal))
+  expect(target.querySelector('[title^="beta-"]')).not.toBeNull()
+})
+
+test('the initial trending page is not lost when the input changed and was cleared before the search started', async () => {
+  let finishTrending: (page: { gifs: GiphyGif[], count: number }) => void = () => {}
+  const trending = new Promise<{ gifs: GiphyGif[], count: number }>((resolve) => {
+    finishTrending = resolve
+  })
+  mockGiphyTrending.mockImplementationOnce(() => trending)
+
+  const { target } = await mount()
+  await settle()
+  expect(mockGiphyTrending).toHaveBeenCalledTimes(1)
+
+  await typeQuery(target, 'cats')
+  finishTrending(fullPage('trend'))
+  await settle()
+
+  await typeQuery(target, '')
+  jest.advanceTimersByTime(DEBOUNCE_MS)
+  await settle()
+
+  expect(mockGiphyTrending).toHaveBeenCalledTimes(2)
+  expect(mockGiphyTrending).toHaveBeenLastCalledWith(PAGE, 0, expect.any(AbortSignal))
+})

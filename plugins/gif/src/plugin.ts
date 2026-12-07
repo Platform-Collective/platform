@@ -82,11 +82,12 @@ export const gifPlugin = plugin(gifId, {
     // calls or media URL loads". A beta key is rate limited rather than billed, so exposure
     // costs throughput, not money.
     //
-    // Privacy, for operators: GIPHY GIFs are hot-linked, also by GIPHY's terms, so every member who
-    // searches GIPHY or reads a message containing a GIPHY GIF contacts GIPHY from their browser.
+    // Privacy, for operators: GIPHY GIFs are hot-linked, also by GIPHY's terms. Members who search
+    // GIPHY in the picker contact GIPHY from their browser. Readers of a sent message see a
+    // click-to-load placeholder and only contact GIPHY if they choose to load the GIF.
     // Leave GIPHY_API_KEY unset to keep the picker inside the workspace. Removing the key later
-    // only hides the GIPHY tab: rendering a message never reads the key, so GIFs that were already
-    // sent keep loading from GIPHY's media host in messages and previews.
+    // only hides the GIPHY tab. GIFs that were already sent stay in messages, but readers see a
+    // click-to-load placeholder and only contact GIPHY's media host if they choose to load one.
     GiphyApiKey: '' as Metadata<string>
   }
 })
