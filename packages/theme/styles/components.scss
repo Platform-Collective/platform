@@ -197,6 +197,7 @@
 
     &::after {
       content: attr(data-name);
+      white-space: nowrap;
       transform: translate(-50%, -50%);
     }
   }
@@ -214,67 +215,67 @@
   width: .75rem; // 12 - 10
   .small-font & { width: 10px; }
 
-  .ava-text { font-size: .375rem; }
+  .ava-text { font-size: .5rem; }
 }
 .hulyAvatarSize-inline {
   width: .875rem; // 14 - 12
   .small-font & { width: 12px; }
 
-  .ava-text { font-size: .525rem; }
+  .ava-text { font-size: .4375rem; }
 }
 .hulyAvatarSize-tiny {
   width: 1.125rem; // 18 - 16
   .small-font & { width: 16px; }
 
-  .ava-text { font-size: .625rem; }
+  .ava-text { font-size: .5625rem; }
 }
 .hulyAvatarSize-card {
   width: 1.25rem; // 20 - 18
   .small-font & { width: 18px; }
 
-  .ava-text { font-size: .75rem; }
+  .ava-text { font-size: .625rem; }
 }
 .hulyAvatarSize-x-small {
   width: 1.5rem; // 24 - 22
   .small-font & { width: 22px; }
 
-  .ava-text { font-size: .875rem; }
+  .ava-text { font-size: .75rem; }
 }
 .hulyAvatarSize-smaller {
   width: 1.75rem; // 28 - 25
   .small-font & { width: 25px; }
 
-  .ava-text { font-size: 1rem; }
+  .ava-text { font-size: .875rem; }
 }
 .hulyAvatarSize-small {
   width: 2rem; // 32 - 28
 
-  .ava-text { font-size: 1.125rem; }
+  .ava-text { font-size: 1rem; }
 }
 .hulyAvatarSize-medium {
   width: 2.5rem; // 40 - 35
 
-  .ava-text { font-size: 1.375rem; }
+  .ava-text { font-size: 1.25rem; }
 }
 .hulyAvatarSize-large {
   width: 4.5rem; // 72 - 63
 
-  .ava-text { font-size: 2.75rem; }
+  .ava-text { font-size: 2.25rem; }
 
   &.modern {
     width: 4rem; // 64 - 56
-    .ava-text { font-size: 2.5rem; }
+    .ava-text { font-size: 2rem; }
   }
 }
 .hulyAvatarSize-x-large {
   width: 7.5rem; // 120 - 105
 
-  .ava-text { font-size: 4.5rem; }
+  .ava-text { font-size: 3.75rem; }
 }
 .hulyAvatarSize-2x-large {
   width: 10rem; // 160 - 140
 
-  .ava-text { font-size: 6rem; }
+  .ava-text { font-size: 5rem; }
 }
 .hulyAvatarSize-full {
   width: 100%;

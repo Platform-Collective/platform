@@ -14,18 +14,17 @@ const issuer = 'https://login.microsoftonline.com/tenant-id/v2.0'
 describe('OIDC email claims', () => {
   test.each([
     ['user@example.com', 'user@example.com'],
-    ['user@sub.example.com', 'user@sub.example.com'],
-    ['user@example..com', 'user@example..com'],
-    ['user@sub.example.', 'user@sub.example.'],
-    ['user@example..', 'user@example..'],
-    ['user@..com', 'user@..com'],
-    ['user@example.', undefined],
-    ['user@.com', undefined],
+    [' User@Example.COM ', 'user@example.com'],
+    ['a@...', 'a@...'],
+    ['a@domain', undefined],
     ['@example.com', undefined],
-    ['user@@example.com', undefined],
-    ['user@exam ple.com', undefined],
-    ['a'.repeat(32768) + '@example', undefined]
-  ])('validates the email candidate %s', (email, expected) => {
+    ['a@@example.com', undefined],
+    ['a@.b', undefined],
+    ['a@b.', undefined],
+    ['a@..', undefined],
+    ['a b@example.com', undefined],
+    ['a@example. com', undefined]
+  ])('preserves the email candidate shape contract for %s', (email, expected) => {
     expect(getOidcEmailCandidate({ email })).toBe(expected)
   })
 

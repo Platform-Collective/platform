@@ -733,6 +733,8 @@ const pluginState = plugin(trackerId, {
   },
   string: {
     TrackerApplication: '' as IntlString,
+    ProjectsApplication: '' as IntlString,
+    GotoProjectsApplication: '' as IntlString,
     ConfigLabel: '' as IntlString,
     NewRelatedIssue: '' as IntlString,
     IssueNotificationTitle: '' as IntlString,
