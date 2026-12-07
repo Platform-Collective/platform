@@ -1,6 +1,8 @@
 {
   "string": {
     "Calendar": "Takvim",
+    "ProjectsApplication": "Projeler",
+    "GotoProjectsApplication": "Projelere geç",
     "CalendarWithoutDueDate": "Bitiş tarihi olmayan sorunlar: {count}",
     "CalendarUpdateFailed": "Sorun tarihleri güncellenemedi. Lütfen tekrar deneyin.",
     "TrackerApplication": "Tracker",
@@ -253,6 +255,7 @@
     "TimeSpendHours": "{value}s",
     "TimeSpendMinutes": "{value}dk",
     "ChildEstimation": "Alt sorunlar tahmini",
+    "ShowEstimationSum": "Gruplarda tahmin toplamını göster",
     "ChildReportedTime": "Alt sorunlar zamanı",
     "CapacityValue": "{value}g üzerinden",
     "NewRelatedIssue": "Yeni ilgili sorun",

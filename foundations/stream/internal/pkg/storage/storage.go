@@ -65,6 +65,15 @@ type MultipartStorage interface {
 	MultipartUploadCancel(ctx context.Context, objectName, uploadID string) error
 }
 
+// DeadlineStorage is implemented by storages whose client ignores the deadline of a request context.
+// Callers that bound their operations with a context deadline opt their storage instance in.
+// Every other caller keeps the client behavior.
+type DeadlineStorage interface {
+	Storage
+	// HonorContextDeadline makes each request fail at the deadline of its context.
+	HonorContextDeadline()
+}
+
 // NewStorageByURL creates a new storage based on the type from the url scheme, for example "datalake://my-datalake-endpoint"
 func NewStorageByURL(ctx context.Context, u *url.URL, storageType, token, workspace string) (Storage, error) {
 	if workspace == "" {

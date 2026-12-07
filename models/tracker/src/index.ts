@@ -372,7 +372,7 @@ function defineApplication (
     workbench.class.Application,
     core.space.Model,
     {
-      label: tracker.string.TrackerApplication,
+      label: tracker.string.ProjectsApplication,
       icon: tracker.icon.TrackerApplication,
       alias: trackerId,
       hidden: false,
@@ -437,7 +437,9 @@ function defineApplication (
             componentProps: {
               _class: tracker.class.Project,
               icon: view.icon.List,
-              label: tracker.string.AllProjects
+              label: tracker.string.AllProjects,
+              createLabel: tracker.string.CreateProject,
+              createComponent: tracker.component.CreateProject
             }
           },
           {

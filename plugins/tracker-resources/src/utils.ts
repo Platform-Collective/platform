@@ -407,7 +407,7 @@ export function getTimeReportDayType (timestamp: number): TimeReportDayType | un
 }
 
 export function subIssueQuery (value: boolean, query: DocumentQuery<Issue>): DocumentQuery<Issue> {
-  return value ? query : { ...query, attachedTo: tracker.ids.NoParent }
+  return value || query.attachedTo !== undefined ? query : { ...query, attachedTo: tracker.ids.NoParent }
 }
 
 async function getAllSomething (

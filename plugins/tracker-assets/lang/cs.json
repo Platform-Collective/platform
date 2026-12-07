@@ -1,6 +1,8 @@
 {
   "string": {
     "Calendar": "Kalendář",
+    "ProjectsApplication": "Projekty",
+    "GotoProjectsApplication": "Přejít na projekty",
     "CalendarWithoutDueDate": "Počet úkolů bez termínu: {count}",
     "CalendarUpdateFailed": "Termíny úkolu se nepodařilo aktualizovat. Zkuste to znovu.",
     "TrackerApplication": "Přehled",
@@ -239,6 +241,7 @@
     "TimeSpendHours": "{value}h",
     "TimeSpendMinutes": "{value}m",
     "ChildEstimation": "Odhad podúkolů",
+    "ShowEstimationSum": "Zobrazit součet odhadů ve skupinách",
     "ChildReportedTime": "Čas podúkolů",
     "CapacityValue": "z {value}d",
     "NewRelatedIssue": "Nový související úkol",
