@@ -58,7 +58,7 @@ import core, {
   TxUpdateDoc
 } from '@hcengineering/core'
 import { getMetadata, translate } from '@hcengineering/platform'
-import { getEmployee, getEmployeeByAcc, getPersonSpaces } from '@hcengineering/server-contact'
+import { getEmployee, getPersonSpaces } from '@hcengineering/server-contact'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 import setting from '@hcengineering/setting'
 import view, { type BuildModelKey, type Viewlet } from '@hcengineering/view'
@@ -957,17 +957,18 @@ async function OnCardCreate (ctx: TxCreateDoc<Card>[], control: TriggerControl):
 async function createCollaborators (control: TriggerControl, ctx: TxCreateDoc<Card>[]): Promise<void> {
   const { account } = control.ctx.contextData
   for (const tx of ctx) {
-    // Person creation can produce a profile before the workspace-local SocialIdentity exists.
+    // Person creation produces the profile before the workspace-local SocialIdentity and the Employee
+    // mixin exist, so the session account is used directly when it created the profile.
     const isSessionProfile =
       tx.space === core.space.DerivedTx &&
       tx.objectClass === contact.class.UserProfile &&
       tx.modifiedBy !== core.account.System &&
       account.socialIds.includes(tx.modifiedBy)
-    const modifier = isSessionProfile
-      ? await getEmployeeByAcc(control, account.uuid)
-      : await getEmployee(control, tx.modifiedBy)
+    const modifier = isSessionProfile ? undefined : await getEmployee(control, tx.modifiedBy)
     const collaborators: AccountUuid[] = []
-    if (modifier?.personUuid != null && modifier.active) {
+    if (isSessionProfile) {
+      collaborators.push(account.uuid)
+    } else if (modifier?.personUuid != null && modifier.active) {
       collaborators.push(modifier.personUuid)
     }
 
