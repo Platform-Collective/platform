@@ -1,14 +1,7 @@
 import type { RateLimitInfo } from './rpc'
 
 export class SlidingWindowRateLimitter {
-  private readonly rateLimits = new Map<
-    string,
-    {
-      requests: number[]
-      rejectedRequests: number // Counter for rejected requests
-      resetTime: number
-    }
-  >()
+  private readonly rateLimits = new Map<string, number[]>()
 
   constructor (
     readonly rateLimitMax: number,
@@ -23,47 +16,30 @@ export class SlidingWindowRateLimitter {
     const now = this.now()
     const windowStart = now - this.rateLimitWindow
 
-    let rateLimit = this.rateLimits.get(groupId)
-    if (rateLimit == null) {
-      rateLimit = { requests: [], resetTime: now + this.rateLimitWindow, rejectedRequests: 0 }
-      this.rateLimits.set(groupId, rateLimit)
-    }
+    const requests = this.rateLimits.get(groupId)?.filter((time) => time > windowStart) ?? []
+    this.rateLimits.set(groupId, requests)
+    const reset = now + this.rateLimitWindow
+    const available = this.rateLimitMax - requests.length
 
-    // Remove requests outside the current window
-    rateLimit.requests = rateLimit.requests.filter((time) => time > windowStart)
-
-    // Reset rejected requests counter when window changes
-    if (rateLimit.requests.length === 0) {
-      rateLimit.rejectedRequests = 0
-    }
-
-    // Update reset time
-    rateLimit.resetTime = now + this.rateLimitWindow
-
-    if (rateLimit.requests.length <= this.rateLimitMax) {
-      rateLimit.requests.push(now + (rateLimit.rejectedRequests > this.rateLimitMax * 2 ? this.rateLimitWindow * 5 : 0))
-    }
-
-    if (rateLimit.requests.length >= this.rateLimitMax) {
-      rateLimit.rejectedRequests++
-
-      // Find when the oldest request will exit the window
-      const nextAvailableTime = rateLimit.requests[0] + this.rateLimitWindow
-
+    if (available <= 0) {
+      const oldest = requests[0] ?? now
       return {
         remaining: 0,
+        current: requests.length,
         limit: this.rateLimitMax,
-        current: rateLimit.requests.length,
-        reset: rateLimit.resetTime,
-        retryAfter: Math.max(1, nextAvailableTime - now + 1)
+        reset,
+        retryAfter: Math.max(1, oldest - windowStart + 1)
       }
     }
 
+    if (available > 0) {
+      requests.push(now)
+    }
     return {
-      remaining: this.rateLimitMax - rateLimit.requests.length,
-      current: rateLimit.requests.length,
+      remaining: this.rateLimitMax - requests.length,
+      current: requests.length,
       limit: this.rateLimitMax,
-      reset: rateLimit.resetTime
+      reset
     }
   }
 

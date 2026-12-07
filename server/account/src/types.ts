@@ -411,7 +411,8 @@ export interface DbCollection<T> {
   insertOne: (data: Partial<T>) => Promise<any>
   insertMany: (data: Partial<T>[]) => Promise<any>
   update: (query: Query<T>, ops: Operations<T>) => Promise<void>
-  deleteMany: (query: Query<T>) => Promise<void>
+  // Returns the number of rows actually deleted by this call
+  deleteMany: (query: Query<T>) => Promise<number>
 }
 
 export type Sort<T> = {
@@ -423,6 +424,7 @@ export type Query<T> = {
 }
 
 export interface QueryOperator<T> {
+  $eq?: T | null
   $in?: T[]
   $lt?: T
   $lte?: T

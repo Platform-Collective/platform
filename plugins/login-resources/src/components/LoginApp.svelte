@@ -39,6 +39,7 @@
   import PasswordRestore from './PasswordRestore.svelte'
   import SelectWorkspace from './SelectWorkspace.svelte'
   import SignupForm from './SignupForm.svelte'
+  import { fetchLoginCapabilities } from '../utils'
   import LoginTfaForm from './LoginTfaForm.svelte'
   import BottomActionComponent from './BottomAction.svelte'
   import { loginFooterActions } from '../footerActions'
@@ -52,7 +53,13 @@
 
   const signUpDisabled = getMetadata(login.metadata.DisableSignUp) ?? false
   const localLoginHidden = getMetadata(login.metadata.HideLocalLogin) ?? false
-  const useOTP = getMetadata(presentation.metadata.MailUrl) != null && getMetadata(presentation.metadata.MailUrl) !== ''
+  const otpConfigured =
+    getMetadata(presentation.metadata.MailUrl) != null &&
+    getMetadata(presentation.metadata.MailUrl) !== '' &&
+    getMetadata(login.metadata.DisableOtpLogin) !== true
+  // The account service is the source of truth (DISABLE_OTP_LOGIN there); the front flag only avoids a flicker.
+  let otpLoginEnabled = true
+  $: useOTP = otpConfigured && otpLoginEnabled
   let navigateUrl: string | undefined
   let tfaToken: string | undefined = undefined
   let oidcGroupNotAllowed = false
@@ -115,6 +122,12 @@
   }
 
   onMount(chooseToken)
+  onMount(() => {
+    if (!otpConfigured) return
+    void fetchLoginCapabilities().then((capabilities) => {
+      otpLoginEnabled = capabilities.otpLoginEnabled
+    })
+  })
 </script>
 
 {#if page === 'admin'}
