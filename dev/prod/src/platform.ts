@@ -215,6 +215,7 @@ import { initThemeStore, setDefaultLanguage } from '@hcengineering/theme'
 import { preferenceId } from '@hcengineering/preference'
 import { uiId } from '@hcengineering/ui/src/plugin'
 import { configureAnalytics } from './analytics'
+import { configureExtraWebPlugins } from './extra'
 import { Analytics } from '@hcengineering/analytics'
 
 export interface Config {
@@ -244,6 +245,7 @@ export interface Config {
   TELEGRAM_BOT_URL?: string
   AI_URL?: string
   DISABLE_SIGNUP?: string
+  DISABLE_OTP_LOGIN?: string
   HIDE_LOCAL_LOGIN?: string
   LINK_PREVIEW_URL?: string
   PASSWORD_STRICTNESS?: 'very_strict' | 'strict' | 'normal' | 'none'
@@ -286,6 +288,7 @@ export interface Branding {
   languages?: string
   lastNameFirst?: string
   defaultLanguage?: string
+  disabledFeatures?: string
   defaultApplication?: string
   defaultSpace?: string
   defaultSpecial?: string
@@ -492,6 +495,7 @@ export async function configurePlatform() {
 
   setMetadata(login.metadata.AccountsUrl, config.ACCOUNTS_URL)
   setMetadata(login.metadata.DisableSignUp, config.DISABLE_SIGNUP === 'true')
+  setMetadata(login.metadata.DisableOtpLogin, config.DISABLE_OTP_LOGIN === 'true')
   setMetadata(login.metadata.HideLocalLogin, config.HIDE_LOCAL_LOGIN === 'true')
   setMetadata(login.metadata.LoginTheme, myBranding.loginTheme)
   setMetadata(login.metadata.LoginLogo, parseLoginLogo(myBranding.loginLogo, myBranding.title))
@@ -513,7 +517,12 @@ export async function configurePlatform() {
   setMetadata(presentation.metadata.MailUrl, config.MAIL_URL)
   setMetadata(presentation.metadata.SignupUrl, config.SIGNUP_URL ?? 'https://huly.io/signup')
 
-  const disabledFeatures = (config.DISABLED_FEATURES ??'').split(',').map(it => it.trim()).filter(it => it.length > 0)
+  const disabledFeatures = [
+    ...(config.DISABLED_FEATURES ?? '').split(','),
+    ...(myBranding.disabledFeatures ?? '').split(',')
+  ]
+    .map(it => it.trim())
+    .filter(it => it.length > 0)
   setMetadata(presentation.metadata.DisabledFeatures, new Set(disabledFeatures))
 
   setMetadata(recorder.metadata.StreamUrl, config.STREAM_URL)
@@ -736,6 +745,7 @@ export async function configurePlatform() {
   )
   addLocation(inboxId, async () => await import(/* webpackChunkName: "inbox" */ '@hcengineering/inbox-resources'))
   addLocation(ratingId, async () => await import(/* webpackChunkName: "rating" */ '@hcengineering/rating-resources'))
+  configureExtraWebPlugins()
 
   setMetadata(client.metadata.FilterModel, 'ui')
   setMetadata(client.metadata.ExtraFilter, disabledFeatures)

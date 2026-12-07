@@ -1,5 +1,10 @@
 {
   "string": {
+    "Calendar": "Календарь",
+    "ProjectsApplication": "Проекты",
+    "GotoProjectsApplication": "Перейти к проектам",
+    "CalendarWithoutDueDate": "Задач без срока выполнения: {count}",
+    "CalendarUpdateFailed": "Не удалось обновить даты задачи. Попробуйте ещё раз.",
     "TrackerApplication": "Трекер",
     "Projects": "Проекты",
     "More": "Больше",
@@ -39,6 +44,7 @@
     "Completed": "Завершен",
     "Canceled": "Отменено",
     "CreateProject": "Новый проект",
+    "CreateNewProject": "Создать новый проект…",
     "NewProject": "Новый проект",
     "ProjectTitle": "Название проекта",
     "ProjectTitlePlaceholder": "Новый проект",
@@ -219,6 +225,7 @@
     "AllFilters": "всем фильтрам",
     "NoDescription": "Нет описания",
     "SearchIssue": "Поиск задачи...",
+    "SearchMilestone": "Поиск этапа...",
 
     "StatusHistory": "История состояний",
     "NewSubIssue": "Добавить подзадачу...",
@@ -258,6 +265,7 @@
     "TimeSpendHours": "{value} ч",
     "TimeSpendMinutes": "{value} м",
     "ChildEstimation": "Оценка подзадач",
+    "ShowEstimationSum": "Показывать сумму оценок в группах",
     "ChildReportedTime": "Время подзадач",
     "CapacityValue": "из {value} д",
     "NewRelatedIssue": "Завести связанную задачу",

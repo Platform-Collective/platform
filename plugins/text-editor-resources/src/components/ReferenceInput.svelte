@@ -13,9 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Blob, Class, Doc, Markup, Ref } from '@hcengineering/core'
+  import { Blob, Class, Doc, Markup, Ref, Space } from '@hcengineering/core'
   import { Asset, IntlString } from '@hcengineering/platform'
-  import { EmptyMarkup, isEmptyMarkup, mergeKitOptions } from '@hcengineering/text'
+  import { EmptyMarkup, isEmptyMarkup, markupToJSON, mergeKitOptions } from '@hcengineering/text'
   import textEditor, { RefAction, TextEditorHandler } from '@hcengineering/text-editor'
   import {
     AnySvelteComponent,
@@ -58,6 +58,7 @@
   export let onPaste: ((view: EditorView, event: ClipboardEvent) => boolean) | undefined = undefined
   export let onCancel: (() => void) | undefined = undefined
   export let docClass: Ref<Class<Doc>> | undefined = undefined
+  export let objectSpace: Ref<Space> | undefined = undefined
   export let kitOptions: Partial<EditorKitOptions> = {}
   export let onKeyDown: ((view: EditorView, event: KeyboardEvent) => boolean) | undefined = undefined
 
@@ -128,6 +129,10 @@
     editor?.submit()
   }
 
+  export function appendMarkup(markup: Markup): void {
+    editor?.getEditor()?.chain().focus('end').insertContent(markupToJSON(markup)).run()
+  }
+
   function handleAction(a: RefAction, evt?: Event): void {
     a.action(evt?.target as HTMLElement, editorHandler)
   }
@@ -190,6 +195,7 @@
           dropcursor: false,
           reference: {
             docClass,
+            getObjectSpace: () => objectSpace,
             multipleMentions: true
           },
           hooks: {

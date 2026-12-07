@@ -355,8 +355,8 @@ export abstract class MemDb extends TxProcessor implements Storage {
       throw new PlatformError(new Status(Severity.ERROR, core.status.ObjectNotFound, { _id }))
     }
     this.objectById.delete(_id)
-    // Hides the parent's copy too - the shared model itself must stay untouched.
-    this.shadowed.add(_id)
+    // Only an overlay needs to hide its parent's copy.
+    if (this.parent !== undefined) this.shadowed.add(_id)
     this.hierarchy.getAncestors(doc._class).forEach((_class) => {
       this.cleanObjectByClass(_class, _id)
     })

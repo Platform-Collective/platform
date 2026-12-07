@@ -8,6 +8,7 @@
     "NewDirectMessage": "Nova mensagem direta",
     "ChannelName": "Nome",
     "ChannelNamePlaceholder": "Canal",
+    "ChannelNameAlreadyExists": "Já existe um canal com este nome",
     "ChannelDescription": "Descrição",
     "Channel": "Canal",
     "DirectMessage": "Mensagem direta",
@@ -65,6 +66,8 @@
     "Messages": "Mensagens",
     "NoResults": "Nenhum resultado",
     "CopyLink": "Copiar ligação",
+    "Quote": "Citar",
+    "QuoteWrote": "{author} escreveu:",
     "FilterBacklinks": "Links anteriores",
     "DM": "MD (Mensagem direta)",
     "DMNotification": "Enviou-lhe uma mensagem",
@@ -131,6 +134,7 @@
     "ViewingThreadFromArchivedChannel": "Está a visualizar uma conversa em cadeia de um canal arquivado",
     "ViewingArchivedChannel": "Está a visualizar um canal arquivado",
     "OpenChatInSidebar": "Abrir chat na barra lateral",
+    "ResolveThread": "Resolver",
     "NoThreadsYet": "Não há conversas ainda.",
     "SummarizeMessages": "Resumir discussão"
   }
