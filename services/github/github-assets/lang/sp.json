@@ -42,7 +42,7 @@
     "ProjectsInSync": "- repositorios ({of}/{sync})",
     "ProjectsConfig": "Proyectos de Github (nuevo)",
     "AuthorizeAs": "como {login}",
-    "Integrations": "Integraciones de la aplicación de Github de RelyFrame",
+    "Integrations": "Integraciones de la aplicación de Github de {app}",
     "Options": "Opciones",
     "Projects": "Proyectos ({count})",
     "GithubIssue": "Problema de Github",

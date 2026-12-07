@@ -163,8 +163,11 @@
     }
   }
 
-  .method-toggle,
-  .guest-link {
+  .method-toggle {
     color: var(--theme-link-color);
+  }
+
+  .guest-link {
+    color: var(--theme-content-color);
   }
 </style>

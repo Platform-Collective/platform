@@ -1,6 +1,6 @@
 {
   "huly.local:8080": {
-    "title": "RelyFrame",
+    "title": "Huly",
     "languages": "en,ru,pl,pt,pt-br,es,zh,fr,de,ja,ko,tr",
     "defaultLanguage": "en",
     "defaultApplication": "tracker",
@@ -10,26 +10,26 @@
     "links": [
       {
         "rel": "manifest",
-        "href": "/relyframe/site.webmanifest"
+        "href": "/huly/site.webmanifest"
       },
       {
         "rel": "icon",
-        "href": "/relyframe/favicon.svg",
+        "href": "/huly/favicon.svg",
         "type": "image/svg+xml"
       },
       {
         "rel": "shortcut icon",
-        "href": "/relyframe/favicon.ico",
+        "href": "/huly/favicon.ico",
         "sizes": "any"
       },
       {
         "rel": "apple-touch-icon",
-        "href": "/relyframe/apple-touch-icon.png"
+        "href": "/huly/apple-touch-icon.png"
       }
     ]
   },
   "huly.local:8087": {
-    "title": "RelyFrame",
+    "title": "Huly",
     "languages": "en,ru,pl,pt,pt-br,es,zh,fr,de,ja,ko,tr",
     "defaultLanguage": "en",
     "defaultApplication": "tracker",
@@ -39,21 +39,21 @@
     "links": [
       {
         "rel": "manifest",
-        "href": "/relyframe/site.webmanifest"
+        "href": "/huly/site.webmanifest"
       },
       {
         "rel": "icon",
-        "href": "/relyframe/favicon.svg",
+        "href": "/huly/favicon.svg",
         "type": "image/svg+xml"
       },
       {
         "rel": "shortcut icon",
-        "href": "/relyframe/favicon.ico",
+        "href": "/huly/favicon.ico",
         "sizes": "any"
       },
       {
         "rel": "apple-touch-icon",
-        "href": "/relyframe/apple-touch-icon.png"
+        "href": "/huly/apple-touch-icon.png"
       }
     ]
   }

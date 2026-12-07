@@ -15,40 +15,17 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import platform, { getMetadata } from '@hcengineering/platform'
   import { Popup, Scroller, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
+
+  import { loginTheme } from '../theme'
 
   export let wide: boolean = false
 
-  import { loginTheme, setLoginTheme, themes, type LoginThemeName } from '../theme'
-
-  // activeTheme is used everywhere for rendering (prefers override if set)
   $: activeTheme = $loginTheme
-
-  // themeStyle resolves to override theme vars when override is active, otherwise to store theme vars
-  function onDevThemeChange(e: Event): void {
-    const v = (e.target as HTMLSelectElement).value as LoginThemeName
-    // dev-only switch between registered login themes
-    setLoginTheme(v)
-  }
 </script>
 
-<div
-  class="w-full h-full backd"
-  class:theme-brand-scope={activeTheme.brandAccent}
-  class:paneld={$deviceInfo.docWidth <= 768}
->
+<div class="w-full h-full backd" class:paneld={$deviceInfo.docWidth <= 768}>
   <div class="bg-image clear-mins p-4">
-    {#if getMetadata(platform.metadata.DevModel)}
-      <div style:position="fixed" style:left={'0px'} style:top={'0px'} style:z-index={10000} class="flex-row-center">
-        <select class="select small" value={$loginTheme.name} on:change={onDevThemeChange}>
-          {#each Object.values(themes) as t}
-            <option value={t.name}>{t.name}</option>
-          {/each}
-        </select>
-      </div>
-    {/if}
-
     {#if wide}
       <div class="panel wide">
         <Scroller padding={'1rem 0'}>
@@ -103,7 +80,7 @@
     align-items: center;
     width: 100%;
     height: 100%;
-    background-color: var(--login-bg-color, var(--theme-bg-color));
+    background-color: var(--theme-bg-color);
   }
 
   .fs-title {

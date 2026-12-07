@@ -32,7 +32,6 @@
   import { onDestroy, onMount } from 'svelte'
 
   import Auth from './Auth.svelte'
-  import OnboardIcon from './icons/OnboardIcon.svelte'
   import OnboardForm from './OnboardForm.svelte'
 
   import loginBack from '../../img/login_back.png'
@@ -107,16 +106,11 @@
       style:top={'3rem'}
       class="flex-row-center"
     >
-      {#if $loginTheme.customLogo}
+      {#if $loginTheme.logoComponent !== undefined}
         <!-- the host's own logo from branding.json already carries the product name -->
         <svelte:component this={$loginTheme.logoComponent} size="small" />
       {:else}
-        {#if $loginTheme.logoComponent !== undefined}
-          <OnboardIcon />
-        {/if}
-        <span class="fs-title" class:ml-2={$loginTheme.logoComponent !== undefined}
-          >{getMetadata(workbench.metadata.PlatformTitle)}</span
-        >
+        <span class="fs-title">{getMetadata(workbench.metadata.PlatformTitle)}</span>
       {/if}
     </div>
 

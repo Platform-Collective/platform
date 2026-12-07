@@ -20,6 +20,7 @@ import { Severity, Status } from '../status'
 
 import { addStringsLoader, loadPluginStrings, translate, translateCB } from '../i18n'
 import { addEventListener, PlatformEvent, removeEventListener } from '../event'
+import { setMetadata } from '../metadata'
 
 function translateCBAsync (
   message: IntlString,
@@ -259,5 +260,34 @@ describe('i18n', () => {
     // 2. Call with CORRECT param. It should succeed because the cache is NOT poisoned!
     const out2 = await translateCBAsync(message, { name: 'World' }, 'en')
     expect(out2).toBe('Hello, World!')
+  })
+
+  describe('{app} placeholder', () => {
+    const appPlugin = 'i18n-app-placeholder-test' as Plugin
+    const message = `${appPlugin}:string:start` as IntlString
+    addStringsLoader(appPlugin, async () => ({
+      string: {
+        start: 'Start using {app}'
+      }
+    }))
+
+    afterEach(() => {
+      setMetadata(platform.metadata.ProductName, undefined as unknown as string)
+    })
+
+    it('falls back to the default product name', async () => {
+      expect(await translate(message, {}, 'en')).toBe('Start using Platform')
+    })
+
+    it('uses the configured product name', async () => {
+      setMetadata(platform.metadata.ProductName, 'Acme')
+      expect(await translate(message, {}, 'en')).toBe('Start using Acme')
+      expect(await translateCBAsync(message, {}, 'en')).toBe('Start using Acme')
+    })
+
+    it('prefers an explicitly passed app parameter', async () => {
+      setMetadata(platform.metadata.ProductName, 'Acme')
+      expect(await translate(message, { app: 'Other' }, 'en')).toBe('Start using Other')
+    })
   })
 })

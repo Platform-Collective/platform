@@ -42,7 +42,7 @@
     "ProjectsInSync": "- репозиториев ({of}/{sync})",
     "ProjectsConfig": "Github Проекты (Новые)",
     "AuthorizeAs": "Авторизован как: {login}",
-    "Integrations": "RelyFrame Github интеграции",
+    "Integrations": "{app} Github интеграции",
     "Options": "Опции",
     "Projects": "Проекты ({count})",
     "GithubIssue": "Github тикет",

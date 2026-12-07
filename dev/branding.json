@@ -1,21 +1,21 @@
 {
   "huly.local:8080": {
     "key": "huly-dev",
-    "title": "RelyFrame",
+    "title": "Huly",
     "protocol": "http",
     "language": "en",
     "lastNameFirst": "true"
   },
   "huly.local:8087": {
     "key": "huly",
-    "title": "RelyFrame",
+    "title": "Huly",
     "protocol": "http",
     "language": "en",
     "lastNameFirst": "true"
   },
   "host.docker.internal:8087": {
     "key": "huly-docker",
-    "title": "RelyFrame",
+    "title": "Huly",
     "protocol": "http",
     "language": "en",
     "lastNameFirst": "true"

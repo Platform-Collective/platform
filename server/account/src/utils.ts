@@ -36,7 +36,14 @@ import {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { getMongoClient } from '@hcengineering/mongo' // TODO: get rid of this import later
-import platform, { getMetadata, PlatformError, Severity, Status, translate } from '@hcengineering/platform'
+import platform, {
+  DEFAULT_PRODUCT_NAME,
+  getMetadata,
+  PlatformError,
+  Severity,
+  Status,
+  translate
+} from '@hcengineering/platform'
 import { getDBClient, setDBExtraOptions } from '@hcengineering/postgres'
 import { createHmac, pbkdf2Sync, randomBytes } from 'crypto'
 import otpGenerator from 'otp-generator'
@@ -2105,10 +2112,15 @@ export function sanitizeEmail (email: string): string {
 
 /**
  * Product name used in account emails and authenticator apps:
- * the host branding title, then PRODUCT_NAME, then the platform default.
+ * the host branding title, then PRODUCT_NAME, then the neutral platform default.
  */
 export function getProductName (branding: Branding | null): string {
-  return branding?.title ?? getMetadata(accountPlugin.metadata.ProductName) ?? 'RelyFrame'
+  return nonEmpty(branding?.title) ?? nonEmpty(getMetadata(accountPlugin.metadata.ProductName)) ?? DEFAULT_PRODUCT_NAME
+}
+
+function nonEmpty (value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed !== undefined && trimmed !== '' ? trimmed : undefined
 }
 
 export async function getInviteEmail (

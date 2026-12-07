@@ -144,7 +144,7 @@
     "BackupCopyToken": "Copiar token",
     "BackupScriptInfo": "Um script de shell que transfere todos os ficheiros da cópia de segurança com curl. Guarde-o e execute-o num terminal; irá pedir o seu token da cópia de segurança, pelo que não são armazenados segredos no script.",
     "BackupRestoreGuide": "Guia de cópia de segurança e restauro",
-    "BackupRestoreGuideInfo": "Instruções passo a passo para transferir esta cópia de segurança e restaurá-la noutra instância do RelyFrame.",
+    "BackupRestoreGuideInfo": "Instruções passo a passo para transferir esta cópia de segurança e restaurá-la noutra instância do {app}.",
     "NonBackupedBlobs": "Non Backed up blobs",
     "AddAttribute": "Adicionar atributo",
     "WorkspaceNamePattern": "O nome deve ter 40 caracteres ou menos, não está vazio e não pode conter caracteres especiais (<, >, /)",

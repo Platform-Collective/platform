@@ -131,7 +131,7 @@
 {#if page === 'admin'}
   <AdminWorkspaces />
 {:else}
-  <div class="login w-full h-full" class:theme-brand-scope={$loginTheme.brandAccent}>
+  <div class="login w-full h-full">
     <div class="login-column">
       {#if $loginTheme.logoComponent !== undefined}
         <div class="login-logo">
@@ -194,7 +194,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background-color: var(--login-bg-color, var(--theme-bg-color));
+    background-color: var(--theme-bg-color);
     padding: 2rem 1rem;
     box-sizing: border-box;
   }

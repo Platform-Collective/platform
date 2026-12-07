@@ -13,7 +13,8 @@
 // limitations under the License.
 //
 
-import {
+import platform, {
+  DEFAULT_PRODUCT_NAME,
   Plugin,
   addEventListener,
   addLocation,
@@ -334,6 +335,8 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
 
   const title = myBranding.title ?? 'Huly Desktop'
   ipcMain.setTitle(title)
+  // Product name for the `{app}` placeholder in translations
+  setMetadata(platform.metadata.ProductName, myBranding.title ?? DEFAULT_PRODUCT_NAME)
 
   configureAnalyticsProviders(config)
 

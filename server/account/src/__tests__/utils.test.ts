@@ -2924,8 +2924,9 @@ describe('getProductName', () => {
     expect(getProductName({} as any)).toBe('Configured Product')
   })
 
-  test('defaults to the platform name', () => {
+  test('defaults to the neutral platform name', () => {
     ;(getMetadata as jest.Mock).mockReturnValue(undefined)
-    expect(getProductName(null)).toBe('RelyFrame')
+    expect(getProductName(null)).toBe('Platform')
+    expect(getProductName({ title: '  ' } as any)).toBe('Platform')
   })
 })

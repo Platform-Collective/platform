@@ -295,9 +295,7 @@ export interface Branding {
   initWorkspace?: string
   defaultInviteRole?: string
   inviteLinkGeneratorRoles?: string[]
-  // Login page look: 'relyframe' (default) or 'plain' for hosts with their own brand
-  loginTheme?: string
-  // Custom login/onboarding logo: an image URL, or separate images for light and dark themes
+  // Logo on the login and onboarding pages: an image URL, or separate images for light and dark themes
   loginLogo?: string | { light?: string, dark?: string, alt?: string }
 }
 
@@ -461,6 +459,8 @@ export async function configurePlatform() {
 
   // apply branding
   window.document.title = title
+  // Product name for the `{app}` placeholder in translations
+  setMetadata(platform.metadata.ProductName, title)
 
   const links = myBranding.links ?? []
   if (links.length > 0) {
@@ -497,7 +497,6 @@ export async function configurePlatform() {
   setMetadata(login.metadata.DisableSignUp, config.DISABLE_SIGNUP === 'true')
   setMetadata(login.metadata.DisableOtpLogin, config.DISABLE_OTP_LOGIN === 'true')
   setMetadata(login.metadata.HideLocalLogin, config.HIDE_LOCAL_LOGIN === 'true')
-  setMetadata(login.metadata.LoginTheme, myBranding.loginTheme)
   setMetadata(login.metadata.LoginLogo, parseLoginLogo(myBranding.loginLogo, myBranding.title))
 
   setMetadata(login.metadata.PasswordValidations, PASSWORD_REQUIREMENTS[config.PASSWORD_STRICTNESS ?? 'none'])

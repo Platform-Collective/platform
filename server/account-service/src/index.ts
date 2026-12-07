@@ -137,6 +137,8 @@ export async function serveAccount (
   setMetadata(account.metadata.Transactors, transactorUri)
   setMetadata(platform.metadata.locale, lang)
   setMetadata(account.metadata.ProductName, productName)
+  // Product name for the `{app}` placeholder in translations when a host has no branding title
+  setMetadata(platform.metadata.ProductName, productName)
   setMetadata(account.metadata.OtpTimeToLiveSec, parseIntEnv('OTP_TIME_TO_LIVE', 60))
   setMetadata(account.metadata.OtpRetryDelaySec, parseIntEnv('OTP_RETRY_DELAY', 60))
   setMetadata(account.metadata.OtpMaxAttempts, parseIntEnv('OTP_MAX_ATTEMPTS', 5))

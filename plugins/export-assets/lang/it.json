@@ -12,7 +12,7 @@
     "ExportFormat": "Formato di esportazione",
     "ExportJSON": "JSON",
     "ExportCSV": "CSV",
-    "ExportUnifiedFormat": "Formato Unificato RelyFrame",
+    "ExportUnifiedFormat": "Formato Unificato {app}",
     "ExportIncludeContent": "Includi contenuto",
     "ExportEverything": "Tutto",
     "ExportAttributesOnly": "Solo attributi",

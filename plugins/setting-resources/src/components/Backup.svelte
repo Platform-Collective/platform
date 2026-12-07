@@ -209,7 +209,7 @@
         entries.push({ name, data: new Uint8Array(await response.arrayBuffer()) })
       }
       // Ship restore instructions inside the archive so it can be restored
-      // into any other Huly setup directly.
+      // into any other platform setup directly.
       const readme = generateRestoreReadme({ sourceWorkspace: workspaceId, fileCount: entries.length })
       entries.push({ name: 'RESTORE.md', data: new TextEncoder().encode(readme) })
       const zip = buildStoreZip(entries)

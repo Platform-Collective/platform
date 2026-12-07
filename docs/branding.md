@@ -1,21 +1,26 @@
-# Branding for self-hosted installations
+# Branding
 
-Branding is configured per host in two JSON files. In both, each key is a host
-name with port, as it appears in the browser address bar.
+The product name, logo and icons are set per host in configuration files.
+Nothing about the brand is hardcoded: an installation without branding
+configuration gets a neutral look named **Platform**.
 
-- **Front service** – the file at `BRANDING_URL` (see `dev/prod/public/branding.json`):
-  page title, icons, login look, languages and default application.
-- **Account service** – the file at `BRANDING_PATH` (see `dev/branding.json`):
-  the product name, language and front URL used in account emails. The host is
-  taken from the `Origin`/`Referer` of the request.
+Each key in the branding files is a host name with port, as it appears in the
+browser address bar.
 
-Front service example:
+## Front service
+
+The front service reads the file at `BRANDING_URL` (example:
+`dev/prod/public/branding.json`).
 
 ```json
 {
   "app.example.com": {
     "title": "Acme Workspace",
-    "loginTheme": "plain",
+    "loginLogo": {
+      "light": "/acme/logo-dark-text.svg",
+      "dark": "/acme/logo-light-text.svg",
+      "alt": "Acme Workspace"
+    },
     "links": [
       { "rel": "icon", "href": "/acme/favicon.svg", "type": "image/svg+xml" },
       { "rel": "shortcut icon", "href": "/acme/favicon.ico", "sizes": "any" },
@@ -26,7 +31,20 @@ Front service example:
 }
 ```
 
-Account service example:
+| Field | Default | Effect |
+|---|---|---|
+| `title` | `Platform` | Browser tab title and product name in the UI. Texts that mention the product (for example “Start using …”, “… Mail”, “Open … Docs”) use this value. |
+| `loginLogo` | none | Logo above the login card and in the onboarding header. Either an image URL, or an object with `light` and `dark` images for the light and dark themes and an `alt` text (defaults to `title`). Without it, the login page shows no logo and the onboarding header shows `title`. |
+| `links` | none | `<link>` tags added to the page: favicons, touch icon, web app manifest. Without it, the icons from `index.html` are used. |
+
+Images can be served by the front service itself (put them next to
+`branding.json`) or from any URL the browser can reach.
+
+## Account service
+
+The account service reads the file at `BRANDING_PATH` (example:
+`dev/branding.json`). The host is taken from the `Origin` or `Referer` of the
+request.
 
 ```json
 {
@@ -39,32 +57,35 @@ Account service example:
 }
 ```
 
-## Fields related to the product brand
+The product name in account emails (sign-up confirmation, password recovery
+and setup, invitations, sign-in codes) and in authenticator apps is taken from:
 
-| File | Field | Default | Effect |
-|---|---|---|---|
-| front | `title` | `Platform` | Browser tab title and product name shown in the UI. |
-| front | `loginTheme` | `relyframe` | Look of the login, sign-up and onboarding pages. `relyframe` shows the RelyFrame logo and accent colours. `plain` shows no platform logo and keeps the neutral theme colours. |
-| front | `links` | none | `<link>` tags added to the page: favicons, touch icon, web app manifest. |
-| account | `title` | `PRODUCT_NAME`, then `RelyFrame` | Product name in account emails (sign-up confirmation, password recovery and setup, invitations, sign-in codes) and in authenticator apps. |
+1. `title` of the host in this file;
+2. the `PRODUCT_NAME` environment variable of the account service;
+3. `Platform`.
 
-## Installations with their own brand
+Set `title` in **both** files so the UI and the emails use the same name.
 
-**Set `"loginTheme": "plain"` for every host that carries its own brand.**
-Configurations without `loginTheme` get the default `relyframe` look, so the
-RelyFrame logo and accent colours appear on the login and onboarding pages.
+## Translations
 
-Also:
+Translation strings refer to the product as `{app}`. The value is filled in
+automatically from `title` (front) or from the rules above (account emails), so
+a new string does not need any extra code to mention the product:
 
-- set `title` to your product name in **both** files, or set the
-  `PRODUCT_NAME` environment variable of the account service. Otherwise
-  account emails say “RelyFrame”;
-- point `links` at your own icons.
+```json
+"StartUsing": "Start using {app}"
+```
 
-## Legacy icon paths
+## Upgrading an existing installation
 
-The icons formerly served under `/huly/` (`favicon.ico`, `favicon.svg`,
-`apple-touch-icon.png`, `site.webmanifest`) now show the RelyFrame icons. They
-are kept only so that existing `branding.json` files do not break, and will be
-removed in a future release. Point `links` at your own icons or at
-`/relyframe/` instead.
+Hosts with `title` and `links` keep their name and icons. Other changes:
+
+- texts that used to say “Huly” now use `title`, or `Platform` for hosts
+  without `title`;
+- account emails for hosts without `title` and without `PRODUCT_NAME` say
+  `Platform`;
+- the onboarding header no longer shows the built-in icon: it shows
+  `loginLogo` when configured, otherwise the product name.
+
+To keep the previous name, set `title` in both files, or `PRODUCT_NAME` for the
+account service.

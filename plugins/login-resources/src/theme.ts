@@ -16,14 +16,12 @@ import { getMetadata } from '@hcengineering/platform'
 import { type AnySvelteComponent } from '@hcengineering/ui'
 import { writable, derived, type Readable } from 'svelte/store'
 import BrandingLogo from './components/icons/BrandingLogo.svelte'
-import RelyFrameLogo from './components/icons/RelyFrameLogo.svelte'
 import login from './plugin'
 
 /**
  * Names of supported login themes.
- * Selected per host through the `loginTheme` field of branding.json.
  */
-export type LoginThemeName = 'relyframe' | 'plain'
+export type LoginThemeName = 'default'
 
 /**
  * Theme description for login UI.
@@ -33,70 +31,44 @@ export interface LoginTheme {
   alignment: 'left' | 'center' | 'right'
   showLoginTitle: boolean
   backgroundComponent?: AnySvelteComponent
+  // Logo above the login card; set only when the host configures `loginLogo` in branding.json
   logoComponent?: AnySvelteComponent
-  // Apply the brand accent colours (`.theme-brand-scope` from the theme package)
-  brandAccent: boolean
-  // True when logoComponent is the host's own logo from branding.json (`loginLogo`)
-  customLogo: boolean
 }
 
 /**
  * Built-in themes for login-resources.
+ * The default theme is neutral: no platform logo and the regular theme colours.
  */
 export const themes: Record<LoginThemeName, LoginTheme> = {
-  relyframe: {
-    name: 'relyframe',
-    alignment: 'center',
-    backgroundComponent: undefined,
-    logoComponent: RelyFrameLogo,
-    showLoginTitle: false,
-    brandAccent: true,
-    customLogo: false
-  },
-  // Neutral look without platform logo or accent, for hosts that carry their own brand (see docs/branding.md)
-  plain: {
-    name: 'plain',
+  default: {
+    name: 'default',
     alignment: 'center',
     backgroundComponent: undefined,
     logoComponent: undefined,
-    showLoginTitle: false,
-    brandAccent: false,
-    customLogo: false
+    showLoginTitle: false
   }
 }
 
 /**
- * Default theme name used when branding does not specify one.
+ * Default theme name used on startup.
  */
-export const DEFAULT_THEME_NAME: LoginThemeName = 'relyframe'
-
-/**
- * Checks that a value is the name of a registered theme (own keys only).
- */
-export function isLoginThemeName (value: unknown): value is LoginThemeName {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(themes, value)
-}
-
-function initialThemeName (): LoginThemeName {
-  const fromBranding = getMetadata(login.metadata.LoginTheme)
-  return isLoginThemeName(fromBranding) ? fromBranding : DEFAULT_THEME_NAME
-}
+export const DEFAULT_THEME_NAME: LoginThemeName = 'default'
 
 /**
  * Writable store that holds current theme name.
  */
-export const loginThemeName = writable<LoginThemeName>(initialThemeName())
+export const loginThemeName = writable<LoginThemeName>(DEFAULT_THEME_NAME)
 
 /**
  * Readable store that resolves to the active theme object.
+ * A logo configured for the host (branding.json `loginLogo`) is shown above the login card.
  */
 export const loginTheme: Readable<LoginTheme> = derived(loginThemeName, ($name) => {
   const theme = themes[$name]
-  // A logo configured for the host (branding.json `loginLogo`) replaces the theme logo
-  return hasCustomLogo() ? { ...theme, logoComponent: BrandingLogo, customLogo: true } : theme
+  return hasBrandingLogo() ? { ...theme, logoComponent: BrandingLogo } : theme
 })
 
-function hasCustomLogo (): boolean {
+function hasBrandingLogo (): boolean {
   const logo = getMetadata(login.metadata.LoginLogo)
   return typeof logo?.light === 'string' && logo.light !== ''
 }
@@ -105,7 +77,7 @@ function hasCustomLogo (): boolean {
  * Set the current login theme by name. Throws on unknown theme name.
  */
 export function setLoginTheme (name: LoginThemeName): void {
-  if (!isLoginThemeName(name)) {
+  if (!Object.prototype.hasOwnProperty.call(themes, name)) {
     throw new Error(`Unknown login theme: ${String(name)}`)
   }
   loginThemeName.set(name)

@@ -58,7 +58,7 @@ import notification, {
   MentionInboxNotification,
   NotificationType
 } from '@hcengineering/notification'
-import { getResource, translate } from '@hcengineering/platform'
+import { DEFAULT_PRODUCT_NAME, getResource, translate } from '@hcengineering/platform'
 import { getAccountBySocialId, getEmployeesBySocialIds } from '@hcengineering/server-contact'
 import { type TriggerControl } from '@hcengineering/server-core'
 import { NOTIFICATION_BODY_SIZE, ReceiverInfo, SenderInfo } from '@hcengineering/server-notification'
@@ -224,7 +224,7 @@ export async function getContentByTemplate (
   }
 
   const link = await getNotificationLink(control, doc, message?._id)
-  const app = control.branding?.title ?? 'Huly'
+  const app = control.branding?.title ?? DEFAULT_PRODUCT_NAME
   const linkText = await translate(notification.string.ViewIn, { app })
 
   params.link = link
