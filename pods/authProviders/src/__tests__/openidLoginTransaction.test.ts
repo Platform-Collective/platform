@@ -231,14 +231,15 @@ describe('OIDC login transaction', () => {
   test('rolls back the complete first login when synchronization fails', async () => {
     const committedState = emptyState()
     const db = createDb(committedState, false)
-    const transaction = jest.fn(async <T> (operation: (transactionDb: AccountDB) => Promise<T>): Promise<T> => {
+    const transaction = jest.fn(async (operation: (transactionDb: AccountDB) => Promise<unknown>): Promise<unknown> => {
       const stagedState = structuredClone(committedState)
       const transactionDb = createDb(stagedState, true)
       const result = await operation(transactionDb as AccountDB)
       Object.assign(committedState, stagedState)
       return result
     })
-    db.transaction = transaction as unknown as NonNullable<AccountDB['transaction']>
+    db.transaction = async <T>(operation: (transactionDb: AccountDB) => Promise<T>): Promise<T> =>
+      (await transaction(operation)) as T
     const user = {
       sub: 'subject',
       name: 'First Last',
