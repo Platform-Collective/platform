@@ -85,7 +85,7 @@ export function encodeState (ctx: any, brandings: BrandingMap, nonce?: string): 
 
 /**
  * Picks the avatar URL from a provider profile: the OIDC `picture` claim, or the first
- * entry of the passport `photos` list (Google, GitHub). Only http(s) URLs are returned.
+ * entry of the passport `photos` list (Google, GitHub). Only https URLs are returned.
  */
 export function getProviderAvatarUrl (user: any): string | undefined {
   if (user == null || typeof user !== 'object') return undefined
@@ -194,14 +194,16 @@ export async function handleProviderAuth (
   first: string,
   last: string,
   socialKey: SocialKey,
-  signUpDisabled: boolean | undefined
+  signUpDisabled: boolean | undefined,
+  providerAvatarUrl?: string
 ): Promise<string> {
   try {
     measureCtx.info('Provider auth handler', { email, type: providerType })
     let loginInfo: LoginInfo | null
     const state = safeParseAuthState(rawState)
     const branding = getBranding(brandings, state?.branding)
-    const avatarUrl = getProviderAvatarUrl(user)
+    // Providers that do not pass a passport profile (OIDC) pass the avatar URL explicitly.
+    const avatarUrl = normalizeExternalAvatarUrl(providerAvatarUrl) ?? getProviderAvatarUrl(user)
 
     if (state.inviteId != null && state.inviteId !== '' && state.autoJoin !== true) {
       loginInfo = await joinWithProvider(

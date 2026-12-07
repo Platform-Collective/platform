@@ -24,10 +24,25 @@ describe('getProviderAvatarUpdate', () => {
     expect(getProviderAvatarUpdate(undefined, url)).toEqual(external)
   })
 
-  it('ignores missing or non-http avatar urls', () => {
+  it('ignores missing or non-https avatar urls', () => {
     expect(getProviderAvatarUpdate(undefined, undefined)).toBeUndefined()
     expect(getProviderAvatarUpdate(undefined, 'javascript:alert(1)')).toBeUndefined()
+    expect(getProviderAvatarUpdate(undefined, 'http://idp.example.com/a.png')).toBeUndefined()
     expect(getProviderAvatarUpdate({ avatarType: AvatarType.COLOR }, 'ftp://idp.example.com/a.png')).toBeUndefined()
+  })
+
+  it('clears a synced external avatar when the provider no longer sends one', () => {
+    const cleared = { avatarType: AvatarType.COLOR, avatarProps: {} }
+    expect(getProviderAvatarUpdate(external, undefined)).toEqual(cleared)
+    expect(getProviderAvatarUpdate(external, 'http://idp.example.com/a.png')).toEqual(cleared)
+  })
+
+  it('keeps other avatars when the provider sends none', () => {
+    expect(getProviderAvatarUpdate({ avatarType: AvatarType.COLOR }, undefined)).toBeUndefined()
+    expect(getProviderAvatarUpdate({ avatarType: AvatarType.IMAGE, avatar: 'blob' as any }, undefined)).toBeUndefined()
+    expect(
+      getProviderAvatarUpdate({ avatarType: AvatarType.GRAVATAR, avatarProps: { url: 'gravatar-id' } }, undefined)
+    ).toBeUndefined()
   })
 
   it('replaces the default color avatar', () => {
@@ -73,10 +88,10 @@ describe('getAvatarProviderId', () => {
 })
 
 describe('getExternalAvatarUrl', () => {
-  it('returns http(s) avatar urls', () => {
+  it('returns https avatar urls', () => {
     expect(getExternalAvatarUrl({ avatarProps: { url } })).toBe(url)
-    expect(getExternalAvatarUrl({ avatarProps: { url: 'http://avatars.example.com/u/1?v=4' } })).toBe(
-      'http://avatars.example.com/u/1?v=4'
+    expect(getExternalAvatarUrl({ avatarProps: { url: 'https://avatars.example.com/u/1?v=4' } })).toBe(
+      'https://avatars.example.com/u/1?v=4'
     )
   })
 
@@ -86,5 +101,6 @@ describe('getExternalAvatarUrl', () => {
     expect(getExternalAvatarUrl({ avatarProps: { url: 'javascript:alert(1)' } })).toBeUndefined()
     expect(getExternalAvatarUrl({ avatarProps: { url: 'data:image/svg+xml;base64,AAAA' } })).toBeUndefined()
     expect(getExternalAvatarUrl({ avatarProps: { url: '/files/avatar.png' } })).toBeUndefined()
+    expect(getExternalAvatarUrl({ avatarProps: { url: 'http://avatars.example.com/u/1' } })).toBeUndefined()
   })
 })

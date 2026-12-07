@@ -3402,8 +3402,9 @@ export async function getUserProfile (
   // 1. Requesting own profile (authenticated user requesting their own)
   // 2. Profile is public
   if (requestingAccount === targetPersonUuid || profile.isPublic) {
-    // The identity provider avatar URL may carry signed query parameters; it is only
-    // meant for the person's own workspace avatar sync and is never part of a profile.
+    // The identity provider avatar URL is shared with workspace members only as the person's
+    // workspace avatar, the same audience that sees the avatar itself. Profiles can be public,
+    // so the account-level value is not returned here.
     const { avatarUrl, ...profilePerson } = person
     const res: PersonWithProfile = {
       ...profilePerson,

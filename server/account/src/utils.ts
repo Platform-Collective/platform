@@ -1897,10 +1897,11 @@ export async function loginOrSignUpWithProvider (
       await db.person.update({ uuid: personUuid }, { firstName: first, lastName: last })
     }
 
-    // Keep the provider avatar URL up to date. It is only stored as a link and never fetched here;
-    // workspaces decide whether to show it (see ensureEmployee in @hcengineering/contact).
+    // Keep the provider avatar URL up to date, and clear it when the provider no longer sends a
+    // usable one. It is only stored as a link and never fetched here; workspaces decide whether
+    // to show it (see ensureEmployee in @hcengineering/contact).
     const providerAvatarUrl = normalizeExternalAvatarUrl(avatarUrl)
-    if (providerAvatarUrl !== undefined && person.avatarUrl !== providerAvatarUrl) {
+    if ((person.avatarUrl ?? undefined) !== providerAvatarUrl) {
       await db.person.update({ uuid: personUuid }, { avatarUrl: providerAvatarUrl })
     }
 

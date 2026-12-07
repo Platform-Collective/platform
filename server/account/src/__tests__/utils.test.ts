@@ -2084,7 +2084,7 @@ describe('account utils', () => {
         )
       }
 
-      test('should store an http(s) avatar url from the provider', async () => {
+      test('should store an https avatar url from the provider', async () => {
         mockExistingAccount()
 
         await login('https://idp.example.com/avatar.png')
@@ -2103,15 +2103,27 @@ describe('account utils', () => {
         expect(mockDb.person.update).not.toHaveBeenCalled()
       })
 
-      test('should ignore missing and non-http avatar urls', async () => {
-        mockExistingAccount('https://idp.example.com/avatar.png')
+      test('should not store missing or non-https avatar urls', async () => {
+        mockExistingAccount()
 
         await login(undefined)
         await login('javascript:alert(1)')
         await login('data:image/png;base64,AAAA')
+        await login('http://idp.example.com/avatar.png')
 
         expect(mockDb.person.update).not.toHaveBeenCalled()
       })
+
+      test.each([undefined, 'javascript:alert(1)', 'http://idp.example.com/avatar.png'])(
+        'should clear a stored avatar url when the provider sends %p',
+        async (avatarUrl) => {
+          mockExistingAccount('https://idp.example.com/avatar.png')
+
+          await login(avatarUrl)
+
+          expect(mockDb.person.update).toHaveBeenCalledWith({ uuid: personUuid }, { avatarUrl: undefined })
+        }
+      )
     })
 
     test('adds a verified email to an existing OIDC account only once', async () => {

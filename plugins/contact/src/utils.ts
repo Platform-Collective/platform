@@ -421,7 +421,7 @@ export async function getAllUserAccounts (client: Client): Promise<AccountUuid[]
 
 /**
  * Returns the image URL of an external avatar, or undefined when the stored value is not
- * an absolute http(s) URL (so e.g. javascript: or data: values are never used as image source).
+ * an absolute https URL (so e.g. javascript: or data: values are never used as image source).
  */
 export function getExternalAvatarUrl (person: Pick<AvatarInfo, 'avatarProps'>): string | undefined {
   return normalizeExternalAvatarUrl(person.avatarProps?.url)
@@ -431,14 +431,18 @@ export function getExternalAvatarUrl (person: Pick<AvatarInfo, 'avatarProps'>): 
  * Returns the avatar fields to apply for an avatar URL provided by an identity provider
  * (OIDC/OAuth), or undefined when nothing should change. Only the default color avatar and a
  * previously synced external avatar are replaced; an uploaded image, Gravatar or an explicitly
- * chosen color are kept. Pass undefined as person for a person that is about to be created.
+ * chosen color are kept. When the provider no longer sends a usable avatar, a previously synced
+ * external avatar falls back to the default color avatar. Pass undefined as person for a person
+ * that is about to be created.
  */
 export function getProviderAvatarUpdate (
   person: Pick<AvatarInfo, 'avatarType' | 'avatar' | 'avatarProps'> | undefined,
   avatarUrl: string | undefined
 ): Pick<AvatarInfo, 'avatarType' | 'avatarProps'> | undefined {
   const url = normalizeExternalAvatarUrl(avatarUrl)
-  if (url === undefined) return undefined
+  if (url === undefined) {
+    return person?.avatarType === AvatarType.EXTERNAL ? { avatarType: AvatarType.COLOR, avatarProps: {} } : undefined
+  }
   const update = { avatarType: AvatarType.EXTERNAL, avatarProps: { url } }
   if (person === undefined) return update
 
@@ -521,7 +525,9 @@ export async function ensureEmployeeForPerson (
       await client.tx(updatePersonTx)
     } else {
       // Keep the avatar in sync with the identity provider unless the user has chosen one
-      const avatarUpdate = getProviderAvatarUpdate(personByUuid, globalPerson?.avatarUrl)
+      // Without the global person the provider avatar is unknown, so nothing is changed.
+      const avatarUpdate =
+        globalPerson !== undefined ? getProviderAvatarUpdate(personByUuid, globalPerson.avatarUrl) : undefined
       if (avatarUpdate !== undefined) {
         await client.tx(
           txFactory.createTxUpdateDoc(contact.class.Person, contact.space.Contacts, personByUuid._id, avatarUpdate)

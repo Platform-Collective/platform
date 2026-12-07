@@ -53,10 +53,10 @@ describe('provider avatar migration on PC', () => {
           'account_db_v27_add_office_social_id_type',
           'account_db_v28_add_workspace_member_unread',
           'account_db_v27_add_api_tokens_table',
-          'account_db_v28_add_person_avatar_url'
+          'account_db_v31_add_person_avatar_url'
         ])
       )
-      expect(migrations.find(([name]) => name === 'account_db_v28_add_person_avatar_url')?.[1]).toContain('avatar_url')
+      expect(migrations.find(([name]) => name === 'account_db_v31_add_person_avatar_url')?.[1]).toContain('avatar_url')
     }
   )
 })

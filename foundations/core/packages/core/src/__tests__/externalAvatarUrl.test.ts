@@ -16,9 +16,13 @@
 import { normalizeExternalAvatarUrl } from '../utils'
 
 describe('normalizeExternalAvatarUrl', () => {
-  it('accepts absolute http(s) URLs', () => {
+  it('accepts absolute https URLs', () => {
     expect(normalizeExternalAvatarUrl('https://idp.example.com/avatar.png')).toBe('https://idp.example.com/avatar.png')
-    expect(normalizeExternalAvatarUrl(' http://idp.example.com/a?s=96 ')).toBe('http://idp.example.com/a?s=96')
+    expect(normalizeExternalAvatarUrl(' https://idp.example.com/a?s=96 ')).toBe('https://idp.example.com/a?s=96')
+  })
+
+  it('rejects plain http URLs to avoid mixed content', () => {
+    expect(normalizeExternalAvatarUrl('http://idp.example.com/a?s=96')).toBeUndefined()
   })
 
   it('rejects non-string and empty values', () => {

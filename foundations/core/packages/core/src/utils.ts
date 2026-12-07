@@ -1031,9 +1031,10 @@ export function escapeRegExp (value: string): string {
 const MAX_EXTERNAL_AVATAR_URL_LENGTH = 2048
 
 /**
- * Returns a normalized http(s) URL suitable for an external avatar, or undefined
- * when the value is not a string, not an absolute http(s) URL, carries credentials
- * or is unreasonably long. The URL is never fetched here.
+ * Returns a normalized https URL suitable for an external avatar, or undefined
+ * when the value is not a string, not an absolute https URL, carries credentials
+ * or is unreasonably long. Plain http is rejected because browsers block it as mixed
+ * content on https deployments. The URL is never fetched here.
  */
 export function normalizeExternalAvatarUrl (value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -1046,7 +1047,7 @@ export function normalizeExternalAvatarUrl (value: unknown): string | undefined 
   } catch {
     return undefined
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined
+  if (url.protocol !== 'https:') return undefined
   if (url.username !== '' || url.password !== '') return undefined
 
   const normalized = url.toString()
