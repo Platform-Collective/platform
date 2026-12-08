@@ -31,7 +31,9 @@ export interface ComponentLoaderOptions {
  * `Ctor`, `loading` and `error` consistent when `is` changes while
  * an earlier load is still pending or has failed.
  */
-export function createComponentLoader (options: ComponentLoaderOptions): (is: AnyComponent | AnySvelteComponent) => void {
+export function createComponentLoader (
+  options: ComponentLoaderOptions
+): (is: AnyComponent | AnySvelteComponent) => void {
   let counter = 0
   const state: ComponentLoadState = { Ctor: undefined, loading: false, error: undefined }
   const emit = (): void => {

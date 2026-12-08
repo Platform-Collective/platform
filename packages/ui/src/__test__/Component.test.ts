@@ -18,7 +18,7 @@ function setup (resources: Record<string, any>): {
   return { update, last: () => last }
 }
 
-class Ctor {}
+const Ctor = function Ctor (): void {}
 
 describe('createComponentLoader', () => {
   const failing = async (): Promise<any> => await Promise.reject(new Error('load failed'))
@@ -59,8 +59,8 @@ describe('createComponentLoader', () => {
     let resolve: (c: any) => void = () => {}
     const { update, last } = setup({
       slow: async () =>
-        await new Promise((r) => {
-          resolve = r
+        await new Promise((_resolve) => {
+          resolve = _resolve
         })
     })
     update('slow')
