@@ -6,7 +6,7 @@
   import type { Ref } from '@hcengineering/core'
   import { setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
   import type { IntlString } from '@hcengineering/platform'
-  import { createQuery, getClientWithTxErrors, getCurrentWorkspaceUuid } from '@hcengineering/presentation'
+  import { createQuery, getClientWithTxErrors } from '@hcengineering/presentation'
   import type { Issue, IssueTimer, TimeSpendReport } from '@hcengineering/tracker'
   import { addNotification, Button, Label, navigate, NotificationSeverity, showPopup } from '@hcengineering/ui'
   import { canCreateObject, SimpleNotification } from '@hcengineering/view-resources'
@@ -22,7 +22,6 @@
     getElapsedTime,
     getIssueTimerWarnings,
     getStoppedTimerHours,
-    migrateStoredIssueTimer,
     startIssueTimer,
     stopIssueTimer
   } from './issue-timer'
@@ -50,8 +49,6 @@
       timer = result[0]
       now = Date.now()
     })
-    const legacyKey = `tracker:issue-timer:${getCurrentWorkspaceUuid()}:${account.uuid}`
-    await migrateStoredIssueTimer(client, localStorage, legacyKey, space._id, timerId)
   }
 
   async function notify(label: IntlString, params: Record<string, string> = {}): Promise<void> {
@@ -62,7 +59,7 @@
     void initialize().catch((err) => setPlatformStatus(unknownError(err)))
   })
 
-  $: running = timer !== undefined && timer.stoppedAt === undefined
+  $: running = timer !== undefined && timer.stoppedAt == null
   $: if (running && tick === undefined) {
     tick = setInterval(() => (now = Date.now()), 1000)
   } else if (!running && tick !== undefined) {
@@ -144,7 +141,7 @@
 
   async function logToAnotherIssue(): Promise<void> {
     const timed = timer
-    if (timed?.stoppedAt === undefined || busy || reviewing) return
+    if (timed?.stoppedAt == null || busy || reviewing) return
     busy = true
     try {
       const projects = await client.findAll(tracker.class.Project, {})
@@ -204,7 +201,7 @@
   $: label =
     timer === undefined
       ? tracker.string.StartTimer
-      : timer.stoppedAt === undefined
+      : timer.stoppedAt == null
         ? otherIssue
           ? tracker.string.StopTimerOnIssue
           : tracker.string.StopTimer
@@ -237,7 +234,7 @@
       disabled={busy || reviewing || personalSpace === undefined}
       on:click={() => updateTimer()}
     />
-    {#if timer !== undefined && timer.stoppedAt !== undefined && timer.reportId === missingReportId}
+    {#if timer !== undefined && timer.stoppedAt != null && timer.reportId === missingReportId}
       <Button
         kind="ghost"
         size="medium"
