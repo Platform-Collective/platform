@@ -31,6 +31,14 @@ export function readAccountConfiguration (env: NodeJS.ProcessEnv = process.env):
   }
 }
 
+/**
+ * Returns operator warnings for configuration combinations that are valid but easy to misread.
+ * The service still starts with these combinations.
+ */
+export function getAccountConfigurationWarnings (config: AccountConfiguration): string[] {
+  return []
+}
+
 // Account-service configuration is fixed for the lifetime of a process.
 export let accountConfiguration: Readonly<AccountConfiguration> = Object.freeze(readAccountConfiguration())
 

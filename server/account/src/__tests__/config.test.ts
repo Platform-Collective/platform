@@ -12,7 +12,12 @@
 // limitations under the License.
 //
 
-import { accountConfiguration, overrideAccountConfigurationForTests, readAccountConfiguration } from '../config'
+import {
+  accountConfiguration,
+  getAccountConfigurationWarnings,
+  overrideAccountConfigurationForTests,
+  readAccountConfiguration
+} from '../config'
 
 describe('account configuration', () => {
   test('keeps registration enabled by default', () => {
@@ -60,6 +65,23 @@ describe('account configuration', () => {
     expect(() => readAccountConfiguration({ ACCOUNT_SIGNUP_MODE: signupMode })).toThrow(
       `Unsupported ACCOUNT_SIGNUP_MODE value: ${signupMode}`
     )
+  })
+
+  test('warns when invite-or-SSO mode also blocks new SSO accounts through DISABLE_SIGNUP', () => {
+    const warnings = getAccountConfigurationWarnings(
+      readAccountConfiguration({ ACCOUNT_SIGNUP_MODE: 'invite_or_sso', DISABLE_SIGNUP: 'true' })
+    )
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('ALLOW_PROVIDER_SIGNUP=true')
+  })
+
+  test.each([
+    {},
+    { ACCOUNT_SIGNUP_MODE: 'invite_or_sso' },
+    { ACCOUNT_SIGNUP_MODE: 'invite_or_sso', DISABLE_SIGNUP: 'true', ALLOW_PROVIDER_SIGNUP: 'true' },
+    { DISABLE_SIGNUP: 'true' }
+  ])('does not warn for %p', (env) => {
+    expect(getAccountConfigurationWarnings(readAccountConfiguration(env))).toEqual([])
   })
 
   test('uses frozen configuration snapshots and restores test overrides', () => {
