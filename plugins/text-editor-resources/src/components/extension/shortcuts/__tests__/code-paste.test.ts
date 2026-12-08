@@ -86,7 +86,7 @@ describe('SmartPaste structured HTML', () => {
   it('turns a bare multiline code fragment into a block without losing whitespace', () => {
     const code = '\nconst value = 1\n\tconsole.log(value)\n'
 
-    pasteHTML('<code class="language-javascript">' + code + '</code>')
+    pasteHTML('<code class="language-javascript" style="white-space: pre">' + code + '</code>')
 
     expect(editor.getJSON().content).toEqual([
       { type: 'codeBlock', attrs: { language: 'javascript' }, content: [{ type: 'text', text: code }] }
@@ -94,7 +94,7 @@ describe('SmartPaste structured HTML', () => {
   })
 
   it('preserves text around a bare multiline code fragment', () => {
-    pasteHTML('<p>Before<code>first\n  second</code>After</p>')
+    pasteHTML('<p>Before<code style="white-space: pre-wrap">first\n  second</code>After</p>')
 
     expect(editor.getJSON().content).toEqual([
       { type: 'paragraph', content: [{ type: 'text', text: 'Before' }] },
@@ -108,6 +108,29 @@ describe('SmartPaste structured HTML', () => {
 
     expect(editor.getJSON().content).toEqual([
       { type: 'codeBlock', attrs: { language: null }, content: [{ type: 'text', text: 'first\n  second\n' }] }
+    ])
+  })
+
+  it('keeps inline code that is only wrapped in the HTML source inline', () => {
+    pasteHTML('<p>Run the <code>git\n  commit</code> command first.</p>')
+
+    expect(editor.getJSON().content).toEqual([
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'Run the ' },
+          { type: 'text', marks: [{ type: 'code' }], text: 'git commit' },
+          { type: 'text', text: ' command first.' }
+        ]
+      }
+    ])
+  })
+
+  it('turns code into a block when an ancestor preserves line breaks', () => {
+    pasteHTML('<div style="white-space: pre-line"><code>first\nsecond</code></div>')
+
+    expect(editor.getJSON().content).toEqual([
+      { type: 'codeBlock', attrs: { language: null }, content: [{ type: 'text', text: 'first\nsecond' }] }
     ])
   })
 
@@ -169,7 +192,7 @@ describe('SmartPaste structured HTML', () => {
     pasteHTML(
       '<p class="MsoListParagraph" style="mso-list:l0 level1 lfo1">' +
         '<!--[if !supportLists]--><span style="mso-list:Ignore">1.<span>&nbsp;&nbsp;</span></span><!--[endif]-->' +
-        'Item</p><p>Run<code>first\n  second</code></p>'
+        'Item</p><p>Run<code style="white-space: pre">first\n  second</code></p>'
     )
 
     expect(editor.getJSON().content).toEqual([
