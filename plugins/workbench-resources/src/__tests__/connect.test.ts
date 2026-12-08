@@ -299,6 +299,40 @@ describe('workspace endpoint revalidation', () => {
     expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(2)
   })
 
+  it('runs one delayed check at the end of the cooldown for reconnects inside it', async () => {
+    jest.useFakeTimers()
+    await options.onConnect?.(ClientConnectEvent.Reconnected, 'session', undefined)
+    await jest.advanceTimersByTimeAsync(0)
+    expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(1)
+
+    // The workspace moves now; the reconnects below land inside the cooldown.
+    mockAccountSelectWorkspace.mockResolvedValue(moved)
+    await jest.advanceTimersByTimeAsync(10_000)
+    await options.onConnect?.(ClientConnectEvent.Reconnected, 'session', undefined)
+    await options.onConnect?.(ClientConnectEvent.Refresh, 'session', undefined)
+    await jest.advanceTimersByTimeAsync(19_999)
+    expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(1)
+    expect(reload).not.toHaveBeenCalled()
+
+    await jest.advanceTimersByTimeAsync(1)
+    expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(2)
+    expect(reload).toHaveBeenCalledTimes(1)
+
+    // Only one delayed check was scheduled for the whole burst.
+    await jest.advanceTimersByTimeAsync(60_000)
+    expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels the delayed check on disconnect', async () => {
+    jest.useFakeTimers()
+    await options.onConnect?.(ClientConnectEvent.Reconnected, 'session', undefined)
+    await jest.advanceTimersByTimeAsync(0)
+    await options.onConnect?.(ClientConnectEvent.Reconnected, 'session', undefined)
+    await disconnect()
+    await jest.advanceTimersByTimeAsync(60_000)
+    expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(1)
+  })
+
   it('reads the refreshed token after the random delay', async () => {
     jest.useFakeTimers()
     jest.mocked(Math.random).mockReturnValue(0.5)
