@@ -85,7 +85,17 @@ export interface ProviderSessionOptions {
   authMethod?: string
 }
 
-/** Reissues a session token without widening its identity or permissions. */
+/**
+ * Mints a session token for `account` that keeps the time bounds (`exp`, `nbf`) of
+ * an already verified token, so reissue never extends a bounded session.
+ *
+ * Only `account`, `workspace` and `extra` are written, and an explicit `extra`
+ * replaces the original extras instead of merging them. `grant` and `sub` are never
+ * copied: a delegated token reissued here loses its delegation instead of carrying it
+ * into another workspace or account. The helper does not authorize anything; callers
+ * must already have checked that the input token kind, the target account and the
+ * workspace are permitted for their operation.
+ */
 export function reissueToken (
   decoded: Token,
   workspace?: WorkspaceUuid,
