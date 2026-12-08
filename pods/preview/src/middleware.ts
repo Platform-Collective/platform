@@ -14,11 +14,53 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import { MeasureContext, systemAccountUuid } from '@hcengineering/core'
-import { extractToken } from '@hcengineering/server-client'
+import { type AccountUuid, AccountRole, MeasureContext, systemAccountUuid } from '@hcengineering/core'
+import { PlatformError } from '@hcengineering/platform'
+import { extractToken, getAccountClient, readToken } from '@hcengineering/server-client'
 import { Token } from '@hcengineering/server-token'
 import { type Response, type Request, type NextFunction, type RequestHandler, type ErrorRequestHandler } from 'express'
+import { LRUCache } from 'lru-cache'
 import { HttpError } from './error'
+
+const previewRoles = new Set([
+  AccountRole.Guest,
+  AccountRole.User,
+  AccountRole.Maintainer,
+  AccountRole.Owner,
+  AccountRole.Admin
+])
+
+const networkErrorCodes = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET'
+])
+
+const workspaceMemberships = new LRUCache<AccountUuid, Set<string>, string>({
+  max: 1000,
+  ttl: 30_000,
+  fetchMethod: async (account, _cached, { context: credential }) => {
+    const client = getAccountClient(credential)
+    // Keep the membership endpoint's workspace status checks and require a role from the login endpoint.
+    const [workspaces, loginInfo] = await Promise.all([client.getUserWorkspaces(), client.getLoginWithWorkspaceInfo()])
+    if (loginInfo.account !== account) {
+      return new Set()
+    }
+
+    const allowed = new Set<string>()
+    for (const { uuid } of workspaces) {
+      const role = loginInfo.workspaces[uuid]?.role
+      if (role != null && previewRoles.has(role)) {
+        allowed.add(uuid)
+      }
+    }
+    return allowed
+  }
+})
 
 export interface KeepAliveOptions {
   timeout: number
@@ -66,12 +108,34 @@ export const withAuthorization = (req: RequestWithAuth, res: Response, next: Nex
   }
 }
 
+function isAccountSession (token: Token): boolean {
+  // Action tokens and scoped grants must not gain the account's workspace memberships.
+  return (
+    token.workspace == null &&
+    token.grant == null &&
+    token.sub == null &&
+    token.extra?.accountSession === 'true' &&
+    Object.keys(token.extra).every((key) => key === 'accountSession' || key === 'authMethod' || key === 'admin')
+  )
+}
+
 /**
  * Validates blob route params and ensures the caller's token grants access to
  * the workspace taken from the URL. Must run after `withAuthorization`, which
  * guarantees a token is present.
  */
-export const withBlob = (req: RequestWithAuth, res: Response, next: NextFunction): void => {
+export function createBlobAuthorization (checkAccountMembership: boolean): RequestHandler {
+  return (req: RequestWithAuth, res, next) => {
+    void authorizeBlob(req, res, next, checkAccountMembership)
+  }
+}
+
+async function authorizeBlob (
+  req: RequestWithAuth,
+  res: Response,
+  next: NextFunction,
+  checkAccountMembership: boolean
+): Promise<void> {
   try {
     const workspace = req.params.workspace
     const name = req.params.name
@@ -91,13 +155,45 @@ export const withBlob = (req: RequestWithAuth, res: Response, next: NextFunction
     const hasWorkspaceAccess =
       (token.workspace as string) === workspace || token.account === systemAccountUuid || token.extra?.admin === 'true'
     if (!hasWorkspaceAccess) {
-      throw new HttpError(401, 'Unauthorized')
+      const credential = checkAccountMembership && isAccountSession(token) ? readToken(req.headers) : undefined
+      if (credential === undefined) {
+        throw new HttpError(401, 'Unauthorized')
+      }
+
+      const memberships = await workspaceMemberships.fetch(token.account, { context: credential }).catch((cause) => {
+        throw new HttpError(503, 'Workspace membership could not be verified', { cause })
+      })
+      if (memberships?.has(workspace) !== true) {
+        throw new HttpError(401, 'Unauthorized')
+      }
+
+      res.setHeader('Cache-Control', 'private, no-store')
     }
 
     next()
   } catch (err: any) {
     next(err)
   }
+}
+
+function accountFailureReason (cause: unknown): string {
+  if (cause instanceof Error) {
+    const networkError: unknown = cause.cause
+    if (networkError instanceof Error && 'code' in networkError) {
+      const code = networkError.code
+      if (typeof code === 'string' && networkErrorCodes.has(code)) {
+        return code
+      }
+    }
+    const status = /^Failed to fetch: ([45]\d{2})(?: |$)/.exec(cause.message)?.[1]
+    if (status !== undefined) {
+      return `HTTP ${status}`
+    }
+    if (cause instanceof PlatformError) return 'Account service RPC error'
+    if (cause instanceof SyntaxError) return 'Invalid account service response'
+    if (cause instanceof TypeError) return 'Account service request failed'
+  }
+  return 'Account service lookup failed'
 }
 
 export interface ErrorHandlerOptions {
@@ -108,13 +204,17 @@ export const errorHandler = (options: ErrorHandlerOptions): ErrorRequestHandler 
   const { ctx } = options
 
   return (err: any, req: Request, res: Response, _next: NextFunction): void => {
-    ctx.error(err.message, { code: err.code, message: err.message })
-
     if (err instanceof HttpError) {
+      ctx.error(err.message, {
+        code: err.code,
+        message: err.message,
+        ...(err.cause !== undefined ? { cause: accountFailureReason(err.cause) } : {})
+      })
       res.status(err.code).json({ message: err.message })
       return
     }
 
+    ctx.error(err.message, { code: err.code, message: err.message })
     Analytics.handleError(err)
 
     res.status(500).json({ message: err.message ?? 'Internal Server Error' })

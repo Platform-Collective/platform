@@ -26,6 +26,7 @@ import serverToken, { decodeToken, TokenError } from '@hcengineering/server-toke
 import cors from '@koa/cors'
 import type Cookies from 'cookies'
 import { type IncomingHttpHeaders } from 'http'
+import { once } from 'node:events'
 import Koa from 'koa'
 import bodyParser from 'koa-bodyparser'
 import Router from 'koa-router'
@@ -54,7 +55,11 @@ function parseIntEnv (name: string, fallback: number): number {
 /**
  * @public
  */
-export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap, onClose?: () => void): void {
+export async function serveAccount (
+  measureCtx: MeasureContext,
+  brandings: BrandingMap,
+  onClose?: () => void
+): Promise<void> {
   console.log('Starting account service with brandings: ', brandings)
   const ACCOUNT_PORT = parseInt(process.env.ACCOUNT_PORT ?? '3000')
   const dbUrl = process.env.DB_URL
@@ -150,13 +155,16 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
   const methods = getMethods(hasSignUp)
 
   const dbNs = process.env.DB_NS
-  const accountsDb = getAccountDB(dbUrl, dbNs)
-  const migrations = accountsDb.then(async ([db]) => {
-    if (oldAccsUrl !== undefined) {
+  const [db, closeAccountsDb] = await getAccountDB(dbUrl, dbNs)
+  if (oldAccsUrl !== undefined) {
+    try {
       await migrateFromOldAccounts(oldAccsUrl, db, oldAccsNs)
       console.log('Migrations verified/done')
+    } catch (err) {
+      closeAccountsDb()
+      throw err
     }
-  })
+  }
 
   const app = new Koa()
   const router = new Router()
@@ -173,12 +181,7 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
     measureCtx,
     app,
     router,
-    new Promise((resolve) => {
-      void accountsDb.then((res) => {
-        const [db] = res
-        resolve(db)
-      })
-    }),
+    Promise.resolve(db),
     serverSecret,
     frontURL,
     brandings,
@@ -186,15 +189,14 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
     authProviderShutdownController.signal
   )
 
-  void accountsDb.then((res) => {
-    const [db] = res
-    setInterval(
-      () => {
-        void cleanExpiredOtp(db)
-      },
-      3 * 60 * 1000
-    )
-  })
+  const otpCleanupTimer = setInterval(
+    () => {
+      void cleanExpiredOtp(db).catch((err) => {
+        measureCtx.error('OTP cleanup failed', { err })
+      })
+    },
+    3 * 60 * 1000
+  ).unref()
 
   // Cross-workspace unread indicator: consume the queue the notification trigger
   // publishes to and raise workspace_members.has_unread in bulk. Only when a
@@ -203,10 +205,7 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
   let unreadConsumer: ConsumerHandle | undefined
   if (process.env.QUEUE_CONFIG !== undefined) {
     unreadQueue = getPlatformQueue('account')
-    void accountsDb.then((res) => {
-      const [db] = res
-      unreadConsumer = startWorkspaceMemberUnreadConsumer(measureCtx, unreadQueue as PlatformQueue, db)
-    })
+    unreadConsumer = startWorkspaceMemberUnreadConsumer(measureCtx, unreadQueue, db)
   } else {
     measureCtx.warn('QUEUE_CONFIG is not set, cross-workspace unread indicator will not be updated')
   }
@@ -426,9 +425,6 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
       return
     }
 
-    const [db] = await accountsDb
-    await migrations
-
     const branding = getBranding(ctx)
 
     let source = ''
@@ -479,19 +475,26 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
 
   app.use(router.routes()).use(router.allowedMethods())
 
-  const server = app.listen(ACCOUNT_PORT, () => {
-    console.log(`server started on port ${ACCOUNT_PORT}`)
-  })
-
+  let server: ReturnType<Koa['listen']> | undefined
   const close = (): void => {
+    if (authProviderShutdownController.signal.aborted) return
     authProviderShutdownController.abort()
+    clearInterval(otpCleanupTimer)
     onClose?.()
     void unreadConsumer?.close()
     void unreadQueue?.shutdown()
-    void accountsDb.then(([, closeAccountsDb]) => {
-      closeAccountsDb()
+    closeAccountsDb()
+    server?.close()
+  }
+
+  try {
+    server = app.listen(ACCOUNT_PORT, () => {
+      console.log(`server started on port ${ACCOUNT_PORT}`)
     })
-    server.close()
+    await once(server, 'listening')
+  } catch (err) {
+    close()
+    throw err
   }
 
   process.on('uncaughtException', (e) => {

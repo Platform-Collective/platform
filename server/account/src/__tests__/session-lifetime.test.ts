@@ -90,7 +90,7 @@ describe('bounded provider sessions', () => {
       type,
       value: 'subject'
     })
-    expect(result?.token).toBe(generateToken(account, undefined, {}))
+    expect(result?.token).toBe(generateToken(account, undefined, { accountSession: 'true' }))
   })
 
   test('configured login and invite preserve expiry and OIDC extras through workspace selection', async () => {
@@ -109,7 +109,11 @@ describe('bounded provider sessions', () => {
       false,
       options
     )
-    expect(decodeToken(login?.token ?? '')).toEqual({ account, extra: { authMethod: 'oidc', admin: 'true' }, exp })
+    expect(decodeToken(login?.token ?? '')).toEqual({
+      account,
+      extra: { accountSession: 'true', authMethod: 'oidc', admin: 'true' },
+      exp
+    })
     const selected = await selectWorkspace(ctx, db, null, login?.token ?? '', {
       workspaceUrl: 'test',
       kind: 'external'
@@ -118,7 +122,7 @@ describe('bounded provider sessions', () => {
       account,
       workspace,
       exp,
-      extra: { authMethod: 'oidc', admin: 'true' }
+      extra: { accountSession: 'true', authMethod: 'oidc', admin: 'true' }
     })
     const invited = await joinWithProvider(
       ctx,
@@ -136,8 +140,10 @@ describe('bounded provider sessions', () => {
       account,
       workspace,
       exp,
-      extra: { authMethod: 'oidc', admin: 'true' }
+      extra: { accountSession: 'true', authMethod: 'oidc' }
     })
+    // The invite token is minted from the account session marker only, as on develop.
+    expect(decodeToken(invited?.token ?? '').extra?.admin).toBeUndefined()
   })
 
   test('creating and leaving workspaces retain deadlines', async () => {

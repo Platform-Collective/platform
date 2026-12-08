@@ -571,6 +571,8 @@ export interface SessionRequest {
 
 export interface ClientSessionCtx {
   ctx: MeasureContext
+  /** Set to false for server-side presence reads and writes that should not refresh client activity. */
+  trackActivity?: boolean
 
   pipeline: Pipeline
   socialStringsToUsers: Map<

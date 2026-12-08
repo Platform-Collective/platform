@@ -22,6 +22,7 @@ import { Analytics } from '@hcengineering/analytics'
 import {
   generateId,
   platformNow,
+  safeHttpLogFormat,
   systemAccountUuid,
   type MeasureContext,
   type Tx,
@@ -142,7 +143,7 @@ export function startHttpServer (
 
   const myStream = new MyStream()
 
-  app.use(morgan('short', { stream: myStream }))
+  app.use(morgan(safeHttpLogFormat, { stream: myStream }))
 
   const getUsers = (): any => Array.from(sessions.sessions.entries()).map(([k, v]) => v.session.getUser())
 
@@ -498,6 +499,10 @@ export function startHttpServer (
     }
 
     if (webSocketData.session instanceof Promise) {
+      const handleSessionError = (err: unknown): void => {
+        cs.close()
+        ctx.error('unexpected error in websocket', { err })
+      }
       void webSocketData.session.then((s) => {
         if ('error' in s) {
           void cs.send(
@@ -523,10 +528,7 @@ export function startHttpServer (
               cs.close()
             })
         }
-      })
-      void webSocketData.session.catch((err) => {
-        ctx.error('unexpected error in websocket', { err })
-      })
+      }, handleSessionError)
     }
 
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
