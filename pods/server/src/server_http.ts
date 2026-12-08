@@ -606,20 +606,9 @@ export function startHttpServer (
       if (LOGGING_ENABLED) {
         ctx.error('invalid token', err)
       }
+      const terminate = isExpiredOidcTokenError(err, token)
       wss.handleUpgrade(request, socket, head, (ws) => {
-        const resp: Response<any> = {
-          id: -1,
-          error: UNAUTHORIZED,
-          result: 'hello',
-          ...(isExpiredOidcTokenError(err, token) ? { terminate: true } : {})
-        }
-        ws.send(rpcHandler.serialize(resp, false), { binary: false })
-        ws.onmessage = (msg) => {
-          const resp: Response<any> = {
-            error: UNAUTHORIZED
-          }
-          ws.send(rpcHandler.serialize(resp, false), { binary: false })
-        }
+        rejectUnauthorizedHandshake(ws, (resp) => rpcHandler.serialize(resp, false), terminate)
       })
     }
   })
@@ -650,6 +639,30 @@ export function startHttpServer (
     )
   }
 }
+/** Delivery window for the terminating response before a rejected socket is closed. */
+export const REJECTED_HANDSHAKE_CLOSE_DELAY_MS = 250
+
+/**
+ * Answers a WebSocket handshake whose token failed verification. The socket never
+ * gets an authorized session; every further message is answered with UNAUTHORIZED.
+ */
+export function rejectUnauthorizedHandshake (
+  ws: WebSocket,
+  serialize: (resp: Response<any>) => any,
+  terminate: boolean
+): void {
+  const resp: Response<any> = {
+    id: -1,
+    error: UNAUTHORIZED,
+    result: 'hello',
+    ...(terminate ? { terminate: true } : {})
+  }
+  ws.send(serialize(resp), { binary: false })
+  ws.onmessage = () => {
+    ws.send(serialize({ error: UNAUTHORIZED }), { binary: false })
+  }
+}
+
 /** Creates the transport used by session expiry notification and bounded shutdown. */
 export function createWebsocketClientSocket (
   ws: WebSocket,
