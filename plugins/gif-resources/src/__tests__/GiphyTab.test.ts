@@ -230,3 +230,16 @@ test('the initial trending page is not lost when the input changed and was clear
   expect(mockGiphyTrending).toHaveBeenCalledTimes(2)
   expect(mockGiphyTrending).toHaveBeenLastCalledWith(PAGE, 0, expect.any(AbortSignal))
 })
+
+test("the footer shows GIPHY's official attribution mark, not just text, and loads nothing from GIPHY", async () => {
+  const { target } = await mount()
+
+  const mark = target.querySelector<HTMLImageElement>('.giphyTab-attribution img')
+  expect(mark).not.toBeNull()
+  // Inlined, so showing the mark makes no request to GIPHY.
+  expect(mark?.getAttribute('src')).toMatch(/^data:image\/png;base64,/)
+  expect(mark?.getAttribute('width')).toBe('200')
+  expect(mark?.getAttribute('height')).toBe('42')
+  // The words stay available to screen readers.
+  expect(target.querySelector('.giphyTab-attribution .giphyTab-visuallyHidden')).not.toBeNull()
+})

@@ -16,6 +16,7 @@
   import { createEventDispatcher, onDestroy } from 'svelte'
   import { Label, Spinner, EditBox, IconSearch } from '@hcengineering/ui'
   import gifPlugin from '@hcengineering/gif'
+  import { GIPHY_ATTRIBUTION_HEIGHT, GIPHY_ATTRIBUTION_MARK, GIPHY_ATTRIBUTION_WIDTH } from '../giphyAttribution'
   import { giphySearch, giphyTrending, GiphyRateLimited, mergeGifs, type GiphyGif } from '../giphy'
 
   export let active: boolean = false
@@ -205,10 +206,19 @@
   <!--
     Required by the GIPHY API terms: "We require all apps that use the GIPHY API to
     conspicuously display 'Powered By GIPHY' attribution marks where the API is utilized."
+    This is one of GIPHY's approved marks (see giphyAttribution.ts), not text. The visually hidden
+    label keeps the words available to screen readers.
     Do not remove this to save a row of pixels.
   -->
   <div class="giphyTab-attribution">
-    <Label label={gifPlugin.string.PoweredByGiphy} />
+    <img
+      class="giphyTab-attributionMark"
+      src={GIPHY_ATTRIBUTION_MARK}
+      width={GIPHY_ATTRIBUTION_WIDTH}
+      height={GIPHY_ATTRIBUTION_HEIGHT}
+      alt=""
+    />
+    <span class="giphyTab-visuallyHidden"><Label label={gifPlugin.string.PoweredByGiphy} /></span>
   </div>
 </div>
 
@@ -313,10 +323,24 @@
   .giphyTab-attribution {
     flex-shrink: 0;
     padding: 0.375rem 0.5rem;
-    font-size: 0.6875rem;
-    letter-spacing: 0.04em;
     text-align: center;
-    color: var(--theme-dark-color);
     border-top: 1px solid var(--theme-popup-divider);
+  }
+
+  .giphyTab-attributionMark {
+    display: block;
+    margin: 0 auto;
+    // 200x42 is the pack's small horizontal mark; scaled down, never stretched.
+    width: 7.5rem;
+    height: auto;
+  }
+
+  .giphyTab-visuallyHidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 </style>
