@@ -465,6 +465,9 @@ sequenceDiagram
   Grant-based provisioning of new accounts is also blocked; existing accounts can still redeem grants.
   Enabling the mode does not reset existing `allowReadOnlyGuest` or `allowGuestSignUp` workspace flags. Existing guest
   access remains available, but guest signup cannot create new accounts; workspace owners can still disable both flags.
+  `DISABLE_SIGNUP=true` still applies on top of this mode: without `ALLOW_PROVIDER_SIGNUP=true` it also blocks new
+  accounts through SSO providers, so only invites (and existing accounts) remain. The account service logs a warning
+  at startup for this combination.
 
 ### Feature Flags
 - `COMMUNICATION_API_ENABLED`: `true`
