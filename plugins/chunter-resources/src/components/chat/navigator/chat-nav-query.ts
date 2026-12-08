@@ -62,11 +62,7 @@ export function mergeChatNavResults (
  * The limit applies only to the remaining documents, so contexts without a loadable document
  * do not take up places. The caller merges the results and adds up the totals.
  */
-export function getChatNavQueries (
-  contexts: ChatNavContext[],
-  isSpace: boolean,
-  limit: number
-): ChatNavPartQuery[] {
+export function getChatNavQueries (contexts: ChatNavContext[], isSpace: boolean, limit: number): ChatNavPartQuery[] {
   if (limit === -1) {
     return [
       {

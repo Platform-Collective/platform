@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Doc, Ref, Space } from '@hcengineering/core'
-import { getChatNavQueries, getChatNavQuery, mergeChatNavResults, type ChatNavContext, type ChatNavResult } from './chat-nav-query'
+import {
+  getChatNavQueries,
+  getChatNavQuery,
+  mergeChatNavResults,
+  type ChatNavContext,
+  type ChatNavResult
+} from './chat-nav-query'
 
 jest.mock(
   '@hcengineering/core',

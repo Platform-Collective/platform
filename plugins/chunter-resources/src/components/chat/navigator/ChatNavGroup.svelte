@@ -43,7 +43,15 @@
   const inboxClient = InboxNotificationsClientImpl.getClient()
   const contextsStore = inboxClient.contexts
   const contextByDocStore = inboxClient.contextByDoc
-  const objectsQueryByClass = new Map<Ref<Class<Doc>>, { queries: Partial<Record<ChatNavPart, LiveQuery>>, results: Partial<Record<ChatNavPart, ChatNavResult>>, activeParts: ChatNavPart[], limit: number }>()
+  const objectsQueryByClass = new Map<
+    Ref<Class<Doc>>,
+    {
+      queries: Partial<Record<ChatNavPart, LiveQuery>>
+      results: Partial<Record<ChatNavPart, ChatNavResult>>
+      activeParts: ChatNavPart[]
+      limit: number
+    }
+  >()
 
   let contexts: DocNotifyContext[] = []
   let objectsByClass = new Map<Ref<Class<Doc>>, { docs: Doc[], total: number }>()
