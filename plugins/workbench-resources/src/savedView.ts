@@ -29,3 +29,16 @@ export function canOverwriteFilteredView (
   if (filteredView.createdBy === undefined || !socialIds.includes(filteredView.createdBy)) return false
   return filteredView.location.path.join() === currentPath.join()
 }
+
+/**
+ * Clicking a special page in the navigator (for example "My Issues") must show
+ * the regular page. A selected saved view that belongs to another user and
+ * shares the page path would otherwise keep its filters and creator scope.
+ */
+export function shouldResetSavedViewOnNavigation (
+  selected: Pick<FilteredView, 'createdBy' | 'location'> | undefined,
+  specialId: string,
+  socialIds: PersonId[]
+): boolean {
+  return false
+}

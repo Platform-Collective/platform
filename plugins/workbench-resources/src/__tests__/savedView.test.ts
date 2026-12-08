@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 import type { PersonId } from '@hcengineering/core'
-import { canOverwriteFilteredView } from '../savedView'
+import { canOverwriteFilteredView, shouldResetSavedViewOnNavigation } from '../savedView'
 
 const owner = 'owner-id' as PersonId
 const other = 'other-id' as PersonId
@@ -41,5 +41,30 @@ describe('canOverwriteFilteredView', () => {
 
   it('does not allow another user to clear all saved filters', () => {
     expect(canOverwriteFilteredView(savedView, [other], path, 0)).toBe(false)
+  })
+})
+
+describe('shouldResetSavedViewOnNavigation', () => {
+  const myIssuesView = { createdBy: other, location: { path: ['workbench', 'ws', 'tracker', 'my-issues'] } }
+
+  it('resets when another user\'s saved view of the clicked page is selected', () => {
+    expect(shouldResetSavedViewOnNavigation(myIssuesView, 'my-issues', [owner])).toBe(true)
+  })
+
+  it('keeps the user\'s own saved view', () => {
+    expect(shouldResetSavedViewOnNavigation(myIssuesView, 'my-issues', [other])).toBe(false)
+  })
+
+  it('keeps a saved view of a different page', () => {
+    expect(shouldResetSavedViewOnNavigation(myIssuesView, 'issues', [owner])).toBe(false)
+  })
+
+  it('does nothing without a selected saved view', () => {
+    expect(shouldResetSavedViewOnNavigation(undefined, 'my-issues', [owner])).toBe(false)
+  })
+
+  it('treats a saved view without creator as foreign', () => {
+    const noCreator = { createdBy: undefined, location: myIssuesView.location }
+    expect(shouldResetSavedViewOnNavigation(noCreator, 'my-issues', [owner])).toBe(true)
   })
 })
