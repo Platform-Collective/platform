@@ -32,6 +32,8 @@
     SearchEdit,
     Spinner,
     deviceOptionsStore as deviceInfo,
+    matchWorkspaceSearch,
+    WORKSPACE_SEARCH_THRESHOLD,
     showPopup,
     ticker
   } from '@hcengineering/ui'
@@ -43,6 +45,7 @@
     getAccount,
     getAccountDisplayName,
     getHref,
+    fetchLoginCapabilities,
     getWorkspaces,
     goTo,
     isReadOnlyGuestAccount,
@@ -60,6 +63,7 @@
   let accountPromise: Promise<LoginInfo | null>
   let account: LoginInfo | null | undefined = undefined
   let isReadOnlyGuest: boolean = true
+  let workspaceCreationAllowed = false
 
   let flagToUpdateWorkspaces = false
 
@@ -67,6 +71,8 @@
     accountPromise = getAccount()
     account = await accountPromise
     isReadOnlyGuest = await isReadOnlyGuestAccount(account)
+    const capabilities = await fetchLoginCapabilities(account?.token)
+    workspaceCreationAllowed = capabilities.workspaceCreationAllowed
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -160,7 +166,7 @@
       <Label label={login.string.WorkspaceRestoreFailedDesc} />
     {/if}
   </div>
-  {#if workspaces.length > 10}
+  {#if workspaces.length > WORKSPACE_SEARCH_THRESHOLD}
     <div class="ml-2 mr-2 mb-2 flex-grow">
       <SearchEdit bind:value={search} width={'100%'} />
     </div>
@@ -175,9 +181,7 @@
         <span class="readonly-warning"><Label label={login.string.SignUpToCreateWorkspace} /></span>
       {/if}
       <div class="form">
-        {#each workspaces
-          .filter((it) => search === '' || (it.name?.includes(search) ?? false) || it.url.includes(search))
-          .slice(0, 500) as workspace}
+        {#each workspaces.filter((it) => matchWorkspaceSearch(it, search)).slice(0, 500) as workspace}
           {@const wsName = workspace.name ?? workspace.url}
           {@const lastUsageDays =
             workspace.lastVisit === undefined
@@ -213,7 +217,7 @@
           </div>
         {/each}
 
-        {#if workspaces.length === 0 && account?.token != null}
+        {#if workspaces.length === 0 && account?.token != null && (isReadOnlyGuest || workspaceCreationAllowed)}
           <div class="form-row send">
             <Button
               label={isReadOnlyGuest ? login.string.SignUp : login.string.CreateWorkspace}
@@ -229,7 +233,7 @@
     </Scroller>
     <div class="grow-separator" />
     <div class="footer">
-      {#if workspaces.length > 0 && !isReadOnlyGuest}
+      {#if workspaces.length > 0 && !isReadOnlyGuest && workspaceCreationAllowed}
         <div>
           <span><Label label={login.string.WantAnotherWorkspace} /></span>
           <NavLink
