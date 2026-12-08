@@ -28,6 +28,11 @@ const ISSUE = 'tracker:class:Issue' as Ref<Class<Doc>>
 const RELATED = 'tracker:class:RelatedIssueTarget' as Ref<Class<Doc>>
 const MIXIN = 'tracker:mixin:IssueExtension' as Ref<Mixin<Doc>>
 const STORED_ALIAS = 'stored-alias' as Ref<Doc>
+// Classes the mocked model currently declares as server-only.
+let serverOnlyClasses = new Set<string>()
+beforeEach(() => {
+  serverOnlyClasses = new Set([ALIAS])
+})
 const PROJECT = 'project' as Ref<Space>
 const author = 'author' as PersonId
 const factory = new TxFactory(author)
@@ -52,10 +57,10 @@ async function setup (
       getAncestors: (cls: string) => [cls],
       findClass: (cls: string) => ({ _id: cls }),
       findDomain: (cls: string) => (cls.startsWith('tracker:') ? 'tracker' : undefined),
-      getMixinClasses: (mixin: string) => (mixin === core.mixin.TxAccessLevel ? [ALIAS] : []),
+      getMixinClasses: (mixin: string) => (mixin === core.mixin.TxAccessLevel ? Array.from(serverOnlyClasses) : []),
       isMixin: (cls: string) => cls === MIXIN,
       classHierarchyMixin: (cls: string) =>
-        cls === ALIAS ? ({ serverOnly: true } as unknown as TxAccessLevel) : undefined,
+        serverOnlyClasses.has(cls) ? ({ serverOnly: true } as unknown as TxAccessLevel) : undefined,
       getClassifierProp: () => undefined,
       getClass: () => ({}),
       hasMixin: () => false,
@@ -204,5 +209,20 @@ describe('server-only stored class', () => {
   it('lets the system account maintain stored aliases', async () => {
     const { middleware, ctx } = await setup(AccountRole.User, false, true)
     await expect(middleware.tx(ctx, [factory.createTxRemoveDoc(ALIAS, PROJECT, STORED_ALIAS)])).resolves.toEqual({})
+  })
+
+  it('protects a class declared server-only by a model change once the change is applied', async () => {
+    serverOnlyClasses = new Set()
+    const { middleware, ctx, next } = await setup(AccountRole.Owner, false)
+    const aliasUpdate = (): Tx => factory.createTxUpdateDoc(RELATED, PROJECT, STORED_ALIAS, {})
+    next.tx.mockImplementationOnce(async () => {
+      // A concurrent request is checked before the model change reaches the hierarchy.
+      await expect(middleware.tx(ctx, [aliasUpdate()])).resolves.toEqual({})
+      serverOnlyClasses.add(ALIAS)
+      return {}
+    })
+    const modelTx = factory.createTxUpdateDoc(core.class.Class, core.space.Model, ALIAS as Ref<Class<Doc>>, {})
+    await expect(middleware.tx(ctx, [modelTx])).resolves.toEqual({})
+    await expect(middleware.tx(ctx, [aliasUpdate()])).rejects.toThrow(PlatformError)
   })
 })
