@@ -99,7 +99,7 @@ function preservesLineBreaks (element: Element): boolean {
   return false
 }
 
-/** Keep pasted code blocks: strip labels and controls around <pre> code and turn <code> with visible line breaks into a block. */
+/** Keep pasted code blocks: strip labels and controls around <pre> code and block-ify <code> with visible line breaks. */
 export function normalizeCodePastedHTML (html: string): string {
   if (!/<(?:pre|code)\b/i.test(html)) return html
 
