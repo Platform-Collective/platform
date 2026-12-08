@@ -39,3 +39,32 @@ describe('gif node html round trip in the server kit', () => {
     expect((back.content?.[0] as MarkupNode)?.content?.[0]?.type).toBe(MarkupNodeType.image)
   })
 })
+
+describe('external gif html does not carry a fetchable src', () => {
+  // TipTap builds the editor view from the schema before registering node views, so the schema
+  // rendering of an external gif must not put the URL in src, or the browser would request it
+  // before the click-to-load placeholder is shown.
+  it('serializes the external URL as data-gif-src', () => {
+    const doc: MarkupNode = {
+      type: MarkupNodeType.doc,
+      content: [
+        {
+          type: MarkupNodeType.paragraph,
+          content: [{ type: MarkupNodeType.gif, attrs: { src: 'https://media.giphy.example/a.gif' } }]
+        }
+      ]
+    }
+    const html = jsonToHTML(doc, [ServerKit])
+    expect(html).toContain('data-gif-src="https://media.giphy.example/a.gif"')
+    expect(html).not.toMatch(/\ssrc=/)
+  })
+
+  it('parses data-gif-src and the older src form back to the external URL', () => {
+    for (const attr of ['data-gif-src', 'src']) {
+      const back = htmlToJSON(`<p><img data-type="gif" ${attr}="https://media.giphy.example/a.gif"></p>`, [ServerKit])
+      const node = (back.content?.[0] as MarkupNode)?.content?.[0]
+      expect(node?.type).toBe(MarkupNodeType.gif)
+      expect(node?.attrs?.src).toBe('https://media.giphy.example/a.gif')
+    }
+  })
+})

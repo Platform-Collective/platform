@@ -38,7 +38,12 @@ jest.mock('@hcengineering/text', () => {
       addAttributes () {
         return {
           'file-id': { default: null },
-          src: { default: null },
+          src: {
+            default: null,
+            renderHTML: (attributes: Record<string, unknown>) =>
+              attributes.src == null ? {} : { 'data-gif-src': attributes.src },
+            parseHTML: (element: HTMLElement) => element.getAttribute('data-gif-src') ?? element.getAttribute('src')
+          },
           width: { default: null },
           height: { default: null },
           alt: { default: null }
@@ -138,6 +143,49 @@ describe('gif node view, external source', () => {
     await flush()
     expect(element.querySelector('img.text-editor-gif')?.getAttribute('src')).toBe('blob:blob-1')
     expect(element.querySelector('.text-editor-gif-placeholder')).toBeNull()
+    editor.destroy()
+  })
+})
+
+describe('gif node view, external source: no transient GIPHY request while the editor is created', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+    jest.restoreAllMocks()
+  })
+
+  // TipTap builds the editor view from the schema before it registers node views, so the default
+  // rendering of the gif node is created first and then replaced. The gif node therefore serializes
+  // its external URL as data-gif-src (foundations/core/packages/text/src/nodes/gif.ts), never src.
+  // This mock mirrors that schema; the real schema is covered in the text package tests.
+  it('read-only: nothing assigns a GIPHY URL to any element before the node view takes over', () => {
+    const hits: string[] = []
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const originalSetAttribute = Element.prototype.setAttribute
+    jest.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (
+      this: Element,
+      name: string,
+      value: string
+    ) {
+      if (name.toLowerCase() === 'src' && String(value).includes('giphy.com')) hits.push(String(value))
+      originalSetAttribute.call(this, name, value)
+    })
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')
+    if (descriptor?.set !== undefined) {
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const originalSet = descriptor.set
+      jest.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (
+        this: HTMLImageElement,
+        value: string
+      ) {
+        if (String(value).includes('giphy.com')) hits.push(String(value))
+          originalSet.call(this, value)
+      })
+    }
+
+    const { editor, element } = createEditor(false, { src: GIPHY_URL, alt: 'happy dance' })
+
+    expect(hits).toEqual([])
+    expect(element.querySelector('.text-editor-gif-placeholder')).not.toBeNull()
     editor.destroy()
   })
 })
