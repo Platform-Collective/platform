@@ -21,7 +21,8 @@
   import { loginFooterActions } from '../footerActions'
   import login from '../plugin'
   import { getPasswordValidationRules } from '../validations'
-  import { goTo } from '../utils'
+  import { fetchLoginCapabilities, goTo } from '../utils'
+  import { isSignUpOffered } from '../signUpAvailability'
   import Form from './Form.svelte'
   import { OtpLoginSteps, signUp, signUpOtp, type BottomAction } from '../index'
   import type { Field } from '../types'
@@ -77,6 +78,13 @@
 
   onMount(() => {
     signupStore.setSignUpFlow(true)
+    if (signUpDisabled || localLoginHidden) return
+    // The account service decides whether public sign-up is open (e.g. invite-or-SSO mode).
+    void fetchLoginCapabilities().then((capabilities) => {
+      if (!isSignUpOffered(signUpDisabled, capabilities)) {
+        goTo('login')
+      }
+    })
   })
 
   const action = {

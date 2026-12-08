@@ -12,5 +12,6 @@ export interface SignUpCapabilities {
  * service capabilities are loaded they are authoritative.
  */
 export function isSignUpOffered (signUpDisabled: boolean, capabilities?: SignUpCapabilities): boolean {
-  return !signUpDisabled
+  if (signUpDisabled) return false
+  return capabilities?.signUpEnabled !== false
 }
