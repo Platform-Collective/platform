@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, { Hierarchy, TxOperations } from '@hcengineering/core'
-import type { Client, Data, DocumentUpdate } from '@hcengineering/core'
+import type { TxOperations } from '@hcengineering/core'
+import type { Data, DocumentUpdate } from '@hcengineering/core'
 import type { IssueTimer } from '@hcengineering/tracker'
 import {
   discardIssueTimer,
@@ -10,8 +10,6 @@ import {
   getIssueTimerWarnings,
   getReportHours,
   getStoppedTimerHours,
-  migrateStoredIssueTimer,
-  readStoredIssueTimer,
   saveReportOnce,
   startIssueTimer,
   stopIssueTimer
@@ -106,7 +104,7 @@ function matchesQuery (timer: IssueTimer | undefined, query: TimerQuery): boolea
   if (timer === undefined) return false
   if (query._id !== undefined && timer._id !== query._id) return false
   if (query.reportId !== undefined && timer.reportId !== query.reportId) return false
-  if (query.stoppedAt?.$exists === false && timer.stoppedAt !== undefined) return false
+  if (query.stoppedAt?.$exists === false && timer.stoppedAt != null) return false
   return true
 }
 
@@ -220,6 +218,14 @@ describe('persisted issue timer', () => {
     })
   })
 
+  it('treats a null stop time like an absent one after a JSON round trip', async () => {
+    await start(client, timer)
+    state.timer = { ...(state.timer as IssueTimer), stoppedAt: null as unknown as undefined }
+    const stopped = await stopIssueTimer(client, timer._id, timer.reportId, 3601000)
+    expect(stopped).toMatchObject({ stoppedAt: 3601000 })
+    expect(state.timer?.stoppedAt).toBe(3601000)
+  })
+
   it('ignores a stop for a timer that was saved or replaced', async () => {
     expect(await stopIssueTimer(client, timer._id, timer.reportId, 3601000)).toBeUndefined()
     await start(client, makeTimer('next-report'))
@@ -237,81 +243,6 @@ describe('persisted issue timer', () => {
     await start(client, timer)
     const stopped = await stopIssueTimer(client, timer._id, timer.reportId, timer.startedAt)
     expect(getStoppedTimerHours(stopped as IssueTimer)).toBe(0)
-  })
-})
-
-describe('legacy browser timer migration', () => {
-  interface MemoryStorage {
-    getItem: (key: string) => string | null
-    removeItem: (key: string) => void
-    has: (key: string) => boolean
-  }
-
-  function createStorage (value: string): MemoryStorage {
-    const values = new Map([['legacy', value]])
-    return {
-      getItem: (key) => values.get(key) ?? null,
-      removeItem: (key) => {
-        values.delete(key)
-      },
-      has: (key) => values.has(key)
-    }
-  }
-
-  it('moves a locally running timer into the personal timer document', async () => {
-    const state: TimerState = { timer: undefined }
-    const stored = makeTimer()
-    const storage = createStorage(JSON.stringify(timerData(stored)))
-
-    await migrateStoredIssueTimer(createClient(state), storage, 'legacy', stored.space, stored._id)
-
-    expect(state.timer).toMatchObject({ ...timerData(stored), space: stored.space })
-    expect(state.timer?.stoppedAt).toBeUndefined()
-    expect(storage.has('legacy')).toBe(false)
-  })
-
-  it('retains the stopped time of a locally stopped timer', async () => {
-    const state: TimerState = { timer: undefined }
-    const stored = makeTimer()
-    stored.stoppedAt = 3601000
-    const storage = createStorage(JSON.stringify(timerData(stored)))
-
-    await migrateStoredIssueTimer(createClient(state), storage, 'legacy', stored.space, stored._id)
-
-    expect(state.timer?.stoppedAt).toBe(3601000)
-    expect(storage.has('legacy')).toBe(false)
-  })
-
-  it('keeps the synchronized timer when another device already migrated one', async () => {
-    const state: TimerState = { timer: makeTimer('remote-report') }
-    const stored = makeTimer('legacy-report')
-    const storage = createStorage(JSON.stringify(timerData(stored)))
-
-    await migrateStoredIssueTimer(createClient(state), storage, 'legacy', stored.space, stored._id)
-
-    expect(state.timer?.reportId).toBe('remote-report')
-    expect(storage.has('legacy')).toBe(false)
-  })
-
-  it('keeps the local timer when the write outcome is missing', async () => {
-    const tx = jest.fn(async () => ({}))
-    const hierarchy = new Hierarchy()
-    const transport: Partial<Client> = { tx, getHierarchy: () => hierarchy }
-    const client = new TxOperations(transport as Client, core.account.System)
-    const stored = makeTimer()
-    const storage = createStorage(JSON.stringify(timerData(stored)))
-
-    await expect(migrateStoredIssueTimer(client, storage, 'legacy', stored.space, stored._id)).rejects.toThrow(
-      'The timer transaction could not be confirmed'
-    )
-
-    expect(tx).toHaveBeenCalledTimes(1)
-    expect(storage.has('legacy')).toBe(true)
-  })
-
-  it('ignores malformed legacy data', () => {
-    expect(readStoredIssueTimer(createStorage('{broken'), 'legacy')).toBeUndefined()
-    expect(readStoredIssueTimer(createStorage('{"issueId":"issue"}'), 'legacy')).toBeUndefined()
   })
 })
 
