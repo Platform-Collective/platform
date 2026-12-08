@@ -74,8 +74,11 @@ const versionStorageKey = 'last_server_version'
 let _token: string | undefined
 let _client: Client | undefined
 let _clientSet: boolean = false
+// Cancels the delayed endpoint check scheduled by the current client, if any.
+let cancelPendingEndpointCheck: (() => void) | undefined
 
 export async function disconnect (): Promise<void> {
+  cancelPendingEndpointCheck?.()
   if (_client !== undefined) {
     await _client.close()
     _client = undefined
@@ -251,6 +254,7 @@ export async function connect (title: string): Promise<Client | undefined> {
   let lastOnConnectAt = 0
 
   if (_token !== token && _client !== undefined) {
+    cancelPendingEndpointCheck?.()
     // We need to flush all data from memory
     await ctx.with('purge-client', {}, async () => {
       await purgeClient()
@@ -275,15 +279,29 @@ export async function connect (title: string): Promise<Client | undefined> {
   // A random delay spreads the account service load when many clients reconnect at once
   // (e.g. after a transactor restart), a time limit drops slow checks, and only one check
   // runs at a time. It uses the account client directly, so a failure never navigates or
-  // shows anything. A cooldown after success, failure or timeout bounds repeated checks.
+  // shows anything. A cooldown after success, failure or timeout bounds repeated checks; reconnects inside it
+  // schedule a single delayed check for its end.
   let endpointCheck: Promise<void> | undefined
   let lastEndpointCheckFinishedAt: number | undefined
+  let pendingEndpointCheckTimer: ReturnType<typeof setTimeout> | undefined
+  cancelPendingEndpointCheck = () => {
+    clearTimeout(pendingEndpointCheckTimer)
+    pendingEndpointCheckTimer = undefined
+  }
   function recheckEndpoint (): void {
-    if (
-      endpointCheck !== undefined ||
-      (lastEndpointCheckFinishedAt !== undefined && Date.now() - lastEndpointCheckFinishedAt < endpointCheckCooldownMs)
-    ) {
-      return
+    if (endpointCheck !== undefined) return
+    if (lastEndpointCheckFinishedAt !== undefined) {
+      const remaining = endpointCheckCooldownMs - (Date.now() - lastEndpointCheckFinishedAt)
+      if (remaining > 0) {
+        // A move right after a check would be missed: run one check when the cooldown ends.
+        if (pendingEndpointCheckTimer === undefined) {
+          pendingEndpointCheckTimer = setTimeout(() => {
+            pendingEndpointCheckTimer = undefined
+            recheckEndpoint()
+          }, remaining)
+        }
+        return
+      }
     }
     endpointCheck = (async () => {
       try {
