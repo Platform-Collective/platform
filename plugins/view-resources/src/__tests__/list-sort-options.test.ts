@@ -314,7 +314,12 @@ describe('list status ordering', () => {
 
       const expected = direction === SortingOrder.Ascending ? ordered : [...ordered].reverse()
       for (const limit of [20, 50, 100]) {
-        const options = getListSortOptions(hierarchy, ISSUE_CLASS, { limit, sort: { status: direction } }, singleWorkflow)
+        const options = getListSortOptions(
+          hierarchy,
+          ISSUE_CLASS,
+          { limit, sort: { status: direction } },
+          singleWorkflow
+        )
         const rows = await db.findAll<Issue>(ISSUE_CLASS, {}, options)
         const expectedStatuses = expected.flatMap((it) => Array<Ref<Status>>(20).fill(it._id)).slice(0, limit)
         expect(rows.map((row) => row.status)).toEqual(expectedStatuses)
