@@ -33,6 +33,7 @@
   import { buildConfigLookup } from '../../utils'
   import { getResultOptions, getResultQuery } from '../../viewOptions'
   import ListCategories from './ListCategories.svelte'
+  import { getCategoryReadOptions } from './category-read-options'
   import { getListSorting } from './sorting'
 
   export let _class: Ref<Class<Doc>>
@@ -145,7 +146,7 @@
 
   let categoryQueryOptions: Partial<FindOptions<Doc>>
   $: categoryQueryOptions = {
-    ...noLookupSortingOptions(resultOptions),
+    ...getCategoryReadOptions(queryNoLookup, resultOptions),
     projection: {
       ...resultOptions.projection,
       _id: 1,
@@ -213,11 +214,6 @@
       }
     }
     return newQuery
-  }
-
-  function noLookupSortingOptions(options: FindOptions<Doc>): FindOptions<Doc> {
-    const { lookup, sort, ...resultOptions } = options
-    return resultOptions
   }
 
   const dispatch = createEventDispatcher()
