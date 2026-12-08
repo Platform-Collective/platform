@@ -64,7 +64,7 @@ describe('shouldResetSavedViewOnNavigation', () => {
   })
 
   it('treats a saved view without creator as foreign', () => {
-    const noCreator = { createdBy: undefined, location: myIssuesView.location }
+    const noCreator = { createdBy: undefined as unknown as PersonId, location: myIssuesView.location }
     expect(shouldResetSavedViewOnNavigation(noCreator, 'my-issues', [owner])).toBe(true)
   })
 })
