@@ -35,7 +35,13 @@ export interface ChatNavQuery {
  */
 export function getChatNavQueries (contexts: ChatNavContext[], isSpace: boolean, limit: number): ChatNavQuery[] {
   if (limit === -1) {
-    return [getChatNavQuery(contexts.map(({ objectId }) => objectId), isSpace, limit)]
+    return [
+      getChatNavQuery(
+        contexts.map(({ objectId }) => objectId),
+        isSpace,
+        limit
+      )
+    ]
   }
 
   const unreadIds: Ref<Doc>[] = []

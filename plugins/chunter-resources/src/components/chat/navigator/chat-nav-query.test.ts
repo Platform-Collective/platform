@@ -122,7 +122,10 @@ describe('chat sidebar section queries', () => {
     })
 
     it('keeps the plain limited query when nothing is unread', () => {
-      const result = findVisible(ids.slice(0, 8).map((id) => context(id, false)), 5)
+      const result = findVisible(
+        ids.slice(0, 8).map((id) => context(id, false)),
+        5
+      )
 
       expect(result.docs).toHaveLength(5)
       expect(result.total).toBe(8)
