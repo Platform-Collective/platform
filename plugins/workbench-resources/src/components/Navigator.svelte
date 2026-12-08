@@ -155,7 +155,7 @@
   let menuSelection: boolean = false
 
   // Opening a page from the navigator leaves another user's saved view of that page.
-  function resetForeignSavedView (specialId: string): void {
+  function resetForeignSavedView(specialId: string): void {
     if (!shouldResetSavedViewOnNavigation($selectedFilterStore, specialId, getCurrentAccount().socialIds)) return
     selectedFilterStore.set(undefined)
     setFilters([])
@@ -170,7 +170,13 @@
           <TreeSeparator line />
         {/if}
         {#await checkIsDisabled(special) then disabled}
-          <NavLink space={special.id} {disabled} on:click={() => { resetForeignSavedView(special.id) }}>
+          <NavLink
+            space={special.id}
+            {disabled}
+            on:click={() => {
+              resetForeignSavedView(special.id)
+            }}
+          >
             <NavItem
               label={special.label}
               icon={special.icon}

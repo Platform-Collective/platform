@@ -47,11 +47,11 @@ describe('canOverwriteFilteredView', () => {
 describe('shouldResetSavedViewOnNavigation', () => {
   const myIssuesView = { createdBy: other, location: { path: ['workbench', 'ws', 'tracker', 'my-issues'] } }
 
-  it('resets when another user\'s saved view of the clicked page is selected', () => {
+  it("resets when another user's saved view of the clicked page is selected", () => {
     expect(shouldResetSavedViewOnNavigation(myIssuesView, 'my-issues', [owner])).toBe(true)
   })
 
-  it('keeps the user\'s own saved view', () => {
+  it("keeps the user's own saved view", () => {
     expect(shouldResetSavedViewOnNavigation(myIssuesView, 'my-issues', [other])).toBe(false)
   })
 

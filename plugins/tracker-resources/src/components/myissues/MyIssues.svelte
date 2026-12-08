@@ -65,7 +65,10 @@
       const savedScope = await getSavedMyIssuesScope(client, creator)
       if (version !== scopeVersion) return
       scope = savedScope
-      const person = savedScope.employee === null ? undefined : await client.findOne(contact.class.Person, { _id: savedScope.employee })
+      const person =
+        savedScope.employee === null
+          ? undefined
+          : await client.findOne(contact.class.Person, { _id: savedScope.employee })
       if (version === scopeVersion && person !== undefined) ownerName = getName(hierarchy, person)
     } catch (err) {
       console.error('Failed to resolve saved My Issues view creator', err)
@@ -83,7 +86,7 @@
 
   // Name the owner in the title whenever the listed issues are not the current user's.
   let title = ''
-  async function updateTitle (owner: string | undefined, language: string): Promise<void> {
+  async function updateTitle(owner: string | undefined, language: string): Promise<void> {
     const res = await translate(tracker.string.MyIssues, {}, language)
     title = owner === undefined ? res : `${res}: ${owner}`
   }
