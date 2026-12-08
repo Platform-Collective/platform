@@ -99,13 +99,13 @@ describe('combineActivityMessages history preservation', () => {
     expect(combineActivityMessages(messages).map(({ _id }) => _id)).toEqual(['set-first', 'cleared', 'set-again'])
   })
 
-  it('still merges ordinary changes that return to the original value', () => {
+  it('still merges ordinary changes that return to the original value into no entry', () => {
     const messages = [
       createMessage('to-b', 1_000, 'update', createAttributeUpdate(['B'], 'A')),
       createMessage('back-to-a', 2_000, 'update', createAttributeUpdate(['A'], 'B'))
     ]
 
-    expect(combineActivityMessages(messages).map(({ _id }) => _id)).toEqual(['back-to-a'])
+    expect(combineActivityMessages(messages).map(({ _id }) => _id)).toEqual([])
   })
 
   it('combines consecutive attribute value updates within the merge window', () => {

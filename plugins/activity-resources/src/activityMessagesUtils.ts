@@ -435,6 +435,12 @@ function groupByTime<T extends ActivityMessage> (messages: T[]): T[][] {
   return result
 }
 
+// A reset clears an attribute: null or an empty string. Plugin-specific sentinels
+// (for example an "empty reference" id) cannot be recognised without importing the plugin.
+function isEmptyAttributeValue (value: string | number | null): boolean {
+  return value === null || value === ''
+}
+
 function splitAttributeUpdatesAtResets (messages: DocUpdateMessage[]): DocUpdateMessage[][] {
   if (messages[0].action !== 'update') {
     return [messages]
@@ -444,7 +450,7 @@ function splitAttributeUpdatesAtResets (messages: DocUpdateMessage[]): DocUpdate
   let forMerge: DocUpdateMessage[] = []
 
   for (const message of messages) {
-    if (message.attributeUpdates?.set.includes(null) === true) {
+    if (message.attributeUpdates?.set.some(isEmptyAttributeValue) === true) {
       if (forMerge.length > 0) {
         result.push(forMerge)
         forMerge = []
