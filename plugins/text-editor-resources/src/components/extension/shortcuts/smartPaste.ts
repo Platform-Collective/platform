@@ -89,7 +89,8 @@ export function PasteTextAsMarkdownPlugin (): Plugin {
   })
 }
 
-const LINE_BREAK_WHITE_SPACE = /(?:^|;)\s*white-space\s*:\s*(pre|pre-wrap|pre-line|break-spaces)\s*(?:!important\s*)?(?:;|$)/i
+const LINE_BREAK_WHITE_SPACE =
+  /(?:^|;)\s*white-space\s*:\s*(pre|pre-wrap|pre-line|break-spaces)\s*(?:!important\s*)?(?:;|$)/i
 
 /** Check whether the element or an ancestor has an inline white-space style that keeps line breaks visible. */
 function preservesLineBreaks (element: Element): boolean {
