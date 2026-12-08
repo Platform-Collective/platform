@@ -13,10 +13,10 @@
 // limitations under the License.
 //
 import gifPlugin from './plugin'
-import { ArrOf, Model, Prop, ReadOnly, TypeNumber, TypeRef, TypeString } from '@hcengineering/model'
+import { ArrOf, Model, Prop, ReadOnly, TypeBoolean, TypeNumber, TypeRef, TypeString } from '@hcengineering/model'
 import core, { TDoc } from '@hcengineering/model-core'
 import type { Ref, Blob, Domain } from '@hcengineering/core'
-import { type WorkspaceGif } from '@hcengineering/gif'
+import { type GifSettings, type WorkspaceGif } from '@hcengineering/gif'
 
 export const DOMAIN_GIF = 'gif' as Domain
 
@@ -49,4 +49,13 @@ export class TWorkspaceGif extends TDoc implements WorkspaceGif {
   @Prop(TypeString(), gifPlugin.string.Sha256)
   @ReadOnly()
   sha256!: string
+}
+
+@Model(gifPlugin.class.GifSettings, core.class.Doc, DOMAIN_GIF)
+export class TGifSettings extends TDoc implements GifSettings {
+  @Prop(TypeBoolean(), gifPlugin.string.GifEnabled)
+  enabled!: boolean
+
+  @Prop(TypeBoolean(), gifPlugin.string.AutoLoadGiphy)
+  autoLoadExternal!: boolean
 }

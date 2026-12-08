@@ -35,6 +35,10 @@
     "GiphyRateLimited": "Hledání na GIPHY pozastaveno",
     "GiphyRateLimitedHint": "Byl dosažen hodinový limit hledání. Později zavřete a znovu otevřete výběr a hledejte znovu, nebo vyberte z knihovny svého pracovního prostoru.",
     "GiphyUnavailable": "GIPHY je nedostupné",
-    "GiphyUnavailableHint": "Zkontrolujte připojení, nebo vyberte z knihovny svého pracovního prostoru."
+    "GiphyUnavailableHint": "Zkontrolujte připojení, nebo vyberte z knihovny svého pracovního prostoru.",
+    "GifEnabled": "Povolit GIFy",
+    "GifEnabledHint": "Když je vypnuto, tlačítko emoji otevře běžný výběr emoji. Již odeslané GIFy zůstanou viditelné.",
+    "AutoLoadGiphy": "Načítat GIFy z GIPHY automaticky",
+    "AutoLoadGiphyHint": "Když je zapnuto, prohlížeč čtenáře kontaktuje GIPHY ihned po zobrazení zprávy s GIFem z GIPHY, bez dotazu. Když je vypnuto, čtenáři uvidí zástupný prvek s načtením po kliknutí."
   }
 }

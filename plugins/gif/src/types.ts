@@ -35,6 +35,24 @@ export interface WorkspaceGif extends Doc {
 }
 
 /**
+ * Workspace-wide GIF settings, one row for the whole workspace (id gifPlugin.ids.GifSettings).
+ * Only a workspace maintainer or owner may write it (GifMiddleware in server-gif). A missing row
+ * means the defaults, see resolveGifSettings, so nothing has to be seeded and existing workspaces
+ * keep today's behaviour.
+ *
+ * @public
+ */
+export interface GifSettings extends Doc {
+  // false turns the GIF feature off: the emoji button opens the regular emoji picker.
+  enabled: boolean
+  // true loads GIPHY GIFs in messages without asking, for workspaces whose privacy rules allow it.
+  autoLoadExternal: boolean
+}
+
+/** @public */
+export type ResolvedGifSettings = Pick<GifSettings, 'enabled' | 'autoLoadExternal'>
+
+/**
  * What the picker hands back. A discriminated union because nothing type-checks it at the
  * call site: showPopup's callback is (result: any) => void and RefInputAction returns void,
  * so a mis-shaped result fails silently at runtime rather than at compile time.

@@ -15,10 +15,11 @@
 //
 
 import { type Blob, type Ref } from '@hcengineering/core'
-import presentation, { getBlobRef } from '@hcengineering/presentation'
+import presentation, { getBlobRef, gifSettings } from '@hcengineering/presentation'
 import { translate } from '@hcengineering/platform'
 import { GifNode } from '@hcengineering/text'
 import { Plugin } from '@tiptap/pm/state'
+import { type Readable } from 'svelte/store'
 
 // Placeholder for an external GIF in a read-only editor view. The external URL is only assigned
 // to the image after the reader clicks (or presses Enter/Space), so the browser does not contact
@@ -61,6 +62,8 @@ function createExternalGifPlaceholder (alt: unknown, onLoad: () => void): HTMLEl
 
 export interface GifExtensionOptions {
   getBlobRef: (fileId: Ref<Blob>, filename?: string, size?: number) => Promise<{ src: string, srcset: string }>
+  // The workspace GIF settings. autoLoadExternal turns the click-to-load placeholder off.
+  settings: Readable<{ autoLoadExternal: boolean }>
 }
 
 // Callbacks of external GIF node views that still show the click-to-load placeholder.
@@ -71,7 +74,8 @@ type PlaceholderSync = () => void
 export const GifExtension = GifNode.extend<GifExtensionOptions>({
   addOptions () {
     return {
-      getBlobRef: async (file, name, size) => await getBlobRef(file, name, size)
+      getBlobRef: async (file, name, size) => await getBlobRef(file, name, size),
+      settings: gifSettings
     }
   },
 
@@ -152,9 +156,15 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
         const sync = (): void => {
           if (editor.isEditable) load()
         }
+        let unsubscribe = (): void => {}
+        const stopSettings = (): void => {
+          unsubscribe()
+          unsubscribe = () => {}
+        }
         const load = (): void => {
           if (loaded) return
           loaded = true
+          stopSettings()
           this.storage.placeholderSyncs.delete(sync)
           // No referrer: the workspace address is not sent along with the request to the external host.
           img.setAttribute('referrerpolicy', 'no-referrer')
@@ -164,6 +174,8 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
           editor.off('transaction', sync)
           editor.off('update', sync)
         }
+        // When a workspace admin turned on automatic loading, the GIF loads without a click. The
+        // setting can arrive after the node view is built, so follow it until the GIF is loaded.
         if (editor.isEditable) {
           load()
         } else {
@@ -171,10 +183,16 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
           editor.on('transaction', sync)
           editor.on('update', sync)
           this.storage.placeholderSyncs.add(sync)
+          unsubscribe = this.options.settings.subscribe((settings) => {
+            if (settings.autoLoadExternal) load()
+          })
+          // The subscription may have loaded the GIF before unsubscribe was assigned.
+          if (loaded) stopSettings()
         }
         return {
           dom: wrapper,
           destroy: () => {
+            stopSettings()
             this.storage.placeholderSyncs.delete(sync)
             editor.off('transaction', sync)
             editor.off('update', sync)

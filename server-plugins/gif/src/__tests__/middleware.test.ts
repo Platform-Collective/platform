@@ -429,3 +429,55 @@ describe('GifMiddleware: GIF writes are checked against what is stored', () => {
     expect((failing as any).tx).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('GifMiddleware: workspace GIF settings are admin-only', () => {
+  const settingsId = gif.ids.GifSettings
+  const createSettings = (): Tx =>
+    ({
+      _id: 'tx-settings-create',
+      _class: core.class.TxCreateDoc,
+      space: core.space.Tx,
+      objectId: settingsId,
+      objectClass: gif.class.GifSettings,
+      objectSpace: core.space.Workspace,
+      modifiedOn: 0,
+      modifiedBy: other,
+      attributes: { enabled: false, autoLoadExternal: true }
+    }) as unknown as Tx
+  const updateSettings = (): Tx =>
+    ({
+      ...removeTx(settingsId, gif.class.GifSettings),
+      _class: core.class.TxUpdateDoc,
+      operations: { autoLoadExternal: true }
+    }) as unknown as Tx
+
+  it.each([AccountRole.User, AccountRole.Guest, AccountRole.ReadOnlyGuest])(
+    'rejects a %s creating, updating or removing the settings, and forwards nothing',
+    async (role) => {
+      const h = await harness()
+      for (const tx of [createSettings(), updateSettings(), removeTx(settingsId, gif.class.GifSettings)]) {
+        await expectForbidden(h.mw.tx(ctxFor(account(role, [other])), [tx]))
+      }
+      expect(h.forwarded).toEqual([])
+    }
+  )
+
+  it('rejects a batch that hides a settings change among allowed writes', async () => {
+    const h = await harness()
+    await expectForbidden(
+      h.mw.tx(ctxFor(account(AccountRole.User, [other])), [
+        removeTx('other-doc' as any, core.class.Doc),
+        updateSettings()
+      ])
+    )
+    expect(h.forwarded).toEqual([])
+  })
+
+  it.each([AccountRole.Maintainer, AccountRole.Owner])('lets a %s change the settings', async (role) => {
+    const h = await harness()
+    for (const tx of [createSettings(), updateSettings()]) {
+      await h.mw.tx(ctxFor(account(role, [other])), [tx])
+    }
+    expect(h.forwarded).toHaveLength(2)
+  })
+})

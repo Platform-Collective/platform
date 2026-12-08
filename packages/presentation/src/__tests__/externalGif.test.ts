@@ -16,6 +16,7 @@
 //
 
 import { tick } from 'svelte'
+import { writable } from 'svelte/store'
 import ExternalGif from '../components/markup/ExternalGif.svelte'
 import NodeContent from '../components/markup/NodeContent.svelte'
 import LiteNodeContent from '../components/markup/lite/LiteNodeContent.svelte'
@@ -32,6 +33,13 @@ jest.mock('@hcengineering/ui', () => ({
   Label: jest.requireActual('./mocks/LabelMock.svelte').default,
   Icon: jest.requireActual('./mocks/LabelMock.svelte').default,
   Spinner: jest.requireActual('./mocks/SpinnerMock.svelte').default
+}))
+
+// The workspace GIF settings come from a live query. Tests drive the store directly; click-to-load
+// is the default.
+const mockSettingsStore = writable({ enabled: true, autoLoadExternal: false })
+jest.mock('../gifSettings', () => ({
+  gifSettings: { subscribe: (run: any) => mockSettingsStore.subscribe(run) }
 }))
 
 // A library gif is served from the workspace blob store; this stands in for that lookup.
@@ -69,6 +77,10 @@ const externalGif: MarkupNode = { type: MarkupNodeType.gif, attrs: { src: GIPHY_
 const libraryGif: MarkupNode = { type: MarkupNodeType.gif, attrs: { 'file-id': 'blob-1', alt: 'library' } }
 
 describe('click-to-load for external GIFs in sent messages', () => {
+  afterEach(() => {
+    mockSettingsStore.set({ enabled: true, autoLoadExternal: false })
+  })
+
   it('ExternalGif renders a placeholder with the title and no GIPHY URL until clicked', async () => {
     const target = document.createElement('div')
     const component = new ExternalGif({ target, props: { src: GIPHY_URL, alt: 'happy dance' } })
@@ -150,6 +162,44 @@ describe('click-to-load for external GIFs in sent messages', () => {
 
     expect(target.querySelector('img')?.getAttribute('src')).toBe('blob:workspace-library-gif')
     expect(target.querySelector('button.externalGif')).toBeNull()
+
+    component.$destroy()
+  })
+
+  // The workspace admin's setting: for workspaces whose privacy rules allow it, GIPHY GIFs load
+  // without a click in every read-only view.
+  it('loads GIPHY GIFs without a click in all three views when automatic loading is on', async () => {
+    mockSettingsStore.set({ enabled: true, autoLoadExternal: true })
+    for (const [Comp, props] of [
+      [ExternalGif, { src: GIPHY_URL, alt: 'happy dance' }],
+      [NodeContent, { node: externalGif }],
+      [LiteNodeContent, { node: externalGif }]
+    ] as any[]) {
+      const target = document.createElement('div')
+      const component = new Comp({ target, props })
+      await settle()
+
+      expect(target.querySelector('button')).toBeNull()
+      expect(target.querySelector('img')?.getAttribute('src')).toBe(GIPHY_URL)
+      expect(target.querySelector('img')?.getAttribute('referrerpolicy')).toBe('no-referrer')
+
+      component.$destroy()
+    }
+  })
+
+  it('goes back to click-to-load when automatic loading is turned off again', async () => {
+    mockSettingsStore.set({ enabled: true, autoLoadExternal: true })
+    const target = document.createElement('div')
+    const component = new ExternalGif({ target, props: { src: GIPHY_URL, alt: 'happy dance' } })
+    await settle()
+    expect(target.querySelector('img')).not.toBeNull()
+
+    mockSettingsStore.set({ enabled: true, autoLoadExternal: false })
+    await settle()
+
+    expect(target.querySelector('img')).toBeNull()
+    expect(target.innerHTML).not.toContain('giphy.com')
+    expect(target.querySelector('button')).not.toBeNull()
 
     component.$destroy()
   })

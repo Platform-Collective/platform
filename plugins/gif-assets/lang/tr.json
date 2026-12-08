@@ -35,6 +35,10 @@
     "GiphyRateLimited": "GIPHY araması duraklatıldı",
     "GiphyRateLimitedHint": "Saatlik arama sınırına ulaşıldı. Daha sonra tekrar aramak için seçiciyi kapatıp yeniden açın veya çalışma alanı kütüphanenizden seçin.",
     "GiphyUnavailable": "GIPHY'ye ulaşılamıyor",
-    "GiphyUnavailableHint": "Bağlantınızı kontrol edin veya çalışma alanı kütüphanenizden seçin."
+    "GiphyUnavailableHint": "Bağlantınızı kontrol edin veya çalışma alanı kütüphanenizden seçin.",
+    "GifEnabled": "GIF'leri etkinleştir",
+    "GifEnabledHint": "Kapalıyken emoji düğmesi normal emoji seçicisini açar. Daha önce gönderilmiş GIF'ler görünmeye devam eder.",
+    "AutoLoadGiphy": "GIPHY GIF'lerini otomatik yükle",
+    "AutoLoadGiphyHint": "Açıkken, GIPHY GIF'i içeren bir mesaj gösterilir gösterilmez okuyucunun tarayıcısı sormadan GIPHY ile bağlantı kurar. Kapalıyken okuyucular tıklayarak yükleme yer tutucusu görür."
   }
 }

@@ -35,6 +35,10 @@
     "GiphyRateLimited": "GIPHY 검색 일시 중지됨",
     "GiphyRateLimitedHint": "시간당 검색 한도에 도달했습니다. 나중에 선택기를 닫았다가 다시 열어 검색하거나, 워크스페이스 라이브러리에서 선택하세요.",
     "GiphyUnavailable": "GIPHY에 연결할 수 없음",
-    "GiphyUnavailableHint": "연결을 확인하거나 워크스페이스 라이브러리에서 선택하세요."
+    "GiphyUnavailableHint": "연결을 확인하거나 워크스페이스 라이브러리에서 선택하세요.",
+    "GifEnabled": "GIF 사용",
+    "GifEnabledHint": "끄면 이모지 버튼이 일반 이모지 선택기를 엽니다. 이미 보낸 GIF는 계속 표시됩니다.",
+    "AutoLoadGiphy": "GIPHY GIF 자동 불러오기",
+    "AutoLoadGiphyHint": "켜면 GIPHY GIF가 포함된 메시지가 표시되는 즉시 묻지 않고 읽는 사람의 브라우저가 GIPHY에 연결합니다. 끄면 읽는 사람에게 클릭해서 불러오는 자리 표시자가 보입니다."
   }
 }

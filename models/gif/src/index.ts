@@ -21,14 +21,14 @@ import print from '@hcengineering/model-print'
 import tracker from '@hcengineering/model-tracker'
 import { AccountRole } from '@hcengineering/core'
 
-import { DOMAIN_GIF, TWorkspaceGif } from './models'
+import { DOMAIN_GIF, TGifSettings, TWorkspaceGif } from './models'
 import gifPlugin from './plugin'
 
 export { gifId } from '@hcengineering/gif'
 export { gifPlugin as default }
 
 export function createModel (builder: Builder): void {
-  builder.createModel(TWorkspaceGif)
+  builder.createModel(TWorkspaceGif, TGifSettings)
 
   // A library holds tens of rows, not millions. Without this it inherits full indexing.
   // modifiedOn stays indexed because the picker's library query sorts by it.

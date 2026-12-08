@@ -35,6 +35,10 @@
     "GiphyRateLimited": "GIPHY 搜索已暂停",
     "GiphyRateLimitedHint": "已达到每小时搜索上限。请稍后关闭并重新打开选择器再次搜索，或从工作区 GIF 库中选择。",
     "GiphyUnavailable": "无法连接 GIPHY",
-    "GiphyUnavailableHint": "请检查网络连接，或从工作区 GIF 库中选择。"
+    "GiphyUnavailableHint": "请检查网络连接，或从工作区 GIF 库中选择。",
+    "GifEnabled": "启用 GIF",
+    "GifEnabledHint": "关闭后，表情符号按钮会打开普通的表情符号选择器。已发送的 GIF 仍会显示。",
+    "AutoLoadGiphy": "自动加载 GIPHY GIF",
+    "AutoLoadGiphyHint": "开启后，只要显示包含 GIPHY GIF 的消息，读者的浏览器就会在不询问的情况下连接 GIPHY。关闭后，读者会看到需点击才加载的占位符。"
   }
 }

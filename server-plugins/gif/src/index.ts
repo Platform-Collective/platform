@@ -50,6 +50,11 @@ const GUARDED = new Set<Ref<Class<Tx>>>([core.class.TxRemoveDoc, core.class.TxUp
  * Updates and mixins follow the same rule. Otherwise a member could first rewrite createdBy (or
  * swap the blob) on someone else's entry and then remove it. The picker never updates an entry.
  *
+ * The workspace GIF settings row (GifSettings) is writable by maintainers and owners only, for every
+ * kind of change including create. It decides whether the feature is on and whether GIPHY GIFs
+ * load without asking, so a plain member must not be able to flip it. The check needs no stored
+ * row and runs before the library queue.
+ *
  * It sits after ApplyTxMiddleware, like RatingMiddleware, so transactions inside an apply arrive
  * here unwrapped, and before TxMiddleware, so a rejected batch is never stored. A batch with one
  * disallowed change is rejected as a whole.
@@ -81,6 +86,12 @@ export class GifMiddleware extends BaseMiddleware {
     // Routing is by objectClass, and DOMAIN_GIF holds only WorkspaceGif, so a tx that names
     // another class cannot reach a library row. Creates are queued too: a re-upload must not be
     // stored while an earlier removal of the same id is still on its way down.
+    for (const tx of txes) {
+      if (this.isSettingsTx(tx) && !hasAccountRole(ctx.contextData.account, AccountRole.Maintainer)) {
+        ctx.warn('Changing the GIF settings is not allowed for a non-admin', { txClass: tx._class })
+        throw this.forbidden()
+      }
+    }
     const touchesGif = txes.some((tx) => this.isGifTx(tx))
     if (!touchesGif) return await this.provideTx(ctx, txes)
 
@@ -114,6 +125,11 @@ export class GifMiddleware extends BaseMiddleware {
   private isGifTx (tx: Tx): boolean {
     const objectClass = (tx as Partial<TxCUD<Doc>>).objectClass
     return objectClass !== undefined && this.context.hierarchy.isDerived(objectClass, gif.class.WorkspaceGif)
+  }
+
+  private isSettingsTx (tx: Tx): boolean {
+    const objectClass = (tx as Partial<TxCUD<Doc>>).objectClass
+    return objectClass !== undefined && this.context.hierarchy.isDerived(objectClass, gif.class.GifSettings)
   }
 
   private async checkChange (ctx: MeasureContext<SessionData>, cud: TxCUD<Doc>): Promise<void> {

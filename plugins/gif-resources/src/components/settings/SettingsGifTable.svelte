@@ -15,10 +15,11 @@
 -->
 <script lang="ts">
   import { getCurrentAccount, isOwnerOrMaintainer } from '@hcengineering/core'
-  import { Button, Label, Scroller, showPopup } from '@hcengineering/ui'
-  import { MessageBox, createQuery, getClient } from '@hcengineering/presentation'
+  import { Button, Label, Scroller, Toggle, showPopup } from '@hcengineering/ui'
+  import { MessageBox, createQuery, getClient, gifSettings } from '@hcengineering/presentation'
   import { setPlatformStatus, unknownError } from '@hcengineering/platform'
   import gifPlugin, { type WorkspaceGif, canRemoveGif } from '@hcengineering/gif'
+  import { saveGifSetting } from '../../saveGifSetting'
   import GifCell from '../GifCell.svelte'
   import GifUploadPopup from '../GifUploadPopup.svelte'
 
@@ -45,6 +46,16 @@
   const me = getCurrentAccount()
   const isAdmin = isOwnerOrMaintainer()
 
+  // The two workspace settings. Only a workspace admin can change them (GifMiddleware refuses
+  // anyone else), so the switches are disabled for everyone else.
+  async function changeSetting(patch: { enabled?: boolean, autoLoadExternal?: boolean }): Promise<void> {
+    try {
+      await saveGifSetting(client, patch)
+    } catch (err: any) {
+      await setPlatformStatus(unknownError(err))
+    }
+  }
+
   function confirmRemove(gif: WorkspaceGif): void {
     showPopup(MessageBox, {
       label: gifPlugin.string.ConfirmRemoveGif,
@@ -70,6 +81,36 @@
 </script>
 
 <div class="gifSettings">
+  <div class="gifSettings-options">
+    <div class="gifSettings-option">
+      <div class="text">
+        <span class="name"><Label label={gifPlugin.string.GifEnabled} /></span>
+        <span class="detail"><Label label={gifPlugin.string.GifEnabledHint} /></span>
+      </div>
+      <Toggle
+        id="gif-enabled"
+        on={$gifSettings.enabled}
+        disabled={!isAdmin}
+        on:change={(evt) => {
+          void changeSetting({ enabled: evt.detail })
+        }}
+      />
+    </div>
+    <div class="gifSettings-option">
+      <div class="text">
+        <span class="name"><Label label={gifPlugin.string.AutoLoadGiphy} /></span>
+        <span class="detail"><Label label={gifPlugin.string.AutoLoadGiphyHint} /></span>
+      </div>
+      <Toggle
+        id="gif-auto-load-giphy"
+        on={$gifSettings.autoLoadExternal}
+        disabled={!isAdmin}
+        on:change={(evt) => {
+          void changeSetting({ autoLoadExternal: evt.detail })
+        }}
+      />
+    </div>
+  </div>
   <div class="gifSettings-header">
     <span class="title"><Label label={gifPlugin.string.GifLibrary} /></span>
     <Button
@@ -123,6 +164,37 @@
     flex: 1;
     min-height: 0;
     padding: 1rem;
+  }
+
+  .gifSettings-options {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-bottom: 1rem;
+  }
+
+  .gifSettings-option {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    border-radius: var(--small-BorderRadius);
+    background: var(--theme-bg-color);
+
+    .text {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+    }
+    .name {
+      font-weight: 500;
+      color: var(--theme-caption-color);
+    }
+    .detail {
+      font-size: 0.75rem;
+      color: var(--theme-dark-color);
+    }
   }
 
   .gifSettings-header {

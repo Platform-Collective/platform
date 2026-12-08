@@ -35,6 +35,10 @@
     "GiphyRateLimited": "GIPHY search paused",
     "GiphyRateLimitedHint": "The hourly search limit was reached. Close and reopen the picker to search again later, or pick from your workspace library.",
     "GiphyUnavailable": "GIPHY is unreachable",
-    "GiphyUnavailableHint": "Check your connection, or pick from your workspace library."
+    "GiphyUnavailableHint": "Check your connection, or pick from your workspace library.",
+    "GifEnabled": "Enable GIFs",
+    "GifEnabledHint": "When off, the emoji button opens the regular emoji picker. GIFs that were already sent stay visible.",
+    "AutoLoadGiphy": "Load GIPHY GIFs automatically",
+    "AutoLoadGiphyHint": "When on, a reader's browser contacts GIPHY as soon as a message with a GIPHY GIF is shown, without asking. When off, readers see a click-to-load placeholder."
   }
 }

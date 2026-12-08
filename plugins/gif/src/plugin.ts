@@ -15,17 +15,20 @@
 import { type Asset, type IntlString, type Metadata, plugin, type Plugin } from '@hcengineering/platform'
 import { type AnyComponent } from '@hcengineering/ui'
 import type { Class, Doc, Ref } from '@hcengineering/core'
-import type { WorkspaceGif } from './types'
+import type { GifSettings, WorkspaceGif } from './types'
 
 /** @public */
 export const gifId = 'gif' as Plugin
 
 export const gifPlugin = plugin(gifId, {
   ids: {
-    WorkspaceGif: '' as Ref<Doc>
+    WorkspaceGif: '' as Ref<Doc>,
+    // Fixed id of the single workspace settings row.
+    GifSettings: '' as Ref<GifSettings>
   },
   class: {
-    WorkspaceGif: '' as Ref<Class<WorkspaceGif>>
+    WorkspaceGif: '' as Ref<Class<WorkspaceGif>>,
+    GifSettings: '' as Ref<Class<GifSettings>>
   },
   component: {
     GifPickerPopup: '' as AnyComponent,
@@ -67,7 +70,11 @@ export const gifPlugin = plugin(gifId, {
     GiphyRateLimited: '' as IntlString,
     GiphyRateLimitedHint: '' as IntlString,
     GiphyUnavailable: '' as IntlString,
-    GiphyUnavailableHint: '' as IntlString
+    GiphyUnavailableHint: '' as IntlString,
+    GifEnabled: '' as IntlString,
+    GifEnabledHint: '' as IntlString,
+    AutoLoadGiphy: '' as IntlString,
+    AutoLoadGiphyHint: '' as IntlString
   },
   icon: {
     Gif: '' as Asset
@@ -84,7 +91,8 @@ export const gifPlugin = plugin(gifId, {
     //
     // Privacy, for operators: GIPHY GIFs are hot-linked, also by GIPHY's terms. Members who search
     // GIPHY in the picker contact GIPHY from their browser. Readers of a sent message see a
-    // click-to-load placeholder and only contact GIPHY if they choose to load the GIF.
+    // click-to-load placeholder and only contact GIPHY if they choose to load the GIF, unless a
+    // workspace admin turned on automatic loading in the GIF settings.
     // Leave GIPHY_API_KEY unset to keep the picker inside the workspace. Removing the key later
     // only hides the GIPHY tab. GIFs that were already sent stay in messages, but readers see a
     // click-to-load placeholder and only contact GIPHY's media host if they choose to load one.

@@ -35,6 +35,10 @@
     "GiphyRateLimited": "GIPHY検索を一時停止中",
     "GiphyRateLimitedHint": "1時間あたりの検索上限に達しました。後でピッカーを閉じて開き直すと再度検索できます。または、ワークスペースのライブラリから選択してください。",
     "GiphyUnavailable": "GIPHYに接続できません",
-    "GiphyUnavailableHint": "接続を確認するか、ワークスペースのライブラリから選択してください。"
+    "GiphyUnavailableHint": "接続を確認するか、ワークスペースのライブラリから選択してください。",
+    "GifEnabled": "GIF を有効にする",
+    "GifEnabledHint": "オフにすると、絵文字ボタンは通常の絵文字ピッカーを開きます。送信済みの GIF は引き続き表示されます。",
+    "AutoLoadGiphy": "GIPHY の GIF を自動的に読み込む",
+    "AutoLoadGiphyHint": "オンにすると、GIPHY の GIF を含むメッセージが表示された時点で、確認なしに閲覧者のブラウザーが GIPHY に接続します。オフの場合、閲覧者にはクリックで読み込むプレースホルダーが表示されます。"
   }
 }

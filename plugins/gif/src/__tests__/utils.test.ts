@@ -15,6 +15,8 @@
 //
 
 import {
+  DEFAULT_GIF_SETTINGS,
+  resolveGifSettings,
   GIF_PAGE_SIZE,
   canRemoveGif,
   gifIdFor,
@@ -382,5 +384,26 @@ describe('insertPickerResult', () => {
       expect(h.insertGif).not.toHaveBeenCalled()
       expect(h.focus).not.toHaveBeenCalled()
     }
+  })
+})
+
+describe('resolveGifSettings', () => {
+  // An existing workspace has no row. It must behave exactly as before this setting existed:
+  // GIFs on, GIPHY GIFs behind a click.
+  it('uses the defaults when no row exists', () => {
+    expect(resolveGifSettings(undefined)).toEqual({ enabled: true, autoLoadExternal: false })
+    expect(DEFAULT_GIF_SETTINGS).toEqual({ enabled: true, autoLoadExternal: false })
+  })
+
+  it('fills a missing field from the default', () => {
+    expect(resolveGifSettings({ enabled: false })).toEqual({ enabled: false, autoLoadExternal: false })
+    expect(resolveGifSettings({ autoLoadExternal: true })).toEqual({ enabled: true, autoLoadExternal: true })
+  })
+
+  it('keeps stored values', () => {
+    expect(resolveGifSettings({ enabled: false, autoLoadExternal: true })).toEqual({
+      enabled: false,
+      autoLoadExternal: true
+    })
   })
 })

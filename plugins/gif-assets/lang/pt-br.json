@@ -35,6 +35,10 @@
     "GiphyRateLimited": "Pesquisa no GIPHY pausada",
     "GiphyRateLimitedHint": "O limite de pesquisas por hora foi atingido. Feche e reabra o seletor para pesquisar novamente mais tarde, ou escolha da biblioteca do seu espaço de trabalho.",
     "GiphyUnavailable": "Não foi possível acessar o GIPHY",
-    "GiphyUnavailableHint": "Verifique sua conexão ou escolha da biblioteca do seu espaço de trabalho."
+    "GiphyUnavailableHint": "Verifique sua conexão ou escolha da biblioteca do seu espaço de trabalho.",
+    "GifEnabled": "Ativar os GIFs",
+    "GifEnabledHint": "Se desativado, o botão de emoji abre o seletor de emojis normal. Os GIFs já enviados continuam visíveis.",
+    "AutoLoadGiphy": "Carregar os GIFs do GIPHY automaticamente",
+    "AutoLoadGiphyHint": "Se ativado, o navegador do leitor entra em contato com o GIPHY assim que uma mensagem com um GIF do GIPHY é exibida, sem perguntar. Se desativado, os leitores veem um espaço reservado para carregar com um clique."
   }
 }

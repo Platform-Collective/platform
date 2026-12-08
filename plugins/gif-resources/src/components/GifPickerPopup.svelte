@@ -16,6 +16,7 @@
   import { createEventDispatcher } from 'svelte'
   import { Component, Label, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
   import emojiPlugin from '@hcengineering/emoji'
+  import { gifSettings } from '@hcengineering/presentation'
   import gifPlugin from '@hcengineering/gif'
   import GifLibraryTab from './GifLibraryTab.svelte'
   import GiphyTab from './GiphyTab.svelte'
@@ -49,68 +50,85 @@
   }
 </script>
 
-<div class="gifPicker-container" class:embedded class:mobile={isMobile}>
-  <div class="gifPicker-tabs" role="tablist">
-    {#each tabs as t (t.id)}
-      <button
-        class="gifPicker-tab"
-        class:selected={tab === t.id}
-        role="tab"
-        aria-selected={tab === t.id}
-        data-id={`tab-${t.id}`}
-        on:click={() => {
-          select(t.id)
+{#if $gifSettings.enabled}
+  <div class="gifPicker-container" class:embedded class:mobile={isMobile}>
+    <div class="gifPicker-tabs" role="tablist">
+      {#each tabs as t (t.id)}
+        <button
+          class="gifPicker-tab"
+          class:selected={tab === t.id}
+          role="tab"
+          aria-selected={tab === t.id}
+          data-id={`tab-${t.id}`}
+          on:click={() => {
+            select(t.id)
+          }}
+        >
+          <Label label={t.label} />
+        </button>
+      {/each}
+      <!-- Width and offset both derive from tabs.length so adding or hiding a tab cannot leave
+           the underline the wrong size, which a hardcoded 50% did when GIPHY made it three. -->
+      <div
+        class="gifPicker-tab-cursor"
+        style:width={`${100 / tabs.length}%`}
+        style:left={`${(tabs.findIndex((t) => t.id === tab) * 100) / tabs.length}%`}
+      />
+    </div>
+
+    <!--
+      Both tabs stay mounted and are toggled with CSS. EmojiPopup's onMount walks the whole emoji
+      catalogue and its category strip reads element geometry, so remounting on every tab switch
+      would re-run that work and reset the scroll position.
+    -->
+    <div class="gifPicker-body" class:hidden={tab !== 'emoji'} aria-hidden={tab !== 'emoji'}>
+      <Component
+        is={emojiPlugin.component.EmojiPopup}
+        props={{ embedded: true }}
+        on:close={(evt) => {
+          const detail = evt.detail
+          if (detail === null || detail === undefined) return
+          dispatch('close', { kind: 'emoji', ...detail })
         }}
-      >
-        <Label label={t.label} />
-      </button>
-    {/each}
-    <!-- Width and offset both derive from tabs.length so adding or hiding a tab cannot leave
-         the underline the wrong size, which a hardcoded 50% did when GIPHY made it three. -->
-    <div
-      class="gifPicker-tab-cursor"
-      style:width={`${100 / tabs.length}%`}
-      style:left={`${(tabs.findIndex((t) => t.id === tab) * 100) / tabs.length}%`}
-    />
-  </div>
+      />
+    </div>
 
-  <!--
-    Both tabs stay mounted and are toggled with CSS. EmojiPopup's onMount walks the whole emoji
-    catalogue and its category strip reads element geometry, so remounting on every tab switch
-    would re-run that work and reset the scroll position.
-  -->
-  <div class="gifPicker-body" class:hidden={tab !== 'emoji'} aria-hidden={tab !== 'emoji'}>
-    <Component
-      is={emojiPlugin.component.EmojiPopup}
-      props={{ embedded: true }}
-      on:close={(evt) => {
-        const detail = evt.detail
-        if (detail === null || detail === undefined) return
-        dispatch('close', { kind: 'emoji', ...detail })
-      }}
-    />
-  </div>
+    {#if hasGiphy}
+      <div class="gifPicker-body" class:hidden={tab !== 'giphy'} aria-hidden={tab !== 'giphy'}>
+        <GiphyTab
+          active={tab === 'giphy'}
+          on:select={(evt) => {
+            dispatch('close', { kind: 'gif', ...evt.detail })
+          }}
+        />
+      </div>
+    {/if}
 
-  {#if hasGiphy}
-    <div class="gifPicker-body" class:hidden={tab !== 'giphy'} aria-hidden={tab !== 'giphy'}>
-      <GiphyTab
-        active={tab === 'giphy'}
+    <div class="gifPicker-body" class:hidden={tab !== 'gif'} aria-hidden={tab !== 'gif'}>
+      <GifLibraryTab
+        active={tab === 'gif'}
         on:select={(evt) => {
           dispatch('close', { kind: 'gif', ...evt.detail })
         }}
       />
     </div>
-  {/if}
-
-  <div class="gifPicker-body" class:hidden={tab !== 'gif'} aria-hidden={tab !== 'gif'}>
-    <GifLibraryTab
-      active={tab === 'gif'}
-      on:select={(evt) => {
-        dispatch('close', { kind: 'gif', ...evt.detail })
-      }}
-    />
   </div>
-</div>
+{:else}
+  <!-- A workspace admin turned the GIF feature off: the button opens the regular emoji picker. A
+       pick still closes with kind 'emoji', which is what the callers already handle. -->
+  <Component
+    is={emojiPlugin.component.EmojiPopup}
+    props={{ embedded }}
+    on:close={(evt) => {
+      const detail = evt.detail
+      if (detail === null || detail === undefined) {
+        dispatch('close', detail)
+        return
+      }
+      dispatch('close', { kind: 'emoji', ...detail })
+    }}
+  />
+{/if}
 
 <style lang="scss">
   .gifPicker-container {

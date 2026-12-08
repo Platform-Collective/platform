@@ -15,7 +15,14 @@
 //
 
 import type { Blob, Ref } from '@hcengineering/core'
-import type { GifGridPage, GifPickerResult, UploadValidation, WorkspaceGif } from './types'
+import type {
+  GifGridPage,
+  GifPickerResult,
+  GifSettings,
+  ResolvedGifSettings,
+  UploadValidation,
+  WorkspaceGif
+} from './types'
 
 /** Uploads above this are rejected client-side. The repo enforces no upload limit at any
  * layer, and a GIF is served unresized, so every workspace member downloads whatever is
@@ -73,6 +80,25 @@ export function validateUpload (
     return { ok: false, reason: 'bad-dimensions' }
   }
   return { ok: true }
+}
+
+/**
+ * What a workspace gets when no settings row exists: the feature on, GIPHY GIFs behind a click.
+ * @public
+ */
+export const DEFAULT_GIF_SETTINGS: ResolvedGifSettings = { enabled: true, autoLoadExternal: false }
+
+/**
+ * Fills the gaps in the stored row, so a missing row or a missing field both mean the default.
+ * @public
+ */
+export function resolveGifSettings (
+  row: Partial<Pick<GifSettings, 'enabled' | 'autoLoadExternal'>> | undefined
+): ResolvedGifSettings {
+  return {
+    enabled: row?.enabled ?? DEFAULT_GIF_SETTINGS.enabled,
+    autoLoadExternal: row?.autoLoadExternal ?? DEFAULT_GIF_SETTINGS.autoLoadExternal
+  }
 }
 
 /** @public */

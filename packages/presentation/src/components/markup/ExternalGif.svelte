@@ -16,9 +16,11 @@
 <script lang="ts">
   import { Label } from '@hcengineering/ui'
   import presentation from '../../plugin'
+  import { gifSettings } from '../../gifSettings'
 
   // An external GIF (a GIPHY one) is hot-linked. Rendering an <img> with its URL makes the
-  // reader's browser contact that host, so nothing is put in the DOM until the reader asks.
+  // reader's browser contact that host, so nothing is put in the DOM until the reader asks (or the
+  // workspace admin has turned on automatic loading).
   export let src: string
   export let alt: string | undefined = undefined
   export let width: string | undefined = undefined
@@ -28,7 +30,9 @@
 
   // The URL the reader agreed to load. A different URL in the same view needs a new click.
   let loadedSrc: string | undefined
-  $: loaded = loadedSrc === src
+  // Click-to-load is the default. A workspace admin can turn on automatic loading in the GIF
+  // settings, for workspaces whose privacy rules allow readers to contact GIPHY without asking.
+  $: loaded = $gifSettings.autoLoadExternal || loadedSrc === src
 </script>
 
 {#if loaded}

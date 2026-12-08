@@ -17,6 +17,7 @@
 
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
+import type { Readable } from 'svelte/store'
 import { GifExtension } from './gifExt'
 
 const GIPHY_URL = 'https://media2.giphy.com/media/abc/giphy.gif?cid=xyz&rid=giphy.gif'
@@ -24,7 +25,14 @@ const GIPHY_URL = 'https://media2.giphy.com/media/abc/giphy.gif?cid=xyz&rid=giph
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
   default: { string: { ExternalGif: 'presentation:string:ExternalGif', LoadGif: 'presentation:string:LoadGif' } },
-  getBlobRef: jest.fn()
+  getBlobRef: jest.fn(),
+  // Real settings come from a live query; tests drive the store directly.
+  gifSettings: {
+    subscribe: (run: (value: { autoLoadExternal: boolean }) => void) => {
+      run({ autoLoadExternal: false })
+      return () => {}
+    }
+  }
 }))
 // The text package pulls in @tiptap/html, which is ESM-only and does not load under jest. The gif
 // node itself only imports @tiptap/core, so load the real node to test the real schema.
@@ -35,7 +43,11 @@ jest.mock('@hcengineering/platform', () => ({
   translate: async (id: string) => (id.endsWith('LoadGif') ? 'Load GIF' : 'GIF')
 }))
 
-function createEditor (editable: boolean, attrs: Record<string, unknown>): { editor: Editor, element: HTMLElement } {
+function createEditor (
+  editable: boolean,
+  attrs: Record<string, unknown>,
+  settings?: Readable<{ autoLoadExternal: boolean }>
+): { editor: Editor, element: HTMLElement } {
   const element = document.createElement('div')
   document.body.appendChild(element)
   const editor = new Editor({
@@ -43,7 +55,10 @@ function createEditor (editable: boolean, attrs: Record<string, unknown>): { edi
     editable,
     extensions: [
       StarterKit,
-      GifExtension.configure({ getBlobRef: async (file: string) => ({ src: `blob:${file}`, srcset: '' }) })
+      GifExtension.configure({
+        getBlobRef: async (file: string) => ({ src: `blob:${file}`, srcset: '' }),
+        ...(settings !== undefined ? { settings } : {})
+      })
     ],
     content: {
       type: 'doc',
@@ -51,6 +66,30 @@ function createEditor (editable: boolean, attrs: Record<string, unknown>): { edi
     }
   })
   return { editor, element }
+}
+
+// svelte/store is ESM and does not load under this jest config, so this is the part of a writable
+// store the node view uses.
+function writable (initial: { autoLoadExternal: boolean }): Readable<{ autoLoadExternal: boolean }> & {
+  set: (value: { autoLoadExternal: boolean }) => void
+} {
+  let value = initial
+  const subscribers = new Set<(v: { autoLoadExternal: boolean }) => void>()
+  return {
+    subscribe: (run) => {
+      subscribers.add(run)
+      run(value)
+      return () => {
+        subscribers.delete(run)
+      }
+    },
+    set: (next) => {
+      value = next
+      subscribers.forEach((run) => {
+        run(next)
+      })
+    }
+  }
 }
 
 async function flush (): Promise<void> {
@@ -176,5 +215,60 @@ describe('gif node view, external source: no transient GIPHY request while the e
     expect(hits).toEqual([])
     expect(element.querySelector('.text-editor-gif-placeholder')).not.toBeNull()
     editor.destroy()
+  })
+})
+
+describe('gif node view, automatic loading setting', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('loads a read-only external GIF without a click when the workspace turned automatic loading on', async () => {
+    const settings = writable({ autoLoadExternal: true })
+    const { element } = createEditor(false, { src: GIPHY_URL, alt: 'happy dance' }, settings)
+    await flush()
+
+    expect(element.querySelector('.text-editor-gif-placeholder')).toBeNull()
+    const img = element.querySelector('img.text-editor-gif')
+    expect(img?.getAttribute('src')).toBe(GIPHY_URL)
+    expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer')
+  })
+
+  it('keeps the placeholder while automatic loading is off, and loads when the setting turns on', async () => {
+    const settings = writable({ autoLoadExternal: false })
+    const { element } = createEditor(false, { src: GIPHY_URL, alt: 'happy dance' }, settings)
+    await flush()
+
+    expect(element.querySelector('.text-editor-gif-placeholder')).not.toBeNull()
+    expect(element.innerHTML).not.toContain('giphy.com')
+
+    settings.set({ autoLoadExternal: true })
+    await flush()
+
+    expect(element.querySelector('.text-editor-gif-placeholder')).toBeNull()
+    expect(element.querySelector('img.text-editor-gif')?.getAttribute('src')).toBe(GIPHY_URL)
+  })
+
+  it('stops following the setting once the GIF is loaded or the view is destroyed', async () => {
+    let subscribers = 0
+    const settings: Readable<{ autoLoadExternal: boolean }> = {
+      subscribe: (run) => {
+        subscribers++
+        run({ autoLoadExternal: false })
+        return () => {
+          subscribers--
+        }
+      }
+    }
+    const { editor, element } = createEditor(false, { src: GIPHY_URL, alt: 'happy dance' }, settings)
+    await flush()
+    expect(subscribers).toBe(1)
+
+    element.querySelector<HTMLElement>('.text-editor-gif-placeholder')?.click()
+    await flush()
+    expect(subscribers).toBe(0)
+
+    editor.destroy()
+    expect(subscribers).toBe(0)
   })
 })
