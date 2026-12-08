@@ -38,22 +38,34 @@ export function isIssueOnCalendarDay (issue: IssueCalendarDates, date: Date): bo
   return range !== undefined && day >= range.start && day <= range.end
 }
 
+function dayNumber (date: Date): number {
+  const midnight = new Date(0)
+  midnight.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
+  return midnight.getTime() / 86400000
+}
+
+function shiftDate (value: number, days: number): number {
+  const original = new Date(value)
+  const shifted = new Date(value)
+  shifted.setDate(shifted.getDate() + days)
+  if (
+    dayNumber(shifted) !== dayNumber(original) + days ||
+    shifted.getHours() !== original.getHours() ||
+    shifted.getMinutes() !== original.getMinutes()
+  ) {
+    throw new Error('The calendar move cannot preserve the date and time')
+  }
+  return shifted.getTime()
+}
+
 /** Move the due date to a local day, preserving both local times and the number of calendar days between them. */
 export function moveIssueToCalendarDay (issue: IssueCalendarDates, date: Date): IssueCalendarDateUpdate | undefined {
   if (!isValidDate(issue.dueDate) || !Number.isFinite(date.getTime())) return undefined
-  const due = new Date(issue.dueDate)
-  due.setFullYear(date.getFullYear(), date.getMonth(), date.getDate())
-  const dueDate = due.getTime()
-  if (dueDate === issue.dueDate) return undefined
-  const originalDue = new Date(issue.dueDate)
-  const dayNumber = (value: Date): number => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()) / 86400000
-  const days = dayNumber(due) - dayNumber(originalDue)
-  const start = isValidDate(issue.startDate) ? new Date(issue.startDate) : undefined
-  start?.setDate(start.getDate() + days)
-  return {
-    dueDate,
-    ...(isValidDate(issue.startDate) ? { startDate: start?.getTime() } : {})
-  }
+  const days = dayNumber(date) - dayNumber(new Date(issue.dueDate))
+  if (days === 0) return undefined
+  const dueDate = shiftDate(issue.dueDate, days)
+  const startDate = isValidDate(issue.startDate) ? shiftDate(issue.startDate, days) : undefined
+  return { dueDate, ...(startDate !== undefined ? { startDate } : {}) }
 }
 
 /** Navigate from the first day to avoid overflowing short months. */
