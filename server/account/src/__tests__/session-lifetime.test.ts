@@ -80,6 +80,33 @@ describe('bounded provider sessions', () => {
     })
   })
 
+  test('reissue for another workspace or account never transfers a delegated grant or subject', () => {
+    const exp = Math.floor(Date.now() / 1000) + 120
+    const otherWorkspace = '44444444-4444-4444-8444-444444444444' as WorkspaceUuid
+    const otherAccount = '55555555-5555-4555-8555-555555555555' as AccountUuid
+    const delegated = decodeToken(
+      generateToken(account, workspace, { authMethod: 'oidc' }, undefined, {
+        exp,
+        sub: subject,
+        grant: { workspace, role: AccountRole.Guest }
+      })
+    )
+    const reissued = decodeToken(reissueToken(delegated, otherWorkspace, undefined, otherAccount))
+    expect(reissued).toEqual({ account: otherAccount, workspace: otherWorkspace, extra: { authMethod: 'oidc' }, exp })
+    expect(reissued.grant).toBeUndefined()
+    expect(reissued.sub).toBeUndefined()
+  })
+
+  test('explicit extras replace the original extras instead of merging them', () => {
+    const exp = Math.floor(Date.now() / 1000) + 120
+    const original = decodeToken(
+      generateToken(account, workspace, { authMethod: 'oidc', tfaAccount: account }, undefined, { exp })
+    )
+    expect(decodeToken(reissueToken(original, undefined, { authMethod: 'oidc' })).extra).toEqual({
+      authMethod: 'oidc'
+    })
+  })
+
   test('an unbounded token is byte-identical to the legacy mint', () => {
     const original = generateToken(account, workspace, { admin: 'true' })
     expect(reissueToken(decodeToken(original))).toBe(generateToken(account, undefined, { admin: 'true' }))

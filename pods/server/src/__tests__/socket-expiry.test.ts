@@ -5,7 +5,7 @@ import { UNAUTHORIZED } from '@hcengineering/platform'
 import { RPCHandler } from '@hcengineering/rpc'
 import { compress } from 'snappy'
 import { type WebSocket } from 'ws'
-import { createWebsocketClientSocket } from '../server_http'
+import { createWebsocketClientSocket, rejectUnauthorizedHandshake, REJECTED_HANDSHAKE_CLOSE_DELAY_MS } from '../server_http'
 
 jest.mock('snappy', () => ({ compress: jest.fn() }))
 
@@ -73,4 +73,60 @@ test('shutdown during compression prevents a late frame', async () => {
   finishCompression(Buffer.from('compressed frame'))
   await send
   expect(ws.send).not.toHaveBeenCalled()
+})
+
+describe('rejected handshake', () => {
+  function handshakeFixture (): {
+    ws: { send: jest.Mock, close: jest.Mock, terminate: jest.Mock, once: jest.Mock, onmessage?: unknown }
+    emitClose: () => void
+  } {
+    let onClose: () => void = () => {}
+    const ws = {
+      send: jest.fn(),
+      close: jest.fn(),
+      terminate: jest.fn(),
+      once: jest.fn((event: string, listener: () => void) => {
+        if (event === 'close') onClose = listener
+      })
+    }
+    return { ws, emitClose: () => onClose() }
+  }
+  const serialize = (resp: unknown): string => JSON.stringify(resp)
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  test('an expired OIDC handshake is closed server-side after a bounded delivery window', () => {
+    const { ws } = handshakeFixture()
+    rejectUnauthorizedHandshake(ws as unknown as WebSocket, serialize, true)
+    expect(JSON.parse(ws.send.mock.calls[0][0])).toEqual({ id: -1, error: UNAUTHORIZED, result: 'hello', terminate: true })
+    jest.advanceTimersByTime(REJECTED_HANDSHAKE_CLOSE_DELAY_MS - 1)
+    expect(ws.close).not.toHaveBeenCalled()
+    jest.advanceTimersByTime(1)
+    expect(ws.close).toHaveBeenCalledTimes(1)
+    expect(ws.terminate).toHaveBeenCalledTimes(1)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test('a client close before the deadline cancels the server-side close', () => {
+    const { ws, emitClose } = handshakeFixture()
+    rejectUnauthorizedHandshake(ws as unknown as WebSocket, serialize, true)
+    emitClose()
+    expect(jest.getTimerCount()).toBe(0)
+    jest.advanceTimersByTime(REJECTED_HANDSHAKE_CLOSE_DELAY_MS)
+    expect(ws.terminate).not.toHaveBeenCalled()
+  })
+
+  test('other unauthorized handshakes keep the existing non-terminating response', () => {
+    const { ws } = handshakeFixture()
+    rejectUnauthorizedHandshake(ws as unknown as WebSocket, serialize, false)
+    expect(JSON.parse(ws.send.mock.calls[0][0])).toEqual({ id: -1, error: UNAUTHORIZED, result: 'hello' })
+    jest.advanceTimersByTime(10 * REJECTED_HANDSHAKE_CLOSE_DELAY_MS)
+    expect(ws.close).not.toHaveBeenCalled()
+    expect(ws.terminate).not.toHaveBeenCalled()
+  })
 })
