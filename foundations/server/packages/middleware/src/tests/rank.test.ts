@@ -61,7 +61,7 @@ async function setup (pos: 'start' | 'end' = 'end'): Promise<{
       super(context)
     }
 
-    override async findAll<T extends Doc>(
+    override async findAll<T extends Doc> (
       _ctx: MeasureContext,
       _class: Ref<Class<T>>,
       query: DocumentQuery<T>,
@@ -163,7 +163,7 @@ describe('RankMiddleware', () => {
     const { middleware, ctx, factory } = await setup()
     const first = create(factory)
     const other = create(factory, otherSpace)
-    const explicit = create(factory, space, '0|y00000:' as Rank)
+    const explicit = create(factory, space, '0|y00000:')
     const after = create(factory)
     const apply = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [first, other, explicit, after], undefined)
     await middleware.tx(ctx, [apply])

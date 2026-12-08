@@ -130,7 +130,6 @@ export class RankMiddleware extends BaseMiddleware implements Middleware {
         const lastRank = placed.edge
         const newRank = pos === 'end' ? makeRank(lastRank, undefined) : makeRank(undefined, lastRank)
         placed.edge = newRank
-
         ;(tx.attributes as any)[rankAttr] = newRank
       }
     }
