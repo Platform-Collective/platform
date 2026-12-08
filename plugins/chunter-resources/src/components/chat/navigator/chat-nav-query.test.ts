@@ -164,7 +164,6 @@ describe('chat sidebar section queries', () => {
       const merged = mergeChatNavResults(['rest'], { unread: part(['stale']), rest: part(['r1']) })
       expect(merged?.docs.map((it) => it._id)).toEqual(['r1'])
     })
-  })
 
     it('drops a removed part from the merged section while the other part stays unchanged', () => {
       const results = { unread: part(['u1']), rest: part(['r1'], 2) }
