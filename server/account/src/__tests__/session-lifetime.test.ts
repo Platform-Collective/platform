@@ -177,16 +177,10 @@ describe('bounded provider sessions', () => {
 
   test('unbounded invite join keeps the account session marker without admin or expiry', async () => {
     jest.spyOn(admin, 'isAdminEmail').mockReturnValue(true)
-    const invited = await joinWithProvider(
-      ctx,
-      makeDb(),
-      null,
-      'test@example.com',
-      'Test',
-      'User',
-      'invite',
-      { type: SocialIdType.OIDC, value: 'subject' }
-    )
+    const invited = await joinWithProvider(ctx, makeDb(), null, 'test@example.com', 'Test', 'User', 'invite', {
+      type: SocialIdType.OIDC,
+      value: 'subject'
+    })
     const decoded = decodeToken(invited?.token ?? '')
     expect(decoded).toMatchObject({ account, workspace, extra: { accountSession: 'true' } })
     expect(decoded.extra?.admin).toBeUndefined()

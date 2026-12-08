@@ -37,7 +37,12 @@ test('cookie drops only the workspace and keeps grant, sub, nbf, exp and extras'
     extra: { authMethod: 'oidc', admin: 'true' }
   })
   expect(cookie.token).toBe(
-    generateToken(account, undefined, { authMethod: 'oidc', admin: 'true' }, undefined, { grant, sub: account, nbf, exp })
+    generateToken(account, undefined, { authMethod: 'oidc', admin: 'true' }, undefined, {
+      grant,
+      sub: account,
+      nbf,
+      exp
+    })
   )
 })
 
