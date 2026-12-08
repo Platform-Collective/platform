@@ -529,6 +529,25 @@ describe('permission cache refresh', () => {
     expect(storage.txes).toHaveLength(1)
   })
 
+  it('refreshes a stored revocation when a later pipeline step rejects the write', async () => {
+    const { middleware, storage, ctx, space, model } = await setup([core.permission.DeleteObject])
+    space.restricted = true
+    const permission = model.findAllSync(core.class.Permission, { _id: core.permission.DeleteObject })[0]
+    Object.assign(permission, { txClass: core.class.TxRemoveDoc, objectClass: DOCUMENT })
+    await middleware.tx(ctx, [])
+    const failure = new Error('derived write failed')
+    storage.afterWrite = () => {
+      storage.afterWrite = undefined
+      throw failure
+    }
+    // The assignment is stored before the later step fails; the original error must surface.
+    await expect(middleware.tx(makeContext(OWNER), [mixin({ [ROLE]: [] })])).rejects.toBe(failure)
+    expect(space[ASSIGNMENT as keyof TypedSpace]).toEqual({ [ROLE]: [] })
+    const remove = factory.createTxRemoveDoc(DOCUMENT, SPACE, 'test:doc' as Ref<Doc>)
+    await expect(middleware.tx(ctx, [remove])).rejects.toEqual(forbidden)
+    expect(storage.txes).not.toContain(remove)
+  })
+
   it('denies stale ordinary grants and administration until affected ids refresh', async () => {
     const { middleware, storage, ctx, space, model } = await setup([core.permission.DeleteObject])
     const permission = model.findAllSync(core.class.Permission, { _id: core.permission.DeleteObject })[0]
