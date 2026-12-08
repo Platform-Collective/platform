@@ -13,7 +13,8 @@ import account, {
   getMethods,
   cleanExpiredOtp,
   isProviderSignUpDisabled,
-  accountConfiguration
+  accountConfiguration,
+  getAccountConfigurationWarnings
 } from '@hcengineering/account'
 import accountEn from '@hcengineering/account/lang/en.json'
 import accountRu from '@hcengineering/account/lang/ru.json'
@@ -150,6 +151,10 @@ export async function serveAccount (
   setMetadata(serverToken.metadata.Secret, serverSecret)
   // Force undefied, for user tokens do not include service
   setMetadata(serverToken.metadata.Service, undefined)
+
+  for (const warning of getAccountConfigurationWarnings(accountConfiguration)) {
+    console.warn(warning)
+  }
 
   const hasSignUp = !accountConfiguration.disableSignup
   const methods = getMethods(hasSignUp)

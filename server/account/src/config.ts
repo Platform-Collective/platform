@@ -36,7 +36,13 @@ export function readAccountConfiguration (env: NodeJS.ProcessEnv = process.env):
  * The service still starts with these combinations.
  */
 export function getAccountConfigurationWarnings (config: AccountConfiguration): string[] {
-  return []
+  const warnings: string[] = []
+  if (config.inviteOrSsoSignup && config.disableSignup && !config.allowProviderSignup) {
+    warnings.push(
+      'ACCOUNT_SIGNUP_MODE=invite_or_sso is combined with DISABLE_SIGNUP=true: new accounts cannot be created through SSO providers either. Set ALLOW_PROVIDER_SIGNUP=true to allow new SSO accounts.'
+    )
+  }
+  return warnings
 }
 
 // Account-service configuration is fixed for the lifetime of a process.
