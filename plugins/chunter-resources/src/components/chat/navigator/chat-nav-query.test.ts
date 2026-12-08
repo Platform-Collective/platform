@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Doc, Ref, Space } from '@hcengineering/core'
-import { getChatNavQuery } from './chat-nav-query'
+import { getChatNavQueries, getChatNavQuery, type ChatNavContext } from './chat-nav-query'
 
 jest.mock(
   '@hcengineering/core',
@@ -72,6 +72,60 @@ describe('chat sidebar section queries', () => {
     expect(getChatNavQuery(ids, true, -1)).toEqual({
       query: { _id: { $in: ids }, space: 'core-space' as Ref<Space>, archived: false },
       options: { total: true }
+    })
+  })
+
+  describe('unread documents', () => {
+    const context = (id: Ref<Doc>, unread: boolean, updated = 0): ChatNavContext => ({
+      objectId: id,
+      lastUpdateTimestamp: unread ? updated + 10 : updated,
+      lastViewedTimestamp: updated
+    })
+
+    // Runs every query against the available documents, as the navigator does, and merges the results.
+    function findVisible (contexts: ChatNavContext[], limit: number): { docs: Ref<Doc>[], total: number } {
+      const docs: Ref<Doc>[] = []
+      let total = 0
+      for (const { query, options } of getChatNavQueries(contexts, false, limit)) {
+        const filter = query._id as { $in: Ref<Doc>[] }
+        const matches = ids.filter((id) => filter.$in.includes(id))
+        docs.push(...(options.limit === undefined ? matches : matches.slice(0, options.limit)))
+        total += matches.length
+      }
+      return { docs, total }
+    }
+
+    it('shows an unread document that would otherwise come last behind Show More', () => {
+      const contexts = ids.slice(0, 8).map((id, index) => context(id, index === 7, index))
+      const result = findVisible(contexts, 5)
+
+      expect(result.docs).toContain(ids[7])
+      expect(result.docs).toHaveLength(6)
+      expect(result.total).toBe(8)
+    })
+
+    it('loads every unread document and limits only the read ones', () => {
+      const contexts = ids.slice(0, 12).map((id, index) => context(id, index >= 9, index))
+      const result = findVisible(contexts, 5)
+
+      expect(result.docs).toEqual(expect.arrayContaining(ids.slice(9, 12)))
+      expect(result.docs).toHaveLength(8)
+      expect(result.total).toBe(12)
+    })
+
+    it('does not let unread contexts without documents take up places of read ones', () => {
+      const contexts = [...ids.slice(0, 8).map((id) => context(id, false)), context('missing' as Ref<Doc>, true)]
+      const result = findVisible(contexts, 5)
+
+      expect(result.docs).toHaveLength(5)
+      expect(result.total).toBe(8)
+    })
+
+    it('keeps the plain limited query when nothing is unread', () => {
+      const result = findVisible(ids.slice(0, 8).map((id) => context(id, false)), 5)
+
+      expect(result.docs).toHaveLength(5)
+      expect(result.total).toBe(8)
     })
   })
 })
