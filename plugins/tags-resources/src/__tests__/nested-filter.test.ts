@@ -20,8 +20,10 @@ import { createQuery, getClient, type LiveQuery } from '@hcengineering/presentat
 import { type TagElement, type TagReference } from '@hcengineering/tags'
 import { type AnyComponent } from '@hcengineering/ui'
 import view, { type Filter, type FilterFunction, type FilterMode } from '@hcengineering/view'
+import { get } from 'svelte/store'
 import {
   FilterQuery,
+  filterStore,
   nestedDontMatchResult,
   nestedMatchResult,
   removeFilter,
@@ -48,6 +50,7 @@ jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn
 const vacancyClass = 'test:class:Vacancy' as Ref<Class<Space>>
 const applicantClass = 'test:class:Applicant' as Ref<Class<Doc>>
 const selectedTag = 'test:tag:A' as Ref<TagElement>
+const otherTag = 'test:tag:B' as Ref<TagElement>
 const caption = 'test:string:Labels' as IntlString
 const nestedResource = 'view:function:FilterNestedMatchResult' as FilterFunction
 const tagFilterComponent = 'tags:component:TagsFilter' as AnyComponent
@@ -66,19 +69,19 @@ function document<T extends Doc> (
   }
 }
 
-function reference (id: string, vacancy: Doc): TagReference {
+function reference (id: string, vacancy: Doc, tag: Ref<TagElement> = selectedTag): TagReference {
   return {
     ...document(tags.class.TagReference, id),
     attachedTo: vacancy._id,
     attachedToClass: vacancyClass,
     collection: 'labels',
-    tag: selectedTag,
+    tag,
     title: 'Selected label',
     color: 0
   }
 }
 
-function nestedFilter (): Filter {
+function nestedFilter (tag: Ref<TagElement> = selectedTag): Filter {
   const collection: Collection<TagReference> = {
     _class: core.class.Collection,
     of: tags.class.TagReference,
@@ -97,7 +100,7 @@ function nestedFilter (): Filter {
     key: { _class: vacancyClass, key: '_id', attribute, label: caption, component: tagFilterComponent },
     mode: tags.filter.FilterTagsIn,
     modes: [tags.filter.FilterTagsIn, tags.filter.FilterTagsNin],
-    value: [selectedTag]
+    value: [tag]
   }
   return {
     index: 1,
@@ -567,4 +570,59 @@ describe('nested vacancy label subscriptions', () => {
       expect(refresh).not.toHaveBeenCalled()
     }
   )
+  describe('with duplicate restored indexes', () => {
+    function duplicates (): Filter[] {
+      source.docs.push(reference('test:reference:B', vacancyB, otherTag))
+      setFilters([nestedFilter(), nestedFilter(otherTag)])
+      return get(filterStore)
+    }
+
+    it('renumbers nested filters together with their parent', () => {
+      const stored = duplicates()
+      const indexes = stored.map((filter) => [filter.index, filter.nested?.index])
+      expect(indexes[0]).toEqual([1, 1])
+      expect(indexes[1][0]).not.toBe(1)
+      expect(indexes[1][1]).toBe(indexes[1][0])
+    })
+
+    it('keeps the remaining nested filter active after its sibling is removed', async () => {
+      duplicates()
+      removeFilter(0)
+      const [remaining] = get(filterStore)
+      expect(await nestedMatchResult(remaining, jest.fn())).toEqual({ $in: [vacancyB._id] })
+    })
+
+    it('settles a composition without an endless refresh loop', async () => {
+      const docs = source.docs
+      source = transport((_, snapshot) => {
+        setTimeout(snapshot, 0)
+      })
+      source.docs.push(...docs, reference('test:reference:A:other', vacancyA, otherTag))
+      const filters = duplicates()
+      const nestedMode: FilterMode = { ...mode, _id: view.filter.FilterNestedMatch, result: nestedResource }
+      jest
+        .mocked(getResource)
+        .mockImplementation(async (resource) => (resource === nestedResource ? nestedMatchResult : tagsInResult))
+      let refreshes = 0
+      let stopped = false
+      const onChange = jest.fn()
+      const compose = createFilterQueryComposer({
+        resolveMode: async () => nestedMode,
+        refresh: () => {
+          refreshes++
+          if (!stopped) void compose({}, filters)
+        },
+        onChange
+      })
+      await compose({}, filters)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      stopped = true
+      expect(onChange).toHaveBeenCalled()
+      expect(refreshes).toBeLessThan(20)
+      const query = onChange.mock.calls[onChange.mock.calls.length - 1][0] as DocumentQuery<Doc>
+      // Only vacancy A carries both labels.
+      expect(query).toEqual({ space: { $in: [vacancyA._id] } })
+      expect(source.select(applicantClass, query).map((doc) => doc._id)).toEqual([applicantA._id])
+    })
+  })
 })
