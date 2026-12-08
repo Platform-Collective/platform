@@ -89,7 +89,17 @@ export function PasteTextAsMarkdownPlugin (): Plugin {
   })
 }
 
-/** Keep pasted code blocks: strip labels and controls around <pre> code and turn multi-line <code> into a block. */
+const LINE_BREAK_WHITE_SPACE = /(?:^|;)\s*white-space\s*:\s*(pre|pre-wrap|pre-line|break-spaces)\s*(?:!important\s*)?(?:;|$)/i
+
+/** Check whether the element or an ancestor has an inline white-space style that keeps line breaks visible. */
+function preservesLineBreaks (element: Element): boolean {
+  for (let el: Element | null = element; el !== null; el = el.parentElement) {
+    if (LINE_BREAK_WHITE_SPACE.test(el.getAttribute('style') ?? '')) return true
+  }
+  return false
+}
+
+/** Keep pasted code blocks: strip labels and controls around <pre> code and turn <code> with visible line breaks into a block. */
 export function normalizeCodePastedHTML (html: string): string {
   if (!/<(?:pre|code)\b/i.test(html)) return html
 
@@ -103,7 +113,11 @@ export function normalizeCodePastedHTML (html: string): string {
       br.replaceWith('\n')
     })
     const text = content.textContent ?? ''
-    if (pre === null && !/[\r\n]/.test(text)) return
+    if (pre === null) {
+      // Outside <pre>, only line breaks that are really visible make a block.
+      if (!/[\r\n]/.test(text)) return
+      if (code.querySelector('br') === null && !preservesLineBreaks(code)) return
+    }
 
     // Keep code text and its language class, excluding surrounding labels and controls.
     code.textContent = text
