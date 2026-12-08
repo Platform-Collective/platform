@@ -4,7 +4,7 @@ import { Analytics } from '@hcengineering/analytics'
 import type { Doc, DocumentQuery } from '@hcengineering/core'
 import type { Filter, FilterMode } from '@hcengineering/view'
 import { createFilterQueryComposer } from '../filter/composer'
-import { cancelFilterQuery } from '../filter/lifecycle'
+import { cancelFilterQuery, FilterQueryLifetime } from '../filter/lifecycle'
 import type { ResourceResolver } from '../filter/query-builder'
 
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
@@ -117,5 +117,38 @@ describe('filter query composer', () => {
     expect(handleError).toHaveBeenCalledTimes(1)
     expect(handleError).toHaveBeenCalledWith(failure)
     expect(consoleError).not.toHaveBeenCalled()
+  })
+  it('releases abort listeners once a composition settles', async () => {
+    const added = jest.spyOn(AbortSignal.prototype, 'addEventListener')
+    const removed = jest.spyOn(AbortSignal.prototype, 'removeEventListener')
+    const abortListeners = (): number =>
+      added.mock.calls.filter(([type]) => type === 'abort').length -
+      removed.mock.calls.filter(([type]) => type === 'abort').length
+    try {
+      // Mirrors a resolver that captures its filter lifetime like getRefs does.
+      const result = async (entry: Filter): Promise<unknown> => {
+        await FilterQueryLifetime.capture(entry.index).waitFor(Promise.resolve([]))
+        return { $in: [] }
+      }
+      let dispatched = deferred<DocumentQuery<Doc>>()
+      const compose = createFilterQueryComposer({
+        resolveMode: async () => mode,
+        resolveResource: (async () => result) as unknown as ResourceResolver,
+        refresh: jest.fn(),
+        onChange: (query) => {
+          dispatched.resolve(query)
+        }
+      })
+      const before = abortListeners()
+      for (let i = 0; i < 100; i++) {
+        dispatched = deferred<DocumentQuery<Doc>>()
+        await compose({}, [filter])
+        await dispatched.promise
+      }
+      expect(abortListeners()).toBe(before)
+    } finally {
+      added.mockRestore()
+      removed.mockRestore()
+    }
   })
 })
