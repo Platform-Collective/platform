@@ -16,18 +16,38 @@ afterEach(() => {
   jest.useRealTimers()
 })
 
-test('cookie retains lifetime and account, drops workspace/sub/grant', () => {
+test('cookie drops only the workspace and keeps grant, sub, nbf, exp and extras', () => {
   const exp = 1700000120
   const nbf = 1700000000
+  const grant = { workspace, role: AccountRole.Guest }
   const source = generateToken(account, workspace, { authMethod: 'oidc', admin: 'true' }, undefined, {
     exp,
     nbf,
     sub: account,
-    grant: { workspace, role: AccountRole.Guest }
+    grant
   })
   const cookie = createAuthCookie(ctx, source)
   expect(cookie.maxAge).toBe(119877)
-  expect(decodeToken(cookie.token)).toEqual({ account, exp, nbf, extra: { authMethod: 'oidc', admin: 'true' } })
+  expect(decodeToken(cookie.token)).toEqual({
+    account,
+    exp,
+    nbf,
+    sub: account,
+    grant,
+    extra: { authMethod: 'oidc', admin: 'true' }
+  })
+  expect(cookie.token).toBe(
+    generateToken(account, undefined, { authMethod: 'oidc', admin: 'true' }, undefined, { grant, sub: account, nbf, exp })
+  )
+})
+
+test('delegated grant cookie without sub keeps its deadline and grant', () => {
+  const exp = 1700003600
+  const nbf = 1700000000
+  const grant = { workspace, role: AccountRole.User, grantedBy: account }
+  const cookie = createAuthCookie(ctx, generateToken(account, workspace, {}, undefined, { grant, nbf, exp }))
+  expect(cookie.maxAge).toBe(3599877)
+  expect(decodeToken(cookie.token)).toEqual({ account, grant, nbf, exp, extra: {} })
 })
 
 test('legacy cookie is byte-identical with the same one-year lifetime', () => {
