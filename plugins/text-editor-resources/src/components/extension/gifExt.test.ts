@@ -98,6 +98,7 @@ describe('gif node view, external source', () => {
 
     expect(element.querySelector('img.text-editor-gif')?.getAttribute('src')).toBe(GIPHY_URL)
     expect(element.querySelector('.text-editor-gif-placeholder')).toBeNull()
+    expect(element.querySelector('img.text-editor-gif')?.getAttribute('referrerpolicy')).toBe('no-referrer')
     editor.destroy()
   })
 
@@ -128,6 +129,7 @@ describe('gif node view, external source', () => {
     await flush()
     expect(element.querySelector('img.text-editor-gif')?.getAttribute('src')).toBe(GIPHY_URL)
     expect(element.querySelector('.text-editor-gif-placeholder')).toBeNull()
+    expect(element.querySelector('img.text-editor-gif')?.getAttribute('referrerpolicy')).toBe('no-referrer')
     editor.destroy()
   })
 

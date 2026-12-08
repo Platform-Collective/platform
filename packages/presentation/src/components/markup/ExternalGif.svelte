@@ -26,11 +26,14 @@
   // Previews are one line tall: keep the placeholder compact there.
   export let compact: boolean = false
 
-  let loaded = false
+  // The URL the reader agreed to load. A different URL in the same view needs a new click.
+  let loadedSrc: string | undefined
+  $: loaded = loadedSrc === src
 </script>
 
 {#if loaded}
-  <img {src} {alt} {width} {height} />
+  <!-- No referrer: the workspace address is not sent along with the request to the external host. -->
+  <img {src} {alt} {width} {height} referrerpolicy="no-referrer" />
 {:else}
   <button
     type="button"
@@ -38,7 +41,7 @@
     class:compact
     title={alt}
     on:click|stopPropagation={() => {
-      loaded = true
+      loadedSrc = src
     }}
   >
     <span class="externalGif-provider"><Label label={presentation.string.ExternalGif} /></span>
@@ -89,5 +92,10 @@
 
   .externalGif-load {
     text-decoration: underline;
+  }
+
+  .externalGif:focus-visible {
+    outline: 2px solid var(--primary-button-outline);
+    outline-offset: 2px;
   }
 </style>

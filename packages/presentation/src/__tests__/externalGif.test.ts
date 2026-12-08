@@ -86,7 +86,27 @@ describe('click-to-load for external GIFs in sent messages', () => {
 
     const img = target.querySelector('img')
     expect(img?.getAttribute('src')).toBe(GIPHY_URL)
+    expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(target.querySelector('button')).toBeNull()
+
+    component.$destroy()
+  })
+
+  it('ExternalGif asks for a new click when the URL changes after a load', async () => {
+    const target = document.createElement('div')
+    const component = new ExternalGif({ target, props: { src: GIPHY_URL, alt: 'happy dance' } })
+    await settle()
+    target.querySelector('button')?.click()
+    await settle()
+    expect(target.querySelector('img')?.getAttribute('src')).toBe(GIPHY_URL)
+
+    const other = 'https://media3.giphy.com/media/def/giphy.gif'
+    component.$set({ src: other })
+    await settle()
+
+    expect(target.querySelector('img')).toBeNull()
+    expect(target.innerHTML).not.toContain('media3.giphy.com')
+    expect(target.querySelector('button')).not.toBeNull()
 
     component.$destroy()
   })

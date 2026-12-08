@@ -597,7 +597,9 @@
 }
 
 .text-editor-gif-wrapper {
-  display: contents;
+  // A real inline box (not display: contents) so ProseMirror can measure the node view for
+  // caret and arrow-key positioning.
+  display: inline-block;
 }
 
 // Placeholder shown for an external (GIPHY) GIF in a read-only editor view until the reader
@@ -632,5 +634,10 @@
 
   .text-editor-gif-placeholder-load {
     text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-button-outline);
+    outline-offset: 2px;
   }
 }

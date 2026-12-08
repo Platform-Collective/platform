@@ -101,8 +101,13 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
         const load = (): void => {
           if (loaded) return
           loaded = true
+          // No referrer: the workspace address is not sent along with the request to the external host.
+          img.setAttribute('referrerpolicy', 'no-referrer')
           img.src = src
           wrapper.replaceChildren(img)
+          // Nothing left to watch once the GIF is loaded.
+          editor.off('transaction', sync)
+          editor.off('update', sync)
         }
         // Collaborative editors are created read-only and turn editable once synced, and a
         // message being edited switches too, so follow editor events: when the editor is
