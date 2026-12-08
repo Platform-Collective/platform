@@ -513,10 +513,10 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
       this.reportMetrics()
       await previous
     }
-    if (classification.transactions.some(({ tx }) => tx.objectSpace === core.space.Model)) {
-      // Model changes can declare new server-only classes.
-      this.serverOnlyByDomain = undefined
-    }
+    // Model changes can declare new server-only classes. The hierarchy changes while the
+    // transaction is processed, so concurrent checks may cache the old state meanwhile.
+    const modelChange = classification.transactions.some(({ tx }) => tx.objectSpace === core.space.Model)
+    if (modelChange) this.serverOnlyByDomain = undefined
     try {
       const previousTypes = this.getPreviousTypes(classification.transactions)
       await this.refreshSpaces(ctx, new Set(this.failedSpaces))
@@ -538,6 +538,7 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
       await this.refreshSpaces(ctx, changedSpaces)
       return res
     } finally {
+      if (modelChange) this.serverOnlyByDomain = undefined
       release?.()
       if (release !== undefined) {
         this.pendingAdministration--
