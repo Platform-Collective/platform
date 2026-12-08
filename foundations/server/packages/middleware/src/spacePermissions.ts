@@ -15,6 +15,7 @@
 import core, {
   type Class,
   type Doc,
+  type Domain,
   type Permission,
   type Ref,
   type Role,
@@ -77,6 +78,7 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
   private readonly failedSpaces = new Set<Ref<Space>>()
   private retryTimer?: NodeJS.Timeout
   private closed = false
+  private serverOnlyByDomain: Map<Domain, Array<Ref<Class<Doc>>>> | undefined
   wasInit: Promise<void> | boolean = false
 
   private constructor (
@@ -511,6 +513,10 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
       this.reportMetrics()
       await previous
     }
+    if (classification.transactions.some(({ tx }) => tx.objectSpace === core.space.Model)) {
+      // Model changes can declare new server-only classes.
+      this.serverOnlyByDomain = undefined
+    }
     try {
       const previousTypes = this.getPreviousTypes(classification.transactions)
       await this.refreshSpaces(ctx, new Set(this.failedSpaces))
@@ -556,17 +562,66 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
     }
   }
 
-  protected async checkPermissions (ctx: MeasureContext<SessionData>, cudTx: TxCUD<Doc>): Promise<void> {
+  private isServerOnlyClass (_class: Ref<Class<Doc>>): boolean {
+    return this.context.hierarchy.classHierarchyMixin(_class, core.mixin.TxAccessLevel)?.serverOnly === true
+  }
+
+  /** Topmost server-only classes per domain; a read by class also covers its descendants. */
+  private getServerOnlyClasses (domain: Domain): Array<Ref<Class<Doc>>> {
+    if (this.serverOnlyByDomain === undefined) {
+      const h = this.context.hierarchy
+      const byDomain = new Map<Domain, Array<Ref<Class<Doc>>>>()
+      for (const _class of h.getMixinClasses(core.mixin.TxAccessLevel)) {
+        if (!this.isServerOnlyClass(_class)) continue
+        const parent = h.findClass(_class)?.extends
+        if (parent !== undefined && this.isServerOnlyClass(parent)) continue
+        const classDomain = h.findDomain(_class)
+        if (classDomain === undefined) continue
+        byDomain.set(classDomain, [...(byDomain.get(classDomain) ?? []), _class])
+      }
+      this.serverOnlyByDomain = byDomain
+    }
+    return this.serverOnlyByDomain.get(domain) ?? []
+  }
+
+  /**
+   * Server-only classes may be written only by the trusted server pipeline or the system account.
+   * Derived transactions enter the pipeline after permission checks, so a client-supplied
+   * transaction space cannot identify server-generated writes.
+   */
+  private async checkServerOnly (ctx: MeasureContext<SessionData>, cudTx: TxCUD<Doc>): Promise<void> {
+    if (ctx.contextData.account.primarySocialId === core.account.System) return
     const h = this.context.hierarchy
-    // Derived transactions enter the pipeline after permission checks. Do not trust
-    // a client-supplied transaction space to identify server-generated writes.
-    if (
-      h.classHierarchyMixin(cudTx.objectClass, core.mixin.TxAccessLevel)?.serverOnly === true &&
-      ctx.contextData.account.primarySocialId !== core.account.System
-    ) {
+    if (this.isServerOnlyClass(cudTx.objectClass)) this.throwForbidden()
+    if (cudTx._class === core.class.TxMixin && this.isServerOnlyClass((cudTx as TxMixin<Doc, Doc>).mixin)) {
       this.throwForbidden()
     }
-    const isSpace = h.isDerived(cudTx.objectClass, core.class.Space)
+    if (cudTx._class === core.class.TxUpdateDoc) {
+      // DocumentUpdate does not declare _class, but storage applies it like any other key.
+      const target: Ref<Class<Doc>> | undefined = Reflect.get((cudTx as TxUpdateDoc<Doc>).operations, '_class')
+      if (target !== undefined && (h.findClass(target) === undefined || this.isServerOnlyClass(target))) {
+        this.throwForbidden()
+      }
+    }
+    if (cudTx._class === core.class.TxCreateDoc) return
+    // Storage addresses updates, mixins and removes by domain and id, so the declared class
+    // is not authoritative: check the class the document is actually stored with.
+    const domain = h.findDomain(cudTx.objectClass)
+    if (domain === undefined) return
+    for (const _class of this.getServerOnlyClasses(domain)) {
+      const stored = await this.next?.findAll(
+        ctx,
+        _class,
+        { _id: cudTx.objectId },
+        { limit: 1, projection: { _id: 1 }, prefix: 'security' }
+      )
+      if (stored !== undefined && stored.length > 0) this.throwForbidden()
+    }
+  }
+
+  protected async checkPermissions (ctx: MeasureContext<SessionData>, cudTx: TxCUD<Doc>): Promise<void> {
+    await this.checkServerOnly(ctx, cudTx)
+    const isSpace = this.context.hierarchy.isDerived(cudTx.objectClass, core.class.Space)
     const ids = [cudTx.objectSpace, ...(isSpace ? [cudTx.objectId as Ref<Space>] : [])]
     const waited = new Set<Promise<void>>()
     for (;;) {
