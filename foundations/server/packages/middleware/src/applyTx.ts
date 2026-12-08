@@ -28,7 +28,7 @@ import { BaseMiddleware } from '@hcengineering/server-core'
  * @public
  */
 export class ApplyTxMiddleware extends BaseMiddleware implements Middleware {
-  scopes = new Map<string, Promise<any>>()
+  scopes = new Map<string, Promise<void>>()
 
   static async create (ctx: MeasureContext, context: PipelineContext, next?: Middleware): Promise<Middleware> {
     return new ApplyTxMiddleware(context, next)
@@ -41,8 +41,8 @@ export class ApplyTxMiddleware extends BaseMiddleware implements Middleware {
     for (const tx of txes) {
       if (this.context.hierarchy.isDerived(tx._class, core.class.TxApplyIf)) {
         if (part.length > 0) {
-          part = []
           result.push(await this.provideTx(ctx, part))
+          part = []
         }
         const applyIf = tx as TxApplyIf
         // Wait for scope promise if found
@@ -105,46 +105,47 @@ export class ApplyTxMiddleware extends BaseMiddleware implements Middleware {
     if (applyIf.scope == null) {
       return { passed: true, onEnd: () => {} }
     }
-    // Wait for synchronized.
-    const scopePromise = this.scopes.get(applyIf.scope)
-
-    if (scopePromise != null) {
-      await scopePromise
+    const scope = applyIf.scope
+    const predecessor = this.scopes.get(scope)
+    let release = (): void => {}
+    const tail = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    // Reserve the queue position before waiting for the previous transaction.
+    this.scopes.set(scope, tail)
+    const onEnd = (): void => {
+      if (this.scopes.get(scope) === tail) this.scopes.delete(scope)
+      release()
     }
+    if (predecessor !== undefined) await predecessor
 
-    let onEnd = (): void => {}
-    // Put sync code
-    this.scopes.set(
-      applyIf.scope,
-      new Promise((resolve) => {
-        onEnd = () => {
-          this.scopes.delete(applyIf.scope as unknown as string)
-          resolve(null)
-        }
-      })
-    )
-    let passed = true
-    let reason: string | undefined
-    if (applyIf.match != null) {
-      for (const { _class, query } of applyIf.match) {
-        const res = await this.provideFindAll(ctx, _class, query, { limit: 1 })
-        if (res.length === 0) {
-          passed = false
-          reason = `match query failed: class=${_class}, query=${JSON.stringify(query)}`
-          break
+    try {
+      let passed = true
+      let reason: string | undefined
+      if (applyIf.match != null) {
+        for (const { _class, query } of applyIf.match) {
+          const res = await this.provideFindAll(ctx, _class, query, { limit: 1 })
+          if (res.length === 0) {
+            passed = false
+            reason = `match query failed: class=${_class}, query=${JSON.stringify(query)}`
+            break
+          }
         }
       }
-    }
-    if (passed && applyIf.notMatch != null) {
-      for (const { _class, query } of applyIf.notMatch) {
-        const res = await this.provideFindAll(ctx, _class, query, { limit: 1 })
-        if (res.length > 0) {
-          passed = false
-          reason = `notMatch query failed: class=${_class}, query=${JSON.stringify(query)} (found ${res.length} matching document(s))`
-          break
+      if (passed && applyIf.notMatch != null) {
+        for (const { _class, query } of applyIf.notMatch) {
+          const res = await this.provideFindAll(ctx, _class, query, { limit: 1 })
+          if (res.length > 0) {
+            passed = false
+            reason = `notMatch query failed: class=${_class}, query=${JSON.stringify(query)} (found ${res.length} matching document(s))`
+            break
+          }
         }
       }
+      return { passed, onEnd, reason }
+    } catch (err) {
+      onEnd()
+      throw err
     }
-    return { passed, onEnd, reason }
   }
 }

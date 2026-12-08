@@ -19,6 +19,7 @@
     "Change": "Cambio",
     "AddedRemoved": "Añadido/Eliminado",
     "YouAddedCollaborators": "Se le ha añadido a colaboradores",
+    "YouRemovedCollaborators": "Se le ha eliminado de colaboradores",
     "YouHaveJoinedTheConversation": "Te has unido a la conversación",
     "ChangeCollaborators": "colaboradores cambiados",
     "Activity": "Actividad",
@@ -36,8 +37,6 @@
     "Edited": "Editado",
     "Pinned": "Fijado",
     "Message": "Mensaje",
-    "FlatList": "Lista Plana",
-    "GroupedList": "Lista Agrupada",
     "ArchiveAll": "Archivar todo",
     "MarkReadAll": "Marcar todo como leído",
     "MarkUnreadAll": "Marcar todo como no leído",
@@ -45,7 +44,9 @@
     "ArchiveAllConfirmationMessage": "¿Estás seguro de que quieres archivar todas las notificaciones? Esta operación no se puede deshacer.",
     "StarDocument": "Marcar documento",
     "UnstarDocument": "Desmarcar documento",
+    "Unsubscribe": "Cancelar suscripción",
     "Push": "Push",
+    "Unreads": "No leídos",
     "EnablePush": "Habilitar notificaciones push",
     "NotificationBlockedInBrowser": "Las notificaciones están bloqueadas en tu navegador. Por favor, habilita las notificaciones en la configuración de tu navegador.",
     "General": "General",
@@ -66,11 +67,14 @@
     "PushSubscribeError": "No se pudo suscribir a las notificaciones push. Inténtalo de nuevo.",
     "PushSubscribeErrorPermissionDenied": "Se denegó el permiso de notificaciones. Permite las notificaciones para este sitio en la configuración de tu navegador.",
     "PushSubscribeErrorNetwork": "No se pudo conectar con el servicio push. Comprueba tu conexión e inténtalo de nuevo.",
+    "PushSubscribeErrorBrowserBrave": "Brave no pudo completar la configuración de las notificaciones push. En Brave para ordenador, ve a Configuración → Privacidad y seguridad y comprueba la opción «Usar los servicios de Google para la mensajería push». Si está desactivada, actívala, reinicia Brave y vuelve a intentarlo. Si no encuentras la opción o ya está activada, comprueba tu conexión a Internet y vuelve a intentarlo.",
     "PushSubscribeErrorNotSupported": "Este navegador no admite notificaciones push.",
     "PushOnDesktop": "No disponible en la aplicación de escritorio",
     "AlreadySubscribed": "Este navegador ya está suscrito",
     "PushNotConfigured": "Las notificaciones push no están configuradas en este servidor",
     "PushNotSupported": "No compatible con este navegador",
-    "PushDenied": "Las notificaciones están bloqueadas en la configuración del navegador"
+    "PushDenied": "Las notificaciones están bloqueadas en la configuración del navegador",
+    "WorkspaceDefaults": "Valores predeterminados del espacio de trabajo",
+    "WorkspaceDefaultsDescription": "Esta configuración se aplica a todos los usuarios del espacio de trabajo que no la hayan cambiado ellos mismos. Los usuarios aún pueden anularla en su propia configuración. Los usuarios que ya cambiaron una notificación en su propia configuración conservan su propio valor para ella."
   }
 }

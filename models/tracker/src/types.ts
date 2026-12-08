@@ -109,7 +109,7 @@ export class TTypeIssuePriority extends TType {}
  */
 
 export function TypeMilestoneStatus (): Type<MilestoneStatus> {
-  return { _class: tracker.class.TypeMilestoneStatus, label: 'TypeMilestoneStatus' as IntlString }
+  return { _class: tracker.class.TypeMilestoneStatus, label: tracker.string.Status }
 }
 /**
  * @public
@@ -145,6 +145,9 @@ export class TProject extends TTaskProject implements Project {
 
   @Prop(TypeRecord(), tracker.string.WorkingDaysConfig)
   workingDaysConfig?: WorkingDaysConfig
+
+  @Prop(TypeNumber(), tracker.string.HoursPerDay)
+  hoursPerDay?: number
 }
 /**
  * @public
@@ -364,6 +367,9 @@ export class TTimeSpendReport extends TAttachedDoc implements TimeSpendReport {
   @Prop(TypeRef(tracker.class.Issue), tracker.string.Issue)
   declare attachedTo: Ref<Issue>
 
+  @Prop(TypeRef(tracker.class.Project), tracker.string.Project)
+  declare space: Ref<Project>
+
   @Prop(TypeRef(contact.mixin.Employee), contact.string.Employee)
   employee!: Ref<Employee>
 
@@ -434,7 +440,7 @@ export class TComponent extends TDoc implements Component {
 @UX(tracker.string.Milestone, tracker.icon.Milestone, '', 'label', undefined, tracker.string.Milestones)
 export class TMilestone extends TDoc implements Milestone {
   @Prop(TypeString(), tracker.string.Title)
-  // @Index(IndexKind.FullText)
+  @Index(IndexKind.FullText)
   label!: string
 
   @Prop(TypeMarkup(), tracker.string.Description)

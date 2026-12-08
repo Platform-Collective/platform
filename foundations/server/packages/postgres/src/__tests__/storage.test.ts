@@ -32,12 +32,20 @@ import {
   shutdownPostgres,
   type PostgresClientReference
 } from '..'
-import { genMinModel } from './minmodel'
+import { createAttribute, genMinModel } from './minmodel'
 import { createTaskModel, type Task, type TaskComment, type TStat, taskPlugin } from './tasks'
 
 const txes = genMinModel()
 
 createTaskModel(txes)
+txes.push(
+  createAttribute({
+    attributeOf: taskPlugin.class.Task,
+    name: 'members',
+    label: core.string.Class,
+    type: { _class: core.class.ArrOf, of: { _class: core.class.TypeString } }
+  })
+)
 
 const contextVars: Record<string, any> = {}
 
@@ -272,6 +280,30 @@ describe('postgres operations', () => {
     expect(sortEmpty).toHaveLength(5)
   })
 
+  it('sorts arrays of 0, 1 and 3 members before applying limits', async () => {
+    for (const count of [1, 3, 0]) {
+      await operations.createDoc<Task & { members: string[] }>(taskPlugin.class.Task, '' as Ref<Space>, {
+        name: `members-${count}`,
+        description: '',
+        members: Array.from({ length: count }, (_, index) => `member-${index}`)
+      })
+    }
+
+    for (const order of [SortingOrder.Ascending, SortingOrder.Descending]) {
+      const expected =
+        order === SortingOrder.Ascending
+          ? ['members-0', 'members-1', 'members-3']
+          : ['members-3', 'members-1', 'members-0']
+      const sorted = await client.findAll(taskPlugin.class.Task, {}, { sort: { 'members.length': order } })
+      expect(sorted.map((doc) => doc.name)).toEqual(expected)
+
+      for (const limit of [1, 2]) {
+        const limited = await client.findAll(taskPlugin.class.Task, {}, { sort: { 'members.length': order }, limit })
+        expect(limited.map((doc) => doc.name)).toEqual(expected.slice(0, limit))
+      }
+    }
+  })
+
   it('check attached', async () => {
     const docId = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
       name: 'my-task',
@@ -394,6 +426,54 @@ describe('postgres operations', () => {
     for (const t of tasksNoLookup) {
       expect(t.$lookup).toBeUndefined()
     }
+  })
+
+  it('filters by existence of a looked-up document', async () => {
+    const removedTask = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+      name: 'removed-task',
+      description: 'Descr',
+      rate: 20
+    })
+    await operations.addCollection(
+      taskPlugin.class.TaskComment,
+      '' as Ref<Space>,
+      removedTask,
+      taskPlugin.class.Task,
+      'tasks',
+      { message: 'orphan', date: new Date() }
+    )
+    await operations.removeDoc(taskPlugin.class.Task, '' as Ref<Space>, removedTask)
+
+    const task = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+      name: 'task',
+      description: 'Descr',
+      rate: 20
+    })
+    const commentId = await operations.addCollection(
+      taskPlugin.class.TaskComment,
+      '' as Ref<Space>,
+      task,
+      taskPlugin.class.Task,
+      'tasks',
+      { message: 'attached', date: new Date() }
+    )
+
+    const all = await client.findAll<TaskComment>(taskPlugin.class.TaskComment, {})
+    expect(all).toHaveLength(2)
+
+    const withParent = await client.findAll<TaskComment>(
+      taskPlugin.class.TaskComment,
+      { '$lookup.attachedTo._id': { $exists: true } },
+      { lookup: { attachedTo: taskPlugin.class.Task } }
+    )
+    expect(withParent.map((it) => it._id)).toEqual([commentId])
+
+    const orphans = await client.findAll<TaskComment>(
+      taskPlugin.class.TaskComment,
+      { '$lookup.attachedTo._id': { $exists: false } },
+      { lookup: { attachedTo: taskPlugin.class.Task } }
+    )
+    expect(orphans.map((it) => it.message)).toEqual(['orphan'])
   })
 
   it('check associations', async () => {

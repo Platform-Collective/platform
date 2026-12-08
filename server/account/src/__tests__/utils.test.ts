@@ -39,7 +39,7 @@ import {
   verifyPassword,
   getAllTransactors,
   wrap,
-  isOtpValid,
+  verifyOtpAttempt,
   sendOtpEmail,
   sendOtp,
   generateUniqueOtp,
@@ -63,6 +63,7 @@ import {
   getSocialIdByKey,
   getWorkspaceInvite,
   loginOrSignUpWithProvider,
+  isProviderSignUpDisabled,
   sendEmail,
   addSocialIdBase,
   doReleaseSocialId,
@@ -77,6 +78,7 @@ import platform, { getMetadata, PlatformError, Severity, Status } from '@hcengin
 import serverToken, { decodeTokenVerbose, generateToken, TokenError } from '@hcengineering/server-token'
 import { Analytics } from '@hcengineering/analytics'
 import { randomBytes } from 'crypto'
+import * as admin from '../admin'
 
 import { type AccountDB, type AccountEvent, AccountEventType, type Workspace } from '../types'
 import { accountPlugin } from '../plugin'
@@ -775,7 +777,8 @@ describe('account utils', () => {
         otp: {
           findOne: jest.fn(),
           find: jest.fn(),
-          insertOne: jest.fn()
+          insertOne: jest.fn(),
+          update: jest.fn()
         }
       } as unknown as AccountDB
 
@@ -924,32 +927,169 @@ describe('account utils', () => {
         })
       })
 
-      describe('isOtpValid', () => {
-        test('should return true for valid non-expired OTP', async () => {
-          const mockOtpData = {
-            expiresOn: Date.now() + 60000
-          }
-          ;(mockDb.otp.findOne as jest.Mock).mockResolvedValue(mockOtpData)
+      describe('verifyOtpAttempt', () => {
+        const now = Date.now()
+        let store: any[] = []
 
-          const result = await isOtpValid(mockDb, socialIdId, '123456')
-          expect(result).toBe(true)
+        const otp = (code: string, attempts: number, expiresOn = now + 60000, createdOn = now - 1000): any => ({
+          socialId: socialIdId,
+          code,
+          attempts,
+          expiresOn,
+          createdOn
         })
 
-        test('should return false for expired OTP', async () => {
-          const mockOtpData = {
-            expiresOn: Date.now() - 1000
-          }
-          ;(mockDb.otp.findOne as jest.Mock).mockResolvedValue(mockOtpData)
+        const matches = (it: any, query: any): boolean =>
+          Object.entries(query ?? {}).every(([key, cond]: [string, any]) => {
+            if (cond !== null && typeof cond === 'object' && '$gt' in cond) return it[key] > cond.$gt
+            if (cond !== null && typeof cond === 'object' && '$eq' in cond) return it[key] === cond.$eq
+            return it[key] === cond
+          })
 
-          const result = await isOtpValid(mockDb, socialIdId, '123456')
-          expect(result).toBe(false)
+        // Stateful stand-in for db.otp: $inc is applied, so attempt counters really accumulate
+        const useStore = (initial: any[]): void => {
+          store = initial.map((it) => ({ ...it }))
+          ;(mockDb.otp.find as jest.Mock).mockImplementation(async (query: any, sort?: any, limit?: number) => {
+            let res = store.filter((it) => matches(it, query))
+            if (sort?.createdOn === 'descending') {
+              res = [...res].sort((x, y) => y.createdOn - x.createdOn)
+            }
+            return (limit !== undefined ? res.slice(0, limit) : res).map((it) => ({ ...it }))
+          })
+          ;(mockDb.otp.findOne as jest.Mock).mockImplementation(async (query: any) => {
+            const found = store.find((it) => matches(it, query))
+            return found !== undefined ? { ...found } : null
+          })
+          ;(mockDb.otp.update as jest.Mock).mockImplementation(async (query: any, ops: any) => {
+            for (const it of store.filter((it) => matches(it, query))) {
+              for (const [key, value] of Object.entries(ops.$inc ?? {})) {
+                it[key] = (it[key] ?? 0) + (value as number)
+              }
+            }
+          })
+        }
+
+        const attemptsOf = (code: string): number | undefined => store.find((it) => it.code === code)?.attempts
+
+        test('should accept correct code and count the attempt', async () => {
+          useStore([otp('123456', 0)])
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('valid')
+          expect(attemptsOf('123456')).toBe(1)
         })
 
-        test('should return false for non-existent OTP', async () => {
-          ;(mockDb.otp.findOne as jest.Mock).mockResolvedValue(null)
+        test('should return invalid for wrong code', async () => {
+          useStore([otp('123456', 0)])
 
-          const result = await isOtpValid(mockDb, socialIdId, '123456')
-          expect(result).toBe(false)
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '000000')).toBe('invalid')
+          expect(attemptsOf('123456')).toBe(1)
+        })
+
+        test('should accept correct code on the last allowed attempt', async () => {
+          useStore([otp('123456', 0)])
+
+          for (let i = 0; i < 4; i++) {
+            expect(await verifyOtpAttempt(mockDb, socialIdId, '000000')).toBe('invalid')
+          }
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('valid')
+          expect(attemptsOf('123456')).toBe(5)
+        })
+
+        test('should reject correct code once attempts are exhausted', async () => {
+          useStore([otp('123456', 0)])
+
+          for (let i = 0; i < 5; i++) {
+            expect(await verifyOtpAttempt(mockDb, socialIdId, '000000')).toBe('invalid')
+          }
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('locked')
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '000000')).toBe('locked')
+          expect(attemptsOf('123456')).toBe(7)
+        })
+
+        test('should not let concurrent attempts exceed the limit', async () => {
+          useStore([otp('123456', 0)])
+
+          const results = await Promise.all(
+            Array.from({ length: 20 }, async () => await verifyOtpAttempt(mockDb, socialIdId, '123456'))
+          )
+
+          expect(results.filter((it) => it !== 'locked').length).toBeLessThanOrEqual(5)
+          expect(attemptsOf('123456')).toBe(20)
+        })
+
+        test('should return invalid without counting when there is no active OTP', async () => {
+          useStore([otp('123456', 0, now - 1000)])
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('invalid')
+          expect(mockDb.otp.update).not.toHaveBeenCalled()
+          expect(attemptsOf('123456')).toBe(0)
+        })
+
+        test('should return invalid for non-existent OTP', async () => {
+          useStore([])
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('invalid')
+          expect(mockDb.otp.update).not.toHaveBeenCalled()
+        })
+
+        test('should not accept a code created between the counting and the check', async () => {
+          useStore([])
+          // Emulate sendOtp inserting a code right after the lookup of the active code
+          const find = mockDb.otp.find as jest.Mock
+          const lookup = find.getMockImplementation() as (...args: any[]) => Promise<any[]>
+          find.mockImplementationOnce(async (...args: any[]) => {
+            const res = await lookup(...args)
+            store.push(otp('123456', 0))
+            return res
+          })
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('invalid')
+          expect(attemptsOf('123456')).toBe(0)
+
+          // The next attempt is counted and accepted as usual
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('valid')
+          expect(attemptsOf('123456')).toBe(1)
+        })
+
+        test('should accept only the newest active code', async () => {
+          useStore([otp('111111', 0, now + 30000, now - 40000), otp('222222', 0, now + 60000, now - 1000)])
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '111111')).toBe('invalid')
+          expect(attemptsOf('111111')).toBe(0)
+          expect(attemptsOf('222222')).toBe(1)
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '222222')).toBe('valid')
+        })
+
+        test('should not accept an older code with spent attempts after a resend', async () => {
+          useStore([otp('111111', 5, now + 30000, now - 40000), otp('222222', 0, now + 60000, now - 1000)])
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '111111')).toBe('invalid')
+          expect(attemptsOf('111111')).toBe(5)
+        })
+
+        test('should not let an exhausted old code block a fresh one', async () => {
+          useStore([otp('111111', 6, now - 1000, now - 61000), otp('222222', 0)])
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '222222')).toBe('valid')
+        })
+
+        test('should use the limit from metadata', async () => {
+          ;(getMetadata as jest.Mock).mockImplementation((key) =>
+            key === accountPlugin.metadata.OtpMaxAttempts ? 2 : undefined
+          )
+          useStore([otp('123456', 2)])
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('locked')
+        })
+
+        test('should not limit attempts when the limit is not positive', async () => {
+          ;(getMetadata as jest.Mock).mockImplementation((key) =>
+            key === accountPlugin.metadata.OtpMaxAttempts ? 0 : undefined
+          )
+          useStore([otp('123456', 100)])
+
+          expect(await verifyOtpAttempt(mockDb, socialIdId, '123456')).toBe('valid')
         })
       })
     })
@@ -1110,7 +1250,7 @@ describe('account utils', () => {
 
           expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
             type: SocialIdType.EMAIL,
-            value: 'test@example.com'
+            value: { $eq: 'test@example.com' }
           })
         })
       })
@@ -1128,7 +1268,7 @@ describe('account utils', () => {
           expect(result).toEqual(mockSocialId)
           expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
             type: SocialIdType.EMAIL,
-            value: 'test@example.com'
+            value: { $eq: 'test@example.com' }
           })
         })
 
@@ -1531,7 +1671,7 @@ describe('account utils', () => {
 
       expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
         type: SocialIdType.EMAIL,
-        value: normalizedEmail
+        value: { $eq: normalizedEmail }
       })
       expect(mockDb.socialId.insertOne).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1910,6 +2050,177 @@ describe('account utils', () => {
 
       expect(result).toBeNull()
     })
+
+    test('adds a verified email to an existing OIDC account only once', async () => {
+      const personUuid = 'oidc-person' as PersonUuid
+      const oidcSocialId = { key: 'oidc-key', personUuid, verifiedOn: Date.now() }
+      const emailSocialId = { key: 'email-key', personUuid, verifiedOn: Date.now() }
+      let emailExists = false
+
+      ;(mockDb.socialId.findOne as jest.Mock).mockImplementation(async (query) => {
+        if (query.type === SocialIdType.OIDC) return oidcSocialId
+        if (query.type === SocialIdType.EMAIL) return emailExists ? emailSocialId : null
+        return { personUuid, verifiedOn: Date.now() }
+      })
+      ;(mockDb.socialId.insertOne as jest.Mock).mockImplementation(async (value) => {
+        if (value.type === SocialIdType.EMAIL) emailExists = true
+        return 'social-id'
+      })
+      ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ firstName: 'Ada', lastName: 'Lovelace' })
+      ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: personUuid })
+
+      await loginOrSignUpWithProvider(mockCtx, mockDb, mockBranding, 'Ada@Example.com', 'Ada', 'Lovelace', {
+        type: SocialIdType.OIDC,
+        value: 'entra-subject'
+      })
+      await loginOrSignUpWithProvider(mockCtx, mockDb, mockBranding, 'Ada@Example.com', 'Ada', 'Lovelace', {
+        type: SocialIdType.OIDC,
+        value: 'entra-subject'
+      })
+
+      expect(mockDb.socialId.insertOne).toHaveBeenCalledTimes(1)
+      expect(mockDb.socialId.insertOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: SocialIdType.EMAIL,
+          value: 'ada@example.com',
+          personUuid,
+          verifiedOn: expect.any(Number)
+        })
+      )
+    })
+
+    test('keeps an OIDC login on its existing person when its email belongs to another person', async () => {
+      const oidcPerson = 'oidc-person' as PersonUuid
+      const emailPerson = 'email-person' as PersonUuid
+      const oidcSocialId = { key: 'oidc-key', personUuid: oidcPerson, verifiedOn: Date.now() }
+      const emailSocialId = { key: 'email-key', personUuid: emailPerson, verifiedOn: undefined }
+
+      ;(mockDb.socialId.findOne as jest.Mock).mockImplementation(async (query) => {
+        if (query.type === SocialIdType.OIDC) return oidcSocialId
+        if (query.type === SocialIdType.EMAIL) return emailSocialId
+        return { personUuid: oidcPerson, verifiedOn: Date.now() }
+      })
+      ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ firstName: 'Ada', lastName: 'Lovelace' })
+      ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: oidcPerson })
+
+      const result = await loginOrSignUpWithProvider(
+        mockCtx,
+        mockDb,
+        mockBranding,
+        'ada@example.com',
+        'Ada',
+        'Lovelace',
+        { type: SocialIdType.OIDC, value: 'entra-subject' }
+      )
+
+      expect(result?.account).toBe(oidcPerson)
+      expect(mockCtx.error).toHaveBeenCalledWith('oidc_email_conflict', {
+        sub: 'entra-subject',
+        socialIdPersonUuid: oidcPerson,
+        emailPersonUuid: emailPerson
+      })
+      expect(mockDb.socialId.update).not.toHaveBeenCalledWith({ key: 'email-key' }, expect.anything())
+      expect(mockDb.socialId.insertOne).not.toHaveBeenCalled()
+    })
+
+    test('does not derive admin from an email owned by another person during an OIDC conflict', async () => {
+      const oidcPerson = 'oidc-person' as PersonUuid
+      const emailPerson = 'email-person' as PersonUuid
+      const oidcSocialId = { key: 'oidc-key', personUuid: oidcPerson, verifiedOn: Date.now() }
+      const emailSocialId = { key: 'email-key', personUuid: emailPerson, verifiedOn: Date.now() }
+      const isAdminEmail = jest.spyOn(admin, 'isAdminEmail').mockReturnValue(true)
+
+      ;(mockDb.socialId.findOne as jest.Mock).mockImplementation(async (query) => {
+        if (query.type === SocialIdType.OIDC) return oidcSocialId
+        if (query.type === SocialIdType.EMAIL) return emailSocialId
+        return { personUuid: oidcPerson, verifiedOn: Date.now() }
+      })
+      ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ firstName: 'Ada', lastName: 'Lovelace' })
+      ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: oidcPerson })
+
+      await loginOrSignUpWithProvider(mockCtx, mockDb, mockBranding, 'admin@example.com', 'Ada', 'Lovelace', {
+        type: SocialIdType.OIDC,
+        value: 'entra-subject'
+      })
+
+      expect(generateToken).toHaveBeenCalledWith(oidcPerson, undefined, { accountSession: 'true' })
+      isAdminEmail.mockRestore()
+    })
+
+    test('ignores deleted OIDC and email social ids during provider login', async () => {
+      const deletedOidcSocialId = { key: 'deleted-oidc-key', personUuid: 'deleted-oidc-person', isDeleted: true }
+      const deletedEmailSocialId = { key: 'deleted-email-key', personUuid: 'deleted-email-person', isDeleted: true }
+      const isAdminEmail = jest.spyOn(admin, 'isAdminEmail').mockReturnValue(true)
+
+      ;(mockDb.socialId.findOne as jest.Mock).mockImplementation(async (query) => {
+        if (query.type === SocialIdType.OIDC) {
+          return query.isDeleted === undefined ? deletedOidcSocialId : null
+        }
+        if (query.type === SocialIdType.EMAIL) {
+          return query.isDeleted === undefined ? deletedEmailSocialId : null
+        }
+        return null
+      })
+
+      const result = await loginOrSignUpWithProvider(
+        mockCtx,
+        mockDb,
+        mockBranding,
+        'admin@example.com',
+        'Ada',
+        'Lovelace',
+        { type: SocialIdType.OIDC, value: 'deleted-entra-subject' },
+        true
+      )
+
+      expect(result).toBeNull()
+      expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
+        type: SocialIdType.OIDC,
+        value: 'deleted-entra-subject',
+        isDeleted: { $ne: true }
+      })
+      expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
+        type: SocialIdType.EMAIL,
+        value: 'admin@example.com',
+        isDeleted: { $ne: true }
+      })
+      expect(mockCtx.error).not.toHaveBeenCalledWith('oidc_email_conflict', expect.anything())
+      expect(generateToken).not.toHaveBeenCalled()
+      isAdminEmail.mockRestore()
+    })
+  })
+
+  describe('isProviderSignUpDisabled', () => {
+    test('should allow provider sign-up when DISABLE_SIGNUP is not set', () => {
+      expect(isProviderSignUpDisabled({})).toBe(false)
+      expect(isProviderSignUpDisabled({ DISABLE_SIGNUP: 'false' })).toBe(false)
+    })
+
+    test('should follow DISABLE_SIGNUP by default', () => {
+      expect(isProviderSignUpDisabled({ DISABLE_SIGNUP: 'true' })).toBe(true)
+      expect(isProviderSignUpDisabled({ DISABLE_SIGNUP: 'true', ALLOW_PROVIDER_SIGNUP: 'false' })).toBe(true)
+    })
+
+    test('should allow provider sign-up when ALLOW_PROVIDER_SIGNUP=true overrides DISABLE_SIGNUP', () => {
+      expect(isProviderSignUpDisabled({ DISABLE_SIGNUP: 'true', ALLOW_PROVIDER_SIGNUP: 'true' })).toBe(false)
+    })
+
+    test('should read process.env when no env is passed', () => {
+      const prevSignup = process.env.DISABLE_SIGNUP
+      const prevProvider = process.env.ALLOW_PROVIDER_SIGNUP
+      try {
+        process.env.DISABLE_SIGNUP = 'true'
+        delete process.env.ALLOW_PROVIDER_SIGNUP
+        expect(isProviderSignUpDisabled()).toBe(true)
+        process.env.ALLOW_PROVIDER_SIGNUP = 'true'
+        expect(isProviderSignUpDisabled()).toBe(false)
+      } finally {
+        if (prevSignup === undefined) delete process.env.DISABLE_SIGNUP
+        else process.env.DISABLE_SIGNUP = prevSignup
+        if (prevProvider === undefined) delete process.env.ALLOW_PROVIDER_SIGNUP
+        else process.env.ALLOW_PROVIDER_SIGNUP = prevProvider
+      }
+    })
   })
 
   describe('getWorkspaceInvite', () => {
@@ -1929,7 +2240,7 @@ describe('account utils', () => {
 
       const result = await getWorkspaceInvite(mockDb, 'test-invite')
       expect(result).toEqual(mockInvite)
-      expect(mockDb.invite.findOne).toHaveBeenCalledWith({ id: 'test-invite' })
+      expect(mockDb.invite.findOne).toHaveBeenCalledWith({ id: { $eq: 'test-invite' } })
     })
 
     test('should check migrated invites when not found by id', async () => {
@@ -1938,7 +2249,7 @@ describe('account utils', () => {
 
       const result = await getWorkspaceInvite(mockDb, 'old-id')
       expect(result).toEqual(mockInvite)
-      expect(mockDb.invite.findOne).toHaveBeenCalledWith({ migratedFrom: 'old-id' })
+      expect(mockDb.invite.findOne).toHaveBeenCalledWith({ migratedFrom: { $eq: 'old-id' } })
     })
 
     test('should return null when invite not found', async () => {

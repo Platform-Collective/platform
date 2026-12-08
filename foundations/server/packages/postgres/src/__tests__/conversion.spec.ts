@@ -1,19 +1,26 @@
 /* eslint-disable secure-coding/no-homoglyph-identifiers */
 import core, {
+  ClassifierKind,
+  DOMAIN_SPACE,
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
+  SortingOrder,
   TxFactory,
+  type Class,
+  type Domain,
   type DocumentUpdate,
+  type MeasureContext,
   type PersonId,
   type Ref,
+  type SessionData,
   type Space,
   type Tx,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { PostgresAdapter } from '../storage'
 import { convertArrayParams, decodeArray, filterProjection } from '../utils'
-import { genMinModel, test, type ComplexClass } from './minmodel'
+import { createAttribute, createClass, genMinModel, test, type ComplexClass } from './minmodel'
 import { createDummyClient, type TypedQuery } from './utils'
 import { ConnectionMgr } from '@hcengineering/postgres-base'
 
@@ -74,6 +81,7 @@ describe('array decoding', () => {
 })
 
 const factory = new TxFactory('email:test' as PersonId)
+const testSpace = 'test:class:Space' as Ref<Class<Space>>
 function upd (id: string, partial: DocumentUpdate<ComplexClass>): Tx {
   return factory.createTxUpdateDoc<ComplexClass>(
     test.class.ComplexClass,
@@ -136,13 +144,58 @@ describe('query to sql conversion tests', () => {
       'UPDATE pg_testing SET "modifiedBy" = update_data."_modifiedBy", "modifiedOn" = update_data."_modifiedOn", "%hash%" = update_data."_%hash%", data = COALESCE(data || update_data._data)\n            FROM (values ($2::text, $3::text,$4::bigint,$5::text,$6::jsonb),($7::text, $8::text,$9::bigint,$10::text,$11::jsonb),($12::text, $13::text,$14::bigint,$15::text,$16::jsonb)) AS update_data(__id, "_modifiedBy","_modifiedOn","_%hash%","_data")\n            WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id'
     )
   })
+  it('check $in with only null/undefined values', async () => {
+    const { adapter, queries } = createTestContext()
+
+    await adapter.rawFindAll('test' as Domain, { dueDate: { $in: [undefined, null] } })
+    expect(queries[0].query).toEqual(
+      'SELECT test.* FROM test WHERE "workspaceId" = $1::uuid AND data#>>\'{dueDate}\' IS NULL'
+    )
+    expect(queries[0].params).toEqual(['workspace'])
+  })
+  it('check $in with null and other values', async () => {
+    const { adapter, queries } = createTestContext()
+
+    await adapter.rawFindAll('test' as Domain, { dueDate: { $in: [undefined, null, 1755561600000] } })
+    expect(queries[0].query).toEqual(
+      "SELECT test.* FROM test WHERE \"workspaceId\" = $1::uuid AND (data#>>'{dueDate}' = ANY($2::text[]) OR data#>>'{dueDate}' IS NULL)"
+    )
+    expect(queries[0].params).toEqual(['workspace', ['1755561600000']])
+  })
+  it('check $nin with only null/undefined values', async () => {
+    const { adapter, queries } = createTestContext()
+
+    await adapter.rawFindAll('test' as Domain, { dueDate: { $nin: [undefined, null] } })
+    expect(queries[0].query).toEqual(
+      'SELECT test.* FROM test WHERE "workspaceId" = $1::uuid AND data#>>\'{dueDate}\' IS NOT NULL'
+    )
+    expect(queries[0].params).toEqual(['workspace'])
+  })
 })
-function createTestContext (): { adapter: PostgresAdapter, ctx: MeasureMetricsContext, queries: TypedQuery[] } {
-  const ctx = new MeasureMetricsContext('test', {})
+function createTestContext (): { adapter: PostgresAdapter, ctx: MeasureContext<SessionData>, queries: TypedQuery[] } {
+  const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
   const queries: TypedQuery[] = []
   const c = createDummyClient(queries)
 
   const minModel = genMinModel()
+  minModel.push(
+    createClass(testSpace, {
+      label: core.string.Class,
+      extends: core.class.Space,
+      kind: ClassifierKind.CLASS,
+      domain: DOMAIN_SPACE
+    })
+  )
+  for (const attributeOf of [core.class.Space, test.class.ComplexClass, test.mixin.ComplexMixin]) {
+    minModel.push(
+      createAttribute({
+        attributeOf,
+        name: 'members',
+        label: core.string.Class,
+        type: { _class: core.class.ArrOf, of: { _class: core.class.TypeString } }
+      })
+    )
+  }
   const hierarchy = new Hierarchy()
   for (const tx of minModel) {
     hierarchy.tx(tx)
@@ -163,6 +216,47 @@ function createTestContext (): { adapter: PostgresAdapter, ctx: MeasureMetricsCo
   )
   return { adapter, ctx, queries }
 }
+
+describe('array length sorting', () => {
+  it.each([SortingOrder.Ascending, SortingOrder.Descending])('sorts SQL arrays before limiting (%s)', async (order) => {
+    const { adapter, ctx, queries } = createTestContext()
+    await adapter.findAll(ctx, testSpace, {}, { sort: { 'members.length': order, name: 1 }, limit: 1 })
+
+    const length = 'COALESCE(cardinality(space."members"), 0)'
+    const direction = order === SortingOrder.Ascending ? 'ASC' : 'DESC'
+    expect(queries[0].query).toContain(`ORDER BY ${length} ${direction}, space.data#>>'{name}' ASC LIMIT 1`)
+  })
+
+  it.each([SortingOrder.Ascending, SortingOrder.Descending])('sorts JSON arrays as counts (%s)', async (order) => {
+    const { adapter, ctx, queries } = createTestContext()
+    await adapter.findAll(ctx, test.class.ComplexClass, {}, { sort: { 'members.length': order }, limit: 2 })
+
+    const length = "COALESCE(jsonb_array_length(NULLIF(pg_testing.data->'members', 'null'::jsonb)), 0)"
+    expect(queries[0].query).toContain(`ORDER BY ${length} ${order === 1 ? 'ASC' : 'DESC'} LIMIT 2`)
+  })
+
+  it('resolves mixin arrays', async () => {
+    const { adapter, ctx, queries } = createTestContext()
+    await adapter.findAll(
+      ctx,
+      test.class.ComplexClass,
+      {},
+      {
+        sort: { [`${test.mixin.ComplexMixin}.members.length`]: 1 }
+      }
+    )
+
+    const array = `pg_testing.data->'${test.mixin.ComplexMixin}'->'members'`
+    expect(queries[0].query).toContain(`ORDER BY COALESCE(jsonb_array_length(NULLIF(${array}, 'null'::jsonb)), 0) ASC`)
+  })
+
+  it('preserves ordinary length fields', async () => {
+    const { adapter, ctx, queries } = createTestContext()
+    await adapter.findAll(ctx, test.class.ComplexClass, {}, { sort: { 'description.length': 1 } })
+
+    expect(queries[0].query).toContain("ORDER BY pg_testing.data#>>'{description,length}' ASC")
+  })
+})
 
 describe('projection', () => {
   it('mixin query projection', () => {

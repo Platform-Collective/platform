@@ -31,6 +31,7 @@ import {
   Timestamp,
   Type,
   type Permission,
+  type SortingRules,
   type AccountUuid
 } from '@hcengineering/core'
 import { Asset, IntlString, Plugin, Resource, plugin } from '@hcengineering/platform'
@@ -122,6 +123,11 @@ export interface Project extends TaskProject, IconProps {
    * `undefined` means "every day is a working day" (legacy behaviour).
    */
   workingDaysConfig?: WorkingDaysConfig
+  /**
+   * Optional length of a working day in hours, used to display estimation
+   * and reported time as days. `undefined` means 8 hours.
+   */
+  hoursPerDay?: number
 }
 
 /**
@@ -175,6 +181,20 @@ export enum IssuePriority {
   High,
   Medium,
   Low
+}
+
+/**
+ * Query ordering independent of the persisted priority values.
+ * @public
+ */
+export const issuePrioritySorting: Omit<SortingRules<IssuePriority>, 'order'> = {
+  cases: [
+    IssuePriority.Urgent,
+    IssuePriority.High,
+    IssuePriority.Medium,
+    IssuePriority.Low,
+    IssuePriority.NoPriority
+  ].map((query, index) => ({ query, index: index + 1 }))
 }
 
 /**
@@ -697,6 +717,7 @@ const pluginState = plugin(trackerId, {
     SetComponent: '' as Ref<Action<Doc, any>>,
     CopyIssueId: '' as Ref<Action<Doc, any>>,
     CopyIssueTitle: '' as Ref<Action<Doc, any>>,
+    CopyIssueBranch: '' as Ref<Action<Doc, any>>,
     CopyIssueLink: '' as Ref<Action<Doc, any>>,
     MoveToProject: '' as Ref<Action>,
     Duplicate: '' as Ref<Action<Doc, any>>,
@@ -719,6 +740,8 @@ const pluginState = plugin(trackerId, {
   },
   string: {
     TrackerApplication: '' as IntlString,
+    ProjectsApplication: '' as IntlString,
+    GotoProjectsApplication: '' as IntlString,
     ConfigLabel: '' as IntlString,
     NewRelatedIssue: '' as IntlString,
     IssueNotificationTitle: '' as IntlString,
@@ -773,6 +796,8 @@ const pluginState = plugin(trackerId, {
     WorkingDaysDepartment: '' as IntlString,
     WorkingDaysCompanyWide: '' as IntlString,
     WorkingDaysAtLeastOneDay: '' as IntlString,
+    HoursPerDay: '' as IntlString,
+    HoursPerDayDescription: '' as IntlString,
     WorkingDayMon: '' as IntlString,
     WorkingDayTue: '' as IntlString,
     WorkingDayWed: '' as IntlString,

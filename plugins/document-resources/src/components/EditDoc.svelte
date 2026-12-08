@@ -21,7 +21,7 @@
   import { Document, DocumentEvents, Teamspace } from '@hcengineering/document'
   import notification from '@hcengineering/notification'
   import { Panel } from '@hcengineering/panel'
-  import { getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
+  import { getResource, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
   import {
     ComponentExtensions,
     IconWithEmoji,
@@ -42,24 +42,28 @@
     IconMoreH,
     Label,
     TimeSince,
+    addNotification,
     createFocusManager,
     getPlatformColorDef,
     showPopup,
     themeStore
   } from '@hcengineering/ui'
-  import view from '@hcengineering/view'
+  import view, { type IconProps } from '@hcengineering/view'
   import {
     ClassAttributeBar,
     IconPicker,
     ParentsNavigator,
     RelationsEditor,
+    SimpleNotification,
     restrictionStore,
     showMenu
   } from '@hcengineering/view-resources'
   import { createEventDispatcher, onDestroy, onMount } from 'svelte'
 
   import { unlockContent } from '..'
+  import { getDocumentIconUpdate } from '../document-icon'
   import document from '../plugin'
+  import { DOCUMENT_RESTORED_NOTICE } from '../snapshots'
   import { getDocumentUrl } from '../utils'
   import DocumentEditor from './DocumentEditor.svelte'
   import DocumentPresenter from './DocumentPresenter.svelte'
@@ -88,6 +92,7 @@
 
   let doc: WithLookup<Document> | undefined
   let title = ''
+  let lastTitleSync: { _id: Ref<Document> | undefined, title: string } | undefined
   let innerWidth: number
 
   let isCopied = false
@@ -150,7 +155,13 @@
   $: _id !== undefined &&
     query.query(document.class.Document, { _id }, async (result) => {
       ;[doc] = result
-      title = doc?.title ?? ''
+      // Sync the input only when the stored title changes, so that unrelated updates of the document
+      // (e.g. a new backlink) do not overwrite a title that is being edited and not saved yet
+      const docTitle = doc?.title ?? ''
+      if (doc?._id !== lastTitleSync?._id || docTitle !== lastTitleSync?.title) {
+        title = docTitle
+        lastTitleSync = { _id: doc?._id, title: docTitle }
+      }
     })
 
   $: canSave = title.trim().length > 0
@@ -173,12 +184,13 @@
     if (doc !== undefined) {
       const { icon, color } = doc
       const icons = [document.icon.Document, document.icon.Teamspace]
-      const update = async (result: any): Promise<void> => {
-        if (result !== undefined && result !== null && doc !== undefined) {
-          await client.update(doc, { icon: result.icon, color: result.color })
+      const update = async (result: IconProps | null | undefined): Promise<void> => {
+        const operations = getDocumentIconUpdate(result)
+        if (operations !== undefined && doc !== undefined) {
+          await client.update(doc, operations)
         }
       }
-      showPopup(IconPicker, { icon, color, icons }, 'top', update, update)
+      showPopup(IconPicker, { icon, color, icons, showReset: true }, 'top', update, update)
     }
   }
 
@@ -208,6 +220,11 @@
   })
 
   const aside: ButtonItem[] = [
+    {
+      id: 'history',
+      icon: document.icon.History,
+      showTooltip: { label: document.string.History, direction: 'bottom' }
+    },
     {
       id: 'references',
       icon: document.icon.References,
@@ -244,6 +261,13 @@
     Analytics.handleEvent(DocumentEvents.DocumentOpened, { id: _id })
   })
 
+  async function handleContentNotice(
+    evt: CustomEvent<{ type: string, params: Record<string, string> }>
+  ): Promise<void> {
+    if (evt.detail.type !== DOCUMENT_RESTORED_NOTICE) return
+    addNotification(await translate(document.string.VersionRestored, evt.detail.params), '', SimpleNotification)
+  }
+
   let spaceElement: Teamspace | undefined
 
   $: if (doc?.space !== undefined) {
@@ -271,6 +295,7 @@
     bind:useMaxWidth
     {sideContentSpace}
     printHeader={false}
+    printActivity={false}
     {embedded}
     adaptive={'default'}
     bind:content
@@ -403,6 +428,7 @@
             attachFile={async (file) => {
               return await createEmbedding(file)
             }}
+            on:content-notice={handleContentNotice}
             on:headings={(evt) => {
               headings = evt.detail
             }}

@@ -15,18 +15,19 @@
 
 import activity from '@hcengineering/activity'
 import chunter from '@hcengineering/chunter'
-import { AccountRole, type ClassCollaborators, type Ref, type Status } from '@hcengineering/core'
+import { AccountRole, type AnyAttribute, type ClassCollaborators, type Ref, type Status } from '@hcengineering/core'
 import { type Builder } from '@hcengineering/model'
 import core from '@hcengineering/model-core'
 import { generateClassNotificationTypes } from '@hcengineering/model-notification'
 import presentation from '@hcengineering/model-presentation'
 import task from '@hcengineering/model-task'
 import view from '@hcengineering/model-view'
+import { type ReferenceFilterSpace } from '@hcengineering/view'
 import workbench from '@hcengineering/model-workbench'
 import converter from '@hcengineering/converter'
 import notification from '@hcengineering/notification'
 import setting from '@hcengineering/setting'
-import pluginState, { type Issue, trackerId } from '@hcengineering/tracker'
+import pluginState, { type Issue, issuePrioritySorting, trackerId } from '@hcengineering/tracker'
 
 import type { TaskStatusFactory } from '@hcengineering/task'
 import { PaletteColorIndexes } from '@hcengineering/ui/src/colors'
@@ -95,7 +96,8 @@ function defineSortAndGrouping (builder: Builder): void {
   })
 
   builder.mixin(tracker.class.TypeIssuePriority, core.class.Class, view.mixin.SortFuncs, {
-    func: tracker.function.IssuePrioritySort
+    func: tracker.function.IssuePrioritySort,
+    sortingRules: issuePrioritySorting
   })
 
   builder.mixin(tracker.class.Milestone, core.class.Class, view.mixin.SortFuncs, {
@@ -234,6 +236,25 @@ function defineFilters (builder: Builder): void {
     getVisibleFilters: tracker.function.GetVisibleFilters
   })
 
+  builder.mixin(tracker.class.TimeSpendReport, core.class.Class, view.mixin.ClassFilters, {
+    filters: ['employee', 'space', 'attachedTo', 'date'],
+    ignoreKeys: ['value']
+  })
+
+  // Milestone names repeat across projects, so name each milestone's project
+  // when the filter is not limited to one project.
+  // Attribute has an index signature that hides mixin fields from MixinData, so type them here.
+  const milestoneFilterSpace: Pick<ReferenceFilterSpace, 'spaceClass' | 'labelKey'> = {
+    spaceClass: tracker.class.Project,
+    labelKey: 'identifier'
+  }
+  builder.mixin(
+    `${tracker.class.Issue}_milestone` as Ref<AnyAttribute>,
+    core.class.Attribute,
+    view.mixin.ReferenceFilterSpace,
+    milestoneFilterSpace
+  )
+
   builder.mixin(tracker.class.Issue, core.class.Class, view.mixin.ObjectIdentifier, {
     provider: tracker.function.IssueIdentifierProvider
   })
@@ -339,6 +360,7 @@ function defineApplication (
   opt: {
     myIssuesId: string
     allIssuesId: string
+    timeReportsId: string
     issuesId: string
     componentsId: string
     milestonesId: string
@@ -350,7 +372,7 @@ function defineApplication (
     workbench.class.Application,
     core.space.Model,
     {
-      label: tracker.string.TrackerApplication,
+      label: tracker.string.ProjectsApplication,
       icon: tracker.icon.TrackerApplication,
       alias: trackerId,
       hidden: false,
@@ -393,6 +415,18 @@ function defineApplication (
             }
           },
           {
+            id: opt.timeReportsId,
+            position: 'top',
+            label: tracker.string.TimeReports,
+            icon: tracker.icon.TimeReport,
+            component: workbench.component.SpecialView,
+            componentProps: {
+              _class: tracker.class.TimeSpendReport,
+              icon: tracker.icon.TimeReport,
+              label: tracker.string.TimeReports
+            }
+          },
+          {
             id: 'all-projects',
             component: workbench.component.SpecialView,
             icon: view.icon.List,
@@ -403,7 +437,9 @@ function defineApplication (
             componentProps: {
               _class: tracker.class.Project,
               icon: view.icon.List,
-              label: tracker.string.AllProjects
+              label: tracker.string.AllProjects,
+              createLabel: tracker.string.CreateProject,
+              createComponent: tracker.component.CreateProject
             }
           },
           {
@@ -540,6 +576,7 @@ export function createModel (builder: Builder): void {
   const templatesId = 'templates'
   const myIssuesId = 'my-issues'
   const allIssuesId = 'all-issues'
+  const timeReportsId = 'time-reports'
   const labelsId = 'labels'
   // const scrumsId = 'scrums'
 
@@ -551,6 +588,10 @@ export function createModel (builder: Builder): void {
 
   builder.mixin(tracker.class.Issue, core.class.Class, view.mixin.ListHeaderExtra, {
     presenters: [tracker.component.IssueStatistics]
+  })
+
+  builder.mixin(tracker.class.TimeSpendReport, core.class.Class, view.mixin.ListHeaderExtra, {
+    presenters: [tracker.component.TimeSpendReportTotal]
   })
 
   defineSortAndGrouping(builder)
@@ -689,7 +730,16 @@ export function createModel (builder: Builder): void {
     tracker.ids.IssueTemplateUpdatedActivityViewlet
   )
 
-  defineApplication(builder, { myIssuesId, allIssuesId, issuesId, componentsId, milestonesId, templatesId, labelsId })
+  defineApplication(builder, {
+    myIssuesId,
+    allIssuesId,
+    timeReportsId,
+    issuesId,
+    componentsId,
+    milestonesId,
+    templatesId,
+    labelsId
+  })
 
   defineActions(builder, issuesId, componentsId, myIssuesId)
 
@@ -708,6 +758,21 @@ export function createModel (builder: Builder): void {
       priority: 300
     },
     tracker.completion.IssueCategory
+  )
+
+  builder.createDoc(
+    presentation.class.ObjectSearchCategory,
+    core.space.Model,
+    {
+      icon: tracker.icon.Milestone,
+      label: tracker.string.SearchMilestone,
+      title: tracker.string.Milestones,
+      query: tracker.completion.MilestoneQuery,
+      context: ['search', 'mention', 'spotlight'],
+      classToSearch: tracker.class.Milestone,
+      priority: 250
+    },
+    tracker.completion.MilestoneCategory
   )
 
   defineNotifications(builder)
@@ -850,7 +915,8 @@ function defineSpaceType (builder: Builder): void {
         core.permission.ForbidDeleteObject
       ],
       allowedClassic: true,
-      allowedTaskTypeDescriptors: [tracker.descriptors.Issue]
+      allowedTaskTypeDescriptors: [tracker.descriptors.Issue],
+      defaultTaskType: tracker.taskTypes.Issue
     },
     tracker.descriptors.ProjectType
   )

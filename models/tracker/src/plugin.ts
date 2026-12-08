@@ -35,6 +35,7 @@ export default mergeIds(trackerId, tracker, {
     GotoTrackerApplication: '' as IntlString,
     GotoMyIssues: '' as IntlString,
     SearchIssue: '' as IntlString,
+    SearchMilestone: '' as IntlString,
     Parent: '' as IntlString,
     CreatedDate: '' as IntlString,
     ChangeStatus: '' as IntlString,
@@ -51,6 +52,7 @@ export default mergeIds(trackerId, tracker, {
   component: {
     MilestoneSelector: '' as AnyComponent,
     IssueStatistics: '' as AnyComponent,
+    TimeSpendReportTotal: '' as AnyComponent,
     TimeSpendReportPopup: '' as AnyComponent,
     NotificationIssuePresenter: '' as AnyComponent,
     MilestoneFilter: '' as AnyComponent,
@@ -72,10 +74,13 @@ export default mergeIds(trackerId, tracker, {
     IssueTemplateList: '' as Ref<Viewlet>,
     IssueKanban: '' as Ref<Viewlet>,
     IssueGantt: '' as Ref<Viewlet>,
+    IssueCalendar: '' as Ref<Viewlet>,
     MilestoneList: '' as Ref<Viewlet>,
     ComponentList: '' as Ref<Viewlet>,
     ProjectList: '' as Ref<Viewlet>,
-    ProjectListGrouped: '' as Ref<Viewlet>
+    ProjectListGrouped: '' as Ref<Viewlet>,
+    TimeSpendReportTable: '' as Ref<Viewlet>,
+    TimeSpendReportList: '' as Ref<Viewlet>
   },
   ids: {
     TrackerNotificationGroup: '' as Ref<NotificationGroup>,

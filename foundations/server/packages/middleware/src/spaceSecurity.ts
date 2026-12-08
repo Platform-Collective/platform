@@ -184,6 +184,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     this.spacesMap.delete(_id)
     this.privateSpaces.delete(_id)
     this.publicSpaces.delete(_id)
+    this.systemSpaces.delete(_id)
   }
 
   private async handeCollaborator (ctx: MeasureContext<SessionData>, tx: TxCUD<Collaborator>): Promise<void> {
@@ -515,7 +516,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
         }
       }
 
-      const spaceTargets = space.members.length === 0 ? [] : this.getTargets(space?.members)
+      const spaceTargets = space.members.length === 0 && !space.private ? [] : this.getTargets(space.members)
       const target = [...collabTargets, ...spaceTargets]
 
       return target.length === 0 ? undefined : { target }

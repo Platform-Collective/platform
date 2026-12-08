@@ -6,6 +6,7 @@
   "license": "EPL-2.0",
   "scripts": {
     "build": "compile ui",
+    "test": "jest --passWithNoTests --silent",
     "build:docs": "api-extractor run --local",
     "format": "format src",
     "svelte-check": "do-svelte-check",
@@ -13,10 +14,12 @@
     "build:watch": "compile ui",
     "_phase:build": "compile ui",
     "_phase:format": "format src",
-    "_phase:validate": "compile validate"
+    "_phase:validate": "compile validate",
+    "_phase:test": "jest --silent"
   },
   "devDependencies": {
     "@hcengineering/platform-rig": "workspace:^0.7.21",
+    "@hcengineering/text-markdown": "workspace:^0.7.21",
     "@types/jest": "^30.0.0",
     "@typescript-eslint/eslint-plugin": "^8.67.0",
     "@typescript-eslint/parser": "^8.67.0",

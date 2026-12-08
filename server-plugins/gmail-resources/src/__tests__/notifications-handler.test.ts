@@ -129,6 +129,30 @@ describe('NotificationsHandler', () => {
     expect(mockGetAllowedProviders).toHaveBeenCalledTimes(1)
   })
 
+  it('sends no email for a suppressed notification even when the settings fallback would enable it', async () => {
+    const tx = makeNotification('suppressed-only', DUE_DATE_TYPE)
+    const contextCache = new Map<string, unknown>([
+      [CACHE_KEY, new Map([[tx.attributes.objectId, [notification.providers.InboxNotificationProvider]]])],
+      [SUPPRESSED_KEY, new Map([[tx.objectId, [gmail.providers.EmailNotificationProvider]]])]
+    ])
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+    const control = {
+      ctx: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
+      contextCache,
+      lowLevel: { rawFindAll: jest.fn().mockResolvedValue([{ value: EMAIL }]) },
+      findAll: jest.fn().mockResolvedValue([{ _id: ISSUE, _class: core.class.Doc }]),
+      hierarchy: { isDerived: (clazz: unknown, parent: unknown) => clazz === parent },
+      modelDb: { getObject: jest.fn() }
+    } as unknown as TriggerControl
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler([tx], control)
+
+    expect(mockGetAllowedProviders).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['export:notification:ImportedDocumentsNotification', 'notification'],
     ['tracker:notification:Issue_assignee', 'object'],

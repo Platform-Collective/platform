@@ -8,6 +8,7 @@
     "NewDirectMessage": "Nová přímá zpráva",
     "ChannelName": "Název",
     "ChannelNamePlaceholder": "Kanál",
+    "ChannelNameAlreadyExists": "Kanál s tímto názvem již existuje",
     "ChannelDescription": "Popis",
     "Channel": "Kanál",
     "DirectMessage": "Přímá zpráva",
@@ -65,6 +66,8 @@
     "Messages": "Zprávy",
     "NoResults": "Žádné výsledky",
     "CopyLink": "Kopírovat odkaz",
+    "Quote": "Citovat",
+    "QuoteWrote": "{author} napsal(a):",
     "FilterBacklinks": "Zpětné odkazy",
     "DM": "Přímá zpráva",
     "DMNotification": "Poslal vám zprávu",
@@ -131,6 +134,7 @@
     "ViewingThreadFromArchivedChannel": "Prohlížíte vlákno z archivovaného kanálu",
     "ViewingArchivedChannel": "Prohlížíte archivovaný kanál",
     "OpenChatInSidebar": "Otevřít chat v postranním panelu",
+    "ResolveThread": "Vyřešit",
     "NoThreadsYet": "Zatím nejsou žádné vlákna.",
     "SummarizeMessages": "Shrnout diskuzi"
   }

@@ -47,7 +47,15 @@ import {
   getReceiversInfo,
   type NotificationProviderControl
 } from '@hcengineering/server-notification-resources'
-import { areEqualJson, extractReferences, jsonToMarkup, markupToJSON } from '@hcengineering/text-core'
+import {
+  areEqualJson,
+  extractReferences,
+  jsonToMarkup,
+  markupToJSON,
+  type MarkupNode,
+  MarkupNodeType,
+  traverseNode
+} from '@hcengineering/text-core'
 
 export function isDocMentioned (doc: Ref<Doc>, content: string): boolean {
   const references = []
@@ -388,7 +396,7 @@ export function getReferencesData (
         collection: 'references',
         srcDocId,
         srcDocClass,
-        message: ref.parentNode !== null ? jsonToMarkup(ref.parentNode) : '',
+        message: getReferenceMessage(node, ref.parentNode),
         attachedDocId,
         attachedDocClass
       })
@@ -396,6 +404,48 @@ export function getReferencesData (
   }
 
   return result
+}
+
+/**
+ * Messages with up to this many characters of text are kept as a whole in a backlink.
+ */
+export const fullReferenceMessageMaxLength = 500
+
+function getTextLength (node: MarkupNode): number {
+  let length = 0
+  traverseNode(node, (el) => {
+    if (el.type === MarkupNodeType.text) {
+      length += el.text?.length ?? 0
+    } else if (el.type === MarkupNodeType.reference) {
+      length += String(el.attrs?.label ?? '').length
+    }
+    return true
+  })
+  return length
+}
+
+/**
+ * Builds the backlink message for a reference.
+ * Small messages are kept as a whole, for large ones only the block containing
+ * the reference is kept and an ellipsis marks that the rest of the text is omitted.
+ */
+export function getReferenceMessage (doc: MarkupNode, parentNode: MarkupNode | null): Markup {
+  if (parentNode === null) return ''
+
+  const isOnlyBlock = doc.content?.length === 1 && doc.content[0] === parentNode
+  if (parentNode === doc || isOnlyBlock) return jsonToMarkup(parentNode)
+
+  if (getTextLength(doc) <= fullReferenceMessageMaxLength) return jsonToMarkup(doc)
+
+  // Only text blocks accept an inline ellipsis. Containers require block children.
+  if (parentNode.type !== MarkupNodeType.paragraph && parentNode.type !== MarkupNodeType.heading) {
+    return jsonToMarkup(parentNode)
+  }
+
+  return jsonToMarkup({
+    ...parentNode,
+    content: [...(parentNode.content ?? []), { type: MarkupNodeType.text, text: ' …' }]
+  })
 }
 
 async function createReferenceTxes (
@@ -452,6 +502,15 @@ async function getRemoveMentionTxes (
   return res
 }
 
+function isSameMentionContent (content: string, message: string): boolean {
+  try {
+    return areEqualJson(JSON.parse(content), JSON.parse(message))
+  } catch {
+    // Empty or legacy non-JSON content: treat it as changed so the excerpt is refreshed.
+    return false
+  }
+}
+
 async function getReferencesTxes (
   ctx: MeasureContext,
   control: TriggerControl,
@@ -488,7 +547,30 @@ async function getReferencesTxes (
 
   const notificationControl = await getNotificationProviderControl(ctx, control)
 
+  // Each markup field yields its own references, so a person mentioned in several fields appears several times.
+  // Keep only the first one: a (person, document) pair has one mention record and is notified at most once.
+  const mentionedPersons = new Set<string>()
+  const uniqueReferences = references.filter((ref) => {
+    if (!control.hierarchy.isDerived(ref.attachedToClass, contact.class.Person)) return true
+    const key = `${ref.attachedTo}:${ref.attachedDocId}`
+    if (mentionedPersons.has(key)) return false
+    mentionedPersons.add(key)
+    return true
+  })
+  references.splice(0, references.length, ...uniqueReferences)
+
+  // A user can have several mention records for one document (e.g. from concurrent saves).
+  // Only the first one is matched against the reference or removed with its notifications;
+  // the others are redundant records and are dropped without touching notifications.
+  const handledMentions = new Set<string>()
   for (const mention of mentions) {
+    const mentionKey = `${mention.user}:${mention.attachedTo}`
+    if (handledMentions.has(mentionKey)) {
+      txes.push(control.txFactory.createTxRemoveDoc(mention._class, mention.space, mention._id))
+      continue
+    }
+    handledMentions.add(mentionKey)
+
     const refIndex = references.findIndex(
       (r) => mention.user === r.attachedTo && mention.attachedTo === r.attachedDocId
     )
@@ -496,11 +578,10 @@ async function getReferencesTxes (
     const ref = references[refIndex]
 
     if (refIndex !== -1) {
-      const alreadyProcessed = areEqualJson(JSON.parse(mention.content), JSON.parse(ref.message))
-
-      if (alreadyProcessed) {
-        references.splice(refIndex, 1)
+      if (!isSameMentionContent(mention.content, ref.message)) {
+        txes.push(getUpdateMentionInfoTx(control, ref, space, mention))
       }
+      references.splice(refIndex, 1)
     } else {
       const removeTxes = await getRemoveMentionTxes(control, mention, originTx)
       txes.push(...removeTxes)

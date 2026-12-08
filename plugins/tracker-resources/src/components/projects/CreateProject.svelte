@@ -36,7 +36,7 @@
     notEmpty,
     setWorkspaceGuestAutoJoinRoles
   } from '@hcengineering/core'
-  import { Asset } from '@hcengineering/platform'
+  import { Asset, getEmbeddedLabel } from '@hcengineering/platform'
   import presentation, { IconWithEmoji, Card, createQuery, getClient } from '@hcengineering/presentation'
   import task, { ProjectType, TaskType } from '@hcengineering/task'
   import { taskTypeStore, typeStore } from '@hcengineering/task-resources'
@@ -61,9 +61,11 @@
   import tracker from '../../plugin'
   import StatusSelector from '../issues/StatusSelector.svelte'
   import { workingDaysUpdate } from '../gantt/lib/working-days-editor'
+  import { DEFAULT_HOURS_PER_DAY, hoursPerDayUpdate, normalizeHoursPerDay } from '../issues/timereport/working-hours'
   import WorkingDaysEditor from './WorkingDaysEditor.svelte'
 
   export let project: Project | undefined = undefined
+  export let fixedProjectType: Ref<ProjectType> | undefined = undefined
   export let namePlaceholder: string = ''
   export let descriptionPlaceholder: string = ''
 
@@ -86,12 +88,13 @@
   let isSaving = false
   let defaultStatus: Ref<IssueStatus> | undefined = project?.defaultIssueStatus
   // Flat copy: the editor mutates the object; the query-cache doc stays
-  // untouched until save.
+  // untouched until save. A stored `null` means "not configured", like undefined.
   let workingDaysConfig: WorkingDaysConfig | undefined =
-    project?.workingDaysConfig !== undefined ? { ...project.workingDaysConfig } : undefined
+    project?.workingDaysConfig != null ? { ...project.workingDaysConfig } : undefined
+  let hoursPerDay: number | undefined = project?.hoursPerDay
   let rolesAssignment: RolesAssignment | undefined
 
-  let typeId: Ref<ProjectType> | undefined = project?.type
+  let typeId: Ref<ProjectType> | undefined = project?.type ?? fixedProjectType
   $: typeType = typeId !== undefined ? $typeStore.get(typeId) : undefined
   $: membersPersons = members.map((m) => $employeeRefByAccountUuidStore.get(m)).filter(notEmpty)
   $: readOnlyGuestOwnerExcludeItems = getAnonymousRefs($employeeRefByAccountUuidStore, owners)
@@ -126,6 +129,7 @@
   let identifier: string = project?.identifier ?? 'TSK'
 
   function getProjectData(): Omit<Data<Project>, 'type'> {
+    const hpd = normalizeHoursPerDay(hoursPerDay)
     return {
       name,
       description,
@@ -141,7 +145,10 @@
       color,
       defaultIssueStatus: defaultStatus ?? ('' as Ref<IssueStatus>),
       defaultTimeReportDay: project?.defaultTimeReportDay ?? TimeReportDayType.PreviousWorkDay,
-      workingDaysConfig,
+      // Omitted when disabled: an undefined value would be serialized as null.
+      ...(workingDaysConfig !== undefined ? { workingDaysConfig } : {}),
+      // Not configured: leave the field out instead of storing undefined/null.
+      ...(hpd !== undefined ? { hoursPerDay: hpd } : {}),
       autoJoinForRoles: normalizeAutoJoinForRoles(autoJoinForRoles)
     }
   }
@@ -193,14 +200,24 @@
     }
     // Unit-tested in lib/__tests__/working-days-editor.test.ts: no-op on
     // equality, $unset on disable (never write undefined/null), full config
-    // otherwise.
+    // otherwise. The $unset is sent as a separate update: mixed with plain
+    // fields the update is not an operator update, so Mongo rejects it and
+    // Postgres drops the $unset.
     const wdUpdate = workingDaysUpdate(projectData.workingDaysConfig, project?.workingDaysConfig)
+    let unsetUpdate: DocumentUpdate<Project> | undefined
     if (wdUpdate !== undefined) {
       if ('$unset' in wdUpdate) {
-        update.$unset = wdUpdate.$unset
+        unsetUpdate = wdUpdate
       } else {
         update.workingDaysConfig = wdUpdate.workingDaysConfig
       }
+    }
+    // Clearing is sent as a separate update: an update that mixes `$unset`
+    // with plain fields is not applied as an operator by every storage adapter.
+    const hpdUpdate = hoursPerDayUpdate(projectData.hoursPerDay, project?.hoursPerDay)
+    const hpdUnset = hpdUpdate !== undefined && '$unset' in hpdUpdate ? hpdUpdate : undefined
+    if (hpdUpdate !== undefined && !('$unset' in hpdUpdate)) {
+      update.hoursPerDay = hpdUpdate.hoursPerDay
     }
     if (projectData.autoJoin !== project?.autoJoin) {
       update.autoJoin = projectData.autoJoin
@@ -229,10 +246,21 @@
       }
     }
 
-    if (Object.keys(update).length > 0) {
+    if (Object.keys(update).length > 0 || unsetUpdate !== undefined) {
       isSaving = true
-      await client.update(project, update)
-      isSaving = false
+      try {
+        if (Object.keys(update).length > 0) {
+          await client.update(project, update)
+        }
+        if (unsetUpdate !== undefined) {
+          await client.update(project, unsetUpdate)
+        }
+      } finally {
+        isSaving = false
+      }
+    }
+    if (hpdUnset !== undefined) {
+      await client.update(project, hpdUnset)
     }
 
     if (rolesAssignment && !deepEqual(rolesAssignment, getRolesAssignment())) {
@@ -324,6 +352,7 @@
   })
 
   function handleTypeChange(evt: CustomEvent<Ref<ProjectType>>): void {
+    if (fixedProjectType !== undefined) return
     typeId = evt.detail
     defaultStatus = undefined
   }
@@ -411,7 +440,7 @@
 
       <Component
         is={task.component.ProjectTypeSelector}
-        disabled={!isNew}
+        disabled={!isNew || fixedProjectType !== undefined}
         props={{
           descriptors: [tracker.descriptors.ProjectType],
           type: typeId,
@@ -536,6 +565,22 @@
         <span><Label label={tracker.string.WorkingDaysDescription} /></span>
       </div>
       <WorkingDaysEditor bind:value={workingDaysConfig} />
+    </div>
+
+    <div class="antiGrid-row">
+      <div class="antiGrid-row__header withDesciption">
+        <Label label={tracker.string.HoursPerDay} />
+        <span><Label label={tracker.string.HoursPerDayDescription} /></span>
+      </div>
+      <EditBox
+        id="project-hours-per-day"
+        bind:value={hoursPerDay}
+        format={'number'}
+        minValue={0.01}
+        maxValue={24}
+        maxDigitsAfterPoint={2}
+        placeholder={getEmbeddedLabel(String(DEFAULT_HOURS_PER_DAY))}
+      />
     </div>
 
     <div class="antiGrid-row">

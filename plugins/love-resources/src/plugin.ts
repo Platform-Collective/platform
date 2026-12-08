@@ -129,6 +129,13 @@ export default mergeIds(loveId, love, {
     ExpiresAt: '' as IntlString,
     Organizators: '' as IntlString,
     SpeakingWhileMuted: '' as IntlString,
-    SpeakingWhileMutedAlert: '' as IntlString
+    SpeakingWhileMutedAlert: '' as IntlString,
+    ScreenSharedBy: '' as IntlString,
+    ScreenShareFailed: '' as IntlString,
+    ScreenShareDenied: '' as IntlString,
+    ScreenShareUnsupported: '' as IntlString,
+    ScreenShareError: '' as IntlString,
+    ScreenShareNotStartedTitle: '' as IntlString,
+    ScreenShareNotStarted: '' as IntlString
   }
 })

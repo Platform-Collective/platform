@@ -19,6 +19,7 @@ import {
   type ToggleViewOption,
   type ViewOptionModel,
   type ViewOptions,
+  type ViewOptionsModel,
   type Viewlet,
   type ViewletDescriptor,
   type BuildModelKey
@@ -32,6 +33,20 @@ export const noCategory = '#no_category'
 export const defaultOptions: ViewOptions = {
   groupBy: [noCategory],
   orderBy: ['modifiedBy', SortingOrder.Descending]
+}
+
+/** Derive initial options from the viewlet model before applying saved preferences. */
+export function getDefaultViewOptions (viewOptions?: ViewOptionsModel): ViewOptions {
+  if (viewOptions == null) return defaultOptions
+
+  const res: ViewOptions = {
+    groupBy: [viewOptions.groupBy[0] ?? defaultOptions.groupBy[0]],
+    orderBy: viewOptions.orderBy?.[0] ?? defaultOptions.orderBy
+  }
+  for (const opt of viewOptions.other) {
+    res[opt.key] = opt.defaultValue
+  }
+  return res
 }
 
 export function isToggleType (viewOption: ViewOptionModel): viewOption is ToggleViewOption {
@@ -65,7 +80,7 @@ function setStore (key: string, options: ViewOptions): void {
   viewOptionStore.set(map)
 }
 
-function _getViewOptions (viewlet: Viewlet, viewOptionStore: Map<string, ViewOptions>): ViewOptions | null {
+export function getStoredViewOptions (viewlet: Viewlet, viewOptionStore: Map<string, ViewOptions>): ViewOptions | null {
   const key = makeViewOptionsKey(viewlet, viewlet.variant)
   const store = viewOptionStore.get(key)
   if (store !== undefined) {
@@ -92,7 +107,7 @@ export function getViewOptions (
   if (viewlet === undefined) {
     return { ...defaults }
   }
-  const res = _getViewOptions(viewlet, viewOptionStore)
+  const res = getStoredViewOptions(viewlet, viewOptionStore)
   if (res !== null) return res
   return defaults
 }

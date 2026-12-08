@@ -8,6 +8,8 @@
     "build": "compile ui",
     "build:docs": "api-extractor run --local",
     "format": "format src",
+    "test": "jest --passWithNoTests --silent",
+    "_phase:test": "jest --passWithNoTests --silent",
     "svelte-check": "do-svelte-check",
     "_phase:svelte-check": "do-svelte-check",
     "build:watch": "compile ui",
@@ -37,6 +39,7 @@
     "eslint-config-love": "^157.0.0"
   },
   "dependencies": {
+    "@hcengineering/text-core": "workspace:^0.7.19",
     "svelte": "^4.2.20",
     "@hcengineering/analytics": "workspace:^0.7.19",
     "@hcengineering/ui": "workspace:^0.7.0",
