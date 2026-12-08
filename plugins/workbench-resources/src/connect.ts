@@ -148,7 +148,7 @@ export async function connect (title: string): Promise<Client | undefined> {
         `Error selecting workspace ${wsUrl}. There might be something wrong with the token. Please try to log in again.`
       )
       // something went wrong with selecting workspace with the selected token
-      await logOut()
+      await logOut({ sessionRejected: true })
       navigate({ path: [loginId] })
       return
     }
@@ -362,9 +362,7 @@ export async function connect (title: string): Promise<Client | undefined> {
               break
             }
             case platform.status.Unauthorized: {
-              const payload = decodeTokenPayload(token)
-              const cookieTimeout = payload.extra?.authMethod === 'oidc' && payload.exp !== undefined ? 1000 : undefined
-              void logOut(cookieTimeout).then(() => {
+              void logOut({ sessionRejected: true }).then(() => {
                 navigate({
                   path: [loginId],
                   query: {}

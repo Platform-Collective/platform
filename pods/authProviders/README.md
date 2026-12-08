@@ -97,10 +97,16 @@ Transactors reject new requests at expiry and remove an expired OIDC session fro
 broadcast/session maps on its next tick (within one second). A terminating error
 uses the negotiated encoding/compression; if delivery stalls, the socket is closed
 within another 250 ms independently of logout queue publication. A reconnect with
-an expired OIDC JWT receives a terminating handshake error. Local logout waits at
-most one second for cookie deletion before clearing local credentials and returning
-to login, even when account-service is unavailable. With a suspended/offline
-browser this happens on resume/reconnect. Event-loop stalls can delay timers.
+an expired OIDC JWT receives a terminating handshake error, and the server closes
+that rejected socket after another 250 ms. Every logout entry point (account menu,
+rejected workspace selection, unauthorized connection) waits at most one second for
+cookie deletion before clearing local credentials, closing the client and returning
+to login, even when account-service is unavailable. The same bound applies when a
+workspace selection is rejected at startup while the browser holds only the account
+cookie, because the client cannot tell the session kind there; a cookie that
+outlives a slow deletion is still verified by the server on its next use. With a
+suspended/offline browser this happens on resume/reconnect. Event-loop stalls can
+delay timers.
 
 Only the newly marked OIDC sessions opt into active socket expiry and the bounded
 logout wait. Existing unbounded JWTs, password/OTP/Google/GitHub logins and active

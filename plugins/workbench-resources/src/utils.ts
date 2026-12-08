@@ -32,6 +32,7 @@ import { getMetadata, getResource, setMetadata } from '@hcengineering/platform'
 import presentation, {
   clearWorkspaceFaviconCache,
   closeClient,
+  decodeTokenPayload,
   getClient,
   setPresentationCookie
 } from '@hcengineering/presentation'
@@ -47,7 +48,7 @@ import view from '@hcengineering/view'
 import workbench, { type Application, type NavigatorModel } from '@hcengineering/workbench'
 import { derived, get, writable } from 'svelte/store'
 
-import { deleteCookieForLogout } from './logout'
+import { deleteCookieForLogout, getLogoutCookieTimeout, type LogoutOptions } from './logout'
 import { clearOidcSessionExpiryWarning } from './session-expiry'
 
 export const workspaceCreating = writable<number | undefined>(undefined)
@@ -281,10 +282,19 @@ export async function reportWorkspaceRead (): Promise<void> {
   }
 }
 
-export async function logOut (cookieTimeoutMs?: number): Promise<void> {
+/**
+ * Clears the session cookie, local credentials and the client. Every entry point
+ * shares the same bound for DELETE /cookie, see {@link getLogoutCookieTimeout}.
+ */
+export async function logOut (options: LogoutOptions = {}): Promise<void> {
   clearOidcSessionExpiryWarning()
   clearWorkspaceFaviconCache()
   const accountsUrl = getMetadata(login.metadata.AccountsUrl)
+  const token = getMetadata(presentation.metadata.Token)
+  const cookieTimeoutMs = getLogoutCookieTimeout(
+    token != null && token !== '' ? decodeTokenPayload(token) : undefined,
+    options
+  )
   await deleteCookieForLogout(async () => {
     await getAccountClient(accountsUrl).deleteCookie()
   }, cookieTimeoutMs)

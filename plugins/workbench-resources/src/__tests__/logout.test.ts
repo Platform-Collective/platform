@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { deleteCookieForLogout } from '../logout'
+import { BOUNDED_LOGOUT_COOKIE_TIMEOUT_MS, deleteCookieForLogout, getLogoutCookieTimeout } from '../logout'
 
 describe('expired session logout', () => {
   beforeEach(() => {
@@ -54,5 +54,26 @@ describe('expired session logout', () => {
     await logout
     expect(deleted).toBe(true)
     expect(clearAndNavigate).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('logout cookie wait selection', () => {
+  const exp = 1_800_000_000
+
+  test('a bounded OIDC session is bounded at every entry point', () => {
+    const payload = { exp, extra: { authMethod: 'oidc' } }
+    expect(getLogoutCookieTimeout(payload)).toBe(BOUNDED_LOGOUT_COOKIE_TIMEOUT_MS)
+    expect(getLogoutCookieTimeout(payload, { sessionRejected: true })).toBe(BOUNDED_LOGOUT_COOKIE_TIMEOUT_MS)
+  })
+
+  test('a rejected session without any local token is bounded', () => {
+    expect(getLogoutCookieTimeout(undefined, { sessionRejected: true })).toBe(BOUNDED_LOGOUT_COOKIE_TIMEOUT_MS)
+  })
+
+  test('other sessions keep waiting for the deletion', () => {
+    expect(getLogoutCookieTimeout(undefined)).toBeUndefined()
+    expect(getLogoutCookieTimeout({ extra: { authMethod: 'oidc' } })).toBeUndefined()
+    expect(getLogoutCookieTimeout({ exp, extra: {} }, { sessionRejected: true })).toBeUndefined()
+    expect(getLogoutCookieTimeout({}, { sessionRejected: true })).toBeUndefined()
   })
 })
