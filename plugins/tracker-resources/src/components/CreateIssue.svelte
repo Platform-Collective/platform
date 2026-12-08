@@ -34,7 +34,7 @@
     SortingOrder,
     toIdMap
   } from '@hcengineering/core'
-  import { getResource, translate } from '@hcengineering/platform'
+  import { getResource, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
   import preference, { SpacePreference } from '@hcengineering/preference'
   import {
     Card,
@@ -646,12 +646,19 @@
       if (!committed) {
         await Promise.allSettled(copiedAttachments.map((attachment) => deleteFile(attachment.file)))
       }
-      resetObject()
-      draftController.remove()
-      descriptionBox?.removeDraft(false)
       console.error(err)
       Analytics.handleEvent(TrackerEvents.IssueCreated, { ok: false, project: currentProject.identifier })
       Analytics.handleError(err)
+      if (committed) {
+        // The issue exists already, so the form is no longer needed.
+        resetObject()
+        draftController.remove()
+        descriptionBox?.removeDraft(false)
+        return
+      }
+      await setPlatformStatus(unknownError(err))
+      // Keep the form and any draft untouched and let the dialog stay open with the user's input.
+      throw err
     }
   }
 

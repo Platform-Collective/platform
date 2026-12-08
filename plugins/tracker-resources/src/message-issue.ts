@@ -19,7 +19,7 @@ const MESSAGE_ISSUE_ATTACHMENT_SIZE_LIMIT_MB = 25
 const MESSAGE_ISSUE_ATTACHMENT_SIZE_LIMIT = MESSAGE_ISSUE_ATTACHMENT_SIZE_LIMIT_MB * 1024 * 1024
 
 type SizeOmission = 'declared-size' | 'downloaded-size'
-type AttachmentOmission = SizeOmission | 'invalid-id' | 'invalid-url'
+type AttachmentOmission = SizeOmission | 'invalid-id' | 'invalid-url' | 'copy-failed'
 
 export interface MessageAttachment {
   attachment: AttachedData<Attachment>
@@ -254,11 +254,19 @@ export async function copyMessageAttachments (
         decisions.set(attachment.file, { attachment, omission: 'invalid-url' })
         continue
       }
-      const response = await fetch(url, {
-        headers: authorizationHeaders(getMetadata(presentation.metadata.Token))
-      })
-      if (!response.ok) throw new Error(`Failed to copy message attachment: ${response.status}`)
-      const blob = await readMessageAttachment(response)
+      let blob: globalThis.Blob | undefined
+      try {
+        const response = await fetch(url, {
+          headers: authorizationHeaders(getMetadata(presentation.metadata.Token))
+        })
+        if (!response.ok) throw new Error(`Failed to copy message attachment: ${response.status}`)
+        blob = await readMessageAttachment(response)
+      } catch (err: unknown) {
+        // A deleted or unreachable source file must not prevent the issue from being created.
+        console.warn('Skipping message attachment that could not be downloaded', attachment.file, err)
+        decisions.set(attachment.file, { attachment, omission: 'copy-failed' })
+        continue
+      }
       if (blob === undefined) {
         decisions.set(attachment.file, { attachment, omission: 'downloaded-size' })
         continue
@@ -277,6 +285,7 @@ export async function copyMessageAttachments (
     const sizeOmissions: MessageAttachmentSizeOmission[] = []
     const copiedIds = new Map<Ref<Blob>, Ref<Blob>>()
     const omittedFiles = new Set<Ref<Blob>>()
+    const failedNames: string[] = []
     for (const [file, { attachment, copy, omission }] of decisions) {
       if (copy !== undefined) {
         attachments.push(copy)
@@ -284,6 +293,7 @@ export async function copyMessageAttachments (
       } else if (omission !== undefined) {
         omittedFiles.add(file)
         if (isSizeOmission(omission)) sizeOmissions.push({ attachment, omission })
+        if (omission === 'copy-failed') failedNames.push(attachment.name)
       }
     }
     updateAttachmentReferences(doc, copiedIds, omittedFiles)
@@ -292,6 +302,11 @@ export async function copyMessageAttachments (
         new Status(Severity.WARNING, tracker.string.MessageAttachmentsTooLarge, {
           limit: MESSAGE_ISSUE_ATTACHMENT_SIZE_LIMIT_MB
         })
+      )
+    }
+    if (failedNames.length > 0) {
+      await setPlatformStatus(
+        new Status(Severity.WARNING, tracker.string.MessageAttachmentsNotCopied, { names: failedNames.join(', ') })
       )
     }
     return {
