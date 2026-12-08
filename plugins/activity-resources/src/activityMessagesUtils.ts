@@ -437,7 +437,7 @@ function groupByTime<T extends ActivityMessage> (messages: T[]): T[][] {
 
 // A reset clears an attribute: null or an empty string. Plugin-specific sentinels
 // (for example an "empty reference" id) cannot be recognised without importing the plugin.
-function isEmptyAttributeValue (value: string | number | null): boolean {
+function isEmptyAttributeValue (value: string | number | boolean | null): boolean {
   return value === null || value === ''
 }
 
