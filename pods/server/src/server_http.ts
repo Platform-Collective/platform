@@ -661,6 +661,16 @@ export function rejectUnauthorizedHandshake (
   ws.onmessage = () => {
     ws.send(serialize({ error: UNAUTHORIZED }), { binary: false })
   }
+  if (!terminate) return
+  // A terminating response ends the connection. Close it server-side after a short
+  // delivery window instead of relying on the client to close it.
+  const timer = setTimeout(() => {
+    ws.close()
+    ws.terminate()
+  }, REJECTED_HANDSHAKE_CLOSE_DELAY_MS)
+  ws.once('close', () => {
+    clearTimeout(timer)
+  })
 }
 
 /** Creates the transport used by session expiry notification and bounded shutdown. */
