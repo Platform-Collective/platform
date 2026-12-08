@@ -24,6 +24,12 @@ export function cancelFilterQuery (index: number): void {
 // reusing its numeric index creates a new signal and cannot revive old work.
 export class FilterQueryLifetime {
   private readonly signals: AbortSignal[]
+  // Pending waits share one abort listener. It is attached by the first wait and
+  // released by the last one, so an idle lifetime holds no listener on the
+  // long-lived owner signals.
+  private pending = 0
+  private aborted: Promise<undefined> | undefined
+  private resolveAborted: () => void = () => {}
 
   private constructor (signals: AbortSignal[]) {
     this.signals = signals
@@ -37,31 +43,40 @@ export class FilterQueryLifetime {
     return new FilterQueryLifetime([owners.get(index)?.signal ?? cancelledController.signal])
   }
 
+  private readonly cancel = (): void => {
+    this.release()
+    this.resolveAborted()
+  }
+
+  private watch (): Promise<undefined> {
+    if (this.aborted !== undefined) return this.aborted
+    if (!this.isActive()) return Promise.resolve(undefined)
+    this.aborted = new Promise<undefined>((resolve) => {
+      this.resolveAborted = () => {
+        resolve(undefined)
+      }
+    })
+    for (const signal of this.signals) signal.addEventListener('abort', this.cancel, { once: true })
+    return this.aborted
+  }
+
+  private release (): void {
+    if (this.aborted === undefined) return
+    this.aborted = undefined
+    for (const signal of this.signals) signal.removeEventListener('abort', this.cancel)
+  }
+
   isActive (): boolean {
     return this.signals.every((signal) => !signal.aborted)
   }
 
   async waitFor<T> (operation: Promise<T>): Promise<T | undefined> {
-    // Listen for removal only while this operation is pending, so a lifetime
-    // without pending work holds no listener on the long-lived owner signals.
-    let release = (): void => {}
-    const aborted = new Promise<undefined>((resolve) => {
-      if (!this.isActive()) {
-        resolve(undefined)
-        return
-      }
-      const onAbort = (): void => {
-        resolve(undefined)
-      }
-      for (const signal of this.signals) signal.addEventListener('abort', onAbort, { once: true })
-      release = () => {
-        for (const signal of this.signals) signal.removeEventListener('abort', onAbort)
-      }
-    })
+    const aborted = this.watch()
+    this.pending++
     try {
       return await Promise.race([operation.then((value) => (this.isActive() ? value : undefined)), aborted])
     } finally {
-      release()
+      if (--this.pending === 0) this.release()
     }
   }
 }
