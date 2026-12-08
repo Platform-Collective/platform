@@ -127,9 +127,20 @@ function ensureUniqueFilterIndexes (filters: Filter[]): Filter[] {
     while (used.has(next)) next++
     used.add(next)
     result ??= [...filters]
-    result[i] = { ...filter, index: next++ }
+    result[i] = withIndex(filter, next++)
   })
   return result ?? filters
+}
+
+/**
+ * Copies a filter with a new index. A nested filter shares the index of its parent, which owns its
+ * lifetime and subscriptions, so the whole nested chain is renumbered with it.
+ */
+function withIndex (filter: Filter, index: number, seen = new Set<Filter>()): Filter {
+  seen.add(filter)
+  const nested = filter.nested
+  if (nested === undefined || seen.has(nested)) return { ...filter, index }
+  return { ...filter, index, nested: withIndex(nested, index, seen) }
 }
 
 export function removeFilter (i: number): void {
