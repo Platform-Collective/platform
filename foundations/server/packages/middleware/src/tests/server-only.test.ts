@@ -50,6 +50,7 @@ async function setup (
     hierarchy: {
       isDerived: (a: string, b: string) => a === b || (a === 'project-class' && b === core.class.TypedSpace),
       getAncestors: (cls: string) => [cls],
+      findClass: (cls: string) => ({ _id: cls }),
       findDomain: (cls: string) => (cls.startsWith('tracker:') ? 'tracker' : undefined),
       getMixinClasses: (mixin: string) => (mixin === core.mixin.TxAccessLevel ? [ALIAS] : []),
       isMixin: (cls: string) => cls === MIXIN,
@@ -61,6 +62,7 @@ async function setup (
       as: () => ({ role: ['account'] })
     },
     modelDb: {
+      findObject: () => undefined,
       findAllSync: (cls: string) => {
         if (cls === core.class.SpaceType) return [{ _id: 'type', targetClass: 'project-mixin' }]
         if (cls === core.class.Role) return [{ _id: 'role', permissions: ['update-issues'] }]
@@ -76,7 +78,11 @@ async function setup (
   } as unknown as SessionData
   const next = {
     findAll: jest.fn(async (_ctx: MeasureContext, cls: Ref<Class<Doc>>, query: { _id?: Ref<Doc> }) => {
-      if (cls === core.class.Space) return [{ _id: PROJECT, _class: 'project-class', type: 'type', restricted }]
+      if (cls === core.class.Space) {
+        return [
+          { _id: PROJECT, _class: 'project-class', type: 'type', restricted, 'project-mixin': { role: ['account'] } }
+        ]
+      }
       // Only the alias is stored; reads by its class find it by id, other ids stay unknown.
       return cls === ALIAS && query._id === STORED_ALIAS ? [{ _id: STORED_ALIAS, _class: ALIAS, space: PROJECT }] : []
     }),
