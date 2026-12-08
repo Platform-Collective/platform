@@ -26,6 +26,7 @@ interface MailpitSearchResult {
 }
 
 interface MailpitMessageContent {
+  Subject?: string
   HTML?: string
   Text?: string
 }
@@ -97,5 +98,44 @@ export class Mailpit {
       )
       .toBeDefined()
     return link as string
+  }
+
+  /**
+   * Waits for a new email (not in `knownIds`) addressed to `to` that satisfies `match`
+   * and returns its content.
+   */
+  async waitForMessage (
+    to: string,
+    knownIds: Set<string>,
+    match: (message: MailpitMessageContent) => boolean = () => true,
+    timeout = 60_000
+  ): Promise<MailpitMessageContent> {
+    let found: MailpitMessageContent | undefined
+    await expect
+      .poll(
+        async () => {
+          const fresh = (await this.listMessages(to)).filter((m) => !knownIds.has(m.ID))
+          const messages = await Promise.all(
+            fresh.map(async (m) => ({ ...(await this.readMessage(m.ID)), Subject: m.Subject }))
+          )
+          found = messages.find(match)
+          return found
+        },
+        { message: `Expected email for ${to} was not received`, timeout, intervals: [1000, 2000, 3000] }
+      )
+      .toBeDefined()
+    return found as MailpitMessageContent
+  }
+
+  /**
+   * Checks that no new emails (not in `knownIds`) arrive for `to` during `waitMs`.
+   */
+  async expectNoNewMessages (to: string, knownIds: Set<string>, waitMs = 5_000): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, waitMs))
+    const fresh = (await this.listMessages(to)).filter((m) => !knownIds.has(m.ID))
+    expect(
+      fresh.map((m) => m.Subject),
+      `Unexpected email for ${to}`
+    ).toEqual([])
   }
 }

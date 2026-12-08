@@ -25,7 +25,7 @@ import {
   systemAccountUuid
 } from '@hcengineering/core'
 import platform, { PlatformError, Status, Severity, getMetadata } from '@hcengineering/platform'
-import serverToken, { decodeToken, decodeTokenVerbose, TokenError } from '@hcengineering/server-token'
+import serverToken, { decodeToken, decodeTokenVerbose, generateToken, TokenError } from '@hcengineering/server-token'
 import { Analytics } from '@hcengineering/analytics'
 
 import * as utils from '../utils'
@@ -173,7 +173,6 @@ describe('account operations', () => {
   })
 
   describe('getMailboxSecret', () => {
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const getMailboxSecret = getMethods().getMailboxSecret!
     const mailbox = 'alice@example.com'
     const request = { id: 1, params: { mailbox } }
@@ -357,6 +356,7 @@ describe('account operations', () => {
       expect(result).toEqual({
         signUpEnabled: true,
         guestLoginAvailable: true,
+        otpLoginEnabled: true,
         workspaceCreationAllowed: false,
         publicJoinSignUpEnabled: true,
         guestSettingsLocked: false
@@ -1937,6 +1937,11 @@ describe('account operations', () => {
           socialId: 'social-id',
           tfaRequired: false
         })
+        expect(generateToken).toHaveBeenCalledWith(
+          mockAccountId,
+          undefined,
+          expect.objectContaining({ accountSession: 'true' })
+        )
       })
 
       test('should not return token if no social ids are confirmed', async () => {
@@ -2133,6 +2138,7 @@ describe('account operations', () => {
           expect(result).toEqual({
             signUpEnabled: true,
             guestLoginAvailable: true,
+            otpLoginEnabled: true,
             workspaceCreationAllowed: true,
             publicJoinSignUpEnabled: true,
             guestSettingsLocked: false
@@ -2153,6 +2159,7 @@ describe('account operations', () => {
           expect(result).toEqual({
             signUpEnabled: true,
             guestLoginAvailable: false,
+            otpLoginEnabled: true,
             workspaceCreationAllowed: true,
             publicJoinSignUpEnabled: true,
             guestSettingsLocked: false
@@ -2174,6 +2181,7 @@ describe('account operations', () => {
           expect(result).toEqual({
             signUpEnabled: false,
             guestLoginAvailable: true,
+            otpLoginEnabled: true,
             workspaceCreationAllowed: true,
             publicJoinSignUpEnabled: true,
             guestSettingsLocked: false
@@ -2196,6 +2204,7 @@ describe('account operations', () => {
           expect(result).toEqual({
             signUpEnabled: false,
             guestLoginAvailable: true,
+            otpLoginEnabled: true,
             workspaceCreationAllowed: true,
             publicJoinSignUpEnabled: false,
             guestSettingsLocked: true
@@ -2217,6 +2226,7 @@ describe('account operations', () => {
           expect(result).toEqual({
             signUpEnabled: true,
             guestLoginAvailable: false,
+            otpLoginEnabled: true,
             workspaceCreationAllowed: true,
             publicJoinSignUpEnabled: true,
             guestSettingsLocked: false
@@ -2240,6 +2250,7 @@ describe('account operations', () => {
           const expected = {
             signUpEnabled: true,
             guestLoginAvailable: true,
+            otpLoginEnabled: true,
             workspaceCreationAllowed: true,
             publicJoinSignUpEnabled: true,
             guestSettingsLocked: false

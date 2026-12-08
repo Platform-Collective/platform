@@ -89,6 +89,7 @@ export function getAccountClient (
 export async function fetchLoginCapabilities (token: string | null = null): Promise<{
   signUpEnabled: boolean
   guestLoginAvailable: boolean
+  otpLoginEnabled: boolean
   workspaceCreationAllowed: boolean
   publicJoinSignUpEnabled: boolean
   guestSettingsLocked: boolean
@@ -98,6 +99,8 @@ export async function fetchLoginCapabilities (token: string | null = null): Prom
     const capabilities = await accountClient.getLoginCapabilities()
     return {
       ...capabilities,
+      // Older account services do not report otpLoginEnabled: OTP login is on there.
+      otpLoginEnabled: capabilities.otpLoginEnabled !== false,
       workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true,
       publicJoinSignUpEnabled: capabilities.publicJoinSignUpEnabled ?? true,
       guestSettingsLocked: capabilities.guestSettingsLocked ?? false
@@ -106,6 +109,7 @@ export async function fetchLoginCapabilities (token: string | null = null): Prom
     return {
       signUpEnabled: true,
       guestLoginAvailable: true,
+      otpLoginEnabled: true,
       workspaceCreationAllowed: true,
       publicJoinSignUpEnabled: true,
       guestSettingsLocked: false

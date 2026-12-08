@@ -67,6 +67,7 @@ import { getClientTimezone, isNetworkError } from './utils'
 export interface LoginCapabilities {
   signUpEnabled: boolean
   guestLoginAvailable: boolean
+  otpLoginEnabled?: boolean
   workspaceCreationAllowed?: boolean
   publicJoinSignUpEnabled: boolean
   guestSettingsLocked: boolean

@@ -279,6 +279,63 @@ export function reportInvalidToken (ctx: MeasureContext, token: string, err: unk
   ctx.error('Invalid token', { token: fingerprint, error: name, reason: 'unexpected' })
 }
 
+const MAX_PARAMS_DEPTH = 16
+
+/**
+ * Returns true if the value contains an object key starting with `$` at any depth.
+ *
+ * RPC params reach the account DB layer (`findOne`, `find`, `update`, ...) as plain objects,
+ * and both the Postgres and Mongo collections interpret `$`-prefixed keys as query operators
+ * (`$ne`, `$gt`, `$in`, `$like`, ...). Untrusted callers must never be able to smuggle one in,
+ * e.g. `validateOtp({ code: { $ne: '' } })` would otherwise match any pending OTP.
+ * Too deeply nested values are treated as suspicious as well.
+ */
+export function hasQueryOperatorKeys (value: unknown, depth: number = 0): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false
+  }
+  if (depth > MAX_PARAMS_DEPTH) {
+    return true
+  }
+  for (const key of Object.keys(value)) {
+    if (key.startsWith('$')) {
+      return true
+    }
+    if (hasQueryOperatorKeys((value as Record<string, unknown>)[key], depth + 1)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Throws BadRequest unless the value is a string (optionally non-empty).
+ * Use it for every request param that ends up in a DB query.
+ */
+export function assertString (value: unknown, allowEmpty: boolean = false): asserts value is string {
+  if (typeof value !== 'string' || (!allowEmpty && value === '')) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+}
+
+/**
+ * Throws BadRequest unless the value is undefined/null or a string.
+ */
+export function assertOptionalString (value: unknown): asserts value is string | undefined | null {
+  if (value !== undefined && value !== null && typeof value !== 'string') {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+}
+
+/**
+ * OTP login and OTP sign-up can be switched off with DISABLE_OTP_LOGIN=true on the account service.
+ * Verifying an additional email of an already logged in account (validateOtp with action 'verify')
+ * is not a login and stays available.
+ */
+export function isOtpLoginDisabled (env: Record<string, string | undefined> = process.env): boolean {
+  return env.DISABLE_OTP_LOGIN === 'true'
+}
+
 export function wrap (
   accountMethod: (ctx: MeasureContext, db: AccountDB, branding: Branding | null, ...args: any[]) => Promise<any>
 ): AccountMethodHandler {
@@ -308,6 +365,11 @@ export function wrap (
           return { error: new Status(Severity.ERROR, platform.status.Unauthorized, {}) }
         }
       }
+    }
+
+    if (hasQueryOperatorKeys(request?.params)) {
+      ctx.error('Rejected account request with query operators in params', { method: accountMethod.name })
+      return { id: request?.id, error: new Status(Severity.ERROR, platform.status.BadRequest, {}) }
     }
 
     return await accountMethod(ctx, db, branding, token, { ...request.params }, meta)
@@ -745,20 +807,31 @@ export async function verifyOtpAttempt (
   socialId: PersonId,
   code: string
 ): Promise<OtpVerificationResult> {
+  // Never let a non-string reach the query: `{ $ne: '' }` would match any pending code.
+  if (typeof socialId !== 'string' || typeof code !== 'string' || code === '') {
+    return 'invalid'
+  }
+
   const now = Date.now()
   const maxAttempts = getOtpMaxAttempts()
 
   // Only the newest active code is accepted: a resend supersedes older codes,
   // so an attempt is always counted on the same code it is checked against.
-  const [latest] = await db.otp.find({ socialId, expiresOn: { $gt: now } }, { createdOn: 'descending' }, 1)
+  // `$eq` keeps the values literal even if a non-string ever slips past the check above.
+  const [latest] = await db.otp.find(
+    { socialId: { $eq: socialId }, expiresOn: { $gt: now } },
+    { createdOn: 'descending' },
+    1
+  )
   if (latest === undefined) {
     return 'invalid'
   }
 
   // Count the attempt before checking the code and re-read the counter,
   // so concurrent requests cannot exceed the limit.
-  await db.otp.update({ socialId, code: latest.code }, { $inc: { attempts: 1 } })
-  const otpData = await db.otp.findOne({ socialId, code: latest.code })
+  const otpQuery = { socialId: { $eq: socialId }, code: { $eq: latest.code } }
+  await db.otp.update(otpQuery, { $inc: { attempts: 1 } })
+  const otpData = await db.otp.findOne(otpQuery)
   if (otpData == null) {
     // Consumed or cleaned up concurrently
     return 'invalid'
@@ -908,6 +981,9 @@ export async function selectWorkspace (
   meta?: Meta
 ): Promise<WorkspaceLoginInfo> {
   const { workspaceUrl, kind, externalRegions = [] } = params
+
+  // workspaceUrl reaches getWorkspaceByUrl; empty string is allowed (falls back to the token's workspace).
+  assertString(workspaceUrl, true)
 
   let workspace: Workspace | null = null
   if (workspaceUrl !== '') {
@@ -1592,6 +1668,10 @@ export async function getWorkspacesInfoWithStatusByIds (
 }
 
 export async function getWorkspaceByUrl (db: AccountDB, url: string): Promise<Workspace | null> {
+  // Never let a non-string reach the query: `{ $ne: '' }` would match an arbitrary workspace.
+  if (typeof url !== 'string' || url === '') {
+    return null
+  }
   return await db.workspace.findOne({ url })
 }
 
@@ -1607,13 +1687,16 @@ export async function getWorkspaceByDataId (
 }
 
 export async function getWorkspaceInvite (db: AccountDB, id: string): Promise<WorkspaceInvite | null> {
-  const invite = await db.invite.findOne({ id })
+  if (typeof id !== 'string' || id === '') {
+    return null
+  }
+  const invite = await db.invite.findOne({ id: { $eq: id } })
 
   if (invite != null) {
     return invite
   }
 
-  return await db.invite.findOne({ migratedFrom: id })
+  return await db.invite.findOne({ migratedFrom: { $eq: id } })
 }
 
 export async function getSocialIdByKey (db: AccountDB, socialKey: string): Promise<SocialId | null> {
@@ -1621,7 +1704,10 @@ export async function getSocialIdByKey (db: AccountDB, socialKey: string): Promi
 }
 
 export async function getEmailSocialId (db: AccountDB, email: string): Promise<SocialId | null> {
-  return await db.socialId.findOne({ type: SocialIdType.EMAIL, value: email })
+  if (typeof email !== 'string') {
+    return null
+  }
+  return await db.socialId.findOne({ type: SocialIdType.EMAIL, value: { $eq: email } })
 }
 
 export function getMailUrl (): { mailURL: string, mailAuth: string | undefined } {
@@ -1671,9 +1757,9 @@ export async function getWorkspaceJoinInfo (
   inviteId: string,
   workspaceUrl: string
 ): Promise<WorkspaceJoinInfo> {
-  if (email === undefined || email === '' || email === null) {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
-  }
+  assertString(email)
+  assertOptionalString(inviteId)
+  assertOptionalString(workspaceUrl)
   const normalizedEmail = cleanEmail(email)
   if (inviteId !== undefined && inviteId !== '' && inviteId !== null) {
     const invite = await getWorkspaceInvite(db, inviteId)
@@ -1772,11 +1858,25 @@ export async function loginOrSignUpWithProvider (
     }
 
     // Find if any of the target/email social ids exist
-    const targetSocialId = await db.socialId.findOne(normalizedSocialId)
+    const targetSocialId = await db.socialId.findOne({ ...normalizedSocialId, isDeleted: { $ne: true } })
     const emailSocialId =
       normalizedEmail !== ''
-        ? await db.socialId.findOne({ type: SocialIdType.EMAIL, value: normalizedEmail })
+        ? await db.socialId.findOne({ type: SocialIdType.EMAIL, value: normalizedEmail, isDeleted: { $ne: true } })
         : undefined
+    const socialIdEmailConflict =
+      targetSocialId?.personUuid != null &&
+      emailSocialId?.personUuid != null &&
+      targetSocialId.personUuid !== emailSocialId.personUuid
+    if (socialIdEmailConflict && socialId.type === SocialIdType.OIDC) {
+      ctx.error('oidc_email_conflict', {
+        sub: normalizedSocialId.value,
+        socialIdPersonUuid: targetSocialId.personUuid,
+        emailPersonUuid: emailSocialId.personUuid
+      })
+    }
+
+    // A provider identity is authoritative when it already exists. In particular,
+    // never attach or confirm an email social id owned by another person.
     let personUuid = targetSocialId?.personUuid ?? emailSocialId?.personUuid
 
     if (personUuid == null) {
@@ -1810,7 +1910,11 @@ export async function loginOrSignUpWithProvider (
 
     // We should check and reset password if there's an account with password but no social ids have been
     // confirmed yet
-    const confirmedSocialId = await db.socialId.findOne({ personUuid, verifiedOn: { $gt: 0 } })
+    const confirmedSocialId = await db.socialId.findOne({
+      personUuid,
+      verifiedOn: { $gt: 0 },
+      isDeleted: { $ne: true }
+    })
 
     if (confirmedSocialId == null) {
       await db.resetPassword(personUuid as AccountUuid)
@@ -1825,6 +1929,7 @@ export async function loginOrSignUpWithProvider (
       socialIdId = targetSocialId._id
     }
 
+    let emailSocialIdBelongsToPerson = emailSocialId?.personUuid === personUuid
     if (emailSocialId == null) {
       if (normalizedEmail !== '') {
         await db.socialId.insertOne({
@@ -1833,13 +1938,17 @@ export async function loginOrSignUpWithProvider (
           personUuid,
           verifiedOn: Date.now()
         })
+        emailSocialIdBelongsToPerson = true
       }
-    } else if (emailSocialId.verifiedOn == null) {
+    } else if (!socialIdEmailConflict && emailSocialId.verifiedOn == null) {
       await db.socialId.update({ key: emailSocialId.key }, { verifiedOn: Date.now() })
     }
 
     await confirmHulyIds(ctx, db, personUuid as AccountUuid)
-    const extraToken: Record<string, string> = isAdminEmail(normalizedEmail) ? { admin: 'true' } : {}
+    const extraToken: Record<string, string> = {
+      accountSession: 'true',
+      ...(emailSocialIdBelongsToPerson && isAdminEmail(normalizedEmail) ? { admin: 'true' } : {})
+    }
     ctx.info('Provider login succeeded', { email, normalizedEmail, emailSocialId, socialId, ...extraToken })
 
     return {
@@ -1898,7 +2007,7 @@ export async function joinWithProvider (
     ctx,
     db,
     branding,
-    generateToken(loginInfo.account, workspaceUuid),
+    generateToken(loginInfo.account, workspaceUuid, { accountSession: 'true' }),
     loginInfo.account,
     workspace,
     invite

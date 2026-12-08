@@ -86,11 +86,9 @@
             const loc = getCurrentResolvedLocation()
             loc.fragment = undefined
             loc.query = undefined
-            loc.path[2] = trackerId
-            loc.path[3] = issue.space
-            loc.path[4] = 'issues'
-            navigate(loc)
+            loc.path = [...loc.path.slice(0, 2), trackerId, issue.space, 'issues']
             setFilters([filter], loc, tracker.class.Issue)
+            navigate(loc)
           }
         }}
       />

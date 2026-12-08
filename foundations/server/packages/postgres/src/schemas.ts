@@ -321,6 +321,16 @@ export const domainSchemas: Record<string, Schema> = {
   kanban: defaultSchema
 }
 
+/** Multi-column btree indexes per table. `workspaceId` exists in every table. */
+export const domainCompositeIndexes: Record<string, string[][]> = {
+  // Object history lookups (tx by objectId); without it they scan the workspace's whole history.
+  [DOMAIN_TX]: [['workspaceId', 'objectId']]
+}
+
+export function getCompositeIndexes (domain: string): string[][] {
+  return domainCompositeIndexes[translateDomain(domain)] ?? []
+}
+
 export function getSchema (domain: string): Schema {
   return domainSchemas[translateDomain(domain)] ?? defaultSchema
 }

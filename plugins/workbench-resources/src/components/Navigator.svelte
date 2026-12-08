@@ -19,7 +19,12 @@
   import { createQuery, getClient, isAdminUser } from '@hcengineering/presentation'
   import { Scroller, NavItem, Component } from '@hcengineering/ui'
   import { NavLink } from '@hcengineering/view-resources'
-  import type { Application, NavigatorModel, SpecialNavModel } from '@hcengineering/workbench'
+  import {
+    getStarredSpaces,
+    type Application,
+    type NavigatorModel,
+    type SpecialNavModel
+  } from '@hcengineering/workbench'
   import { getSpecialSpaceClass } from '../utils'
   import SpacesNav from './navigator/SpacesNav.svelte'
   import StarredNav from './navigator/StarredNav.svelte'
@@ -82,7 +87,7 @@
   let requestIndex = 0
   async function update(model: NavigatorModel, spaces: Space[], preferences: Map<Ref<Doc>, SpacePreference>) {
     shownSpaces = spaces.filter((sp) => !sp.archived && (model.hideStarred || !preferences.has(sp._id)))
-    starred = model.hideStarred ? [] : spaces.filter((sp) => preferences.has(sp._id))
+    starred = model.hideStarred ? [] : getStarredSpaces(spaces, preferences)
     if (model.specials !== undefined) {
       const [sp, resIndex] = await updateSpecials(model.specials, spaces, ++requestIndex)
       if (resIndex !== requestIndex) return

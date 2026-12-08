@@ -202,6 +202,22 @@ test.describe('Tracker issue tests', () => {
     })
   })
 
+  test('shows the common issue actions as the first menu group', async ({ page }) => {
+    await prepareNewIssueWithOpenStep(page, {
+      title: `Issue action menu-${generateId()}`,
+      description: '',
+      projectName: 'Default'
+    })
+    await issuesDetailsPage.buttonMoreActions().click()
+
+    const menu = page.locator('.antiPopup .ap-box').filter({
+      has: page.getByRole('button', { name: 'Move to project', exact: true })
+    })
+    const group = menu.locator(':scope > .ap-menuItem:nth-child(-n+7)')
+    await expect(group).toHaveText(['Status', 'Priority', 'Assignee', 'Labels', 'Set due date…', 'Move to project', ''])
+    await expect(group.nth(6)).toHaveClass(/separator/)
+  })
+
   test('Move to project', async ({ page }) => {
     const secondProjectName = 'Second Project'
     const moveIssue: NewIssue = {
