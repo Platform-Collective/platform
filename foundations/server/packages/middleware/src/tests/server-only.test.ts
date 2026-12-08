@@ -184,16 +184,19 @@ describe('server-only stored class', () => {
   it('keeps regular writes to other documents of the same domain', async () => {
     const { middleware, ctx, next } = await setup(AccountRole.User, false)
     const other = 'related-target' as Ref<Doc>
-    await expect(
-      middleware.tx(ctx, [factory.createTxUpdateDoc(RELATED, PROJECT, other, {})])
-    ).resolves.toEqual({})
+    await expect(middleware.tx(ctx, [factory.createTxUpdateDoc(RELATED, PROJECT, other, {})])).resolves.toEqual({})
     await expect(middleware.tx(ctx, [factory.createTxRemoveDoc(RELATED, PROJECT, other)])).resolves.toEqual({})
     expect(next.tx).toHaveBeenCalledTimes(2)
   })
 
   it('rejects a client update that changes the class of a document to a server-only class', async () => {
     const { middleware, ctx, next } = await setup(AccountRole.Owner, false)
-    const tx = factory.createTxUpdateDoc(ISSUE, PROJECT, 'issue' as Ref<Doc>, { _class: ALIAS } as unknown as DocumentUpdate<Doc>)
+    const tx = factory.createTxUpdateDoc(
+      ISSUE,
+      PROJECT,
+      'issue' as Ref<Doc>,
+      { _class: ALIAS } as unknown as DocumentUpdate<Doc>
+    )
     await expect(middleware.tx(ctx, [tx])).rejects.toThrow(PlatformError)
     expect(next.tx).not.toHaveBeenCalled()
   })
