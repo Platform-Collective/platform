@@ -13,13 +13,14 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { getCurrentEmployee } from '@hcengineering/contact'
+  import contact, { getCurrentEmployee, getName } from '@hcengineering/contact'
   import core, { DocumentQuery, getCurrentAccount, Ref } from '@hcengineering/core'
   import type { PersonId } from '@hcengineering/core'
+  import { translate } from '@hcengineering/platform'
   import type { IntlString, Asset } from '@hcengineering/platform'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import type { Issue, IssueStatus } from '@hcengineering/tracker'
-  import { IModeSelector, resolvedLocationStore } from '@hcengineering/ui'
+  import { IModeSelector, resolvedLocationStore, themeStore } from '@hcengineering/ui'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import { selectedFilterStore } from '@hcengineering/view-resources'
 
@@ -42,6 +43,7 @@
   }
   let scope = currentScope
   let scopeVersion = 0
+  let ownerName: string | undefined = undefined
   const dispatch = createEventDispatcher()
   let subscribed = { _id: { $in: [] as Ref<Issue>[] } }
   let query: DocumentQuery<Issue> | undefined = undefined
@@ -53,13 +55,18 @@
     if (creator === undefined || account.socialIds.includes(creator)) {
       if (scope.account !== currentScope.account) subscribed = { _id: { $in: [] } }
       scope = currentScope
+      ownerName = undefined
       return
     }
+    ownerName = undefined
     subscribed = { _id: { $in: [] } }
     scope = { employee: null, socialIds: [], account: undefined }
     try {
       const savedScope = await getSavedMyIssuesScope(client, creator)
-      if (version === scopeVersion) scope = savedScope
+      if (version !== scopeVersion) return
+      scope = savedScope
+      const person = savedScope.employee === null ? undefined : await client.findOne(contact.class.Person, { _id: savedScope.employee })
+      if (version === scopeVersion && person !== undefined) ownerName = getName(hierarchy, person)
     } catch (err) {
       console.error('Failed to resolve saved My Issues view creator', err)
     }
@@ -73,6 +80,14 @@
   onDestroy(() => {
     scopeVersion++
   })
+
+  // Name the owner in the title whenever the listed issues are not the current user's.
+  let title = ''
+  async function updateTitle (owner: string | undefined, language: string): Promise<void> {
+    const res = await translate(tracker.string.MyIssues, {}, language)
+    title = owner === undefined ? res : `${res}: ${owner}`
+  }
+  $: void updateTitle(ownerName, $themeStore.language)
 
   const activeStatusQuery = createQuery()
 
@@ -132,5 +147,5 @@
 </script>
 
 {#if query !== undefined && modeSelectorProps !== undefined}
-  <IssuesView {query} space={undefined} {icon} title={tracker.string.MyIssues} {modeSelectorProps} />
+  <IssuesView {query} space={undefined} {icon} title={undefined} label={title} {modeSelectorProps} />
 {/if}

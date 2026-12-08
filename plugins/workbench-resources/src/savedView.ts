@@ -40,5 +40,6 @@ export function shouldResetSavedViewOnNavigation (
   specialId: string,
   socialIds: PersonId[]
 ): boolean {
-  return false
+  if (selected === undefined || selected.location.path[3] !== specialId) return false
+  return selected.createdBy === undefined || !socialIds.includes(selected.createdBy)
 }
