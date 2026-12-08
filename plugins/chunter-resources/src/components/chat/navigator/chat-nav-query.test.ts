@@ -165,4 +165,14 @@ describe('chat sidebar section queries', () => {
       expect(merged?.docs.map((it) => it._id)).toEqual(['r1'])
     })
   })
+
+    it('drops a removed part from the merged section while the other part stays unchanged', () => {
+      const results = { unread: part(['u1']), rest: part(['r1'], 2) }
+      expect(mergeChatNavResults(['unread', 'rest'], results)?.total).toBe(3)
+
+      const afterUnreadRemoved = mergeChatNavResults(['rest'], { rest: results.rest })
+      expect(afterUnreadRemoved?.docs.map((it) => it._id)).toEqual(['r1'])
+      expect(afterUnreadRemoved?.total).toBe(2)
+    })
+  })
 })

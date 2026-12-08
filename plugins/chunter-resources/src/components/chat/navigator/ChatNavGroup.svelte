@@ -99,11 +99,20 @@
       const chatQueries = getChatNavQueries(ctx, isSpace, entry.limit)
       const activeParts = chatQueries.map(({ part }) => part)
       entry.activeParts = activeParts
+      let pruned = false
       for (const part of ['unread', 'rest'] as const) {
         if (!activeParts.includes(part)) {
+          pruned = pruned || entry.results[part] !== undefined
           entry.queries[part]?.unsubscribe()
           delete entry.queries[part]
           delete entry.results[part]
+        }
+      }
+      if (pruned) {
+        // The remaining queries may be unchanged and will not report again, so refresh the section here
+        const merged = mergeChatNavResults(activeParts, entry.results)
+        if (merged !== undefined) {
+          objectsByClass = objectsByClass.set(_class, merged)
         }
       }
 
