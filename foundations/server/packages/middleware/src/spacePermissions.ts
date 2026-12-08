@@ -339,7 +339,8 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
   private collectChangedSpaces (
     transactions: ClassifiedTransaction[],
     types: Map<Ref<Doc>, Ref<SpaceType>>,
-    spaces = new Set<Ref<Space>>()
+    spaces = new Set<Ref<Space>>(),
+    uncertain = false
   ): Set<Ref<Space>> {
     for (const { tx: cud, administration } of transactions) {
       if (this.isSpaceTypeTx(cud)) {
@@ -362,7 +363,8 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
       if (!this.context.hierarchy.isDerived(cud.objectClass, core.class.Space)) continue
       // A create may have failed silently or belonged to an unmatched TxApplyIf.
       // Only a stored-class read can establish that its id is safe to whitelist.
-      if (administration || cud._class === core.class.TxCreateDoc) {
+      // After a rejected write the stored outcome is unknown, so removals are re-read as well.
+      if (administration || cud._class === core.class.TxCreateDoc || uncertain) {
         spaces.add(cud.objectId as Ref<Space>)
       } else if (cud._class === core.class.TxRemoveDoc) {
         this.clearSpace(cud.objectId as Ref<Space>)
@@ -515,7 +517,15 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
       for (const { tx } of classification.transactions) {
         await this.checkPermissions(ctx, tx)
       }
-      const res = await this.provideTx(ctx, txes)
+      let res: TxMiddlewareResult
+      try {
+        res = await this.provideTx(ctx, txes)
+      } catch (err) {
+        // A later pipeline step can fail after storage already committed the change.
+        // Re-read the affected spaces so a stored revocation cannot keep a stale grant.
+        await this.refreshAfterRejectedWrite(ctx, classification.transactions, previousTypes)
+        throw err
+      }
       const changedSpaces = this.collectChangedSpaces(classification.transactions, previousTypes)
       const broadcasts = this.classifyBatch(ctx.contextData.broadcast.txes)
       this.collectChangedSpaces(broadcasts.transactions, previousTypes, changedSpaces)
@@ -527,6 +537,22 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
         this.pendingAdministration--
         this.reportMetrics()
       }
+    }
+  }
+
+  private async refreshAfterRejectedWrite (
+    ctx: MeasureContext<SessionData>,
+    transactions: ClassifiedTransaction[],
+    previousTypes: Map<Ref<Doc>, Ref<SpaceType>>
+  ): Promise<void> {
+    try {
+      const changedSpaces = this.collectChangedSpaces(transactions, previousTypes, undefined, true)
+      const broadcasts = this.classifyBatch(ctx.contextData.broadcast.txes)
+      this.collectChangedSpaces(broadcasts.transactions, previousTypes, changedSpaces, true)
+      // refreshSpaces marks unreadable spaces as failed, which blocks them until a retry succeeds.
+      await this.refreshSpaces(ctx, changedSpaces)
+    } catch (err) {
+      ctx.error('Failed to refresh space permissions after a rejected write', { err })
     }
   }
 
