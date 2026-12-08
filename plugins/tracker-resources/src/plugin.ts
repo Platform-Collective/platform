@@ -273,6 +273,7 @@ export default mergeIds(trackerId, tracker, {
     TimeSpendReport: '' as IntlString,
     TimeSpendReportAdd: '' as IntlString,
     TimeSpendReports: '' as IntlString,
+    TimeReports: '' as IntlString,
     TimeSpendReportDate: '' as IntlString,
     TimeSpendReportValue: '' as IntlString,
     TimeSpendReportDescription: '' as IntlString,
@@ -295,6 +296,7 @@ export default mergeIds(trackerId, tracker, {
     TimeSpendMinutes: '' as IntlString,
 
     ChildEstimation: '' as IntlString,
+    ShowEstimationSum: '' as IntlString,
     ChildReportedTime: '' as IntlString,
     CapacityValue: '' as IntlString,
     AddedReference: '' as IntlString,

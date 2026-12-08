@@ -67,11 +67,14 @@
     "PushSubscribeError": "Impossible de s'abonner aux notifications push. Veuillez réessayer.",
     "PushSubscribeErrorPermissionDenied": "L'autorisation de notification a été refusée. Autorisez les notifications pour ce site dans les paramètres de votre navigateur.",
     "PushSubscribeErrorNetwork": "Impossible de joindre le service push. Vérifiez votre connexion et réessayez.",
+    "PushSubscribeErrorBrowserBrave": "Brave n’a pas pu terminer la configuration des notifications push. Dans Brave pour ordinateur, ouvrez Paramètres → Confidentialité et sécurité et vérifiez l’option « Utiliser les services Google pour la messagerie push ». Si elle est désactivée, activez-la, redémarrez Brave, puis réessayez. Si l’option est absente ou déjà activée, vérifiez votre connexion Internet et réessayez.",
     "PushSubscribeErrorNotSupported": "Les notifications push ne sont pas prises en charge par ce navigateur.",
     "PushOnDesktop": "Non disponible dans l'application de bureau",
     "AlreadySubscribed": "Ce navigateur est déjà abonné",
     "PushNotConfigured": "Les notifications push ne sont pas configurées sur ce serveur",
     "PushNotSupported": "Non pris en charge par ce navigateur",
-    "PushDenied": "Les notifications sont bloquées dans les paramètres du navigateur"
+    "PushDenied": "Les notifications sont bloquées dans les paramètres du navigateur",
+    "WorkspaceDefaults": "Paramètres par défaut de l'espace de travail",
+    "WorkspaceDefaultsDescription": "Ces paramètres s'appliquent à tous les utilisateurs de l'espace de travail qui ne les ont pas modifiés eux-mêmes. Les utilisateurs peuvent toujours les remplacer dans leurs propres paramètres. Les utilisateurs qui ont déjà modifié une notification dans leurs propres paramètres conservent leur propre valeur pour celle-ci."
   }
 }

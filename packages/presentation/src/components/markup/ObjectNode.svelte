@@ -34,7 +34,9 @@
 
   let doc: Doc | undefined = undefined
   let broken: boolean = false
+  let loading = false
   const withoutDoc: Ref<Doc>[] = [contact.mention.Here, contact.mention.Everyone]
+  const iconSeparator = ' '
 
   $: clazz = _class ? hierarchy.findClass(_class) : undefined
 
@@ -46,15 +48,30 @@
       ? clazz?.icon
       : null
 
-  $: if (_class != null && _id != null && hierarchy.hasClass(_class) && !withoutDoc.includes(_id as any)) {
-    docQuery.query(_class, { _id }, (r) => {
-      doc = r.shift()
+  function loadMention(objectClass: Ref<Class<Doc>>, objectId: Ref<Doc>): void {
+    const changed = docQuery.query(objectClass, { _id: objectId }, ([result]) => {
+      if (_class !== objectClass || _id !== objectId) return
+      doc = result
       broken = doc === undefined
+      loading = false
     })
+    if (!changed) return
+    doc = undefined
+    broken = false
+    loading = true
   }
 
-  function onBrokenLinkClick(event: MouseEvent): void {
-    if (_id !== undefined && withoutDoc.includes(_id)) return
+  $: if (_class != null && _id != null && hierarchy.hasClass(_class) && !withoutDoc.includes(_id)) {
+    loadMention(_class, _id)
+  } else {
+    docQuery.unsubscribe()
+    doc = undefined
+    broken = false
+    loading = false
+  }
+
+  function onBrokenLinkClick(): void {
+    if (loading || (_id !== undefined && withoutDoc.includes(_id))) return
     showPopup(MessageBox, {
       label: presentation.string.UnableToFollowMention,
       message: presentation.string.AccessDenied,
@@ -69,9 +86,9 @@
   <span class="antiMention" class:transparent class:broken on:click={onBrokenLinkClick}>
     {#if icon}{#if icon === view.ids.IconWithEmoji}<IconWithEmoji
           icon={clazz?.color ?? 0}
-          size={'smaller'}
+          size="smaller"
           inline
-        />{:else}<Icon {icon} size="small" />{/if}{' '}{:else}@{/if}{#if _id === contact.mention.Here}<span
+        />{:else}<Icon {icon} size="small" />{/if}{iconSeparator}{:else}@{/if}{#if _id === contact.mention.Here}<span
         class="lower"><Label label={contact.string.Here} /></span
       >{:else if _id === contact.mention.Everyone}<span class="lower"><Label label={contact.string.Everyone} /></span
       >{:else}{title}{/if}

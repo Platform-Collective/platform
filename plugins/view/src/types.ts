@@ -645,6 +645,9 @@ export interface ViewContext {
 
   // Optional groupping
   group?: ActionGroup
+
+  // When set, place the action in the first menu group, in ascending order.
+  menuOrder?: number
 }
 
 /**
@@ -685,6 +688,7 @@ export interface DisplayProps {
   compression?: boolean
   grow?: boolean
   dividerBefore?: boolean // should show divider before
+  defaultHidden?: boolean // not displayed until enabled in the view settings
 }
 
 /**
