@@ -319,7 +319,8 @@
     "CreateIssueFromMessage": "Utwórz zadanie",
     "SourceMessage": "Wiadomość źródłowa",
     "CopyingAttachments": "Kopiowanie załączników… {current}/{total}",
-    "MessageAttachmentsTooLarge": "Załączniki większe niż {limit} MB nie zostały dołączone."
+    "MessageAttachmentsTooLarge": "Załączniki większe niż {limit} MB nie zostały dołączone.",
+    "MessageAttachmentsNotCopied": "Niektórych załączników nie udało się skopiować i nie zostały dołączone: {names}."
   },
   "status": {}
 }

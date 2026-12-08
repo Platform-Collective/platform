@@ -572,7 +572,8 @@
     "CreateIssueFromMessage": "Sorun oluştur",
     "SourceMessage": "Kaynak mesaj",
     "CopyingAttachments": "Ekler kopyalanıyor… {current}/{total}",
-    "MessageAttachmentsTooLarge": "{limit} MB’den büyük ekler dahil edilmedi."
+    "MessageAttachmentsTooLarge": "{limit} MB’den büyük ekler dahil edilmedi.",
+    "MessageAttachmentsNotCopied": "Bazı ekler kopyalanamadı ve dahil edilmedi: {names}."
   },
   "status": {}
 }

@@ -335,7 +335,8 @@
     "CreateIssueFromMessage": "이슈 만들기",
     "SourceMessage": "원본 메시지",
     "CopyingAttachments": "첨부 파일 복사 중… {current}/{total}",
-    "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다."
+    "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다.",
+    "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}."
     },
     "status": {}
 }

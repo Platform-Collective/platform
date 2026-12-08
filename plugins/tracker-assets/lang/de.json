@@ -589,7 +589,8 @@
     "CreateIssueFromMessage": "Aufgabe erstellen",
     "SourceMessage": "Ursprüngliche Nachricht",
     "CopyingAttachments": "Anhänge werden kopiert… {current}/{total}",
-    "MessageAttachmentsTooLarge": "Anhänge größer als {limit} MB wurden nicht übernommen."
+    "MessageAttachmentsTooLarge": "Anhänge größer als {limit} MB wurden nicht übernommen.",
+    "MessageAttachmentsNotCopied": "Einige Anhänge konnten nicht kopiert werden und wurden nicht übernommen: {names}."
   },
   "status": {}
 }

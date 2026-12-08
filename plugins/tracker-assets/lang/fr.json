@@ -335,7 +335,8 @@
     "CreateIssueFromMessage": "Créer une issue",
     "SourceMessage": "Message d’origine",
     "CopyingAttachments": "Copie des pièces jointes… {current}/{total}",
-    "MessageAttachmentsTooLarge": "Les pièces jointes de plus de {limit} Mo n’ont pas été incluses."
+    "MessageAttachmentsTooLarge": "Les pièces jointes de plus de {limit} Mo n’ont pas été incluses.",
+    "MessageAttachmentsNotCopied": "Certaines pièces jointes n’ont pas pu être copiées et n’ont pas été incluses : {names}."
   },
   "status": {}
 }

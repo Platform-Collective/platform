@@ -342,7 +342,8 @@
     "CreateIssueFromMessage": "Vytvořit úkol",
     "SourceMessage": "Původní zpráva",
     "CopyingAttachments": "Kopírování příloh… {current}/{total}",
-    "MessageAttachmentsTooLarge": "Přílohy větší než {limit} MB nebyly zahrnuty."
+    "MessageAttachmentsTooLarge": "Přílohy větší než {limit} MB nebyly zahrnuty.",
+    "MessageAttachmentsNotCopied": "Některé přílohy se nepodařilo zkopírovat a nebyly zahrnuty: {names}."
   },
   "status": {}
 }

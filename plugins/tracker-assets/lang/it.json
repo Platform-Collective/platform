@@ -335,7 +335,8 @@
     "CreateIssueFromMessage": "Crea issue",
     "SourceMessage": "Messaggio originale",
     "CopyingAttachments": "Copia degli allegati… {current}/{total}",
-    "MessageAttachmentsTooLarge": "Gli allegati più grandi di {limit} MB non sono stati inclusi."
+    "MessageAttachmentsTooLarge": "Gli allegati più grandi di {limit} MB non sono stati inclusi.",
+    "MessageAttachmentsNotCopied": "Alcuni allegati non sono stati copiati e non sono stati inclusi: {names}."
   },
   "status": {}
 }

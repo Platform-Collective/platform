@@ -60,6 +60,7 @@ export default mergeIds(trackerId, tracker, {
     SourceMessage: '' as IntlString,
     CopyingAttachments: '' as IntlString,
     MessageAttachmentsTooLarge: '' as IntlString,
+    MessageAttachmentsNotCopied: '' as IntlString,
     More: '' as IntlString,
     Delete: '' as IntlString,
     Open: '' as IntlString,

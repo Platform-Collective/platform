@@ -335,7 +335,8 @@
     "CreateIssueFromMessage": "Crear incidencia",
     "SourceMessage": "Mensaje original",
     "CopyingAttachments": "Copiando archivos adjuntos… {current}/{total}",
-    "MessageAttachmentsTooLarge": "No se incluyeron los archivos adjuntos de más de {limit} MB."
+    "MessageAttachmentsTooLarge": "No se incluyeron los archivos adjuntos de más de {limit} MB.",
+    "MessageAttachmentsNotCopied": "Algunos archivos adjuntos no se pudieron copiar y no se incluyeron: {names}."
   },
   "status": {}
 }

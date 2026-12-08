@@ -335,7 +335,8 @@
     "CreateIssueFromMessage": "イシューを作成",
     "SourceMessage": "元のメッセージ",
     "CopyingAttachments": "添付ファイルをコピーしています… {current}/{total}",
-    "MessageAttachmentsTooLarge": "{limit} MB を超える添付ファイルは含まれませんでした。"
+    "MessageAttachmentsTooLarge": "{limit} MB を超える添付ファイルは含まれませんでした。",
+    "MessageAttachmentsNotCopied": "一部の添付ファイルをコピーできなかったため、含まれませんでした: {names}。"
   },
   "status": {}
 }

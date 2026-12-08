@@ -589,7 +589,8 @@
     "CreateIssueFromMessage": "Создать задачу",
     "SourceMessage": "Исходное сообщение",
     "CopyingAttachments": "Копирование вложений… {current}/{total}",
-    "MessageAttachmentsTooLarge": "Вложения размером более {limit} МБ не были добавлены."
+    "MessageAttachmentsTooLarge": "Вложения размером более {limit} МБ не были добавлены.",
+    "MessageAttachmentsNotCopied": "Некоторые вложения не удалось скопировать, и они не были добавлены: {names}."
   },
   "status": {}
 }

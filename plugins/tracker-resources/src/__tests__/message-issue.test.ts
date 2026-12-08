@@ -2,7 +2,14 @@
 
 import type { Attachment } from '@hcengineering/attachment'
 import type { AttachedData, Blob, Markup, Ref } from '@hcengineering/core'
-import { setMetadata } from '@hcengineering/platform'
+import {
+  addEventListener,
+  PlatformEvent,
+  removeEventListener,
+  setMetadata,
+  Severity,
+  Status
+} from '@hcengineering/platform'
 import presentation, { deleteFile, generateFileId, getFileUrl, uploadFile } from '@hcengineering/presentation'
 import { jsonToMarkup } from '@hcengineering/text'
 import { markdownToMarkup } from '@hcengineering/text-markdown'
@@ -12,6 +19,7 @@ import {
   getMessageAttachmentData,
   getMessageIssueData
 } from '../message-issue'
+import tracker from '../plugin'
 
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
@@ -411,15 +419,67 @@ describe('copyMessageAttachments', () => {
     }
   )
 
-  it('cleans up earlier copies if a later source file cannot be downloaded', async () => {
-    fetchFile.mockResolvedValueOnce(new Response('png'))
-    fetchFile.mockResolvedValueOnce(new Response(null, { status: 404 }))
-    const files = [source, { ...source, file: 'missing-blob' as Ref<Blob> }]
-    await expect(copyMessageAttachments(classifyMessageAttachments(files), files, description)).rejects.toThrow(
-      'Failed to copy message attachment: 404'
-    )
-    expect(deleteFile).toHaveBeenCalledWith('copied-blob')
-    expect(deleteFile).not.toHaveBeenCalledWith('source-blob')
+  describe('when a source file cannot be downloaded', () => {
+    const missing = { ...source, name: 'missing.png', file: 'missing-blob' as Ref<Blob> }
+    const inline = markup([
+      paragraph('Before'),
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'Keep ' },
+          { type: 'image', attrs: { 'file-id': missing.file, src: 'old-url' } },
+          { type: 'text', text: 'this text' },
+          { type: 'image', attrs: { 'file-id': source.file, src: 'old-url' } }
+        ]
+      }
+    ])
+    const statusListener = jest.fn(async () => {})
+
+    beforeEach(() => {
+      statusListener.mockClear()
+      addEventListener(PlatformEvent, statusListener)
+    })
+
+    afterEach(() => {
+      removeEventListener(PlatformEvent, statusListener)
+    })
+
+    it.each([
+      ['a failed response', () => fetchFile.mockResolvedValueOnce(new Response(null, { status: 404 }))],
+      ['a network error', () => fetchFile.mockRejectedValueOnce(new TypeError('Failed to fetch'))]
+    ])('keeps the other attachments and warns after %s', async (_, failFirstDownload) => {
+      failFirstDownload()
+      const files = [missing, source]
+
+      const result = await copyMessageAttachments(classifyMessageAttachments(files), files, inline)
+
+      expect(result.attachments).toEqual([{ ...source, file: 'copied-blob' }])
+      expect(result.sizeOmissions).toEqual([])
+      expect(uploadFile).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(result.description).content[1].content).toEqual([
+        { type: 'text', text: 'Keep ' },
+        { type: 'text', text: 'this text' },
+        { type: 'image', attrs: { 'file-id': 'copied-blob', src: 'https://files.example/copied-blob' } }
+      ])
+      expect(result.description).not.toContain('missing-blob')
+      expect(deleteFile).not.toHaveBeenCalled()
+      expect(statusListener.mock.calls).toEqual([
+        [PlatformEvent, new Status(Severity.WARNING, tracker.string.MessageAttachmentsNotCopied, { names: 'missing.png' })]
+      ])
+    })
+
+    it('creates no attachments when every download fails', async () => {
+      fetchFile.mockResolvedValue(new Response(null, { status: 404 }))
+      const files = [missing, source]
+
+      const result = await copyMessageAttachments(classifyMessageAttachments(files), files, inline)
+
+      expect(result.attachments).toEqual([])
+      expect(result.description).not.toContain('missing-blob')
+      expect(result.description).not.toContain('source-blob')
+      expect(uploadFile).not.toHaveBeenCalled()
+      expect(statusListener).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('cleans up a failed upload and propagates the original error even if cleanup fails', async () => {

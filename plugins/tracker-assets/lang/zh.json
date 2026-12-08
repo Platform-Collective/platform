@@ -352,7 +352,8 @@
     "CreateIssueFromMessage": "创建问题",
     "SourceMessage": "源消息",
     "CopyingAttachments": "正在复制附件… {current}/{total}",
-    "MessageAttachmentsTooLarge": "未包含大于 {limit} MB 的附件。"
+    "MessageAttachmentsTooLarge": "未包含大于 {limit} MB 的附件。",
+    "MessageAttachmentsNotCopied": "部分附件无法复制，未包含：{names}。"
   },
   "status": {}
 }

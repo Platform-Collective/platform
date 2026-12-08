@@ -589,7 +589,8 @@
     "CreateIssueFromMessage": "Create issue",
     "SourceMessage": "Source message",
     "CopyingAttachments": "Copying attachments… {current}/{total}",
-    "MessageAttachmentsTooLarge": "Attachments larger than {limit} MB were not included."
+    "MessageAttachmentsTooLarge": "Attachments larger than {limit} MB were not included.",
+    "MessageAttachmentsNotCopied": "Some attachments could not be copied and were not included: {names}."
   },
   "status": {}
 }
