@@ -293,9 +293,9 @@ describe('workspace endpoint revalidation', () => {
     await options.onConnect?.(ClientConnectEvent.Reconnected, 'session', undefined)
     await jest.advanceTimersByTimeAsync(0)
     expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(1)
+    // The reconnect inside the cooldown runs one delayed check as soon as the cooldown ends.
     await jest.advanceTimersByTimeAsync(1)
-    await options.onConnect?.(ClientConnectEvent.Reconnected, 'session', undefined)
-    await jest.advanceTimersByTimeAsync(0)
+    await jest.advanceTimersByTimeAsync(1)
     expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(2)
   })
 
@@ -314,6 +314,7 @@ describe('workspace endpoint revalidation', () => {
     expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(1)
     expect(reload).not.toHaveBeenCalled()
 
+    await jest.advanceTimersByTimeAsync(1)
     await jest.advanceTimersByTimeAsync(1)
     expect(mockAccountSelectWorkspace).toHaveBeenCalledTimes(2)
     expect(reload).toHaveBeenCalledTimes(1)
