@@ -26,6 +26,35 @@ export interface ChatNavQuery {
   options: FindOptions<Doc>
 }
 
+export type ChatNavPart = 'unread' | 'rest'
+
+export interface ChatNavPartQuery extends ChatNavQuery {
+  part: ChatNavPart
+}
+
+export interface ChatNavResult {
+  docs: Doc[]
+  total: number
+}
+
+/**
+ * Merges the loaded parts of a section. Returns undefined until every active part has loaded,
+ * so the section does not flicker. The results must be kept between updates: an unchanged live query
+ * keeps its old callback and will not report again.
+ */
+export function mergeChatNavResults (
+  activeParts: ChatNavPart[],
+  results: Partial<Record<ChatNavPart, ChatNavResult>>
+): ChatNavResult | undefined {
+  const loaded: ChatNavResult[] = []
+  for (const part of activeParts) {
+    const result = results[part]
+    if (result === undefined) return undefined
+    loaded.push(result)
+  }
+  return { docs: loaded.flatMap((it) => it.docs), total: loaded.reduce((sum, it) => sum + it.total, 0) }
+}
+
 /**
  * Builds the queries for a chat sidebar section.
  *
@@ -33,14 +62,21 @@ export interface ChatNavQuery {
  * The limit applies only to the remaining documents, so contexts without a loadable document
  * do not take up places. The caller merges the results and adds up the totals.
  */
-export function getChatNavQueries (contexts: ChatNavContext[], isSpace: boolean, limit: number): ChatNavQuery[] {
+export function getChatNavQueries (
+  contexts: ChatNavContext[],
+  isSpace: boolean,
+  limit: number
+): ChatNavPartQuery[] {
   if (limit === -1) {
     return [
-      getChatNavQuery(
-        contexts.map(({ objectId }) => objectId),
-        isSpace,
-        limit
-      )
+      {
+        part: 'rest',
+        ...getChatNavQuery(
+          contexts.map(({ objectId }) => objectId),
+          isSpace,
+          limit
+        )
+      }
     ]
   }
 
@@ -54,12 +90,12 @@ export function getChatNavQueries (contexts: ChatNavContext[], isSpace: boolean,
     }
   }
 
-  const queries: ChatNavQuery[] = []
+  const queries: ChatNavPartQuery[] = []
   if (unreadIds.length > 0) {
-    queries.push(getChatNavQuery(unreadIds, isSpace, -1))
+    queries.push({ part: 'unread', ...getChatNavQuery(unreadIds, isSpace, -1) })
   }
   if (readIds.length > 0 || queries.length === 0) {
-    queries.push(getChatNavQuery(readIds, isSpace, limit))
+    queries.push({ part: 'rest', ...getChatNavQuery(readIds, isSpace, limit) })
   }
   return queries
 }

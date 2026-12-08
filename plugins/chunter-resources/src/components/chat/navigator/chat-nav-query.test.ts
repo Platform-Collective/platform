@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Doc, Ref, Space } from '@hcengineering/core'
-import { getChatNavQueries, getChatNavQuery, type ChatNavContext } from './chat-nav-query'
+import { getChatNavQueries, getChatNavQuery, mergeChatNavResults, type ChatNavContext, type ChatNavResult } from './chat-nav-query'
 
 jest.mock(
   '@hcengineering/core',
@@ -129,6 +129,34 @@ describe('chat sidebar section queries', () => {
 
       expect(result.docs).toHaveLength(5)
       expect(result.total).toBe(8)
+    })
+  })
+
+  describe('merging section parts', () => {
+    const part = (names: string[], total = names.length): ChatNavResult => ({
+      docs: names.map((name) => ({ _id: name }) as unknown as Doc),
+      total
+    })
+
+    it('waits until every active part has loaded', () => {
+      expect(mergeChatNavResults(['unread', 'rest'], { unread: part(['a']) })).toBeUndefined()
+    })
+
+    it('refreshes when only one part changes and the other one is kept', () => {
+      const kept = { unread: part(['u1']) }
+      const first = mergeChatNavResults(['unread', 'rest'], { ...kept, rest: part(['r1'], 3) })
+      expect(first?.docs.map((it) => it._id)).toEqual(['u1', 'r1'])
+      expect(first?.total).toBe(4)
+
+      // Only the read part reports again; the unread result is the retained one
+      const second = mergeChatNavResults(['unread', 'rest'], { ...kept, rest: part(['r1', 'r2'], 3) })
+      expect(second?.docs.map((it) => it._id)).toEqual(['u1', 'r1', 'r2'])
+      expect(second?.total).toBe(4)
+    })
+
+    it('ignores the result of a part that is no longer active', () => {
+      const merged = mergeChatNavResults(['rest'], { unread: part(['stale']), rest: part(['r1']) })
+      expect(merged?.docs.map((it) => it._id)).toEqual(['r1'])
     })
   })
 })

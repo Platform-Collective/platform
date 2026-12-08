@@ -23,7 +23,7 @@
 
   import chunter from '../../../plugin'
   import { ChatGroup, ChatNavGroupModel } from '../types'
-  import { getChatNavQueries } from './chat-nav-query'
+  import { getChatNavQueries, mergeChatNavResults, type ChatNavPart, type ChatNavResult } from './chat-nav-query'
   import ChatNavSection from './ChatNavSection.svelte'
   import { filterNavGroupContexts } from './navGroupContexts'
 
@@ -43,7 +43,7 @@
   const inboxClient = InboxNotificationsClientImpl.getClient()
   const contextsStore = inboxClient.contexts
   const contextByDocStore = inboxClient.contextByDoc
-  const objectsQueryByClass = new Map<Ref<Class<Doc>>, { queries: LiveQuery[], limit: number }>()
+  const objectsQueryByClass = new Map<Ref<Class<Doc>>, { queries: Partial<Record<ChatNavPart, LiveQuery>>, results: Partial<Record<ChatNavPart, ChatNavResult>>, activeParts: ChatNavPart[], limit: number }>()
 
   let contexts: DocNotifyContext[] = []
   let objectsByClass = new Map<Ref<Class<Doc>>, { docs: Doc[], total: number }>()
@@ -78,45 +78,48 @@
 
     for (const [_class, ctx] of contextsByClass.entries()) {
       const isSpace = hierarchy.isDerived(_class, core.class.Space)
-      const { queries, limit } = objectsQueryByClass.get(_class) ?? {
-        queries: [],
+      // The entry is mutated in place: callbacks of unchanged live queries are not replaced
+      // and must keep seeing the current per-part results
+      const entry = objectsQueryByClass.get(_class) ?? {
+        queries: {},
+        results: {},
+        activeParts: [],
         limit: isSpace ? -1 : (model.maxSectionItems ?? 5)
       }
+      objectsQueryByClass.set(_class, entry)
 
-      const chatQueries = getChatNavQueries(ctx, isSpace, limit)
-      // Query count depends on the unread state, so drop live queries that are no longer needed
-      while (queries.length > chatQueries.length) {
-        queries.pop()?.unsubscribe()
+      const chatQueries = getChatNavQueries(ctx, isSpace, entry.limit)
+      const activeParts = chatQueries.map(({ part }) => part)
+      entry.activeParts = activeParts
+      for (const part of ['unread', 'rest'] as const) {
+        if (!activeParts.includes(part)) {
+          entry.queries[part]?.unsubscribe()
+          delete entry.queries[part]
+          delete entry.results[part]
+        }
       }
-      while (queries.length < chatQueries.length) {
-        queries.push(createQuery())
-      }
-      objectsQueryByClass.set(_class, { queries, limit: limit ?? model.maxSectionItems ?? 5 })
 
-      const results: Array<{ docs: Doc[], total: number } | undefined> = chatQueries.map(() => undefined)
-      chatQueries.forEach(({ query: objectQuery, options }, index) => {
-        queries[index].query(
+      for (const { part, query: objectQuery, options } of chatQueries) {
+        const liveQuery = entry.queries[part] ?? createQuery()
+        entry.queries[part] = liveQuery
+        liveQuery.query(
           _class,
           objectQuery,
           (res) => {
-            results[index] = { docs: res, total: res.total }
-            // Show the section once every part has loaded to avoid flicker
-            if (results.every((it) => it !== undefined)) {
-              const loaded = results as Array<{ docs: Doc[], total: number }>
-              objectsByClass = objectsByClass.set(_class, {
-                docs: loaded.flatMap((it) => it.docs),
-                total: loaded.reduce((sum, it) => sum + it.total, 0)
-              })
+            entry.results[part] = { docs: res, total: res.total }
+            const merged = mergeChatNavResults(entry.activeParts, entry.results)
+            if (merged !== undefined) {
+              objectsByClass = objectsByClass.set(_class, merged)
             }
           },
           options
         )
-      })
+      }
     }
 
     for (const [classRef, { queries }] of objectsQueryByClass.entries()) {
       if (!contextsByClass.has(classRef)) {
-        queries.forEach((it) => {
+        Object.values(queries).forEach((it) => {
           it.unsubscribe()
         })
         objectsQueryByClass.delete(classRef)
