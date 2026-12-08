@@ -5,7 +5,11 @@ import { UNAUTHORIZED } from '@hcengineering/platform'
 import { RPCHandler } from '@hcengineering/rpc'
 import { compress } from 'snappy'
 import { type WebSocket } from 'ws'
-import { createWebsocketClientSocket, rejectUnauthorizedHandshake, REJECTED_HANDSHAKE_CLOSE_DELAY_MS } from '../server_http'
+import {
+  createWebsocketClientSocket,
+  rejectUnauthorizedHandshake,
+  REJECTED_HANDSHAKE_CLOSE_DELAY_MS
+} from '../server_http'
 
 jest.mock('snappy', () => ({ compress: jest.fn() }))
 
@@ -89,7 +93,7 @@ describe('rejected handshake', () => {
         if (event === 'close') onClose = listener
       })
     }
-    return { ws, emitClose: () => onClose() }
+    return { ws, emitClose: () => { onClose(); } }
   }
   const serialize = (resp: unknown): string => JSON.stringify(resp)
 
@@ -103,7 +107,12 @@ describe('rejected handshake', () => {
   test('an expired OIDC handshake is closed server-side after a bounded delivery window', () => {
     const { ws } = handshakeFixture()
     rejectUnauthorizedHandshake(ws as unknown as WebSocket, serialize, true)
-    expect(JSON.parse(ws.send.mock.calls[0][0])).toEqual({ id: -1, error: UNAUTHORIZED, result: 'hello', terminate: true })
+    expect(JSON.parse(ws.send.mock.calls[0][0])).toEqual({
+      id: -1,
+      error: UNAUTHORIZED,
+      result: 'hello',
+      terminate: true
+    })
     jest.advanceTimersByTime(REJECTED_HANDSHAKE_CLOSE_DELAY_MS - 1)
     expect(ws.close).not.toHaveBeenCalled()
     jest.advanceTimersByTime(1)
