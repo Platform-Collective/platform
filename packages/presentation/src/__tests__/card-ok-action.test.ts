@@ -38,10 +38,14 @@ function mountCard (okAction: () => Promise<void> | void): {
   return {
     close,
     submit: async () => {
-      document.querySelector('form')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))
+      document
+        .querySelector('form')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))
       await runtime.tick()
     },
-    destroy: () => card.$destroy(),
+    destroy: () => {
+      card.$destroy()
+    },
     tick: runtime.tick
   }
 }

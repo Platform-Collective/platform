@@ -464,7 +464,10 @@ describe('copyMessageAttachments', () => {
       expect(result.description).not.toContain('missing-blob')
       expect(deleteFile).not.toHaveBeenCalled()
       expect(statusListener.mock.calls).toEqual([
-        [PlatformEvent, new Status(Severity.WARNING, tracker.string.MessageAttachmentsNotCopied, { names: 'missing.png' })]
+        [
+          PlatformEvent,
+          new Status(Severity.WARNING, tracker.string.MessageAttachmentsNotCopied, { names: 'missing.png' })
+        ]
       ])
     })
 
