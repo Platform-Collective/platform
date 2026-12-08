@@ -7,7 +7,9 @@ import core, {
   type AccountUuid,
   type Class,
   type Doc,
+  type DocumentUpdate,
   type MeasureContext,
+  type Mixin,
   type PersonId,
   type Ref,
   type SessionData,
@@ -22,6 +24,10 @@ import { TriggersMiddleware } from '../triggers'
 
 const ALIAS = 'tracker:class:IssueIdentifierAlias' as Ref<Class<Doc>>
 const ISSUE = 'tracker:class:Issue' as Ref<Class<Doc>>
+// Another class stored in the same domain as the alias.
+const RELATED = 'tracker:class:RelatedIssueTarget' as Ref<Class<Doc>>
+const MIXIN = 'tracker:mixin:IssueExtension' as Ref<Mixin<Doc>>
+const STORED_ALIAS = 'stored-alias' as Ref<Doc>
 const PROJECT = 'project' as Ref<Space>
 const author = 'author' as PersonId
 const factory = new TxFactory(author)
@@ -44,6 +50,9 @@ async function setup (
     hierarchy: {
       isDerived: (a: string, b: string) => a === b || (a === 'project-class' && b === core.class.TypedSpace),
       getAncestors: (cls: string) => [cls],
+      findDomain: (cls: string) => (cls.startsWith('tracker:') ? 'tracker' : undefined),
+      getMixinClasses: (mixin: string) => (mixin === core.mixin.TxAccessLevel ? [ALIAS] : []),
+      isMixin: (cls: string) => cls === MIXIN,
       classHierarchyMixin: (cls: string) =>
         cls === ALIAS ? ({ serverOnly: true } as unknown as TxAccessLevel) : undefined,
       getClassifierProp: () => undefined,
@@ -66,7 +75,11 @@ async function setup (
     broadcast: { txes: [] }
   } as unknown as SessionData
   const next = {
-    findAll: jest.fn(async () => [{ _id: PROJECT, _class: 'project-class', type: 'type', restricted }]),
+    findAll: jest.fn(async (_ctx: MeasureContext, cls: Ref<Class<Doc>>, query: { _id?: Ref<Doc> }) => {
+      if (cls === core.class.Space) return [{ _id: PROJECT, _class: 'project-class', type: 'type', restricted }]
+      // Only the alias is stored; reads by its class find it by id, other ids stay unknown.
+      return cls === ALIAS && query._id === STORED_ALIAS ? [{ _id: STORED_ALIAS, _class: ALIAS, space: PROJECT }] : []
+    }),
     tx: jest.fn(async () => ({}))
   }
   const downstream = configure?.(context, next as unknown as Middleware) ?? (next as unknown as Middleware)
@@ -143,4 +156,44 @@ it('persists a trigger-produced alias through the derived entry during a user re
   } finally {
     await triggers.close()
   }
+})
+
+describe('server-only stored class', () => {
+  it.each([AccountRole.User, AccountRole.Owner])(
+    'rejects %s updates, mixins and removes that address a stored alias through another class of its domain',
+    async (role) => {
+      const { middleware, ctx, next } = await setup(role, false)
+      const transactions = [
+        factory.createTxUpdateDoc(RELATED, PROJECT, STORED_ALIAS, {}),
+        factory.createTxMixin(STORED_ALIAS, RELATED, PROJECT, MIXIN, {}),
+        factory.createTxRemoveDoc(RELATED, PROJECT, STORED_ALIAS)
+      ]
+      for (const tx of transactions) {
+        await expect(middleware.tx(ctx, [tx])).rejects.toThrow(PlatformError)
+      }
+      expect(next.tx).not.toHaveBeenCalled()
+    }
+  )
+
+  it('keeps regular writes to other documents of the same domain', async () => {
+    const { middleware, ctx, next } = await setup(AccountRole.User, false)
+    const other = 'related-target' as Ref<Doc>
+    await expect(
+      middleware.tx(ctx, [factory.createTxUpdateDoc(RELATED, PROJECT, other, {})])
+    ).resolves.toEqual({})
+    await expect(middleware.tx(ctx, [factory.createTxRemoveDoc(RELATED, PROJECT, other)])).resolves.toEqual({})
+    expect(next.tx).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects a client update that changes the class of a document to a server-only class', async () => {
+    const { middleware, ctx, next } = await setup(AccountRole.Owner, false)
+    const tx = factory.createTxUpdateDoc(ISSUE, PROJECT, 'issue' as Ref<Doc>, { _class: ALIAS } as unknown as DocumentUpdate<Doc>)
+    await expect(middleware.tx(ctx, [tx])).rejects.toThrow(PlatformError)
+    expect(next.tx).not.toHaveBeenCalled()
+  })
+
+  it('lets the system account maintain stored aliases', async () => {
+    const { middleware, ctx } = await setup(AccountRole.User, false, true)
+    await expect(middleware.tx(ctx, [factory.createTxRemoveDoc(ALIAS, PROJECT, STORED_ALIAS)])).resolves.toEqual({})
+  })
 })
