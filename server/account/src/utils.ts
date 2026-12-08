@@ -1845,11 +1845,25 @@ export async function loginOrSignUpWithProvider (
     }
 
     // Find if any of the target/email social ids exist
-    const targetSocialId = await db.socialId.findOne(normalizedSocialId)
+    const targetSocialId = await db.socialId.findOne({ ...normalizedSocialId, isDeleted: { $ne: true } })
     const emailSocialId =
       normalizedEmail !== ''
-        ? await db.socialId.findOne({ type: SocialIdType.EMAIL, value: normalizedEmail })
+        ? await db.socialId.findOne({ type: SocialIdType.EMAIL, value: normalizedEmail, isDeleted: { $ne: true } })
         : undefined
+    const socialIdEmailConflict =
+      targetSocialId?.personUuid != null &&
+      emailSocialId?.personUuid != null &&
+      targetSocialId.personUuid !== emailSocialId.personUuid
+    if (socialIdEmailConflict && socialId.type === SocialIdType.OIDC) {
+      ctx.error('oidc_email_conflict', {
+        sub: normalizedSocialId.value,
+        socialIdPersonUuid: targetSocialId.personUuid,
+        emailPersonUuid: emailSocialId.personUuid
+      })
+    }
+
+    // A provider identity is authoritative when it already exists. In particular,
+    // never attach or confirm an email social id owned by another person.
     let personUuid = targetSocialId?.personUuid ?? emailSocialId?.personUuid
 
     if (personUuid == null) {
@@ -1883,7 +1897,11 @@ export async function loginOrSignUpWithProvider (
 
     // We should check and reset password if there's an account with password but no social ids have been
     // confirmed yet
-    const confirmedSocialId = await db.socialId.findOne({ personUuid, verifiedOn: { $gt: 0 } })
+    const confirmedSocialId = await db.socialId.findOne({
+      personUuid,
+      verifiedOn: { $gt: 0 },
+      isDeleted: { $ne: true }
+    })
 
     if (confirmedSocialId == null) {
       await db.resetPassword(personUuid as AccountUuid)
@@ -1898,6 +1916,7 @@ export async function loginOrSignUpWithProvider (
       socialIdId = targetSocialId._id
     }
 
+    let emailSocialIdBelongsToPerson = emailSocialId?.personUuid === personUuid
     if (emailSocialId == null) {
       if (normalizedEmail !== '') {
         await db.socialId.insertOne({
@@ -1906,15 +1925,16 @@ export async function loginOrSignUpWithProvider (
           personUuid,
           verifiedOn: Date.now()
         })
+        emailSocialIdBelongsToPerson = true
       }
-    } else if (emailSocialId.verifiedOn == null) {
+    } else if (!socialIdEmailConflict && emailSocialId.verifiedOn == null) {
       await db.socialId.update({ key: emailSocialId.key }, { verifiedOn: Date.now() })
     }
 
     await confirmHulyIds(ctx, db, personUuid as AccountUuid)
     const extraToken: Record<string, string> = {
       accountSession: 'true',
-      ...(isAdminEmail(normalizedEmail) ? { admin: 'true' } : {})
+      ...(emailSocialIdBelongsToPerson && isAdminEmail(normalizedEmail) ? { admin: 'true' } : {})
     }
     ctx.info('Provider login succeeded', { email, normalizedEmail, emailSocialId, socialId, ...extraToken })
 
