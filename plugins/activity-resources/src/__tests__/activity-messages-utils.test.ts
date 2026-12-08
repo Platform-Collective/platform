@@ -89,6 +89,25 @@ describe('combineActivityMessages history preservation', () => {
     expect(combineActivityMessages(messages).map(({ _id }) => _id)).toEqual(['set-first', 'reset', 'set-again'])
   })
 
+  it('keeps set, clear to an empty string, and an identical later set as three activity entries', () => {
+    const messages = [
+      createMessage('set-first', 1_000, 'update', createAttributeUpdate(['Title'], undefined)),
+      createMessage('cleared', 2_000, 'update', createAttributeUpdate([''], 'Title')),
+      createMessage('set-again', 3_000, 'update', createAttributeUpdate(['Title'], undefined))
+    ]
+
+    expect(combineActivityMessages(messages).map(({ _id }) => _id)).toEqual(['set-first', 'cleared', 'set-again'])
+  })
+
+  it('still merges ordinary changes that return to the original value', () => {
+    const messages = [
+      createMessage('to-b', 1_000, 'update', createAttributeUpdate(['B'], 'A')),
+      createMessage('back-to-a', 2_000, 'update', createAttributeUpdate(['A'], 'B'))
+    ]
+
+    expect(combineActivityMessages(messages).map(({ _id }) => _id)).toEqual(['back-to-a'])
+  })
+
   it('combines consecutive attribute value updates within the merge window', () => {
     const messages = [
       createMessage('set-first', 1_000, 'update', createAttributeUpdate(['2026-10-19'], undefined)),
