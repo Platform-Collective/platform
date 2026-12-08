@@ -32,6 +32,7 @@ export interface Config {
   DESKTOP_UPDATES_CHANNELS?: string
   DESKTOP_UPDATES_URL?: string
   DISABLE_SIGNUP?: string
+  DISABLE_OTP_LOGIN?: string
   HIDE_LOCAL_LOGIN?: string
   FILES_URL: string
   UPLOAD_URL: string

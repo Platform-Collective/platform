@@ -122,6 +122,7 @@ import SubIssuesSelector from './components/issues/edit/SubIssuesSelector.svelte
 import EstimationEditor from './components/issues/timereport/EstimationEditor.svelte'
 import ReportedTimeEditor from './components/issues/timereport/ReportedTimeEditor.svelte'
 import TimeSpendReport from './components/issues/timereport/TimeSpendReport.svelte'
+import TimeSpendReportTotal from './components/issues/timereport/TimeSpendReportTotal.svelte'
 
 import RelatedIssues from './components/issues/related/RelatedIssues.svelte'
 import RelatedIssueTemplates from './components/issues/related/RelatedIssueTemplates.svelte'
@@ -420,7 +421,7 @@ async function openIssuesOfTaskType (taskType: TaskType): Promise<void> {
       mode: view.filter.FilterObjectIn,
       index: 1
     } as unknown as Filter
-    setFilters([filter])
+    setFilters([filter], loc, tracker.class.Issue)
   }
   if (taskType === undefined) return
   const loc = getCurrentResolvedLocation()
@@ -428,9 +429,7 @@ async function openIssuesOfTaskType (taskType: TaskType): Promise<void> {
   loc.path[3] = 'all-issues'
   loc.path.length = 4
   navigate(loc)
-  setTimeout(() => {
-    setFilterTag(taskType)
-  }, 200)
+  setFilterTag(taskType)
 }
 
 export default async (): Promise<Resources> => ({
@@ -486,6 +485,7 @@ export default async (): Promise<Resources> => ({
     MilestoneEditor,
     ReportedTimeEditor,
     TimeSpendReport,
+    TimeSpendReportTotal,
     EstimationEditor,
     SubIssuesSelector,
     RelatedIssues,

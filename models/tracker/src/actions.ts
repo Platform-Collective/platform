@@ -86,7 +86,7 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       mode: 'app',
       application: trackerId
     },
-    label: tracker.string.GotoTrackerApplication,
+    label: tracker.string.GotoProjectsApplication,
     icon: view.icon.ArrowRight,
     input: 'none',
     category: view.category.Navigation,
@@ -202,7 +202,7 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
   builder.createDoc(
     view.class.ActionCategory,
     core.space.Model,
-    { label: tracker.string.TrackerApplication, visible: true },
+    { label: tracker.string.ProjectsApplication, visible: true },
     tracker.category.Tracker
   )
 
@@ -442,7 +442,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 1
       }
     },
     tracker.action.SetStatus
@@ -467,7 +468,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 2
       }
     },
     tracker.action.SetPriority
@@ -494,7 +496,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 3
       }
     },
     tracker.action.SetAssignee
@@ -568,7 +571,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 4
       }
     },
     tracker.action.SetLabels
@@ -595,7 +599,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 5
       }
     },
     tracker.action.SetDueDate
@@ -695,7 +700,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'associate'
+        group: 'associate',
+        menuOrder: 6
       },
       override: [task.action.Move]
     },
