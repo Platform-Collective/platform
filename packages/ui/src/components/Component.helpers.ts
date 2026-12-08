@@ -40,6 +40,9 @@ export function createComponentLoader (options: ComponentLoaderOptions): (is: An
 
   return (_is) => {
     const current = ++counter
+    // Drop stale state from any earlier load before starting a new one
+    state.loading = false
+    state.error = undefined
     if (_is == null) {
       state.Ctor = undefined
       state.error = new Error('is not defined')

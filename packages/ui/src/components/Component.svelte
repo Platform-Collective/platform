@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
   import { getResourceP } from '@hcengineering/platform'
+  import { createComponentLoader } from './Component.helpers'
   import { deepEqual } from 'fast-equals'
   import { SvelteComponent } from 'svelte'
   import type { AnyComponent, AnySvelteComponent } from '../types'
@@ -63,46 +64,18 @@
   let Ctor: any
   let loading = false
   let error: any
-  let counter = 0
 
-  function updateComponent(_is: AnyComponent | AnySvelteComponent): void {
-    const current = ++counter
-    if (_is == null) {
-      Ctor = undefined
-      error = new Error('is not defined')
-      return
-    }
-    if (typeof _is === 'string') {
-      const component = getResourceP<any>(_is)
-      if (component instanceof Promise) {
-        loading = true
-        Ctor = undefined
-        void component
-          .then((res) => {
-            if (current === counter) {
-              Ctor = res
-              _props = filterDefaultUndefined(props, props)
-              loading = false
-            }
-          })
-          .catch((err) => {
-            if (current === counter) {
-              loading = false
-              error = err
-            }
-          })
-      } else {
-        loading = false
-        Ctor = component
+  const updateComponent = createComponentLoader({
+    getResource: getResourceP,
+    onState: (state) => {
+      Ctor = state.Ctor
+      loading = state.loading
+      error = state.error
+      if (Ctor != null) {
         _props = filterDefaultUndefined(props, props)
       }
-    } else {
-      loading = false
-      error = undefined
-      Ctor = _is
-      _props = filterDefaultUndefined(props, props)
     }
-  }
+  })
 
   $: updateComponent(_is)
 </script>
