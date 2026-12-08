@@ -112,6 +112,9 @@
       : calcIssueTimeStats(groupDocs, statsOptions)
   $: totalEstimation = floorFractionDigits(stats.estimation, 3)
   $: totalReported = floorFractionDigits(stats.reportedTime, 3)
+  // Days use the project's working-day length only when all issues of the group share one project.
+  $: firstSpace = groupDocs[0]?.space
+  $: space = groupDocs.every((it) => it.space === firstSpace) ? firstSpace : undefined
 </script>
 
 {#if show}
@@ -121,10 +124,10 @@
       <EstimationProgressCircle value={totalReported} max={totalEstimation} />
       <div class="w-2 min-w-2" />
       {#if totalReported > 0}
-        <TimePresenter value={totalReported} />
+        <TimePresenter value={totalReported} {space} />
         /
       {/if}
-      <TimePresenter value={totalEstimation} />
+      <TimePresenter value={totalEstimation} {space} />
       {#if capacity}
         <Label label={tracker.string.CapacityValue} params={{ value: capacity }} />
       {/if}
