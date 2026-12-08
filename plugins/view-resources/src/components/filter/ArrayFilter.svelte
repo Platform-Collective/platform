@@ -40,6 +40,7 @@
   import { FILTER_DEBOUNCE_MS } from '../../filter'
   import view from '../../plugin'
   import { getPresenter } from '../../utils'
+  import { clearArrayFilterOptions } from './array-filter-values'
 
   export let _class: Ref<Class<Doc>>
   export let space: Ref<Space> | undefined = undefined
@@ -55,7 +56,7 @@
 
   let values = new Set<any>()
   let selectedValues: Set<any> = new Set<any>(filter.value.map((p) => p[0]))
-  const realValues = new Map<any, Set<any>>()
+  const realValues = new Map<unknown, Set<unknown>>(filter.value.map(([key, items]) => [key, new Set(items)]))
 
   let objectsPromise: Promise<FindResult<Doc>> | undefined
 
@@ -66,8 +67,8 @@
     const enumVal = await client.findOne(core.class.Enum, { _id: enumId })
     if (enumVal !== undefined) {
       for (const realValue of enumVal.enumValues) {
-        const value = getValue(realValue) as string
-        if (search !== '' && !value.includes(search.toUpperCase())) continue
+        const value: unknown = getValue(realValue)
+        if (search !== '' && (typeof value !== 'string' || !value.includes(search.toUpperCase()))) continue
         values.add(value)
         realValues.set(value, (realValues.get(value) ?? new Set()).add(realValue))
       }
@@ -81,7 +82,7 @@
     }
     objectsPromise = undefined
     values.clear()
-    realValues.clear()
+    clearArrayFilterOptions(realValues, selectedValues)
     if ((filter.key.attribute.type as ArrOf<Doc>).of._class === core.class.EnumOf) {
       await getEnumValues(search)
       return
@@ -166,7 +167,7 @@
 
   let search: string = ''
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ changeContent: void }>()
 
   $: getValues(search)
 </script>
@@ -175,8 +176,8 @@
   <div class="header">
     <EditWithIcon
       icon={IconSearch}
-      size={'large'}
-      width={'100%'}
+      size="large"
+      width="100%"
       autoFocus={!$deviceOptionsStore.isMobile}
       bind:value={search}
       placeholder={presentation.string.Search}
@@ -188,7 +189,7 @@
         {#if objectsPromise}
           <Loading />
         {:else}
-          {#each [...values.keys()] as value}
+          {#each [...values.keys()] as value (value)}
             {@const realValue = [...(realValues.get(value) ?? [])][0]}
             <button
               class="menu-item no-focus content-pointer-events-none"
@@ -210,7 +211,7 @@
               {/if}
               <div class="check pointer-events-none">
                 {#if isSelected(value, selectedValues)}
-                  <Icon icon={IconCheck} size={'small'} />
+                  <Icon icon={IconCheck} size="small" />
                 {/if}
               </div>
             </button>

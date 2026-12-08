@@ -60,6 +60,8 @@
     imgError = true
   }
 
+  $: initials = displayName.toLocaleUpperCase()
+  $: visibleInitials = size === 'xx-small' ? (Array.from(initials)[0] ?? '') : initials
   $: hasImg = url != null && !imgError
   $: background =
     !hasImg && disabled
@@ -84,15 +86,15 @@
     style:background-color={background}
     style:clip-path={clipPath}
     use:resizeObserver={(element) => {
-      fontSize = element.clientWidth * 0.6
+      fontSize = element.clientWidth * 0.5
     }}
     on:click={handleClick}
   >
     <div
       class="ava-text"
       style:color={color ? color.iconText : 'var(--primary-button-color)'}
-      style:font-size={`${fontSize}px`}
-      data-name={displayName.toLocaleUpperCase()}
+      style:font-size={size === 'xx-small' ? undefined : `${fontSize}px`}
+      data-name={visibleInitials}
     />
   </div>
 {:else}
@@ -123,7 +125,7 @@
       <div
         class="hulyAvatarSize-{size} ava-text"
         style:color={disabled ? 'white' : color ? color.iconText : 'var(--primary-button-color)'}
-        data-name={displayName.toLocaleUpperCase()}
+        data-name={visibleInitials}
       />
     {:else}
       <div class="hulyAvatarSize-{size} icon">

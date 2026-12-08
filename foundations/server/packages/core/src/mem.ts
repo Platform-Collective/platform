@@ -162,8 +162,18 @@ class InMemoryAdapter extends DummyDbAdapter implements DbAdapter {
     )
   }
 
-  load (ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<Doc[]> {
-    return this.modeldb.findAll(core.class.Doc, { _id: { $in: docs } })
+  async load (ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<Doc[]> {
+    const stored = await this.modeldb.findAll(core.class.Doc, { _id: { $in: docs } })
+    return stored.filter((doc) => this.hierarchy.findDomain(doc._class) === domain)
+  }
+
+  override async clean (ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<void> {
+    for (const id of docs) {
+      const stored = this.modeldb.findObject(id)
+      if (stored !== undefined && this.hierarchy.findDomain(stored._class) === domain) {
+        this.modeldb.delDoc(id)
+      }
+    }
   }
 
   tx (ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
