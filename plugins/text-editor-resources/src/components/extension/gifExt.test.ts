@@ -26,35 +26,11 @@ jest.mock('@hcengineering/presentation', () => ({
   default: { string: { ExternalGif: 'presentation:string:ExternalGif', LoadGif: 'presentation:string:LoadGif' } },
   getBlobRef: jest.fn()
 }))
-// The text package pulls in @tiptap/html, which is ESM-only and does not load under jest. Only the
-// gif node schema is needed here.
-jest.mock('@hcengineering/text', () => {
-  const { Node } = jest.requireActual('@tiptap/core')
-  return {
-    GifNode: Node.create({
-      name: 'gif',
-      group: 'inline',
-      inline: true,
-      addAttributes () {
-        return {
-          'file-id': { default: null },
-          src: {
-            default: null,
-            renderHTML: (attributes: Record<string, unknown>) =>
-              attributes.src == null ? {} : { 'data-gif-src': attributes.src },
-            parseHTML: (element: HTMLElement) => element.getAttribute('data-gif-src') ?? element.getAttribute('src')
-          },
-          width: { default: null },
-          height: { default: null },
-          alt: { default: null }
-        }
-      },
-      renderHTML ({ HTMLAttributes }: { HTMLAttributes: Record<string, unknown> }) {
-        return ['img', HTMLAttributes]
-      }
-    })
-  }
-})
+// The text package pulls in @tiptap/html, which is ESM-only and does not load under jest. The gif
+// node itself only imports @tiptap/core, so load the real node to test the real schema.
+jest.mock('@hcengineering/text', () => ({
+  GifNode: jest.requireActual('../../../../../foundations/core/packages/text/src/nodes/gif').GifNode
+}))
 jest.mock('@hcengineering/platform', () => ({
   translate: async (id: string) => (id.endsWith('LoadGif') ? 'Load GIF' : 'GIF')
 }))
@@ -129,6 +105,19 @@ describe('gif node view, external source', () => {
     editor.destroy()
   })
 
+  it('becoming editable without an update event (setEditable(true, false)) also shows the GIF', async () => {
+    const { editor, element } = createEditor(false, { src: GIPHY_URL })
+    await flush()
+    expect(element.querySelector('.text-editor-gif-placeholder')).not.toBeNull()
+
+    editor.setEditable(true, false)
+    await flush()
+
+    expect(element.querySelector('img.text-editor-gif')?.getAttribute('src')).toBe(GIPHY_URL)
+    expect(element.querySelector('.text-editor-gif-placeholder')).toBeNull()
+    editor.destroy()
+  })
+
   it('editable (composer): renders the external GIF immediately, as before', async () => {
     const { editor, element } = createEditor(true, { src: GIPHY_URL })
     await flush()
@@ -154,9 +143,9 @@ describe('gif node view, external source: no transient GIPHY request while the e
   })
 
   // TipTap builds the editor view from the schema before it registers node views, so the default
-  // rendering of the gif node is created first and then replaced. The gif node therefore serializes
-  // its external URL as data-gif-src (foundations/core/packages/text/src/nodes/gif.ts), never src.
-  // This mock mirrors that schema; the real schema is covered in the text package tests.
+  // rendering of the gif node is created first and then replaced. The editor extension's src
+  // attribute renders the external URL as data-gif-src, never src. The shared gif node still renders
+  // src, which keeps HTML export (email, bridges) unchanged. This test loads the real gif node.
   it('read-only: nothing assigns a GIPHY URL to any element before the node view takes over', () => {
     const hits: string[] = []
     // eslint-disable-next-line @typescript-eslint/unbound-method
@@ -178,7 +167,7 @@ describe('gif node view, external source: no transient GIPHY request while the e
         value: string
       ) {
         if (String(value).includes('giphy.com')) hits.push(String(value))
-          originalSet.call(this, value)
+        originalSet.call(this, value)
       })
     }
 

@@ -33,7 +33,9 @@
 
 {#if loaded}
   <!-- No referrer: the workspace address is not sent along with the request to the external host. -->
-  <img {src} {alt} {width} {height} referrerpolicy="no-referrer" />
+  <!-- referrerpolicy comes before src: Svelte sets attributes in source order, and the browser
+       can start loading the image as soon as src is set. -->
+  <img referrerpolicy="no-referrer" {src} {alt} {width} {height} />
 {:else}
   <button
     type="button"

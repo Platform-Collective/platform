@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 Hardcore Engineering Inc.
+// Copyright © 2026 Exaviz
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -17,6 +18,7 @@ import { type Blob, type Ref } from '@hcengineering/core'
 import presentation, { getBlobRef } from '@hcengineering/presentation'
 import { translate } from '@hcengineering/platform'
 import { GifNode } from '@hcengineering/text'
+import { Plugin } from '@tiptap/pm/state'
 
 // Placeholder for an external GIF in a read-only editor view. The external URL is only assigned
 // to the image after the reader clicks (or presses Enter/Space), so the browser does not contact
@@ -61,12 +63,58 @@ export interface GifExtensionOptions {
   getBlobRef: (fileId: Ref<Blob>, filename?: string, size?: number) => Promise<{ src: string, srcset: string }>
 }
 
+// Callbacks of external GIF node views that still show the click-to-load placeholder.
+type PlaceholderSync = () => void
+
 // A GIF is served unresized: the front deliberately skips preview generation for image/gif so
 // the animation survives, so there is no point requesting a sized variant here.
 export const GifExtension = GifNode.extend<GifExtensionOptions>({
   addOptions () {
     return {
       getBlobRef: async (file, name, size) => await getBlobRef(file, name, size)
+    }
+  },
+
+  addAttributes () {
+    const parent: Record<string, Record<string, unknown>> = this.parent?.() ?? {}
+    const src = parent.src ?? {}
+    return {
+      ...parent,
+      // Only in the editor: serialize the external URL as data-gif-src, not src. TipTap builds the
+      // editor view from the schema before it registers node views, so an <img src> here would make
+      // the browser request the external (GIPHY) file even when the node view then shows a
+      // click-to-load placeholder. The shared node keeps src for HTML export (email, bridges), and
+      // parsing accepts both forms.
+      src: {
+        ...src,
+        renderHTML: (attributes) => {
+          if (attributes.src == null) return {}
+          return { 'data-gif-src': attributes.src }
+        },
+        parseHTML: (element) => element.getAttribute('data-gif-src') ?? element.getAttribute('src')
+      }
+    }
+  },
+
+  addProseMirrorPlugins () {
+    const syncs = this.storage.placeholderSyncs
+    // editor.setEditable(editable, false), used when the content is invalid, updates the view
+    // without emitting 'update' or 'transaction'. ProseMirror still calls plugin view updates,
+    // so an editable editor does not keep showing the placeholder.
+    return [
+      new Plugin({
+        view: () => ({
+          update: () => {
+            for (const sync of [...syncs]) sync()
+          }
+        })
+      })
+    ]
+  },
+
+  addStorage () {
+    return {
+      placeholderSyncs: new Set<PlaceholderSync>()
     }
   },
 
@@ -98,9 +146,16 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
         const wrapper = document.createElement('span')
         wrapper.className = 'text-editor-gif-wrapper'
         let loaded = false
+        // Collaborative editors are created read-only and turn editable once synced, and a
+        // message being edited switches too, so follow editor events: when the editor is
+        // editable (composer or editing) the GIF is shown directly, as before.
+        const sync = (): void => {
+          if (editor.isEditable) load()
+        }
         const load = (): void => {
           if (loaded) return
           loaded = true
+          this.storage.placeholderSyncs.delete(sync)
           // No referrer: the workspace address is not sent along with the request to the external host.
           img.setAttribute('referrerpolicy', 'no-referrer')
           img.src = src
@@ -109,22 +164,18 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
           editor.off('transaction', sync)
           editor.off('update', sync)
         }
-        // Collaborative editors are created read-only and turn editable once synced, and a
-        // message being edited switches too, so follow editor events: when the editor is
-        // editable (composer or editing) the GIF is shown directly, as before.
-        const sync = (): void => {
-          if (editor.isEditable) load()
-        }
         if (editor.isEditable) {
           load()
         } else {
           wrapper.appendChild(createExternalGifPlaceholder(alt, load))
           editor.on('transaction', sync)
           editor.on('update', sync)
+          this.storage.placeholderSyncs.add(sync)
         }
         return {
           dom: wrapper,
           destroy: () => {
+            this.storage.placeholderSyncs.delete(sync)
             editor.off('transaction', sync)
             editor.off('update', sync)
           }

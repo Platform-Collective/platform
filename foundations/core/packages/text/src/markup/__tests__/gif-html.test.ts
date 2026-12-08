@@ -34,17 +34,9 @@ describe('gif node html round trip in the server kit', () => {
     expect(node?.attrs?.['file-id']).toBe('blob-1')
   })
 
-  it('still parses a plain img as an image node', () => {
-    const back = htmlToJSON('<p><img src="https://example.com/a.png"></p>', [ServerKit])
-    expect((back.content?.[0] as MarkupNode)?.content?.[0]?.type).toBe(MarkupNodeType.image)
-  })
-})
-
-describe('external gif html does not carry a fetchable src', () => {
-  // TipTap builds the editor view from the schema before registering node views, so the schema
-  // rendering of an external gif must not put the URL in src, or the browser would request it
-  // before the click-to-load placeholder is shown.
-  it('serializes the external URL as data-gif-src', () => {
+  // HTML export (email notifications, bridges, API clients) uses the shared gif node, which keeps
+  // src. Only the editor extension serializes the external URL as data-gif-src.
+  it('serializes an external gif with its src through the server kit', () => {
     const doc: MarkupNode = {
       type: MarkupNodeType.doc,
       content: [
@@ -55,16 +47,12 @@ describe('external gif html does not carry a fetchable src', () => {
       ]
     }
     const html = jsonToHTML(doc, [ServerKit])
-    expect(html).toContain('data-gif-src="https://media.giphy.example/a.gif"')
-    expect(html).not.toMatch(/\ssrc=/)
+    expect(html).toContain('src="https://media.giphy.example/a.gif"')
+    expect(html).not.toContain('data-gif-src')
   })
 
-  it('parses data-gif-src and the older src form back to the external URL', () => {
-    for (const attr of ['data-gif-src', 'src']) {
-      const back = htmlToJSON(`<p><img data-type="gif" ${attr}="https://media.giphy.example/a.gif"></p>`, [ServerKit])
-      const node = (back.content?.[0] as MarkupNode)?.content?.[0]
-      expect(node?.type).toBe(MarkupNodeType.gif)
-      expect(node?.attrs?.src).toBe('https://media.giphy.example/a.gif')
-    }
+  it('still parses a plain img as an image node', () => {
+    const back = htmlToJSON('<p><img src="https://example.com/a.png"></p>', [ServerKit])
+    expect((back.content?.[0] as MarkupNode)?.content?.[0]?.type).toBe(MarkupNodeType.image)
   })
 })

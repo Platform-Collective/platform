@@ -50,16 +50,7 @@ export const GifNode = Node.create({
         default: null
       },
       src: {
-        default: null,
-        // Serialized as data-gif-src, not src: TipTap builds the editor view from the schema
-        // before it registers node views, so an <img src> here would make the browser request
-        // the external (GIPHY) file even when the node view then shows a click-to-load
-        // placeholder. Existing HTML with src is still parsed.
-        renderHTML: (attributes) => {
-          if (attributes.src == null) return {}
-          return { 'data-gif-src': attributes.src }
-        },
-        parseHTML: (element) => element.getAttribute('data-gif-src') ?? element.getAttribute('src')
+        default: null
       },
       width: {
         default: null
