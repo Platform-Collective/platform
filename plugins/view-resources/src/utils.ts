@@ -108,6 +108,7 @@ import contact, {
 } from '@hcengineering/contact'
 import { get, writable } from 'svelte/store'
 import plugin from './plugin'
+import { isDefaultHidden, matchesConfigKey } from './defaultHidden'
 import { noCategory } from './viewOptions'
 
 export { getFiltredKeys, isCollectionAttr } from '@hcengineering/presentation'
@@ -312,14 +313,15 @@ export function findAttributePresenter (
   _class: Ref<Class<Obj>>,
   key: string,
   mixinClass: Ref<Mixin<CollectionPresenter>> = view.mixin.CollectionPresenter,
-  _category?: AttributeCategory
+  requestedCategory?: AttributeCategory
 ): AnyComponent | undefined {
   const model = client.getModel()
   const hierarchy = client.getHierarchy()
 
   const attribute = hierarchy.findAttribute(_class, key)
   if (attribute === undefined) return
-  const { attrClass, category } = getAttributePresenterClass(hierarchy, attribute.type)
+  const { attrClass, category: inferredCategory } = getAttributePresenterClass(hierarchy, attribute.type)
+  const category = requestedCategory ?? inferredCategory
   let overridedPresenter = model.findAllSync(view.class.AttrPresenter, {
     objectClass: _class,
     attribute: attribute._id,
@@ -586,8 +588,8 @@ export function buildConfigLookup<T extends Doc> (
 }
 
 export async function buildModel (options: BuildModelOptions): Promise<AttributeModel[]> {
-  // eslint-disable-next-line array-callback-return
   const model = options.keys
+    .filter((key) => !isDefaultHidden(key))
     .map((key) => (typeof key === 'string' ? { key } : key))
     .map(async (key) => {
       try {
@@ -1481,14 +1483,7 @@ export function isAttachedDoc (doc: Doc | AttachedDoc): doc is AttachedDoc {
 }
 
 export function enabledConfig (config: Array<string | BuildModelKey>, key: string): boolean {
-  for (const value of config) {
-    if (typeof value === 'string') {
-      if (value === key) return true
-    } else {
-      if (value.key === key) return true
-    }
-  }
-  return false
+  return config.some((entry) => matchesConfigKey(entry, key))
 }
 
 export async function openDoc (hierarchy: Hierarchy, object: Doc): Promise<void> {

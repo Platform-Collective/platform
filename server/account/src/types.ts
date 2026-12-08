@@ -424,6 +424,7 @@ export type Query<T> = {
 }
 
 export interface QueryOperator<T> {
+  $eq?: T | null
   $in?: T[]
   $lt?: T
   $lte?: T
