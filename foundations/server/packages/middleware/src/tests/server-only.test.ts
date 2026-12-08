@@ -221,7 +221,7 @@ describe('server-only stored class', () => {
       serverOnlyClasses.add(ALIAS)
       return {}
     })
-    const modelTx = factory.createTxUpdateDoc(core.class.Class, core.space.Model, ALIAS as Ref<Class<Doc>>, {})
+    const modelTx = factory.createTxUpdateDoc(core.class.Class, core.space.Model, ALIAS, {})
     await expect(middleware.tx(ctx, [modelTx])).resolves.toEqual({})
     await expect(middleware.tx(ctx, [aliasUpdate()])).rejects.toThrow(PlatformError)
   })
