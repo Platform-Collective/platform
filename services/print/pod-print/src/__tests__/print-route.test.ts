@@ -12,7 +12,15 @@ const mockContext: { with: jest.Mock, error: jest.Mock } = {
   error: jest.fn()
 }
 jest.mock('@hcengineering/api-client', () => ({}), { virtual: true })
-jest.mock('@hcengineering/core', () => ({ newMetrics: jest.fn(), generateId: () => 'id' }), { virtual: true })
+jest.mock(
+  '@hcengineering/core',
+  () => ({
+    newMetrics: jest.fn(),
+    generateId: () => 'id',
+    generateUuid: jest.fn(() => jest.requireActual<typeof import('node:crypto')>('node:crypto').randomUUID())
+  }),
+  { virtual: true }
+)
 jest.mock('@hcengineering/server-core', () => ({ initStatisticsContext: () => mockContext }), { virtual: true })
 jest.mock('@hcengineering/server-storage', () => ({ buildStorageFromConfig: () => mockStorage }), { virtual: true })
 jest.mock('@hcengineering/server-guest-resources', () => ({}), { virtual: true })
@@ -59,7 +67,7 @@ describe('authenticated print route', () => {
       return await new Promise<number>((resolve, reject) => {
         const req = {
           headers: { authorization: 'Bearer workspace-a' },
-          query: { link },
+          query: { link, kind: 'pdf' },
           ctx: mockContext
         } as unknown as Request
         const res = {
@@ -104,5 +112,26 @@ describe('authenticated print route', () => {
       allowedHostnames
     )
     expect(mockStorage.put).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores successive print results under distinct UUIDs in the authenticated workspace', async () => {
+    const allowedHostnames = ['huly.local:8087']
+    expect(await requestPrint('http://huly.local:8087/', allowedHostnames)).toBe(200)
+    expect(await requestPrint('http://huly.local:8087/', allowedHostnames)).toBe(200)
+    const ids = mockStorage.put.mock.calls.map((call) => call[2])
+    expect(ids).toHaveLength(2)
+    for (const id of ids) {
+      expect(id).toMatch(/^print-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    }
+    expect(ids[0]).not.toBe(ids[1])
+    expect(mockStorage.put).toHaveBeenNthCalledWith(
+      1,
+      mockContext,
+      { uuid: 'workspace-a', dataId: undefined, url: undefined },
+      ids[0],
+      Buffer.from('pdf'),
+      'application/pdf',
+      3
+    )
   })
 })

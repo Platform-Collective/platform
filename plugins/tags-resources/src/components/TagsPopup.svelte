@@ -78,7 +78,7 @@
   }
 
   async function createTagElementPopup(): Promise<void> {
-    showPopup(CreateTagElement, { targetClass, title: search }, 'top', onCreateTagElement)
+    showPopup(CreateTagElement, { targetClass, title: search, keyTitle: keyLabel }, 'top', onCreateTagElement)
   }
 
   async function createTagElementQuick(): Promise<void> {
