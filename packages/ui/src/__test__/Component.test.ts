@@ -10,7 +10,7 @@ function setup (resources: Record<string, any>): {
 } {
   let last: ComponentLoadState = { Ctor: undefined, loading: false, error: undefined }
   const update = createComponentLoader({
-    getResource: (id) => resources[id](),
+    getResource: (id: any) => resources[id](),
     onState: (s) => {
       last = s
     }

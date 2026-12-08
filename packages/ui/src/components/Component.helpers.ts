@@ -21,7 +21,7 @@ export interface ComponentLoadState {
 
 export interface ComponentLoaderOptions {
   // Resolves a resource id to a component (or a promise of it)
-  getResource: (id: string) => any
+  getResource: (id: AnyComponent) => any
   // Called after every state change
   onState: (state: ComponentLoadState) => void
 }
