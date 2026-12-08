@@ -146,6 +146,54 @@ describe('bounded provider sessions', () => {
     expect(decodeToken(invited?.token ?? '').extra?.admin).toBeUndefined()
   })
 
+  test('bounded login withholds the admin claim when the verified email belongs to another person', async () => {
+    const db = makeDb()
+    const other = '44444444-4444-4444-8444-444444444444'
+    const oidcSocialId = { _id: 1, personUuid: account, type: SocialIdType.OIDC, value: 'subject', verifiedOn: 1 }
+    ;(db.socialId.findOne as jest.Mock).mockImplementation(async (query) =>
+      query.type === SocialIdType.EMAIL
+        ? { _id: 2, key: 'email:test@example.com', personUuid: other, type: SocialIdType.EMAIL, verifiedOn: 1 }
+        : oidcSocialId
+    )
+    jest.spyOn(admin, 'isAdminEmail').mockReturnValue(true)
+    const exp = Math.floor(Date.now() / 1000) + 120
+    const login = await loginOrSignUpWithProvider(
+      ctx,
+      db,
+      null,
+      'test@example.com',
+      'Test',
+      'User',
+      { type: SocialIdType.OIDC, value: 'subject' },
+      false,
+      { exp, authMethod: 'oidc' }
+    )
+    expect(decodeToken(login?.token ?? '')).toEqual({
+      account,
+      extra: { accountSession: 'true', authMethod: 'oidc' },
+      exp
+    })
+  })
+
+  test('unbounded invite join keeps the account session marker without admin or expiry', async () => {
+    jest.spyOn(admin, 'isAdminEmail').mockReturnValue(true)
+    const invited = await joinWithProvider(
+      ctx,
+      makeDb(),
+      null,
+      'test@example.com',
+      'Test',
+      'User',
+      'invite',
+      { type: SocialIdType.OIDC, value: 'subject' }
+    )
+    const decoded = decodeToken(invited?.token ?? '')
+    expect(decoded).toMatchObject({ account, workspace, extra: { accountSession: 'true' } })
+    expect(decoded.extra?.admin).toBeUndefined()
+    expect(decoded.extra?.authMethod).toBeUndefined()
+    expect(decoded.exp).toBeUndefined()
+  })
+
   test('creating and leaving workspaces retain deadlines', async () => {
     const db = makeDb()
     const exp = Math.floor(Date.now() / 1000) + 120
