@@ -23,7 +23,7 @@
 
   import chunter from '../../../plugin'
   import { ChatGroup, ChatNavGroupModel } from '../types'
-  import { getChatNavQuery } from './chat-nav-query'
+  import { getChatNavQueries } from './chat-nav-query'
   import ChatNavSection from './ChatNavSection.svelte'
   import { filterNavGroupContexts } from './navGroupContexts'
 
@@ -43,7 +43,7 @@
   const inboxClient = InboxNotificationsClientImpl.getClient()
   const contextsStore = inboxClient.contexts
   const contextByDocStore = inboxClient.contextByDoc
-  const objectsQueryByClass = new Map<Ref<Class<Doc>>, { query: LiveQuery, limit: number }>()
+  const objectsQueryByClass = new Map<Ref<Class<Doc>>, { queries: LiveQuery[], limit: number }>()
 
   let contexts: DocNotifyContext[] = []
   let objectsByClass = new Map<Ref<Class<Doc>>, { docs: Doc[], total: number }>()
@@ -78,28 +78,47 @@
 
     for (const [_class, ctx] of contextsByClass.entries()) {
       const isSpace = hierarchy.isDerived(_class, core.class.Space)
-      const ids = ctx.map(({ objectId }) => objectId)
-      const { query, limit } = objectsQueryByClass.get(_class) ?? {
-        query: createQuery(),
+      const { queries, limit } = objectsQueryByClass.get(_class) ?? {
+        queries: [],
         limit: isSpace ? -1 : (model.maxSectionItems ?? 5)
       }
 
-      objectsQueryByClass.set(_class, { query, limit: limit ?? model.maxSectionItems ?? 5 })
-      const { query: objectQuery, options } = getChatNavQuery(ids, isSpace, limit)
+      const chatQueries = getChatNavQueries(ctx, isSpace, limit)
+      // Query count depends on the unread state, so drop live queries that are no longer needed
+      while (queries.length > chatQueries.length) {
+        queries.pop()?.unsubscribe()
+      }
+      while (queries.length < chatQueries.length) {
+        queries.push(createQuery())
+      }
+      objectsQueryByClass.set(_class, { queries, limit: limit ?? model.maxSectionItems ?? 5 })
 
-      query.query(
-        _class,
-        objectQuery,
-        (res) => {
-          objectsByClass = objectsByClass.set(_class, { docs: res, total: res.total })
-        },
-        options
-      )
+      const results: Array<{ docs: Doc[], total: number } | undefined> = chatQueries.map(() => undefined)
+      chatQueries.forEach(({ query: objectQuery, options }, index) => {
+        queries[index].query(
+          _class,
+          objectQuery,
+          (res) => {
+            results[index] = { docs: res, total: res.total }
+            // Show the section once every part has loaded to avoid flicker
+            if (results.every((it) => it !== undefined)) {
+              const loaded = results as Array<{ docs: Doc[], total: number }>
+              objectsByClass = objectsByClass.set(_class, {
+                docs: loaded.flatMap((it) => it.docs),
+                total: loaded.reduce((sum, it) => sum + it.total, 0)
+              })
+            }
+          },
+          options
+        )
+      })
     }
 
-    for (const [classRef, query] of objectsQueryByClass.entries()) {
+    for (const [classRef, { queries }] of objectsQueryByClass.entries()) {
       if (!contextsByClass.has(classRef)) {
-        query.query.unsubscribe()
+        queries.forEach((it) => {
+          it.unsubscribe()
+        })
         objectsQueryByClass.delete(classRef)
         objectsByClass.delete(classRef)
       }

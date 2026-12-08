@@ -26,7 +26,34 @@ export interface ChatNavQuery {
   options: FindOptions<Doc>
 }
 
-/** Builds the queries for a chat sidebar section: unread documents first, then the limited rest. */
+/**
+ * Builds the queries for a chat sidebar section.
+ *
+ * Documents with unread activity are loaded without a limit so they can never stay behind "Show more".
+ * The limit applies only to the remaining documents, so contexts without a loadable document
+ * do not take up places. The caller merges the results and adds up the totals.
+ */
 export function getChatNavQueries (contexts: ChatNavContext[], isSpace: boolean, limit: number): ChatNavQuery[] {
-  return [getChatNavQuery(contexts.map(({ objectId }) => objectId), isSpace, limit)]
+  if (limit === -1) {
+    return [getChatNavQuery(contexts.map(({ objectId }) => objectId), isSpace, limit)]
+  }
+
+  const unreadIds: Ref<Doc>[] = []
+  const readIds: Ref<Doc>[] = []
+  for (const { objectId, lastUpdateTimestamp, lastViewedTimestamp } of contexts) {
+    if ((lastUpdateTimestamp ?? 0) > (lastViewedTimestamp ?? 0)) {
+      unreadIds.push(objectId)
+    } else {
+      readIds.push(objectId)
+    }
+  }
+
+  const queries: ChatNavQuery[] = []
+  if (unreadIds.length > 0) {
+    queries.push(getChatNavQuery(unreadIds, isSpace, -1))
+  }
+  if (readIds.length > 0 || queries.length === 0) {
+    queries.push(getChatNavQuery(readIds, isSpace, limit))
+  }
+  return queries
 }
