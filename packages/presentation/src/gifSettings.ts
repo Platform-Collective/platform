@@ -25,6 +25,9 @@ import { createQuery } from './utils'
  * known.
  */
 export const gifSettings: Readable<ResolvedGifSettings> = readable(DEFAULT_GIF_SETTINGS, (set) => {
+  // A readable keeps its last value after the last subscriber leaves. Reset it, so a later
+  // subscriber never sees a stale opt-in while the new query is still pending.
+  set(DEFAULT_GIF_SETTINGS)
   const query = createQuery(true)
   query.query(gif.class.GifSettings, { _id: gif.ids.GifSettings }, (res) => {
     set(resolveGifSettings(res[0]))
