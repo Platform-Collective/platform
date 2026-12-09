@@ -57,7 +57,9 @@
     "RectangleTool": "Прямоугольник",
     "EllipseTool": "Эллипс",
     "PaletteManagementMenu": "Управление цветовыми пресетами",
-    "BetaVersion": "Бета-версия"
+    "BetaVersion": "Бета-версия",
+    "LoadGif": "Загрузить GIF",
+    "ExternalGif": "GIF"
   },
   "status": {
     "FileTooLarge": "Файл слишком большой"
