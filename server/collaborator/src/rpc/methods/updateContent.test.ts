@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { CONTENT_NOTICE_KEY, CONTENT_NOTICE_MAP } from '@hcengineering/collaborator-client'
-import { MeasureMetricsContext, type WorkspaceUuid } from '@hcengineering/core'
+import { MeasureMetricsContext, type AccountUuid, type WorkspaceUuid } from '@hcengineering/core'
 import { DummyStorageAdapter } from '@hcengineering/server-core'
 import { Hocuspocus } from '@hocuspocus/server'
 import { applyUpdate, encodeStateAsUpdate } from 'yjs'
@@ -11,6 +11,7 @@ import { methods } from './index'
 
 const ctx = new MeasureMetricsContext('test', {})
 const context: Context = {
+  account: 'test' as AccountUuid,
   connectionId: 'test',
   wsIds: { uuid: 'workspace' as WorkspaceUuid, url: 'workspace' },
   clientFactory: async () => {

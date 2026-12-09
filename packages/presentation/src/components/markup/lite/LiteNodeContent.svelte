@@ -17,6 +17,7 @@
   import { AttrValue, MarkupNode, MarkupNodeType, MarkupMarkType } from '@hcengineering/text'
 
   import LiteNodes from './LiteNodes.svelte'
+  import ExternalGif from '../ExternalGif.svelte'
   import ObjectNode from '../ObjectNode.svelte'
   import NodeMarks from '../NodeMarks.svelte'
   import { getBlobRef } from '../../../preview'
@@ -142,7 +143,8 @@
           <img src={blobSrc.src} {alt} />
         {/await}
       {:else if attrs.src != null}
-        <img src={toString(attrs.src)} {alt} />
+        <!-- External (GIPHY) GIF: click-to-load, as in the full NodeContent. -->
+        <ExternalGif src={toString(attrs.src) ?? ''} {alt} compact />
       {/if}
     </span>
   {:else if node.type === MarkupNodeType.taskList}
