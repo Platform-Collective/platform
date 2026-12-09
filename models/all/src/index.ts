@@ -117,6 +117,7 @@ import { billingId, createModel as billingModel } from '@hcengineering/model-bil
 import chat, { chatId, createModel as chatModel } from '@hcengineering/model-chat'
 import { communicationId, createModel as communicationModel } from '@hcengineering/model-communication'
 import { emojiId, createModel as emojiModel } from '@hcengineering/model-emoji'
+import { gifId, createModel as gifModel } from '@hcengineering/model-gif'
 import { inboxId, createModel as inboxModel } from '@hcengineering/model-inbox'
 import { presenceId, createModel as presenceModel } from '@hcengineering/model-presence'
 import { pulseId, createModel as pulseModel } from '@hcengineering/model-pulse'
@@ -308,7 +309,7 @@ export default function buildModel (): Builder {
       trackerModel,
       trackerId,
       {
-        label: tracker.string.ConfigLabel,
+        label: tracker.string.ProjectsApplication,
         description: tracker.string.ConfigDescription,
         enabled: true,
         beta: false,
@@ -493,6 +494,7 @@ export default function buildModel (): Builder {
     [inboxModel, inboxId],
     [achievementModel, achievementId],
     [emojiModel, emojiId],
+    [gifModel, gifId],
     [communicationModel, communicationId],
     [mailModel, mailId],
     [
