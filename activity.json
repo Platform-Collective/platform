@@ -1,23 +1,17 @@
 {
   "repository": "Platform-Collective/platform",
   "branch": "develop",
-  "since": "2026-11-09T00:00:00.000Z",
-  "until": "2026-12-08T14:34:59.487Z",
-  "generatedAt": "2026-12-08T14:34:59.487Z",
+  "since": "2026-11-10T00:00:00.000Z",
+  "until": "2026-12-09T16:55:18.222Z",
+  "generatedAt": "2026-12-09T16:55:18.222Z",
   "totals": {
-    "commits": 152,
-    "pullRequestsOpened": 178,
-    "pullRequestsClosed": 153,
-    "issuesOpened": 7,
+    "commits": 150,
+    "pullRequestsOpened": 179,
+    "pullRequestsClosed": 152,
+    "issuesOpened": 6,
     "issuesClosed": 1
   },
   "daily": [
-    {
-      "date": "2026-11-09",
-      "commits": 5,
-      "pullRequests": 0,
-      "issues": 1
-    },
     {
       "date": "2026-11-10",
       "commits": 10,
@@ -191,13 +185,19 @@
       "commits": 22,
       "pullRequests": 2,
       "issues": 1
+    },
+    {
+      "date": "2026-12-09",
+      "commits": 3,
+      "pullRequests": 1,
+      "issues": 0
     }
   ],
   "contributors": [
     {
       "name": "MichaelUray",
-      "commits": 113,
-      "pullRequests": 129,
+      "commits": 110,
+      "pullRequests": 130,
       "issues": 1
     },
     {
@@ -237,16 +237,16 @@
       "issues": 1
     },
     {
-      "name": "maciek1992",
+      "name": "olgaOGR",
       "commits": 0,
       "pullRequests": 0,
       "issues": 1
     },
     {
-      "name": "olgaOGR",
-      "commits": 0,
+      "name": "shanzez",
+      "commits": 1,
       "pullRequests": 0,
-      "issues": 1
+      "issues": 0
     },
     {
       "name": "tariqsaidofficial",
