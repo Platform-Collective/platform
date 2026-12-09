@@ -57,7 +57,9 @@
     "RectangleTool": "Rectángulo",
     "EllipseTool": "Elipse",
     "PaletteManagementMenu": "Gestionar preajustes de color",
-    "BetaVersion": "Versión beta"
+    "BetaVersion": "Versión beta",
+    "LoadGif": "Cargar GIF",
+    "ExternalGif": "GIF"
   },
   "status": {
     "FileTooLarge": "Archivo demasiado grande"
