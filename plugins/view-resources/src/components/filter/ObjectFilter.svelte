@@ -23,7 +23,7 @@
     Space,
     type WithLookup
   } from '@hcengineering/core'
-  import { getPlainSearch, getResourceC, translate } from '@hcengineering/platform'
+  import { getResourceC, translate } from '@hcengineering/platform'
   import presentation, { getClient } from '@hcengineering/presentation'
   import ui, {
     addNotification,
@@ -130,19 +130,23 @@
       targets.add(object)
     }
 
-    const fieldSearch = getPlainSearch(search)
+    // With space settings the search also matches the space label, so it runs on the loaded values.
     const resultQuery =
       search !== '' && clazz.filteringKey !== undefined && spaceConfig === undefined
         ? {
-            [clazz.filteringKey]: { $like: fieldSearch.like },
+            [clazz.filteringKey]: { $like: '%' + search + '%' },
             _id: { $in: Array.from(targets.keys()) }
           }
         : {
             _id: { $in: Array.from(targets.keys()) }
           }
     const options = clazz.sortingKey !== undefined ? { sort: { [clazz.sortingKey]: SortingOrder.Ascending } } : {}
-    objectsPromise = client.findAll(targetClass, resultQuery, options)
-    values = (await objectsPromise).filter((it) => fieldSearch.matches(getObjectValue(clazz.filteringKey ?? '', it)))
+    objectsPromise = client.findAll(
+      targetClass,
+      resultQuery,
+      spaceConfig !== undefined ? { ...options, lookup: { space: spaceConfig.spaceClass } } : options
+    )
+    values = await objectsPromise
     if (grouppingManager !== undefined) {
       values = grouppingManager.groupValues(values as Doc[], targets)
     }

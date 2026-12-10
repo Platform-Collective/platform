@@ -15,8 +15,50 @@
 //
 
 import { type Blob, type Ref } from '@hcengineering/core'
-import { getBlobRef, getFileUrl } from '@hcengineering/presentation'
+import presentation, { getBlobRef, getFileUrl, gifSettings } from '@hcengineering/presentation'
+import { translate } from '@hcengineering/platform'
 import { GifNode, type GifOptions } from '@hcengineering/text'
+import { Plugin } from '@tiptap/pm/state'
+import { type Readable } from 'svelte/store'
+
+// Placeholder for an external GIF in a read-only editor view. The external URL is only assigned
+// to the image after the reader clicks (or presses Enter/Space), so the browser does not contact
+// the external host (GIPHY) before that. The placeholder shows "GIF", the alt/title and "Load GIF".
+function createExternalGifPlaceholder (alt: unknown, onLoad: () => void): HTMLElement {
+  const placeholder = document.createElement('span')
+  placeholder.className = 'text-editor-gif-placeholder'
+  placeholder.setAttribute('role', 'button')
+  placeholder.setAttribute('tabindex', '0')
+  if (typeof alt === 'string' && alt !== '') placeholder.title = alt
+
+  const provider = document.createElement('span')
+  provider.className = 'text-editor-gif-placeholder-provider'
+  const title = document.createElement('span')
+  title.className = 'text-editor-gif-placeholder-title'
+  if (typeof alt === 'string') title.textContent = alt
+  const loadLabel = document.createElement('span')
+  loadLabel.className = 'text-editor-gif-placeholder-load'
+  placeholder.append(provider, title, loadLabel)
+  void translate(presentation.string.ExternalGif, {}).then((text) => {
+    provider.textContent = text
+  })
+  void translate(presentation.string.LoadGif, {}).then((text) => {
+    loadLabel.textContent = text
+  })
+
+  placeholder.addEventListener('click', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    onLoad()
+  })
+  placeholder.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      onLoad()
+    }
+  })
+  return placeholder
+}
 
 export interface GifExtensionOptions extends GifOptions {
   getBlobRef: (fileId: Ref<Blob>, filename?: string, size?: number) => Promise<{ src: string, srcset: string }>
@@ -33,7 +75,51 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
   addOptions () {
     return {
       getBlobRef: async (file, name, size) => await getBlobRef(file, name, size),
-      getFileUrl: (fileId) => getFileUrl(fileId)
+      getFileUrl: (fileId) => getFileUrl(fileId),
+      settings: gifSettings
+    }
+  },
+
+  addAttributes () {
+    const parent: Record<string, Record<string, unknown>> = this.parent?.() ?? {}
+    const src = parent.src ?? {}
+    return {
+      ...parent,
+      // Only in the editor: serialize the external URL as data-gif-src, not src. TipTap builds the
+      // editor view from the schema before it registers node views, so an <img src> here would make
+      // the browser request the external (GIPHY) file even when the node view then shows a
+      // click-to-load placeholder. The shared node keeps src for HTML export (email, bridges), and
+      // parsing accepts both forms.
+      src: {
+        ...src,
+        renderHTML: (attributes) => {
+          if (attributes.src == null) return {}
+          return { 'data-gif-src': attributes.src }
+        },
+        parseHTML: (element) => element.getAttribute('data-gif-src') ?? element.getAttribute('src')
+      }
+    }
+  },
+
+  addProseMirrorPlugins () {
+    const syncs = this.storage.placeholderSyncs
+    // editor.setEditable(editable, false), used when the content is invalid, updates the view
+    // without emitting 'update' or 'transaction'. ProseMirror still calls plugin view updates,
+    // so an editable editor does not keep showing the placeholder.
+    return [
+      new Plugin({
+        view: () => ({
+          update: () => {
+            for (const sync of [...syncs]) sync()
+          }
+        })
+      })
+    ]
+  },
+
+  addStorage () {
+    return {
+      placeholderSyncs: new Set<PlaceholderSync>()
     }
   },
 

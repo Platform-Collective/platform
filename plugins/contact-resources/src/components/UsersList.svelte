@@ -15,7 +15,7 @@
 <script lang="ts">
   import contact, { Employee, getCurrentEmployee, getFieldSearch } from '@hcengineering/contact'
   import { Class, flipSet, getObjectValue, Ref } from '@hcengineering/core'
-  import { createQuery, getClient } from '@hcengineering/presentation'
+  import { createQuery, getClient, toPrefixFulltextQuery } from '@hcengineering/presentation'
   import { CheckBox, createFocusManager, FocusHandler, ListView } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
 
@@ -54,7 +54,7 @@
     {
       ...(searchMode !== 'disabled' && search.trim() !== ''
         ? searchMode === 'fulltext'
-          ? { $search: search }
+          ? { $search: toPrefixFulltextQuery(search) }
           : { [searchField]: { $like: nameSearch.like } }
         : {}),
       ...{ _id: { $nin: skipCurrentAccount ? [...skipAccounts, me] : [...skipAccounts] } },

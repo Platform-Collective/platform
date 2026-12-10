@@ -83,6 +83,17 @@
     attachmentIds: Object.keys(($draftsStore[`${_id}_attachments`] as Record<string, Attachment> | undefined) ?? {})
   }
 
+  onMount(() => {
+    if (chatMessage !== undefined || _class === chunter.class.ThreadMessage) return
+
+    return registerQuoteInput({
+      objectId: object._id,
+      isSidebar: boundary !== undefined && isElementFromSidebar(boundary),
+      element: boundary,
+      appendMarkup: (markup) => inputRef.appendMarkup(markup)
+    })
+  })
+
   // The same draft (and message _id) can be open in several inputs at once, e.g. in the channel view and in the
   // sidebar. Watch for the message being created to clear this input when it was sent from another one.
   $: hasContent = !isEmptyMarkup(currentMessage.message) || (currentMessage.attachments ?? 0) > 0
