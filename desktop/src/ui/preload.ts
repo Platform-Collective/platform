@@ -190,6 +190,10 @@ const expose: IPCMainExposed = {
     ipcRenderer.on(IpcMessage.AutoLaunchSettingChanged, (_event, enabled: boolean) => { callback(enabled) })
   },
 
+  openFindInPage: () => {
+    ipcRenderer.send(IpcMessage.OpenFindInPage)
+  },
+
   onOpenFindBar: (callback: () => void) => {
     ipcRenderer.removeAllListeners(IpcMessage.OpenFindBar)
     ipcRenderer.on(IpcMessage.OpenFindBar, () => {
@@ -216,4 +220,24 @@ const expose: IPCMainExposed = {
     ipcRenderer.send(IpcMessage.FindOverlayLayout, visible)
   }
 }
+
+window.addEventListener('keydown', (event) => {
+  if (
+    event.defaultPrevented ||
+    event.repeat ||
+    event.isComposing ||
+    (!event.ctrlKey && !event.metaKey) ||
+    event.altKey ||
+    event.shiftKey ||
+    event.key.toLowerCase() !== 'f'
+  ) {
+    return
+  }
+
+  // The workbench also listens on window. Let its handler finish before falling back.
+  setTimeout(() => {
+    if (!event.defaultPrevented) expose.openFindInPage()
+  }, 0)
+})
+
 contextBridge.exposeInMainWorld('electron', expose)
