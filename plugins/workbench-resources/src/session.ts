@@ -1,7 +1,4 @@
-//
-// Copyright © 2026 Hardcore Engineering Inc.
 // SPDX-License-Identifier: EPL-2.0
-//
 
 import { type ClientFactoryOptions } from '@hcengineering/client'
 import { ClientConnectEvent } from '@hcengineering/core'

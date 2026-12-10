@@ -1,7 +1,4 @@
-//
-// Copyright © 2026 Hardcore Engineering Inc.
 // SPDX-License-Identifier: EPL-2.0
-//
 
 import * as Platform from '@hcengineering/platform'
 import { getClient } from '@hcengineering/presentation'
