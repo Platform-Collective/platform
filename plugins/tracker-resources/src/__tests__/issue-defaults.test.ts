@@ -17,6 +17,7 @@ import { saveSubIssues } from '../save-sub-issues'
 
 jest.mock('@hcengineering/presentation', () => ({ createMarkup: jest.fn() }), { virtual: true })
 jest.mock('@hcengineering/text', () => ({ isEmptyMarkup: () => true }))
+jest.mock('../utils', () => ({ createIssueTypeMixinDefaults: jest.fn().mockResolvedValue(undefined) }))
 
 interface SubIssuesMethods {
   save: (parents: IssueParentInfo[], id: Ref<Doc>) => Promise<void>
