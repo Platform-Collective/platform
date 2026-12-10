@@ -69,7 +69,7 @@
     "WorkspaceSettings": "Nastavení pracovního prostoru",
     "Select": "Vybrat",
     "AddOwner": "Přidat vlastníka",
-    "ReadonlyGuest": "Pouze čtení",
+    "ReadonlyGuest": "Host pouze pro čtení",
     "Guest": "Host",
     "User": "Uživatel",
     "Maintainer": "Správce",

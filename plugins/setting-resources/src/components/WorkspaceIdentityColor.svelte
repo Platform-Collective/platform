@@ -8,6 +8,7 @@
     getDefaultWorkspaceFaviconUrl,
     normalizeIdentityColor,
     renderWorkspaceIdentity,
+    withBlobVersion,
     type WorkspaceIdentityImage
   } from '@hcengineering/presentation'
   import setting, { type WorkspaceSetting } from '@hcengineering/setting'
@@ -29,7 +30,11 @@
   $: syncLogo = workspaceSetting?.syncWorkspaceLogo === true
   $: showColor = workspaceSetting?.identificationColorEnabled === true
   $: manualColor = normalizeIdentityColor(workspaceSetting?.identificationColor)
-  $: logoUrl = workspaceSetting?.icon != null ? getFileUrl(workspaceSetting.icon) : undefined
+  // The logo blob key never changes, so version the URL by modifiedOn to pick up a new logo.
+  $: logoUrl =
+    workspaceSetting?.icon != null
+      ? withBlobVersion(getFileUrl(workspaceSetting.icon), workspaceSetting.modifiedOn)
+      : undefined
   $: void updatePreview(logoUrl, manualColor, syncLogo, showColor)
 
   async function updatePreview(

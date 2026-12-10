@@ -38,7 +38,6 @@
     modalStore,
     eventToHTMLElement,
     getLocalWeekStart,
-    getWeekDayNames,
     hasLocalWeekStart,
     IconCalendar
   } from '../..'
@@ -46,6 +45,7 @@
   import {
     type FirstDayOfWeekPreference,
     loadFirstDayOfWeek,
+    localizedWeekdayNames,
     resolveFirstDayOfWeek,
     saveFirstDayOfWeek
   } from '../../firstDayOfWeek'
@@ -131,15 +131,15 @@
   }
 
   const localWeekStart = getLocalWeekStart()
-  const weekDayNames = getWeekDayNames()
-  const localWeekStartName = weekDayNames.get(localWeekStart % 7) ?? ''
-  const firstDaysOfWeek: Array<{ id: string, label: IntlString, params?: Record<string, any> }> = [
+  let firstDaysOfWeek: Array<{ id: string, label: IntlString, params?: Record<string, string> }>
+  $: weekdayNames = localizedWeekdayNames($currentLanguage)
+  $: firstDaysOfWeek = [
     {
       id: 'system',
       label: hasLocalWeekStart() ? ui.string.FirstDayOfWeekSystem : ui.string.FirstDayOfWeekDefault,
-      params: { day: localWeekStartName }
+      params: { day: weekdayNames[localWeekStart % 7] ?? '' }
     },
-    ...Array.from(weekDayNames.entries()).map(([day, name]) => ({ id: `${day}`, label: getEmbeddedLabel(name) }))
+    ...weekdayNames.map((name, day) => ({ id: `${day}`, label: getEmbeddedLabel(name) }))
   ]
   let firstDayOfWeek: FirstDayOfWeekPreference = loadFirstDayOfWeek()
 

@@ -5,7 +5,8 @@
     "types": ["jest"],
     "rootDir": "./src",
     "outDir": "./lib",
-    "declarationDir": "./types"
+    "declarationDir": "./types",
+    "types": ["node", "jest"]
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "lib", "dist", "types", "bundle"]

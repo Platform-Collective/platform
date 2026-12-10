@@ -34,7 +34,10 @@ The platform uses two types of version tags to distinguish between production-re
   - Not recommended for production use
 
 ## Activity
-![Alt](https://repobeats.axiom.co/api/embed/c786b1f60ed65782ecce3f9584ea9fc505684715.svg "Repobeats analytics image")
+
+[![Repository activity over the last 30 UTC calendar days](https://raw.githubusercontent.com/Platform-Collective/platform/stats/activity.svg)](https://github.com/Platform-Collective/platform/actions/workflows/repository-activity.yml)
+
+Updated daily from GitHub. See [metric definitions and setup](docs/REPOSITORY_ACTIVITY.md).
 
 ## Architecture
 
