@@ -955,10 +955,20 @@ async function OnCardCreate (ctx: TxCreateDoc<Card>[], control: TriggerControl):
 }
 
 async function createCollaborators (control: TriggerControl, ctx: TxCreateDoc<Card>[]): Promise<void> {
+  const { account } = control.ctx.contextData
   for (const tx of ctx) {
-    const modifier = await getEmployee(control, tx.modifiedBy)
+    // Person creation produces the profile before the workspace-local SocialIdentity and the Employee
+    // mixin exist, so the session account is used directly when it created the profile.
+    const isSessionProfile =
+      tx.space === core.space.DerivedTx &&
+      tx.objectClass === contact.class.UserProfile &&
+      tx.modifiedBy !== core.account.System &&
+      account.socialIds.includes(tx.modifiedBy)
+    const modifier = isSessionProfile ? undefined : await getEmployee(control, tx.modifiedBy)
     const collaborators: AccountUuid[] = []
-    if (modifier?.personUuid != null && modifier.active) {
+    if (isSessionProfile) {
+      collaborators.push(account.uuid)
+    } else if (modifier?.personUuid != null && modifier.active) {
       collaborators.push(modifier.personUuid)
     }
 
@@ -967,8 +977,9 @@ async function createCollaborators (control: TriggerControl, ctx: TxCreateDoc<Ca
 
     if (personSpace != null && personSpace.person !== modifier?._id) {
       const spacePerson = (await control.findAll(control.ctx, contact.class.Person, { _id: personSpace.person }))[0]
-      if (spacePerson?.personUuid != null) {
-        collaborators.push(spacePerson.personUuid as AccountUuid)
+      const spaceAccount = spacePerson?.personUuid as AccountUuid | undefined
+      if (spaceAccount != null && !collaborators.includes(spaceAccount)) {
+        collaborators.push(spaceAccount)
       }
     }
 

@@ -75,7 +75,7 @@
     "WorkspaceSettings": "Arbeitsbereich-Einstellungen",
     "Select": "Auswählen",
     "AddOwner": "Eigentümer hinzufügen",
-    "ReadonlyGuest": "Nur Lesen",
+    "ReadonlyGuest": "Gast mit Leserechten",
     "Guest": "Gast",
     "User": "Benutzer",
     "Maintainer": "Betreuer",

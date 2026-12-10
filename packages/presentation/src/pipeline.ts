@@ -100,7 +100,7 @@ export class PresentationPipelineImpl implements PresentationPipeline {
     await this.head?.notifyTx(...tx)
   }
 
-  static create (client: Client, constructors: PresentationMiddlewareCreator[]): PresentationPipeline {
+  static create (client: Client, constructors: PresentationMiddlewareCreator[]): PresentationPipelineImpl {
     const pipeline = new PresentationPipelineImpl(client)
     pipeline.head = pipeline.buildChain(constructors)
     return pipeline
@@ -214,11 +214,7 @@ export class PresentationPipelineImpl implements PresentationPipeline {
 
   async tx (tx: Tx): Promise<TxResult> {
     try {
-      if (this.head === undefined) {
-        return await this.client.tx(tx)
-      } else {
-        return await this.head.tx(tx)
-      }
+      return await this.txOrThrow(tx)
     } catch (err) {
       if (err instanceof PlatformError) {
         if (err.status.code === platform.status.ConnectionClosed) {
@@ -229,6 +225,10 @@ export class PresentationPipelineImpl implements PresentationPipeline {
       await setPlatformStatus(status)
       return {}
     }
+  }
+
+  async txOrThrow (tx: Tx): Promise<TxResult> {
+    return await (this.head ?? this.client).tx(tx)
   }
 
   async close (): Promise<void> {
@@ -429,7 +429,9 @@ export class OptimizeQueryMiddleware extends BasePresentationMiddleware implemen
           // Emopty in, will always return []
           return toFindResult([], 0)
         } else if (vobj.$in != null && vobj.$in.length === 1 && Object.keys(vobj).length === 1) {
-          ;(fQuery as any)[k] = vobj.$in[0]
+          // An empty single value means "has no value". undefined is dropped on the way to the server,
+          // which would remove the condition and match everything, so it is sent as null.
+          ;(fQuery as any)[k] = vobj.$in[0] ?? null
         } else if (vobj.$nin != null && vobj.$nin.length === 1 && Object.keys(vobj).length === 1) {
           ;(fQuery as any)[k] = { $ne: vobj.$nin[0] }
         }

@@ -58,8 +58,8 @@
   const dispatch = createEventDispatcher()
   const query = createQuery()
 
-  const client = getClient()
-  void client.findAll(tags.class.TagCategory, { targetClass }).then((res) => {
+  const categoryQuery = createQuery()
+  $: categoryQuery.query(tags.class.TagCategory, { targetClass }, (res) => {
     categories = res
     isSingleCategory = categories.length <= 1
   })
@@ -78,7 +78,7 @@
   }
 
   async function createTagElementPopup(): Promise<void> {
-    showPopup(CreateTagElement, { targetClass, title: search }, 'top', onCreateTagElement)
+    showPopup(CreateTagElement, { targetClass, title: search, keyTitle: keyLabel }, 'top', onCreateTagElement)
   }
 
   async function createTagElementQuick(): Promise<void> {
