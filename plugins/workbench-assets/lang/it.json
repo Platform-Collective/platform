@@ -37,6 +37,8 @@
     "ConfigureWidgets": "Configura widget",
     "Tab": "Scheda",
     "WorkspaceIsArchived": "Il workspace è stato archiviato perché inutilizzato. Contattaci per ripristinarlo...",
-    "WorkspaceIsMigrating": "Il workspace è in fase di aggiornamento. Attendi..."
+    "WorkspaceIsMigrating": "Il workspace è in fase di aggiornamento. Attendi...",
+    "FailedToLoadWorkspaces": "Impossibile caricare gli spazi di lavoro",
+    "NoWorkspacesFound": "Nessuno spazio di lavoro trovato"
   }
 }

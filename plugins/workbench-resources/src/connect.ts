@@ -94,13 +94,46 @@ function showOidcSessionExpiryWarning (): void {
 let _token: string | undefined
 let _client: Client | undefined
 let _clientSet: boolean = false
+// Cancels the delayed endpoint check scheduled by the current client, if any.
+let cancelPendingEndpointCheck: (() => void) | undefined
 
 export async function disconnect (): Promise<void> {
   clearOidcSessionExpiryWarning()
+  cancelPendingEndpointCheck?.()
   if (_client !== undefined) {
     await _client.close()
     _client = undefined
     _clientSet = false
+  }
+}
+
+const endpointCheckMaxDelayMs = 5000
+const endpointCheckTimeoutMs = 10000
+const endpointCheckCooldownMs = 30000
+
+function normalizeEndpoint (endpoint: string): string {
+  try {
+    // URL canonicalizes host casing, default ports and the empty root path, preserving path casing.
+    return new URL(endpoint).href
+  } catch {
+    return endpoint
+  }
+}
+
+async function withTimeout<T> (promise: Promise<T>, ms: number): Promise<T | undefined> {
+  // This only bounds waiting; it does not cancel the underlying request.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => {
+          resolve(undefined)
+        }, ms)
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -243,6 +276,7 @@ export async function connect (title: string): Promise<Client | undefined> {
 
   if (_token !== token && _client !== undefined) {
     clearOidcSessionExpiryWarning()
+    cancelPendingEndpointCheck?.()
     // We need to flush all data from memory
     await ctx.with('purge-client', {}, async () => {
       await purgeClient()
@@ -258,6 +292,59 @@ export async function connect (title: string): Promise<Client | undefined> {
     return _client
   }
   _token = token
+
+  const endpointChanged = (info: WorkspaceLoginInfo): boolean =>
+    normalizeEndpoint(getMetadata(login.metadata.TransactorOverride) ?? info.endpoint) !== normalizeEndpoint(endpoint)
+
+  // Re-check the workspace endpoint after a reconnect, next to the normal refresh: the old
+  // server may still accept connections after the workspace moved to another region.
+  // A random delay spreads the account service load when many clients reconnect at once
+  // (e.g. after a transactor restart), a time limit drops slow checks, and only one check
+  // runs at a time. It uses the account client directly, so a failure never navigates or
+  // shows anything. A cooldown after success, failure or timeout bounds repeated checks; reconnects inside it
+  // schedule a single delayed check for its end.
+  let endpointCheck: Promise<void> | undefined
+  let lastEndpointCheckFinishedAt: number | undefined
+  let pendingEndpointCheckTimer: ReturnType<typeof setTimeout> | undefined
+  cancelPendingEndpointCheck = () => {
+    clearTimeout(pendingEndpointCheckTimer)
+    pendingEndpointCheckTimer = undefined
+  }
+  function recheckEndpoint (): void {
+    if (endpointCheck !== undefined) return
+    if (lastEndpointCheckFinishedAt !== undefined) {
+      const remaining = endpointCheckCooldownMs - (Date.now() - lastEndpointCheckFinishedAt)
+      if (remaining > 0) {
+        // A move right after a check would be missed: run one check when the cooldown ends.
+        if (pendingEndpointCheckTimer === undefined) {
+          pendingEndpointCheckTimer = setTimeout(() => {
+            pendingEndpointCheckTimer = undefined
+            recheckEndpoint()
+          }, remaining)
+        }
+        return
+      }
+    }
+    endpointCheck = (async () => {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * endpointCheckMaxDelayMs))
+        const currentToken = getMetadata(presentation.metadata.Token)
+        if (currentToken == null) return
+        // Disable the retry window; the outer timeout is the only waiting deadline.
+        const accountClient = getAccountClient(getMetadata(login.metadata.AccountsUrl), currentToken, 0)
+        const info = await withTimeout(accountClient.selectWorkspace(wsUrl), endpointCheckTimeoutMs)
+        if (info != null && endpointChanged(info) && wsUrl === getCurrentLocation().path[1]) {
+          console.log('endpoint changed, reloading')
+          location.reload()
+        }
+      } catch (err: any) {
+        console.warn('Workspace endpoint check failed', err?.message ?? err)
+      } finally {
+        lastEndpointCheckFinishedAt = Date.now()
+        endpointCheck = undefined
+      }
+    })()
+  }
 
   const clientFactory = await getResource(client.function.GetClient)
   let version: Version | undefined
@@ -389,6 +476,14 @@ export async function connect (title: string): Promise<Client | undefined> {
             return
           }
           try {
+            // Core may report a reconnect as Refresh when transactions changed.
+            if (
+              (_clientSet && event === ClientConnectEvent.Connected) ||
+              event === ClientConnectEvent.Reconnected ||
+              event === ClientConnectEvent.Refresh
+            ) {
+              recheckEndpoint()
+            }
             if (event === ClientConnectEvent.Connected || event === ClientConnectEvent.Reconnected) {
               setMetadata(presentation.metadata.SessionId, data)
             }
@@ -412,7 +507,8 @@ export async function connect (title: string): Promise<Client | undefined> {
             }
 
             void (async () => {
-              if (_client !== undefined) {
+              // Without a baseline version (initial connect still in progress) there is nothing to compare.
+              if (_client !== undefined && version !== undefined) {
                 const client = _client
                 const newVersion = await ctx.with(
                   'find-version',
@@ -421,7 +517,7 @@ export async function connect (title: string): Promise<Client | undefined> {
                 )
                 console.log('Reconnect Model version', newVersion)
 
-                const currentVersionStr = versionToString(version as Version)
+                const currentVersionStr = versionToString(version)
                 const reconnectVersionStr = versionToString(newVersion as Version)
 
                 if (currentVersionStr !== reconnectVersionStr) {
@@ -478,7 +574,8 @@ export async function connect (title: string): Promise<Client | undefined> {
             {},
             async () => (await selectWorkspace(wsUrl, token))[1]
           )
-          if (newLoginInfo?.endpoint !== endpoint) {
+          // As before, also reload when no login info comes back.
+          if (newLoginInfo == null || endpointChanged(newLoginInfo)) {
             console.log('endpoint changed, reloading')
             location.reload()
           }
