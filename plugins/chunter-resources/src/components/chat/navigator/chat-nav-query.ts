@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core from '@hcengineering/core'
+import core, { SortingOrder } from '@hcengineering/core'
 import type { Doc, DocumentQuery, FindOptions, Ref } from '@hcengineering/core'
 import type { DocNotifyContext } from '@hcengineering/notification'
 
@@ -15,9 +15,13 @@ export function getChatNavQuery (
       _id: { $in: ids },
       ...(isSpace ? { space: core.space.Space, archived: false } : {})
     },
-    options: { total: true, ...(limit !== -1 ? { limit } : {}) }
+    // Sorting makes the limited result predictable: the most recently modified documents come first
+    options: { total: true, ...(limit !== -1 ? { limit, sort: { modifiedOn: SortingOrder.Descending } } : {}) }
   }
 }
+
+/** Maximum number of documents with unread activity that a section loads before "Show more". */
+export const DEFAULT_UNREAD_LIMIT = 100
 
 export type ChatNavContext = Pick<DocNotifyContext, 'objectId' | 'lastUpdateTimestamp' | 'lastViewedTimestamp'>
 
@@ -52,17 +56,30 @@ export function mergeChatNavResults (
     if (result === undefined) return undefined
     loaded.push(result)
   }
-  return { docs: loaded.flatMap((it) => it.docs), total: loaded.reduce((sum, it) => sum + it.total, 0) }
+  // A document can be reported by two parts for a moment while it moves between them: keep the first one
+  const seen = new Set<Ref<Doc>>()
+  const docs: Doc[] = []
+  for (const doc of loaded.flatMap((it) => it.docs)) {
+    if (seen.has(doc._id)) continue
+    seen.add(doc._id)
+    docs.push(doc)
+  }
+  return { docs, total: loaded.reduce((sum, it) => sum + it.total, 0) }
 }
 
 /**
  * Builds the queries for a chat sidebar section.
  *
- * Documents with unread activity are loaded without a limit so they can never stay behind "Show more".
- * The limit applies only to the remaining documents, so contexts without a loadable document
+ * Documents with unread activity are loaded first, up to `unreadLimit`, so they rarely stay behind "Show more".
+ * `limit` applies only to the remaining documents, so contexts without a loadable document
  * do not take up places. The caller merges the results and adds up the totals.
  */
-export function getChatNavQueries (contexts: ChatNavContext[], isSpace: boolean, limit: number): ChatNavPartQuery[] {
+export function getChatNavQueries (
+  contexts: ChatNavContext[],
+  isSpace: boolean,
+  limit: number,
+  unreadLimit: number = DEFAULT_UNREAD_LIMIT
+): ChatNavPartQuery[] {
   if (limit === -1) {
     return [
       {
@@ -88,7 +105,7 @@ export function getChatNavQueries (contexts: ChatNavContext[], isSpace: boolean,
 
   const queries: ChatNavPartQuery[] = []
   if (unreadIds.length > 0) {
-    queries.push({ part: 'unread', ...getChatNavQuery(unreadIds, isSpace, -1) })
+    queries.push({ part: 'unread', ...getChatNavQuery(unreadIds, isSpace, unreadLimit) })
   }
   if (readIds.length > 0 || queries.length === 0) {
     queries.push({ part: 'rest', ...getChatNavQuery(readIds, isSpace, limit) })

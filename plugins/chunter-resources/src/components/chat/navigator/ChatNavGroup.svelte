@@ -23,7 +23,13 @@
 
   import chunter from '../../../plugin'
   import { ChatGroup, ChatNavGroupModel } from '../types'
-  import { getChatNavQueries, mergeChatNavResults, type ChatNavPart, type ChatNavResult } from './chat-nav-query'
+  import {
+    DEFAULT_UNREAD_LIMIT,
+    getChatNavQueries,
+    mergeChatNavResults,
+    type ChatNavPart,
+    type ChatNavResult
+  } from './chat-nav-query'
   import ChatNavSection from './ChatNavSection.svelte'
   import { filterNavGroupContexts } from './navGroupContexts'
 
@@ -48,8 +54,11 @@
     {
       queries: Partial<Record<ChatNavPart, LiveQuery>>
       results: Partial<Record<ChatNavPart, ChatNavResult>>
+      // Serialized query of each part, used to discard a result that belongs to an older query
+      queryKeys: Partial<Record<ChatNavPart, string>>
       activeParts: ChatNavPart[]
       limit: number
+      unreadLimit: number
     }
   >()
 
@@ -91,12 +100,14 @@
       const entry = objectsQueryByClass.get(_class) ?? {
         queries: {},
         results: {},
+        queryKeys: {},
         activeParts: [],
-        limit: isSpace ? -1 : (model.maxSectionItems ?? 5)
+        limit: isSpace ? -1 : (model.maxSectionItems ?? 5),
+        unreadLimit: DEFAULT_UNREAD_LIMIT
       }
       objectsQueryByClass.set(_class, entry)
 
-      const chatQueries = getChatNavQueries(ctx, isSpace, entry.limit)
+      const chatQueries = getChatNavQueries(ctx, isSpace, entry.limit, entry.unreadLimit)
       const activeParts = chatQueries.map(({ part }) => part)
       entry.activeParts = activeParts
       let pruned = false
@@ -106,6 +117,7 @@
           entry.queries[part]?.unsubscribe()
           delete entry.queries[part]
           delete entry.results[part]
+          delete entry.queryKeys[part]
         }
       }
       if (pruned) {
@@ -118,6 +130,12 @@
 
       for (const { part, query: objectQuery, options } of chatQueries) {
         const liveQuery = entry.queries[part] ?? createQuery()
+        const queryKey = JSON.stringify([objectQuery, options])
+        if (entry.queryKeys[part] !== queryKey) {
+          // The old result may contain documents that moved to the other part; wait for the new one
+          delete entry.results[part]
+          entry.queryKeys[part] = queryKey
+        }
         entry.queries[part] = liveQuery
         liveQuery.query(
           _class,
@@ -255,6 +273,7 @@
         const query = objectsQueryByClass.get(section._class)
         if (query !== undefined) {
           query.limit += 50
+          query.unreadLimit += 50
           loadObjects(contexts)
         }
       }

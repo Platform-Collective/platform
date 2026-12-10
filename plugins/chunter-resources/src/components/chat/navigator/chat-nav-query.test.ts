@@ -13,7 +13,8 @@ jest.mock(
   '@hcengineering/core',
   () => ({
     __esModule: true,
-    default: { space: { Space: 'core-space' } }
+    default: { space: { Space: 'core-space' } },
+    SortingOrder: { Ascending: 1, Descending: -1 }
   }),
   { virtual: true }
 )
@@ -110,7 +111,23 @@ describe('chat sidebar section queries', () => {
       expect(result.total).toBe(8)
     })
 
-    it('loads every unread document and limits only the read ones', () => {
+    it('caps the unread documents at the unread limit', () => {
+      const contexts = ids.slice(0, 30).map((id, index) => context(id, true, index))
+      const queries = getChatNavQueries(contexts, false, 5, 20)
+
+      expect(queries).toHaveLength(1)
+      expect(queries[0].part).toBe('unread')
+      expect(queries[0].options.limit).toBe(20)
+      expect(queries[0].options.sort).toEqual({ modifiedOn: -1 })
+      expect(getChatNavQueries(contexts, false, 5)[0].options.limit).toBe(100)
+    })
+
+    it('sorts the limited read documents by modification time', () => {
+      const contexts = ids.slice(0, 8).map((id) => context(id, false))
+      expect(getChatNavQueries(contexts, false, 5)[0].options.sort).toEqual({ modifiedOn: -1 })
+    })
+
+    it('loads the unread documents and limits the read ones', () => {
       const contexts = ids.slice(0, 12).map((id, index) => context(id, index >= 9, index))
       const result = findVisible(contexts, 5)
 
@@ -142,6 +159,14 @@ describe('chat sidebar section queries', () => {
     const part = (names: string[], total = names.length): ChatNavResult => ({
       docs: names.map((name) => ({ _id: name }) as unknown as Doc),
       total
+    })
+
+    it('keeps only the first occurrence of a document reported by two parts', () => {
+      const merged = mergeChatNavResults(['unread', 'rest'], {
+        unread: part(['a', 'b']),
+        rest: part(['b', 'c'])
+      })
+      expect(merged?.docs.map((it) => it._id)).toEqual(['a', 'b', 'c'])
     })
 
     it('waits until every active part has loaded', () => {
