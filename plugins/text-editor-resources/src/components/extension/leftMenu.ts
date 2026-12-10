@@ -40,13 +40,11 @@ function getMenuItems (options: LeftMenuOptions): LeftMenuItem[] {
   return typeof options.items === 'function' ? options.items() : (options.items ?? [])
 }
 
-function nodeDOMAtCoords (coords: { x: number, y: number }): Element | undefined {
+function nodeDOMAtCoords (view: EditorView, coords: { x: number, y: number }): Element | undefined {
   if (!Number.isFinite(coords.x) || !Number.isFinite(coords.y)) {
     return undefined
   }
-  return document
-    .elementsFromPoint(coords.x, coords.y)
-    .find((elem: Element) => elem.parentElement?.matches?.('.ProseMirror') === true)
+  return document.elementsFromPoint(coords.x, coords.y).find((elem: Element) => elem.parentElement === view.dom)
 }
 
 function posAtLeftMenuElement (view: EditorView, leftMenuElement: HTMLElement, offsetX: number): number {
@@ -171,7 +169,7 @@ function LeftMenu (options: LeftMenuOptions): Plugin {
           rafId = requestAnimationFrame(() => {
             rafId = null
 
-            const node = nodeDOMAtCoords({
+            const node = nodeDOMAtCoords(view, {
               x: event.clientX + offsetX,
               y: event.clientY
             })
@@ -235,7 +233,7 @@ function LeftMenu (options: LeftMenuOptions): Plugin {
             return
           }
 
-          const node = nodeDOMAtCoords({
+          const node = nodeDOMAtCoords(view, {
             x: event.clientX + offsetX,
             y: event.clientY
           })

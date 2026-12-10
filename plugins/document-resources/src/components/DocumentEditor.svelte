@@ -98,6 +98,7 @@
   {editorAttributes}
   {requestSideSpace}
   {extraInlineCommands}
+  on:content-notice
   on:update
   on:loaded
   kitOptions={{

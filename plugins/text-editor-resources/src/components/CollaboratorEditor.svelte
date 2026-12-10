@@ -106,6 +106,7 @@
     {kitOptions}
     {requestSideSpace}
     {extraInlineCommands}
+    on:content-notice
     on:editor
     on:update
     on:blur

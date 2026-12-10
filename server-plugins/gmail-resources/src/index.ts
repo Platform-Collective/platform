@@ -47,7 +47,8 @@ import {
   getContentByTemplate,
   getNotificationProviderControl,
   getReceiversInfo,
-  getAllowedProviders
+  getAllowedProviders,
+  NotificationProviderControl
 } from '@hcengineering/server-notification-resources'
 import { getMetadata } from '@hcengineering/platform'
 import activity, { ActivityMessage } from '@hcengineering/activity'
@@ -301,50 +302,53 @@ async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], con
   })
 
   const availableProviders: AvailableProvidersCache = control.contextCache.get(AvailableProvidersCacheKey) ?? new Map()
+  const receivers = await getReceiversInfo(control.ctx, [...new Set(txes.map((tx) => tx.attributes.user))], control)
+  const receiverByAccount = new Map(receivers.map((r) => [r.account, r]))
+  let notificationControl: NotificationProviderControl | undefined
 
-  const all: InboxNotification[] = txes.map((tx) => TxProcessor.createDoc2Doc(tx))
-
-  const notificationsWithEmail = all.filter((it) => hasEmailProvider(it, availableProviders))
-
-  control.ctx.info('NotificationsHandler: processing inbox notifications', {
-    total: all.length,
-    withEmailFromCache: notificationsWithEmail.length,
-    notificationClasses: [...new Set(all.map((n) => n._class))],
-    notificationTypes: [...new Set(all.flatMap((n) => n.types ?? []))]
-  })
-
-  if (notificationsWithEmail.length < all.length) {
-    const notificationControl = await getNotificationProviderControl(control.ctx, control)
-    const receivers = await getReceiversInfo(control.ctx, [...new Set(all.map((n) => n.user))], control)
-    const receiverByAccount = new Map(receivers.map((r) => [r.account, r]))
-    for (const n of all) {
-      if (hasEmailProvider(n, availableProviders)) continue
-      const type = (n.types ?? [])[0]
-      if (type === undefined) {
-        control.ctx.info('NotificationsHandler: skipping notification without type', { notificationId: n._id })
-        continue
-      }
-      const notificationType = control.modelDb.getObject(type)
-      const receiver = receiverByAccount.get(n.user)
-      if (receiver === undefined) {
-        control.ctx.info('NotificationsHandler: no receiver info for user', {
-          notificationId: n._id,
-          type,
-          reason: 'user not in getReceiversInfo result'
-        })
-        continue
-      }
-      const allowedProviders = getAllowedProviders(control, receiver.socialIds, notificationType, notificationControl)
-      if (allowedProviders.includes(gmail.providers.EmailNotificationProvider)) {
-        notificationsWithEmail.push(n)
-      } else {
-        control.ctx.info('NotificationsHandler: email provider not enabled for notification type', {
-          notificationId: n._id,
-          type
-        })
-      }
+  const notificationsWithEmail: InboxNotification[] = []
+  for (const tx of txes) {
+    const n = TxProcessor.createDoc2Doc(tx)
+    const receiver = receiverByAccount.get(n.user)
+    if (receiver === undefined) {
+      control.ctx.info('NotificationsHandler: no receiver info for user', {
+        notificationId: n._id,
+        reason: 'user not in getReceiversInfo result'
+      })
+      continue
+    }
+    // Types with allowedForAuthor keep the inbox item for the actor, but the actor
+    // is never emailed about their own action. Trigger txes carry the actor in modifiedBy.
+    if (receiver.socialIds.includes(tx.modifiedBy)) {
+      control.ctx.info('NotificationsHandler: skipping email for own action', { notificationId: n._id })
+      continue
+    }
+    if (hasEmailProvider(n, availableProviders)) {
+      notificationsWithEmail.push(n)
+      continue
+    }
+    const type = (n.types ?? [])[0]
+    if (type === undefined) {
+      control.ctx.info('NotificationsHandler: skipping notification without type', { notificationId: n._id })
+      continue
+    }
+    notificationControl ??= await getNotificationProviderControl(control.ctx, control)
+    const notificationType = control.modelDb.getObject(type)
+    const allowedProviders = getAllowedProviders(control, receiver.socialIds, notificationType, notificationControl)
+    if (allowedProviders.includes(gmail.providers.EmailNotificationProvider)) {
+      notificationsWithEmail.push(n)
+    } else {
+      control.ctx.info('NotificationsHandler: email provider not enabled for notification type', {
+        notificationId: n._id,
+        type
+      })
     }
   }
+
+  control.ctx.info('NotificationsHandler: processing inbox notifications', {
+    total: txes.length,
+    withEmail: notificationsWithEmail.length
+  })
 
   if (notificationsWithEmail.length === 0) {
     control.ctx.info('NotificationsHandler: no notifications with email provider, skipping')

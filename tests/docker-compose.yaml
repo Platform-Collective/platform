@@ -28,9 +28,15 @@ services:
     restart: unless-stopped
   mongodb:
     image: 'mongo:7-jammy'
-    command: mongod --port 27018
+    # Multi-document transaction tests need a replica set, including primary election.
+    command: mongod --port 27018 --replSet huly-ci
     healthcheck:
-      test: echo "try { db.currentOp().ok } catch (err) { }" | mongosh --port 27018 --quiet
+      test: >-
+        mongosh --quiet "mongodb://localhost:27018/?directConnection=true" --eval
+        'try { rs.status() } catch (error) {
+          if (error.code !== 94) throw error;
+          rs.initiate({_id: "huly-ci", members: [{_id: 0, host: "mongodb:27018"}]})
+        }; quit(db.hello().isWritablePrimary ? 0 : 1)'
       interval: 5s
       timeout: 30s
       start_period: 0s
@@ -65,7 +71,7 @@ services:
       - POSTGRES_DB=postgres
     restart: unless-stopped
   redpanda:
-    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    image: redpandadata/redpanda:v24.3.6
     command:
       - redpanda
       - start
@@ -90,7 +96,7 @@ services:
       timeout: 5s
       retries: 10
   redpanda_console:
-    image: docker.redpanda.com/redpandadata/console:v2.8.3
+    image: redpandadata/console:v2.8.3
     entrypoint: /bin/sh
     command: -c 'echo "$$CONSOLE_CONFIG_FILE" > /tmp/config.yml; /app/console'
     environment:
@@ -227,6 +233,8 @@ services:
     depends_on:
       redpanda:
         condition: service_started
+      mail:
+        condition: service_started
     links:
       - mongodb
       - elastic
@@ -260,6 +268,10 @@ services:
       - ENABLE_COMPRESSION=true
       - RATE_LIMIT_MAX=25000
       - RATE_LIMIT_WINDOW=1000
+      # Email notifications are delivered through the mail service to Mailpit,
+      # see todo-email-notifications.spec.ts. Unlike account/front, MAIL_URL on
+      # the transactor only enables email notifications and does not change login.
+      - MAIL_URL=http://mail:8097
   collaborator:
     image: platformcollective/collaborator
     links:
