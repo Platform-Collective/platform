@@ -134,7 +134,7 @@ export default plugin(loginId, {
     ExchangeGuestToken: '' as Resource<(token: string) => Promise<string>>,
     FetchWorkspace: '' as Resource<() => Promise<[Status, WorkspaceInfoWithStatus | undefined, boolean]>>,
     GetPerson: '' as Resource<() => Promise<[Status, Person]>>,
-    GetWorkspaces: '' as Resource<() => Promise<WorkspaceInfoWithStatus[]>>,
+    GetWorkspaces: '' as Resource<(opts?: { rethrow?: boolean }) => Promise<WorkspaceInfoWithStatus[]>>,
     GetWorkspacePermissions: '' as Resource<(permission: string) => Promise<WorkspaceUuid[]>>
   }
 })

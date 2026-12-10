@@ -141,7 +141,8 @@
     selectTab,
     syncWorkbenchTab,
     tabIdStore,
-    tabsStore
+    tabsStore,
+    watchTabDocuments
   } from '../workbench'
   import { get } from 'svelte/store'
 
@@ -273,6 +274,7 @@
   }
 
   onMount(() => {
+    const unwatchTabDocuments = watchTabDocuments()
     pushRootBarComponent('right', view.component.SearchSelector)
     pushRootBarComponent('left', workbench.component.WorkbenchTabs, 30)
     void getResource(login.function.GetWorkspaces).then(async (getWorkspaceFn) => {
@@ -300,6 +302,7 @@
     window.addEventListener('focus', onVisible)
 
     return () => {
+      unwatchTabDocuments()
       clearInterval(refreshInterval)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
@@ -1443,16 +1446,22 @@
   }
 
   .cover {
-    position: fixed;
+    // Cover the main pane while keeping the adjacent sidebar interactive.
+    position: absolute;
+    inset: 0;
     display: none;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
     z-index: 10;
 
     &.shown {
       display: block;
+    }
+  }
+
+  @media (max-width: 480px) {
+    // The floating navigator spans the main pane in the mobile layout, so the cover has to reach
+    // the strip beside it to keep tap-outside-to-close working.
+    :global(.mobile-theme) .cover {
+      position: fixed;
     }
   }
 
