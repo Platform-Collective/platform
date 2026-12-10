@@ -6,8 +6,22 @@ import type * as SvelteStore from 'svelte/store'
 import { closeOverlay, openOverlay, overlayStore, overlaySourceStore } from '@hcengineering/ui'
 import { createNavigatorState } from '../navigation'
 
+// The package jest config maps `svelte/store` to a static stand-in without reactive `derived`.
+// These tests need the real stores, so the mocks below load the library file directly.
+jest.mock('svelte/store', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const path = require('path') as typeof import('path')
+  return jest.requireActual<typeof SvelteStore>(
+    path.join(path.dirname(require.resolve('svelte/package.json')), 'src/runtime/store/index.js')
+  )
+})
+
 jest.mock('@hcengineering/ui', () => {
-  const { writable } = jest.requireActual<typeof SvelteStore>('svelte/store')
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const path = require('path') as typeof import('path')
+  const { writable } = jest.requireActual<typeof SvelteStore>(
+    path.join(path.dirname(require.resolve('svelte/package.json')), 'src/runtime/store/index.js')
+  )
   const overlayStore = writable<string | undefined>(undefined)
   const overlaySourceStore = writable<object | undefined>(undefined)
   return {
