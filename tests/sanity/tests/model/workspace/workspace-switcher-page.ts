@@ -26,7 +26,7 @@ export class WorkspaceSwitcherPage {
   workspaceRow = (workspaceName: string): Locator =>
     this.page.locator('button.ap-menuItem').filter({ hasText: workspaceName }).first()
 
-  unreadMarker = (workspaceName: string): Locator => this.workspaceRow(workspaceName).locator('.notifyMarker')
+  unreadMarker = (workspaceName: string): Locator => this.workspaceRow(workspaceName).locator('.workspaceAvatar-unread')
 
   async open (): Promise<void> {
     await this.logo().click()
