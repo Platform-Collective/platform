@@ -82,6 +82,7 @@ function migrationFixture (hierarchy: Hierarchy, model: ModelDb, stored: Doc[], 
     | 'groupBy'
     | 'move'
     | 'deleteMany'
+    | 'fullReindex'
   > = {
     hierarchy,
     model,
@@ -108,6 +109,7 @@ function migrationFixture (hierarchy: Hierarchy, model: ModelDb, stored: Doc[], 
     groupBy: async () => new Map(),
     move: jest.fn(),
     deleteMany: jest.fn(),
+    fullReindex: jest.fn(),
     logger
   }
   const bulk = jest.spyOn(client, 'bulk')
