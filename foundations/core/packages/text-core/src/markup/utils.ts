@@ -32,15 +32,24 @@ export function isFileId (value: unknown): value is Ref<Blob> {
 
 /**
  * Whether a markup attribute names a stored workspace file. Only plain keys qualify: no scheme,
- * no leading or trailing whitespace, no control characters or backslashes, and no empty, "." or
- * ".." path segments (legacy keys such as "folder/name.png" stay valid). Anything else would be
- * resolved as an address rather than as a file of the current workspace.
+ * no leading or trailing whitespace, no control characters, backslashes, "?" or "#", and no path
+ * segment that is empty, "." or ".." or contains a slash or backslash, also after percent-decoding
+ * (legacy keys such as "folder/name +.png" stay valid). Anything else would be resolved as an
+ * address rather than as a file of the current workspace.
  */
 export function isWorkspaceFileId (value: unknown): value is Ref<Blob> {
   if (!isFileId(value) || value.trim() !== value) return false
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f\\]/.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) return false
-  return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+  if (/[\u0000-\u001f\u007f\\?#]/.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) return false
+  return value.split('/').every((segment) => {
+    let decoded: string
+    try {
+      decoded = decodeURIComponent(segment)
+    } catch {
+      return false
+    }
+    return segment !== '' && decoded !== '' && decoded !== '.' && decoded !== '..' && !/[/\\]/.test(decoded)
+  })
 }
 
 /** An inline image always opens as an image; other type hints from the markup are ignored. */

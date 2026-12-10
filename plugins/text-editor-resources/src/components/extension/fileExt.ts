@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { FilePreviewPopup, getFileUrl } from '@hcengineering/presentation'
+import { FilePreviewPopup, getFileUrl, getPlatformFileId } from '@hcengineering/presentation'
 import { FileNode, type FileOptions as FileNodeOptions, isWorkspaceFileId } from '@hcengineering/text'
 import { humanReadableFileSize, showPopup } from '@hcengineering/ui'
 import { nodeInputRule } from '@tiptap/core'
@@ -37,6 +37,22 @@ export interface FileOptions extends FileNodeOptions {
  * @public
  */
 export const inputRegex = /(?:^|\s)(!\[(.+|:?)]\((\S+)(?:(?:\s+)["'](\S+)["'])?\))$/
+
+/**
+ * The address of a file node: the storage reader URL of a stored workspace file, or a plain
+ * http(s) address. Other values do not become links.
+ */
+function getFileHref (id: unknown, fileName: string | undefined): string | undefined {
+  const key = typeof id === 'string' ? getPlatformFileId(id) ?? id : undefined
+  if (isWorkspaceFileId(key)) return getFileUrl(key, fileName)
+  if (typeof id !== 'string' || !/^https?:\/\//i.test(id)) return undefined
+  try {
+    const { href, protocol } = new URL(id)
+    return protocol === 'https:' || protocol === 'http:' ? href : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * @public
@@ -69,17 +85,19 @@ export const FileExtension = FileNode.extend<FileOptions>({
     const fileName = HTMLAttributes['data-file-name']
     const size = HTMLAttributes['data-file-size']
     const fileType = HTMLAttributes['data-file-type']
-    let href: string = ''
-    if (id != null) {
-      href = getFileUrl(id, fileName)
-    }
-    const linkAttributes = {
-      class: 'file-name',
-      href,
-      type: fileType ?? 'unknown',
-      download: fileName,
-      target: '_blank'
-    }
+    const href = getFileHref(id, fileName)
+    // Without a usable address the name stays plain text.
+    const linkAttributes =
+      href !== undefined
+        ? {
+            class: 'file-name',
+            href,
+            type: fileType ?? 'unknown',
+            download: fileName,
+            target: '_blank',
+            rel: 'noopener noreferrer'
+          }
+        : { class: 'file-name' }
     const icon = document.createElement('div')
     icon.classList.add('icon')
     if (typeof fileType === 'string' && fileType.startsWith('image')) {

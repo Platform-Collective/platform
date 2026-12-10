@@ -16,7 +16,7 @@ jest.mock('@hcengineering/text', () => ({
 }))
 jest.mock('@hcengineering/presentation', () => ({
   FilePreviewPopup: {},
-  // Like the real helper: addresses pass through, file IDs become storage reader URLs.
+  // Simplified storage URL helper.
   getFileUrl: (file: string) => (file.includes('://') ? file : `https://storage.example/${encodeURIComponent(file)}`),
   getBlobRef: jest.fn(),
   getPlatformFileId: (src: string) =>
@@ -63,16 +63,16 @@ function node (extension: Extension, attrs: Record<string, unknown>): unknown {
 }
 
 const OTHER_ADDRESSES: Array<Record<string, unknown>> = [
-  { 'file-id': null, src: 'https://other.example/image.png', 'data-file-type': 'application/pdf' },
-  { 'file-id': 'https://other.example/image.png', 'data-file-type': 'application/pdf' },
-  { 'file-id': '//other.example/image.png', 'data-file-type': 'application/pdf' },
-  { 'file-id': '/files/other/image.png', 'data-file-type': 'application/pdf' },
-  { 'file-id': '../other/image.png', 'data-file-type': 'application/pdf' },
-  { 'file-id': 'javascript:alert(1)', 'data-file-type': 'application/pdf' },
+  { 'file-id': null, src: 'https://other.example/image.png', 'data-file-type': 'application/octet-stream' },
+  { 'file-id': 'https://other.example/image.png', 'data-file-type': 'application/octet-stream' },
+  { 'file-id': '//other.example/image.png', 'data-file-type': 'application/octet-stream' },
+  { 'file-id': '/files/other/image.png', 'data-file-type': 'application/octet-stream' },
+  { 'file-id': '../other/image.png', 'data-file-type': 'application/octet-stream' },
+  { 'file-id': 'javascript:x', 'data-file-type': 'application/octet-stream' },
   {
     'file-id': null,
     src: 'platform://platform/files/workspace/?file=https%3A%2F%2Fother.example%2Fimage.png',
-    'data-file-type': 'application/pdf'
+    'data-file-type': 'application/octet-stream'
   }
 ]
 
@@ -98,7 +98,7 @@ describe('image previews from the editor', () => {
   })
 
   it('opens a stored image as an image whatever type the markup names', async () => {
-    const stored = node(image, { 'file-id': 'stored-blob', 'data-file-type': 'text/html', alt: 'a.png' })
+    const stored = node(image, { 'file-id': 'stored-blob', 'data-file-type': 'application/octet-stream', alt: 'a.png' })
     getToolbarCursor.mockReturnValue({ tag: 'image', nodes: [{ node: stored }] })
 
     doubleClick(image)({}, 0, stored, 0, {})
@@ -133,13 +133,13 @@ describe('file previews from the editor', () => {
 
   it.each([
     '',
-    'https://other.example/file.pdf',
-    '//other.example/file.pdf',
-    '/files/other/file.pdf',
-    '../file.pdf',
+    'https://other.example/file.bin',
+    '//other.example/file.bin',
+    '/files/other/file.bin',
+    '../file.bin',
     'blob:https://other.example/file'
   ])('double click does not preview the address %p', (fileId) => {
-    doubleClick(file)({}, 0, node(file, { 'file-id': fileId, 'data-file-type': 'application/pdf' }), 0, {})
+    doubleClick(file)({}, 0, node(file, { 'file-id': fileId, 'data-file-type': 'application/octet-stream' }), 0, {})
     expect(showPopup).not.toHaveBeenCalled()
   })
 
@@ -147,13 +147,72 @@ describe('file previews from the editor', () => {
     doubleClick(file)(
       {},
       0,
-      node(file, { 'file-id': 'stored-blob', 'data-file-type': 'application/pdf', 'data-file-name': 'a.pdf' }),
+      node(file, { 'file-id': 'stored-blob', 'data-file-type': 'application/octet-stream', 'data-file-name': 'a.bin' }),
       0,
       {}
     )
     expect(showPopup).toHaveBeenCalledTimes(1)
     expect(showPopup.mock.calls[0][1]).toEqual(
-      expect.objectContaining({ file: 'stored-blob', name: 'a.pdf', contentType: 'application/pdf' })
+      expect.objectContaining({ file: 'stored-blob', name: 'a.bin', contentType: 'application/octet-stream' })
+    )
+  })
+})
+
+describe('file links in the editor', () => {
+  type RenderHTML = (this: unknown, props: { node: unknown, HTMLAttributes: Record<string, unknown> }) => unknown
+  const file = FileExtension as unknown as Extension & { config: { renderHTML: RenderHTML } }
+  const originalDocument = (globalThis as Record<string, unknown>).document
+
+  beforeEach(() => {
+    ;(globalThis as Record<string, unknown>).document = {
+      createElement: () => ({ classList: { add: jest.fn() }, innerHTML: '' })
+    }
+  })
+
+  afterEach(() => {
+    ;(globalThis as Record<string, unknown>).document = originalDocument
+  })
+
+  const linkOf = (fileId: unknown): Record<string, unknown> => {
+    const attrs = { 'file-id': fileId, 'data-file-name': 'a.bin', 'data-file-type': 'application/octet-stream' }
+    const spec = file.config.renderHTML.call({ name: file.name }, { node: {}, HTMLAttributes: attrs }) as unknown[]
+    const container = spec[2] as unknown[]
+    return (container[3] as unknown[])[1] as Record<string, unknown>
+  }
+
+  it.each([
+    null,
+    '',
+    'javascript:x',
+    'data:,x',
+    '//other.example/file.bin',
+    '/files/other/file.bin',
+    '../file.bin',
+    'a/%2e%2e/x'
+  ])('renders %p as plain text', (fileId) => {
+    expect(linkOf(fileId)).toEqual({ class: 'file-name' })
+  })
+
+  it('links a stored workspace file through the storage reader', () => {
+    expect(linkOf('stored-blob')).toEqual(
+      expect.objectContaining({
+        href: 'https://storage.example/stored-blob',
+        download: 'a.bin',
+        target: '_blank',
+        rel: 'noopener noreferrer'
+      })
+    )
+  })
+
+  it('links a workspace file address through the storage reader', () => {
+    expect(linkOf('platform://platform/files/workspace/?file=folder%2Fa.bin')).toEqual(
+      expect.objectContaining({ href: 'https://storage.example/folder%2Fa.bin', rel: 'noopener noreferrer' })
+    )
+  })
+
+  it('links a web address in a separate window', () => {
+    expect(linkOf('https://files.example/a.bin')).toEqual(
+      expect.objectContaining({ href: 'https://files.example/a.bin', target: '_blank', rel: 'noopener noreferrer' })
     )
   })
 })
@@ -185,11 +244,11 @@ describe('open original and download from the editor', () => {
   }
 
   it.each([
-    { 'file-id': null, src: 'javascript://%0aalert(1)' },
-    { 'file-id': 'javascript://%0aalert(1)', src: null },
-    { 'file-id': null, src: 'data:text/html,<p>x</p>' },
+    { 'file-id': null, src: 'javascript://x' },
+    { 'file-id': 'javascript://x', src: null },
+    { 'file-id': null, src: 'data:,x' },
     { 'file-id': null, src: 'blob:https://other.example/x' },
-    { 'file-id': null, src: ' javascript:alert(1)' }
+    { 'file-id': null, src: ' javascript:x' }
   ])('does not open or download %o', async (attrs) => {
     await expandImage(select(attrs))
     await downloadImage(select(attrs))

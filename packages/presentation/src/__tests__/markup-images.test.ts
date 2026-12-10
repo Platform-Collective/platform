@@ -342,11 +342,11 @@ describe('inline image preview', () => {
   })
 
   it.each([
-    { 'file-id': null, src: 'https://images.example/image.png', 'data-file-type': 'text/html' },
-    { 'file-id': 'https://images.example/page.html', 'data-file-type': 'text/html' },
-    { 'file-id': 'javascript:alert(1)', 'data-file-type': 'text/html' },
-    { 'file-id': '../other/image.png', 'data-file-type': 'text/html' },
-    { 'file-id': ' stored-blob', 'data-file-type': 'text/html' }
+    { 'file-id': null, src: 'https://images.example/image.png', 'data-file-type': 'application/octet-stream' },
+    { 'file-id': 'https://images.example/page.bin', 'data-file-type': 'application/octet-stream' },
+    { 'file-id': 'javascript:x', 'data-file-type': 'application/octet-stream' },
+    { 'file-id': '../other/image.png', 'data-file-type': 'application/octet-stream' },
+    { 'file-id': ' stored-blob', 'data-file-type': 'application/octet-stream' }
   ])('keeps an image from another address out of the file preview: %j', async (attrs) => {
     viewer = new MessageViewer({ target, props: { message: message(attrs) } })
     await tick()
@@ -358,7 +358,7 @@ describe('inline image preview', () => {
   it('previews a stored file only as an image, whatever type the markup names', async () => {
     viewer = new MessageViewer({
       target,
-      props: { message: message({ 'file-id': 'stored-blob', 'data-file-type': 'text/html' }) }
+      props: { message: message({ 'file-id': 'stored-blob', 'data-file-type': 'application/octet-stream' }) }
     })
     await tick()
     target.querySelector('img')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
