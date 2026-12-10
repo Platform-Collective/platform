@@ -19,6 +19,14 @@ export function getPanelLocation (fragment: string | undefined, component: unkno
   }
 }
 
+/**
+ * Tracks the card panels opened one after another so that Escape can step back.
+ *
+ * The history behaves like a browser stack: opening a card pushes the previous one,
+ * and opening a link that points back to the card directly below the current one
+ * counts as "back" and pops it. Following a link back to an earlier card therefore
+ * shortens the history: A -> B -> A leaves no history, while A -> B -> C -> B leaves A.
+ */
 export class PanelHistory {
   private current: string | undefined
   private readonly items: string[] = []

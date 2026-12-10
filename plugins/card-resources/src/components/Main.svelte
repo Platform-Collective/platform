@@ -34,8 +34,7 @@
     if (panel !== undefined || !isCardLink) {
       cardPanelHistory.update(panel?.fragment)
     }
-    _class = panel?._class as Ref<Class<Doc>> | undefined
-    _class ??= loc.path[4]
+    _class = loc.path[4]
   })
 
   onDestroy(() => {

@@ -44,6 +44,17 @@ describe('PanelHistory', () => {
     expect(history.back()).toBeUndefined()
   })
 
+  it('shortens the history when a link returns to an earlier card', () => {
+    const history = new PanelHistory()
+    history.update('card-a')
+    history.update('card-b')
+    history.update('card-c')
+    history.update('card-b')
+
+    expect(history.back()).toBe('card-a')
+    expect(history.back()).toBeUndefined()
+  })
+
   it('keeps the open card when there is nothing to go back to', () => {
     const history = new PanelHistory()
     history.update('card-a')
