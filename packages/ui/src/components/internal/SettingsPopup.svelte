@@ -59,7 +59,8 @@
     'theme'
   )
 
-  const { languagePreference, setLanguage } = getContext<{
+  const { currentLanguage, languagePreference, setLanguage } = getContext<{
+    currentLanguage: Readable<string>
     languagePreference: Readable<string | null>
     setLanguage: (language: string | null) => Promise<void>
   }>('lang')
