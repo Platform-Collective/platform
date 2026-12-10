@@ -573,6 +573,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
 
   const last = localStorage.getItem(locationStorageKeyId)
 
+  // Replace the initial history entry: it has no platform location to go back to
   if (config.INITIAL_URL !== '') {
     console.log('NAVIGATE', config.INITIAL_URL, getCurrentLocation())
     // NavigationExpandedDefault=false fills buggy:
@@ -581,13 +582,11 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
     // navigator is looks like something is broken
     // Should consifer if we want to fix this
     // setMetadata(workbench.metadata.NavigationExpandedDefault, false)
-    navigate({
-      path: config.INITIAL_URL.split('/')
-    })
+    navigate({ path: config.INITIAL_URL.split('/') }, true)
   } else if (last !== null) {
-    navigate(JSON.parse(last))
+    navigate(JSON.parse(last), true)
   } else {
-    navigate({ path: [] })
+    navigate({ path: [] }, true)
   }
 
   console.log('Initial location is: ', getCurrentLocation())
