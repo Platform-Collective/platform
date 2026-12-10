@@ -31,7 +31,8 @@ const priorStates = [
   'collaborative-docs-to-json',
   'accounts-to-social-ids',
   'clean-old-model',
-  'reindex-after-elastic-mapping-change'
+  'reindex-after-elastic-mapping-change',
+  'reindex-after-word-delimiter-analyzer'
 ]
 
 const base: Omit<TypedSpace, '_id'> = {
