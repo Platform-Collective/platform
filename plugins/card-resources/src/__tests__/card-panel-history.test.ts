@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { getPanelLocation, PanelHistory } from '../card-panel-history'
+import { getCardListLocation, getPanelLocation, PanelHistory } from '../card-panel-history'
 
 describe('getPanelLocation', () => {
   it('gets the opened card type from a card panel fragment', () => {
@@ -20,6 +20,21 @@ describe('getPanelLocation', () => {
     const panel = getPanelLocation('view%3Acomponent%3AEditDoc%7Cdoc%7Cview%3Aclass%3ADoc', 'card:component:EditCard')
 
     expect(panel).toBeUndefined()
+  })
+})
+
+describe('getCardListLocation', () => {
+  it('keeps the list type while a card panel of another type is open', () => {
+    const fragment = 'card%3Acomponent%3AEditCard%7Ccard-b%7Ccard%3Aclass%3ATypeB%7Ccontent'
+    const panel = getPanelLocation(fragment, 'card:component:EditCard')
+    const list = getCardListLocation(['workbench', 'ws', 'card', 'space-1', 'card:class:TypeA'])
+
+    expect(panel?._class).toBe('card:class:TypeB')
+    expect(list).toEqual({ space: 'space-1', _class: 'card:class:TypeA' })
+  })
+
+  it('has no list type or space for the type overview', () => {
+    expect(getCardListLocation(['workbench', 'ws', 'card', 'type'])).toEqual({ space: undefined, _class: undefined })
   })
 })
 

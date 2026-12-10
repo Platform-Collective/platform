@@ -19,6 +19,19 @@ export function getPanelLocation (fragment: string | undefined, component: unkno
   }
 }
 
+export interface CardListLocation {
+  space: string | undefined
+  _class: string | undefined
+}
+
+/**
+ * Selects the space and type of the list behind a card panel. The list keeps its own type
+ * (path segment 4) while a card panel is open; the type of the opened card is not used.
+ */
+export function getCardListLocation (path: string[]): CardListLocation {
+  return { space: path[3] === 'type' ? undefined : path[3], _class: path[4] }
+}
+
 /**
  * Tracks the card panels opened one after another so that Escape can step back.
  *

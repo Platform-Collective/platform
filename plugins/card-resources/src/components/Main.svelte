@@ -21,20 +21,21 @@
   import view from '@hcengineering/view'
   import { SpecialView } from '@hcengineering/workbench-resources'
   import { onDestroy } from 'svelte'
-  import { cardPanelHistory, getPanelLocation } from '../card-panel-history'
+  import { cardPanelHistory, getCardListLocation, getPanelLocation } from '../card-panel-history'
   import card from '../plugin'
 
   let _class: Ref<Class<Doc>> | undefined
   let space: Ref<Space> | undefined
 
   const unsubscribe = location.subscribe((loc) => {
-    space = loc.path[3] === 'type' ? undefined : loc.path[3]
+    const list = getCardListLocation(loc.path)
+    space = list.space as Ref<Space> | undefined
     const panel = getPanelLocation(loc.fragment, card.component.EditCard)
     const isCardLink = loc.path[2] === cardId && loc.path[3] !== undefined && loc.path[4] === undefined
     if (panel !== undefined || !isCardLink) {
       cardPanelHistory.update(panel?.fragment)
     }
-    _class = loc.path[4]
+    _class = list._class as Ref<Class<Doc>> | undefined
   })
 
   onDestroy(() => {
