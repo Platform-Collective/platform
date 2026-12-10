@@ -30,7 +30,7 @@ describe('import tool help', () => {
     ['import-clickup-tasks', /import tasks exported from ClickUp as CSV/],
     ['import-notion-to-teamspace', /import extracted archive exported from Notion/],
     ['import-notion-with-teamspaces', /import extracted archive exported from Notion/]
-  ])('describes the input format for %s', (command, description) => {
+  ])('describes the input format for %s', async (command, description) => {
     let output = ''
     program.exitOverride().configureOutput({
       writeOut: (text) => {
@@ -40,7 +40,7 @@ describe('import tool help', () => {
     process.argv = ['node', 'import-tool', command, '--help']
 
     try {
-      importTool()
+      await importTool()
       throw new Error('Expected help to exit')
     } catch (error) {
       expect(error).toBeInstanceOf(CommanderError)
