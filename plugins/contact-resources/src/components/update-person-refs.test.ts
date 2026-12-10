@@ -47,16 +47,18 @@ describe('updateAllRefs', () => {
         getDescendants: (parent: string) =>
           parent === 'scalar-parent' ? ['broken-scalar', 'good-scalar'] : ['broken-array', 'good-array'],
         isDerived: () => false,
+        isMixin: () => false,
         findDomain: () => 'domain'
       }),
       findAll: jest.fn(async (cls: string, query: Record<string, string>) => {
         if (cls === 'attribute') return query['type._class'] === 'ref' ? [scalar] : [array]
         currentClass = cls
         if (cls.startsWith('broken')) throw new Error('Denied')
-        return moved.includes(cls) ? [] : [{ _id: cls }]
+        return moved.includes(cls) ? [] : [{ _id: cls, members: ['source'] }]
       }),
       apply: () => ({
         txes: [{}],
+        update: async () => { moved.push(currentClass) },
         moved: () => {
           moved.push(currentClass)
         },

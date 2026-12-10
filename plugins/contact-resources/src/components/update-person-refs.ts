@@ -46,7 +46,21 @@ export async function updateAllRefs (
           if (values.length === 0) break
           const builder = client.apply(source._id)
           for (const value of values) {
-            await updateAttribute(builder, value, cls, { key: attr.name, attr }, target._id)
+            if (attr.type._class === core.class.ArrOf) {
+              const isMixin = h.isMixin(attr.attributeOf)
+              const data = isMixin ? h.as(value, attr.attributeOf) : value
+              const members = (data as unknown as Record<string, unknown>)[attr.name]
+              if (!Array.isArray(members)) throw new Error('Reference array is missing')
+              const replaced = members.map((item) => item === source._id ? target._id : item)
+              const unique = replaced.filter((item, index) => item !== target._id || replaced.indexOf(item) === index)
+              if (isMixin) {
+                await builder.updateMixin(value._id, cls, value.space, attr.attributeOf, { [attr.name]: unique })
+              } else {
+                await builder.update(value, { [attr.name]: unique })
+              }
+            } else {
+              await updateAttribute(builder, value, cls, { key: attr.name, attr }, target._id)
+            }
           }
           if (builder.txes.length === 0) throw new Error('No reference updates generated')
           await builder.commit()
