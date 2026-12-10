@@ -20,6 +20,7 @@ function mountCard (okAction: () => Promise<void> | void): {
     IconBack: {},
     Label: stub.default,
     Scroller: stub.default,
+    Status: stub.default,
     deviceOptionsStore: {
       subscribe: (run: (value: unknown) => void) => {
         run({ isMobile: false })
@@ -29,6 +30,9 @@ function mountCard (okAction: () => Promise<void> | void): {
     resizeObserver: () => ({}),
     getFocusManager: () => undefined
   })
+  runtime.modules.set('@hcengineering/analytics', { Analytics: { handleError: jest.fn() } })
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  runtime.modules.set('@hcengineering/platform', require('@hcengineering/platform'))
   runtime.modules.set(presentation, { default: { string: { Create: 'create' } } })
   runtime.modules.set(resolve(presentation, 'components/icons/Forward.svelte'), stub)
   const Card = runtime.load(resolve(presentation, 'components/Card.svelte')).default as ComponentConstructor
