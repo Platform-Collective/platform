@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 import { FilePreviewPopup, getFileUrl } from '@hcengineering/presentation'
-import { FileNode, type FileOptions as FileNodeOptions } from '@hcengineering/text'
+import { FileNode, type FileOptions as FileNodeOptions, isWorkspaceFileId } from '@hcengineering/text'
 import { humanReadableFileSize, showPopup } from '@hcengineering/ui'
 import { nodeInputRule } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
@@ -117,8 +117,9 @@ export const FileExtension = FileNode.extend<FileOptions>({
               return
             }
 
-            const fileId = node.attrs['file-id'] ?? ''
-            if (fileId === '') return
+            const fileId = node.attrs['file-id']
+            // Only stored workspace files have a preview; addresses are not file IDs.
+            if (!isWorkspaceFileId(fileId)) return
             const fileName = node.attrs['data-file-name'] ?? ''
             const fileType = node.attrs['data-file-type'] ?? ''
 

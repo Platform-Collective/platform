@@ -343,7 +343,10 @@ describe('inline image preview', () => {
 
   it.each([
     { 'file-id': null, src: 'https://images.example/image.png', 'data-file-type': 'text/html' },
-    { 'file-id': 'https://images.example/page.html', 'data-file-type': 'text/html' }
+    { 'file-id': 'https://images.example/page.html', 'data-file-type': 'text/html' },
+    { 'file-id': 'javascript:alert(1)', 'data-file-type': 'text/html' },
+    { 'file-id': '../other/image.png', 'data-file-type': 'text/html' },
+    { 'file-id': ' stored-blob', 'data-file-type': 'text/html' }
   ])('keeps an image from another address out of the file preview: %j', async (attrs) => {
     viewer = new MessageViewer({ target, props: { message: message(attrs) } })
     await tick()
@@ -359,7 +362,21 @@ describe('inline image preview', () => {
     })
     await tick()
     target.querySelector('img')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    expect(openImagePreview).toHaveBeenCalledWith(expect.objectContaining({ file: 'stored-blob', contentType: 'image/*' }))
+    expect(openImagePreview).toHaveBeenCalledWith(
+      expect.objectContaining({ file: 'stored-blob', contentType: 'image/*' })
+    )
+  })
+
+  it('previews a stored file with the image type in lower case', async () => {
+    viewer = new MessageViewer({
+      target,
+      props: { message: message({ 'file-id': 'stored-blob', 'data-file-type': 'IMAGE/PNG' }) }
+    })
+    await tick()
+    target.querySelector('img')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(openImagePreview).toHaveBeenCalledWith(
+      expect.objectContaining({ file: 'stored-blob', contentType: 'image/png' })
+    )
   })
 
   it('keeps compact thumbnails out of the file preview', async () => {

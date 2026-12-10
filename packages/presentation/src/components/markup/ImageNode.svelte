@@ -1,10 +1,9 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import { type Attrs, isFileId } from '@hcengineering/text'
+  import { type Attrs, getImagePreviewType, isFileId, isWorkspaceFileId } from '@hcengineering/text'
   import type { Blob, Ref } from '@hcengineering/core'
   import { getFileUrl, getPlatformFileId } from '../../file'
   import { getSrcSet } from '../../preview'
-  import { isInlineImageType } from '../../image'
   import { type ImagePreview, openImagePreview } from '../../image-preview'
   import BrokenImage from './BrokenImage.svelte'
 
@@ -46,13 +45,11 @@
   function getPreview(attrs: Attrs, compact: boolean): ImagePreview | undefined {
     if (compact) return undefined
     const file = getFileId(attrs)
-    if (file === undefined) return undefined
-    // The markup's type hint only selects among image previews.
-    const type = attrs['data-file-type']
+    if (!isWorkspaceFileId(file)) return undefined
     return {
-      file: file as Ref<Blob>,
+      file,
       name: attrs.alt != null ? String(attrs.alt) : '',
-      contentType: typeof type === 'string' && isInlineImageType(type) ? type : 'image/*',
+      contentType: getImagePreviewType(attrs['data-file-type']),
       metadata: attrs.width != null ? { originalWidth: attrs.width } : {}
     }
   }

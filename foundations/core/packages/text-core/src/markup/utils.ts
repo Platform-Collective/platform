@@ -25,12 +25,29 @@ import { traverseAllMarks, traverseNode } from './traverse'
 /** @public */
 export const EmptyMarkup: Markup = jsonToMarkup(emptyMarkupNode())
 
-/**
- * Whether a markup attribute identifies a stored workspace file rather than an empty or invalid ID.
- * URL- or path-shaped values are not file IDs: they would be resolved as addresses.
- */
+/** Whether a markup attribute identifies a stored file rather than an empty or invalid ID. */
 export function isFileId (value: unknown): value is Ref<Blob> {
-  return typeof value === 'string' && value !== '' && !value.includes('://') && !value.startsWith('/')
+  return typeof value === 'string' && value !== ''
+}
+
+/**
+ * Whether a markup attribute names a stored workspace file. Only plain keys qualify: no scheme,
+ * no leading or trailing whitespace, no control characters or backslashes, and no empty, "." or
+ * ".." path segments (legacy keys such as "folder/name.png" stay valid). Anything else would be
+ * resolved as an address rather than as a file of the current workspace.
+ */
+export function isWorkspaceFileId (value: unknown): value is Ref<Blob> {
+  if (!isFileId(value) || value.trim() !== value) return false
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\\]/.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) return false
+  return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+}
+
+/** An inline image always opens as an image; other type hints from the markup are ignored. */
+export function getImagePreviewType (value: unknown): string {
+  if (typeof value !== 'string') return 'image/*'
+  const type = value.toLowerCase()
+  return type.startsWith('image/') ? type : 'image/*'
 }
 
 /** @public */

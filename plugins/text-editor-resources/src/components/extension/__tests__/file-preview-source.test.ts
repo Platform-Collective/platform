@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import { type Editor } from '@tiptap/core'
+import { type Plugin } from '@tiptap/pm/state'
+
+import { FileExtension } from '../fileExt'
+import { ImageExtension, downloadImage, expandImage, openImage } from '../imageExt'
+
+const showPopup = jest.fn()
+const getToolbarCursor = jest.fn()
+
+jest.mock('@hcengineering/text', () => ({
+  ImageNode: jest.requireActual('../../../../../../foundations/core/packages/text/src/nodes/image').ImageNode,
+  FileNode: jest.requireActual('../../../../../../foundations/core/packages/text/src/nodes/file').FileNode,
+  ...jest.requireActual('../../../../../../foundations/core/packages/text-core/src/markup/utils')
+}))
+jest.mock('@hcengineering/presentation', () => ({
+  FilePreviewPopup: {},
+  // Like the real helper: addresses pass through, file IDs become storage reader URLs.
+  getFileUrl: (file: string) => (file.includes('://') ? file : `https://storage.example/${encodeURIComponent(file)}`),
+  getBlobRef: jest.fn(),
+  getPlatformFileId: (src: string) =>
+    src.startsWith('platform://platform/files/workspace/?')
+      ? (new URL(src).searchParams.get('file') ?? undefined)
+      : undefined
+}))
+jest.mock('@hcengineering/text-editor', () => ({}))
+jest.mock('@hcengineering/ui', () => ({
+  showPopup: (...args: unknown[]) => showPopup(...args),
+  humanReadableFileSize: jest.fn()
+}))
+jest.mock('../toolbar/toolbar', () => ({
+  CursorSource: {},
+  registerToolbarProvider: jest.fn(),
+  setLoadingState: jest.fn(),
+  getToolbarCursor: (...args: unknown[]) => getToolbarCursor(...args)
+}))
+
+type ClickHandler = (view: unknown, pos: number, node: unknown, nodePos: number, event: unknown) => unknown
+
+interface Extension {
+  name: string
+  options: unknown
+  storage: unknown
+  config: { addProseMirrorPlugins?: (this: unknown) => Plugin[] }
+}
+
+function doubleClick (extension: Extension): ClickHandler {
+  const plugins = extension.config.addProseMirrorPlugins?.call({
+    name: extension.name,
+    options: extension.options,
+    storage: extension.storage,
+    editor: {},
+    type: {},
+    parent: undefined
+  })
+  const props = plugins?.[0].props as { handleDoubleClickOn: ClickHandler }
+  return props.handleDoubleClickOn
+}
+
+function node (extension: Extension, attrs: Record<string, unknown>): unknown {
+  return { type: { name: extension.name }, attrs }
+}
+
+const OTHER_ADDRESSES: Array<Record<string, unknown>> = [
+  { 'file-id': null, src: 'https://other.example/image.png', 'data-file-type': 'application/pdf' },
+  { 'file-id': 'https://other.example/image.png', 'data-file-type': 'application/pdf' },
+  { 'file-id': '//other.example/image.png', 'data-file-type': 'application/pdf' },
+  { 'file-id': '/files/other/image.png', 'data-file-type': 'application/pdf' },
+  { 'file-id': '../other/image.png', 'data-file-type': 'application/pdf' },
+  { 'file-id': 'javascript:alert(1)', 'data-file-type': 'application/pdf' },
+  {
+    'file-id': null,
+    src: 'platform://platform/files/workspace/?file=https%3A%2F%2Fother.example%2Fimage.png',
+    'data-file-type': 'application/pdf'
+  }
+]
+
+describe('image previews from the editor', () => {
+  const image = ImageExtension as unknown as Extension
+
+  beforeEach(() => {
+    showPopup.mockReset()
+    // The Open action waits until the popup closes.
+    showPopup.mockImplementation((_c, _p, _a, onClose?: () => void) => onClose?.())
+    getToolbarCursor.mockReset()
+  })
+
+  it.each(OTHER_ADDRESSES)('double click keeps %o a plain image', (attrs) => {
+    doubleClick(image)({}, 0, node(image, attrs), 0, {})
+    expect(showPopup).not.toHaveBeenCalled()
+  })
+
+  it.each(OTHER_ADDRESSES)('the Open action keeps %o a plain image', async (attrs) => {
+    getToolbarCursor.mockReturnValue({ tag: 'image', nodes: [{ node: node(image, attrs) }] })
+    await openImage({ state: {} } as unknown as Editor)
+    expect(showPopup).not.toHaveBeenCalled()
+  })
+
+  it('opens a stored image as an image whatever type the markup names', async () => {
+    const stored = node(image, { 'file-id': 'stored-blob', 'data-file-type': 'text/html', alt: 'a.png' })
+    getToolbarCursor.mockReturnValue({ tag: 'image', nodes: [{ node: stored }] })
+
+    doubleClick(image)({}, 0, stored, 0, {})
+    await openImage({ state: {} } as unknown as Editor)
+
+    expect(showPopup).toHaveBeenCalledTimes(2)
+    for (const call of showPopup.mock.calls) {
+      expect(call[1]).toEqual(expect.objectContaining({ file: 'stored-blob', contentType: 'image/*' }))
+    }
+  })
+
+  it('opens a stored image from a workspace file address', () => {
+    const stored = node(image, { 'file-id': null, src: 'platform://platform/files/workspace/?file=folder%2Fa.png' })
+    doubleClick(image)({}, 0, stored, 0, {})
+    expect(showPopup.mock.calls[0][1]).toEqual(
+      expect.objectContaining({ file: 'folder/a.png', contentType: 'image/*' })
+    )
+  })
+
+  it('keeps an image type named by the markup', () => {
+    doubleClick(image)({}, 0, node(image, { 'file-id': 'stored-blob', 'data-file-type': 'IMAGE/PNG' }), 0, {})
+    expect(showPopup.mock.calls[0][1]).toEqual(expect.objectContaining({ contentType: 'image/png' }))
+  })
+})
+
+describe('file previews from the editor', () => {
+  const file = FileExtension as unknown as Extension
+
+  beforeEach(() => {
+    showPopup.mockReset()
+  })
+
+  it.each([
+    '',
+    'https://other.example/file.pdf',
+    '//other.example/file.pdf',
+    '/files/other/file.pdf',
+    '../file.pdf',
+    'blob:https://other.example/file'
+  ])('double click does not preview the address %p', (fileId) => {
+    doubleClick(file)({}, 0, node(file, { 'file-id': fileId, 'data-file-type': 'application/pdf' }), 0, {})
+    expect(showPopup).not.toHaveBeenCalled()
+  })
+
+  it('previews a stored workspace file', () => {
+    doubleClick(file)(
+      {},
+      0,
+      node(file, { 'file-id': 'stored-blob', 'data-file-type': 'application/pdf', 'data-file-name': 'a.pdf' }),
+      0,
+      {}
+    )
+    expect(showPopup).toHaveBeenCalledTimes(1)
+    expect(showPopup.mock.calls[0][1]).toEqual(
+      expect.objectContaining({ file: 'stored-blob', name: 'a.pdf', contentType: 'application/pdf' })
+    )
+  })
+})
+
+describe('open original and download from the editor', () => {
+  const image = ImageExtension as unknown as Extension
+  const open = jest.fn()
+  const click = jest.fn()
+  let link: Record<string, unknown> = {}
+  const originalWindow = (globalThis as Record<string, unknown>).window
+  const originalDocument = (globalThis as Record<string, unknown>).document
+
+  beforeEach(() => {
+    open.mockReset()
+    click.mockReset()
+    link = { style: {}, click }
+    ;(globalThis as Record<string, unknown>).window = { open }
+    ;(globalThis as Record<string, unknown>).document = { createElement: () => link }
+  })
+
+  afterEach(() => {
+    ;(globalThis as Record<string, unknown>).window = originalWindow
+    ;(globalThis as Record<string, unknown>).document = originalDocument
+  })
+
+  const select = (attrs: Record<string, unknown>): Editor => {
+    getToolbarCursor.mockReturnValue({ tag: 'image', nodes: [{ node: node(image, attrs) }] })
+    return { state: {} } as unknown as Editor
+  }
+
+  it.each([
+    { 'file-id': null, src: 'javascript://%0aalert(1)' },
+    { 'file-id': 'javascript://%0aalert(1)', src: null },
+    { 'file-id': null, src: 'data:text/html,<p>x</p>' },
+    { 'file-id': null, src: 'blob:https://other.example/x' },
+    { 'file-id': null, src: ' javascript:alert(1)' }
+  ])('does not open or download %o', async (attrs) => {
+    await expandImage(select(attrs))
+    await downloadImage(select(attrs))
+    expect(open).not.toHaveBeenCalled()
+    expect(click).not.toHaveBeenCalled()
+  })
+
+  it('opens a web image in a separate window', async () => {
+    await expandImage(select({ 'file-id': null, src: 'https://images.example/a.png' }))
+    expect(open).toHaveBeenCalledWith('https://images.example/a.png', '_blank', 'noopener,noreferrer')
+  })
+
+  it('opens and downloads a stored workspace file through the storage reader', async () => {
+    await expandImage(select({ 'file-id': 'stored-blob', src: null }))
+    expect(open).toHaveBeenCalledWith('https://storage.example/stored-blob', '_blank', 'noopener,noreferrer')
+    await downloadImage(select({ 'file-id': 'stored-blob', src: null, alt: 'a.png' }))
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(link.href).toBe('https://storage.example/stored-blob')
+    expect(link.rel).toBe('noopener noreferrer')
+  })
+})
