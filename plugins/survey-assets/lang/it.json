@@ -45,7 +45,7 @@
     "ValidateInfo": "Ecco come apparirà il modulo per gli utenti. Prova a inserire risposte e selezionare opzioni per testare il sondaggio. L'icona verde in alto indica che il modulo è correttamente compilato.",
     "ValidateOk": "Il modulo è correttamente compilato",
     "EditAnswers": "Modifica risposte",
-    "ConfigLabel": "Sondaggi",
+    "ConfigLabel": "Sondaggio (beta)",
     "ConfigDescription": "Estensione per gestire i sondaggi"
   }
 }

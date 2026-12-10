@@ -20,6 +20,6 @@
         "NoVariantsForProduct": "이 제품에 변형 없음",
         "CreateVariant": "변형 만들기",
         "ConfigLabel": "재고",
-        "ConfigDescription": "재고 관리 확장 기능"
+        "ConfigDescription": "재고를 정리하고 관리합니다."
     }
 }

@@ -30,7 +30,7 @@
     "PRClosedAt": "Zavřeno v",
     "MergeCommitSHA": "SHA sloučeného commitu",
     "ConfigLabel": "Github",
-    "ConfigDescription": "Obousměrná synchronizace s Github",
+    "ConfigDescription": "Synchronizujte úkoly a pull requesty s GitHubem.",
     "Authorize": "Autorizovat {title} GitHub App",
     "ReAuthorize": "Znovu autorizovat {title} GitHub App",
     "PleaseAuthorizeAs": "Musíte autorizovat {title} GitHub App pro přístup k vašemu GitHub účtu.",

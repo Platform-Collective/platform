@@ -101,7 +101,7 @@
     "DeleteChecklist": "Удалить список задач",
     "DeleteChecklistConfirm": "Удаление списка задач необратимо, и не будет возможности его вернуть.",
     "ConvertToCard": "Конвертировать в карточку",
-    "ConfigLabel": "Доски",
+    "ConfigLabel": "Boards",
     "ConfigDescription": "Расширение для управления канбан досками."
   }
 }

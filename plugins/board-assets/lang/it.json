@@ -101,7 +101,7 @@
     "DeleteChecklist": "Elimina lista di checkbox",
     "DeleteChecklistConfirm": "L'eliminazione di una lista di checkbox è permanente e non c'è modo di recuperarla.",
     "ConvertToCard": "Converti in scheda",
-    "ConfigLabel": "Bacheca",
+    "ConfigLabel": "Bacheche",
     "ConfigDescription": "Estensione per gestire bacheche Kanban."
   }
 }

@@ -1,7 +1,7 @@
 {
     "string": {
         "BitrixTokenUrl": "Bitrix24 토큰 URL",
-        "Bitrix": "",
+        "Bitrix": "Bitrix24",
         "BitrixDesc": "Bitrix 24 연동",
         "Settings": "설정",
         "NotAllowed": "관리자 권한이 없어 허용되지 않습니다",

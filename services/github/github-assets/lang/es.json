@@ -30,7 +30,7 @@
     "PRClosedAt": "Cerrado en",
     "MergeCommitSHA": "SHA del commit de fusión",
     "ConfigLabel": "Github",
-    "ConfigDescription": "Sincronización bidireccional con Github",
+    "ConfigDescription": "Sincroniza incidencias y solicitudes de incorporación de cambios con GitHub.",
     "Authorize": "Autorizar {title} GitHub App",
     "ReAuthorize": "Re-autorizar {title} GitHub App",
     "PleaseAuthorizeAs": "Necesitas autorizar la {title} GitHub App para acceder a tu cuenta de GitHub.",

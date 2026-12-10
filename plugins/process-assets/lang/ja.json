@@ -126,7 +126,7 @@
     "Filter": "フィルター",
     "AllMatchValue": "一致するすべての値",
     "FirstMatchValue": "最初の一致する値",
-    "ConfigLabel": "プロセス構成",
+    "ConfigLabel": "プロセス",
     "ConfigDescription": "ワークフローやビジネスプロセスを自動化するためのプロセスを定義します。",
     "RunProcessPermission": "プロセスを実行",
     "CancelProcessPermission": "プロセスをキャンセル",
