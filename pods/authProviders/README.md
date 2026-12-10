@@ -77,10 +77,15 @@ Google, GitHub and OpenID Connect logins store the provider's profile image
 URL (the passport `photos` entry, or the OIDC `picture` claim from the
 userinfo response) on the account. A workspace uses it as the member's avatar
 only while the member still has the default color avatar or a previously
-synced provider avatar; an uploaded image, Gravatar or a chosen color is kept.
+synced provider avatar; an uploaded image, Gravatar, a chosen color or an
+external avatar set by another integration is kept. Synced avatars are marked
+with `avatarProps.source: 'provider'`, and only marked avatars are replaced or
+cleared. Avatars synced before this marker existed are not marked, so they are
+no longer refreshed or cleared.
 When the provider no longer sends a usable URL, the stored URL is cleared and a
 synced provider avatar falls back to the color avatar on the next workspace
-login.
+login. The last login wins: a member who signs in with one provider and later
+with another provider that sends no picture loses the first provider's avatar.
 
 - Only absolute `https:` URLs without credentials are accepted.
 - The image is not copied. Browsers load it directly from the provider, so

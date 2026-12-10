@@ -129,6 +129,8 @@ export interface AvatarInfo extends Doc {
   avatarProps?: {
     color?: string
     url?: string
+    /** Set to 'provider' when the avatar was synced from an identity provider */
+    source?: string
   }
 }
 

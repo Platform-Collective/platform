@@ -427,13 +427,22 @@ export function getExternalAvatarUrl (person: Pick<AvatarInfo, 'avatarProps'>): 
   return normalizeExternalAvatarUrl(person.avatarProps?.url)
 }
 
+/** Marker stored in avatarProps.source for avatars that were synced from an identity provider. */
+export const PROVIDER_AVATAR_SOURCE = 'provider'
+
+/** True for an external avatar that was set by the identity provider sync (not by another integration). */
+export function isProviderAvatar (person: Pick<AvatarInfo, 'avatarType' | 'avatarProps'>): boolean {
+  return person.avatarType === AvatarType.EXTERNAL && person.avatarProps?.source === PROVIDER_AVATAR_SOURCE
+}
+
 /**
  * Returns the avatar fields to apply for an avatar URL provided by an identity provider
- * (OIDC/OAuth), or undefined when nothing should change. Only the default color avatar and a
- * previously synced external avatar are replaced; an uploaded image, Gravatar or an explicitly
- * chosen color are kept. When the provider no longer sends a usable avatar, a previously synced
- * external avatar falls back to the default color avatar. Pass undefined as person for a person
- * that is about to be created.
+ * (OIDC/OAuth), or undefined when nothing should change. Only the default color avatar and an
+ * avatar previously synced from a provider (marked with avatarProps.source) are replaced; an
+ * uploaded image, Gravatar, an explicitly chosen color and external avatars set by other
+ * integrations are kept. When the provider no longer sends a usable avatar, a previously synced
+ * avatar falls back to the default color avatar. Pass undefined as person for a person that is
+ * about to be created.
  */
 export function getProviderAvatarUpdate (
   person: Pick<AvatarInfo, 'avatarType' | 'avatar' | 'avatarProps'> | undefined,
@@ -441,12 +450,14 @@ export function getProviderAvatarUpdate (
 ): Pick<AvatarInfo, 'avatarType' | 'avatarProps'> | undefined {
   const url = normalizeExternalAvatarUrl(avatarUrl)
   if (url === undefined) {
-    return person?.avatarType === AvatarType.EXTERNAL ? { avatarType: AvatarType.COLOR, avatarProps: {} } : undefined
+    return person !== undefined && isProviderAvatar(person)
+      ? { avatarType: AvatarType.COLOR, avatarProps: {} }
+      : undefined
   }
-  const update = { avatarType: AvatarType.EXTERNAL, avatarProps: { url } }
+  const update = { avatarType: AvatarType.EXTERNAL, avatarProps: { url, source: PROVIDER_AVATAR_SOURCE } }
   if (person === undefined) return update
 
-  if (person.avatarType === AvatarType.EXTERNAL) {
+  if (isProviderAvatar(person)) {
     return person.avatarProps?.url === url ? undefined : update
   }
 

@@ -17,7 +17,9 @@ import contact, { AvatarType } from '..'
 import { getAvatarProviderId, getExternalAvatarUrl, getProviderAvatarUpdate } from '../utils'
 
 const url = 'https://idp.example.com/avatar.png'
-const external = { avatarType: AvatarType.EXTERNAL, avatarProps: { url } }
+const external = { avatarType: AvatarType.EXTERNAL, avatarProps: { url, source: 'provider' } }
+// External avatar created by another integration, not by the provider sync
+const foreign = { avatarType: AvatarType.EXTERNAL, avatarProps: { url: 'https://avatars.example.com/u/1' } }
 
 describe('getProviderAvatarUpdate', () => {
   it('uses the provider avatar for a new person', () => {
@@ -35,6 +37,12 @@ describe('getProviderAvatarUpdate', () => {
     const cleared = { avatarType: AvatarType.COLOR, avatarProps: {} }
     expect(getProviderAvatarUpdate(external, undefined)).toEqual(cleared)
     expect(getProviderAvatarUpdate(external, 'http://idp.example.com/a.png')).toEqual(cleared)
+  })
+
+  it('keeps an external avatar that was not set by the provider sync', () => {
+    expect(getProviderAvatarUpdate(foreign, undefined)).toBeUndefined()
+    expect(getProviderAvatarUpdate(foreign, 'http://idp.example.com/a.png')).toBeUndefined()
+    expect(getProviderAvatarUpdate(foreign, url)).toBeUndefined()
   })
 
   it('keeps other avatars when the provider sends none', () => {
@@ -55,7 +63,7 @@ describe('getProviderAvatarUpdate', () => {
   it('refreshes a previously synced external avatar', () => {
     expect(
       getProviderAvatarUpdate(
-        { avatarType: AvatarType.EXTERNAL, avatarProps: { url: 'https://old.example.com/a' } },
+        { avatarType: AvatarType.EXTERNAL, avatarProps: { url: 'https://old.example.com/a', source: 'provider' } },
         url
       )
     ).toEqual(external)
