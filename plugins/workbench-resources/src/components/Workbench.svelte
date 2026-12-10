@@ -1446,16 +1446,22 @@
   }
 
   .cover {
-    position: fixed;
+    // Cover the main pane while keeping the adjacent sidebar interactive.
+    position: absolute;
+    inset: 0;
     display: none;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
     z-index: 10;
 
     &.shown {
       display: block;
+    }
+  }
+
+  @media (max-width: 480px) {
+    // The floating navigator spans the main pane in the mobile layout, so the cover has to reach
+    // the strip beside it to keep tap-outside-to-close working.
+    :global(.mobile-theme) .cover {
+      position: fixed;
     }
   }
 
