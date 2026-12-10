@@ -194,8 +194,8 @@ describe('file links in the editor', () => {
   it.each([
     null,
     '',
-    'javascript:x',
-    'data:,x',
+    'mailto:x@example.com',
+    'ftp://files.example/a.bin',
     '//other.example/file.bin',
     '/files/other/file.bin',
     '../file.bin',
