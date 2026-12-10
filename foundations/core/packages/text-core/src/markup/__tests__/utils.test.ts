@@ -1,4 +1,12 @@
-import { hashAttrs, isEmptyMarkup, isFileId, jsonToMarkup, stripHash } from '../utils'
+import {
+  getImagePreviewType,
+  hashAttrs,
+  isEmptyMarkup,
+  isFileId,
+  isWorkspaceFileId,
+  jsonToMarkup,
+  stripHash
+} from '../utils'
 import { MarkupNodeType } from '../model'
 import { nodeDoc, nodeGif, nodeParagraph, nodeText } from '../dsl'
 
@@ -79,21 +87,72 @@ describe('isEmptyMarkup with a gif node', () => {
 })
 
 describe('isFileId', () => {
-  it('accepts a stored file id', () => {
+  it('accepts any non-empty string', () => {
     expect(isFileId('6578a1b2c3d4e5f6a7b8c9d0')).toBe(true)
+    expect(isFileId('https://images.example/image.png')).toBe(true)
+  })
+
+  it.each(['', null, undefined, 42, false])('rejects %j', (value) => {
+    expect(isFileId(value)).toBe(false)
+  })
+})
+
+describe('isWorkspaceFileId', () => {
+  it('accepts stored file IDs', () => {
+    expect(isWorkspaceFileId('6f1e0c3a-1b2c-4d5e-8f90-1234567890ab')).toBe(true)
+    expect(isWorkspaceFileId('folder/image +.png')).toBe(true)
+    expect(isWorkspaceFileId('65f1a0b2c3d4e5f6a7b8c9d0')).toBe(true)
+    expect(isWorkspaceFileId('image.v2.png')).toBe(true)
   })
 
   it.each([
-    '',
-    null,
-    undefined,
-    42,
-    false,
-    'https://images.example/image.png',
+    ' ',
+    '   ',
+    '\t',
+    '.',
+    '..',
+    '../x',
+    'a/../b',
+    'a/./b',
+    'a//b',
+    'a/',
+    ' x',
+    'x ',
+    'a\\b',
+    'x\u0000',
+    'javascript:alert(1)',
     'javascript://x',
-    '//host/image.png',
-    '/path/image.png'
-  ])('rejects %j', (value) => {
-    expect(isFileId(value)).toBe(false)
+    'data:text/html,x',
+    'blob:abc'
+  ])('rejects the address-like value %p', (value) => {
+    expect(isWorkspaceFileId(value)).toBe(false)
   })
+
+  it.each([
+    undefined,
+    null,
+    '',
+    42,
+    'https://other.example/x',
+    'blob:https://other.example/x',
+    '//other.example/x',
+    '/files/x',
+    '\\\\other.example\\x'
+  ])('rejects %p', (value) => {
+    expect(isWorkspaceFileId(value)).toBe(false)
+  })
+})
+
+describe('getImagePreviewType', () => {
+  it('keeps image types', () => {
+    expect(getImagePreviewType('image/png')).toBe('image/png')
+    expect(getImagePreviewType('IMAGE/HEIC')).toBe('image/heic')
+  })
+
+  it.each([undefined, null, '', 'application/pdf', 'text/html', ' image/png'])(
+    'falls back to image/* for %p',
+    (value) => {
+      expect(getImagePreviewType(value)).toBe('image/*')
+    }
+  )
 })

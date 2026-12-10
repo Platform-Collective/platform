@@ -16,7 +16,7 @@
 import { notEmpty } from '@hcengineering/core'
 import { getEmbeddedLabel } from '@hcengineering/platform'
 import { FilePreviewPopup, getBlobRef, getFileUrl, getPlatformFileId } from '@hcengineering/presentation'
-import { ImageNode, type ImageOptions } from '@hcengineering/text'
+import { ImageNode, type ImageOptions, getImagePreviewType, isWorkspaceFileId } from '@hcengineering/text'
 import textEditor from '@hcengineering/text-editor'
 import { getEventPositionElement, SelectPopup, showPopup } from '@hcengineering/ui'
 import { type Editor, mergeAttributes, nodeInputRule } from '@tiptap/core'
@@ -123,25 +123,7 @@ export const ImageExtension = ImageNode.extend<ImageOptions>({
             if (node.type.name !== ImageExtension.name) {
               return
             }
-
-            const fileId = node.attrs['file-id'] ?? node.attrs.src
-            const fileName = node.attrs.alt ?? ''
-            const fileType = node.attrs['data-file-type'] ?? 'image/*'
-
-            const metadata = node.attrs.width !== undefined ? { originalWidth: node.attrs.width } : {}
-
-            showPopup(
-              FilePreviewPopup,
-              {
-                file: fileId,
-                name: fileName,
-                contentType: fileType,
-                metadata,
-                fullSize: true,
-                showIcon: false
-              },
-              'centered'
-            )
+            openImagePreview(node)
           }
         }
       }),
@@ -306,6 +288,40 @@ function resolveCursor (props: ResolveCursorProps): ToolbarCursor<ImageToolbarCu
   return newCursor
 }
 
+/**
+ * The stored workspace file an image node shows, if any. Images from other addresses have no
+ * file preview and stay plain images.
+ */
+function getPreviewFileId (attrs: Node['attrs']): string | undefined {
+  const fileId = attrs['file-id']
+  if (isWorkspaceFileId(fileId)) return fileId
+  const source = typeof attrs.src === 'string' ? getPlatformFileId(attrs.src) : undefined
+  return isWorkspaceFileId(source) ? source : undefined
+}
+
+function openImagePreview (node: Node): boolean {
+  const fileId = getPreviewFileId(node.attrs)
+  if (fileId === undefined) return false
+  const fileName = node.attrs.alt ?? ''
+  const fileType = getImagePreviewType(node.attrs['data-file-type'])
+
+  const metadata = node.attrs.width !== undefined ? { originalWidth: node.attrs.width } : {}
+
+  showPopup(
+    FilePreviewPopup,
+    {
+      file: fileId,
+      name: fileName,
+      contentType: fileType,
+      metadata,
+      fullSize: true,
+      showIcon: false
+    },
+    'centered'
+  )
+  return true
+}
+
 function getImageNodeFromCursor (state: EditorState): Node | null {
   const cursor = getCursor(state)
 
@@ -322,9 +338,10 @@ export async function openImage (editor: Editor): Promise<void> {
   if (node === null) return
 
   const attributes = node.attrs
-  const fileId = attributes['file-id'] ?? attributes.src
+  const fileId = getPreviewFileId(attributes)
+  if (fileId === undefined) return
   const fileName = attributes.alt ?? ''
-  const fileType = attributes['data-file-type'] ?? 'image/*'
+  const fileType = getImagePreviewType(attributes['data-file-type'])
   await new Promise<void>((resolve) => {
     showPopup(
       FilePreviewPopup,
@@ -351,17 +368,36 @@ function getCursor (state: EditorState): ToolbarCursor<ImageToolbarCursorProps> 
   return cursor
 }
 
+/**
+ * The address to open or download for an image node: the storage reader URL of a stored workspace
+ * file, or a plain http(s) image address. Other sources (javascript:, data:, blob: and the like)
+ * are never navigated to.
+ */
+function getImageNodeHref (attrs: Node['attrs']): string | undefined {
+  const fileId = getPreviewFileId(attrs)
+  if (fileId !== undefined) return getFileUrl(fileId)
+  const src = typeof attrs.src === 'string' ? attrs.src : ''
+  if (!/^https?:\/\//i.test(src)) return undefined
+  try {
+    const { href, protocol } = new URL(src)
+    return protocol === 'https:' || protocol === 'http:' ? href : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function downloadImage (editor: Editor): Promise<void> {
   const node = getImageNodeFromCursor(editor.state)
   if (node === null) return
 
   const attributes = node.attrs
-  const fileId = attributes['file-id'] ?? attributes.src
-  const href = getFileUrl(fileId)
+  const href = getImageNodeHref(attributes)
+  if (href === undefined) return
 
   const link = document.createElement('a')
   link.style.display = 'none'
   link.target = '_blank'
+  link.rel = 'noopener noreferrer'
   link.href = href
   link.download = attributes.title ?? attributes.alt ?? ''
   link.click()
@@ -371,10 +407,9 @@ export async function expandImage (editor: Editor): Promise<void> {
   const node = getImageNodeFromCursor(editor.state)
   if (node === null) return
 
-  const attributes = node.attrs
-  const fileId = attributes['file-id'] ?? attributes.src
-  const url = getFileUrl(fileId)
-  window.open(url, '_blank')
+  const url = getImageNodeHref(node.attrs)
+  if (url === undefined) return
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 export async function moreImageActions (editor: Editor, event: MouseEvent): Promise<void> {
