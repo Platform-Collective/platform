@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
-  import { Button, Label, Toggle } from '@hcengineering/ui'
+  import { Button, Label, Toggle, guardSubmit, onEditorSubmit } from '@hcengineering/ui'
   import globalProfile from '@hcengineering/global-profile'
   import ProfileField from './ProfileField.svelte'
 
@@ -79,12 +79,14 @@
     dispatch('close')
   }
 
+  const saveOnce = guardSubmit(handleSave)
+
   function handleCancel(): void {
     dispatch('close')
   }
 </script>
 
-<div class="popup-container">
+<div class="popup-container" use:onEditorSubmit={saveOnce}>
   <div class="popup-header">
     <Label label={globalProfile.string.EditProfile} />
   </div>
@@ -154,7 +156,7 @@
 
   <div class="popup-footer">
     <Button label={globalProfile.string.Cancel} on:click={handleCancel} />
-    <Button label={globalProfile.string.Save} kind="primary" disabled={!canSubmit} on:click={handleSave} />
+    <Button label={globalProfile.string.Save} kind="primary" disabled={!canSubmit} on:click={saveOnce} />
   </div>
 </div>
 

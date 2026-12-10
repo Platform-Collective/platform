@@ -1,30 +1,33 @@
-import { Extension, type KeyboardShortcutCommand } from '@tiptap/core'
+import { Extension, type Editor, type KeyboardShortcutCommand } from '@tiptap/core'
+
+/** True when the closest surrounding form claimed a save request. */
+export function requestEditorSubmit (editor: Editor): boolean {
+  return !editor.view.dom.dispatchEvent(new Event('editor-submit', { bubbles: true, cancelable: true }))
+}
 
 export interface HandleSubmitExtensionOptions {
-  submit: () => void
-  useModKey?: boolean
+  submit?: () => void
+  breakLinkOnSpace?: boolean
 }
 
 export const HandleSubmitExtension = Extension.create<HandleSubmitExtensionOptions>({
   name: 'handleSubmit',
+  // Mod+Enter must win over code-block/base exitCode; plain Enter stays with the editor.
+  priority: 101,
   addKeyboardShortcuts () {
     const shortcuts: Record<string, KeyboardShortcutCommand> = {
-      Space: () => {
-        if (this.editor.isActive('link')) {
-          this.editor.commands.toggleMark('link')
-        }
-        return false
+      'Mod-Enter': () => {
+        if (this.options.submit === undefined) return requestEditorSubmit(this.editor)
+        this.options.submit()
+        return true
       }
     }
-    const submitHandle = (): boolean => {
-      this.options.submit()
-      return true
-    }
 
-    if (this.options.useModKey === true) {
-      shortcuts['Mod-Enter'] = submitHandle
-    } else {
-      shortcuts.Enter = submitHandle
+    if (this.options.submit !== undefined && this.options.breakLinkOnSpace !== false) {
+      shortcuts.Space = () => {
+        if (this.editor.isActive('link')) this.editor.commands.toggleMark('link')
+        return false
+      }
     }
 
     return shortcuts

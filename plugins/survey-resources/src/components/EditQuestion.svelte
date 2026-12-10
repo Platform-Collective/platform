@@ -351,7 +351,7 @@
       placeholder={survey.string.QuestionPlaceholderEmpty}
       bind:value={inputName}
       on:change={() => {
-        handleChange({ name: inputName })
+        if (!isNewQuestion || haveNonEmptyName) handleChange({ name: inputName })
       }}
     />
     {#if !isNewQuestion}

@@ -78,6 +78,7 @@
         {#if $isEditable}
           <PlainTextEditor
             value={changeControl.description}
+            onSubmit={(input) => input.blur()}
             placeholder={documentsRes.string.DescribeChanges}
             disabled={!$isEditable}
             on:blur={(ev) => {
@@ -96,6 +97,7 @@
         {#if $isEditable}
           <PlainTextEditor
             value={changeControl.reason}
+            onSubmit={(input) => input.blur()}
             placeholder={documentsRes.string.DescribeReason}
             disabled={!$isEditable}
             on:blur={(ev) => {
@@ -114,6 +116,7 @@
         {#if $isEditable}
           <PlainTextEditor
             value={changeControl.impact}
+            onSubmit={(input) => input.blur()}
             placeholder={documentsRes.string.DescribeImpact}
             disabled={!$isEditable}
             on:blur={(ev) => {

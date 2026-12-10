@@ -27,6 +27,8 @@
   } from '@hcengineering/presentation'
   import { StyledTextBox } from '@hcengineering/text-editor-resources'
   import ui, {
+    onEditorSubmit,
+    guardSubmit,
     Button,
     ButtonIcon,
     capitalizeFirstLetter,
@@ -190,6 +192,8 @@
     return title === ''
   }
 
+  const saveOnce = guardSubmit(() => (title !== '' ? saveSchedule() : undefined))
+
   async function saveSchedule(): Promise<void> {
     if (schedule === undefined) {
       const _id = generateId<Schedule>()
@@ -281,7 +285,7 @@
 
 <FocusHandler {manager} />
 
-<div class="scheduleEditor-container">
+<div class="scheduleEditor-container" use:onEditorSubmit={saveOnce}>
   <div class="header flex-between">
     <EditBox
       bind:value={title}
@@ -411,13 +415,7 @@
   <div class="antiDivider noMargin" />
   <div class="flex-between p-5 flex-no-shrink">
     <div />
-    <Button
-      kind="primary"
-      label={view.string.Save}
-      focusIndex={10104}
-      on:click={saveSchedule}
-      disabled={title === ''}
-    />
+    <Button kind="primary" label={view.string.Save} focusIndex={10104} on:click={saveOnce} disabled={title === ''} />
   </div>
 </div>
 
