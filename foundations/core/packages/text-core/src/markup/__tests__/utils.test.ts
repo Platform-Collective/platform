@@ -103,6 +103,10 @@ describe('isWorkspaceFileId', () => {
     expect(isWorkspaceFileId('folder/image +.png')).toBe(true)
     expect(isWorkspaceFileId('65f1a0b2c3d4e5f6a7b8c9d0')).toBe(true)
     expect(isWorkspaceFileId('image.v2.png')).toBe(true)
+    expect(isWorkspaceFileId('folder/my image+1.png')).toBe(true)
+    expect(isWorkspaceFileId('folder/image%20name.png')).toBe(true)
+    expect(isWorkspaceFileId('50%25.png')).toBe(true)
+    expect(isWorkspaceFileId('..a/b..')).toBe(true)
   })
 
   it.each([
@@ -120,10 +124,20 @@ describe('isWorkspaceFileId', () => {
     'x ',
     'a\\b',
     'x\u0000',
-    'javascript:alert(1)',
+    'javascript:x',
     'javascript://x',
-    'data:text/html,x',
-    'blob:abc'
+    'data:,x',
+    'blob:abc',
+    'a/%2e%2e/%2e%2e/x',
+    '%2E%2E/x',
+    'a/.%2e/x',
+    'a/%2e/x',
+    'a%2f..%2fb',
+    'a%5cb',
+    'x?y',
+    'x#y',
+    '%zz',
+    'a/%'
   ])('rejects the address-like value %p', (value) => {
     expect(isWorkspaceFileId(value)).toBe(false)
   })
@@ -149,7 +163,7 @@ describe('getImagePreviewType', () => {
     expect(getImagePreviewType('IMAGE/HEIC')).toBe('image/heic')
   })
 
-  it.each([undefined, null, '', 'application/pdf', 'text/html', ' image/png'])(
+  it.each([undefined, null, '', 'application/octet-stream', 'video/mp4', ' image/png'])(
     'falls back to image/* for %p',
     (value) => {
       expect(getImagePreviewType(value)).toBe('image/*')
