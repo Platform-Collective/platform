@@ -25,9 +25,12 @@ import { traverseAllMarks, traverseNode } from './traverse'
 /** @public */
 export const EmptyMarkup: Markup = jsonToMarkup(emptyMarkupNode())
 
-/** Whether a markup attribute identifies a stored file rather than an empty or invalid ID. */
+/**
+ * Whether a markup attribute identifies a stored workspace file rather than an empty or invalid ID.
+ * URL- or path-shaped values are not file IDs: they would be resolved as addresses.
+ */
 export function isFileId (value: unknown): value is Ref<Blob> {
-  return typeof value === 'string' && value !== ''
+  return typeof value === 'string' && value !== '' && !value.includes('://') && !value.startsWith('/')
 }
 
 /** @public */

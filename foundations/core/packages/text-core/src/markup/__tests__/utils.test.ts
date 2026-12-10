@@ -1,4 +1,4 @@
-import { hashAttrs, isEmptyMarkup, jsonToMarkup, stripHash } from '../utils'
+import { hashAttrs, isEmptyMarkup, isFileId, jsonToMarkup, stripHash } from '../utils'
 import { MarkupNodeType } from '../model'
 import { nodeDoc, nodeGif, nodeParagraph, nodeText } from '../dsl'
 
@@ -75,5 +75,25 @@ describe('isEmptyMarkup with a gif node', () => {
   it('should report undefined and the empty string as empty', () => {
     expect(isEmptyMarkup(undefined)).toBe(true)
     expect(isEmptyMarkup('')).toBe(true)
+  })
+})
+
+describe('isFileId', () => {
+  it('accepts a stored file id', () => {
+    expect(isFileId('6578a1b2c3d4e5f6a7b8c9d0')).toBe(true)
+  })
+
+  it.each([
+    '',
+    null,
+    undefined,
+    42,
+    false,
+    'https://images.example/image.png',
+    'javascript://x',
+    '//host/image.png',
+    '/path/image.png'
+  ])('rejects %j', (value) => {
+    expect(isFileId(value)).toBe(false)
   })
 })
