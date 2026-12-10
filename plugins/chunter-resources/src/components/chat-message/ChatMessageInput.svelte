@@ -335,6 +335,7 @@
 
 <AttachmentRefInput
   focusable
+  inlineImages
   {focusIndex}
   bind:this={inputRef}
   bind:attachments={inputAttachments}
