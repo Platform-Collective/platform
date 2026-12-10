@@ -8,6 +8,10 @@ import { ImageExtension, downloadImage, expandImage, openImage } from '../imageE
 
 const showPopup = jest.fn()
 const getToolbarCursor = jest.fn()
+// Simplified storage URL helper.
+const simpleFileUrl = (file: string): string =>
+  file.includes('://') ? file : `https://storage.example/${encodeURIComponent(file)}`
+let mockFileUrl: (file: string, name?: string) => string = simpleFileUrl
 
 jest.mock('@hcengineering/text', () => ({
   ImageNode: jest.requireActual('../../../../../../foundations/core/packages/text/src/nodes/image').ImageNode,
@@ -16,8 +20,7 @@ jest.mock('@hcengineering/text', () => ({
 }))
 jest.mock('@hcengineering/presentation', () => ({
   FilePreviewPopup: {},
-  // Simplified storage URL helper.
-  getFileUrl: (file: string) => (file.includes('://') ? file : `https://storage.example/${encodeURIComponent(file)}`),
+  getFileUrl: (file: string, name?: string) => mockFileUrl(file, name),
   getBlobRef: jest.fn(),
   getPlatformFileId: (src: string) =>
     src.startsWith('platform://platform/files/workspace/?')
@@ -171,10 +174,18 @@ describe('file links in the editor', () => {
 
   afterEach(() => {
     ;(globalThis as Record<string, unknown>).document = originalDocument
+    mockFileUrl = simpleFileUrl
   })
 
-  const linkOf = (fileId: unknown): Record<string, unknown> => {
-    const attrs = { 'file-id': fileId, 'data-file-name': 'a.bin', 'data-file-type': 'application/octet-stream' }
+  const useFrontStorage = (): void => {
+    const front = '../../../../../../foundations/core/packages/storage-client/src/client/front'
+    const { FrontStorage } = jest.requireActual(front)
+    const storage = new FrontStorage('https://front.example/files')
+    mockFileUrl = (file, name) => storage.getFileUrl('ws', file, name)
+  }
+
+  const linkOf = (fileId: unknown, fileName: unknown = 'a.bin'): Record<string, unknown> => {
+    const attrs = { 'file-id': fileId, 'data-file-name': fileName, 'data-file-type': 'application/octet-stream' }
     const spec = file.config.renderHTML.call({ name: file.name }, { node: {}, HTMLAttributes: attrs }) as unknown[]
     const container = spec[2] as unknown[]
     return (container[3] as unknown[])[1] as Record<string, unknown>
@@ -188,7 +199,9 @@ describe('file links in the editor', () => {
     '//other.example/file.bin',
     '/files/other/file.bin',
     '../file.bin',
-    'a/%2e%2e/x'
+    'a/%2e%2e/x',
+    'x\ud83d',
+    '\ude00x'
   ])('renders %p as plain text', (fileId) => {
     expect(linkOf(fileId)).toEqual({ class: 'file-name' })
   })
@@ -208,6 +221,29 @@ describe('file links in the editor', () => {
     expect(linkOf('platform://platform/files/workspace/?file=folder%2Fa.bin')).toEqual(
       expect.objectContaining({ href: 'https://storage.example/folder%2Fa.bin', rel: 'noopener noreferrer' })
     )
+  })
+
+  it.each(['.', '..', '', ' ', ' .. '])('keeps the link inside the workspace for the file name %p', (fileName) => {
+    useFrontStorage()
+
+    const href = linkOf('stored-blob', fileName).href as string
+    expect(new URL(href).pathname).toBe('/files/ws/file')
+    expect(new URL(href).searchParams.get('file')).toBe('stored-blob')
+  })
+
+  it('keeps an ordinary file name in the link', () => {
+    useFrontStorage()
+
+    expect(new URL(linkOf('stored-blob', 'a b.bin').href as string).pathname).toBe('/files/ws/a%20b.bin')
+  })
+
+  it('renders plain text when the file name cannot be encoded', () => {
+    mockFileUrl = (file, name) => `https://storage.example/${encodeURIComponent(name ?? file)}`
+    expect(linkOf('stored-blob', 'a\ud83d.bin')).toEqual({ class: 'file-name' })
+  })
+
+  it('links a file with a non-BMP character in its key', () => {
+    expect(linkOf('folder/\ud83d\ude00.bin').href).toBe('https://storage.example/folder%2F%F0%9F%98%80.bin')
   })
 
   it('links a web address in a separate window', () => {
