@@ -93,7 +93,12 @@ describe('rejected handshake', () => {
         if (event === 'close') onClose = listener
       })
     }
-    return { ws, emitClose: () => { onClose(); } }
+    return {
+      ws,
+      emitClose: () => {
+        onClose()
+      }
+    }
   }
   const serialize = (resp: unknown): string => JSON.stringify(resp)
 

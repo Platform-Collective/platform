@@ -196,11 +196,11 @@ const mockTokenPayloads: Record<string, { exp?: number, extra?: Record<string, s
 
 const selectWorkspace = jest.fn()
 let finishCookieDeletion: () => void = () => {}
-const deleteCookie = jest.fn(
-  async () => { await new Promise<void>((resolve) => {
-      finishCookieDeletion = resolve
-    }); }
-)
+const deleteCookie = jest.fn(async () => {
+  await new Promise<void>((resolve) => {
+    finishCookieDeletion = resolve
+  })
+})
 
 describe('logout entry points with a pending DELETE /cookie', () => {
   beforeEach(() => {
