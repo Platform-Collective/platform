@@ -341,16 +341,25 @@ describe('inline image preview', () => {
     )
   })
 
-  it('opens an HTTPS image in the file preview without rewriting its URL', async () => {
+  it.each([
+    { 'file-id': null, src: 'https://images.example/image.png', 'data-file-type': 'text/html' },
+    { 'file-id': 'https://images.example/page.html', 'data-file-type': 'text/html' }
+  ])('keeps an image from another address out of the file preview: %j', async (attrs) => {
+    viewer = new MessageViewer({ target, props: { message: message(attrs) } })
+    await tick()
+    target.querySelector('img')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(target.querySelector('.image-preview-trigger')).toBeNull()
+    expect(openImagePreview).not.toHaveBeenCalled()
+  })
+
+  it('previews a stored file only as an image, whatever type the markup names', async () => {
     viewer = new MessageViewer({
       target,
-      props: { message: message({ 'file-id': null, src: 'https://images.example/image.png' }) }
+      props: { message: message({ 'file-id': 'stored-blob', 'data-file-type': 'text/html' }) }
     })
     await tick()
     target.querySelector('img')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-    expect(openImagePreview).toHaveBeenCalledWith(
-      expect.objectContaining({ file: 'https://images.example/image.png', contentType: 'image/*' })
-    )
+    expect(openImagePreview).toHaveBeenCalledWith(expect.objectContaining({ file: 'stored-blob', contentType: 'image/*' }))
   })
 
   it('keeps compact thumbnails out of the file preview', async () => {

@@ -4,6 +4,7 @@
   import type { Blob, Ref } from '@hcengineering/core'
   import { getFileUrl, getPlatformFileId } from '../../file'
   import { getSrcSet } from '../../preview'
+  import { isInlineImageType } from '../../image'
   import { type ImagePreview, openImagePreview } from '../../image-preview'
   import BrokenImage from './BrokenImage.svelte'
 
@@ -15,7 +16,9 @@
   }
 
   function getFileId(attrs: Attrs): string | undefined {
-    return isFileId(attrs['file-id']) ? attrs['file-id'] : getPlatformFileId(getSource(attrs) ?? '')
+    if (isFileId(attrs['file-id'])) return attrs['file-id']
+    const fileId = getPlatformFileId(getSource(attrs) ?? '')
+    return isFileId(fileId) ? fileId : undefined
   }
 
   function isWebUrl(value: string | undefined): value is string {
@@ -38,17 +41,18 @@
     }
   }
 
-  // Full inline images open in the file preview, as in the editor; compact thumbnails stay non-interactive.
+  // Full inline images stored in the workspace open in the file preview, as in the editor.
+  // Compact thumbnails and images from other addresses stay plain images.
   function getPreview(attrs: Attrs, compact: boolean): ImagePreview | undefined {
     if (compact) return undefined
-    const source = getSource(attrs)
-    const file = getFileId(attrs) ?? (isWebUrl(source) ? source : undefined)
+    const file = getFileId(attrs)
     if (file === undefined) return undefined
+    // The markup's type hint only selects among image previews.
     const type = attrs['data-file-type']
     return {
       file: file as Ref<Blob>,
       name: attrs.alt != null ? String(attrs.alt) : '',
-      contentType: typeof type === 'string' && type !== '' ? type : 'image/*',
+      contentType: typeof type === 'string' && isInlineImageType(type) ? type : 'image/*',
       metadata: attrs.width != null ? { originalWidth: attrs.width } : {}
     }
   }
