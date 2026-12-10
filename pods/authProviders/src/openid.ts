@@ -26,6 +26,7 @@ import { getOidcGroups } from './oidcGroups'
 import {
   getAllowedGroups,
   getOidcWorkspaceRoles,
+  warnOnRoleRulesWithoutAllowedGroups,
   resolveOidcRoleGroupRules,
   warnOnEmptyAutoAllowedGroups
 } from './oidcRoleGroups'
@@ -302,6 +303,7 @@ export function registerOpenid (
   const redirectURL = '/auth/openid/callback'
   if (openidClientId === undefined || openidClientSecret === undefined || issuer === undefined) return
   const prompt = getOpenidPrompt(measureCtx)
+  warnOnRoleRulesWithoutAllowedGroups(measureCtx, process.env.OPENID_ROLE_GROUPS, process.env.OPENID_ALLOWED_GROUPS)
   const getRoleRules = async (): Promise<Awaited<ReturnType<typeof resolveOidcRoleGroupRules>>> => {
     const db = await dbPromise
     const rules = await resolveOidcRoleGroupRules(measureCtx, db, process.env.OPENID_ROLE_GROUPS)
@@ -465,7 +467,8 @@ export function registerOpenid (
               last,
               { type: SocialIdType.OIDC, value: user.sub as string },
               effectiveSignUpDisabled,
-              workspaceRoles === undefined
+              // Only open the login transaction when there is something to sync.
+              workspaceRoles === undefined || workspaceRoles.length === 0
                 ? undefined
                 : async (loginInfo, txDb) => {
                     await synchronizeOidcWorkspaceRoles(measureCtx, txDb, loginInfo.account, subject, workspaceRoles)

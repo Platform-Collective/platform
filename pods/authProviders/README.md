@@ -36,6 +36,11 @@ linking:
   workspace role is changed. Group names containing ':', '=' or ','
   cannot be expressed in OPENID_ROLE_GROUPS.
 
+  If `OPENID_ROLE_GROUPS` is set without `OPENID_ALLOWED_GROUPS`, a startup
+  warning is logged: an identity provider that stops sending the `groups` claim
+  then removes each user from every configured workspace at the next login.
+  Without any resolved rule, the login does not use a transaction.
+
   Rules are resolved against the account database on every OIDC callback.
   Workspace creation, re-creation or a changed URL is reflected on the next
   login without restarting the account service. A failed resolution (for
@@ -55,7 +60,9 @@ linking:
   The identity provider is authoritative for workspaces listed in
   `OPENID_ROLE_GROUPS`: manual membership and role changes there are
   overwritten at the user's next OIDC login. Changes take effect on the next
-  login. Removing a membership follows `leaveWorkspace`: the workspace Employee
+  login. Synchronization runs only on OIDC logins: a user removed from every
+  group keeps the membership until the next OIDC login, and keeps it if they
+  sign in with a password or OTP instead. Removing a membership follows `leaveWorkspace`: the workspace Employee
   remains active to preserve the person's workspace history, and existing
   sessions are not terminated. Employee deactivation and immediate session
   revocation are separate administrative operations. Synchronization also runs

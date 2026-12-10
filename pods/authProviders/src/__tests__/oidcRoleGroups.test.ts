@@ -6,6 +6,7 @@ import {
   parseOidcRoleGroupRules,
   resolveOidcRoleGroupRules,
   warnOnEmptyAutoAllowedGroups,
+  warnOnRoleRulesWithoutAllowedGroups,
   type ResolvedOidcRoleGroupRule
 } from '../oidcRoleGroups'
 
@@ -108,5 +109,31 @@ describe('OIDC workspace role group rules', () => {
       workspace: 'missing'
     })
     expect(JSON.stringify((measureCtx.warn as jest.Mock).mock.calls)).not.toContain('secret-group')
+  })
+
+  test('looks up each workspace URL once when several rules share it', async () => {
+    const measureCtx = { warn: jest.fn() } as unknown as MeasureContext
+    const findOne = jest.fn(async ({ url }: { url: string }) => ({ uuid: workspaceOne, url }))
+
+    const resolved = await resolveOidcRoleGroupRules(
+      measureCtx,
+      { workspace: { findOne } } as any,
+      'engineering:owners=OWNER;engineering:members=USER'
+    )
+
+    expect(resolved).toHaveLength(2)
+    expect(findOne).toHaveBeenCalledTimes(1)
+  })
+
+  test('warns when role rules are set without an allowlist only', () => {
+    const measureCtx = { warn: jest.fn() } as unknown as MeasureContext
+
+    warnOnRoleRulesWithoutAllowedGroups(measureCtx, undefined, undefined)
+    warnOnRoleRulesWithoutAllowedGroups(measureCtx, 'a:b=USER', 'auto')
+    warnOnRoleRulesWithoutAllowedGroups(measureCtx, 'a:b=USER', 'b')
+    expect(measureCtx.warn).not.toHaveBeenCalled()
+
+    warnOnRoleRulesWithoutAllowedGroups(measureCtx, 'a:b=USER', ' ')
+    expect(measureCtx.warn).toHaveBeenCalledTimes(1)
   })
 })

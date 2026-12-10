@@ -167,6 +167,46 @@ describe('OpenID callback redirects', () => {
     expect(authenticate.mock.calls[0][1]).not.toHaveProperty('prompt')
   })
 
+  test('does not pass the login transaction hook when no role rules are configured', async () => {
+    ;(handleProviderAuth as jest.Mock).mockResolvedValue('https://front.example/login/auth')
+    const { routes } = registerOpenidRoutes(
+      {
+        sub: 'subject',
+        _idClaims: { sub: 'subject', groups: ['engineering'], email: 'user@example.com', xms_edov: true }
+      },
+      { workspace: { findOne: jest.fn() }, transaction: jest.fn() }
+    )
+    const handlers = routes.get('/auth/openid/callback')
+    if (handlers === undefined) throw new Error('OIDC callback was not registered')
+    const ctx = { query: {}, state: {}, redirect: jest.fn() }
+    await handlers[0](ctx, async () => {
+      await handlers[1](ctx, async () => {})
+    })
+
+    expect(handleProviderAuth).toHaveBeenCalledTimes(1)
+    expect((handleProviderAuth as jest.Mock).mock.calls[0][12]).toBeUndefined()
+  })
+
+  test('passes the login transaction hook when role rules are configured', async () => {
+    process.env.OPENID_ROLE_GROUPS = 'workspace:engineering=user'
+    ;(handleProviderAuth as jest.Mock).mockResolvedValue('https://front.example/login/auth')
+    const { routes } = registerOpenidRoutes(
+      {
+        sub: 'subject',
+        _idClaims: { sub: 'subject', groups: ['engineering'], email: 'user@example.com', xms_edov: true }
+      },
+      { workspace: { findOne: jest.fn().mockResolvedValue({ uuid: 'new-workspace' }) }, transaction: jest.fn() }
+    )
+    const handlers = routes.get('/auth/openid/callback')
+    if (handlers === undefined) throw new Error('OIDC callback was not registered')
+    const ctx = { query: {}, state: {}, redirect: jest.fn() }
+    await handlers[0](ctx, async () => {
+      await handlers[1](ctx, async () => {})
+    })
+
+    expect(typeof (handleProviderAuth as jest.Mock).mock.calls[0][12]).toBe('function')
+  })
+
   test('retries role-rule resolution after a transient failure', async () => {
     process.env.OPENID_ROLE_GROUPS = 'workspace:engineering=user'
     ;(handleProviderAuth as jest.Mock).mockResolvedValue('https://front.example/login/auth?token=token-value')

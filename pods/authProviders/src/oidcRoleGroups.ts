@@ -98,8 +98,13 @@ export async function resolveOidcRoleGroupRules (
   }
 
   const resolved: ResolvedOidcRoleGroupRule[] = []
+  // Several rules usually target the same workspace; look each URL up once.
+  const workspaceByUrl = new Map<string, Awaited<ReturnType<AccountDB['workspace']['findOne']>>>()
   for (const rule of rules) {
-    const workspace = await db.workspace.findOne({ url: rule.workspaceUrl })
+    if (!workspaceByUrl.has(rule.workspaceUrl)) {
+      workspaceByUrl.set(rule.workspaceUrl, await db.workspace.findOne({ url: rule.workspaceUrl }))
+    }
+    const workspace = workspaceByUrl.get(rule.workspaceUrl)
     if (workspace == null) {
       measureCtx.warn('Ignoring OPENID_ROLE_GROUPS rule for unknown workspace', { workspace: rule.workspaceUrl })
       continue
@@ -129,6 +134,24 @@ export function warnOnEmptyAutoAllowedGroups (
   if (configuredAllowedGroups?.trim().toLowerCase() === 'auto' && rules.length === 0) {
     measureCtx.warn('OPENID_ALLOWED_GROUPS=auto has no valid resolved role rules; denying all OIDC logins')
   }
+}
+
+/**
+ * Warn when role rules are configured without any group allowlist. If the
+ * identity provider then stops sending the `groups` claim, every user is
+ * treated as having no groups and is removed from the configured workspaces
+ * at the next login.
+ */
+export function warnOnRoleRulesWithoutAllowedGroups (
+  measureCtx: MeasureContext,
+  configuredRoleGroups: string | undefined,
+  configuredAllowedGroups: string | undefined
+): void {
+  if ((configuredRoleGroups ?? '').trim() === '') return
+  if ((configuredAllowedGroups ?? '').trim() !== '') return
+  measureCtx.warn(
+    'OPENID_ROLE_GROUPS is set without OPENID_ALLOWED_GROUPS; if the identity provider stops sending the groups claim, users lose their workspace memberships at the next login'
+  )
 }
 
 export function getOidcWorkspaceRoles (
