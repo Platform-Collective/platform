@@ -91,7 +91,7 @@
     &:hover .icon-container {
       color: var(--theme-caption-color);
     }
-    &:focus {
+    &:focus-visible {
       box-shadow: 0 0 0 2px var(--primary-button-outline);
       .icon-container {
         color: var(--theme-caption-color);

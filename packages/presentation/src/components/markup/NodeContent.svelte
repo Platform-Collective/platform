@@ -19,6 +19,7 @@
   import CodeBlockNode from './CodeBlockNode.svelte'
   import ObjectNode from './ObjectNode.svelte'
   import MarkdownNode from './MarkdownNode.svelte'
+  import ExternalGif from './ExternalGif.svelte'
   import Node from './Node.svelte'
   import { getBlobRef } from '../../preview'
   import { ParsedTextWithEmojis } from '@hcengineering/emoji'
@@ -155,7 +156,9 @@
           <img src={blobSrc.src} srcset={blobSrc.srcset} {alt} {width} {height} />
         {/await}
       {:else if attrs.src != null}
-        <img src={toString(attrs.src)} {alt} {width} {height} />
+        <!-- External (GIPHY) GIF: click-to-load, so the reader's browser does not contact the
+        external host until they ask. -->
+        <ExternalGif src={toString(attrs.src) ?? ''} {alt} {width} {height} />
       {/if}
     </div>
   {:else if node.type === MarkupNodeType.image}

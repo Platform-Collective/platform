@@ -1,6 +1,7 @@
 <!--
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021, 2022 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -24,17 +25,22 @@
   } from '@hcengineering/core'
   import { LoginInfo } from '@hcengineering/login'
   import { OK, Severity, Status } from '@hcengineering/platform'
-  import presentation, { MessageBox, NavLink, isAdminUser, reduceCalls } from '@hcengineering/presentation'
+  import presentation, { MessageBox, NavLink, getWorkspaceAvatarUrl, reduceCalls } from '@hcengineering/presentation'
   import {
     Button,
     Label,
     Scroller,
     SearchEdit,
     Spinner,
+    WorkspaceAvatar,
     deviceOptionsStore as deviceInfo,
+    getWorkspaceLastVisitDays,
+    matchWorkspaceSearch,
+    WORKSPACE_SEARCH_THRESHOLD,
     showPopup,
     ticker
   } from '@hcengineering/ui'
+  import ui from '@hcengineering/ui'
   import { logOut } from '@hcengineering/workbench'
   import { onMount } from 'svelte'
 
@@ -148,7 +154,7 @@
   let search: string = ''
 </script>
 
-<form class="container" style:padding={$deviceInfo.docWidth <= 480 ? '1.25rem' : '2rem'}>
+<form class="container" style:padding={$deviceInfo.docWidth <= 480 ? '1.25rem' : '2rem'} on:submit|preventDefault>
   <div class="grow-separator" />
   <div class="fs-title">
     {#if account != null}
@@ -164,7 +170,7 @@
       <Label label={login.string.WorkspaceRestoreFailedDesc} />
     {/if}
   </div>
-  {#if workspaces.length > 10}
+  {#if workspaces.length > WORKSPACE_SEARCH_THRESHOLD}
     <div class="ml-2 mr-2 mb-2 flex-grow">
       <SearchEdit bind:value={search} width={'100%'} />
     </div>
@@ -179,41 +185,36 @@
         <span class="readonly-warning"><Label label={login.string.SignUpToCreateWorkspace} /></span>
       {/if}
       <div class="form">
-        {#each workspaces
-          .filter((it) => search === '' || (it.name?.includes(search) ?? false) || it.url.includes(search))
-          .slice(0, 500) as workspace}
+        {#each workspaces.filter((it) => matchWorkspaceSearch(it, search)).slice(0, 500) as workspace}
           {@const wsName = workspace.name ?? workspace.url}
-          {@const lastUsageDays =
-            workspace.lastVisit === undefined
-              ? 'N/A'
-              : Math.round((Date.now() - workspace.lastVisit) / (1000 * 3600 * 24))}
+          {@const lastUsageDays = getWorkspaceLastVisitDays(workspace.lastVisit)}
           <!-- svelte-ignore a11y-click-events-have-key-events -->
           <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div
-            class="workspace flex-center fs-title cursor-pointer focused-button bordered form-row"
-            on:click={() => select(workspace.url)}
-          >
-            <div class="flex flex-col flex-grow">
-              <span class="label overflow-label flex-center">
-                {wsName}
-                {#if workspace.hasUnread === true}
-                  <div class="unread-marker" />
-                {/if}
-                {#if isArchivingMode(workspace.mode)}
-                  - <Label label={presentation.string.Archived} />
-                {/if}
-                {#if isRestoreFailedMode(workspace.mode)}
-                  - <Label label={login.string.WorkspaceRestoreFailed} />
-                {:else if !isActiveMode(workspace.mode) && !isArchivingMode(workspace.mode)}
-                  ({workspace.processingProgress}%)
-                {/if}
-              </span>
-              <span class="text-xs flex-row-center flex-center">
-                <div class="text-sm">
-                  ({lastUsageDays} days)
-                </div>
-              </span>
-            </div>
+          <div class="workspace cursor-pointer focused-button bordered form-row" on:click={() => select(workspace.url)}>
+            <WorkspaceAvatar
+              colorSeed={workspace.uuid}
+              displayName={wsName}
+              avatarUrl={getWorkspaceAvatarUrl(workspace.uuid)}
+              size={'small'}
+              hasUnread={workspace.hasUnread === true}
+              ringColor={'var(--theme-bg-color)'}
+            />
+            <span class="workspace-name overflow-label">
+              {wsName}
+              {#if isArchivingMode(workspace.mode)}
+                - <Label label={presentation.string.Archived} />
+              {/if}
+              {#if isRestoreFailedMode(workspace.mode)}
+                - <Label label={login.string.WorkspaceRestoreFailed} />
+              {:else if !isActiveMode(workspace.mode) && !isArchivingMode(workspace.mode)}
+                ({workspace.processingProgress}%)
+              {/if}
+            </span>
+            <span class="workspace-meta">
+              {#if lastUsageDays !== undefined}
+                <Label label={ui.string.DaysShort} params={{ value: lastUsageDays }} />
+              {/if}
+            </span>
           </div>
         {/each}
 
@@ -261,14 +262,6 @@
 </form>
 
 <style lang="scss">
-  .unread-marker {
-    flex-shrink: 0;
-    margin-left: 0.375rem;
-    width: 0.375rem;
-    height: 0.375rem;
-    border-radius: 50%;
-    background-color: var(--global-higlight-Color);
-  }
   .container {
     display: flex;
     flex-direction: column;
@@ -307,8 +300,26 @@
       }
 
       .workspace {
-        padding: 1rem;
-        border-radius: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.625rem 0.875rem;
+        border-radius: 0.75rem;
+        text-align: left;
+      }
+
+      .workspace-name {
+        flex: 1;
+        min-width: 0;
+        font-size: 0.9375rem;
+        font-weight: 500;
+        color: var(--theme-caption-color);
+      }
+
+      .workspace-meta {
+        flex-shrink: 0;
+        font-size: 0.75rem;
+        color: var(--theme-dark-color);
       }
     }
     .readonly-warning {

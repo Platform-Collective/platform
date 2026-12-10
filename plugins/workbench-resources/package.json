@@ -9,11 +9,14 @@
     "test": "jest --passWithNoTests --silent",
     "build:docs": "api-extractor run --local",
     "format": "format src",
+    "test": "jest --passWithNoTests --silent",
     "svelte-check": "do-svelte-check",
     "build:watch": "compile ui",
+    "test": "jest --passWithNoTests --silent",
     "_phase:build": "compile ui",
     "_phase:test": "jest --passWithNoTests --silent",
     "_phase:format": "format src",
+    "_phase:test": "jest --passWithNoTests --silent",
     "_phase:validate": "compile validate"
   },
   "devDependencies": {
@@ -35,6 +38,7 @@
     "jest-environment-jsdom": "^30.4.1",
     "ts-jest": "^29.4.12",
     "@types/jest": "^30.0.0",
+    "@types/node": "^24.13.3",
     "svelte-eslint-parser": "^1.8.1",
     "eslint-config-love": "^157.0.0"
   },

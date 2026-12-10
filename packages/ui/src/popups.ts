@@ -21,6 +21,7 @@ import {
   reconcileOverlayPopups,
   setOverlayPopupReconciler
 } from './overlay'
+import { dismissTriggerTooltip } from './tooltips'
 
 export interface CompAndProps {
   type?: 'popup'
@@ -235,6 +236,8 @@ export function showPopup (
     else dismissThrough(popup, true)
   }
   const anchor = document.activeElement as HTMLElement
+  if (element instanceof HTMLElement) dismissTriggerTooltip(element)
+  else if (element === undefined && anchor !== document.body && anchor != null) dismissTriggerTooltip(anchor)
   const editable = anchor?.isContentEditable || anchor?.tagName === 'INPUT' || anchor?.tagName === 'TEXTAREA'
   if (anchor != null && !editable) anchor.blur()
 

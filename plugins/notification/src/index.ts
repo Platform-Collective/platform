@@ -390,6 +390,9 @@ export interface InboxNotificationsClient {
   activityInboxNotifications: Writable<ActivityInboxNotification[]>
   inboxNotificationsByContext: Readable<Map<Ref<DocNotifyContext>, InboxNotification[]>>
   hasMoreInboxNotifications: Readable<boolean>
+  // True once the initial contexts/notifications queries have delivered their first
+  // result, so consumers can tell "no unread yet" apart from "not loaded yet".
+  isLoaded: Readable<boolean>
 
   loadMoreInboxNotifications: () => void
   readDoc: (_id: Ref<Doc>) => Promise<void>
@@ -536,6 +539,7 @@ const notification = plugin(notificationId, {
     PushSubscribeError: '' as IntlString,
     PushSubscribeErrorPermissionDenied: '' as IntlString,
     PushSubscribeErrorNetwork: '' as IntlString,
+    PushSubscribeErrorBrowserBrave: '' as IntlString,
     PushSubscribeErrorNotSupported: '' as IntlString,
     PushOnDesktop: '' as IntlString,
     AlreadySubscribed: '' as IntlString,

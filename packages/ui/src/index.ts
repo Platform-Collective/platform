@@ -80,6 +80,7 @@ export { default as StatusBadge } from './components/StatusBadge.svelte'
 export { default as StateTag } from './components/StateTag.svelte'
 export { default as Component } from './components/Component.svelte'
 export { default as Icon } from './components/Icon.svelte'
+export { default as WorkspaceAvatar } from './components/WorkspaceAvatar.svelte'
 export { default as ActionIcon } from './components/ActionIcon.svelte'
 export { default as Toggle } from './components/Toggle.svelte'
 export { default as RadioButton } from './components/RadioButton.svelte'
@@ -330,6 +331,7 @@ export * from './resize'
 export * from './lazy'
 export * from './stores'
 export * from './media'
+export * from './workspace'
 
 export function createApp (target: HTMLElement): SvelteComponent {
   return new Root({ target })
