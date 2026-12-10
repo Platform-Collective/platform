@@ -1,6 +1,6 @@
 <!-- Copyright © 2026 Huly Contributors. Licensed under the Eclipse Public License, Version 2.0. -->
 <script lang="ts">
-  import { createQuery, createWorkspaceFavicon, getFileUrl } from '@hcengineering/presentation'
+  import { createQuery, createWorkspaceFavicon, getFileUrl, withBlobVersion } from '@hcengineering/presentation'
   import setting, { type WorkspaceSetting } from '@hcengineering/setting'
   import { onMount } from 'svelte'
 
@@ -12,7 +12,11 @@
     workspaceSetting = result[0]
     settingsLoaded = true
   })
-  $: logoUrl = workspaceSetting?.icon != null ? getFileUrl(workspaceSetting.icon) : undefined
+  // The logo blob key never changes, so version the URL by modifiedOn to pick up a new logo.
+  $: logoUrl =
+    workspaceSetting?.icon != null
+      ? withBlobVersion(getFileUrl(workspaceSetting.icon), workspaceSetting.modifiedOn)
+      : undefined
   $: if (settingsLoaded) {
     void favicon?.update(logoUrl, workspaceSetting?.identificationColor, {
       syncLogo: workspaceSetting?.syncWorkspaceLogo === true,
