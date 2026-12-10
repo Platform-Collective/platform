@@ -40,6 +40,7 @@ import { App, Octokit } from 'octokit'
 import { Analytics } from '@hcengineering/analytics'
 import { SplitLogger } from '@hcengineering/analytics-service'
 import contact, { type Employee, type SocialIdentityRef } from '@hcengineering/contact'
+import { getTransactorEndpoint } from '@hcengineering/server-client'
 import { type StorageAdapter } from '@hcengineering/server-core'
 import { join } from 'path'
 import { createPlatformClient } from './client'
@@ -272,25 +273,25 @@ export class PlatformWorker {
       // Let's remove it and sync to new one.
       const oldWorkspaces = oldInstallation.filter((it) => it.workspace !== workspace)
       if (oldWorkspaces.length > 0) {
-        const oldWorkspace = oldWorkspaces[0].workspace
-
         for (const oldInstallation of oldWorkspaces) {
           const has = oldInstallation.installationId.filter((it) => it !== installationId)
+          oldInstallation.installationId = has
           if (has.length > 0) {
-            oldInstallation.installationId = has
             await accountsClient.updateIntegration({
               kind: githubIntegrationKind,
-              workspaceUuid: oldWorkspace,
-              socialId: oldInstallation.accountId
+              workspaceUuid: oldInstallation.workspace,
+              socialId: oldInstallation.accountId,
+              data: { installationId: has } satisfies IntegrationDataValue
             })
           } else {
             await accountsClient.deleteIntegration({
               kind: githubIntegrationKind,
-              workspaceUuid: oldWorkspace,
+              workspaceUuid: oldInstallation.workspace,
               socialId: oldInstallation.accountId
             })
           }
         }
+        this.integrations = this.integrations.filter((it) => it.installationId.length > 0)
 
         // We need new integeration to be added to new workspace
         const existingRecord = this.integrations.find((it) => it.workspace === workspace && it.accountId === accountId)
@@ -316,19 +317,21 @@ export class PlatformWorker {
           })
         }
 
-        const oldWorker = this.clients.get(oldWorkspace) as GithubWorker
-        if (oldWorker !== undefined) {
-          await this.removeInstallationFromWorkspace(oldWorker.client, installationId)
-          await oldWorker.reloadRepositories(ctx, installationId)
-        } else {
-          let client: Client | undefined
-          try {
-            ;({ client } = await createPlatformClient(ctx, oldWorkspace, 30000))
-            await this.removeInstallationFromWorkspace(oldWorker, installationId)
-          } catch (err: any) {
-            ctx.error('failed to remove old installation from workspace', { workspace: oldWorkspace, installationId })
-          } finally {
-            await client?.close()
+        for (const oldWorkspace of new Set(oldWorkspaces.map((it) => it.workspace))) {
+          const oldWorker = this.clients.get(oldWorkspace)
+          if (oldWorker !== undefined) {
+            await this.removeInstallationFromWorkspace(oldWorker.client, installationId)
+            await oldWorker.reloadRepositories(ctx, installationId)
+          } else {
+            let client: Client | undefined
+            try {
+              ;({ client } = await createPlatformClient(ctx, oldWorkspace, 30000))
+              await this.removeInstallationFromWorkspace(client, installationId)
+            } catch (err: any) {
+              ctx.error('failed to remove old installation from workspace', { workspace: oldWorkspace, installationId })
+            } finally {
+              await client?.close()
+            }
           }
         }
       }
@@ -961,7 +964,15 @@ export class PlatformWorker {
 
   checkedWorkspaces = new Set<string>()
 
-  checkReconnect (workspace: WorkspaceUuid, event: ClientConnectEvent, worker: GithubWorker): void {
+  checkReconnect (
+    workspace: WorkspaceUuid,
+    event: ClientConnectEvent | undefined,
+    worker: GithubWorker,
+    endpoint: string
+  ): Promise<void> {
+    if (this.clients.get(workspace) !== worker) {
+      return Promise.resolve()
+    }
     if (event === ClientConnectEvent.Refresh || event === ClientConnectEvent.Upgraded) {
       void this.clients
         .get(workspace)
@@ -971,11 +982,14 @@ export class PlatformWorker {
         })
     }
 
-    // We need to check if workspace is inactive
+    // Check workspace activity and routing after reconnects and dial timeouts.
     const token = generateToken(systemAccountUuid, workspace, { service: 'github', mode: 'github' })
-    getAccountClient(config.AccountsURL, token)
+    return getAccountClient(config.AccountsURL, token)
       .getWorkspaceInfo()
-      .then((wsInfo) => {
+      .then(async (wsInfo) => {
+        if (this.clients.get(workspace) !== worker) {
+          return
+        }
         const state = getGithubWorkerState(
           this.ctx,
           workspace,
@@ -989,10 +1003,21 @@ export class PlatformWorker {
           void worker?.close().catch((err) => {
             this.ctx.error('Failed to close workspace', { workspace, error: err })
           })
+          return
+        }
+
+        const newEndpoint = await getTransactorEndpoint(token)
+        if (newEndpoint !== endpoint && this.clients.get(workspace) === worker) {
+          this.ctx.info('Github worker endpoint changed, reconnecting', { workspace, endpoint, newEndpoint })
+          this.clients.delete(workspace)
+          void worker.close().catch((err) => {
+            this.ctx.error('Failed to close workspace', { workspace, error: err })
+          })
+          this.triggerCheckWorkspaces()
         }
       })
       .catch((err) => {
-        this.ctx.error('Failed to check workspace is active', { workspace, error: err })
+        this.ctx.error('Failed to check workspace connection', { workspace, error: err })
       })
   }
 

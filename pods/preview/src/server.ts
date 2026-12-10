@@ -14,30 +14,33 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import { MeasureContext, metricsAggregate, WorkspaceUuid } from '@hcengineering/core'
+import { MeasureContext, metricsAggregate, safeHttpLogFormat, WorkspaceUuid } from '@hcengineering/core'
 import { getCPUInfo, getMemoryInfo, StorageConfiguration } from '@hcengineering/server-core'
 import { buildStorageFromConfig, storageConfigFromEnv } from '@hcengineering/server-storage'
 import { decodeToken, TokenError } from '@hcengineering/server-token'
 
 import cors from 'cors'
 import express, { type Express, type NextFunction, type Response } from 'express'
-import { createReadStream } from 'fs'
+import { createHash } from 'crypto'
+import { open, type FileHandle } from 'fs/promises'
 import { type Server } from 'http'
 import morgan from 'morgan'
-import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
 
 import { createCache } from './cache'
 import { type Config } from './config'
-import { type RequestWithAuth, errorHandler, keepAlive, withAuthorization, withBlob } from './middleware'
+import { createBlobAuthorization, errorHandler, keepAlive, withAuthorization, type RequestWithAuth } from './middleware'
 import { createPreviewService, ThumbnailParams } from './service'
 import { TemporaryDir } from './tempdir'
+import { type PreviewFile } from './types'
 
 const KEEP_ALIVE_TIMEOUT = 5 // seconds
 const KEEP_ALIVE_MAX = 1000
 
-const cacheControl = 'public, max-age=31536000, immutable'
+const thumbnailCacheControl = 'private, no-cache'
 const cacheControlNoCache = 'public, no-store, no-cache, must-revalidate, max-age=0'
+
+type ThumbnailValidators = WeakMap<PreviewFile, { identity: string, etag: string }>
 
 type AsyncRequestHandler = (ctx: MeasureContext, req: RequestWithAuth, res: Response) => Promise<void>
 
@@ -116,25 +119,65 @@ function parseThumbnailParams (accept: string, transform: string): ThumbnailPara
   return params
 }
 
-async function writeToResponse (
-  ctx: MeasureContext,
-  stream: Readable,
-  res: Response,
-  headers: { contentType: string, cacheControl: string }
-): Promise<void> {
-  res.setHeader('Content-Type', headers.contentType)
-  res.setHeader('Cache-Control', headers.cacheControl)
+async function thumbnailETag (
+  file: FileHandle,
+  thumbnail: PreviewFile,
+  validators: ThumbnailValidators
+): Promise<string> {
+  const { dev, ino, size, mtimeNs, ctimeNs } = await file.stat({ bigint: true })
+  const identity = [dev, ino, size, mtimeNs, ctimeNs, thumbnail.mimeType].join(':')
+  const cached = validators.get(thumbnail)
+  if (cached?.identity === identity) return cached.etag
 
+  const hash = createHash('sha256').update(thumbnail.mimeType).update('\0')
+  const buffer = Buffer.allocUnsafe(64 * 1024)
+  let offset = 0
+  while (true) {
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, offset)
+    if (bytesRead === 0) break
+    hash.update(buffer.subarray(0, bytesRead))
+    offset += bytesRead
+  }
+
+  const etag = `"${hash.digest('hex')}"`
+  validators.set(thumbnail, { identity, etag })
+  return etag
+}
+
+async function writeThumbnail (
+  ctx: MeasureContext,
+  req: RequestWithAuth,
+  res: Response,
+  thumbnail: PreviewFile,
+  validators: ThumbnailValidators
+): Promise<void> {
   try {
-    await pipeline(stream, res)
-  } catch (err: any) {
-    // ignore abort errors to avoid flooding the logs
-    if (err.name === 'AbortError' || err.code === 'ERR_STREAM_PREMATURE_CLOSE') {
+    const file = await open(thumbnail.filePath, 'r')
+    try {
+      res.setHeader('ETag', await thumbnailETag(file, thumbnail, validators))
+      res.setHeader('Cache-Control', thumbnailCacheControl)
+      res.vary('Accept')
+      res.vary('Cookie')
+      res.vary('Authorization')
+      // The route's authorization middleware runs before this freshness check.
+      if (req.fresh) {
+        res.status(304).end()
+        return
+      }
+
+      res.setHeader('Content-Type', thumbnail.mimeType)
+      await pipeline(file.createReadStream({ start: 0 }), res)
+    } finally {
+      await file.close()
+    }
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err))
+    // Ignore abort errors to avoid flooding the logs.
+    if (error.name === 'AbortError' || ('code' in error && error.code === 'ERR_STREAM_PREMATURE_CLOSE')) {
       return
     }
-    Analytics.handleError(err)
-    const error = err instanceof Error ? err.message : String(err)
-    ctx.error('error writing response', { error })
+    Analytics.handleError(error)
+    ctx.error('error writing response', { error: error.message })
     if (!res.headersSent) {
       res.status(500).send('Internal Server Error')
     }
@@ -148,6 +191,13 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
 
   const cache = createCache(ctx, config.Cache)
   const service = createPreviewService(storageAdapter, cache, tempDir)
+  const validators: ThumbnailValidators = new WeakMap()
+
+  const checkAccountMembership = (config.AccountsUrl?.trim() ?? '') !== ''
+  if (!checkAccountMembership) {
+    ctx.warn('ACCOUNTS_URL is not set. Preview requests with workspace-less account sessions are disabled.')
+  }
+  const withBlob = createBlobAuthorization(checkAccountMembership)
 
   const app = express()
 
@@ -170,7 +220,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       handleRequest(ctx, name, fn, req, res, next)
     }
 
-  app.use(morgan('short', { stream: new LogStream() }))
+  app.use(morgan(safeHttpLogFormat, { stream: new LogStream() }))
 
   app.get(
     '/metadata/:workspace/:name',
@@ -197,9 +247,8 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       const transform = req.params.transform
       const params = getThumbnailParams(accept, transform)
 
-      const { mimeType: contentType, filePath } = await service.thumbnail(ctx, workspace, name, params)
-      const stream = createReadStream(filePath)
-      await writeToResponse(ctx, stream, res, { contentType, cacheControl })
+      const thumbnail = await service.thumbnail(ctx, workspace, name, params)
+      await writeThumbnail(ctx, req, res, thumbnail, validators)
     })
   )
 

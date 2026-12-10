@@ -58,6 +58,8 @@
     "EllipseTool": "Эллипс",
     "PaletteManagementMenu": "Управление цветовыми пресетами",
     "BetaVersion": "Бета-версия",
+    "LoadGif": "Загрузить GIF",
+    "ExternalGif": "GIF",
     "TabOpened": "Вкладка открыта",
     "FailedToOpenTab": "Не удалось открыть вкладку"
   },

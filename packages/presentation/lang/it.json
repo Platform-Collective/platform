@@ -58,6 +58,8 @@
     "EllipseTool": "Ellisse",
     "PaletteManagementMenu": "Gestisci i preset di colore",
     "BetaVersion": "Versione beta",
+    "LoadGif": "Carica GIF",
+    "ExternalGif": "GIF",
     "TabOpened": "Scheda aperta",
     "FailedToOpenTab": "Impossibile aprire la scheda"
   },

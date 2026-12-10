@@ -57,6 +57,8 @@
         "RectangleTool": "사각형",
         "EllipseTool": "타원",
         "PaletteManagementMenu": "색상 프리셋 관리",
+        "LoadGif": "GIF 불러오기",
+        "ExternalGif": "GIF",
         "TabOpened": "탭이 열렸습니다",
         "FailedToOpenTab": "탭을 열지 못했습니다"
     },

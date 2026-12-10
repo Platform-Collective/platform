@@ -20,6 +20,7 @@ import core from '@hcengineering/model-core'
 import task from '@hcengineering/model-task'
 import view, { showColorsViewOption } from '@hcengineering/model-view'
 import tags from '@hcengineering/tags'
+import time from '@hcengineering/time'
 import { type ViewOptionModel, type BuildModelKey, type ViewOptionsModel } from '@hcengineering/view'
 import tracker from './plugin'
 
@@ -27,6 +28,14 @@ import tracker from './plugin'
 // (List + Kanban) and the Gantt viewlet block. Keep this list as the single
 // source of truth so a change in one place can never disagree with the
 // other half of the UI.
+const showEstimationSumViewOption: ViewOptionModel = {
+  key: 'showEstimationSum',
+  type: 'toggle',
+  defaultValue: false,
+  actionTarget: 'display',
+  label: tracker.string.ShowEstimationSum
+}
+
 const SEARCH_VIEW_OPTIONS: ViewOptionModel[] = [
   {
     key: 'showQuickModeSelector',
@@ -107,7 +116,7 @@ export const issuesOptions = (kanban: boolean): ViewOptionsModel => ({
       action: view.function.HideArchived,
       label: view.string.HideArchived
     },
-    ...(!kanban ? [showColorsViewOption] : []),
+    ...(!kanban ? [showColorsViewOption, showEstimationSumViewOption] : []),
     ...SEARCH_VIEW_OPTIONS
   ]
 })
@@ -217,6 +226,15 @@ export function issueConfig (
           }
         ]
       : []),
+    {
+      // Hidden until enabled in the view settings: it is mostly useful in
+      // cross-project views like "All issues" or "My issues".
+      key: 'space',
+      label: tracker.string.Project,
+      presenter: tracker.component.ProjectPresenter,
+      props: { openIssues: true },
+      displayProps: { key: key + 'project', excludeByKey: 'space', compression: true, defaultHidden: true }
+    },
     {
       key: '',
       label: tracker.string.DueDate,
@@ -564,6 +582,17 @@ export function defineViewlets (builder: Builder): void {
     view.class.ViewletDescriptor,
     core.space.Model,
     {
+      label: tracker.string.Calendar,
+      icon: time.icon.Calendar,
+      component: tracker.component.CalendarView
+    },
+    tracker.viewlet.Calendar
+  )
+
+  builder.createDoc(
+    view.class.ViewletDescriptor,
+    core.space.Model,
+    {
       label: tracker.string.Board,
       icon: task.icon.Kanban,
       component: tracker.component.KanbanView
@@ -670,7 +699,7 @@ export function defineViewlets (builder: Builder): void {
       ['dueDate', SortingOrder.Ascending]
     ],
     groupDepth: 1,
-    other: [showColorsViewOption]
+    other: [showColorsViewOption, showEstimationSumViewOption]
   }
 
   builder.createDoc(
@@ -712,7 +741,7 @@ export function defineViewlets (builder: Builder): void {
       ['dueDate', SortingOrder.Ascending]
     ],
     groupDepth: 1,
-    other: [showColorsViewOption]
+    other: [showColorsViewOption, showEstimationSumViewOption]
   }
 
   builder.createDoc(
@@ -861,7 +890,7 @@ export function defineViewlets (builder: Builder): void {
 
   // Gantt is registered AFTER List + Kanban so List remains the default
   // viewlet (ViewletSelector falls back to viewlets[0] when no preference
-  // is saved). Putting Gantt last avoids surprising users with an empty
+  // is saved). Putting Gantt after List avoids surprising users with an empty
   // canvas on first visit.
   builder.createDoc(
     view.class.Viewlet,
@@ -874,6 +903,36 @@ export function defineViewlets (builder: Builder): void {
       config: ganttConfig()
     },
     tracker.viewlet.IssueGantt
+  )
+
+  // Calendar is registered after List for the same reason as Gantt: List stays
+  // the default viewlet when no preference is saved. Calendar always includes sub-issues;
+  // grouping and empty-group options do not apply to its fixed day grid.
+  builder.createDoc(
+    view.class.Viewlet,
+    core.space.Model,
+    {
+      attachTo: tracker.class.Issue,
+      descriptor: tracker.viewlet.Calendar,
+      viewOptions: {
+        groupBy: [],
+        orderBy: [],
+        other: [
+          {
+            key: 'hideArchived',
+            type: 'toggle',
+            defaultValue: true,
+            actionTarget: 'options',
+            action: view.function.HideArchived,
+            label: view.string.HideArchived
+          },
+          ...SEARCH_VIEW_OPTIONS
+        ]
+      },
+      configOptions: { strict: true },
+      config: []
+    },
+    tracker.viewlet.IssueCalendar
   )
 
   const componentListViewOptions: ViewOptionsModel = {
@@ -989,7 +1048,6 @@ export function defineViewlets (builder: Builder): void {
       descriptor: view.viewlet.List,
       viewOptions: projectListOptions,
       configOptions: {
-        strict: true,
         hiddenKeys: ['identifier', 'name', 'description']
       },
       config: [
@@ -1062,5 +1120,64 @@ export function defineViewlets (builder: Builder): void {
       ]
     },
     tracker.viewlet.MilestoneList
+  )
+
+  const timeSpendReportOptions = (grouping: boolean): ViewOptionsModel => ({
+    groupBy: grouping ? ['employee', 'space', 'createdBy'] : [],
+    orderBy: [
+      ['date', SortingOrder.Descending],
+      ['value', SortingOrder.Descending],
+      ['modifiedOn', SortingOrder.Descending],
+      ['createdOn', SortingOrder.Descending]
+    ],
+    other: []
+  })
+
+  builder.createDoc(
+    view.class.Viewlet,
+    core.space.Model,
+    {
+      attachTo: tracker.class.TimeSpendReport,
+      descriptor: view.viewlet.Table,
+      viewOptions: timeSpendReportOptions(false),
+      configOptions: {
+        hiddenKeys: ['value'],
+        sortable: true
+      },
+      config: [
+        'date',
+        'employee',
+        '$lookup.attachedTo',
+        '$lookup.attachedTo.title',
+        'space',
+        { key: '', sortingKey: 'value' },
+        'description'
+      ]
+    },
+    tracker.viewlet.TimeSpendReportTable
+  )
+
+  builder.createDoc(
+    view.class.Viewlet,
+    core.space.Model,
+    {
+      attachTo: tracker.class.TimeSpendReport,
+      descriptor: view.viewlet.List,
+      viewOptions: timeSpendReportOptions(true),
+      configOptions: {
+        strict: true,
+        hiddenKeys: ['value']
+      },
+      config: [
+        { key: '$lookup.attachedTo', displayProps: { key: 'issue', fixed: 'left' } },
+        { key: '$lookup.attachedTo.title', displayProps: { grow: true } },
+        { key: 'description', displayProps: { key: 'description', compression: true } },
+        { key: 'space', displayProps: { key: 'space', compression: true } },
+        { key: 'employee', displayProps: { key: 'employee' } },
+        { key: 'date', displayProps: { key: 'date', fixed: 'right' } },
+        { key: '', displayProps: { key: 'value', fixed: 'right', dividerBefore: true } }
+      ]
+    },
+    tracker.viewlet.TimeSpendReportList
   )
 }

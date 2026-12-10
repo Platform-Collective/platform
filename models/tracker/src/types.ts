@@ -14,7 +14,7 @@
 //
 
 import chunter from '@hcengineering/chunter'
-import contact, { type Employee, type Person } from '@hcengineering/contact'
+import contact, { type Employee, type Person, type PersonSpace } from '@hcengineering/contact'
 import {
   DOMAIN_MODEL,
   DateRangeMode,
@@ -47,6 +47,7 @@ import {
   TypeRecord,
   TypeRef,
   TypeString,
+  TypeTimestamp,
   UX
 } from '@hcengineering/model'
 import attachment from '@hcengineering/model-attachment'
@@ -63,6 +64,7 @@ import {
   type DependencyShiftedNotification,
   type DependencyShiftRequest,
   type Issue,
+  type IssueTimer,
   type IssueChildInfo,
   type IssueParentInfo,
   type IssuePriority,
@@ -145,6 +147,9 @@ export class TProject extends TTaskProject implements Project {
 
   @Prop(TypeRecord(), tracker.string.WorkingDaysConfig)
   workingDaysConfig?: WorkingDaysConfig
+
+  @Prop(TypeNumber(), tracker.string.HoursPerDay)
+  hoursPerDay?: number
 }
 /**
  * @public
@@ -364,6 +369,9 @@ export class TTimeSpendReport extends TAttachedDoc implements TimeSpendReport {
   @Prop(TypeRef(tracker.class.Issue), tracker.string.Issue)
   declare attachedTo: Ref<Issue>
 
+  @Prop(TypeRef(tracker.class.Project), tracker.string.Project)
+  declare space: Ref<Project>
+
   @Prop(TypeRef(contact.mixin.Employee), contact.string.Employee)
   employee!: Ref<Employee>
 
@@ -375,6 +383,27 @@ export class TTimeSpendReport extends TAttachedDoc implements TimeSpendReport {
 
   @Prop(TypeString(), tracker.string.TimeSpendReportDescription)
   description!: string
+}
+
+@Model(tracker.class.IssueTimer, core.class.Doc, DOMAIN_TRACKER)
+export class TIssueTimer extends TDoc implements IssueTimer {
+  declare space: Ref<PersonSpace>
+
+  @Prop(TypeRef(tracker.class.Issue), tracker.string.Issue)
+  @Index(IndexKind.Indexed)
+  issueId!: Ref<Issue>
+
+  @Prop(TypeString(), tracker.string.Identifier)
+  identifier!: string
+
+  @Prop(TypeRef(tracker.class.TimeSpendReport), tracker.string.TimeSpendReport)
+  reportId!: Ref<TimeSpendReport>
+
+  @Prop(TypeTimestamp(), tracker.string.StartDate)
+  startedAt!: Timestamp
+
+  @Prop(TypeTimestamp(), tracker.string.TimeSpendReportDate)
+  stoppedAt?: Timestamp
 }
 
 /**
@@ -434,7 +463,7 @@ export class TComponent extends TDoc implements Component {
 @UX(tracker.string.Milestone, tracker.icon.Milestone, '', 'label', undefined, tracker.string.Milestones)
 export class TMilestone extends TDoc implements Milestone {
   @Prop(TypeString(), tracker.string.Title)
-  // @Index(IndexKind.FullText)
+  @Index(IndexKind.FullText)
   label!: string
 
   @Prop(TypeMarkup(), tracker.string.Description)

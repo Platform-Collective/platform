@@ -58,6 +58,8 @@
     "EllipseTool": "Ellipse",
     "PaletteManagementMenu": "Farbpresets verwalten",
     "BetaVersion": "Beta-Version",
+    "LoadGif": "GIF laden",
+    "ExternalGif": "GIF",
     "TabOpened": "Tab geöffnet",
     "FailedToOpenTab": "Tab konnte nicht geöffnet werden"
   },

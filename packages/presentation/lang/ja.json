@@ -58,6 +58,8 @@
     "EllipseTool": "楕円",
     "PaletteManagementMenu": "カラープリセットを管理",
     "BetaVersion": "ベータ版",
+    "LoadGif": "GIFを読み込む",
+    "ExternalGif": "GIF",
     "TabOpened": "タブを開きました",
     "FailedToOpenTab": "タブを開けませんでした"
   },

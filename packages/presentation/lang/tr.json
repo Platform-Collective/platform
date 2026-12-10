@@ -58,6 +58,8 @@
     "EllipseTool": "Elips",
     "PaletteManagementMenu": "Renk önayarlarını yönet",
     "BetaVersion": "Beta sürümü",
+    "LoadGif": "GIF yükle",
+    "ExternalGif": "GIF",
     "TabOpened": "Sekme açıldı",
     "FailedToOpenTab": "Sekme açılamadı"
   },

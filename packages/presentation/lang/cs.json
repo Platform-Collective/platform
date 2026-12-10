@@ -58,6 +58,8 @@
     "EllipseTool": "Elipsa",
     "PaletteManagementMenu": "Spravovat barevné předvolby",
     "BetaVersion": "Beta verze",
+    "LoadGif": "Načíst GIF",
+    "ExternalGif": "GIF",
     "TabOpened": "Karta otevřena",
     "FailedToOpenTab": "Kartu se nepodařilo otevřít"
   },

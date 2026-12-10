@@ -3,7 +3,8 @@
     "RequiredField": "{field} - pole wymagane",
     "FieldsDoNotMatch": "Pole {field} nie pasuje do pola {field2}",
     "ConnectingToServer": "Łączenie z serwerem....",
-    "IncorrectValue": "{field} - nieprawidłowa wartość"
+    "IncorrectValue": "{field} - nieprawidłowa wartość",
+    "OidcGroupNotAllowed": "Twoje konto nie ma uprawnień do logowania."
   },
   "string": {
     "ChangePassword": "Zmień hasło",
@@ -78,6 +79,8 @@
     "PasswordMinUpperChars": "Hasło musi zawierać co najmniej {count, plural, =1 {# wielką literę} few {# wielkie litery} other {# wielkich liter}}",
     "PasswordMinLowerChars": "Hasło musi zawierać co najmniej {count, plural, =1 {# małą literę} few {# małe litery} other {# małych liter}}",
     "WorkspaceArchivedDesc": "Przestrzeń robocza została zarchiwizowana z powodu braku aktywności.",
+    "WorkspaceRestoreFailed": "Restore failed",
+    "WorkspaceRestoreFailedDesc": "Restoring the workspace failed. You can retry; contact support if it keeps failing.",
     "RestoreArchivedWorkspace": "Przywróć z archiwum",
     "Hello": "{name}! Dzień dobry,",
     "ProcessingInvite": "Przetwarzanie zaproszenia, proszę czekać...",

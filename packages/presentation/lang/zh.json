@@ -58,6 +58,8 @@
     "EllipseTool": "椭圆",
     "PaletteManagementMenu": "管理颜色预设",
     "BetaVersion": "Beta 版本",
+    "LoadGif": "加载 GIF",
+    "ExternalGif": "GIF",
     "TabOpened": "标签页已打开",
     "FailedToOpenTab": "无法打开标签页"
   },

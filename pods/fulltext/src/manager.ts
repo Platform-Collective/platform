@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import type {
   Doc,
   MeasureContext,
@@ -364,30 +363,33 @@ export class WorkspaceManager {
     create: boolean = false,
     op: (indexer: WorkspaceIndexer) => Promise<void>
   ): Promise<boolean> {
-    while (this.restoring.has(workspace)) {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-    }
-    let idx = this.indexers.get(workspace)
-    if (idx === undefined && create) {
-      idx = this.createIndexer(ctx, workspace, token)
-      this.indexers.set(workspace, idx)
-    }
-    if (idx === undefined) {
-      return false
-    }
-    try {
-      if (idx instanceof Promise) {
-        idx = await idx
-        this.indexers.set(workspace, idx)
+    for (;;) {
+      while (this.restoring.has(workspace)) {
+        await new Promise((resolve) => setTimeout(resolve, 1000))
       }
-    } catch (err: any) {
-      this.indexers.delete(workspace)
-      return false
+
+      let entry = this.indexers.get(workspace)
+      if (entry === undefined && create) {
+        entry = this.createIndexer(ctx, workspace, token)
+        this.indexers.set(workspace, entry)
+      }
+      if (entry === undefined) return false
+
+      let indexer: WorkspaceIndexer
+      try {
+        indexer = entry instanceof Promise ? await entry : entry
+      } catch (err: unknown) {
+        if (this.indexers.get(workspace) === entry) this.indexers.delete(workspace)
+        return false
+      }
+
+      const current = this.indexers.get(workspace)
+      if (current !== entry && current !== indexer) continue
+
+      this.indexers.set(workspace, indexer)
+      await indexer.doOperation(op)
+      return true
     }
-    if (await idx.doOperation(op)) {
-      this.indexers.delete(workspace)
-    }
-    return true
   }
 
   async shutdown (deleteTopics: boolean = false): Promise<void> {
@@ -413,14 +415,11 @@ export class WorkspaceManager {
   }
 
   async closeWorkspace (workspace: WorkspaceUuid): Promise<void> {
-    let idx = this.indexers.get(workspace)
-    if (idx !== undefined) {
-      if (idx instanceof Promise) {
-        idx = await idx
-      }
-      if (await idx.close()) {
-        this.indexers.delete(workspace)
-      }
-    }
+    const entry = this.indexers.get(workspace)
+    if (entry === undefined) return
+
+    this.indexers.delete(workspace)
+    const indexer = await entry
+    await indexer.close()
   }
 }

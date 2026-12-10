@@ -1,4 +1,11 @@
-import { emojiGlobalRegex, shortcodeGlobalRegex, isCustomEmoji, fetchEmojis, fetchMessages } from '@hcengineering/emoji'
+import {
+  emojiGlobalRegex,
+  emoticonRegex,
+  shortcodeGlobalRegex,
+  isCustomEmoji,
+  fetchEmojis,
+  fetchMessages
+} from '@hcengineering/emoji'
 import type {
   EmojiWithGroup,
   ExtendedEmoji,
@@ -10,6 +17,7 @@ import type {
 } from '@hcengineering/emoji'
 import { emojiCategories } from './types'
 import { unicodeEmojiStore, customEmojiStore, getSkinTone } from './store'
+import { searchEmojisForSuggestion } from './search'
 import { get } from 'svelte/store'
 import { deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
 
@@ -68,9 +76,13 @@ export function getEmojiByHexcode (hexcode: string): EmojiWithGroup | undefined 
 
 export function getEmojiByEmoticon (emoticon: string | undefined): string | undefined {
   if (emoticon === undefined) return undefined
-  const matchEmoji = findEmoji(
-    (e) => !isCustomEmoji(e) && (Array.isArray(e.emoticon) ? e.emoticon.includes(emoticon) : e.emoticon === emoticon)
-  )
+  const findEmoticon = (value: string): ExtendedEmoji | undefined =>
+    findEmoji(
+      (e) => !isCustomEmoji(e) && (Array.isArray(e.emoticon) ? e.emoticon.includes(value) : e.emoticon === value)
+    )
+  const matchEmoji =
+    findEmoticon(emoticon) ??
+    (emoticon.includes('-') && emoticonRegex.test(emoticon) ? findEmoticon(emoticon.replace('-', '')) : undefined)
   if (matchEmoji === undefined) return undefined
   return !isCustomEmoji(matchEmoji) ? matchEmoji.emoji : undefined
 }
@@ -114,10 +126,20 @@ function findEmoji (
   const emojis = get(unicodeEmojiStore).concat(get(customEmojiStore))
   const matchEmoji = emojis.find(predicate)
   if (matchEmoji === undefined) return undefined
-  if (isCustomEmoji(matchEmoji)) return matchEmoji
+  return applySkinTone(matchEmoji, skinTone)
+}
+
+function applySkinTone (emoji: ExtendedEmoji, skinTone?: number): ExtendedEmoji {
+  if (isCustomEmoji(emoji)) return emoji
   if (skinTone === undefined) skinTone = getSkinTone()
-  if (skinTone === 0 || matchEmoji.skins === undefined) return matchEmoji
-  return matchEmoji.skins[skinTone - 1]
+  if (skinTone === 0 || emoji.skins === undefined) return emoji
+  return emoji.skins[skinTone - 1]
+}
+
+export function searchEmojis (query: string, limit?: number): ExtendedEmoji[] {
+  const emojis = get(unicodeEmojiStore).concat(get(customEmojiStore))
+  const skinTone = getSkinTone()
+  return searchEmojisForSuggestion(emojis, query, limit).map((emoji) => applySkinTone(emoji, skinTone))
 }
 
 export function getEmojiSkins (emoji: ExtendedEmoji): Emoji.Emoji[] | undefined {
