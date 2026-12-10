@@ -20,7 +20,7 @@ import { gifSettings } from '../gifSettings'
 
 // The live query is driven by hand: each createQuery call records its callback, and the test
 // decides when (and whether) an answer arrives.
-const queries: Array<{ answer: (res: any[]) => void; unsubscribe: jest.Mock }> = []
+const queries: Array<{ answer: (res: any[]) => void, unsubscribe: jest.Mock }> = []
 jest.mock('../utils', () => ({
   createQuery: () => {
     const entry: any = { unsubscribe: jest.fn() }
