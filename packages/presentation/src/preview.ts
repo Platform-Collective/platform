@@ -80,6 +80,11 @@ function blobToSrcSet (
   const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
   const url = concatLink(frontUrl, frontImagePreviewUrl).replaceAll(':workspace', workspace).replaceAll(':blobId', name)
 
+  // Front caches resized copies by blob id only, so a blob replaced in place would keep
+  // its first thumbnail; let <img src> load the versioned original instead.
+  if (version !== undefined) {
+    return ''
+  }
   let result = ''
   if (width !== undefined) {
     result +=

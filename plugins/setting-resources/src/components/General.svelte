@@ -155,6 +155,11 @@
             ? previousIcon
             : (avatar.avatar ?? null)
 
+      // Delete the fixed-key logo before clearing the pointer, so a failed delete can be retried.
+      if (previousIcon === workspaceLogoBlobId && icon === null) {
+        await avatarEditor.removeAvatar(workspaceLogoBlobId)
+      }
+
       if (existing !== undefined) {
         // Not diffUpdate: icon stays `logo`, but modifiedOn must change to bust the cache.
         await client.update(existing, { icon })
@@ -167,7 +172,7 @@
         )
       }
 
-      if (previousIcon != null && previousIcon !== icon) {
+      if (previousIcon != null && previousIcon !== icon && previousIcon !== workspaceLogoBlobId) {
         await avatarEditor.removeAvatar(previousIcon)
       }
     } catch (err: unknown) {

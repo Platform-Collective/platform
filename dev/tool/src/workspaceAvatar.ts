@@ -101,24 +101,39 @@ export async function backfillWorkspaceAvatars (
             dataId: workspace.dataId
           }
           // Read-only checks run in --dry-run too, so its report matches a real run.
-          if (opts.force !== true && (await storageAdapter.stat(ctx, workspaceIds, workspaceLogoId)) !== undefined) {
+          const existingLogo =
+            opts.force === true ? undefined : await storageAdapter.stat(ctx, workspaceIds, workspaceLogoId)
+          const blobInfo = await storageAdapter.stat(ctx, workspaceIds, icon)
+          // A previous run may have copied the blob and then failed to update the setting:
+          // a `logo` matching the source is that copy, so only the setting is repointed.
+          const alreadyCopied =
+            existingLogo !== undefined &&
+            blobInfo !== undefined &&
+            existingLogo.size === blobInfo.size &&
+            existingLogo.contentType === blobInfo.contentType
+          if (existingLogo !== undefined && !alreadyCopied) {
             // The key is taken by another blob; overwrite only with --force.
             ctx.warn('  logo key already taken, skipping', { workspace: workspace.uuid, name: workspace.name })
             skipped++
             return
           }
-          const blobInfo = await storageAdapter.stat(ctx, workspaceIds, icon)
           if (blobInfo === undefined) {
             ctx.warn('  icon blob is missing in storage', { workspace: workspace.uuid, icon })
             blobMissing++
             return
           }
 
-          ctx.info('  setting avatar', { workspace: workspace.uuid, name: workspace.name, icon })
+          ctx.info(alreadyCopied ? '  logo already copied, repointing setting' : '  setting avatar', {
+            workspace: workspace.uuid,
+            name: workspace.name,
+            icon
+          })
 
           if (opts.dryRun !== true) {
-            const data = await storageAdapter.get(ctx, workspaceIds, icon)
-            await storageAdapter.put(ctx, workspaceIds, workspaceLogoId, data, blobInfo.contentType, blobInfo.size)
+            if (!alreadyCopied) {
+              const data = await storageAdapter.get(ctx, workspaceIds, icon)
+              await storageAdapter.put(ctx, workspaceIds, workspaceLogoId, data, blobInfo.contentType, blobInfo.size)
+            }
 
             const ops = new TxOperations(connection, core.account.System)
             await ops.update(wsSetting, { icon: workspaceLogoId })
@@ -150,6 +165,10 @@ export async function backfillWorkspaceAvatars (
     )
 
     ctx.info('Workspace avatar backfill finished', { updated, skipped, noIcon, blobMissing, failed })
+    if (failed > 0) {
+      // withAccountDatabase swallows errors, so report failures through the exit code.
+      process.exitCode = 1
+    }
   } finally {
     await storageAdapter.close()
   }

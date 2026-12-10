@@ -62,7 +62,7 @@
     <img
       class="workspaceAvatar-circle"
       src={imageUrl}
-      alt={displayName}
+      alt=""
       on:error={() => {
         failedUrl = imageUrl
         if (imageUrl !== undefined) void rememberIfMissing(imageUrl)

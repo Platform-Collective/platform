@@ -40,6 +40,7 @@
     showPopup,
     ticker
   } from '@hcengineering/ui'
+  import ui from '@hcengineering/ui'
   import { logOut } from '@hcengineering/workbench'
   import { onMount } from 'svelte'
 
@@ -209,7 +210,11 @@
                 ({workspace.processingProgress}%)
               {/if}
             </span>
-            <span class="workspace-meta">{lastUsageDays === undefined ? 'N/A' : `${lastUsageDays} d`}</span>
+            <span class="workspace-meta">
+              {#if lastUsageDays !== undefined}
+                <Label label={ui.string.DaysShort} params={{ value: lastUsageDays }} />
+              {/if}
+            </span>
           </div>
         {/each}
 

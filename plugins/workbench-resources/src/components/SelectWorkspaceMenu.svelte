@@ -51,6 +51,7 @@
     ticker,
     WorkspaceAvatar
   } from '@hcengineering/ui'
+  import ui from '@hcengineering/ui'
   import { workbenchId } from '@hcengineering/workbench'
   import { afterUpdate, onDestroy, onMount } from 'svelte'
 
@@ -67,7 +68,8 @@
   onMount(() => {
     void getResource(login.function.GetWorkspaces)
       .then(async (f) => {
-        $workspacesStore = await f()
+        // Rethrow so a failed load is reported instead of replacing the cached list with [].
+        $workspacesStore = await f({ rethrow: true })
         loadState = 'loaded'
       })
       .catch((err: any) => {
@@ -274,7 +276,7 @@
   {/if}
   <div class="ap-scroll-wrap">
     <div class="ap-scroll" bind:this={scrollEl} on:scroll={updateScrollFade}>
-      {#if loadState === 'error'}
+      {#if loadState === 'error' && $workspacesStore.length === 0}
         <div class="ws-switcher-message">
           <Label label={workbench.string.FailedToLoadWorkspaces} />
         </div>
@@ -282,7 +284,7 @@
         <div class="ws-switcher-message">
           <Loading />
         </div>
-      {:else if $workspacesStore.length === 0}
+      {:else if sortedWorkspaces.length === 0}
         <div class="ws-switcher-message">
           <Label label={workbench.string.NoWorkspacesFound} />
         </div>
@@ -335,21 +337,15 @@
                         - ({ws.region})
                       {/if}
                     {/if}
-                    {#if isAdmin && ws.lastVisit != null && ws.lastVisit !== 0}
+                    {#if isAdmin && ws.backupInfo != null}
+                      {@const sz = Math.max(ws.backupInfo.backupSize, ws.backupInfo.dataSize + ws.backupInfo.blobsSize)}
+                      {@const szGb = Math.round((sz * 100) / 1024) / 100}
                       <div class="text-sm">
-                        {#if ws.backupInfo != null}
-                          {@const sz = Math.max(
-                            ws.backupInfo.backupSize,
-                            ws.backupInfo.dataSize + ws.backupInfo.blobsSize
-                          )}
-                          {@const szGb = Math.round((sz * 100) / 1024) / 100}
-                          {#if szGb > 0}
-                            {Math.round((sz * 100) / 1024) / 100}Gb -
-                          {:else}
-                            {Math.round(sz)}Mb -
-                          {/if}
+                        {#if szGb > 0}
+                          {szGb}Gb
+                        {:else}
+                          {Math.round(sz)}Mb
                         {/if}
-                        ({lastUsageDays ?? 0} days)
                       </div>
                     {/if}
                   </span>
@@ -370,7 +366,9 @@
                 <!-- <span class="description overflow-label">Description</span> -->
                 <!-- </div> -->
                 <span class="ws-lastvisit">
-                  {lastUsageDays === undefined ? '' : `${lastUsageDays} d`}
+                  {#if lastUsageDays !== undefined}
+                    <Label label={ui.string.DaysShort} params={{ value: lastUsageDays }} />
+                  {/if}
                 </span>
                 <div class="ap-check">
                   {#if isCurrentWs}
