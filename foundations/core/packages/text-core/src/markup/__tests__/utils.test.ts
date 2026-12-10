@@ -107,6 +107,7 @@ describe('isWorkspaceFileId', () => {
     expect(isWorkspaceFileId('folder/image%20name.png')).toBe(true)
     expect(isWorkspaceFileId('50%25.png')).toBe(true)
     expect(isWorkspaceFileId('..a/b..')).toBe(true)
+    expect(isWorkspaceFileId('folder/\ud83d\ude00.png')).toBe(true)
   })
 
   it.each([
@@ -137,7 +138,11 @@ describe('isWorkspaceFileId', () => {
     'x?y',
     'x#y',
     '%zz',
-    'a/%'
+    'a/%',
+    'x\ud83d',
+    'x\ud83dy',
+    '\ude00x',
+    'x\ude00\ud83d'
   ])('rejects the address-like value %p', (value) => {
     expect(isWorkspaceFileId(value)).toBe(false)
   })

@@ -32,7 +32,8 @@ export function isFileId (value: unknown): value is Ref<Blob> {
 
 /**
  * Whether a markup attribute names a stored workspace file. Only plain keys qualify: no scheme,
- * no leading or trailing whitespace, no control characters, backslashes, "?" or "#", and no path
+ * no leading or trailing whitespace, no unpaired surrogates, no control characters, backslashes,
+ * "?" or "#", and no path
  * segment that is empty, "." or ".." or contains a slash or backslash, also after percent-decoding
  * (legacy keys such as "folder/name +.png" stay valid). Anything else would be resolved as an
  * address rather than as a file of the current workspace.
@@ -41,6 +42,8 @@ export function isWorkspaceFileId (value: unknown): value is Ref<Blob> {
   if (!isFileId(value) || value.trim() !== value) return false
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f\\?#]/.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) return false
+  // Only well-formed text: no unpaired UTF-16 surrogates, which cannot be encoded into an address.
+  if (/[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/.test(value)) return false
   return value.split('/').every((segment) => {
     let decoded: string
     try {
