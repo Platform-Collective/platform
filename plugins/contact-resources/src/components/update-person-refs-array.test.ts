@@ -42,11 +42,14 @@ describe('updateAllRefs array references', () => {
       apply: () => ({
         txes: [{}],
         getHierarchy: () => hierarchy,
-        update: async (_doc: unknown, update: {
-          $pull?: { members: { $in: string[] } }
-          $push?: { members: { $each: string[] } }
-          members?: string[]
-        }) => {
+        update: async (
+          _doc: unknown,
+          update: {
+            $pull?: { members: { $in: string[] } }
+            $push?: { members: { $each: string[] } }
+            members?: string[]
+          }
+        ) => {
           if (update.$pull !== undefined) {
             const removed = update.$pull.members.$in
             data.members = (data.members as string[]).filter((item) => !removed.includes(item))
@@ -57,7 +60,11 @@ describe('updateAllRefs array references', () => {
           }
         },
         updateMixin: async (
-          _id: unknown, _class: unknown, _space: unknown, _mixin: unknown, update: Record<string, unknown>
+          _id: unknown,
+          _class: unknown,
+          _space: unknown,
+          _mixin: unknown,
+          update: Record<string, unknown>
         ) => {
           data.members = update.members
         },

@@ -58,7 +58,9 @@ describe('updateAllRefs', () => {
       }),
       apply: () => ({
         txes: [{}],
-        update: async () => { moved.push(currentClass) },
+        update: async () => {
+          moved.push(currentClass)
+        },
         moved: () => {
           moved.push(currentClass)
         },

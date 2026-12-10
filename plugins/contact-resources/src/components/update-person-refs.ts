@@ -51,7 +51,7 @@ export async function updateAllRefs (
               const data = isMixin ? h.as(value, attr.attributeOf) : value
               const members = (data as unknown as Record<string, unknown>)[attr.name]
               if (!Array.isArray(members)) throw new Error('Reference array is missing')
-              const replaced = members.map((item) => item === source._id ? target._id : item)
+              const replaced = members.map((item) => (item === source._id ? target._id : item))
               const unique = replaced.filter((item, index) => item !== target._id || replaced.indexOf(item) === index)
               if (isMixin) {
                 await builder.updateMixin(value._id, cls, value.space, attr.attributeOf, { [attr.name]: unique })
