@@ -6,5 +6,8 @@ module.exports = {
     '^.+\\.ts$': 'ts-jest',
     '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs'
   },
-  transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
+  transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)'],
+  moduleNameMapper: {
+    '^@hcengineering/text$': '<rootDir>/../../foundations/core/packages/text-core/src/index.ts'
+  }
 }

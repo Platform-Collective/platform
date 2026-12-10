@@ -39,12 +39,14 @@
     fetchLinkPreviewDetails,
     getClient,
     getFileUrl,
+    getImageWidth,
+    isInlineImageType,
     isLinkPreviewEnabled,
     uploadFile,
     LinkPreviewAttachmentMetadata,
     generateFileId
   } from '@hcengineering/presentation'
-  import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
+  import { EmptyMarkup, isEmptyMarkup, jsonToMarkup, MarkupNodeType } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
   import { AttachIcon, ReferenceInput } from '@hcengineering/text-editor-resources'
   import { Loading, type AnySvelteComponent } from '@hcengineering/ui'
@@ -56,6 +58,7 @@
   import { createEventDispatcher, onDestroy, tick } from 'svelte'
   import attachment from '../plugin'
   import { diffLinkPreviewUrls, getLinkPreviewUrls } from '../linkPreviewUrls'
+  import { getInlineImageFiles, getVisibleAttachments, reconcileInlineAttachments } from '../attachment-files'
   import AttachmentPresenter from './AttachmentPresenter.svelte'
 
   export let objectId: Ref<Doc>
@@ -71,6 +74,7 @@
   export let shouldSaveDraft: boolean = false
   export let attachments: IdMap<Attachment> = new Map()
   export let loading = false
+  export let inlineImages = false
   export let focusIndex: number = -1
   export let autofocus = false
   export function submit(): void {
@@ -89,7 +93,11 @@
 
   let inputFile: HTMLInputElement
   let saved = false
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    update: { message: Markup, attachments: number }
+    message: { message: Markup, attachments: number }
+    focus: void
+  }>()
 
   const client = getClient()
   const query = createQuery()
@@ -111,7 +119,9 @@
   let previewTextKnown = false
   let previewObjectId: Ref<Doc> | undefined
 
-  let progress = false
+  let fileUploads = 0
+  const knownInlineFiles = new Set<Ref<PlatformBlob>>()
+
   let loadingLinks = false
 
   let refContainer: HTMLElement
@@ -213,6 +223,10 @@
   }
 
   $: objectId && updateAttachments(objectId)
+  // Declared after the attachment update above, so a draft restored in the same flush is visible.
+  $: inlineFiles = inlineImages ? getInlineImageFiles(content) : new Set<Ref<PlatformBlob>>()
+  $: inlineFiles.forEach((file) => knownInlineFiles.add(file))
+  $: visibleAttachments = getVisibleAttachments(attachments.values(), inlineFiles, inlineImages)
 
   async function updateAttachments(objectId: Ref<Doc>): Promise<void> {
     if (previewObjectId !== objectId) {
@@ -282,6 +296,30 @@
     }
   }
 
+  async function insertInlineImage(uuid: Ref<PlatformBlob>, file: File, metadata?: BlobMetadata): Promise<void> {
+    try {
+      // Register ownership before sizing/insertion; failed or removed nodes are cleaned up on send/destroy.
+      const _id = await _createAttachment(uuid, file.name, file, { ...metadata, inlineImage: true })
+      if (_id === undefined) return
+      const width = await getImageWidth(file)
+      refInput.insertMarkup(
+        jsonToMarkup({
+          type: MarkupNodeType.image,
+          attrs: {
+            'file-id': uuid,
+            'data-file-type': file.type,
+            alt: file.name,
+            title: file.name,
+            width
+          }
+        })
+      )
+      await tick()
+    } catch (err) {
+      void setPlatformStatus(unknownError(err))
+    }
+  }
+
   async function _createAttachment(
     file: Ref<PlatformBlob>,
     name: string,
@@ -325,61 +363,34 @@
     }
   }
 
-  /**
-   * Uploads files in parallel, but adds them to the input in the order they were selected,
-   * so the attachment order does not depend on which upload finishes first.
-   */
-  async function createAttachmentsInOrder(list: FileList): Promise<void> {
+  function toFiles(list: FileList | null | undefined): File[] {
     const files: File[] = []
+    if (list == null) return files
     for (let index = 0; index < list.length; index++) {
-      const file = list.item(index)
-      if (file !== null) files.push(file)
+      const file = list[index] ?? list.item(index)
+      if (file != null) files.push(file)
     }
-    const limiter = new RateLimiter(10)
-    const uploads = files.map(async (file) => {
-      try {
-        return await limiter.exec(async () => await uploadFile(file))
-      } catch (err: any) {
-        void setPlatformStatus(unknownError(err))
-        return undefined
-      }
-    })
-    for (let index = 0; index < files.length; index++) {
-      const uploaded = await uploads[index]
-      if (uploaded !== undefined) {
-        await _createAttachment(uploaded.uuid, files[index].name, files[index], uploaded.metadata)
-      }
-    }
+    return files
   }
 
   async function fileSelected(): Promise<void> {
-    progress = true
-    await tick()
-    const list = inputFile.files
-    if (list === null || list.length === 0) {
-      progress = false
-      return
-    }
     try {
-      await createAttachmentsInOrder(list)
+      await loadFiles(toFiles(inputFile.files))
     } finally {
       inputFile.value = ''
-      progress = false
     }
   }
 
   async function fileDrop(e: DragEvent): Promise<void> {
-    const list = e.dataTransfer?.files
-    if (list === undefined || list.length === 0) return
-    progress = true
-    try {
-      await createAttachmentsInOrder(list)
-    } finally {
-      progress = false
-    }
+    const files = toFiles(e.dataTransfer?.files)
+    if (files.length === 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    await loadFiles(files)
   }
 
   async function removeAttachment(attachment: Attachment): Promise<void> {
+    if (inlineFiles.has(attachment.file)) return
     removedAttachments.add(attachment)
     attachments.delete(attachment._id)
     attachments = attachments
@@ -429,12 +440,16 @@
   }
 
   export function isEmptyDraft(): boolean {
-    return attachments.size === 0 && isEmptyMarkup(content)
+    return visibleAttachments.length === 0 && isEmptyMarkup(content)
   }
 
-  export async function createAttachments(): Promise<void> {
+  export async function createAttachments(message: Markup = content): Promise<void> {
     if (saved) {
       return
+    }
+    if (inlineImages) {
+      reconcileInlineAttachments(message, attachments, removedAttachments, newAttachments, knownInlineFiles)
+      attachments = attachments
     }
     saved = true
     // Save new attachments one by one in input order: the server assigns createdOn on arrival,
@@ -463,8 +478,9 @@
 
   async function onMessage(event: CustomEvent): Promise<void> {
     loading = true
-    await createAttachments()
+    await createAttachments(event.detail)
     loading = false
+    // Counters track stored records, including inline images, after orphan cleanup.
     dispatch('message', { message: event.detail, attachments: attachments.size })
   }
 
@@ -550,15 +566,38 @@
     loadingLinks = false
   }
 
-  async function loadFiles(evt: ClipboardEvent): Promise<void> {
-    progress = true
-    const files = (evt.clipboardData?.files ?? []) as File[]
-
-    for (const file of files) {
-      await createAttachment(file)
+  /**
+   * Uploads files in parallel, but adds them to the input in the order they were selected,
+   * so the attachment and inline image order does not depend on which upload finishes first.
+   * With inline images enabled, images the browser can display are inserted into the text;
+   * other files, including image types browsers cannot show (HEIC, TIFF, ...), stay attachments.
+   */
+  async function loadFiles(files: File[]): Promise<void> {
+    if (files.length === 0) return
+    fileUploads++
+    try {
+      const limiter = new RateLimiter(10)
+      const uploads = files.map(async (file) => {
+        try {
+          return await limiter.exec(async () => await uploadFile(file))
+        } catch (err: any) {
+          void setPlatformStatus(unknownError(err))
+          return undefined
+        }
+      })
+      for (let index = 0; index < files.length; index++) {
+        const uploaded = await uploads[index]
+        if (uploaded === undefined) continue
+        const file = files[index]
+        if (inlineImages && isInlineImageType(file.type)) {
+          await insertInlineImage(uploaded.uuid, file, uploaded.metadata)
+        } else {
+          await _createAttachment(uploaded.uuid, file.name, file, uploaded.metadata)
+        }
+      }
+    } finally {
+      fileUploads--
     }
-
-    progress = false
   }
 
   function pasteAction(_: any, evt: ClipboardEvent): boolean {
@@ -576,10 +615,10 @@
     if (!allowed) {
       return false
     }
-    const hasFiles = Array.from(evt.clipboardData?.items ?? []).some((i) => i.kind === 'file')
+    const files = toFiles(evt.clipboardData?.files)
 
-    if (hasFiles) {
-      void loadFiles(evt)
+    if (files.length > 0) {
+      void loadFiles(files)
       return true
     }
 
@@ -624,12 +663,18 @@
     style="display: none"
     on:change={fileSelected}
   />
+  <!-- Route file drops from the editor and the attachment header through the same upload flow. -->
   <!-- svelte-ignore a11y-no-static-element-interactions -->
   <div
     class="flex-col"
     on:dragover|preventDefault={() => {}}
     on:dragleave={() => {}}
-    on:drop|preventDefault|stopPropagation={fileDrop}
+    on:drop|capture={(event) => {
+      if (inlineImages) void fileDrop(event)
+    }}
+    on:drop|preventDefault|stopPropagation={(event) => {
+      if (!inlineImages) void fileDrop(event)
+    }}
   >
     <ReferenceInput
       {focusIndex}
@@ -640,7 +685,7 @@
       {showSend}
       {showActions}
       autofocus={autofocus ? 'end' : false}
-      loading={loading || progress || loadingLinks}
+      loading={loading || fileUploads > 0 || loadingLinks}
       {boundary}
       {docClass}
       objectSpace={space}
@@ -657,8 +702,8 @@
         },
         ...uploadActions
       ]}
-      showHeader={attachments.size > 0 || progress}
-      haveAttachment={attachments.size > 0}
+      showHeader={visibleAttachments.length > 0 || fileUploads > 0}
+      haveAttachment={visibleAttachments.length > 0}
       on:focus
       on:blur
       on:message={onMessage}
@@ -668,19 +713,19 @@
       {placeholder}
       kitOptions={{
         file: false,
-        image: false,
+        image: inlineImages,
         gif: true
       }}
     >
       <div slot="header">
-        {#if attachments.size > 0 || progress}
+        {#if visibleAttachments.length > 0 || fileUploads > 0}
           <div class="flex-row-center list scroll-divider-color">
-            {#if progress}
+            {#if fileUploads > 0}
               <div class="flex p-3">
                 <Loading />
               </div>
             {/if}
-            {#each Array.from(attachments.values()) as attachment}
+            {#each visibleAttachments as attachment (attachment._id)}
               <div class="item flex">
                 <AttachmentPresenter
                   value={attachment}

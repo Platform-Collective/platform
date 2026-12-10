@@ -23,7 +23,11 @@ import LiteNodeContent from '../components/markup/lite/LiteNodeContent.svelte'
 
 // The text package pulls in @tiptap/html, which is ESM-only and does not load under jest. The gif
 // node type is the only thing the components need from it here.
-jest.mock('@hcengineering/text', () => ({ MarkupNodeType: { gif: 'gif' }, MarkupMarkType: {} }))
+jest.mock('@hcengineering/text', () => ({
+  MarkupNodeType: { gif: 'gif' },
+  MarkupMarkType: {},
+  isFileId: (value: unknown) => typeof value === 'string' && value !== ''
+}))
 const MarkupNodeType = { gif: 'gif' }
 type MarkupNode = any
 
