@@ -16,6 +16,7 @@ jest.mock('@hcengineering/platform', () => ({
   getResource: jest.fn(),
   translate: jest.fn()
 }))
+jest.mock('@hcengineering/emoji', () => ({ getEmojiFromCodePoints: jest.fn() }))
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
   default: { metadata: { FrontUrl: 'presentation:metadata:FrontUrl' }, string: {} },
