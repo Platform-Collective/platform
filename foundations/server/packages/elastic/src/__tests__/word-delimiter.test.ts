@@ -35,6 +35,7 @@ const testClass = 'test:class:WordDelimiterDoc' as Ref<Class<Doc>>
 const codeDoc = 'code-doc' as Ref<Doc>
 const possessiveDoc = 'possessive-doc' as Ref<Doc>
 const plainDoc = 'plain-doc' as Ref<Doc>
+const stemDoc = 'stem-doc' as Ref<Doc>
 
 function makeDoc (id: Ref<Doc>, fulltextSummary: string): IndexedDoc {
   return {
@@ -68,7 +69,8 @@ describe('Elastic word delimiter analyzer', () => {
     await adapter.updateMany(ctx, workspace, [
       makeDoc(codeDoc, 'Requirement ABC_DEFGH-12 for the XYZ123 module'),
       makeDoc(possessiveDoc, "FooBar John's notes"),
-      makeDoc(plainDoc, 'Plain text without any codes')
+      makeDoc(plainDoc, 'Plain text without any codes'),
+      makeDoc(stemDoc, 'Running tests nightly')
     ])
   }, 60000)
 
@@ -108,6 +110,20 @@ describe('Elastic word delimiter analyzer', () => {
   it('keeps English stemming', async () => {
     expect(await find('note')).toEqual([possessiveDoc])
     expect(await find('requirements')).toEqual([codeDoc])
+  })
+
+  // Prefix terms are analyzed too (analyze_wildcard), so without the unstemmed
+  // `fulltextSummary.prefix` sub-field `runni*` is compared with the stem `run`.
+  it.each([
+    ['run*', stemDoc],
+    ['runn*', stemDoc],
+    ['runni*', stemDoc],
+    ['running*', stemDoc],
+    ['requir*', codeDoc],
+    ['requireme*', codeDoc],
+    ['requirement*', codeDoc]
+  ])('matches the prefix %s of a stemmed word', async (query, doc) => {
+    expect(await find(query)).toEqual([doc])
   })
 
   it("strips the possessive 's instead of emitting a stray part", async () => {

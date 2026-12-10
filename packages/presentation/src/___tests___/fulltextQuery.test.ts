@@ -28,9 +28,11 @@ describe('toPrefixFulltextQuery', () => {
     expect(toPrefixFulltextQuery('ABC_DEFGH-12')).toBe('ABC_DEFGH-12*')
   })
 
-  it('leaves one-character terms unchanged', () => {
+  it('leaves one- and two-character terms unchanged', () => {
     expect(toPrefixFulltextQuery('a')).toBe('a')
+    expect(toPrefixFulltextQuery('ab')).toBe('ab')
     expect(toPrefixFulltextQuery('v 1 def')).toBe('v 1 def*')
+    expect(toPrefixFulltextQuery('ab def')).toBe('ab def*')
   })
 
   it('returns an empty string for blank input', () => {

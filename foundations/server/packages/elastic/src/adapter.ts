@@ -43,6 +43,7 @@ function getIndexName (): string {
 
 function getIndexVersion (): string {
   // v3: word_delimiter_graph analyzer (splits codes like ABC_DEFGH-12 into searchable parts)
+  // and the unstemmed `fulltextSummary.prefix` sub-field for prefix queries
   return getMetadata(serverCore.metadata.ElasticIndexVersion) ?? 'v3'
 }
 
@@ -51,7 +52,18 @@ const mappings = {
     fulltextSummary: {
       type: 'text',
       analyzer: 'rebuilt_english',
-      search_analyzer: 'rebuilt_english_search'
+      search_analyzer: 'rebuilt_english_search',
+      fields: {
+        // Unstemmed copy for prefix (search-as-you-type) terms. A partially typed
+        // word stems differently from the full word (`runni` vs `running` -> `run`),
+        // so `runni*` can only match a token that was indexed without stemming.
+        // Reached through the default `*` field expansion of the search queries.
+        prefix: {
+          type: 'text',
+          analyzer: 'code_prefix',
+          search_analyzer: 'code_prefix_search'
+        }
+      }
     },
     workspaceId: {
       type: 'keyword',
@@ -211,6 +223,17 @@ class ElasticAdapter implements FullTextAdapter {
                       type: 'custom',
                       tokenizer: 'standard',
                       filter: ['code_word_delimiter', 'english_possessive_stemmer', 'lowercase', 'english_stemmer']
+                    },
+                    // Same token parts without stemming, for `fulltextSummary.prefix`.
+                    code_prefix: {
+                      type: 'custom',
+                      tokenizer: 'standard',
+                      filter: ['code_word_delimiter', 'flatten_graph', 'lowercase']
+                    },
+                    code_prefix_search: {
+                      type: 'custom',
+                      tokenizer: 'standard',
+                      filter: ['code_word_delimiter', 'lowercase']
                     }
                   }
                 }

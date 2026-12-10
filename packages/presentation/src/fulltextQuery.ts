@@ -16,8 +16,12 @@
 /** Characters that mean the user is writing explicit simple_query_string syntax. */
 const ADVANCED_SYNTAX_RE = /["*~|()+\\]/
 
-/** Terms shorter than this are sent as-is: `t*` would expand to almost every word. */
-export const MIN_PREFIX_TERM_LENGTH = 2
+/**
+ * Terms shorter than this are sent as-is. The Elastic index is shared by all
+ * workspaces and `workspaceId` is only a filter, so a short prefix (`t*`, `ab*`)
+ * expands over the whole term dictionary on every keystroke.
+ */
+export const MIN_PREFIX_TERM_LENGTH = 3
 
 /**
  * Turn search-as-you-type input into a prefix full-text query, so typing `def`
