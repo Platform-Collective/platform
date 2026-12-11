@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { FilePreviewPopup, getFileUrl } from '@hcengineering/presentation'
-import { FileNode, type FileOptions as FileNodeOptions } from '@hcengineering/text'
+import { FilePreviewPopup, getFileUrl, getPlatformFileId } from '@hcengineering/presentation'
+import { FileNode, type FileOptions as FileNodeOptions, isWorkspaceFileId } from '@hcengineering/text'
 import { humanReadableFileSize, showPopup } from '@hcengineering/ui'
 import { nodeInputRule } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
@@ -37,6 +37,34 @@ export interface FileOptions extends FileNodeOptions {
  * @public
  */
 export const inputRegex = /(?:^|\s)(!\[(.+|:?)]\((\S+)(?:(?:\s+)["'](\S+)["'])?\))$/
+
+const DEFAULT_FILE_NAME = 'file'
+
+/**
+ * The file name used in a storage reader URL. Names that are empty or a dot segment would not
+ * stay a path segment of their own, so they are replaced with a default name.
+ */
+function getUrlFileName (fileName: unknown): string | undefined {
+  if (typeof fileName !== 'string') return undefined
+  const name = fileName.trim()
+  return name === '' || name === '.' || name === '..' ? DEFAULT_FILE_NAME : fileName
+}
+
+/**
+ * The address of a file node: the storage reader URL of a stored workspace file, or a plain
+ * http(s) address. Other values, or values that cannot be encoded, do not become links.
+ */
+function getFileHref (id: unknown, fileName: unknown): string | undefined {
+  try {
+    const key = typeof id === 'string' ? (getPlatformFileId(id) ?? id) : undefined
+    if (isWorkspaceFileId(key)) return getFileUrl(key, getUrlFileName(fileName))
+    if (typeof id !== 'string' || !/^https?:\/\//i.test(id)) return undefined
+    const { href, protocol } = new URL(id)
+    return protocol === 'https:' || protocol === 'http:' ? href : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * @public
@@ -69,17 +97,19 @@ export const FileExtension = FileNode.extend<FileOptions>({
     const fileName = HTMLAttributes['data-file-name']
     const size = HTMLAttributes['data-file-size']
     const fileType = HTMLAttributes['data-file-type']
-    let href: string = ''
-    if (id != null) {
-      href = getFileUrl(id, fileName)
-    }
-    const linkAttributes = {
-      class: 'file-name',
-      href,
-      type: fileType ?? 'unknown',
-      download: fileName,
-      target: '_blank'
-    }
+    const href = getFileHref(id, fileName)
+    // Without a usable address the name stays plain text.
+    const linkAttributes =
+      href !== undefined
+        ? {
+            class: 'file-name',
+            href,
+            type: fileType ?? 'unknown',
+            download: fileName,
+            target: '_blank',
+            rel: 'noopener noreferrer'
+          }
+        : { class: 'file-name' }
     const icon = document.createElement('div')
     icon.classList.add('icon')
     if (typeof fileType === 'string' && fileType.startsWith('image')) {
@@ -117,8 +147,9 @@ export const FileExtension = FileNode.extend<FileOptions>({
               return
             }
 
-            const fileId = node.attrs['file-id'] ?? ''
-            if (fileId === '') return
+            const fileId = node.attrs['file-id']
+            // Only stored workspace files have a preview; addresses are not file IDs.
+            if (!isWorkspaceFileId(fileId)) return
             const fileName = node.attrs['data-file-name'] ?? ''
             const fileType = node.attrs['data-file-type'] ?? ''
 

@@ -315,15 +315,15 @@ test.describe('Tracker issue tests', () => {
     await issuesDetailsPage.checkComparingTextAdded(additionalDescription)
   })
 
-  test('Add comment with image attachment', async ({ page }) => {
+  test('Add comment with inline image', async ({ page }) => {
     const commentImageIssue: NewIssue = {
-      title: `Add comment with image attachment-${generateId()}`,
-      description: 'Add comment with image attachment',
+      title: `Add comment with inline image-${generateId()}`,
+      description: 'Add comment with inline image',
       projectName: 'Default'
     }
     await prepareNewIssueWithOpenStep(page, commentImageIssue)
     await issuesDetailsPage.waitDetailsOpened(commentImageIssue.title)
-    await issuesDetailsPage.addCommentWithImage('Added comment with atttachment', 'cat3.jpeg')
+    await issuesDetailsPage.addCommentWithImage('Added comment with inline image', 'cat3.jpeg')
     await issuesDetailsPage.checkCommentWithImageExist('left a comment', 'cat3.jpeg')
   })
 
@@ -344,7 +344,7 @@ test.describe('Tracker issue tests', () => {
     await issuesPage.searchIssueByName(commentIssue.title)
     await issuesPage.checkCommentsCount(commentIssue.title, '1')
     await issuesPage.openCommentPopupForIssueByName(commentIssue.title)
-    await issueCommentPopup.addCommentInPopup(commentPopup, 'cat2.jpeg')
+    await issueCommentPopup.addCommentInPopup(commentPopup, 'cat2.jpeg', true)
     await issueCommentPopup.checkCommentWithImageExist('left a comment', 'cat2.jpeg')
     await issueCommentPopup.checkCommentExist(commentPopup)
     await page.locator('.modal-overlay').hover({ position: { x: 10, y: 10 } })

@@ -16,6 +16,7 @@
 import { concatLink } from '@hcengineering/core'
 import { FileStorage, FileStorageUploadOptions } from '../types'
 import { uploadXhr } from '../upload'
+import { encodePathSegment } from './utils'
 
 const getPathname = (url: string): string => {
   const base = window?.location?.href !== undefined ? window.location.href : 'http://localhost'
@@ -27,7 +28,8 @@ export class HulylakeStorage implements FileStorage {
   constructor (private readonly baseUrl: string) {}
 
   getFileUrl (workspace: string, file: string, filename?: string): string {
-    const path = `/api/${workspace}/${file}`
+    // The file ID stays one path segment, so it cannot point at other routes of the storage host.
+    const path = `/api/${workspace}/${encodePathSegment(file)}`
     return concatLink(this.baseUrl, path)
   }
 
