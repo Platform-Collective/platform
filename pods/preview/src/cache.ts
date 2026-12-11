@@ -227,13 +227,13 @@ export function createCache (ctx: MeasureContext, options: CacheConfig): Cache {
   return new NoopCache()
 }
 
-export function withCache (
+export function withCache(
   ctx: MeasureContext,
   cache: Cache,
   key: string,
   fn: () => Promise<PreviewFile>
 ): Promise<PreviewFile>
-export function withCache (
+export function withCache(
   ctx: MeasureContext,
   cache: Cache,
   key: string,

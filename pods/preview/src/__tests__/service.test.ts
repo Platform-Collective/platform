@@ -161,7 +161,9 @@ describe('PreviewService', () => {
   it('should reject with not found for a missing blob', async () => {
     const service = createService(10)
 
-    await expect(service.thumbnail(ctx, workspace, 'missing', thumbnailParams(72))).rejects.toBeInstanceOf(NotFoundError)
+    await expect(service.thumbnail(ctx, workspace, 'missing', thumbnailParams(72))).rejects.toBeInstanceOf(
+      NotFoundError
+    )
     expect(mockGenerate).not.toHaveBeenCalled()
   })
 
