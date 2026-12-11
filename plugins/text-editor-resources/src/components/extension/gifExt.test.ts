@@ -26,6 +26,7 @@ jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
   default: { string: { ExternalGif: 'presentation:string:ExternalGif', LoadGif: 'presentation:string:LoadGif' } },
   getBlobRef: jest.fn(),
+  getFileUrl: jest.fn((fileId: string) => `https://front.example/files?file=${fileId}`),
   // Real settings come from a live query; tests drive the store directly.
   gifSettings: {
     subscribe: (run: (value: { autoLoadExternal: boolean }) => void) => {
