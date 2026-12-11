@@ -71,6 +71,12 @@ export class BulkWriteError extends Error {
   }
 }
 
+function capacityRetryAfter (expiries: number[], now: number): number {
+  const finite = expiries.filter(Number.isFinite)
+  const earliest = finite.length > 0 ? Math.min(...finite) : now + 1000
+  return Math.max(1, Math.ceil((earliest - now) / 1000 + Math.random()))
+}
+
 function record (value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
@@ -273,7 +279,9 @@ export class BulkWrite {
       }
       const accountReceipts = [...this.receipts.values()].filter((entry) => entry.actor === actor)
       if (accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size >= MAX_RECEIPTS) {
-        throw new BulkWriteError(429, 'receipt_capacity', 1)
+        const limited = accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT ? accountReceipts : [...this.receipts.values()]
+        const retryAfter = capacityRetryAfter(limited.map((entry) => entry.expires), now)
+        throw new BulkWriteError(429, 'receipt_capacity', retryAfter)
       }
       const receipt: Receipt = { actor, hash, expires: Number.POSITIVE_INFINITY }
       this.receipts.set(receiptKey, receipt)
@@ -320,7 +328,10 @@ export class BulkWrite {
         for (const [id, entry] of this.budgets) {
           if (!entry.active && entry.expires <= now) this.budgets.delete(id)
         }
-        if (this.budgets.size >= MAX_ACCOUNTS) throw new BulkWriteError(429, 'budget_capacity', 1)
+        if (this.budgets.size >= MAX_ACCOUNTS) {
+          const expiries = [...this.budgets.values()].map((entry) => entry.expires)
+          throw new BulkWriteError(429, 'budget_capacity', capacityRetryAfter(expiries, now))
+        }
       }
       budget = { expires: now + WINDOW_MS, spent: 0, active: false }
       this.budgets.set(actor, budget)

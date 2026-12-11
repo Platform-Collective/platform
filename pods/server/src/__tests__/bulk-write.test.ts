@@ -260,6 +260,8 @@ describe('bulk write HTTP', () => {
     }
     const full = await post('receipt-full', { groups: [group()] })
     expect(full.status).toBe(429)
+    expect(Number(full.headers.get('Retry-After'))).toBeGreaterThan(290)
+    expect(Number(full.headers.get('Retry-After'))).toBeLessThanOrEqual(301)
 
     account = { ...account, uuid: SECOND_USER }
     const other = await post('other-account', { groups: [group()] }, generateToken(SECOND_USER, WORKSPACE))
