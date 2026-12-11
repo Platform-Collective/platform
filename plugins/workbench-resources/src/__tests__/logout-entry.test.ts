@@ -222,13 +222,13 @@ describe('logout entry points with a pending DELETE /cookie', () => {
     jest.mocked(getResource).mockImplementation(async (resource) => {
       if (resource === login.function.SelectWorkspace) return selectWorkspace as never
       if (resource === login.function.FetchWorkspace) {
-        return (async () => [{}, { url: 'workspace', uuid: 'workspace-id' }, true])
+        return async () => [{}, { url: 'workspace', uuid: 'workspace-id' }, true]
       }
       if (resource === client.function.GetClient) {
-        return (async (_token: string, _endpoint: string, options: ClientFactoryOptions) => {
+        return async (_token: string, _endpoint: string, options: ClientFactoryOptions) => {
           clientOptions = options
           return { close: jest.fn(async () => {}), findOne: jest.fn(async () => undefined) }
-        })
+        }
       }
       throw new Error(`Unexpected resource: ${resource}`)
     })
