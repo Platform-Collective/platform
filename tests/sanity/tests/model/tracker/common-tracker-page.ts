@@ -35,7 +35,7 @@ export class CommonTrackerPage extends CalendarPage {
     this.page.locator('div[slot="header"] div.item div.name', { hasText: fileName })
 
   commentImg = (fileName: string): Locator =>
-    this.page.locator('div.activityMessage .text-markup-view').getByRole('img', { name: fileName, exact: true })
+    this.page.locator('div.activityMessage .text-markup-view').getByAltText(fileName, { exact: true })
   textCategoryHeader = (): Locator =>
     this.page.locator('div.category-container > div.categoryHeader span[class*="label"]')
 
