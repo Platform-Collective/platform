@@ -209,6 +209,13 @@ async function writableSpaces (ctx: ClientSessionCtx, session: Session, ids: Ref
   )
 }
 
+function platformErrorResult (err: unknown): GroupResult | undefined {
+  if (!(err instanceof PlatformError)) return undefined
+  if (err.status.code === platform.status.Forbidden) return { status: 'forbidden' }
+  if (err.status.code === platform.status.BadRequest) return { status: 'invalid' }
+  return undefined
+}
+
 async function executeGroup (
   ctx: ClientSessionCtx,
   session: Session,
@@ -238,10 +245,8 @@ async function executeGroup (
     if (applyResult.success !== true) return { status: 'unknown', attemptedIds: ids }
     return { status: 'acknowledged', ids }
   } catch (err) {
-    if (err instanceof PlatformError) {
-      if (err.status.code === platform.status.Forbidden) return { status: 'forbidden' }
-      if (err.status.code === platform.status.BadRequest) return { status: 'invalid' }
-    }
+    const known = platformErrorResult(err)
+    if (known !== undefined) return known
     ctx.ctx.error('Bulk write outcome unknown', { errorType: err instanceof Error ? err.name : typeof err })
     return { status: 'unknown', attemptedIds: ids }
   }
@@ -296,25 +301,30 @@ export class BulkWrite {
     const factory = new TxFactory(account.primarySocialId)
     const results: GroupResult[] = []
     let stopped = false
-    try {
-      for (const group of groups) {
-        if (stopped) {
-          results.push({ status: 'not_attempted' })
-          continue
-        }
+    for (const group of groups) {
+      if (stopped) {
+        results.push({ status: 'not_attempted' })
+        continue
+      }
+      try {
         const allowed = await writableSpaces(ctx, session, [group.space])
         const result: GroupResult = allowed.has(group.space)
           ? await executeGroup(ctx, session, group, factory)
           : { status: 'forbidden' }
         results.push(result)
         stopped = result.status === 'unknown'
+      } catch (err) {
+        const known = platformErrorResult(err)
+        if (known !== undefined) {
+          results.push(known)
+          continue
+        }
+        ctx.ctx.error('Bulk write group could not be checked', {
+          errorType: err instanceof Error ? err.name : typeof err
+        })
+        results.push({ status: 'unknown', attemptedIds: [] })
+        stopped = true
       }
-    } catch (err) {
-      ctx.ctx.error('Bulk write group could not be checked', {
-        errorType: err instanceof Error ? err.name : typeof err
-      })
-      results.push({ status: 'unknown', attemptedIds: [] })
-      while (results.length < groups.length) results.push({ status: 'not_attempted' })
     }
     if (results.some((result) => result.status === 'acknowledged' || result.status === 'unknown')) {
       receipt.results = results
