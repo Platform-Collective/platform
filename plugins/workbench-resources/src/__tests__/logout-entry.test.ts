@@ -302,7 +302,8 @@ describe('logout entry points with a pending DELETE /cookie', () => {
     ])
     await connect('Platform')
 
-    clientOptions?.onError(platform.status.Unauthorized)
+    expect(clientOptions?.onError).toBeDefined()
+    clientOptions?.onError?.(platform.status.Unauthorized)
     await jest.advanceTimersByTimeAsync(1000)
 
     expect(deleteCookie).toHaveBeenCalledTimes(1)
