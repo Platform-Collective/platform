@@ -49,6 +49,8 @@
   let viewlet: WithLookup<Viewlet> | undefined = undefined
   const viewlets: WithLookup<Viewlet>[] | undefined = undefined
   let viewOptions: ViewOptions | undefined
+  $: draftView = modeSelectorProps?.mode
+  $: migrateLegacyDraft = modeSelectorProps === undefined || draftView === modeSelectorProps.config[0]?.[0]
 
   // The Gantt viewlet has its own toolbar inside GanttView with dedicated
   // Filter / Group-by / Sort / Tree-View / Virtualization controls. The
@@ -191,7 +193,7 @@
       <GanttToolbarBar section="cluster" />
       <InlineFilterChips _class={tracker.class.Issue} {space} constrained />
       <GanttToolbarBar section="settings" />
-      <FilterButton _class={tracker.class.Issue} {space} />
+      <FilterButton _class={tracker.class.Issue} {space} {draftView} {migrateLegacyDraft} />
       {#if modeSelectorProps !== undefined && (viewOptions?.showQuickModeSelector ?? true) !== false}
         <ModeSelector kind={'subtle'} props={modeSelectorProps} />
       {/if}
@@ -208,7 +210,7 @@
         scope={viewOptions?.searchScope ?? 'all'}
         collapsed
       />
-      <FilterButton _class={tracker.class.Issue} {space} />
+      <FilterButton _class={tracker.class.Issue} {space} {draftView} {migrateLegacyDraft} />
     {/if}
   </svelte:fragment>
 
