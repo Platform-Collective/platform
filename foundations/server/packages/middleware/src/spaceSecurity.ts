@@ -51,6 +51,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   BaseMiddleware,
+  getDatabaseReadControl,
   type Middleware,
   type PipelineContext,
   type ServerFindOptions,
@@ -72,6 +73,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
   private readonly systemSpaces = new Set<Ref<Space>>()
 
   wasInit: Promise<void> | boolean = false
+  private spacesGeneration = 0
 
   private readonly mainSpaces = new Set([
     core.space.Configuration,
@@ -100,6 +102,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
   }
 
   private resyncDomains (): void {
+    this.spacesGeneration++
     this.wasInit = false
   }
 
@@ -121,45 +124,58 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     }
   }
 
-  async init (ctx: MeasureContext): Promise<void> {
-    if (this.wasInit === true) {
+  private async initializeSpaces (ctx: MeasureContext): Promise<void> {
+    const generation = this.spacesGeneration
+    const read = getDatabaseReadControl()
+    const spaces = await ctx.with('init-space-security', {}, async (ctx) => {
+      ctx.contextData = undefined
+      return (
+        (await this.next?.findAll(
+          ctx,
+          core.class.Space,
+          {},
+          {
+            projection: { archived: 1, private: 1, _class: 1, _id: 1, members: 1 }
+          }
+        )) ?? []
+      )
+    })
+    read?.signal.throwIfAborted()
+    if (this.wasInit === true) return
+    if (generation !== this.spacesGeneration) {
+      if (read !== undefined) throw new Error('Space state changed during initialization')
       return
     }
-    if (this.wasInit === false) {
-      this.wasInit = (async () => {
-        await ctx.with('init-space-security', {}, async (ctx) => {
-          ctx.contextData = undefined
-          const spaces: SpaceWithMembers[] =
-            (await this.next?.findAll(
-              ctx,
-              core.class.Space,
-              {},
-              {
-                projection: {
-                  archived: 1,
-                  private: 1,
-                  _class: 1,
-                  _id: 1,
-                  members: 1
-                }
-              }
-            )) ?? []
-          this.spacesMap.clear()
-          this.publicSpaces.clear()
-          this.systemSpaces.clear()
-          for (const space of spaces) {
-            if (space._class === core.class.SystemSpace) {
-              this.systemSpaces.add(space._id)
-            } else {
-              this.addSpace(space)
-            }
-          }
-        })
-      })()
+    this.spacesMap.clear()
+    this.allowedSpaces = {}
+    this.privateSpaces.clear()
+    this.publicSpaces.clear()
+    this.systemSpaces.clear()
+    for (const space of spaces) {
+      if (space._class === core.class.SystemSpace) {
+        this.systemSpaces.add(space._id)
+      } else {
+        this.addSpace(space)
+      }
     }
-    if (this.wasInit instanceof Promise) {
-      await this.wasInit
-      this.wasInit = true
+    this.wasInit = true
+  }
+
+  async init (ctx: MeasureContext): Promise<void> {
+    // Share settled security state, but never share a batch's signal or attempt budget.
+    if (getDatabaseReadControl() !== undefined) {
+      if (this.wasInit !== true) await this.initializeSpaces(ctx)
+      return
+    }
+    while (this.wasInit !== true) {
+      if (this.wasInit === false) this.wasInit = this.initializeSpaces(ctx)
+      const pending = this.wasInit
+      try {
+        await pending
+      } catch (err) {
+        if (this.wasInit === pending) this.wasInit = false
+        throw err
+      }
     }
   }
 
@@ -545,23 +561,38 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
   }
 
   async getDomainSpaces (ctx: MeasureContext, domain: Domain): Promise<Set<Ref<Space>>> {
-    let domainSpaces = this._domainSpaces.get(domain)
-    if (domainSpaces === undefined) {
-      const p = (
-        this.next?.groupBy<Ref<Space>, Doc>(ctx, domain, this.getKey(domain)) ?? Promise.resolve(new Map())
-      ).then((r) => new Set<Ref<Space>>(r.keys()))
-      this._domainSpaces.set(domain, p)
-      domainSpaces = await p
-      this._domainSpaces.set(domain, domainSpaces)
+    const current = this._domainSpaces.get(domain)
+    if (current instanceof Set) return current
+    const read = getDatabaseReadControl()
+    if (read === undefined && current !== undefined) return await current
+
+    const load = async (): Promise<Set<Ref<Space>>> => {
+      const result = await this.next?.groupBy<Ref<Space>, Doc>(ctx, domain, this.getKey(domain))
+      read?.signal.throwIfAborted()
+      return new Set(result?.keys())
     }
-    return domainSpaces instanceof Promise ? await domainSpaces : domainSpaces
+    if (read !== undefined) return await load()
+    const pending = load()
+    this._domainSpaces.set(domain, pending)
+    try {
+      const spaces = await pending
+      if (this._domainSpaces.get(domain) === pending) this._domainSpaces.set(domain, spaces)
+      return spaces
+    } catch (err) {
+      if (this._domainSpaces.get(domain) === pending) this._domainSpaces.delete(domain)
+      throw err
+    }
   }
 
   private async filterByDomain (
     ctx: MeasureContext,
     domain: Domain,
     spaces: Ref<Space>[]
-  ): Promise<{ result: Set<Ref<Space>>, allDomainSpaces: boolean, domainSpaces: Set<Ref<Space>> }> {
+  ): Promise<{ result: Set<Ref<Space>>, allDomainSpaces: boolean, domainSpaces?: Set<Ref<Space>> }> {
+    if (getDatabaseReadControl() !== undefined) {
+      // Keep a concrete authorization predicate even if a concurrent write adds a new domain space.
+      return { result: new Set(spaces), allDomainSpaces: false }
+    }
     const domainSpaces = await this.getDomainSpaces(ctx, domain)
     const result = new Set(spaces.filter((p) => domainSpaces.has(p)))
     return {
@@ -592,7 +623,7 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
       }
     } else if (query.$in != null) {
       query.$in = query.$in.filter((p) => spaces.result.has(p))
-      if (query.$in.length === spaces.domainSpaces.size) {
+      if (query.$in.length === spaces.domainSpaces?.size) {
         // all domain spaces
         delete query.$in
       }
@@ -663,7 +694,11 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
             }
           } else {
             // Check if spaces are greater than 85% of all domain spaces. In this case, return all and filter on the client.
-            if (spaces.result.size / spaces.domainSpaces.size > 0.85 && options?.limit === undefined) {
+            if (
+              spaces.domainSpaces !== undefined &&
+              spaces.result.size / spaces.domainSpaces.size > 0.85 &&
+              options?.limit === undefined
+            ) {
               clientFilterSpaces = spaces.result
               delete newQuery.space
             } else {
