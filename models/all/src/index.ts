@@ -403,7 +403,7 @@ export default function buildModel (): Builder {
       processModel,
       processId,
       {
-        label: processes.string.ConfigLabel,
+        label: processes.string.Processes,
         description: processes.string.ConfigDescription,
         enabled: true,
         beta: false,
