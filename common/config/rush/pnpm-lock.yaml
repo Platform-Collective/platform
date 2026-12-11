@@ -13482,9 +13482,15 @@ importers:
         specifier: workspace:^0.7.0
         version: link:../../plugins/workbench
     devDependencies:
+      '@hcengineering/middleware':
+        specifier: workspace:^0.7.21
+        version: link:../../foundations/server/packages/middleware
       '@hcengineering/platform-rig':
         specifier: workspace:^0.7.21
         version: link:../../foundations/utils/packages/platform-rig
+      '@hcengineering/server-tracker-resources':
+        specifier: workspace:^0.7.0
+        version: link:../../server-plugins/tracker-resources
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0

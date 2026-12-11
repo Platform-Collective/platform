@@ -8,15 +8,26 @@
 import core, {
   DOMAIN_TX,
   Hierarchy,
+  MeasureMetricsContext,
   SortingOrder,
+  TxFactory,
+  TxProcessor,
   findProperty,
   type Doc,
   type Domain,
   type FindOptions,
-  type Ref
+  type MeasureContext,
+  type Ref,
+  type SessionData,
+  type Tx,
+  type TxCreateDoc,
+  type TxUpdateDoc
 } from '@hcengineering/core'
+import { TriggersMiddleware } from '@hcengineering/middleware'
 import { Builder, type MigrationClient, type MigrationDocumentQuery } from '@hcengineering/model'
 import { DOMAIN_TASK } from '@hcengineering/model-task'
+import type { Middleware, PipelineContext } from '@hcengineering/server-core'
+import { IssueRelationMiddleware } from '@hcengineering/server-tracker-resources'
 import tags from '@hcengineering/tags'
 import tracker, { type Issue, type IssueRelation } from '@hcengineering/tracker'
 
@@ -154,6 +165,46 @@ describe('migrateIssueDependencyCollection', () => {
     update.mockClear()
     await migrateIssueDependencyCollection(client)
     expect(update).not.toHaveBeenCalled()
+
+    const oldClientFactory = new TxFactory(core.account.System)
+    const oldClientCreate = oldClientFactory.createTxCollectionCUD(
+      tracker.class.Issue,
+      source,
+      core.space.Workspace,
+      'relations',
+      oldClientFactory.createTxCreateDoc<IssueRelation>(tracker.class.IssueRelation, core.space.Workspace, {
+        target,
+        kind: 'finish-to-start',
+        lag: 0
+      })
+    )
+    const next = { tx: async () => ({}) }
+    const compatibility = await IssueRelationMiddleware.create(
+      {} as MeasureContext,
+      {} as PipelineContext,
+      next as unknown as Middleware
+    )
+    await compatibility.tx({} as MeasureContext<SessionData>, [oldClientCreate])
+    expect(oldClientCreate.collection).toBe('dependencies')
+    edges.push(TxProcessor.createDoc2Doc(oldClientCreate as TxCreateDoc<IssueRelation>))
+
+    const counterMiddleware = Object.create(TriggersMiddleware.prototype) as TriggersMiddleware
+    ;(counterMiddleware as any).context = {
+      hierarchy: { getDomain: () => DOMAIN_TASK, getBaseClass: (_class: unknown) => _class }
+    }
+    const counterCtx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
+    counterCtx.contextData = { removedMap: new Map() } as any
+    const counterUpdates = (await (counterMiddleware as any).processCollection(
+      counterCtx,
+      [oldClientCreate],
+      async () => [sourceIssue]
+    )) as Array<TxUpdateDoc<Issue>>
+    expect(counterUpdates).toHaveLength(1)
+    expect(counterUpdates[0].operations).toEqual({ $inc: { dependencies: 1 } })
+    TxProcessor.updateDoc2Doc(sourceIssue as unknown as Issue, counterUpdates[0])
+    expect(sourceIssue.dependencies).toBe(3)
+    expect(sourceIssue.relations).toBe(ordinary)
+    expect(edges[edges.length - 1].collection).toBe('dependencies')
   })
 })
 
