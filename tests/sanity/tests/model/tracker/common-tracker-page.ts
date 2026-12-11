@@ -5,7 +5,7 @@ import path from 'path'
 export class CommonTrackerPage extends CalendarPage {
   readonly page: Page
 
-  constructor(page: Page) {
+  constructor (page: Page) {
     super(page)
     this.page = page
   }
@@ -121,31 +121,31 @@ export class CommonTrackerPage extends CalendarPage {
   task5 = (): Locator => this.page.getByRole('link', { name: 'Explore all Huly has to offer' })
 
   // Actions
-  async selectPanelAndViewlet(panel: string, viewletSelector: string): Promise<void> {
+  async selectPanelAndViewlet (panel: string, viewletSelector: string): Promise<void> {
     await this.page.click(`text="${panel}"`)
     await this.page.click(viewletSelector)
   }
 
-  async openViewOptionsAndSelectAssignee(): Promise<void> {
+  async openViewOptionsAndSelectAssignee (): Promise<void> {
     await this.viewButton().click()
     await this.firstOptionButton().click()
     await this.assigneeMenuItem().click()
     await this.closePopup()
   }
 
-  async closePopup(): Promise<void> {
+  async closePopup (): Promise<void> {
     while (await this.page.locator('.popup').isVisible()) {
       await this.page.keyboard.press('Escape')
     }
   }
 
-  async openViewOptionsAndToggleShouldShowAll(): Promise<void> {
+  async openViewOptionsAndToggleShouldShowAll (): Promise<void> {
     await this.viewButton().click()
     await this.shouldShowAllToggle().click()
     await this.page.keyboard.press('Escape')
   }
 
-  async verifyViewOption(panel: string, viewletSelector: string): Promise<void> {
+  async verifyViewOption (panel: string, viewletSelector: string): Promise<void> {
     await this.page.click(`text="${panel}"`)
     const viewlet = this.page.locator(viewletSelector)
     await expect(viewlet.locator('input')).toBeChecked()
@@ -154,18 +154,18 @@ export class CommonTrackerPage extends CalendarPage {
     await this.closePopup()
   }
 
-  async navigateToComponents(PlatformURI: string): Promise<void> {
+  async navigateToComponents (PlatformURI: string): Promise<void> {
     await this.componentsLink().first().click()
     await expect(this.page).toHaveURL(
       `${PlatformURI}/workbench/sanity-ws/tracker/tracker%3Aproject%3ADefaultProject/components`
     )
   }
 
-  async clickOnApplicationButton(): Promise<void> {
+  async clickOnApplicationButton (): Promise<void> {
     await this.trackerApplicationButton().click()
   }
 
-  async createComponent(componentName: string): Promise<void> {
+  async createComponent (componentName: string): Promise<void> {
     await this.createComponentButton().click()
     await this.componentNameInput().click()
     await this.componentNameInput().fill(componentName)
@@ -173,11 +173,11 @@ export class CommonTrackerPage extends CalendarPage {
     await this.page.click(`text=${componentName}`)
   }
 
-  async clickOnComponent(componentName: string): Promise<void> {
+  async clickOnComponent (componentName: string): Promise<void> {
     await this.componentName(componentName).click()
   }
 
-  async createIssueForComponent(componentName: string): Promise<void> {
+  async createIssueForComponent (componentName: string): Promise<void> {
     await this.newIssueButton().click()
     await this.issueTitleInput().fill('issue')
     await this.componentIssueButton().click()
@@ -186,20 +186,20 @@ export class CommonTrackerPage extends CalendarPage {
     await this.page.waitForSelector('form.antiCard', { state: 'detached' })
   }
 
-  async addComment(comment: string): Promise<void> {
+  async addComment (comment: string): Promise<void> {
     await this.inputComment().fill(comment)
     await this.buttonSendComment().click()
   }
 
-  async checkCommentExist(comment: string): Promise<void> {
+  async checkCommentExist (comment: string): Promise<void> {
     await expect(this.textComment().filter({ hasText: comment }).first()).toBeVisible()
   }
 
-  async checkActivityExist(activity: string): Promise<void> {
+  async checkActivityExist (activity: string): Promise<void> {
     await expect(this.textActivity().filter({ hasText: activity }).first()).toBeVisible()
   }
 
-  async fillMoveIssuesModal(newProjectName: string, keepOriginalAttributes: boolean = false): Promise<void> {
+  async fillMoveIssuesModal (newProjectName: string, keepOriginalAttributes: boolean = false): Promise<void> {
     await this.buttonSpaceSelectorMoveIssuesModal().click()
     await this.selectMenuItem(this.page, newProjectName)
 
@@ -210,51 +210,51 @@ export class CommonTrackerPage extends CalendarPage {
     await this.buttonMoveIssuesModal().click({ delay: 1000 })
   }
 
-  async addMentions(mention: string): Promise<void> {
+  async addMentions (mention: string): Promise<void> {
     await this.inputComment().fill(`@${mention}`)
     await this.selectMention(mention)
     await this.buttonSendComment().click()
   }
 
-  async checkActivityContentExist(activityContent: string): Promise<void> {
+  async checkActivityContentExist (activityContent: string): Promise<void> {
     await expect(this.textActivityContent().filter({ hasText: activityContent })).toBeVisible()
   }
 
-  async openLinkFromActivitiesByText(linkText: string): Promise<void> {
+  async openLinkFromActivitiesByText (linkText: string): Promise<void> {
     await this.linkInActivity().filter({ hasText: linkText }).first().click()
   }
 
-  async addCommentWithImage(comment: string, fileName: string): Promise<void> {
+  async addCommentWithImage (comment: string, fileName: string): Promise<void> {
     await this.inputComment().fill(comment)
     await this.inputCommentFile().setInputFiles(path.join(__dirname, `../../files/${fileName}`))
     await expect(this.inputComment().getByRole('img', { name: fileName, exact: true })).toBeVisible()
     await this.buttonSendComment().click()
   }
 
-  async checkCommentWithImageExist(commentHeader: string, fileName: string): Promise<void> {
+  async checkCommentWithImageExist (commentHeader: string, fileName: string): Promise<void> {
     await this.checkActivityExist(commentHeader)
     const image = this.commentImg(fileName)
     await expect(image).toBeVisible()
     await expect(image).not.toHaveJSProperty('naturalWidth', 0)
   }
 
-  async checkCategoryHeader(categoryHeader: string): Promise<void> {
+  async checkCategoryHeader (categoryHeader: string): Promise<void> {
     await expect(this.textCategoryHeader()).toHaveText(categoryHeader)
   }
 
-  async checkActionMissing(action: string): Promise<void> {
+  async checkActionMissing (action: string): Promise<void> {
     await this.buttonMoreActions().click()
     await this.checkDropdownHasNo(this.page, action)
   }
 
-  async checkIfMainPanelIsVisible(): Promise<void> {
+  async checkIfMainPanelIsVisible (): Promise<void> {
     await expect(this.header()).toBeVisible({ timeout: 60000 })
     await expect(this.buttonFilter()).toBeVisible()
     await expect(this.view()).toBeVisible()
     await expect(this.showMore()).toBeVisible()
   }
 
-  async checkIfTasksAreVisable(): Promise<void> {
+  async checkIfTasksAreVisable (): Promise<void> {
     await expect(this.task1()).toBeVisible()
     await expect(this.task2()).toBeVisible()
     await expect(this.task3()).toBeVisible()
