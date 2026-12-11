@@ -40,6 +40,7 @@ import { createClass, genMinModel } from './minmodel'
 
 const WORKSPACE = '123e4567-e89b-12d3-a456-426614174001' as WorkspaceUuid
 const USER = '123e4567-e89b-12d3-a456-426614174000' as AccountUuid
+const SECOND_USER = '123e4567-e89b-12d3-a456-426614174002' as AccountUuid
 const SPACE = 'members' as Ref<Space>
 const FOREIGN = 'foreign' as Ref<Space>
 const EXAMPLE = 'test.class.BulkDocument' as Ref<Class<Doc>>
@@ -131,7 +132,7 @@ describe('bulk write HTTP', () => {
     const session = {
       workspace: { uuid: WORKSPACE },
       token: {},
-      getUser: () => USER,
+      getUser: () => account.uuid,
       getRawAccount: () => account,
       isUpgradeClient: () => false,
       findAllRaw: async () => {
@@ -145,7 +146,7 @@ describe('bulk write HTTP', () => {
           description: '',
           private: true,
           archived: false,
-          members: activeMember ? [USER] : []
+          members: activeMember ? [USER, SECOND_USER] : []
         }
         return toFindResult([space, { ...space, _id: FOREIGN, name: 'Foreign space', members: [] }])
       },
@@ -178,10 +179,10 @@ describe('bulk write HTTP', () => {
     })
   })
 
-  async function post (key: string, body: unknown): Promise<globalThis.Response> {
+  async function post (key: string, body: unknown, bearer = token): Promise<globalThis.Response> {
     return await fetch(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json', 'Idempotency-Key': key },
       body: JSON.stringify(body)
     })
   }
@@ -249,6 +250,33 @@ describe('bulk write HTTP', () => {
     const revoked = await post('retry', input)
     expect(revoked.status).toBe(403)
     expect(writes).toHaveLength(1)
+  })
+
+  it('caps receipts per account without blocking another account', async () => {
+    for (let index = 0; index < 16; index++) {
+      const response = await post(`receipt-${index}`, { groups: [group()] })
+      expect(response.status).toBe(200)
+      await response.json()
+    }
+    const full = await post('receipt-full', { groups: [group()] })
+    expect(full.status).toBe(429)
+
+    account = { ...account, uuid: SECOND_USER }
+    const other = await post('other-account', { groups: [group()] }, generateToken(SECOND_USER, WORKSPACE))
+    expect(other.status).toBe(200)
+    await other.json()
+  })
+
+  it('does not retain receipts when no group wrote or has an unknown outcome', async () => {
+    for (let index = 0; index < 17; index++) {
+      const response = await post(`invalid-${index}`, {
+        groups: [{ space: SPACE, documents: [{ ...DOCUMENT, attributes: { space: FOREIGN } }] }]
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ groups: [{ status: 'invalid' }] })
+    }
+    const write = await post('after-invalid', { groups: [group()] })
+    expect(write.status).toBe(200)
   })
 
   it('charges document count in addition to the number of requests', async () => {

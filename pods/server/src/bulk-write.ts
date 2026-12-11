@@ -26,6 +26,7 @@ const BUDGET = 512
 const RETENTION_MS = 300_000
 const MAX_ACCOUNTS = 1024
 const MAX_RECEIPTS = 1024
+const MAX_RECEIPTS_PER_ACCOUNT = 16
 
 interface BulkDocument {
   class: Ref<Class<Doc>>
@@ -48,6 +49,7 @@ type GroupResult =
   | { status: 'forbidden' | 'invalid' | 'not_attempted' }
 
 interface Receipt {
+  actor: string
   hash: string
   expires: number
   results?: GroupResult[]
@@ -266,13 +268,14 @@ export class BulkWrite {
         return results
       }
 
-      if (this.receipts.size >= MAX_RECEIPTS) {
-        for (const [id, receipt] of this.receipts) {
-          if (receipt.expires <= now && receipt.results !== undefined) this.receipts.delete(id)
-        }
+      for (const [id, entry] of this.receipts) {
+        if (entry.expires <= now && entry.results !== undefined) this.receipts.delete(id)
       }
-      if (this.receipts.size >= MAX_RECEIPTS) throw new BulkWriteError(429, 'receipt_capacity', 1)
-      const receipt: Receipt = { hash, expires: Number.POSITIVE_INFINITY }
+      const accountReceipts = [...this.receipts.values()].filter((entry) => entry.actor === actor)
+      if (accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size >= MAX_RECEIPTS) {
+        throw new BulkWriteError(429, 'receipt_capacity', 1)
+      }
+      const receipt: Receipt = { actor, hash, expires: Number.POSITIVE_INFINITY }
       this.receipts.set(receiptKey, receipt)
       const factory = new TxFactory(account.primarySocialId)
       const results: GroupResult[] = []
@@ -297,8 +300,12 @@ export class BulkWrite {
         results.push({ status: 'unknown', attemptedIds: [] })
         while (results.length < groups.length) results.push({ status: 'not_attempted' })
       }
-      receipt.results = results
-      receipt.expires = performance.now() + RETENTION_MS
+      if (results.some((result) => result.status === 'acknowledged' || result.status === 'unknown')) {
+        receipt.results = results
+        receipt.expires = performance.now() + RETENTION_MS
+      } else {
+        this.receipts.delete(receiptKey)
+      }
       return results
     } finally {
       budget.active = false
