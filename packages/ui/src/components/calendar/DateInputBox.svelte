@@ -18,7 +18,7 @@
   import Icon from '../Icon.svelte'
   import Label from '../Label.svelte'
   import IconClose from '../icons/Close.svelte'
-  import { daysInMonth, fromCurrentToTz, getUserTimezone } from './internal/DateUtils'
+  import { daysInMonth, fromCurrentToTz, getUserTimezone, stepDateInputDay } from './internal/DateUtils'
 
   export let currentDate: Date | null
   export let withTime: boolean = false
@@ -165,7 +165,11 @@
         if (edits[index].value !== -1) {
           const val = ev.code === 'ArrowUp' ? edits[index].value + 1 : edits[index].value - 1
           if (currentDate) {
-            currentDate = setValue(val, currentDate, ed)
+            if (ed === 'day' && !withTime) {
+              currentDate = stepDateInputDay(currentDate, val, timeZone)
+            } else {
+              currentDate = setValue(val, currentDate, ed)
+            }
             dateToEdits(currentDate)
           }
         }
