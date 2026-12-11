@@ -44,7 +44,7 @@ const DEFAULT_FILE_NAME = 'file'
  * The file name used in a storage reader URL. Names that are empty or a dot segment would not
  * stay a path segment of their own, so they are replaced with a default name.
  */
-function getUrlFileName(fileName: unknown): string | undefined {
+function getUrlFileName (fileName: unknown): string | undefined {
   if (typeof fileName !== 'string') return undefined
   const name = fileName.trim()
   return name === '' || name === '.' || name === '..' ? DEFAULT_FILE_NAME : fileName
@@ -54,7 +54,7 @@ function getUrlFileName(fileName: unknown): string | undefined {
  * The address of a file node: the storage reader URL of a stored workspace file, or a plain
  * http(s) address. Other values, or values that cannot be encoded, do not become links.
  */
-function getFileHref(id: unknown, fileName: unknown): string | undefined {
+function getFileHref (id: unknown, fileName: unknown): string | undefined {
   try {
     const key = typeof id === 'string' ? (getPlatformFileId(id) ?? id) : undefined
     if (isWorkspaceFileId(key)) return getFileUrl(key, getUrlFileName(fileName))
@@ -70,14 +70,14 @@ function getFileHref(id: unknown, fileName: unknown): string | undefined {
  * @public
  */
 export const FileExtension = FileNode.extend<FileOptions>({
-  addOptions() {
+  addOptions () {
     return {
       inline: false,
       HTMLAttributes: {}
     }
   },
 
-  parseHTML() {
+  parseHTML () {
     return [
       {
         tag: `div[data-type="${this.name}"]`
@@ -87,7 +87,7 @@ export const FileExtension = FileNode.extend<FileOptions>({
 
   priority: 1100,
 
-  renderHTML({ node, HTMLAttributes }) {
+  renderHTML ({ node, HTMLAttributes }) {
     const nodeAttributes = {
       class: 'text-editor-file-container',
       'data-type': this.name
@@ -128,7 +128,7 @@ export const FileExtension = FileNode.extend<FileOptions>({
     ]
   },
 
-  addInputRules() {
+  addInputRules () {
     return [
       nodeInputRule({
         find: inputRegex,
@@ -137,12 +137,12 @@ export const FileExtension = FileNode.extend<FileOptions>({
     ]
   },
 
-  addProseMirrorPlugins() {
+  addProseMirrorPlugins () {
     return [
       new Plugin({
         key: new PluginKey('handle-file-open'),
         props: {
-          handleDoubleClickOn(view, pos, node, nodePos, event) {
+          handleDoubleClickOn (view, pos, node, nodePos, event) {
             if (node.type.name !== FileExtension.name) {
               return
             }
