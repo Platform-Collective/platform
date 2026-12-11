@@ -14,7 +14,7 @@ interface Identity {
   type: SocialIdType
   value: string
   attachedTo: string
-  verifiedOn?: number
+  verifiedOn?: number | null
   isDeleted?: boolean
 }
 
@@ -151,6 +151,8 @@ test('reports an attachment upload failure through the real folder import', asyn
 
 test.each([
   ['an unverified identity', [{ ...verified, verifiedOn: undefined }], /Account not found/],
+  ['an identity with a null verification timestamp', [{ ...verified, verifiedOn: null }], /Account not found/],
+  ['an identity with a zero verification timestamp', [{ ...verified, verifiedOn: 0 }], /Account not found/],
   ['a deleted identity', [{ ...verified, isDeleted: true }], /Account not found/],
   [
     'an address verified for two accounts',

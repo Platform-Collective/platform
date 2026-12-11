@@ -889,7 +889,7 @@ export class HulyFormatImporter {
 
     for (const identity of await this.client.findAll(contact.class.SocialIdentity, { type: SocialIdType.EMAIL })) {
       // Only verified, non-deleted identities identify an account.
-      if (identity.isDeleted === true || identity.verifiedOn === undefined) continue
+      if (identity.isDeleted === true || typeof identity.verifiedOn !== 'number' || identity.verifiedOn <= 0) continue
       const account = accountsByPerson.get(identity.attachedTo)
       if (account === undefined) continue
       const email = identity.value.trim().toLowerCase()
