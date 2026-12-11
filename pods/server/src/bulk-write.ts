@@ -3,6 +3,7 @@
 import core, {
   AccountRole,
   ClassifierKind,
+  DOMAIN_CONFIGURATION,
   DOMAIN_MODEL,
   DOMAIN_MODEL_TX,
   DOMAIN_SPACE,
@@ -14,7 +15,8 @@ import core, {
   type Doc,
   type Hierarchy,
   type Ref,
-  type Space
+  type Space,
+  type TxApplyResult
 } from '@hcengineering/core'
 import platform, { PlatformError } from '@hcengineering/platform'
 import type { ClientSessionCtx, Session } from '@hcengineering/server-core'
@@ -49,7 +51,7 @@ interface Batch {
 type GroupResult =
   | { status: 'acknowledged', ids: Ref<Doc>[] }
   | { status: 'unknown', attemptedIds: Ref<Doc>[] }
-  | { status: 'forbidden' | 'invalid' | 'not_attempted' }
+  | { status: 'exists' | 'forbidden' | 'invalid' | 'not_attempted' }
 
 interface Receipt {
   actor: string
@@ -186,6 +188,7 @@ function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
   const domain = hierarchy.findDomain(item.class)
   if (
     domain === undefined ||
+    domain === DOMAIN_CONFIGURATION ||
     domain === DOMAIN_MODEL ||
     domain === DOMAIN_MODEL_TX ||
     domain === DOMAIN_SPACE ||
@@ -226,21 +229,28 @@ async function executeGroup (
     return { status: 'invalid' }
   }
 
-  const ids: Ref<Doc>[] = []
+  const txes = group.documents.map((item) =>
+    factory.createTxCreateDoc(item.class, group.space, item.attributes, item._id)
+  )
+  const ids = txes.map((tx) => tx.objectId)
+  const notMatch = group.documents.flatMap((item) =>
+    item._id === undefined ? [] : [{ _class: item.class, query: { _id: item._id } }]
+  )
+  const apply = factory.createTxApplyIf(group.space, 'bulk-write', [], notMatch, txes, undefined)
   try {
-    for (const item of group.documents) {
-      const tx = factory.createTxCreateDoc(item.class, group.space, item.attributes, item._id)
-      ids.push(tx.objectId)
-      const { broadcastPromise, asyncsPromise } = await session.txRaw(ctx, tx)
-      const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])
-      if (followUp.some((outcome) => outcome.status === 'rejected')) {
-        return { status: 'unknown', attemptedIds: ids }
-      }
+    const { result, broadcastPromise, asyncsPromise } = await session.txRaw(ctx, apply)
+    const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])
+    if (followUp.some((outcome) => outcome.status === 'rejected')) {
+      return { status: 'unknown', attemptedIds: ids }
     }
+    const applyResult = result as TxApplyResult
+    if (applyResult.success === false && notMatch.length > 0) return { status: 'exists' }
+    if (applyResult.success !== true) return { status: 'unknown', attemptedIds: ids }
     return { status: 'acknowledged', ids }
   } catch (err) {
-    if (err instanceof PlatformError && err.status.code === platform.status.Forbidden) {
-      return { status: 'forbidden' }
+    if (err instanceof PlatformError) {
+      if (err.status.code === platform.status.Forbidden) return { status: 'forbidden' }
+      if (err.status.code === platform.status.BadRequest) return { status: 'invalid' }
     }
     ctx.ctx.error('Bulk write outcome unknown', { errorType: err instanceof Error ? err.name : typeof err })
     return { status: 'unknown', attemptedIds: ids }

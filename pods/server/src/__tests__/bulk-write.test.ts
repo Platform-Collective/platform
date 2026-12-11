@@ -14,7 +14,9 @@ import core, {
   type AccountUuid,
   type Class,
   type Doc,
+  type DocumentQuery,
   type Domain,
+  type FindResult,
   type MeasureContext,
   type PersonId,
   type Ref,
@@ -55,6 +57,7 @@ describe('bulk write HTTP', () => {
   let url: string
   let activeMember: boolean
   let writes: Tx[]
+  let existingIds: Set<string>
   let txRaw: jest.MockedFunction<Session['txRaw']>
   let account: Account
   let rateLimit: RateLimitInfo | undefined
@@ -63,6 +66,7 @@ describe('bulk write HTTP', () => {
   beforeEach(async () => {
     activeMember = true
     writes = []
+    existingIds = new Set()
     rateLimit = undefined
     const measure = new MeasureMetricsContext('test', {})
     const hierarchy = new Hierarchy()
@@ -100,8 +104,23 @@ describe('bulk write HTTP', () => {
         super(context)
       }
 
+      override async findAll<T extends Doc> (
+        _ctx: MeasureContext<SessionData>,
+        _class: Ref<Class<T>>,
+        query: DocumentQuery<T>
+      ): Promise<FindResult<T>> {
+        const id = query._id
+        const docs = typeof id === 'string' && existingIds.has(id) ? [{ _id: id } as unknown as T] : []
+        return toFindResult(docs)
+      }
+
       override async tx (_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
         writes.push(...txes)
+        for (const tx of txes) {
+          if (tx._class === core.class.TxCreateDoc && 'objectId' in tx && typeof tx.objectId === 'string') {
+            existingIds.add(tx.objectId)
+          }
+        }
         return {}
       }
     })()
@@ -245,7 +264,7 @@ describe('bulk write HTTP', () => {
       expect(groupResult.ids).toHaveLength(25)
     }
     expect(writes.slice(start)).toHaveLength(100)
-    expect(txRaw).toHaveBeenCalledTimes(104)
+    expect(txRaw).toHaveBeenCalledTimes(8)
   })
 
   it('replays identical bytes, rejects a different body and does not require membership', async () => {
@@ -315,7 +334,7 @@ describe('bulk write HTTP', () => {
     expect(limited.status).toBe(429)
     expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0)
     expect(writes).toHaveLength(384)
-    expect(txRaw).toHaveBeenCalledTimes(384)
+    expect(txRaw).toHaveBeenCalledTimes(3)
   })
 
   it('halts on an uncertain result and reserves the key for the recorded outcome', async () => {
@@ -332,15 +351,15 @@ describe('bulk write HTTP', () => {
     expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
-  it('runs the standard configuration write guard before reaching storage', async () => {
+  it('rejects configuration documents before wrapping them in an apply transaction', async () => {
     const response = await post('guard', {
       groups: [{ space: SPACE, documents: [{ class: PROTECTED_CLASS, attributes: {} }] }, group()]
     })
     expect(response.status).toBe(200)
     const { groups } = await response.json()
-    expect(groups[0].status).toBe('unknown')
-    expect(groups[1].status).toBe('not_attempted')
-    expect(writes).toHaveLength(0)
+    expect(groups[0].status).toBe('invalid')
+    expect(groups[1].status).toBe('acknowledged')
+    expect(writes).toHaveLength(1)
     expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
@@ -353,7 +372,7 @@ describe('bulk write HTTP', () => {
     expect(await created.json()).toEqual({ groups: [{ status: 'acknowledged', ids: [id] }] })
     expect(writes[0].objectId).toBe(id)
 
-    for (const [index, invalid] of ['not-an-id', id.toUpperCase(), `${id}00`].entries()) {
+    for (const [index, invalid] of ['not-an-id', '0123456789ABCDEF01234567', `${id}00`].entries()) {
       const response = await post(`invalid-id-${index}`, {
         groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: invalid }] }]
       })
@@ -364,6 +383,40 @@ describe('bulk write HTTP', () => {
     })
     expect(duplicate.status).toBe(400)
     expect(writes).toHaveLength(1)
+  })
+
+  it('reports an existing client ID as exists without writing the rest of the group', async () => {
+    const existing = generateId()
+    const first = await post('existing-id', {
+      groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: existing }] }]
+    })
+    expect(first.status).toBe(200)
+    await first.json()
+
+    const newId = generateId()
+    const retry = await post('existing-id-without-receipt', {
+      groups: [
+        {
+          space: SPACE,
+          documents: [{ ...DOCUMENT, _id: newId }, { ...DOCUMENT, _id: existing }]
+        }
+      ]
+    })
+    expect(retry.status).toBe(200)
+    expect(await retry.json()).toEqual({ groups: [{ status: 'exists' }] })
+    expect(existingIds.has(newId)).toBe(false)
+    expect(writes).toHaveLength(1)
+    expect(txRaw).toHaveBeenCalledTimes(2)
+    const apply = txRaw.mock.calls[1][1]
+    expect(apply._class).toBe(core.class.TxApplyIf)
+  })
+
+  it('maps a BadRequest platform error to invalid and continues with the next group', async () => {
+    txRaw.mockRejectedValueOnce(new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {})))
+    const response = await post('bad-request', { groups: [group(), group()] })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ groups: [{ status: 'invalid' }, { status: 'acknowledged', ids: [expect.any(String)] }] })
+    expect(txRaw).toHaveBeenCalledTimes(2)
   })
 
   it('returns an invalid group without bypassing the document field restrictions', async () => {
