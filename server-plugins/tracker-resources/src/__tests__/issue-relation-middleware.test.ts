@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, { TxFactory, type Ref, type Space, type Tx, type TxCreateDoc } from '@hcengineering/core'
+import core, { TxFactory, type Data, type Ref, type Space, type Tx, type TxCreateDoc } from '@hcengineering/core'
 import tracker, { type Issue, type IssueRelation } from '@hcengineering/tracker'
 import { rewriteLegacyIssueRelationCreates } from '../issueRelation'
 
@@ -8,11 +8,15 @@ const factory = new TxFactory(core.account.System)
 const space = 'project' as Ref<Space>
 
 function createRelation (collection: 'relations' | 'dependencies'): TxCreateDoc<IssueRelation> {
-  const createTx = factory.createTxCreateDoc<IssueRelation>(tracker.class.IssueRelation, space, {
+  const attributes: Data<IssueRelation> = {
+    attachedTo: 'source' as Ref<Issue>,
+    attachedToClass: tracker.class.Issue,
+    collection,
     target: 'target' as Ref<Issue>,
     kind: 'finish-to-start',
     lag: 0
-  })
+  }
+  const createTx = factory.createTxCreateDoc<IssueRelation>(tracker.class.IssueRelation, space, attributes)
   return factory.createTxCollectionCUD(
     tracker.class.Issue,
     'source' as Ref<Issue>,
