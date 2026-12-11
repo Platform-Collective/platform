@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DocumentQuery, Doc } from '@hcengineering/core'
 import type { Filter, FilterMode } from '@hcengineering/view'
-import { makeFilterQuery } from '../filter/query-builder'
+import { makeFilterQuery, type ResourceResolver } from '../filter/query-builder'
 
 const mockResult = async (filter: Filter): Promise<{ $in: unknown }> => ({ $in: filter.value })
 const mockResolveResource = jest.fn(async () => mockResult)
@@ -33,6 +33,32 @@ describe('makeFilterQuery', () => {
     const out = await makeFilterQuery(base, filters, async () => mockMode, mockResolveResource as any)
     expect(out).toEqual({ status: { $in: ['a', 'b'] } })
     expect(mockResolveResource).toHaveBeenCalledWith('mock:resource:Result')
+  })
+
+  it.each([
+    ['space', 'project-a', 'project-b'],
+    ['priority', 1, 2],
+    ['archived', false, true],
+    ['assignee', null, 'person-a']
+  ])('applies exclusions to a fixed %s in the view query', async (key, fixed, other) => {
+    const base: DocumentQuery<Doc> = { [key]: fixed }
+    const resolve: ResourceResolver = async <T> (): Promise<T> =>
+      (async (filter: Filter) => ({ $nin: filter.value })) as T
+    const compose = async (excluded: unknown): Promise<DocumentQuery<Doc> | undefined> =>
+      await makeFilterQuery(base, [mockFilter(key, [excluded])], async () => mockMode, resolve)
+    expect(await compose(fixed)).toEqual({ [key]: { $in: [] } })
+    expect(await compose(other)).toEqual(base)
+  })
+
+  it('intersects a fixed timestamp with the selected date range', async () => {
+    const resolve: ResourceResolver = async <T> (): Promise<T> => (async () => ({ $gte: 200 })) as T
+    const out = await makeFilterQuery(
+      { modifiedOn: 100 },
+      [mockFilter('modifiedOn', [200])],
+      async () => mockMode,
+      resolve
+    )
+    expect(out).toEqual({ modifiedOn: { $in: [100], $gte: 200 } })
   })
 
   it('intersects $in operators across two filters on same key', async () => {
