@@ -238,6 +238,9 @@ export class TIssue extends TTask implements Issue {
   @Index(IndexKind.Indexed)
   relations!: RelatedDocument[]
 
+  @Prop(Collection(tracker.class.IssueRelation), tracker.string.GanttDependency)
+  dependencies?: number
+
   parents!: IssueParentInfo[]
 
   @Prop(Collection(tags.class.TagReference), tracker.string.Labels)
@@ -415,7 +418,7 @@ export class TIssueRelation extends TAttachedDoc implements IssueRelation {
   @Prop(TypeRef(tracker.class.Issue), tracker.string.Issue)
   declare attachedTo: Ref<Issue>
 
-  declare collection: 'relations'
+  declare collection: IssueRelation['collection']
 
   @Prop(TypeRef(tracker.class.Issue), tracker.string.Issue)
   @Index(IndexKind.Indexed)

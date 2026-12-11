@@ -33,11 +33,9 @@ describe('isBrokenRelationDum', () => {
     expect(isBrokenRelationDum(dum({ attachedToClass: RELATION_CLASS }))).toBe(true)
   })
 
-  it('returns false when attachedToClass is already Issue', () => {
+  it.each(['relations', 'dependencies'])('accepts an Issue-side removal in %s', (updateCollection) => {
     expect(
-      isBrokenRelationDum(
-        dum({ attachedToClass: ISSUE_CLASS, attachedTo: 'i1' as Ref<Doc>, updateCollection: 'relations' })
-      )
+      isBrokenRelationDum(dum({ attachedToClass: ISSUE_CLASS, attachedTo: 'i1' as Ref<Doc>, updateCollection }))
     ).toBe(false)
   })
 
