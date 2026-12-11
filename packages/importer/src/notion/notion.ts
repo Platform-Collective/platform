@@ -90,7 +90,7 @@ export async function importNotion (
     const spaceIdMap = await createTeamspaces(fileMetaMap, client)
     if (spaceIdMap.size === 0) {
       console.error('No teamspaces found in directory: ', dir)
-      return
+      throw new Error('No teamspaces found in directory: ' + dir)
     }
     await importFiles(client, fileUploader, fileMetaMap, documentMetaMap, spaceIdMap)
   } else {

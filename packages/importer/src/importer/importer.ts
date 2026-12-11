@@ -39,7 +39,6 @@ import core, {
   type DocumentQuery,
   generateId,
   makeCollabId,
-  type Mixin,
   type Blob as PlatformBlob,
   type Ref,
   type RolesAssignment,
@@ -273,6 +272,7 @@ export interface ImportControlledDocument extends ImportDoc {
 export class WorkspaceImporter {
   private readonly issueStatusByName = new Map<string, Ref<IssueStatus>>()
   private readonly projectTypeByName = new Map<string, Ref<ProjectType>>()
+  private readonly attachmentFailures: string[] = []
 
   constructor (
     private readonly client: TxOperations,
@@ -293,6 +293,13 @@ export class WorkspaceImporter {
     await this.importProjectTypes()
     await this.importSpaces()
     await this.importAttachments()
+
+    // Attachment failures do not stop the import, but they must not end silently.
+    if (this.attachmentFailures.length > 0) {
+      throw new Error(
+        `Import finished with ${this.attachmentFailures.length} failed attachment(s): ${this.attachmentFailures.join(', ')}`
+      )
+    }
   }
 
   private async importProjectTypes (): Promise<void> {
@@ -725,10 +732,18 @@ export class WorkspaceImporter {
   async createProject (project: ImportProject): Promise<Ref<Project>> {
     const projectId = generateId<Project>()
 
-    const projectType =
+    const projectTypeId =
       project.projectType !== undefined
         ? this.projectTypeByName.get(project.projectType.name)
         : tracker.ids.ClassingProjectType
+
+    const projectType =
+      projectTypeId !== undefined
+        ? await this.client.findOne(task.class.ProjectType, { _id: projectTypeId })
+        : undefined
+    if (projectType === undefined) {
+      throw new Error(`Project type not found for "${project.title}": ${project.projectType?.name ?? projectTypeId}`)
+    }
 
     const defaultIssueStatus =
       project.defaultIssueStatus !== undefined
@@ -751,12 +766,11 @@ export class WorkspaceImporter {
       icon: codePoint != null ? view.ids.IconWithEmoji : undefined,
       defaultIssueStatus: defaultIssueStatus ?? tracker.status.Backlog,
       defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
-      type: projectType as Ref<ProjectType>
+      type: projectType._id
     }
     await this.client.createDoc(tracker.class.Project, core.space.Space, projectData, projectId)
 
-    const mixinId = `${projectType}:type:mixin` as Ref<Mixin<Project>>
-    await this.client.createMixin(projectId, tracker.class.Project, core.space.Space, mixinId, {})
+    await this.client.createMixin(projectId, tracker.class.Project, core.space.Space, projectType.targetClass, {})
 
     return projectId
   }
@@ -916,7 +930,9 @@ export class WorkspaceImporter {
   ): Promise<void> {
     const blob = await attachment.blobProvider()
     if (blob === null) {
-      this.logger.error('Failed to read attachment file: ' + attachment.title)
+      const message = 'Failed to read attachment file: ' + attachment.title
+      this.logger.error(message)
+      this.attachmentFailures.push(attachment.title)
       return
     }
 
@@ -937,8 +953,9 @@ export class WorkspaceImporter {
           await this.createDrawing(blobId, drawing, spaceId)
         }
       }
-    } catch {
+    } catch (error) {
       this.logger.error('Failed to upload attachment file: ', attachment.title)
+      this.attachmentFailures.push(attachment.title)
     }
   }
 

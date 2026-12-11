@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import { type Attachment } from '@hcengineering/attachment'
 import card from '@hcengineering/card'
 import contact, { type Employee, type Person } from '@hcengineering/contact'
@@ -205,6 +204,8 @@ export class HulyFormatImporter {
   private readonly personsByName = new Map<string, Ref<Person>>()
   private employeesByName = new Map<string, Ref<Employee>>()
   private readonly accountsByName = new Map<string, AccountUuid>()
+  private readonly accountsByEmail = new Map<string, AccountUuid>()
+  private readonly ambiguousEmails = new Set<string>()
   private readonly personIdByEmail = new Map<string, PersonId>()
   private controlledDocumentCategories = new Map<string, Ref<DocumentCategory>>()
 
@@ -547,10 +548,15 @@ export class HulyFormatImporter {
     return socialId._id
   }
 
-  private findAccountByName (name: string): AccountUuid {
-    const account = this.accountsByName.get(name)
+  private findAccount (identity: string): AccountUuid {
+    if (identity.includes('@') && this.ambiguousEmails.has(identity.trim().toLowerCase())) {
+      throw new Error(`Ambiguous account for: ${identity}`)
+    }
+    const account = identity.includes('@')
+      ? this.accountsByEmail.get(identity.trim().toLowerCase())
+      : this.accountsByName.get(identity)
     if (account === undefined) {
-      throw new Error(`Account not found: ${name}`)
+      throw new Error(`Account not found: ${identity}`)
     }
     return account
   }
@@ -730,8 +736,8 @@ export class HulyFormatImporter {
       description: data.description,
       emoji: data.emoji,
       defaultIssueStatus: data.defaultIssueStatus !== undefined ? { name: data.defaultIssueStatus } : undefined,
-      owners: data.owners !== undefined ? data.owners.map((name) => this.findAccountByName(name)) : [],
-      members: data.members !== undefined ? data.members.map((name) => this.findAccountByName(name)) : [],
+      owners: data.owners !== undefined ? data.owners.map((name) => this.findAccount(name)) : [],
+      members: data.members !== undefined ? data.members.map((name) => this.findAccount(name)) : [],
       docs: [],
       // Declarative components + milestones
       components: data.components,
@@ -753,8 +759,8 @@ export class HulyFormatImporter {
       archived: data.archived ?? false,
       description: data.description,
       emoji: data.emoji,
-      owners: data.owners !== undefined ? data.owners.map((name) => this.findAccountByName(name)) : [],
-      members: data.members !== undefined ? data.members.map((name) => this.findAccountByName(name)) : [],
+      owners: data.owners !== undefined ? data.owners.map((name) => this.findAccount(name)) : [],
+      members: data.members !== undefined ? data.members.map((name) => this.findAccount(name)) : [],
       docs: []
     }
   }
@@ -767,11 +773,11 @@ export class HulyFormatImporter {
       autoJoin: data.autoJoin ?? false,
       archived: data.archived ?? false,
       description: data.description,
-      owners: data.owners?.map((name) => this.findAccountByName(name)) ?? [],
-      members: data.members?.map((name) => this.findAccountByName(name)) ?? [],
-      qualified: data.qualified !== undefined ? this.findAccountByName(data.qualified) : undefined,
-      manager: data.manager !== undefined ? this.findAccountByName(data.manager) : undefined,
-      qara: data.qara !== undefined ? this.findAccountByName(data.qara) : undefined,
+      owners: data.owners?.map((name) => this.findAccount(name)) ?? [],
+      members: data.members?.map((name) => this.findAccount(name)) ?? [],
+      qualified: data.qualified !== undefined ? this.findAccount(data.qualified) : undefined,
+      manager: data.manager !== undefined ? this.findAccount(data.manager) : undefined,
+      qara: data.qara !== undefined ? this.findAccount(data.qara) : undefined,
       docs: []
     }
   }
@@ -866,13 +872,32 @@ export class HulyFormatImporter {
   }
 
   private async cachePersonsByNames (): Promise<void> {
-    ;(await this.client.findAll(contact.class.Person, {})).forEach((person) => {
+    this.personsByName.clear()
+    this.accountsByName.clear()
+    this.accountsByEmail.clear()
+    this.ambiguousEmails.clear()
+    const accountsByPerson = new Map<Ref<Person>, AccountUuid>()
+    for (const person of await this.client.findAll(contact.class.Person, {})) {
       const name = person.name.split(',').reverse().join(' ')
       this.personsByName.set(name, person._id)
       if (person.personUuid !== undefined) {
-        this.accountsByName.set(name, person.personUuid as AccountUuid)
+        const account = person.personUuid as AccountUuid
+        this.accountsByName.set(name, account)
+        accountsByPerson.set(person._id, account)
       }
-    })
+    }
+
+    for (const identity of await this.client.findAll(contact.class.SocialIdentity, { type: SocialIdType.EMAIL })) {
+      // Only verified, non-deleted identities identify an account.
+      if (identity.isDeleted === true || typeof identity.verifiedOn !== 'number' || identity.verifiedOn <= 0) continue
+      const account = accountsByPerson.get(identity.attachedTo)
+      if (account === undefined) continue
+      const email = identity.value.trim().toLowerCase()
+      const existing = this.accountsByEmail.get(email)
+      if (existing !== undefined && existing !== account) this.ambiguousEmails.add(email)
+      this.accountsByEmail.set(email, account)
+    }
+    for (const email of this.ambiguousEmails) this.accountsByEmail.delete(email)
   }
 
   private async cacheEmployeesByName (): Promise<void> {
