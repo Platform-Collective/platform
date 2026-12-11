@@ -435,7 +435,9 @@ describe('bulk write HTTP', () => {
     txRaw.mockRejectedValueOnce(new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {})))
     const response = await post('bad-request', { groups: [group(), group()] })
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ groups: [{ status: 'invalid' }, { status: 'acknowledged', ids: [expect.any(String)] }] })
+    expect(await response.json()).toEqual({
+      groups: [{ status: 'invalid' }, { status: 'acknowledged', ids: [expect.any(String)] }]
+    })
     expect(txRaw).toHaveBeenCalledTimes(2)
   })
 
