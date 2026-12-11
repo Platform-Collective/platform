@@ -61,23 +61,15 @@ describe('withRetry', () => {
     expect(delays[1]).toBeLessThan(250)
   })
 
-  it('should not decrement attempt when ignoreAttemptCheck returns true', async () => {
-    let callCount = 0
-    const fn = jest.fn(async () => {
-      callCount++
-      if (callCount <= 5) {
-        throw new Error('ignore')
-      }
-      throw new Error('real error')
-    })
+  it('counts errors that already waited toward the retry limit', async () => {
+    const error = new Error('rate-limit')
+    const fn = jest.fn().mockRejectedValue(error)
+    const hasRetryDelay = jest.fn((err: unknown) => err === error)
 
-    const ignoreCheck = jest.fn((err: any) => err.message === 'ignore')
+    await expect(withRetry(fn, hasRetryDelay)).rejects.toBe(error)
 
-    await expect(withRetry(fn, ignoreCheck)).rejects.toThrow('real error')
-
-    // Should have tried more than 3 times because ignored errors don't count
-    expect(fn.mock.calls.length).toBeGreaterThan(3)
-    expect(ignoreCheck).toHaveBeenCalled()
+    expect(fn).toHaveBeenCalledTimes(3)
+    expect(hasRetryDelay).toHaveBeenCalledTimes(2)
   })
 
   it('should handle promise rejection', async () => {
@@ -99,7 +91,7 @@ describe('withRetry', () => {
 
     await expect(withRetry(fn, ignoreCheck)).rejects.toThrow('persistent error')
     expect(fn).toHaveBeenCalledTimes(3)
-    expect(ignoreCheck).toHaveBeenCalledTimes(3)
+    expect(ignoreCheck).toHaveBeenCalledTimes(2)
   })
 })
 
