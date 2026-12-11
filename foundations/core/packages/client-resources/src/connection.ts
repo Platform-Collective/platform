@@ -66,6 +66,8 @@ const SECOND = 1000
 const pingTimeout = 10 * SECOND
 const hangTimeout = 5 * 60 * SECOND
 const dialTimeout = 30 * SECOND
+// Upper bound for the delay applied to requests when the rate limit budget is low.
+const maxSlowDownMs = 500
 // After visibilitychange -> visible we probe with short timeout.
 const visibilityProbeTimeout = 1 * SECOND
 // Jitter window for reconnect resend storm.
@@ -380,6 +382,8 @@ class Connection implements ClientConnection {
 
   currentRateLimit: RateLimitInfo | undefined
   slowDownTimer = 0
+  // Server time when the requests that raised slowDownTimer leave the server's rate limit window.
+  slowDownResetAt = 0
 
   handleMsg (
     socketId: number,
@@ -390,15 +394,18 @@ class Connection implements ClientConnection {
       return
     }
 
-    if (resp.rateLimit !== undefined && resp.rateLimit.remaining < 50) {
+    if (resp.rateLimit !== undefined) {
       this.currentRateLimit = resp.rateLimit
-      if (this.currentRateLimit.remaining < this.currentRateLimit.limit / 3) {
+      const { remaining, limit } = resp.rateLimit
+      if (remaining < Math.min(50, limit / 3)) {
         if (this.slowDownTimer < 50) {
           this.slowDownTimer += 50
         }
-        this.slowDownTimer++
+        this.slowDownTimer = Math.min(this.slowDownTimer + 1, maxSlowDownMs)
+        this.slowDownResetAt = resp.rateLimit.reset
       } else if (this.slowDownTimer > 0) {
-        this.slowDownTimer--
+        // Must reach zero again: the connection lives as long as the application.
+        this.slowDownTimer = remaining >= limit / 3 ? Math.floor(this.slowDownTimer / 2) : this.slowDownTimer - 1
       }
     }
 
@@ -814,6 +821,12 @@ class Connection implements ClientConnection {
           throw new PlatformError(new Status(Severity.ERROR, platform.status.ConnectionClosed, {}))
         }
 
+        if (this.slowDownTimer > 0 && Date.now() > this.slowDownResetAt) {
+          // Nothing raised the delay for a whole rate limit window, so the budget is full again.
+          // Only responses lower the delay, and pings carry no rate limit, so drop it here after a quiet period.
+          // If the client clock runs ahead, the remaining === 0 retry still protects the server.
+          this.slowDownTimer = 0
+        }
         if (this.slowDownTimer > 0) {
           // We need to wait a bit to avoid ban.
           await new Promise((resolve) => setTimeout(resolve, this.slowDownTimer))
