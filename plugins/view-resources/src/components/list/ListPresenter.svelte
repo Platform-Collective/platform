@@ -30,6 +30,7 @@
   export let hideDivider: boolean = false
   export let compactMode: boolean = false
   export let readonly: boolean = false
+  export let fixedColumn: boolean = true
 
   const dispatch = createEventDispatcher()
 
@@ -76,7 +77,7 @@
 {#if dp?.dividerBefore === true && !hideDivider}
   <DividerPresenter />
 {/if}
-{#if dp?.fixed}
+{#if dp?.fixed && fixedColumn}
   <FixedColumn key={`list_item_${dp.key}`} justify={dp.fixed}>
     <svelte:component
       this={attributeModel.presenter}

@@ -6,6 +6,7 @@
   "license": "EPL-2.0",
   "scripts": {
     "build": "compile ui",
+    "test": "jest --passWithNoTests --silent",
     "build:docs": "api-extractor run --local",
     "format": "format src",
     "test": "jest --passWithNoTests --silent",
@@ -13,6 +14,7 @@
     "build:watch": "compile ui",
     "test": "jest --passWithNoTests --silent",
     "_phase:build": "compile ui",
+    "_phase:test": "jest --passWithNoTests --silent",
     "_phase:format": "format src",
     "_phase:test": "jest --passWithNoTests --silent",
     "_phase:validate": "compile validate"
@@ -33,6 +35,7 @@
     "svelte-check": "^3.6.9",
     "typescript": "^5.9.3",
     "jest": "^30.4.2",
+    "jest-environment-jsdom": "^30.4.1",
     "ts-jest": "^29.4.12",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.13.3",

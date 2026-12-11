@@ -23,7 +23,8 @@
     restoreLocation,
     Component,
     closePanel,
-    getCurrentLocation
+    getCurrentLocation,
+    viewportStore
   } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
   import { getClient } from '@hcengineering/presentation'
@@ -58,11 +59,13 @@
   let legacyContext: DocNotifyContext | undefined = undefined
   let legacyMessage: ActivityMessage | undefined = undefined
   let needRestoreLoc = true
+  let locationRevision = 0
 
   let urlObjectId: Ref<Doc> | undefined = undefined
   let urlObjectClass: Ref<Class<Doc>> | undefined = undefined
 
   async function syncLocation(loc: Location): Promise<void> {
+    const revision = ++locationRevision
     if (loc.path[2] !== inboxId) {
       return
     }
@@ -89,7 +92,9 @@
     const thread = loc?.path[4] as Ref<ActivityMessage>
 
     if (docInfo._id !== doc?._id) {
-      doc = await client.findOne(docInfo._class, { _id: docInfo._id })
+      const found = await client.findOne(docInfo._class, { _id: docInfo._id })
+      if (revision !== locationRevision) return
+      doc = found
     }
 
     if (doc != null) {
@@ -100,10 +105,12 @@
       if (ctx != null) {
         legacyContext = ctx
       } else if (shouldLookupLegacyContext(doc._id, queryContext, legacyContext)) {
-        legacyContext = await client.findOne(notification.class.DocNotifyContext, {
+        const context = await client.findOne(notification.class.DocNotifyContext, {
           objectId: doc._id,
           user: getCurrentAccount().uuid
         })
+        if (revision !== locationRevision) return
+        legacyContext = context
       }
     }
 
@@ -112,6 +119,7 @@
 
     if (thread !== undefined) {
       const fn = await getResource(chunter.function.OpenThreadInSidebar)
+      if (revision !== locationRevision) return
       void fn(thread, undefined, undefined, messageInfo?.id as Ref<ActivityMessage>, { autofocus: false }, false)
     }
 
@@ -119,7 +127,9 @@
       legacyMessage = get(inboxClient.activityInboxNotifications).find(({ attachedTo }) => attachedTo === messageId)
         ?.$lookup?.attachedTo
       if (legacyMessage === undefined) {
-        legacyMessage = await client.findOne(activity.class.ActivityMessage, { _id: messageId as Ref<ActivityMessage> })
+        const message = await client.findOne(activity.class.ActivityMessage, { _id: messageId as Ref<ActivityMessage> })
+        if (revision !== locationRevision) return
+        legacyMessage = message
       }
     }
   }
@@ -162,6 +172,7 @@
   }
 
   function handleClose(): void {
+    locationRevision++
     closePanel()
     doc = undefined
     legacyContext = undefined
@@ -217,34 +228,29 @@
 </script>
 
 <div class="hulyPanels-container inbox">
-  {#if $deviceInfo.navigator.visible}
-    <div
-      class="antiPanel-navigator {$deviceInfo.navigator.direction === 'horizontal'
-        ? 'portrait'
-        : 'landscape'} border-left inbox__navigator"
-      class:fly={$deviceInfo.navigator.float}
-    >
+  <div
+    class="inbox__navigator"
+    class:antiPanel-navigator={!$viewportStore.compact}
+    class:hulyComponent={$viewportStore.compact}
+    class:border-left={!$viewportStore.compact}
+    class:inbox-hidden={$viewportStore.compact && doc !== undefined}
+  >
+    <div class="antiPanel-wrap__content hulyNavPanel-container">
+      <InboxHeader />
       <div class="antiPanel-wrap__content hulyNavPanel-container">
-        <InboxHeader />
-        <div class="antiPanel-wrap__content hulyNavPanel-container">
-          <InboxNavigation {doc} {legacyContext} on:select={select} on:clear={handleClose} />
-        </div>
+        <InboxNavigation {doc} {legacyContext} on:select={select} on:clear={handleClose} />
       </div>
-      {#if !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
-        <Separator name="new-inbox" float={$deviceInfo.navigator.float ? 'navigator' : true} index={0} />
-      {/if}
     </div>
-    <Separator
-      name="new-inbox"
-      float={$deviceInfo.navigator.float}
-      index={0}
-      color={'transparent'}
-      separatorSize={0}
-      short
-    />
+  </div>
+  {#if !$viewportStore.compact}
+    <Separator name="new-inbox" index={0} />
   {/if}
 
-  <div bind:this={replacedPanelElement} class="hulyComponent inbox__panel">
+  <div
+    bind:this={replacedPanelElement}
+    class="hulyComponent inbox__panel"
+    class:inbox-hidden={$viewportStore.compact && doc === undefined}
+  >
     {#if doc}
       {@const panel = client.getHierarchy().classHierarchyMixin(doc._class, view.mixin.ObjectPanel)}
       <Component
@@ -265,9 +271,17 @@
 </div>
 
 <style lang="scss">
+  .inbox-hidden {
+    display: none;
+  }
+
   .inbox {
     &__navigator {
       position: relative;
+
+      &.hulyComponent {
+        width: 100%;
+      }
     }
 
     &__panel {

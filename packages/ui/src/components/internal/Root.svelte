@@ -20,9 +20,11 @@
   import StatusComponent from '../Status.svelte'
   import Clock from './Clock.svelte'
   import RootBarExtension from './RootBarExtension.svelte'
+  import RootBarExtensionTarget from './RootBarExtensionTarget.svelte'
   import Settings from './Settings.svelte'
   import { isAppFocusedStore } from '../../stores'
   import { loadFirstDayOfWeek, resolveFirstDayOfWeek } from '../../firstDayOfWeek'
+  import { observeViewport, viewportStore } from '../../viewport'
 
   let application: AnyComponent | undefined
 
@@ -59,6 +61,38 @@
     window.addEventListener('focus', handleWindowFocus)
     window.addEventListener('blur', handleWindowBlur)
     window.addEventListener('beforeunload', handleWindowBeforeUnload)
+    const dispose = observeViewport(window)
+    const style = document.documentElement.style
+    const properties = [
+      '--app-height',
+      '--viewport-layout-width',
+      '--viewport-layout-height',
+      '--viewport-visible-height',
+      '--viewport-offset-top',
+      '--viewport-offset-left',
+      '--viewport-scale'
+    ]
+    const previous = properties.map((name) => [name, style.getPropertyValue(name), style.getPropertyPriority(name)])
+    const unsubscribe = viewportStore.subscribe((viewport) => {
+      const values = [
+        `${viewport.visibleHeight}px`,
+        `${viewport.layoutWidth}px`,
+        `${viewport.layoutHeight}px`,
+        `${viewport.visibleHeight}px`,
+        `${viewport.offsetTop}px`,
+        `${viewport.offsetLeft}px`,
+        `${viewport.scale}`
+      ]
+      properties.forEach((name, i) => style.setProperty(name, values[i]))
+    })
+    return () => {
+      unsubscribe()
+      dispose()
+      previous.forEach(([name, value, priority]) => {
+        if (value === '') style.removeProperty(name)
+        else style.setProperty(name, value, priority)
+      })
+    }
   })
 
   onDestroy(() => {
@@ -133,12 +167,10 @@
     }
   })
 
-  let docWidth: number = window.innerWidth
-  let docHeight: number = window.innerHeight
+  $: docWidth = $viewportStore.layoutWidth || window.innerWidth
+  $: docHeight = $viewportStore.layoutHeight || window.innerHeight
 
-  let isMobile: boolean
-  const alwaysMobile: boolean = false
-  $: isMobile = alwaysMobile || checkMobile()
+  const isMobile = checkMobile()
   let isPortrait: boolean
   $: isPortrait = docWidth <= docHeight
 
@@ -151,52 +183,21 @@
   $: $deviceInfo.language = $themeStore.language
   $: $deviceInfo.fontSize = $themeStore.fontSize
 
-  $: document.documentElement.style.setProperty('--app-height', `${docHeight}px`)
-
-  let doubleTouchStartTimestamp = 0
-  document.addEventListener('touchstart', (event) => {
-    const now = +new Date()
-    if (doubleTouchStartTimestamp + 500 > now) {
-      event.preventDefault()
-    }
-    doubleTouchStartTimestamp = now
-  })
-  document.addEventListener('dblclick', (event) => {
-    event.preventDefault()
-  })
-
-  let remove: any = null
   const sizes: Record<WidthType, boolean> = { xs: false, sm: false, md: false, lg: false, xl: false, xxl: false }
-  const css: Record<WidthType, string> = { xs: '', sm: '', md: '', lg: '', xl: '', xxl: '' }
-  deviceSizes.forEach((ds, i) => {
-    if (i === 0) css[ds] = `(max-width: ${deviceWidths[i]}px)`
-    else if (i === deviceSizes.length - 1) css[ds] = `(min-width: ${deviceWidths[i - 1]}.01px)`
-    else css[ds] = `(min-width: ${deviceWidths[i - 1]}.01px) and (max-width: ${deviceWidths[i]}px)`
-  })
   const getSize = (width: number): WidthType => {
-    return deviceSizes[
-      deviceWidths.findIndex((it) => (it === -1 ? deviceWidths[deviceWidths.length - 2] < width : it > width))
-    ]
+    return deviceSizes[deviceWidths.findIndex((it) => it === -1 || width <= it)]
   }
-  const updateDeviceSize = () => {
-    if (remove !== null) remove()
-    const size = getSize(docWidth)
-    const mqString = css[size]
-    const media = matchMedia(mqString)
-
+  const updateDeviceSize = (width: number): void => {
+    const size = getSize(width)
     deviceWidths.forEach((_, i) => (sizes[deviceSizes[i]] = false))
     deviceWidths.forEach((dw, i) => {
       sizes[deviceSizes[i]] =
-        dw === -1 ? deviceWidths[deviceWidths.length - 2] < docWidth : docWidth > dw || size === deviceSizes[i]
+        dw === -1 ? deviceWidths[deviceWidths.length - 2] < width : width > dw || size === deviceSizes[i]
     })
     $deviceInfo.size = size
     $deviceInfo.sizes = sizes
-    media.addEventListener('change', updateDeviceSize)
-    remove = () => {
-      media.removeEventListener('change', updateDeviceSize)
-    }
   }
-  updateDeviceSize()
+  $: updateDeviceSize(docWidth)
 
   $: secondRow = checkAdaptiveMatching($deviceInfo.size, 'xs')
   $: appsMini =
@@ -207,93 +208,107 @@
   $deviceInfo.firstDayOfWeek = resolveFirstDayOfWeek(loadFirstDayOfWeek(), getLocalWeekStart())
 </script>
 
-<svelte:window
-  bind:innerWidth={docWidth}
-  bind:innerHeight={docHeight}
-  on:dragover|preventDefault
-  on:drop|preventDefault
-/>
+<svelte:window on:dragover|preventDefault on:drop|preventDefault />
 
 <Theme>
+  <RootBarExtension position="left" />
+  <RootBarExtension position="right" />
   <div id="ui-root" class:mobile-theme={isMobile}>
-    <div class="antiStatusBar">
-      <div class="flex-row-center h-full content-color gap-3 px-4">
-        {#if desktopPlatform}
-          <div class="history-box flex-row-center gap-3">
-            <button
-              id="statusbar-back"
-              class="antiButton ghost jf-center bs-none no-focus resetIconSize statusButton square"
-              style:color={'var(--theme-dark-color)'}
-              on:click={() => {
-                history.back()
-              }}
+    {#if !$viewportStore.compact || $location.path[0] !== 'workbench'}
+      <div class="antiStatusBar">
+        <div class="flex-row-center h-full content-color gap-3 px-4">
+          {#if desktopPlatform}
+            <div class="history-box flex-row-center gap-3">
+              <button
+                id="statusbar-back"
+                class="antiButton ghost jf-center bs-none no-focus resetIconSize statusButton square"
+                style:color="var(--theme-dark-color)"
+                on:click={() => {
+                  history.back()
+                }}
+              >
+                <IconArrowLeft size="small" />
+              </button>
+              <button
+                id="statusbar-forward"
+                class="antiButton ghost jf-center bs-none no-focus resetIconSize statusButton square"
+                style:color="var(--theme-dark-color)"
+                on:click={() => {
+                  history.forward()
+                }}
+              >
+                <IconArrowRight size="small" />
+              </button>
+            </div>
+          {/if}
+          {#if !secondRow}
+            <div
+              class="flex-row-center left-items flex-gap-1"
+              class:ml-14={appsMini}
+              style:-webkit-app-region="no-drag"
             >
-              <IconArrowLeft size={'small'} />
-            </button>
-            <button
-              id="statusbar-forward"
-              class="antiButton ghost jf-center bs-none no-focus resetIconSize statusButton square"
-              style:color={'var(--theme-dark-color)'}
-              on:click={() => {
-                history.forward()
-              }}
-            >
-              <IconArrowRight size={'small'} />
-            </button>
-          </div>
-        {/if}
-        {#if !secondRow}
+              <RootBarExtensionTarget position="left" />
+            </div>
+          {/if}
           <div
-            class="flex-row-center left-items flex-gap-1"
-            class:ml-14={appsMini}
-            style:-webkit-app-region={'no-drag'}
+            class="flex-row-center justify-center status-info"
+            style:margin-left={(isPortrait && docWidth <= 480) || (!isPortrait && docHeight <= 480) ? '1.5rem' : '0'}
           >
-            <RootBarExtension position="left" />
-          </div>
-        {/if}
-        <div
-          class="flex-row-center justify-center status-info"
-          style:margin-left={(isPortrait && docWidth <= 480) || (!isPortrait && docHeight <= 480) ? '1.5rem' : '0'}
-        >
-          {#if maintenanceTime > 0}
-            <div class="flex-grow flex-center flex-row-center" class:maintenanceScheduled={maintenanceTime > 0}>
-              {#if maintenanceMessage !== undefined && maintenanceMessage.trim() !== ''}
-                {maintenanceMessage}
-              {:else}
-                <Label label={platform.status.MaintenanceWarning} />
-              {/if}
-              <Label label={platform.status.MaintenanceWarningTime} params={{ time: maintenanceTime }} />
-            </div>
-          {:else if status.severity !== Severity.OK}
-            <StatusComponent {status} />
-          {/if}
-          {#if systemAccount}
-            <div class="flex-row-center maintenanceScheduled">
-              <Label label={platform.status.SystemAccount} />
-            </div>
-          {/if}
-        </div>
-        <div class="flex-row-reverse flex-gap-0-5" style:-webkit-app-region={'no-drag'}>
-          <Settings />
-          <Clock />
-          <div class="flex-row-center flex-gap-0-5">
-            {#if !secondRow}
-              <RootBarExtension position="right" />
+            {#if maintenanceTime > 0}
+              <div class="flex-grow flex-center flex-row-center" class:maintenanceScheduled={maintenanceTime > 0}>
+                {#if maintenanceMessage !== undefined && maintenanceMessage.trim() !== ''}
+                  {maintenanceMessage}
+                {:else}
+                  <Label label={platform.status.MaintenanceWarning} />
+                {/if}
+                <Label label={platform.status.MaintenanceWarningTime} params={{ time: maintenanceTime }} />
+              </div>
+            {:else if status.severity !== Severity.OK}
+              <StatusComponent {status} />
+            {/if}
+            {#if systemAccount}
+              <div class="flex-row-center maintenanceScheduled">
+                <Label label={platform.status.SystemAccount} />
+              </div>
             {/if}
           </div>
+          <div class="flex-row-reverse flex-gap-0-5" style:-webkit-app-region="no-drag">
+            <Settings />
+            <Clock />
+            <div class="flex-row-center flex-gap-0-5">
+              {#if !secondRow}
+                <RootBarExtensionTarget position="right" />
+              {/if}
+            </div>
+          </div>
         </div>
+        {#if secondRow}
+          <div class="flex-between h-full content-color gap-3 px-2 second-row" style:-webkit-app-region="no-drag">
+            <div class="flex-row-center flex-gap-0-5">
+              <RootBarExtensionTarget position="left" />
+            </div>
+            <div class="flex-row-center flex-gap-0-5">
+              <RootBarExtensionTarget position="right" />
+            </div>
+          </div>
+        {/if}
       </div>
-      {#if secondRow}
-        <div class="flex-between h-full content-color gap-3 px-2 second-row" style:-webkit-app-region={'no-drag'}>
-          <div class="flex-row-center flex-gap-0-5">
-            <RootBarExtension position="left" />
+    {:else if maintenanceTime > 0 || status.severity !== Severity.OK || systemAccount}
+      <div class="compact-status" role="status">
+        {#if maintenanceTime > 0}
+          <div>
+            {#if maintenanceMessage !== undefined && maintenanceMessage.trim() !== ''}
+              {maintenanceMessage}
+            {:else}
+              <Label label={platform.status.MaintenanceWarning} />
+            {/if}
+            <Label label={platform.status.MaintenanceWarningTime} params={{ time: maintenanceTime }} />
           </div>
-          <div class="flex-row-center flex-gap-0-5">
-            <RootBarExtension position="right" />
-          </div>
-        </div>
-      {/if}
-    </div>
+        {/if}
+        {#if status.severity !== Severity.OK}<StatusComponent {status} />{/if}
+        {#if systemAccount}<Label label={platform.status.SystemAccount} />{/if}
+      </div>
+    {/if}
     <div class="app">
       {#if application}
         <Component is={application} appLoading={true} props={{}} />
@@ -307,14 +322,26 @@
 </Theme>
 
 <style lang="scss">
+  .compact-status {
+    flex-shrink: 0;
+    padding: 8px 16px;
+    overflow-wrap: anywhere;
+    color: var(--theme-content-color);
+    background: var(--theme-button-pressed);
+  }
   #ui-root {
     position: relative;
     display: flex;
     flex-direction: column;
-    // height: 100vh;
-    height: calc(100% - var(--huly-top-indent, 0rem));
-    height: calc(100dvh - var(--huly-top-indent, 0rem));
-    // height: var(--app-height);
+    box-sizing: border-box;
+    // Protect every route when viewport-fit=cover exposes the unsafe edges.
+    // Fixed AdaptiveForm frames own their padding independently of this box.
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    height: calc(var(--app-height, 100vh) - var(--huly-top-indent, 0rem));
+    height: calc(var(--viewport-visible-height, 100dvh) - var(--huly-top-indent, 0rem));
 
     .antiStatusBar {
       -webkit-app-region: drag;
@@ -358,6 +385,11 @@
       @media print {
         display: none;
       }
+    }
+
+    &:has(.compact-shell) .app {
+      height: 100%;
+      min-height: 0;
     }
 
     .app {

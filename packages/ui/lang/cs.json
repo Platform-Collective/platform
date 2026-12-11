@@ -3,6 +3,8 @@
         "EditBoxPlaceholder": "Napište text...",
         "Ok": "OK",
         "Cancel": "Zrušit",
+        "Close": "Zavřít",
+        "UnableToCloseOverlay": "Toto zobrazení nelze zavřít. Zkuste to znovu.",
         "Save": "Uložit",
         "Publish": "Publikovat",
         "SaveDraft": "Uložit koncept",

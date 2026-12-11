@@ -47,8 +47,13 @@
   } from '@hcengineering/presentation'
   import setting from '@hcengineering/setting'
   import support, { supportLink, SupportStatus } from '@hcengineering/support'
-  import {
+  import ui, {
+    AdaptiveOverlay,
     AnyComponent,
+    openOverlay,
+    overlayStore,
+    closeOverlayBranch,
+    viewportStore,
     areLocationsEqual,
     Button,
     closePanel,
@@ -62,6 +67,7 @@
     getCurrentLocation,
     getLocation,
     IconSettings,
+    IconSearch,
     isSameSegments,
     Label,
     languageStore,
@@ -120,6 +126,10 @@
     reportWorkspaceRead,
     workspacesStore
   } from '../utils'
+  import type { ModulePermissionGroup } from '@hcengineering/core'
+  import type { HiddenApplication } from '@hcengineering/workbench'
+  import MobileNavigation from './MobileNavigation.svelte'
+  import MobileMore from './MobileMore.svelte'
   import AccountPopup from './AccountPopup.svelte'
   import AppItem from './AppItem.svelte'
   import AppSwitcher from './AppSwitcher.svelte'
@@ -129,11 +139,20 @@
   import NavFooter from './NavFooter.svelte'
   import NavHeader from './NavHeader.svelte'
   import Navigator from './Navigator.svelte'
+  import NavigationPanel from './NavigationPanel.svelte'
+  import { createNavigatorState } from '../navigation'
   import SelectWorkspaceMenu from './SelectWorkspaceMenu.svelte'
   import SpaceView from './SpaceView.svelte'
   import TopMenu from './icons/TopMenu.svelte'
   import WidgetsBar from './sidebar/Sidebar.svelte'
-  import { sidebarStore, SidebarVariant, syncSidebarState } from '../sidebar'
+  import {
+    sidebarStore,
+    SidebarVariant,
+    syncSidebarState,
+    minimizeSidebar,
+    getSidebarOwner,
+    type SidebarState
+  } from '../sidebar'
   import {
     getTabDataByLocation,
     getTabLocation,
@@ -179,29 +198,121 @@
     .findAllSync<Application>(workbench.class.Application, { hidden: false, _id: { $nin: excludedApps } })
     .filter((it) => isAllowedToRole(it.accessLevel, account))
 
+  const compactApps = client
+    .getModel()
+    .findAllSync<Application>(workbench.class.Application, { _id: { $nin: excludedApps } })
+    .filter(
+      (app) =>
+        (!app.hidden || app.alias === (isCommunicationEnabled ? inboxId : notificationId)) &&
+        isAllowedToRole(app.accessLevel, account)
+    )
+  let hiddenMobileApps: Ref<Application>[] = []
+  let disabledMobileApps: Ref<Application>[] = []
+  let mobileAppsLoaded = false
+  let mobilePermissionsLoaded = false
+  const mobileHiddenQuery = createQuery()
+  mobileHiddenQuery.query(
+    workbench.class.HiddenApplication,
+    { space: core.space.Workspace },
+    (result: HiddenApplication[]) => {
+      hiddenMobileApps = result.map((item) => item.attachedTo)
+      mobileAppsLoaded = true
+    }
+  )
+  const mobilePermissionsQuery = createQuery()
+  mobilePermissionsQuery.query(core.class.ModulePermissionGroup, {}, (result: ModulePermissionGroup[]) => {
+    disabledMobileApps = result
+      .filter(
+        (group) =>
+          group.enabled === false &&
+          (group.role === account.role || (account.role === AccountRole.DocGuest && group.role === AccountRole.Guest))
+      )
+      .map((group) => group.application as Ref<Application>)
+    mobilePermissionsLoaded = true
+  })
+  $: mobileApplications =
+    mobileAppsLoaded && mobilePermissionsLoaded
+      ? compactApps
+          .filter(
+            (app) =>
+              !hiddenMobileApps.includes(app._id) &&
+              !disabledMobileApps.includes(app._id) &&
+              !isExcludedApp(app.alias) &&
+              ((app.alias !== inboxId && app.alias !== notificationId) || app.alias === activeInboxId)
+          )
+          .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
+      : []
+
+  let inputFocused = false
+  function updateInputFocus(): void {
+    const element = document.activeElement
+    inputFocused =
+      element instanceof HTMLElement &&
+      (element.isContentEditable ||
+        element.matches(
+          'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="password"], input[type="number"]'
+        ))
+  }
+  onMount(() => {
+    const update = (): void => {
+      queueMicrotask(updateInputFocus)
+    }
+    document.addEventListener('focusin', update)
+    document.addEventListener('focusout', update)
+    update()
+    return () => {
+      document.removeEventListener('focusin', update)
+      document.removeEventListener('focusout', update)
+    }
+  })
+  $: mobileUnread = $legacyUnread + newInboxUnread
+
   let panelInstance: PanelInstance
   let popupInstance: Popup
 
   const linkProviders = client.getModel().findAllSync(view.mixin.LinkIdProvider, {})
 
-  const mobileAdaptive = $deviceInfo.isMobile && $deviceInfo.minWidth
+  let mobileAdaptive: boolean = $viewportStore.compact
+  $: mobileAdaptive = $viewportStore.compact
   const defaultNavigator = !(getMetadata(workbench.metadata.NavigationExpandedDefault) ?? true)
   const savedNavigator = localStorage.getItem('hiddenNavigator')
-  let hiddenNavigator: boolean = savedNavigator !== null ? savedNavigator === 'true' : defaultNavigator
+  const hiddenNavigator = savedNavigator !== null ? savedNavigator === 'true' : defaultNavigator
   let hiddenAside: boolean = true
-  $deviceInfo.navigator.visible = !hiddenNavigator
+  const navigatorState = createNavigatorState('navigator', !hiddenNavigator, mobileAdaptive, (visible) => {
+    localStorage.setItem('hiddenNavigator', `${!visible}`)
+  })
+  const navigatorVisible = navigatorState.visible
+  const navigatorOverlay = navigatorState.overlay
+  $: navigatorAvailable = currentApplication !== undefined && navigatorModel !== undefined
+  // Desktop modules such as Chat use the shared visibility for their own navigator.
+  $: void navigatorState.setAvailable(!mobileAdaptive || navigatorAvailable).catch(Analytics.handleError)
+  onDestroy(() => {
+    void navigatorState.setAvailable(false).catch(Analytics.handleError)
+  })
+  onDestroy(
+    navigatorVisible.subscribe((visible) => {
+      deviceInfo.update((state) => ({ ...state, navigator: { ...state.navigator, visible } }))
+    })
+  )
 
-  async function toggleNav(): Promise<void> {
-    $deviceInfo.navigator.visible = !$deviceInfo.navigator.visible
-    if (!$deviceInfo.navigator.float) {
-      hiddenNavigator = !$deviceInfo.navigator.visible
-      localStorage.setItem('hiddenNavigator', `${hiddenNavigator}`)
-    }
+  async function toggleNav(event?: Event): Promise<void> {
+    if (mobileAdaptive && !navigatorAvailable) return
     closeTooltip()
-    if (currentApplication && navigatorModel) {
-      await tick()
-      panelInstance.fitPopupInstance()
-      popupInstance.fitPopupInstance()
+    try {
+      await navigatorState.toggle(
+        event?.currentTarget instanceof HTMLElement
+          ? event.currentTarget
+          : document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null
+      )
+      if (currentApplication && navigatorModel) {
+        await tick()
+        panelInstance.fitPopupInstance()
+        popupInstance.fitPopupInstance()
+      }
+    } catch (error) {
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
     }
   }
 
@@ -312,6 +423,7 @@
   const workspaceId = $location.path[1]
 
   const inboxClient = InboxNotificationsClientImpl.createClient()
+  const legacyUnread = inboxClient.unreadCount
   const inboxNotificationsByContextStore = inboxClient.inboxNotificationsByContext
   const inboxLoadedStore = inboxClient.isLoaded
 
@@ -422,14 +534,18 @@
   })
 
   let hasNewInboxNotifications = false
+  let newInboxUnread = 0
 
   $: if (isCommunicationEnabled) {
     const notificationCountQuery = createNotificationsQuery()
-    notificationCountQuery.query({ read: false, limit: 1 }, (res) => {
-      hasNewInboxNotifications = res.getResult().length > 0
+    notificationCountQuery.query({ read: false, limit: 1, total: true, strict: true }, (res) => {
+      const total = res.getTotal()
+      newInboxUnread = total
+      hasNewInboxNotifications = total > 0
     })
   } else {
     hasNewInboxNotifications = false
+    newInboxUnread = 0
   }
 
   const doSyncLoc = reduceCalls(async (loc: Location): Promise<void> => {
@@ -796,17 +912,12 @@
   let cover: HTMLElement
   let workbenchWidth: number = $deviceInfo.docWidth
 
-  $deviceInfo.navigator.float = workbenchWidth <= HIDE_NAVIGATOR
-  const checkWorkbenchWidth = (): void => {
-    if (workbenchWidth <= HIDE_NAVIGATOR && !$deviceInfo.navigator.float) {
-      $deviceInfo.navigator.visible = false
-      $deviceInfo.navigator.float = true
-    } else if (workbenchWidth > HIDE_NAVIGATOR && $deviceInfo.navigator.float) {
-      $deviceInfo.navigator.float = false
-      $deviceInfo.navigator.visible = !hiddenNavigator
-    }
+  function checkWorkbenchWidth(compact: boolean, width: number): void {
+    const floating = compact || width <= HIDE_NAVIGATOR
+    $deviceInfo.navigator.float = floating
+    void navigatorState.setLayout(compact, floating).catch(Analytics.handleError)
   }
-  checkWorkbenchWidth()
+  $: checkWorkbenchWidth(mobileAdaptive, workbenchWidth)
   $: if ($deviceInfo.docWidth <= FLOAT_ASIDE && !$sidebarStore.float) {
     hiddenAside = $sidebarStore.variant === SidebarVariant.MINI
     $sidebarStore.float = true
@@ -815,23 +926,49 @@
     $sidebarStore.variant = hiddenAside ? SidebarVariant.MINI : SidebarVariant.EXPANDED
   }
   const checkOnHide = (): void => {
-    if ($deviceInfo.navigator.visible && $deviceInfo.navigator.float) $deviceInfo.navigator.visible = false
+    if (!mobileAdaptive) navigatorState.hide()
   }
-  let oldNavVisible: boolean = $deviceInfo.navigator.visible
-  let oldASideVisible: boolean = $sidebarStore.variant !== SidebarVariant.MINI
-  $: if (
-    oldNavVisible !== $deviceInfo.navigator.visible ||
-    oldASideVisible !== ($sidebarStore.variant !== SidebarVariant.MINI)
-  ) {
-    if (mobileAdaptive && $deviceInfo.navigator.float) {
-      if ($deviceInfo.navigator.visible && $sidebarStore.variant !== SidebarVariant.MINI) {
-        if (oldNavVisible) $deviceInfo.navigator.visible = false
-        else $sidebarStore.variant = SidebarVariant.MINI
-      }
+  const compactOverlayOwner = {}
+  let previousOverlay = $overlayStore
+  let previousCompact = mobileAdaptive
+  let widgetOpening = false
+
+  function syncCompactSidebar(compact: boolean, state: SidebarState, overlay: typeof $overlayStore): void {
+    const entering = compact && !previousCompact
+    const leaving = !compact && previousCompact
+    const widgetClosed = previousOverlay === 'widget' && overlay !== 'widget'
+    previousCompact = compact
+    previousOverlay = overlay
+    if (leaving) void closeOverlayBranch(compactOverlayOwner).catch(Analytics.handleError)
+    if (!compact) return
+    if (entering || widgetClosed) {
+      minimizeSidebar()
+      return
     }
-    oldNavVisible = $deviceInfo.navigator.visible
-    oldASideVisible = $sidebarStore.variant !== SidebarVariant.MINI
+    if (state.variant === SidebarVariant.MINI) {
+      if (overlay === 'widget') void closeOverlayBranch(compactOverlayOwner).catch(Analytics.handleError)
+    } else if (overlay !== 'widget' && !widgetOpening) {
+      widgetOpening = true
+      const owner = getSidebarOwner()
+      void openOverlay(
+        'widget',
+        document.activeElement instanceof HTMLElement ? document.activeElement : null,
+        undefined,
+        compactOverlayOwner
+      )
+        .then((accepted) => {
+          if (!accepted && owner === getSidebarOwner()) minimizeSidebar()
+        })
+        .catch((error) => {
+          if (owner === getSidebarOwner()) minimizeSidebar()
+          Analytics.handleError(error)
+        })
+        .finally(() => {
+          widgetOpening = false
+        })
+    }
   }
+  $: syncCompactSidebar(mobileAdaptive, $sidebarStore, $overlayStore)
   $: if (
     $sidebarStore.float &&
     $sidebarStore.variant !== SidebarVariant.MINI &&
@@ -840,9 +977,11 @@
   ) {
     $sidebarStore.widget = Array.from($sidebarStore.widgetsState.keys())[0]
   }
-  location.subscribe(() => {
-    if (mobileAdaptive && $sidebarStore.variant !== SidebarVariant.MINI) $sidebarStore.variant = SidebarVariant.MINI
-  })
+  onDestroy(
+    location.subscribe(() => {
+      if (mobileAdaptive && $sidebarStore.variant !== SidebarVariant.MINI) $sidebarStore.variant = SidebarVariant.MINI
+    })
+  )
   $: $deviceInfo.navigator.direction = $deviceInfo.isMobile && $deviceInfo.isPortrait ? 'horizontal' : 'vertical'
   let appsMini: boolean
   $: appsMini =
@@ -919,7 +1058,12 @@
     notify: isCommunicationEnabled ? hasInboxNotifications || hasNewInboxNotifications : hasInboxNotifications,
     onClick: (e: MouseEvent) => {
       if (e.metaKey || e.ctrlKey) return
-      if (!$deviceInfo.navigator.visible && $deviceInfo.navigator.float && currentAppAlias === activeInboxId) {
+      if (
+        !mobileAdaptive &&
+        !$deviceInfo.navigator.visible &&
+        $deviceInfo.navigator.float &&
+        currentAppAlias === activeInboxId
+      ) {
         toggleNav()
       } else if (currentAppAlias === activeInboxId && lastLoc !== undefined) {
         e.preventDefault()
@@ -940,8 +1084,8 @@
   defineSeparators('workbench', workbenchSeparators)
   defineSeparators('main', mainSeparators)
 
-  $: mainNavigator = currentApplication && navigatorModel && $deviceInfo.navigator.visible
-  $: elementPanel = $deviceInfo.replacedPanel ?? contentPanel
+  $: mainNavigator = currentApplication && navigatorModel && $navigatorVisible
+  $: elementPanel = mobileAdaptive ? contentPanel : ($deviceInfo.replacedPanel ?? contentPanel)
 
   $: deactivated =
     $myEmployeeStore && client.getHierarchy().hasMixin($myEmployeeStore, contact.mixin.Employee)
@@ -987,105 +1131,148 @@
       <path d="M15.8,17.5h1.8v-0.4C17,17.4,16.4,17.5,15.8,17.5z" />
     </clipPath>
   </svg>
-  <div class="workbench-container apps-{$deviceInfo.navigator.direction}">
-    <div
-      class="antiPanel-application {$deviceInfo.navigator.direction} no-print"
-      class:lastDivider={!$deviceInfo.navigator.visible}
-    >
-      <div
-        class="hamburger-container clear-mins"
-        class:portrait={$deviceInfo.navigator.direction === 'horizontal'}
-        class:landscape={$deviceInfo.navigator.direction === 'vertical'}
-      >
-        <!-- svelte-ignore a11y-click-events-have-key-events -->
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div
-          class="logo-container clear-mins"
-          class:mini={appsMini}
-          on:click={() => {
-            showPopup(SelectWorkspaceMenu, {}, popupSpacePosition)
-          }}
-        >
-          <div class="logo-badge-wrap">
-            <Logo mini={appsMini} workspace={windowWorkspaceName ?? $resolvedLocationStore.path[1]} />
-            {#if $hasCrossWorkspaceUnread}
-              <div class="cross-ws-unread-marker">
-                <NotifyMarker kind={'simple'} size={'xx-small'} />
-              </div>
-            {/if}
-          </div>
-        </div>
-        <div class="topmenu-container clear-mins flex-no-shrink" class:mini={appsMini}>
-          <AppItem
+  <div class="workbench-container apps-{$deviceInfo.navigator.direction}" class:compact-shell={mobileAdaptive}>
+    {#if mobileAdaptive}
+      <header class="compact-header">
+        {#if navigatorAvailable}
+          <Button
             icon={TopMenu}
             label={$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}
-            selected={!$deviceInfo.navigator.visible}
-            size={appsMini ? 'small' : 'medium'}
+            id={`app-${$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}`}
+            height="44px"
             on:click={toggleNav}
           />
-        </div>
-        {#if !isExcludedApp(activeInboxId)}
-          {#if !isCommunicationEnabled}
-            <NavLink
-              app={notificationId}
-              shrink={0}
-              disabled={!$deviceInfo.navigator.visible &&
-                $deviceInfo.navigator.float &&
-                currentAppAlias === notificationId}
-            >
-              <AppItem
-                icon={notification.icon.Notifications}
-                label={notification.string.Inbox}
-                {...inboxProps}
-                on:click={inboxProps.onClick}
-              />
-            </NavLink>
-          {:else}
-            <NavLink
-              app={inboxId}
-              shrink={0}
-              disabled={!$deviceInfo.navigator.visible && $deviceInfo.navigator.float && currentAppAlias === inboxId}
-            >
-              <AppItem
-                icon={inbox.icon.Inbox}
-                label={inbox.string.Inbox}
-                {...inboxProps}
-                on:click={inboxProps.onClick}
-              />
-            </NavLink>
-          {/if}
-        {/if}
-        <Applications
-          {apps}
-          active={currentApplication?._id}
-          direction={$deviceInfo.navigator.direction}
-          {customAppProps}
-          on:toggleNav={toggleNav}
-        />
-      </div>
-      <div
-        class="info-box {$deviceInfo.navigator.direction}"
-        class:vertical-mobile={$deviceInfo.navigator.direction === 'vertical'}
-        class:mini={appsMini}
-      >
-        <AppItem
-          icon={IconSettings}
-          label={setting.string.Customize}
-          dataId="workbench-app-customize"
-          size={appsMini ? 'small' : 'large'}
-          on:click={() => showPopup(AppSwitcher, { apps }, popupPosition)}
-        />
-        <a href={supportLink} target="_blank" rel="noopener noreferrer">
-          <AppItem
-            icon={support.icon.Support}
-            label={support.string.ContactUs}
-            size={appsMini ? 'small' : 'large'}
-            notify={supportStatus?.hasUnreadMessages}
-            selected={supportStatus?.visible}
-            loading={supportWidgetLoading}
+        {:else}
+          <Button
+            icon={TopMenu}
+            label={workbench.string.MobileMore}
+            height="44px"
+            on:click={(event) => {
+              void openOverlay(
+                'more',
+                event.currentTarget instanceof HTMLElement ? event.currentTarget : null,
+                undefined,
+                compactOverlayOwner
+              ).catch(Analytics.handleError)
+            }}
           />
-        </a>
-        <!-- {#await supportClient then client}
+        {/if}
+        <span class="compact-title"><Label label={currentApplication?.label ?? workbench.string.Applications} /></span>
+        <Button
+          icon={IconSearch}
+          label={workbench.string.Search}
+          height="44px"
+          on:click={() => showPopup(view.component.ActionsPopup, {}, 'top')}
+        />
+      </header>
+    {:else}
+      <div
+        class="antiPanel-application {$deviceInfo.navigator.direction} no-print"
+        class:lastDivider={!$deviceInfo.navigator.visible}
+      >
+        <div
+          class="hamburger-container clear-mins"
+          class:portrait={$deviceInfo.navigator.direction === 'horizontal'}
+          class:landscape={$deviceInfo.navigator.direction === 'vertical'}
+        >
+          <!-- svelte-ignore a11y-click-events-have-key-events -->
+          <!-- svelte-ignore a11y-no-static-element-interactions -->
+          <div
+            class="logo-container clear-mins"
+            class:mini={appsMini}
+            on:click={() => {
+              showPopup(SelectWorkspaceMenu, {}, popupSpacePosition)
+            }}
+          >
+            <div class="logo-badge-wrap">
+              <Logo mini={appsMini} workspace={windowWorkspaceName ?? $resolvedLocationStore.path[1]} />
+              {#if $hasCrossWorkspaceUnread}
+                <div class="cross-ws-unread-marker">
+                  <NotifyMarker kind={'simple'} size={'xx-small'} />
+                </div>
+              {/if}
+            </div>
+          </div>
+          <div class="topmenu-container clear-mins flex-no-shrink" class:mini={appsMini}>
+            {#if navigatorAvailable && mobileAdaptive}
+              <Button
+                icon={TopMenu}
+                label={$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}
+                height="44px"
+                on:click={toggleNav}
+              />
+            {:else if !mobileAdaptive}
+              <AppItem
+                icon={TopMenu}
+                label={$deviceInfo.navigator.visible ? workbench.string.HideMenu : workbench.string.ShowMenu}
+                selected={!$deviceInfo.navigator.visible}
+                size={appsMini ? 'small' : 'medium'}
+                on:click={toggleNav}
+              />
+            {/if}
+          </div>
+          {#if !isExcludedApp(activeInboxId)}
+            {#if !isCommunicationEnabled}
+              <NavLink
+                app={notificationId}
+                shrink={0}
+                disabled={!$deviceInfo.navigator.visible &&
+                  $deviceInfo.navigator.float &&
+                  currentAppAlias === notificationId}
+              >
+                <AppItem
+                  icon={notification.icon.Notifications}
+                  label={notification.string.Inbox}
+                  {...inboxProps}
+                  on:click={inboxProps.onClick}
+                />
+              </NavLink>
+            {:else}
+              <NavLink
+                app={inboxId}
+                shrink={0}
+                disabled={!$deviceInfo.navigator.visible && $deviceInfo.navigator.float && currentAppAlias === inboxId}
+              >
+                <AppItem
+                  icon={inbox.icon.Inbox}
+                  label={inbox.string.Inbox}
+                  {...inboxProps}
+                  on:click={inboxProps.onClick}
+                />
+              </NavLink>
+            {/if}
+          {/if}
+          <Applications
+            {apps}
+            active={currentApplication?._id}
+            direction={$deviceInfo.navigator.direction}
+            {customAppProps}
+            on:toggleNav={toggleNav}
+          />
+        </div>
+        <div
+          class="info-box {$deviceInfo.navigator.direction}"
+          class:vertical-mobile={$deviceInfo.navigator.direction === 'vertical'}
+          class:mini={appsMini}
+        >
+          <AppItem
+            icon={IconSettings}
+            label={setting.string.Customize}
+            dataId="workbench-app-customize"
+            size={appsMini ? 'small' : 'large'}
+            on:click={() => showPopup(AppSwitcher, { apps }, popupPosition)}
+          />
+          <a href={supportLink} target="_blank" rel="noopener noreferrer">
+            <AppItem
+              icon={support.icon.Support}
+              label={support.string.ContactUs}
+              size={appsMini ? 'small' : 'large'}
+              notify={supportStatus?.hasUnreadMessages}
+              selected={supportStatus?.visible}
+              loading={supportWidgetLoading}
+            />
+          </a>
+          <!-- {#await supportClient then client}
           {#if client}
             <AppItem
               icon={support.icon.Support}
@@ -1100,26 +1287,27 @@
             />
           {/if}
         {/await} -->
-        <div
-          class="flex-center"
-          class:mt-3={$deviceInfo.navigator.direction === 'vertical'}
-          class:ml-2={$deviceInfo.navigator.direction === 'horizontal'}
-        >
-          <!-- svelte-ignore a11y-click-events-have-key-events -->
-          <!-- svelte-ignore a11y-no-static-element-interactions -->
           <div
-            id="profile-button"
-            class="cursor-pointer"
-            on:click|stopPropagation={() => showPopup(AccountPopup, {}, popupPosition)}
+            class="flex-center"
+            class:mt-3={$deviceInfo.navigator.direction === 'vertical'}
+            class:ml-2={$deviceInfo.navigator.direction === 'horizontal'}
           >
-            <Component
-              is={contact.component.Avatar}
-              props={{ person: $myEmployeeStore, name: $myEmployeeStore?.name, size: 'small', showStatus: true }}
-            />
+            <!-- svelte-ignore a11y-click-events-have-key-events -->
+            <!-- svelte-ignore a11y-no-static-element-interactions -->
+            <div
+              id="profile-button"
+              class="cursor-pointer"
+              on:click|stopPropagation={() => showPopup(AccountPopup, {}, popupPosition)}
+            >
+              <Component
+                is={contact.component.Avatar}
+                props={{ person: $myEmployeeStore, name: $myEmployeeStore?.name, size: 'small', showStatus: true }}
+              />
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    {/if}
     <ActionContext
       context={{
         mode: 'workbench',
@@ -1129,86 +1317,103 @@
     <div class="flex-row-center w-full h-full">
       <div
         class="workbench-container inner"
-        class:rounded={$sidebarStore.variant === SidebarVariant.EXPANDED}
+        class:rounded={!mobileAdaptive && $sidebarStore.variant === SidebarVariant.EXPANDED}
         use:resizeObserver={(element) => {
           workbenchWidth = element.clientWidth
-          checkWorkbenchWidth()
         }}
       >
         <!-- svelte-ignore a11y-click-events-have-key-events -->
         <!-- svelte-ignore a11y-no-static-element-interactions -->
-        {#if $deviceInfo.navigator.float && $deviceInfo.navigator.visible}
-          <div class="cover shown" on:click={() => ($deviceInfo.navigator.visible = false)} />
+        {#if !mobileAdaptive && $deviceInfo.navigator.float && $deviceInfo.navigator.visible}
+          <div class="cover shown" on:click={() => navigatorState.hide()} />
         {/if}
         {#if mainNavigator}
-          <div
-            class="antiPanel-navigator no-print {$deviceInfo.navigator.direction === 'horizontal'
-              ? 'portrait'
-              : 'landscape'} border-left"
-            class:fly={$deviceInfo.navigator.float}
-          >
-            <div class="antiPanel-wrap__content hulyNavPanel-container">
-              {#if currentApplication}
-                <NavHeader label={currentApplication.label}>
-                  {#if currentApplication.navHeaderActions != null}
+          <NavigationPanel overlay={mobileAdaptive || $navigatorOverlay} label={workbench.string.Navigator}>
+            <div
+              class="antiPanel-navigator no-print {$deviceInfo.navigator.direction === 'horizontal'
+                ? 'portrait'
+                : 'landscape'} border-left"
+              class:fly={!mobileAdaptive && $deviceInfo.navigator.float}
+            >
+              <div class="antiPanel-wrap__content hulyNavPanel-container">
+                {#if mobileAdaptive}
+                  <Button
+                    label={workbench.string.SwitchWorkspace}
+                    height="44px"
+                    on:click={() => showPopup(SelectWorkspaceMenu, {}, 'top')}
+                  />
+                  <Button
+                    label={ui.string.Search}
+                    icon={IconSearch}
+                    height="44px"
+                    on:click={() => showPopup(view.component.ActionsPopup, {}, 'top')}
+                  />
+                {/if}
+                {#if currentApplication}
+                  <NavHeader label={currentApplication.label}>
+                    {#if currentApplication.navHeaderActions != null}
+                      <Component
+                        is={currentApplication.navHeaderActions}
+                        props={{
+                          currentSpace,
+                          currentSpecial,
+                          currentFragment
+                        }}
+                      />
+                    {/if}
+                  </NavHeader>
+                  {#if currentApplication.navHeaderComponent}
                     <Component
-                      is={currentApplication.navHeaderActions}
+                      is={currentApplication.navHeaderComponent}
                       props={{
                         currentSpace,
                         currentSpecial,
                         currentFragment
                       }}
+                      shrink
                     />
                   {/if}
-                </NavHeader>
-                {#if currentApplication.navHeaderComponent}
-                  <Component
-                    is={currentApplication.navHeaderComponent}
-                    props={{
-                      currentSpace,
-                      currentSpecial,
-                      currentFragment
-                    }}
-                    shrink
-                  />
                 {/if}
+                <Navigator
+                  {currentSpace}
+                  {currentSpecial}
+                  {currentFragment}
+                  model={navigatorModel}
+                  {currentApplication}
+                  on:open={checkOnHide}
+                />
+                <NavFooter>
+                  {#if currentApplication && currentApplication.navFooterComponent}
+                    <Component is={currentApplication.navFooterComponent} props={{ currentSpace }} />
+                  {/if}
+                </NavFooter>
+              </div>
+              {#if !mobileAdaptive && !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
+                <Separator
+                  name={'workbench'}
+                  float={$deviceInfo.navigator.float ? 'navigator' : true}
+                  index={0}
+                  color={'var(--theme-navpanel-border)'}
+                />
               {/if}
-              <Navigator
-                {currentSpace}
-                {currentSpecial}
-                {currentFragment}
-                model={navigatorModel}
-                {currentApplication}
-                on:open={checkOnHide}
-              />
-              <NavFooter>
-                {#if currentApplication && currentApplication.navFooterComponent}
-                  <Component is={currentApplication.navFooterComponent} props={{ currentSpace }} />
-                {/if}
-              </NavFooter>
             </div>
-            {#if !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
-              <Separator
-                name={'workbench'}
-                float={$deviceInfo.navigator.float ? 'navigator' : true}
-                index={0}
-                color={'var(--theme-navpanel-border)'}
-              />
-            {/if}
-          </div>
-          <Separator
-            name={'workbench'}
-            float={$deviceInfo.navigator.float}
-            index={0}
-            color={'transparent'}
-            separatorSize={0}
-            short
-          />
+          </NavigationPanel>
+          {#if !mobileAdaptive}
+            <Separator
+              name={'workbench'}
+              float={$deviceInfo.navigator.float}
+              index={0}
+              color={'transparent'}
+              separatorSize={0}
+              short
+            />
+          {/if}
         {/if}
         <div
           bind:this={contentPanel}
           class={navigatorModel === undefined ? 'hulyPanels-container' : 'hulyComponent overflow-hidden'}
-          class:straighteningCorners={$sidebarStore.float &&
+          class:straighteningCorners={!mobileAdaptive &&
+            $sidebarStore.float &&
             $sidebarStore.variant === SidebarVariant.EXPANDED &&
             !(mobileAdaptive && $deviceInfo.isPortrait)}
           data-id={'contentPanel'}
@@ -1255,11 +1460,36 @@
           {/if}
         </div>
       </div>
-      {#if $sidebarStore.variant === SidebarVariant.EXPANDED && !$sidebarStore.float}
+      {#if !mobileAdaptive && $sidebarStore.variant === SidebarVariant.EXPANDED && !$sidebarStore.float}
         <Separator name={'main'} index={0} color={'transparent'} separatorSize={0} short />
       {/if}
-      <WidgetsBar />
+      {#if $overlayStore === 'widget'}
+        <AdaptiveOverlay label={workbench.string.Widget}>
+          <div class="compact-widget"><WidgetsBar /></div>
+        </AdaptiveOverlay>
+      {:else if !mobileAdaptive}
+        <WidgetsBar />
+      {/if}
     </div>
+    {#if mobileAdaptive}
+      <MobileNavigation
+        applications={mobileApplications}
+        activeAlias={currentAppAlias ?? ''}
+        unread={mobileUnread}
+        {inputFocused}
+        owner={compactOverlayOwner}
+      />
+    {/if}
+    {#if $overlayStore === 'more'}
+      <AdaptiveOverlay label={workbench.string.MobileMore}>
+        <MobileMore
+          applications={mobileApplications}
+          customizableApplications={apps}
+          activeAlias={currentAppAlias ?? ''}
+          workspace={workspaceId}
+        />
+      </AdaptiveOverlay>
+    {/if}
   </div>
   <Dock />
   <div bind:this={cover} class="cover" />
@@ -1281,6 +1511,55 @@
 {/if}
 
 <style lang="scss">
+  .workbench-container.compact-shell,
+  .workbench-container.compact-shell.apps-horizontal {
+    flex-direction: column;
+    touch-action: auto;
+    .workbench-container.inner {
+      touch-action: auto;
+    }
+    &::after {
+      display: none;
+    }
+    > :global(.flex-row-center) {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+    }
+  }
+  .compact-header {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 8px;
+    background: var(--global-surface-01-BackgroundColor);
+  }
+  .compact-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: center;
+  }
+  .compact-widget {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .compact-widget :global(.sidebar-container),
+  .compact-widget :global(.sidebar-wrap__content) {
+    position: static;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 100%;
+  }
+
   .logo-badge-wrap {
     position: relative;
     display: flex;
@@ -1337,6 +1616,13 @@
     }
   }
 
+  @media (max-width: 767px) {
+    .workbench-container.inner > [data-id='contentPanel'] {
+      // The separator's inline desktop minimum must not cover the widget rail on narrow screens.
+      min-width: 0 !important;
+    }
+  }
+
   .hamburger-container {
     position: relative;
     display: flex;
@@ -1377,15 +1663,16 @@
     .logo-container.mini,
     .topmenu-container.mini {
       position: fixed;
-      top: 4px;
+      // Fixed controls use viewport coordinates rather than Root's padded box.
+      top: calc(4px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
     }
     .logo-container.mini {
-      left: 4px;
+      left: calc(4px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
       width: 1.75rem;
       height: 1.75rem;
     }
     .topmenu-container.mini {
-      left: calc(1.75rem + 8px);
+      left: calc(1.75rem + 8px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
     }
   }
 

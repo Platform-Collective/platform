@@ -21,7 +21,7 @@
   import type { Location } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
   import workbench from '@hcengineering/workbench'
-  import { closeWidget, sidebarStore } from '@hcengineering/workbench-resources'
+  import { closeWidget, getSidebarOwner, sidebarStore } from '@hcengineering/workbench-resources'
 
   import love from '../../plugin'
   import { currentRoom, infos, myInfo, myConnectingSessionId, rooms, meetings } from '../../stores'
@@ -34,6 +34,7 @@
   import { get } from 'svelte/store'
 
   const client = getClient()
+  const widgetOwner = getSidebarOwner()
 
   interface ActiveRoom extends Room {
     participants: ParticipantInfo[]
@@ -99,6 +100,7 @@
     room: Ref<Room> | undefined,
     hasPendingJoinInThisSession: boolean
   ): void {
+    if (widgetOwner !== getSidebarOwner()) return
     const meetingWidgetState = $sidebarStore.widgetsState.get(love.ids.MeetingWidget)
     const isMeetingWidgetCreated = meetingWidgetState !== undefined
 
@@ -110,7 +112,7 @@
 
     if (room === undefined) {
       if (isMeetingWidgetCreated) {
-        closeWidget(love.ids.MeetingWidget)
+        closeWidget(love.ids.MeetingWidget, widgetOwner)
       }
       return
     }
@@ -132,7 +134,7 @@
       // If user has a ParticipantInfo showing they are in this meeting, keep the widget
       // so they can return after a page reload. Otherwise close the widget.
       if (isMeetingWidgetCreated && myRoomAttached !== room) {
-        closeWidget(love.ids.MeetingWidget)
+        closeWidget(love.ids.MeetingWidget, widgetOwner)
       }
     }
   }
@@ -160,8 +162,8 @@
 
   onDestroy(() => {
     removeEventListener('beforeunload', beforeUnloadListener)
-    closePopup(myInvitesCategory)
-    closeWidget(love.ids.MeetingWidget)
+    if (widgetOwner === getSidebarOwner()) closePopup(myInvitesCategory)
+    closeWidget(love.ids.MeetingWidget, widgetOwner)
   })
 
   function participantClickHandler(e: MouseEvent, participant: ParticipantInfo): void {
@@ -182,7 +184,7 @@
 <div class="flex-row-center flex-gap-2">
   {#if activeMeetings.length > 0}
     <!--    <div class="divider" />-->
-    {#each activeMeetings as active}
+    {#each activeMeetings as active (active._id)}
       {#await getRoomName(active) then name}
         <RoomButton
           label={name}

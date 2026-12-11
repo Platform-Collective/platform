@@ -3,8 +3,10 @@
 
   "compilerOptions": {
     "rootDir": "./tests",
+    "allowJs": true,
     "outDir": "./lib",
     "declarationDir": "./types",
     "lib": ["esnext", "dom"],
-  }
+  },
+  "include": ["tests/**/*"]
 }

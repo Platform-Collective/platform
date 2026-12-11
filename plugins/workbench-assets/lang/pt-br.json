@@ -1,5 +1,17 @@
 {
   "string": {
+    "Navigation": "Navegação",
+    "Issues": "Tarefas",
+    "Search": "Pesquisar",
+    "MobileMore": "Mais",
+    "Account": "Conta",
+    "Applications": "Aplicativos",
+    "WorkspaceClock": "Relógio do espaço de trabalho",
+
+    "Navigator": "Navegador",
+    "CloseNavigator": "Fechar navegador",
+    "SwitchWorkspace": "Trocar de espaço de trabalho",
+    "Tabs": "Abas",
     "More": "Mais...",
     "Delete": "Excluir",
     "ShowMenu": "Mostrar Menu",

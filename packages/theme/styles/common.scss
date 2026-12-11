@@ -99,6 +99,17 @@
 }
 
 /* Panels */
+.compact-shell,
+.compact-shell * {
+  --app-panel-width: 0px;
+}
+.compact-shell .hulyPanels-container,
+.compact-shell .hulyComponent {
+  min-width: 0;
+  width: 100%;
+  border-radius: 0;
+}
+
 * {
   --app-panel-width: 4.25rem;
 }
