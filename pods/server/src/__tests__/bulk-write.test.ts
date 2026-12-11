@@ -23,6 +23,7 @@ import core, {
   type SessionData,
   type Space,
   type Tx,
+  type TxCreateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { ApplyTxMiddleware, ConfigurationMiddleware } from '@hcengineering/middleware'
@@ -283,7 +284,7 @@ describe('bulk write HTTP', () => {
   })
 
   it('uses the same successful rate limit headers as ping', async () => {
-    rateLimit = { limit: 100, remaining: 1, reset: 1234, retryAfter: 1000 }
+    rateLimit = { limit: 100, remaining: 1, current: 99, reset: 1234, retryAfter: 1000 }
     const bulk = await post('rate-headers', { groups: [group()] })
     const ping = await fetch(`${baseUrl}/ping/${WORKSPACE}`, {
       headers: { Authorization: `Bearer ${token}` }
@@ -335,7 +336,7 @@ describe('bulk write HTTP', () => {
   })
 
   it('uses the same admitted request and 429 conventions as ping', async () => {
-    rateLimit = { limit: 2, remaining: 1, reset: 1234 }
+    rateLimit = { limit: 2, remaining: 1, current: 1, reset: 1234 }
     const lastPing = await fetch(`${baseUrl}/ping/${WORKSPACE}`, {
       headers: { Authorization: `Bearer ${token}` }
     })
@@ -344,7 +345,7 @@ describe('bulk write HTTP', () => {
     expect(lastBulk.status).toBe(lastPing.status)
     expect(lastBulk.headers.get('x-ratelimit-remaining')).toBe(lastPing.headers.get('x-ratelimit-remaining'))
 
-    rateLimit = { limit: 2, remaining: 0, reset: 2345, retryAfter: 1500 }
+    rateLimit = { limit: 2, remaining: 0, current: 2, reset: 2345, retryAfter: 1500 }
     const rejectedPing = await fetch(`${baseUrl}/ping/${WORKSPACE}`, {
       headers: { Authorization: `Bearer ${token}` }
     })
@@ -390,7 +391,7 @@ describe('bulk write HTTP', () => {
     })
     expect(created.status).toBe(200)
     expect(await created.json()).toEqual({ groups: [{ status: 'acknowledged', ids: [id] }] })
-    expect(writes[0].objectId).toBe(id)
+    expect((writes[0] as TxCreateDoc<Doc>).objectId).toBe(id)
 
     for (const [index, invalid] of ['not-an-id', '0123456789ABCDEF01234567', `${id}00`].entries()) {
       const response = await post(`invalid-id-${index}`, {
