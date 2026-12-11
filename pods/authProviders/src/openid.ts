@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { type AccountDB } from '@hcengineering/account'
+import { synchronizeOidcWorkspaceRoles, type AccountDB } from '@hcengineering/account'
 import { type ProviderInfo } from '@hcengineering/account-client'
 import { BrandingMap, concatLink, MeasureContext, getBranding, SocialIdType } from '@hcengineering/core'
 import Router from 'koa-router'
@@ -22,7 +22,15 @@ import { Passport } from '.'
 import { splitOidcName } from './oidcNameSplit'
 import { authorizeOpenidUser, type OpenidUser } from './oidcAuthorization'
 import { type OidcClaims } from './oidcClaims'
-import { encodeState, handleProviderAuth, safeParseAuthState } from './utils'
+import { getOidcGroups } from './oidcGroups'
+import {
+  getAllowedGroups,
+  getOidcWorkspaceRoles,
+  warnOnRoleRulesWithoutAllowedGroups,
+  resolveOidcRoleGroupRules,
+  warnOnEmptyAutoAllowedGroups
+} from './oidcRoleGroups'
+import { encodeState, handleProviderAuth, ProviderAuthenticationHookError, safeParseAuthState } from './utils'
 
 const validOpenidPrompts = new Set(['select_account', 'login', 'consent', 'none'])
 
@@ -295,6 +303,13 @@ export function registerOpenid (
   const redirectURL = '/auth/openid/callback'
   if (openidClientId === undefined || openidClientSecret === undefined || issuer === undefined) return
   const prompt = getOpenidPrompt(measureCtx)
+  warnOnRoleRulesWithoutAllowedGroups(measureCtx, process.env.OPENID_ROLE_GROUPS, process.env.OPENID_ALLOWED_GROUPS)
+  const getRoleRules = async (): Promise<Awaited<ReturnType<typeof resolveOidcRoleGroupRules>>> => {
+    const db = await dbPromise
+    const rules = await resolveOidcRoleGroupRules(measureCtx, db, process.env.OPENID_ROLE_GROUPS)
+    warnOnEmptyAutoAllowedGroups(measureCtx, process.env.OPENID_ALLOWED_GROUPS, rules)
+    return rules
+  }
   if (openidRouters.has(router)) {
     throw new Error('OIDC provider is already registered on this router')
   }
@@ -407,6 +422,25 @@ export function registerOpenid (
       }
 
       const user = ctx.state.user as OpenidUser
+      const db = await dbPromise
+      const resolvedRoleRules = await getRoleRules()
+      const allowedGroups = getAllowedGroups(process.env.OPENID_ALLOWED_GROUPS, resolvedRoleRules)
+      const oidcGroups = getOidcGroups(user._idClaims)
+      const workspaceRoles = getOidcWorkspaceRoles(user._idClaims, resolvedRoleRules)
+      const subject = typeof user._idClaims?.sub === 'string' ? user._idClaims.sub : undefined
+      if (workspaceRoles !== undefined && workspaceRoles.length > 0 && db.transaction === undefined) {
+        measureCtx.error('OIDC workspace role synchronization requires a transactional account database')
+        ctx.redirect(loginUrl + '?oidcError=role_sync_failed')
+        return
+      }
+      if (resolvedRoleRules.length > 0 && oidcGroups.state !== 'available') {
+        measureCtx.warn(
+          oidcGroups.state === 'overage'
+            ? 'oidc_workspace_role_sync_groups_overage'
+            : 'oidc_workspace_role_sync_groups_missing',
+          { sub: subject }
+        )
+      }
       const redirectUrl = await authorizeOpenidUser(
         measureCtx,
         user,
@@ -419,22 +453,36 @@ export function registerOpenid (
             given_name: typeof user.given_name === 'string' ? user.given_name : undefined,
             family_name: typeof user.family_name === 'string' ? user.family_name : undefined
           })
-          const db = await dbPromise
-          return await handleProviderAuth(
-            measureCtx,
-            db,
-            brandings,
-            frontUrl,
-            'openid',
-            ctx.query?.state,
-            undefined,
-            verifiedEmail,
-            first,
-            last,
-            { type: SocialIdType.OIDC, value: user.sub as string },
-            effectiveSignUpDisabled
-          )
-        }
+          try {
+            return await handleProviderAuth(
+              measureCtx,
+              db,
+              brandings,
+              frontUrl,
+              'openid',
+              ctx.query?.state,
+              undefined,
+              verifiedEmail,
+              first,
+              last,
+              { type: SocialIdType.OIDC, value: user.sub as string },
+              effectiveSignUpDisabled,
+              // Only open the login transaction when there is something to sync.
+              workspaceRoles === undefined || workspaceRoles.length === 0
+                ? undefined
+                : async (loginInfo, txDb) => {
+                    await synchronizeOidcWorkspaceRoles(measureCtx, txDb, loginInfo.account, subject, workspaceRoles)
+                  }
+            )
+          } catch (err) {
+            if (err instanceof ProviderAuthenticationHookError) {
+              measureCtx.error('OIDC workspace role synchronization failed', { err: err.cause })
+              return '/login?oidcError=role_sync_failed'
+            }
+            throw err
+          }
+        },
+        allowedGroups
       )
 
       if (redirectUrl !== '') {
