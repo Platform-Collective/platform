@@ -22,7 +22,7 @@ import { Passport } from '.'
 import { splitOidcName } from './oidcNameSplit'
 import { authorizeOpenidUser, type OpenidUser } from './oidcAuthorization'
 import { type OidcClaims } from './oidcClaims'
-import { encodeState, handleProviderAuth, safeParseAuthState } from './utils'
+import { encodeState, getProviderAvatarUrl, handleProviderAuth, safeParseAuthState } from './utils'
 
 const validOpenidPrompts = new Set(['select_account', 'login', 'consent', 'none'])
 
@@ -432,7 +432,8 @@ export function registerOpenid (
             first,
             last,
             { type: SocialIdType.OIDC, value: user.sub as string },
-            effectiveSignUpDisabled
+            effectiveSignUpDisabled,
+            getProviderAvatarUrl(user)
           )
         }
       )

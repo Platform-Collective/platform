@@ -131,6 +131,20 @@ describe('OpenID callback redirects', () => {
     expect(redirect).toHaveBeenCalledWith('https://front.example/login/auth?token=token-value')
   })
 
+  test('passes the OIDC picture explicitly to the provider account handler', async () => {
+    ;(handleProviderAuth as jest.Mock).mockResolvedValue('https://front.example/login/auth?token=token-value')
+
+    await invokeCallback({
+      sub: 'subject',
+      picture: 'https://idp.example.com/u/1.png',
+      _idClaims: { sub: 'subject', groups: ['engineering'], email: 'user@example.com', xms_edov: true }
+    })
+
+    const args = (handleProviderAuth as jest.Mock).mock.calls[0]
+    expect(args[6]).toBeUndefined()
+    expect(args[12]).toBe('https://idp.example.com/u/1.png')
+  })
+
   test('resolves a relative group-denial redirect against the frontend URL', async () => {
     const redirect = await invokeCallback({
       sub: 'subject',

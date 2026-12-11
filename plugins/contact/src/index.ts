@@ -131,6 +131,8 @@ export interface AvatarInfo extends Doc {
     color?: string
     colorPalette?: 'avatar' | 'platform'
     url?: string
+    /** Set to 'provider' when the avatar was synced from an identity provider */
+    source?: string
   }
 }
 
@@ -307,7 +309,8 @@ export const contactPlugin = plugin(contactId, {
   avatarProvider: {
     Color: '' as Ref<AvatarProvider>,
     Image: '' as Ref<AvatarProvider>,
-    Gravatar: '' as Ref<AvatarProvider>
+    Gravatar: '' as Ref<AvatarProvider>,
+    External: '' as Ref<AvatarProvider>
   },
   function: {
     GetColorUrl: '' as Resource<GetAvatarUrl>,

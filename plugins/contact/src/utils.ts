@@ -26,6 +26,7 @@ import {
   generateId,
   Hierarchy,
   MeasureContext,
+  normalizeExternalAvatarUrl,
   notEmpty,
   Person as GlobalPerson,
   PersonId,
@@ -39,6 +40,7 @@ import {
 import platform, { getMetadata, PlatformError } from '@hcengineering/platform'
 import { ColorDefinition } from '@hcengineering/ui'
 import contact, {
+  AvatarInfo,
   AvatarProvider,
   AvatarType,
   Channel,
@@ -137,6 +139,8 @@ export function getAvatarProviderId (kind: AvatarType): Ref<AvatarProvider> | un
       return contact.avatarProvider.Gravatar
     case AvatarType.COLOR:
       return contact.avatarProvider.Color
+    case AvatarType.EXTERNAL:
+      return contact.avatarProvider.External
   }
   return contact.avatarProvider.Image
 }
@@ -415,6 +419,55 @@ export async function getAllUserAccounts (client: Client): Promise<AccountUuid[]
   return employees.map((it) => it.personUuid).filter(notEmpty)
 }
 
+/**
+ * Returns the image URL of an external avatar, or undefined when the stored value is not
+ * an absolute https URL (so e.g. javascript: or data: values are never used as image source).
+ */
+export function getExternalAvatarUrl (person: Pick<AvatarInfo, 'avatarProps'>): string | undefined {
+  return normalizeExternalAvatarUrl(person.avatarProps?.url)
+}
+
+/** Marker stored in avatarProps.source for avatars that were synced from an identity provider. */
+export const PROVIDER_AVATAR_SOURCE = 'provider'
+
+/** True for an external avatar that was set by the identity provider sync (not by another integration). */
+export function isProviderAvatar (person: Pick<AvatarInfo, 'avatarType' | 'avatarProps'>): boolean {
+  return person.avatarType === AvatarType.EXTERNAL && person.avatarProps?.source === PROVIDER_AVATAR_SOURCE
+}
+
+/**
+ * Returns the avatar fields to apply for an avatar URL provided by an identity provider
+ * (OIDC/OAuth), or undefined when nothing should change. Only the default color avatar and an
+ * avatar previously synced from a provider (marked with avatarProps.source) are replaced; an
+ * uploaded image, Gravatar, an explicitly chosen color and external avatars set by other
+ * integrations are kept. When the provider no longer sends a usable avatar, a previously synced
+ * avatar falls back to the default color avatar. Pass undefined as person for a person that is
+ * about to be created.
+ */
+export function getProviderAvatarUpdate (
+  person: Pick<AvatarInfo, 'avatarType' | 'avatar' | 'avatarProps'> | undefined,
+  avatarUrl: string | undefined
+): Pick<AvatarInfo, 'avatarType' | 'avatarProps'> | undefined {
+  const url = normalizeExternalAvatarUrl(avatarUrl)
+  if (url === undefined) {
+    return person !== undefined && isProviderAvatar(person)
+      ? { avatarType: AvatarType.COLOR, avatarProps: {} }
+      : undefined
+  }
+  const update = { avatarType: AvatarType.EXTERNAL, avatarProps: { url, source: PROVIDER_AVATAR_SOURCE } }
+  if (person === undefined) return update
+
+  if (isProviderAvatar(person)) {
+    return person.avatarProps?.url === url ? undefined : update
+  }
+
+  const isDefaultColor =
+    (person.avatarType ?? AvatarType.COLOR) === AvatarType.COLOR &&
+    person.avatar == null &&
+    (person.avatarProps?.color ?? '') === ''
+  return isDefaultColor ? update : undefined
+}
+
 export async function ensureEmployee (
   ctx: MeasureContext,
   me: Account,
@@ -462,7 +515,8 @@ export async function ensureEmployeeForPerson (
           personUuid: person.uuid,
           name: combineName(globalPerson.firstName, globalPerson.lastName),
           city: '',
-          avatarType: AvatarType.COLOR
+          avatarType: AvatarType.COLOR,
+          ...getProviderAvatarUpdate(undefined, globalPerson.avatarUrl)
         }
         personRef = generateId()
 
@@ -480,6 +534,16 @@ export async function ensureEmployeeForPerson (
         personUuid: person.uuid
       })
       await client.tx(updatePersonTx)
+    } else {
+      // Keep the avatar in sync with the identity provider unless the user has chosen one
+      // Without the global person the provider avatar is unknown, so nothing is changed.
+      const avatarUpdate =
+        globalPerson !== undefined ? getProviderAvatarUpdate(personByUuid, globalPerson.avatarUrl) : undefined
+      if (avatarUpdate !== undefined) {
+        await client.tx(
+          txFactory.createTxUpdateDoc(contact.class.Person, contact.space.Contacts, personByUuid._id, avatarUpdate)
+        )
+      }
     }
 
     const existingIdentifiers = toIdMap(

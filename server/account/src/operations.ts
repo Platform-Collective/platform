@@ -3354,7 +3354,7 @@ async function setMyProfile (
   }
 }
 
-async function getUserProfile (
+export async function getUserProfile (
   ctx: MeasureContext,
   db: AccountDB,
   branding: Branding | null,
@@ -3402,8 +3402,12 @@ async function getUserProfile (
   // 1. Requesting own profile (authenticated user requesting their own)
   // 2. Profile is public
   if (requestingAccount === targetPersonUuid || profile.isPublic) {
+    // The identity provider avatar URL is shared with workspace members only as the person's
+    // workspace avatar, the same audience that sees the avatar itself. Profiles can be public,
+    // so the account-level value is not returned here.
+    const { avatarUrl, ...profilePerson } = person
     const res: PersonWithProfile = {
-      ...person,
+      ...profilePerson,
       ...profile
     }
 

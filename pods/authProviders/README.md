@@ -70,3 +70,29 @@ Only the email and group-related ID-token claims required for these decisions
 are retained during the callback. Raw tokens, claim objects, and group values
 are not logged; group-access denial events log only the subject and candidate
 email.
+
+## Provider avatars
+
+Google, GitHub and OpenID Connect logins store the provider's profile image
+URL (the passport `photos` entry, or the OIDC `picture` claim from the
+userinfo response) on the account. A workspace uses it as the member's avatar
+only while the member still has the default color avatar or a previously
+synced provider avatar; an uploaded image, Gravatar, a chosen color or an
+external avatar set by another integration is kept. Synced avatars are marked
+with `avatarProps.source: 'provider'`, and only marked avatars are replaced or
+cleared. Avatars synced before this marker existed are not marked, so they are
+no longer refreshed or cleared.
+When the provider no longer sends a usable URL, the stored URL is cleared and a
+synced provider avatar falls back to the color avatar on the next workspace
+login. The last login wins: a member who signs in with one provider and later
+with another provider that sends no picture loses the first provider's avatar.
+
+- Only absolute `https:` URLs without credentials are accepted.
+- The image is not copied. Browsers load it directly from the provider, so
+  the provider can see the viewer's IP address and user agent, and the URL is
+  visible to members of the person's workspaces like the avatar itself.
+- This works for providers that publish a stable, publicly readable image
+  URL, such as Google and GitHub. It does not work for
+  URLs that require a bearer token (for example the Microsoft Graph photo
+  endpoint used by Microsoft Entra ID) or for signed URLs that expire; such
+  avatars fail to load and the color avatar is shown instead.

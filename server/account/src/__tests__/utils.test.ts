@@ -2051,6 +2051,81 @@ describe('account utils', () => {
       expect(result).toBeNull()
     })
 
+    describe('provider avatar url', () => {
+      const personUuid = 'existing-person' as PersonUuid
+
+      function mockExistingAccount (storedAvatarUrl?: string): void {
+        ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue({
+          _id: 'social-id',
+          key: 'google:test-id',
+          personUuid,
+          verifiedOn: 1
+        })
+        ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({
+          uuid: personUuid,
+          firstName: 'John',
+          lastName: 'Doe',
+          avatarUrl: storedAvatarUrl
+        })
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: personUuid })
+      }
+
+      async function login (avatarUrl?: string): Promise<void> {
+        await loginOrSignUpWithProvider(
+          mockCtx,
+          mockDb,
+          mockBranding,
+          'test@example.com',
+          'John',
+          'Doe',
+          mockSocialId,
+          false,
+          avatarUrl
+        )
+      }
+
+      test('should store an https avatar url from the provider', async () => {
+        mockExistingAccount()
+
+        await login('https://idp.example.com/avatar.png')
+
+        expect(mockDb.person.update).toHaveBeenCalledWith(
+          { uuid: personUuid },
+          { avatarUrl: 'https://idp.example.com/avatar.png' }
+        )
+      })
+
+      test('should not update an unchanged avatar url', async () => {
+        mockExistingAccount('https://idp.example.com/avatar.png')
+
+        await login('https://idp.example.com/avatar.png')
+
+        expect(mockDb.person.update).not.toHaveBeenCalled()
+      })
+
+      test('should not store missing or non-https avatar urls', async () => {
+        mockExistingAccount()
+
+        await login(undefined)
+        await login('javascript:alert(1)')
+        await login('data:image/png;base64,AAAA')
+        await login('http://idp.example.com/avatar.png')
+
+        expect(mockDb.person.update).not.toHaveBeenCalled()
+      })
+
+      test.each([undefined, 'javascript:alert(1)', 'http://idp.example.com/avatar.png'])(
+        'should clear a stored avatar url when the provider sends %p',
+        async (avatarUrl) => {
+          mockExistingAccount('https://idp.example.com/avatar.png')
+
+          await login(avatarUrl)
+
+          expect(mockDb.person.update).toHaveBeenCalledWith({ uuid: personUuid }, { avatarUrl: undefined })
+        }
+      )
+    })
+
     test('adds a verified email to an existing OIDC account only once', async () => {
       const personUuid = 'oidc-person' as PersonUuid
       const oidcSocialId = { key: 'oidc-key', personUuid, verifiedOn: Date.now() }
