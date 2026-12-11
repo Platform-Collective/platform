@@ -265,7 +265,7 @@ export class RestClientImpl implements RestClient {
     this.currentRateLimit = { remaining, limit: rateLimitLimit }
   }
 
-  private async checkRateLimits (response: Response): Promise<void> {
+  private async checkRateLimits (response: Response, rateLimitRetryDeadline?: number): Promise<void> {
     if (response.status === 429) {
       // Extract rate limit information from headers
       const retryAfter = response.headers.get('Retry-After')
@@ -273,14 +273,21 @@ export class RestClientImpl implements RestClient {
       const rateLimitReset = response.headers.get('X-RateLimit-Reset')
 
       this.updateRateLimit(response)
+      const retryAfterSeconds = retryAfter != null ? Number(retryAfter) : NaN
       const waitTime =
         (retryAfterMS != null ? parseInt(retryAfterMS) : undefined) ??
         (retryAfter != null
-          ? parseInt(retryAfter) * 1000
+          ? Number.isFinite(retryAfterSeconds)
+            ? retryAfterSeconds * 1000
+            : Date.parse(retryAfter) - Date.now()
           : rateLimitReset != null
             ? new Date(parseInt(rateLimitReset)).getTime() - Date.now()
             : 1000) // Default to 1 seconds if no headers are provided
-      await new Promise((resolve) => setTimeout(resolve, waitTime))
+      const wait = Number.isFinite(waitTime) && waitTime > 0 ? waitTime : 1000
+      if (rateLimitRetryDeadline !== undefined && Date.now() + wait >= rateLimitRetryDeadline) {
+        throw new Error(rateLimitError)
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait))
       throw new Error(rateLimitError)
     }
   }
@@ -414,7 +421,7 @@ export class RestClientImpl implements RestClient {
           body: JSON.stringify(params)
         })
         if (!response.ok) {
-          await this.checkRateLimits(response)
+          await this.checkRateLimits(response, rateLimitRetryDeadline)
           throw new PlatformError(unknownError(response.statusText))
         }
         this.updateRateLimit(response)

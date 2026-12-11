@@ -77,6 +77,50 @@ describe('REST throttling', () => {
     expect(jest.getTimerCount()).toBe(0)
   })
 
+  it('enforces a minimum wait for Retry-After: 0', async () => {
+    jest.useFakeTimers()
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => rateLimitedResponse('0'))
+    const client = createRestClient('https://example.com', 'workspace', 'token')
+
+    const result = client.domainRequest(domain, {}, { retryTimeout: 2500 })
+    const rejection = expect(result).rejects.toThrow('rate-limit')
+    await jest.advanceTimersByTimeAsync(3000)
+
+    await rejection
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  it('honors Retry-After HTTP dates', async () => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const fetch = jest.spyOn(globalThis, 'fetch')
+    fetch.mockImplementationOnce(async () => rateLimitedResponse('Wed, 01 Jan 2026 00:00:02 GMT'))
+    fetch.mockImplementationOnce(async () => new Response(JSON.stringify('ok'), { status: 200 }))
+    const client = createRestClient('https://example.com', 'workspace', 'token')
+
+    const result = client.domainRequest(domain, {}, { retry: false })
+    await jest.advanceTimersByTimeAsync(1999)
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    await jest.advanceTimersByTimeAsync(1)
+
+    await expect(result).resolves.toEqual({ domain, value: 'ok' })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects immediately when Retry-After exceeds the remaining retry budget', async () => {
+    jest.useFakeTimers()
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => rateLimitedResponse('300'))
+    const client = createRestClient('https://example.com', 'workspace', 'token')
+
+    const result = client.domainRequest(domain, {}, { retryTimeout: 1000 })
+
+    await expect(result).rejects.toThrow('rate-limit')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
   it('honors Retry-After before replaying a domain request', async () => {
     jest.useFakeTimers()
     const fetch = jest.spyOn(globalThis, 'fetch')

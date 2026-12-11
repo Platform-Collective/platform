@@ -23,7 +23,7 @@ export async function withRetry<T> (
       }
       if (options?.retry === false || attempt === maxRetries - 1) throw err
       // Some callers already wait for the server's requested delay.
-      if (rateLimitRetryDeadline !== undefined || ignoreAttemptCheck?.(err) !== true) {
+      if (ignoreAttemptCheck?.(err) !== true) {
         await new Promise((resolve) => setTimeout(resolve, Math.pow(2, attempt) * 100))
       }
       attempt++
