@@ -324,17 +324,37 @@ describe('bulk write HTTP', () => {
     expect(write.status).toBe(200)
   })
 
-  it('charges document count in addition to the number of requests', async () => {
-    for (let index = 0; index < 3; index++) {
-      const allowed = await post(`batch-${index}`, { groups: [group(SPACE, 128)] })
-      expect(allowed.status).toBe(200)
-      await allowed.json()
+  it('does not charge a separate point budget for document count', async () => {
+    for (let index = 0; index < 4; index++) {
+      const response = await post(`full-batch-${index}`, { groups: [group(SPACE, 128)] })
+      expect(response.status).toBe(200)
+      await response.json()
     }
-    const limited = await post('batch-over-limit', { groups: [group(SPACE, 128)] })
-    expect(limited.status).toBe(429)
-    expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0)
-    expect(writes).toHaveLength(384)
-    expect(txRaw).toHaveBeenCalledTimes(3)
+    expect(writes).toHaveLength(512)
+    expect(txRaw).toHaveBeenCalledTimes(4)
+  })
+
+  it('uses the same admitted request and 429 conventions as ping', async () => {
+    rateLimit = { limit: 2, remaining: 1, reset: 1234 }
+    const lastPing = await fetch(`${baseUrl}/ping/${WORKSPACE}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    const lastBulk = await post('last-slot', { groups: [group()] })
+    expect(lastPing.status).toBe(200)
+    expect(lastBulk.status).toBe(lastPing.status)
+    expect(lastBulk.headers.get('x-ratelimit-remaining')).toBe(lastPing.headers.get('x-ratelimit-remaining'))
+
+    rateLimit = { limit: 2, remaining: 0, reset: 2345, retryAfter: 1500 }
+    const rejectedPing = await fetch(`${baseUrl}/ping/${WORKSPACE}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    const rejectedBulk = await post('rejected', { groups: [group()] })
+    expect(rejectedPing.status).toBe(429)
+    expect(rejectedBulk.status).toBe(rejectedPing.status)
+    expect(rejectedBulk.headers.get('x-ratelimit-remaining')).toBe(rejectedPing.headers.get('x-ratelimit-remaining'))
+    expect(rejectedBulk.headers.get('retry-after')).toBe(rejectedPing.headers.get('retry-after'))
+    expect(await rejectedBulk.json()).toEqual(await rejectedPing.json())
+    expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
   it('halts on an uncertain result and reserves the key for the recorded outcome', async () => {

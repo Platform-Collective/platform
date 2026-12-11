@@ -25,10 +25,7 @@ import { createHash } from 'crypto'
 export const BULK_BODY_LIMIT = 256 * 1024
 const MAX_GROUPS = 32
 const MAX_DOCUMENTS = 128
-const WINDOW_MS = 30_000
-const BUDGET = 512
 const RETENTION_MS = 300_000
-const MAX_ACCOUNTS = 1024
 const MAX_RECEIPTS = 1024
 const MAX_RECEIPTS_PER_ACCOUNT = 16
 
@@ -45,7 +42,6 @@ interface BulkGroup {
 
 interface Batch {
   groups: BulkGroup[]
-  cost: number
 }
 
 type GroupResult =
@@ -58,12 +54,6 @@ interface Receipt {
   hash: string
   expires: number
   results?: GroupResult[]
-}
-
-interface Budget {
-  expires: number
-  spent: number
-  active: boolean
 }
 
 export class BulkWriteError extends Error {
@@ -161,7 +151,7 @@ function parseBatch (body: Buffer): Batch {
     })
     return { space: group.space as Ref<Space>, documents }
   })
-  return { groups, cost: 1 + groups.length + count + Math.ceil(body.length / 8192) }
+  return { groups }
 }
 
 const DOCUMENT_FIELDS = new Set([
@@ -258,7 +248,6 @@ async function executeGroup (
 }
 
 export class BulkWrite {
-  private readonly budgets = new Map<string, Budget>()
   private readonly receipts = new Map<string, Receipt>()
 
   async run (ctx: ClientSessionCtx, session: Session, key: string | undefined, body: Buffer): Promise<GroupResult[]> {
@@ -269,99 +258,70 @@ export class BulkWrite {
     if (!isReference(key)) throw new BulkWriteError(400, 'idempotency_key_required')
     if (body.length > BULK_BODY_LIMIT) throw new BulkWriteError(413, 'batch_too_large')
 
-    const { groups, cost } = parseBatch(body)
+    const { groups } = parseBatch(body)
     const now = performance.now()
     const actor = JSON.stringify([session.workspace.uuid, session.getUser()])
     const receiptKey = JSON.stringify([actor, key])
     const hash = createHash('sha256').update(body).digest('hex')
-    const budget = this.charge(actor, cost, now)
-    budget.active = true
-    try {
-      const previous = this.receipts.get(receiptKey)
-      if (previous !== undefined && previous.expires > now) {
-        if (previous.hash !== hash) throw new BulkWriteError(409, 'idempotency_key_conflict')
-        const results = previous.results
-        if (results === undefined) throw new BulkWriteError(429, 'batch_in_progress', 1)
-        const spaces = groups
-          .filter((_, index) => {
-            const result = results[index]
-            return result.status === 'acknowledged' || (result.status === 'unknown' && result.attemptedIds.length > 0)
-          })
-          .map((group) => group.space)
-        if (spaces.length > 0) {
-          const ids = [...new Set(spaces)]
-          const allowed = await writableSpaces(ctx, session, ids)
-          if (ids.some((space) => !allowed.has(space))) throw new BulkWriteError(403, 'forbidden')
-        }
-        return results
-      }
-
-      for (const [id, entry] of this.receipts) {
-        if (entry.expires <= now && entry.results !== undefined) this.receipts.delete(id)
-      }
-      const accountReceipts = [...this.receipts.values()].filter((entry) => entry.actor === actor)
-      if (accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size >= MAX_RECEIPTS) {
-        const limited = accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT ? accountReceipts : [...this.receipts.values()]
-        const retryAfter = capacityRetryAfter(limited.map((entry) => entry.expires), now)
-        throw new BulkWriteError(429, 'receipt_capacity', retryAfter)
-      }
-      const receipt: Receipt = { actor, hash, expires: Number.POSITIVE_INFINITY }
-      this.receipts.set(receiptKey, receipt)
-      const factory = new TxFactory(account.primarySocialId)
-      const results: GroupResult[] = []
-      let stopped = false
-      try {
-        for (const group of groups) {
-          if (stopped) {
-            results.push({ status: 'not_attempted' })
-            continue
-          }
-          const allowed = await writableSpaces(ctx, session, [group.space])
-          const result: GroupResult = allowed.has(group.space)
-            ? await executeGroup(ctx, session, group, factory)
-            : { status: 'forbidden' }
-          results.push(result)
-          stopped = result.status === 'unknown'
-        }
-      } catch (err) {
-        ctx.ctx.error('Bulk write group could not be checked', {
-          errorType: err instanceof Error ? err.name : typeof err
+    const previous = this.receipts.get(receiptKey)
+    if (previous !== undefined && previous.expires > now) {
+      if (previous.hash !== hash) throw new BulkWriteError(409, 'idempotency_key_conflict')
+      const results = previous.results
+      if (results === undefined) throw new BulkWriteError(429, 'batch_in_progress', 1)
+      const spaces = groups
+        .filter((_, index) => {
+          const result = results[index]
+          return result.status === 'acknowledged' || (result.status === 'unknown' && result.attemptedIds.length > 0)
         })
-        results.push({ status: 'unknown', attemptedIds: [] })
-        while (results.length < groups.length) results.push({ status: 'not_attempted' })
-      }
-      if (results.some((result) => result.status === 'acknowledged' || result.status === 'unknown')) {
-        receipt.results = results
-        receipt.expires = performance.now() + RETENTION_MS
-      } else {
-        this.receipts.delete(receiptKey)
+        .map((group) => group.space)
+      if (spaces.length > 0) {
+        const ids = [...new Set(spaces)]
+        const allowed = await writableSpaces(ctx, session, ids)
+        if (ids.some((space) => !allowed.has(space))) throw new BulkWriteError(403, 'forbidden')
       }
       return results
-    } finally {
-      budget.active = false
     }
-  }
 
-  private charge (actor: string, cost: number, now: number): Budget {
-    let budget = this.budgets.get(actor)
-    if (budget?.active === true) throw new BulkWriteError(429, 'batch_in_progress', 1)
-    if (budget === undefined || budget.expires <= now) {
-      if (budget === undefined && this.budgets.size >= MAX_ACCOUNTS) {
-        for (const [id, entry] of this.budgets) {
-          if (!entry.active && entry.expires <= now) this.budgets.delete(id)
+    for (const [id, entry] of this.receipts) {
+      if (entry.expires <= now && entry.results !== undefined) this.receipts.delete(id)
+    }
+    const accountReceipts = [...this.receipts.values()].filter((entry) => entry.actor === actor)
+    if (accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size >= MAX_RECEIPTS) {
+      const limited = accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT ? accountReceipts : [...this.receipts.values()]
+      const retryAfter = capacityRetryAfter(limited.map((entry) => entry.expires), now)
+      throw new BulkWriteError(429, 'receipt_capacity', retryAfter)
+    }
+    const receipt: Receipt = { actor, hash, expires: Number.POSITIVE_INFINITY }
+    this.receipts.set(receiptKey, receipt)
+    const factory = new TxFactory(account.primarySocialId)
+    const results: GroupResult[] = []
+    let stopped = false
+    try {
+      for (const group of groups) {
+        if (stopped) {
+          results.push({ status: 'not_attempted' })
+          continue
         }
-        if (this.budgets.size >= MAX_ACCOUNTS) {
-          const expiries = [...this.budgets.values()].map((entry) => entry.expires)
-          throw new BulkWriteError(429, 'budget_capacity', capacityRetryAfter(expiries, now))
-        }
+        const allowed = await writableSpaces(ctx, session, [group.space])
+        const result: GroupResult = allowed.has(group.space)
+          ? await executeGroup(ctx, session, group, factory)
+          : { status: 'forbidden' }
+        results.push(result)
+        stopped = result.status === 'unknown'
       }
-      budget = { expires: now + WINDOW_MS, spent: 0, active: false }
-      this.budgets.set(actor, budget)
+    } catch (err) {
+      ctx.ctx.error('Bulk write group could not be checked', {
+        errorType: err instanceof Error ? err.name : typeof err
+      })
+      results.push({ status: 'unknown', attemptedIds: [] })
+      while (results.length < groups.length) results.push({ status: 'not_attempted' })
     }
-    if (budget.spent + cost > BUDGET) {
-      throw new BulkWriteError(429, 'batch_budget_exhausted', Math.ceil((budget.expires - now) / 1000))
+    if (results.some((result) => result.status === 'acknowledged' || result.status === 'unknown')) {
+      receipt.results = results
+      receipt.expires = performance.now() + RETENTION_MS
+    } else {
+      this.receipts.delete(receiptKey)
     }
-    budget.spent += cost
-    return budget
+    return results
   }
 }
