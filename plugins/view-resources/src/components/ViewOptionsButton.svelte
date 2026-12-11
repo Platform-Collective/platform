@@ -36,6 +36,7 @@
   // the "other" toggle/dropdown rendering (useful for viewlets that expose
   // the same ViewOption elsewhere, e.g. Gantt's `ganttGroupBy` toolbar).
   export let hideKeys: string[] = []
+  export let allowInitialListSize = true
 
   const dispatch = createEventDispatcher()
   const client = getClient()
@@ -90,7 +91,7 @@
 
     showPopup(
       ViewOptionsEditor,
-      { viewlet, config, viewOptions: h.clone(viewOptions), hideGroupingAndOrdering, hideKeys },
+      { viewlet, config, viewOptions: h.clone(viewOptions), hideGroupingAndOrdering, hideKeys, allowInitialListSize },
       btn,
       () => {
         pressed = false
