@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, { TxFactory, type MeasureContext, type Ref, type Space, type Tx, type TxCreateDoc } from '@hcengineering/core'
+import core, {
+  TxFactory,
+  type MeasureContext,
+  type Ref,
+  type Space,
+  type Tx,
+  type TxCreateDoc
+} from '@hcengineering/core'
 import type { Middleware, PipelineContext } from '@hcengineering/server-core'
 import tracker, { type Issue, type IssueRelation } from '@hcengineering/tracker'
 import { IssueRelationMiddleware } from '../issueRelation'
