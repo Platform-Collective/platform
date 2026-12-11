@@ -59,7 +59,9 @@
     "PaletteManagementMenu": "管理颜色预设",
     "BetaVersion": "Beta 版本",
     "LoadGif": "加载 GIF",
-    "ExternalGif": "GIF"
+    "ExternalGif": "GIF",
+    "TabOpened": "标签页已打开",
+    "FailedToOpenTab": "无法打开标签页"
   },
   "status": {
     "FileTooLarge": "文件太大"

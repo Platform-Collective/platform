@@ -50,6 +50,8 @@ import { derived, get, writable } from 'svelte/store'
 
 import setting from '@hcengineering/setting'
 import workbench from './plugin'
+import { resolveTabLocation } from './tabLocation'
+import { openWorkbenchTab } from './tabNavigation'
 import { locationWorkspaceStore } from './utils'
 
 export const tabIdStore = writable<Ref<WorkbenchTab> | undefined>()
@@ -185,17 +187,14 @@ export function getTabLocation (tab: Pick<WorkbenchTab, 'location'>): Location {
   return parseLocation(url)
 }
 
-export async function OpenInNewTab (loc: Location): Promise<void> {
-  const client = getClient()
-  const data = await getTabDataByLocation(loc)
-  const name = data.name ?? (await translate(data.label, {}, get(languageStore)))
-  const url = locationToUrl(loc)
-  await client.createDoc(workbench.class.WorkbenchTab, core.space.Workspace, {
-    attachedTo: getCurrentAccount().uuid,
-    location: url,
-    isPinned: false,
-    name
-  })
+export async function OpenInNewTab (loc: Location): Promise<boolean> {
+  // Only shells without a tab provider use the browser fallback. A registered
+  // provider that rejects the target must not silently change navigation modes.
+  if (getMetadata(presentation.metadata.OpenInNewTab) === undefined) {
+    window.open(locationToUrl(loc), '_blank')
+    return true
+  }
+  return await openWorkbenchTab(loc, getTabDataByLocation)
 }
 
 export async function closeTab (tab: WorkbenchTab): Promise<void> {
@@ -449,7 +448,10 @@ export function watchTabDocuments (): () => void {
   }
 }
 
-export async function getTabDataByLocation (loc: Location): Promise<{
+export async function getTabDataByLocation (
+  loc: Location,
+  client = getClient()
+): Promise<{
   objectId?: Ref<Doc>
   objectClass?: Ref<Class<Doc>>
   name?: string
@@ -458,7 +460,6 @@ export async function getTabDataByLocation (loc: Location): Promise<{
   iconComponent?: AnyComponent
   iconProps?: Record<string, any>
 }> {
-  const client = getClient()
   const appAlias = loc.path[2]
   const application = client.getModel().findAllSync<Application>(workbench.class.Application, { alias: appAlias })[0]
 
@@ -476,7 +477,7 @@ export async function getTabDataByLocation (loc: Location): Promise<{
     objectId = data.objectId
     objectClass = data.objectClass
     if (loc.fragment != null && loc.fragment !== '') {
-      const panel = await getTabDocument(loc)
+      const panel = await getTabDocument(loc, client)
       if (panel.objectId !== undefined) {
         objectId = panel.objectId
         objectClass = panel.objectClass
@@ -490,8 +491,8 @@ export async function getTabDataByLocation (loc: Location): Promise<{
   } else {
     const special = loc.path[3]
     const specialLabel = application?.navigatorModel?.specials?.find((s) => s.id === special)?.label
-    const resolvedLoc = await getResolvedLocation(loc, application)
-    const data = await getDefaultTabData(resolvedLoc)
+    const resolvedLoc = await resolveTabLocation(loc, application)
+    const data = await getDefaultTabData(resolvedLoc, client)
     name = data.name
     objectId = data.objectId
     objectClass = data.objectClass
@@ -503,17 +504,9 @@ export async function getTabDataByLocation (loc: Location): Promise<{
   return { name, label, icon, iconComponent, iconProps, objectId, objectClass }
 }
 
-async function getResolvedLocation (loc: Location, app?: Application): Promise<Location> {
-  if (app?.locationResolver === undefined) return loc
-
-  const resolver = await getResource(app.locationResolver)
-  return (await resolver(loc))?.loc ?? loc
-}
-
 /** Resolve a panel identity without loading the document title. */
-async function getTabDocument (loc: Location): Promise<LocationData> {
+async function getTabDocument (loc: Location, client: ReturnType<typeof getClient>): Promise<LocationData> {
   if (loc.fragment == null) return {}
-  const client = getClient()
   const hierarchy = client.getHierarchy()
   const [, id, _class] = decodeURIComponent(loc.fragment).split('|')
   if (_class == null || !hierarchy.hasClass(_class as Ref<Class<Doc>>)) return {}
@@ -528,10 +521,9 @@ async function getTabDocument (loc: Location): Promise<LocationData> {
   return {}
 }
 
-async function getDefaultTabData (loc: Location): Promise<LocationData> {
-  const data = await getTabDocument(loc)
+async function getDefaultTabData (loc: Location, client: ReturnType<typeof getClient>): Promise<LocationData> {
+  const data = await getTabDocument(loc, client)
   if (data.objectId === undefined || data.objectClass === undefined) return data
-  const client = getClient()
   const mixin = client.getHierarchy().classHierarchyMixin(data.objectClass, view.mixin.ObjectTitle)
   try {
     const titleProvider = mixin === undefined ? undefined : await getResource(mixin.titleProvider)

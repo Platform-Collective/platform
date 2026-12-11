@@ -59,7 +59,9 @@
     "PaletteManagementMenu": "Manage color presets",
     "BetaVersion": "Beta version",
     "LoadGif": "Load GIF",
-    "ExternalGif": "GIF"
+    "ExternalGif": "GIF",
+    "TabOpened": "Tab opened",
+    "FailedToOpenTab": "Failed to open tab"
   },
   "status": {
     "FileTooLarge": "File too large"

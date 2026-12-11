@@ -59,7 +59,9 @@
     "PaletteManagementMenu": "Gérer les préréglages de couleur",
     "BetaVersion": "Version bêta",
     "LoadGif": "Charger le GIF",
-    "ExternalGif": "GIF"
+    "ExternalGif": "GIF",
+    "TabOpened": "Onglet ouvert",
+    "FailedToOpenTab": "Impossible d’ouvrir l’onglet"
   },
   "status": {
     "FileTooLarge": "Fichier trop volumineux"

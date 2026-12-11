@@ -59,7 +59,9 @@
     "PaletteManagementMenu": "Renk önayarlarını yönet",
     "BetaVersion": "Beta sürümü",
     "LoadGif": "GIF yükle",
-    "ExternalGif": "GIF"
+    "ExternalGif": "GIF",
+    "TabOpened": "Sekme açıldı",
+    "FailedToOpenTab": "Sekme açılamadı"
   },
   "status": {
     "FileTooLarge": "Dosya çok büyük"

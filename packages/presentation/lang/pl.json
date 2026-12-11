@@ -59,7 +59,9 @@
     "PaletteManagementMenu": "Zarządzaj początkowymi kolorami",
     "BetaVersion": "Wersja testowa",
     "LoadGif": "Wczytaj GIF",
-    "ExternalGif": "GIF"
+    "ExternalGif": "GIF",
+    "TabOpened": "Karta otwarta",
+    "FailedToOpenTab": "Nie udało się otworzyć karty"
   },
   "status": {
     "FileTooLarge": "Plik zbyt duży"
