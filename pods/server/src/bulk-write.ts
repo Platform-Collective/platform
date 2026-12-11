@@ -15,6 +15,7 @@ import core, {
   type Ref,
   type Space
 } from '@hcengineering/core'
+import platform, { PlatformError } from '@hcengineering/platform'
 import type { ClientSessionCtx, Session } from '@hcengineering/server-core'
 import { createHash } from 'crypto'
 
@@ -194,15 +195,9 @@ function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
 async function writableSpaces (ctx: ClientSessionCtx, session: Session, ids: Ref<Space>[]): Promise<Set<Ref<Space>>> {
   const spaces = await session.findAllRaw(ctx, core.class.Space, { _id: { $in: ids } }, { limit: ids.length })
   const hierarchy = ctx.pipeline.context.hierarchy
-  const account = session.getUser()
   return new Set(
     spaces
-      .filter(
-        (space) =>
-          !space.archived &&
-          !hierarchy.isDerived(space._class, core.class.SystemSpace) &&
-          (space.members?.includes(account) || space.owners?.includes(account) === true)
-      )
+      .filter((space) => !space.archived && !hierarchy.isDerived(space._class, core.class.SystemSpace))
       .map((space) => space._id)
   )
 }
@@ -230,6 +225,9 @@ async function executeGroup (
     }
     return { status: 'acknowledged', ids }
   } catch (err) {
+    if (err instanceof PlatformError && err.status.code === platform.status.Forbidden) {
+      return { status: 'forbidden' }
+    }
     ctx.ctx.error('Bulk write outcome unknown', { errorType: err instanceof Error ? err.name : typeof err })
     return { status: 'unknown', attemptedIds: ids }
   }

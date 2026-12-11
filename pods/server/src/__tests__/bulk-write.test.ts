@@ -23,7 +23,7 @@ import core, {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { ApplyTxMiddleware, ConfigurationMiddleware } from '@hcengineering/middleware'
-import type { IntlString } from '@hcengineering/platform'
+import platform, { PlatformError, Severity, Status, type IntlString } from '@hcengineering/platform'
 import {
   BaseMiddleware,
   type ClientSessionCtx,
@@ -124,11 +124,16 @@ describe('bulk write HTTP', () => {
       socialStringsToUsers: new Map()
     }
     const ctx = { ctx: operation, pipeline: { context } }
-    txRaw = jest.fn(async (_ctx: ClientSessionCtx, tx: Tx) => ({
-      result: await pipeline.tx(operation, [tx]),
-      broadcastPromise: Promise.resolve(),
-      asyncsPromise: undefined
-    }))
+    txRaw = jest.fn(async (_ctx: ClientSessionCtx, tx: Tx) => {
+      if (tx.objectSpace === FOREIGN) {
+        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+      }
+      return {
+        result: await pipeline.tx(operation, [tx]),
+        broadcastPromise: Promise.resolve(),
+        asyncsPromise: undefined
+      }
+    })
     const session = {
       workspace: { uuid: WORKSPACE },
       token: {},
@@ -200,7 +205,7 @@ describe('bulk write HTTP', () => {
       'forbidden',
       'acknowledged'
     ])
-    expect(txRaw).toHaveBeenCalledTimes(2)
+    expect(txRaw).toHaveBeenCalledTimes(3)
     expect(writes).toHaveLength(2)
     expect(writes.map((tx) => tx.objectSpace)).toEqual([SPACE, SPACE])
     expect(result.groups[0].ids).toHaveLength(1)
@@ -237,7 +242,7 @@ describe('bulk write HTTP', () => {
     expect(txRaw).toHaveBeenCalledTimes(104)
   })
 
-  it('replays identical bytes, rejects a different body and rechecks current membership', async () => {
+  it('replays identical bytes, rejects a different body and does not require membership', async () => {
     const input = { groups: [group()] }
     const first = await post('retry', input)
     expect(first.status).toBe(200)
@@ -247,8 +252,8 @@ describe('bulk write HTTP', () => {
     const conflict = await post('retry', { groups: [group(), group()] })
     expect(conflict.status).toBe(409)
     activeMember = false
-    const revoked = await post('retry', input)
-    expect(revoked.status).toBe(403)
+    const publicReplay = await post('retry', input)
+    expect(publicReplay.status).toBe(200)
     expect(writes).toHaveLength(1)
   })
 
