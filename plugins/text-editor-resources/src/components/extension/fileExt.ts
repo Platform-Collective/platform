@@ -44,7 +44,7 @@ const DEFAULT_FILE_NAME = 'file'
  * The file name used in a storage reader URL. Names that are empty or a dot segment would not
  * stay a path segment of their own, so they are replaced with a default name.
  */
-function getUrlFileName (fileName: unknown): string | undefined {
+function getUrlFileName(fileName: unknown): string | undefined {
   if (typeof fileName !== 'string') return undefined
   const name = fileName.trim()
   return name === '' || name === '.' || name === '..' ? DEFAULT_FILE_NAME : fileName
@@ -54,7 +54,7 @@ function getUrlFileName (fileName: unknown): string | undefined {
  * The address of a file node: the storage reader URL of a stored workspace file, or a plain
  * http(s) address. Other values, or values that cannot be encoded, do not become links.
  */
-function getFileHref (id: unknown, fileName: unknown): string | undefined {
+function getFileHref(id: unknown, fileName: unknown): string | undefined {
   try {
     const key = typeof id === 'string' ? getPlatformFileId(id) ?? id : undefined
     if (isWorkspaceFileId(key)) return getFileUrl(key, getUrlFileName(fileName))
