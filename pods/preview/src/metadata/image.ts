@@ -25,6 +25,18 @@ export interface ImageMetadata {
   blurhash: string
 }
 
+export async function getImageSize (image: Buffer | string): Promise<{ width: number, height: number } | undefined> {
+  const pipeline = sharp(image)
+  try {
+    const { width, height } = await pipeline.metadata()
+    return width !== undefined && height !== undefined ? { width, height } : undefined
+  } catch {
+    return undefined
+  } finally {
+    pipeline.destroy()
+  }
+}
+
 export async function getImageMetadata (ctx: MeasureContext, image: Buffer | string): Promise<ImageMetadata> {
   const pipeline = sharp(image)
 
