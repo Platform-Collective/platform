@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Szczegóły",
+    "PanelSectionPlanning": "Planowanie",
+    "PanelSectionDates": "Daty",
+    "PanelSectionAttributes": "Atrybuty",
     "Calendar": "Kalendarz",
     "ProjectsApplication": "Projekty",
     "GotoProjectsApplication": "Przełącz na projekty",
@@ -241,6 +245,7 @@
     "TimeSpendReportDate": "Data",
     "TimeSpendReportValue": "Poświęcony czas",
     "TimeSpendReportValueTooltip": "Poświęcony czas (w godzinach)",
+    "TimeSpendReportValuePlaceholder": "np. 1h 30m",
     "TimeSpendReportDescription": "Opis",
     "StartTimer": "Uruchom licznik",
     "StopTimer": "Zatrzymaj licznik",

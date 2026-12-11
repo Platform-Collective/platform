@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Détails",
+    "PanelSectionPlanning": "Planification",
+    "PanelSectionDates": "Dates",
+    "PanelSectionAttributes": "Attributs",
     "Calendar": "Calendrier",
     "ProjectsApplication": "Projets",
     "GotoProjectsApplication": "Passer aux projets",
@@ -231,6 +235,7 @@
     "TimeSpendReportDate": "Date",
     "TimeSpendReportValue": "Temps passé",
     "TimeSpendReportValueTooltip": "Temps passé en heures",
+    "TimeSpendReportValuePlaceholder": "ex. 1h 30m",
     "TimeSpendReportDescription": "Description",
     "StartTimer": "Démarrer le chronomètre",
     "StopTimer": "Arrêter le chronomètre",

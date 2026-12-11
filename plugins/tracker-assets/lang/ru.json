@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Детали",
+    "PanelSectionPlanning": "Планирование",
+    "PanelSectionDates": "Даты",
+    "PanelSectionAttributes": "Атрибуты",
     "Calendar": "Календарь",
     "ProjectsApplication": "Проекты",
     "GotoProjectsApplication": "Перейти к проектам",
@@ -263,6 +267,7 @@
     "TimeSpendReportDate": "Дата",
     "TimeSpendReportValue": "Затраченное время",
     "TimeSpendReportValueTooltip": "Затраченное время в человеко днях",
+    "TimeSpendReportValuePlaceholder": "напр. 1h 30m",
     "TimeSpendReportDescription": "Описание",
     "StartTimer": "Запустить таймер",
     "StopTimer": "Остановить таймер",

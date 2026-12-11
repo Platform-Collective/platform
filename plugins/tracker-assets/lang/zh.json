@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "详情",
+    "PanelSectionPlanning": "计划",
+    "PanelSectionDates": "日期",
+    "PanelSectionAttributes": "属性",
     "Calendar": "日历",
     "ProjectsApplication": "项目",
     "GotoProjectsApplication": "切换到项目",
@@ -244,6 +248,7 @@
     "TimeSpendReportDate": "日期",
     "TimeSpendReportValue": "花费时间",
     "TimeSpendReportValueTooltip": "花费时间（小时）",
+    "TimeSpendReportValuePlaceholder": "例如 1h 30m",
     "TimeSpendReportDescription": "描述",
     "StartTimer": "开始计时",
     "StopTimer": "停止计时",

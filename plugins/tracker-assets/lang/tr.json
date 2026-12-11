@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Ayrıntılar",
+    "PanelSectionPlanning": "Planlama",
+    "PanelSectionDates": "Tarihler",
+    "PanelSectionAttributes": "Öznitelikler",
     "Calendar": "Takvim",
     "ProjectsApplication": "Projeler",
     "GotoProjectsApplication": "Projelere geç",
@@ -250,6 +254,7 @@
     "TimeSpendReportDate": "Tarih",
     "TimeSpendReportValue": "Harcanan zaman",
     "TimeSpendReportValueTooltip": "Saat cinsinden harcanan zaman",
+    "TimeSpendReportValuePlaceholder": "örn. 1h 30m",
     "TimeSpendReportDescription": "Açıklama",
     "StartTimer": "Zamanlayıcıyı başlat",
     "StopTimer": "Zamanlayıcıyı durdur",

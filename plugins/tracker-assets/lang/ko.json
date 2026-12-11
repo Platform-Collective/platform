@@ -1,5 +1,9 @@
 {
     "string": {
+    "PanelSectionDetails": "세부 정보",
+    "PanelSectionPlanning": "계획",
+    "PanelSectionDates": "날짜",
+    "PanelSectionAttributes": "속성",
     "Calendar": "캘린더",
     "ProjectsApplication": "프로젝트",
     "GotoProjectsApplication": "프로젝트로 전환",
@@ -231,6 +235,7 @@
         "TimeSpendReportDate": "날짜",
         "TimeSpendReportValue": "사용 시간",
         "TimeSpendReportValueTooltip": "사용 시간(시간 단위)",
+        "TimeSpendReportValuePlaceholder": "예: 1h 30m",
         "TimeSpendReportDescription": "설명",
         "TimeSpendDays": "{value}일",
         "HoursPerDay": "근무일당 시간",

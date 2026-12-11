@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Podrobnosti",
+    "PanelSectionPlanning": "Plánování",
+    "PanelSectionDates": "Termíny",
+    "PanelSectionAttributes": "Atributy",
     "Calendar": "Kalendář",
     "ProjectsApplication": "Projekty",
     "GotoProjectsApplication": "Přejít na projekty",
@@ -234,6 +238,7 @@
     "TimeSpendReportDate": "Datum",
     "TimeSpendReportValue": "Strávený čas",
     "TimeSpendReportValueTooltip": "Strávený čas v hodinách",
+    "TimeSpendReportValuePlaceholder": "např. 1h 30m",
     "TimeSpendReportDescription": "Popis",
     "StartTimer": "Spustit časovač",
     "StopTimer": "Zastavit časovač",
