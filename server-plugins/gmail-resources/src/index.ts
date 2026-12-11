@@ -36,6 +36,8 @@ import gmail, { Message } from '@hcengineering/gmail'
 import { TriggerControl } from '@hcengineering/server-core'
 import notification, {
   NotificationType,
+  NOTIFICATION_PROVIDER_SUPPRESSIONS,
+  type NotificationProviderSuppressions,
   InboxNotification,
   ActivityInboxNotification,
   MentionInboxNotification
@@ -306,9 +308,14 @@ async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], con
   const receiverByAccount = new Map(receivers.map((r) => [r.account, r]))
   let notificationControl: NotificationProviderControl | undefined
 
+  const suppressed: NotificationProviderSuppressions | undefined = control.contextCache.get(
+    NOTIFICATION_PROVIDER_SUPPRESSIONS
+  )
   const notificationsWithEmail: InboxNotification[] = []
   for (const tx of txes) {
     const n = TxProcessor.createDoc2Doc(tx)
+    // Notifications covered by a summary must not get an email, even if the settings fallback would enable it
+    if (suppressed?.get(n._id)?.includes(gmail.providers.EmailNotificationProvider) === true) continue
     const receiver = receiverByAccount.get(n.user)
     if (receiver === undefined) {
       control.ctx.info('NotificationsHandler: no receiver info for user', {
