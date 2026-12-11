@@ -54,16 +54,18 @@ import {
 } from '@hcengineering/core'
 import { PlatformError, type Status, unknownError } from '@hcengineering/platform'
 
+import { BatchTransport } from '../batch-transport'
+import type { BatchClient } from '../batch'
 import { AuthOptions } from '../types'
 import { getWorkspaceToken } from '../utils'
 import type { EnsurePersonOptions, RestClient } from './types'
 import { extractJson, RateLimitError, withRetry } from './utils'
 
-export function createRestClient (endpoint: string, workspaceId: string, token: string): RestClient {
+export function createRestClient (endpoint: string, workspaceId: string, token: string): RestClient & BatchClient {
   return new RestClientImpl(endpoint, workspaceId, token)
 }
 
-export async function connectRest (url: string, options: AuthOptions): Promise<RestClient> {
+export async function connectRest (url: string, options: AuthOptions): Promise<RestClient & BatchClient> {
   const { endpoint, token, workspaceId } = await getWorkspaceToken(url, options)
   return createRestClient(endpoint, workspaceId, token)
 }
@@ -75,7 +77,9 @@ function isRLE (err: any): boolean {
   return err.message === rateLimitError
 }
 
-export class RestClientImpl implements RestClient {
+export class RestClientImpl implements RestClient, BatchClient {
+  readonly batch: BatchClient['batch']
+
   endpoint: string
 
   slowDownTimer = 0
@@ -89,6 +93,7 @@ export class RestClientImpl implements RestClient {
     readonly token: string
   ) {
     this.endpoint = endpoint.replace('ws', 'http')
+    this.batch = new BatchTransport(() => endpoint, workspace, token).batch
   }
 
   jsonHeaders (): Record<string, string> {

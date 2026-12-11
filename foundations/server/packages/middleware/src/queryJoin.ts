@@ -31,6 +31,7 @@ import {
 } from '@hcengineering/core'
 import {
   BaseMiddleware,
+  getDatabaseReadControl,
   type Middleware,
   type PipelineContext,
   type ServerFindOptions
@@ -127,6 +128,7 @@ export class QueryJoinMiddleware extends BaseMiddleware implements Middleware {
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
+    if (getDatabaseReadControl() !== undefined) return this.provideFindAll(ctx, _class, query, options)
     const opt = { ...options }
     delete opt.ctx
     return this.joiner.query(
@@ -144,6 +146,7 @@ export class QueryJoinMiddleware extends BaseMiddleware implements Middleware {
     field: string,
     query?: DocumentQuery<P>
   ): Promise<Map<T, number>> {
+    if (getDatabaseReadControl() !== undefined) return this.provideGroupBy(ctx, domain, field, query)
     return this.joiner.query(ctx, `groupBy-${domain}-${field}-${JSON.stringify(query ?? {})})`, async (ctx) => {
       return await this.provideGroupBy(ctx, domain, field, query)
     })
