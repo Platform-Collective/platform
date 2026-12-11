@@ -9,6 +9,7 @@ import core, {
   DOMAIN_TX,
   TxFactory,
   hasAccountRole,
+  isId,
   type Class,
   type Doc,
   type Hierarchy,
@@ -30,6 +31,7 @@ const MAX_RECEIPTS = 1024
 const MAX_RECEIPTS_PER_ACCOUNT = 16
 
 interface BulkDocument {
+  _id?: Ref<Doc>
   class: Ref<Class<Doc>>
   attributes: Record<string, unknown>
 }
@@ -118,6 +120,7 @@ function parseBatch (body: Buffer): Batch {
   }
 
   let count = 0
+  const suppliedIds = new Set<string>()
   const groups = payload.groups.map((group: unknown): BulkGroup => {
     if (
       !record(group) ||
@@ -132,16 +135,27 @@ function parseBatch (body: Buffer): Batch {
     if (count > MAX_DOCUMENTS) throw new BulkWriteError(400, 'invalid_batch')
 
     const documents = group.documents.map((item: unknown): BulkDocument => {
+      if (!record(item)) throw new BulkWriteError(400, 'invalid_batch')
+      const hasId = Object.hasOwn(item, '_id')
       if (
-        !record(item) ||
-        Object.keys(item).length !== 2 ||
+        Object.keys(item).length !== (hasId ? 3 : 2) ||
+        (hasId && !isId(item._id)) ||
         !isReference(item.class) ||
         !record(item.attributes) ||
         !isSafeValue(item.attributes)
       ) {
         throw new BulkWriteError(400, 'invalid_batch')
       }
-      return { class: item.class as Ref<Class<Doc>>, attributes: item.attributes }
+      const id = hasId ? (item._id as Ref<Doc>) : undefined
+      if (id !== undefined) {
+        if (suppliedIds.has(id)) throw new BulkWriteError(400, 'invalid_batch')
+        suppliedIds.add(id)
+      }
+      return {
+        ...(id !== undefined ? { _id: id } : {}),
+        class: item.class as Ref<Class<Doc>>,
+        attributes: item.attributes
+      }
     })
     return { space: group.space as Ref<Space>, documents }
   })
@@ -215,7 +229,7 @@ async function executeGroup (
   const ids: Ref<Doc>[] = []
   try {
     for (const item of group.documents) {
-      const tx = factory.createTxCreateDoc(item.class, group.space, item.attributes)
+      const tx = factory.createTxCreateDoc(item.class, group.space, item.attributes, item._id)
       ids.push(tx.objectId)
       const { broadcastPromise, asyncsPromise } = await session.txRaw(ctx, tx)
       const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])

@@ -8,6 +8,7 @@ import core, {
   MeasureMetricsContext,
   ModelDb,
   TxFactory,
+  generateId,
   toFindResult,
   type Account,
   type AccountUuid,
@@ -341,6 +342,28 @@ describe('bulk write HTTP', () => {
     expect(groups[1].status).toBe('not_attempted')
     expect(writes).toHaveLength(0)
     expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts only generateId-compatible client IDs and rejects duplicates', async () => {
+    const id = generateId()
+    const created = await post('client-id', {
+      groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: id }] }]
+    })
+    expect(created.status).toBe(200)
+    expect(await created.json()).toEqual({ groups: [{ status: 'acknowledged', ids: [id] }] })
+    expect(writes[0].objectId).toBe(id)
+
+    for (const [index, invalid] of ['not-an-id', id.toUpperCase(), `${id}00`].entries()) {
+      const response = await post(`invalid-id-${index}`, {
+        groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: invalid }] }]
+      })
+      expect(response.status).toBe(400)
+    }
+    const duplicate = await post('duplicate-id', {
+      groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: id }, { ...DOCUMENT, _id: id }] }]
+    })
+    expect(duplicate.status).toBe(400)
+    expect(writes).toHaveLength(1)
   })
 
   it('returns an invalid group without bypassing the document field restrictions', async () => {
