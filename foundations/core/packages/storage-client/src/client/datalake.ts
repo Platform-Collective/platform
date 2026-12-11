@@ -18,6 +18,27 @@ import { FileStorage, FileStorageUploadOptions } from '../types'
 import { uploadMultipart, uploadXhr } from '../upload'
 import { encodePathSegment } from './utils'
 
+/**
+ * Datalake answers form uploads with HTTP 200 even if a file failed and reports
+ * the failure as a per-file `error` in the response body.
+ */
+const assertFormUploadSucceeded = (responseText: string): void => {
+  if (responseText.trim() === '') return
+  let result: unknown
+  try {
+    result = JSON.parse(responseText)
+  } catch {
+    return
+  }
+  const items = Array.isArray(result) ? result : [result]
+  for (const item of items) {
+    if (item !== null && typeof item === 'object' && 'error' in item) {
+      const error = (item as { error: unknown }).error
+      throw new Error(`Upload failed: ${typeof error === 'string' ? error : JSON.stringify(error)}`)
+    }
+  }
+}
+
 const getPathname = (url: string): string => {
   const base = window?.location?.href !== undefined ? window.location.href : 'http://localhost'
   return new URL(url, base).pathname
@@ -83,7 +104,7 @@ export class DatalakeStorage implements FileStorage {
       const formData = new FormData()
       formData.append('file', file, uuid)
 
-      await uploadXhr(
+      const result = await uploadXhr(
         {
           url: concatLink(this.baseUrl, `/upload/form-data/${encodeURIComponent(workspace)}`),
           method: 'POST',
@@ -92,6 +113,7 @@ export class DatalakeStorage implements FileStorage {
         },
         options
       )
+      assertFormUploadSucceeded(result.responseText)
     } else {
       const url = concatLink(
         this.baseUrl,
