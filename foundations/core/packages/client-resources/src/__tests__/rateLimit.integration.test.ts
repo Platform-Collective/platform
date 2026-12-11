@@ -22,8 +22,11 @@ const LIMIT = 1500
 // maxSlowDownMs in connection.ts
 const MAX_SLOW_DOWN_MS = 500
 
-function rateLimit (remaining: number): RateLimitInfo {
-  return { remaining, limit: LIMIT, current: LIMIT - remaining, reset: 30000 }
+const WINDOW_MS = 30000
+
+// As the server reports it: reset is the time when the window that holds this request ends.
+function rateLimit (remaining: number, windowMs = WINDOW_MS): RateLimitInfo {
+  return { remaining, limit: LIMIT, current: LIMIT - remaining, reset: Date.now() + windowMs }
 }
 
 /** Fake server socket: answers every request and reports the rate limit set by the test. */
@@ -35,7 +38,7 @@ class RateLimitedServerSocket implements ClientSocket {
   onerror?: ((this: ClientSocket, ev: Event) => any) | null = null
   bufferedAmount?: number = 0
 
-  rateLimit: RateLimitInfo = rateLimit(LIMIT)
+  rateLimit: () => RateLimitInfo = () => rateLimit(LIMIT)
 
   readonly findAllReceivedAt: number[] = []
 
@@ -62,7 +65,7 @@ class RateLimitedServerSocket implements ClientSocket {
     if (request.method === 'findAll') {
       this.findAllReceivedAt.push(Date.now())
     }
-    this.reply(JSON.stringify({ id: request.id, result: [], rateLimit: this.rateLimit }))
+    this.reply(JSON.stringify({ id: request.id, result: [], rateLimit: this.rateLimit() }))
   }
 
   close (code?: number): void {
@@ -117,30 +120,44 @@ describe('client side slow down on rate limit', () => {
   })
 
   it('delays requests while the budget is almost exhausted', async () => {
-    server.rateLimit = rateLimit(10)
+    server.rateLimit = () => rateLimit(10)
     await requests(3)
     expect(await requestDelay()).toBeGreaterThanOrEqual(45)
   })
 
   it('stops delaying requests once the budget recovers', async () => {
-    server.rateLimit = rateLimit(10)
+    server.rateLimit = () => rateLimit(10)
     await requests(3)
     expect(await requestDelay()).toBeGreaterThanOrEqual(45)
 
     // Budget is free again
-    server.rateLimit = rateLimit(LIMIT - 10)
+    server.rateLimit = () => rateLimit(LIMIT - 10)
     await requests(10)
 
     expect(await requestDelay()).toBeLessThan(25)
   })
 
   it('keeps the delay bounded however long the budget stays exhausted', async () => {
-    server.rateLimit = rateLimit(1)
+    server.rateLimit = () => rateLimit(1)
     // Sent at once: none is delayed, every response reports a low budget
     await Promise.all(Array.from({ length: 1000 }, async () => await client.findAll(core.class.Doc, {})))
 
     const delay = await requestDelay()
     expect(delay).toBeGreaterThanOrEqual(MAX_SLOW_DOWN_MS - 50)
     expect(delay).toBeLessThan(MAX_SLOW_DOWN_MS + 250)
+  })
+
+  it('drops a stale delay after a quiet rate limit window', async () => {
+    // Short window so the test does not wait 30 seconds
+    server.rateLimit = () => rateLimit(10, 200)
+    await requests(3)
+    expect(await requestDelay()).toBeGreaterThanOrEqual(45)
+
+    // Quiet period longer than the window; pings carry no rate limit
+    server.rateLimit = () => rateLimit(LIMIT)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+
+    // The first request after the pause is not held by the old delay
+    expect(await requestDelay()).toBeLessThan(25)
   })
 })

@@ -382,6 +382,8 @@ class Connection implements ClientConnection {
 
   currentRateLimit: RateLimitInfo | undefined
   slowDownTimer = 0
+  // Server time when the requests that raised slowDownTimer leave the server's rate limit window.
+  slowDownResetAt = 0
 
   handleMsg (
     socketId: number,
@@ -400,6 +402,7 @@ class Connection implements ClientConnection {
           this.slowDownTimer += 50
         }
         this.slowDownTimer = Math.min(this.slowDownTimer + 1, maxSlowDownMs)
+        this.slowDownResetAt = resp.rateLimit.reset
       } else if (this.slowDownTimer > 0) {
         // Must reach zero again: the connection lives as long as the application.
         this.slowDownTimer = remaining >= limit / 3 ? Math.floor(this.slowDownTimer / 2) : this.slowDownTimer - 1
@@ -818,6 +821,12 @@ class Connection implements ClientConnection {
           throw new PlatformError(new Status(Severity.ERROR, platform.status.ConnectionClosed, {}))
         }
 
+        if (this.slowDownTimer > 0 && Date.now() > this.slowDownResetAt) {
+          // Nothing raised the delay for a whole rate limit window, so the budget is full again.
+          // Only responses lower the delay, and pings carry no rate limit, so drop it here after a quiet period.
+          // If the client clock runs ahead, the remaining === 0 retry still protects the server.
+          this.slowDownTimer = 0
+        }
         if (this.slowDownTimer > 0) {
           // We need to wait a bit to avoid ban.
           await new Promise((resolve) => setTimeout(resolve, this.slowDownTimer))
