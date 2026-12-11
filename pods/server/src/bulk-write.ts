@@ -259,7 +259,7 @@ export class BulkWrite {
       if (previous !== undefined && previous.expires > now) {
         if (previous.hash !== hash) throw new BulkWriteError(409, 'idempotency_key_conflict')
         const results = previous.results
-        if (results === undefined) throw new BulkWriteError(409, 'outcome_unknown')
+        if (results === undefined) throw new BulkWriteError(429, 'batch_in_progress', 1)
         const spaces = groups
           .filter((_, index) => {
             const result = results[index]
