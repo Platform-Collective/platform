@@ -122,7 +122,8 @@ test('imports a private project with email owners, named members and a numbered 
     identifier: 'IMP-1'
   })
   const projectMixin = transactions.find(
-    (tx): tx is TxMixin<Doc, Doc> => tx._class === core.class.TxMixin && tx.objectId === project?._id
+    (tx): tx is TxMixin<Doc, Doc> =>
+      tx._class === core.class.TxMixin && (tx as TxMixin<Doc, Doc>).objectId === project?._id
   )
   expect(projectMixin).toMatchObject({
     objectClass: tracker.class.Project,
@@ -144,7 +145,7 @@ test('fails before creating a project when its project type does not exist', asy
 
 test('reports an attachment upload failure through the real folder import', async () => {
   await expect(runImport([verified], { failAttachmentUpload: true })).rejects.toThrow(
-    'Failed to upload attachment file: attachment.txt'
+    '1 failed attachment(s): attachment.txt'
   )
 })
 

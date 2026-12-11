@@ -5,9 +5,9 @@ import tracker from '@hcengineering/tracker'
 import { WorkspaceImporter } from '../importer'
 import type { FileUploader } from '../uploader'
 
-test('fails the import when an attachment cannot be read', async () => {
+test('finishes the import but reports an error when an attachment cannot be read', async () => {
   const logger = { log: jest.fn(), error: jest.fn() }
-  const importer = new WorkspaceImporter({} as TxOperations, logger, {} as FileUploader, {
+  const importer = new WorkspaceImporter({} as unknown as TxOperations, logger, {} as unknown as FileUploader, {
     attachments: [
       {
         title: 'missing.txt',
@@ -19,6 +19,6 @@ test('fails the import when an attachment cannot be read', async () => {
     ]
   })
 
-  await expect(importer.performImport()).rejects.toThrow('Failed to read attachment file: missing.txt')
+  await expect(importer.performImport()).rejects.toThrow('1 failed attachment(s): missing.txt')
   expect(logger.error).toHaveBeenCalledWith('Failed to read attachment file: missing.txt')
 })

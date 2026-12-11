@@ -272,6 +272,7 @@ export interface ImportControlledDocument extends ImportDoc {
 export class WorkspaceImporter {
   private readonly issueStatusByName = new Map<string, Ref<IssueStatus>>()
   private readonly projectTypeByName = new Map<string, Ref<ProjectType>>()
+  private readonly attachmentFailures: string[] = []
 
   constructor (
     private readonly client: TxOperations,
@@ -292,6 +293,13 @@ export class WorkspaceImporter {
     await this.importProjectTypes()
     await this.importSpaces()
     await this.importAttachments()
+
+    // Attachment failures do not stop the import, but they must not end silently.
+    if (this.attachmentFailures.length > 0) {
+      throw new Error(
+        `Import finished with ${this.attachmentFailures.length} failed attachment(s): ${this.attachmentFailures.join(', ')}`
+      )
+    }
   }
 
   private async importProjectTypes (): Promise<void> {
@@ -924,7 +932,8 @@ export class WorkspaceImporter {
     if (blob === null) {
       const message = 'Failed to read attachment file: ' + attachment.title
       this.logger.error(message)
-      throw new Error(message)
+      this.attachmentFailures.push(attachment.title)
+      return
     }
 
     const file = new File([blob], attachment.title, { type: blob.type })
@@ -946,7 +955,7 @@ export class WorkspaceImporter {
       }
     } catch (error) {
       this.logger.error('Failed to upload attachment file: ', attachment.title)
-      throw error
+      this.attachmentFailures.push(attachment.title)
     }
   }
 
