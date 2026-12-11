@@ -68,6 +68,7 @@
   export let labelSend: IntlString | undefined = undefined
   export let showSend = true
   export let showActions = true
+  export let focusable = false
   export let shouldSaveDraft: boolean = false
   export let attachments: IdMap<Attachment> = new Map()
   export let loading = false
@@ -639,6 +640,7 @@
       {labelSend}
       {showSend}
       {showActions}
+      {focusable}
       autofocus={autofocus ? 'end' : false}
       loading={loading || progress || loadingLinks}
       {boundary}

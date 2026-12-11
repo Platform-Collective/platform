@@ -6,8 +6,7 @@ export class IssueCommentPopup extends IssuesPage {
   inputCommentText = (): Locator => this.page.locator('div[class*="commentPopup"] div.tiptap')
   inputAttachFile = (): Locator => this.page.locator('div[class*="commentPopup"] input#file')
   textAttachFileName = (): Locator => this.page.locator('div[class*="commentPopup"] div[class*="attachment"] div.name')
-  buttonSendComment = (): Locator =>
-    this.page.locator('div[class*="commentPopup"] div.buttons-panel > button[type="button"]')
+  buttonSendComment = (): Locator => this.page.locator('div[class*="commentPopup"] .buttons-panel button:has(g#Send)')
 
   async addCommentInPopup (commentText: string, attachmentFileName?: string): Promise<void> {
     await this.inputCommentText().fill(commentText)
