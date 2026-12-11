@@ -350,7 +350,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
       res.status(401).json({ error: 'authorization_required' })
       return
     }
-    void withSession(req, res, 'bulk-write', async (ctx, session) => {
+    void withSession(req, res, 'bulk-write', async (ctx, session, rateLimit) => {
+      res.set(rateLimitToHeaders(rateLimit))
       try {
         const body = await new Promise<unknown>((resolve, reject) => {
           parseBulkBody(req, res, (err?: unknown) => {

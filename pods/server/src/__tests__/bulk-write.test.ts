@@ -24,6 +24,7 @@ import core, {
 } from '@hcengineering/core'
 import { ApplyTxMiddleware, ConfigurationMiddleware } from '@hcengineering/middleware'
 import platform, { PlatformError, Severity, Status, type IntlString } from '@hcengineering/platform'
+import type { RateLimitInfo } from '@hcengineering/rpc'
 import {
   BaseMiddleware,
   type ClientSessionCtx,
@@ -55,11 +56,13 @@ describe('bulk write HTTP', () => {
   let writes: Tx[]
   let txRaw: jest.MockedFunction<Session['txRaw']>
   let account: Account
+  let rateLimit: RateLimitInfo | undefined
   const token = generateToken(USER, WORKSPACE)
 
   beforeEach(async () => {
     activeMember = true
     writes = []
+    rateLimit = undefined
     const measure = new MeasureMetricsContext('test', {})
     const hierarchy = new Hierarchy()
     for (const tx of [
@@ -155,12 +158,14 @@ describe('bulk write HTTP', () => {
         }
         return toFindResult([space, { ...space, _id: FOREIGN, name: 'Foreign space', members: [] }])
       },
-      txRaw
+      txRaw,
+      ping: async () => {}
     } as unknown as Session
     const sessions: Pick<SessionManager, 'addSession' | 'handleRPC'> = {
       addSession: async () => ({ session, workspaceId: WORKSPACE, context: measure }),
       handleRPC: async (_ctx, _session, _method, _socket, cb) => {
-        await cb(ctx as ClientSessionCtx, undefined)
+        if (rateLimit?.remaining === 0) return rateLimit
+        await cb(ctx as ClientSessionCtx, rateLimit)
         return undefined
       }
     }
@@ -255,6 +260,19 @@ describe('bulk write HTTP', () => {
     const publicReplay = await post('retry', input)
     expect(publicReplay.status).toBe(200)
     expect(writes).toHaveLength(1)
+  })
+
+  it('uses the same successful rate limit headers as ping', async () => {
+    rateLimit = { limit: 100, remaining: 1, reset: 1234, retryAfter: 1000 }
+    const bulk = await post('rate-headers', { groups: [group()] })
+    const ping = await fetch(`${baseUrl}/ping/${WORKSPACE}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    expect(bulk.status).toBe(200)
+    expect(ping.status).toBe(200)
+    for (const header of ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after-ms']) {
+      expect(bulk.headers.get(header)).toBe(ping.headers.get(header))
+    }
   })
 
   it('caps receipts per account without blocking another account', async () => {
