@@ -241,8 +241,8 @@ async function executeGroup (
       return { status: 'unknown', attemptedIds: ids }
     }
     const applyResult = result as TxApplyResult
-    if (applyResult.success === false && notMatch.length > 0) return { status: 'exists' }
-    if (applyResult.success !== true) return { status: 'unknown', attemptedIds: ids }
+    if (!applyResult.success && notMatch.length > 0) return { status: 'exists' }
+    if (!applyResult.success) return { status: 'unknown', attemptedIds: ids }
     return { status: 'acknowledged', ids }
   } catch (err) {
     const known = platformErrorResult(err)
