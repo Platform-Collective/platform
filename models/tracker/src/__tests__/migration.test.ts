@@ -16,18 +16,14 @@ import core, {
   type Doc,
   type Domain,
   type FindOptions,
-  type MeasureContext,
   type Ref,
-  type SessionData,
-  type Tx,
   type TxCreateDoc,
   type TxUpdateDoc
 } from '@hcengineering/core'
 import { TriggersMiddleware } from '@hcengineering/middleware'
 import { Builder, type MigrationClient, type MigrationDocumentQuery } from '@hcengineering/model'
 import { DOMAIN_TASK } from '@hcengineering/model-task'
-import type { Middleware, PipelineContext } from '@hcengineering/server-core'
-import { IssueRelationMiddleware } from '@hcengineering/server-tracker-resources'
+import { rewriteLegacyIssueRelationCreates } from '@hcengineering/server-tracker-resources'
 import tags from '@hcengineering/tags'
 import tracker, { type Issue, type IssueRelation } from '@hcengineering/tracker'
 
@@ -178,13 +174,7 @@ describe('migrateIssueDependencyCollection', () => {
         lag: 0
       })
     )
-    const next = { tx: async () => ({}) }
-    const compatibility = await IssueRelationMiddleware.create(
-      {} as MeasureContext,
-      {} as PipelineContext,
-      next as unknown as Middleware
-    )
-    await compatibility.tx({} as MeasureContext<SessionData>, [oldClientCreate])
+    rewriteLegacyIssueRelationCreates([oldClientCreate])
     expect(oldClientCreate.collection).toBe('dependencies')
     edges.push(TxProcessor.createDoc2Doc(oldClientCreate as TxCreateDoc<IssueRelation>))
 
@@ -192,7 +182,7 @@ describe('migrateIssueDependencyCollection', () => {
     ;(counterMiddleware as any).context = {
       hierarchy: { getDomain: () => DOMAIN_TASK, getBaseClass: (_class: unknown) => _class }
     }
-    const counterCtx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
+    const counterCtx = new MeasureMetricsContext('test', {})
     counterCtx.contextData = { removedMap: new Map() } as any
     const counterUpdates = (await (counterMiddleware as any).processCollection(
       counterCtx,
@@ -201,7 +191,7 @@ describe('migrateIssueDependencyCollection', () => {
     )) as Array<TxUpdateDoc<Issue>>
     expect(counterUpdates).toHaveLength(1)
     expect(counterUpdates[0].operations).toEqual({ $inc: { dependencies: 1 } })
-    TxProcessor.updateDoc2Doc(sourceIssue as unknown as Issue, counterUpdates[0])
+    TxProcessor.updateDoc2Doc(sourceIssue, counterUpdates[0])
     expect(sourceIssue.dependencies).toBe(3)
     expect(sourceIssue.relations).toBe(ordinary)
     expect(edges[edges.length - 1].collection).toBe('dependencies')

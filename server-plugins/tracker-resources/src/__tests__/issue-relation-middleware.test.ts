@@ -1,16 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, {
-  TxFactory,
-  type MeasureContext,
-  type Ref,
-  type Space,
-  type Tx,
-  type TxCreateDoc
-} from '@hcengineering/core'
-import type { Middleware, PipelineContext } from '@hcengineering/server-core'
+import core, { TxFactory, type Ref, type Space, type Tx, type TxCreateDoc } from '@hcengineering/core'
 import tracker, { type Issue, type IssueRelation } from '@hcengineering/tracker'
-import { IssueRelationMiddleware } from '../issueRelation'
+import { rewriteLegacyIssueRelationCreates } from '../issueRelation'
 
 const factory = new TxFactory(core.account.System)
 const space = 'project' as Ref<Space>
@@ -30,33 +22,22 @@ function createRelation (collection: 'relations' | 'dependencies'): TxCreateDoc<
   ) as TxCreateDoc<IssueRelation>
 }
 
-async function run (txes: Tx[]): Promise<Tx[]> {
-  const next = {
-    tx: async (_ctx: MeasureContext, received: Tx[]) => {
-      expect(received).toBe(txes)
-      return {}
-    }
-  }
-  const middleware = await IssueRelationMiddleware.create(
-    {} as MeasureContext,
-    {} as PipelineContext,
-    next as unknown as Middleware
-  )
-  await middleware.tx({} as MeasureContext, txes)
+function run (txes: Tx[]): Tx[] {
+  rewriteLegacyIssueRelationCreates(txes)
   return txes
 }
 
-describe('IssueRelationMiddleware', () => {
-  it('rewrites legacy creates to the dependency collection', async () => {
+describe('rewriteLegacyIssueRelationCreates', () => {
+  it('rewrites legacy creates to the dependency collection', () => {
     const tx = createRelation('relations')
-    await run([tx])
+    run([tx])
     expect(tx.collection).toBe('dependencies')
   })
 
-  it('leaves current creates and other transaction types unchanged', async () => {
+  it('leaves current creates and other transaction types unchanged', () => {
     const current = createRelation('dependencies')
     const update = factory.createTxUpdateDoc(tracker.class.IssueRelation, space, current.objectId, { lag: 1 })
-    await run([current, update])
+    run([current, update])
     expect(current.collection).toBe('dependencies')
     expect(update.collection).toBeUndefined()
   })
