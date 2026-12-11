@@ -192,7 +192,7 @@ describe('migrateIssueDependencyCollection', () => {
       hierarchy: { getDomain: () => DOMAIN_TASK, getBaseClass: (_class: unknown) => _class }
     }
     const counterCtx = new MeasureMetricsContext('test', {})
-    counterCtx.contextData = { removedMap: new Map() } as any
+    counterCtx.contextData = { removedMap: new Map() }
     const counterUpdates = (await (counterMiddleware as any).processCollection(
       counterCtx,
       [oldClientCreate],
