@@ -922,8 +922,9 @@ export class WorkspaceImporter {
   ): Promise<void> {
     const blob = await attachment.blobProvider()
     if (blob === null) {
-      this.logger.error('Failed to read attachment file: ' + attachment.title)
-      return
+      const message = 'Failed to read attachment file: ' + attachment.title
+      this.logger.error(message)
+      throw new Error(message)
     }
 
     const file = new File([blob], attachment.title, { type: blob.type })
@@ -943,8 +944,9 @@ export class WorkspaceImporter {
           await this.createDrawing(blobId, drawing, spaceId)
         }
       }
-    } catch {
+    } catch (error) {
       this.logger.error('Failed to upload attachment file: ', attachment.title)
+      throw error
     }
   }
 
