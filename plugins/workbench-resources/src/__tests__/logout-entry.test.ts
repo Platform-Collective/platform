@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { getClient as getAccountClient } from '@hcengineering/account-client'
+import client, { type ClientFactoryOptions } from '@hcengineering/client'
 import login from '@hcengineering/login'
-import { getMetadata, getResource, setMetadata } from '@hcengineering/platform'
+import platform, { getMetadata, getResource, setMetadata } from '@hcengineering/platform'
 import presentation, { closeClient } from '@hcengineering/presentation'
 import { getCurrentLocation, navigate } from '@hcengineering/ui'
-import { connect } from '../connect'
+import { connect, disconnect } from '../connect'
 import { logOut } from '../utils'
 
 interface MockContext {
@@ -116,7 +117,9 @@ jest.mock('@hcengineering/platform', () => {
   const metadata = new Map<string, unknown>()
   return {
     __esModule: true,
-    default: { status: {} },
+    default: {
+      status: { SystemAccount: 'system-account', RegularAccount: 'regular-account', Unauthorized: 'unauthorized' }
+    },
     broadcastEvent: jest.fn(async () => {}),
     getMetadata: jest.fn((key: string) => metadata.get(key)),
     getResource: jest.fn(),
@@ -195,6 +198,7 @@ jest.mock('../plugin', () => ({
 const mockTokenPayloads: Record<string, { exp?: number, extra?: Record<string, string> }> = {}
 
 const selectWorkspace = jest.fn()
+let clientOptions: ClientFactoryOptions | undefined
 let finishCookieDeletion: () => void = () => {}
 const deleteCookie = jest.fn(async () => {
   await new Promise<void>((resolve) => {
@@ -210,17 +214,32 @@ describe('logout entry points with a pending DELETE /cookie', () => {
     const now = Math.floor(Date.now() / 1000)
     mockTokenPayloads['oidc-token'] = { exp: now + 3600, extra: { authMethod: 'oidc' } }
     mockTokenPayloads['password-token'] = { extra: {} }
+    clientOptions = undefined
+    Object.assign(globalThis, { document: { title: '' } })
     setMetadata(presentation.metadata.Token, null)
     setMetadata(login.metadata.AccountsUrl, 'https://accounts.example.test')
     jest.mocked(getCurrentLocation).mockReturnValue({ path: ['workbench', 'workspace'] })
     jest.mocked(getResource).mockImplementation(async (resource) => {
       if (resource === login.function.SelectWorkspace) return selectWorkspace as never
+      if (resource === login.function.FetchWorkspace) {
+        return (async () => [{}, { url: 'workspace', uuid: 'workspace-id' }, true]) as never
+      }
+      if (resource === client.function.GetClient) {
+        return (async (_token: string, _endpoint: string, options: ClientFactoryOptions) => {
+          clientOptions = options
+          return { close: jest.fn(async () => {}), findOne: jest.fn(async () => undefined) }
+        }) as never
+      }
       throw new Error(`Unexpected resource: ${resource}`)
     })
-    jest.mocked(getAccountClient).mockReturnValue({ deleteCookie } as unknown as ReturnType<typeof getAccountClient>)
+    jest.mocked(getAccountClient).mockReturnValue({
+      deleteCookie,
+      getSocialIds: jest.fn(async () => [{ _id: 'social-id', type: 'email', key: 'user@example.com' }])
+    } as unknown as ReturnType<typeof getAccountClient>)
   })
 
   afterEach(async () => {
+    await disconnect()
     finishCookieDeletion()
     await jest.runOnlyPendingTimersAsync()
     jest.useRealTimers()
@@ -265,6 +284,31 @@ describe('logout entry points with a pending DELETE /cookie', () => {
     expect(loggedOut).toHaveBeenCalledTimes(1)
     expect(getMetadata(presentation.metadata.Token)).toBeUndefined()
     expect(closeClient).toHaveBeenCalledTimes(1)
+  })
+
+  test('an unauthorized websocket clears a bounded OIDC session and closes the client in time', async () => {
+    setMetadata(presentation.metadata.Token, 'oidc-token')
+    selectWorkspace.mockResolvedValue([
+      {},
+      {
+        token: 'oidc-token',
+        workspace: 'workspace-id',
+        workspaceUrl: 'workspace',
+        endpoint: 'wss://workspace.example.test',
+        account: 'account-id',
+        role: 'ADMIN'
+      },
+      true
+    ])
+    await connect('Platform')
+
+    clientOptions?.onError(platform.status.Unauthorized)
+    await jest.advanceTimersByTimeAsync(1000)
+
+    expect(deleteCookie).toHaveBeenCalledTimes(1)
+    expect(getMetadata(presentation.metadata.Token)).toBeUndefined()
+    expect(closeClient).toHaveBeenCalledTimes(1)
+    expect(navigate).toHaveBeenCalledWith({ path: ['login'], query: {} })
   })
 
   test('ordinary logout of an unbounded session still waits for cookie deletion', async () => {
