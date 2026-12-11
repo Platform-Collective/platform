@@ -204,6 +204,7 @@ export interface IPCMainExposed {
   isAutoLaunchEnabled: () => Promise<boolean>
   onAutoLaunchSettingChanged: (callback: (enabled: boolean) => void) => void
 
+  openFindInPage: () => void
   onOpenFindBar: (callback: () => void) => void
   findInPage: (text: string, options?: DesktopFindInPageOptions) => Promise<number>
   stopFindInPage: (action: 'clearSelection' | 'keepSelection' | 'activateSelection') => Promise<void>

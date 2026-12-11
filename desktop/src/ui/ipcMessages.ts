@@ -45,6 +45,7 @@ export const IpcMessage = {
   HandleUpdateDownloadProgress: 'handle-update-download-progress',
   HandleAuth: 'handle-auth',
   OpenFindBar: 'open-find-bar',
+  OpenFindInPage: 'open-find-in-page',
   FindInPage: 'find-in-page',
   StopFindInPage: 'stop-find-in-page',
   FindInPageResult: 'find-in-page-result',
