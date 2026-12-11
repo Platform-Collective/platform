@@ -400,7 +400,15 @@ describe('bulk write HTTP', () => {
       expect(response.status).toBe(400)
     }
     const duplicate = await post('duplicate-id', {
-      groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: id }, { ...DOCUMENT, _id: id }] }]
+      groups: [
+        {
+          space: SPACE,
+          documents: [
+            { ...DOCUMENT, _id: id },
+            { ...DOCUMENT, _id: id }
+          ]
+        }
+      ]
     })
     expect(duplicate.status).toBe(400)
     expect(writes).toHaveLength(1)
@@ -419,7 +427,10 @@ describe('bulk write HTTP', () => {
       groups: [
         {
           space: SPACE,
-          documents: [{ ...DOCUMENT, _id: newId }, { ...DOCUMENT, _id: existing }]
+          documents: [
+            { ...DOCUMENT, _id: newId },
+            { ...DOCUMENT, _id: existing }
+          ]
         }
       ]
     })

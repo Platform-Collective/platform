@@ -293,7 +293,10 @@ export class BulkWrite {
     const accountReceipts = [...this.receipts.values()].filter((entry) => entry.actor === actor)
     if (accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size >= MAX_RECEIPTS) {
       const limited = accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT ? accountReceipts : [...this.receipts.values()]
-      const retryAfter = capacityRetryAfter(limited.map((entry) => entry.expires), now)
+      const retryAfter = capacityRetryAfter(
+        limited.map((entry) => entry.expires),
+        now
+      )
       throw new BulkWriteError(429, 'receipt_capacity', retryAfter)
     }
     const receipt: Receipt = { actor, hash, expires: Number.POSITIVE_INFINITY }
