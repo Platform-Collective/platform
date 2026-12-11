@@ -373,7 +373,9 @@ describe('OTP operator injection', () => {
         signUpEnabled: true,
         guestLoginAvailable: false,
         otpLoginEnabled: false,
-        workspaceCreationAllowed: expect.any(Boolean)
+        workspaceCreationAllowed: expect.any(Boolean),
+        publicJoinSignUpEnabled: true,
+        guestSettingsLocked: false
       })
     })
 

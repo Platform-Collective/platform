@@ -41,6 +41,7 @@ import {
   getLoginWithWorkspaceInfo,
   getWorkspacesInfo,
   updateLastVisit,
+  join,
   releaseSocialId,
   loginAsGuest,
   getLoginCapabilities,
@@ -66,6 +67,7 @@ import {
   canMergeSpecifiedPersons,
   getMethods
 } from '../operations'
+import { overrideAccountConfigurationForTests } from '../config'
 import { accountPlugin } from '../plugin'
 
 // Mock platform
@@ -123,7 +125,8 @@ describe('account operations', () => {
 
   const mockDb = {
     account: {
-      findOne: jest.fn()
+      findOne: jest.fn(),
+      update: jest.fn()
     },
     workspace: {
       findOne: jest.fn()
@@ -134,6 +137,7 @@ describe('account operations', () => {
       update: jest.fn()
     },
     getWorkspaceRole: jest.fn(),
+    assignWorkspace: jest.fn(),
     getWorkspaceMembers: jest.fn(),
     unassignWorkspace: jest.fn(),
     updateWorkspaceRole: jest.fn(),
@@ -141,7 +145,8 @@ describe('account operations', () => {
       findOne: jest.fn()
     },
     socialId: {
-      findOne: jest.fn()
+      findOne: jest.fn(),
+      find: jest.fn()
     },
     mailboxSecret: {
       findOne: jest.fn()
@@ -352,7 +357,9 @@ describe('account operations', () => {
         signUpEnabled: true,
         guestLoginAvailable: true,
         otpLoginEnabled: true,
-        workspaceCreationAllowed: false
+        workspaceCreationAllowed: false,
+        publicJoinSignUpEnabled: true,
+        guestSettingsLocked: false
       })
     })
 
@@ -444,6 +451,62 @@ describe('account operations', () => {
           role: AccountRole.Owner
         })
       ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+    })
+  })
+
+  describe('join', () => {
+    test('allows an existing account to join a public workspace by URL in invite-or-SSO mode', async () => {
+      const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+      const password = 'existing-account-password'
+      const salt = Buffer.from('existing-account-salt')
+      const publicWorkspace = {
+        ...mockWorkspace,
+        allowReadOnlyGuest: true,
+        allowGuestSignUp: true
+      }
+      const joinResult = { account: mockAccount.uuid, workspace: mockWorkspace.uuid } as any
+
+      try {
+        ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(publicWorkspace)
+        ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue({
+          _id: 'existing-email-social-id',
+          personUuid: mockAccount.uuid,
+          verifiedOn: Date.now()
+        })
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({
+          uuid: mockAccount.uuid,
+          hash: utils.hashWithSalt(password, salt),
+          salt
+        })
+        ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({
+          uuid: mockAccount.uuid,
+          firstName: 'Existing',
+          lastName: 'Account'
+        })
+        jest.spyOn(utils, 'doJoinByInvite').mockResolvedValue(joinResult)
+
+        await expect(
+          join(mockCtx, mockDb, mockBranding, mockToken, {
+            email: 'existing@example.com',
+            password,
+            inviteId: '',
+            workspaceUrl: mockWorkspace.url
+          })
+        ).resolves.toEqual(joinResult)
+
+        expect(mockDb.account.findOne).toHaveBeenCalledWith({ uuid: mockAccount.uuid })
+        expect(utils.doJoinByInvite).toHaveBeenCalledWith(
+          mockCtx,
+          mockDb,
+          mockBranding,
+          expect.any(String),
+          mockAccount.uuid,
+          publicWorkspace,
+          undefined
+        )
+      } finally {
+        restoreConfiguration()
+      }
     })
   })
 
@@ -1052,6 +1115,20 @@ describe('account operations', () => {
         })
       })
 
+      test('denies a grant from provisioning a new account in invite-or-SSO mode', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+        try {
+          ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(null)
+
+          await expect(getLoginInfoByToken(mockCtx, mockDb, mockBranding, mockToken)).rejects.toThrow(
+            new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+          )
+          expect(mockDb.assignWorkspace).not.toHaveBeenCalled()
+        } finally {
+          restoreConfiguration()
+        }
+      })
+
       test('should request firstName/lastName if not provided for new account', async () => {
         ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(null)
         ;(mockDb.person.findOne as jest.Mock).mockResolvedValue(null)
@@ -1091,6 +1168,26 @@ describe('account operations', () => {
           endpoint: expect.any(String),
           role: AccountRole.Guest
         })
+      })
+
+      test('allows an existing automatic account to redeem a grant in invite-or-SSO mode', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+        try {
+          ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: grantAccount, automatic: true })
+          ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({
+            uuid: grantAccount,
+            firstName: grantFirstName,
+            lastName: grantLastName
+          })
+          ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.User)
+          ;(mockDb.socialId.find as jest.Mock).mockResolvedValue([{ _id: 'social-id-1' }])
+
+          const result = await getLoginInfoByToken(mockCtx, mockDb, mockBranding, mockToken)
+
+          expect(result).toEqual(expect.objectContaining({ account: grantAccount, workspace: grantWorkspace.uuid }))
+        } finally {
+          restoreConfiguration()
+        }
       })
 
       test('should return null for grant with existing non-automatic account', async () => {
@@ -2031,9 +2128,7 @@ describe('account operations', () => {
       }
 
       test('should report both signUp and guest available by default when guest person exists', async () => {
-        const prevSignup = process.env.DISABLE_SIGNUP
         const prevGuest = process.env.DISABLE_GUEST_LOGIN
-        delete process.env.DISABLE_SIGNUP
         delete process.env.DISABLE_GUEST_LOGIN
         try {
           ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ uuid: readOnlyGuestAccountUuid })
@@ -2044,18 +2139,17 @@ describe('account operations', () => {
             signUpEnabled: true,
             guestLoginAvailable: true,
             otpLoginEnabled: true,
-            workspaceCreationAllowed: true
+            workspaceCreationAllowed: true,
+            publicJoinSignUpEnabled: true,
+            guestSettingsLocked: false
           })
         } finally {
-          restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
         }
       })
 
       test('should report guestLoginAvailable=false when guest person missing', async () => {
-        const prevSignup = process.env.DISABLE_SIGNUP
         const prevGuest = process.env.DISABLE_GUEST_LOGIN
-        delete process.env.DISABLE_SIGNUP
         delete process.env.DISABLE_GUEST_LOGIN
         try {
           ;(mockDb.person.findOne as jest.Mock).mockResolvedValue(null)
@@ -2066,18 +2160,18 @@ describe('account operations', () => {
             signUpEnabled: true,
             guestLoginAvailable: false,
             otpLoginEnabled: true,
-            workspaceCreationAllowed: true
+            workspaceCreationAllowed: true,
+            publicJoinSignUpEnabled: true,
+            guestSettingsLocked: false
           })
         } finally {
-          restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
         }
       })
 
-      test('should report signUpEnabled=false when DISABLE_SIGNUP=true', async () => {
-        const prevSignup = process.env.DISABLE_SIGNUP
+      test('should report signUpEnabled=false when disableSignup=true', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ disableSignup: true })
         const prevGuest = process.env.DISABLE_GUEST_LOGIN
-        process.env.DISABLE_SIGNUP = 'true'
         delete process.env.DISABLE_GUEST_LOGIN
         try {
           ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ uuid: readOnlyGuestAccountUuid })
@@ -2088,18 +2182,41 @@ describe('account operations', () => {
             signUpEnabled: false,
             guestLoginAvailable: true,
             otpLoginEnabled: true,
-            workspaceCreationAllowed: true
+            workspaceCreationAllowed: true,
+            publicJoinSignUpEnabled: true,
+            guestSettingsLocked: false
           })
         } finally {
-          restoreEnv('DISABLE_SIGNUP', prevSignup)
+          restoreConfiguration()
+          restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
+        }
+      })
+
+      test('should report signUpEnabled=false in invite-or-SSO mode', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+        const prevGuest = process.env.DISABLE_GUEST_LOGIN
+        delete process.env.DISABLE_GUEST_LOGIN
+        try {
+          ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ uuid: readOnlyGuestAccountUuid })
+
+          const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
+
+          expect(result).toEqual({
+            signUpEnabled: false,
+            guestLoginAvailable: true,
+            otpLoginEnabled: true,
+            workspaceCreationAllowed: true,
+            publicJoinSignUpEnabled: false,
+            guestSettingsLocked: true
+          })
+        } finally {
+          restoreConfiguration()
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
         }
       })
 
       test('should report guestLoginAvailable=false when DISABLE_GUEST_LOGIN=true (no DB lookup)', async () => {
-        const prevSignup = process.env.DISABLE_SIGNUP
         const prevGuest = process.env.DISABLE_GUEST_LOGIN
-        delete process.env.DISABLE_SIGNUP
         process.env.DISABLE_GUEST_LOGIN = 'true'
         try {
           ;(mockDb.person.findOne as jest.Mock).mockClear()
@@ -2110,19 +2227,18 @@ describe('account operations', () => {
             signUpEnabled: true,
             guestLoginAvailable: false,
             otpLoginEnabled: true,
-            workspaceCreationAllowed: true
+            workspaceCreationAllowed: true,
+            publicJoinSignUpEnabled: true,
+            guestSettingsLocked: false
           })
           expect(mockDb.person.findOne).not.toHaveBeenCalled()
         } finally {
-          restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
         }
       })
 
       test('L-AUTH-1: caches the guest-person lookup within TTL (single DB hit)', async () => {
-        const prevSignup = process.env.DISABLE_SIGNUP
         const prevGuest = process.env.DISABLE_GUEST_LOGIN
-        delete process.env.DISABLE_SIGNUP
         delete process.env.DISABLE_GUEST_LOGIN
         try {
           ;(mockDb.person.findOne as jest.Mock).mockClear()
@@ -2131,22 +2247,19 @@ describe('account operations', () => {
           const r1 = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
           const r2 = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(r1).toEqual({
+          const expected = {
             signUpEnabled: true,
             guestLoginAvailable: true,
             otpLoginEnabled: true,
-            workspaceCreationAllowed: true
-          })
-          expect(r2).toEqual({
-            signUpEnabled: true,
-            guestLoginAvailable: true,
-            otpLoginEnabled: true,
-            workspaceCreationAllowed: true
-          })
+            workspaceCreationAllowed: true,
+            publicJoinSignUpEnabled: true,
+            guestSettingsLocked: false
+          }
+          expect(r1).toEqual(expected)
+          expect(r2).toEqual(expected)
           // Second call within TTL must be served from cache -> exactly one DB hit.
           expect(mockDb.person.findOne).toHaveBeenCalledTimes(1)
         } finally {
-          restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
         }
       })
@@ -2390,9 +2503,8 @@ describe('account operations', () => {
         }
       })
 
-      test('should fail with Forbidden when DISABLE_SIGNUP=true', async () => {
-        const prev = process.env.DISABLE_SIGNUP
-        process.env.DISABLE_SIGNUP = 'true'
+      test('should fail with Forbidden when disableSignup=true', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ disableSignup: true })
         const signUpByEmailSpy = jest.spyOn(utils, 'signUpByEmail')
         try {
           await expect(
@@ -2405,11 +2517,23 @@ describe('account operations', () => {
           ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
           expect(signUpByEmailSpy).not.toHaveBeenCalled()
         } finally {
-          if (prev === undefined) {
-            delete process.env.DISABLE_SIGNUP
-          } else {
-            process.env.DISABLE_SIGNUP = prev
-          }
+          restoreConfiguration()
+        }
+      })
+
+      test('should fail with Forbidden in invite-or-SSO mode', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+        try {
+          await expect(
+            signUp(mockCtx, mockDb, mockBranding, mockToken, {
+              email: mockEmail,
+              password: mockPassword,
+              firstName: mockFirstName,
+              lastName: mockLastName
+            })
+          ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+        } finally {
+          restoreConfiguration()
         }
       })
     })
@@ -2639,9 +2763,8 @@ describe('account operations', () => {
         }
       })
 
-      test('should fail with Forbidden when DISABLE_SIGNUP=true', async () => {
-        const prev = process.env.DISABLE_SIGNUP
-        process.env.DISABLE_SIGNUP = 'true'
+      test('should fail with Forbidden when disableSignup=true', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ disableSignup: true })
         const getEmailSocialIdSpy = jest.spyOn(utils, 'getEmailSocialId')
         try {
           await expect(
@@ -2653,11 +2776,22 @@ describe('account operations', () => {
           ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
           expect(getEmailSocialIdSpy).not.toHaveBeenCalled()
         } finally {
-          if (prev === undefined) {
-            delete process.env.DISABLE_SIGNUP
-          } else {
-            process.env.DISABLE_SIGNUP = prev
-          }
+          restoreConfiguration()
+        }
+      })
+
+      test('should fail with Forbidden in invite-or-SSO mode', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+        try {
+          await expect(
+            signUpOtp(mockCtx, mockDb, mockBranding, mockToken, {
+              email: mockEmail,
+              firstName: mockFirstName,
+              lastName: mockLastName
+            })
+          ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+        } finally {
+          restoreConfiguration()
         }
       })
     })
@@ -2665,6 +2799,31 @@ describe('account operations', () => {
     describe('validateOtp', () => {
       beforeEach(() => {
         jest.spyOn(utils, 'setPassword').mockResolvedValue()
+      })
+
+      test('does not create an account from a pending signup OTP in invite-or-SSO mode', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+        const mockSocialId: SocialId = {
+          _id: 'social-id' as PersonId,
+          personUuid: mockPersonId,
+          type: SocialIdType.EMAIL,
+          value: mockEmail,
+          key: `email:${mockEmail}`
+        }
+        try {
+          jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(mockSocialId)
+          jest.spyOn(utils, 'verifyOtpAttempt').mockResolvedValue('valid')
+          jest.spyOn(utils, 'createAccount').mockResolvedValue('huly-social-id' as PersonId)
+          ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(null)
+
+          await expect(
+            validateOtp(mockCtx, mockDb, mockBranding, mockToken, { email: mockEmail, code: '123456' })
+          ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+          expect(utils.createAccount).not.toHaveBeenCalled()
+          expect(mockDb.otp.deleteMany).not.toHaveBeenCalled()
+        } finally {
+          restoreConfiguration()
+        }
       })
 
       test('should validate OTP and create account for signup', async () => {
@@ -3033,6 +3192,47 @@ describe('account operations', () => {
         inviteId: mockInviteId,
         workspaceUrl: mockWorkspaceUrl
       }
+
+      test('denies public workspace signup without an invite in invite-or-SSO mode', async () => {
+        const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+        const getWorkspaceJoinInfoSpy = jest.spyOn(utils, 'getWorkspaceJoinInfo')
+        try {
+          await expect(
+            signUpJoin(mockCtx, mockDb, mockBranding, mockToken, { ...baseParams, inviteId: '' })
+          ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+          expect(getWorkspaceJoinInfoSpy).not.toHaveBeenCalled()
+        } finally {
+          restoreConfiguration()
+        }
+      })
+
+      test('allows signup with a valid invite in invite-or-SSO mode', async () => {
+        const mockSocialId = 'social-id' as PersonId
+        const joinResult = { account: mockAccountId, workspace: mockWorkspaceUuid } as any
+        const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+        try {
+          jest.spyOn(utils, 'getWorkspaceJoinInfo').mockResolvedValue({
+            email: mockEmail,
+            invite: mockInvite,
+            workspace: mockWorkspace
+          })
+          jest.spyOn(utils, 'signUpByEmail').mockResolvedValue({ account: mockAccountId, socialId: mockSocialId })
+          jest.spyOn(utils, 'confirmHulyIds').mockResolvedValue()
+          jest.spyOn(utils, 'doJoinByInvite').mockResolvedValue(joinResult)
+          ;(getMetadata as jest.Mock).mockReturnValue('')
+
+          await expect(signUpJoin(mockCtx, mockDb, mockBranding, mockToken, baseParams)).resolves.toEqual(joinResult)
+          expect(utils.getWorkspaceJoinInfo).toHaveBeenCalledWith(
+            mockCtx,
+            mockDb,
+            mockEmail,
+            mockInviteId,
+            mockWorkspaceUrl
+          )
+        } finally {
+          restoreConfiguration()
+        }
+      })
 
       test('should NOT auto-confirm and should send confirmation with invite info when MAIL_URL is configured', async () => {
         const mockSocialId = {
