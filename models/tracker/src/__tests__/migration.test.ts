@@ -13,6 +13,7 @@ import core, {
   TxFactory,
   TxProcessor,
   findProperty,
+  type Data,
   type Doc,
   type Domain,
   type FindOptions,
@@ -163,16 +164,24 @@ describe('migrateIssueDependencyCollection', () => {
     expect(update).not.toHaveBeenCalled()
 
     const oldClientFactory = new TxFactory(core.account.System)
+    const oldClientAttributes: Data<IssueRelation> = {
+      attachedTo: source,
+      attachedToClass: tracker.class.Issue,
+      collection: 'relations',
+      target,
+      kind: 'finish-to-start',
+      lag: 0
+    }
     const oldClientCreate = oldClientFactory.createTxCollectionCUD(
       tracker.class.Issue,
       source,
       core.space.Workspace,
       'relations',
-      oldClientFactory.createTxCreateDoc<IssueRelation>(tracker.class.IssueRelation, core.space.Workspace, {
-        target,
-        kind: 'finish-to-start',
-        lag: 0
-      })
+      oldClientFactory.createTxCreateDoc<IssueRelation>(
+        tracker.class.IssueRelation,
+        core.space.Workspace,
+        oldClientAttributes
+      )
     )
     rewriteLegacyIssueRelationCreates([oldClientCreate])
     expect(oldClientCreate.collection).toBe('dependencies')
