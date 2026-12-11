@@ -18,7 +18,7 @@
   import preference, { SpacePreference } from '@hcengineering/preference'
   import { createQuery, getClient, isAdminUser } from '@hcengineering/presentation'
   import { Scroller, NavItem, Component } from '@hcengineering/ui'
-  import { NavLink } from '@hcengineering/view-resources'
+  import { NavLink, selectedFilterStore, setFilters } from '@hcengineering/view-resources'
   import {
     getStarredSpaces,
     type Application,
@@ -26,6 +26,7 @@
     type SpecialNavModel
   } from '@hcengineering/workbench'
   import { getSpecialSpaceClass } from '../utils'
+  import { shouldResetSavedViewOnNavigation } from '../savedView'
   import SpacesNav from './navigator/SpacesNav.svelte'
   import StarredNav from './navigator/StarredNav.svelte'
   import TreeSeparator from './navigator/TreeSeparator.svelte'
@@ -152,6 +153,13 @@
   }
 
   let menuSelection: boolean = false
+
+  // Opening a page from the navigator leaves another user's saved view of that page.
+  function resetForeignSavedView(specialId: string): void {
+    if (!shouldResetSavedViewOnNavigation($selectedFilterStore, specialId, getCurrentAccount().socialIds)) return
+    selectedFilterStore.set(undefined)
+    setFilters([])
+  }
 </script>
 
 {#if model}
@@ -162,7 +170,13 @@
           <TreeSeparator line />
         {/if}
         {#await checkIsDisabled(special) then disabled}
-          <NavLink space={special.id} {disabled}>
+          <NavLink
+            space={special.id}
+            {disabled}
+            on:click={() => {
+              resetForeignSavedView(special.id)
+            }}
+          >
             <NavItem
               label={special.label}
               icon={special.icon}
