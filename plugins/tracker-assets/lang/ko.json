@@ -345,7 +345,12 @@
         "TimerPastMidnight": "타이머가 자정을 넘겨 실행되었습니다. 저장하기 전에 보고서 날짜와 측정된 시간을 확인하세요.",
         "LogTimerToAnotherIssue": "다른 이슈에 시간 기록…",
         "TimeReportAlreadySaved": "이 시간 보고서는 이미 저장되었습니다",
-        "TimeReportSaveFailed": "시간 보고서를 저장하지 못했습니다"
+        "TimeReportSaveFailed": "시간 보고서를 저장하지 못했습니다",
+        "CreateIssueFromMessage": "이슈 만들기",
+        "SourceMessage": "원본 메시지",
+        "CopyingAttachments": "첨부 파일 복사 중… {current}/{total}",
+        "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다.",
+        "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}."
     },
     "status": {}
 }
