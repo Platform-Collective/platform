@@ -59,7 +59,7 @@
     "TrainingReleasedOn": "Data publikacji",
     "TrainingRequest": "Wniosek szkoleniowy",
     "TrainingRequestAssign": "Przydziel wniosek",
-    "TrainingRequestAttempt": "{index, plural =1 {Próba} few {Próby #} other {Prób #}}/{total}",
+    "TrainingRequestAttempt": "Próba {index}/{total}",
     "TrainingRequestCancel": "Anuluj wniosek",
     "TrainingRequestCanceledBy": "Anulowany przez",
     "TrainingRequestCanceledDate": "Data anulowania",
@@ -99,6 +99,6 @@
     "ViewSentRequests": "Wnioski szkolonych",
     "ViewTraineesResults": "Wyniki szkolonych",
     "ConfigLabel": "Szkolenia",
-    "ConfigDescription": "Rozszerzenie do zarządzania szkoleniami"
+    "ConfigDescription": "Planuj szkolenia i zarządzaj nimi."
   }
 }

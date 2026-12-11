@@ -1,7 +1,7 @@
 {
   "string": {
     "ConfigLabel": "Testmanagement",
-    "ConfigDescription": "Erweiterung zur Verwaltung von Testfällen",
+    "ConfigDescription": "Testfälle organisieren und verwalten.",
     "TestCaseType": "Typ",
     "TestCasePriority": "Priorität",
     "TestCaseStatus": "Status",

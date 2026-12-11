@@ -30,7 +30,7 @@
     "PRClosedAt": "关闭于",
     "MergeCommitSHA": "合并提交 SHA",
     "ConfigLabel": "Github",
-    "ConfigDescription": "与 Github 的双向同步",
+    "ConfigDescription": "与 GitHub 同步议题和拉取请求。",
     "Authorize": "授权 {title} GitHub 应用",
     "ReAuthorize": "重新授权 {title} GitHub 应用",
     "PleaseAuthorizeAs": "您需要授权 {title} GitHub 应用以访问您的 GitHub 账户。",

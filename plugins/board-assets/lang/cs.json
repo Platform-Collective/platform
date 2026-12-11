@@ -101,7 +101,7 @@
     "DeleteChecklist": "Smazat kontrolní seznam",
     "DeleteChecklistConfirm": "Smazání kontrolního seznamu je nevratné.",
     "ConvertToCard": "Převést na kartu",
-    "ConfigLabel": "Nástěnka",
+    "ConfigLabel": "Nástěnky",
     "ConfigDescription": "Rozšíření pro správu Kanban nástěnek."
   }
 }

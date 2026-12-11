@@ -101,7 +101,7 @@
     "DeleteChecklist": "Kontrol listesini sil",
     "DeleteChecklistConfirm": "Kontrol listesini silme kalıcıdır ve geri almanın yolu yoktur.",
     "ConvertToCard": "Karta dönüştür",
-    "ConfigLabel": "Pano",
+    "ConfigLabel": "Panolar",
     "ConfigDescription": "Kanban panolarını yönetmek için uzantı."
   }
 }

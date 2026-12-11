@@ -1,7 +1,7 @@
 {
   "string": {
     "ConfigLabel": "Test Management",
-    "ConfigDescription": "Extension to manage test cases",
+    "ConfigDescription": "Organize and manage test cases.",
     "TestCaseType": "Type",
     "TestCasePriority": "Priority",
     "TestCaseStatus": "Status",
