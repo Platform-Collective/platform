@@ -23,12 +23,26 @@ export interface CacheConfig {
   gcInterval: number | undefined // interval in seconds to run garbage collection
 }
 
+export interface LibreOfficeConfig {
+  concurrency: number // maximum number of LibreOffice processes running at the same time
+  timeout: number // conversion timeout in milliseconds
+  firstPageOnly: boolean // export only the first page of the document (requires LibreOffice 7.4+)
+  embeddedThumbnails: boolean // use thumbnails stored inside of documents for small previews
+  maxFileSize: number // documents larger than this size in bytes are not converted
+}
+
 export interface Config {
   Port: number
   Secret: string
   ServiceID: string
   AccountsUrl?: string
   Cache: CacheConfig
+  LibreOffice: LibreOfficeConfig
+}
+
+function parsePositiveInt (value: string | undefined, defaultValue: number): number {
+  const parsed = parseInt(value ?? '')
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : defaultValue
 }
 
 const config: Config = (() => {
@@ -41,6 +55,13 @@ const config: Config = (() => {
       cachePath: process.env.CACHE_PATH,
       cacheSize: parseInt(process.env.CACHE_SIZE ?? '1024') * 1024 * 1024,
       gcInterval: parseInt(process.env.CACHE_GC_INTERVAL ?? '300') * 1000
+    },
+    LibreOffice: {
+      concurrency: parsePositiveInt(process.env.LIBREOFFICE_CONCURRENCY, 2),
+      timeout: parsePositiveInt(process.env.LIBREOFFICE_TIMEOUT, 60) * 1000,
+      firstPageOnly: process.env.LIBREOFFICE_FIRST_PAGE_ONLY !== 'false',
+      embeddedThumbnails: process.env.LIBREOFFICE_EMBEDDED_THUMBNAILS !== 'false',
+      maxFileSize: parsePositiveInt(process.env.LIBREOFFICE_MAX_FILE_SIZE, 50) * 1024 * 1024
     }
   }
 

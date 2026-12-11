@@ -79,7 +79,14 @@ async function startPreview (accountsUrl?: string): Promise<PreviewServer> {
     Secret: 'preview-test-secret',
     ServiceID: 'preview-test',
     AccountsUrl: accountsUrl,
-    Cache: { enabled: false, cachePath: undefined, cacheSize: undefined, gcInterval: undefined }
+    Cache: { enabled: false, cachePath: undefined, cacheSize: undefined, gcInterval: undefined },
+    LibreOffice: {
+      concurrency: 1,
+      timeout: 60 * 1000,
+      firstPageOnly: true,
+      embeddedThumbnails: true,
+      maxFileSize: 50 * 1024 * 1024
+    }
   })
   const app = express()
   app.use((_req, _res, next) => {
