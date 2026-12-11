@@ -1,16 +1,32 @@
 import { uncompress } from 'snappyjs'
 
-export async function withRetry<T> (fn: () => Promise<T>, ignoreAttemptCheck?: (err: any) => boolean): Promise<T> {
+interface RetryOptions {
+  retry?: boolean
+  rateLimitRetryDeadline?: number
+}
+
+export async function withRetry<T> (
+  fn: () => Promise<T>,
+  ignoreAttemptCheck?: (err: any) => boolean,
+  options?: RetryOptions
+): Promise<T> {
   const maxRetries = 3
-  for (let attempt = 0; ; attempt++) {
+  const rateLimitRetryDeadline = options?.rateLimitRetryDeadline
+  let attempt = 0
+  for (;;) {
     try {
       return await fn()
     } catch (err: unknown) {
-      if (attempt === maxRetries - 1) throw err
+      if (rateLimitRetryDeadline !== undefined && ignoreAttemptCheck?.(err) === true) {
+        if (Date.now() >= rateLimitRetryDeadline) throw err
+        continue
+      }
+      if (options?.retry === false || attempt === maxRetries - 1) throw err
       // Some callers already wait for the server's requested delay.
-      if (ignoreAttemptCheck?.(err) !== true) {
+      if (rateLimitRetryDeadline !== undefined || ignoreAttemptCheck?.(err) !== true) {
         await new Promise((resolve) => setTimeout(resolve, Math.pow(2, attempt) * 100))
       }
+      attempt++
     }
   }
 }

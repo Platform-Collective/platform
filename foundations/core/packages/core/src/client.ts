@@ -55,6 +55,8 @@ export type TxHandler = (...tx: Tx[]) => void
 
 export interface DomainRequestOptions {
   retry?: boolean
+  /** Maximum total time in milliseconds to retry pre-execution 429 responses. Defaults to 120000. */
+  retryTimeout?: number
 }
 /**
  * @public

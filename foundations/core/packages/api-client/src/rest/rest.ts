@@ -69,6 +69,7 @@ export async function connectRest (url: string, options: AuthOptions): Promise<R
 }
 
 const rateLimitError = 'rate-limit'
+const defaultRateLimitRetryTimeout = 120000
 
 function isRLE (err: any): boolean {
   return err.message === rateLimitError
@@ -401,23 +402,28 @@ export class RestClientImpl implements RestClient {
     options?: DomainRequestOptions
   ): Promise<DomainResult<T>> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/request/${domain}/${this.workspace}`)
+    const rateLimitRetryDeadline = Date.now() + (options?.retryTimeout ?? defaultRateLimitRetryTimeout)
 
     await this.checkRate()
-    return await withRetry(async () => {
-      const response = await fetch(requestUrl, {
-        method: 'POST',
-        headers: this.jsonHeaders(),
-        keepalive: true,
-        body: JSON.stringify(params)
-      })
-      if (!response.ok) {
-        await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
-      }
-      this.updateRateLimit(response)
-      const value = await extractJson<T>(response)
-      return { domain, value }
-    }, isRLE)
+    return await withRetry(
+      async () => {
+        const response = await fetch(requestUrl, {
+          method: 'POST',
+          headers: this.jsonHeaders(),
+          keepalive: true,
+          body: JSON.stringify(params)
+        })
+        if (!response.ok) {
+          await this.checkRateLimits(response)
+          throw new PlatformError(unknownError(response.statusText))
+        }
+        this.updateRateLimit(response)
+        const value = await extractJson<T>(response)
+        return { domain, value }
+      },
+      isRLE,
+      { retry: options?.retry === true, rateLimitRetryDeadline }
+    )
   }
 
   async ensurePerson (
