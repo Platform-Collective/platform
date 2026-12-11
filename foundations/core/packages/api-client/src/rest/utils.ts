@@ -1,5 +1,11 @@
 import { uncompress } from 'snappyjs'
 
+export class RateLimitError extends Error {
+  constructor (readonly deadlineExceeded: boolean = false) {
+    super('rate-limit')
+  }
+}
+
 interface RetryOptions {
   retry?: boolean
   rateLimitRetryDeadline?: number
@@ -17,6 +23,7 @@ export async function withRetry<T> (
     try {
       return await fn()
     } catch (err: unknown) {
+      if (err instanceof RateLimitError && err.deadlineExceeded) throw err
       if (rateLimitRetryDeadline !== undefined && ignoreAttemptCheck?.(err) === true) {
         if (Date.now() >= rateLimitRetryDeadline) throw err
         continue

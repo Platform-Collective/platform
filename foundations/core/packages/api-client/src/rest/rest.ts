@@ -57,7 +57,7 @@ import { PlatformError, type Status, unknownError } from '@hcengineering/platfor
 import { AuthOptions } from '../types'
 import { getWorkspaceToken } from '../utils'
 import type { EnsurePersonOptions, RestClient } from './types'
-import { extractJson, withRetry } from './utils'
+import { extractJson, RateLimitError, withRetry } from './utils'
 
 export function createRestClient (endpoint: string, workspaceId: string, token: string): RestClient {
   return new RestClientImpl(endpoint, workspaceId, token)
@@ -285,10 +285,10 @@ export class RestClientImpl implements RestClient {
             : 1000) // Default to 1 seconds if no headers are provided
       const wait = Number.isFinite(waitTime) && waitTime > 0 ? waitTime : 1000
       if (rateLimitRetryDeadline !== undefined && Date.now() + wait >= rateLimitRetryDeadline) {
-        throw new Error(rateLimitError)
+        throw new RateLimitError(true)
       }
       await new Promise((resolve) => setTimeout(resolve, wait))
-      throw new Error(rateLimitError)
+      throw new RateLimitError()
     }
   }
 
