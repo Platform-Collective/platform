@@ -135,8 +135,9 @@ class TestStorage extends BaseMiddleware {
   }
 
   /** Storage-level read by ID: every class of the domain, independent of read access. */
-  load(domain: Domain, ids: Ref<Doc>[]): Doc[] {
-    return this.ofDomain(domain).filter((doc) => ids.includes(doc._id))
+  async load(ctx: MeasureContext, domain: Domain, ids: Ref<Doc>[]): Promise<Doc[]> {
+    const docs = await this.data.load(ctx, domain, ids)
+    return docs.filter((doc) => this.context.hierarchy.getDomain(doc._class) === domain)
   }
 
   override async tx(_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
@@ -144,7 +145,7 @@ class TestStorage extends BaseMiddleware {
     for (const tx of txes) {
       if (tx._class === core.class.TxCreateDoc) {
         const create = tx as TxCreateDoc<Doc>
-        if (this.hierarchy.getDomain(create.objectClass) === this.hooks.failDomain) {
+        if (this.context.hierarchy.getDomain(create.objectClass) === this.hooks.failDomain) {
           throw new Error('insert failed')
         }
         if (this.hooks.skipIds.has(create.objectId)) continue
@@ -154,9 +155,6 @@ class TestStorage extends BaseMiddleware {
     return {}
   }
 
-  private ofDomain(domain: Domain): Doc[] {
-    return this.data.findAllSync(core.class.Doc, {}).filter((doc) => this.hierarchy.getDomain(doc._class) === domain)
-  }
 }
 
 describe('bulk write HTTP', () => {
