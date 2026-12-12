@@ -166,6 +166,8 @@ const DOCUMENT_FIELDS = new Set([
 ])
 
 function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
+  // A class has to opt in. The exclusions below stay as a second line of defence.
+  if (hierarchy.classHierarchyMixin(item.class, core.mixin.BulkCreate)?.enabled !== true) return false
   if (hierarchy.findClass(item.class)?.kind !== ClassifierKind.CLASS) return false
   if (
     !hierarchy.isDerived(item.class, core.class.Doc) ||
