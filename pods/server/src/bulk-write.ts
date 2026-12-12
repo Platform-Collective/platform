@@ -268,10 +268,7 @@ async function checkSuppliedIds (
  * the whole group was stored.
  * Returns undefined when the pipeline has no storage-level access.
  */
-async function storedCompletely (
-  ctx: ClientSessionCtx,
-  txes: TxCreateDoc<Doc>[]
-): Promise<boolean | undefined> {
+async function storedCompletely(ctx: ClientSessionCtx, txes: TxCreateDoc<Doc>[]): Promise<boolean | undefined> {
   const storage = ctx.pipeline.context.lowLevelStorage
   if (storage === undefined) return undefined
   const hierarchy = ctx.pipeline.context.hierarchy

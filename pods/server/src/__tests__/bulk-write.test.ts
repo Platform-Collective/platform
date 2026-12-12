@@ -256,7 +256,7 @@ describe('bulk write HTTP', () => {
         return storage.load(domain, ids)
       }
     }
-    context.lowLevelStorage = lowLevel as unknown as NonNullable<PipelineContext['lowLevelStorage']>
+    context.lowLevelStorage = lowLevel
     spaces = new TxFactory(core.account.System)
     const spaceAttributes: Array<[Ref<Space>, Data<Space>]> = [
       [MEMBER, { name: 'Member space', description: '', private: true, archived: false, members: [USER, SECOND_USER] }],
