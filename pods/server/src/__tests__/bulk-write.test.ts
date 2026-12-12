@@ -20,6 +20,7 @@ import core, {
   type DocumentUpdate,
   type Domain,
   type FindResult,
+  type Interface,
   type MeasureContext,
   type PersonId,
   type Ref,
@@ -64,6 +65,8 @@ const SIBLING = 'test.class.BulkSibling' as Ref<Class<Doc>>
 const PLAIN = 'test.class.BulkPlain' as Ref<Class<Doc>>
 const OTHER = 'test.class.BulkOther' as Ref<Class<Doc>>
 const PROTECTED_CLASS = 'test.class.Configuration' as Ref<Class<Doc>>
+const INTERFACE = 'test.interface.BulkInterface' as Ref<Interface<Doc>>
+const UNKNOWN_CLASS = 'test.class.Unknown' as Ref<Class<Doc>>
 const DOCUMENT = { class: EXAMPLE, attributes: {} }
 
 interface StorageHooks {
@@ -71,6 +74,8 @@ interface StorageHooks {
   rejectSpaceLookupsAfter: number
   // Rejects document lookups by ID, the reads that surround a submission.
   rejectReads: boolean
+  // Error thrown by storage-level reads, including readback after a submission.
+  readError: Error | undefined
   // Creates of these IDs resolve without storing the document, like a swallowed storage error.
   skipIds: Set<Ref<Doc>>
   // Creates of this domain reject after the earlier documents of the same submission were stored.
@@ -163,6 +168,7 @@ describe('bulk write HTTP', () => {
     hooks = {
       rejectSpaceLookupsAfter: Number.POSITIVE_INFINITY,
       rejectReads: false,
+      readError: undefined,
       skipIds: new Set(),
       failDomain: undefined
     }
@@ -194,6 +200,12 @@ describe('bulk write HTTP', () => {
         extends: core.class.Class,
         domain: DOMAIN_MODEL
       }),
+      model.createTxCreateDoc(
+        core.class.Interface,
+        core.space.Model,
+        { kind: ClassifierKind.INTERFACE, label: 'Bulk interface' as IntlString },
+        INTERFACE
+      ),
       createClass(EXAMPLE, {
         kind: ClassifierKind.CLASS,
         label: 'Example' as IntlString,
@@ -239,6 +251,7 @@ describe('bulk write HTTP', () => {
     storage = new TestStorage(context, hierarchy, hooks)
     const lowLevel = {
       load: async (_ctx: MeasureContext, domain: Domain, ids: Ref<Doc>[]): Promise<Doc[]> => {
+        if (hooks.readError !== undefined) throw hooks.readError
         if (hooks.rejectReads) throw new Error('document lookup failed')
         return storage.load(domain, ids)
       }
@@ -643,6 +656,37 @@ describe('bulk write HTTP', () => {
     expect(result.groups[0].attemptedIds).toHaveLength(2)
   })
 
+  it('does not acknowledge a competing create with the same class and space', async () => {
+    const id = generateId()
+    hooks.skipIds.add(id)
+    txRaw.mockImplementationOnce(async (_ctx, tx) => {
+      await seed(EXAMPLE, MEMBER, id)
+      return {
+        result: await head.tx(operation, [tx]),
+        broadcastPromise: Promise.resolve(),
+        asyncsPromise: undefined
+      }
+    })
+    const response = await post('competing-create', { groups: [{ space: MEMBER, documents: [withId(id)] }] })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result.groups).toEqual([{ status: 'unknown', attemptedIds: [id] }])
+    expect(storage.load(EXAMPLE_DOMAIN, [id])[0].createdBy).toBe(core.account.System)
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports unknown when storage readback rejects with a PlatformError', async () => {
+    hooks.readError = new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+    const response = await post('readback-platform-error', { groups: [group(), group()] })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result.groups[0].status).toBe('unknown')
+    expect(result.groups[0].attemptedIds).toHaveLength(1)
+    expect(result.groups[1]).toEqual({ status: 'not_attempted' })
+    expect(writes()).toHaveLength(1)
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects a configuration document before wrapping it in an apply transaction', async () => {
     const response = await post('guard', {
       groups: [{ space: MEMBER, documents: [{ class: PROTECTED_CLASS, attributes: {} }] }, group()]
@@ -658,6 +702,31 @@ describe('bulk write HTTP', () => {
   it('rejects a class that is not opted in for bulk create', async () => {
     const response = await post('plain-class', {
       groups: [{ space: MEMBER, documents: [{ class: PLAIN, attributes: {} }] }, group()]
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      groups: [{ status: 'invalid' }, { status: 'acknowledged', ids: [expect.any(String)] }]
+    })
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects an unknown class and continues with the next valid group', async () => {
+    const response = await post('unknown-class', {
+      groups: [{ space: MEMBER, documents: [{ class: UNKNOWN_CLASS, attributes: {} }] }, group()]
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      groups: [{ status: 'invalid' }, { status: 'acknowledged', ids: [expect.any(String)] }]
+    })
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects an interface and continues with the next valid group', async () => {
+    const response = await post('interface-class', {
+      groups: [
+        { space: MEMBER, documents: [{ class: INTERFACE as unknown as Ref<Class<Doc>>, attributes: {} }] },
+        group()
+      ]
     })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
@@ -747,14 +816,37 @@ describe('bulk write HTTP', () => {
     expect(txRaw).not.toHaveBeenCalled()
   })
 
-  it('maps a BadRequest platform error to invalid and continues with the next group', async () => {
-    txRaw.mockRejectedValueOnce(new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {})))
-    const response = await post('bad-request', { groups: [group(), group()] })
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({
-      groups: [{ status: 'invalid' }, { status: 'acknowledged', ids: [expect.any(String)] }]
+  it('does not retain receipts for hidden ID collisions without a write attempt', async () => {
+    for (let index = 0; index < 17; index++) {
+      const id = generateId()
+      await seed(EXAMPLE, HIDDEN, id)
+      const response = await post(`hidden-collision-${index}`, {
+        groups: [{ space: MEMBER, documents: [withId(id)] }]
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ groups: [{ status: 'unknown', attemptedIds: [id] }] })
+    }
+    expect(txRaw).not.toHaveBeenCalled()
+
+    const write = await post('after-hidden-collisions', { groups: [group()] })
+    expect(write.status).toBe(200)
+    expect((await write.json()).groups[0].status).toBe('acknowledged')
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports unknown for a PlatformError from a post-write trigger', async () => {
+    txRaw.mockImplementationOnce(async (_ctx, tx) => {
+      await head.tx(operation, [tx])
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
     })
-    expect(txRaw).toHaveBeenCalledTimes(2)
+    const response = await post('post-write-platform-error', { groups: [group(), group()] })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result.groups[0].status).toBe('unknown')
+    expect(result.groups[0].attemptedIds).toHaveLength(1)
+    expect(result.groups[1]).toEqual({ status: 'not_attempted' })
+    expect(writes()).toHaveLength(1)
+    expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
   it('returns an invalid group without bypassing the document field restrictions', async () => {
