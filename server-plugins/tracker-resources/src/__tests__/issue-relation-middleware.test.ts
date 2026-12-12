@@ -48,7 +48,7 @@ function removeRelation(
   attachedTo: Ref<Issue> = source
 ): TxRemoveDoc<IssueRelation> {
   const removeTx = factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, space, id)
-  return factory.createTxCollectionCUD(
+  return factory.createTxCollectionCUD<Issue, IssueRelation>(
     tracker.class.Issue,
     attachedTo,
     space,
