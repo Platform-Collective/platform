@@ -65,7 +65,7 @@ import MeetingMinutesSearchItem from './components/MeetingMinutesSearchItem.svel
 import RoomSettingsPopup from './components/RoomSettingsPopup.svelte'
 import love from './plugin'
 import { $myPreferences, currentMeetingMinutes } from './stores'
-import { getLiveKitClient } from './liveKitClient'
+import { getLiveKitClient, lkSessionConnected } from './liveKitClient'
 import { getLoveClient } from './loveClient'
 
 export const liveKitClient = getLiveKitClient()
@@ -358,31 +358,50 @@ export function calculateFloorSize (_rooms: Room[], _preview?: boolean): number 
   return fH
 }
 
+let recordCheckId = 0
+let recordCheckTimer: ReturnType<typeof setTimeout> | undefined
+
 async function checkRecordAvailable (): Promise<void> {
+  // Only the latest check may retry or update the store
+  const checkId = ++recordCheckId
+  clearTimeout(recordCheckTimer)
   try {
     const endpoint = getMetadata(love.metadata.ServiceEndpoint)
     if (endpoint === undefined) {
-      setTimeout(() => {
+      recordCheckTimer = setTimeout(() => {
         void checkRecordAvailable()
       }, 500)
     } else if (endpoint !== '') {
       const res = await fetch(concatLink(endpoint, '/checkRecordAvailable'))
+      if (checkId !== recordCheckId) return
       if (!res.ok || res.headers.get('content-type')?.includes('application/json') !== true) {
         isRecordingAvailable.set(false)
         return
       }
       const result = await res.json()
+      if (checkId !== recordCheckId) return
       isRecordingAvailable.set(result)
     } else {
       console.info('office recording is not configured')
     }
   } catch (err: any) {
+    // Do not keep a stale value from an earlier meeting
+    if (checkId === recordCheckId) {
+      isRecordingAvailable.set(false)
+    }
     Analytics.handleError(err)
     console.error(err)
   }
 }
 
 void checkRecordAvailable()
+
+// Re-check availability on every connection to a meeting
+lkSessionConnected.subscribe((connected) => {
+  if (connected) {
+    void checkRecordAvailable()
+  }
+})
 
 export async function createMeeting (
   client: TxOperations,
