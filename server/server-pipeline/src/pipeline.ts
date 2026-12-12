@@ -163,7 +163,7 @@ export function createServerPipeline (
         : []),
       UserStatusMiddleware.create,
       ApplyTxMiddleware.create, // Extract apply
-      IssueRelationMiddleware.create, // Rewrite legacy relation creates before they are stored and counted
+      IssueRelationMiddleware.create, // Normalize legacy relation creates and removals before storage and counters
       VersioningMiddleware.create,
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
       RatingMiddleware.create, // Rating editing restrictions
