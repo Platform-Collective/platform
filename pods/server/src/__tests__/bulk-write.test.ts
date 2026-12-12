@@ -285,6 +285,9 @@ describe('bulk write HTTP', () => {
       workspace: context.workspace,
       socialStringsToUsers: new Map()
     }
+
+    // The middlewares read the account from the context; tests switch it with the session.
+    Object.defineProperty(operation.contextData, 'account', { get: () => account, enumerable: true })
     const ctx = { ctx: operation, pipeline: { context } }
     txRaw = jest.fn(async (_ctx: ClientSessionCtx, tx: Tx) => {
       return {
