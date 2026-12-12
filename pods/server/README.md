@@ -49,12 +49,12 @@ A successful HTTP response has status 200 and contains one result per group in i
 
 | Group status | Meaning |
 | --- | --- |
-| `acknowledged` | The group was submitted and every document was read back from storage. `ids` lists the document IDs in input order. |
+| `acknowledged` | The adapter confirmed each create, and storage readback matched the document as normalized by the pipeline. `ids` lists the document IDs in input order. |
 | `exists` | A supplied `_id` is taken in the storage domain of its class by a document the account can read. Nothing of the group was submitted. |
-| `forbidden` | The account cannot read the space, or the pipeline rejected the group. |
-| `invalid` | A class or attribute is outside the bulk create contract, or the pipeline rejected the group as malformed. |
-| `unknown` | The server could not confirm that the whole group is stored. `attemptedIds` lists the IDs of the group. |
-| `not_attempted` | The group was not submitted: an earlier group returned `unknown`, or the server could not check it before submission. |
+| `forbidden` | The account cannot submit to the space, or the pipeline definitively denied permission before writing. |
+| `invalid` | A class or attribute is outside the bulk create contract, or transaction validation rejected the group before writing. |
+| `unknown` | The write outcome is uncertain, or an ID collision cannot be disclosed. `attemptedIds` lists the IDs of the group. |
+| `not_attempted` | Processing stopped at an earlier group, or the server could not complete this group’s preliminary checks. |
 
 ### Failure semantics
 
@@ -64,13 +64,15 @@ document. A collision with a document outside the read access of the account is 
 reported as `unknown` without being submitted, which is also what a submission would run into.
 
 Storage is not transactional across the documents of a group. The storage adapters write every domain on its
-own and do not report every failed insert. The server therefore reads the documents back after the submission
-and reports `unknown` unless all of them are stored in the space of the group. After `unknown`, read
-`attemptedIds` to find out which documents exist; the submission is not rolled back, and later groups are not
-submitted. Treat an `unknown` group whose supplied IDs stay unreadable as IDs that cannot be used, and send
-those documents with other IDs.
+own and do not report every failed insert. To acknowledge the group, the server needs confirmation for each
+submitted create transaction and a matching readback of its normalized document, including its class, space
+and creation metadata. An error after possible persistence, including a failed follow-up or readback, yields
+`unknown`. After `unknown`, read `attemptedIds` to find out which documents exist. The server stops processing
+later groups, and any documents already written remain stored. Treat an `unknown` group whose supplied IDs
+stay unreadable as IDs that cannot be used, and send those documents with other IDs.
 
-A check that fails before the submission leaves the group untouched and is reported as `not_attempted`.
+A definitive permission or validation rejection allows later groups to proceed. If a preliminary check fails
+and the server cannot determine whether it can submit the group, it returns `not_attempted` and stops.
 
 ### Retries and limits
 
@@ -83,7 +85,8 @@ retained key returns 409.
 
 The endpoint uses the request limiter that all REST routes share, with the same 429 response and headers. An
 account also holds at most 16 receipts in the process, counted over all of its workspaces, and one request per
-key is in progress at a time. Requests whose groups were all rejected keep no receipt. Both limits answer 429
+key is in progress at a time. The server retains a receipt if any group is acknowledged or if a submitted group
+has an uncertain write outcome. A hidden ID collision on its own leaves no receipt. Both limits answer 429
 with `Retry-After` and `Retry-After-ms`: `receipt_capacity` when the account holds 16 receipts,
 `batch_in_progress` for an identical request that is still running.
 

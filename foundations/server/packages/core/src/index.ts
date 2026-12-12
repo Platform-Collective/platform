@@ -29,6 +29,7 @@ export * from './types'
 export * from './utils'
 
 export * from './content'
+export * from './create-write-evidence'
 export * from './dbAdapterManager'
 export * from './domainHelper'
 export * from './nullAdapter'

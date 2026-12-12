@@ -36,6 +36,7 @@ import core, {
   type WorkspaceIds
 } from '@hcengineering/core'
 import { type DbAdapter, type DbAdapterHandler, type DomainHelperOperations, type RawFindIterator } from './adapter'
+import { confirmCreateWrites } from './create-write-evidence'
 import { paginateInMemoryAsync } from './pagination'
 import type { ServerFindOptions } from './types'
 /**
@@ -166,7 +167,7 @@ class InMemoryAdapter extends DummyDbAdapter implements DbAdapter {
     return this.modeldb.findAll(core.class.Doc, { _id: { $in: docs } })
   }
 
-  tx (ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
+  async tx (ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
     // Filter transactions with broadcast only flags
     const ftx = tx.filter((it) => {
       if (TxProcessor.isExtendsCUD(it._class)) {
@@ -181,9 +182,11 @@ class InMemoryAdapter extends DummyDbAdapter implements DbAdapter {
       return true
     })
     if (ftx.length === 0) {
-      return Promise.resolve([])
+      return []
     }
-    return this.modeldb.tx(...ftx)
+    const result = await this.modeldb.tx(...ftx)
+    confirmCreateWrites(ftx)
+    return result
   }
 }
 

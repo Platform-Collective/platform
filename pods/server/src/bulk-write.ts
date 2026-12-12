@@ -9,7 +9,6 @@ import core, {
   DOMAIN_SPACE,
   DOMAIN_TX,
   TxFactory,
-  TxProcessor,
   groupByArray,
   hasAccountRole,
   isId,
@@ -19,10 +18,10 @@ import core, {
   type Ref,
   type Space,
   type TxApplyResult,
-  type TxCreateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import type { ClientSessionCtx, Session } from '@hcengineering/server-core'
+import { TxPreWriteError } from '@hcengineering/middleware'
+import { collectCreateWrites, type ClientSessionCtx, type Session } from '@hcengineering/server-core'
 import { createHash } from 'crypto'
 import { isDeepStrictEqual } from 'util'
 
@@ -263,29 +262,25 @@ async function checkSuppliedIds (
 }
 
 /**
- * Reads the created documents back at storage level. The storage adapters write each domain on its own
- * and do not report every failed insert, so the outcome of the submission alone does not show whether
- * the whole group was stored.
- * Returns undefined when the pipeline has no storage-level access.
+ * Verifies each adapter-confirmed create against its storage domain using the normalized document.
  */
-async function storedCompletely(ctx: ClientSessionCtx, txes: TxCreateDoc<Doc>[]): Promise<boolean | undefined> {
+async function storedCompletely (ctx: ClientSessionCtx, written: Doc[]): Promise<boolean> {
   const storage = ctx.pipeline.context.lowLevelStorage
-  if (storage === undefined) return undefined
+  if (storage === undefined) return false
   const hierarchy = ctx.pipeline.context.hierarchy
-  const byDomain = groupByArray(txes, (tx) => hierarchy.getDomain(tx.objectClass))
+  const byDomain = groupByArray(written, (doc) => hierarchy.getDomain(doc._class))
   for (const [domain, creates] of byDomain) {
-    if (domain === undefined) continue
+    if (domain === undefined) return false
     const stored = await storage.load(
       ctx.ctx,
       domain,
-      creates.map((tx) => tx.objectId)
+      creates.map((doc) => doc._id)
     )
     if (stored.length !== creates.length) return false
     const documents = new Map(stored.map((doc) => [doc._id, doc]))
-    for (const create of creates) {
-      const doc = documents.get(create.objectId)
+    for (const expected of creates) {
+      const doc = documents.get(expected._id)
       if (doc === undefined) return false
-      const expected = TxProcessor.createDoc2Doc(create)
       const matches = Object.entries(expected).every(([key, value]) =>
         isDeepStrictEqual((doc as unknown as Record<string, unknown>)[key], value)
       )
@@ -355,13 +350,28 @@ export class BulkWrite {
 
       const apply = factory.createTxApplyIf(group.space, undefined, [], [], txes, undefined)
       try {
-        const { result, broadcastPromise, asyncsPromise } = await session.txRaw(ctx, apply)
+        const submission = await collectCreateWrites(txes, async () => {
+          try {
+            return await session.txRaw(ctx, apply)
+          } catch (err) {
+            if (err instanceof TxPreWriteError && err.txId === apply._id) return err
+            throw err
+          }
+        })
+        const { outcome, written } = submission
+        if (outcome instanceof TxPreWriteError) {
+          return { result: { status: outcome.reason }, attempted: false }
+        }
+        const { result, broadcastPromise, asyncsPromise } = outcome
         const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])
         if (followUp.some((outcome) => outcome.status === 'rejected')) {
           return { result: unknown, attempted: true }
         }
-        if (!(result as TxApplyResult).success) return { result: unknown, attempted: true }
-        if ((await storedCompletely(ctx, txes)) !== true) return { result: unknown, attempted: true }
+        const applyResult = (Array.isArray(result) ? result[0] : result) as TxApplyResult | undefined
+        if (applyResult?.success !== true) return { result: unknown, attempted: true }
+        if (written.length !== ids.length || !(await storedCompletely(ctx, written))) {
+          return { result: unknown, attempted: true }
+        }
         return { result: { status: 'acknowledged', ids }, attempted: true }
       } catch (err) {
         ctx.ctx.error('Bulk write outcome unknown', { errorType: err instanceof Error ? err.name : typeof err })
