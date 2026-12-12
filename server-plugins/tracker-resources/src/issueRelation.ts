@@ -92,8 +92,8 @@ export async function normalizeIssueRelationTxes (
       const stored = known.get(removeTx.objectId)
       if (stored === undefined) continue
       if (stored.collection === 'relations') {
-        delete removeTx.attachedTo
-        delete removeTx.attachedToClass
+        removeTx.attachedTo = stored.attachedTo
+        removeTx.attachedToClass = stored.attachedToClass
         delete removeTx.collection
         continue
       }

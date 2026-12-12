@@ -144,7 +144,7 @@ describe('IssueRelationMiddleware', () => {
     expect(stored.has(edgeId)).toBe(false)
   })
 
-  it('resolves migrated removals and leaves unmigrated legacy removals without collection metadata', async () => {
+  it('resolves migrated removals and keeps activity parents for unmigrated removals without collection counters', async () => {
     const base = {
       space,
       _class: tracker.class.IssueRelation,
@@ -167,8 +167,8 @@ describe('IssueRelationMiddleware', () => {
     expect(bareRemove.attachedTo).toBe(source)
     expect(bareRemove.attachedToClass).toBe(tracker.class.Issue)
     expect(bareRemove.collection).toBe('dependencies')
-    expect(legacyRemove.attachedTo).toBeUndefined()
-    expect(legacyRemove.attachedToClass).toBeUndefined()
+    expect(legacyRemove.attachedTo).toBe(source)
+    expect(legacyRemove.attachedToClass).toBe(tracker.class.Issue)
     expect(legacyRemove.collection).toBeUndefined()
   })
 

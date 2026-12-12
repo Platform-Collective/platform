@@ -377,8 +377,8 @@ describe('createServerPipeline IssueRelation compatibility', () => {
           tx._class === core.class.TxRemoveDoc && (tx as TxRemoveDoc<IssueRelation>).objectId === unmigratedEdgeId
       )
       expect(storedUnmigratedRemove?.collection).toBeUndefined()
-      expect(storedUnmigratedRemove?.attachedTo).toBeUndefined()
-      expect(storedUnmigratedRemove?.attachedToClass).toBeUndefined()
+      expect(storedUnmigratedRemove?.attachedTo).toBe(sourceId)
+      expect(storedUnmigratedRemove?.attachedToClass).toBe(tracker.class.Issue)
 
       const storedMigratedRemove = storedTxes.find(
         (tx): tx is TxRemoveDoc<IssueRelation> =>
