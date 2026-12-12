@@ -234,6 +234,7 @@ export class TIssue extends TTask implements Issue {
   relations!: RelatedDocument[]
 
   @Prop(Collection(tracker.class.IssueRelation), tracker.string.GanttDependency)
+  @Hidden()
   dependencies?: number
 
   parents!: IssueParentInfo[]
