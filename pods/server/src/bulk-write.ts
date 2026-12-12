@@ -268,7 +268,7 @@ async function storedCompletely (ctx: ClientSessionCtx, written: Doc[]): Promise
   const storage = ctx.pipeline.context.lowLevelStorage
   if (storage === undefined) return false
   const hierarchy = ctx.pipeline.context.hierarchy
-  const byDomain = groupByArray(written, (doc) => hierarchy.getDomain(doc._class))
+  const byDomain = groupByArray(written, (doc) => hierarchy.findDomain(doc._class))
   for (const [domain, creates] of byDomain) {
     if (domain === undefined) return false
     const stored = await storage.load(

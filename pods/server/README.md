@@ -24,9 +24,7 @@ generates the ID.
     },
     {
       "space": "second-space-id",
-      "documents": [
-        { "class": "example.class.Document", "attributes": { "title": "Third document" } }
-      ]
+      "documents": [{ "class": "example.class.Document", "attributes": { "title": "Third document" } }]
     }
   ]
 }
@@ -47,14 +45,14 @@ Groups are checked and submitted one after another, and a group is submitted as 
 
 A successful HTTP response has status 200 and contains one result per group in input order.
 
-| Group status | Meaning |
-| --- | --- |
-| `acknowledged` | The adapter confirmed each create, and storage readback matched the document as normalized by the pipeline. `ids` lists the document IDs in input order. |
-| `exists` | A supplied `_id` is taken in the storage domain of its class by a document the account can read. Nothing of the group was submitted. |
-| `forbidden` | The account cannot submit to the space, or the pipeline definitively denied permission before writing. |
-| `invalid` | A class or attribute is outside the bulk create contract, or transaction validation rejected the group before writing. |
-| `unknown` | The write outcome is uncertain, or an ID collision cannot be disclosed. `attemptedIds` lists the IDs of the group. |
-| `not_attempted` | Processing stopped at an earlier group, or the server could not complete this group’s preliminary checks. |
+| Group status    | Meaning                                                                                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `acknowledged`  | The adapter confirmed each create, and storage readback matched the document as normalized by the pipeline. `ids` lists the document IDs in input order. |
+| `exists`        | A supplied `_id` is taken in the storage domain of its class by a document the account can read. Nothing of the group was submitted.                     |
+| `forbidden`     | The account cannot submit to the space, or the pipeline definitively denied permission before writing.                                                   |
+| `invalid`       | A class or attribute is outside the bulk create contract, or transaction validation rejected the group before writing.                                   |
+| `unknown`       | The write outcome is uncertain, or an ID collision cannot be disclosed. `attemptedIds` lists the IDs of the group.                                       |
+| `not_attempted` | Processing stopped at an earlier group, or the server could not complete this group’s preliminary checks.                                                |
 
 ### Failure semantics
 
@@ -66,8 +64,8 @@ reported as `unknown` without being submitted, which is also what a submission w
 Storage is not transactional across the documents of a group. The storage adapters write every domain on its
 own and do not report every failed insert. To acknowledge the group, the server needs confirmation for each
 submitted create transaction and a matching readback of its normalized document, including its class, space
-and creation metadata. An error after possible persistence, including a failed follow-up or readback, yields
-`unknown`. After `unknown`, read `attemptedIds` to find out which documents exist. The server stops processing
+and creation metadata. Missing confirmation, a readback mismatch or an error after possible persistence
+yields `unknown`. After `unknown`, read `attemptedIds` to find out which documents exist. The server stops processing
 later groups, and any documents already written remain stored. Treat an `unknown` group whose supplied IDs
 stay unreadable as IDs that cannot be used, and send those documents with other IDs.
 
@@ -77,8 +75,8 @@ and the server cannot determine whether it can submit the group, it returns `not
 ### Retries and limits
 
 Keys contain 1–160 characters from letters, digits, underscore, period, colon, at sign and hyphen. Within
-the serving process, a key belongs to the workspace and account. The process retains results for five minutes
-after completion. Repeating the key with byte-identical JSON replays those results without writing again. A
+the serving process, a key belongs to the workspace and account. The process retains receipts for five minutes
+after completion. Repeating the key with byte-identical JSON replays a retained result without writing again. A
 replay checks that the account can still read the spaces of the groups whose results contain document IDs and
 answers 403 otherwise. It performs no write, so it does not recheck write permissions. A different body with a
 retained key returns 409.
