@@ -28,6 +28,7 @@ import serverCore, {
   SessionDataImpl,
   createInMemoryAdapter,
   createNullAdapter,
+  type DbAdapter,
   type DbAdapterFactory,
   type StorageAdapter,
   type TxAdapter
@@ -117,9 +118,10 @@ const dummyStorage = {
 } as unknown as StorageAdapter
 
 describe('createServerPipeline IssueRelation compatibility', () => {
-  it('rewrites legacy create and resolves legacy undo through the real server pipeline', async () => {
+  it('handles legacy creates and undo without corrupting unmigrated relation references', async () => {
     const metrics = new MeasureMetricsContext('pipeline-test', {})
     const storedTxes: Tx[] = []
+    let mainAdapter: DbAdapter | undefined
     const txAdapterFactory: DbAdapterFactory = async (ctx, hierarchy, url, wsIds, modelDb) => {
       const adapter = await createNullAdapter(ctx, hierarchy, url, wsIds, modelDb)
       const txAdapter: TxAdapter = Object.assign(adapter, {
@@ -130,6 +132,10 @@ describe('createServerPipeline IssueRelation compatibility', () => {
         }
       })
       return txAdapter
+    }
+    const mainAdapterFactory: DbAdapterFactory = async (ctx, hierarchy, url, wsIds, modelDb) => {
+      mainAdapter = await createInMemoryAdapter(ctx, hierarchy, url, wsIds, modelDb)
+      return mainAdapter
     }
 
     const wsIds: WorkspaceIds = {
@@ -148,11 +154,13 @@ describe('createServerPipeline IssueRelation compatibility', () => {
       {
         adapters: {
           Tx: { factory: txAdapterFactory, url: '' },
-          Main: { factory: createInMemoryAdapter, url: '' }
+          Main: { factory: mainAdapterFactory, url: '' }
         }
       }
     )
     const pipeline = await pipelineFactory(metrics, wsIds, createEmptyBroadcastOps(), null)
+    if (mainAdapter === undefined) throw new Error('Main adapter was not initialized')
+    const rawAdapter = mainAdapter
 
     const makeSessionCtx = (): MeasureContext<SessionData> => {
       const ctx = new MeasureMetricsContext('req', {}) as MeasureContext<SessionData>
@@ -271,6 +279,62 @@ describe('createServerPipeline IssueRelation compatibility', () => {
           tx._class === core.class.TxRemoveDoc && (tx as TxRemoveDoc<IssueRelation>).objectId === edgeId
       )
       expect(storedRemove?.collection).toBe('dependencies')
+
+      const unmigratedEdgeId = 'rel-unmigrated' as Ref<IssueRelation>
+      const migratedEdgeId = 'rel-migrated-control' as Ref<IssueRelation>
+      const rawEdge = (id: Ref<IssueRelation>, collection: IssueRelation['collection']): Tx =>
+        factory.createTxCollectionCUD(
+          tracker.class.Issue,
+          sourceId,
+          projectSpace,
+          collection,
+          factory.createTxCreateDoc<IssueRelation>(
+            tracker.class.IssueRelation,
+            projectSpace,
+            {
+              attachedTo: sourceId,
+              attachedToClass: tracker.class.Issue,
+              collection,
+              target: targetId,
+              kind: 'finish-to-start',
+              lag: 0
+            } as unknown as Data<IssueRelation>,
+            id
+          )
+        )
+      await rawAdapter.tx(
+        metrics,
+        rawEdge(unmigratedEdgeId, 'relations'),
+        rawEdge(migratedEdgeId, 'dependencies')
+      )
+
+      await pipeline.tx(makeSessionCtx(), [
+        factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, unmigratedEdgeId),
+        factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, migratedEdgeId)
+      ])
+
+      const remainingRawEdges = await pipeline.findAll(makeSessionCtx(), tracker.class.IssueRelation, {
+        _id: { $in: [unmigratedEdgeId, migratedEdgeId] }
+      })
+      expect(remainingRawEdges).toHaveLength(0)
+
+      const afterRawRemoves = await pipeline.findAll(makeSessionCtx(), tracker.class.Issue, { _id: sourceId })
+      expect(afterRawRemoves[0].dependencies).toBe(1)
+      expect(afterRawRemoves[0].relations).toEqual(ordinary)
+
+      const storedUnmigratedRemove = storedTxes.find(
+        (tx): tx is TxRemoveDoc<IssueRelation> =>
+          tx._class === core.class.TxRemoveDoc && (tx as TxRemoveDoc<IssueRelation>).objectId === unmigratedEdgeId
+      )
+      expect(storedUnmigratedRemove?.collection).toBeUndefined()
+      expect(storedUnmigratedRemove?.attachedTo).toBeUndefined()
+      expect(storedUnmigratedRemove?.attachedToClass).toBeUndefined()
+
+      const storedMigratedRemove = storedTxes.find(
+        (tx): tx is TxRemoveDoc<IssueRelation> =>
+          tx._class === core.class.TxRemoveDoc && (tx as TxRemoveDoc<IssueRelation>).objectId === migratedEdgeId
+      )
+      expect(storedMigratedRemove?.collection).toBe('dependencies')
     } finally {
       await pipeline.close()
     }
