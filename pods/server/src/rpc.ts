@@ -206,11 +206,13 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         res.end('Missing workspace')
         return
       }
-      let token = req.headers.authorization as string
-      if (token === null) {
+      // Node reports an absent header as undefined, not null.
+      const authorization = req.headers.authorization
+      if (authorization == null || authorization.trim() === '') {
         sendError(res, 401, { message: 'Missing Authorization header' })
         return
       }
+      let token = authorization
       const workspaceId = decodeURIComponent(req.params.workspaceId)
       token = token.split(' ')[1]
 
