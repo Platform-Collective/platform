@@ -697,6 +697,11 @@ export class WorkspaceImporter {
     if (oldProject === undefined) {
       throw new Error('Project not found: ' + projectId)
     }
+    const projectTypeId =
+      project.projectType !== undefined ? this.projectTypeByName.get(project.projectType.name) : undefined
+    if (project.projectType !== undefined && projectTypeId === undefined) {
+      throw new Error(`Project type not found for "${project.title}": ${project.projectType.name}`)
+    }
     const maxIssueNumber = this.getMaxImportIssueNumber(project)
     const codePoint = project.emoji?.codePointAt(0)
     const projectData = {
@@ -719,10 +724,7 @@ export class WorkspaceImporter {
           ? this.issueStatusByName.get(project.defaultIssueStatus.name)
           : oldProject.defaultIssueStatus,
       defaultTimeReportDay: oldProject.defaultTimeReportDay,
-      type:
-        project.projectType !== undefined
-          ? (this.projectTypeByName.get(project.projectType.name) ?? tracker.ids.ClassingProjectType)
-          : oldProject.type
+      type: projectTypeId ?? oldProject.type
     }
 
     await this.client.updateDoc(tracker.class.Project, core.space.Space, projectId, projectData)
@@ -928,7 +930,14 @@ export class WorkspaceImporter {
     attachment: ImportAttachment,
     spaceId: Ref<Space>
   ): Promise<void> {
-    const blob = await attachment.blobProvider()
+    let blob: Blob | null
+    try {
+      blob = await attachment.blobProvider()
+    } catch (error) {
+      this.logger.error('Failed to read attachment file: ', attachment.title)
+      this.attachmentFailures.push(attachment.title)
+      return
+    }
     if (blob === null) {
       const message = 'Failed to read attachment file: ' + attachment.title
       this.logger.error(message)

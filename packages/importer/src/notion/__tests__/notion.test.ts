@@ -23,3 +23,18 @@ test('fails the import when a Notion export contains no teamspaces', async () =>
     jest.restoreAllMocks()
   }
 })
+
+test('does not create an explicit teamspace for an empty export', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'notion-import-test-'))
+  const client = { createDoc: jest.fn() }
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await expect(
+      importNotion(client as unknown as TxOperations, {} as unknown as FileUploader, folder, 'Target')
+    ).rejects.toThrow('No teamspaces found in directory:')
+    expect(client.createDoc).not.toHaveBeenCalled()
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+    jest.restoreAllMocks()
+  }
+})

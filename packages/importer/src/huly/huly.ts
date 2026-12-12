@@ -549,12 +549,18 @@ export class HulyFormatImporter {
   }
 
   private findAccount (identity: string): AccountUuid {
-    if (identity.includes('@') && this.ambiguousEmails.has(identity.trim().toLowerCase())) {
-      throw new Error(`Ambiguous account for: ${identity}`)
+    const mode = identity.startsWith('name:') ? 'name' : identity.startsWith('email:') ? 'email' : undefined
+    const value = mode === undefined ? identity : identity.slice(mode.length + 1)
+    const email = value.trim().toLowerCase()
+    const byName = mode === 'email' ? undefined : this.accountsByName.get(value)
+    if (mode !== 'name' && this.ambiguousEmails.has(email)) {
+      throw new Error(`Ambiguous account for email: ${value}`)
     }
-    const account = identity.includes('@')
-      ? this.accountsByEmail.get(identity.trim().toLowerCase())
-      : this.accountsByName.get(identity)
+    const byEmail = mode === 'name' ? undefined : this.accountsByEmail.get(email)
+    if (byName !== undefined && byEmail !== undefined && byName !== byEmail) {
+      throw new Error(`Ambiguous account for: ${value}; use name: or email: to select an identity`)
+    }
+    const account = byName ?? byEmail
     if (account === undefined) {
       throw new Error(`Account not found: ${identity}`)
     }
@@ -736,6 +742,7 @@ export class HulyFormatImporter {
       description: data.description,
       emoji: data.emoji,
       defaultIssueStatus: data.defaultIssueStatus !== undefined ? { name: data.defaultIssueStatus } : undefined,
+      projectType: data.projectType !== undefined ? { name: data.projectType } : undefined,
       owners: data.owners !== undefined ? data.owners.map((name) => this.findAccount(name)) : [],
       members: data.members !== undefined ? data.members.map((name) => this.findAccount(name)) : [],
       docs: [],
