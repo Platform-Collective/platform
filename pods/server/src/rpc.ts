@@ -80,14 +80,21 @@ const sendError = (res: ExpressResponse, code: number, data: any): void => {
   res.end(JSON.stringify(data))
 }
 
+// Both headers describe the same delay. Every 429 of this file sends them as a pair.
+function retryAfterHeaders (retryAfterMs: number): OutgoingHttpHeaders {
+  return {
+    'Retry-After': `${Math.max(Math.round(retryAfterMs / 1000), 1)}`,
+    'Retry-After-ms': `${retryAfterMs}`
+  }
+}
+
 function rateLimitToHeaders (rateLimit?: RateLimitInfo): OutgoingHttpHeaders {
   if (rateLimit === undefined) {
     return {}
   }
   const { remaining, limit, reset, retryAfter } = rateLimit
   return {
-    'Retry-After': `${Math.max(Math.round((retryAfter ?? 0) / 1000), 1)}`,
-    'Retry-After-ms': `${retryAfter ?? 1000}`,
+    ...retryAfterHeaders(retryAfter ?? 1000),
     'X-RateLimit-Limit': `${limit}`,
     'X-RateLimit-Remaining': `${remaining}`,
     'X-RateLimit-Reset': `${reset}`
@@ -367,7 +374,7 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         res.json({ groups })
       } catch (err) {
         if (err instanceof BulkWriteError) {
-          if (err.retryAfter !== undefined) res.set('Retry-After', String(err.retryAfter))
+          if (err.retryAfterMs !== undefined) res.set(retryAfterHeaders(err.retryAfterMs))
           res.status(err.status).json({ error: err.code })
           return
         }

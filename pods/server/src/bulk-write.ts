@@ -64,7 +64,7 @@ export class BulkWriteError extends Error {
   constructor (
     readonly status: number,
     readonly code: string,
-    readonly retryAfter?: number
+    readonly retryAfterMs?: number
   ) {
     super(code)
   }
@@ -73,7 +73,8 @@ export class BulkWriteError extends Error {
 function capacityRetryAfter (expiries: number[], now: number): number {
   const finite = expiries.filter(Number.isFinite)
   const earliest = finite.length > 0 ? Math.min(...finite) : now + 1000
-  return Math.max(1, Math.ceil((earliest - now) / 1000 + Math.random()))
+  // Whole seconds with jitter, so that both retry headers describe the same delay.
+  return Math.max(1, Math.ceil((earliest - now) / 1000 + Math.random())) * 1000
 }
 
 function record (value: unknown): value is Record<string, unknown> {
@@ -382,7 +383,7 @@ export class BulkWrite {
     if (previous !== undefined && previous.expires > now) {
       if (previous.hash !== hash) throw new BulkWriteError(409, 'idempotency_key_conflict')
       const results = previous.results
-      if (results === undefined) throw new BulkWriteError(429, 'batch_in_progress', 1)
+      if (results === undefined) throw new BulkWriteError(429, 'batch_in_progress', 1000)
       const spaces = groups
         .filter((_, index) => {
           const result = results[index]
@@ -403,11 +404,11 @@ export class BulkWrite {
     const accountReceipts = [...this.receipts.values()].filter((entry) => entry.actor === actor)
     if (accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size >= MAX_RECEIPTS) {
       const limited = accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT ? accountReceipts : [...this.receipts.values()]
-      const retryAfter = capacityRetryAfter(
+      const retryAfterMs = capacityRetryAfter(
         limited.map((entry) => entry.expires),
         now
       )
-      throw new BulkWriteError(429, 'receipt_capacity', retryAfter)
+      throw new BulkWriteError(429, 'receipt_capacity', retryAfterMs)
     }
     const receipt: Receipt = { actor, hash, expires: Number.POSITIVE_INFINITY }
     this.receipts.set(receiptKey, receipt)
