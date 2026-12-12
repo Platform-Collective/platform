@@ -23,10 +23,7 @@ const factory = new TxFactory(core.account.System)
 const space = 'project' as Ref<Space>
 const source = 'source' as Ref<Issue>
 
-function createRelation (
-  collection: 'relations' | 'dependencies',
-  id?: Ref<IssueRelation>
-): TxCreateDoc<IssueRelation> {
+function createRelation(collection: 'relations' | 'dependencies', id?: Ref<IssueRelation>): TxCreateDoc<IssueRelation> {
   const attributes: Data<IssueRelation> = {
     attachedTo: source,
     attachedToClass: tracker.class.Issue,
@@ -45,7 +42,7 @@ function createRelation (
   ) as TxCreateDoc<IssueRelation>
 }
 
-function removeRelation (
+function removeRelation(
   collection: 'relations' | 'dependencies',
   id: Ref<IssueRelation>,
   attachedTo: Ref<Issue> = source
@@ -60,12 +57,12 @@ function removeRelation (
   ) as TxRemoveDoc<IssueRelation>
 }
 
-function run (txes: Tx[]): Tx[] {
+function run(txes: Tx[]): Tx[] {
   rewriteLegacyIssueRelationCreates(txes)
   return txes
 }
 
-async function createMiddlewareHarness (initial: IssueRelation[] = []): Promise<{
+async function createMiddlewareHarness(initial: IssueRelation[] = []): Promise<{
   middleware: IssueRelationMiddleware
   ctx: MeasureContext<SessionData>
   stored: Map<Ref<IssueRelation>, IssueRelation>

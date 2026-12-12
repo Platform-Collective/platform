@@ -27,25 +27,25 @@ export interface StoredIssueRelation {
 
 export type FindStoredIssueRelations = (ids: Array<Ref<IssueRelation>>) => Promise<StoredIssueRelation[]>
 
-function rewriteLegacyCreate (createTx: TxCreateDoc<IssueRelation>): void {
+function rewriteLegacyCreate(createTx: TxCreateDoc<IssueRelation>): void {
   if (createTx.objectClass !== tracker.class.IssueRelation || createTx.collection !== 'relations') {
     return
   }
   createTx.collection = issueDependencyCollection
-  const attrs = createTx.attributes as Partial<IssueRelation> | undefined
+  const attrs = createTx.attributes
   if (attrs?.collection === 'relations') {
     attrs.collection = issueDependencyCollection
   }
 }
 
-export function rewriteLegacyIssueRelationCreates (txes: Tx[]): void {
+export function rewriteLegacyIssueRelationCreates(txes: Tx[]): void {
   for (const tx of txes) {
     if (tx._class !== core.class.TxCreateDoc) continue
     rewriteLegacyCreate(tx as TxCreateDoc<IssueRelation>)
   }
 }
 
-export async function normalizeIssueRelationTxes (
+export async function normalizeIssueRelationTxes(
   txes: Tx[],
   findStoredRelations: FindStoredIssueRelations
 ): Promise<void> {
@@ -97,11 +97,7 @@ export async function normalizeIssueRelationTxes (
         delete removeTx.collection
         continue
       }
-      if (
-        stored.attachedTo !== undefined &&
-        stored.attachedToClass !== undefined &&
-        stored.collection !== undefined
-      ) {
+      if (stored.attachedTo !== undefined && stored.attachedToClass !== undefined && stored.collection !== undefined) {
         removeTx.attachedTo = stored.attachedTo
         removeTx.attachedToClass = stored.attachedToClass
         removeTx.collection = stored.collection
@@ -112,7 +108,7 @@ export async function normalizeIssueRelationTxes (
 
 /** Normalize legacy relation creates and removal collection metadata before storage and counters. */
 export class IssueRelationMiddleware extends BaseMiddleware implements Middleware {
-  static async create (
+  static async create(
     ctx: MeasureContext,
     context: PipelineContext,
     next?: Middleware
@@ -120,7 +116,7 @@ export class IssueRelationMiddleware extends BaseMiddleware implements Middlewar
     return new IssueRelationMiddleware(context, next)
   }
 
-  private async findStoredRelations (
+  private async findStoredRelations(
     ctx: MeasureContext<SessionData>,
     ids: Array<Ref<IssueRelation>>
   ): Promise<StoredIssueRelation[]> {
@@ -132,7 +128,7 @@ export class IssueRelationMiddleware extends BaseMiddleware implements Middlewar
     return await this.provideFindAll(ctx, tracker.class.IssueRelation, { _id: { $in: ids } }, { showArchived: true })
   }
 
-  async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
+  async tx(ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
     await normalizeIssueRelationTxes(txes, async (ids) => await this.findStoredRelations(ctx, ids))
     return await this.provideTx(ctx, txes)
   }

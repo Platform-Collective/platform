@@ -10,7 +10,6 @@ import core, {
   systemAccount,
   systemAccountUuid,
   type Class,
-  type Data,
   type Domain,
   type MeasureContext,
   type Obj,
@@ -40,7 +39,7 @@ const factory = new TxFactory(core.account.System)
 const DOMAIN_TASK = 'task' as Domain
 const DOMAIN_TRACKER = 'tracker' as Domain
 
-function createClassTx (
+function createClassTx(
   _id: Ref<Class<Obj>>,
   extendsClass?: Ref<Class<Obj>>,
   kind: ClassifierKind = ClassifierKind.CLASS,
@@ -59,7 +58,7 @@ function createClassTx (
   )
 }
 
-function buildMinimalModel (): Tx[] {
+function buildMinimalModel(): Tx[] {
   return [
     createClassTx(core.class.Obj),
     createClassTx(core.class.Doc, core.class.Obj),
@@ -203,13 +202,13 @@ describe('createServerPipeline IssueRelation compatibility', () => {
         factory.createTxCreateDoc<Issue>(
           tracker.class.Issue,
           projectSpace,
-          { relations: [], dependencies: 0 } as unknown as Data<Issue>,
+          { relations: [], dependencies: 0 },
           targetId
         ),
         factory.createTxCreateDoc<Issue>(
           tracker.class.Issue,
           projectSpace,
-          { relations: ordinary, dependencies: 2 } as unknown as Data<Issue>,
+          { relations: ordinary, dependencies: 2 },
           sourceId
         )
       ])
@@ -227,7 +226,7 @@ describe('createServerPipeline IssueRelation compatibility', () => {
             target: targetId,
             kind: 'finish-to-start',
             lag: 0
-          } as unknown as Data<IssueRelation>,
+          },
           edgeId
         )
       )
@@ -298,15 +297,11 @@ describe('createServerPipeline IssueRelation compatibility', () => {
               target: targetId,
               kind: 'finish-to-start',
               lag: 0
-            } as unknown as Data<IssueRelation>,
+            },
             id
           )
         )
-      await rawAdapter.tx(
-        metrics,
-        rawEdge(unmigratedEdgeId, 'relations'),
-        rawEdge(migratedEdgeId, 'dependencies')
-      )
+      await rawAdapter.tx(metrics, rawEdge(unmigratedEdgeId, 'relations'), rawEdge(migratedEdgeId, 'dependencies'))
 
       await pipeline.tx(makeSessionCtx(), [
         factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, unmigratedEdgeId),
