@@ -54,7 +54,7 @@ function removeRelation(
     space,
     collection,
     removeTx
-  ) as TxRemoveDoc<IssueRelation>
+  )
 }
 
 function run(txes: Tx[]): Tx[] {
