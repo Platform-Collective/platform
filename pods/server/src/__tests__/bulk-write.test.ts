@@ -45,7 +45,9 @@ import platform, { PlatformError, Severity, Status, type IntlString } from '@hce
 import type { RateLimitInfo } from '@hcengineering/rpc'
 import {
   BaseMiddleware,
+  createInMemoryAdapter,
   type ClientSessionCtx,
+  type DbAdapter,
   type Middleware,
   type PipelineContext,
   type ServerFindOptions,
@@ -96,17 +98,15 @@ interface StorageHooks {
 
 /** In-memory storage below the security middlewares. It stores every domain and reports failures on demand. */
 class TestStorage extends BaseMiddleware {
-  readonly data: ModelDb
   readonly writes: Tx[] = []
   private spaceLookups = 0
 
   constructor(
     context: PipelineContext,
-    private readonly hierarchy: Hierarchy,
+    readonly data: DbAdapter,
     private readonly hooks: StorageHooks
   ) {
     super(context)
-    this.data = new ModelDb(hierarchy)
   }
 
   override async findAll<T extends Doc>(
@@ -121,12 +121,13 @@ class TestStorage extends BaseMiddleware {
     } else if (this.hooks.rejectReads && query._id !== undefined) {
       throw new Error('document lookup failed')
     }
-    return await this.data.findAll(_class, query, options)
+    return await this.data.findAll(_ctx, _class, query, options)
   }
 
   override async groupBy<T>(_ctx: MeasureContext<SessionData>, domain: Domain, field: string): Promise<Map<T, number>> {
     const result = new Map<T, number>()
-    for (const doc of this.ofDomain(domain)) {
+    for (const doc of await this.data.findAll(_ctx, core.class.Doc, {})) {
+      if (this.context.hierarchy.getDomain(doc._class) !== domain) continue
       const key = (doc as unknown as Record<string, unknown>)[field] as T
       result.set(key, (result.get(key) ?? 0) + 1)
     }
@@ -148,7 +149,7 @@ class TestStorage extends BaseMiddleware {
         }
         if (this.hooks.skipIds.has(create.objectId)) continue
       }
-      await this.data.tx(tx)
+      await this.data.tx(_ctx, tx)
     }
     return {}
   }
@@ -272,12 +273,12 @@ describe('bulk write HTTP', () => {
       branding: null,
       contextVars: {}
     }
-    storage = new TestStorage(context, hierarchy, hooks)
+    storage = new TestStorage(context, await createInMemoryAdapter(measure, hierarchy, '', context.workspace), hooks)
     const lowLevel = {
       load: async (_ctx: MeasureContext, domain: Domain, ids: Ref<Doc>[]): Promise<Doc[]> => {
         if (hooks.readError !== undefined) throw hooks.readError
         if (hooks.rejectReads) throw new Error('document lookup failed')
-        return storage.load(domain, ids)
+        return await storage.load(_ctx, domain, ids)
       }
     }
     context.lowLevelStorage = lowLevel
@@ -289,7 +290,7 @@ describe('bulk write HTTP', () => {
       [ARCHIVED, { name: 'Archived space', description: '', private: false, archived: true, members: [USER] }]
     ]
     for (const [id, attributes] of spaceAttributes) {
-      await storage.data.tx(spaces.createTxCreateDoc(core.class.Space, core.space.Space, attributes, id))
+      await storage.data.tx(measure, spaces.createTxCreateDoc(core.class.Space, core.space.Space, attributes, id))
     }
     await context.modelDb.tx(
       model.createTxCreateDoc(
@@ -307,6 +308,7 @@ describe('bulk write HTTP', () => {
       })
     )
     await storage.data.tx(
+      measure,
       spaces.createTxCreateDoc(
         core.class.TypedSpace,
         core.space.Space,
@@ -445,7 +447,7 @@ describe('bulk write HTTP', () => {
   }
 
   async function seed(_class: Ref<Class<Doc>>, space: Ref<Space>, id: Ref<Doc>): Promise<void> {
-    await storage.data.tx(spaces.createTxCreateDoc(_class, space, {}, id))
+    await storage.data.tx(operation, spaces.createTxCreateDoc(_class, space, {}, id))
   }
 
   /** Changes a space the way the server does, so the read-access state follows. */
@@ -518,7 +520,7 @@ describe('bulk write HTTP', () => {
     expect(groups.map(({ status }: { status: string }) => status)).toEqual(['acknowledged', 'forbidden', 'forbidden'])
     expect(txRaw).toHaveBeenCalledTimes(1)
     expect(writes().map((tx) => tx.objectSpace)).toEqual([PUBLIC])
-    expect(storage.load(EXAMPLE_DOMAIN, groups[0].ids)).toHaveLength(1)
+    expect(await storage.load(operation, EXAMPLE_DOMAIN, groups[0].ids)).toHaveLength(1)
   })
 
   it('rejects a replay once the space of an acknowledged group is no longer visible', async () => {
@@ -697,8 +699,8 @@ describe('bulk write HTTP', () => {
     const [stored, missing] = result.groups[0].attemptedIds
     // Domains are written one after the other; a failure in the second one does not roll the first back.
     expect(writes()).toHaveLength(2)
-    expect(storage.load(EXAMPLE_DOMAIN, [stored])).toHaveLength(1)
-    expect(storage.load(OTHER_DOMAIN, [missing])).toHaveLength(0)
+    expect(await storage.load(operation, EXAMPLE_DOMAIN, [stored])).toHaveLength(1)
+    expect(await storage.load(operation, OTHER_DOMAIN, [missing])).toHaveLength(0)
     hooks.failDomain = undefined
     expect(await (await post('partial-write', input)).json()).toEqual(result)
     expect(txRaw).toHaveBeenCalledTimes(1)
@@ -736,7 +738,7 @@ describe('bulk write HTTP', () => {
       ]
     })
     expect((txRaw.mock.calls[0][1] as TxApplyIf).txes[0].modifiedOn).toBe(original)
-    expect(storage.load(EXAMPLE_DOMAIN, [id])[0].createdOn).toBe(normalized)
+    expect((await storage.load(operation, EXAMPLE_DOMAIN, [id]))[0].createdOn).toBe(normalized)
   })
 
   it('does not acknowledge an identical document created by another transaction', async () => {
@@ -747,7 +749,7 @@ describe('bulk write HTTP', () => {
     if (submit === undefined) throw new Error('Expected session submission')
     txRaw.mockImplementationOnce(async (ctx, tx) => {
       const [create] = (tx as TxApplyIf).txes
-      await storage.data.tx({ ...create, _id: generateId() })
+      await storage.data.tx(operation, { ...create, _id: generateId() })
       return await submit(ctx, tx)
     })
 
@@ -756,7 +758,7 @@ describe('bulk write HTTP', () => {
     expect(await response.json()).toEqual({
       groups: [{ status: 'unknown', attemptedIds: [id] }, { status: 'not_attempted' }]
     })
-    expect(storage.load(EXAMPLE_DOMAIN, [id])[0].createdBy).toBe(account.primarySocialId)
+    expect((await storage.load(operation, EXAMPLE_DOMAIN, [id]))[0].createdBy).toBe(account.primarySocialId)
     expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
@@ -812,7 +814,7 @@ describe('bulk write HTTP', () => {
     expect(response.status).toBe(200)
     const result = await response.json()
     expect(result.groups).toEqual([{ status: 'unknown', attemptedIds: [id] }])
-    expect(storage.load(EXAMPLE_DOMAIN, [id])[0].createdBy).toBe(core.account.System)
+    expect((await storage.load(operation, EXAMPLE_DOMAIN, [id]))[0].createdBy).toBe(core.account.System)
     expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
@@ -928,7 +930,7 @@ describe('bulk write HTTP', () => {
     })
     expect(retry.status).toBe(200)
     expect(await retry.json()).toEqual({ groups: [{ status: 'exists' }] })
-    expect(storage.load(EXAMPLE_DOMAIN, [newId])).toHaveLength(0)
+    expect(await storage.load(operation, EXAMPLE_DOMAIN, [newId])).toHaveLength(0)
     expect(writes()).toHaveLength(1)
     expect(txRaw).toHaveBeenCalledTimes(1)
   })
