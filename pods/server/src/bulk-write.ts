@@ -9,6 +9,7 @@ import core, {
   DOMAIN_SPACE,
   DOMAIN_TX,
   TxFactory,
+  TxProcessor,
   groupByArray,
   hasAccountRole,
   isId,
@@ -21,9 +22,9 @@ import core, {
   type TxCreateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import platform, { PlatformError } from '@hcengineering/platform'
 import type { ClientSessionCtx, Session } from '@hcengineering/server-core'
 import { createHash } from 'crypto'
+import { isDeepStrictEqual } from 'util'
 
 export const BULK_BODY_LIMIT = 256 * 1024
 const MAX_GROUPS = 32
@@ -171,9 +172,9 @@ const DOCUMENT_FIELDS = new Set([
 ])
 
 function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
+  if (hierarchy.findClass(item.class)?.kind !== ClassifierKind.CLASS) return false
   // A class has to opt in. The exclusions below stay as a second line of defence.
   if (hierarchy.classHierarchyMixin(item.class, core.mixin.BulkCreate)?.enabled !== true) return false
-  if (hierarchy.findClass(item.class)?.kind !== ClassifierKind.CLASS) return false
   if (
     !hierarchy.isDerived(item.class, core.class.Doc) ||
     hierarchy.isDerived(item.class, core.class.Space) ||
@@ -269,7 +270,6 @@ async function checkSuppliedIds (
  */
 async function storedCompletely (
   ctx: ClientSessionCtx,
-  group: BulkGroup,
   txes: TxCreateDoc<Doc>[]
 ): Promise<boolean | undefined> {
   const storage = ctx.pipeline.context.lowLevelStorage
@@ -283,16 +283,24 @@ async function storedCompletely (
       domain,
       creates.map((tx) => tx.objectId)
     )
-    if (stored.length !== creates.length || stored.some((doc) => doc.space !== group.space)) return false
+    if (stored.length !== creates.length) return false
+    const documents = new Map(stored.map((doc) => [doc._id, doc]))
+    for (const create of creates) {
+      const doc = documents.get(create.objectId)
+      if (doc === undefined) return false
+      const expected = TxProcessor.createDoc2Doc(create)
+      const matches = Object.entries(expected).every(([key, value]) =>
+        isDeepStrictEqual((doc as unknown as Record<string, unknown>)[key], value)
+      )
+      if (!matches) return false
+    }
   }
   return true
 }
 
-function platformErrorResult (err: unknown): GroupResult | undefined {
-  if (!(err instanceof PlatformError)) return undefined
-  if (err.status.code === platform.status.Forbidden) return { status: 'forbidden' }
-  if (err.status.code === platform.status.BadRequest) return { status: 'invalid' }
-  return undefined
+interface GroupExecution {
+  result: GroupResult
+  attempted: boolean
 }
 
 export class BulkWrite {
@@ -331,12 +339,12 @@ export class BulkWrite {
     session: Session,
     group: BulkGroup,
     factory: TxFactory
-  ): Promise<GroupResult> {
+  ): Promise<GroupExecution> {
     if (!group.documents.every((item) => canCreate(ctx.pipeline.context.hierarchy, item))) {
-      return { status: 'invalid' }
+      return { result: { status: 'invalid' }, attempted: false }
     }
     const allowed = await writableSpaces(ctx, session, [group.space])
-    if (!allowed.has(group.space)) return { status: 'forbidden' }
+    if (!allowed.has(group.space)) return { result: { status: 'forbidden' }, attempted: false }
 
     const txes = group.documents.map((item) =>
       factory.createTxCreateDoc(item.class, group.space, item.attributes, item._id)
@@ -344,23 +352,23 @@ export class BulkWrite {
     const ids = txes.map((tx) => tx.objectId)
     const unknown: GroupResult = { status: 'unknown', attemptedIds: ids }
     // Checking the IDs and submitting the group is one turn, so no other bulk write comes in between.
-    return await this.inTurn(session.workspace.uuid, async () => {
+    return await this.inTurn(session.workspace.uuid, async (): Promise<GroupExecution> => {
       const taken = await checkSuppliedIds(ctx, session, group, unknown)
-      if (taken !== undefined) return taken
+      if (taken !== undefined) return { result: taken, attempted: false }
 
+      const apply = factory.createTxApplyIf(group.space, undefined, [], [], txes, undefined)
       try {
-        const apply = factory.createTxApplyIf(group.space, undefined, [], [], txes, undefined)
         const { result, broadcastPromise, asyncsPromise } = await session.txRaw(ctx, apply)
         const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])
-        if (followUp.some((outcome) => outcome.status === 'rejected')) return unknown
-        if (!(result as TxApplyResult).success) return unknown
-        if ((await storedCompletely(ctx, group, txes)) === false) return unknown
-        return { status: 'acknowledged', ids }
+        if (followUp.some((outcome) => outcome.status === 'rejected')) {
+          return { result: unknown, attempted: true }
+        }
+        if (!(result as TxApplyResult).success) return { result: unknown, attempted: true }
+        if ((await storedCompletely(ctx, txes)) !== true) return { result: unknown, attempted: true }
+        return { result: { status: 'acknowledged', ids }, attempted: true }
       } catch (err) {
-        const known = platformErrorResult(err)
-        if (known !== undefined) return known
         ctx.ctx.error('Bulk write outcome unknown', { errorType: err instanceof Error ? err.name : typeof err })
-        return unknown
+        return { result: unknown, attempted: true }
       }
     })
   }
@@ -414,6 +422,7 @@ export class BulkWrite {
     this.receipts.set(receiptKey, receipt)
     const factory = new TxFactory(account.primarySocialId)
     const results: GroupResult[] = []
+    let retainReceipt = false
     let stopped = false
     for (const group of groups) {
       if (stopped) {
@@ -421,16 +430,14 @@ export class BulkWrite {
         continue
       }
       try {
-        const result = await this.executeGroup(ctx, session, group, factory)
+        const { result, attempted } = await this.executeGroup(ctx, session, group, factory)
         results.push(result)
+        if (result.status === 'acknowledged' || (result.status === 'unknown' && attempted)) {
+          retainReceipt = true
+        }
         stopped = result.status === 'unknown'
       } catch (err) {
         // Nothing of the group was submitted: a check before the submission failed.
-        const known = platformErrorResult(err)
-        if (known !== undefined) {
-          results.push(known)
-          continue
-        }
         ctx.ctx.error('Bulk write group could not be checked', {
           errorType: err instanceof Error ? err.name : typeof err
         })
@@ -438,7 +445,7 @@ export class BulkWrite {
         stopped = true
       }
     }
-    if (results.some((result) => result.status === 'acknowledged' || result.status === 'unknown')) {
+    if (retainReceipt) {
       receipt.results = results
       receipt.expires = performance.now() + RETENTION_MS
     } else {
