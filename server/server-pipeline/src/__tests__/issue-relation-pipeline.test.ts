@@ -40,7 +40,7 @@ const factory = new TxFactory(core.account.System)
 const DOMAIN_TASK = 'task' as Domain
 const DOMAIN_TRACKER = 'tracker' as Domain
 
-function createClassTx(
+function createClassTx (
   _id: Ref<Class<Obj>>,
   extendsClass?: Ref<Class<Obj>>,
   kind: ClassifierKind = ClassifierKind.CLASS,
@@ -59,7 +59,7 @@ function createClassTx(
   )
 }
 
-function buildMinimalModel(): Tx[] {
+function buildMinimalModel (): Tx[] {
   return [
     createClassTx(core.class.Obj),
     createClassTx(core.class.Doc, core.class.Obj),
