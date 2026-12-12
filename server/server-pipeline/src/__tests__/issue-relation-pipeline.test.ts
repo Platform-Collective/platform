@@ -10,6 +10,7 @@ import core, {
   systemAccount,
   systemAccountUuid,
   type Class,
+  type Data,
   type Domain,
   type MeasureContext,
   type Obj,
@@ -132,8 +133,8 @@ describe('createServerPipeline IssueRelation compatibility', () => {
       })
       return txAdapter
     }
-    const mainAdapterFactory: DbAdapterFactory = async (ctx, hierarchy, url, wsIds, modelDb) => {
-      mainAdapter = await createInMemoryAdapter(ctx, hierarchy, url, wsIds, modelDb)
+    const mainAdapterFactory: DbAdapterFactory = async (ctx, hierarchy, url, wsIds) => {
+      mainAdapter = await createInMemoryAdapter(ctx, hierarchy, url, wsIds)
       return mainAdapter
     }
 
@@ -202,13 +203,13 @@ describe('createServerPipeline IssueRelation compatibility', () => {
         factory.createTxCreateDoc<Issue>(
           tracker.class.Issue,
           projectSpace,
-          { relations: [], dependencies: 0 },
+          { relations: [], dependencies: 0 } as unknown as Data<Issue>,
           targetId
         ),
         factory.createTxCreateDoc<Issue>(
           tracker.class.Issue,
           projectSpace,
-          { relations: ordinary, dependencies: 2 },
+          { relations: ordinary, dependencies: 2 } as unknown as Data<Issue>,
           sourceId
         )
       ])
@@ -226,7 +227,7 @@ describe('createServerPipeline IssueRelation compatibility', () => {
             target: targetId,
             kind: 'finish-to-start',
             lag: 0
-          },
+          } as unknown as Data<IssueRelation>,
           edgeId
         )
       )
@@ -297,7 +298,7 @@ describe('createServerPipeline IssueRelation compatibility', () => {
               target: targetId,
               kind: 'finish-to-start',
               lag: 0
-            },
+            } as unknown as Data<IssueRelation>,
             id
           )
         )
