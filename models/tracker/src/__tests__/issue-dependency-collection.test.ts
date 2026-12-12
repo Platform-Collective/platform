@@ -10,8 +10,10 @@ test('declares typed Gantt dependencies separately from ordinary issue reference
   builder.createModel(TIssue, TIssueRelation)
   const hierarchy = builder.hierarchy
   expect(hierarchy.getAttribute(tracker.class.Issue, 'relations').type._class).toBe(core.class.ArrOf)
-  expect(hierarchy.findAttribute(tracker.class.Issue, 'dependencies')?.type).toMatchObject({
+  const dependencies = hierarchy.findAttribute(tracker.class.Issue, 'dependencies')
+  expect(dependencies?.type).toMatchObject({
     _class: core.class.Collection,
     of: tracker.class.IssueRelation
   })
+  expect(dependencies?.hidden).toBe(true)
 })

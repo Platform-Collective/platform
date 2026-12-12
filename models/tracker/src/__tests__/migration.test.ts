@@ -24,11 +24,11 @@ import core, {
 import { TriggersMiddleware } from '@hcengineering/middleware'
 import { Builder, type MigrationClient, type MigrationDocumentQuery } from '@hcengineering/model'
 import { DOMAIN_TASK } from '@hcengineering/model-task'
-import { rewriteLegacyIssueRelationCreates } from '@hcengineering/server-tracker-resources'
+import { IssueRelationMiddleware, rewriteLegacyIssueRelationCreates } from '@hcengineering/server-tracker-resources'
 import tags from '@hcengineering/tags'
 import tracker, { type Issue, type IssueRelation } from '@hcengineering/tracker'
 
-import { DOMAIN_TRACKER, TIssue } from '../types'
+import { DOMAIN_TRACKER, TIssue, TIssueRelation } from '../types'
 import view, { type Viewlet } from '@hcengineering/view'
 import {
   addGanttPhase1ViewOptions,
@@ -133,7 +133,7 @@ describe('migrateIssueDependencyCollection', () => {
       return counts
     }
     const builder = new Builder()
-    builder.createModel(TIssue)
+    builder.createModel(TIssue, TIssueRelation)
     const update = jest.fn<ReturnType<MigrationClient['update']>, Parameters<MigrationClient['update']>>(
       async (domain, query, changes) => {
         for (const doc of select(domain, query)) Object.assign(doc, changes)
@@ -203,7 +203,50 @@ describe('migrateIssueDependencyCollection', () => {
     TxProcessor.updateDoc2Doc(sourceIssue, counterUpdates[0])
     expect(sourceIssue.dependencies).toBe(3)
     expect(sourceIssue.relations).toBe(ordinary)
-    expect(edges[edges.length - 1].collection).toBe('dependencies')
+    const createdEdge = edges[edges.length - 1]
+    expect(createdEdge.collection).toBe('dependencies')
+
+    // Old Gantt tabs record `collection: 'relations'` in the undo entry and send
+    // `removeCollection(..., 'relations')` when undoing the create above.
+    const relationMiddleware = await IssueRelationMiddleware.create(
+      counterCtx,
+      {
+        hierarchy: builder.hierarchy,
+        lowLevelStorage: {
+          load: async (_ctx: unknown, _domain: Domain, ids: Array<Ref<Doc>>) =>
+            edges.filter((edgeDoc) => ids.includes(edgeDoc._id))
+        }
+      } as any,
+      { tx: async () => ({}) } as any
+    )
+    const oldClientUndo = oldClientFactory.createTxCollectionCUD(
+      tracker.class.Issue,
+      source,
+      core.space.Workspace,
+      'relations',
+      oldClientFactory.createTxRemoveDoc<IssueRelation>(
+        tracker.class.IssueRelation,
+        core.space.Workspace,
+        oldClientCreate.objectId
+      )
+    )
+    await relationMiddleware.tx(counterCtx as any, [oldClientUndo])
+    edges.pop()
+
+    const undoCtx = new MeasureMetricsContext('test', {})
+    undoCtx.contextData = { removedMap: new Map([[createdEdge._id, createdEdge]]) }
+    const undoCounterUpdates = (await (counterMiddleware as any).processCollection(
+      undoCtx,
+      [oldClientUndo],
+      async () => [sourceIssue]
+    )) as Array<TxUpdateDoc<Issue>>
+    expect(oldClientUndo.collection).toBe('dependencies')
+    expect(undoCounterUpdates).toHaveLength(1)
+    expect(undoCounterUpdates[0].operations).toEqual({ $inc: { dependencies: -1 } })
+    TxProcessor.updateDoc2Doc(sourceIssue, undoCounterUpdates[0])
+    expect(sourceIssue.dependencies).toBe(2)
+    expect(sourceIssue.relations).toBe(ordinary)
+    expect(sourceIssue.relations).toEqual(ordinary)
   })
 })
 
