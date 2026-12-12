@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import activity, { type DocUpdateMessage } from '@hcengineering/activity'
 import core, {
   ClassifierKind,
   DOMAIN_MODEL,
@@ -23,7 +24,9 @@ import core, {
   type WorkspaceIds,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { type IntlString } from '@hcengineering/platform'
+import { addLocation, type IntlString } from '@hcengineering/platform'
+import serverActivity, { serverActivityId } from '@hcengineering/server-activity'
+import activityResources from '@hcengineering/server-activity-resources'
 import serverCore, {
   SessionDataImpl,
   createInMemoryAdapter,
@@ -31,10 +34,15 @@ import serverCore, {
   type DbAdapter,
   type DbAdapterFactory,
   type StorageAdapter,
+  type Trigger,
   type TxAdapter
 } from '@hcengineering/server-core'
 import tracker, { type Issue, type IssueRelation } from '@hcengineering/tracker'
 import { createEmptyBroadcastOps, createServerPipeline } from '../pipeline'
+
+const DOMAIN_ACTIVITY = 'activity' as Domain
+
+addLocation(serverActivityId, async () => ({ default: activityResources }))
 
 const factory = new TxFactory(core.account.System)
 const DOMAIN_TASK = 'task' as Domain
@@ -92,8 +100,23 @@ function buildMinimalModel (): Tx[] {
     createClassTx(core.mixin.TxAccessLevel, core.class.Class, ClassifierKind.MIXIN),
     createClassTx(core.mixin.VersionableClass, core.class.Class, ClassifierKind.MIXIN),
     createClassTx(serverCore.class.Trigger, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
+    createClassTx(activity.class.ActivityMessage, core.class.AttachedDoc, ClassifierKind.CLASS, DOMAIN_ACTIVITY),
+    createClassTx(activity.class.DocUpdateMessage, activity.class.ActivityMessage, ClassifierKind.CLASS, DOMAIN_ACTIVITY),
+    createClassTx(activity.class.ActivityMessageControl, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
     createClassTx(tracker.class.Issue, core.class.Doc, ClassifierKind.CLASS, DOMAIN_TASK),
-    createClassTx(tracker.class.IssueRelation, core.class.AttachedDoc, ClassifierKind.CLASS, DOMAIN_TRACKER)
+    createClassTx(tracker.class.IssueRelation, core.class.AttachedDoc, ClassifierKind.CLASS, DOMAIN_TRACKER),
+    factory.createTxMixin(
+      tracker.class.Issue,
+      core.class.Class,
+      core.space.Model,
+      activity.mixin.ActivityDoc,
+      {}
+    ),
+    factory.createTxCreateDoc<Trigger>(serverCore.class.Trigger, core.space.Model, {
+      trigger: serverActivity.trigger.ActivityMessagesHandler,
+      txMatch: { objectClass: tracker.class.IssueRelation },
+      isAsync: true
+    })
   ]
 }
 
@@ -281,6 +304,7 @@ describe('createServerPipeline IssueRelation compatibility', () => {
       expect(storedRemove?.collection).toBe('dependencies')
 
       const unmigratedEdgeId = 'rel-unmigrated' as Ref<IssueRelation>
+      const unmigratedCollectionEdgeId = 'rel-unmigrated-collection' as Ref<IssueRelation>
       const migratedEdgeId = 'rel-migrated-control' as Ref<IssueRelation>
       const rawEdge = (id: Ref<IssueRelation>, collection: IssueRelation['collection']): Tx =>
         factory.createTxCollectionCUD(
@@ -302,21 +326,51 @@ describe('createServerPipeline IssueRelation compatibility', () => {
             id
           )
         )
-      await rawAdapter.tx(metrics, rawEdge(unmigratedEdgeId, 'relations'), rawEdge(migratedEdgeId, 'dependencies'))
+      await rawAdapter.tx(
+        metrics,
+        rawEdge(unmigratedEdgeId, 'relations'),
+        rawEdge(unmigratedCollectionEdgeId, 'relations'),
+        rawEdge(migratedEdgeId, 'dependencies')
+      )
 
+      const unmigratedCollectionRemove = factory.createTxCollectionCUD(
+        tracker.class.Issue,
+        sourceId,
+        projectSpace,
+        'relations',
+        factory.createTxRemoveDoc<IssueRelation>(
+          tracker.class.IssueRelation,
+          projectSpace,
+          unmigratedCollectionEdgeId
+        )
+      )
       await pipeline.tx(makeSessionCtx(), [
         factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, unmigratedEdgeId),
+        unmigratedCollectionRemove,
         factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, migratedEdgeId)
       ])
 
       const remainingRawEdges = await pipeline.findAll(makeSessionCtx(), tracker.class.IssueRelation, {
-        _id: { $in: [unmigratedEdgeId, migratedEdgeId] }
+        _id: { $in: [unmigratedEdgeId, unmigratedCollectionEdgeId, migratedEdgeId] }
       })
       expect(remainingRawEdges).toHaveLength(0)
 
       const afterRawRemoves = await pipeline.findAll(makeSessionCtx(), tracker.class.Issue, { _id: sourceId })
       expect(afterRawRemoves[0].dependencies).toBe(1)
       expect(afterRawRemoves[0].relations).toEqual(ordinary)
+
+      const removalMessages = await pipeline.findAll(makeSessionCtx(), activity.class.DocUpdateMessage, {
+        objectId: { $in: [unmigratedEdgeId, unmigratedCollectionEdgeId] },
+        action: 'remove'
+      })
+      expect(removalMessages).toHaveLength(2)
+      expect(removalMessages).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ objectId: unmigratedEdgeId, attachedTo: sourceId }),
+          expect.objectContaining({ objectId: unmigratedCollectionEdgeId, attachedTo: sourceId })
+        ])
+      )
+      expect(removalMessages.every((message: DocUpdateMessage) => message.attachedTo === sourceId)).toBe(true)
 
       const storedUnmigratedRemove = storedTxes.find(
         (tx): tx is TxRemoveDoc<IssueRelation> =>
