@@ -91,6 +91,12 @@ export async function normalizeIssueRelationTxes (
       if (removeTx.objectClass !== tracker.class.IssueRelation) continue
       const stored = known.get(removeTx.objectId)
       if (stored === undefined) continue
+      if (stored.collection === 'relations') {
+        delete removeTx.attachedTo
+        delete removeTx.attachedToClass
+        delete removeTx.collection
+        continue
+      }
       if (
         stored.attachedTo !== undefined &&
         stored.attachedToClass !== undefined &&
@@ -104,7 +110,7 @@ export async function normalizeIssueRelationTxes (
   }
 }
 
-/** Rewrite legacy relation creates and resolve stored relation removal metadata before storage and counters. */
+/** Normalize legacy relation creates and removal collection metadata before storage and counters. */
 export class IssueRelationMiddleware extends BaseMiddleware implements Middleware {
   static async create (
     ctx: MeasureContext,
