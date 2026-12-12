@@ -733,11 +733,17 @@ describe('bulk write HTTP', () => {
   })
 
   it('does not disclose a client ID that is outside the read access of the account', async () => {
-    const id = generateId()
-    await seed(SIBLING, HIDDEN, id)
-    const response = await post('hidden-id', { groups: [{ space: MEMBER, documents: [withId(id)] }] })
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ groups: [{ status: 'unknown', attemptedIds: [id] }] })
+    const outside = [
+      [EXAMPLE, 'hidden-id'],
+      [SIBLING, 'hidden-sibling-id']
+    ] as Array<[Ref<Class<Doc>>, string]>
+    for (const [_class, key] of outside) {
+      const id = generateId()
+      await seed(_class, HIDDEN, id)
+      const response = await post(key, { groups: [{ space: MEMBER, documents: [withId(id)] }] })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ groups: [{ status: 'unknown', attemptedIds: [id] }] })
+    }
     expect(txRaw).not.toHaveBeenCalled()
   })
 
@@ -775,8 +781,8 @@ describe('bulk write HTTP', () => {
     ]
     for (const [route, init] of routes) {
       const response = await fetch(`${baseUrl}${route}`, init)
-      expect(response.status, route).toBe(401)
-      expect(await response.json(), route).toEqual({ message: 'Missing Authorization header' })
+      expect(response.status).toBe(401)
+      expect(await response.json()).toEqual({ message: 'Missing Authorization header' })
     }
   })
 
