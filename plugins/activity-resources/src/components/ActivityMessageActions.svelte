@@ -20,6 +20,7 @@
   import { getResource } from '@hcengineering/platform'
   import view, { Action as ViewAction } from '@hcengineering/view'
   import { Ref } from '@hcengineering/core'
+  import { onDestroy } from 'svelte'
 
   import ActivityMessageAction from './ActivityMessageAction.svelte'
   import { savedMessagesStore } from '../activity'
@@ -45,9 +46,11 @@
 
   $: void updateInlineActions(message, excludedActions)
 
-  savedMessagesStore.subscribe(() => {
-    void updateInlineActions(message, excludedActions)
-  })
+  onDestroy(
+    savedMessagesStore.subscribe(() => {
+      void updateInlineActions(message, excludedActions)
+    })
+  )
 
   function handleActionMenuOpened(): void {
     isActionMenuOpened = true
