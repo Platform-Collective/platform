@@ -26,11 +26,21 @@ import core, {
   type Ref,
   type SessionData,
   type Space,
+  type SpaceType,
+  type TypedSpace,
   type Tx,
+  type TxApplyIf,
   type TxCreateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { ApplyTxMiddleware, ConfigurationMiddleware, SpaceSecurityMiddleware } from '@hcengineering/middleware'
+import {
+  ApplyTxMiddleware,
+  ConfigurationMiddleware,
+  ModifiedMiddleware,
+  NormalizeTxMiddleware,
+  SpacePermissionsMiddleware,
+  SpaceSecurityMiddleware
+} from '@hcengineering/middleware'
 import platform, { PlatformError, Severity, Status, type IntlString } from '@hcengineering/platform'
 import type { RateLimitInfo } from '@hcengineering/rpc'
 import {
@@ -57,6 +67,8 @@ const MEMBER = 'members' as Ref<Space> // Private, the account is a member.
 const PUBLIC = 'public' as Ref<Space> // Public, the account is not a member.
 const HIDDEN = 'hidden' as Ref<Space> // Private, the account is not a member.
 const ARCHIVED = 'archived' as Ref<Space>
+const RESTRICTED = 'restricted' as Ref<TypedSpace>
+const SPACE_TYPE = 'bulk-space-type' as Ref<SpaceType>
 const EXAMPLE_DOMAIN = 'bulk-test' as Domain
 const OTHER_DOMAIN = 'bulk-other' as Domain
 const EXAMPLE = 'test.class.BulkDocument' as Ref<Class<Doc>>
@@ -88,7 +100,7 @@ class TestStorage extends BaseMiddleware {
   readonly writes: Tx[] = []
   private spaceLookups = 0
 
-  constructor (
+  constructor(
     context: PipelineContext,
     private readonly hierarchy: Hierarchy,
     private readonly hooks: StorageHooks
@@ -97,7 +109,7 @@ class TestStorage extends BaseMiddleware {
     this.data = new ModelDb(hierarchy)
   }
 
-  override async findAll<T extends Doc> (
+  override async findAll<T extends Doc>(
     _ctx: MeasureContext<SessionData>,
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
@@ -112,7 +124,7 @@ class TestStorage extends BaseMiddleware {
     return await this.data.findAll(_class, query, options)
   }
 
-  override async groupBy<T> (_ctx: MeasureContext<SessionData>, domain: Domain, field: string): Promise<Map<T, number>> {
+  override async groupBy<T>(_ctx: MeasureContext<SessionData>, domain: Domain, field: string): Promise<Map<T, number>> {
     const result = new Map<T, number>()
     for (const doc of this.ofDomain(domain)) {
       const key = (doc as unknown as Record<string, unknown>)[field] as T
@@ -122,11 +134,11 @@ class TestStorage extends BaseMiddleware {
   }
 
   /** Storage-level read by ID: every class of the domain, independent of read access. */
-  load (domain: Domain, ids: Ref<Doc>[]): Doc[] {
+  load(domain: Domain, ids: Ref<Doc>[]): Doc[] {
     return this.ofDomain(domain).filter((doc) => ids.includes(doc._id))
   }
 
-  override async tx (_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
+  override async tx(_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
     this.writes.push(...txes)
     for (const tx of txes) {
       if (tx._class === core.class.TxCreateDoc) {
@@ -141,7 +153,7 @@ class TestStorage extends BaseMiddleware {
     return {}
   }
 
-  private ofDomain (domain: Domain): Doc[] {
+  private ofDomain(domain: Domain): Doc[] {
     return this.data.findAllSync(core.class.Doc, {}).filter((doc) => this.hierarchy.getDomain(doc._class) === domain)
   }
 }
@@ -189,6 +201,18 @@ describe('bulk write HTTP', () => {
         kind: ClassifierKind.CLASS,
         domain: DOMAIN_SPACE
       }),
+      createClass(core.class.TypedSpace, {
+        label: 'Typed space' as IntlString,
+        extends: core.class.Space,
+        kind: ClassifierKind.CLASS
+      }),
+      ...[core.class.SpaceType, core.class.Role, core.class.Permission].map((id) =>
+        createClass(id, {
+          label: 'Permissions model' as IntlString,
+          extends: core.class.Doc,
+          kind: ClassifierKind.CLASS
+        })
+      ),
       createClass(core.class.TxApplyIf, {
         kind: ClassifierKind.CLASS,
         label: 'Conditional write' as IntlString,
@@ -267,10 +291,44 @@ describe('bulk write HTTP', () => {
     for (const [id, attributes] of spaceAttributes) {
       await storage.data.tx(spaces.createTxCreateDoc(core.class.Space, core.space.Space, attributes, id))
     }
-    // Read access and the conditional apply are the real middlewares; only the storage is replaced.
+    await context.modelDb.tx(
+      model.createTxCreateDoc(
+        core.class.SpaceType,
+        core.space.Model,
+        { name: 'Restricted', descriptor: generateId(), targetClass: core.class.TypedSpace, roles: 0 },
+        SPACE_TYPE
+      )
+    )
+    await context.modelDb.tx(
+      model.createTxCreateDoc(core.class.Permission, core.space.Model, {
+        label: 'Create example documents' as IntlString,
+        txClass: core.class.TxCreateDoc,
+        objectClass: EXAMPLE
+      })
+    )
+    await storage.data.tx(
+      spaces.createTxCreateDoc(
+        core.class.TypedSpace,
+        core.space.Space,
+        {
+          name: 'Restricted space',
+          description: '',
+          private: true,
+          archived: false,
+          members: [USER],
+          type: SPACE_TYPE,
+          restricted: true
+        },
+        RESTRICTED
+      )
+    )
+    // Use the production order for normalization, timestamping, access checks and conditional apply.
     const apply = await ApplyTxMiddleware.create(measure, context, storage)
     const configuration = await ConfigurationMiddleware.create(measure, context, apply)
-    head = await SpaceSecurityMiddleware.create(false, measure, context, configuration)
+    const permissions = await SpacePermissionsMiddleware.create(measure, context, configuration)
+    const security = await SpaceSecurityMiddleware.create(false, measure, context, permissions)
+    const modified = await ModifiedMiddleware.create(measure, context, security)
+    head = await NormalizeTxMiddleware.create(measure, context, modified)
     const socialId = 'email:bulk@example.test' as PersonId
     userAccount = {
       uuid: USER,
@@ -350,6 +408,7 @@ describe('bulk write HTTP', () => {
   })
 
   afterEach(async () => {
+    jest.restoreAllMocks()
     await new Promise<void>((resolve, reject) => {
       server.close((err) => {
         if (err != null) reject(err)
@@ -358,7 +417,7 @@ describe('bulk write HTTP', () => {
     })
   })
 
-  async function post (
+  async function post(
     key: string,
     body: unknown,
     bearer = token,
@@ -373,24 +432,24 @@ describe('bulk write HTTP', () => {
     })
   }
 
-  function group (space = MEMBER, count = 1): { space: Ref<Space>, documents: Array<typeof DOCUMENT> } {
+  function group(space = MEMBER, count = 1): { space: Ref<Space>; documents: Array<typeof DOCUMENT> } {
     return { space, documents: Array.from({ length: count }, () => DOCUMENT) }
   }
 
-  function withId (id: Ref<Doc>, _class = EXAMPLE): { _id: Ref<Doc>, class: Ref<Class<Doc>>, attributes: {} } {
+  function withId(id: Ref<Doc>, _class = EXAMPLE): { _id: Ref<Doc>; class: Ref<Class<Doc>>; attributes: {} } {
     return { ...DOCUMENT, _id: id, class: _class }
   }
 
-  function writes (): Tx[] {
+  function writes(): Tx[] {
     return storage.writes
   }
 
-  async function seed (_class: Ref<Class<Doc>>, space: Ref<Space>, id: Ref<Doc>): Promise<void> {
+  async function seed(_class: Ref<Class<Doc>>, space: Ref<Space>, id: Ref<Doc>): Promise<void> {
     await storage.data.tx(spaces.createTxCreateDoc(_class, space, {}, id))
   }
 
   /** Changes a space the way the server does, so the read-access state follows. */
-  async function updateSpace (id: Ref<Space>, operations: DocumentUpdate<Space>): Promise<void> {
+  async function updateSpace(id: Ref<Space>, operations: DocumentUpdate<Space>): Promise<void> {
     await head.tx(operation, [spaces.createTxUpdateDoc(core.class.Space, core.space.Space, id, operations)])
   }
 
@@ -656,6 +715,88 @@ describe('bulk write HTTP', () => {
     expect(result.groups[0].attemptedIds).toHaveLength(2)
   })
 
+  it('acknowledges normalized creates after the server sets different timestamps', async () => {
+    const id = generateId()
+    const original = 1_700_000_000_000
+    const normalized = original + 20
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(original)
+    const submit = txRaw.getMockImplementation()
+    if (submit === undefined) throw new Error('Expected session submission')
+    txRaw.mockImplementationOnce(async (ctx, tx) => {
+      clock.mockReturnValue(normalized)
+      return await submit(ctx, tx)
+    })
+
+    const response = await post('normalized-create', { groups: [{ space: MEMBER, documents: [withId(id)] }, group()] })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      groups: [
+        { status: 'acknowledged', ids: [id] },
+        { status: 'acknowledged', ids: [expect.any(String)] }
+      ]
+    })
+    expect((txRaw.mock.calls[0][1] as TxApplyIf).txes[0].modifiedOn).toBe(original)
+    expect(storage.load(EXAMPLE_DOMAIN, [id])[0].createdOn).toBe(normalized)
+  })
+
+  it('does not acknowledge an identical document created by another transaction', async () => {
+    const id = generateId()
+    jest.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    hooks.skipIds.add(id)
+    const submit = txRaw.getMockImplementation()
+    if (submit === undefined) throw new Error('Expected session submission')
+    txRaw.mockImplementationOnce(async (ctx, tx) => {
+      const [create] = (tx as TxApplyIf).txes
+      await storage.data.tx({ ...create, _id: generateId() })
+      return await submit(ctx, tx)
+    })
+
+    const response = await post('identical-create', { groups: [{ space: MEMBER, documents: [withId(id)] }, group()] })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      groups: [{ status: 'unknown', attemptedIds: [id] }, { status: 'not_attempted' }]
+    })
+    expect(storage.load(EXAMPLE_DOMAIN, [id])[0].createdBy).toBe(account.primarySocialId)
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a pre-write space permission denial and continues with the next valid group', async () => {
+    const response = await post('restricted-create', { groups: [group(RESTRICTED), group()] })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      groups: [{ status: 'forbidden' }, { status: 'acknowledged', ids: [expect.any(String)] }]
+    })
+    expect(txRaw).toHaveBeenCalledTimes(2)
+    expect(writes()).toHaveLength(1)
+  })
+
+  it('does not retain a receipt when the permission check is the only group', async () => {
+    const key = 'denied-only'
+    const denied = await post(key, { groups: [group(RESTRICTED)] })
+    expect(denied.status).toBe(200)
+    expect(await denied.json()).toEqual({ groups: [{ status: 'forbidden' }] })
+    expect(writes()).toHaveLength(0)
+    const accepted = await post(key, { groups: [group()] })
+    expect(accepted.status).toBe(200)
+    expect(await accepted.json()).toEqual({ groups: [{ status: 'acknowledged', ids: [expect.any(String)] }] })
+  })
+
+  it('reports a normalization rejection as invalid before attempting a write', async () => {
+    const submit = txRaw.getMockImplementation()
+    if (submit === undefined) throw new Error('Expected session submission')
+    txRaw.mockImplementationOnce(async (ctx, tx) => {
+      // The public payload is already validated. Fault the generated transaction to exercise the pipeline rejection.
+      return await submit(ctx, { ...tx, meta: { invalid: undefined } } as unknown as Tx)
+    })
+    const response = await post('invalid-normalization', { groups: [group(), group()] })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      groups: [{ status: 'invalid' }, { status: 'acknowledged', ids: [expect.any(String)] }]
+    })
+    expect(txRaw).toHaveBeenCalledTimes(2)
+    expect(writes()).toHaveLength(1)
+  })
+
   it('does not acknowledge a competing create with the same class and space', async () => {
     const id = generateId()
     hooks.skipIds.add(id)
@@ -837,7 +978,7 @@ describe('bulk write HTTP', () => {
   it('reports unknown for a PlatformError from a post-write trigger', async () => {
     txRaw.mockImplementationOnce(async (_ctx, tx) => {
       await head.tx(operation, [tx])
-      throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
     })
     const response = await post('post-write-platform-error', { groups: [group(), group()] })
     expect(response.status).toBe(200)
@@ -861,7 +1002,7 @@ describe('bulk write HTTP', () => {
   })
 
   it('answers 401 instead of 500 when the Authorization header is missing on shared routes', async () => {
-    const anonymous: { method: string, headers: Record<string, string>, body: string } = {
+    const anonymous: { method: string; headers: Record<string, string>; body: string } = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}'
