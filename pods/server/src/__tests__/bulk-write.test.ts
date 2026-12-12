@@ -104,7 +104,7 @@ class TestStorage extends BaseMiddleware {
     } else if (this.hooks.rejectReads && query._id !== undefined) {
       throw new Error('document lookup failed')
     }
-    return this.data.findAll(_class, query, options)
+    return await this.data.findAll(_class, query, options)
   }
 
   override async groupBy<T> (_ctx: MeasureContext<SessionData>, domain: Domain, field: string): Promise<Map<T, number>> {
@@ -599,7 +599,9 @@ describe('bulk write HTTP', () => {
     await first.json()
     hooks.rejectReads = false
     const controller = new AbortController()
-    const timeout = setTimeout(() => { controller.abort(); }, 2000)
+    const timeout = setTimeout(() => {
+      controller.abort()
+    }, 2000)
     const second = await post(
       'after-failed-lookup',
       { groups: [{ space: MEMBER, documents: [withId(generateId())] }] },
