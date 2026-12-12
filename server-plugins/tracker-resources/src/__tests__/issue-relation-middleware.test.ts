@@ -76,7 +76,10 @@ async function createMiddlewareHarness (initial: IssueRelation[] = []): Promise<
   const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
   const context = {
     hierarchy: {
-      findDomain: (clazz: unknown) => (clazz === tracker.class.IssueRelation ? ('tracker' as Domain) : undefined)
+      findDomain: (clazz: unknown) => {
+        if (clazz === tracker.class.IssueRelation) return 'tracker' as Domain
+        return undefined
+      }
     },
     lowLevelStorage: {
       load: async (_ctx: MeasureContext, _domain: Domain, ids: Array<Ref<Doc>>) =>

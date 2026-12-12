@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import core, {
+  type Class,
+  type Doc,
   type MeasureContext,
   type Ref,
   type SessionData,
@@ -16,7 +18,12 @@ import {
 } from '@hcengineering/server-core'
 import tracker, { issueDependencyCollection, type IssueRelation } from '@hcengineering/tracker'
 
-export type StoredIssueRelation = Pick<IssueRelation, '_id' | 'attachedTo' | 'attachedToClass' | 'collection'>
+export interface StoredIssueRelation {
+  _id: Ref<IssueRelation>
+  attachedTo: Ref<Doc>
+  attachedToClass: Ref<Class<Doc>>
+  collection: string
+}
 
 export type FindStoredIssueRelations = (ids: Array<Ref<IssueRelation>>) => Promise<StoredIssueRelation[]>
 
@@ -73,7 +80,7 @@ export async function normalizeIssueRelationTxes (
           _id: createTx.objectId,
           attachedTo: createTx.attachedTo,
           attachedToClass: createTx.attachedToClass,
-          collection: createTx.collection as IssueRelation['collection']
+          collection: createTx.collection
         })
       }
       continue
@@ -120,7 +127,7 @@ export class IssueRelationMiddleware extends BaseMiddleware implements Middlewar
   }
 
   async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
-    await normalizeIssueRelationTxes(txes, (ids) => this.findStoredRelations(ctx, ids))
+    await normalizeIssueRelationTxes(txes, async (ids) => await this.findStoredRelations(ctx, ids))
     return await this.provideTx(ctx, txes)
   }
 }

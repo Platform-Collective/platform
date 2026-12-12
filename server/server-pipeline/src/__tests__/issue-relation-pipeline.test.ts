@@ -11,7 +11,6 @@ import core, {
   systemAccountUuid,
   type Class,
   type Data,
-  type Doc,
   type Domain,
   type MeasureContext,
   type Obj,
@@ -121,8 +120,8 @@ describe('createServerPipeline IssueRelation compatibility', () => {
   it('rewrites legacy create and resolves legacy undo through the real server pipeline', async () => {
     const metrics = new MeasureMetricsContext('pipeline-test', {})
     const storedTxes: Tx[] = []
-    const txAdapterFactory: DbAdapterFactory = async (ctx, hierarchy, url, wsIds, modelDb, storage) => {
-      const adapter = await createNullAdapter(ctx, hierarchy, url, wsIds, modelDb, storage)
+    const txAdapterFactory: DbAdapterFactory = async (ctx, hierarchy, url, wsIds, modelDb) => {
+      const adapter = await createNullAdapter(ctx, hierarchy, url, wsIds, modelDb)
       const txAdapter: TxAdapter = Object.assign(adapter, {
         getModel: async () => [],
         tx: async (_ctx: MeasureContext, ...txes: Tx[]) => {
@@ -269,7 +268,7 @@ describe('createServerPipeline IssueRelation compatibility', () => {
 
       const storedRemove = storedTxes.find(
         (tx): tx is TxRemoveDoc<IssueRelation> =>
-          tx._class === core.class.TxRemoveDoc && (tx as TxRemoveDoc<Doc>).objectId === edgeId
+          tx._class === core.class.TxRemoveDoc && (tx as TxRemoveDoc<IssueRelation>).objectId === edgeId
       )
       expect(storedRemove?.collection).toBe('dependencies')
     } finally {
