@@ -359,11 +359,11 @@ describe('bulk write HTTP', () => {
     })
   }
 
-  function group (space = MEMBER, count = 1): { space: Ref<Space>, documents: Array<typeof DOCUMENT> } {
+  function group(space = MEMBER, count = 1): { space: Ref<Space>; documents: Array<typeof DOCUMENT> } {
     return { space, documents: Array.from({ length: count }, () => DOCUMENT) }
   }
 
-  function withId (id: Ref<Doc>, _class = EXAMPLE): { _id: Ref<Doc>, class: Ref<Class<Doc>>, attributes: {} } {
+  function withId(id: Ref<Doc>, _class = EXAMPLE): { _id: Ref<Doc>; class: Ref<Class<Doc>>; attributes: {} } {
     return { ...DOCUMENT, _id: id, class: _class }
   }
 
@@ -757,6 +757,24 @@ describe('bulk write HTTP', () => {
     expect(groups[0]).toEqual({ status: 'invalid' })
     expect(groups[1].status).toBe('acknowledged')
     expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers 401 instead of 500 when the Authorization header is missing on shared routes', async () => {
+    const anonymous: { method: string; headers: Record<string, string>; body: string } = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    }
+    const routes: Array<[string, typeof anonymous | undefined]> = [
+      [`/ping/${WORKSPACE}`, undefined],
+      [`/find-all/${WORKSPACE}?class=${EXAMPLE}`, undefined],
+      [`/tx/${WORKSPACE}`, anonymous]
+    ]
+    for (const [route, init] of routes) {
+      const response = await fetch(`${baseUrl}${route}`, init)
+      expect(response.status, route).toBe(401)
+      expect(await response.json(), route).toEqual({ message: 'Missing Authorization header' })
+    }
   })
 
   it('rejects an oversized body and a read-only account', async () => {
