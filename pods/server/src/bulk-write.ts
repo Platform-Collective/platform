@@ -50,6 +50,7 @@ type GroupResult =
   | { status: 'exists' | 'forbidden' | 'invalid' | 'not_attempted' }
 
 interface Receipt {
+  // The account is also what the receipt cap counts, over all of its workspaces.
   actor: string
   hash: string
   expires: number
@@ -267,8 +268,9 @@ export class BulkWrite {
 
     const { groups } = parseBatch(body)
     const now = performance.now()
-    const actor = JSON.stringify([session.workspace.uuid, session.getUser()])
-    const receiptKey = JSON.stringify([actor, key])
+    // A key belongs to a workspace and an account; the receipt cap counts per account over all workspaces.
+    const actor = account.uuid
+    const receiptKey = JSON.stringify([session.workspace.uuid, actor, key])
     const hash = createHash('sha256').update(body).digest('hex')
     const previous = this.receipts.get(receiptKey)
     if (previous !== undefined && previous.expires > now) {
@@ -319,6 +321,7 @@ export class BulkWrite {
         results.push(result)
         stopped = result.status === 'unknown'
       } catch (err) {
+        // Nothing of the group was submitted: a check before the submission failed.
         const known = platformErrorResult(err)
         if (known !== undefined) {
           results.push(known)
@@ -327,7 +330,7 @@ export class BulkWrite {
         ctx.ctx.error('Bulk write group could not be checked', {
           errorType: err instanceof Error ? err.name : typeof err
         })
-        results.push({ status: 'unknown', attemptedIds: [] })
+        results.push({ status: 'not_attempted' })
         stopped = true
       }
     }
