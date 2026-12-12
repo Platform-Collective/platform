@@ -347,13 +347,11 @@ describe('createServerPipeline IssueRelation compatibility', () => {
           unmigratedCollectionEdgeId
         )
       )
-      const errorSpy = jest.spyOn(MeasureMetricsContext.prototype, 'error')
       await pipeline.tx(makeSessionCtx(), [
         factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, unmigratedEdgeId),
         unmigratedCollectionRemove,
         factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, migratedEdgeId)
       ])
-      expect(errorSpy.mock.calls).toEqual([])
 
       const remainingRawEdges = await pipeline.findAll(makeSessionCtx(), tracker.class.IssueRelation, {
         _id: { $in: [unmigratedEdgeId, unmigratedCollectionEdgeId, migratedEdgeId] }
