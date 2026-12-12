@@ -184,6 +184,7 @@ describe('createServerPipeline IssueRelation compatibility', () => {
     const pipeline = await pipelineFactory(metrics, wsIds, createEmptyBroadcastOps(), null)
     if (mainAdapter === undefined) throw new Error('Main adapter was not initialized')
     const rawAdapter = mainAdapter
+    expect(pipeline.context.hierarchy.classHierarchyMixin(tracker.class.Issue, activity.mixin.ActivityDoc)).toBeDefined()
 
     const makeSessionCtx = (): MeasureContext<SessionData> => {
       const ctx = new MeasureMetricsContext('req', {}) as MeasureContext<SessionData>
@@ -344,11 +345,13 @@ describe('createServerPipeline IssueRelation compatibility', () => {
           unmigratedCollectionEdgeId
         )
       )
+      const errorSpy = jest.spyOn(MeasureMetricsContext.prototype, 'error')
       await pipeline.tx(makeSessionCtx(), [
         factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, unmigratedEdgeId),
         unmigratedCollectionRemove,
         factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, migratedEdgeId)
       ])
+      expect(errorSpy.mock.calls).toEqual([])
 
       const remainingRawEdges = await pipeline.findAll(makeSessionCtx(), tracker.class.IssueRelation, {
         _id: { $in: [unmigratedEdgeId, unmigratedCollectionEdgeId, migratedEdgeId] }
