@@ -183,6 +183,8 @@ export default plugin(platformId, {
   metadata: {
     locale: '' as Metadata<string>,
     LoadHelper: '' as Metadata<<T extends Resources>(loader: PluginLoader<T>) => Promise<PluginModule<T>>>,
-    DevModel: '' as Metadata<boolean>
+    DevModel: '' as Metadata<boolean>,
+    // Product name for the `{app}` placeholder in translations, see `translate`
+    ProductName: '' as Metadata<string>
   }
 })
