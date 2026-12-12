@@ -48,7 +48,7 @@ const factory = new TxFactory(core.account.System)
 const DOMAIN_TASK = 'task' as Domain
 const DOMAIN_TRACKER = 'tracker' as Domain
 
-function createClassTx (
+function createClassTx(
   _id: Ref<Class<Obj>>,
   extendsClass?: Ref<Class<Obj>>,
   kind: ClassifierKind = ClassifierKind.CLASS,
@@ -67,7 +67,7 @@ function createClassTx (
   )
 }
 
-function buildMinimalModel (): Tx[] {
+function buildMinimalModel(): Tx[] {
   return [
     createClassTx(core.class.Obj),
     createClassTx(core.class.Doc, core.class.Obj),
@@ -103,17 +103,16 @@ function buildMinimalModel (): Tx[] {
     createClassTx(serverCore.class.Trigger, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
     createClassTx(activity.mixin.ActivityDoc, core.class.Class, ClassifierKind.MIXIN),
     createClassTx(activity.class.ActivityMessage, core.class.AttachedDoc, ClassifierKind.CLASS, DOMAIN_ACTIVITY),
-    createClassTx(activity.class.DocUpdateMessage, activity.class.ActivityMessage, ClassifierKind.CLASS, DOMAIN_ACTIVITY),
+    createClassTx(
+      activity.class.DocUpdateMessage,
+      activity.class.ActivityMessage,
+      ClassifierKind.CLASS,
+      DOMAIN_ACTIVITY
+    ),
     createClassTx(activity.class.ActivityMessageControl, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
     createClassTx(tracker.class.Issue, core.class.Doc, ClassifierKind.CLASS, DOMAIN_TASK),
     createClassTx(tracker.class.IssueRelation, core.class.AttachedDoc, ClassifierKind.CLASS, DOMAIN_TRACKER),
-    factory.createTxMixin(
-      tracker.class.Issue,
-      core.class.Class,
-      core.space.Model,
-      activity.mixin.ActivityDoc,
-      {}
-    ),
+    factory.createTxMixin(tracker.class.Issue, core.class.Class, core.space.Model, activity.mixin.ActivityDoc, {}),
     factory.createTxCreateDoc<Trigger>(serverCore.class.Trigger, core.space.Model, {
       trigger: serverActivity.trigger.ActivityMessagesHandler,
       txMatch: { objectClass: tracker.class.IssueRelation },
@@ -186,7 +185,9 @@ describe('createServerPipeline IssueRelation compatibility', () => {
     const pipeline = await pipelineFactory(metrics, wsIds, createEmptyBroadcastOps(), null)
     if (mainAdapter === undefined) throw new Error('Main adapter was not initialized')
     const rawAdapter = mainAdapter
-    expect(pipeline.context.hierarchy.classHierarchyMixin(tracker.class.Issue, activity.mixin.ActivityDoc)).toBeDefined()
+    expect(
+      pipeline.context.hierarchy.classHierarchyMixin(tracker.class.Issue, activity.mixin.ActivityDoc)
+    ).toBeDefined()
 
     const makeSessionCtx = (): MeasureContext<SessionData> => {
       const ctx = new MeasureMetricsContext('req', {}) as MeasureContext<SessionData>
@@ -341,11 +342,7 @@ describe('createServerPipeline IssueRelation compatibility', () => {
         sourceId,
         projectSpace,
         'relations',
-        factory.createTxRemoveDoc<IssueRelation>(
-          tracker.class.IssueRelation,
-          projectSpace,
-          unmigratedCollectionEdgeId
-        )
+        factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, unmigratedCollectionEdgeId)
       )
       await pipeline.tx(makeSessionCtx(), [
         factory.createTxRemoveDoc<IssueRelation>(tracker.class.IssueRelation, projectSpace, unmigratedEdgeId),
