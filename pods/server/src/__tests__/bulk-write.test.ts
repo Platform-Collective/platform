@@ -4,6 +4,8 @@ import core, {
   AccountRole,
   ClassifierKind,
   DOMAIN_CONFIGURATION,
+  DOMAIN_MODEL,
+  DOMAIN_SPACE,
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
@@ -13,8 +15,10 @@ import core, {
   type Account,
   type AccountUuid,
   type Class,
+  type Data,
   type Doc,
   type DocumentQuery,
+  type DocumentUpdate,
   type Domain,
   type FindResult,
   type MeasureContext,
@@ -26,13 +30,15 @@ import core, {
   type TxCreateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { ApplyTxMiddleware, ConfigurationMiddleware } from '@hcengineering/middleware'
+import { ApplyTxMiddleware, ConfigurationMiddleware, SpaceSecurityMiddleware } from '@hcengineering/middleware'
 import platform, { PlatformError, Severity, Status, type IntlString } from '@hcengineering/platform'
 import type { RateLimitInfo } from '@hcengineering/rpc'
 import {
   BaseMiddleware,
   type ClientSessionCtx,
+  type Middleware,
   type PipelineContext,
+  type ServerFindOptions,
   type Session,
   type SessionManager,
   type TxMiddlewareResult
@@ -44,98 +50,230 @@ import { registerRPC } from '../rpc'
 import { createClass, genMinModel } from './minmodel'
 
 const WORKSPACE = '123e4567-e89b-12d3-a456-426614174001' as WorkspaceUuid
+const SECOND_WORKSPACE = '123e4567-e89b-12d3-a456-426614174003' as WorkspaceUuid
 const USER = '123e4567-e89b-12d3-a456-426614174000' as AccountUuid
 const SECOND_USER = '123e4567-e89b-12d3-a456-426614174002' as AccountUuid
-const SPACE = 'members' as Ref<Space>
-const FOREIGN = 'foreign' as Ref<Space>
+const MEMBER = 'members' as Ref<Space> // Private, the account is a member.
+const PUBLIC = 'public' as Ref<Space> // Public, the account is not a member.
+const HIDDEN = 'hidden' as Ref<Space> // Private, the account is not a member.
+const ARCHIVED = 'archived' as Ref<Space>
+const EXAMPLE_DOMAIN = 'bulk-test' as Domain
+const OTHER_DOMAIN = 'bulk-other' as Domain
 const EXAMPLE = 'test.class.BulkDocument' as Ref<Class<Doc>>
-const DOCUMENT = { class: EXAMPLE, attributes: {} }
+const CHILD = 'test.class.BulkChild' as Ref<Class<Doc>>
+const SIBLING = 'test.class.BulkSibling' as Ref<Class<Doc>>
+const PLAIN = 'test.class.BulkPlain' as Ref<Class<Doc>>
+const OTHER = 'test.class.BulkOther' as Ref<Class<Doc>>
 const PROTECTED_CLASS = 'test.class.Configuration' as Ref<Class<Doc>>
+const DOCUMENT = { class: EXAMPLE, attributes: {} }
+
+interface StorageHooks {
+  // Space reads by ID beyond this count reject; a request reads the space of a group before submission.
+  rejectSpaceLookupsAfter: number
+  // Rejects document lookups by ID, the reads that surround a submission.
+  rejectReads: boolean
+  // Creates of these IDs resolve without storing the document, like a swallowed storage error.
+  skipIds: Set<Ref<Doc>>
+  // Creates of this domain reject after the earlier documents of the same submission were stored.
+  failDomain: Domain | undefined
+}
+
+/** In-memory storage below the security middlewares. It stores every domain and reports failures on demand. */
+class TestStorage extends BaseMiddleware {
+  readonly data: ModelDb
+  readonly writes: Tx[] = []
+  private spaceLookups = 0
+
+  constructor (
+    context: PipelineContext,
+    private readonly hierarchy: Hierarchy,
+    private readonly hooks: StorageHooks
+  ) {
+    super(context)
+    this.data = new ModelDb(hierarchy)
+  }
+
+  override async findAll<T extends Doc> (
+    _ctx: MeasureContext<SessionData>,
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    options?: ServerFindOptions<T>
+  ): Promise<FindResult<T>> {
+    if (_class === core.class.Space && query._id !== undefined) {
+      this.spaceLookups += 1
+      if (this.spaceLookups > this.hooks.rejectSpaceLookupsAfter) throw new Error('space lookup failed')
+    } else if (this.hooks.rejectReads && query._id !== undefined) {
+      throw new Error('document lookup failed')
+    }
+    return this.data.findAll(_class, query, options)
+  }
+
+  override async groupBy<T, P extends Doc> (
+    _ctx: MeasureContext<SessionData>,
+    domain: Domain,
+    field: string
+  ): Promise<Map<T, number>> {
+    const result = new Map<T, number>()
+    for (const doc of this.ofDomain(domain)) {
+      const key = (doc as unknown as Record<string, unknown>)[field] as T
+      result.set(key, (result.get(key) ?? 0) + 1)
+    }
+    return result
+  }
+
+  /** Storage-level read by ID: every class of the domain, independent of read access. */
+  load (domain: Domain, ids: Ref<Doc>[]): Doc[] {
+    return this.ofDomain(domain).filter((doc) => ids.includes(doc._id))
+  }
+
+  override async tx (_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
+    this.writes.push(...txes)
+    for (const tx of txes) {
+      if (tx._class === core.class.TxCreateDoc) {
+        const create = tx as TxCreateDoc<Doc>
+        if (this.hierarchy.getDomain(create.objectClass) === this.hooks.failDomain) {
+          throw new Error('insert failed')
+        }
+        if (this.hooks.skipIds.has(create.objectId)) continue
+      }
+      await this.data.tx(tx)
+    }
+    return {}
+  }
+
+  private ofDomain (domain: Domain): Doc[] {
+    return this.data.findAllSync(core.class.Doc, {}).filter((doc) => this.hierarchy.getDomain(doc._class) === domain)
+  }
+}
 
 describe('bulk write HTTP', () => {
   let server: Server
   let baseUrl: string
   let url: string
-  let activeMember: boolean
-  let writes: Tx[]
-  let existingIds: Set<string>
   let txRaw: jest.MockedFunction<Session['txRaw']>
   let account: Account
+  let userAccount: Account
+  let secondAccount: Account
   let rateLimit: RateLimitInfo | undefined
+  let storage: TestStorage
+  let hooks: StorageHooks
+  let head: Middleware
+  let operation: MeasureContext<SessionData>
+  let spaces: TxFactory
   const token = generateToken(USER, WORKSPACE)
+  const secondToken = generateToken(SECOND_USER, WORKSPACE)
+  const secondWorkspaceToken = generateToken(USER, SECOND_WORKSPACE)
 
   beforeEach(async () => {
-    activeMember = true
-    writes = []
-    existingIds = new Set()
     rateLimit = undefined
+    hooks = {
+      rejectSpaceLookupsAfter: Number.POSITIVE_INFINITY,
+      rejectReads: false,
+      skipIds: new Set(),
+      failDomain: undefined
+    }
     const measure = new MeasureMetricsContext('test', {})
     const hierarchy = new Hierarchy()
+    const model = new TxFactory(core.account.System)
+    const optIn = (...classes: Ref<Class<Doc>>[]): Tx[] =>
+      classes.map((_class) =>
+        model.createTxMixin(_class, core.class.Class, core.space.Model, core.mixin.BulkCreate, { enabled: true })
+      )
     for (const tx of [
-      ...genMinModel(),
+      // The minimal model keeps spaces in the model domain. Real spaces have their own domain,
+      // which is what routes space reads through the read-access check.
+      ...genMinModel().filter((tx) => tx.objectId !== core.class.Space),
+      createClass(core.class.Space, {
+        label: 'Space' as IntlString,
+        extends: core.class.Doc,
+        kind: ClassifierKind.CLASS,
+        domain: DOMAIN_SPACE
+      }),
       createClass(core.class.TxApplyIf, {
         kind: ClassifierKind.CLASS,
         label: 'Conditional write' as IntlString,
         extends: core.class.Tx
       }),
+      createClass(core.mixin.BulkCreate, {
+        kind: ClassifierKind.MIXIN,
+        label: 'Bulk create' as IntlString,
+        extends: core.class.Class,
+        domain: DOMAIN_MODEL
+      }),
       createClass(EXAMPLE, {
         kind: ClassifierKind.CLASS,
         label: 'Example' as IntlString,
         extends: core.class.Doc,
-        domain: 'bulk-test' as Domain
+        domain: EXAMPLE_DOMAIN
+      }),
+      createClass(CHILD, { kind: ClassifierKind.CLASS, label: 'Child' as IntlString, extends: EXAMPLE }),
+      createClass(SIBLING, {
+        kind: ClassifierKind.CLASS,
+        label: 'Sibling' as IntlString,
+        extends: core.class.Doc,
+        domain: EXAMPLE_DOMAIN
+      }),
+      createClass(PLAIN, {
+        kind: ClassifierKind.CLASS,
+        label: 'Not opted in' as IntlString,
+        extends: core.class.Doc,
+        domain: EXAMPLE_DOMAIN
+      }),
+      createClass(OTHER, {
+        kind: ClassifierKind.CLASS,
+        label: 'Other domain' as IntlString,
+        extends: core.class.Doc,
+        domain: OTHER_DOMAIN
       }),
       createClass(PROTECTED_CLASS, {
         kind: ClassifierKind.CLASS,
         label: 'Protected configuration' as IntlString,
         extends: core.class.Doc,
         domain: DOMAIN_CONFIGURATION
-      })
+      }),
+      ...optIn(EXAMPLE, SIBLING, OTHER, PROTECTED_CLASS)
     ]) {
       hierarchy.tx(tx)
     }
-    const context = {
+    const context: PipelineContext = {
       hierarchy,
       workspace: { uuid: WORKSPACE, url: '' },
       modelDb: new ModelDb(hierarchy),
       branding: null,
       contextVars: {}
-    } satisfies PipelineContext
-    const storage = new (class extends BaseMiddleware {
-      constructor () {
-        super(context)
+    }
+    storage = new TestStorage(context, hierarchy, hooks)
+    context.lowLevelStorage = {
+      load: async (_ctx: MeasureContext, domain: Domain, ids: Ref<Doc>[]) => {
+        if (hooks.rejectReads) throw new Error('document lookup failed')
+        return storage.load(domain, ids)
       }
-
-      override async findAll<T extends Doc> (
-        _ctx: MeasureContext<SessionData>,
-        _class: Ref<Class<T>>,
-        query: DocumentQuery<T>
-      ): Promise<FindResult<T>> {
-        const id = query._id
-        const docs = typeof id === 'string' && existingIds.has(id) ? [{ _id: id } as unknown as T] : []
-        return toFindResult(docs)
-      }
-
-      override async tx (_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
-        writes.push(...txes)
-        for (const tx of txes) {
-          if (tx._class === core.class.TxCreateDoc && 'objectId' in tx && typeof tx.objectId === 'string') {
-            existingIds.add(tx.objectId)
-          }
-        }
-        return {}
-      }
-    })()
+    } as NonNullable<PipelineContext['lowLevelStorage']>
+    spaces = new TxFactory(core.account.System)
+    const spaceAttributes: Array<[Ref<Space>, Data<Space>]> = [
+      [MEMBER, { name: 'Member space', description: '', private: true, archived: false, members: [USER, SECOND_USER] }],
+      [PUBLIC, { name: 'Public space', description: '', private: false, archived: false, members: [] }],
+      [HIDDEN, { name: 'Hidden space', description: '', private: true, archived: false, members: [] }],
+      [ARCHIVED, { name: 'Archived space', description: '', private: false, archived: true, members: [USER] }]
+    ]
+    for (const [id, attributes] of spaceAttributes) {
+      await storage.data.tx(spaces.createTxCreateDoc(core.class.Space, core.space.Space, attributes, id))
+    }
+    // Read access and the conditional apply are the real middlewares; only the storage is replaced.
     const apply = await ApplyTxMiddleware.create(measure, context, storage)
-    const pipeline = await ConfigurationMiddleware.create(measure, context, apply)
+    const configuration = await ConfigurationMiddleware.create(measure, context, apply)
+    head = await SpaceSecurityMiddleware.create(false, measure, context, configuration)
     const socialId = 'email:bulk@example.test' as PersonId
-    account = {
+    userAccount = {
       uuid: USER,
       role: AccountRole.User,
       primarySocialId: socialId,
       socialIds: [socialId],
       fullSocialIds: []
     }
-    const operation = measure as MeasureContext<SessionData>
+    secondAccount = { ...userAccount, uuid: SECOND_USER }
+    account = userAccount
+    operation = measure as MeasureContext<SessionData>
     operation.contextData = {
       account,
       admin: false,
@@ -149,11 +287,8 @@ describe('bulk write HTTP', () => {
     }
     const ctx = { ctx: operation, pipeline: { context } }
     txRaw = jest.fn(async (_ctx: ClientSessionCtx, tx: Tx) => {
-      if (tx.objectSpace === FOREIGN) {
-        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-      }
       return {
-        result: await pipeline.tx(operation, [tx]),
+        result: await head.tx(operation, [tx]),
         broadcastPromise: Promise.resolve(),
         asyncsPromise: undefined
       }
@@ -164,26 +299,25 @@ describe('bulk write HTTP', () => {
       getUser: () => account.uuid,
       getRawAccount: () => account,
       isUpgradeClient: () => false,
-      findAllRaw: async () => {
-        const space: Space = {
-          _id: SPACE,
-          _class: core.class.Space,
-          space: core.space.Model,
-          modifiedBy: socialId,
-          modifiedOn: 0,
-          name: 'Member space',
-          description: '',
-          private: true,
-          archived: false,
-          members: activeMember ? [USER, SECOND_USER] : []
-        }
-        return toFindResult([space, { ...space, _id: FOREIGN, name: 'Foreign space', members: [] }])
-      },
+      findAllRaw: async (
+        _ctx: ClientSessionCtx,
+        _class: Ref<Class<Doc>>,
+        query: DocumentQuery<Doc>,
+        options?: ServerFindOptions<Doc>
+      ) => await head.findAll(operation, _class, query, options),
       txRaw,
       ping: async () => {}
     } as unknown as Session
+    const sessionsByWorkspace = new Map<WorkspaceUuid, Session>([
+      [WORKSPACE, session],
+      [SECOND_WORKSPACE, { ...session, workspace: { uuid: SECOND_WORKSPACE } } as Session]
+    ])
     const sessions: Pick<SessionManager, 'addSession' | 'handleRPC'> = {
-      addSession: async () => ({ session, workspaceId: WORKSPACE, context: measure }),
+      addSession: async (_ctx, _socket, decodedToken) => ({
+        session: sessionsByWorkspace.get(decodedToken.workspace) as Session,
+        workspaceId: decodedToken.workspace,
+        context: measure
+      }),
       handleRPC: async (_ctx, _session, _method, _socket, cb) => {
         if (rateLimit?.remaining === 0) return rateLimit
         await cb(ctx as ClientSessionCtx, rateLimit)
@@ -210,20 +344,44 @@ describe('bulk write HTTP', () => {
     })
   })
 
-  async function post (key: string, body: unknown, bearer = token): Promise<globalThis.Response> {
-    return await fetch(url, {
+  async function post (
+    key: string,
+    body: unknown,
+    bearer = token,
+    workspace = WORKSPACE,
+    signal?: AbortSignal
+  ): Promise<globalThis.Response> {
+    return await fetch(`${baseUrl}/bulk-write/${workspace}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json', 'Idempotency-Key': key },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      ...(signal !== undefined ? { signal } : {})
     })
   }
 
-  function group (space = SPACE, count = 1): { space: Ref<Space>, documents: Array<typeof DOCUMENT> } {
+  function group (space = MEMBER, count = 1): { space: Ref<Space>, documents: Array<typeof DOCUMENT> } {
     return { space, documents: Array.from({ length: count }, () => DOCUMENT) }
   }
 
+  function withId (id: Ref<Doc>, _class = EXAMPLE): { _id: Ref<Doc>, class: Ref<Class<Doc>>, attributes: {} } {
+    return { ...DOCUMENT, _id: id, class: _class }
+  }
+
+  function writes (): Tx[] {
+    return storage.writes
+  }
+
+  async function seed (_class: Ref<Class<Doc>>, space: Ref<Space>, id: Ref<Doc>): Promise<void> {
+    await storage.data.tx(spaces.createTxCreateDoc(_class, space, {}, id))
+  }
+
+  /** Changes a space the way the server does, so the read-access state follows. */
+  async function updateSpace (id: Ref<Space>, operations: DocumentUpdate<Space>): Promise<void> {
+    await head.tx(operation, [spaces.createTxUpdateDoc(core.class.Space, core.space.Space, id, operations)])
+  }
+
   it('authorizes groups in order and only forwards the permitted groups', async () => {
-    const response = await post('partial', { groups: [group(), group(FOREIGN), group()] })
+    const response = await post('partial', { groups: [group(), group(HIDDEN), group()] })
     expect(response.status).toBe(200)
     const result = await response.json()
     expect(result.groups.map(({ status }: { status: string }) => status)).toEqual([
@@ -231,9 +389,9 @@ describe('bulk write HTTP', () => {
       'forbidden',
       'acknowledged'
     ])
-    expect(txRaw).toHaveBeenCalledTimes(3)
-    expect(writes).toHaveLength(2)
-    expect(writes.map((tx) => tx.objectSpace)).toEqual([SPACE, SPACE])
+    expect(txRaw).toHaveBeenCalledTimes(2)
+    expect(writes()).toHaveLength(2)
+    expect(writes().map((tx) => tx.objectSpace)).toEqual([MEMBER, MEMBER])
     expect(result.groups[0].ids).toHaveLength(1)
   })
 
@@ -241,8 +399,8 @@ describe('bulk write HTTP', () => {
     const factory = new TxFactory(account.primarySocialId)
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
     for (let index = 0; index < 4; index++) {
-      const txes = Array.from({ length: 25 }, () => factory.createTxCreateDoc(EXAMPLE, SPACE, {}))
-      const apply = factory.createTxApplyIf(SPACE, undefined, [], [], txes, undefined)
+      const txes = Array.from({ length: 25 }, () => factory.createTxCreateDoc(EXAMPLE, MEMBER, {}))
+      const apply = factory.createTxApplyIf(MEMBER, undefined, [], [], txes, undefined)
       const response = await fetch(`${baseUrl}/tx/${WORKSPACE}`, {
         method: 'POST',
         headers,
@@ -251,11 +409,11 @@ describe('bulk write HTTP', () => {
       expect(response.status).toBe(200)
       await response.json()
     }
-    expect(writes).toHaveLength(100)
+    expect(writes()).toHaveLength(100)
     expect(txRaw).toHaveBeenCalledTimes(4)
 
-    const start = writes.length
-    const groups = Array.from({ length: 4 }, () => group(SPACE, 25))
+    const start = writes().length
+    const groups = Array.from({ length: 4 }, () => group(MEMBER, 25))
     const response = await post('four-groups', { groups })
     expect(response.status).toBe(200)
     const result = await response.json()
@@ -264,11 +422,11 @@ describe('bulk write HTTP', () => {
       expect(groupResult.status).toBe('acknowledged')
       expect(groupResult.ids).toHaveLength(25)
     }
-    expect(writes.slice(start)).toHaveLength(100)
+    expect(writes().slice(start)).toHaveLength(100)
     expect(txRaw).toHaveBeenCalledTimes(8)
   })
 
-  it('replays identical bytes, rejects a different body and does not require membership', async () => {
+  it('replays identical bytes with the recorded results and rejects a different body', async () => {
     const input = { groups: [group()] }
     const first = await post('retry', input)
     expect(first.status).toBe(200)
@@ -277,10 +435,26 @@ describe('bulk write HTTP', () => {
     expect(await replay.json()).toEqual(await first.json())
     const conflict = await post('retry', { groups: [group(), group()] })
     expect(conflict.status).toBe(409)
-    activeMember = false
-    const publicReplay = await post('retry', input)
-    expect(publicReplay.status).toBe(200)
-    expect(writes).toHaveLength(1)
+    expect(writes()).toHaveLength(1)
+  })
+
+  it('writes to a visible public space without membership and rejects a hidden or archived space', async () => {
+    const response = await post('spaces', { groups: [group(PUBLIC), group(HIDDEN), group(ARCHIVED)] })
+    expect(response.status).toBe(200)
+    const { groups } = await response.json()
+    expect(groups.map(({ status }: { status: string }) => status)).toEqual(['acknowledged', 'forbidden', 'forbidden'])
+    expect(txRaw).toHaveBeenCalledTimes(1)
+    expect(writes().map((tx) => tx.objectSpace)).toEqual([PUBLIC])
+    expect(storage.load(EXAMPLE_DOMAIN, groups[0].ids)).toHaveLength(1)
+  })
+
+  it('rejects a replay once the space of an acknowledged group is no longer visible', async () => {
+    const input = { groups: [group(PUBLIC)] }
+    expect((await post('revoke', input)).status).toBe(200)
+    await updateSpace(PUBLIC, { private: true })
+    const replay = await post('revoke', input)
+    expect(replay.status).toBe(403)
+    expect(writes().filter((tx) => tx._class === core.class.TxCreateDoc)).toHaveLength(1)
   })
 
   it('uses the same successful rate limit headers as ping', async () => {
@@ -307,31 +481,61 @@ describe('bulk write HTTP', () => {
     expect(Number(full.headers.get('Retry-After'))).toBeGreaterThan(290)
     expect(Number(full.headers.get('Retry-After'))).toBeLessThanOrEqual(301)
 
-    account = { ...account, uuid: SECOND_USER }
-    const other = await post('other-account', { groups: [group()] }, generateToken(SECOND_USER, WORKSPACE))
+    account = secondAccount
+    const other = await post('other-account', { groups: [group()] }, secondToken)
     expect(other.status).toBe(200)
     await other.json()
   })
 
-  it('does not retain receipts when no group wrote or has an unknown outcome', async () => {
-    for (let index = 0; index < 17; index++) {
-      const response = await post(`invalid-${index}`, {
-        groups: [{ space: SPACE, documents: [{ ...DOCUMENT, attributes: { space: FOREIGN } }] }]
-      })
+  it('counts the receipt cap per account across workspaces', async () => {
+    for (let index = 0; index < 16; index++) {
+      const response = await post(`receipt-${index}`, { groups: [group()] })
       expect(response.status).toBe(200)
-      expect(await response.json()).toEqual({ groups: [{ status: 'invalid' }] })
+      await response.json()
     }
-    const write = await post('after-invalid', { groups: [group()] })
+    const otherWorkspace = await post('other-workspace', { groups: [group()] }, secondWorkspaceToken, SECOND_WORKSPACE)
+    expect(otherWorkspace.status).toBe(429)
+
+    account = secondAccount
+    const otherAccount = await post('other-account', { groups: [group()] }, secondToken)
+    expect(otherAccount.status).toBe(200)
+    await otherAccount.json()
+  })
+
+  it('does not retain a receipt when the space check fails before any write', async () => {
+    hooks.rejectSpaceLookupsAfter = 0
+    for (let index = 0; index < 20; index++) {
+      const response = await post(`unchecked-${index}`, { groups: [group()] })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ groups: [{ status: 'not_attempted' }] })
+    }
+    expect(txRaw).not.toHaveBeenCalled()
+    hooks.rejectSpaceLookupsAfter = Number.POSITIVE_INFINITY
+    const write = await post('after-unchecked', { groups: [group()] })
     expect(write.status).toBe(200)
+    expect((await write.json()).groups[0].status).toBe('acknowledged')
+  })
+
+  it('keeps the earlier results when a later group cannot be checked', async () => {
+    hooks.rejectSpaceLookupsAfter = 1
+    const input = { groups: [group(), group()] }
+    const response = await post('partial-unchecked', input)
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result.groups).toEqual([{ status: 'acknowledged', ids: [expect.any(String)] }, { status: 'not_attempted' }])
+    expect(txRaw).toHaveBeenCalledTimes(1)
+    hooks.rejectSpaceLookupsAfter = Number.POSITIVE_INFINITY
+    expect(await (await post('partial-unchecked', input)).json()).toEqual(result)
+    expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
   it('does not charge a separate point budget for document count', async () => {
     for (let index = 0; index < 4; index++) {
-      const response = await post(`full-batch-${index}`, { groups: [group(SPACE, 128)] })
+      const response = await post(`full-batch-${index}`, { groups: [group(MEMBER, 128)] })
       expect(response.status).toBe(200)
       await response.json()
     }
-    expect(writes).toHaveLength(512)
+    expect(writes()).toHaveLength(512)
     expect(txRaw).toHaveBeenCalledTimes(4)
   })
 
@@ -358,6 +562,21 @@ describe('bulk write HTTP', () => {
     expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
+  it('reports retry headers that agree when the receipt limit is reached', async () => {
+    rateLimit = { limit: 100, remaining: 90, current: 10, reset: 1234, retryAfter: 1000 }
+    for (let index = 0; index < 16; index++) {
+      const response = await post(`receipt-${index}`, { groups: [group()] })
+      expect(response.status).toBe(200)
+      await response.json()
+    }
+    const full = await post('receipt-full', { groups: [group()] })
+    expect(full.status).toBe(429)
+    const seconds = Number(full.headers.get('retry-after'))
+    expect(seconds).toBeGreaterThan(290)
+    expect(seconds).toBeLessThanOrEqual(301)
+    expect(full.headers.get('retry-after-ms')).toBe(String(seconds * 1000))
+  })
+
   it('halts on an uncertain result and reserves the key for the recorded outcome', async () => {
     txRaw.mockRejectedValueOnce(new Error('pipeline interrupted'))
     const input = { groups: [group(), group()] }
@@ -372,37 +591,105 @@ describe('bulk write HTTP', () => {
     expect(txRaw).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects configuration documents before wrapping them in an apply transaction', async () => {
+  it('keeps answering after a lookup around a submission failed', async () => {
+    hooks.rejectReads = true
+    const first = await post('failed-lookup', { groups: [{ space: MEMBER, documents: [withId(generateId())] }] })
+    expect(first.status).toBe(200)
+    await first.json()
+    hooks.rejectReads = false
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 2000)
+    const second = await post(
+      'after-failed-lookup',
+      { groups: [{ space: MEMBER, documents: [withId(generateId())] }] },
+      token,
+      WORKSPACE,
+      controller.signal
+    ).catch(() => undefined)
+    clearTimeout(timeout)
+    expect(second?.status).toBe(200)
+    expect((await second?.json())?.groups[0].status).toBe('acknowledged')
+  })
+
+  it('reports unknown after a partial write across domains and replays it without writing again', async () => {
+    hooks.failDomain = OTHER_DOMAIN
+    const input = { groups: [{ space: MEMBER, documents: [DOCUMENT, { class: OTHER, attributes: {} }] }] }
+    const response = await post('partial-write', input)
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result.groups[0].status).toBe('unknown')
+    expect(result.groups[0].attemptedIds).toHaveLength(2)
+    const [stored, missing] = result.groups[0].attemptedIds
+    // Domains are written one after the other; a failure in the second one does not roll the first back.
+    expect(writes()).toHaveLength(2)
+    expect(storage.load(EXAMPLE_DOMAIN, [stored])).toHaveLength(1)
+    expect(storage.load(OTHER_DOMAIN, [missing])).toHaveLength(0)
+    hooks.failDomain = undefined
+    expect(await (await post('partial-write', input)).json()).toEqual(result)
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports unknown when a submitted document is not stored', async () => {
+    const dropped = generateId()
+    hooks.skipIds.add(dropped)
+    const response = await post('dropped', { groups: [{ space: MEMBER, documents: [withId(dropped), DOCUMENT] }] })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result.groups[0].status).toBe('unknown')
+    expect(result.groups[0].attemptedIds[0]).toBe(dropped)
+    expect(result.groups[0].attemptedIds).toHaveLength(2)
+  })
+
+  it('rejects a configuration document before wrapping it in an apply transaction', async () => {
     const response = await post('guard', {
-      groups: [{ space: SPACE, documents: [{ class: PROTECTED_CLASS, attributes: {} }] }, group()]
+      groups: [{ space: MEMBER, documents: [{ class: PROTECTED_CLASS, attributes: {} }] }, group()]
     })
     expect(response.status).toBe(200)
     const { groups } = await response.json()
     expect(groups[0].status).toBe('invalid')
     expect(groups[1].status).toBe('acknowledged')
-    expect(writes).toHaveLength(1)
+    expect(writes()).toHaveLength(1)
     expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a class that is not opted in for bulk create', async () => {
+    const response = await post('plain-class', {
+      groups: [{ space: MEMBER, documents: [{ class: PLAIN, attributes: {} }] }, group()]
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      groups: [{ status: 'invalid' }, { status: 'acknowledged', ids: [expect.any(String)] }]
+    })
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a subclass inherit the bulk create opt-in', async () => {
+    const response = await post('child-class', {
+      groups: [{ space: MEMBER, documents: [withId(generateId(), CHILD)] }]
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ groups: [{ status: 'acknowledged', ids: [expect.any(String)] }] })
   })
 
   it('accepts only generateId-compatible client IDs and rejects duplicates', async () => {
     const id = generateId()
     const created = await post('client-id', {
-      groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: id }] }]
+      groups: [{ space: MEMBER, documents: [{ ...DOCUMENT, _id: id }] }]
     })
     expect(created.status).toBe(200)
     expect(await created.json()).toEqual({ groups: [{ status: 'acknowledged', ids: [id] }] })
-    expect((writes[0] as TxCreateDoc<Doc>).objectId).toBe(id)
+    expect((writes()[0] as TxCreateDoc<Doc>).objectId).toBe(id)
 
     for (const [index, invalid] of ['not-an-id', '0123456789ABCDEF01234567', `${id}00`].entries()) {
       const response = await post(`invalid-id-${index}`, {
-        groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: invalid }] }]
+        groups: [{ space: MEMBER, documents: [{ ...DOCUMENT, _id: invalid }] }]
       })
       expect(response.status).toBe(400)
     }
     const duplicate = await post('duplicate-id', {
       groups: [
         {
-          space: SPACE,
+          space: MEMBER,
           documents: [
             { ...DOCUMENT, _id: id },
             { ...DOCUMENT, _id: id }
@@ -411,36 +698,44 @@ describe('bulk write HTTP', () => {
       ]
     })
     expect(duplicate.status).toBe(400)
-    expect(writes).toHaveLength(1)
+    expect(writes()).toHaveLength(1)
   })
 
-  it('reports an existing client ID as exists without writing the rest of the group', async () => {
+  it('reports an existing client ID as exists without submitting the group', async () => {
     const existing = generateId()
     const first = await post('existing-id', {
-      groups: [{ space: SPACE, documents: [{ ...DOCUMENT, _id: existing }] }]
+      groups: [{ space: MEMBER, documents: [{ ...DOCUMENT, _id: existing }] }]
     })
     expect(first.status).toBe(200)
     await first.json()
 
     const newId = generateId()
     const retry = await post('existing-id-without-receipt', {
-      groups: [
-        {
-          space: SPACE,
-          documents: [
-            { ...DOCUMENT, _id: newId },
-            { ...DOCUMENT, _id: existing }
-          ]
-        }
-      ]
+      groups: [{ space: MEMBER, documents: [withId(newId), { ...DOCUMENT, _id: existing }] }]
     })
     expect(retry.status).toBe(200)
     expect(await retry.json()).toEqual({ groups: [{ status: 'exists' }] })
-    expect(existingIds.has(newId)).toBe(false)
-    expect(writes).toHaveLength(1)
-    expect(txRaw).toHaveBeenCalledTimes(2)
-    const apply = txRaw.mock.calls[1][1]
-    expect(apply._class).toBe(core.class.TxApplyIf)
+    expect(storage.load(EXAMPLE_DOMAIN, [newId])).toHaveLength(0)
+    expect(writes()).toHaveLength(1)
+    expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a client ID used by another class of the same domain as exists', async () => {
+    const id = generateId()
+    await seed(SIBLING, MEMBER, id)
+    const response = await post('sibling-id', { groups: [{ space: MEMBER, documents: [withId(id)] }] })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ groups: [{ status: 'exists' }] })
+    expect(txRaw).not.toHaveBeenCalled()
+  })
+
+  it('does not disclose a client ID that is outside the read access of the account', async () => {
+    const id = generateId()
+    await seed(SIBLING, HIDDEN, id)
+    const response = await post('hidden-id', { groups: [{ space: MEMBER, documents: [withId(id)] }] })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ groups: [{ status: 'unknown', attemptedIds: [id] }] })
+    expect(txRaw).not.toHaveBeenCalled()
   })
 
   it('maps a BadRequest platform error to invalid and continues with the next group', async () => {
@@ -455,7 +750,7 @@ describe('bulk write HTTP', () => {
 
   it('returns an invalid group without bypassing the document field restrictions', async () => {
     const response = await post('bad-field', {
-      groups: [{ space: SPACE, documents: [{ ...DOCUMENT, attributes: { space: FOREIGN } }] }, group()]
+      groups: [{ space: MEMBER, documents: [{ ...DOCUMENT, attributes: { space: HIDDEN } }] }, group()]
     })
     expect(response.status).toBe(200)
     const { groups } = await response.json()
