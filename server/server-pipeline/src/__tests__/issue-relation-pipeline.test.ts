@@ -83,6 +83,7 @@ function buildMinimalModel (): Tx[] {
     createClassTx(core.class.Role, core.class.AttachedDoc, ClassifierKind.CLASS, DOMAIN_MODEL),
     createClassTx(core.class.Permission, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
     createClassTx(core.class.ClassPermission, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
+    createClassTx(core.class.ClassCollaborators, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
     createClassTx(core.class.ModulePermissionGroup, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
     createClassTx(core.class.DomainIndexConfiguration, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
     createClassTx(core.class.PluginConfiguration, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
