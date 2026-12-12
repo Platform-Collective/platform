@@ -100,6 +100,7 @@ function buildMinimalModel (): Tx[] {
     createClassTx(core.mixin.TxAccessLevel, core.class.Class, ClassifierKind.MIXIN),
     createClassTx(core.mixin.VersionableClass, core.class.Class, ClassifierKind.MIXIN),
     createClassTx(serverCore.class.Trigger, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
+    createClassTx(activity.mixin.ActivityDoc, core.class.Class, ClassifierKind.MIXIN),
     createClassTx(activity.class.ActivityMessage, core.class.AttachedDoc, ClassifierKind.CLASS, DOMAIN_ACTIVITY),
     createClassTx(activity.class.DocUpdateMessage, activity.class.ActivityMessage, ClassifierKind.CLASS, DOMAIN_ACTIVITY),
     createClassTx(activity.class.ActivityMessageControl, core.class.Doc, ClassifierKind.CLASS, DOMAIN_MODEL),
