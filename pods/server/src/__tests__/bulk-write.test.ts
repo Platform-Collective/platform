@@ -11,7 +11,6 @@ import core, {
   ModelDb,
   TxFactory,
   generateId,
-  toFindResult,
   type Account,
   type AccountUuid,
   type Class,
@@ -108,11 +107,7 @@ class TestStorage extends BaseMiddleware {
     return this.data.findAll(_class, query, options)
   }
 
-  override async groupBy<T, P extends Doc> (
-    _ctx: MeasureContext<SessionData>,
-    domain: Domain,
-    field: string
-  ): Promise<Map<T, number>> {
+  override async groupBy<T> (_ctx: MeasureContext<SessionData>, domain: Domain, field: string): Promise<Map<T, number>> {
     const result = new Map<T, number>()
     for (const doc of this.ofDomain(domain)) {
       const key = (doc as unknown as Record<string, unknown>)[field] as T
@@ -149,7 +144,6 @@ class TestStorage extends BaseMiddleware {
 describe('bulk write HTTP', () => {
   let server: Server
   let baseUrl: string
-  let url: string
   let txRaw: jest.MockedFunction<Session['txRaw']>
   let account: Account
   let userAccount: Account
@@ -243,12 +237,13 @@ describe('bulk write HTTP', () => {
       contextVars: {}
     }
     storage = new TestStorage(context, hierarchy, hooks)
-    context.lowLevelStorage = {
-      load: async (_ctx: MeasureContext, domain: Domain, ids: Ref<Doc>[]) => {
+    const lowLevel = {
+      load: async (_ctx: MeasureContext, domain: Domain, ids: Ref<Doc>[]): Promise<Doc[]> => {
         if (hooks.rejectReads) throw new Error('document lookup failed')
         return storage.load(domain, ids)
       }
-    } as NonNullable<PipelineContext['lowLevelStorage']>
+    }
+    context.lowLevelStorage = lowLevel as unknown as NonNullable<PipelineContext['lowLevelStorage']>
     spaces = new TxFactory(core.account.System)
     const spaceAttributes: Array<[Ref<Space>, Data<Space>]> = [
       [MEMBER, { name: 'Member space', description: '', private: true, archived: false, members: [USER, SECOND_USER] }],
@@ -311,9 +306,13 @@ describe('bulk write HTTP', () => {
       txRaw,
       ping: async () => {}
     } as unknown as Session
+    const otherWorkspaceSession: Session = {
+      ...session,
+      workspace: { ...session.workspace, uuid: SECOND_WORKSPACE }
+    }
     const sessionsByWorkspace = new Map<WorkspaceUuid, Session>([
       [WORKSPACE, session],
-      [SECOND_WORKSPACE, { ...session, workspace: { uuid: SECOND_WORKSPACE } } as Session]
+      [SECOND_WORKSPACE, otherWorkspaceSession]
     ])
     const sessions: Pick<SessionManager, 'addSession' | 'handleRPC'> = {
       addSession: async (_ctx, _socket, decodedToken) => ({
@@ -335,7 +334,6 @@ describe('bulk write HTTP', () => {
     const address = server.address()
     if (address === null || typeof address === 'string') throw new Error('Expected TCP address')
     baseUrl = `http://127.0.0.1:${address.port}/api/v1`
-    url = `${baseUrl}/bulk-write/${WORKSPACE}`
   })
 
   afterEach(async () => {
@@ -601,7 +599,7 @@ describe('bulk write HTTP', () => {
     await first.json()
     hooks.rejectReads = false
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 2000)
+    const timeout = setTimeout(() => { controller.abort(); }, 2000)
     const second = await post(
       'after-failed-lookup',
       { groups: [{ space: MEMBER, documents: [withId(generateId())] }] },
