@@ -9,6 +9,7 @@ import core, {
   DOMAIN_SPACE,
   DOMAIN_TX,
   TxFactory,
+  groupByArray,
   hasAccountRole,
   isId,
   type Class,
@@ -16,7 +17,9 @@ import core, {
   type Hierarchy,
   type Ref,
   type Space,
-  type TxApplyResult
+  type TxApplyResult,
+  type TxCreateDoc,
+  type WorkspaceUuid
 } from '@hcengineering/core'
 import platform, { PlatformError } from '@hcengineering/platform'
 import type { ClientSessionCtx, Session } from '@hcengineering/server-core'
@@ -203,6 +206,7 @@ function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
 }
 
 async function writableSpaces (ctx: ClientSessionCtx, session: Session, ids: Ref<Space>[]): Promise<Set<Ref<Space>>> {
+  // The read goes through the session, so a space outside the read access of the account is not returned.
   const spaces = await session.findAllRaw(ctx, core.class.Space, { _id: { $in: ids } }, { limit: ids.length })
   const hierarchy = ctx.pipeline.context.hierarchy
   return new Set(
@@ -212,6 +216,77 @@ async function writableSpaces (ctx: ClientSessionCtx, session: Session, ids: Ref
   )
 }
 
+/** Reads documents through the session, which applies the read access of the account. */
+async function readableIds (ctx: ClientSessionCtx, session: Session, docs: Doc[]): Promise<Set<Ref<Doc>>> {
+  const result = new Set<Ref<Doc>>()
+  for (const [_class, classDocs] of groupByArray(docs, (doc) => doc._class)) {
+    const ids = classDocs.map((doc) => doc._id)
+    const found = await session.findAllRaw(ctx, _class, { _id: { $in: ids } }, { limit: ids.length })
+    for (const doc of found) result.add(doc._id)
+  }
+  return result
+}
+
+/**
+ * Checks the IDs supplied for a group. An ID is unique within its storage domain for every class, so the
+ * lookup goes to the storage of that domain. A stored ID is reported as existing only when the account can
+ * read the document. A collision outside its read access gets the answer of an uncertain write instead, so
+ * that the endpoint does not confirm whether such a document exists.
+ * Returns undefined when the pipeline has no storage-level access.
+ */
+async function checkSuppliedIds (
+  ctx: ClientSessionCtx,
+  session: Session,
+  group: BulkGroup,
+  unknown: GroupResult
+): Promise<GroupResult | undefined> {
+  const storage = ctx.pipeline.context.lowLevelStorage
+  if (storage === undefined) return undefined
+  const hierarchy = ctx.pipeline.context.hierarchy
+  const byDomain = groupByArray(group.documents, (item) =>
+    item._id === undefined ? undefined : hierarchy.getDomain(item.class)
+  )
+  for (const [domain, items] of byDomain) {
+    if (domain === undefined) continue
+    const stored = await storage.load(
+      ctx.ctx,
+      domain,
+      items.map((item) => item._id as Ref<Doc>)
+    )
+    if (stored.length === 0) continue
+    if ((await readableIds(ctx, session, stored)).size > 0) return { status: 'exists' }
+    return unknown
+  }
+  return undefined
+}
+
+/**
+ * Reads the created documents back at storage level. The storage adapters write each domain on its own
+ * and do not report every failed insert, so the outcome of the submission alone does not show whether
+ * the whole group was stored.
+ * Returns undefined when the pipeline has no storage-level access.
+ */
+async function storedCompletely (
+  ctx: ClientSessionCtx,
+  group: BulkGroup,
+  txes: TxCreateDoc<Doc>[]
+): Promise<boolean | undefined> {
+  const storage = ctx.pipeline.context.lowLevelStorage
+  if (storage === undefined) return undefined
+  const hierarchy = ctx.pipeline.context.hierarchy
+  const byDomain = groupByArray(txes, (tx) => hierarchy.getDomain(tx.objectClass))
+  for (const [domain, creates] of byDomain) {
+    if (domain === undefined) continue
+    const stored = await storage.load(
+      ctx.ctx,
+      domain,
+      creates.map((tx) => tx.objectId)
+    )
+    if (stored.length !== creates.length || stored.some((doc) => doc.space !== group.space)) return false
+  }
+  return true
+}
+
 function platformErrorResult (err: unknown): GroupResult | undefined {
   if (!(err instanceof PlatformError)) return undefined
   if (err.status.code === platform.status.Forbidden) return { status: 'forbidden' }
@@ -219,44 +294,75 @@ function platformErrorResult (err: unknown): GroupResult | undefined {
   return undefined
 }
 
-async function executeGroup (
-  ctx: ClientSessionCtx,
-  session: Session,
-  group: BulkGroup,
-  factory: TxFactory
-): Promise<GroupResult> {
-  if (!group.documents.every((item) => canCreate(ctx.pipeline.context.hierarchy, item))) {
-    return { status: 'invalid' }
-  }
-
-  const txes = group.documents.map((item) =>
-    factory.createTxCreateDoc(item.class, group.space, item.attributes, item._id)
-  )
-  const ids = txes.map((tx) => tx.objectId)
-  const notMatch = group.documents.flatMap((item) =>
-    item._id === undefined ? [] : [{ _class: item.class, query: { _id: item._id } }]
-  )
-  const apply = factory.createTxApplyIf(group.space, 'bulk-write', [], notMatch, txes, undefined)
-  try {
-    const { result, broadcastPromise, asyncsPromise } = await session.txRaw(ctx, apply)
-    const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])
-    if (followUp.some((outcome) => outcome.status === 'rejected')) {
-      return { status: 'unknown', attemptedIds: ids }
-    }
-    const applyResult = result as TxApplyResult
-    if (!applyResult.success && notMatch.length > 0) return { status: 'exists' }
-    if (!applyResult.success) return { status: 'unknown', attemptedIds: ids }
-    return { status: 'acknowledged', ids }
-  } catch (err) {
-    const known = platformErrorResult(err)
-    if (known !== undefined) return known
-    ctx.ctx.error('Bulk write outcome unknown', { errorType: err instanceof Error ? err.name : typeof err })
-    return { status: 'unknown', attemptedIds: ids }
-  }
-}
-
 export class BulkWrite {
   private readonly receipts = new Map<string, Receipt>()
+  // Last turn of each workspace in the queue of check-and-submit turns.
+  private readonly turns = new Map<WorkspaceUuid, Promise<void>>()
+
+  /**
+   * Runs the operation alone for its workspace: earlier turns finish first. The turn ends when the
+   * operation settles, whether it resolves or rejects.
+   */
+  private async inTurn<T> (workspace: WorkspaceUuid, operation: () => Promise<T>): Promise<T> {
+    const previous = this.turns.get(workspace) ?? Promise.resolve()
+    let release: () => void = () => {}
+    const turn = new Promise<void>((resolve) => {
+      release = () => {
+        if (this.turns.get(workspace) === turn) this.turns.delete(workspace)
+        resolve()
+      }
+    })
+    this.turns.set(workspace, turn)
+    await previous
+    try {
+      return await operation()
+    } finally {
+      release()
+    }
+  }
+
+  /**
+   * Checks one group and submits it as a single apply. Errors that escape show that a check before the
+   * submission failed; the group was not submitted then.
+   */
+  private async executeGroup (
+    ctx: ClientSessionCtx,
+    session: Session,
+    group: BulkGroup,
+    factory: TxFactory
+  ): Promise<GroupResult> {
+    if (!group.documents.every((item) => canCreate(ctx.pipeline.context.hierarchy, item))) {
+      return { status: 'invalid' }
+    }
+    const allowed = await writableSpaces(ctx, session, [group.space])
+    if (!allowed.has(group.space)) return { status: 'forbidden' }
+
+    const txes = group.documents.map((item) =>
+      factory.createTxCreateDoc(item.class, group.space, item.attributes, item._id)
+    )
+    const ids = txes.map((tx) => tx.objectId)
+    const unknown: GroupResult = { status: 'unknown', attemptedIds: ids }
+    // Checking the IDs and submitting the group is one turn, so no other bulk write comes in between.
+    return await this.inTurn(session.workspace.uuid, async () => {
+      const taken = await checkSuppliedIds(ctx, session, group, unknown)
+      if (taken !== undefined) return taken
+
+      try {
+        const apply = factory.createTxApplyIf(group.space, undefined, [], [], txes, undefined)
+        const { result, broadcastPromise, asyncsPromise } = await session.txRaw(ctx, apply)
+        const followUp = await Promise.allSettled([broadcastPromise, asyncsPromise])
+        if (followUp.some((outcome) => outcome.status === 'rejected')) return unknown
+        if (!(result as TxApplyResult).success) return unknown
+        if ((await storedCompletely(ctx, group, txes)) === false) return unknown
+        return { status: 'acknowledged', ids }
+      } catch (err) {
+        const known = platformErrorResult(err)
+        if (known !== undefined) return known
+        ctx.ctx.error('Bulk write outcome unknown', { errorType: err instanceof Error ? err.name : typeof err })
+        return unknown
+      }
+    })
+  }
 
   async run (ctx: ClientSessionCtx, session: Session, key: string | undefined, body: Buffer): Promise<GroupResult[]> {
     const account = session.getRawAccount()
@@ -314,10 +420,7 @@ export class BulkWrite {
         continue
       }
       try {
-        const allowed = await writableSpaces(ctx, session, [group.space])
-        const result: GroupResult = allowed.has(group.space)
-          ? await executeGroup(ctx, session, group, factory)
-          : { status: 'forbidden' }
+        const result = await this.executeGroup(ctx, session, group, factory)
         results.push(result)
         stopped = result.status === 'unknown'
       } catch (err) {
