@@ -103,13 +103,13 @@ const profile = {
   icon: 'icon',
   component: 'Profile',
   role: 'user'
-} as SettingsCategory
+} as unknown as SettingsCategory
 const workspace = {
   ...profile,
   _id: 'setting:category:Workspace',
   name: 'workspace',
   label: 'setting:string:Workspace' as IntlString
-}
+} as unknown as SettingsCategory
 
 interface PendingTranslation {
   key: IntlString
