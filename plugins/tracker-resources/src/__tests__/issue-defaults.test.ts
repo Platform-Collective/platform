@@ -21,6 +21,10 @@ jest.mock('@hcengineering/presentation', () => ({ createMarkup: jest.fn() }), { 
 jest.mock('@hcengineering/text', () => ({ isEmptyMarkup: () => true }))
 jest.mock('../utils', () => ({ createIssueTypeMixinDefaults: jest.fn().mockResolvedValue(undefined) }))
 
+jest.mock('@hcengineering/presentation', () =>
+  jest.requireActual('../../../../packages/presentation/src/required-value')
+)
+
 interface SubIssuesMethods {
   save: (parents: IssueParentInfo[], id: Ref<Doc>) => Promise<void>
   load: (drafts: IssueDraft[]) => void
