@@ -76,9 +76,22 @@
     dispatch('on-mount')
   })
   let minWidth: number | undefined = undefined
-  const sizes = new Map<number, number>()
+  const sizes = new Map<AttributeModel, number>()
   const calcSizes = (): void => {
     minWidth = sizes.size > 0 ? Array.from(sizes.values()).reduce((a, b) => a + b, 0) : undefined
+  }
+
+  $: compressionColumns = model.filter((column) => column.displayProps?.compression === true)
+  $: dropMissingSizes(compressionColumns)
+
+  function dropMissingSizes(columns: AttributeModel[]): void {
+    let dropped = false
+    for (const column of sizes.keys()) {
+      if (columns.includes(column)) continue
+      sizes.delete(column)
+      dropped = true
+    }
+    if (dropped) calcSizes()
   }
 </script>
 
@@ -145,8 +158,8 @@
         {/if}
         <GrowPresenter />
         {#if !compactMode}
-          <div class="compression-bar" style:min-width={`${minWidth}px`}>
-            {#each model.filter((p) => p.displayProps?.compression === true) as attrModel, index}
+          <div class="compression-bar" style:min-width={minWidth === undefined ? undefined : `${minWidth}px`}>
+            {#each compressionColumns as attrModel (attrModel)}
               <ListPresenter
                 {docObject}
                 attributeModel={attrModel}
@@ -156,7 +169,7 @@
                 {readonly}
                 on:resize={(e) => {
                   if (e.detail == null) return
-                  sizes.set(index, e.detail)
+                  sizes.set(attrModel, e.detail)
                   calcSizes()
                 }}
               />
