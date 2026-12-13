@@ -19,7 +19,7 @@ interface Fixture {
   observer: jest.Mock
 }
 
-function mount (result: boolean, failAnalytics = false, rejectObserver = false): Fixture {
+function mount (result: boolean, failAnalytics = false, rejectObserver = false, editing = false): Fixture {
   const cache = new Map<string, { exports: Record<string, unknown> }>()
   const svelteRoot = dirname(require.resolve('svelte/package.json'))
   const options = { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
@@ -29,7 +29,8 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false):
   const plugin = { class: { ChatMessage: 'message', ThreadMessage: 'thread' }, extensions: { ChatMessageInput: 'input' } }
   const client = {
     getHierarchy: () => ({ isDerived: () => false }),
-    apply: () => ({ addCollection: async () => {}, commit: async () => ({ result, time: 0, serverTime: 0 }) })
+    apply: () => ({ addCollection: async () => {}, commit: async () => ({ result, time: 0, serverTime: 0 }) }),
+    update: async () => {}
   }
   let register: ((handler: (event: unknown) => void | Promise<void>) => () => void) | undefined
   const dependencies: Record<string, unknown> = {
@@ -43,7 +44,7 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false):
     '@hcengineering/activity-resources': { getSpace: () => 'space', editingMessageStore: { subscribe: () => () => {} } },
     '@hcengineering/presence-resources': { clearTyping: async () => {}, setTyping: async () => {} },
     '../../utils': { getChannelSpace: () => 'space' },
-    '../../chat-message-utils': {},
+    '../../chat-message-utils': { getChatMessageEditData: () => ({}) },
     '../ChannelTypingInfo.svelte': {}
   }
   function load (filename: string): Record<string, unknown> {
@@ -109,7 +110,7 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false):
   const Target = component(readFileSync(filename, 'utf8'), filename)
   const target = document.createElement('div')
   document.body.appendChild(target)
-  const instance = new Target({ target, props: { object, shouldSaveDraft: false } })
+  const instance = new Target({ target, props: { object, shouldSaveDraft: false, ...(editing ? { chatMessage: { _id: 'existing', message: 'old', attachments: 0 } } : {}) } })
   if (register === undefined) throw new Error('Extension did not register')
   if (rejectObserver) register(async () => { throw new Error('observer') })
   register(observer)
@@ -134,6 +135,13 @@ describe('registered chat composer extensions', () => {
     fixture.send()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(fixture.observer).toHaveBeenCalledTimes(1)
+    fixture.cleanup()
+  })
+  it('does not notify when editing an existing message', async () => {
+    const fixture = mount(true, false, false, true)
+    fixture.send()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fixture.observer).not.toHaveBeenCalled()
     fixture.cleanup()
   })
   it('reports an async observer rejection and notifies other observers', async () => {
