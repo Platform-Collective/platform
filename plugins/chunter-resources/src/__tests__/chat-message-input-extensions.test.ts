@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
+/// <reference types="node" />
 
 import { readFileSync } from 'fs'
 import { dirname, resolve } from 'path'
