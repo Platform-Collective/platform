@@ -93,12 +93,15 @@ describe('native multiline input', () => {
     expect(input.value).toBe('Alpha\nBeta')
   })
 
-  it('inserts a paragraph for a mobile soft keyboard beforeinput', () => {
+  it.each([
+    ['insertLineBreak', 'Alpha\nBeta'],
+    ['insertParagraph', 'Alpha\n\nBeta']
+  ])('preserves the soft keyboard beforeinput type %s', (inputType, expected) => {
     const input = mount()
-    const event = new InputEvent('beforeinput', { inputType: 'insertLineBreak', bubbles: true, cancelable: true })
+    const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true })
     input.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(true)
-    expect(input.value).toBe('Alpha\n\nBeta')
+    expect(input.value).toBe(expected)
   })
 
   it('preserves IME confirmation and consumes submit modifiers', () => {
