@@ -44,7 +44,9 @@ describe('hardware Enter on Android Chromium', () => {
 
   it('lets the nearest save owner claim the shortcut', () => {
     create()
-    const save = jest.fn((event: Event) => event.preventDefault())
+    const save = jest.fn((event: Event): void => {
+      event.preventDefault()
+    })
     editor.view.dom.parentElement?.addEventListener('editor-submit', save)
 
     expect(press({ ctrlKey: true }).defaultPrevented).toBe(true)
