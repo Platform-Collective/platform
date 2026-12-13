@@ -24,7 +24,7 @@ import {
   type Space,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { setMetadata } from '@hcengineering/platform'
+import { getMetadata, setMetadata } from '@hcengineering/platform'
 import serverCore, { type FullTextAdapter, type IndexedDoc } from '@hcengineering/server-core'
 
 import { createElasticAdapter } from '../adapter'
@@ -54,6 +54,7 @@ describe('Elastic word delimiter analyzer', () => {
   const indexBaseName = `test_word_delimiter_${generateId()}`.toLowerCase()
   const workspace = `ws-${generateId()}` as WorkspaceUuid
   const originalAnalyzer = process.env.ELASTIC_ANALYZER
+  const originalIndexName = getMetadata(serverCore.metadata.ElasticIndexName)
   let adapter: FullTextAdapter
 
   async function find (query: string): Promise<Array<Ref<Doc>>> {
@@ -82,7 +83,7 @@ describe('Elastic word delimiter analyzer', () => {
       await client.indices.delete({ index: `${indexBaseName}_*` })
     } finally {
       await client.close()
-      setMetadata(serverCore.metadata.ElasticIndexName, undefined as unknown as string)
+      setMetadata(serverCore.metadata.ElasticIndexName, originalIndexName)
       if (originalAnalyzer === undefined) {
         delete process.env.ELASTIC_ANALYZER
       } else {
