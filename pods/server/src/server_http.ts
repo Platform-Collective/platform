@@ -502,6 +502,8 @@ export function startHttpServer (
         cs.close()
         ctx.error('unexpected error in websocket', { err })
       }
+      // Await initialization sends so serialization failures reach the session error handler.
+      // Errors reported by the WebSocket send callback are handled by the socket adapter.
       void webSocketData.session
         .then(async (s) => {
           if ('error' in s) {
