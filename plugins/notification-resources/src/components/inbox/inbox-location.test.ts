@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 
 interface InboxRoute {
   path: string[]
-  query?: { context: string; message?: unknown }
+  query?: { context: string, message?: unknown }
 }
 
 interface ComponentRuntime {
