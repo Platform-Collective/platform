@@ -14,7 +14,9 @@ import core, {
 } from '@hcengineering/core'
 import type { AccountDB } from '@hcengineering/account'
 import type { Pipeline } from '@hcengineering/server-core'
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
+import { PassThrough, type TransformCallback } from 'node:stream'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -156,6 +158,48 @@ describe('backup completeness', () => {
     expect(recovered.result).toBe(true)
     const digest = await loadDigest(ctx, storage, (await readInfo(storage)).snapshots, DOMAIN_TX)
     expect(Array.from(digest.keys()).sort()).toEqual(['tx-1', 'tx-2'])
+  })
+
+  it('only references uploaded packs when canceled after a checkpoint', async () => {
+    const workspace = createWorkspaceStorage()
+    const payload = randomBytes(65536).toString('base64')
+    workspace.load.mockImplementation(async (_ctx, _domain, ids: Ref<Doc>[]) =>
+      serverDocs.filter((doc) => ids.includes(doc._id)).map((doc) => ({ ...doc, payload }))
+    )
+    let canceled = false
+    const writeFile = storage.writeFile.bind(storage)
+    jest.spyOn(storage, 'writeFile').mockImplementation(async (name, data) => {
+      await writeFile(name, data)
+      if (name.endsWith('.tar.gz')) canceled = true
+    })
+
+    // Exercise rollover without generating a 250 MiB incompressible pack.
+    const pipe = PassThrough.prototype.pipe
+    jest.spyOn(PassThrough.prototype, 'pipe').mockImplementation(function (this: PassThrough, destination, options) {
+      const transform = this._transform
+      this._transform = function (chunk: Buffer, encoding: BufferEncoding, callback: TransformCallback) {
+        Object.defineProperty(chunk, 'length', { value: 251 * 1024 * 1024, configurable: true })
+        const push = this.push
+        this.push = function (value, encoding) {
+          if (value === chunk) Reflect.deleteProperty(chunk, 'length')
+          return push.call(this, value, encoding)
+        }
+        try {
+          transform.call(this, chunk, encoding, callback)
+        } finally {
+          this.push = push
+        }
+      }
+      return pipe.call(this, destination, options)
+    })
+
+    const interrupted = await runBackup(createPipeline(workspace.storage), { isCanceled: () => canceled })
+    expect(interrupted.result).toBe(false)
+    expect(canceled).toBe(true)
+    const info = await readInfo(storage)
+    const packs = info.snapshots.flatMap((snapshot) => snapshot.domains[DOMAIN_TX]?.storage ?? [])
+    expect(packs.length).toBeGreaterThan(0)
+    for (const pack of packs) expect(await storage.exists(pack)).toBe(true)
   })
 
   it('fails when the backup was canceled', async () => {
