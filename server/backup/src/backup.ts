@@ -361,7 +361,11 @@ export async function backup (
       while (true) {
         if (canceled()) {
           if (idx !== undefined) {
-            await connection.closeChunk(ctx, idx)
+            try {
+              await connection.closeChunk(ctx, idx)
+            } catch (err) {
+              ctx.error('failed to close canceled domain scan', { domain, err })
+            }
           }
           return undefined
         }
