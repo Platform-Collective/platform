@@ -1,5 +1,11 @@
 {
   "string": {
+    "AppliesToWorkspace": "Applies to everyone in the workspace",
+    "WorkspaceNameEffect": "Changes the name people see for this workspace.",
+    "WorkspaceImage": "Workspace image",
+    "WorkspaceImageEffect": "Changes the image used to identify this workspace.",
+    "IdentificationColorDescription": "Shows an identifying color for this workspace.",
+    "SyncWorkspaceLogoDescription": "Shows the workspace logo on browser tabs.",
     "SearchSettings": "Search settings",
     "NoSettingsFound": "No settings found",
     "ProfileKeywords": "Name, Avatar, Photo, Location, Contact details, Email, Phone",

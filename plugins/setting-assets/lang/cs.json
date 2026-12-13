@@ -1,5 +1,11 @@
 {
   "string": {
+    "AppliesToWorkspace": "Platí pro všechny v pracovním prostoru",
+    "WorkspaceNameEffect": "Změní zobrazovaný název tohoto pracovního prostoru.",
+    "WorkspaceImage": "Obrázek pracovního prostoru",
+    "WorkspaceImageEffect": "Změní obrázek označující tento pracovní prostor.",
+    "IdentificationColorDescription": "Zobrazuje identifikační barvu tohoto pracovního prostoru.",
+    "SyncWorkspaceLogoDescription": "Zobrazuje logo pracovního prostoru na kartách prohlížeče.",
     "SearchSettings": "Hledat v nastavení",
     "NoSettingsFound": "Nastavení nenalezeno",
     "ProfileKeywords": "Jméno, Avatar, Fotka, Poloha, Kontaktní údaje, E-mail, Telefon",

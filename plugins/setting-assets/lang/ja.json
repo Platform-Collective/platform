@@ -1,5 +1,11 @@
 {
   "string": {
+    "AppliesToWorkspace": "ワークスペースの全員に適用",
+    "WorkspaceNameEffect": "このワークスペースの表示名を変更します。",
+    "WorkspaceImage": "ワークスペース画像",
+    "WorkspaceImageEffect": "このワークスペースを識別する画像を変更します。",
+    "IdentificationColorDescription": "このワークスペースを識別する色を表示します。",
+    "SyncWorkspaceLogoDescription": "ブラウザーのタブにワークスペースのロゴを表示します。",
     "SearchSettings": "設定を検索",
     "NoSettingsFound": "設定が見つかりません",
     "ProfileKeywords": "名前, アバター, 写真, 場所, 連絡先, メール, 電話",

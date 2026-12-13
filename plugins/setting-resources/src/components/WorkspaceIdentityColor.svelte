@@ -14,6 +14,8 @@
   import setting, { type WorkspaceSetting } from '@hcengineering/setting'
   import { Button, Label, Toggle } from '@hcengineering/ui'
   import { onDestroy, tick } from 'svelte'
+  import settingsRes from '../plugin'
+  import SettingsRow from './SettingsRow.svelte'
 
   export let workspaceSetting: WorkspaceSetting | undefined
   const client = getClient()
@@ -107,32 +109,44 @@
 </script>
 
 <div class="identity" aria-busy={busy}>
-  <div class="setting-row">
-    <span id="workspace-sync-logo-label"><Label label={setting.string.SyncWorkspaceLogo} /></span>
+  <SettingsRow
+    label={setting.string.SyncWorkspaceLogo}
+    description={settingsRes.string.SyncWorkspaceLogoDescription}
+    labelledBy="workspace-sync-logo-label"
+    let:labelledBy
+    let:describedBy
+  >
     <div class="controls">
       {#key saveRevision}
         <Toggle
           on={syncLogo}
           disabled={!canEdit || busy}
-          aria-labelledby="workspace-sync-logo-label"
+          aria-labelledby={labelledBy}
+          aria-describedby={describedBy}
           on:change={(event) => save({ syncWorkspaceLogo: event.detail })}
         />
       {/key}
     </div>
-  </div>
-  <div class="setting-row">
-    <span id="workspace-color-label"><Label label={setting.string.IdentificationColor} /></span>
+  </SettingsRow>
+  <SettingsRow
+    label={setting.string.IdentificationColor}
+    description={settingsRes.string.IdentificationColorDescription}
+    labelledBy="workspace-color-label"
+    let:labelledBy
+    let:describedBy
+  >
     <div class="controls">
       {#key saveRevision}
         <Toggle
           on={showColor}
           disabled={!canEdit || busy}
-          aria-labelledby="workspace-color-label"
+          aria-labelledby={labelledBy}
+          aria-describedby={describedBy}
           on:change={(event) => save({ identificationColorEnabled: event.detail })}
         />
       {/key}
       {#if showColor}
-        <div class="color-control" role="group" aria-labelledby="workspace-color-label">
+        <div class="color-control" role="group" aria-labelledby={labelledBy}>
           <label class="color-value">
             <span class="color-swatch" style:background={preview.color} />
             <code>{preview.color.toUpperCase()}</code>
@@ -158,7 +172,7 @@
         </div>
       {/if}
     </div>
-  </div>
+  </SettingsRow>
   {#if imageError}<div class="error" role="status"><Label label={setting.string.ColorLogoUnavailable} /></div>{/if}
   {#if error}<div class="error" role="alert"><Label label={setting.string.ColorSaveFailed} /></div>{/if}
 </div>
@@ -168,13 +182,6 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
-  }
-  .setting-row {
-    display: grid;
-    grid-template-columns: min(11rem, 45%) minmax(0, 1fr);
-    align-items: center;
-    gap: 0.75rem;
-    min-height: 2rem;
   }
   .controls {
     display: flex;

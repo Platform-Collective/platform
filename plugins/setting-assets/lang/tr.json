@@ -1,5 +1,11 @@
 {
   "string": {
+    "AppliesToWorkspace": "Çalışma alanındaki herkes için geçerlidir",
+    "WorkspaceNameEffect": "Bu çalışma alanının görünen adını değiştirir.",
+    "WorkspaceImage": "Çalışma alanı görseli",
+    "WorkspaceImageEffect": "Bu çalışma alanını tanıtan görseli değiştirir.",
+    "IdentificationColorDescription": "Bu çalışma alanını ayırt eden bir renk gösterir.",
+    "SyncWorkspaceLogoDescription": "Çalışma alanı logosunu tarayıcı sekmelerinde gösterir.",
     "SearchSettings": "Ayarlarda ara",
     "NoSettingsFound": "Ayar bulunamadı",
     "ProfileKeywords": "Ad, Avatar, Fotoğraf, Konum, İletişim bilgileri, E-posta, Telefon",

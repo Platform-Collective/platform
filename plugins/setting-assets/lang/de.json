@@ -1,5 +1,11 @@
 {
   "string": {
+    "AppliesToWorkspace": "Gilt für alle im Arbeitsbereich",
+    "WorkspaceNameEffect": "Ändert den Namen, unter dem dieser Arbeitsbereich angezeigt wird.",
+    "WorkspaceImage": "Arbeitsbereichsbild",
+    "WorkspaceImageEffect": "Ändert das Bild, an dem dieser Arbeitsbereich zu erkennen ist.",
+    "IdentificationColorDescription": "Zeigt eine Erkennungsfarbe für diesen Arbeitsbereich an.",
+    "SyncWorkspaceLogoDescription": "Zeigt das Logo des Arbeitsbereichs im Browser-Tab an.",
     "SearchSettings": "Einstellungen durchsuchen",
     "NoSettingsFound": "Keine Einstellungen gefunden",
     "ProfileKeywords": "Name, Avatar, Foto, Standort, Kontaktdaten, E-Mail, Telefon",

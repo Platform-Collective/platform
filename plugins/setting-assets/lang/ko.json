@@ -1,5 +1,11 @@
 {
   "string": {
+    "AppliesToWorkspace": "작업 공간의 모든 사용자에게 적용",
+    "WorkspaceNameEffect": "이 워크스페이스의 표시 이름을 변경합니다.",
+    "WorkspaceImage": "워크스페이스 이미지",
+    "WorkspaceImageEffect": "이 워크스페이스를 식별하는 이미지를 변경합니다.",
+    "IdentificationColorDescription": "이 작업 공간을 구분하는 색상을 표시합니다.",
+    "SyncWorkspaceLogoDescription": "브라우저 탭에 워크스페이스 로고를 표시합니다.",
     "SearchSettings": "설정 검색",
     "NoSettingsFound": "설정을 찾을 수 없습니다",
     "ProfileKeywords": "이름, 아바타, 사진, 위치, 연락처, 이메일, 전화",

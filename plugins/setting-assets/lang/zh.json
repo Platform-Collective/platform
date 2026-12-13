@@ -1,5 +1,11 @@
 {
   "string": {
+    "AppliesToWorkspace": "适用于工作区中的所有人",
+    "WorkspaceNameEffect": "更改此工作区的显示名称。",
+    "WorkspaceImage": "工作区图片",
+    "WorkspaceImageEffect": "更改用于识别此工作区的图片。",
+    "IdentificationColorDescription": "显示用于识别此工作区的颜色。",
+    "SyncWorkspaceLogoDescription": "在浏览器标签页上显示工作区徽标。",
     "SearchSettings": "搜索设置",
     "NoSettingsFound": "未找到设置",
     "ProfileKeywords": "名称, 头像, 照片, 位置, 联系方式, 电子邮件, 电话",

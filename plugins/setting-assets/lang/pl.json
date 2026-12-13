@@ -1,5 +1,11 @@
 {
   "string": {
+    "AppliesToWorkspace": "Dotyczy wszystkich w obszarze roboczym",
+    "WorkspaceNameEffect": "Zmienia wyświetlaną nazwę tej przestrzeni roboczej.",
+    "WorkspaceImage": "Obraz przestrzeni roboczej",
+    "WorkspaceImageEffect": "Zmienia obraz identyfikujący tę przestrzeń roboczą.",
+    "IdentificationColorDescription": "Wyświetla kolor identyfikacyjny tego obszaru roboczego.",
+    "SyncWorkspaceLogoDescription": "Wyświetla logo przestrzeni roboczej na kartach przeglądarki.",
     "SearchSettings": "Szukaj w ustawieniach",
     "NoSettingsFound": "Nie znaleziono ustawień",
     "ProfileKeywords": "Nazwa, Awatar, Zdjęcie, Lokalizacja, Dane kontaktowe, E-mail, Telefon",
