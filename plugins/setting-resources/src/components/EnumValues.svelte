@@ -339,6 +339,9 @@
       {/if}
     </div>
   {/if}
+  {#if draft.needsRetry && draft.values.length === 0}
+    <ModernButton label={presentation.string.Save} kind={'secondary'} size={'small'} on:click={onValuesUpdate} />
+  {/if}
   {#if validationError !== undefined}
     <div class="error font-regular-12 mt-2" role="alert">
       <Label label={validationLabels[validationError]} />

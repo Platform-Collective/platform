@@ -70,6 +70,7 @@ export class EnumValuesDraft {
   private editing = false
   private conflict = false
   private retryValues: string[] | undefined
+  private retryChanges: DocumentUpdate<Enum> | undefined
 
   get needsRetry (): boolean {
     return this.retryValues !== undefined
@@ -161,9 +162,12 @@ export class EnumValuesDraft {
     value: Enum,
     normalize: boolean = true,
     canSave?: (values: string[]) => boolean,
-    createChanges: (values: string[]) => DocumentUpdate<Enum> = (enumValues) => ({ enumValues })
+    createChanges?: (values: string[]) => DocumentUpdate<Enum>
   ): Promise<EnumValuesEditResult> {
     const previousSubmission = this.submission
+    const supersessionBeforeEdit = this.supersession
+    const retryValues = this.retryValues
+    const retryChanges = this.retryChanges
     const result = this.finishEdit(value.enumValues, normalize, canSave)
     // Enter and its following blur share the optimistic baseline, even before the
     // query acknowledges the write. Only a known failure permits an unchanged retry.
@@ -171,8 +175,16 @@ export class EnumValuesDraft {
       const submission = this.submission
       const supersession = this.supersession
       const enumValues = [...result.values]
+      const changes =
+        createChanges?.(enumValues) ??
+        (retryValues !== undefined &&
+        retryChanges !== undefined &&
+        this.supersession === supersessionBeforeEdit &&
+        isSameEnumValues(retryValues, enumValues)
+          ? retryChanges
+          : { enumValues })
       try {
-        await client.update(value, createChanges(enumValues))
+        await client.update(value, changes)
       } catch (error) {
         const failed = this.submitted.findIndex(({ id }) => id === submission)
         if (failed !== -1) this.submitted.splice(failed, 1)
@@ -181,6 +193,7 @@ export class EnumValuesDraft {
         // A newer submission or delivered conflict supersedes this one.
         if (this.supersession === supersession && isSameEnumValues(this.original, enumValues)) {
           this.retryValues = [...enumValues]
+          this.retryChanges = changes
         }
         throw error
       }
