@@ -17,9 +17,10 @@ interface Fixture {
   cleanup: () => void
   errors: jest.Mock
   observer: jest.Mock
+  registerObserver: () => void
 }
 
-function mount (result: boolean, failAnalytics = false, rejectObserver = false, editing = false): Fixture {
+function mount (result: boolean, failAnalytics = false, rejectObserver = false, editing = false, realExtension = false): Fixture {
   const cache = new Map<string, { exports: Record<string, unknown> }>()
   const svelteRoot = dirname(require.resolve('svelte/package.json'))
   const options = { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
@@ -27,7 +28,9 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
   const observer = jest.fn()
   const object = { _id: 'object', _class: 'issue', space: 'space' }
   const plugin = { class: { ChatMessage: 'message', ThreadMessage: 'thread' }, extensions: { ChatMessageInput: 'input' } }
+  let registered: Constructor
   const client = {
+    findAll: async () => [{ component: registered, props: {} }],
     getHierarchy: () => ({ isDerived: () => false }),
     apply: () => ({ addCollection: async () => {}, commit: async () => ({ result, time: 0, serverTime: 0 }) }),
     update: async () => {}
@@ -80,6 +83,12 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
         return load(resolve(svelteRoot, 'src/runtime', id === 'svelte' ? 'index.js' : `${id.slice(7)}/index.js`))
       }
       if (id === 'fixture') return { registerExtension: (props: { onMessageCreated: typeof register }) => { register = props.onMessageCreated } }
+      if (filename.endsWith('/ComponentExtensions.svelte')) {
+        if (id === '@hcengineering/ui') return { Component: dynamic }
+        if (id === '@hcengineering/core') return { getCurrentAccount: () => ({}), hasAccountRole: () => true }
+        if (id === '../../plugin') return { default: { class: { ComponentPointExtension: 'extension' } } }
+        if (id === '../../utils') return { getClient: () => client }
+      }
       if (id === '@hcengineering/attachment-resources') return { AttachmentRefInput: input }
       if (id === '@hcengineering/presentation') return presentation
       if (id in dependencies) return dependencies[id]
@@ -98,9 +107,17 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
     export let extension, props
     registerExtension(props)
   </script>`, 'Extension.svelte')
+  registered = component(`<script>
+    import { registerExtension } from 'fixture'
+    export let onMessageCreated
+    registerExtension({ onMessageCreated })
+  </script>`, 'Registered.svelte')
+  const dynamic = component('<script>export let is, props = {}</script><svelte:component this={is} {...props}/>', 'Dynamic.svelte')
+  const extensionPath = resolve(__dirname, '../../../../packages/presentation/src/components/extensions/ComponentExtensions.svelte')
+  const actualExtension = realExtension ? component(readFileSync(extensionPath, 'utf8'), extensionPath) : extension
   const store = { subscribe: (callback: (value: object) => void) => { callback({}); return () => {} } }
   const presentation = {
-    ComponentExtensions: extension,
+    ComponentExtensions: actualExtension,
     createQuery: () => ({ query: () => {}, unsubscribe: () => {} }),
     DraftController: class { save (): void {} remove (): void {} },
     draftsStore: store,
@@ -111,10 +128,14 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
   const target = document.createElement('div')
   document.body.appendChild(target)
   const instance = new Target({ target, props: { object, shouldSaveDraft: false, ...(editing ? { chatMessage: { _id: 'existing', message: 'old', attachments: 0 } } : {}) } })
-  if (register === undefined) throw new Error('Extension did not register')
-  if (rejectObserver) register(async () => { throw new Error('observer') })
-  register(observer)
+  const registerObserver = (): void => {
+    if (register === undefined) throw new Error('Extension did not register')
+    if (rejectObserver) register(async () => { throw new Error('observer') })
+    register(observer)
+  }
+  if (!realExtension) registerObserver()
   return {
+    registerObserver,
     send: () => { target.querySelector('button')?.click() },
     cleanup: () => { instance.$destroy(); target.remove() },
     errors,
@@ -123,6 +144,15 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
 }
 
 describe('registered chat composer extensions', () => {
+  it('delivers successful creates to a mounted registered component', async () => {
+    const fixture = mount(true, false, false, false, true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    fixture.registerObserver()
+    fixture.send()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fixture.observer).toHaveBeenCalledWith(expect.objectContaining({ _id: 'new-message', message: 'hello' }))
+    fixture.cleanup()
+  })
   it('does not notify after an unsuccessful commit', async () => {
     const fixture = mount(false)
     fixture.send()
