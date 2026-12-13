@@ -40,9 +40,10 @@
     category = findCategory(categoryId)
   })
 
-  $: visibleCategories = matchingCategoryNames === undefined
-    ? categories
-    : categories.filter((entry) => matchingCategoryNames?.includes(entry.name))
+  $: visibleCategories =
+    matchingCategoryNames === undefined
+      ? categories
+      : categories.filter((entry) => matchingCategoryNames?.includes(entry.name) === true)
 
   function findCategory(name: string): SettingsCategory | undefined {
     return categories.find((x) => x.name === name)

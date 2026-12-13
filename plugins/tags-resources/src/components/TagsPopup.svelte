@@ -58,9 +58,6 @@
   let fallbackKeyLabel = ''
   let labelRequest = 0
 
-  $: resolveKeyLabel(targetClass, keyLabel, $themeStore.language)
-  $: resolvedKeyLabel = keyLabel || fallbackKeyLabel
-
   function resolveKeyLabel(target: Ref<Class<Doc>>, explicitLabel: string, language: string): void {
     const request = ++labelRequest
     fallbackKeyLabel = ''
@@ -69,6 +66,9 @@
       if (request === labelRequest) fallbackKeyLabel = getTagDialogLabel(value, language)
     })
   }
+
+  $: resolveKeyLabel(targetClass, keyLabel, $themeStore.language)
+  $: resolvedKeyLabel = keyLabel || fallbackKeyLabel
 
   const dispatch = createEventDispatcher()
   const query = createQuery()

@@ -17,8 +17,8 @@
   import login, { loginId } from '@hcengineering/login'
   import { getMetadata, translate, type IntlString } from '@hcengineering/platform'
   import { getClient, createQuery, isDisabled } from '@hcengineering/presentation'
-  import settingPlg from '../plugin'
   import setting, { SettingsCategory, SettingsEvents } from '@hcengineering/setting'
+  import { themeStore } from '@hcengineering/theme'
   import {
     Component,
     Label,
@@ -49,11 +49,11 @@
   import { ComponentType, onDestroy, onMount } from 'svelte'
   import { clearSettingsStore, settingsStore, type SettingsStore } from '../store'
   import { Analytics } from '@hcengineering/analytics'
-  import { isSettingsCategoryVisible } from '../settings-category'
   import { filterSettingsCategories } from '../settings-search'
   import { queryWorkspaceCategories } from '../workspace-categories'
-  import { themeStore } from '@hcengineering/theme'
+  import settingPlg from '../plugin'
   import SettingsSearch from './SettingsSearch.svelte'
+  import { isSettingsCategoryVisible } from '../settings-category'
 
   export let workbenchWidth: number = 0
 
@@ -64,32 +64,14 @@
   let categoryId: string = ''
 
   let categories: SettingsCategory[] = []
-  let workspaceCategories: SettingsCategory[] = []
+  let workspacePages: SettingsCategory[] = []
   let query: string | undefined = ''
   let translations: ReadonlyMap<IntlString, string> | undefined
   let translationRequest = 0
 
   queryWorkspaceCategories((result) => {
-    workspaceCategories = result
+    workspacePages = result
   })
-
-  $: void loadSearchLabels(categories, workspaceCategories, $themeStore.language)
-  $: searchText = query?.trim() ?? ''
-  $: if (searchText === '') {
-    for (const entry of categories) {
-      if (entry.extraComponents?.navigation !== undefined) setTreeCollapsed(entry._id, false, 'settings-search')
-    }
-  }
-  $: visibleCategories = translations === undefined
-    ? categories
-    : filterSettingsCategories(categories, searchText, translations)
-  $: workspaceMatches = translations === undefined || searchText === '' ||
-    visibleCategories.some((entry) => entry._id === setting.ids.Setting)
-    ? undefined
-    : filterSettingsCategories(workspaceCategories, searchText, translations).map((entry) => entry.name)
-  $: displayedCategories = workspaceMatches?.length
-    ? categories.filter((entry) => entry._id === setting.ids.Setting || visibleCategories.includes(entry))
-    : visibleCategories
 
   async function loadSearchLabels(
     main: SettingsCategory[],
@@ -104,6 +86,25 @@
     )
     if (request === translationRequest) translations = new Map(labels)
   }
+
+  $: void loadSearchLabels(categories, workspacePages, $themeStore.language)
+  $: searchText = query?.trim() ?? ''
+  $: if (searchText === '') {
+    for (const entry of categories) {
+      if (entry.extraComponents?.navigation !== undefined) setTreeCollapsed(entry._id, false, 'settings-search')
+    }
+  }
+  $: visibleCategories =
+    translations === undefined ? categories : filterSettingsCategories(categories, searchText, translations)
+  $: workspaceMatches =
+    translations === undefined || searchText === '' || visibleCategories.some((entry) => entry._id === setting.ids.Setting)
+      ? undefined
+      : filterSettingsCategories(workspacePages, searchText, translations).map((entry) => entry.name)
+  $: displayedCategories =
+    workspaceMatches !== undefined && workspaceMatches.length > 0
+      ? categories.filter((entry) => entry._id === setting.ids.Setting || visibleCategories.includes(entry))
+      : visibleCategories
+
 
   const account = getCurrentAccount()
   let asideComponent: ComponentType | AnyComponent | null = null
@@ -214,7 +215,7 @@
 
       <Scroller shrink>
         {#if searchText !== '' && translations !== undefined && displayedCategories.length === 0}
-          <div class="settings-search-empty" role="status">
+          <div class="p-2 content-dark-color" role="status">
             <Label label={settingPlg.string.NoSettingsFound} />
           </div>
         {/if}
@@ -233,9 +234,7 @@
                 props={{
                   kind: 'navigation',
                   categoryName: _category.name,
-                  ...(_category._id === setting.ids.Setting
-                    ? { matchingCategoryNames: workspaceMatches }
-                    : {})
+                  ...(_category._id === setting.ids.Setting ? { matchingCategoryNames: workspaceMatches } : {})
                 }}
               />
             </NavGroup>
@@ -307,11 +306,3 @@
     {/key}
   </div>
 {/if}
-
-
-<style>
-  .settings-search-empty {
-    padding: var(--spacing-2);
-    color: var(--theme-dark-color);
-  }
-</style>

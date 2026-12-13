@@ -9,8 +9,8 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   class="settings-search"
-  on:keydown={(evt) => {
-    if (evt.key === 'Escape' && query) {
+  on:keydown={(evt): void => {
+    if (evt.key === 'Escape' && query !== undefined && query !== '') {
       evt.stopPropagation()
       query = ''
     }
