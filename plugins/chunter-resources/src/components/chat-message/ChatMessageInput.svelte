@@ -238,7 +238,7 @@
     const createdEvent = { _id, _class, space: getSpace(object), object, message, attachments }
     messageCreatedHandlers.forEach((handler) => {
       try {
-        handler(createdEvent)
+        void Promise.resolve(handler(createdEvent)).catch((err) => Analytics.handleError(err))
       } catch (err: any) {
         Analytics.handleError(err)
       }
@@ -258,16 +258,29 @@
   }
 
   async function handleCreate(event: CustomEvent, _id: Ref<ChatMessage>): Promise<void> {
+    let res: CommitResult
     try {
-      const res = await createMessage(event, _id, `chunter.create.${_class} ${object._class}`)
+      res = await createMessage(event, _id, `chunter.create.${_class} ${object._class}`)
+    } catch (err: any) {
+      Analytics.handleError(err)
+      try {
+        const objectId = await getObjectId(object, client.getHierarchy())
+        Analytics.handleEvent(ChunterEvents.MessageCreated, { ok: false, objectId, objectClass: object._class })
+      } catch (analyticsError: any) {
+        Analytics.handleError(analyticsError)
+      }
+      return
+    }
 
+    if (res.result) {
+      notifyMessageCreated(event, _id)
+    }
+
+    try {
       console.log(`create.${_class} measure`, res.serverTime, res.time)
       const objectId = await getObjectId(object, client.getHierarchy())
       Analytics.handleEvent(ChunterEvents.MessageCreated, { ok: res.result, objectId, objectClass: object._class })
-      notifyMessageCreated(event, _id)
     } catch (err: any) {
-      const objectId = await getObjectId(object, client.getHierarchy())
-      Analytics.handleEvent(ChunterEvents.MessageCreated, { ok: false, objectId, objectClass: object._class })
       Analytics.handleError(err)
     }
   }
