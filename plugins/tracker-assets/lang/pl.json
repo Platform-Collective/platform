@@ -329,7 +329,12 @@
     "GanttMissingStartDates": "{count} zadań nie ma daty rozpoczęcia.",
     "GanttSetDatesHint": "Ustaw datę rozpoczęcia i termin zakończenia zadania, aby wyświetlić je na osi czasu.",
     "GanttHelpCalendarDaysDrag": "Przytrzymaj podczas przeciągania, aby ignorować dni robocze (dni kalendarzowe)",
-    "GanttDragCalendarDays": "Dni kalendarzowe"
+    "GanttDragCalendarDays": "Dni kalendarzowe",
+    "CreateIssueFromMessage": "Utwórz zadanie",
+    "SourceMessage": "Wiadomość źródłowa",
+    "CopyingAttachments": "Kopiowanie załączników… {current}/{total}",
+    "MessageAttachmentsTooLarge": "Załączniki większe niż {limit} MB nie zostały dołączone.",
+    "MessageAttachmentsNotCopied": "Niektórych załączników nie udało się skopiować i nie zostały dołączone: {names}."
   },
   "status": {}
 }
