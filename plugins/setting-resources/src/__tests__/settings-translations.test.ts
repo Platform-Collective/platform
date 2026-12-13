@@ -124,7 +124,17 @@ async function resolveTranslations (language: string, labels: ReadonlyMap<IntlSt
   const requests = pending.filter((entry) => entry.language === language)
   pending = pending.filter((entry) => entry.language !== language)
   for (const request of requests) request.resolve(labels.get(request.key) ?? request.key)
-  await Promise.resolve()
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0)
+  })
+  await tick()
+}
+
+async function setSearch (value: string): Promise<void> {
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Settings search"]')
+  if (input === null) throw new Error('Missing settings search')
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
   await tick()
 }
 
@@ -169,13 +179,13 @@ it('ignores translations from an older language request', async () => {
   await tick()
   expect(pending.map(({ language }) => language)).toEqual(['en', 'en', 'fr', 'fr'])
 
-  const input = document.querySelector<HTMLInputElement>('input[aria-label="Settings search"]')
-  if (input === null) throw new Error('Missing settings search')
-  input.value = 'profil'
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await tick()
-
+  await setSearch('profil')
   await resolveTranslations('fr', new Map([[profile.label, 'Profil']]))
+  expect(document.querySelector('[data-label="setting:string:Profile"]')).not.toBeNull()
+  await setSearch('absent')
+  expect(document.querySelector('[data-label="setting:string:Profile"]')).toBeNull()
+  await setSearch('profil')
+
   await resolveTranslations('en', new Map([[profile.label, 'Stale label']]))
 
   expect(document.querySelector('[data-label="setting:string:Profile"]')).not.toBeNull()
