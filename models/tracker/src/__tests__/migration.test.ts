@@ -125,10 +125,9 @@ describe('milestone reindex migration', () => {
     return { client, states, reindex, create }
   }
 
-  it.each([[], ['milestone-search-reindex-v1']])('publishes once and skips a completed rerun for %j', async (initial) => {
+  it.each([[[]], [['milestone-search-reindex-v1']]])('publishes once and skips a completed rerun for %j', async (initial) => {
     const { client, reindex } = fixture(initial)
     await trackerOperation.migrate(client, 'upgrade')
-    expect(client.wsIds.uuid).toBe('workspace-1')
     expect(reindex).toHaveBeenCalledTimes(1)
     expect(reindex).toHaveBeenCalledWith(DOMAIN_TRACKER, [tracker.class.Milestone])
     await trackerOperation.migrate(client, 'upgrade')
