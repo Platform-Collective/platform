@@ -29,7 +29,11 @@ export const HardBreakExtension = HardBreak.extend({
 
               const handled =
                 $from.nodeBefore?.type === view.state.schema.nodes.hardBreak
-                  ? this.editor.chain().deleteRange({ from: from - 1, to: from }).splitBlock().run()
+                  ? this.editor
+                      .chain()
+                      .deleteRange({ from: from - 1, to: from })
+                      .splitBlock()
+                      .run()
                   : this.editor.commands.setHardBreak()
               if (handled) event.preventDefault()
               return handled
