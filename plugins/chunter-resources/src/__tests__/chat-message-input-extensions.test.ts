@@ -19,14 +19,23 @@ interface Fixture {
   registerObserver: () => void
 }
 
-function mount (result: boolean, failAnalytics = false, rejectObserver = false, editing = false, realExtension = false): Fixture {
+function mount (
+  result: boolean,
+  failAnalytics = false,
+  rejectObserver = false,
+  editing = false,
+  realExtension = false
+): Fixture {
   const cache = new Map<string, { exports: Record<string, unknown> }>()
   const svelteRoot = dirname(require.resolve('svelte/package.json'))
   const options = { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
   const errors = jest.fn()
   const observer = jest.fn()
   const object = { _id: 'object', _class: 'issue', space: 'space' }
-  const plugin = { class: { ChatMessage: 'message', ThreadMessage: 'thread' }, extensions: { ChatMessageInput: 'input' } }
+  const plugin = {
+    class: { ChatMessage: 'message', ThreadMessage: 'thread' },
+    extensions: { ChatMessageInput: 'input' }
+  }
   const client = {
     findAll: async () => [{ component: registered, props: {} }],
     getHierarchy: () => ({ isDerived: () => false }),
@@ -40,9 +49,21 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
     '@hcengineering/chunter': { default: plugin, ChunterEvents: { MessageCreated: 'created' } },
     '@hcengineering/core': { generateId: () => 'new-message', getCurrentAccount: () => ({ primarySocialId: 'me' }) },
     '@hcengineering/text': { EmptyMarkup: '', isEmptyMarkup: (value: string) => value === '' },
-    '@hcengineering/view-resources': { getObjectId: async () => { if (failAnalytics) throw new Error('analytics'); return 'id' } },
-    '@hcengineering/ui': { ThrottledCaller: class { call (): void {} } },
-    '@hcengineering/activity-resources': { getSpace: () => 'space', editingMessageStore: { subscribe: () => () => {} } },
+    '@hcengineering/view-resources': {
+      getObjectId: async () => {
+        if (failAnalytics) throw new Error('analytics')
+        return 'id'
+      }
+    },
+    '@hcengineering/ui': {
+      ThrottledCaller: class {
+        call (): void {}
+      }
+    },
+    '@hcengineering/activity-resources': {
+      getSpace: () => 'space',
+      editingMessageStore: { subscribe: () => () => {} }
+    },
     '@hcengineering/presence-resources': { clearTyping: async () => {}, setTyping: async () => {} },
     '../../utils': { getChannelSpace: () => 'space' },
     '../../chat-message-utils': { getChatMessageEditData: () => ({}) },
@@ -62,7 +83,11 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
       return require(id)
     })
   }
-  function evaluate (source: string, mod: { exports: Record<string, unknown> }, localRequire: (id: string) => unknown): Record<string, unknown> {
+  function evaluate (
+    source: string,
+    mod: { exports: Record<string, unknown> },
+    localRequire: (id: string) => unknown
+  ): Record<string, unknown> {
     const code = transpileModule(source, { compilerOptions: options }).outputText
     // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
     new Function('require', 'module', 'exports', code)(localRequire, mod, mod.exports)
@@ -70,7 +95,9 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
   }
   function component (source: string, filename: string): Constructor {
     const javascript = source.replace(/<script lang="ts">([\s\S]*?)<\/script>/, (_, script: string) => {
-      const output = transpileModule(script, { compilerOptions: { ...options, module: ModuleKind.ESNext, verbatimModuleSyntax: true } })
+      const output = transpileModule(script, {
+        compilerOptions: { ...options, module: ModuleKind.ESNext, verbatimModuleSyntax: true }
+      })
       return `<script>${output.outputText}</script>`
     })
     const compiled = compile(javascript, { filename, generate: 'dom', css: 'external' }).js.code
@@ -80,7 +107,13 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
       if (id === 'svelte' || id.startsWith('svelte/')) {
         return load(resolve(svelteRoot, 'src/runtime', id === 'svelte' ? 'index.js' : `${id.slice(7)}/index.js`))
       }
-      if (id === 'fixture') return { registerExtension: (props: { onMessageCreated: typeof register }) => { register = props.onMessageCreated } }
+      if (id === 'fixture') {
+        return {
+          registerExtension: (props: { onMessageCreated: typeof register }) => {
+            register = props.onMessageCreated
+          }
+        }
+      }
       if (filename.endsWith('/ComponentExtensions.svelte')) {
         if (id === '@hcengineering/ui') return { Component: dynamic }
         if (id === '@hcengineering/core') return { getCurrentAccount: () => ({}), hasAccountRole: () => true }
@@ -94,30 +127,53 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
     })
     return exports.default as Constructor
   }
-  const input = component(`<script>
+  const input = component(
+    `<script>
     import { createEventDispatcher } from 'svelte'
     export let content, objectId, loading
     export function removeDraft() {}
     const dispatch = createEventDispatcher()
-  </script><button on:click={() => dispatch('message', { message: 'hello', attachments: 0 })}>Send</button>`, 'Input.svelte')
-  const extension = component(`<script>
+  </script><button on:click={() => dispatch('message', { message: 'hello', attachments: 0 })}>Send</button>`,
+    'Input.svelte'
+  )
+  const extension = component(
+    `<script>
     import { registerExtension } from 'fixture'
     export let extension, props
     registerExtension(props)
-  </script>`, 'Extension.svelte')
-  const registered = component(`<script>
+  </script>`,
+    'Extension.svelte'
+  )
+  const registered = component(
+    `<script>
     import { registerExtension } from 'fixture'
     export let onMessageCreated
     registerExtension({ onMessageCreated })
-  </script>`, 'Registered.svelte')
-  const dynamic = component('<script>export let is, props = {}</script><svelte:component this={is} {...props}/>', 'Dynamic.svelte')
-  const extensionPath = resolve(__dirname, '../../../../packages/presentation/src/components/extensions/ComponentExtensions.svelte')
+  </script>`,
+    'Registered.svelte'
+  )
+  const dynamic = component(
+    '<script>export let is, props = {}</script><svelte:component this={is} {...props}/>',
+    'Dynamic.svelte'
+  )
+  const extensionPath = resolve(
+    __dirname,
+    '../../../../packages/presentation/src/components/extensions/ComponentExtensions.svelte'
+  )
   const actualExtension = realExtension ? component(readFileSync(extensionPath, 'utf8'), extensionPath) : extension
-  const store = { subscribe: (subscriber: (value: object) => void) => { subscriber({}); return () => {} } }
+  const store = {
+    subscribe: (subscriber: (value: object) => void) => {
+      subscriber({})
+      return () => {}
+    }
+  }
   const presentation = {
     ComponentExtensions: actualExtension,
     createQuery: () => ({ query: () => {}, unsubscribe: () => {} }),
-    DraftController: class { save (): void {} remove (): void {} },
+    DraftController: class {
+      save (): void {}
+      remove (): void {}
+    },
     draftsStore: store,
     getClient: () => client
   }
@@ -125,17 +181,33 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
   const Target = component(readFileSync(filename, 'utf8'), filename)
   const target = document.createElement('div')
   document.body.appendChild(target)
-  const instance = new Target({ target, props: { object, shouldSaveDraft: false, ...(editing ? { chatMessage: { _id: 'existing', message: 'old', attachments: 0 } } : {}) } })
+  const instance = new Target({
+    target,
+    props: {
+      object,
+      shouldSaveDraft: false,
+      ...(editing ? { chatMessage: { _id: 'existing', message: 'old', attachments: 0 } } : {})
+    }
+  })
   const registerObserver = (): void => {
     if (register === undefined) throw new Error('Extension did not register')
-    if (rejectObserver) register(async () => { throw new Error('observer') })
+    if (rejectObserver) {
+      register(async () => {
+        throw new Error('observer')
+      })
+    }
     register(observer)
   }
   if (!realExtension) registerObserver()
   return {
     registerObserver,
-    send: () => { target.querySelector('button')?.click() },
-    cleanup: () => { instance.$destroy(); target.remove() },
+    send: () => {
+      target.querySelector('button')?.click()
+    },
+    cleanup: () => {
+      instance.$destroy()
+      target.remove()
+    },
     errors,
     observer
   }
