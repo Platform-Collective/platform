@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Hledat v nastavení",
+    "NoSettingsFound": "Nastavení nenalezeno",
+    "ProfileKeywords": "Jméno, Avatar, Fotka, Poloha, Kontaktní údaje, E-mail, Telefon",
+    "PasswordKeywords": "Heslo, Současné heslo, Nové heslo",
+    "SecurityKeywords": "Dvoufázové ověření, 2FA, Ověřovací aplikace, Záložní kódy",
+    "IntegrationsKeywords": "Připojení, Služby, Kalendář, Pošta, Telegram, GitHub, Google",
     "IdentificationColor": "Rozlišovací barva",
     "ColorDefault": "Výchozí",
     "ColorLogoUnavailable": "Ikonu se nepodařilo načíst. Používá se výchozí ikona karty.",

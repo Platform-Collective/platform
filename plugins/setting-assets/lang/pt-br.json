@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Pesquisar configurações",
+    "NoSettingsFound": "Nenhuma configuração encontrada",
+    "ProfileKeywords": "Nome, Avatar, Foto, Localização, Dados de contato, E-mail, Telefone",
+    "PasswordKeywords": "Senha, Senha atual, Nova senha",
+    "SecurityKeywords": "Autenticação em dois fatores, 2FA, App autenticador, Códigos de recuperação",
+    "IntegrationsKeywords": "Conexões, Serviços, Calendário, E-mail, Telegram, GitHub, Google",
     "IdentificationColor": "Cor de identificação",
     "ColorDefault": "Padrão",
     "ColorLogoUnavailable": "Não foi possível carregar o ícone. O ícone padrão da aba está sendo usado.",

@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Einstellungen durchsuchen",
+    "NoSettingsFound": "Keine Einstellungen gefunden",
+    "ProfileKeywords": "Name, Avatar, Foto, Standort, Kontaktdaten, E-Mail, Telefon",
+    "PasswordKeywords": "Passwort, Aktuelles Passwort, Neues Passwort",
+    "SecurityKeywords": "Zwei-Faktor-Authentifizierung, 2FA, Authentifizierungs-App, Wiederherstellungscodes",
+    "IntegrationsKeywords": "Verbindungen, Dienste, Kalender, E-Mail, Telegram, GitHub, Google",
     "IdentificationColor": "Erkennungsfarbe",
     "ColorDefault": "Standard",
     "ColorLogoUnavailable": "Das Symbol konnte nicht geladen werden. Das Standardsymbol des Tabs wird verwendet.",

@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Cerca nelle impostazioni",
+    "NoSettingsFound": "Nessuna impostazione trovata",
+    "ProfileKeywords": "Nome, Avatar, Foto, Posizione, Dati di contatto, E-mail, Telefono",
+    "PasswordKeywords": "Password, Password attuale, Nuova password",
+    "SecurityKeywords": "Autenticazione a due fattori, 2FA, App di autenticazione, Codici di ripristino",
+    "IntegrationsKeywords": "Connessioni, Servizi, Calendario, Posta, Telegram, GitHub, Google",
     "IdentificationColor": "Colore identificativo",
     "ColorDefault": "Predefinito",
     "ColorLogoUnavailable": "Impossibile caricare l’icona. Viene utilizzata l’icona predefinita della scheda.",

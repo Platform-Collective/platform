@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Search settings",
+    "NoSettingsFound": "No settings found",
+    "ProfileKeywords": "Name, Avatar, Photo, Location, Contact details, Email, Phone",
+    "PasswordKeywords": "Password, Current password, New password",
+    "SecurityKeywords": "Two-factor authentication, 2FA, Authenticator app, Recovery codes",
+    "IntegrationsKeywords": "Connections, Services, Calendar, Mail, Telegram, GitHub, Google",
     "IdentificationColor": "Identification color",
     "ColorDefault": "Default",
     "ColorLogoUnavailable": "The icon could not be loaded. The default tab icon is used.",

@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "設定を検索",
+    "NoSettingsFound": "設定が見つかりません",
+    "ProfileKeywords": "名前, アバター, 写真, 場所, 連絡先, メール, 電話",
+    "PasswordKeywords": "パスワード, 現在のパスワード, 新しいパスワード",
+    "SecurityKeywords": "二要素認証, 2FA, 認証アプリ, リカバリーコード",
+    "IntegrationsKeywords": "連携, サービス, カレンダー, メール, Telegram, GitHub, Google",
     "IdentificationColor": "識別色",
     "ColorDefault": "デフォルト",
     "ColorLogoUnavailable": "アイコンを読み込めませんでした。既定のタブアイコンを使用します。",

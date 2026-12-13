@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Ayarlarda ara",
+    "NoSettingsFound": "Ayar bulunamadı",
+    "ProfileKeywords": "Ad, Avatar, Fotoğraf, Konum, İletişim bilgileri, E-posta, Telefon",
+    "PasswordKeywords": "Parola, Geçerli parola, Yeni parola",
+    "SecurityKeywords": "İki aşamalı doğrulama, 2FA, Kimlik doğrulama uygulaması, Kurtarma kodları",
+    "IntegrationsKeywords": "Bağlantılar, Hizmetler, Takvim, Posta, Telegram, GitHub, Google",
     "IdentificationColor": "Ayırt edici renk",
     "ColorDefault": "Varsayılan",
     "ColorLogoUnavailable": "Simge yüklenemedi. Varsayılan sekme simgesi kullanılıyor.",

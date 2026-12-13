@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Szukaj w ustawieniach",
+    "NoSettingsFound": "Nie znaleziono ustawień",
+    "ProfileKeywords": "Nazwa, Awatar, Zdjęcie, Lokalizacja, Dane kontaktowe, E-mail, Telefon",
+    "PasswordKeywords": "Hasło, Obecne hasło, Nowe hasło",
+    "SecurityKeywords": "Uwierzytelnianie dwuskładnikowe, 2FA, Aplikacja uwierzytelniająca, Kody odzyskiwania",
+    "IntegrationsKeywords": "Połączenia, Usługi, Kalendarz, Poczta, Telegram, GitHub, Google",
     "IdentificationColor": "Kolor identyfikacyjny",
     "ColorDefault": "Domyślny",
     "ColorLogoUnavailable": "Nie udało się wczytać ikony. Używana jest domyślna ikona karty.",

@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "搜索设置",
+    "NoSettingsFound": "未找到设置",
+    "ProfileKeywords": "名称, 头像, 照片, 位置, 联系方式, 电子邮件, 电话",
+    "PasswordKeywords": "密码, 当前密码, 新密码",
+    "SecurityKeywords": "两步验证, 2FA, 验证器应用, 恢复码",
+    "IntegrationsKeywords": "连接, 服务, 日历, 邮件, Telegram, GitHub, Google",
     "IdentificationColor": "识别色",
     "ColorDefault": "默认",
     "ColorLogoUnavailable": "无法加载图标，已使用默认标签页图标。",

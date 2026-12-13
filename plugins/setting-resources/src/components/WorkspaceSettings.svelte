@@ -13,9 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { getCurrentAccount, hasAccountRole } from '@hcengineering/core'
-  import { createQuery, isAdminUser, isDisabled } from '@hcengineering/presentation'
-  import setting, { SettingsCategory } from '@hcengineering/setting'
+  import type { SettingsCategory } from '@hcengineering/setting'
   import {
     Component,
     Location,
@@ -27,30 +25,24 @@
   } from '@hcengineering/ui'
   import { onDestroy, onMount } from 'svelte'
   import { clearSettingsStore } from '../store'
+  import { queryWorkspaceCategories } from '../workspace-categories'
 
   export let kind: 'navigation' | 'content' | undefined
   export let categoryName: string
+  export let matchingCategoryNames: string[] | undefined = undefined
 
   let category: SettingsCategory | undefined
   let categoryId: string = ''
 
   let categories: SettingsCategory[] = []
-  const account = getCurrentAccount()
-  const admin = isAdminUser()
+  queryWorkspaceCategories((result) => {
+    categories = result
+    category = findCategory(categoryId)
+  })
 
-  const settingsQuery = createQuery()
-  settingsQuery.query(
-    setting.class.WorkspaceSettingCategory,
-    {},
-    (res) => {
-      categories = res.filter((p) => hasAccountRole(account, p.role) && !isDisabled(p.feature ?? ''))
-      if (!admin) {
-        categories = categories.filter((p) => !(p.adminOnly ?? false))
-      }
-      category = findCategory(categoryId)
-    },
-    { sort: { order: 1 } }
-  )
+  $: visibleCategories = matchingCategoryNames === undefined
+    ? categories
+    : categories.filter((entry) => matchingCategoryNames?.includes(entry.name))
 
   function findCategory(name: string): SettingsCategory | undefined {
     return categories.find((x) => x.name === name)
@@ -85,7 +77,7 @@
 </script>
 
 {#if kind === 'navigation'}
-  {#each categories as category}
+  {#each visibleCategories as category (category._id)}
     <NavItem
       icon={category.icon}
       label={category.label}

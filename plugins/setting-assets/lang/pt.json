@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Pesquisar definições",
+    "NoSettingsFound": "Nenhuma definição encontrada",
+    "ProfileKeywords": "Nome, Avatar, Foto, Localização, Dados de contacto, E-mail, Telefone",
+    "PasswordKeywords": "Palavra-passe, Palavra-passe atual, Nova palavra-passe",
+    "SecurityKeywords": "Autenticação de dois fatores, 2FA, Aplicação de autenticação, Códigos de recuperação",
+    "IntegrationsKeywords": "Ligações, Serviços, Calendário, Correio, Telegram, GitHub, Google",
     "IdentificationColor": "Cor de identificação",
     "ColorDefault": "Predefinido",
     "ColorLogoUnavailable": "Não foi possível carregar o ícone. Está a ser utilizado o ícone predefinido do separador.",

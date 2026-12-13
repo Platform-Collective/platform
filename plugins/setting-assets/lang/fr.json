@@ -1,5 +1,11 @@
 {
   "string": {
+    "SearchSettings": "Rechercher dans les paramètres",
+    "NoSettingsFound": "Aucun paramètre trouvé",
+    "ProfileKeywords": "Nom, Avatar, Photo, Emplacement, Coordonnées, E-mail, Téléphone",
+    "PasswordKeywords": "Mot de passe, Mot de passe actuel, Nouveau mot de passe",
+    "SecurityKeywords": "Authentification à deux facteurs, 2FA, Application d'authentification, Codes de récupération",
+    "IntegrationsKeywords": "Connexions, Services, Calendrier, Messagerie, Telegram, GitHub, Google",
     "IdentificationColor": "Couleur distinctive",
     "ColorDefault": "Par défaut",
     "ColorLogoUnavailable": "Impossible de charger l’icône. L’icône par défaut de l’onglet est utilisée.",
