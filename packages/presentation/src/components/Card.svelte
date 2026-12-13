@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type IntlString, setPlatformStatus, unknownError } from '@hcengineering/platform'
+  import type { IntlString, Status as ActionStatus } from '@hcengineering/platform'
   import {
     Button,
     IconClose,
@@ -23,11 +23,12 @@
     deviceOptionsStore as deviceInfo,
     resizeObserver,
     IconBack,
-    getFocusManager
+    getFocusManager,
+    Status
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation from '..'
-  import { runCardAction } from '../createRetry'
+  import { executeCardAction } from '../card-error'
   import IconForward from './icons/Forward.svelte'
 
   export let label: IntlString
@@ -59,6 +60,7 @@
   const focusManager = getFocusManager()
 
   let okProcessing = false
+  let actionError: ActionStatus | undefined
   $: headerDivide = hideContent && numberOfBlocks > 1
 
   function handleKeyDown(event: KeyboardEvent) {
@@ -79,17 +81,12 @@
   }
 
   function handleOkClick(): void {
-    runCardAction({
-      canSave,
-      processing: okProcessing,
-      action: okAction,
-      setProcessing: (processing) => {
-        okProcessing = processing
-      },
-      close: () => dispatch('close'),
-      reportError: (error) => {
-        void setPlatformStatus(unknownError(error))
-      }
+    if (!canSave || okProcessing) return
+    actionError = undefined
+    executeCardAction(okAction, {
+      onProcessing: (processing) => (okProcessing = processing),
+      onClose: () => dispatch('close'),
+      onError: (status) => (actionError = status)
     })
   }
 
@@ -188,6 +185,11 @@
           <slot name="attachments" />
         </div>
       </Scroller>
+    </div>
+  {/if}
+  {#if actionError !== undefined}
+    <div role="alert">
+      <Status status={actionError} overflow={false} />
     </div>
   {/if}
   {#if !hideFooter}

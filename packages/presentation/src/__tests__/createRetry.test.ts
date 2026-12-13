@@ -3,7 +3,6 @@ import type { Blob, Ref } from '@hcengineering/core'
 import {
   createMarkupPersistence,
   createTransactionState,
-  runCardAction,
   runCreateTransaction,
   type CreateFinalizer
 } from '../createRetry'
@@ -15,71 +14,6 @@ function finalizer (): CreateFinalizer & jest.Mock {
     markCommitUncertain: jest.fn()
   })
 }
-
-describe('card actions', () => {
-  it('keeps a rejected action available for retry and suppresses duplicate submission', async () => {
-    const error = new Error('commit failed')
-    const action = jest.fn().mockRejectedValueOnce(error).mockResolvedValue(undefined)
-    const state = { processing: false }
-    const close = jest.fn()
-    const reportError = jest.fn()
-    const submit = (): void => {
-      runCardAction({
-        canSave: true,
-        processing: state.processing,
-        action,
-        setProcessing: (processing) => {
-          state.processing = processing
-        },
-        close,
-        reportError
-      })
-    }
-
-    submit()
-    submit()
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(action).toHaveBeenCalledTimes(1)
-    expect(state.processing).toBe(false)
-    expect(reportError).toHaveBeenCalledWith(error)
-    expect(close).not.toHaveBeenCalled()
-
-    submit()
-    await Promise.resolve()
-    expect(action).toHaveBeenCalledTimes(2)
-    expect(close).toHaveBeenCalledTimes(1)
-  })
-
-  it('reports synchronous errors and restores processing', () => {
-    const error = new Error('failed')
-    const action = jest.fn(() => {
-      throw error
-    })
-    const state = { processing: false }
-    const close = jest.fn()
-    const reportError = jest.fn()
-    const submit = (): void => {
-      runCardAction({
-        canSave: true,
-        processing: state.processing,
-        action,
-        setProcessing: (processing) => {
-          state.processing = processing
-        },
-        close,
-        reportError
-      })
-    }
-
-    submit()
-    expect(state.processing).toBe(false)
-    expect(reportError).toHaveBeenCalledWith(error)
-    expect(close).not.toHaveBeenCalled()
-    submit()
-    expect(action).toHaveBeenCalledTimes(2)
-  })
-})
 
 describe('markup persistence', () => {
   it('reuses the same blob across retries and updates changed content', async () => {

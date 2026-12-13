@@ -3,40 +3,6 @@ import { PlatformError, Severity, Status, type StatusCode } from '@hcengineering
 import type { Blob, Markup, Ref } from '@hcengineering/core'
 import presentation from './plugin'
 
-export interface CardActionOptions {
-  canSave: boolean
-  processing: boolean
-  action: () => Promise<void> | void
-  setProcessing: (processing: boolean) => void
-  close: () => void
-  reportError: (error: unknown) => void
-}
-
-export function runCardAction (options: CardActionOptions): void {
-  if (!options.canSave || options.processing) return
-  options.setProcessing(true)
-  const failed = (error: unknown): void => {
-    options.setProcessing(false)
-    options.reportError(error)
-  }
-  let result: Promise<void> | void
-  try {
-    result = options.action()
-  } catch (error) {
-    failed(error)
-    return
-  }
-  if (result instanceof Promise) {
-    void result.then(() => {
-      options.setProcessing(false)
-      options.close()
-    }, failed)
-  } else {
-    options.setProcessing(false)
-    options.close()
-  }
-}
-
 export interface MarkupPersistence {
   readonly reference: Ref<Blob> | null
   save: (markup: Markup) => Promise<Ref<Blob>>

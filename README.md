@@ -34,7 +34,10 @@ The platform uses two types of version tags to distinguish between production-re
   - Not recommended for production use
 
 ## Activity
-![Alt](https://repobeats.axiom.co/api/embed/c786b1f60ed65782ecce3f9584ea9fc505684715.svg "Repobeats analytics image")
+
+[![Repository activity over the last 30 UTC calendar days](https://raw.githubusercontent.com/Platform-Collective/platform/stats/activity.svg)](https://github.com/Platform-Collective/platform/actions/workflows/repository-activity.yml)
+
+Updated daily from GitHub. See [metric definitions and setup](docs/REPOSITORY_ACTIVITY.md).
 
 ## Architecture
 
@@ -291,9 +294,8 @@ rushx dev-debug -g 'pattern' # To execute tests in debug mode with only the matc
 
 ## Package publishing
 
-```bash
-node ./common/scripts/bump.js -p projectName
-```
+Packages are released through the [Publish npm workflow](.github/workflows/publish-npm.yml).
+See [docs/RELEASING.md](docs/RELEASING.md) for access, environment protection and release instructions.
 
 ## Additional testing
 

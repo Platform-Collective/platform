@@ -503,8 +503,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
           }
 
           return (await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
-            let total = options?.total === true ? 0 : -1
-            if (options?.total === true) {
+            const count = async (): Promise<number> => {
               const pvars = new ValuesVariables()
               const totalChunks: string[] = []
               const joins = this.buildJoin(_class, options?.lookup)
@@ -521,8 +520,17 @@ abstract class PostgresAdapterBase implements DbAdapter {
               const totalSql = [totalReq, ...totalChunks].join(' ')
               const totalResult = await connection.execute(totalSql, pvars.getValues())
               const parsed = Number.parseInt(totalResult[0].count)
-              total = Number.isNaN(parsed) ? 0 : parsed
+              return Number.isNaN(parsed) ? 0 : parsed
             }
+            // Without joins or a cursor, an underfilled first page contains every matching row.
+            const firstPageLimit =
+              joins.length === 0 &&
+              options?.associations === undefined &&
+              options?.pagination === undefined &&
+              options?.memoryLimit === undefined
+                ? options?.limit
+                : undefined
+            let total = options?.total === true && firstPageLimit === undefined ? await count() : -1
 
             const finalSql: string = [select, ...sqlChunks].join(' ')
             fquery = finalSql
@@ -558,6 +566,9 @@ abstract class PostgresAdapterBase implements DbAdapter {
                 ctx.error('Error in findAll', { err, sql: fquery, sqlFull, query })
                 throw err
               }
+            }
+            if (options?.total === true && firstPageLimit !== undefined) {
+              total = result.length < firstPageLimit ? result.length : await count()
             }
             if (options?.lookup === undefined && options?.associations === undefined) {
               return toFindResult(
@@ -684,7 +695,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
 
     for (const row of rows) {
-      const doc = toWithLookup<T>(parseDoc(row, getSchema(row._class)))
+      const doc = toWithLookup<T>(parseDoc(row, getSchema(domain)))
 
       const lookup = doc.$lookup as Record<string, any>
 
@@ -768,7 +779,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
       const nextParentMap = new Map<string, WithLookup<Doc>>()
       for (const row of rows) {
         const parentId = row.parent_id
-        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(row._class))
+        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(domain))
 
         const parent = parentMap.get(parentId)
         if (parent === undefined) continue
@@ -1073,7 +1084,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
       }
       if (typeof val === 'number') {
         const key = escape(_key)
-        if (attr !== undefined && NumericTypes.includes(attr.type._class)) {
+        const arrayKey = _key.endsWith('.length') ? _key.slice(0, -7) : undefined
+        const arrayType = arrayKey !== undefined ? this.getValueType(_class, arrayKey) : 'common'
+        if (arrayKey !== undefined && (arrayType === 'array' || arrayType === 'dataArray')) {
+          const array = this.getKey(_class, baseDomain, escape(arrayKey), joins, true)
+          const length =
+            arrayType === 'array' ? `cardinality(${array})` : `jsonb_array_length(NULLIF(${array}, 'null'::jsonb))`
+          res.push(`COALESCE(${length}, 0) ${val === 1 ? 'ASC' : 'DESC'}`)
+        } else if (attr !== undefined && NumericTypes.includes(attr.type._class)) {
           res.push(
             `(${this.getKey(_class, baseDomain, key, joins)})::numeric ${val === 1 ? 'ASC' : 'DESC'}${
               pagination ? (val === 1 ? ' NULLS FIRST' : ' NULLS LAST') : ''

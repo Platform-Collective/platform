@@ -1,6 +1,6 @@
 <script lang="ts">
   import contact from '@hcengineering/contact'
-  import { AccountRole, Ref, getCurrentAccount, toIdMap } from '@hcengineering/core'
+  import core, { AccountRole, Ref, Space, getCurrentAccount, toIdMap } from '@hcengineering/core'
   import { copyTextToClipboard, createQuery, getClient } from '@hcengineering/presentation'
   import setting from '@hcengineering/setting'
   import {
@@ -24,7 +24,9 @@
     TreeNode,
     activeViewlet,
     filterStore,
+    getActiveViewletId,
     getViewOptions,
+    getStoredViewOptions,
     makeViewletKey,
     selectedFilterStore,
     setActiveViewletId,
@@ -34,6 +36,8 @@
   } from '@hcengineering/view-resources'
   import copy from 'fast-copy'
   import { createEventDispatcher } from 'svelte'
+  import { canOverwriteFilteredView } from '../savedView'
+  import { getFilteredViewSpaceId, getFilteredViewSpaceIds, getSpaceShortLabel } from '../savedViewSpace'
   import TodoCheck from './icons/TodoCheck.svelte'
   import TodoUncheck from './icons/TodoUncheck.svelte'
 
@@ -64,6 +68,23 @@
     filteredViewsQuery.unsubscribe()
     myFilteredViews = []
     availableFilteredViews = []
+  }
+
+  const spacesQuery = createQuery()
+  let spaceLabels = new Map<Ref<Space>, string>()
+  $: spaceIds = getFilteredViewSpaceIds([...myFilteredViews, ...availableFilteredViews])
+  $: if (spaceIds.length > 0) {
+    spacesQuery.query(core.class.Space, { _id: { $in: spaceIds } }, (res) => {
+      spaceLabels = new Map(res.map((s) => [s._id, getSpaceShortLabel(s)]))
+    })
+  } else {
+    spacesQuery.unsubscribe()
+    spaceLabels = new Map()
+  }
+
+  function getSpaceLabel(fv: FilteredView, labels: Map<Ref<Space>, string>): string | undefined {
+    const id = getFilteredViewSpaceId(fv)
+    return id !== undefined ? labels.get(id) : undefined
   }
 
   async function removeAction(filteredView: FilteredView): Promise<Action[]> {
@@ -111,6 +132,27 @@
     ]
   }
 
+  async function overwriteAction(filteredView: FilteredView): Promise<Action[]> {
+    if (!canOverwriteFilteredView(filteredView, myAcc.socialIds, $location.path, $filterStore.length)) return []
+    return [
+      {
+        icon: view.icon.Views,
+        label: view.string.OverwriteWithCurrentFilters,
+        action: async (ctx: any, evt: Event) => {
+          const filters = JSON.stringify($filterStore)
+          const viewletId = getActiveViewletId()
+          const viewlet =
+            viewletId !== null ? await client.findOne<Viewlet>(view.class.Viewlet, { _id: viewletId }) : undefined
+          const current = viewlet !== undefined ? getStoredViewOptions(viewlet, $viewOptionStore) : null
+          const viewOptions = current ?? filteredView.viewOptions
+          await client.update(filteredView, { filters, viewOptions, viewletId })
+          selectedFilterStore.set({ ...filteredView, filters, viewOptions, viewletId })
+          selectedId = filteredView._id
+        }
+      }
+    ]
+  }
+
   async function copyUrlAction(filteredView: FilteredView): Promise<Action[]> {
     return [
       {
@@ -141,8 +183,9 @@
     const hide = await hideAction(filteredView)
 
     if (filteredView.createdBy !== undefined && myAcc.socialIds.includes(filteredView.createdBy)) {
+      const overwrite = await overwriteAction(filteredView)
       const remove = await removeAction(filteredView)
-      return [...setPublic, ...rename, ...remove, ...copyUrl]
+      return [...overwrite, ...setPublic, ...rename, ...remove, ...copyUrl]
     }
     return [...hide, ...copyUrl]
   }
@@ -160,22 +203,55 @@
   }
 
   let selectedId: Ref<FilteredView> | undefined = undefined
+  // Number of load() calls still applying a saved view. Between navigate()
+  // and setFilters() the previous page's filters are still in place, and
+  // checkSelected() must not clear the view that is being opened. A counter,
+  // so an earlier load() finishing doesn't lift the guard for a later one.
+  let loading = 0
+
+  // The saved view this tab last opened. After a reload only this view is
+  // put back into selectedFilterStore when the filters match it; a view the
+  // user never opened is highlighted but not selected, so "Save" can't
+  // overwrite it. Kept per tab in sessionStorage so it survives a reload.
+  const LAST_OPENED_KEY = 'savedView.lastOpened'
+
+  function getLastOpened(): string | null {
+    try {
+      return sessionStorage.getItem(LAST_OPENED_KEY)
+    } catch {
+      return null
+    }
+  }
+
+  function setLastOpened(id: Ref<FilteredView>): void {
+    try {
+      sessionStorage.setItem(LAST_OPENED_KEY, id)
+    } catch {
+      // Storage unavailable: the view is still selected until the next reload.
+    }
+  }
 
   async function load(fv: FilteredView): Promise<void> {
-    selectedFilterStore.set(fv)
-    navigate({
-      path: fv.location.path,
-      query: fv.location.query ?? undefined,
-      fragment: fv.location.fragment ?? undefined
-    })
-    if (fv.viewletId !== undefined && fv.viewletId !== null) {
-      const viewlet = await client.findOne<Viewlet>(view.class.Viewlet, { _id: fv.viewletId })
-      setActiveViewletId(fv.viewletId, fv.location)
-      if (viewlet !== undefined && fv.viewOptions !== undefined) {
-        setViewOptions(viewlet, copy(fv.viewOptions))
+    loading++
+    setLastOpened(fv._id)
+    try {
+      selectedFilterStore.set(fv)
+      navigate({
+        path: fv.location.path,
+        query: fv.location.query ?? undefined,
+        fragment: fv.location.fragment ?? undefined
+      })
+      if (fv.viewletId !== undefined && fv.viewletId !== null) {
+        const viewlet = await client.findOne<Viewlet>(view.class.Viewlet, { _id: fv.viewletId })
+        setActiveViewletId(fv.viewletId, fv.location)
+        if (viewlet !== undefined && fv.viewOptions !== undefined) {
+          setViewOptions(viewlet, copy(fv.viewOptions))
+        }
       }
+      setFilters(JSON.parse(fv.filters))
+    } finally {
+      loading--
     }
-    setFilters(JSON.parse(fv.filters))
   }
 
   const clearSelection = (): void => {
@@ -207,6 +283,7 @@
     filteredViews: FilteredView[] | undefined,
     viewOptionStore: Map<string, ViewOptions>
   ): void {
+    if (loading > 0) return
     const filters = JSON.stringify(fs)
     if (loc && Array.isArray(fs) && fs.length > 0 && Array.isArray(filteredViews)) {
       if ($selectedFilterStore !== undefined) {
@@ -219,6 +296,9 @@
       for (const fv of filteredViews) {
         if (checkFilter(fv, loc, filters, viewOptionStore)) {
           selectedId = fv._id
+          if (fv._id === getLastOpened()) {
+            selectedFilterStore.set(fv)
+          }
           dispatch('select', true)
           return
         }
@@ -242,10 +322,13 @@
         const filteredView = filteredViewsIdMap.get(id)
         if (filteredView) await client.update(filteredView, { $push: { users: myAcc.uuid } })
       }
-      const value = availableFilteredViews.map((p) => ({
-        id: p._id,
-        text: p.name
-      }))
+      const value = availableFilteredViews.map((p) => {
+        const spaceLabel = getSpaceLabel(p, spaceLabels)
+        return {
+          id: p._id,
+          text: spaceLabel !== undefined ? `${p.name} (${spaceLabel})` : p.name
+        }
+      })
       const add: Action = {
         label: view.string.AddSavedView,
         icon: IconAdd,
@@ -288,13 +371,27 @@
           await load(fv)
         }}
         actions={async (ov) => await viewAction(fv, ov)}
-      />
+      >
+        <svelte:fragment slot="extra">
+          {@const spaceLabel = getSpaceLabel(fv, spaceLabels)}
+          {#if spaceLabel !== undefined}
+            <span class="content-dark-color font-regular-12 flex-no-shrink ml-2">{spaceLabel}</span>
+          {/if}
+        </svelte:fragment>
+      </TreeItem>
     {/each}
 
     <svelte:fragment slot="visible">
       {#if visibleFilter}
         {@const item = visibleFilter}
-        <TreeItem _id={item._id} title={item.name} selected actions={async (ov) => await viewAction(item, ov)} />
+        {@const spaceLabel = getSpaceLabel(item, spaceLabels)}
+        <TreeItem _id={item._id} title={item.name} selected actions={async (ov) => await viewAction(item, ov)}>
+          <svelte:fragment slot="extra">
+            {#if spaceLabel !== undefined}
+              <span class="content-dark-color font-regular-12 flex-no-shrink ml-2">{spaceLabel}</span>
+            {/if}
+          </svelte:fragment>
+        </TreeItem>
       {/if}
     </svelte:fragment>
   </TreeNode>
