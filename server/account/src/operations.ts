@@ -313,8 +313,8 @@ export async function login (
     const isConfirmed = emailSocialId.verifiedOn != null
 
     const extraToken: Record<string, string> = isAdminEmail(normalizedEmail)
-      ? { admin: 'true', authMethod: 'password' }
-      : { authMethod: 'password' }
+      ? { admin: 'true', authMethod: 'password', accountSession: 'true' }
+      : { authMethod: 'password', accountSession: 'true' }
     ctx.info('Login succeeded', { email, normalizedEmail, isConfirmed, emailSocialId, ...extraToken })
 
     return {
@@ -424,7 +424,10 @@ export async function signUp (
     name: getPersonName(person),
     socialId,
     token: !forceConfirmation
-      ? generateToken(account, undefined, isAdminEmail(email) ? { admin: 'true' } : undefined)
+      ? generateToken(account, undefined, {
+          accountSession: 'true',
+          ...(isAdminEmail(email) ? { admin: 'true' } : {})
+        })
       : undefined
   }
 }
@@ -640,8 +643,8 @@ export async function validateOtp (
     const isConfirmed = emailSocialId.verifiedOn != null || action !== 'verify'
 
     const extraToken: Record<string, string> = isAdminEmail(normalizedEmail)
-      ? { admin: 'true', authMethod: 'otp' }
-      : { authMethod: 'otp' }
+      ? { admin: 'true', authMethod: 'otp', accountSession: 'true' }
+      : { authMethod: 'otp', accountSession: 'true' }
 
     const _token = isConfirmed
       ? generateToken(
@@ -1473,7 +1476,7 @@ export async function signUpJoin (
     ctx,
     db,
     branding,
-    generateToken(account, workspaceJoinInfo.workspace?.uuid),
+    generateToken(account, workspaceJoinInfo.workspace?.uuid, { accountSession: 'true' }),
     account,
     workspaceJoinInfo.workspace,
     workspaceJoinInfo.invite
@@ -1507,7 +1510,10 @@ export async function confirm (
     account,
     name: getPersonName(person),
     socialId,
-    token: generateToken(account, undefined, isAdminEmail(email) ? { admin: 'true' } : undefined)
+    token: generateToken(account, undefined, {
+      accountSession: 'true',
+      ...(isAdminEmail(email) ? { admin: 'true' } : {})
+    })
   }
 
   // If invite info was carried through the confirmation token (signUpJoin flow),
@@ -1521,7 +1527,7 @@ export async function confirm (
         ctx,
         db,
         branding,
-        generateToken(account, joinInfo.workspace?.uuid),
+        generateToken(account, joinInfo.workspace?.uuid, { accountSession: 'true' }),
         account,
         joinInfo.workspace,
         joinInfo.invite
