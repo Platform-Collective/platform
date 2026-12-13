@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference types="node" />
 
 import { readFileSync } from 'fs'
