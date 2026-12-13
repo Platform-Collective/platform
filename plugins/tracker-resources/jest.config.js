@@ -2,6 +2,11 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
+  transform: {
+    '^.+\\.tsx?$': 'ts-jest',
+    '^.+\\.(js|svelte)$': '<rootDir>/svelte-jest-transformer.js'
+  },
+  transformIgnorePatterns: ['node_modules/(?!(?:\\.pnpm/)?svelte(?:/|@))'],
   moduleNameMapper: {
     // Map @hcengineering/ui to the pure-TS colors/types sub-module so that
     // tests that only need constants (PaletteColorIndexes, etc.) don't pull
