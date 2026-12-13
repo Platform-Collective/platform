@@ -4,18 +4,17 @@
   import plugin from '../plugin'
 
   export let query: string | undefined = ''
-</script>
 
-<!-- svelte-ignore a11y-no-static-element-interactions -->
-<div
-  class="settings-search"
-  on:keydown={(evt): void => {
+  function handleKeydown(evt: KeyboardEvent): void {
     if (evt.key === 'Escape' && query !== undefined && query !== '') {
       evt.stopPropagation()
       query = ''
     }
-  }}
->
+  }
+</script>
+
+<!-- svelte-ignore a11y-no-static-element-interactions -->
+<div class="settings-search" on:keydown={handleKeydown}>
   <SearchInput bind:value={query} delay={0} width="100%" placeholder={plugin.string.SearchSettings} />
 </div>
 
