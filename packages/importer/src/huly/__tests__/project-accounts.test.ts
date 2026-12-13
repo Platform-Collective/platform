@@ -53,7 +53,7 @@ const defaultPersons: PersonFixture[] = [
   { _id: 'member-person', name: 'Member,Import', personUuid: 'member-account' }
 ]
 
-async function runImport(identities: Identity[], options: RunImportOptions = {}): Promise<ImportResult> {
+async function runImport (identities: Identity[], options: RunImportOptions = {}): Promise<ImportResult> {
   const docs: Doc[] = []
   const transactions = options.transactions ?? []
   const status = { _id: tracker.status.Backlog, name: 'Backlog' }
