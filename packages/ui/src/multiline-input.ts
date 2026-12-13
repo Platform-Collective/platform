@@ -2,6 +2,7 @@
 import { Analytics } from '@hcengineering/analytics'
 import { setPlatformStatus, unknownError } from '@hcengineering/platform'
 import { tick } from 'svelte'
+import { isSubmitKey } from './keyboard-input'
 
 function insertBreak (input: HTMLTextAreaElement, event: Event, text: string): void {
   if (input.disabled || input.readOnly || !event.cancelable || event.defaultPrevented) return
@@ -80,19 +81,6 @@ export function multilineBeforeInput (event: InputEvent, composing = false): voi
   } else if (event.inputType === 'insertParagraph') {
     insertBreak(event.currentTarget as HTMLTextAreaElement, event, '\n\n')
   }
-}
-
-/** The native save owners share modifier and composition rules. */
-export function isSubmitKey (event: KeyboardEvent): boolean {
-  return (
-    !event.defaultPrevented &&
-    !event.isComposing &&
-    event.keyCode !== 229 &&
-    event.key === 'Enter' &&
-    (event.ctrlKey || event.metaKey) &&
-    !event.altKey &&
-    !event.shiftKey
-  )
 }
 
 /** Svelte action for the closest owner of a delegated or native multiline save. */

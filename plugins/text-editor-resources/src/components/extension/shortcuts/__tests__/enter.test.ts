@@ -7,6 +7,8 @@ import StarterKit from '@tiptap/starter-kit'
 import { HandleSubmitExtension, requestEditorSubmit } from '../handleSubmit'
 import { HardBreakExtension } from '../../hardBreak'
 
+jest.mock('@hcengineering/ui', () => jest.requireActual('@hcengineering/ui/src/keyboard-input'))
+
 // Exercise the ProseMirror keymaps with real documents, transactions and DOM events.
 describe('multiline editor Enter keys', () => {
   let editor: Editor

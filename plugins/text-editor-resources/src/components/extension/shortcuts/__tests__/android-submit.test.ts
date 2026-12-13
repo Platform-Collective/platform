@@ -8,6 +8,8 @@ import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { HandleSubmitExtension } from '../handleSubmit'
 
+jest.mock('@hcengineering/ui', () => jest.requireActual('@hcengineering/ui/src/keyboard-input'))
+
 describe('hardware Enter on Android Chromium', () => {
   let editor: Editor
 
