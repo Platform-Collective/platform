@@ -77,7 +77,7 @@ export interface ChatMessageCreatedEvent {
 }
 
 /** @public */
-export type ChatMessageCreatedHandler = (event: ChatMessageCreatedEvent) => void
+export type ChatMessageCreatedHandler = (event: ChatMessageCreatedEvent) => void | Promise<void>
 
 /** @public */
 export type RegisterChatMessageCreatedHandler = (handler: ChatMessageCreatedHandler) => () => void
