@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/// <reference types="node" />
 // SPDX-License-Identifier: EPL-2.0
 
 import { resolve } from 'node:path'
@@ -126,7 +125,9 @@ const mountInbox = (initialRoute: InboxRoute, cached = false): InboxFixture => {
     default: new (options: { target: HTMLElement }) => InboxComponent
   }
   const inbox = new Inbox({ target })
-  destroyInbox = () => inbox.$destroy()
+  destroyInbox = () => {
+    inbox.$destroy()
+  }
   const settle = async (): Promise<void> => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     await tick()
