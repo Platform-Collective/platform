@@ -43,17 +43,42 @@ function getIndexName (): string {
 }
 
 function getIndexVersion (): string {
-  return getMetadata(serverCore.metadata.ElasticIndexVersion) ?? 'v2'
+  // v3: word_delimiter_graph analyzer (splits codes like ABC_DEFGH-12 into searchable parts)
+  // and the unstemmed `fulltextSummary.prefix` sub-field for prefix queries
+  return getMetadata(serverCore.metadata.ElasticIndexVersion) ?? 'v3'
+}
+
+interface IndexPropertyMapping {
+  type: string
+  index?: boolean
+  format?: string
+}
+
+interface FulltextMapping extends IndexPropertyMapping {
+  analyzer: string
+  search_analyzer?: string
+  fields: {
+    prefix: { type: string, analyzer: string, search_analyzer: string }
+  }
 }
 
 function getMappings (analyzer: string): {
-  properties: Record<string, { type: string, analyzer?: string, index?: boolean, format?: string }>
+  properties: Record<string, IndexPropertyMapping> & { fulltextSummary: FulltextMapping }
 } {
   return {
     properties: {
       fulltextSummary: {
         type: 'text',
-        analyzer
+        analyzer,
+        ...(analyzer === DEFAULT_FULLTEXT_ANALYZER ? { search_analyzer: 'rebuilt_english_search' } : {}),
+        fields: {
+          // A separate unstemmed field lets wildcard queries match partial words.
+          prefix: {
+            type: 'text',
+            analyzer: 'code_prefix',
+            search_analyzer: 'code_prefix_search'
+          }
+        }
       },
       workspaceId: {
         type: 'keyword',
@@ -110,6 +135,79 @@ function getMappings (analyzer: string): {
   }
 }
 
+/**
+ * Splits compound codes into parts while keeping the original token, so
+ * `ABC_DEFGH-12` is searchable as `abc_defgh`, `abc`, `defgh` and `12`,
+ * `XYZ123` as `xyz123`, `xyz`, `123` and `FooBar` as `foobar`, `foo`, `bar`.
+ * The standard tokenizer already splits on `-`; this filter adds `_`,
+ * case changes and letter/digit boundaries. Must run before `lowercase`.
+ */
+const codeWordDelimiterFilter = {
+  type: 'word_delimiter_graph',
+  preserve_original: true,
+  generate_word_parts: true,
+  generate_number_parts: true,
+  split_on_case_change: true,
+  split_on_numerics: true,
+  catenate_words: false,
+  catenate_numbers: false,
+  catenate_all: false,
+  // Strip trailing `'s` so `John's` does not emit a stray `s` part.
+  stem_english_possessive: true
+}
+
+const prefixAnalysis = {
+  filter: { code_word_delimiter: codeWordDelimiterFilter },
+  analyzer: {
+    code_prefix: {
+      type: 'custom',
+      tokenizer: 'standard',
+      filter: ['code_word_delimiter', 'flatten_graph', 'lowercase']
+    },
+    code_prefix_search: {
+      type: 'custom',
+      tokenizer: 'standard',
+      filter: ['code_word_delimiter', 'lowercase']
+    }
+  }
+}
+
+const englishAnalysis = {
+  filter: {
+    ...prefixAnalysis.filter,
+    english_stemmer: { type: 'stemmer', language: 'english' },
+    english_possessive_stemmer: { type: 'stemmer', language: 'possessive_english' }
+  },
+  analyzer: {
+    ...prefixAnalysis.analyzer,
+    // Index-time: graph filters must be flattened before indexing.
+    rebuilt_english: {
+      type: 'custom',
+      tokenizer: 'standard',
+      filter: ['code_word_delimiter', 'flatten_graph', 'english_possessive_stemmer', 'lowercase', 'english_stemmer']
+    },
+    // Search-time: preserve the graph for phrase and multi-part matching.
+    rebuilt_english_search: {
+      type: 'custom',
+      tokenizer: 'standard',
+      filter: ['code_word_delimiter', 'english_possessive_stemmer', 'lowercase', 'english_stemmer']
+    }
+  }
+}
+
+function matchesFulltextMapping (existing: FulltextMapping | undefined, expected: FulltextMapping): boolean {
+  const prefix = existing?.fields?.prefix
+  const expectedPrefix = expected.fields.prefix
+  return (
+    existing?.type === expected.type &&
+    existing.analyzer === expected.analyzer &&
+    (existing.search_analyzer ?? existing.analyzer) === (expected.search_analyzer ?? expected.analyzer) &&
+    prefix?.type === expectedPrefix.type &&
+    prefix.analyzer === expectedPrefix.analyzer &&
+    prefix.search_analyzer === expectedPrefix.search_analyzer
+  )
+}
+
 class ElasticAdapter implements FullTextAdapter {
   private readonly getFulltextDocId: (workspaceId: WorkspaceUuid, doc: Ref<Doc>) => Ref<Doc>
   private readonly getDocId: (workspaceId: WorkspaceUuid, fulltext: Ref<Doc>) => Ref<Doc>
@@ -141,6 +239,7 @@ class ElasticAdapter implements FullTextAdapter {
     }
     const indexName = this.indexName
     const indexMappings = this.mappings
+    const fulltextMapping = indexMappings.properties.fulltextSummary
     try {
       const existingVersions = await ctx.withSync('get-indexes', {}, () =>
         this.client.indices.get({
@@ -162,7 +261,7 @@ class ElasticAdapter implements FullTextAdapter {
           // An analyzer change cannot be applied to an existing field, the index has to be recreated
           if (
             existing?.type !== propType.type ||
-            ('analyzer' in propType && existing?.analyzer !== propType.analyzer)
+            (propName === 'fulltextSummary' && !matchesFulltextMapping(existing, fulltextMapping))
           ) {
             shouldDropExistingIndex = true
             break
@@ -197,10 +296,15 @@ class ElasticAdapter implements FullTextAdapter {
           ) {
             return false
           }
-          const expectedName = `${versionName}${owner.analyzer === DEFAULT_FULLTEXT_ANALYZER ? '' : `_${owner.analyzer}`}`
+          const analyzerSuffix = owner.analyzer === DEFAULT_FULLTEXT_ANALYZER ? '' : `_${owner.analyzer}`
+          const expectedName = `${versionName}${analyzerSuffix}`
           if (name !== expectedName) return false
-          return Object.entries(getMappings(owner.analyzer).properties).every(([propName, propType]) => {
+          const properties = getMappings(owner.analyzer).properties
+          return Object.entries(properties).every(([propName, propType]) => {
             const existing = mapping.properties?.[propName]
+            if (propName === 'fulltextSummary') {
+              return matchesFulltextMapping(existing, properties.fulltextSummary)
+            }
             return existing !== undefined && Object.entries(propType).every(([key, value]) => existing[key] === value)
           })
         })
@@ -247,30 +351,7 @@ class ElasticAdapter implements FullTextAdapter {
             this.client.indices.create({
               index: indexName,
               body: {
-                settings:
-                  this.analyzer === DEFAULT_FULLTEXT_ANALYZER
-                    ? {
-                        analysis: {
-                          filter: {
-                            english_stemmer: {
-                              type: 'stemmer',
-                              language: 'english'
-                            },
-                            english_possessive_stemmer: {
-                              type: 'stemmer',
-                              language: 'possessive_english'
-                            }
-                          },
-                          analyzer: {
-                            rebuilt_english: {
-                              type: 'custom',
-                              tokenizer: 'standard',
-                              filter: ['english_possessive_stemmer', 'lowercase', 'english_stemmer']
-                            }
-                          }
-                        }
-                      }
-                    : undefined,
+                settings: { analysis: this.analyzer === DEFAULT_FULLTEXT_ANALYZER ? englishAnalysis : prefixAnalysis },
                 mappings: indexMappings
               }
             })

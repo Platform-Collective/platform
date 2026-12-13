@@ -67,12 +67,19 @@ function setup (indexes: Record<string, any> = {}): TestSetup {
 }
 
 // Representative persisted mapping; do not derive the expected contract from adapter internals.
-function ownedIndex (analyzer = 'rebuilt_english', base = 'storage_index', version = 'v2'): any {
+function ownedIndex (analyzer = 'rebuilt_english', base = 'storage_index', version = 'v3'): any {
   return {
     mappings: {
       _meta: { huly_fulltext: { base, version, analyzer } },
       properties: {
-        fulltextSummary: { type: 'text', analyzer },
+        fulltextSummary: {
+          type: 'text',
+          analyzer,
+          ...(analyzer === 'rebuilt_english' ? { search_analyzer: 'rebuilt_english_search' } : {}),
+          fields: {
+            prefix: { type: 'text', analyzer: 'code_prefix', search_analyzer: 'code_prefix_search' }
+          }
+        },
         workspaceId: { type: 'keyword', index: true },
         id: { type: 'keyword', index: true },
         _class: { type: 'keyword', index: true },
@@ -129,14 +136,31 @@ describe('fulltext index initialization', () => {
     const adapter = await createElasticAdapter('http://localhost:9200')
     expect(await adapter.initMapping(ctx)).toBe(true)
     expect(client.indices.create).toHaveBeenCalledWith({
-      index: 'storage_index_v2',
+      index: 'storage_index_v3',
       body: {
         settings: expect.objectContaining({
-          analysis: expect.objectContaining({ analyzer: { rebuilt_english: expect.any(Object) } })
+          analysis: expect.objectContaining({
+            analyzer: expect.objectContaining({
+              rebuilt_english: expect.objectContaining({
+                filter: [
+                  'code_word_delimiter',
+                  'flatten_graph',
+                  'english_possessive_stemmer',
+                  'lowercase',
+                  'english_stemmer'
+                ]
+              }),
+              rebuilt_english_search: expect.objectContaining({
+                filter: ['code_word_delimiter', 'english_possessive_stemmer', 'lowercase', 'english_stemmer']
+              }),
+              code_prefix: expect.any(Object),
+              code_prefix_search: expect.any(Object)
+            })
+          })
         }),
         mappings: expect.objectContaining({
-          _meta: { huly_fulltext: { base: 'storage_index', version: 'v2', analyzer: 'rebuilt_english' } },
-          properties: expect.objectContaining({ fulltextSummary: { type: 'text', analyzer: 'rebuilt_english' } })
+          _meta: { huly_fulltext: { base: 'storage_index', version: 'v3', analyzer: 'rebuilt_english' } },
+          properties: expect.objectContaining({ fulltextSummary: ownedIndex().mappings.properties.fulltextSummary })
         })
       }
     })
@@ -159,10 +183,16 @@ describe('fulltext index initialization', () => {
       expect(client.indices.create).toHaveBeenCalledWith({
         index: `custom_index_v3_${analyzer}`,
         body: {
-          settings: undefined,
+          settings: expect.objectContaining({
+            analysis: expect.objectContaining({
+              analyzer: { code_prefix: expect.any(Object), code_prefix_search: expect.any(Object) }
+            })
+          }),
           mappings: expect.objectContaining({
             _meta: { huly_fulltext: { base: 'custom_index', version: 'v3', analyzer } },
-            properties: expect.objectContaining({ fulltextSummary: { type: 'text', analyzer } })
+            properties: expect.objectContaining({
+              fulltextSummary: ownedIndex(analyzer).mappings.properties.fulltextSummary
+            })
           })
         }
       })
@@ -177,7 +207,7 @@ describe('fulltext index initialization', () => {
     'keeps the old index and continues reads and writes when %s is unavailable',
     async (analyzer) => {
       process.env.ELASTIC_ANALYZER = analyzer
-      const { client, context, ctx } = setup({ storage_index_v1: {}, storage_index_v2: ownedIndex() })
+      const { client, context, ctx } = setup({ storage_index_v1: {}, storage_index_v3: ownedIndex() })
       client.indices.create.mockRejectedValue(rejectedAnalyzer(analyzer))
       const adapter = await createElasticAdapter('http://localhost:9200')
       // Returning true lets WorkspaceManager's startup loop finish and its consumers start.
@@ -186,16 +216,16 @@ describe('fulltext index initialization', () => {
       await adapter.index(ctx, workspace, doc)
       await adapter.updateMany(ctx, workspace, [doc])
       await adapter.searchString(ctx, workspace, { query: 'continued' }, {})
-      expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v2' }))
-      expect(client.bulk.mock.calls[0][0].body[0].index._index).toBe('storage_index_v2')
-      expect(client.search).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v2' }))
+      expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v3' }))
+      expect(client.bulk.mock.calls[0][0].body[0].index._index).toBe('storage_index_v3')
+      expect(client.search).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v3' }))
       expect(client.indices.delete).not.toHaveBeenCalled()
       expect(client.indices.putMapping).not.toHaveBeenCalled()
       expect(client.indices.create).toHaveBeenCalledTimes(1)
       expect(context.error).toHaveBeenCalledTimes(1)
       expect(context.error).toHaveBeenCalledWith(expect.stringContaining('keeping existing index'), {
         analyzer,
-        indexName: 'storage_index_v2',
+        indexName: 'storage_index_v3',
         error: expect.any(Error)
       })
       expect(context.measure).toHaveBeenCalledWith('fulltext_analyzer_fallback', 1, true)
@@ -205,15 +235,15 @@ describe('fulltext index initialization', () => {
   it('retains the newest existing analyzer index when there is no default index', async () => {
     process.env.ELASTIC_ANALYZER = 'unknown_analyzer'
     const { client, ctx } = setup({
-      storage_index_v2_french: { ...ownedIndex('french'), settings: { index: { creation_date: '20' } } },
-      storage_index_v2_german: { ...ownedIndex('german'), settings: { index: { creation_date: '10' } } },
-      storage_index_v2_archive: { settings: { index: { creation_date: '99' } } }
+      storage_index_v3_french: { ...ownedIndex('french'), settings: { index: { creation_date: '20' } } },
+      storage_index_v3_german: { ...ownedIndex('german'), settings: { index: { creation_date: '10' } } },
+      storage_index_v3_archive: { settings: { index: { creation_date: '99' } } }
     })
     client.indices.create.mockRejectedValue(rejectedAnalyzer('unknown_analyzer'))
     const adapter = await createElasticAdapter('http://localhost:9200')
     expect(await adapter.initMapping(ctx)).toBe(true)
     await adapter.index(ctx, workspace, doc)
-    expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v2_french' }))
+    expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v3_french' }))
     expect(client.indices.delete).not.toHaveBeenCalled()
   })
 
@@ -246,17 +276,21 @@ describe('fulltext index initialization', () => {
     expect(client.indices.delete).not.toHaveBeenCalled()
   })
 
+  const mappingWithoutPrefix = ownedIndex('archive').mappings
+  delete mappingWithoutPrefix.properties.fulltextSummary.fields
+
   it.each([
     ['unmarked archive', {}],
-    ['colliding version', ownedIndex('rebuilt_english', 'storage_index', 'v2_archive').mappings],
+    ['missing prefix field', mappingWithoutPrefix],
+    ['colliding version', ownedIndex('rebuilt_english', 'storage_index', 'v3_archive').mappings],
     ['another application', ownedIndex('archive', 'another_index').mappings],
     [
       'incompatible mapping',
-      { _meta: { huly_fulltext: { base: 'storage_index', version: 'v2', analyzer: 'archive' } }, properties: {} }
+      { _meta: { huly_fulltext: { base: 'storage_index', version: 'v3', analyzer: 'archive' } }, properties: {} }
     ]
   ])('rejects an analyzer fallback with %s', async (_description, mappings) => {
     process.env.ELASTIC_ANALYZER = 'unknown_analyzer'
-    const { client, ctx } = setup({ storage_index_v2_archive: { mappings } })
+    const { client, ctx } = setup({ storage_index_v3_archive: { mappings } })
     client.indices.create.mockRejectedValue(rejectedAnalyzer('unknown_analyzer'))
     const adapter = await createElasticAdapter('http://localhost:9200')
     expect(await adapter.initMapping(ctx)).toBe(false)
@@ -271,7 +305,7 @@ describe('fulltext index initialization', () => {
       process.env.ELASTIC_ANALYZER = analyzer
       ;(getMetadata as jest.Mock).mockImplementation((key: string) => (key === 'index-version' ? 'v3' : undefined))
       const indexName = `storage_index_v3${analyzer === 'rebuilt_english' ? '' : `_${analyzer}`}`
-      const { client, ctx } = setup({ storage_index_v2: ownedIndex() })
+      const { client, ctx } = setup({ storage_index_v2: {} })
       client.indices.create.mockResolvedValueOnce({ body: { acknowledged: true } }).mockRejectedValueOnce(
         Object.assign(new Error('index already exists'), {
           meta: { statusCode: 400, body: { error: { type: 'resource_already_exists_exception' } } }
@@ -297,7 +331,7 @@ describe('fulltext index initialization', () => {
     'retains the existing index when the analyzer rejection is reported as a %s root cause',
     async (type) => {
       process.env.ELASTIC_ANALYZER = 'icu_analyzer'
-      const { client, context, ctx } = setup({ storage_index_v2: ownedIndex() })
+      const { client, context, ctx } = setup({ storage_index_v3: ownedIndex() })
       client.indices.create.mockRejectedValue(
         Object.assign(new Error('failed to create index'), {
           meta: {
@@ -318,7 +352,7 @@ describe('fulltext index initialization', () => {
       expect(client.indices.delete).not.toHaveBeenCalled()
       expect(context.error).toHaveBeenCalledTimes(1)
       await adapter.index(ctx, workspace, doc)
-      expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v2' }))
+      expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v3' }))
     }
   )
 
@@ -326,7 +360,7 @@ describe('fulltext index initialization', () => {
     'retries an unrelated HTTP 400 (%s) without pinning to an old index',
     async (type) => {
       process.env.ELASTIC_ANALYZER = 'russian'
-      const { client, context, ctx } = setup({ storage_index_v2: ownedIndex() })
+      const { client, context, ctx } = setup({ storage_index_v3: ownedIndex() })
       const error = Object.assign(new Error('invalid request'), {
         meta: { statusCode: 400, body: { error: { type, reason: 'invalid request' } } }
       })
@@ -356,12 +390,12 @@ describe('fulltext index initialization', () => {
     // A later retry can start indexing once the cluster accepts the analyzer.
     expect(await adapter.initMapping(ctx)).toBe(true)
     await adapter.index(ctx, workspace, doc)
-    expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v2_icu_analyzer' }))
+    expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v3_icu_analyzer' }))
   })
 
   it('leaves old indexes untouched on a transient creation failure and allows a retry', async () => {
     process.env.ELASTIC_ANALYZER = 'russian'
-    const { client, ctx } = setup({ storage_index_v2: ownedIndex() })
+    const { client, ctx } = setup({ storage_index_v3: ownedIndex() })
     const handleError = jest.spyOn(Analytics, 'handleError')
     client.indices.create.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { meta: { statusCode: 503 } }))
     const adapter = await createElasticAdapter('http://localhost:9200')
@@ -378,19 +412,19 @@ describe('fulltext index initialization', () => {
     const first = await createElasticAdapter('http://localhost:9200')
     await first.initMapping(ctx)
     const mappings = client.indices.create.mock.calls[0][0].body.mappings
-    client.indices.get.mockResolvedValue({ body: { storage_index_v2: {}, storage_index_v2_russian: {} } })
-    client.indices.getMapping.mockResolvedValue({ body: { storage_index_v2_russian: { mappings } } })
+    client.indices.get.mockResolvedValue({ body: { storage_index_v3: {}, storage_index_v3_russian: {} } })
+    client.indices.getMapping.mockResolvedValue({ body: { storage_index_v3_russian: { mappings } } })
     client.indices.create.mockClear()
     const second = await createElasticAdapter('http://localhost:9200')
     expect(await second.initMapping(ctx)).toBe(true)
     expect(client.indices.create).not.toHaveBeenCalled()
-    expect(client.indices.putMapping).toHaveBeenCalledWith({ index: 'storage_index_v2_russian', body: mappings })
+    expect(client.indices.putMapping).toHaveBeenCalledWith({ index: 'storage_index_v3_russian', body: mappings })
     expect(client.indices.delete).not.toHaveBeenCalled()
   })
 
   it('does not delete old indices while or after creating the new index', async () => {
     process.env.ELASTIC_ANALYZER = 'russian'
-    const { client, ctx } = setup({ storage_index_v2: ownedIndex() })
+    const { client, ctx } = setup({ storage_index_v3: ownedIndex() })
     let finishCreation!: () => void
     let notifyCreation!: () => void
     const creationStarted = new Promise<void>((resolve) => {
@@ -414,50 +448,50 @@ describe('fulltext index initialization', () => {
   })
 
   it('retains the previous analyzer when switching back to the default', async () => {
-    const { client, ctx } = setup({ storage_index_v2_russian: {} })
+    const { client, ctx } = setup({ storage_index_v3_russian: {} })
     const adapter = await createElasticAdapter('http://localhost:9200')
     expect(await adapter.initMapping(ctx)).toBe(true)
-    expect(client.indices.create).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v2' }))
+    expect(client.indices.create).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v3' }))
     expect(client.indices.delete).not.toHaveBeenCalled()
   })
 
   it('validates a same-name mapping migration before deleting the current index', async () => {
-    const { client, context, ctx } = setup({ storage_index_v2: ownedIndex() })
-    client.indices.getMapping.mockResolvedValue({ body: { storage_index_v2: { mappings: { properties: {} } } } })
+    const { client, context, ctx } = setup({ storage_index_v3: ownedIndex() })
+    client.indices.getMapping.mockResolvedValue({ body: { storage_index_v3: { mappings: { properties: {} } } } })
     const adapter = await createElasticAdapter('http://localhost:9200')
     expect(await adapter.initMapping(ctx)).toBe(true)
     expect(client.indices.analyze).toHaveBeenCalledWith({
-      index: 'storage_index_v2',
+      index: 'storage_index_v3',
       body: { analyzer: 'rebuilt_english', text: 'test' }
     })
     expect(client.indices.analyze.mock.invocationCallOrder[0]).toBeLessThan(
       client.indices.delete.mock.invocationCallOrder[0]
     )
-    expect(client.indices.delete).toHaveBeenCalledWith({ index: 'storage_index_v2' })
-    expect(client.indices.create).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v2' }))
+    expect(client.indices.delete).toHaveBeenCalledWith({ index: 'storage_index_v3' })
+    expect(client.indices.create).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v3' }))
     expect(context.error).toHaveBeenCalledWith(expect.stringContaining('fulltext-reindex-all'), {
-      indexName: 'storage_index_v2'
+      indexName: 'storage_index_v3'
     })
   })
 
   it('uses a compatible owned default when the same-name mapping is incompatible', async () => {
     process.env.ELASTIC_ANALYZER = 'icu_analyzer'
-    const { client, context, ctx } = setup({ storage_index_v2: ownedIndex(), storage_index_v2_icu_analyzer: {} })
+    const { client, context, ctx } = setup({ storage_index_v3: ownedIndex(), storage_index_v3_icu_analyzer: {} })
     client.indices.getMapping.mockResolvedValue({
-      body: { storage_index_v2_icu_analyzer: { mappings: { properties: {} } } }
+      body: { storage_index_v3_icu_analyzer: { mappings: { properties: {} } } }
     })
     client.indices.analyze.mockRejectedValue(rejectedAnalyzer('icu_analyzer'))
     const adapter = await createElasticAdapter('http://localhost:9200')
     expect(await adapter.initMapping(ctx)).toBe(true)
     expect(await adapter.initMapping(ctx)).toBe(true)
     expect(client.indices.analyze).toHaveBeenCalledWith({
-      index: 'storage_index_v2_icu_analyzer',
+      index: 'storage_index_v3_icu_analyzer',
       body: { analyzer: 'icu_analyzer', text: 'test' }
     })
     expect(client.indices.delete).not.toHaveBeenCalled()
     expect(client.indices.create).not.toHaveBeenCalled()
     expect(context.error).toHaveBeenCalledTimes(1)
     await adapter.index(ctx, workspace, doc)
-    expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v2' }))
+    expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: 'storage_index_v3' }))
   })
 })

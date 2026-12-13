@@ -75,7 +75,7 @@
     "WorkspaceSettings": "Ustawienia przestrzeni roboczej",
     "Select": "Wybierz",
     "AddOwner": "Dodaj właściciela",
-    "ReadonlyGuest": "Tylko do odczytu",
+    "ReadonlyGuest": "Gość z dostępem tylko do odczytu",
     "Guest": "Gość",
     "User": "Użytkownik",
     "Maintainer": "Opiekun",

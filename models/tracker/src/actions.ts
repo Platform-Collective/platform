@@ -14,6 +14,8 @@
 //
 
 import contact from '@hcengineering/contact'
+import activity from '@hcengineering/activity'
+import communication from '@hcengineering/communication'
 import { type Builder } from '@hcengineering/model'
 import core from '@hcengineering/model-core'
 import task from '@hcengineering/model-task'
@@ -43,6 +45,31 @@ function createGotoSpecialAction (
   })
 }
 export function createActions (builder: Builder, issuesId: string, componentsId: string, myIssuesId: string): void {
+  createAction(builder, {
+    action: tracker.actionImpl.CreateIssueFromMessage,
+    label: tracker.string.CreateIssueFromMessage,
+    icon: tracker.icon.Issue,
+    input: 'focus',
+    category: tracker.category.Tracker,
+    target: activity.class.ActivityMessage,
+    visibilityTester: tracker.function.CanCreateIssueFromMessage,
+    context: { mode: 'context', group: 'associate' }
+  })
+
+  builder.createDoc(
+    communication.class.MessageAction,
+    core.space.Model,
+    {
+      label: tracker.string.CreateIssueFromMessage,
+      icon: tracker.icon.Issue,
+      action: tracker.messageActionImpl.CreateIssue,
+      visibilityTester: tracker.function.CanCreateIssueFromCommunicationMessage,
+      order: 350,
+      menu: true
+    },
+    tracker.messageAction.CreateIssue
+  )
+
   createGotoSpecialAction(builder, issuesId, 'keyG->keyE', tracker.string.GotoIssues)
   createGotoSpecialAction(builder, issuesId, 'keyG->keyA', tracker.string.GotoActive, { mode: 'active' })
   createGotoSpecialAction(builder, issuesId, 'keyG->keyB', tracker.string.GotoBacklog, { mode: 'backlog' })
@@ -59,7 +86,7 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       mode: 'app',
       application: trackerId
     },
-    label: tracker.string.GotoTrackerApplication,
+    label: tracker.string.GotoProjectsApplication,
     icon: view.icon.ArrowRight,
     input: 'none',
     category: view.category.Navigation,
@@ -175,7 +202,7 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
   builder.createDoc(
     view.class.ActionCategory,
     core.space.Model,
-    { label: tracker.string.TrackerApplication, visible: true },
+    { label: tracker.string.ProjectsApplication, visible: true },
     tracker.category.Tracker
   )
 
@@ -415,7 +442,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 1
       }
     },
     tracker.action.SetStatus
@@ -440,7 +468,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 2
       }
     },
     tracker.action.SetPriority
@@ -467,7 +496,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 3
       }
     },
     tracker.action.SetAssignee
@@ -541,7 +571,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 4
       }
     },
     tracker.action.SetLabels
@@ -568,7 +599,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menuOrder: 5
       }
     },
     tracker.action.SetDueDate
@@ -668,7 +700,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'associate'
+        group: 'associate',
+        menuOrder: 6
       },
       override: [task.action.Move]
     },
