@@ -41,6 +41,16 @@ describe('canDeleteChannel', () => {
 })
 
 describe('updateChannelCanDelete', () => {
+  it('clears deletion without checking permissions when there is no channel', async () => {
+    const channel = undefined as unknown as Data<Channel>
+    const canDelete = jest.fn()
+    const setCanDelete = jest.fn()
+
+    await expect(updateChannelCanDelete(channel, () => channel, canDelete, setCanDelete)).resolves.toBeUndefined()
+    expect(setCanDelete).toHaveBeenLastCalledWith(false)
+    expect(canDelete).not.toHaveBeenCalled()
+  })
+
   it('ignores a stale permission result after the displayed channel changes', async () => {
     const previous = createChannel()
     const next = createChannel()
