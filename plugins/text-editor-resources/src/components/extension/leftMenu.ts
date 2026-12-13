@@ -15,10 +15,10 @@
 
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { type EditorView } from '@tiptap/pm/view'
 import { type Asset, getMetadata } from '@hcengineering/platform'
 import { SelectPopup, getEventPositionElement, showPopup } from '@hcengineering/ui'
-import { createEndZone, endZoneClassName, hasInsertSlotAtEnd } from './leftMenuEnd'
+import { createEndZone, hasInsertSlotAtEnd } from './leftMenuEnd'
 
 export interface LeftMenuOptions {
   width: number
@@ -31,11 +31,11 @@ export interface LeftMenuOptions {
   handleSelect: (id: string, pos: number, event: MouseEvent, insertAtEnd: boolean) => Promise<void>
 }
 
-function nodeDOMAtCoords (view: EditorView, coords: { x: number, y: number }): Element | undefined {
-  if (!Number.isFinite(coords.x) || !Number.isFinite(coords.y)) {
+function nodeDOMAtCoords (view: EditorView, endZone: HTMLElement, x: number, y: number): Element | undefined {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
     return undefined
   }
-  return document.elementsFromPoint(coords.x, coords.y).find((elem: Element) => elem.parentElement === view.dom)
+  return document.elementsFromPoint(x, y).find((elem) => elem === endZone || elem.parentElement === view.dom)
 }
 
 function posAtLeftMenuElement (view: EditorView, leftMenuElement: HTMLElement, offsetX: number): number {
@@ -55,10 +55,11 @@ function posAtLeftMenuElement (view: EditorView, leftMenuElement: HTMLElement, o
   return $pos.depth === 0 ? $pos.pos : $pos.before($pos.depth)
 }
 
-function LeftMenu (options: LeftMenuOptions, isEditable: () => boolean): Plugin {
+function LeftMenu (options: LeftMenuOptions): Plugin {
   let leftMenuElement: HTMLElement | null = null
   let isAtEnd = false
   const offsetX = options.width + options.marginX
+  const endZone = createEndZone(options.height)
   let rafId: number | null = null
   let styleCache = new WeakMap<HTMLElement, { lineHeight: number, paddingTop: number, marginTop: number }>()
 
@@ -85,6 +86,55 @@ function LeftMenu (options: LeftMenuOptions, isEditable: () => boolean): Plugin 
       styleCache.set(node, cached)
     }
     return cached
+  }
+
+  function moveLeftMenu (view: EditorView, event: MouseEvent): void {
+    if (!view.editable || rafId !== null) return
+
+    rafId = requestAnimationFrame(() => {
+      rafId = null
+      const node = nodeDOMAtCoords(view, endZone, event.clientX + offsetX, event.clientY)
+      if (
+        !(node instanceof HTMLElement) ||
+        node.nodeName === 'HR' ||
+        options.items === undefined ||
+        options.items.length === 0
+      ) {
+        hideLeftMenu()
+        return
+      }
+
+      if (leftMenuElement === null) return
+      isAtEnd = node === endZone
+      let top = node.offsetTop
+      if (!isAtEnd) {
+        const firstChild = view.dom.firstElementChild
+        // The first block's margin shifts the reported offsets of all blocks.
+        const firstMargin = firstChild instanceof HTMLElement ? getCachedStyle(firstChild).marginTop : 0
+        const { lineHeight, paddingTop } = getCachedStyle(node)
+        top += (lineHeight - options.height) / 2 + paddingTop + firstMargin
+      }
+      leftMenuElement.style.left = `${-offsetX}px`
+      leftMenuElement.style.top = `${top}px`
+      showLeftMenu()
+    })
+  }
+
+  function leaveLeftMenu (view: EditorView, event: MouseEvent): void {
+    if (!view.editable) return
+    const node = nodeDOMAtCoords(view, endZone, event.clientX + offsetX, event.clientY)
+    if (!(node instanceof HTMLElement) || node.nodeName === 'HR') hideLeftMenu()
+  }
+
+  function updateEndZone (view: EditorView): void {
+    const enabled = view.editable && options.items?.length > 0 && !hasInsertSlotAtEnd(view.state.doc)
+    if (enabled && endZone.parentElement !== view.dom.parentElement) {
+      // Keep the hover target out of native selections inside the editable document.
+      view.dom.after(endZone)
+    } else if (!enabled) {
+      if (isAtEnd) hideLeftMenu()
+      endZone.remove()
+    }
   }
 
   return new Plugin({
@@ -138,10 +188,18 @@ function LeftMenu (options: LeftMenuOptions, isEditable: () => boolean): Plugin 
         )
       })
 
-      view?.dom?.parentElement?.appendChild(leftMenuElement)
+      view.dom.parentElement?.appendChild(leftMenuElement)
+      endZone.addEventListener('mousemove', (event) => {
+        moveLeftMenu(view, event)
+      })
+      endZone.addEventListener('mouseleave', (event) => {
+        leaveLeftMenu(view, event)
+      })
+      updateEndZone(view)
 
       return {
         update: (updatedView) => {
+          updateEndZone(updatedView)
           if (!updatedView.editable) {
             hideLeftMenu()
           }
@@ -151,6 +209,7 @@ function LeftMenu (options: LeftMenuOptions, isEditable: () => boolean): Plugin 
             cancelAnimationFrame(rafId)
             rafId = null
           }
+          endZone.remove()
           leftMenuElement?.remove?.()
           leftMenuElement = null
           styleCache = new WeakMap()
@@ -158,76 +217,8 @@ function LeftMenu (options: LeftMenuOptions, isEditable: () => boolean): Plugin 
       }
     },
     props: {
-      decorations: (state) => {
-        if (!isEditable() || options.items === undefined || options.items.length === 0) return null
-        if (hasInsertSlotAtEnd(state.doc)) return null
-        return DecorationSet.create(state.doc, [
-          Decoration.widget(state.doc.content.size, () => createEndZone(options.height), {
-            side: 1,
-            key: endZoneClassName,
-            ignoreSelection: true
-          })
-        ])
-      },
       handleDOMEvents: {
-        mousemove: (view, event) => {
-          if (!view.editable) {
-            return
-          }
-
-          if (rafId !== null) {
-            return
-          }
-
-          rafId = requestAnimationFrame(() => {
-            rafId = null
-
-            const node = nodeDOMAtCoords(view, {
-              x: event.clientX + offsetX,
-              y: event.clientY
-            })
-
-            if (
-              !(node instanceof HTMLElement) ||
-              node.nodeName === 'HR' ||
-              options.items === undefined ||
-              options.items.length === 0
-            ) {
-              hideLeftMenu()
-              return
-            }
-
-            const parent = node?.parentElement
-            if (!(parent instanceof HTMLElement)) {
-              hideLeftMenu()
-              return
-            }
-
-            // For some reason the offsetTop value for all elements is shifted by the first element's margin
-            // so taking it into account here
-            let firstMargin = 0
-            const firstChild = parent.firstChild
-            if (firstChild !== null && firstChild instanceof HTMLElement) {
-              const { marginTop } = getCachedStyle(firstChild)
-              firstMargin = marginTop
-            }
-
-            const { lineHeight, paddingTop } = getCachedStyle(node)
-            const left = -offsetX
-            let top = node.offsetTop
-            top += (lineHeight - options.height) / 2
-            top += paddingTop
-            top += firstMargin
-
-            if (leftMenuElement === null) return
-
-            isAtEnd = node.classList.contains(endZoneClassName)
-            leftMenuElement.style.left = `${left}px`
-            leftMenuElement.style.top = `${top}px`
-
-            showLeftMenu()
-          })
-        },
+        mousemove: moveLeftMenu,
         keydown: () => {
           if (rafId !== null) {
             cancelAnimationFrame(rafId)
@@ -242,26 +233,7 @@ function LeftMenu (options: LeftMenuOptions, isEditable: () => boolean): Plugin 
           }
           hideLeftMenu()
         },
-        mouseleave: (view, event) => {
-          if (!view.editable) {
-            return
-          }
-
-          const node = nodeDOMAtCoords(view, {
-            x: event.clientX + offsetX,
-            y: event.clientY
-          })
-
-          if (!(node instanceof HTMLElement) || node.nodeName === 'HR') {
-            hideLeftMenu()
-            return
-          }
-
-          const parent = node?.parentElement
-          if (!(parent instanceof HTMLElement)) {
-            hideLeftMenu()
-          }
-        }
+        mouseleave: leaveLeftMenu
       }
     }
   })
@@ -274,6 +246,6 @@ export const LeftMenuExtension = Extension.create<LeftMenuOptions>({
   name: 'leftMenu',
 
   addProseMirrorPlugins () {
-    return [LeftMenu(this.options, () => this.editor.isEditable)]
+    return [LeftMenu(this.options)]
   }
 })
