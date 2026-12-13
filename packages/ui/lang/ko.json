@@ -22,6 +22,7 @@
         "MinutesShort": "{value}분",
         "HoursShort": "{value}시간",
         "DaysShort": "{value}일",
+        "MoreActions": "추가 작업",
         "ShowMore": "더 보기",
         "ShowLess": "간략히 보기",
         "Search": "검색",

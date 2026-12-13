@@ -22,6 +22,7 @@
         "MinutesShort": "{value}dk",
         "HoursShort": "{value}sa",
         "DaysShort": "{value}g",
+        "MoreActions": "Diğer işlemler",
         "ShowMore": "Daha fazla göster",
         "ShowLess": "Daha az göster",
         "Search": "Ara",

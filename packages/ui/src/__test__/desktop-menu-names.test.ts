@@ -101,3 +101,22 @@ test('names the dropdown in the desktop header', async () => {
     header.$destroy()
   }
 })
+
+test('names the icon-only Inbox menu', async () => {
+  const runtime = fixture()
+  const src = resolve(__dirname, '../../../../plugins/notification-resources/src')
+  runtime.modules.set(resolve(src, 'plugin'), {
+    default: { string: { MarkReadAll: 'Read', MarkUnreadAll: 'Unread', ArchiveAll: 'Archive' } }
+  })
+  runtime.modules.set(resolve(src, 'utils'), {})
+  const component = resolve(src, 'components/inbox/InboxMenuButton.svelte')
+  const Menu = runtime.load(component).default as ComponentConstructor
+  const target = document.createElement('div')
+  const menu = new Menu({ target })
+  try {
+    await runtime.tick()
+    expect(target.querySelector('button')?.getAttribute('aria-label')).toBe('More actions')
+  } finally {
+    menu.$destroy()
+  }
+})
