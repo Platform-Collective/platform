@@ -12,6 +12,7 @@ import { join } from 'path'
 import { compile, preprocess } from 'svelte/compiler'
 import ts from 'typescript'
 import { runInNewContext } from 'vm'
+import { getCreateIssueAttributes, getCreateIssueAttributeValues } from '../create-issue-attributes'
 import { fillIssueDefaults } from '../issue-defaults'
 import * as issueFieldRequirements from '../issue-field-requirements'
 import { saveSubIssues } from '../save-sub-issues'
@@ -293,6 +294,18 @@ describe('issue creation defaults', () => {
 
       expect(JSON.parse(JSON.stringify(value))).toMatchObject({ title: `Issue ${index + 1}`, customEnum: 'Open' })
     }
+  })
+
+  it('does not save a defaulted Issue attribute explicitly cleared in the create dialog', () => {
+    const hierarchy = createHierarchy()
+    addAttribute(hierarchy, 'customEnum')
+    const draft = { ...createDraft(), customEnum: undefined }
+    const values = getCreateIssueAttributeValues(getCreateIssueAttributes(hierarchy), draft)
+    const payload = { ...values } as unknown as DocData<Issue>
+
+    fillIssueDefaults(hierarchy, draft, payload)
+
+    expect(JSON.parse(JSON.stringify(payload))).not.toHaveProperty('customEnum')
   })
 
   it('fills defaults missing from the draft and clones mutable defaults for each issue', () => {
