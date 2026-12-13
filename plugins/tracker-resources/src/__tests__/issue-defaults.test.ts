@@ -15,6 +15,10 @@ import { runInNewContext } from 'vm'
 import { getCreateIssueAttributes, getCreateIssueAttributeValues } from '../create-issue-attributes'
 import { fillIssueDefaults } from '../issue-defaults'
 
+jest.mock('@hcengineering/presentation', () =>
+  jest.requireActual('../../../../packages/presentation/src/required-value')
+)
+
 interface SubIssuesMethods {
   save: (parents: IssueParentInfo[], id: Ref<Doc>) => Promise<void>
   load: (drafts: IssueDraft[]) => void
