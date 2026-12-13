@@ -746,7 +746,6 @@ export async function backup (
             _pack = pack()
             stIndex++
             const storageFile = join(backupIndex, `${domain}-data-${snapshot.date}-${extendZero(stIndex)}.tar.gz`)
-            domainInfo.storage = [...(domainInfo.storage ?? []), storageFile]
             const tmpFile = join(tmpRoot, basename(storageFile) + '.tmp')
             const tempFile = createWriteStream(tmpFile)
             // const dataStream = await storage.write(storageFile)
@@ -778,6 +777,7 @@ export async function backup (
               // We need to upload file to storage
               ctx.info('>>>> upload pack', { storageFile, size: sz, url: wsIds.url, workspace: workspaceId })
               await storage.writeFile(storageFile, createReadStream(tmpFile))
+              domainInfo.storage = [...(domainInfo.storage ?? []), storageFile]
               await rm(tmpFile)
 
               _pack = undefined
@@ -1117,7 +1117,6 @@ export async function backup (
             _pack = pack()
             stIndex++
             const storageFile = join(backupIndex, `${domain}-data-${snapshot.date}-${extendZero(stIndex)}.tar.gz`)
-            domainInfo.storage = [...(domainInfo.storage ?? []), storageFile]
             const tmpFile = join(tmpRoot, basename(storageFile) + '.tmp')
             const tempFile = createWriteStream(tmpFile)
             // const dataStream = await storage.write(storageFile)
@@ -1149,6 +1148,7 @@ export async function backup (
               // We need to upload file to storage
               ctx.info('>>>> upload pack', { storageFile, size: sz, url: wsIds.url, workspace: workspaceId })
               await storage.writeFile(storageFile, createReadStream(tmpFile))
+              domainInfo.storage = [...(domainInfo.storage ?? []), storageFile]
               await rm(tmpFile)
 
               _pack = undefined
