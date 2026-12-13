@@ -126,6 +126,7 @@
     "Filter": "Filtre",
     "AllMatchValue": "Tüm eşleşen değerler",
     "FirstMatchValue": "İlk eşleşen değer",
+    "ConfigLabel": "Süreç yapılandırması",
     "ConfigDescription": "İş akışlarını ve iş süreçlerini otomatikleştirmek için süreçler tanımlayın.",
     "RunProcessPermission": "Süreci çalıştır",
     "CancelProcessPermission": "Süreci iptal et",

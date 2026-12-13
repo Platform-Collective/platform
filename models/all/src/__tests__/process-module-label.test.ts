@@ -16,3 +16,7 @@ it('uses the Processes navigation label for its module configuration', () => {
 
   expect(config?.attributes.label).toBe(processes.string.Processes)
 })
+
+it('retains the legacy ConfigLabel resource ID', () => {
+  expect(processes.string.ConfigLabel).toBe('process:string:ConfigLabel')
+})
