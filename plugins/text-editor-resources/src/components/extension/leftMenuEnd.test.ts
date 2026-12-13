@@ -13,11 +13,15 @@
 // limitations under the License.
 //
 
+import { type Asset } from '@hcengineering/platform'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { type Node, Schema } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
-import { createEndZone, hasInsertSlotAtEnd, prepareCommandAtEnd, prepareInsertAtEnd } from './leftMenuEnd'
+import { LeftMenuExtension } from './leftMenu'
+import { createEndZone, endZoneClassName, hasInsertSlotAtEnd, prepareCommandAtEnd, prepareInsertAtEnd } from './leftMenuEnd'
+
+jest.mock('@hcengineering/ui', () => ({}))
 
 const schema = new Schema({
   nodes: {
@@ -88,6 +92,43 @@ describe('createEndZone', () => {
     expect(zone.style.height).toBe('20px')
     expect(zone.contentEditable).toBe('false')
   })
+})
+
+it('keeps the end hover target outside the editable selection and removes it when no longer needed', () => {
+  const container = document.createElement('div')
+  const editor = new Editor({
+    element: container,
+    content: '<p>Existing description</p>',
+    extensions: [
+      StarterKit,
+      LeftMenuExtension.configure({
+        className: 'left-menu',
+        height: 20,
+        items: [{ id: 'table', label: 'Table', icon: 'table' as Asset }]
+      })
+    ]
+  })
+  const zone = (): Element | null => container.querySelector('.' + endZoneClassName)
+
+  try {
+    expect(zone()).not.toBeNull()
+    expect(zone()?.parentElement).toBe(editor.view.dom.parentElement)
+    const range = document.createRange()
+    range.selectNodeContents(editor.view.dom)
+    expect(range.intersectsNode(zone()!)).toBe(false)
+
+    editor.commands.setContent('<p>Existing description</p><p></p>')
+    expect(zone()).toBeNull()
+    editor.commands.setContent('<p>Existing description</p>')
+    expect(zone()).not.toBeNull()
+    editor.setEditable(false)
+    expect(zone()).toBeNull()
+    editor.setEditable(true)
+    expect(zone()).not.toBeNull()
+  } finally {
+    editor.destroy()
+  }
+  expect(zone()).toBeNull()
 })
 
 describe('prepareCommandAtEnd', () => {
