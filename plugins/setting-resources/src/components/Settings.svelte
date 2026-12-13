@@ -97,7 +97,9 @@
   $: visibleCategories =
     translations === undefined ? allCategories : filterSettingsCategories(allCategories, searchText, translations)
   $: workspaceMatches =
-    translations === undefined || searchText === '' || visibleCategories.some((entry) => entry._id === setting.ids.Setting)
+    translations === undefined ||
+    searchText === '' ||
+    visibleCategories.some((entry) => entry._id === setting.ids.Setting)
       ? undefined
       : filterSettingsCategories(workspacePages, searchText, translations).map((entry) => entry.name)
   $: categories =

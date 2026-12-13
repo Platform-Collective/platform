@@ -15,9 +15,7 @@ export function filterSettingsCategories<T extends SearchCategory> (
   if (words.length === 0) return categories
 
   return categories.filter(({ label, keywords }) => {
-    const text = normalizeSearchText(
-      [label, ...(keywords ?? [])].map((key) => translations.get(key) ?? '').join(' ')
-    )
+    const text = normalizeSearchText([label, ...(keywords ?? [])].map((key) => translations.get(key) ?? '').join(' '))
     return words.every((word) => text.includes(word))
   })
 }
