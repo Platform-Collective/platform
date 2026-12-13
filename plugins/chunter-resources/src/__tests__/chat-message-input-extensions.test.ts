@@ -11,7 +11,7 @@ import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 interface Component {
   $destroy: () => void
 }
-type Constructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => Component
+type Constructor = new (options: { target: HTMLElement; props?: Record<string, unknown> }) => Component
 interface Fixture {
   send: () => void
   cleanup: () => void
@@ -20,7 +20,7 @@ interface Fixture {
   registerObserver: () => void
 }
 
-function mount (
+function mount(
   result: boolean,
   failAnalytics = false,
   rejectObserver = false,
@@ -58,7 +58,7 @@ function mount (
     },
     '@hcengineering/ui': {
       ThrottledCaller: class {
-        call (): void {}
+        call(): void {}
       }
     },
     '@hcengineering/activity-resources': {
@@ -70,7 +70,7 @@ function mount (
     '../../chat-message-utils': { getChatMessageEditData: () => ({}) },
     '../ChannelTypingInfo.svelte': {}
   }
-  function load (filename: string): Record<string, unknown> {
+  function load(filename: string): Record<string, unknown> {
     const existing = cache.get(filename)
     if (existing !== undefined) return existing.exports
     const mod: { exports: Record<string, unknown> } = { exports: {} }
@@ -84,7 +84,7 @@ function mount (
       return require(id)
     })
   }
-  function evaluate (
+  function evaluate(
     source: string,
     mod: { exports: Record<string, unknown> },
     localRequire: (id: string) => unknown
@@ -94,7 +94,7 @@ function mount (
     new Function('require', 'module', 'exports', code)(localRequire, mod, mod.exports)
     return mod.exports
   }
-  function component (source: string, filename: string): Constructor {
+  function component(source: string, filename: string): Constructor {
     const javascript = source.replace(/<script lang="ts">([\s\S]*?)<\/script>/, (_, script: string) => {
       const output = transpileModule(script, {
         compilerOptions: { ...options, module: ModuleKind.ESNext, verbatimModuleSyntax: true }
@@ -172,8 +172,8 @@ function mount (
     ComponentExtensions: actualExtension,
     createQuery: () => ({ query: () => {}, unsubscribe: () => {} }),
     DraftController: class {
-      save (): void {}
-      remove (): void {}
+      save(): void {}
+      remove(): void {}
     },
     draftsStore: store,
     getClient: () => client
