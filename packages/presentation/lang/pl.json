@@ -57,7 +57,9 @@
     "RectangleTool": "Prostokąt",
     "EllipseTool": "Elipsa",
     "PaletteManagementMenu": "Zarządzaj początkowymi kolorami",
-    "BetaVersion": "Wersja testowa"
+    "BetaVersion": "Wersja testowa",
+    "LoadGif": "Wczytaj GIF",
+    "ExternalGif": "GIF"
   },
   "status": {
     "FileTooLarge": "Plik zbyt duży"

@@ -595,3 +595,49 @@
 .select-text .text-editor-image-container {
   user-select: all;
 }
+
+.text-editor-gif-wrapper {
+  // A real inline box (not display: contents) so ProseMirror can measure the node view for
+  // caret and arrow-key positioning.
+  display: inline-block;
+}
+
+// Placeholder shown for an external (GIPHY) GIF in a read-only editor view until the reader
+// chooses to load it, so the browser does not contact the external host before that.
+.text-editor-gif-placeholder {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  max-width: 15rem;
+  min-width: 6rem;
+  min-height: 4rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--theme-divider-color);
+  border-radius: 0.5rem;
+  background: var(--theme-button-default);
+  color: var(--theme-caption-color);
+  cursor: pointer;
+  vertical-align: middle;
+
+  .text-editor-gif-placeholder-provider {
+    font-weight: 600;
+  }
+
+  .text-editor-gif-placeholder-title {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .text-editor-gif-placeholder-load {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-button-outline);
+    outline-offset: 2px;
+  }
+}

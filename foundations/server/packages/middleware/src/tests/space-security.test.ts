@@ -53,14 +53,23 @@ class SpaceStorage extends BaseMiddleware {
 
 async function setup (
   members: AccountUuid[],
-  isPrivate = true
+  isPrivate = true,
+  spaceClass: Ref<Class<Space>> = core.class.Space
 ): Promise<{
   ctx: MeasureContext<SessionData>
+  security: SpaceSecurityMiddleware
   broadcast: BroadcastMiddleware
   send: jest.Mock
 }> {
   const hierarchy = new Hierarchy()
-  jest.spyOn(hierarchy, 'getAncestors').mockImplementation((_class) => [_class])
+  jest
+    .spyOn(hierarchy, 'getAncestors')
+    .mockImplementation((_class) => (_class === core.class.SystemSpace ? [_class, core.class.Space] : [_class]))
+  jest
+    .spyOn(hierarchy, 'isDerived')
+    .mockImplementation(
+      (_class, from) => _class === from || (_class === core.class.SystemSpace && from === core.class.Space)
+    )
   jest.spyOn(hierarchy, 'getDomain').mockReturnValue('test' as ReturnType<Hierarchy['getDomain']>)
   const modelDb = new ModelDb(hierarchy)
   jest.spyOn(modelDb, 'findAllSync').mockReturnValue(toFindResult([]))
@@ -84,7 +93,7 @@ async function setup (
   }
   const space = TxProcessor.createDoc2Doc(
     new TxFactory(AUTHOR).createTxCreateDoc(
-      core.class.Space,
+      spaceClass,
       core.space.Space,
       { name: 'Private', description: '', private: isPrivate, archived: false, members },
       SPACE
@@ -94,7 +103,7 @@ async function setup (
   await security.tx(ctx, [])
   const send = jest.fn()
   const broadcast = new BroadcastMiddleware(context, security, { broadcast: send, broadcastSessions: jest.fn() })
-  return { ctx, broadcast, send }
+  return { ctx, security, broadcast, send }
 }
 
 function createTxes (isDerived: boolean, space = SPACE): Tx[] {
@@ -103,6 +112,34 @@ function createTxes (isDerived: boolean, space = SPACE): Tx[] {
   const update = factory.createTxUpdateDoc(TEST_DOC_CLASS, space, create.objectId, { name: 'Updated' })
   return [create, update]
 }
+
+describe('system space cache', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('restricts broadcasts when a removed system space identifier is reused for a private space', async () => {
+    const { ctx, security, broadcast, send } = await setup([], false, core.class.SystemSpace)
+    const factory = new TxFactory(AUTHOR)
+    const remove = factory.createTxRemoveDoc(core.class.SystemSpace, core.space.Space, SPACE)
+    const create = factory.createTxCreateDoc(
+      core.class.Space,
+      core.space.Space,
+      { name: 'Private', description: '', private: true, archived: false, members: [UNRELATED] },
+      SPACE
+    )
+    await security.tx(ctx, [remove, create])
+
+    const txes = createTxes(false)
+    ctx.contextData.broadcast.txes.push(...txes)
+    await broadcast.handleBroadcast(ctx)
+
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send).toHaveBeenCalledWith(ctx, txes, UNRELATED, undefined)
+    expect(send).toHaveBeenCalledWith(ctx, txes, systemAccountUuid, undefined)
+    expect(send.mock.calls.some(([, , target]) => target === undefined || target === MEMBER)).toBe(false)
+  })
+})
 
 describe.each([false, true])('space security broadcast (derived: %s)', (isDerived) => {
   afterEach(() => {
