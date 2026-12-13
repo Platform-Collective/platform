@@ -48,11 +48,11 @@
   import { themeStore } from '@hcengineering/theme'
   import workbench from '@hcengineering/workbench'
   import { ComponentType, onDestroy, onMount } from 'svelte'
-  import { clearSettingsStore, settingsStore, type SettingsStore } from '../store'
-  import { Analytics } from '@hcengineering/analytics'
   import { filterSettingsCategories } from '../settings-search'
   import { queryWorkspaceCategories } from '../workspace-categories'
   import SettingsSearch from './SettingsSearch.svelte'
+  import { clearSettingsStore, settingsStore, type SettingsStore } from '../store'
+  import { Analytics } from '@hcengineering/analytics'
   import { isSettingsCategoryVisible } from '../settings-category'
 
   export let workbenchWidth: number = 0
@@ -104,7 +104,6 @@
     workspaceMatches !== undefined && workspaceMatches.length > 0
       ? allCategories.filter((entry) => entry._id === setting.ids.Setting || visibleCategories.includes(entry))
       : visibleCategories
-
 
   const account = getCurrentAccount()
   let asideComponent: ComponentType | AnyComponent | null = null
