@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
+/// <reference types="node" />
 
 import { readFileSync } from 'fs'
 import { dirname, resolve } from 'path'
@@ -21,7 +22,7 @@ async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, c
     extensions: { EditIssueActions: 'actions', EditIssueTitle: 'title', EditIssueHeader: 'header' }
   }
   const view = { extensions: { EditDocTitleExtension: 'doc-title' }, action: {}, mixin: {} }
-  const store = (value: unknown) => ({ subscribe: (subscriber: (v: unknown) => void) => { subscriber(value); return () => {} } })
+  const store = (value: unknown): { subscribe: (subscriber: (v: unknown) => void) => () => void } => ({ subscribe: (subscriber: (v: unknown) => void) => { subscriber(value); return () => {} } })
   const client = {
     getHierarchy: () => ({ getAttribute: () => ({}) }),
     findAll: async (_class: unknown, query: { extension: string }) => query.extension === 'actions'
@@ -81,7 +82,7 @@ async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, c
     '@hcengineering/presentation': {
       default: { string: {} }, ActionContext: blank, ComponentExtensions: extension,
       contextStore: store({ getLastContext: () => undefined }),
-      createQuery: () => ({ query: (_class: unknown, _query: unknown, callback: (v: unknown[]) => void) => { callback([issue]); return false } }),
+      createQuery: () => ({ query: (_class: unknown, _query: unknown, onIssues: (v: unknown[]) => void) => { onIssues([issue]); return false } }),
       getClient: () => client
     },
     '@hcengineering/setting': { default: { icon: {}, string: {} } },
