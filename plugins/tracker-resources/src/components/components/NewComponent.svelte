@@ -66,7 +66,7 @@
     <EditBox
       bind:value={object.label}
       placeholder={tracker.string.ComponentNamePlaceholder}
-      kind={'large-style'}
+      kind="large-style"
       autoFocus
       fullSize
     />
@@ -74,7 +74,7 @@
   <StyledTextArea
     bind:content={object.description}
     placeholder={tracker.string.ComponentDescriptionPlaceholder}
-    kind={'indented'}
+    kind="indented"
     showButtons={false}
   />
   <svelte:fragment slot="pool">

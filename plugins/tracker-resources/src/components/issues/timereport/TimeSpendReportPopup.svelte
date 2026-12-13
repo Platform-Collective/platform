@@ -130,32 +130,32 @@
     </div>
   {/if}
   <div class="flex-row-center gap-2">
-    <EditBox autoFocus bind:value={valueText} {placeholder} maxWidth={'9rem'} kind={'editbox'} />
+    <EditBox autoFocus bind:value={valueText} {placeholder} maxWidth="9rem" kind="editbox" />
     {#if data.value !== undefined && Number.isFinite(data.value) && data.value !== 0}
       <span class="flex-no-shrink content-dark-color">= {formatTimeReportValue(data.value)}</span>
     {/if}
-    <Button kind={'link-bordered'} on:click={() => setValue(0.25)}>
+    <Button kind="link-bordered" on:click={() => setValue(0.25)}>
       <span slot="content">15<Label label={tracker.string.MinuteLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => setValue(0.5)}>
+    <Button kind="link-bordered" on:click={() => setValue(0.5)}>
       <span slot="content">30<Label label={tracker.string.MinuteLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => setValue(1)}>
+    <Button kind="link-bordered" on:click={() => setValue(1)}>
       <span slot="content">1<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => setValue(2)}>
+    <Button kind="link-bordered" on:click={() => setValue(2)}>
       <span slot="content">2<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => setValue(4)}>
+    <Button kind="link-bordered" on:click={() => setValue(4)}>
       <span slot="content">4<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => setValue(6)}>
+    <Button kind="link-bordered" on:click={() => setValue(6)}>
       <span slot="content">6<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => setValue(7)}>
+    <Button kind="link-bordered" on:click={() => setValue(7)}>
       <span slot="content">7<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => setValue(8)}>
+    <Button kind="link-bordered" on:click={() => setValue(8)}>
       <span slot="content">8<Label label={tracker.string.HourLabel} /></span>
     </Button>
   </div>
