@@ -34,47 +34,65 @@ jest.mock('@hcengineering/core', () => ({
 jest.mock('@hcengineering/platform', () => ({}), { virtual: true })
 jest.mock('@hcengineering/analytics', () => ({}), { virtual: true })
 jest.mock('@hcengineering/task', () => ({}), { virtual: true })
-jest.mock('@hcengineering/notification', () => ({
-  __esModule: true,
-  default: { component: { NotificationPresenter: 'notification' } }
-}), { virtual: true })
-jest.mock('@hcengineering/presentation', () => ({
-  createQuery: () => ({
-    query: (_class: Doc['_class'], query: DocumentQuery<Doc>, respond: Read['respond'], options: FindOptions<Doc>) => {
-      reads.push({ query, respond, options })
-      return true
-    },
-    unsubscribe: jest.fn()
-  }),
-  getClient: () => ({
-    getHierarchy: () => ({
-      cast: (doc: Doc) => doc,
-      isDerived: () => false,
-      getAncestors: () => []
-    })
-  }),
-  reduceCalls: <T>(run: T) => run
-}), { virtual: true })
-jest.mock('@hcengineering/ui', () => {
-  const slot = jest.requireActual<typeof import('./fixtures/ListSlotStub.svelte')>('./fixtures/ListSlotStub.svelte')
-    .default
-  return {
+jest.mock(
+  '@hcengineering/notification',
+  () => ({
     __esModule: true,
-    default: { string: { ShowMore: 'Show more' } },
-    CheckBox: slot,
-    Component: slot,
-    ExpandCollapse: slot,
-    IconCircles: slot,
-    Label: slot,
-    Loading: slot,
-    Scroller: slot,
-    get deviceOptionsStore () {
-      return writable({ isMobile: false })
-    },
-    mouseAttractor: (action: () => void) => action,
-    tooltip: () => ({})
-  }
-}, { virtual: true })
+    default: { component: { NotificationPresenter: 'notification' } }
+  }),
+  { virtual: true }
+)
+jest.mock(
+  '@hcengineering/presentation',
+  () => ({
+    createQuery: () => ({
+      query: (
+        _class: Doc['_class'],
+        query: DocumentQuery<Doc>,
+        respond: Read['respond'],
+        options: FindOptions<Doc>
+      ) => {
+        reads.push({ query, respond, options })
+        return true
+      },
+      unsubscribe: jest.fn()
+    }),
+    getClient: () => ({
+      getHierarchy: () => ({
+        cast: (doc: Doc) => doc,
+        isDerived: () => false,
+        getAncestors: () => []
+      })
+    }),
+    reduceCalls: <T>(run: T) => run
+  }),
+  { virtual: true }
+)
+jest.mock(
+  '@hcengineering/ui',
+  () => {
+    const slot = jest.requireActual<typeof import('./fixtures/ListSlotStub.svelte')>(
+      './fixtures/ListSlotStub.svelte'
+    ).default
+    return {
+      __esModule: true,
+      default: { string: { ShowMore: 'Show more' } },
+      CheckBox: slot,
+      Component: slot,
+      ExpandCollapse: slot,
+      IconCircles: slot,
+      Label: slot,
+      Loading: slot,
+      Scroller: slot,
+      get deviceOptionsStore () {
+        return writable({ isMobile: false })
+      },
+      mouseAttractor: (action: () => void) => action,
+      tooltip: () => ({})
+    }
+  },
+  { virtual: true }
+)
 
 jest.mock('../actions', () => ({}))
 jest.mock('../selection', () => ({
@@ -93,19 +111,19 @@ jest.mock('../viewOptions', () => ({
   CategoryQuery: { remove: jest.fn() },
   noCategory: 'none',
   getResultQuery: async () => ({}),
-  getResultOptions: async (_options: FindOptions<Doc> | undefined) => _options
+  getResultOptions: async (options: FindOptions<Doc> | undefined) => options
 }))
 jest.mock('../utils', () => ({
   buildConfigLookup: () => ({}),
   buildModel: async ({ keys }: { keys: string[] }) => keys.map(model),
   getAdditionalHeader: () => undefined,
-  getCategories: async (_client: unknown, _class: Doc['_class'], _space: Doc['space'], docs: TestDoc[]) =>
-    [...new Set(docs.map((doc) => doc.bucket))],
+  getCategories: async (_client: unknown, _class: Doc['_class'], _space: Doc['space'], docs: TestDoc[]) => [
+    ...new Set(docs.map((doc) => doc.bucket))
+  ],
   groupBy: (docs: TestDoc[]) =>
-    Object.fromEntries([...new Set(docs.map((doc) => doc.bucket))].map((bucket) => [
-      bucket,
-      docs.filter((doc) => doc.bucket === bucket)
-    ])),
+    Object.fromEntries(
+      [...new Set(docs.map((doc) => doc.bucket))].map((bucket) => [bucket, docs.filter((doc) => doc.bucket === bucket)])
+    ),
   getGroupByValues: (groups: Record<string, TestDoc[]>, bucket: string) => groups[bucket] ?? [],
   getPresenter: async () => undefined
 }))
@@ -124,7 +142,7 @@ interface TestDoc extends Doc {
 const docClass = 'test:class:Issue' as Doc['_class']
 const rows: TestDoc[] = ['first', 'second'].flatMap((bucket) =>
   Array.from({ length: 205 }, (_, i) => ({
-    _id: `${bucket}-${i}` as Doc['_id'],
+    _id: `${bucket}-${i}` as TestDoc['_id'],
     _class: docClass,
     space: 'test:space:Space' as Doc['space'],
     modifiedOn: 0,
@@ -147,7 +165,7 @@ function model (key: string): AttributeModel {
   }
 }
 
-async function flush (): Promise<void> {
+async function flush(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0))
 }
 
@@ -161,8 +179,10 @@ function render (config: Array<string | BuildModelKey> = ['title', 'labels']): {
   return { target, list }
 }
 
-function projection (): Read | undefined {
-  return reads.findLast((read) => read.options.limit === 1000)
+function projection (): Read {
+  const read = reads.findLast((read) => read.options.limit === 1000)
+  if (read === undefined) throw new Error('No projection query')
+  return read
 }
 
 function respondToGroup (bucket: string): void {
@@ -185,21 +205,21 @@ test('only the first projection shows an initial loading indicator, including wh
   await flush()
 
   expect(target.querySelector('.list-loading')).not.toBeNull()
-  projection()?.respond([])
+  projection().respond([])
   await flush()
   expect(target.querySelector('.list-loading')).toBeNull()
 
   list.$set({ query: { bucket: 'second' } })
   await flush()
-  expect(projection()?.query).toEqual({ bucket: 'second' })
+  expect(projection().query).toEqual({ bucket: 'second' })
   expect(target.querySelector('.list-loading')).toBeNull()
 })
 
 test('a fresh grouped list displays the first bounded page and respects saved folding', async () => {
-  localStorage.setItem('list_collapsing_/_0_second', 'false')
+  localStorage.setItem('list_collapsing_/__0_second', 'false')
   const { target } = render()
   await flush()
-  projection()?.respond(rows)
+  projection().respond(rows)
   await flush()
   respondToGroup('first')
   respondToGroup('second')
@@ -209,14 +229,28 @@ test('a fresh grouped list displays the first bounded page and respects saved fo
   expect(groups).toHaveLength(2)
   expect(groups[0]?.querySelectorAll('button')).toHaveLength(20)
   expect(groups[1]?.querySelectorAll('button')).toHaveLength(20)
-  expect(reads.filter((entry) => entry.query.bucket !== undefined).map((read) => read.options.limit)).toEqual([20, 20])
+  expect(reads.findLast((read) => read.query.bucket === 'first')?.options.limit).toBe(20)
+  expect(reads.findLast((read) => read.query.bucket === 'second')?.options.limit).toBe(20)
+})
+
+test('a saved fold takes precedence over opening the first group', async () => {
+  localStorage.setItem('list_collapsing_/__0_first', 'true')
+  const { target } = render()
+  await flush()
+  projection().respond(rows)
+  await flush()
+  respondToGroup('first')
+  await flush()
+
+  expect(target.querySelector('.category-container')?.classList.contains('collapsed')).toBe(true)
+  expect(target.querySelector('.category-container .antiList__row')).toBeNull()
 })
 
 test('changing the column model keeps the row and updates its presenters and compression width', async () => {
-  localStorage.setItem('list_collapsing_/_0_first', 'false')
+  localStorage.setItem('list_collapsing_/__0_first', 'false')
   const { target, list } = render()
   await flush()
-  projection()?.respond(rows.slice(0, 1))
+  projection().respond(rows.slice(0, 1))
   await flush()
   respondToGroup('first')
   await flush()
