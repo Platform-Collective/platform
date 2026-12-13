@@ -250,7 +250,11 @@
       {/each}
       {#if objects.length === 0}
         {#if !hideAdd && search !== ''}
-          <button class="menu-item focus flex-row-center" on:click={createTagElementQuick}>
+          <button
+            class="menu-item focus flex-row-center"
+            disabled={resolvedKeyLabel === ''}
+            on:click={createTagElementQuick}
+          >
             <Label label={tags.string.QuickAddItems} params={{ word: resolvedKeyLabel, title: search }} />
           </button>
         {/if}

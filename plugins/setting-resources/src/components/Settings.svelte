@@ -31,6 +31,7 @@
     navigate,
     resolvedLocationStore,
     settingsSeparators,
+    setTreeCollapsed,
     showPopup,
     type AnyComponent,
     deviceOptionsStore as deviceInfo,
@@ -74,6 +75,11 @@
 
   $: void loadSearchLabels(categories, workspaceCategories, $themeStore.language)
   $: searchText = query?.trim() ?? ''
+  $: if (searchText === '') {
+    for (const entry of categories) {
+      if (entry.extraComponents?.navigation !== undefined) setTreeCollapsed(entry._id, false, 'settings-search')
+    }
+  }
   $: visibleCategories = translations === undefined
     ? categories
     : filterSettingsCategories(categories, searchText, translations)
