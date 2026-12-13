@@ -41,6 +41,47 @@ describe('multiline editor Enter keys', () => {
     )
   }
 
+  describe('soft Enter in mobile rich text', () => {
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+
+    beforeEach(() => {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: jest.fn((query: string) => ({ matches: query === '(pointer: coarse)' }))
+      })
+    })
+
+    afterEach(() => {
+      if (originalMatchMedia === undefined) Reflect.deleteProperty(window, 'matchMedia')
+      else Object.defineProperty(window, 'matchMedia', originalMatchMedia)
+    })
+
+    function insertParagraph (init: InputEventInit = {}): boolean {
+      return !editor.view.dom.dispatchEvent(
+        new InputEvent('beforeinput', { inputType: 'insertParagraph', bubbles: true, cancelable: true, ...init })
+      )
+    }
+
+    it('inserts a hard break and then starts a new paragraph', () => {
+      create()
+      expect(insertParagraph()).toBe(true)
+      expect(editor.getHTML()).toBe('<p>one<br></p>')
+      expect(insertParagraph()).toBe(true)
+      expect(editor.getHTML()).toBe('<p>one</p><p></p>')
+      expect(submit).not.toHaveBeenCalled()
+    })
+
+    it('leaves nested content and composition to their usual handlers', () => {
+      create(true, '<ul><li><p>one</p></li></ul>')
+      expect(insertParagraph()).toBe(false)
+      expect(editor.getHTML()).toBe('<ul><li><p>one</p></li></ul>')
+      editor.commands.setContent('<p>one</p>')
+      expect(insertParagraph({ isComposing: true })).toBe(false)
+      expect(insertParagraph({ cancelable: false })).toBe(false)
+      expect(editor.getHTML()).toBe('<p>one</p>')
+    })
+  })
+
   it('Enter creates a paragraph without submitting', () => {
     create()
     press()
