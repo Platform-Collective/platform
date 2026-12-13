@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
-import core, { type AccountUuid, type Doc, type PersonSpace, type Ref } from '@hcengineering/core'
+import core, { type AccountUuid, type Doc, type Ref } from '@hcengineering/core'
 import notification, {
   notificationId,
   type MentionInboxNotification,
@@ -71,6 +71,7 @@ it('keeps emoji labels in both parts of a comment email', async () => {
     _class: chunter.class.ChatMessage,
     attachedTo: doc._id,
     attachedToClass: doc._class,
+    collection: 'comments',
     message: markup
   }
 
@@ -85,7 +86,7 @@ it('keeps emoji labels when the mention supplies the message markup', async () =
     ...doc,
     _id: 'mention' as Ref<MentionInboxNotification>,
     _class: notification.class.MentionInboxNotification,
-    space: 'recipient-space' as Ref<PersonSpace>,
+    space: 'recipient-space' as MentionInboxNotification['space'],
     user: 'recipient' as AccountUuid,
     isViewed: false,
     archived: false,
