@@ -21,6 +21,9 @@ function mountCard (okAction: () => Promise<void> | void): {
     Label: stub.default,
     Scroller: stub.default,
     Status: stub.default,
+    get onEditorSubmit () {
+      return runtime.load(resolve(presentation, '../node_modules/@hcengineering/ui/src/multiline-input.ts')).onEditorSubmit
+    },
     deviceOptionsStore: {
       subscribe: (run: (value: unknown) => void) => {
         run({ isMobile: false })
