@@ -63,7 +63,8 @@ function setup (indexes: Record<string, any> = {}): TestSetup {
     measure: jest.fn()
   }
   ;(Client as unknown as jest.Mock).mockImplementation(() => client)
-  return { client, context, ctx: context as MeasureContext }
+  const mockMeasureContext: unknown = context
+  return { client, context, ctx: mockMeasureContext as MeasureContext }
 }
 
 // Representative persisted mapping; do not derive the expected contract from adapter internals.

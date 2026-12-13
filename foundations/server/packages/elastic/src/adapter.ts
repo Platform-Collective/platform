@@ -65,21 +65,22 @@ interface FulltextMapping extends IndexPropertyMapping {
 function getMappings (analyzer: string): {
   properties: Record<string, IndexPropertyMapping> & { fulltextSummary: FulltextMapping }
 } {
+  const fulltextSummary: FulltextMapping = {
+    type: 'text',
+    analyzer,
+    ...(analyzer === DEFAULT_FULLTEXT_ANALYZER ? { search_analyzer: 'rebuilt_english_search' } : {}),
+    fields: {
+      // A separate unstemmed field lets wildcard queries match partial words.
+      prefix: {
+        type: 'text',
+        analyzer: 'code_prefix',
+        search_analyzer: 'code_prefix_search'
+      }
+    }
+  }
   return {
     properties: {
-      fulltextSummary: {
-        type: 'text',
-        analyzer,
-        ...(analyzer === DEFAULT_FULLTEXT_ANALYZER ? { search_analyzer: 'rebuilt_english_search' } : {}),
-        fields: {
-          // A separate unstemmed field lets wildcard queries match partial words.
-          prefix: {
-            type: 'text',
-            analyzer: 'code_prefix',
-            search_analyzer: 'code_prefix_search'
-          }
-        }
-      },
+      fulltextSummary,
       workspaceId: {
         type: 'keyword',
         index: true
