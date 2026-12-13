@@ -67,6 +67,7 @@
     "PushSubscribeError": "Impossibile iscriversi alle notifiche push. Riprova.",
     "PushSubscribeErrorPermissionDenied": "Autorizzazione alle notifiche negata. Consenti le notifiche per questo sito nelle impostazioni del browser.",
     "PushSubscribeErrorNetwork": "Impossibile raggiungere il servizio push. Controlla la connessione e riprova.",
+    "PushSubscribeErrorBrowserBrave": "Brave non ha completato la configurazione delle notifiche push. In Brave per computer, vai su Impostazioni → Privacy e sicurezza e controlla l’opzione «Usa i servizi Google per la messaggistica push». Se è disattivata, attivala, riavvia Brave e riprova. Se l’opzione non è disponibile o è già attiva, verifica la connessione a Internet e riprova.",
     "PushSubscribeErrorNotSupported": "Le notifiche push non sono supportate da questo browser.",
     "PushOnDesktop": "Non disponibile nell'app desktop",
     "AlreadySubscribed": "Questo browser è già iscritto",

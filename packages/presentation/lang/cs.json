@@ -57,7 +57,9 @@
     "RectangleTool": "Obdélník",
     "EllipseTool": "Elipsa",
     "PaletteManagementMenu": "Spravovat barevné předvolby",
-    "BetaVersion": "Beta verze"
+    "BetaVersion": "Beta verze",
+    "LoadGif": "Načíst GIF",
+    "ExternalGif": "GIF"
   },
   "status": {
     "FileTooLarge": "Soubor je příliš velký"

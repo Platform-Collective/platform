@@ -75,7 +75,7 @@
     "WorkspaceSettings": "워크스페이스 설정",
     "Select": "선택",
     "AddOwner": "소유자 추가",
-    "ReadonlyGuest": "읽기 전용",
+    "ReadonlyGuest": "읽기 전용 게스트",
     "Guest": "게스트",
     "User": "사용자",
     "Maintainer": "유지관리자",

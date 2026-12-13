@@ -89,14 +89,20 @@ export function getAccountClient (
 export async function fetchLoginCapabilities (token: string | null = null): Promise<{
   signUpEnabled: boolean
   guestLoginAvailable: boolean
+  otpLoginEnabled: boolean
   workspaceCreationAllowed: boolean
 }> {
   try {
     const accountClient = getAccountClient(token)
     const capabilities = await accountClient.getLoginCapabilities()
-    return { ...capabilities, workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true }
+    return {
+      ...capabilities,
+      // Older account services do not report otpLoginEnabled: OTP login is on there.
+      otpLoginEnabled: capabilities.otpLoginEnabled !== false,
+      workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true
+    }
   } catch {
-    return { signUpEnabled: true, guestLoginAvailable: true, workspaceCreationAllowed: true }
+    return { signUpEnabled: true, guestLoginAvailable: true, otpLoginEnabled: true, workspaceCreationAllowed: true }
   }
 }
 
@@ -245,7 +251,10 @@ function getWorkspaceSize (it: Pick<WorkspaceInfoWithStatus, 'backupInfo'>): num
   return sz
 }
 
-export async function getWorkspaces (): Promise<WorkspaceInfoWithStatus[]> {
+/**
+ * @param opts.rethrow - report a failed request to the caller instead of returning an empty list.
+ */
+export async function getWorkspaces (opts?: { rethrow?: boolean }): Promise<WorkspaceInfoWithStatus[]> {
   const token = getMetadata(presentation.metadata.Token)
   if (token == null) {
     const loc = getCurrentLocation()
@@ -260,6 +269,9 @@ export async function getWorkspaces (): Promise<WorkspaceInfoWithStatus[]> {
   try {
     workspaces = await getAccountClient(token).getUserWorkspaces()
   } catch (err: any) {
+    if (opts?.rethrow === true) {
+      throw err
+    }
     workspaces = []
   }
 

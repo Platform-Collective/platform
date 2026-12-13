@@ -58,6 +58,7 @@
   {noFocus}
   {id}
   {dataId}
+  hasSlottedContent={$$slots.default !== undefined}
   on:click
 >
   <slot />
