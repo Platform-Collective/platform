@@ -138,6 +138,26 @@ describe('backup completeness', () => {
     }
   )
 
+  it('rescans after cancellation during enumeration with the same server hash', async () => {
+    const workspace = createWorkspaceStorage()
+    let canceled = false
+    const getDomainHash = workspace.storage.getDomainHash.bind(workspace.storage)
+    workspace.storage.getDomainHash = async (ctx, domain) => {
+      const hash = await getDomainHash(ctx, domain)
+      canceled = true
+      return hash
+    }
+
+    const interrupted = await runBackup(createPipeline(workspace.storage), { isCanceled: () => canceled })
+    expect(interrupted.result).toBe(false)
+    canceled = false
+    workspace.storage.getDomainHash = getDomainHash
+    const recovered = await runBackup(createPipeline(workspace.storage))
+    expect(recovered.result).toBe(true)
+    const digest = await loadDigest(ctx, storage, (await readInfo(storage)).snapshots, DOMAIN_TX)
+    expect(Array.from(digest.keys()).sort()).toEqual(['tx-1', 'tx-2'])
+  })
+
   it('fails when the backup was canceled', async () => {
     const workspace = createWorkspaceStorage()
     const result = await runBackup(createPipeline(workspace.storage), { isCanceled: () => true })
