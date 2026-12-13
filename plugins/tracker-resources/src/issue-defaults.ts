@@ -18,4 +18,10 @@ export function fillIssueDefaults (hierarchy: Hierarchy, draft: IssueDraft, valu
     }
   }
   fillDefaults(hierarchy, value, tracker.class.Issue)
+  for (const [key, attribute] of hierarchy.getAllAttributes(tracker.class.Issue, core.class.AttachedDoc)) {
+    if (attribute.isCustom === true && key in draftValues && draftValues[key] === undefined) {
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      delete values[key]
+    }
+  }
 }
