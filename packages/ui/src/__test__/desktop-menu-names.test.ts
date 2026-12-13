@@ -11,7 +11,6 @@ interface Action {
 
 const components = resolve(__dirname, '../components')
 
-
 function fixture (): ReturnType<typeof componentRuntime> {
   const f = componentRuntime()
   const buttonPath = resolve(components, 'Button.svelte')
