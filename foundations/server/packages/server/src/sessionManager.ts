@@ -1081,6 +1081,7 @@ export class TSessionManager implements SessionManager {
 
       const clientCtx: ClientSessionCtx = {
         requestId: undefined,
+        trackActivity: false,
         pipeline,
         sendResponse: async () => {
           // No response
@@ -1345,7 +1346,8 @@ export class TSessionManager implements SessionManager {
           result: msg,
           error,
           time: platformNowDiff(st),
-          rateLimit,
+          // Clients retry errors with no remaining slots. This request already ran.
+          rateLimit: rateLimit?.remaining === 0 ? undefined : rateLimit,
           queue: service.requests.size
         })
     }
@@ -1464,8 +1466,7 @@ export class TSessionManager implements SessionManager {
       let rateLimit: RateLimitInfo | undefined
       if (request.method !== 'ping') {
         rateLimit = this.checkRate(service)
-        // If remaining is 0, rate limit is exceeded
-        if (rateLimit?.remaining === 0) {
+        if (rateLimit.retryAfter !== undefined) {
           service.updateLast()
           void ws.send(
             requestCtx,
@@ -1557,8 +1558,7 @@ export class TSessionManager implements SessionManager {
     operation: (ctx: ClientSessionCtx, rateLimit: RateLimitInfo | undefined) => Promise<void>
   ): Promise<RateLimitInfo | undefined> {
     const rateLimitStatus = this.checkRate(service)
-    // If remaining is 0, rate limit is exceeded
-    if (rateLimitStatus?.remaining === 0) {
+    if (rateLimitStatus.retryAfter !== undefined) {
       return await Promise.resolve(rateLimitStatus)
     }
 

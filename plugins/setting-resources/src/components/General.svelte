@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022-2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,14 +16,29 @@
 <script lang="ts">
   import { AvatarType } from '@hcengineering/contact'
   import { EditableAvatar, getAccountClient } from '@hcengineering/contact-resources'
-  import core, { Configuration, WorkspaceAccountPermission } from '@hcengineering/core'
+  import core, {
+    type Blob as PlatformBlob,
+    Configuration,
+    type Ref,
+    WorkspaceAccountPermission
+  } from '@hcengineering/core'
   import { loginId } from '@hcengineering/login'
-  import { createQuery, getClient, MessageBox } from '@hcengineering/presentation'
+  import { setPlatformStatus, unknownError } from '@hcengineering/platform'
+  import {
+    createQuery,
+    getClient,
+    getCurrentWorkspaceUuid,
+    getFileUrl,
+    MessageBox,
+    withBlobVersion,
+    workspaceLogoBlobId
+  } from '@hcengineering/presentation'
   import { WorkspaceSetting } from '@hcengineering/setting'
   import {
     Breadcrumb,
     Button,
     EditBox,
+    getPlatformColorForText,
     Header,
     IconCheckmark,
     IconClose,
@@ -32,6 +48,7 @@
     navigate,
     Scroller,
     showPopup,
+    themeStore,
     Toggle
   } from '@hcengineering/ui'
   import settingsRes from '../plugin'
@@ -54,6 +71,9 @@
       name.trim() === oldName ||
       name.trim() === '' ||
       disabledSet.some((it) => name.includes(it)))
+
+  // Same seed as the workspace switcher, so the fallback color matches.
+  $: workspaceAvatarColor = getPlatformColorForText(getCurrentWorkspaceUuid(), $themeStore.dark)
 
   void loadWorkspaceName()
 
@@ -100,6 +120,16 @@
   let avatarEditor: EditableAvatar
   let workspaceSettings: WorkspaceSetting | undefined = undefined
 
+  // The logo blob key never changes, so version the URL by modifiedOn to bypass the cache.
+  // Absolute, because the avatar treats anything without a scheme (e.g. /files/...) as a blob id.
+  function getLogoUrl(icon: Ref<PlatformBlob>, version: number): Ref<PlatformBlob> {
+    const url = withBlobVersion(getFileUrl(icon), version)
+    return new URL(url, window.location.origin).href as Ref<PlatformBlob>
+  }
+
+  $: workspaceLogoUrl =
+    workspaceSettings?.icon != null ? getLogoUrl(workspaceSettings.icon, workspaceSettings.modifiedOn) : undefined
+
   const client = getClient()
   const workspaceSettingsQuery = createQuery()
   workspaceSettingsQuery.query(
@@ -111,25 +141,42 @@
   )
 
   async function handleAvatarDone(): Promise<void> {
-    const existing = await client.findOne(settingsRes.class.WorkspaceSetting, { _id: settingsRes.ids.WorkspaceSetting })
-    if (existing !== undefined) {
-      const avatar = await avatarEditor.createAvatar()
-      // Remove old avatar if changed
-      if (existing.icon != null && existing.icon !== avatar.avatar) {
-        await avatarEditor.removeAvatar(existing.icon)
+    try {
+      const existing = await client.findOne(settingsRes.class.WorkspaceSetting, {
+        _id: settingsRes.ids.WorkspaceSetting
+      })
+      const avatar = await avatarEditor.createAvatar(workspaceLogoBlobId)
+      const previousIcon = existing?.icon ?? null
+      // Without a new file createAvatar returns the displayed URL, not a blob id.
+      const icon: NonNullable<WorkspaceSetting['icon']> | null =
+        avatar.avatarType !== AvatarType.IMAGE
+          ? null
+          : avatar.avatar != null && avatar.avatar.includes('://')
+            ? previousIcon
+            : (avatar.avatar ?? null)
+
+      // Delete the fixed-key logo before clearing the pointer, so a failed delete can be retried.
+      if (previousIcon === workspaceLogoBlobId && icon === null) {
+        await avatarEditor.removeAvatar(workspaceLogoBlobId)
       }
 
-      const icon = avatar.avatarType === AvatarType.IMAGE ? avatar.avatar : null
-      await client.diffUpdate(existing, { icon })
-    } else {
-      const avatar = await avatarEditor.createAvatar()
+      if (existing !== undefined) {
+        // Not diffUpdate: icon stays `logo`, but modifiedOn must change to bust the cache.
+        await client.update(existing, { icon })
+      } else {
+        await client.createDoc(
+          settingsRes.class.WorkspaceSetting,
+          core.space.Workspace,
+          { icon },
+          settingsRes.ids.WorkspaceSetting
+        )
+      }
 
-      await client.createDoc(
-        settingsRes.class.WorkspaceSetting,
-        core.space.Workspace,
-        { icon: avatar.avatar },
-        settingsRes.ids.WorkspaceSetting
-      )
+      if (previousIcon != null && previousIcon !== icon && previousIcon !== workspaceLogoBlobId) {
+        await avatarEditor.removeAvatar(previousIcon)
+      }
+    } catch (err: unknown) {
+      await setPlatformStatus(unknownError(err))
     }
   }
 
@@ -191,7 +238,8 @@
             <EditableAvatar
               person={{
                 avatarType: workspaceSettings?.icon != null ? AvatarType.IMAGE : AvatarType.COLOR,
-                avatar: workspaceSettings?.icon
+                avatar: workspaceLogoUrl,
+                avatarProps: { color: workspaceAvatarColor, colorPalette: 'platform' }
               }}
               size="medium"
               {name}
