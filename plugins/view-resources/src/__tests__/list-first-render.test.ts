@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: EPL-2.0
-import type { Doc, DocumentQuery, FindOptions } from '@hcengineering/core'
+import { SortingOrder, type Doc, type DocumentQuery, type FindOptions } from '@hcengineering/core'
 import type { IntlString } from '@hcengineering/platform'
 import type { AttributeModel, BuildModelKey } from '@hcengineering/view'
 import { writable } from 'svelte/store'
 
 import List from '../components/list/List.svelte'
 import type { SelectionFocusProvider } from '../selection'
+import type ListSlotStub from './fixtures/ListSlotStub.svelte'
 
 interface Read {
   query: DocumentQuery<Doc>
@@ -21,6 +22,7 @@ jest.mock('@hcengineering/core', () => ({
   __esModule: true,
   default: { class: { AttachedDoc: 'core:class:AttachedDoc' } },
   Hierarchy: { mixinOrClass: (doc: Doc) => doc._class },
+  SortingOrder: { Ascending: 1 },
   RateLimiter: class {
     async add (run: () => Promise<void>): Promise<void> {
       await run()
@@ -71,9 +73,7 @@ jest.mock(
 jest.mock(
   '@hcengineering/ui',
   () => {
-    const slot = jest.requireActual<typeof import('./fixtures/ListSlotStub.svelte')>(
-      './fixtures/ListSlotStub.svelte'
-    ).default
+    const slot = jest.requireActual<{ default: typeof ListSlotStub }>('./fixtures/ListSlotStub.svelte').default
     return {
       __esModule: true,
       default: { string: { ShowMore: 'Show more' } },
@@ -165,7 +165,7 @@ function model (key: string): AttributeModel {
   }
 }
 
-async function flush(): Promise<void> {
+async function flush (): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0))
 }
 
@@ -173,7 +173,12 @@ function render (config: Array<string | BuildModelKey> = ['title', 'labels']): {
   const target = document.createElement('div')
   const list = new List({
     target,
-    props: { _class: docClass, config, listProvider, viewOptions: { groupBy: ['bucket'] } }
+    props: {
+      _class: docClass,
+      config,
+      listProvider,
+      viewOptions: { groupBy: ['bucket'], orderBy: ['modifiedOn', SortingOrder.Ascending] }
+    }
   })
   components.push(list)
   return { target, list }

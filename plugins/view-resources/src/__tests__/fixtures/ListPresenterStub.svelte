@@ -5,6 +5,10 @@
 
   export let attributeModel: AttributeModel
   const dispatch = createEventDispatcher<{ resize: number }>()
+
+  function reportWidth(): void {
+    dispatch('resize', 42)
+  }
 </script>
 
-<button on:click={() => dispatch('resize', 42)}>{attributeModel.key}</button>
+<button on:click={reportWidth}>{attributeModel.key}</button>

@@ -82,7 +82,6 @@
   }
 
   $: compressionColumns = model.filter((column) => column.displayProps?.compression === true)
-  $: dropMissingSizes(compressionColumns)
 
   function dropMissingSizes(columns: AttributeModel[]): void {
     let dropped = false
@@ -93,6 +92,8 @@
     }
     if (dropped) calcSizes()
   }
+
+  $: dropMissingSizes(compressionColumns)
 </script>
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->

@@ -176,7 +176,6 @@
   }
 
   $: categoryCollapseKey = `list_collapsing_${location.pathname}_${groupPersistKey}`
-  $: collapsed = resolveCollapsed(categoryCollapseKey, singleCat, lastLevel, level, firstCategory)
   let wasLoaded = false
 
   const dispatch = createEventDispatcher()
@@ -206,6 +205,8 @@
         (level > 1 && parentCategories > 5))
     )
   }
+
+  $: collapsed = resolveCollapsed(categoryCollapseKey, singleCat, lastLevel, level, firstCategory)
 
   const handleRowFocused = (object: Doc) => {
     dispatch('row-focus', object)
