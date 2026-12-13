@@ -18,18 +18,31 @@ async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, c
   const options = { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
   const issue = { _id: 'issue-1', title: 'Example', identifier: 'T-1', space: 'space-1', attachedTo: 'none' }
   const tracker = {
-    ids: { NoParent: 'none' }, class: { Issue: 'issue' }, icon: {}, string: {}, component: {},
+    ids: { NoParent: 'none' },
+    class: { Issue: 'issue' },
+    icon: {},
+    string: {},
+    component: {},
     extensions: { EditIssueActions: 'actions', EditIssueTitle: 'title', EditIssueHeader: 'header' }
   }
   const view = { extensions: { EditDocTitleExtension: 'doc-title' }, action: {}, mixin: {} }
-  const store = (value: unknown): { subscribe: (subscriber: (v: unknown) => void) => () => void } => ({ subscribe: (subscriber: (v: unknown) => void) => { subscriber(value); return () => {} } })
+  const store = (value: unknown): { subscribe: (subscriber: (v: unknown) => void) => () => void } => ({
+    subscribe: (subscriber: (v: unknown) => void) => {
+      subscriber(value)
+      return () => {}
+    }
+  })
   const client = {
     getHierarchy: () => ({ getAttribute: () => ({}) }),
-    findAll: async (_class: unknown, query: { extension: string }) => query.extension === 'actions'
-      ? [{ component: action, props: {}, extension: 'actions' }] : [],
+    findAll: async (_class: unknown, query: { extension: string }) =>
+      query.extension === 'actions' ? [{ component: action, props: {}, extension: 'actions' }] : [],
     update: async () => {}
   }
-  function evaluate (source: string, mod: { exports: Record<string, unknown> }, localRequire: (id: string) => unknown): Record<string, unknown> {
+  function evaluate (
+    source: string,
+    mod: { exports: Record<string, unknown> },
+    localRequire: (id: string) => unknown
+  ): Record<string, unknown> {
     const code = transpileModule(source, { compilerOptions: options }).outputText
     // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
     new Function('require', 'module', 'exports', code)(localRequire, mod, mod.exports)
@@ -51,7 +64,9 @@ async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, c
   }
   function component (source: string, filename: string): Constructor {
     const javascript = source.replace(/<script lang="ts">([\s\S]*?)<\/script>/, (_, script: string) => {
-      const output = transpileModule(script, { compilerOptions: { ...options, module: ModuleKind.ESNext, verbatimModuleSyntax: true } })
+      const output = transpileModule(script, {
+        compilerOptions: { ...options, module: ModuleKind.ESNext, verbatimModuleSyntax: true }
+      })
       return `<script>${output.outputText}</script>`
     })
     const code = compile(javascript, { filename, generate: 'dom', css: 'external' }).js.code
@@ -70,31 +85,63 @@ async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, c
     }).default as Constructor
   }
   const blank = component('<slot/>', 'Blank.svelte')
-  const panel = component('<slot name="title"/><slot name="pre-utils"/><slot name="utils"/><slot/><slot name="custom-attributes"/>', 'Panel.svelte')
-  const dynamic = component('<script>export let is, props = {}</script><svelte:component this={is} {...props}/>', 'Dynamic.svelte')
-  const action = component('<script>export let object, readonly</script><span data-test="issue-action">{object._id}:{readonly}</span>', 'Action.svelte')
-  const extensionPath = resolve(__dirname, '../../../../../../../packages/presentation/src/components/extensions/ComponentExtensions.svelte')
+  const panel = component(
+    '<slot name="title"/><slot name="pre-utils"/><slot name="utils"/><slot/><slot name="custom-attributes"/>',
+    'Panel.svelte'
+  )
+  const dynamic = component(
+    '<script>export let is, props = {}</script><svelte:component this={is} {...props}/>',
+    'Dynamic.svelte'
+  )
+  const action = component(
+    '<script>export let object, readonly</script><span data-test="issue-action">{object._id}:{readonly}</span>',
+    'Action.svelte'
+  )
+  const extensionPath = resolve(
+    __dirname,
+    '../../../../../../../packages/presentation/src/components/extensions/ComponentExtensions.svelte'
+  )
   const extension = component(readFileSync(extensionPath, 'utf8'), extensionPath)
   const mocks: Record<string, unknown> = {
     '@hcengineering/attachment-resources': { AttachmentStyleBoxCollabEditor: blank },
     '@hcengineering/core': { SortingOrder: { Descending: -1 } },
     '@hcengineering/panel': { Panel: panel },
     '@hcengineering/presentation': {
-      default: { string: {} }, ActionContext: blank, ComponentExtensions: extension,
+      default: { string: {} },
+      ActionContext: blank,
+      ComponentExtensions: extension,
       contextStore: store({ getLastContext: () => undefined }),
-      createQuery: () => ({ query: (_class: unknown, _query: unknown, onIssues: (v: unknown[]) => void) => { onIssues([issue]); return false } }),
+      createQuery: () => ({
+        query: (_class: unknown, _query: unknown, onIssues: (v: unknown[]) => void) => {
+          onIssues([issue])
+          return false
+        }
+      }),
       getClient: () => client
     },
     '@hcengineering/setting': { default: { icon: {}, string: {} } },
     '@hcengineering/task-resources': { taskTypeStore: store(new Map()), typeStore: store(new Map()) },
     '@hcengineering/tracker': { TrackerEvents: {} },
-    '@hcengineering/ui': { Button: blank, Component: dynamic, EditBox: blank, FocusHandler: blank, Label: blank, createFocusManager: () => ({}) },
-    '@hcengineering/task': {}, '@hcengineering/view': { default: view },
+    '@hcengineering/ui': {
+      Button: blank,
+      Component: dynamic,
+      EditBox: blank,
+      FocusHandler: blank,
+      Label: blank,
+      createFocusManager: () => ({})
+    },
+    '@hcengineering/task': {},
+    '@hcengineering/view': { default: view },
     '@hcengineering/view-resources': { DocNavLink: blank, ParentsNavigator: blank, RelationsEditor: blank },
-    '@hcengineering/notification-resources': { InboxNotificationsClientImpl: { getClient: () => ({ readDoc: async () => {} }) } },
+    '@hcengineering/notification-resources': {
+      InboxNotificationsClientImpl: { getClient: () => ({ readDoc: async () => {} }) }
+    },
     '@hcengineering/analytics': { Analytics: { handleEvent: () => {} } },
-    '../../../issue-title': {}, '../../../issues': { getIssueIdByIdentifier: async () => 'issue-1', generateIssueShortLink: () => 'link' },
-    '../../../utils': { canEditIssue: async () => true }, '../../../plugin': { default: tracker }, './can-close-issue': {}
+    '../../../issue-title': {},
+    '../../../issues': { getIssueIdByIdentifier: async () => 'issue-1', generateIssueShortLink: () => 'link' },
+    '../../../utils': { canEditIssue: async () => true },
+    '../../../plugin': { default: tracker },
+    './can-close-issue': {}
   }
   const filename = resolve(__dirname, '../EditIssue.svelte')
   const Target = component(readFileSync(filename, 'utf8'), filename)
@@ -102,7 +149,13 @@ async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, c
   document.body.appendChild(target)
   const instance = new Target({ target, props: { _id: 'issue-1', _class: 'issue', readonly, embedded: true } })
   await new Promise((resolve) => setTimeout(resolve, 0))
-  return { target, close: () => { instance.$destroy(); target.remove() } }
+  return {
+    target,
+    close: () => {
+      instance.$destroy()
+      target.remove()
+    }
+  }
 }
 
 describe('registered issue actions', () => {
