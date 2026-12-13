@@ -1,23 +1,17 @@
 {
   "repository": "Platform-Collective/platform",
   "branch": "develop",
-  "since": "2026-11-13T00:00:00.000Z",
-  "until": "2026-12-12T18:25:32.951Z",
-  "generatedAt": "2026-12-12T18:25:32.951Z",
+  "since": "2026-11-14T00:00:00.000Z",
+  "until": "2026-12-13T17:55:05.949Z",
+  "generatedAt": "2026-12-13T17:55:05.949Z",
   "totals": {
-    "commits": 168,
+    "commits": 164,
     "pullRequestsOpened": 173,
-    "pullRequestsClosed": 169,
+    "pullRequestsClosed": 165,
     "issuesOpened": 7,
     "issuesClosed": 2
   },
   "daily": [
-    {
-      "date": "2026-11-13",
-      "commits": 4,
-      "pullRequests": 3,
-      "issues": 0
-    },
     {
       "date": "2026-11-14",
       "commits": 0,
@@ -191,25 +185,31 @@
       "commits": 0,
       "pullRequests": 1,
       "issues": 0
+    },
+    {
+      "date": "2026-12-13",
+      "commits": 0,
+      "pullRequests": 3,
+      "issues": 0
     }
   ],
   "contributors": [
     {
       "name": "MichaelUray",
-      "commits": 126,
-      "pullRequests": 124,
+      "commits": 124,
+      "pullRequests": 127,
       "issues": 1
     },
     {
       "name": "ArtyomSavchenko",
-      "commits": 35,
-      "pullRequests": 39,
+      "commits": 33,
+      "pullRequests": 37,
       "issues": 2
     },
     {
       "name": "fdzalex",
       "commits": 6,
-      "pullRequests": 7,
+      "pullRequests": 6,
       "issues": 1
     },
     {
