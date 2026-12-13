@@ -7,11 +7,12 @@ requires transactions. The start script initializes it and waits for a primary.
 
 The supplied configuration binds MongoDB to host loopback only. Linux bridge
 containers cannot reach that address. The application uses the Compose project
-name `dev`, so its default network is `dev_default`. Create that network before
-configuring MongoDB and read its IPv4 gateway:
+name `dev`, so its default network is `dev_default`. If Compose has not already
+created that network, run `docker compose -p dev up --no-start` from
+`dev/local-mongo` to prepare it without starting the services. Read the IPv4
+gateway of the Compose-managed network:
 
 ```bash
-docker network inspect dev_default >/dev/null 2>&1 || docker network create dev_default
 MONGO_BRIDGE_GATEWAY="$(docker network inspect dev_default --format '{{(index .IPAM.Config 0).Gateway}}')"
 ```
 
@@ -87,8 +88,9 @@ docker network connect dev_default <old-mongo-container>
 export OLD_ACCOUNTS_URL='mongodb://<old-mongo-container>:27017/?directConnection=true'
 ```
 
-Back up a separate account source as well. After startup, inspect
-`docker compose -p dev logs account` for `Migrations verified/done`, then verify
+Back up a separate account source as well. After startup, run
+`docker compose -p dev -f dev/local-mongo/docker-compose.yaml logs account`
+from the repository root and look for `Migrations verified/done`. Verify
 sign-in and an account operation before removing the old source or backups.
 
 ## Start, verify, and stop
