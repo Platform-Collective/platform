@@ -157,7 +157,7 @@ describe('backup completeness', () => {
     const recovered = await runBackup(createPipeline(workspace.storage))
     expect(recovered.result).toBe(true)
     const digest = await loadDigest(ctx, storage, (await readInfo(storage)).snapshots, DOMAIN_TX)
-    expect(Array.from(digest.keys()).sort()).toEqual(['tx-1', 'tx-2'])
+    expect(Array.from(digest.keys()).sort((a, b) => a.localeCompare(b))).toEqual(['tx-1', 'tx-2'])
   })
 
   it('only references uploaded packs when canceled after a checkpoint', async () => {
@@ -174,13 +174,14 @@ describe('backup completeness', () => {
     })
 
     // Exercise rollover without generating a 250 MiB incompressible pack.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
     const pipe = PassThrough.prototype.pipe
     jest.spyOn(PassThrough.prototype, 'pipe').mockImplementation(function (this: PassThrough, destination, options) {
-      const transform = this._transform
+      const transform = this._transform.bind(this)
       const marker = Buffer.from([0])
       this._transform = function (chunk: Buffer, encoding: BufferEncoding, callback: TransformCallback) {
         Object.defineProperty(chunk, 'length', { value: 251 * 1024 * 1024, configurable: true })
-        const push = this.push
+        const push = this.push.bind(this)
         this.push = function (value, encoding) {
           if (value === chunk) Reflect.deleteProperty(chunk, 'length')
           return push.call(this, value === marker ? Buffer.alloc(0) : value, encoding)
