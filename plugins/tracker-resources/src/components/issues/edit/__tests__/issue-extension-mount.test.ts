@@ -9,9 +9,7 @@ import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 interface Component {
   $destroy: () => void
 }
-interface Constructor {
-  new (options: { target: HTMLElement, props?: Record<string, unknown> }): Component
-}
+type Constructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => Component
 
 async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, close: () => void }> {
   const cache = new Map<string, { exports: Record<string, unknown> }>()
@@ -23,7 +21,7 @@ async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, c
     extensions: { EditIssueActions: 'actions', EditIssueTitle: 'title', EditIssueHeader: 'header' }
   }
   const view = { extensions: { EditDocTitleExtension: 'doc-title' }, action: {}, mixin: {} }
-  const store = (value: unknown) => ({ subscribe: (callback: (v: unknown) => void) => { callback(value); return () => {} } })
+  const store = (value: unknown) => ({ subscribe: (subscriber: (v: unknown) => void) => { subscriber(value); return () => {} } })
   const client = {
     getHierarchy: () => ({ getAttribute: () => ({}) }),
     findAll: async (_class: unknown, query: { extension: string }) => query.extension === 'actions'
