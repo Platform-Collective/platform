@@ -248,7 +248,8 @@ describe('enum persistence through the presentation failure boundary', () => {
     expect(draft.values).toEqual(['a'])
     expect(modelValue().enumValues).toEqual(['a'])
 
-    await draft.save({ update }, value, false, undefined, () => ({ $pull: { enumValues: 'b' } }))
+    // The inline Enter/blur handler retries without supplying an operation.
+    await draft.save({ update }, value)
     expect(draft.needsRetry).toBe(false)
     expect(transport).toHaveBeenCalledTimes(2)
     for (const [tx] of transport.mock.calls) {
