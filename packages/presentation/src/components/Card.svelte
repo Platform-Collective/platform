@@ -14,7 +14,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { IntlString } from '@hcengineering/platform'
+  import type { IntlString, Status as ActionStatus } from '@hcengineering/platform'
+  import { executeCardAction } from '../card-error'
   import {
     Button,
     IconClose,
@@ -23,7 +24,8 @@
     deviceOptionsStore as deviceInfo,
     resizeObserver,
     IconBack,
-    getFocusManager
+    getFocusManager,
+    Status
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation from '..'
@@ -58,6 +60,7 @@
   const focusManager = getFocusManager()
 
   let okProcessing = false
+  let actionError: ActionStatus | undefined
   $: headerDivide = hideContent && numberOfBlocks > 1
 
   function handleKeyDown(event: KeyboardEvent) {
@@ -82,17 +85,14 @@
       if (okProcessing) {
         return
       }
-      okProcessing = true
-      const r = okAction()
-      if (r instanceof Promise) {
-        r.then(() => {
-          okProcessing = false
+      actionError = undefined
+      executeCardAction(okAction, {
+        onProcessing: (processing) => (okProcessing = processing),
+        onClose: () => {
           if (closeOnSave) dispatch('close')
-        })
-      } else {
-        okProcessing = false
-        if (closeOnSave) dispatch('close')
-      }
+        },
+        onError: (status) => (actionError = status)
+      })
     }
   }
 </script>
@@ -190,6 +190,11 @@
           <slot name="attachments" />
         </div>
       </Scroller>
+    </div>
+  {/if}
+  {#if actionError !== undefined}
+    <div role="alert">
+      <Status status={actionError} overflow={false} />
     </div>
   {/if}
   {#if !hideFooter}

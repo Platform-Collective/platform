@@ -25,11 +25,19 @@ import {
   type GrouppingManagerResource,
   type KeyFilter,
   type SortFunc,
+  type ViewAction,
+  type ViewActionAvailabilityFunction,
   type ViewQueryAction,
   type Viewlet,
   type ViewletDescriptor
 } from '@hcengineering/view'
 import type { ValueFormatter } from '@hcengineering/converter'
+import type { ActivityMessage } from '@hcengineering/activity'
+import type {
+  MessageAction,
+  MessageActionFunctionResource,
+  MessageActionVisibilityTesterResource
+} from '@hcengineering/communication'
 
 export default mergeIds(trackerId, tracker, {
   viewlet: {
@@ -37,14 +45,22 @@ export default mergeIds(trackerId, tracker, {
     List: '' as Ref<ViewletDescriptor>,
     Kanban: '' as Ref<ViewletDescriptor>,
     Gantt: '' as Ref<ViewletDescriptor>,
+    Calendar: '' as Ref<ViewletDescriptor>,
     MilestoneIssuesList: '' as Ref<Viewlet>,
     ComponentIssuesList: '' as Ref<Viewlet>
   },
   completion: {
     IssueQuery: '' as Resource<ObjectSearchFactory>,
-    IssueCategory: '' as Ref<ObjectSearchCategory>
+    IssueCategory: '' as Ref<ObjectSearchCategory>,
+    MilestoneQuery: '' as Resource<ObjectSearchFactory>,
+    MilestoneCategory: '' as Ref<ObjectSearchCategory>
   },
   string: {
+    CreateIssueFromMessage: '' as IntlString,
+    SourceMessage: '' as IntlString,
+    CopyingAttachments: '' as IntlString,
+    MessageAttachmentsTooLarge: '' as IntlString,
+    MessageAttachmentsNotCopied: '' as IntlString,
     More: '' as IntlString,
     Delete: '' as IntlString,
     Open: '' as IntlString,
@@ -83,6 +99,7 @@ export default mergeIds(trackerId, tracker, {
     Completed: '' as IntlString,
     Canceled: '' as IntlString,
     CreateProject: '' as IntlString,
+    CreateNewProject: '' as IntlString,
     ProjectTitle: '' as IntlString,
     ProjectTitlePlaceholder: '' as IntlString,
     ProjectIdentifierPlaceholder: '' as IntlString,
@@ -272,14 +289,30 @@ export default mergeIds(trackerId, tracker, {
     TimeSpendReport: '' as IntlString,
     TimeSpendReportAdd: '' as IntlString,
     TimeSpendReports: '' as IntlString,
+    TimeReports: '' as IntlString,
     TimeSpendReportDate: '' as IntlString,
     TimeSpendReportValue: '' as IntlString,
     TimeSpendReportDescription: '' as IntlString,
+    StartTimer: '' as IntlString,
+    StopTimer: '' as IntlString,
+    SaveTimer: '' as IntlString,
+    DiscardTimer: '' as IntlString,
+    TimerRunningOnIssue: '' as IntlString,
+    StopTimerOnIssue: '' as IntlString,
+    SaveTimerOnIssue: '' as IntlString,
+    TimerAlreadyRunning: '' as IntlString,
+    TimerIssueUnavailable: '' as IntlString,
+    TimerLongDuration: '' as IntlString,
+    TimerPastMidnight: '' as IntlString,
+    LogTimerToAnotherIssue: '' as IntlString,
+    TimeReportAlreadySaved: '' as IntlString,
+    TimeReportSaveFailed: '' as IntlString,
     TimeSpendDays: '' as IntlString,
     TimeSpendHours: '' as IntlString,
     TimeSpendMinutes: '' as IntlString,
 
     ChildEstimation: '' as IntlString,
+    ShowEstimationSum: '' as IntlString,
     ChildReportedTime: '' as IntlString,
     CapacityValue: '' as IntlString,
     AddedReference: '' as IntlString,
@@ -316,6 +349,9 @@ export default mergeIds(trackerId, tracker, {
 
     Day: '' as IntlString,
     Gantt: '' as IntlString,
+    Calendar: '' as IntlString,
+    CalendarWithoutDueDate: '' as IntlString,
+    CalendarUpdateFailed: '' as IntlString,
     Month: '' as IntlString,
     Quarter: '' as IntlString,
     Week: '' as IntlString,
@@ -586,6 +622,7 @@ export default mergeIds(trackerId, tracker, {
     IssuesView: '' as AnyComponent,
     KanbanView: '' as AnyComponent,
     GanttView: '' as AnyComponent,
+    CalendarView: '' as AnyComponent,
     ProjectComponents: '' as AnyComponent,
     IssuePreview: '' as AnyComponent,
     RelationsPopup: '' as AnyComponent,
@@ -623,7 +660,19 @@ export default mergeIds(trackerId, tracker, {
   metadata: {
     CreateIssueDraft: '' as Metadata<IssueDraft>
   },
+  actionImpl: {
+    CopyIssueBranch: '' as ViewAction,
+    CreateIssueFromMessage: '' as ViewAction
+  },
+  messageAction: {
+    CreateIssue: '' as Ref<MessageAction>
+  },
+  messageActionImpl: {
+    CreateIssue: '' as MessageActionFunctionResource
+  },
   function: {
+    CanCreateIssueFromMessage: '' as Resource<ViewActionAvailabilityFunction<ActivityMessage>>,
+    CanCreateIssueFromCommunicationMessage: '' as MessageActionVisibilityTesterResource,
     IssueTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
     IssueIdentifierProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
     ComponentTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,

@@ -39,6 +39,7 @@
   import view from '../../plugin'
   import { SelectionFocusProvider, selectionLimit } from '../../selection'
   import { noCategory } from '../../viewOptions'
+  import { deselectAllItemsLabel, selectAllItemsLabel, toggleGroupSelection } from './ListHeader.svelte.helpers'
 
   export let groupByKey: string
   export let category: PrimitiveType | AggregateValue
@@ -182,33 +183,29 @@
         {/if}
         <div class="flex-row-center flex-reverse flex-grow mr-2 gap-2 reverse">
           {#each extraHeaders ?? [] as extra}
-            <Component is={extra} props={{ ...props, value: category, category: groupByKey, docs: items }} />
+            <Component
+              is={extra}
+              props={{ ...props, value: category, category: groupByKey, docs: items, allDocs: itemsProj, viewOptions }}
+            />
           {/each}
         </div>
       {/if}
     </div>
-    {#if createItemDialog !== undefined && createItemLabel !== undefined}
+    {#if (createItemDialog !== undefined && createItemLabel !== undefined) || items.length > 0}
       <div class:on-hover={!mouseOver} class="flex-row-center">
-        <Button icon={IconAdd} kind={'ghost'} showTooltip={{ label: createItemLabel }} on:click={handleCreateItem} />
-        <Button
-          icon={selected.length > 0 ? IconBack : IconCheck}
-          kind={'ghost'}
-          showTooltip={{ label: view.string.Select }}
-          on:click={() => {
-            let newSelection = [...$selection]
-            if (selected.length > 0) {
-              const smap = new Map(selected.map((it) => [it._id, it]))
-              newSelection = newSelection.filter((it) => !smap.has(it._id))
-            } else {
-              for (const s of items.slice(0, selectionLimit)) {
-                if (!selectionIds.has(s._id)) {
-                  newSelection.push(s)
-                }
-              }
-            }
-            listProvider.selection.set(newSelection)
-          }}
-        />
+        {#if createItemDialog !== undefined && createItemLabel !== undefined}
+          <Button icon={IconAdd} kind={'ghost'} showTooltip={{ label: createItemLabel }} on:click={handleCreateItem} />
+        {/if}
+        {#if items.length > 0}
+          <Button
+            icon={selected.length > 0 ? IconBack : IconCheck}
+            kind={'ghost'}
+            showTooltip={{ label: selected.length > 0 ? deselectAllItemsLabel : selectAllItemsLabel }}
+            on:click={() => {
+              listProvider.selection.set(toggleGroupSelection($selection, items, selectionLimit))
+            }}
+          />
+        {/if}
       </div>
     {/if}
   </div>
@@ -219,8 +216,8 @@
     position: sticky;
     top: 0;
     padding: 0 2.5rem 0 0.75rem;
-    height: 2.75rem;
-    min-height: 2.75rem;
+    height: var(--theme-list-header-height, 2.75rem);
+    min-height: var(--theme-list-header-height, 2.75rem);
     min-width: 0;
     background: var(--theme-bg-color);
 
@@ -322,8 +319,8 @@
     &.flat {
       background: var(--header-bg-color);
       background-blend-mode: darken;
-      min-height: 2.5rem;
-      height: 2.5rem;
+      min-height: var(--theme-list-header-flat-height, 2.5rem);
+      height: var(--theme-list-header-flat-height, 2.5rem);
       padding: 0 0.375rem 0 0.75rem;
     }
   }

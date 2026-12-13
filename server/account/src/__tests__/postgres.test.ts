@@ -88,6 +88,15 @@ describe('PostgresDbCollection', () => {
       )
     })
 
+    it('should handle $eq operator', async () => {
+      await collection.find({ mode: { $eq: 'active' as const }, name: { $eq: null } })
+
+      expect(mockClient.unsafe).toHaveBeenCalledWith(
+        'SELECT * FROM global_account.workspace WHERE "mode" = $1 AND "name" IS NULL',
+        ['active']
+      )
+    })
+
     it('should handle comparison operators', async () => {
       await collection.find({
         processingAttempts: { $lt: 3 },
@@ -199,6 +208,20 @@ describe('PostgresDbCollection', () => {
       expect(mockClient.unsafe).toHaveBeenCalledWith('DELETE FROM global_account.workspace WHERE "mode" = $1', [
         'deleted'
       ])
+    })
+  })
+
+  describe('deleteMany count', () => {
+    it('should return deleted rows count reported by the driver', async () => {
+      ;(mockClient.unsafe as jest.Mock).mockResolvedValueOnce(Object.assign([], { count: 3 }))
+
+      expect(await collection.deleteMany({ mode: 'deleted' as const })).toBe(3)
+    })
+
+    it('should return 0 when nothing was deleted', async () => {
+      ;(mockClient.unsafe as jest.Mock).mockResolvedValueOnce(Object.assign([], { count: 0 }))
+
+      expect(await collection.deleteMany({ mode: 'deleted' as const })).toBe(0)
     })
   })
 
@@ -970,7 +993,7 @@ describe('PostgresAccountDB', () => {
           mockClient.unsafe.mock.calls[1][0].replace(/\s+/g, ' ').replace(/\(\s/g, '(').replace(/\s\)/g, ')')
         ).toEqual(
           `UPDATE global_account.workspace_status
-           SET processing_attempts = processing_attempts + 1, "last_processing_time" = $1
+           SET processing_attempts = COALESCE(processing_attempts, 0) + 1, "last_processing_time" = $1
            WHERE workspace_uuid = $2`
             .replace(/\s+/g, ' ')
             .replace(/\(\s/g, '(')

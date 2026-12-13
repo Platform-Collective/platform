@@ -117,6 +117,7 @@ import { billingId, createModel as billingModel } from '@hcengineering/model-bil
 import chat, { chatId, createModel as chatModel } from '@hcengineering/model-chat'
 import { communicationId, createModel as communicationModel } from '@hcengineering/model-communication'
 import { emojiId, createModel as emojiModel } from '@hcengineering/model-emoji'
+import { gifId, createModel as gifModel } from '@hcengineering/model-gif'
 import { inboxId, createModel as inboxModel } from '@hcengineering/model-inbox'
 import { presenceId, createModel as presenceModel } from '@hcengineering/model-presence'
 import { pulseId, createModel as pulseModel } from '@hcengineering/model-pulse'
@@ -126,11 +127,7 @@ import {
   createModel as serverDocumentsModel
 } from '@hcengineering/model-server-controlled-documents'
 import survey, { surveyId, createModel as surveyModel } from '@hcengineering/model-survey'
-import { type Plugin } from '@hcengineering/platform'
-
-interface ConfigurablePlugin extends Omit<Data<PluginConfiguration>, 'pluginId' | 'transactions'> {}
-
-type BuilderConfig = [(b: Builder) => void, Plugin] | [(b: Builder) => void, Plugin, ConfigurablePlugin | undefined]
+import { extraModelBuilders, type BuilderConfig } from './extra'
 
 export function getModelVersion (): Data<Version> {
   const rawVersion = (process.env.MODEL_VERSION ?? '0.6.0').replace('"', '').trim().replace('v', '').split('.')
@@ -312,7 +309,7 @@ export default function buildModel (): Builder {
       trackerModel,
       trackerId,
       {
-        label: tracker.string.ConfigLabel,
+        label: tracker.string.ProjectsApplication,
         description: tracker.string.ConfigDescription,
         enabled: true,
         beta: false,
@@ -497,6 +494,7 @@ export default function buildModel (): Builder {
     [inboxModel, inboxId],
     [achievementModel, achievementId],
     [emojiModel, emojiId],
+    [gifModel, gifId],
     [communicationModel, communicationId],
     [mailModel, mailId],
     [
@@ -569,7 +567,8 @@ export default function buildModel (): Builder {
     [serverTrainingModel, serverTrainingId],
     [serverDocumentsModel, serverDocumentsId],
     [serverAiBotModel, serverAiBotId],
-    [serverProcessModel, serverProcessId]
+    [serverProcessModel, serverProcessId],
+    ...extraModelBuilders
   ]
 
   for (const [b, id, config] of builders) {

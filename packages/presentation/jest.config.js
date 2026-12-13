@@ -8,7 +8,7 @@ module.exports = {
       preset: 'ts-jest',
       testEnvironment: 'node',
       testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
-      testPathIgnorePatterns: ['.*drawing\\.test\\.ts$']
+      testPathIgnorePatterns: ['.*drawing\\.test\\.ts$', '.*externalGif\\.test\\.ts$', '.*gifSettings\\.test\\.ts$']
     },
     // configuration for drawing tests (jsdom environment)
     {
@@ -30,6 +30,19 @@ module.exports = {
       transformIgnorePatterns: [
         'node_modules/(?!(svelte|@sveltejs|@testing-library)/)'
       ]
+    },
+    // Click-to-load placeholder component, the markup renderers that use it and the GIF settings
+    // store (jsdom, real Svelte compiler and store so they actually run).
+    {
+      displayName: 'svelte-dom',
+      preset: 'ts-jest',
+      testEnvironment: 'jsdom',
+      testMatch: ['**/externalGif.test.ts', '**/gifSettings.test.ts'],
+      transform: {
+        '^.+\\.ts$': 'ts-jest',
+        '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs'
+      },
+      transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
     }
   ]
 }
