@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact from '@hcengineering/contact'
-import core, { Hierarchy, SocialIdType, TxOperations, TxProcessor } from '@hcengineering/core'
-import type { Blob, Client, Doc, Ref, Tx, TxCreateDoc, TxMixin } from '@hcengineering/core'
-import task from '@hcengineering/task'
+import core, { SocialIdType, TxOperations, TxProcessor } from '@hcengineering/core'
+import type { Blob, Client, Doc, Ref, Tx, TxCreateDoc, TxMixin, TxUpdateDoc } from '@hcengineering/core'
+import task, { type ProjectType } from '@hcengineering/task'
 import tracker from '@hcengineering/tracker'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,9 +18,20 @@ interface Identity {
   isDeleted?: boolean
 }
 
+interface PersonFixture {
+  _id: string
+  name: string
+  personUuid: string
+}
+
 interface RunImportOptions {
   owner?: string
-  projectType?: boolean
+  persons?: PersonFixture[]
+  projectType?: string
+  declareProjectType?: boolean
+  classicProjectType?: boolean
+  defaultProject?: boolean
+  withIssue?: boolean
   failAttachmentUpload?: boolean
   transactions?: Tx[]
 }
@@ -37,42 +48,78 @@ const verified: Identity = {
   verifiedOn: 1
 }
 
-async function runImport (identities: Identity[], options: RunImportOptions = {}): Promise<ImportResult> {
+const defaultPersons: PersonFixture[] = [
+  { _id: 'owner-person', name: 'Owner,Import', personUuid: 'owner-account' },
+  { _id: 'member-person', name: 'Member,Import', personUuid: 'member-account' }
+]
+
+async function runImport(identities: Identity[], options: RunImportOptions = {}): Promise<ImportResult> {
   const docs: Doc[] = []
   const transactions = options.transactions ?? []
   const status = { _id: tracker.status.Backlog, name: 'Backlog' }
+  if (options.defaultProject === true) {
+    const defaultProject = {
+      _id: tracker.project.DefaultProject,
+      _class: tracker.class.Project,
+      space: core.space.Space,
+      modifiedOn: 0,
+      modifiedBy: core.account.System,
+      name: 'Existing project',
+      private: false,
+      description: '',
+      members: [],
+      owners: [],
+      archived: false,
+      autoJoin: false,
+      identifier: 'OLD',
+      sequence: 0,
+      defaultIssueStatus: tracker.status.Backlog,
+      defaultTimeReportDay: 0,
+      type: tracker.ids.ClassingProjectType
+    }
+    docs.push(defaultProject)
+  }
   const boundary = {
     findAll: jest.fn(async (_class: Doc['_class']) => {
       if (_class === contact.class.Person) {
-        return [
-          { _id: 'owner-person', name: 'Owner,Import', personUuid: 'owner-account' },
-          { _id: 'member-person', name: 'Member,Import', personUuid: 'member-account' }
-        ]
+        return options.persons ?? defaultPersons
       }
       if (_class === contact.class.SocialIdentity) {
         return identities
       }
       if (_class === tracker.class.IssueStatus) return [status]
+      if (_class === tracker.class.Project) return docs.filter((doc) => doc._class === tracker.class.Project)
       return []
     }),
-    findOne: jest.fn(async (_class: Doc['_class']) => {
-      if (_class === task.class.ProjectType) {
-        return options.projectType === false
+    findOne: jest.fn(async (_class: Doc['_class'], query: { _id?: string }) => {
+      if (_class === task.class.ProjectType && query._id === tracker.ids.ClassingProjectType) {
+        return options.classicProjectType === false
           ? undefined
           : { _id: tracker.ids.ClassingProjectType, targetClass: tracker.mixin.ClassicProjectTypeData }
       }
       if (_class === task.class.TaskType) return { _id: tracker.taskTypes.Issue }
       if (_class === tracker.class.IssueStatus) return status
-      return docs.find((doc) => doc._class === _class)
+      return docs.find((doc) => doc._class === _class && doc._id === query._id)
     }),
-    getHierarchy: () => new Hierarchy(),
+    findAllPage: jest.fn(),
+    iterateAll: jest.fn(),
+    close: jest.fn(),
+    domainRequest: jest.fn(),
+    searchFulltext: jest.fn(),
+    getHierarchy: () => ({
+      isDerived: () => false,
+      findDomain: () => undefined,
+      getClass: () => ({ icon: undefined })
+    }),
+    getModel: () => ({ findObject: () => ({ baseClass: tracker.class.Project }) }),
     tx: jest.fn(async (tx: Tx) => {
       transactions.push(tx)
       if (tx._class === core.class.TxCreateDoc) docs.push(TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc>))
       return {}
     })
   }
-  const client = new TxOperations(boundary as unknown as Client, core.account.System)
+  const clientBoundary: unknown = boundary
+  const client = new TxOperations(clientBoundary as Client, core.account.System)
   const uploader = {
     uploadFile: jest.fn(async () =>
       options.failAttachmentUpload === true
@@ -85,17 +132,24 @@ async function runImport (identities: Identity[], options: RunImportOptions = {}
   const importer = new HulyFormatImporter(client, uploader, { log: jest.fn(), error: jest.fn() })
   const folder = mkdtempSync(join(tmpdir(), 'huly-import-test-'))
   try {
+    if (options.projectType !== undefined && options.declareProjectType !== false) {
+      writeFileSync(join(folder, 'settings.yaml'), `projectTypes:\n  - name: ${options.projectType}\n`)
+    }
     writeFileSync(
       join(folder, 'Imported.yaml'),
       'class: tracker:class:Project\ntitle: Imported\nidentifier: IMP\nprivate: true\nautoJoin: false\n' +
-        `owners: [${options.owner ?? 'Owner@Example.Test'}]\nmembers: [Import Member]\n`
+        (options.defaultProject === true ? 'id: tracker:project:DefaultProject\n' : '') +
+        (options.projectType !== undefined ? `projectType: ${options.projectType}\n` : '') +
+        `owners: [${JSON.stringify(options.owner ?? 'Owner@Example.Test')}]\nmembers: [Import Member]\n`
     )
     mkdirSync(join(folder, 'Imported'))
-    writeFileSync(
-      join(folder, 'Imported', '1.Issue.md'),
-      '---\nclass: tracker:class:Issue\ntitle: Imported issue\nstatus: Backlog\n---\nExample description\n' +
-        (options.failAttachmentUpload === true ? '\n[Attachment](attachment.txt)\n' : '')
-    )
+    if (options.withIssue !== false) {
+      writeFileSync(
+        join(folder, 'Imported', '1.Issue.md'),
+        '---\nclass: tracker:class:Issue\ntitle: Imported issue\nstatus: Backlog\n---\nExample description\n' +
+          (options.failAttachmentUpload === true ? '\n[Attachment](attachment.txt)\n' : '')
+      )
+    }
     if (options.failAttachmentUpload === true) {
       writeFileSync(join(folder, 'Imported', 'attachment.txt'), 'attachment contents')
     }
@@ -131,9 +185,94 @@ test('imports a private project with email owners, named members and a numbered 
   })
 })
 
-test('fails before creating a project when its project type does not exist', async () => {
+test('resolves an existing display name containing @ without requiring an email identity', async () => {
+  const persons: PersonFixture[] = [
+    { _id: 'owner-person', name: 'Owner@Example.Test', personUuid: 'owner-account' },
+    defaultPersons[1]
+  ]
+  const { docs } = await runImport([], { persons })
+  expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({
+    private: true,
+    owners: ['owner-account']
+  })
+})
+
+test('rejects a name and verified email collision before creating a private project', async () => {
+  const persons: PersonFixture[] = [
+    { _id: 'owner-person', name: 'Owner@Example.Test', personUuid: 'owner-account' },
+    defaultPersons[1]
+  ]
   const transactions: Tx[] = []
-  await expect(runImport([verified], { projectType: false, transactions })).rejects.toThrow(
+  await expect(runImport([{ ...verified, attachedTo: 'member-person' }], { persons, transactions })).rejects.toThrow(
+    'use name: or email: to select an identity'
+  )
+  expect(
+    transactions.some(
+      (tx) => tx._class === core.class.TxCreateDoc && (tx as TxCreateDoc<Doc>).objectClass === tracker.class.Project
+    )
+  ).toBe(false)
+})
+
+test.each([
+  ['name:Owner@Example.Test', 'owner-account'],
+  ['email:owner@example.test', 'member-account']
+])('uses the explicit identity selector %s', async (owner, expectedAccount) => {
+  const persons: PersonFixture[] = [
+    { _id: 'owner-person', name: 'Owner@Example.Test', personUuid: 'owner-account' },
+    defaultPersons[1]
+  ]
+  const { docs } = await runImport([{ ...verified, attachedTo: 'member-person' }], { persons, owner })
+  expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({
+    private: true,
+    owners: [expectedAccount]
+  })
+})
+
+test('passes a declared project type through the folder import and uses its targetClass', async () => {
+  const { docs, transactions } = await runImport([verified], { projectType: 'Custom' })
+  const project = docs.find((doc) => doc._class === tracker.class.Project)
+  const projectType = docs.find((doc): doc is ProjectType => doc._class === task.class.ProjectType)
+  expect(projectType).toMatchObject({ name: 'Custom' })
+  expect(project).toMatchObject({ type: projectType?._id })
+  const projectMixin = transactions.find(
+    (tx): tx is TxMixin<Doc, Doc> =>
+      tx._class === core.class.TxMixin && (tx as TxMixin<Doc, Doc>).objectId === project?._id
+  )
+  expect(projectMixin).toMatchObject({
+    objectClass: tracker.class.Project,
+    mixin: projectType?.targetClass
+  })
+  expect(projectType?.targetClass).not.toBe(tracker.mixin.ClassicProjectTypeData)
+})
+
+test('rejects an explicitly unknown project type before writing', async () => {
+  const transactions: Tx[] = []
+  await expect(
+    runImport([verified], { projectType: 'Missing', declareProjectType: false, transactions })
+  ).rejects.toThrow('Referenced project type Missing not found')
+  expect(transactions).toHaveLength(0)
+})
+
+test('applies a declared project type when updating the default project', async () => {
+  const { docs, transactions } = await runImport([verified], {
+    projectType: 'Custom',
+    defaultProject: true,
+    withIssue: false
+  })
+  const projectType = docs.find((doc) => doc._class === task.class.ProjectType)
+  const update = transactions.find(
+    (tx): tx is TxUpdateDoc<Doc> =>
+      tx._class === core.class.TxUpdateDoc && (tx as TxUpdateDoc<Doc>).objectId === tracker.project.DefaultProject
+  )
+  expect(update).toMatchObject({
+    objectClass: tracker.class.Project,
+    operations: { type: projectType?._id }
+  })
+})
+
+test('fails before creating a project when its classic project type does not exist', async () => {
+  const transactions: Tx[] = []
+  await expect(runImport([verified], { classicProjectType: false, transactions })).rejects.toThrow(
     `Project type not found for "Imported": ${tracker.ids.ClassingProjectType}`
   )
   expect(
