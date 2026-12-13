@@ -66,7 +66,7 @@ jest.mock(
         getAncestors: () => []
       })
     }),
-    reduceCalls: <T>(run: T) => run
+    reduceCalls: <T> (run: T) => run
   }),
   { virtual: true }
 )
