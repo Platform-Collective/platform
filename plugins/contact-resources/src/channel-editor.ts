@@ -15,11 +15,15 @@ export async function canDeleteChannel (channel: Data<Channel> | Channel, canDel
 }
 
 export async function updateChannelCanDelete (
-  next: Data<Channel> | Channel,
-  getCurrentChannel: () => Data<Channel> | Channel,
+  next: Data<Channel> | Channel | undefined,
+  getCurrentChannel: () => Data<Channel> | Channel | undefined,
   canDelete: CanDelete,
   setCanDelete: (allowed: boolean) => void
 ): Promise<void> {
+  if (next === undefined) {
+    setCanDelete(false)
+    return
+  }
   setCanDelete(!('_id' in next))
   const allowed = await canDeleteChannel(next, canDelete)
   if (getCurrentChannel() === next) setCanDelete(allowed)

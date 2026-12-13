@@ -54,8 +54,8 @@
   let canDelete = false
 
   $: void updateChannelCanDelete(
-    channel,
-    () => channel,
+    editable ? channel : undefined,
+    () => (editable ? channel : undefined),
     canDeleteObject,
     (allowed) => {
       canDelete = allowed
