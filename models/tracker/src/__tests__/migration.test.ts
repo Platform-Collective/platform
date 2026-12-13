@@ -12,7 +12,12 @@ import tracker, { trackerId } from '@hcengineering/tracker'
 import { type MigrationClient } from '@hcengineering/model'
 
 import { DOMAIN_TRACKER } from '../types'
-import { ensureDefaultLabelCategory, migrateAddStartDate, migrateRelationActivityAttachment, trackerOperation } from '../migration'
+import {
+  ensureDefaultLabelCategory,
+  migrateAddStartDate,
+  migrateRelationActivityAttachment,
+  trackerOperation
+} from '../migration'
 
 describe('migrateAddStartDate', () => {
   it('sets startDate=null on every Issue lacking the field (DOMAIN_TASK)', async () => {
@@ -111,7 +116,12 @@ describe('milestone reindex migration', () => {
     'gantt-add-startdate', 'gantt-add-working-days-config', 'relation-activity-attached-v2'
   ]
 
-  function fixture (initial: string[] = []) {
+  function fixture (initial: string[] = []): {
+    client: MigrationClient
+    states: Set<string>
+    reindex: jest.Mock
+    create: jest.Mock
+  } {
     const states = new Set([...priorStates, ...initial])
     const reindex = jest.fn().mockResolvedValue(undefined)
     const create = jest.fn(async (_domain: string, doc: { state: string }) => { states.add(doc.state) })
@@ -125,7 +135,9 @@ describe('milestone reindex migration', () => {
     return { client, states, reindex, create }
   }
 
-  it.each([[[]], [['milestone-search-reindex-v1']]])('publishes once and skips a completed rerun for %j', async (initial) => {
+  it.each([[[]], [['milestone-search-reindex-v1']]])('publishes once and skips a completed rerun for %j', async (
+    initial
+  ) => {
     const { client, reindex } = fixture(initial)
     await trackerOperation.migrate(client, 'upgrade')
     expect(reindex).toHaveBeenCalledTimes(1)
