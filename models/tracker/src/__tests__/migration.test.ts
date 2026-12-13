@@ -109,11 +109,15 @@ describe('ensureDefaultLabelCategory', () => {
   })
 })
 
-
 describe('milestone reindex migration', () => {
   const priorStates = [
-    'identifier', 'passIdentifierToParentInfo', 'statusesToModel-2', 'migrateDefaultTypeMixins',
-    'gantt-add-startdate', 'gantt-add-working-days-config', 'relation-activity-attached-v2'
+    'identifier',
+    'passIdentifierToParentInfo',
+    'statusesToModel-2',
+    'migrateDefaultTypeMixins',
+    'gantt-add-startdate',
+    'gantt-add-working-days-config',
+    'relation-activity-attached-v2'
   ]
 
   function fixture (initial: string[] = []): {
@@ -124,7 +128,9 @@ describe('milestone reindex migration', () => {
   } {
     const states = new Set([...priorStates, ...initial])
     const reindex = jest.fn().mockResolvedValue(undefined)
-    const create = jest.fn(async (_domain: string, doc: { state: string }) => { states.add(doc.state) })
+    const create = jest.fn(async (_domain: string, doc: { state: string }) => {
+      states.add(doc.state)
+    })
     const client = {
       migrateState: new Map([[trackerId, states]]),
       wsIds: { uuid: 'workspace-1' },
@@ -135,9 +141,7 @@ describe('milestone reindex migration', () => {
     return { client, states, reindex, create }
   }
 
-  it.each([[[]], [['milestone-search-reindex-v1']]])('publishes once and skips a completed rerun for %j', async (
-    initial
-  ) => {
+  it.each([[[]], [['milestone-search-reindex-v1']]])('publishes once and skips reruns for %j', async (initial) => {
     const { client, reindex } = fixture(initial)
     await trackerOperation.migrate(client, 'upgrade')
     expect(reindex).toHaveBeenCalledTimes(1)
