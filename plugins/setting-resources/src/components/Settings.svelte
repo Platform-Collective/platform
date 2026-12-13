@@ -17,8 +17,8 @@
   import login, { loginId } from '@hcengineering/login'
   import { getMetadata, translate, type IntlString } from '@hcengineering/platform'
   import { getClient, createQuery, isDisabled } from '@hcengineering/presentation'
+  import settingPlg from '../plugin'
   import setting, { SettingsCategory, SettingsEvents } from '@hcengineering/setting'
-  import { themeStore } from '@hcengineering/theme'
   import {
     Component,
     Label,
@@ -45,13 +45,13 @@
     sidebarStore,
     logOut
   } from '@hcengineering/workbench-resources'
+  import { themeStore } from '@hcengineering/theme'
   import workbench from '@hcengineering/workbench'
   import { ComponentType, onDestroy, onMount } from 'svelte'
   import { clearSettingsStore, settingsStore, type SettingsStore } from '../store'
   import { Analytics } from '@hcengineering/analytics'
   import { filterSettingsCategories } from '../settings-search'
   import { queryWorkspaceCategories } from '../workspace-categories'
-  import settingPlg from '../plugin'
   import SettingsSearch from './SettingsSearch.svelte'
   import { isSettingsCategoryVisible } from '../settings-category'
 
@@ -63,7 +63,7 @@
   let category: SettingsCategory | undefined
   let categoryId: string = ''
 
-  let categories: SettingsCategory[] = []
+  let allCategories: SettingsCategory[] = []
   let workspacePages: SettingsCategory[] = []
   let query: string | undefined = ''
   let translations: ReadonlyMap<IntlString, string> | undefined
@@ -87,22 +87,22 @@
     if (request === translationRequest) translations = new Map(labels)
   }
 
-  $: void loadSearchLabels(categories, workspacePages, $themeStore.language)
+  $: void loadSearchLabels(allCategories, workspacePages, $themeStore.language)
   $: searchText = query?.trim() ?? ''
   $: if (searchText === '') {
-    for (const entry of categories) {
+    for (const entry of allCategories) {
       if (entry.extraComponents?.navigation !== undefined) setTreeCollapsed(entry._id, false, 'settings-search')
     }
   }
   $: visibleCategories =
-    translations === undefined ? categories : filterSettingsCategories(categories, searchText, translations)
+    translations === undefined ? allCategories : filterSettingsCategories(allCategories, searchText, translations)
   $: workspaceMatches =
     translations === undefined || searchText === '' || visibleCategories.some((entry) => entry._id === setting.ids.Setting)
       ? undefined
       : filterSettingsCategories(workspacePages, searchText, translations).map((entry) => entry.name)
-  $: displayedCategories =
+  $: categories =
     workspaceMatches !== undefined && workspaceMatches.length > 0
-      ? categories.filter((entry) => entry._id === setting.ids.Setting || visibleCategories.includes(entry))
+      ? allCategories.filter((entry) => entry._id === setting.ids.Setting || visibleCategories.includes(entry))
       : visibleCategories
 
 
@@ -115,7 +115,7 @@
     setting.class.SettingsCategory,
     {},
     (res) => {
-      categories = res.filter(
+      allCategories = res.filter(
         (p) =>
           hasAccountRole(account, p.role) &&
           !isDisabled(p.feature) &&
@@ -144,7 +144,7 @@
   })
 
   function findCategory(name: string): SettingsCategory | undefined {
-    return categories.find((x) => x.name === name)
+    return allCategories.find((x) => x.name === name)
   }
   function selectCategory(id: string): void {
     clearSettingsStore()
@@ -213,13 +213,14 @@
 
       <SettingsSearch bind:query />
 
+      {#if searchText !== '' && translations !== undefined && categories.length === 0}
+        <div class="p-2 content-dark-color" role="status">
+          <Label label={settingPlg.string.NoSettingsFound} />
+        </div>
+      {/if}
+
       <Scroller shrink>
-        {#if searchText !== '' && translations !== undefined && displayedCategories.length === 0}
-          <div class="p-2 content-dark-color" role="status">
-            <Label label={settingPlg.string.NoSettingsFound} />
-          </div>
-        {/if}
-        {#each displayedCategories as _category (_category._id)}
+        {#each categories as _category}
           {#if _category.extraComponents?.navigation && (_category.expandable ?? _category._id === setting.ids.Setting)}
             <NavGroup
               _id={_category._id}
