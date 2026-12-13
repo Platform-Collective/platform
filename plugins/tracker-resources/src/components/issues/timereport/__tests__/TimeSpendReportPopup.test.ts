@@ -44,6 +44,9 @@ jest.mock('@hcengineering/ui/src/plugin', () => ({
 jest.mock('@hcengineering/ui/src/utils', () => ({
   floorFractionDigits: (value: number) => value
 }))
+jest.mock('@hcengineering/ui/src/resize', () => ({
+  resizeObserver: () => ({ destroy: () => {} })
+}))
 jest.mock('@hcengineering/presentation', () => {
   const { default: card } = jest.requireActual<{ default: typeof SvelteComponent }>(
     './fixtures/TimeReportCardStub.svelte'
