@@ -1,9 +1,9 @@
 {
     "string": {
-    "PanelSectionDetails": "세부 정보",
-    "PanelSectionPlanning": "계획",
-    "PanelSectionDates": "날짜",
-    "PanelSectionAttributes": "속성",
+        "PanelSectionDetails": "세부 정보",
+        "PanelSectionPlanning": "계획",
+        "PanelSectionDates": "날짜",
+        "PanelSectionAttributes": "속성",
     "Calendar": "캘린더",
     "ProjectsApplication": "프로젝트",
     "GotoProjectsApplication": "프로젝트로 전환",

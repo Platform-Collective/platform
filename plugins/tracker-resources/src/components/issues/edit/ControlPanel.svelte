@@ -153,7 +153,7 @@
       <Label label={tracker.string.Status} />
     </span>
 
-    <StatusEditor value={issue} size={'medium'} iconSize={'small'} shouldShowLabel isEditable={!readonly} />
+    <StatusEditor value={issue} size="medium" iconSize="small" shouldShowLabel isEditable={!readonly} />
 
     {#if issue.blockedBy?.length}
       <span class="labelTop">
@@ -185,7 +185,7 @@
     <span class="labelOnPanel">
       <Label label={tracker.string.Priority} />
     </span>
-    <PriorityEditor value={issue} size={'medium'} shouldShowLabel isEditable={!readonly} width={'100%'} />
+    <PriorityEditor value={issue} size="medium" shouldShowLabel isEditable={!readonly} width="100%" />
 
     <span class="labelOnPanel">
       <Label label={core.string.CreatedBy} />
@@ -193,10 +193,10 @@
     <EmployeeBox
       value={creatorPersonRef}
       label={core.string.CreatedBy}
-      kind={'link'}
-      size={'medium'}
-      avatarSize={'card'}
-      width={'100%'}
+      kind="link"
+      size="medium"
+      avatarSize="card"
+      width="100%"
       showNavigate={false}
       readonly
     />
@@ -204,7 +204,7 @@
     <span class="labelOnPanel">
       <Label label={tracker.string.Assignee} />
     </span>
-    <AssigneeEditor object={issue} size={'medium'} avatarSize={'card'} width="100%" {readonly} />
+    <AssigneeEditor object={issue} size="medium" avatarSize="card" width="100%" {readonly} />
 
     <span class="labelTop">
       <Label label={tracker.string.Labels} />
@@ -219,34 +219,34 @@
     <span class="labelOnPanel">
       <Label label={tracker.string.Component} />
     </span>
-    <ComponentEditor value={issue} space={issue.space} size={'medium'} isEditable={!readonly} />
+    <ComponentEditor value={issue} space={issue.space} size="medium" isEditable={!readonly} />
 
     <span class="labelOnPanel">
       <Label label={tracker.string.Milestone} />
     </span>
-    <MilestoneEditor value={issue} space={issue.space} size={'medium'} isEditable={!readonly} />
+    <MilestoneEditor value={issue} space={issue.space} size="medium" isEditable={!readonly} />
   </PanelSection>
 
   <PanelSection id="dates" label={tracker.string.PanelSectionDates}>
     <span class="labelOnPanel">
       <Label label={tracker.string.IssueStartDate} />
     </span>
-    <StartDateEditor value={issue} width={'100%'} editable={!readonly} />
+    <StartDateEditor value={issue} width="100%" editable={!readonly} />
 
     <span class="labelOnPanel">
       <Label label={tracker.string.DueDate} />
     </span>
-    <DueDateEditor value={issue} width={'100%'} editable={!readonly} />
+    <DueDateEditor value={issue} width="100%" editable={!readonly} />
 
     <span class="labelOnPanel">
       <Label label={tracker.string.Deadline} />
     </span>
-    <DeadlineEditor value={issue} width={'100%'} editable={!readonly} />
+    <DeadlineEditor value={issue} width="100%" editable={!readonly} />
 
     <span class="labelOnPanel">
       <Label label={tracker.string.SchedulingMode} />
     </span>
-    <SchedulingModeEditor value={issue} width={'100%'} editable={!readonly} />
+    <SchedulingModeEditor value={issue} width="100%" editable={!readonly} />
   </PanelSection>
 
   {#if keys.length > 0}
@@ -277,7 +277,7 @@
             {readonly}
             object={hierarchy.as(issue, mixin._id)}
             showHeader={true}
-            size={'medium'}
+            size="medium"
           />
         {/each}
       </PanelSection>
