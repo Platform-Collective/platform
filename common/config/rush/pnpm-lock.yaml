@@ -29098,6 +29098,9 @@ importers:
       jest:
         specifier: ^30.4.2
         version: 30.5.2(@types/node@24.13.6)(ts-node@10.9.2(@types/node@24.13.6)(typescript@5.9.3))
+      jest-environment-jsdom:
+        specifier: ^30.4.1
+        version: 30.5.2
       prettier:
         specifier: ^3.6.2
         version: 3.6.2

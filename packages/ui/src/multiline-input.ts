@@ -75,7 +75,9 @@ export function multilineKeydown (event: KeyboardEvent, composing = false): void
 /** Soft keyboards can send beforeinput without any keydown. */
 export function multilineBeforeInput (event: InputEvent, composing = false): void {
   if (event.isComposing || composing) return
-  if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
+  if (event.inputType === 'insertLineBreak') {
+    insertBreak(event.currentTarget as HTMLTextAreaElement, event, '\n')
+  } else if (event.inputType === 'insertParagraph') {
     insertBreak(event.currentTarget as HTMLTextAreaElement, event, '\n\n')
   }
 }
