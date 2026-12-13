@@ -162,7 +162,7 @@ describe('backup completeness', () => {
 
   it('only references uploaded packs when canceled after a checkpoint', async () => {
     const workspace = createWorkspaceStorage()
-    const payload = randomBytes(4 * 1024 * 1024).toString('base64')
+    const payload = randomBytes(65536).toString('base64')
     workspace.load.mockImplementation(async (_ctx, _domain, ids: Ref<Doc>[]) =>
       serverDocs.filter((doc) => ids.includes(doc._id)).map((doc) => ({ ...doc, payload }))
     )
@@ -177,12 +177,13 @@ describe('backup completeness', () => {
     const pipe = PassThrough.prototype.pipe
     jest.spyOn(PassThrough.prototype, 'pipe').mockImplementation(function (this: PassThrough, destination, options) {
       const transform = this._transform
+      const marker = Buffer.from([0])
       this._transform = function (chunk: Buffer, encoding: BufferEncoding, callback: TransformCallback) {
         Object.defineProperty(chunk, 'length', { value: 251 * 1024 * 1024, configurable: true })
         const push = this.push
         this.push = function (value, encoding) {
           if (value === chunk) Reflect.deleteProperty(chunk, 'length')
-          return push.call(this, value, encoding)
+          return push.call(this, value === marker ? Buffer.alloc(0) : value, encoding)
         }
         try {
           transform.call(this, chunk, encoding, callback)
@@ -190,7 +191,9 @@ describe('backup completeness', () => {
           this.push = push
         }
       }
-      return pipe.call(this, destination, options)
+      const result = pipe.call(this, destination, options)
+      this.write(marker)
+      return result
     })
 
     const interrupted = await runBackup(createPipeline(workspace.storage), { isCanceled: () => canceled })
