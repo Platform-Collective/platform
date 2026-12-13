@@ -335,7 +335,7 @@ export async function backup (
       digest: Map<BackupDocId, string>,
       changes: Snapshot,
       same: Map<Ref<Doc>, string>
-    ): Promise<{ changed: number, needRetrieveChunks: RetriavableChunks[] }> {
+    ): Promise<{ changed: number, needRetrieveChunks: RetriavableChunks[] } | undefined> {
       let idx: number | undefined
       let processed = 0
       let st = Date.now()
@@ -360,7 +360,10 @@ export async function backup (
       const maxRetries = 5
       while (true) {
         if (canceled()) {
-          return { changed: 0, needRetrieveChunks: [] }
+          if (idx !== undefined) {
+            await connection.closeChunk(ctx, idx)
+          }
+          return undefined
         }
         try {
           const currentChunk = await ctx.with('loadChunk', {}, () => connection.loadChunk(ctx, domain, idx))
@@ -526,9 +529,15 @@ export async function backup (
       if (progress !== undefined) {
         await progress(0)
       }
-      let { changed, needRetrieveChunks } = await ctx.with('load-chunks', { domain }, (ctx) =>
+      const scan = await ctx.with('load-chunks', { domain }, (ctx) =>
         loadChangesFromServer(ctx, domain, digest, changes, same)
       )
+      if (scan === undefined || canceled()) {
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+        delete backupInfo.domainHashes[domain]
+        return
+      }
+      let { changed, needRetrieveChunks } = scan
       processedChanges.removed = Array.from(digest.keys())
       digest.clear()
 
