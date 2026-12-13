@@ -19,7 +19,13 @@ import StarterKit from '@tiptap/starter-kit'
 import { type Node, Schema } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
 import { LeftMenuExtension } from './leftMenu'
-import { createEndZone, endZoneClassName, hasInsertSlotAtEnd, prepareCommandAtEnd, prepareInsertAtEnd } from './leftMenuEnd'
+import {
+  createEndZone,
+  endZoneClassName,
+  hasInsertSlotAtEnd,
+  prepareCommandAtEnd,
+  prepareInsertAtEnd
+} from './leftMenuEnd'
 
 jest.mock('@hcengineering/ui', () => ({}))
 
