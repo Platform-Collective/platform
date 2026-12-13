@@ -190,7 +190,7 @@
     gap: 0.75rem;
     min-width: 0;
   }
-  .setting-row :global(.toggle:focus-within) {
+  .controls :global(.toggle:focus-within) {
     outline: 2px solid var(--primary-button-outline);
     outline-offset: 3px;
     border-radius: 1rem;
