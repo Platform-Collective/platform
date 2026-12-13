@@ -36,6 +36,9 @@
   let fields: Array<Field>
   let form: Form
   let withPassword = !useOTP
+  $: if (!useOTP) {
+    withPassword = true
+  }
 
   $: {
     fields = [

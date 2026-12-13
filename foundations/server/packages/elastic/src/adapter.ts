@@ -33,6 +33,7 @@ import serverCore from '@hcengineering/server-core'
 
 import { Client, errors as esErr } from '@elastic/elasticsearch'
 import { getMetadata } from '@hcengineering/platform'
+import { getElasticTlsOptions } from './elastic-tls'
 
 const DEFAULT_LIMIT = 200
 
@@ -41,14 +42,28 @@ function getIndexName (): string {
 }
 
 function getIndexVersion (): string {
-  return getMetadata(serverCore.metadata.ElasticIndexVersion) ?? 'v2'
+  // v3: word_delimiter_graph analyzer (splits codes like ABC_DEFGH-12 into searchable parts)
+  // and the unstemmed `fulltextSummary.prefix` sub-field for prefix queries
+  return getMetadata(serverCore.metadata.ElasticIndexVersion) ?? 'v3'
 }
 
 const mappings = {
   properties: {
     fulltextSummary: {
       type: 'text',
-      analyzer: 'rebuilt_english'
+      analyzer: 'rebuilt_english',
+      search_analyzer: 'rebuilt_english_search',
+      fields: {
+        // Unstemmed copy for prefix (search-as-you-type) terms. A partially typed
+        // word stems differently from the full word (`runni` vs `running` -> `run`),
+        // so `runni*` can only match a token that was indexed without stemming.
+        // Reached through the default `*` field expansion of the search queries.
+        prefix: {
+          type: 'text',
+          analyzer: 'code_prefix',
+          search_analyzer: 'code_prefix_search'
+        }
+      }
     },
     workspaceId: {
       type: 'keyword',
@@ -102,6 +117,27 @@ const mappings = {
       index: true
     }
   }
+}
+
+/**
+ * Splits compound codes into parts while keeping the original token, so
+ * `ABC_DEFGH-12` is searchable as `abc_defgh`, `abc`, `defgh` and `12`,
+ * `XYZ123` as `xyz123`, `xyz`, `123` and `FooBar` as `foobar`, `foo`, `bar`.
+ * The standard tokenizer already splits on `-`; this filter adds `_`,
+ * case changes and letter/digit boundaries. Must run before `lowercase`.
+ */
+const codeWordDelimiterFilter = {
+  type: 'word_delimiter_graph',
+  preserve_original: true,
+  generate_word_parts: true,
+  generate_number_parts: true,
+  split_on_case_change: true,
+  split_on_numerics: true,
+  catenate_words: false,
+  catenate_numbers: false,
+  catenate_all: false,
+  // Strip trailing `'s` so `John's` does not emit a stray `s` part.
+  stem_english_possessive: true
 }
 
 class ElasticAdapter implements FullTextAdapter {
@@ -166,13 +202,38 @@ class ElasticAdapter implements FullTextAdapter {
                     english_possessive_stemmer: {
                       type: 'stemmer',
                       language: 'possessive_english'
-                    }
+                    },
+                    code_word_delimiter: codeWordDelimiterFilter
                   },
                   analyzer: {
+                    // Index-time: graph filters must be flattened before indexing.
                     rebuilt_english: {
                       type: 'custom',
                       tokenizer: 'standard',
-                      filter: ['english_possessive_stemmer', 'lowercase', 'english_stemmer']
+                      filter: [
+                        'code_word_delimiter',
+                        'flatten_graph',
+                        'english_possessive_stemmer',
+                        'lowercase',
+                        'english_stemmer'
+                      ]
+                    },
+                    // Search-time: keep the token graph for correct phrase/multi-part matching.
+                    rebuilt_english_search: {
+                      type: 'custom',
+                      tokenizer: 'standard',
+                      filter: ['code_word_delimiter', 'english_possessive_stemmer', 'lowercase', 'english_stemmer']
+                    },
+                    // Same token parts without stemming, for `fulltextSummary.prefix`.
+                    code_prefix: {
+                      type: 'custom',
+                      tokenizer: 'standard',
+                      filter: ['code_word_delimiter', 'flatten_graph', 'lowercase']
+                    },
+                    code_prefix_search: {
+                      type: 'custom',
+                      tokenizer: 'standard',
+                      filter: ['code_word_delimiter', 'lowercase']
                     }
                   }
                 }
@@ -762,8 +823,10 @@ class ElasticAdapter implements FullTextAdapter {
  * @public
  */
 export async function createElasticAdapter (url: string): Promise<FullTextAdapter> {
+  const ssl = getElasticTlsOptions()
   const client = new Client({
-    node: url
+    node: url,
+    ...(ssl !== undefined ? { ssl } : {})
   })
   const indexBaseName = getIndexName()
   const indexVersion = getIndexVersion()

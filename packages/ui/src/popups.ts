@@ -14,6 +14,7 @@ import type {
 
 import { Analytics } from '@hcengineering/analytics'
 import { modalStore } from './modals'
+import { dismissTriggerTooltip } from './tooltips'
 
 export interface CompAndProps {
   type?: 'popup'
@@ -126,6 +127,8 @@ export function showPopup (
   }
   closePopupOp()
   const anchor = document.activeElement as HTMLElement
+  if (element instanceof HTMLElement) dismissTriggerTooltip(element)
+  else if (element === undefined && anchor !== document.body && anchor != null) dismissTriggerTooltip(anchor)
   const editable = anchor?.isContentEditable || anchor?.tagName === 'INPUT' || anchor?.tagName === 'TEXTAREA'
   if (anchor != null && !editable) anchor.blur()
 
