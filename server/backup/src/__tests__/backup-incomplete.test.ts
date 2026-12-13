@@ -162,7 +162,7 @@ describe('backup completeness', () => {
 
   it('only references uploaded packs when canceled after a checkpoint', async () => {
     const workspace = createWorkspaceStorage()
-    const payload = randomBytes(65536).toString('base64')
+    const payload = randomBytes(4 * 1024 * 1024).toString('base64')
     workspace.load.mockImplementation(async (_ctx, _domain, ids: Ref<Doc>[]) =>
       serverDocs.filter((doc) => ids.includes(doc._id)).map((doc) => ({ ...doc, payload }))
     )
@@ -198,6 +198,8 @@ describe('backup completeness', () => {
     expect(canceled).toBe(true)
     const info = await readInfo(storage)
     const packs = info.snapshots.flatMap((snapshot) => snapshot.domains[DOMAIN_TX]?.storage ?? [])
+    const digest = await loadDigest(ctx, storage, info.snapshots, DOMAIN_TX)
+    expect(Array.from(digest.keys())).toEqual(['tx-1'])
     expect(packs.length).toBeGreaterThan(0)
     for (const pack of packs) expect(await storage.exists(pack)).toBe(true)
   })
