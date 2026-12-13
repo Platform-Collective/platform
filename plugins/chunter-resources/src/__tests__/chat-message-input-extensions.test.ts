@@ -9,9 +9,7 @@ import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 interface Component {
   $destroy: () => void
 }
-interface Constructor {
-  new (options: { target: HTMLElement, props?: Record<string, unknown> }): Component
-}
+type Constructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => Component
 interface Fixture {
   send: () => void
   cleanup: () => void
@@ -28,7 +26,6 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
   const observer = jest.fn()
   const object = { _id: 'object', _class: 'issue', space: 'space' }
   const plugin = { class: { ChatMessage: 'message', ThreadMessage: 'thread' }, extensions: { ChatMessageInput: 'input' } }
-  let registered: Constructor
   const client = {
     findAll: async () => [{ component: registered, props: {} }],
     getHierarchy: () => ({ isDerived: () => false }),
@@ -107,7 +104,7 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
     export let extension, props
     registerExtension(props)
   </script>`, 'Extension.svelte')
-  registered = component(`<script>
+  const registered = component(`<script>
     import { registerExtension } from 'fixture'
     export let onMessageCreated
     registerExtension({ onMessageCreated })
@@ -115,7 +112,7 @@ function mount (result: boolean, failAnalytics = false, rejectObserver = false, 
   const dynamic = component('<script>export let is, props = {}</script><svelte:component this={is} {...props}/>', 'Dynamic.svelte')
   const extensionPath = resolve(__dirname, '../../../../packages/presentation/src/components/extensions/ComponentExtensions.svelte')
   const actualExtension = realExtension ? component(readFileSync(extensionPath, 'utf8'), extensionPath) : extension
-  const store = { subscribe: (callback: (value: object) => void) => { callback({}); return () => {} } }
+  const store = { subscribe: (subscriber: (value: object) => void) => { subscriber({}); return () => {} } }
   const presentation = {
     ComponentExtensions: actualExtension,
     createQuery: () => ({ query: () => {}, unsubscribe: () => {} }),
