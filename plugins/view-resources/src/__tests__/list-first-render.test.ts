@@ -176,6 +176,7 @@ function render (config: Array<string | BuildModelKey> = ['title', 'labels']): {
     props: {
       _class: docClass,
       config,
+      configurations: undefined,
       listProvider,
       viewOptions: { groupBy: ['bucket'], orderBy: ['modifiedOn', SortingOrder.Ascending] }
     }
