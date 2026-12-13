@@ -150,6 +150,27 @@ describe('milestone reindex migration', () => {
     expect(reindex).toHaveBeenCalledTimes(1)
   })
 
+  it.each([[[]], [['milestone-search-reindex-v1']]])(
+    'sends one workspace-scoped milestone envelope for %j and none on rerun',
+    async (initial) => {
+      const { MigrateClientImpl } = jest.requireActual<{
+        MigrateClientImpl: { prototype: Pick<MigrationClient, 'reindex'> }
+      }>('../../../../server/tool/src/upgrade')
+      const { client } = fixture(initial)
+      const send = jest.fn().mockResolvedValue(undefined)
+      const ctx = {}
+      Object.assign(client, { ctx, queue: { send }, reindex: MigrateClientImpl.prototype.reindex })
+
+      await trackerOperation.migrate(client, 'upgrade')
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send).toHaveBeenCalledWith(ctx, 'workspace-1', [
+        { type: 'fulltext-reindex', domain: DOMAIN_TRACKER, classes: [tracker.class.Milestone] }
+      ])
+      await trackerOperation.migrate(client, 'upgrade')
+      expect(send).toHaveBeenCalledTimes(1)
+    }
+  )
+
   it('retries a rejected publish on the next upgrade', async () => {
     const { client, states, reindex } = fixture(['milestone-search-reindex-v1'])
     reindex.mockRejectedValueOnce(new Error('publish failed'))
