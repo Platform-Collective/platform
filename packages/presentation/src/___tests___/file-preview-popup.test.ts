@@ -32,7 +32,6 @@ interface PreviewFixture {
   fileUrls: jest.Mock<string, [string, string, string?]>
   finishPreviewType: () => Promise<void>
   mountCard: (okAction: () => Promise<void>) => MountedComponent
-  showStatus: jest.Mock
 }
 
 interface PreviewStorage {
@@ -215,6 +214,7 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
 
   const slot = createSlot('<slot name="beforeTitle"/><slot name="title"/><slot name="actions"/><slot/>')
   const modalWithoutTitle = createSlot('<slot name="beforeTitle"/><slot name="actions"/><slot/>')
+  const status = createSlot('<script>export let status</script>{status.message}')
   const { writable, get } = load(resolve(svelteRoot, 'src/runtime/store/index.js')) as {
     writable: (value: unknown) => unknown
     get: (store: unknown) => unknown
@@ -256,6 +256,7 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
     Component: slot,
     Loading: slot,
     Scroller: slot,
+    Status: status,
     Button: slot,
     get Label () {
       return load(resolve(ui, 'Label.svelte')).default
@@ -351,7 +352,6 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
       const Card = load(resolve(components, 'Card.svelte')).default as ComponentConstructor
       return new Card({ target: document.body, props: { label: 'Create', canSave: true, okAction } })
     },
-    showStatus: mocks.setPlatformStatus,
     finishPreviewType: async (): Promise<void> => {
       previewType.resolve(undefined)
       await previewType.promise
@@ -664,14 +664,14 @@ test('Card reports a failed keyboard save and closes after a successful retry', 
     if (form === null) throw new Error('Card form was not rendered')
     form.dispatchEvent(new Event('editor-submit', { bubbles: true, cancelable: true }))
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
-    expect(fixture.showStatus).toHaveBeenCalledTimes(1)
-    expect(fixture.showStatus).toHaveBeenCalledWith(failure)
+    expect(form.querySelector('[role="alert"]')).toHaveTextContent(failure.message)
     expect(close).not.toHaveBeenCalled()
 
     form.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }))
     await fixture.tick()
     expect(save).toHaveBeenCalledTimes(2)
     expect(close).toHaveBeenCalledTimes(1)
+    expect(form.querySelector('[role="alert"]')).toBeNull()
   } finally {
     card.$destroy()
     fixture.popup.$destroy()
