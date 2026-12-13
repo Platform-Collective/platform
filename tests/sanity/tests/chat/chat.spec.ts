@@ -279,6 +279,8 @@ test.describe('Channel tests', () => {
     await channelPage.clickOpenMoreButton('Test message')
     await channelPage.clickEditMessageButton(' edited message')
     await page.keyboard.press('Enter')
+    await expect(channelPage.updateButton()).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+Enter')
     await channelPage.checkIfMessageExist(true, 'Test message edited message')
     await channelPage.clickOpenMoreButton('Test message edited message')
     await channelPage.clickEditMessageButton(' 1')

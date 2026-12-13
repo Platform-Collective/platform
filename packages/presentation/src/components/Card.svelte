@@ -17,6 +17,7 @@
   import type { IntlString, Status as ActionStatus } from '@hcengineering/platform'
   import { executeCardAction } from '../card-error'
   import {
+    onEditorSubmit,
     Button,
     IconClose,
     Label,
@@ -64,9 +65,10 @@
   function handleKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLInputElement
 
-    if (target) {
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    if (target && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229) {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.altKey && !event.shiftKey) {
         event.preventDefault()
+        event.stopPropagation()
         handleOkClick()
       } else if (event.key === 'Enter') {
         // ignore customized editable divs to not interrupt multiline behavior
@@ -99,6 +101,7 @@
   class="antiCard {$deviceInfo.isMobile ? 'mobile' : 'dialog'} {width}"
   class:full={fullSize}
   on:keydown={handleKeyDown}
+  use:onEditorSubmit={handleOkClick}
   on:submit|preventDefault={() => {}}
   use:resizeObserver={() => {
     dispatch('changeContent')
