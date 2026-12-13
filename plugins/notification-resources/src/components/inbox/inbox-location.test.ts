@@ -69,7 +69,9 @@ const mountInbox = (initialRoute: InboxRoute, cached = false): InboxFixture => {
   ).default
 
   modules.set('@hcengineering/activity', { default: { class: { ActivityMessage: messageClass } } })
-  modules.set('@hcengineering/chunter', { default: { function: { OpenThreadInSidebar: 'open-thread' } } })
+  modules.set('@hcengineering/chunter', {
+    default: { class: { ChunterSpace: 'chunter:class:ChunterSpace' }, function: { OpenThreadInSidebar: 'open-thread' } }
+  })
   modules.set('@hcengineering/core', { getCurrentAccount: () => ({ uuid: 'account-1' }) })
   modules.set('@hcengineering/notification', { notificationId: 'notification' })
   modules.set('@hcengineering/platform', { getResource: async () => openThread })
