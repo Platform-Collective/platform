@@ -77,7 +77,9 @@
 
   // Keep the stored value as is until the user changes the text
   $: data.value =
-    valueText === initialValueText ? value?.value : parseTimeReportValue(valueText, hourUnits, minuteUnits)
+    valueText === initialValueText
+      ? (value?.value ?? initialValue?.value)
+      : parseTimeReportValue(valueText, hourUnits, minuteUnits)
 
   function setValue(hours: number): void {
     valueText = formatTimeReportValue(hours)
