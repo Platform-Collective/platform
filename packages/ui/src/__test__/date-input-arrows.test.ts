@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const src = resolve(__dirname, '..')
+const dateInputPath = resolve(src, 'components/calendar/DateInputBox.svelte')
 
 test.each([
   ['2026-03-01T04:00:00Z', 'America/Los_Angeles', false, 'ArrowUp', ['28', '02', '2026']],
@@ -21,9 +22,7 @@ test.each([
   runtime.modules.set('date-fns-tz', dateFnsTz)
   runtime.modules.set(src, {})
   runtime.modules.set(resolve(src, 'plugin'), { default: { string: {} } })
-  const DateInputBox = runtime.load(
-    resolve(src, 'components/calendar/DateInputBox.svelte')
-  ).default as ComponentConstructor
+  const DateInputBox = runtime.load(dateInputPath).default as ComponentConstructor
   const component = new DateInputBox({
     target: document.body,
     props: { currentDate: new Date(date), timeZone, withTime }

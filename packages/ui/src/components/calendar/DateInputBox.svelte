@@ -39,7 +39,7 @@
   let selected: TEdits | null = 'day'
   let startTyping: boolean = false
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: void, save: void }>()
 
   const setValue = (val: number, date: Date | null, id: TEdits): Date => {
     if (date == null) date = new Date()
@@ -323,7 +323,7 @@
       }}
       on:blur={() => (selected = null)}
     >
-      <Icon icon={IconClose} size={'x-small'} />
+      <Icon icon={IconClose} size="x-small" />
     </div>
   {/if}
 </div>
