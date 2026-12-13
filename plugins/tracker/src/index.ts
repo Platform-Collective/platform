@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { Employee, Person } from '@hcengineering/contact'
+import { Employee, Person, PersonSpace } from '@hcengineering/contact'
 import {
   AttachedDoc,
   Attribute,
@@ -35,7 +35,7 @@ import {
   type AccountUuid
 } from '@hcengineering/core'
 import { Asset, IntlString, Plugin, Resource, plugin } from '@hcengineering/platform'
-import { CommonInboxNotification } from '@hcengineering/notification'
+import { CommonInboxNotification, type NotificationType } from '@hcengineering/notification'
 import { Preference } from '@hcengineering/preference'
 import { TagCategory, TagElement, TagReference } from '@hcengineering/tags'
 import { ToDo } from '@hcengineering/time'
@@ -123,6 +123,11 @@ export interface Project extends TaskProject, IconProps {
    * `undefined` means "every day is a working day" (legacy behaviour).
    */
   workingDaysConfig?: WorkingDaysConfig
+  /**
+   * Optional length of a working day in hours, used to display estimation
+   * and reported time as days. `undefined` means 8 hours.
+   */
+  hoursPerDay?: number
 }
 
 /**
@@ -510,6 +515,20 @@ export interface IssueTemplate extends Doc, IssueTemplateData {
 /**
  * @public
  *
+ * The current user's issue timer, stored in their personal space.
+ */
+export interface IssueTimer extends Doc {
+  space: Ref<PersonSpace>
+  issueId: Ref<Issue>
+  identifier: string
+  reportId: Ref<TimeSpendReport>
+  startedAt: Timestamp
+  stoppedAt?: Timestamp
+}
+
+/**
+ * @public
+ *
  * Declares time spend entry
  */
 export interface TimeSpendReport extends AttachedDoc {
@@ -593,6 +612,7 @@ const pluginState = plugin(trackerId, {
   class: {
     Project: '' as Ref<Class<Project>>,
     Issue: '' as Ref<Class<Issue>>,
+    IssueTimer: '' as Ref<Class<IssueTimer>>,
     IssueRelation: '' as Ref<Class<IssueRelation>>,
     IssueTemplate: '' as Ref<Class<IssueTemplate>>,
     Component: '' as Ref<Class<Component>>,
@@ -618,7 +638,9 @@ const pluginState = plugin(trackerId, {
     NoParent: '' as Ref<Issue>,
     IssueDraft: '',
     IssueDraftChild: '',
-    ClassingProjectType: '' as Ref<ProjectType>
+    ClassingProjectType: '' as Ref<ProjectType>,
+    // Declared here (not only in the model) so server triggers can reference it.
+    DependencyShiftedNotification: '' as Ref<NotificationType>
   },
   status: {
     Backlog: '' as Ref<Status>,
@@ -743,6 +765,8 @@ const pluginState = plugin(trackerId, {
   },
   string: {
     TrackerApplication: '' as IntlString,
+    ProjectsApplication: '' as IntlString,
+    GotoProjectsApplication: '' as IntlString,
     ConfigLabel: '' as IntlString,
     NewRelatedIssue: '' as IntlString,
     IssueNotificationTitle: '' as IntlString,
@@ -797,6 +821,8 @@ const pluginState = plugin(trackerId, {
     WorkingDaysDepartment: '' as IntlString,
     WorkingDaysCompanyWide: '' as IntlString,
     WorkingDaysAtLeastOneDay: '' as IntlString,
+    HoursPerDay: '' as IntlString,
+    HoursPerDayDescription: '' as IntlString,
     WorkingDayMon: '' as IntlString,
     WorkingDayTue: '' as IntlString,
     WorkingDayWed: '' as IntlString,
