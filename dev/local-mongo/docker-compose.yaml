@@ -42,6 +42,7 @@ services:
       - SERVER_SECRET=secret
       - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
       - DB_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
+      - OLD_ACCOUNTS_URL=${OLD_ACCOUNTS_URL:-${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}}
       - PROCEED_V7_MONGO=true
       - TRANSACTOR_URL=ws://transactor:3333;ws://localhost:3333
       - MAIL_URL=
@@ -183,22 +184,22 @@ services:
       resources:
         limits:
           memory: 300M
-#  analytics:
-#    image: platformcollective/analytics-collector
-#    restart: unless-stopped
-#    ports:
-#      - 4007:4007
-#    environment:
-#      - SECRET=secret
-#      - PORT=4007
-#      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
-#      - 'MONGO_OPTIONS={"appName":"analytics","maxPoolSize":1}'
-#      - SERVICE_ID=analytics-collector-service
-#      - ACCOUNTS_URL=http://account:3000
-#    deploy:
-#      resources:
-#        limits:
-#          memory: 300M
+  #  analytics:
+  #    image: platformcollective/analytics-collector
+  #    restart: unless-stopped
+  #    ports:
+  #      - 4007:4007
+  #    environment:
+  #      - SECRET=secret
+  #      - PORT=4007
+  #      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
+  #      - 'MONGO_OPTIONS={"appName":"analytics","maxPoolSize":1}'
+  #      - SERVICE_ID=analytics-collector-service
+  #      - ACCOUNTS_URL=http://account:3000
+  #    deploy:
+  #      resources:
+  #        limits:
+  #          memory: 300M
   aiBot:
     image: platformcollective/ai-bot
     restart: unless-stopped
