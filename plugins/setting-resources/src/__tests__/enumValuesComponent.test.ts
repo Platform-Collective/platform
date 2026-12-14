@@ -20,10 +20,7 @@ interface MountedComponent {
   $on: (event: string, callback: (event: CustomEvent) => void) => void
 }
 
-type ComponentConstructor = new (options: {
-  target: HTMLElement
-  props?: Record<string, unknown>
-}) => MountedComponent
+type ComponentConstructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => MountedComponent
 
 interface ReadableStore<T> {
   subscribe: (run: (value: T) => void) => () => void
@@ -44,9 +41,9 @@ interface EnumFixture {
   destroy: () => void
 }
 
-const settingStrings = JSON.parse(
-  readFileSync(resolve(__dirname, '../../../setting-assets/lang/en.json'), 'utf8')
-) as { string: Record<string, string> }
+const settingStrings = JSON.parse(readFileSync(resolve(__dirname, '../../../setting-assets/lang/en.json'), 'utf8')) as {
+  string: Record<string, string>
+}
 const presentationStrings = JSON.parse(
   readFileSync(resolve(__dirname, '../../../../packages/presentation/lang/en.json'), 'utf8')
 ) as { string: Record<string, string> }
@@ -119,12 +116,7 @@ async function mountEnum (enumValues: string[]): Promise<EnumFixture> {
   const platform = {
     ...jest.requireActual<Record<string, unknown>>('@hcengineering/platform'),
     getMetadata: () => undefined,
-    translateCB: (
-      label: string,
-      _params: unknown,
-      _language: string,
-      callback: (translated: string) => void
-    ) => {
+    translateCB: (label: string, _params: unknown, _language: string, callback: (translated: string) => void) => {
       callback(translations[label.split(':').pop() ?? label] ?? label)
     }
   }
@@ -162,20 +154,48 @@ async function mountEnum (enumValues: string[]): Promise<EnumFixture> {
     'resize.ts'
   ].map((path) => resolve(ui, path))
   const uiModule: Record<string, unknown> = {
-    get themeStore () { return themeStore },
-    get ModernEditbox () { return component(resolve(ui, 'components/ModernEditbox.svelte')) },
-    get ModernButton () { return component(resolve(ui, 'components/ModernButton.svelte')) },
-    get ModernPopup () { return component(resolve(ui, 'components/ModernPopup.svelte')) },
-    get ButtonIcon () { return component(resolve(ui, 'components/ButtonIcon.svelte')) },
-    get Label () { return component(resolve(ui, 'components/Label.svelte')) },
-    get IconAdd () { return component(resolve(ui, 'components/icons/Add.svelte')) },
-    get IconAttachment () { return component(resolve(ui, 'components/icons/Attachment.svelte')) },
-    get IconDelete () { return component(resolve(ui, 'components/icons/Delete.svelte')) },
-    get IconMoreV () { return component(resolve(ui, 'components/icons/MoreV.svelte')) },
-    get IconMoreV2 () { return component(resolve(ui, 'components/icons/MoreV2.svelte')) },
-    get showPopup () { return evaluate(resolve(ui, 'popups.ts')).showPopup },
-    get eventToHTMLElement () { return evaluate(resolve(ui, 'popups.ts')).eventToHTMLElement },
-    get resizeObserver () { return evaluate(resolve(ui, 'resize.ts')).resizeObserver }
+    get themeStore () {
+      return themeStore
+    },
+    get ModernEditbox () {
+      return component(resolve(ui, 'components/ModernEditbox.svelte'))
+    },
+    get ModernButton () {
+      return component(resolve(ui, 'components/ModernButton.svelte'))
+    },
+    get ModernPopup () {
+      return component(resolve(ui, 'components/ModernPopup.svelte'))
+    },
+    get ButtonIcon () {
+      return component(resolve(ui, 'components/ButtonIcon.svelte'))
+    },
+    get Label () {
+      return component(resolve(ui, 'components/Label.svelte'))
+    },
+    get IconAdd () {
+      return component(resolve(ui, 'components/icons/Add.svelte'))
+    },
+    get IconAttachment () {
+      return component(resolve(ui, 'components/icons/Attachment.svelte'))
+    },
+    get IconDelete () {
+      return component(resolve(ui, 'components/icons/Delete.svelte'))
+    },
+    get IconMoreV () {
+      return component(resolve(ui, 'components/icons/MoreV.svelte'))
+    },
+    get IconMoreV2 () {
+      return component(resolve(ui, 'components/icons/MoreV2.svelte'))
+    },
+    get showPopup () {
+      return evaluate(resolve(ui, 'popups.ts')).showPopup
+    },
+    get eventToHTMLElement () {
+      return evaluate(resolve(ui, 'popups.ts')).eventToHTMLElement
+    },
+    get resizeObserver () {
+      return evaluate(resolve(ui, 'resize.ts')).resizeObserver
+    }
   }
 
   function resolveLocal (filename: string, id: string): string | undefined {
@@ -251,9 +271,11 @@ async function mountEnum (enumValues: string[]): Promise<EnumFixture> {
     return module.exports
   }
 
-  await Promise.all([...uiEntries, resolve(components, 'EnumValues.svelte')].map(async (entry) => {
-    await prepare(entry)
-  }))
+  await Promise.all(
+    [...uiEntries, resolve(components, 'EnumValues.svelte')].map(async (entry) => {
+      await prepare(entry)
+    })
+  )
   const { tick } = evaluate(svelteRuntime('svelte') as string) as unknown as { tick: () => Promise<void> }
   const { writable } = evaluate(svelteRuntime('svelte/store') as string) as unknown as {
     writable: <T>(initial: T) => ReadableStore<T>
@@ -374,7 +396,9 @@ describe('rendered enum option removal retries', () => {
 
       expect(fixture.update).toHaveBeenCalledTimes(2)
       expect(fixture.update).toHaveBeenNthCalledWith(2, expect.anything(), { $pull: { enumValues: 'only' } })
-      expect(Array.from(document.querySelectorAll('button')).some((button) => button.textContent?.trim() === 'Save')).toBe(false)
+      expect(
+        Array.from(document.querySelectorAll('button')).some((button) => button.textContent?.trim() === 'Save')
+      ).toBe(false)
     } finally {
       fixture.destroy()
     }
