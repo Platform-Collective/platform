@@ -40,6 +40,7 @@ import {
   Underline
 } from '../tiptapExtensions'
 
+import { test as isLink } from 'linkifyjs'
 import { ExtensionFactory, extensionKit } from '../kit'
 import { BackgroundColor, TextColor } from '../marks/colors'
 import { InlineCommentMark } from '../marks/inlineComment'
@@ -47,6 +48,13 @@ import { CodeBlockExtension, codeBlockOptions, CommentNode, MarkdownNode, TodoIt
 
 import { CodeExtension, codeOptions } from '../marks/code'
 import { MermaidExtension, mermaidOptions } from '../nodes/mermaid'
+
+function shouldAutoLink (text: string): boolean {
+  const value = text.trim()
+  if (/^www\./i.test(value) || /^[a-z][a-z\d+.-]*:\/\//i.test(value)) return true
+  if (/^[a-z][a-z\d+-]*:/i.test(value)) return true
+  return isLink(value, 'email')
+}
 
 export const CommonKitFactory = (e: ExtensionFactory) =>
   ({
@@ -76,7 +84,9 @@ export const CommonKitFactory = (e: ExtensionFactory) =>
             const find = rule.find
             if (typeof find === 'function') {
               // Keep markup delimiters out of URLs without changing match positions in the original text.
-              rule.find = (text, event) => find(text.replace(/[<>"]/g, ' '), event)
+              rule.find = (text, event) => {
+                return find(text.replace(/[<>"]/g, ' '), event)?.filter((match) => shouldAutoLink(match.text))
+              }
             }
           }
           return rules
@@ -84,6 +94,7 @@ export const CommonKitFactory = (e: ExtensionFactory) =>
       }),
       {
         openOnClick: false,
+        shouldAutoLink,
         HTMLAttributes: { class: 'cursor-pointer', rel: 'noopener noreferrer', target: '_blank' }
       }
     ),

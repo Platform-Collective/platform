@@ -20,13 +20,10 @@
   --button-disabled-IconColor: #8b97ad;
   --button-primary-BackgroundColor: #3364e2;
   --button-primary-BorderColor: #d1d5de1a;
-  --button-primary-hover-BackgroundColor: #6191fe;
   --button-primary-active-BackgroundColor: #2553cf;
   --button-primary-loading-LabelColor: #6191fe;
   --button-negative-loading-LabelColor: #ff9187;
-  --button-negative-BackgroundColor: #CB4B42;
   --button-negative-BorderColor: #d1d5de26;
-  --button-negative-hover-BackgroundColor: #DC5148;
   --button-negative-active-BackgroundColor: #B34139;
 
   --selector-active-BackgroundColor: #3364e2;
@@ -39,6 +36,12 @@
   --border-color-global-error-border-color: #fb6863;
 
   --border-talk-indication-primary: #4683EA;
+}
+
+:is(:root, .theme-light) {
+  --button-primary-hover-BackgroundColor: #6191fe;
+  --button-negative-BackgroundColor: #CB4B42;
+  --button-negative-hover-BackgroundColor: #DC5148;
 }
 
 /* Dark Theme */
@@ -94,6 +97,9 @@
   --border-talk-indication-secondary: #22262B;
 
   /** Buttons **/
+  --button-primary-hover-BackgroundColor: #3969DE;
+  --button-negative-BackgroundColor: #BA423A;
+  --button-negative-hover-BackgroundColor: #C44840;
   --button-subtle-LabelColor: #fff;
   --button-subtle-IconColor: #fff;
   --button-disabled-BackgroundColor: #d1d5de0d;
