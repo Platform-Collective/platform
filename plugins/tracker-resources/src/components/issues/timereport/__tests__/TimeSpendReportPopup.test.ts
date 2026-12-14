@@ -149,6 +149,7 @@ async function mountPopup (): Promise<void> {
   popup = new TimeSpendReportPopup({
     target: document.body,
     props: {
+      value: undefined,
       issueId: 'issue' as Ref<Issue>,
       space: 'space' as Ref<Space>,
       initialValue: { date: 0, description: '', value: 1.0001 }
