@@ -56,6 +56,7 @@ function mount (
         return 'id'
       }
     },
+    '@hcengineering/workbench-resources': { isElementFromSidebar: () => false },
     '@hcengineering/ui': {
       ThrottledCaller: class {
         call (): void {}
@@ -67,6 +68,7 @@ function mount (
     },
     '@hcengineering/presence-resources': { clearTyping: async () => {}, setTyping: async () => {} },
     '../../utils': { getChannelSpace: () => 'space' },
+    '../../quote-action': { registerQuoteInput: () => () => {} },
     '../../chat-message-utils': { getChatMessageEditData: () => ({}) },
     '../ChannelTypingInfo.svelte': {}
   }
