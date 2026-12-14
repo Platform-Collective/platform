@@ -29,7 +29,7 @@
 
   export let value: IssueTemplate[]
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: void }>()
   const client = getClient()
   const me = getCurrentAccount()
 
@@ -84,8 +84,8 @@
       bind:space
       on:change={handleProjectChange}
       autoSelect={false}
-      kind={'regular'}
-      size={'large'}
+      kind="regular"
+      size="large"
       component={ProjectPresenter}
       defaultIcon={tracker.icon.Home}
     />
