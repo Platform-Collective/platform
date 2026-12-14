@@ -140,7 +140,14 @@
     </div>
   {/if}
   <div class="flex-row-center gap-2">
-    <EditBox autoFocus bind:value={valueText} {placeholder} maxWidth="9rem" kind="editbox" on:input={handleValueInput} />
+    <EditBox
+      autoFocus
+      bind:value={valueText}
+      {placeholder}
+      maxWidth="9rem"
+      kind="editbox"
+      on:input={handleValueInput}
+    />
     {#if data.value !== undefined && Number.isFinite(data.value) && data.value !== 0}
       <span class="flex-no-shrink content-dark-color">= {formatTimeReportValue(data.value)}</span>
     {/if}
