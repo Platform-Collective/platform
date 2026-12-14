@@ -22,6 +22,7 @@ import { Analytics } from '@hcengineering/analytics'
 import {
   generateId,
   platformNow,
+  safeHttpLogFormat,
   systemAccountUuid,
   type MeasureContext,
   type Tx,
@@ -141,7 +142,7 @@ export function startHttpServer (
 
   const myStream = new MyStream()
 
-  app.use(morgan('short', { stream: myStream }))
+  app.use(morgan(safeHttpLogFormat, { stream: myStream }))
 
   const getUsers = (): any => Array.from(sessions.sessions.entries()).map(([k, v]) => v.session.getUser())
 
@@ -501,32 +502,33 @@ export function startHttpServer (
         cs.close()
         ctx.error('unexpected error in websocket', { err })
       }
-      void webSocketData.session.then((s) => {
-        if ('error' in s) {
-          void cs.send(
-            ctx,
-            {
-              id: -1,
-              error: errorToStatus(s.error),
-              terminate: s.terminate
-            },
-            false,
-            false
-          )
-          // No connection to account service, retry from client.
-          setTimeout(() => {
+      // Await initialization sends so serialization failures reach the session error handler.
+      // Errors reported by the WebSocket send callback are handled by the socket adapter.
+      void webSocketData.session
+        .then(async (s) => {
+          if ('error' in s) {
+            // No connection to account service, retry from client.
+            setTimeout(() => {
+              if (!cs.isClosed) cs.close()
+            }, 1000)
+            await cs.send(
+              ctx,
+              {
+                id: -1,
+                error: errorToStatus(s.error),
+                terminate: s.terminate
+              },
+              false,
+              false
+            )
+          }
+          if ('upgrade' in s) {
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+            await cs.send(ctx, { id: -1, result: { state: 'upgrading', stats: (s as any).upgradeInfo } }, false, false)
             cs.close()
-          }, 1000)
-        }
-        if ('upgrade' in s) {
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-          void cs
-            .send(ctx, { id: -1, result: { state: 'upgrading', stats: (s as any).upgradeInfo } }, false, false)
-            .then(() => {
-              cs.close()
-            })
-        }
-      }, handleSessionError)
+          }
+        })
+        .catch(handleSessionError)
     }
 
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
