@@ -2,9 +2,11 @@
 
 import { type AccountDB, getAccountDB } from '@hcengineering/account'
 import { registerProviders } from '@hcengineering/auth-providers'
-import { MeasureMetricsContext } from '@hcengineering/core'
+import { AccountRole, type AccountUuid, MeasureMetricsContext, type WorkspaceUuid } from '@hcengineering/core'
+import { decodeToken, generateToken } from '@hcengineering/server-token'
 import { Server } from 'http'
 import Koa from 'koa'
+import { type AddressInfo } from 'net'
 
 import { serveAccount } from '../index'
 import { migrateFromOldAccounts } from '../migration/migration'
@@ -22,6 +24,7 @@ const closeDb = jest.fn()
 const failure = new Error('migration failed')
 const ctx = new MeasureMetricsContext('account-startup', {})
 let listen: jest.SpiedFunction<Koa['listen']>
+let on: jest.SpiedFunction<typeof process.on>
 
 beforeEach(() => {
   jest.replaceProperty(process, 'env', {
@@ -34,7 +37,7 @@ beforeEach(() => {
   delete process.env.QUEUE_CONFIG
   jest.mocked(getAccountDB).mockResolvedValue([db, closeDb])
   listen = jest.spyOn(Koa.prototype, 'listen').mockReturnValue(new Server())
-  jest.spyOn(process, 'on').mockReturnValue(process)
+  on = jest.spyOn(process, 'on').mockReturnValue(process)
   jest.spyOn(console, 'log').mockImplementation(() => {})
   jest.useFakeTimers()
 })
@@ -115,4 +118,59 @@ it('closes the database when opening the listener throws synchronously', async (
     await serveAccount(ctx, {})
   }).rejects.toBe(bindError)
   expect(closeDb).toHaveBeenCalledTimes(1)
+})
+
+it('preserves session provenance and authority restrictions when issuing cookies', async () => {
+  jest.useRealTimers()
+  delete process.env.OLD_ACCOUNTS_URL
+
+  const accountUuid = '00000000-0000-4000-8000-000000000001' as AccountUuid
+  const workspace = '00000000-0000-4000-8000-000000000002' as WorkspaceUuid
+  let server = new Server()
+  listen.mockImplementation(function (this: Koa) {
+    const handleRequest = this.callback()
+    server = new Server((req, res) => {
+      void handleRequest(req, res)
+    })
+    return server.listen(0, '127.0.0.1')
+  })
+  await serveAccount(ctx, {})
+
+  async function issueCookie (token: string, viaCookie = false): Promise<ReturnType<typeof decodeToken>> {
+    const { port } = server.address() as AddressInfo
+    const response = await fetch(`http://127.0.0.1:${port}/cookie`, {
+      method: 'PUT',
+      headers: viaCookie ? { Cookie: `account-metadata-Token=${token}` } : { Authorization: `Bearer ${token}` }
+    })
+    expect(response.status).toBe(204)
+    const cookie = response.headers.getSetCookie()[0]
+    return decodeToken(cookie.split(';')[0].slice('account-metadata-Token='.length))
+  }
+
+  try {
+    const now = Math.floor(Date.now() / 1000)
+    const nbf = now - 60
+    const exp = now + 60
+    const session = await issueCookie(
+      generateToken(accountUuid, workspace, { authMethod: 'password', accountSession: 'true' }, undefined, {
+        nbf,
+        exp
+      })
+    )
+    expect(session.workspace).toBeUndefined()
+    expect(session.extra?.accountSession).toBe('true')
+    expect(session).toMatchObject({ account: accountUuid, nbf, exp })
+
+    const grant = { workspace, role: AccountRole.User }
+    const limited = await issueCookie(generateToken(accountUuid, undefined, undefined, undefined, { grant, exp, nbf }))
+    expect(limited).toMatchObject({ account: accountUuid, grant, nbf, exp })
+    expect(limited.extra?.accountSession).toBeUndefined()
+
+    const legacy = await issueCookie(generateToken(accountUuid), true)
+    expect(legacy.extra?.accountSession).toBeUndefined()
+  } finally {
+    const close = on.mock.calls.find(([event]) => event === 'SIGTERM')?.[1]
+    close?.('SIGTERM')
+    server.closeAllConnections()
+  }
 })

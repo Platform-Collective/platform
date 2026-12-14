@@ -271,6 +271,10 @@ export function start (
     telegramUrl: string
     gmailUrl: string
     calendarUrl: string
+    // Optional on purpose: with no key the client hides the Giphy tab and the picker still
+    // works against the workspace library, so a deployment without a key is a lesser feature
+    // rather than a broken one.
+    giphyApiKey?: string
     collaborator?: string
     collaboratorUrl: string
     brandingUrl?: string
@@ -278,6 +282,7 @@ export function start (
     linkPreviewUrl?: string
     pushPublicKey?: string
     disableSignUp?: string
+    disableOtpLogin?: string
     hideLocalLogin?: string
     streamUrl?: string
     mailUrl?: string
@@ -346,6 +351,7 @@ export function start (
       MODEL_VERSION: config.modelVersion,
       VERSION: config.version,
       REKONI_URL: config.rekoniUrl,
+      GIPHY_API_KEY: config.giphyApiKey,
       TELEGRAM_URL: config.telegramUrl,
       GMAIL_URL: config.gmailUrl,
       CALENDAR_URL: config.calendarUrl,
@@ -357,6 +363,7 @@ export function start (
       PREVIEW_URL: config.previewUrl,
       PUSH_PUBLIC_KEY: config.pushPublicKey,
       DISABLE_SIGNUP: config.disableSignUp,
+      DISABLE_OTP_LOGIN: config.disableOtpLogin,
       HIDE_LOCAL_LOGIN: config.hideLocalLogin,
       MAIL_URL: config.mailUrl,
       BILLING_URL: config.billingUrl,
