@@ -94,6 +94,7 @@ export interface UserMixin extends Class<Doc> {}
  * @public
  */
 export interface SettingsCategory extends Doc {
+  keywords?: IntlString[]
   name: string
   label: IntlString
   icon: Asset
@@ -249,6 +250,10 @@ export default plugin(settingId, {
     ApiTokens: '' as AnyComponent
   },
   string: {
+    ProfileKeywords: '' as IntlString,
+    PasswordKeywords: '' as IntlString,
+    SecurityKeywords: '' as IntlString,
+    IntegrationsKeywords: '' as IntlString,
     Settings: '' as IntlString,
     Setting: '' as IntlString,
     Spaces: '' as IntlString,
