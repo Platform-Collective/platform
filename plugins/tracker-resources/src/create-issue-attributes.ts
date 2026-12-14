@@ -58,13 +58,41 @@ export function getCreateIssueAttributeObject (
   return attribute.mixin ? hierarchy.as(draft as unknown as Doc, attribute._class) : draft
 }
 
-function getDraftValue (attribute: CreateIssueAttribute, draft: Record<string, unknown>): unknown {
+const clearedAttributesKey = '__clearedCreateIssueAttributes'
+
+function getClearedAttributeKey (attribute: Pick<CreateIssueAttribute, '_class' | 'key'>): string {
+  return JSON.stringify([attribute._class, attribute.key])
+}
+
+function getClearedAttributes (draft: Record<string, unknown>): string[] {
+  const value = draft[clearedAttributesKey]
+  return Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string') : []
+}
+
+function getRawDraftValue (
+  attribute: Pick<CreateIssueAttribute, '_class' | 'key' | 'mixin'>,
+  draft: Record<string, unknown>
+): unknown {
   if (!attribute.mixin) return draft[attribute.key]
   const values = draft[attribute._class]
   return typeof values === 'object' && values !== null ? (values as Record<string, unknown>)[attribute.key] : undefined
 }
 
-export function setCreateIssueAttributeValue<T> (draft: T, attribute: CreateIssueAttribute, value: unknown): T {
+/** Recognizes the JSON-safe draft representation of an explicit undefined value. */
+export function isCreateIssueAttributeCleared (
+  draft: Record<string, unknown>,
+  attribute: Pick<CreateIssueAttribute, '_class' | 'key' | 'mixin'>
+): boolean {
+  return (
+    getRawDraftValue(attribute, draft) === null && getClearedAttributes(draft).includes(getClearedAttributeKey(attribute))
+  )
+}
+
+function getDraftValue (attribute: CreateIssueAttribute, draft: Record<string, unknown>): unknown {
+  return isCreateIssueAttributeCleared(draft, attribute) ? undefined : getRawDraftValue(attribute, draft)
+}
+
+function setDraftValue<T> (draft: T, attribute: CreateIssueAttribute, value: unknown): T {
   if (!attribute.mixin) return { ...draft, [attribute.key]: value }
   const result: Record<string, unknown> = { ...(draft as Record<string, unknown>) }
   const current = result[attribute._class]
@@ -73,6 +101,25 @@ export function setCreateIssueAttributeValue<T> (draft: T, attribute: CreateIssu
     [attribute.key]: value
   }
   return result as T
+}
+
+function setDraftCleared<T> (draft: T, attribute: CreateIssueAttribute, cleared: boolean): T {
+  const result: Record<string, unknown> = { ...(draft as Record<string, unknown>) }
+  const key = getClearedAttributeKey(attribute)
+  const values = getClearedAttributes(result).filter((value) => value !== key)
+  if (cleared) values.push(key)
+  if (values.length > 0) {
+    result[clearedAttributesKey] = values
+  } else {
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+    delete result[clearedAttributesKey]
+  }
+  return result as T
+}
+
+export function setCreateIssueAttributeValue<T> (draft: T, attribute: CreateIssueAttribute, value: unknown): T {
+  const result = setDraftValue(draft, attribute, value === undefined ? null : value)
+  return setDraftCleared(result, attribute, value === undefined)
 }
 
 function hasDraftValue (attribute: CreateIssueAttribute, draft: Record<string, unknown>): boolean {
@@ -135,6 +182,7 @@ export function fillCreateIssueAttributeDefaults<T> (attributes: CreateIssueAttr
   let result = draft
   for (const attribute of attributes) {
     if (
+      !isCreateIssueAttributeCleared(result as Record<string, unknown>, attribute) &&
       getDraftValue(attribute, result as Record<string, unknown>) === undefined &&
       attribute.attr.defaultValue != null
     ) {
@@ -186,6 +234,7 @@ export function removeChangedTaskTypeValues<T> (
       } else {
         result = withoutKey(result, previous.key)
       }
+      result = setDraftCleared(result, previous, false)
     }
   }
   return result as T
