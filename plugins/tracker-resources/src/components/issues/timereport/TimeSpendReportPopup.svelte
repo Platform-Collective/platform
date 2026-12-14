@@ -53,8 +53,9 @@
 
   let selectedTimeReportDay = getTimeReportDayType(data.date)
 
-  const initialValueText = formatTimeReportValue(data.value)
-  let valueText = initialValueText
+  const initialDuration = data.value
+  let valueText = formatTimeReportValue(initialDuration)
+  let valueEdited = false
   let hourUnits: string[] = []
   let minuteUnits: string[] = []
 
@@ -67,14 +68,15 @@
     } catch {}
   }
 
-  // Keep the stored value as is until the user changes the text
-  $: data.value =
-    valueText === initialValueText
-      ? (value?.value ?? initialValue?.value)
-      : parseTimeReportValue(valueText, hourUnits, minuteUnits)
+  $: data.value = valueEdited ? parseTimeReportValue(valueText, hourUnits, minuteUnits) : initialDuration
 
   function setValue(hours: number): void {
+    valueEdited = true
     valueText = formatTimeReportValue(hours)
+  }
+
+  function handleValueInput(): void {
+    valueEdited = true
   }
 
   export function canClose(): boolean {
@@ -130,7 +132,7 @@
     </div>
   {/if}
   <div class="flex-row-center gap-2">
-    <EditBox autoFocus bind:value={valueText} {placeholder} maxWidth="9rem" kind="editbox" />
+    <EditBox autoFocus bind:value={valueText} {placeholder} maxWidth="9rem" kind="editbox" on:input={handleValueInput} />
     {#if data.value !== undefined && Number.isFinite(data.value) && data.value !== 0}
       <span class="flex-no-shrink content-dark-color">= {formatTimeReportValue(data.value)}</span>
     {/if}
