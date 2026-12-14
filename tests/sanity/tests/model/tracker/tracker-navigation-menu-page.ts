@@ -21,7 +21,8 @@ export class TrackerNavigationMenuPage extends CommonPage {
 
   issuesLinkForProject = (projectName: string): Locator =>
     this.page
-      .getByRole('button', { name: projectName, exact: true })
+      .locator('button.hulyNavGroup-header')
+      .filter({ has: this.page.locator('.hulyNavGroup-header__label').getByText(projectName, { exact: true }) })
       .locator('xpath=following-sibling::div[1]/a[contains(@href, "issues")]', { hasText: 'Issues' })
 
   milestonesLinkForProject = (projectName: string): Locator =>
