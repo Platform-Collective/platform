@@ -107,16 +107,13 @@ async function createClient (
 
   const { socketFactory, connectionTimeout } = options
 
-  // Created before the connection: the factory needs the handler up front. Events fired
-  // while connecting have no listeners yet; listeners see events from the first reconnect on.
+  // The factory needs the handler before the connection exists.
   const connectionListeners = new ListenerSet<ClientConnectEvent>('connection event')
 
   const clientFactory = await getResource(client.function.GetClient)
   const connection = await clientFactory(token, endpoint, {
     socketFactory,
     connectionTimeout,
-    // Only the event is passed on. `emit` never throws, so a failing listener
-    // cannot break or close the connection.
     onConnect: async (event) => {
       connectionListeners.emit(event)
     }
@@ -128,7 +125,6 @@ async function createClient (
 class PlatformClientImpl implements PlatformClient {
   private readonly client: TxOperations
   private readonly markup: MarkupOperations
-  // Every listener gets its own array, so it cannot change what the next listener receives.
   private readonly txListeners = new ListenerSet<Tx[]>('tx', (txes) => [...txes])
 
   constructor (
@@ -143,9 +139,7 @@ class PlatformClientImpl implements PlatformClient {
     this.client = new TxOperations(connection, account.primarySocialId)
     this.markup = createMarkupOperations(url, workspace, token, config)
 
-    // The connection calls `notify` with the transactions the server sent to it, after
-    // model transactions were applied to the local model. Listeners only read them:
-    // nothing they do is sent to the server or applied to the model.
+    // Called with the transactions received from the server.
     connection.notify = (...txes: Tx[]) => {
       this.txListeners.emit(txes)
     }
@@ -198,7 +192,7 @@ class PlatformClientImpl implements PlatformClient {
   }
 
   async close (): Promise<void> {
-    // Stop delivery first: nothing reaches listeners once close was requested.
+    // Stop delivery before closing.
     this.txListeners.close()
     this.connectionListeners.close()
     this.connection.notify = undefined

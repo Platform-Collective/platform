@@ -16,7 +16,7 @@
 import { type ClientConnectEvent, type Tx } from '@hcengineering/core'
 
 /**
- * Removes a listener added with one of the `on*` methods. Safe to call more than once.
+ * Removes a listener. Safe to call more than once.
  * @public
  */
 export type Unsubscribe = () => void
@@ -34,32 +34,24 @@ export type TxListener = (txes: Tx[]) => void
 export type ConnectionEventListener = (event: ClientConnectEvent) => void
 
 /**
- * Read-only subscriptions to what the server sends over the workspace connection.
- *
- * Subscribing is local to the client: it sends nothing to the server and cannot change
- * which transactions the server delivers. The server decides that for every connection
- * from the account's access rights, so a listener sees exactly what the connection
- * already receives and nothing more.
+ * Subscriptions to what the server sends over the workspace connection.
  * @public
  */
 export interface SubscriptionOperations {
   /**
    * Listen to transactions delivered by the server, including the ones caused by this client.
-   * Transactions missed while the connection was down are not replayed: reload the data
-   * you keep on `ClientConnectEvent.Reconnected` and `ClientConnectEvent.Refresh`
-   * (see {@link SubscriptionOperations.onConnectionEvent}).
+   * Missed transactions are not replayed: reload your data on `Reconnected` and `Refresh`.
    */
   onTx: (listener: TxListener) => Unsubscribe
 
   /**
-   * Listen to connection events (connected, reconnected, refresh required, upgrade, maintenance).
+   * Listen to connection events.
    */
   onConnectionEvent: (listener: ConnectionEventListener) => Unsubscribe
 }
 
 /**
- * A set of listeners isolated from each other and from the caller:
- * a listener that throws does not stop the others and never throws into `emit`.
+ * Listeners isolated from each other: one that throws does not stop the others.
  * @internal
  */
 export class ListenerSet<T> {
@@ -68,7 +60,7 @@ export class ListenerSet<T> {
 
   constructor (
     private readonly name: string,
-    // Gives every listener its own value, so one listener cannot change what the next one sees.
+    // Applied per listener, so listeners do not share a mutable value.
     private readonly copy: (value: T) => T = (value) => value
   ) {}
 
@@ -79,7 +71,7 @@ export class ListenerSet<T> {
     if (this.closed) {
       return () => {}
     }
-    // Wrap, so adding the same function twice gives two independent subscriptions.
+    // Wrap, so the same function can be added twice.
     const entry = (value: T): void => {
       listener(value)
     }
@@ -91,19 +83,19 @@ export class ListenerSet<T> {
 
   emit (value: T): void {
     if (this.closed) return
-    // Iterate over a snapshot: listeners may unsubscribe (or subscribe) while being called.
+    // Snapshot: listeners may unsubscribe while being called.
     for (const listener of Array.from(this.listeners)) {
       if (!this.listeners.has(listener)) continue
       try {
         listener(this.copy(value))
       } catch (err: any) {
-        // Only the error is reported. The value is not logged: transactions carry user data.
+        // Log the error only, not the value.
         console.error(`api-client: ${this.name} listener failed`, err)
       }
     }
   }
 
-  /** Drops all listeners; later `add` and `emit` calls do nothing. */
+  /** Drops all listeners; later calls do nothing. */
   close (): void {
     this.closed = true
     this.listeners.clear()

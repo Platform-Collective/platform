@@ -269,11 +269,9 @@ client.onConnectionEvent((event) => {
 })
 ```
 
-#### Security notes
+#### Notes
 
-- Subscribing is local to the client. It sends nothing to the server and cannot change which transactions the server delivers.
-- The server decides what each connection receives from the access rights of the account (space membership, private documents, guest and object access rules). A listener sees exactly what the connection already receives.
-- Listeners only read. Nothing a listener does is sent to the server or applied to the local model.
+- Subscribing sends nothing to the server.
 - Transactions contain user data. Do not log them.
 - After `close()` no listener is called.
 
