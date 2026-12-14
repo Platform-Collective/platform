@@ -275,10 +275,11 @@ class ElasticAdapter implements FullTextAdapter {
           return false
         }
         const error = err.meta?.body?.error
+        const analyzerReason = new RegExp(`analyzer\\s*\\[${escapeRegExp(this.analyzer)}\\]`, 'i')
         const analyzerRejected = [error, ...(error?.root_cause ?? [])].some(
           (cause) =>
-            cause?.type === 'mapper_parsing_exception' ||
-            (cause?.type === 'illegal_argument_exception' && /analyzer/i.test(cause.reason ?? ''))
+            (cause?.type === 'mapper_parsing_exception' || cause?.type === 'illegal_argument_exception') &&
+            analyzerReason.test(cause.reason ?? '')
         )
         if (!analyzerRejected) {
           return false
@@ -359,7 +360,21 @@ class ElasticAdapter implements FullTextAdapter {
           )
         } catch (err: any) {
           if (err.meta?.statusCode === 400 && err.meta?.body?.error?.type === 'resource_already_exists_exception') {
-            // Another pod created this index; use it and leave cleanup to that pod.
+            // Another pod created this index; use it only if it has the expected mapping.
+            const mapping = await ctx.with('get-mapping', { indexName }, () =>
+              this.client.indices.getMapping({ index: indexName })
+            )
+            const existingProperties = mapping.body[indexName]?.mappings.properties
+            const compatible = Object.entries(indexMappings.properties).every(([propName, propType]) => {
+              const existing = existingProperties?.[propName]
+              if (propName === 'fulltextSummary') {
+                return matchesFulltextMapping(existing, fulltextMapping)
+              }
+              return existing !== undefined && Object.entries(propType).every(([key, value]) => existing[key] === value)
+            })
+            if (!compatible) {
+              throw new Error(`Concurrently created index '${indexName}' has an incompatible mapping`)
+            }
             return true
           }
           if (

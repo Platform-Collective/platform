@@ -22,7 +22,11 @@ import { createElasticAdapter } from '../adapter'
 
 jest.mock('@elastic/elasticsearch', () => ({ Client: jest.fn(), errors: {} }), { virtual: true })
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }), { virtual: true })
-jest.mock('@hcengineering/core', () => ({}), { virtual: true })
+jest.mock(
+  '@hcengineering/core',
+  () => ({ escapeRegExp: (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }),
+  { virtual: true }
+)
 jest.mock('@hcengineering/platform', () => ({ getMetadata: jest.fn() }), { virtual: true })
 jest.mock(
   '@hcengineering/server-core',
@@ -312,6 +316,9 @@ describe('fulltext index initialization', () => {
           meta: { statusCode: 400, body: { error: { type: 'resource_already_exists_exception' } } }
         })
       )
+      client.indices.getMapping.mockImplementation(async ({ index }) => ({
+        body: { [index]: { mappings: ownedIndex(analyzer).mappings } }
+      }))
       const first = await createElasticAdapter('http://localhost:9200')
       const second = await createElasticAdapter('http://localhost:9200')
       // Both pods discover the old index before either finishes creating the new one.
@@ -325,6 +332,43 @@ describe('fulltext index initialization', () => {
       expect(client.index).toHaveBeenCalledWith(expect.objectContaining({ index: indexName }))
       expect(client.bulk.mock.calls[0][0].body[0].index._index).toBe(indexName)
       expect(client.search).toHaveBeenCalledWith(expect.objectContaining({ index: indexName }))
+    }
+  )
+
+  it('rejects an incompatible index created concurrently without deleting it', async () => {
+    process.env.ELASTIC_ANALYZER = 'russian'
+    const { client, ctx } = setup({ storage_index_v3: ownedIndex() })
+    const error = Object.assign(new Error('index already exists'), {
+      meta: { statusCode: 400, body: { error: { type: 'resource_already_exists_exception' } } }
+    })
+    client.indices.create.mockRejectedValue(error)
+    client.indices.getMapping.mockResolvedValue({
+      body: { storage_index_v3_russian: { mappings: ownedIndex().mappings } }
+    })
+    const adapter = await createElasticAdapter('http://localhost:9200')
+    expect(await adapter.initMapping(ctx)).toBe(false)
+    expect(client.indices.getMapping).toHaveBeenCalledWith({ index: 'storage_index_v3_russian' })
+    expect(client.indices.delete).not.toHaveBeenCalled()
+    expect(client.indices.putMapping).not.toHaveBeenCalled()
+    expect(client.index).not.toHaveBeenCalled()
+  })
+
+  it.each(['mapper_parsing_exception', 'illegal_argument_exception'])(
+    'retries an unrelated %s without pinning to an old index',
+    async (type) => {
+      process.env.ELASTIC_ANALYZER = 'russian'
+      const { client, context, ctx } = setup({ storage_index_v3: ownedIndex() })
+      const error = Object.assign(new Error('failed to parse field [modifiedOn]'), {
+        meta: { statusCode: 400, body: { error: { type, reason: 'failed to parse field [modifiedOn]' } } }
+      })
+      client.indices.create.mockRejectedValue(error)
+      const adapter = await createElasticAdapter('http://localhost:9200')
+      expect(await adapter.initMapping(ctx)).toBe(false)
+      expect(await adapter.initMapping(ctx)).toBe(false)
+      expect(client.indices.create).toHaveBeenCalledTimes(2)
+      expect(client.indices.delete).not.toHaveBeenCalled()
+      expect(context.error).toHaveBeenCalledTimes(2)
+      expect(context.error).toHaveBeenLastCalledWith(error)
     }
   )
 
