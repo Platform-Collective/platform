@@ -67,6 +67,7 @@
     "PushSubscribeError": "Could not subscribe to push notifications. Please try again.",
     "PushSubscribeErrorPermissionDenied": "Notification permission was denied. Allow notifications for this site in your browser settings.",
     "PushSubscribeErrorNetwork": "Could not reach the push service. Check your connection and try again.",
+    "PushSubscribeErrorBrowserBrave": "Brave couldn’t complete push setup. In Brave on desktop, go to Settings → Privacy and security to check “Use Google services for push messaging”. If it’s off, turn it on, restart Brave, and try again. If the option is missing or already on, check your internet connection and try again.",
     "PushSubscribeErrorNotSupported": "Push notifications are not supported by this browser.",
     "PushOnDesktop": "Not available in the desktop app",
     "AlreadySubscribed": "This browser is already subscribed",

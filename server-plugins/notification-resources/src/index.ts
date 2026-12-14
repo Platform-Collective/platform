@@ -62,18 +62,10 @@ import { getResource, translate } from '@hcengineering/platform'
 import { getAccountBySocialId, getEmployeesBySocialIds } from '@hcengineering/server-contact'
 import { type TriggerControl } from '@hcengineering/server-core'
 import { NOTIFICATION_BODY_SIZE, ReceiverInfo, SenderInfo } from '@hcengineering/server-notification'
-import { markupToText, stripTags } from '@hcengineering/text-core'
+import { stripTags } from '@hcengineering/text-core'
 
 import { OnInboxNotificationCreate, PushNotificationsHandler } from './push'
-import {
-  AvailableProvidersCache,
-  AvailableProvidersCacheKey,
-  Content,
-  ContextsCache,
-  ContextsCacheKey,
-  NotifyParams,
-  NotifyResult
-} from './types'
+import { Content, ContextsCache, ContextsCacheKey, NotifyParams, NotifyResult } from './types'
 import {
   getHTMLPresenter,
   getNotificationContent,
@@ -85,6 +77,7 @@ import {
   getTextPresenter,
   isMixinTx,
   isShouldNotifyTx,
+  cacheNotificationProviderDecision,
   isUserEmployeeInFieldValueTypeMatch,
   mentionTypeMatch,
   messageToMarkup,
@@ -92,6 +85,7 @@ import {
   replaceAll,
   updateNotifyContextsSpace
 } from './utils'
+import { notificationMailMarkupToText } from './notification-mail-markup'
 
 export async function getCommonNotificationTxes (
   ctx: MeasureContext,
@@ -134,10 +128,7 @@ export async function getCommonNotificationTxes (
   )
 
   if (notificationTx !== undefined) {
-    const availableProviders: AvailableProvidersCache =
-      control.contextCache.get(AvailableProvidersCacheKey) ?? new Map()
-    availableProviders.set(notificationTx.objectId, Array.from(notifyResult.keys()))
-    control.contextCache.set(AvailableProvidersCacheKey, availableProviders)
+    cacheNotificationProviderDecision(control, notificationTx.objectId, notifyResult)
   }
 
   return res
@@ -211,14 +202,14 @@ export async function getContentByTemplate (
     control.hierarchy.isDerived(notificationData._class, notification.class.MentionInboxNotification)
   ) {
     const messageContent = (notificationData as MentionInboxNotification).messageHtml
-    const text = messageContent !== undefined ? markupToText(messageContent) : undefined
+    const text = messageContent !== undefined ? notificationMailMarkupToText(messageContent) : undefined
     params.body = text ?? params.body
     params.message = text ?? params.message
   }
 
   if (message !== undefined) {
     const markup = await messageToMarkup(control, message)
-    params.message = markup !== undefined ? markupToText(markup) : (params.message ?? '')
+    params.message = markup !== undefined ? notificationMailMarkupToText(markup) : (params.message ?? '')
   } else if (params.message === undefined) {
     params.message = params.body ?? ''
   }
@@ -227,12 +218,15 @@ export async function getContentByTemplate (
   const app = control.branding?.title ?? 'Huly'
   const linkText = await translate(notification.string.ViewIn, { app })
 
-  params.link = `<a href='${link}'>${linkText}</a>`
-
+  params.link = link
   const text = fillTemplate(notificationType.templates.textTemplate, sender, textPart, data, params)
-  const htmlPart = await getHtmlPart(doc, control)
-  const html = fillTemplate(notificationType.templates.htmlTemplate, sender, htmlPart ?? textPart, data, params)
   const subject = fillTemplate(notificationType.templates.subjectTemplate, sender, textPart, data, params)
+
+  const htmlPart = await getHtmlPart(doc, control)
+  const html = fillTemplate(notificationType.templates.htmlTemplate, sender, htmlPart ?? textPart, data, {
+    ...params,
+    link: `<a href='${link}'>${linkText}</a>`
+  })
 
   if (subject === '') return
 
@@ -643,12 +637,7 @@ export async function getNotificationTxes (
       )
 
       if (notificationTx !== undefined) {
-        const current: AvailableProvidersCache = control.contextCache.get(AvailableProvidersCacheKey) ?? new Map()
-        const providers = Array.from(notifyResult.keys())
-        if (providers.length > 0) {
-          current.set(notificationTx.objectId, providers)
-          control.contextCache.set('AvailableNotificationProviders', current)
-        }
+        cacheNotificationProviderDecision(control, notificationTx.objectId, notifyResult)
       }
     } else {
       const context = getDocNotifyContext(control, docNotifyContexts, message.attachedTo, receiver.account)

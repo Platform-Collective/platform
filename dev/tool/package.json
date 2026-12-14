@@ -14,7 +14,7 @@
     "_phase:bundle": "rushx bundle",
     "_phase:docker-build": "rushx docker:build",
     "_phase:docker-staging": "rushx docker:staging",
-    "bundle": "node ../../common/scripts/esbuild.js --entry=src/__start.ts --keep-names=true --external=snappy --sourcemap=external --define:MODEL_VERSION --define:GIT_REVISION",
+    "bundle": "node ../../common/scripts/esbuild.js --entry=src/__start.ts --keep-names=true --external=snappy --sourcemap=external --define=MODEL_VERSION --define=GIT_REVISION",
     "docker:build": "node ../../common/scripts/bash.js ../../common/scripts/docker_build.sh platformcollective/tool",
     "docker:tbuild": "docker build -t platformcollective/tool . --platform=linux/amd64 && node ../../common/scripts/bash.js ../../common/scripts/docker_tag_push.sh platformcollective/tool",
     "docker:abuild": "docker build -t platformcollective/tool . --platform=linux/arm64 && node ../../common/scripts/bash.js ../../common/scripts/docker_tag_push.sh platformcollective/tool",
