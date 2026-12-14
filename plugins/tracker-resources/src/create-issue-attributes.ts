@@ -84,7 +84,8 @@ export function isCreateIssueAttributeCleared (
   attribute: Pick<CreateIssueAttribute, '_class' | 'key' | 'mixin'>
 ): boolean {
   return (
-    getRawDraftValue(attribute, draft) === null && getClearedAttributes(draft).includes(getClearedAttributeKey(attribute))
+    getRawDraftValue(attribute, draft) === null &&
+    getClearedAttributes(draft).includes(getClearedAttributeKey(attribute))
   )
 }
 
