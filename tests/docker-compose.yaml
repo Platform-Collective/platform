@@ -71,7 +71,7 @@ services:
       - POSTGRES_DB=postgres
     restart: unless-stopped
   redpanda:
-    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    image: redpandadata/redpanda:v24.3.6
     command:
       - redpanda
       - start
@@ -96,7 +96,7 @@ services:
       timeout: 5s
       retries: 10
   redpanda_console:
-    image: docker.redpanda.com/redpandadata/console:v2.8.3
+    image: redpandadata/console:v2.8.3
     entrypoint: /bin/sh
     command: -c 'echo "$$CONSOLE_CONFIG_FILE" > /tmp/config.yml; /app/console'
     environment:
