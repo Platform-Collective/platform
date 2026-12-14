@@ -46,7 +46,7 @@
   export let hasDropdown: boolean = true
   export let noFocus: boolean = false
 
-  const dispatch = createEventDispatcher<{ 'dropdown-selected': SelectPopupValueType['id'] }>()
+  const dispatch = createEventDispatcher()
 
   function openDropdown(ev: MouseEvent): void {
     showPopup(SelectPopup, { value: dropdownItems }, eventToHTMLElement(ev), (res) => {
