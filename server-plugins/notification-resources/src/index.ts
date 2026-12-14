@@ -62,7 +62,7 @@ import { getResource, translate } from '@hcengineering/platform'
 import { getAccountBySocialId, getEmployeesBySocialIds } from '@hcengineering/server-contact'
 import { type TriggerControl } from '@hcengineering/server-core'
 import { NOTIFICATION_BODY_SIZE, ReceiverInfo, SenderInfo } from '@hcengineering/server-notification'
-import { markupToText, stripTags } from '@hcengineering/text-core'
+import { stripTags } from '@hcengineering/text-core'
 
 import { OnInboxNotificationCreate, PushNotificationsHandler } from './push'
 import { Content, ContextsCache, ContextsCacheKey, NotifyParams, NotifyResult } from './types'
@@ -85,6 +85,7 @@ import {
   replaceAll,
   updateNotifyContextsSpace
 } from './utils'
+import { notificationMailMarkupToText } from './notification-mail-markup'
 
 export async function getCommonNotificationTxes (
   ctx: MeasureContext,
@@ -201,14 +202,14 @@ export async function getContentByTemplate (
     control.hierarchy.isDerived(notificationData._class, notification.class.MentionInboxNotification)
   ) {
     const messageContent = (notificationData as MentionInboxNotification).messageHtml
-    const text = messageContent !== undefined ? markupToText(messageContent) : undefined
+    const text = messageContent !== undefined ? notificationMailMarkupToText(messageContent) : undefined
     params.body = text ?? params.body
     params.message = text ?? params.message
   }
 
   if (message !== undefined) {
     const markup = await messageToMarkup(control, message)
-    params.message = markup !== undefined ? markupToText(markup) : (params.message ?? '')
+    params.message = markup !== undefined ? notificationMailMarkupToText(markup) : (params.message ?? '')
   } else if (params.message === undefined) {
     params.message = params.body ?? ''
   }
