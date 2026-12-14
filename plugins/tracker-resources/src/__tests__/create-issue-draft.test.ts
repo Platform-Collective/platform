@@ -7,10 +7,10 @@
 import core, { ClassifierKind, fillDefaults, Hierarchy, TxFactory } from '@hcengineering/core'
 import type { Class, Doc, DocData, Mixin, Ref } from '@hcengineering/core'
 import type { IntlString } from '@hcengineering/platform'
+import { DraftController } from '@hcengineering/presentation'
 import type { TaskType } from '@hcengineering/task'
 import tracker, { IssuePriority } from '@hcengineering/tracker'
 import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
-import { DraftController } from '../../../../packages/presentation/src/drafts'
 import {
   fillCreateIssueAttributeDefaults,
   getCreateIssueAttributes,
@@ -19,9 +19,10 @@ import {
 } from '../create-issue-attributes'
 import { fillIssueDefaults } from '../issue-defaults'
 
-jest.mock('@hcengineering/presentation', () =>
-  jest.requireActual('../../../../packages/presentation/src/required-value')
-)
+jest.mock('@hcengineering/presentation', () => ({
+  ...jest.requireActual('../../../../packages/presentation/src/required-value'),
+  DraftController: jest.requireActual('../../../../packages/presentation/src/drafts').DraftController
+}))
 
 jest.mock('@hcengineering/text', () => ({
   isEmptyMarkup: (value: string) => value.trim() === ''
@@ -166,11 +167,8 @@ describe('create issue draft recovery', () => {
 
         fillDefaults(hierarchy, reopened, tracker.class.Issue)
         const restored = fillCreateIssueAttributeDefaults(taskTypeAttributes, reopened)
-        const issueValues = getCreateIssueAttributeValues(issueAttributes, restored as unknown as Record<string, unknown>)
-        const taskTypeValues = getCreateIssueAttributeValues(
-          taskTypeAttributes,
-          restored as unknown as Record<string, unknown>
-        )
+        const issueValues = getCreateIssueAttributeValues(issueAttributes, { ...restored })
+        const taskTypeValues = getCreateIssueAttributeValues(taskTypeAttributes, { ...restored })
         const payload = { ...issueValues } as unknown as DocData<Issue>
         fillIssueDefaults(hierarchy, restored, payload)
 
@@ -185,10 +183,7 @@ describe('create issue draft recovery', () => {
       fillDefaults(hierarchy, untouched, tracker.class.Issue)
       const restoredUntouched = fillCreateIssueAttributeDefaults(taskTypeAttributes, untouched)
       expect(
-        getCreateIssueAttributeValues(
-          [...issueAttributes, ...taskTypeAttributes],
-          restoredUntouched as unknown as Record<string, unknown>
-        )
+        getCreateIssueAttributeValues([...issueAttributes, ...taskTypeAttributes], { ...restoredUntouched })
       ).toEqual({ issueEnum: 'Open', taskTypeEnum: 'Open' })
     } finally {
       controller.destroy()
