@@ -99,4 +99,19 @@
       flex-wrap: nowrap;
     }
   }
+
+  :global(.activityMessage) .content {
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+
+    &.preview {
+      flex-wrap: wrap;
+    }
+
+    > .overflow-label {
+      white-space: inherit;
+      word-break: inherit;
+    }
+  }
 </style>

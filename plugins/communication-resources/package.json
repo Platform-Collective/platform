@@ -6,6 +6,8 @@
   "license": "EPL-2.0",
   "scripts": {
     "build": "compile ui",
+    "test": "jest --passWithNoTests --silent",
+    "_phase:test": "jest --passWithNoTests --silent",
     "format": "format src",
     "svelte-check": "do-svelte-check",
     "_phase:svelte-check": "do-svelte-check",
@@ -55,6 +57,7 @@
     "@hcengineering/contact-resources": "workspace:^0.7.0",
     "@hcengineering/core": "workspace:^0.7.26",
     "@hcengineering/emoji": "workspace:^0.7.0",
+    "@hcengineering/gif": "workspace:^0.7.0",
     "@hcengineering/emoji-resources": "workspace:^0.7.0",
     "@hcengineering/platform": "workspace:^0.7.20",
     "@hcengineering/presence-resources": "workspace:^0.7.0",

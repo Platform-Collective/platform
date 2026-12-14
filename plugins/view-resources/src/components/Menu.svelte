@@ -32,7 +32,8 @@
 
   let loaded = false
 
-  const order: Record<ActionGroup, number> = {
+  const order: Record<ActionGroup | 'primary', number> = {
+    primary: 0,
     create: 1,
     edit: 2,
     copy: 3,
@@ -55,11 +56,12 @@
       }
       return true
     })
+    filtered.sort((a, b) => (a.context.menuOrder ?? Infinity) - (b.context.menuOrder ?? Infinity))
     const newActions: Action[] = filtered.map((a) => ({
       label: a.label,
       icon: a.icon as Asset,
       inline: a.inline,
-      group: a.context.group ?? 'other',
+      group: a.context.menuOrder !== undefined ? 'primary' : (a.context.group ?? 'other'),
       action: async (_: any, evt: Event) => {
         if (overrides?.has(a._id)) {
           overrides.get(a._id)?.(object, evt)
