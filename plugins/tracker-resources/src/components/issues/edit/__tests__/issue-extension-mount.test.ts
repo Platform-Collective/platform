@@ -11,9 +11,9 @@ import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 interface Component {
   $destroy: () => void
 }
-type Constructor = new (options: { target: HTMLElement; props?: Record<string, unknown> }) => Component
+type Constructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => Component
 
-async function renderIssue(readonly: boolean): Promise<{ target: HTMLElement; close: () => void }> {
+async function renderIssue (readonly: boolean): Promise<{ target: HTMLElement, close: () => void }> {
   const cache = new Map<string, { exports: Record<string, unknown> }>()
   const root = dirname(require.resolve('svelte/package.json'))
   const options = { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
@@ -39,7 +39,7 @@ async function renderIssue(readonly: boolean): Promise<{ target: HTMLElement; cl
       query.extension === 'actions' ? [{ component: action, props: {}, extension: 'actions' }] : [],
     update: async () => {}
   }
-  function evaluate(
+  function evaluate (
     source: string,
     mod: { exports: Record<string, unknown> },
     localRequire: (id: string) => unknown
@@ -49,7 +49,7 @@ async function renderIssue(readonly: boolean): Promise<{ target: HTMLElement; cl
     new Function('require', 'module', 'exports', code)(localRequire, mod, mod.exports)
     return mod.exports
   }
-  function loadRuntime(filename: string): Record<string, unknown> {
+  function loadRuntime (filename: string): Record<string, unknown> {
     const existing = cache.get(filename)
     if (existing !== undefined) return existing.exports
     const mod: { exports: Record<string, unknown> } = { exports: {} }
@@ -60,10 +60,10 @@ async function renderIssue(readonly: boolean): Promise<{ target: HTMLElement; cl
       return require(id)
     })
   }
-  function runtime(id: string): Record<string, unknown> {
+  function runtime (id: string): Record<string, unknown> {
     return loadRuntime(resolve(root, 'src/runtime', id === 'svelte' ? 'index.js' : `${id.slice(7)}/index.js`))
   }
-  function component(source: string, filename: string): Constructor {
+  function component (source: string, filename: string): Constructor {
     const javascript = source.replace(/<script lang="ts">([\s\S]*?)<\/script>/, (_, script: string) => {
       const output = transpileModule(script, {
         compilerOptions: { ...options, module: ModuleKind.ESNext, verbatimModuleSyntax: true }
