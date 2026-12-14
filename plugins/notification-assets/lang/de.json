@@ -67,11 +67,14 @@
     "PushSubscribeError": "Push-Benachrichtigungen konnten nicht abonniert werden. Bitte versuchen Sie es erneut.",
     "PushSubscribeErrorPermissionDenied": "Die Benachrichtigungsberechtigung wurde verweigert. Erlauben Sie Benachrichtigungen für diese Website in den Browsereinstellungen.",
     "PushSubscribeErrorNetwork": "Der Push-Dienst konnte nicht erreicht werden. Überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "PushSubscribeErrorBrowserBrave": "Die Push-Einrichtung in Brave konnte nicht abgeschlossen werden. Prüfen Sie in der Desktop-Version von Brave unter Einstellungen → Datenschutz und Sicherheit, ob „Google-Dienste für Push-Nachrichten verwenden“ eingeschaltet ist. Falls nicht, schalten Sie die Option ein, starten Sie Brave neu und versuchen Sie es erneut. Wenn die Option fehlt oder bereits eingeschaltet ist, prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
     "PushSubscribeErrorNotSupported": "Push-Benachrichtigungen werden von diesem Browser nicht unterstützt.",
     "PushOnDesktop": "In der Desktop-App nicht verfügbar",
     "AlreadySubscribed": "Dieser Browser ist bereits abonniert",
     "PushNotConfigured": "Push-Benachrichtigungen sind auf diesem Server nicht konfiguriert",
     "PushNotSupported": "Von diesem Browser nicht unterstützt",
-    "PushDenied": "Benachrichtigungen sind in den Browsereinstellungen blockiert"
+    "PushDenied": "Benachrichtigungen sind in den Browsereinstellungen blockiert",
+    "WorkspaceDefaults": "Workspace-Standards",
+    "WorkspaceDefaultsDescription": "Diese Einstellungen gelten für alle Benutzer des Workspaces, die sie nicht selbst geändert haben. Benutzer können sie in ihren eigenen Einstellungen weiterhin überschreiben. Benutzer, die eine Benachrichtigung früher in ihren eigenen Einstellungen geändert haben, behalten dafür ihren eigenen Wert."
   }
 }
