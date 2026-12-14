@@ -5,7 +5,8 @@
 
 import type { Ref, Space } from '@hcengineering/core'
 import type { Issue } from '@hcengineering/tracker'
-import { SvelteComponent, tick } from 'svelte'
+import { tick } from 'svelte'
+import type { SvelteComponent } from 'svelte'
 import TimeSpendReportPopup from '../TimeSpendReportPopup.svelte'
 import { saveTimeSpendReport, type SaveTimeSpendReportOptions } from '../create-time-spend-report'
 

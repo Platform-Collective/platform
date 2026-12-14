@@ -111,7 +111,7 @@
   label={value === undefined ? tracker.string.TimeSpendReportAdd : tracker.string.TimeSpendReportValue}
   {canSave}
   okAction={save}
-  gap={'gapV-4'}
+  gap="gapV-4"
   on:close
   okLabel={value === undefined ? presentation.string.Create : presentation.string.Save}
   on:changeContent
@@ -161,27 +161,27 @@
       <span slot="content">8<Label label={tracker.string.HourLabel} /></span>
     </Button>
   </div>
-  <EditBox bind:value={data.description} placeholder={tracker.string.TimeSpendReportDescription} kind={'editbox'} />
+  <EditBox bind:value={data.description} placeholder={tracker.string.TimeSpendReportDescription} kind="editbox" />
   <svelte:fragment slot="pool">
     <UserBox
       _class={contact.mixin.Employee}
       label={contact.string.Employee}
-      kind={'regular'}
-      size={'large'}
+      kind="regular"
+      size="large"
       bind:value={data.employee}
       showNavigate={false}
     />
     <TimeReportDayDropdown
-      kind={'regular'}
-      size={'large'}
+      kind="regular"
+      size="large"
       bind:selected={selectedTimeReportDay}
       on:selected={({ detail }) => (data.date = getTimeReportDate(detail))}
     />
     <DatePresenter
       bind:value={data.date}
       editable
-      kind={'regular'}
-      size={'large'}
+      kind="regular"
+      size="large"
       on:change={({ detail }) => (selectedTimeReportDay = getTimeReportDayType(detail))}
     />
   </svelte:fragment>
