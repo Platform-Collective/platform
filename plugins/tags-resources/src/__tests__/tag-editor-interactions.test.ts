@@ -25,11 +25,9 @@ jest.mock('@hcengineering/core', () => ({
   toIdMap: (documents: Doc[]): Map<Ref<Doc>, Doc> => new Map(documents.map((doc) => [doc._id, doc]))
 }))
 jest.mock('@hcengineering/platform', () => ({
-  translateCB: jest.fn(
-    (_label: string, _params: unknown, _language: string, onTranslate: (label: string) => void) => {
-      onTranslate(_label === 'IssueLabels' ? 'Issue labels' : 'Labels')
-    }
-  )
+  translateCB: jest.fn((_label: string, _params: unknown, _language: string, onTranslate: (label: string) => void) => {
+    onTranslate(_label === 'IssueLabels' ? 'Issue labels' : 'Labels')
+  })
 }))
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
