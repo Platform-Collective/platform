@@ -28,6 +28,7 @@ export interface LibreOfficeConfig {
   timeout: number // conversion timeout in milliseconds
   firstPageOnly: boolean // export only the first page of the document (requires LibreOffice 7.4+)
   embeddedThumbnails: boolean // use thumbnails stored inside of documents for small previews
+  embeddedConcurrency: number // maximum number of embedded thumbnails read at the same time
   maxFileSize: number // documents larger than this size in bytes are not converted
 }
 
@@ -61,6 +62,7 @@ const config: Config = (() => {
       timeout: parsePositiveInt(process.env.LIBREOFFICE_TIMEOUT, 60) * 1000,
       firstPageOnly: process.env.LIBREOFFICE_FIRST_PAGE_ONLY !== 'false',
       embeddedThumbnails: process.env.LIBREOFFICE_EMBEDDED_THUMBNAILS !== 'false',
+      embeddedConcurrency: parsePositiveInt(process.env.LIBREOFFICE_EMBEDDED_CONCURRENCY, 4),
       maxFileSize: parsePositiveInt(process.env.LIBREOFFICE_MAX_FILE_SIZE, 50) * 1024 * 1024
     }
   }

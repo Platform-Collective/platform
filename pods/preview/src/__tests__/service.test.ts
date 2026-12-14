@@ -14,10 +14,13 @@
 //
 import { MeasureMetricsContext, type WorkspaceUuid } from '@hcengineering/core'
 import type { StorageAdapter } from '@hcengineering/server-core'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 
 import { type Cache } from '../cache'
 import { NotFoundError } from '../error'
-import { createPreviewService, type PreviewService, type ThumbnailParams } from '../service'
+import { createPreviewService, isLargeEnough, type PreviewService, type ThumbnailParams } from '../service'
 import { type TemporaryDir } from '../tempdir'
 import { type PreviewFile } from '../types'
 import { transformImage } from '../utils/sharp'
@@ -316,14 +319,14 @@ describe('PreviewService', () => {
       expect(transform).toHaveBeenCalledWith('/tmp/source-doc', expect.anything(), expect.anything())
     })
 
-    it('should convert the document when size is not limited', async () => {
+    it('should convert the document when original size is requested', async () => {
       mockEmbedded.mockResolvedValue(embedded)
       const service = createService(10)
 
       const promise = service.thumbnail(ctx, workspace, 'doc', {
         fit: 'contain',
         format: 'webp',
-        width: 100,
+        width: undefined,
         height: undefined
       })
       await flush()
@@ -331,6 +334,146 @@ describe('PreviewService', () => {
 
       await promise
       expect(mockEmbedded).not.toHaveBeenCalled()
+    })
+
+    it.each(['cover', 'contain'] as const)(
+      'should use embedded thumbnail when only width is requested (%s)',
+      async (fit) => {
+        mockEmbedded.mockResolvedValue(embedded)
+        const service = createService(10)
+
+        await expect(
+          service.thumbnail(ctx, workspace, 'doc', { fit, format: 'webp', width: 200, height: undefined })
+        ).resolves.toBeDefined()
+
+        expect(mockGenerate).not.toHaveBeenCalled()
+        expect(transform).toHaveBeenCalledWith('/tmp/embedded', expect.anything(), expect.anything())
+      }
+    )
+
+    it('should use embedded thumbnail when only height is requested', async () => {
+      mockEmbedded.mockResolvedValue(embedded)
+      const service = createService(10)
+
+      await expect(
+        service.thumbnail(ctx, workspace, 'doc', { fit: 'cover', format: 'webp', width: undefined, height: 150 })
+      ).resolves.toBeDefined()
+
+      expect(mockGenerate).not.toHaveBeenCalled()
+    })
+
+    it('should convert the document when embedded thumbnail is shorter than requested height', async () => {
+      // 256x181, so a width of 256 would be enough
+      mockEmbedded.mockResolvedValue(embedded)
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', {
+        fit: 'cover',
+        format: 'webp',
+        width: undefined,
+        height: 200
+      })
+      await flush()
+      complete('doc')
+
+      await promise
+      expect(transform).toHaveBeenCalledWith('/tmp/source-doc', expect.anything(), expect.anything())
+    })
+
+    it('should convert the document when wide embedded thumbnail is too short for the crop', async () => {
+      mockEmbedded.mockResolvedValue({ ...embedded, width: 256, height: 100 })
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', thumbnailParams(200))
+      await flush()
+      expect(mockEmbedded).toHaveBeenCalledTimes(1)
+      complete('doc')
+
+      await promise
+      expect(transform).toHaveBeenCalledWith('/tmp/source-doc', expect.anything(), expect.anything())
+    })
+
+    it('should use wide embedded thumbnail when it only has to fit into the box', async () => {
+      mockEmbedded.mockResolvedValue({ ...embedded, width: 256, height: 100 })
+      const service = createService(10)
+
+      await service.thumbnail(ctx, workspace, 'doc', { fit: 'contain', format: 'webp', width: 200, height: 200 })
+
+      expect(mockGenerate).not.toHaveBeenCalled()
+      expect(transform).toHaveBeenCalledWith('/tmp/embedded', expect.anything(), expect.anything())
+    })
+
+    it('should convert the document when embedded thumbnail cannot be processed', async () => {
+      mockEmbedded.mockResolvedValue(embedded)
+      transform.mockRejectedValueOnce(new Error('VipsJpeg: Corrupt JPEG data'))
+      const cache: Cache = { ...noCache, delete: jest.fn() }
+      const service = createService(10, cache)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))
+      await flush()
+      complete('doc')
+
+      await expect(promise).resolves.toBeDefined()
+      expect(transform).toHaveBeenNthCalledWith(1, '/tmp/embedded', expect.anything(), expect.anything())
+      expect(transform).toHaveBeenNthCalledWith(2, '/tmp/source-doc', expect.anything(), expect.anything())
+      // the broken embedded thumbnail is not used again
+      expect(cache.delete).toHaveBeenCalledWith('embedded/workspace/doc')
+    })
+
+    it('should not fall back to conversion when making thumbnail of the converted image fails', async () => {
+      transform.mockRejectedValueOnce(new Error('out of memory'))
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))
+      await flush()
+      complete('doc')
+
+      await expect(promise).rejects.toThrow('out of memory')
+      expect(mockGenerate).toHaveBeenCalledTimes(1)
+    })
+
+    it('should not mix up embedded thumbnail with the image of another blob', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'preview-service-test-'))
+      try {
+        const file = (name: string): string => {
+          const path = join(dir, name)
+          writeFileSync(path, name)
+          return path
+        }
+        const entries = new Map<string, PreviewFile>()
+        const cache: Cache = {
+          ...noCache,
+          enabled: () => true,
+          get: (key) => entries.get(key),
+          put: async (key, value) => {
+            entries.set(key, value)
+            return value
+          },
+          delete: (key) => entries.delete(key)
+        }
+        blobs.set('doc-embedded', DOC)
+        mockGenerate.mockImplementation(async (name: string) => ({
+          mimeType: 'image/png',
+          filePath: file(`source-${name}`)
+        }))
+        mockEmbedded.mockImplementation(async (name: string) => ({ ...embedded, filePath: file(`embedded-${name}`) }))
+        const service = createService(10, cache)
+
+        // the full size image of `doc-embedded` is generated and cached
+        await service.thumbnail(ctx, workspace, 'doc-embedded', thumbnailParams(1200))
+        expect(transform).toHaveBeenLastCalledWith(
+          join(dir, 'source-doc-embedded'),
+          expect.anything(),
+          expect.anything()
+        )
+
+        // and is not taken for the embedded thumbnail of `doc`
+        await service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))
+        expect(mockEmbedded).toHaveBeenCalledWith('doc')
+        expect(transform).toHaveBeenLastCalledWith(join(dir, 'embedded-doc'), expect.anything(), expect.anything())
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
     })
 
     it('should convert the document when embedded thumbnail is smaller than requested', async () => {
@@ -366,7 +509,7 @@ describe('PreviewService', () => {
       await Promise.all([
         service.thumbnail(ctx, workspace, 'doc', thumbnailParams(72)),
         service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144)),
-        service.thumbnail(ctx, workspace, 'doc', thumbnailParams(216))
+        service.thumbnail(ctx, workspace, 'doc', thumbnailParams(180))
       ])
 
       expect(mockEmbedded).toHaveBeenCalledTimes(1)
@@ -414,6 +557,15 @@ describe('PreviewService', () => {
       expect(mockGenerate).not.toHaveBeenCalled()
     })
 
+    it('should not generate thumbnail when embedded one cannot be processed', async () => {
+      mockEmbedded.mockResolvedValue({ mimeType: 'image/jpeg', filePath: '/tmp/embedded', width: 256, height: 181 })
+      ;(transformImage as jest.MockedFunction<typeof transformImage>).mockRejectedValueOnce(new Error('corrupted'))
+      const service = createService(10)
+
+      await expect(service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))).rejects.toBeInstanceOf(NotFoundError)
+      expect(mockGenerate).not.toHaveBeenCalled()
+    })
+
     it('should use embedded thumbnail for any size', async () => {
       mockEmbedded.mockResolvedValue({ mimeType: 'image/jpeg', filePath: '/tmp/embedded', width: 256, height: 181 })
       const service = createService(10)
@@ -451,5 +603,37 @@ describe('PreviewService', () => {
 
       await expect(promise).resolves.toBeDefined()
     })
+  })
+})
+
+describe('isLargeEnough', () => {
+  const image = { width: 256, height: 100 }
+  const params = (fit: ThumbnailParams['fit'], width?: number, height?: number): ThumbnailParams => ({
+    fit,
+    format: 'webp',
+    width,
+    height
+  })
+
+  it.each([
+    ['cover', 200, 100, true],
+    ['cover', 200, 200, false],
+    ['cover', 300, 50, false],
+    ['cover', 256, undefined, true],
+    ['cover', 257, undefined, false],
+    ['cover', undefined, 100, true],
+    ['cover', undefined, 101, false],
+    ['contain', 200, 200, true],
+    ['contain', 300, 100, true],
+    ['contain', 300, 200, false],
+    ['contain', undefined, 150, false],
+    ['cover', undefined, undefined, false],
+    ['contain', undefined, undefined, false]
+  ] as const)('%s %sx%s -> %s', (fit, width, height, expected) => {
+    expect(isLargeEnough(image, params(fit, width, height))).toBe(expected)
+  })
+
+  it('should not accept image without known size', () => {
+    expect(isLargeEnough({}, params('cover', 10, 10))).toBe(false)
   })
 })

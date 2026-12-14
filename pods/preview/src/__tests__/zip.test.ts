@@ -96,6 +96,32 @@ describe('readZipEntry', () => {
     expect(entry?.data.equals(thumbnail)).toBe(true)
   })
 
+  it('should not take end of central directory signature in the comment for the record', async () => {
+    // a forged record pointing to the beginning of the archive, where there is no central directory
+    const forged = Buffer.alloc(22)
+    forged.writeUInt32LE(0x06054b50, 0)
+    forged.writeUInt16LE(1, 8)
+    forged.writeUInt16LE(1, 10)
+    forged.writeUInt32LE(46, 12)
+    forged.writeUInt32LE(0, 16)
+    const comment = 'before ' + String.fromCharCode(...forged) + ' and some more text after the record'
+    const commented = makeZip([{ name: 'docProps/thumbnail.jpeg', data: thumbnail }], comment)
+    const { read } = reader(commented)
+
+    const entry = await readZipEntry(read, commented.length, ['docProps/thumbnail.jpeg'])
+
+    expect(entry?.data.equals(thumbnail)).toBe(true)
+  })
+
+  it('should read archive with data appended after it', async () => {
+    const appended = Buffer.concat([makeZip([{ name: 'docProps/thumbnail.jpeg', data: thumbnail }]), Buffer.alloc(64)])
+    const { read } = reader(appended)
+
+    const entry = await readZipEntry(read, appended.length, ['docProps/thumbnail.jpeg'])
+
+    expect(entry?.data.equals(thumbnail)).toBe(true)
+  })
+
   it('should ignore entries larger than allowed', async () => {
     const { read } = reader(zip)
 

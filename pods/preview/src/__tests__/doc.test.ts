@@ -29,7 +29,7 @@ jest.mock('../utils/pdf', () => ({ pdfToImage: jest.fn(async (_ctx: unknown, pdf
 jest.mock('../metadata', () => ({
   getImageMetadata: jest.fn(async () => ({ width: 100, height: 200 })),
   // an image is expected to start with a marker
-  getImageSize: jest.fn(async (image: Buffer) =>
+  decodeImageSize: jest.fn(async (image: Buffer) =>
     image.toString().startsWith('IMG') ? { width: 256, height: 181 } : undefined
   )
 }))
@@ -275,6 +275,43 @@ describe('DocProvider', () => {
 
       await expect(provider.embeddedThumbnail(ctx, workspace, 'blob', XLSX, blob.length)).resolves.toBeUndefined()
       expect(storage.partial).not.toHaveBeenCalled()
+    })
+
+    it('should not read more embedded thumbnails at once than allowed', async () => {
+      blob = makeZip([content, { name: 'docProps/thumbnail.jpeg', data: image }])
+      let active = 0
+      let maxActive = 0
+      storage.partial.mockImplementation(
+        async (_ctx: unknown, _ws: unknown, _name: string, offset: number, length: number) => {
+          active++
+          maxActive = Math.max(maxActive, active)
+          await new Promise((resolve) => setTimeout(resolve, 10))
+          active--
+          return Readable.from([blob.subarray(offset, offset + length)])
+        }
+      )
+      const provider = createProvider({ embeddedConcurrency: 2 })
+
+      const names = ['blob-1', 'blob-2', 'blob-3', 'blob-4', 'blob-5']
+      const thumbnails = await Promise.all(
+        names.map((name) => provider.embeddedThumbnail(ctx, workspace, name, XLSX, blob.length))
+      )
+
+      expect(thumbnails.every((it) => it !== undefined)).toBe(true)
+      expect(new Set(storage.partial.mock.calls.map((call) => call[2]))).toEqual(new Set(names))
+      expect(maxActive).toBe(2)
+    })
+
+    it('should not wait for conversions to read embedded thumbnail', async () => {
+      blob = makeZip([content, { name: 'docProps/thumbnail.jpeg', data: image }])
+      const provider = createProvider({ concurrency: 1 })
+
+      const conversion = provider.image(ctx, workspace, 'other', XLSX)
+      await started(1)
+
+      await expect(provider.embeddedThumbnail(ctx, workspace, 'blob', XLSX, blob.length)).resolves.toBeDefined()
+      conversions[0].resolve()
+      await conversion
     })
 
     it('should return undefined when storage fails', async () => {

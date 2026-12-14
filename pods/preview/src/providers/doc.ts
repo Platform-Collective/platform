@@ -21,7 +21,7 @@ import { writeFile } from 'fs/promises'
 import { pipeline } from 'stream/promises'
 
 import { streamToBuffer } from '../cache'
-import { getImageMetadata, getImageSize } from '../metadata'
+import { decodeImageSize, getImageMetadata } from '../metadata'
 import { TemporaryDir } from '../tempdir'
 import { type PreviewFile, type PreviewMetadata, type PreviewProvider } from '../types'
 import { pdfToImage } from '../utils/pdf'
@@ -84,6 +84,8 @@ export interface DocProviderOptions extends DocToPdfOptions {
   concurrency?: number
   // use thumbnails stored inside of documents
   embeddedThumbnails?: boolean
+  // maximum number of embedded thumbnails read and decoded at the same time
+  embeddedConcurrency?: number
   // documents larger than this size in bytes are not converted
   maxBlobSize?: number
 }
@@ -92,6 +94,9 @@ export class DocProvider implements PreviewProvider {
   readonly selfLimited = true
   readonly maxBlobSize: number | undefined
   private readonly limiter: RateLimiter
+  // Reading embedded thumbnails is much cheaper than conversion, but still takes storage requests,
+  // unzipping and decoding, so it has its own limit and does not wait for LibreOffice slots
+  private readonly embeddedLimiter: RateLimiter
 
   constructor (
     private readonly storage: StorageAdapter,
@@ -99,6 +104,7 @@ export class DocProvider implements PreviewProvider {
     private readonly options: DocProviderOptions = {}
   ) {
     this.limiter = new RateLimiter(options.concurrency ?? 2)
+    this.embeddedLimiter = new RateLimiter(options.embeddedConcurrency ?? 4)
     this.maxBlobSize = options.maxBlobSize
   }
 
@@ -115,6 +121,16 @@ export class DocProvider implements PreviewProvider {
       return undefined
     }
 
+    return await this.embeddedLimiter.exec(() => this.readEmbeddedThumbnail(ctx, workspace, name, names, size))
+  }
+
+  private async readEmbeddedThumbnail (
+    ctx: MeasureContext,
+    workspace: WorkspaceUuid,
+    name: string,
+    names: string[],
+    size: number
+  ): Promise<PreviewFile | undefined> {
     try {
       // only the zip directory and the thumbnail itself are read from the storage
       const read = async (offset: number, length: number): Promise<Buffer> => {
@@ -128,8 +144,8 @@ export class DocProvider implements PreviewProvider {
         return undefined
       }
 
-      // also makes sure it is an image that can be processed further
-      const dimensions = await getImageSize(entry.data)
+      // decoded as a whole, so a thumbnail with a valid header but corrupted data is not used
+      const dimensions = await decodeImageSize(entry.data)
       if (dimensions === undefined) {
         return undefined
       }

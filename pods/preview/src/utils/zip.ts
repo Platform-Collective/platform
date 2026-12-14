@@ -93,14 +93,8 @@ async function readCentralDirectory (read: ZipReader, size: number): Promise<Cen
   const tailOffset = size - tailSize
   const tail = await read(tailOffset, tailSize)
 
-  let eocd = -1
-  for (let i = tail.length - EOCD_SIZE; i >= 0; i--) {
-    if (tail.readUInt32LE(i) === EOCD_SIGNATURE) {
-      eocd = i
-      break
-    }
-  }
-  if (eocd === -1) {
+  const eocd = findEndOfCentralDirectory(tail)
+  if (eocd === undefined) {
     return undefined
   }
 
@@ -144,6 +138,28 @@ async function readCentralDirectory (read: ZipReader, size: number): Promise<Cen
   }
 
   return entries
+}
+
+/**
+ * Finds the end of central directory record in the tail of the archive.
+ *
+ * The archive comment may contain the record signature itself, so the record is the one
+ * whose comment ends exactly at the end of the archive. When there is no such record
+ * (some tools append data after the archive), the last signature found is used.
+ */
+function findEndOfCentralDirectory (tail: Buffer): number | undefined {
+  let fallback: number | undefined
+  for (let i = tail.length - EOCD_SIZE; i >= 0; i--) {
+    if (tail.readUInt32LE(i) !== EOCD_SIGNATURE) {
+      continue
+    }
+    const commentLength = tail.readUInt16LE(i + 20)
+    if (i + EOCD_SIZE + commentLength === tail.length) {
+      return i
+    }
+    fallback ??= i
+  }
+  return fallback
 }
 
 async function readEntry (read: ZipReader, entry: CentralEntry, maxSize: number): Promise<Buffer | undefined> {

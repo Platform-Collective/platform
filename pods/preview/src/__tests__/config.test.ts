@@ -20,6 +20,7 @@ const ENV_KEYS = [
   'LIBREOFFICE_CONCURRENCY',
   'LIBREOFFICE_FIRST_PAGE_ONLY',
   'LIBREOFFICE_EMBEDDED_THUMBNAILS',
+  'LIBREOFFICE_EMBEDDED_CONCURRENCY',
   'LIBREOFFICE_MAX_FILE_SIZE'
 ] as const
 
@@ -28,6 +29,7 @@ const DEFAULTS = {
   timeout: 60 * 1000,
   firstPageOnly: true,
   embeddedThumbnails: true,
+  embeddedConcurrency: 4,
   maxFileSize: 50 * 1024 * 1024
 }
 
@@ -66,6 +68,7 @@ describe('config', () => {
         LIBREOFFICE_CONCURRENCY: '4',
         LIBREOFFICE_FIRST_PAGE_ONLY: 'false',
         LIBREOFFICE_EMBEDDED_THUMBNAILS: 'false',
+        LIBREOFFICE_EMBEDDED_CONCURRENCY: '8',
         LIBREOFFICE_MAX_FILE_SIZE: '10'
       })
 
@@ -74,6 +77,7 @@ describe('config', () => {
         timeout: 30 * 1000,
         firstPageOnly: false,
         embeddedThumbnails: false,
+        embeddedConcurrency: 8,
         maxFileSize: 10 * 1024 * 1024
       })
     })
@@ -82,6 +86,7 @@ describe('config', () => {
       const config = loadConfig({
         LIBREOFFICE_TIMEOUT: value,
         LIBREOFFICE_CONCURRENCY: value,
+        LIBREOFFICE_EMBEDDED_CONCURRENCY: value,
         LIBREOFFICE_MAX_FILE_SIZE: value
       })
 

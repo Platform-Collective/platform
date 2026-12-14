@@ -195,6 +195,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
     timeoutMs: config.LibreOffice.timeout,
     firstPageOnly: config.LibreOffice.firstPageOnly,
     embeddedThumbnails: config.LibreOffice.embeddedThumbnails,
+    embeddedConcurrency: config.LibreOffice.embeddedConcurrency,
     maxBlobSize: config.LibreOffice.maxFileSize
   })
   const validators: ThumbnailValidators = new WeakMap()

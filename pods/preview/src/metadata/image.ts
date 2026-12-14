@@ -25,11 +25,20 @@ export interface ImageMetadata {
   blurhash: string
 }
 
-export async function getImageSize (image: Buffer | string): Promise<{ width: number, height: number } | undefined> {
-  const pipeline = sharp(image)
+// Images with more pixels are not decoded, so a small compressed file cannot take a lot of memory
+const MAX_DECODED_PIXELS = 4096 * 4096
+
+/**
+ * Decodes the whole image and returns its size after auto orientation.
+ *
+ * Unlike reading metadata, which only parses the header, this fails for images
+ * with corrupted or truncated pixel data, so the image can be processed further.
+ */
+export async function decodeImageSize (image: Buffer | string): Promise<{ width: number, height: number } | undefined> {
+  const pipeline = sharp(image, { failOn: 'warning', limitInputPixels: MAX_DECODED_PIXELS })
   try {
-    const { width, height } = await pipeline.metadata()
-    return width !== undefined && height !== undefined ? { width, height } : undefined
+    const { info } = await pipeline.rotate().raw().toBuffer({ resolveWithObject: true })
+    return info.width > 0 && info.height > 0 ? { width: info.width, height: info.height } : undefined
   } catch {
     return undefined
   } finally {

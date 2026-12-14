@@ -85,6 +85,7 @@ async function startPreview (accountsUrl?: string): Promise<PreviewServer> {
       timeout: 60 * 1000,
       firstPageOnly: true,
       embeddedThumbnails: true,
+      embeddedConcurrency: 4,
       maxFileSize: 50 * 1024 * 1024
     }
   })
