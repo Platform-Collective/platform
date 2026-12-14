@@ -200,8 +200,10 @@
    * PNPM documentation: https://pnpm.io/package_json#pnpmoverrides
    */
   "globalOverrides": {
-    // "example1": "^1.0.0",
-    // "example2": "npm:@company/example2@^1.0.0"
+    // Security: GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (handlebars via ts-jest)
+    "handlebars": "^4.7.10",
+    // Security: GHSA-ghv9-86vm-4v8m, GHSA-w3gc-668g-rf8f (cross-spawn via eslint/execa)
+    "cross-spawn": "^7.1.2"
   },
 
   /**
