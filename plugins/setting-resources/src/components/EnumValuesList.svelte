@@ -32,7 +32,7 @@
 
   let selected: string | undefined
   let dragValues: string[] | undefined
-  let opened: number | undefined = undefined
+  let opened: string | undefined = undefined
   const elements: HTMLElement[] = []
 
   function dragswap(ev: MouseEvent, item: string): boolean {
@@ -70,34 +70,23 @@
     dispatch('drop')
   }
 
-  const items: (DropdownIntlItem & { action: () => void })[] = [
+  const items: DropdownIntlItem[] = [
     {
       id: 'delete',
       icon: IconDelete,
-      label: setting.string.Delete,
-      action: () => {
-        if (opened !== undefined) {
-          remove(values[opened])
-          opened = undefined
-        }
-      }
+      label: setting.string.Delete
     }
   ]
 
-  function openPopup(ev: MouseEvent, n: number): void {
-    if (opened === undefined) {
-      opened = n
-      showPopup(ModernPopup, { items }, eventToHTMLElement(ev), (result) => {
-        if (typeof result === 'string') {
-          switch (result) {
-            case 'delete':
-              remove(values[n])
-              break
-          }
-        }
-        opened = undefined
-      })
-    }
+  function openPopup(ev: MouseEvent, option: string): void {
+    if (opened !== undefined) return
+    opened = option
+    showPopup(ModernPopup, { items }, eventToHTMLElement(ev), (result) => {
+      if (result === 'delete' && values.includes(option)) {
+        remove(option)
+      }
+      opened = undefined
+    })
   }
 
   const handleKeydown = (evt: KeyboardEvent): void => {
@@ -120,7 +109,7 @@
     draggable={!disableMouseOver}
     class="hulyTableAttr-content__row"
     class:disableMouseOver
-    class:hovered={opened === i && !disableMouseOver}
+    class:hovered={opened === item && !disableMouseOver}
     class:selected={selected === item}
     on:dragover|preventDefault={(ev) => {
       dragover(ev, item)
@@ -172,10 +161,10 @@
         icon={IconMoreV}
         iconProps={{ fill: 'var(--global-tertiary-TextColor)' }}
         size={'small'}
-        pressed={opened === i}
+        pressed={opened === item}
         hasMenu
         on:click={(ev) => {
-          openPopup(ev, i)
+          openPopup(ev, item)
         }}
       />
     {/if}
