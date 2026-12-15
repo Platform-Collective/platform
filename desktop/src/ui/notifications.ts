@@ -153,6 +153,10 @@ export function configureNotifications (): void {
     }
   })
 
+  // NotifyConnection fires for every new client, so drop the previous subscriptions first.
+  let unsubscribeInbox: (() => void) | undefined
+  let unsubscribePreferences: (() => void) | undefined
+
   addEventListener(workbench.event.NotifyConnection, async () => {
     client = getClient()
     const electronAPI = ipcMainExposed()
@@ -261,11 +265,13 @@ export function configureNotifications (): void {
       }
     }
 
-    inboxClient.inboxNotificationsByContext.subscribe(data => {
+    unsubscribeInbox?.()
+    unsubscribeInbox = inboxClient.inboxNotificationsByContext.subscribe(data => {
       void handleNotifications(data)
     })
 
-    activePreferences.subscribe((newPreferences) => {
+    unsubscribePreferences?.()
+    unsubscribePreferences = activePreferences.subscribe((newPreferences) => {
       if (preferences.showUnreadCounter && !newPreferences.showUnreadCounter) {
         electronAPI.setBadge(0)
       }
