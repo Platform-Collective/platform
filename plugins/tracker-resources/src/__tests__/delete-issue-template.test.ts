@@ -8,8 +8,9 @@ import { deleteIssueTemplate } from '../delete-issue-template'
 import tracker from '../plugin'
 
 jest.mock('@hcengineering/platform', () => ({ getResource: jest.fn() }))
-jest.mock('@hcengineering/view', () => ({ default: { actionImpl: { Delete: 'view-delete' } } }))
+jest.mock('@hcengineering/view', () => ({ __esModule: true, default: { actionImpl: { Delete: 'view-delete' } } }))
 jest.mock('../plugin', () => ({
+  __esModule: true,
   default: {
     string: {
       TemplateDeleteEffect: 'delete-template',
