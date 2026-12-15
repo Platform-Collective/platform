@@ -55,6 +55,10 @@ jest.mock('@hcengineering/ui', () => ({
   addNotification: jest.fn()
 }))
 jest.mock('@hcengineering/theme', () => ({ getCurrentLanguage: (): string => 'en' }))
+jest.mock('@hcengineering/presentation', () => jest.requireActual('../../../../packages/presentation/src/pipeline'))
+jest.mock('@hcengineering/view-resources', () => jest.requireActual('../../../view-resources/src/middleware'))
+jest.mock('../../../view-resources/src/components/ReadOnlyNotification.svelte', () => ({ default: {} }))
+jest.mock('../../../view-resources/src/components/ForbiddenNotification.svelte', () => ({ default: {} }))
 
 function deferred (): {
   promise: Promise<TxResult>

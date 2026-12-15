@@ -2143,7 +2143,13 @@ describe('account utils', () => {
         value: 'entra-subject'
       })
 
-      expect(generateToken).toHaveBeenCalledWith(oidcPerson, undefined, { accountSession: 'true' })
+      expect(generateToken).toHaveBeenCalledWith(
+        oidcPerson,
+        undefined,
+        { accountSession: 'true' },
+        undefined,
+        undefined
+      )
       isAdminEmail.mockRestore()
     })
 
