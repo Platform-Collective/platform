@@ -142,6 +142,10 @@ export function registerFindInPageIpcHandlers (): void {
   }
   ipcHandlersRegistered = true
 
+  ipcMain.on(IpcMessage.OpenFindInPage, (event) => {
+    openFindInPageBar(BrowserWindow.fromWebContents(event.sender) ?? undefined)
+  })
+
   ipcMain.handle(IpcMessage.FindInPage, async (event, text: string, options?: { forward?: boolean, findNext?: boolean, matchCase?: boolean, wordStart?: boolean, medialCapitalAsWordStart?: boolean }) => {
     try {
       const wc = webContentsIfAlive(resolveFindTarget(event.sender))
