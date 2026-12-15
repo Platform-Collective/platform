@@ -41,6 +41,14 @@ export function daysInMonth (date: Date): number {
   return 33 - new Date(date.getFullYear(), date.getMonth(), 33).getDate()
 }
 
+export function stepDateInputDay (date: Date, day: number, timeZone = ''): Date {
+  const result = timeZone === '' ? new Date(date) : fromCurrentToTz(date, timeZone)
+  const nextDay = Math.max(1, Math.min(day, daysInMonth(result)))
+  if (nextDay === result.getDate()) return date
+  result.setDate(nextDay)
+  return timeZone === '' ? result : fromTzToCurrent(result, timeZone)
+}
+
 export function getWeekDayName (weekDay: Date, weekFormat: 'narrow' | 'short' | 'long' | undefined = 'short'): string {
   const locale = new Intl.NumberFormat().resolvedOptions().locale
   return new Intl.DateTimeFormat(locale, {
