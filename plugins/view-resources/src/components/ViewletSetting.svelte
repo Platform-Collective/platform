@@ -31,6 +31,7 @@
   import { deepEqual } from 'fast-equals'
   import { createEventDispatcher } from 'svelte'
   import view from '../plugin'
+  import { isDefaultHidden, withoutDefaultHidden } from '../defaultHidden'
   import { buildConfigLookup, canResolveAttribute, getKeyLabel } from '../utils'
   import ViewletClassSettings from './ViewletClassSettings.svelte'
 
@@ -164,9 +165,10 @@
           if (!canResolveAttribute(hierarchy, viewlet.attachTo, param.key, lookup)) continue
           const attrCfg: AttributeConfig = {
             type: 'attribute',
-            value: param,
+            // Saved without the flag, so an enabled entry is displayed and matched against the preference.
+            value: withoutDefaultHidden(param),
             label: param.label ?? getKeyLabel(client, viewlet.attachTo, param.key, lookup),
-            enabled: true,
+            enabled: !isDefaultHidden(param),
             _class: viewlet.attachTo,
             icon: clazz.icon
           }
@@ -575,7 +577,7 @@
   }
 </script>
 
-<div class="selectPopup" use:resizeObserver={() => dispatch('changeContent')}>
+<div class="selectPopup viewlet-settings" use:resizeObserver={() => dispatch('changeContent')}>
   <div class="menu-space" />
   <div class="scroll">
     <div class="box">
@@ -618,3 +620,17 @@
   </div>
   <div class="menu-space" />
 </div>
+
+<style>
+  .viewlet-settings {
+    max-height: min(22rem, calc(100vh - 2rem));
+    max-height: min(22rem, calc(100dvh - 2rem));
+  }
+  .scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-bar-color) transparent;
+  }
+  .viewlet-settings .scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+</style>

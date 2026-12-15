@@ -13,41 +13,65 @@
 // limitations under the License.
 //
 
-import { HttpError } from '@hcengineering/platform'
+import { PlatformError, unknownError } from '@hcengineering/platform'
 import { uncompress } from 'snappyjs'
 
 /** HTTP failure with optional metadata for callers and adapters. @public */
-export class RestHttpError extends HttpError {
+export class RestHttpError extends PlatformError<Record<string, unknown>> {
+  readonly httpStatus?: number
   retryAfterMs?: number
   outcomeUnknown?: boolean
   rejectedBeforeWrite?: boolean
 
-  constructor (httpStatus?: number, message?: string) {
-    super('RestHttpError', httpStatus, message)
+  constructor (httpStatus?: number, message = httpStatus === undefined ? 'HTTP error' : `HTTP error ${httpStatus}`) {
+    super(unknownError(message))
+    this.name = 'RestHttpError'
+    this.message = message
+    this.httpStatus = httpStatus
   }
 }
 
-export async function withRetry<T> (fn: () => Promise<T>, ignoreAttemptCheck?: (err: any) => boolean): Promise<T> {
-  const maxRetries = 3
-  let lastError: any
+export class RateLimitError extends RestHttpError {
+  constructor (
+    retryAfterMs: number,
+    readonly deadlineExceeded: boolean
+  ) {
+    super(429, 'rate-limit')
+    this.retryAfterMs = retryAfterMs
+    this.rejectedBeforeWrite = true
+  }
+}
 
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+interface RetryOptions {
+  retry?: boolean
+  rateLimitRetryDeadline?: number
+}
+
+export async function withRetry<T> (
+  fn: () => Promise<T>,
+  ignoreAttemptCheck?: (err: any) => boolean,
+  options?: RetryOptions
+): Promise<T> {
+  const maxRetries = 3
+  const rateLimitRetryDeadline = options?.rateLimitRetryDeadline
+  let attempt = 0
+  for (;;) {
     try {
       return await fn()
-    } catch (err: any) {
-      if (ignoreAttemptCheck !== undefined && ignoreAttemptCheck(err)) {
-        // Do not decrement attempt
-        attempt--
-      } else {
-        lastError = err
+    } catch (err: unknown) {
+      if (err instanceof RateLimitError && err.deadlineExceeded) throw err
+      if (rateLimitRetryDeadline !== undefined && ignoreAttemptCheck?.(err) === true) {
+        if (Date.now() >= rateLimitRetryDeadline) throw err
+        continue
       }
-      if (attempt === maxRetries - 1) {
-        throw lastError
+      if (options?.retry === false || attempt === maxRetries - 1) throw err
+      // Some callers already wait for the server's requested delay.
+      if (ignoreAttemptCheck?.(err) !== true) {
+        await new Promise((resolve) => setTimeout(resolve, Math.pow(2, attempt) * 100))
       }
-      await new Promise((resolve) => setTimeout(resolve, Math.pow(2, attempt) * 100))
+      attempt++
     }
   }
-  throw lastError
 }
 
 function rpcJSONReceiver (key: string, value: any): any {

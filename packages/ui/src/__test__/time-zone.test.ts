@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { convertTimeZone, getTimeZoneName } from '../components/calendar/internal/DateUtils'
+import {
+  convertTimeZone,
+  fromTzToCurrent,
+  getTimeZoneName,
+  stepDateInputDay
+} from '../components/calendar/internal/DateUtils'
 
 // Avoid loading the UI barrel's Svelte components when testing date utilities.
 jest.mock('..', () => ({}))
@@ -37,5 +42,33 @@ describe('time zone labels', () => {
   ])('preserves labels for %s', (id, continent, city, short, name) => {
     expect(getTimeZoneName(id)).toBe(name)
     expect(convertTimeZone(id)).toEqual({ id, continent, city, short })
+  })
+})
+
+describe('date-only input day stepping', () => {
+  it.each([
+    [2025, 1, 1, 0, 1],
+    [2025, 1, 28, 29, 28],
+    [2024, 1, 28, 29, 29],
+    [2026, 0, 31, 30, 30]
+  ])('keeps the edited day inside its calendar month', (year, month, initialDay, nextDay, expectedDay) => {
+    const initial = new Date(year, month, initialDay, 12)
+    expect(stepDateInputDay(initial, nextDay)).toEqual(new Date(year, month, expectedDay, 12))
+    expect(initial.getDate()).toBe(initialDay)
+  })
+
+  it('clamps the last day according to the popup month', () => {
+    const timeZone = 'America/Los_Angeles'
+    const lastDay = fromTzToCurrent(new Date(2025, 1, 28, 20), timeZone)
+
+    expect(stepDateInputDay(lastDay, 29, timeZone)).toEqual(lastDay)
+  })
+
+  it('preserves midnight in the popup when a day step crosses daylight saving time', () => {
+    const timeZone = 'America/Los_Angeles'
+    const springForward = fromTzToCurrent(new Date(2025, 2, 9, 0), timeZone)
+    const nextMidnight = fromTzToCurrent(new Date(2025, 2, 10, 0), timeZone)
+
+    expect(stepDateInputDay(springForward, 10, timeZone)).toEqual(nextMidnight)
   })
 })

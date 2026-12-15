@@ -16,6 +16,7 @@
 import activity from '@hcengineering/activity'
 import board from '@hcengineering/board'
 import calendarPlugin, { type Visibility } from '@hcengineering/calendar'
+import chunter from '@hcengineering/chunter'
 import contactPlugin, { type Employee } from '@hcengineering/contact'
 import {
   AccountRole,
@@ -31,6 +32,7 @@ import {
   type Timestamp,
   type Type
 } from '@hcengineering/core'
+import gmail from '@hcengineering/gmail'
 import lead from '@hcengineering/lead'
 import {
   Collection,
@@ -314,6 +316,25 @@ export function createModel (builder: Builder): void {
     {
       action: view.actionImpl.ShowPopup,
       actionProps: {
+        component: time.component.PlanMessagePopup,
+        element: 'top',
+        fillProps: { _object: 'object' }
+      },
+      label: time.string.AddToPlanner,
+      icon: time.icon.Calendar,
+      input: 'focus',
+      category: time.category.Time,
+      target: chunter.class.ChatMessage,
+      context: { mode: ['context'], group: 'associate' }
+    },
+    time.action.PlanMessage
+  )
+
+  createAction(
+    builder,
+    {
+      action: view.actionImpl.ShowPopup,
+      actionProps: {
         component: time.component.CreateToDoPopup,
         element: 'top',
         fillProps: {
@@ -420,6 +441,13 @@ export function createModel (builder: Builder): void {
 
   builder.createDoc(notification.class.NotificationProviderDefaults, core.space.Model, {
     provider: notification.providers.InboxNotificationProvider,
+    ignoredTypes: [],
+    enabledTypes: [time.ids.ToDoCreated]
+  })
+
+  // Email only: push and sound keep their defaults (off) for this type
+  builder.createDoc(notification.class.NotificationProviderDefaults, core.space.Model, {
+    provider: gmail.providers.EmailNotificationProvider,
     ignoredTypes: [],
     enabledTypes: [time.ids.ToDoCreated]
   })
