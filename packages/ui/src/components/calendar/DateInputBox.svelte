@@ -18,7 +18,7 @@
   import Icon from '../Icon.svelte'
   import Label from '../Label.svelte'
   import IconClose from '../icons/Close.svelte'
-  import { daysInMonth, fromCurrentToTz, getUserTimezone } from './internal/DateUtils'
+  import { daysInMonth, fromCurrentToTz, getUserTimezone, stepDateInputDay } from './internal/DateUtils'
 
   export let currentDate: Date | null
   export let withTime: boolean = false
@@ -39,7 +39,7 @@
   let selected: TEdits | null = 'day'
   let startTyping: boolean = false
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: void, save: void }>()
 
   const setValue = (val: number, date: Date | null, id: TEdits): Date => {
     if (date == null) date = new Date()
@@ -165,7 +165,11 @@
         if (edits[index].value !== -1) {
           const val = ev.code === 'ArrowUp' ? edits[index].value + 1 : edits[index].value - 1
           if (currentDate) {
-            currentDate = setValue(val, currentDate, ed)
+            if (ed === 'day' && !withTime) {
+              currentDate = stepDateInputDay(currentDate, val, timeZone)
+            } else {
+              currentDate = setValue(val, currentDate, ed)
+            }
             dateToEdits(currentDate)
           }
         }
@@ -319,7 +323,7 @@
       }}
       on:blur={() => (selected = null)}
     >
-      <Icon icon={IconClose} size={'x-small'} />
+      <Icon icon={IconClose} size="x-small" />
     </div>
   {/if}
 </div>
