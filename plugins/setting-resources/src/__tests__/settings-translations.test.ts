@@ -90,7 +90,10 @@ jest.mock('../store', () => ({
   clearSettingsStore: jest.fn(),
   settingsStore: jest.requireActual('svelte/store').writable({})
 }))
-jest.mock('../settings-category', () => ({ isSettingsCategoryVisible: () => true }))
+jest.mock('../settings-category', () => ({
+  ...jest.requireActual('../settings-category'),
+  isSettingsCategoryVisible: () => true
+}))
 
 const profile = {
   _id: 'setting:category:Profile',
