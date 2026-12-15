@@ -77,7 +77,7 @@ test('keeps the query total when a second subscriber starts with copied results'
   const rows: WithTotal<Notification> = Object.assign([first], { total: 5 })
   const client = { findNotifications: jest.fn(async () => rows) } as unknown as FindClient
   const settings = { read: false, limit: 1, total: true, strict: true }
-  const original = new NotificationQuery(client, hulylake, 1, settings, undefined)
+  const original = new NotificationQuery(client, hulylake, 1, settings, undefined, () => {})
   await new Promise((resolve) => setTimeout(resolve, 0))
 
   const copied = original.copyResult()
