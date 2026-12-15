@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EPL-2.0
+import type { reduceCalls } from '@hcengineering/core'
 import type { Location } from '@hcengineering/ui'
 import type { WorkbenchTab } from '@hcengineering/workbench'
 import { get, writable } from 'svelte/store'
@@ -45,7 +46,7 @@ jest.mock('@hcengineering/presentation', () => ({
     apply: () => ({ commit: jest.fn().mockResolvedValue(undefined) }),
     diffUpdate: jest.fn().mockResolvedValue(undefined)
   }),
-  reduceCalls: jest.requireActual<typeof import('@hcengineering/core')>('@hcengineering/core').reduceCalls
+  reduceCalls: jest.requireActual<{ reduceCalls: typeof reduceCalls }>('@hcengineering/core').reduceCalls
 }))
 
 jest.mock('@hcengineering/ui', () => ({
