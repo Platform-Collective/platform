@@ -34,6 +34,8 @@ const getTabDataByLocation = jest.fn(async (location: Location) => {
 })
 
 jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@hcengineering/platform'),
+  __esModule: true,
   translate: async (label: string, _params: unknown, lang: string) => (lang === 'en' ? label : `${label} (${lang})`)
 }))
 
