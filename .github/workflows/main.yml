@@ -163,6 +163,8 @@ jobs:
           echo "::warning::Build cache was missing; reinstalling dependencies and rebuilding."
           node common/scripts/install-run-rush.js install
           node common/scripts/install-run-rush.js build
+          # svelte-check needs the types/*.d.ts files that only the validate phase produces
+          node common/scripts/install-run-rush.js validate
 
       - name: Checking svelte sources...
         run: node common/scripts/install-run-rush.js svelte-check -v
@@ -195,6 +197,8 @@ jobs:
           echo "::warning::Build cache was missing; reinstalling dependencies and rebuilding."
           node common/scripts/install-run-rush.js install
           node common/scripts/install-run-rush.js build
+          # eslint in fast-format needs the types/*.d.ts files that only the validate phase produces
+          node common/scripts/install-run-rush.js validate
 
       - name: Formatting...
         run: node common/scripts/install-run-rush.js fast-format --branch ${{ github.base_ref || 'develop' }}
