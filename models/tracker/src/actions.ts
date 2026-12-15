@@ -182,6 +182,23 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
   createAction(
     builder,
     {
+      action: tracker.actionImpl.DeleteIssueTemplate,
+      label: view.string.Delete,
+      icon: view.icon.Delete,
+      keyBinding: ['Meta + Backspace'],
+      category: view.category.General,
+      input: 'any',
+      target: tracker.class.IssueTemplate,
+      context: { mode: ['context', 'browser'], group: 'remove' },
+      visibilityTester: view.function.CanDeleteObject,
+      override: [view.action.Delete]
+    },
+    tracker.action.DeleteIssueTemplate
+  )
+
+  createAction(
+    builder,
+    {
       action: tracker.actionImpl.DeleteIssue,
       label: workbench.string.Delete,
       icon: view.icon.Delete,
@@ -197,23 +214,6 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       analyticsEvent: TrackerEvents.IssueDeleted
     },
     tracker.action.DeleteIssue
-  )
-
-  createAction(
-    builder,
-    {
-      action: tracker.actionImpl.DeleteIssueTemplate,
-      label: view.string.Delete,
-      icon: view.icon.Delete,
-      keyBinding: ['Meta + Backspace'],
-      category: view.category.General,
-      input: 'any',
-      target: tracker.class.IssueTemplate,
-      context: { mode: ['context', 'browser'], group: 'remove' },
-      visibilityTester: view.function.CanDeleteObject,
-      override: [view.action.Delete]
-    },
-    tracker.action.DeleteIssueTemplate
   )
 
   builder.createDoc(
