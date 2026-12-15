@@ -68,6 +68,7 @@ export class TIntegration extends TDoc implements Integration {
 }
 @Model(setting.class.SettingsCategory, core.class.Doc, DOMAIN_MODEL)
 export class TSettingsCategory extends TDoc implements SettingsCategory {
+  keywords?: IntlString[]
   name!: string
   label!: IntlString
   icon!: Asset
@@ -78,6 +79,7 @@ export class TSettingsCategory extends TDoc implements SettingsCategory {
 
 @Model(setting.class.WorkspaceSettingCategory, core.class.Doc, DOMAIN_MODEL)
 export class TWorkspaceSettingCategory extends TDoc implements SettingsCategory {
+  keywords?: IntlString[]
   name!: string
   label!: IntlString
   icon!: Asset
@@ -188,6 +190,7 @@ export function createModel (builder: Builder): void {
     core.space.Model,
     {
       name: 'profile',
+      keywords: [setting.string.ProfileKeywords],
       label: setting.string.Profile,
       icon: setting.icon.AccountSettings,
       component: setting.component.Profile,
@@ -203,6 +206,7 @@ export function createModel (builder: Builder): void {
     core.space.Model,
     {
       name: 'password',
+      keywords: [setting.string.PasswordKeywords],
       label: setting.string.ChangePassword,
       icon: setting.icon.Password,
       component: setting.component.Password,
@@ -218,6 +222,7 @@ export function createModel (builder: Builder): void {
     core.space.Model,
     {
       name: 'security',
+      keywords: [setting.string.SecurityKeywords],
       label: setting.string.Security,
       icon: setting.icon.Password,
       component: setting.component.TwoFactorSettings,
@@ -250,6 +255,7 @@ export function createModel (builder: Builder): void {
     core.space.Model,
     {
       name: 'integrations',
+      keywords: [setting.string.IntegrationsKeywords],
       label: setting.string.Integrations,
       icon: setting.icon.Integrations,
       component: setting.component.Integrations,

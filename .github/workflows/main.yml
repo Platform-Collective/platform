@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.ref || github.sha }}
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: foundations/stream/go.mod
           cache-dependency-path: foundations/stream/go.sum
@@ -710,6 +710,33 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
+      - name: Check macOS signing secrets
+        env:
+          DEV_ID_P12_BASE64: ${{ secrets.DEV_ID_P12_BASE64 }}
+          DEV_ID_P12_PASSWORD: ${{ secrets.DEV_ID_P12_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_APP_PASS: ${{ secrets.APPLE_ID_APP_PASS }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+        run: |
+          set=0
+          missing=""
+          for name in DEV_ID_P12_BASE64 DEV_ID_P12_PASSWORD KEYCHAIN_PASSWORD APPLE_ID APPLE_ID_APP_PASS TEAM_ID; do
+            if [ -n "${!name}" ]; then
+              set=$((set + 1))
+            else
+              missing="$missing $name"
+            fi
+          done
+          if [ "$set" -eq 6 ]; then
+            echo "MACOS_SIGNING_CONFIGURED=true" >> "$GITHUB_ENV"
+          elif [ "$set" -eq 0 ]; then
+            echo "MACOS_SIGNING_CONFIGURED=false" >> "$GITHUB_ENV"
+            echo "::warning::None of the macOS signing secrets is set. macOS packaging and publication to R2 are skipped; only the Windows and Linux installers are built and uploaded as workflow artifacts."
+          else
+            echo "::error::Only some of the macOS signing secrets are set (missing:$missing). Set all six or none."
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -742,7 +769,14 @@ jobs:
           cd desktop-package
           node ../common/scripts/install-run-rushx.js bump
           cat ./package.json
+      - name: Build Linux and Windows distributions
+        id: linux-windows-dist
+        run: |
+          cd desktop-package
+          node ../common/scripts/install-run-rushx.js dist --linux --x64
+          node ../common/scripts/install-run-rushx.js dist --windows --x64 --arm64
       - name: Install the Apple certificate and provisioning profile
+        if: env.MACOS_SIGNING_CONFIGURED == 'true'
         env:
           DEV_ID_P12_BASE64: ${{ secrets.DEV_ID_P12_BASE64 }}
           DEV_ID_P12_PASSWORD: ${{ secrets.DEV_ID_P12_PASSWORD }}
@@ -764,19 +798,19 @@ jobs:
           security import $CERTIFICATE_PATH -P "$DEV_ID_P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
           security list-keychain -d user -s $KEYCHAIN_PATH
-      - name: Build distribution's
+      - name: Build signed macOS distribution and prepare publish bundle
+        id: signed-macos
+        if: env.MACOS_SIGNING_CONFIGURED == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_ID_APP_PASS: ${{ secrets.APPLE_ID_APP_PASS }}
           TEAM_ID: ${{ secrets.TEAM_ID }}
         run: |
           cd desktop-package
-          node ../common/scripts/install-run-rushx.js dist --linux --x64
-          node ../common/scripts/install-run-rushx.js dist --windows --x64 --arm64
           node ../common/scripts/install-run-rushx.js dist-signed --macos --x64 --arm64
           ./scripts/copy-publish-artifacts.sh ${{ env.PublishTempFolder}}
       - name: Publish distribution assets and version
-        if: github.event_name != 'workflow_dispatch' || github.event.inputs.skip_publish != 'true'
+        if: steps.signed-macos.outcome == 'success' && (github.event_name != 'workflow_dispatch' || github.event.inputs.skip_publish != 'true')
         uses: ryand56/r2-upload-action@latest
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -786,22 +820,31 @@ jobs:
           source-dir: desktop-package/${{ env.PublishTempFolder}}
           destination-dir: ./
       - name: Upload MacOS
+        if: steps.signed-macos.outcome == 'success'
         uses: actions/upload-artifact@v6
         with:
           name: Huly-MacOS-x64
           path: ./desktop-package/deploy/Huly-macos-*-x64.dmg
       - name: Upload MacOS arm64
+        if: steps.signed-macos.outcome == 'success'
         uses: actions/upload-artifact@v6
         with:
           name: Huly-MacOS-arm64
           path: ./desktop-package/deploy/Huly-macos-*-arm64.dmg
       - name: Upload Windows
+        if: ${{ !cancelled() && steps.linux-windows-dist.outcome == 'success' }}
         uses: actions/upload-artifact@v6
         with:
           name: Huly-Windows
-          path: ./desktop-package/deploy/Huly-windows-*.zip
+          path: |
+            ./desktop-package/deploy/Huly-windows-*.zip
+            ./desktop-package/deploy/Huly-windows-*.exe
       - name: Upload Linux
+        if: ${{ !cancelled() && steps.linux-windows-dist.outcome == 'success' }}
         uses: actions/upload-artifact@v6
         with:
           name: Huly-Linux
-          path: ./desktop-package/deploy/Huly-linux-*.zip
+          path: |
+            ./desktop-package/deploy/Huly-linux-*.zip
+            ./desktop-package/deploy/Huly-linux-*.AppImage
+            ./desktop-package/deploy/Huly-linux-*.deb

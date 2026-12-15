@@ -52,6 +52,7 @@ export interface Config {
   PRINT_URL?: string
   PUSH_PUBLIC_KEY: string
   REKONI_URL: string
+  GIPHY_API_KEY?: string
   SIGN_URL?: string
   STATS_URL?: string
   TELEGRAM_BOT_URL?: string
@@ -203,6 +204,7 @@ export interface IPCMainExposed {
   isAutoLaunchEnabled: () => Promise<boolean>
   onAutoLaunchSettingChanged: (callback: (enabled: boolean) => void) => void
 
+  openFindInPage: () => void
   onOpenFindBar: (callback: () => void) => void
   findInPage: (text: string, options?: DesktopFindInPageOptions) => Promise<number>
   stopFindInPage: (action: 'clearSelection' | 'keepSelection' | 'activateSelection') => Promise<void>

@@ -107,7 +107,9 @@ import contact, {
   type Contact
 } from '@hcengineering/contact'
 import { get, writable } from 'svelte/store'
+import { getArrayPresenter } from './arrayPresenter'
 import plugin from './plugin'
+import { isDefaultHidden, matchesConfigKey } from './defaultHidden'
 import { noCategory } from './viewOptions'
 
 export { getFiltredKeys, isCollectionAttr } from '@hcengineering/presentation'
@@ -296,9 +298,9 @@ export function getAttrTypePresenter (hierarchy: Hierarchy, type: Type<any>): An
     mixin
   )
 
-  const attributePresenter = presenterMixin as AttributePresenter
-  if (category === 'array' && attributePresenter.arrayPresenter !== undefined) {
-    return attributePresenter.arrayPresenter
+  const arrayPresenter = getArrayPresenter(presenterMixin)
+  if (category === 'array' && arrayPresenter !== undefined) {
+    return arrayPresenter
   } else if (presenterMixin?.presenter !== undefined) {
     return presenterMixin.presenter
   } else if (attrClass === core.class.TypeAny) {
@@ -345,9 +347,9 @@ export function findAttributePresenter (
     presenterMixin = hierarchy.classHierarchyMixin(attrClass, view.mixin.AttributePresenter)
   }
 
-  const attributePresenter = presenterMixin as AttributePresenter
-  if (category === 'array' && attributePresenter.arrayPresenter !== undefined) {
-    return attributePresenter.arrayPresenter
+  const arrayPresenter = getArrayPresenter(presenterMixin)
+  if (category === 'array' && arrayPresenter !== undefined) {
+    return arrayPresenter
   } else if (presenterMixin?.presenter !== undefined) {
     return presenterMixin.presenter
   } else if (attrClass === core.class.TypeAny) {
@@ -588,6 +590,7 @@ export function buildConfigLookup<T extends Doc> (
 
 export async function buildModel (options: BuildModelOptions): Promise<AttributeModel[]> {
   const model = options.keys
+    .filter((key) => !isDefaultHidden(key))
     .map((key) => (typeof key === 'string' ? { key } : key))
     .map(async (key) => {
       try {
@@ -1481,14 +1484,7 @@ export function isAttachedDoc (doc: Doc | AttachedDoc): doc is AttachedDoc {
 }
 
 export function enabledConfig (config: Array<string | BuildModelKey>, key: string): boolean {
-  for (const value of config) {
-    if (typeof value === 'string') {
-      if (value === key) return true
-    } else {
-      if (value.key === key) return true
-    }
-  }
-  return false
+  return config.some((entry) => matchesConfigKey(entry, key))
 }
 
 export async function openDoc (hierarchy: Hierarchy, object: Doc): Promise<void> {
@@ -1839,7 +1835,17 @@ function getAttrEditor (key: KeyedAttribute, hierarchy: Hierarchy): AnyComponent
 }
 
 export const allowGuestSignUpStore = writable<boolean>(false)
-export const accessDeniedStore = writable<boolean>(false)
+/**
+ * Optional details for the access denied / not found state.
+ * `label` replaces the generic message, `link` adds a navigation button.
+ */
+export interface AccessDeniedInfo {
+  label?: IntlString
+  params?: Record<string, any>
+  link?: { label: IntlString, params?: Record<string, any>, location: Location }
+}
+
+export const accessDeniedStore = writable<boolean | AccessDeniedInfo>(false)
 
 const spaceSpaceQuery = createQuery(true)
 

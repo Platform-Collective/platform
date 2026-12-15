@@ -4,6 +4,7 @@ import { BATCH_LIMITS } from '@hcengineering/core'
 
 import { batchBuilder, createRestClient, type BatchOptions, type PlatformClient, type RestClient } from '..'
 import { BatchTransport } from '../batch-transport'
+import { RestClientImpl } from '../rest/rest'
 
 const workspace = 'workspace'
 const endpoint = 'https://example.test/socket'
@@ -102,12 +103,12 @@ describe('read batch SDK', () => {
     )
   })
 
-  it('returns partial reads as data, including an empty independent result', async () => {
+  it('returns partial reads as data when a missing document skips a dependent step', async () => {
     fetchMock.mockResolvedValueOnce(ping()).mockResolvedValueOnce(
       json({
         outcome: 'partial',
         results: [
-          { id: 'first', index: 0, state: 'failed', error: { code: 'readFailed' } },
+          { id: 'first', index: 0, state: 'ok', value: { doc: null } },
           { id: 'second', index: 1, state: 'skipped', error: { code: 'dependencyFailed' } },
           { id: 'third', index: 2, state: 'ok', value: { docs: [] } }
         ]
@@ -119,8 +120,20 @@ describe('read batch SDK', () => {
     }
     const result = await client().batch(input)
     expect(result.outcome).toBe('partial')
-    expect(result.results.map(({ state }) => state)).toEqual(['failed', 'skipped', 'ok'])
+    expect(result.results.map(({ state }) => state)).toEqual(['ok', 'skipped', 'ok'])
     expect(result.results[2]).toMatchObject({ value: { docs: [] } })
+  })
+
+  it('preserves a terminal step failure and the skipped steps that follow it', async () => {
+    const result = {
+      outcome: 'partial',
+      results: [
+        { id: 'first', index: 0, state: 'failed', error: { code: 'readFailed' } },
+        { id: 'second', index: 1, state: 'skipped', error: { code: 'notStarted' } }
+      ]
+    }
+    fetchMock.mockResolvedValueOnce(ping()).mockResolvedValueOnce(json(result))
+    await expect(client().batch(two)).resolves.toEqual(result)
   })
 
   it('validates limits, envelopes and dynamic references before a POST', async () => {
@@ -128,7 +141,14 @@ describe('read batch SDK', () => {
     expect(() =>
       first.step('invalid', 'core.findOne', { ...args, where: { _id: { $ref: ['later', 'doc', '_id'] } } }).build()
     ).toThrow('invalidBatch')
-    const steps = Array.from({ length: 9 }, (_, index) => ({ ...one.steps[0], id: String(index) }))
+    await expect(client().batch({ ...one, steps: [] })).rejects.toMatchObject({
+      kind: 'invalid',
+      details: { code: 'invalidBatch' }
+    })
+    const steps = Array.from({ length: BATCH_LIMITS.steps + 1 }, (_, index) => ({
+      ...one.steps[0],
+      id: String(index)
+    }))
     await expect(client().batch({ ...one, steps })).rejects.toMatchObject({
       kind: 'invalid',
       details: { code: 'tooLarge' }
@@ -164,6 +184,33 @@ describe('read batch SDK', () => {
     fetchMock.mockResolvedValueOnce(json({ pong: true }))
     await expect(client().batch(input)).rejects.toMatchObject({ kind: 'unsupported' })
     expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('rechecks capability and posts to the current REST endpoint after it changes', async () => {
+    const rest = new RestClientImpl(endpoint, workspace, 'workspace-token')
+    fetchMock.mockImplementation(async (_resource, init) => (init?.method === 'GET' ? ping() : success()))
+    await rest.batch(one)
+    fetchMock.mockClear()
+    rest.endpoint = 'https://other.example.test/socket'
+
+    await rest.batch(one)
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${rest.endpoint}/api/v1/ping/${workspace}`,
+      `${rest.endpoint}/api/v1/batch/${workspace}`
+    ])
+  })
+
+  it('preserves an HTTP host name containing ws', async () => {
+    const httpEndpoint = 'https://ws.example.test/socket'
+    fetchMock.mockResolvedValueOnce(ping()).mockResolvedValueOnce(success())
+
+    await createRestClient(httpEndpoint, workspace, 'workspace-token').batch(one)
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${httpEndpoint}/api/v1/ping/${workspace}`,
+      `${httpEndpoint}/api/v1/batch/${workspace}`
+    ])
   })
 
   it('rechecks capability after a POST reaches an older server', async () => {

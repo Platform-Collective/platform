@@ -54,12 +54,12 @@ import {
 } from '@hcengineering/core'
 import { PlatformError, type Status, unknownError } from '@hcengineering/platform'
 
-import { BatchTransport } from '../batch-transport'
+import { BatchTransport, httpEndpoint } from '../batch-transport'
 import type { BatchClient } from '../batch'
 import { AuthOptions } from '../types'
 import { getWorkspaceToken } from '../utils'
 import type { EnsurePersonOptions, RestClient } from './types'
-import { extractJson, withRetry } from './utils'
+import { extractJson, RateLimitError, withRetry } from './utils'
 
 export function createRestClient (endpoint: string, workspaceId: string, token: string): RestClient & BatchClient {
   return new RestClientImpl(endpoint, workspaceId, token)
@@ -71,6 +71,7 @@ export async function connectRest (url: string, options: AuthOptions): Promise<R
 }
 
 const rateLimitError = 'rate-limit'
+const defaultRateLimitRetryTimeout = 120000
 
 function isRLE (err: any): boolean {
   return err.message === rateLimitError
@@ -91,8 +92,8 @@ export class RestClientImpl implements RestClient, BatchClient {
     readonly workspace: string,
     readonly token: string
   ) {
-    this.endpoint = endpoint.replace('ws', 'http')
-    this.batch = new BatchTransport(() => endpoint, workspace, token).batch
+    this.endpoint = httpEndpoint(endpoint)
+    this.batch = new BatchTransport(() => this.endpoint, workspace, token).batch
   }
 
   jsonHeaders (): Record<string, string> {
@@ -269,7 +270,7 @@ export class RestClientImpl implements RestClient, BatchClient {
     this.currentRateLimit = { remaining, limit: rateLimitLimit }
   }
 
-  private async checkRateLimits (response: Response): Promise<void> {
+  private async checkRateLimits (response: Response, rateLimitRetryDeadline?: number): Promise<void> {
     if (response.status === 429) {
       // Extract rate limit information from headers
       const retryAfter = response.headers.get('Retry-After')
@@ -277,15 +278,22 @@ export class RestClientImpl implements RestClient, BatchClient {
       const rateLimitReset = response.headers.get('X-RateLimit-Reset')
 
       this.updateRateLimit(response)
+      const retryAfterSeconds = retryAfter != null ? Number(retryAfter) : NaN
       const waitTime =
         (retryAfterMS != null ? parseInt(retryAfterMS) : undefined) ??
         (retryAfter != null
-          ? parseInt(retryAfter) * 1000
+          ? Number.isFinite(retryAfterSeconds)
+            ? retryAfterSeconds * 1000
+            : Date.parse(retryAfter) - Date.now()
           : rateLimitReset != null
             ? new Date(parseInt(rateLimitReset)).getTime() - Date.now()
             : 1000) // Default to 1 seconds if no headers are provided
-      await new Promise((resolve) => setTimeout(resolve, waitTime))
-      throw new Error(rateLimitError)
+      const wait = Number.isFinite(waitTime) && waitTime > 0 ? waitTime : 1000
+      if (rateLimitRetryDeadline !== undefined && Date.now() + wait >= rateLimitRetryDeadline) {
+        throw new RateLimitError(true)
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      throw new RateLimitError()
     }
   }
 
@@ -406,23 +414,28 @@ export class RestClientImpl implements RestClient, BatchClient {
     options?: DomainRequestOptions
   ): Promise<DomainResult<T>> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/request/${domain}/${this.workspace}`)
+    const rateLimitRetryDeadline = Date.now() + (options?.retryTimeout ?? defaultRateLimitRetryTimeout)
 
     await this.checkRate()
-    return await withRetry(async () => {
-      const response = await fetch(requestUrl, {
-        method: 'POST',
-        headers: this.jsonHeaders(),
-        keepalive: true,
-        body: JSON.stringify(params)
-      })
-      if (!response.ok) {
-        await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
-      }
-      this.updateRateLimit(response)
-      const value = await extractJson<T>(response)
-      return { domain, value }
-    }, isRLE)
+    return await withRetry(
+      async () => {
+        const response = await fetch(requestUrl, {
+          method: 'POST',
+          headers: this.jsonHeaders(),
+          keepalive: true,
+          body: JSON.stringify(params)
+        })
+        if (!response.ok) {
+          await this.checkRateLimits(response, rateLimitRetryDeadline)
+          throw new PlatformError(unknownError(response.statusText))
+        }
+        this.updateRateLimit(response)
+        const value = await extractJson<T>(response)
+        return { domain, value }
+      },
+      isRLE,
+      { retry: options?.retry === true, rateLimitRetryDeadline }
+    )
   }
 
   async ensurePerson (

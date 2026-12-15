@@ -93,7 +93,7 @@ function isResult<Steps extends readonly BatchStep[]> (
   return valid && partial === (value.outcome === 'partial')
 }
 
-function httpEndpoint (endpoint: string): string {
+export function httpEndpoint (endpoint: string): string {
   return endpoint.replace(/^ws(s?):/i, 'http$1:')
 }
 
