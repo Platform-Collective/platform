@@ -5,7 +5,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import type { Class, Doc, PersonId, Ref, Space } from '@hcengineering/core'
-import type { Asset } from '@hcengineering/platform'
+import { translateCB, type Asset } from '@hcengineering/platform'
 import { createQuery, getClient } from '@hcengineering/presentation'
 import type { KeyedAttribute } from '@hcengineering/presentation'
 import tags from '@hcengineering/tags'
@@ -20,12 +20,14 @@ import { deferred } from './deferred'
 jest.mock('../components/CreateTagElement.svelte', () => jest.requireActual('./fixtures/UiStub.svelte'))
 jest.mock('../components/WeightPopup.svelte', () => jest.requireActual('./fixtures/UiStub.svelte'))
 jest.mock('@hcengineering/core', () => ({
+  __esModule: true,
+  default: { class: { Collection: 'core:class:Collection' } },
   toIdMap: (documents: Doc[]): Map<Ref<Doc>, Doc> => new Map(documents.map((doc) => [doc._id, doc]))
 }))
 jest.mock('@hcengineering/platform', () => ({
-  translateCB: (_label: string, _params: unknown, _language: string, onTranslate: (label: string) => void) => {
-    onTranslate('Labels')
-  }
+  translateCB: jest.fn((_label: string, _params: unknown, _language: string, onTranslate: (label: string) => void) => {
+    onTranslate(_label === 'IssueLabels' ? 'Issue labels' : 'Labels')
+  })
 }))
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
@@ -151,7 +153,12 @@ const addCollection = jest.fn(
 const removeCollection = jest.fn(async (_class: string, _space: Ref<Space>, id: Ref<TagReference>) => {
   references = references.filter((reference) => reference._id !== id)
 })
-const client = { findAllPage, addCollection, removeCollection }
+const client = {
+  findAllPage,
+  addCollection,
+  removeCollection,
+  getHierarchy: () => ({ findAttribute: () => ({ label: 'IssueLabels' }) })
+}
 
 async function flushUpdates (): Promise<void> {
   await new Promise<void>((resolve) => {
@@ -336,6 +343,54 @@ it('updates both tag and category queries when the real popup vocabulary changes
   expect(query).toHaveBeenCalledWith(
     'tags:class:TagElement',
     { title: { $like: '%%' }, targetClass: nextClass },
+    expect.any(Function)
+  )
+})
+
+it.each([
+  ['', 'issue labels'],
+  ['Skills', 'Skills']
+])('uses the localized create dialog label with keyLabel %j', async (keyLabel, expectedLabel) => {
+  const popup = new TagsPopup({ target: document.body, props: { targetClass: object._class, keyLabel } })
+  components.push(popup)
+  await tick()
+
+  const add = document.querySelector<HTMLButtonElement>('[data-id="btnAdd"]')
+  if (add === null) throw new Error('Missing create label control')
+  add.click()
+
+  expect(showPopup).toHaveBeenCalledWith(
+    expect.any(Function),
+    { targetClass: object._class, title: '', keyTitle: expectedLabel },
+    'top',
+    expect.any(Function)
+  )
+})
+
+it('ignores a delayed label translation after the target class changes', async () => {
+  const translations: Array<(label: string) => void> = []
+  jest.mocked(translateCB).mockImplementation((_label, _params, _language, onTranslate) => {
+    translations.push(onTranslate)
+  })
+  const popup = new TagsPopup({ target: document.body, props: { targetClass: object._class } })
+  components.push(popup)
+  await tick()
+  popup.$set({ targetClass: 'test:class:OtherDocument' as Ref<Class<Doc>> })
+  await tick()
+  expect(translations).toHaveLength(2)
+
+  translations[1]('Current labels')
+  await tick()
+  translations[0]('Stale labels')
+  await tick()
+  const add = document.querySelector<HTMLButtonElement>('[data-id="btnAdd"]')
+  if (add === null) throw new Error('Missing create label control')
+  add.click()
+
+  expect(showPopup).toHaveBeenCalledWith(
+    expect.any(Function),
+    { targetClass: 'test:class:OtherDocument', title: '', keyTitle: 'current labels' },
+    'top',
     expect.any(Function)
   )
 })
