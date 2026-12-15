@@ -94,7 +94,7 @@ describe('rendered enum option removal', () => {
       component.$set({ value: { ...value, enumValues: ['b', 'a'] } })
       await settle()
       expect(optionRow().querySelector('input')?.value).toBe('b')
-      closeMenu('delete')
+      await closeMenu('delete')
       await settle()
       expect(update).toHaveBeenCalledTimes(1)
       const changes: DocumentUpdate<Enum> = { $pull: { enumValues: 'a' } }
@@ -112,7 +112,7 @@ describe('rendered enum option removal', () => {
       component.$set({ value: { ...value, enumValues: ['b'] } })
       await settle()
       expect(optionRow().querySelector('input')?.value).toBe('b')
-      closeMenu('delete')
+      await closeMenu('delete')
       await settle()
       expect(update).not.toHaveBeenCalled()
     } finally {
@@ -124,7 +124,7 @@ describe('rendered enum option removal', () => {
     const { component } = mountEnum(['a', 'b'])
     try {
       update.mockRejectedValueOnce(new Error('Write failed')).mockResolvedValueOnce({})
-      openFirstMenu()('delete')
+      await openFirstMenu()('delete')
       await settle()
       expect(update).toHaveBeenCalledTimes(1)
       expect(update).toHaveBeenNthCalledWith(1, expect.anything(), expect.anything(), { $pull: { enumValues: 'a' } })
@@ -146,7 +146,7 @@ describe('rendered enum option removal', () => {
     const { component } = mountEnum(['only'])
     try {
       update.mockRejectedValueOnce(new Error('Write failed')).mockResolvedValueOnce({})
-      openFirstMenu()('delete')
+      await openFirstMenu()('delete')
       await settle()
       expect(update).toHaveBeenCalledTimes(1)
 
