@@ -26,7 +26,15 @@ export function dateInputWallClock (date: Date, timeZone: string): Date {
     if (type !== 'literal') fields[type] = Number(value)
   }
   return new Date(
-    Date.UTC(fields.year, fields.month - 1, fields.day, fields.hour, fields.minute, fields.second, date.getMilliseconds())
+    Date.UTC(
+      fields.year,
+      fields.month - 1,
+      fields.day,
+      fields.hour,
+      fields.minute,
+      fields.second,
+      date.getMilliseconds()
+    )
   )
 }
 
