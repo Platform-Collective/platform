@@ -43,8 +43,7 @@ jest.mock('@hcengineering/presentation', () => ({
     apply: () => ({ commit: jest.fn().mockResolvedValue(undefined) }),
     diffUpdate: jest.fn().mockResolvedValue(undefined)
   }),
-  // Let lookups overlap so the test can control which response arrives first.
-  reduceCalls: <T> (fn: T) => fn
+  reduceCalls: jest.requireActual<typeof import('@hcengineering/core')>('@hcengineering/core').reduceCalls
 }))
 
 jest.mock('@hcengineering/ui', () => ({
@@ -98,6 +97,7 @@ function expectTab (target: HTMLElement, label: string, icon: string): void {
 }
 
 beforeEach(() => {
+  getTabDataByLocation.mockClear()
   rawLocation.set(route('A'))
   tabIdStore.set(active._id)
   languageStore.set('en')
@@ -139,16 +139,28 @@ test('switching tabs changes which tab uses the visible URL, and language change
   expectTab(otherTarget, 'B (de)', 'B-icon')
 })
 
-test('a late title lookup cannot replace the title and icon for newer navigation', async () => {
-  const lookup = Promise.withResolvers<{ label: string, icon: string }>()
-  getTabDataByLocation.mockReturnValueOnce(lookup.promise)
+test('ignores a stale result and resolves the latest route and language after a burst', async () => {
+  const first = Promise.withResolvers<{ label: string, icon: string }>()
+  const latest = Promise.withResolvers<{ label: string, icon: string }>()
+  getTabDataByLocation.mockReturnValueOnce(first.promise).mockReturnValueOnce(latest.promise)
   const target = render(active)
+  await flush()
 
   rawLocation.set(route('B'))
   await flush()
-  expectTab(target, 'B', 'B-icon')
-
-  lookup.resolve({ label: 'A', icon: 'A-icon' })
+  rawLocation.set(route('C'))
+  languageStore.set('de')
   await flush()
-  expectTab(target, 'B', 'B-icon')
+  expect(getTabDataByLocation).toHaveBeenCalledTimes(1)
+
+  first.resolve({ label: 'Stale', icon: 'stale-icon' })
+  await flush()
+  expect(target.querySelector('[data-testid="tab-label"]')?.textContent).not.toBe('Stale (de)')
+  expect(target.querySelector('[data-testid="tab-label"]')?.textContent).not.toBe('Stale')
+  expect(target.querySelector('[data-testid="tab-icon"]')?.textContent).not.toBe('stale-icon')
+  expect(getTabDataByLocation.mock.calls.map(([location]) => location.path[3])).toEqual(['A', 'C'])
+
+  latest.resolve({ label: 'C', icon: 'C-icon' })
+  await flush()
+  expectTab(target, 'C (de)', 'C-icon')
 })
