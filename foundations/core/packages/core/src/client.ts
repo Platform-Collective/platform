@@ -54,6 +54,10 @@ import { platformNow, platformNowDiff, toFindResult } from './utils'
 export type TxHandler = (...tx: Tx[]) => void
 
 export interface DomainRequestOptions {
+  /**
+   * Whether to retry failures other than HTTP 429. Defaults to false.
+   * Pre-execution HTTP 429 responses are retried automatically; only non-429 retries require this opt-in.
+   */
   retry?: boolean
   /**
    * Maximum total time in milliseconds to retry pre-execution 429 responses. Defaults to 120000.

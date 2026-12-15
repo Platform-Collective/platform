@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import {
+import core, {
   type Account,
   type AttachedData,
   type AttachedDoc,
@@ -76,6 +76,26 @@ const defaultRateLimitRetryTimeout = 120000
 
 function isRLE (err: unknown): err is RateLimitError {
   return err instanceof RateLimitError
+}
+
+interface WriteResponse {
+  value: unknown
+  status: number
+}
+
+function isRecord (value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isIdentifier (value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function unknownWriteOutcome (status?: number, cause?: unknown): RestHttpError {
+  const error = new RestHttpError(status)
+  error.outcomeUnknown = true
+  if (cause !== undefined) error.cause = cause
+  return error
 }
 
 export class RestClientImpl implements RestClient {
@@ -268,34 +288,34 @@ export class RestClientImpl implements RestClient {
     this.currentRateLimit = { remaining, limit: rateLimitLimit }
   }
 
-  private async checkRateLimits (response: Response, rateLimitRetryDeadline?: number): Promise<void> {
-    if (response.status === 429) {
-      // Extract rate limit information from headers
-      const retryAfter = response.headers.get('Retry-After')
-      const retryAfterMS = response.headers.get('Retry-After-ms')
-      const rateLimitReset = response.headers.get('X-RateLimit-Reset')
+  private rateLimitDelay (response: Response): number {
+    const retryAfter = response.headers.get('Retry-After')
+    const retryAfterMs = response.headers.get('Retry-After-ms')
+    const rateLimitReset = response.headers.get('X-RateLimit-Reset')
+    this.updateRateLimit(response)
+    const retryAfterSeconds = retryAfter != null ? Number(retryAfter) : NaN
+    const requestedWaitTime =
+      (retryAfterMs != null ? parseInt(retryAfterMs) : undefined) ??
+      (retryAfter != null
+        ? Number.isFinite(retryAfterSeconds)
+          ? retryAfterSeconds * 1000
+          : Date.parse(retryAfter) - Date.now()
+        : rateLimitReset != null
+          ? new Date(parseInt(rateLimitReset)).getTime() - Date.now()
+          : defaultRetryAfterMs)
+    return Number.isFinite(requestedWaitTime) && requestedWaitTime > 0
+      ? Math.max(requestedWaitTime, minRetryAfterMs)
+      : defaultRetryAfterMs
+  }
 
-      this.updateRateLimit(response)
-      const retryAfterSeconds = retryAfter != null ? Number(retryAfter) : NaN
-      const requestedWaitTime =
-        (retryAfterMS != null ? parseInt(retryAfterMS) : undefined) ??
-        (retryAfter != null
-          ? Number.isFinite(retryAfterSeconds)
-            ? retryAfterSeconds * 1000
-            : Date.parse(retryAfter) - Date.now()
-          : rateLimitReset != null
-            ? new Date(parseInt(rateLimitReset)).getTime() - Date.now()
-            : defaultRetryAfterMs)
-      const waitTime =
-        Number.isFinite(requestedWaitTime) && requestedWaitTime > 0
-          ? Math.max(requestedWaitTime, minRetryAfterMs)
-          : defaultRetryAfterMs
-      if (rateLimitRetryDeadline !== undefined && Date.now() + waitTime >= rateLimitRetryDeadline) {
-        throw new RateLimitError(waitTime, true)
-      }
-      await new Promise((resolve) => setTimeout(resolve, waitTime))
-      throw new RateLimitError(waitTime, false)
+  private async checkRateLimits (response: Response, rateLimitRetryDeadline?: number): Promise<void> {
+    if (response.status !== 429) return
+    const waitTime = this.rateLimitDelay(response)
+    if (rateLimitRetryDeadline !== undefined && Date.now() + waitTime >= rateLimitRetryDeadline) {
+      throw new RateLimitError(waitTime, true)
     }
+    await new Promise((resolve) => setTimeout(resolve, waitTime))
+    throw new RateLimitError(waitTime, false)
   }
 
   async getAccount (): Promise<Account> {
@@ -353,7 +373,7 @@ export class RestClientImpl implements RestClient {
     return (await this.findAll(_class, query, { ...options, limit: 1 })).shift()
   }
 
-  private async sendWrite (requestUrl: string, body: string): Promise<unknown> {
+  private async sendWrite (requestUrl: string, body: string): Promise<WriteResponse> {
     let attempts = 0
     while (true) {
       attempts++
@@ -366,47 +386,44 @@ export class RestClientImpl implements RestClient {
           body
         })
       } catch (error) {
-        const failure = new RestHttpError()
-        failure.outcomeUnknown = true
-        failure.cause = error
-        throw failure
+        throw unknownWriteOutcome(undefined, error)
       }
       if (response.status === 429) {
-        try {
-          await this.checkRateLimits(response)
-        } catch (error) {
-          if (isRLE(error) && attempts < maxWriteAttempts) continue
-          throw error
-        }
+        const delay = this.rateLimitDelay(response)
+        if (attempts === maxWriteAttempts) throw new RateLimitError(delay, false)
+        await new Promise((resolve) => setTimeout(resolve, delay))
+        continue
       }
       if (!response.ok) {
-        const failure = new RestHttpError(response.status)
-        if (response.status >= 500) failure.outcomeUnknown = true
-        throw failure
+        throw response.status >= 500 ? unknownWriteOutcome(response.status) : new RestHttpError(response.status)
       }
       this.updateRateLimit(response)
+      let value: unknown
       try {
-        return await extractJson<unknown>(response)
+        value = await extractJson<unknown>(response)
       } catch (error) {
-        const failure = new RestHttpError(response.status)
-        failure.outcomeUnknown = true
-        failure.cause = error
-        throw failure
+        throw unknownWriteOutcome(response.status, error)
       }
+      if (isRecord(value) && value.error !== undefined) {
+        const status = value.error
+        if (!isRecord(status) || typeof status.code !== 'string' || typeof status.severity !== 'number') {
+          throw unknownWriteOutcome(response.status)
+        }
+        throw new PlatformError(status as unknown as Status)
+      }
+      return { value, status: response.status }
     }
   }
 
   async tx (tx: Tx): Promise<TxResult> {
-    const requestUrl = concatLink(this.endpoint, `/api/v1/tx/${this.workspace}`)
-    await this.checkRate()
-    const parsed = await this.sendWrite(requestUrl, JSON.stringify(tx))
-    // A successful transaction may carry an empty result such as `[]` or `null`; any valid JSON body is accepted.
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-    const result = parsed as TxResult & { error?: Status }
-    if (result.error !== undefined) {
-      throw new PlatformError(result.error)
-    }
-    return result
+    const { value, status } = await this.v1Write('tx', tx)
+    if (value == null) return {}
+    // Domain events return the handler's payload, including scalar values.
+    if (tx._class === core.class.TxDomainEvent) return value
+    // A nonempty array carries results for a compound transaction.
+    if (Array.isArray(value)) return value.length > 0 ? value : {}
+    if (!isRecord(value)) throw unknownWriteOutcome(status)
+    return value
   }
 
   async searchFulltext (query: SearchQuery, options: SearchOptions): Promise<SearchResult> {
@@ -478,38 +495,41 @@ export class RestClientImpl implements RestClient {
     lastName: string,
     options?: EnsurePersonOptions
   ): Promise<{ uuid: PersonUuid, socialId: PersonId, localPerson: string }> {
-    const requestUrl = concatLink(this.endpoint, `/api/v1/ensure-person/${this.workspace}`)
-    await this.checkRate()
-    const result = (await this.sendWrite(
-      requestUrl,
-      JSON.stringify({
-        socialType,
-        socialValue,
-        firstName,
-        lastName,
-        options
-      })
-    )) as { uuid: PersonUuid, socialId: PersonId, localPerson: string, error?: Status }
-    if (result.error !== undefined) {
-      throw new PlatformError(result.error)
+    const { value, status } = await this.v1Write('ensure-person', {
+      socialType,
+      socialValue,
+      firstName,
+      lastName,
+      options
+    })
+    if (
+      !isRecord(value) ||
+      !isIdentifier(value.uuid) ||
+      !isIdentifier(value.socialId) ||
+      !isIdentifier(value.localPerson)
+    ) {
+      throw unknownWriteOutcome(status)
     }
-    return result
+    return { uuid: value.uuid as PersonUuid, socialId: value.socialId as PersonId, localPerson: value.localPerson }
   }
 
-  private async v1op<T extends Doc, P> (op: string, data: any): Promise<P> {
+  private async v1Write (op: string, data: object): Promise<WriteResponse> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/${op}/${this.workspace}`)
     await this.checkRate()
-    const parsed = await this.sendWrite(requestUrl, JSON.stringify(data))
-    if (typeof parsed === 'string') return parsed as unknown as P
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      const emptyResult: unknown = {}
-      return emptyResult as P
-    }
-    const result = parsed as { result?: Ref<T>, error?: Status }
-    if (result.error !== undefined) {
-      throw new PlatformError(result.error)
-    }
-    return result as P
+    return await this.sendWrite(requestUrl, JSON.stringify(data))
+  }
+
+  private async writeIdentifier<T extends Doc> (op: string, data: object): Promise<Ref<T>> {
+    const { value, status } = await this.v1Write(op, data)
+    if (!isIdentifier(value)) throw unknownWriteOutcome(status)
+    return value as Ref<T>
+  }
+
+  private async writeResult (op: string, data: object): Promise<TxResult> {
+    const { value, status } = await this.v1Write(op, data)
+    if (value === null || (Array.isArray(value) && value.length === 0)) return {}
+    if (!isRecord(value)) throw unknownWriteOutcome(status)
+    return value
   }
 
   createDoc<T extends Doc> (
@@ -520,7 +540,7 @@ export class RestClientImpl implements RestClient {
     modifiedOn?: Timestamp,
     modifiedBy?: PersonId
   ): Promise<Ref<T>> {
-    return this.v1op('create', {
+    return this.writeIdentifier<T>('create', {
       _class,
       space,
       attributes,
@@ -541,7 +561,7 @@ export class RestClientImpl implements RestClient {
     modifiedOn?: Timestamp,
     modifiedBy?: PersonId
   ): Promise<Ref<P>> {
-    return this.v1op('addCollection', {
+    return this.writeIdentifier<P>('addCollection', {
       _class,
       space,
       attachedTo,
@@ -576,7 +596,7 @@ export class RestClientImpl implements RestClient {
       ;(req as any as AttachedDoc).attachedToClass = adoc.attachedToClass
       ;(req as any as AttachedDoc).collection = adoc.collection
     }
-    return this.v1op('update', req)
+    return this.writeResult('update', req)
   }
 
   remove<T extends Doc> (doc: T, modifiedOn?: Timestamp, modifiedBy?: PersonId): Promise<TxResult> {
@@ -593,7 +613,7 @@ export class RestClientImpl implements RestClient {
       ;(req as any as AttachedDoc).attachedToClass = adoc.attachedToClass
       ;(req as any as AttachedDoc).collection = adoc.collection
     }
-    return this.v1op('remove', req)
+    return this.writeResult('remove', req)
   }
 
   createMixin<D extends Doc, M extends D> (
@@ -605,7 +625,7 @@ export class RestClientImpl implements RestClient {
     modifiedOn?: Timestamp,
     modifiedBy?: PersonId
   ): Promise<TxResult> {
-    return this.v1op('createMixin', {
+    return this.writeResult('createMixin', {
       objectId,
       objectClass,
       objectSpace,
@@ -625,7 +645,7 @@ export class RestClientImpl implements RestClient {
     modifiedOn?: Timestamp,
     modifiedBy?: PersonId
   ): Promise<TxResult> {
-    return this.v1op('updateMixin', {
+    return this.writeResult('updateMixin', {
       objectId,
       objectClass,
       objectSpace,
