@@ -18,14 +18,8 @@
   import Icon from '../Icon.svelte'
   import Label from '../Label.svelte'
   import IconClose from '../icons/Close.svelte'
-  import {
-    dateInputWallClock,
-    dateInputWallClockToInstant,
-    daysInMonth,
-    fromCurrentToTz,
-    getUserTimezone,
-    stepDateInputDay
-  } from './internal/DateUtils'
+  import { daysInMonth, fromCurrentToTz, getUserTimezone, stepDateInputDay } from './internal/DateUtils'
+  import { dateInputWallClock, dateInputWallClockToInstant } from './internal/date-input-wall-clock'
 
   export let currentDate: Date | null
   export let withTime: boolean = false
