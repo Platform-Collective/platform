@@ -207,7 +207,7 @@ describe('native multiline input', () => {
   it('delegates a native field to its save owner once', async () => {
     const input = mount()
     const save = jest.fn()
-    const owner = onEditorSubmit(document.body, save)
+    const owner = getActions().onEditorSubmit(document.body, save)
     try {
       expect(key(input, { ctrlKey: true }).defaultPrevented).toBe(true)
       await runtime.tick()
@@ -246,7 +246,7 @@ describe('native multiline input', () => {
     const local = jest.fn()
     const input = mount('TextArea', { onSubmit: local })
     const outer = jest.fn()
-    const owner = onEditorSubmit(document.body, outer)
+    const owner = getActions().onEditorSubmit(document.body, outer)
     try {
       key(input, { metaKey: true })
       await runtime.tick()
