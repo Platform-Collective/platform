@@ -285,7 +285,6 @@ class Connection implements ClientConnection {
             socketId
           })
         }
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
         void this.sendRequest({
           method: pingConst,
           params: [],
@@ -415,11 +414,19 @@ class Connection implements ClientConnection {
           resp.error.code !== platform.status.WorkspaceArchived &&
           resp.error.code !== platform.status.WorkspaceNotFound
         ) {
-          Analytics.handleError(new PlatformError(resp.error))
+          try {
+            Analytics.handleError(new PlatformError(resp.error))
+          } catch (err) {
+            console.error('RPC analytics observer failed', err)
+          }
         }
         this.closed = true
         this.websocket?.close()
-        this.opt?.onError?.(resp.error.code)
+        try {
+          this.opt?.onError?.(resp.error.code)
+        } catch (err) {
+          console.error('RPC error observer failed', err)
+        }
       }
 
       if (resp.id !== undefined) {

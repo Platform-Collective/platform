@@ -90,6 +90,7 @@
   import { activeComponent, activeMilestone, generateIssueShortLink, updateIssueRelation } from '../issues'
   import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData } from '../message-issue'
   import tracker from '../plugin'
+  import { createIssueTypeMixinDefaults } from '../utils'
   import SetParentIssueActionPopup from './SetParentIssueActionPopup.svelte'
   import SubIssues from './SubIssues.svelte'
   import ComponentSelector from './components/ComponentSelector.svelte'
@@ -148,8 +149,8 @@
   // let project: Project | undefined
   let object = getDefaultObjectFromDraft() ?? getDefaultObject(id)
   let isAssigneeTouched = false
-  let kind: Ref<TaskType> | undefined = originalIssue?.kind
-  let duplicateSource = originalIssue
+  let kind: Ref<TaskType> | undefined = draft == null ? originalIssue?.kind : undefined
+  let duplicateSource = draft == null ? originalIssue : undefined
 
   let templateId: Ref<IssueTemplate> | undefined = draft?.template?.template
   let appliedTemplateId: Ref<IssueTemplate> | undefined = draft?.template?.template
@@ -221,6 +222,8 @@
         status: originalIssue.status,
         priority: originalIssue.priority,
         component: originalIssue.component,
+        milestone: originalIssue.milestone ?? null,
+        startDate: originalIssue.startDate ?? null,
         dueDate: originalIssue.dueDate,
         assignee: originalIssue.assignee,
         estimation: originalIssue.estimation,
@@ -270,6 +273,29 @@
   }
 
   $: objectChange(object, empty)
+
+  // Milestone and component belong to the original project. They are cleared when the duplicate moves to another
+  // project and restored when the user switches back, unless a different value was picked in between.
+  let milestoneClearedBySwitch = false
+  let componentClearedBySwitch = false
+
+  $: if (duplicateSource !== undefined && _space !== undefined) {
+    if (_space !== duplicateSource.space) {
+      if (object.milestone != null && object.milestone === duplicateSource.milestone) {
+        object.milestone = null
+        milestoneClearedBySwitch = true
+      }
+      if (object.component != null && object.component === duplicateSource.component) {
+        object.component = null
+        componentClearedBySwitch = true
+      }
+    } else {
+      if (milestoneClearedBySwitch && object.milestone == null) object.milestone = duplicateSource.milestone ?? null
+      if (componentClearedBySwitch && object.component == null) object.component = duplicateSource.component ?? null
+      milestoneClearedBySwitch = false
+      componentClearedBySwitch = false
+    }
+  }
 
   $: if (_space !== undefined && object.space !== _space) {
     object.space = _space
@@ -551,6 +577,7 @@
       }
 
       await docCreateManager.commit(operations, _id, currentProject, value, 'pre')
+      fillDefaults(hierarchy, value, tracker.class.Issue)
 
       await operations.addCollection(
         tracker.class.Issue,
@@ -561,8 +588,16 @@
         value,
         _id
       )
+      const taskTypeMixin = operations.getModel().findObject(kind)?.targetClass
+      await createIssueTypeMixinDefaults(
+        operations,
+        _id,
+        _space,
+        kind,
+        taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin)
+      )
       for (const [mixin, attributes] of customFields.mixins) {
-        await operations.createMixin(_id, tracker.class.Issue, _space, mixin, attributes)
+        if (mixin !== taskTypeMixin) await operations.createMixin(_id, tracker.class.Issue, _space, mixin, attributes)
       }
       await docCreateManager.commit(operations, _id, currentProject, value, 'post')
       for (const label of object.labels) {
