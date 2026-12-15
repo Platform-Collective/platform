@@ -211,6 +211,9 @@
         ({ attachedTo }) => attachedTo === selectedMessageId
       )?.$lookup?.attachedTo
       if (selectedMessage === undefined) {
+        const messageId = loc.loc.query?.message
+        if (typeof messageId !== 'string' || messageId === '') return
+
         const msg = await client.findOne(activity.class.ActivityMessage, { _id: selectedMessageId })
         if (token !== syncLocationToken) return
         selectedMessage = msg

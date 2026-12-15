@@ -25,7 +25,7 @@ import {
   systemAccountUuid
 } from '@hcengineering/core'
 import platform, { PlatformError, Status, Severity, getMetadata } from '@hcengineering/platform'
-import serverToken, { decodeToken, decodeTokenVerbose, TokenError } from '@hcengineering/server-token'
+import serverToken, { decodeToken, decodeTokenVerbose, generateToken, TokenError } from '@hcengineering/server-token'
 import { Analytics } from '@hcengineering/analytics'
 
 import * as utils from '../utils'
@@ -353,7 +353,12 @@ describe('account operations', () => {
 
       const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, 'invalid-token')
 
-      expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: true, workspaceCreationAllowed: false })
+      expect(result).toEqual({
+        signUpEnabled: true,
+        guestLoginAvailable: true,
+        otpLoginEnabled: true,
+        workspaceCreationAllowed: false
+      })
     })
 
     test.each(['admin', 'unknown'])('reads signed capability tokens in restricted mode %p', async (policy) => {
@@ -1973,6 +1978,11 @@ describe('account operations', () => {
           socialId: 'social-id',
           tfaRequired: false
         })
+        expect(generateToken).toHaveBeenCalledWith(
+          mockAccountId,
+          undefined,
+          expect.objectContaining({ accountSession: 'true' })
+        )
       })
 
       test('should not return token if no social ids are confirmed', async () => {
@@ -2168,7 +2178,12 @@ describe('account operations', () => {
 
           const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: true, workspaceCreationAllowed: true })
+          expect(result).toEqual({
+            signUpEnabled: true,
+            guestLoginAvailable: true,
+            otpLoginEnabled: true,
+            workspaceCreationAllowed: true
+          })
         } finally {
           restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
@@ -2185,7 +2200,12 @@ describe('account operations', () => {
 
           const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: false, workspaceCreationAllowed: true })
+          expect(result).toEqual({
+            signUpEnabled: true,
+            guestLoginAvailable: false,
+            otpLoginEnabled: true,
+            workspaceCreationAllowed: true
+          })
         } finally {
           restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
@@ -2202,7 +2222,12 @@ describe('account operations', () => {
 
           const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(result).toEqual({ signUpEnabled: false, guestLoginAvailable: true, workspaceCreationAllowed: true })
+          expect(result).toEqual({
+            signUpEnabled: false,
+            guestLoginAvailable: true,
+            otpLoginEnabled: true,
+            workspaceCreationAllowed: true
+          })
         } finally {
           restoreEnv('DISABLE_SIGNUP', prevSignup)
           restoreEnv('DISABLE_GUEST_LOGIN', prevGuest)
@@ -2219,7 +2244,12 @@ describe('account operations', () => {
 
           const result = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(result).toEqual({ signUpEnabled: true, guestLoginAvailable: false, workspaceCreationAllowed: true })
+          expect(result).toEqual({
+            signUpEnabled: true,
+            guestLoginAvailable: false,
+            otpLoginEnabled: true,
+            workspaceCreationAllowed: true
+          })
           expect(mockDb.person.findOne).not.toHaveBeenCalled()
         } finally {
           restoreEnv('DISABLE_SIGNUP', prevSignup)
@@ -2239,8 +2269,18 @@ describe('account operations', () => {
           const r1 = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
           const r2 = await getLoginCapabilities(mockCtx, mockDb, mockBranding, mockToken)
 
-          expect(r1).toEqual({ signUpEnabled: true, guestLoginAvailable: true, workspaceCreationAllowed: true })
-          expect(r2).toEqual({ signUpEnabled: true, guestLoginAvailable: true, workspaceCreationAllowed: true })
+          expect(r1).toEqual({
+            signUpEnabled: true,
+            guestLoginAvailable: true,
+            otpLoginEnabled: true,
+            workspaceCreationAllowed: true
+          })
+          expect(r2).toEqual({
+            signUpEnabled: true,
+            guestLoginAvailable: true,
+            otpLoginEnabled: true,
+            workspaceCreationAllowed: true
+          })
           // Second call within TTL must be served from cache -> exactly one DB hit.
           expect(mockDb.person.findOne).toHaveBeenCalledTimes(1)
         } finally {

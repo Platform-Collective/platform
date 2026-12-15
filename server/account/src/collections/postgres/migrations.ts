@@ -88,7 +88,8 @@ export function getMigrations (ns: string, flavor: DBFlavor): [string, string][]
     getV28Migration(ns, flavor),
     getV29Migration(ns, flavor),
     getV30Migration(ns, flavor),
-    getV31Migration(ns, flavor)
+    getV31Migration(ns, flavor),
+    getV32Migration(ns, flavor)
   ]
 }
 
@@ -904,7 +905,18 @@ function getV30Migration (ns: string, flavor: DBFlavor): [string, string] {
 function getV31Migration (ns: string, flavor: DBFlavor): [string, string] {
   const types = dbTypes[flavor]
   return [
-    'account_db_v31_add_invite_allowed_domains',
+    'account_db_v31_add_workspace_status_upgrade_failed_version',
+    `
+    ALTER TABLE ${ns}.workspace_status
+    ADD COLUMN IF NOT EXISTS upgrade_failed_version ${types.string};
+    `
+  ]
+}
+
+function getV32Migration (ns: string, flavor: DBFlavor): [string, string] {
+  const types = dbTypes[flavor]
+  return [
+    'account_db_v32_add_invite_allowed_domains',
     `
     -- Comma separated list of e-mail domains allowed to use an invite.
     -- NULL means the invite is not restricted by domain.

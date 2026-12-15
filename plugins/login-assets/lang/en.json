@@ -3,7 +3,8 @@
     "RequiredField": "Required field {field}",
     "FieldsDoNotMatch": "{field} don't match {field2}",
     "ConnectingToServer": "Connecting to server....",
-    "IncorrectValue": "Incorrect value {field}"
+    "IncorrectValue": "Incorrect value {field}",
+    "OidcGroupNotAllowed": "Your account is not authorized to sign in."
   },
   "string": {
     "ChangePassword": "Change password",
@@ -84,6 +85,7 @@
     "WorkspaceArchivedDesc": "Workspace is archived because of being unused.",
     "WorkspaceRestoreFailed": "Restore failed",
     "WorkspaceRestoreFailedDesc": "Restoring the workspace failed. You can retry; contact support if it keeps failing.",
+    "WorkspaceUpgradeFailed": "Upgrade failed",
     "RestoreArchivedWorkspace": "Unarchive",
     "Hello": "Hello {name},",
     "ProcessingInvite": "Processing invite, please wait...",
