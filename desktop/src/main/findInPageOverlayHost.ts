@@ -43,9 +43,6 @@ function destroyBrowserViewSafe (view: BrowserView): void {
 /**
  * Hosts the find UI in a separate BrowserView so `webContents.findInPage` on the
  * main page does not match the query typed in the find field.
- *
- * If the overlay cannot be loaded, the window still works: Cmd/Ctrl+F becomes a
- * no-op for the overlay (main page may still receive `OpenFindBar` if anything listens).
  */
 export async function setupFindInPageOverlayForWindow (win: BrowserWindow, sessionPartition: string, preloadScriptPath: string): Promise<void> {
   const pageWc = win.webContents
@@ -70,7 +67,6 @@ export async function setupFindInPageOverlayForWindow (win: BrowserWindow, sessi
   } catch (err) {
     console.error('[find] Overlay failed to load; find bar disabled for this window:', overlayHtmlPath, err)
     destroyBrowserViewSafe(view)
-    attachFindShortcutToWebContents(pageWc, openFind)
     return
   }
 
@@ -86,7 +82,6 @@ export async function setupFindInPageOverlayForWindow (win: BrowserWindow, sessi
     attachResizeRelayoutFindOverlay(win)
     registerFindInPageTarget(view.webContents, pageWc)
     attachFindInPageResultForwarding(pageWc, view.webContents)
-    attachFindShortcutToWebContents(pageWc, openFind)
     attachFindShortcutToWebContents(view.webContents, openFind)
 
     win.on('close', () => {
@@ -105,6 +100,5 @@ export async function setupFindInPageOverlayForWindow (win: BrowserWindow, sessi
     }
     unregisterFindOverlayView(win)
     destroyBrowserViewSafe(view)
-    attachFindShortcutToWebContents(pageWc, openFind)
   }
 }

@@ -88,7 +88,8 @@ export function getMigrations (ns: string, flavor: DBFlavor): [string, string][]
     getV28Migration(ns, flavor),
     getV29Migration(ns, flavor),
     getV30Migration(ns, flavor),
-    getV31Migration(ns, flavor)
+    getV31Migration(ns, flavor),
+    getV32Migration(ns, flavor)
   ]
 }
 
@@ -904,7 +905,18 @@ function getV30Migration (ns: string, flavor: DBFlavor): [string, string] {
 function getV31Migration (ns: string, flavor: DBFlavor): [string, string] {
   const types = dbTypes[flavor]
   return [
-    'account_db_v31_add_person_avatar_url',
+    'account_db_v31_add_workspace_status_upgrade_failed_version',
+    `
+    ALTER TABLE ${ns}.workspace_status
+    ADD COLUMN IF NOT EXISTS upgrade_failed_version ${types.string};
+    `
+  ]
+}
+
+function getV32Migration (ns: string, flavor: DBFlavor): [string, string] {
+  const types = dbTypes[flavor]
+  return [
+    'account_db_v32_add_person_avatar_url',
     `
     -- External avatar URL provided by an identity provider (OIDC/OAuth) on login.
     ALTER TABLE ${ns}.person

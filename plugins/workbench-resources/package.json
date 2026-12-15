@@ -11,6 +11,7 @@
     "test": "jest --passWithNoTests --silent",
     "svelte-check": "do-svelte-check",
     "build:watch": "compile ui",
+    "test": "jest --passWithNoTests --silent",
     "_phase:build": "compile ui",
     "_phase:format": "format src",
     "_phase:test": "jest --passWithNoTests --silent",
@@ -34,6 +35,7 @@
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
     "@types/jest": "^30.0.0",
+    "@types/node": "^24.13.3",
     "svelte-eslint-parser": "^1.8.1",
     "eslint-config-love": "^157.0.0"
   },

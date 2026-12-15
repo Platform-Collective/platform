@@ -1,6 +1,6 @@
 export MODEL_VERSION=$(node ../common/scripts/show_version.js)
 export STORAGE_CONFIG="datalake|http://localhost:4030"
-export MONGO_URL=mongodb://localhost:27017
+export MONGO_URL=mongodb://localhost:27017/?directConnection=true
 export DB_URL=postgresql://root@localhost:26257/defaultdb?sslmode=disable
 export ACCOUNT_DB_URL=postgresql://root@localhost:26257/defaultdb?sslmode=disable
 export ACCOUNTS_URL=http://localhost:3000

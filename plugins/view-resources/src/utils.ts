@@ -107,6 +107,7 @@ import contact, {
   type Contact
 } from '@hcengineering/contact'
 import { get, writable } from 'svelte/store'
+import { getArrayPresenter } from './arrayPresenter'
 import plugin from './plugin'
 import { isDefaultHidden, matchesConfigKey } from './defaultHidden'
 import { noCategory } from './viewOptions'
@@ -297,9 +298,9 @@ export function getAttrTypePresenter (hierarchy: Hierarchy, type: Type<any>): An
     mixin
   )
 
-  const attributePresenter = presenterMixin as AttributePresenter
-  if (category === 'array' && attributePresenter.arrayPresenter !== undefined) {
-    return attributePresenter.arrayPresenter
+  const arrayPresenter = getArrayPresenter(presenterMixin)
+  if (category === 'array' && arrayPresenter !== undefined) {
+    return arrayPresenter
   } else if (presenterMixin?.presenter !== undefined) {
     return presenterMixin.presenter
   } else if (attrClass === core.class.TypeAny) {
@@ -346,9 +347,9 @@ export function findAttributePresenter (
     presenterMixin = hierarchy.classHierarchyMixin(attrClass, view.mixin.AttributePresenter)
   }
 
-  const attributePresenter = presenterMixin as AttributePresenter
-  if (category === 'array' && attributePresenter.arrayPresenter !== undefined) {
-    return attributePresenter.arrayPresenter
+  const arrayPresenter = getArrayPresenter(presenterMixin)
+  if (category === 'array' && arrayPresenter !== undefined) {
+    return arrayPresenter
   } else if (presenterMixin?.presenter !== undefined) {
     return presenterMixin.presenter
   } else if (attrClass === core.class.TypeAny) {
@@ -1834,7 +1835,17 @@ function getAttrEditor (key: KeyedAttribute, hierarchy: Hierarchy): AnyComponent
 }
 
 export const allowGuestSignUpStore = writable<boolean>(false)
-export const accessDeniedStore = writable<boolean>(false)
+/**
+ * Optional details for the access denied / not found state.
+ * `label` replaces the generic message, `link` adds a navigation button.
+ */
+export interface AccessDeniedInfo {
+  label?: IntlString
+  params?: Record<string, any>
+  link?: { label: IntlString, params?: Record<string, any>, location: Location }
+}
+
+export const accessDeniedStore = writable<boolean | AccessDeniedInfo>(false)
 
 const spaceSpaceQuery = createQuery(true)
 

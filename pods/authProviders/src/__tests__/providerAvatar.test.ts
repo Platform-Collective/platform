@@ -73,6 +73,7 @@ describe('handleProviderAuth avatar', () => {
       'Lovelace',
       { type: SocialIdType.OIDC, value: 'subject' },
       false,
+      undefined,
       avatarUrl
     )
   }
@@ -85,18 +86,18 @@ describe('handleProviderAuth avatar', () => {
   test('uses an avatar url passed explicitly by the provider callback', async () => {
     await authenticate(undefined, 'https://idp.example.com/u/1.png')
 
-    expect((loginOrSignUpWithProvider as jest.Mock).mock.calls[0][8]).toBe('https://idp.example.com/u/1.png')
+    expect((loginOrSignUpWithProvider as jest.Mock).mock.calls[0][9]).toBe('https://idp.example.com/u/1.png')
   })
 
   test('reads the avatar from the passport profile when none is passed explicitly', async () => {
     await authenticate({ photos: [{ value: 'https://avatars.example.com/u/1' }] })
 
-    expect((loginOrSignUpWithProvider as jest.Mock).mock.calls[0][8]).toBe('https://avatars.example.com/u/1')
+    expect((loginOrSignUpWithProvider as jest.Mock).mock.calls[0][9]).toBe('https://avatars.example.com/u/1')
   })
 
   test('passes no avatar when the provider sends none', async () => {
     await authenticate(undefined)
 
-    expect((loginOrSignUpWithProvider as jest.Mock).mock.calls[0][8]).toBeUndefined()
+    expect((loginOrSignUpWithProvider as jest.Mock).mock.calls[0][9]).toBeUndefined()
   })
 })

@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -128,6 +129,7 @@ export interface AvatarInfo extends Doc {
   avatar?: Ref<Blob> | null
   avatarProps?: {
     color?: string
+    colorPalette?: 'avatar' | 'platform'
     url?: string
     /** Set to 'provider' when the avatar was synced from an identity provider */
     source?: string
@@ -448,6 +450,7 @@ export * from './types'
 export * from './utils'
 export * from './analytics'
 export * from './avatar'
+export { getNameSearch, getNameSearchTokens, getPlainSearch, type NameSearch } from '@hcengineering/platform'
 export {
   WORKSPACE_MEMBER_STATUS_MESSAGE_MAX,
   trimWorkspaceMemberStatusMessage,

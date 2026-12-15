@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -18,6 +19,8 @@ import {
   getExternalAvatarUrl,
   getGravatarUrl,
   getName,
+  getFieldSearch,
+  getNameSearch,
   type AvatarInfo,
   type Channel,
   type Contact,
@@ -49,6 +52,7 @@ import {
   getPlatformAvatarColorByName,
   getPlatformAvatarColorForTextDef,
   getPlatformColorDef,
+  getPlatformColors,
   hexColorToNumber,
   showPopup,
   themeStore,
@@ -143,6 +147,7 @@ import { canMergePersons, canResendInvitation } from './visibilityTester'
 import contact from './plugin'
 import { getPersonNameQueries } from './person-name-query'
 import { rankByName } from './member-search'
+import { withDisplayNameFallback } from './employee-search'
 import {
   channelIdentifierProvider,
   channelTitleProvider,
@@ -243,9 +248,12 @@ async function queryContact (
   search: string,
   filter?: { in?: RelatedDocument[], nin?: RelatedDocument[] }
 ): Promise<ObjectSearchResult[]> {
+  const nameSearch = getFieldSearch(client.getHierarchy(), _class, 'name', search)
   const queries: Array<DocumentQuery<Contact>> =
-    _class === contact.class.Organization ? [{ name: { $like: `%${search}%` } }] : getPersonNameQueries(search)
-  const results = await Promise.all(queries.map(async (q) => await doContactQuery(_class, q, filter, client)))
+    _class === contact.class.Organization ? [{ name: { $like: nameSearch.like } }] : getPersonNameQueries(search)
+  const results = await Promise.all(
+    queries.map(async (q) => await doContactQuery(_class, q, filter, client, (it) => nameSearch.matches(it.name)))
+  )
   return Array.from(new Map(results.flat().map((result) => [result.doc._id, result])).values()).slice(0, 200)
 }
 
@@ -279,24 +287,39 @@ async function queryEmployee (
   // Members are resolved from the employees already loaded on the client: no server queries.
   if (filter?.members !== undefined) return searchMemberEmployees(search, filter)
   const q1 = await queryContact(contact.mixin.Employee, client, search, filter)
-  const q2 = await doContactQuery(
-    contact.mixin.Employee,
-    { displayName: { $like: `%${search}%` }, active: true },
-    {
-      in: filter?.in,
-      nin: [...(filter?.nin ?? []), ...Array.from(q1.map((it) => ({ _id: it.doc._id, _class: it.doc._class })))]
-    },
-    client
-  )
-
-  return q1.concat(q2)
+  // The legacy `displayName` queries are a fallback: they run only when the `name` queries found nobody.
+  return await withDisplayNameFallback(q1, async () => {
+    const nameSearch = getNameSearch(search)
+    const displayNameQueries = getPersonNameQueries(search, ' ').map(({ name }) => ({
+      displayName: name,
+      active: true
+    }))
+    const displayNameResults = await Promise.all(
+      displayNameQueries.map(
+        async (q) =>
+          await doContactQuery(
+            contact.mixin.Employee,
+            q,
+            { in: filter?.in, nin: filter?.nin },
+            client,
+            // `displayName` is a legacy Employee field which is no longer part of the type.
+            (it) => nameSearch.matches((it as Employee & { displayName?: string }).displayName)
+          )
+      )
+    )
+    return Array.from(new Map(displayNameResults.flat().map((result) => [result.doc._id, result])).values()).slice(
+      0,
+      200
+    )
+  })
 }
 
 async function doContactQuery<T extends Contact> (
   _class: Ref<Class<T>>,
   q: DocumentQuery<T>,
   filter: { in?: RelatedDocument[] | undefined, nin?: RelatedDocument[] | undefined } | undefined,
-  client: Client
+  client: Client,
+  matches: (doc: T) => boolean = () => true
 ): Promise<ObjectSearchResult[]> {
   if (_class === contact.mixin.Employee) {
     q = { ...q, active: true }
@@ -310,7 +333,7 @@ async function doContactQuery<T extends Contact> (
       q._id.$nin = filter.nin?.map((it) => it._id as Ref<T>)
     }
   }
-  return (await client.findAll(_class, q, { limit: 200 })).map(toObjectSearchResult)
+  return (await client.findAll(_class, q, { limit: 200 })).filter(matches).map(toObjectSearchResult)
 }
 
 async function resendInvite (doc: Person): Promise<void> {
@@ -354,6 +377,12 @@ function getPersonColor (person: Data<WithLookup<AvatarInfo>>, name: string): Co
 
   if (person.avatarProps?.color !== undefined) {
     if (person.avatarProps?.color?.startsWith('#')) {
+      if (person.avatarProps.colorPalette === 'platform') {
+        const exact = getPlatformColors(dark).find((it) => it.color === person.avatarProps?.color)
+        if (exact !== undefined) {
+          return exact
+        }
+      }
       return getPlatformColorDef(hexColorToNumber(person.avatarProps?.color), dark)
     }
     return getPlatformAvatarColorByName(person.avatarProps?.color, dark)

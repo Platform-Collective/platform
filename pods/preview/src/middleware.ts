@@ -205,11 +205,14 @@ export const errorHandler = (options: ErrorHandlerOptions): ErrorRequestHandler 
 
   return (err: any, req: Request, res: Response, _next: NextFunction): void => {
     if (err instanceof HttpError) {
-      ctx.error(err.message, {
-        code: err.code,
-        message: err.message,
-        ...(err.cause !== undefined ? { cause: accountFailureReason(err.cause) } : {})
-      })
+      // A missing blob is an expected answer, e.g. for every workspace without a logo.
+      if (err.code !== 404) {
+        ctx.error(err.message, {
+          code: err.code,
+          message: err.message,
+          ...(err.cause !== undefined ? { cause: accountFailureReason(err.cause) } : {})
+        })
+      }
       res.status(err.code).json({ message: err.message })
       return
     }

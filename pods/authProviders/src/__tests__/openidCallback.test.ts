@@ -142,7 +142,7 @@ describe('OpenID callback redirects', () => {
 
     const args = (handleProviderAuth as jest.Mock).mock.calls[0]
     expect(args[6]).toBeUndefined()
-    expect(args[12]).toBe('https://idp.example.com/u/1.png')
+    expect(args[13]).toBe('https://idp.example.com/u/1.png')
   })
 
   test('resolves a relative group-denial redirect against the frontend URL', async () => {
@@ -180,7 +180,9 @@ describe('OpenID callback redirects', () => {
     const authenticate = await invokeOpenidLogin()
 
     expect(authenticate.mock.calls[0][1]).not.toHaveProperty('prompt')
-    expect(measureCtx.warn).toHaveBeenCalledTimes(1)
-    expect(measureCtx.warn).toHaveBeenCalledWith('Ignoring invalid OPENID_PROMPT configuration')
+    // Other startup warnings (such as an unset OPENID_SESSION_LIFETIME) may also be logged.
+    const warnings = (measureCtx.warn as jest.Mock).mock.calls
+    expect(warnings.filter(([message]) => message === 'Ignoring invalid OPENID_PROMPT configuration')).toHaveLength(1)
+    expect(JSON.stringify(warnings)).not.toContain('unexpected-value')
   })
 })

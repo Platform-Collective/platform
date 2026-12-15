@@ -12,7 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { AccountDB, joinWithProvider, LoginInfo, loginOrSignUpWithProvider } from '@hcengineering/account'
+import {
+  type AccountDB,
+  joinWithProvider,
+  type LoginInfo,
+  loginOrSignUpWithProvider,
+  type ProviderSessionOptions
+} from '@hcengineering/account'
 import {
   BrandingMap,
   concatLink,
@@ -195,6 +201,7 @@ export async function handleProviderAuth (
   last: string,
   socialKey: SocialKey,
   signUpDisabled: boolean | undefined,
+  sessionOptions?: ProviderSessionOptions,
   providerAvatarUrl?: string
 ): Promise<string> {
   try {
@@ -216,6 +223,7 @@ export async function handleProviderAuth (
         state.inviteId,
         socialKey,
         signUpDisabled,
+        sessionOptions,
         avatarUrl
       )
     } else {
@@ -228,6 +236,7 @@ export async function handleProviderAuth (
         last,
         socialKey,
         signUpDisabled === true || state.autoJoin === true,
+        sessionOptions,
         avatarUrl
       )
     }

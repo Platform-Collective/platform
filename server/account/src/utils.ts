@@ -49,6 +49,7 @@ import serverToken, {
   decodeTokenVerbose,
   generateToken,
   type PermissionsGrant,
+  type Token,
   TokenError
 } from '@hcengineering/server-token'
 import { MongoAccountDB } from './collections/mongo'
@@ -78,6 +79,32 @@ import {
 } from './types'
 import { isAdminEmail } from './admin'
 import { type Sql } from 'postgres'
+
+/** Options for an opt-in, bounded provider login. */
+export interface ProviderSessionOptions {
+  exp?: number
+  authMethod?: string
+}
+
+/**
+ * Mints a session token for `account` that keeps the time bounds (`exp`, `nbf`) of
+ * an already verified token, so reissue never extends a bounded session.
+ *
+ * Only `account`, `workspace` and `extra` are written, and an explicit `extra`
+ * replaces the original extras instead of merging them. `grant` and `sub` are never
+ * copied: a delegated token reissued here loses its delegation instead of carrying it
+ * into another workspace or account. The helper does not authorize anything; callers
+ * must already have checked that the input token kind, the target account and the
+ * workspace are permitted for their operation.
+ */
+export function reissueToken (
+  decoded: Token,
+  workspace?: WorkspaceUuid,
+  extra: Record<string, string> | undefined = decoded.extra,
+  account: AccountUuid = decoded.account
+): string {
+  return generateToken(account, workspace, extra, undefined, { exp: decoded.exp, nbf: decoded.nbf })
+}
 
 export const GUEST_ACCOUNT = 'b6996120-416f-49cd-841e-e4a5d2e49c9b' as PersonUuid
 
@@ -1837,6 +1864,7 @@ export async function loginOrSignUpWithProvider (
   last: string,
   socialId: SocialKey,
   signUpDisabled = false,
+  sessionOptions?: ProviderSessionOptions,
   avatarUrl?: string
 ): Promise<LoginInfo | null> {
   try {
@@ -1946,13 +1974,16 @@ export async function loginOrSignUpWithProvider (
       accountSession: 'true',
       ...(emailSocialIdBelongsToPerson && isAdminEmail(normalizedEmail) ? { admin: 'true' } : {})
     }
+    if (sessionOptions?.authMethod !== undefined) {
+      extraToken.authMethod = sessionOptions.authMethod
+    }
     ctx.info('Provider login succeeded', { email, normalizedEmail, emailSocialId, socialId, ...extraToken })
 
     return {
       account: personUuid as AccountUuid,
       socialId: socialIdId,
       name: getPersonName(person),
-      token: generateToken(personUuid, undefined, extraToken)
+      token: generateToken(personUuid, undefined, extraToken, undefined, sessionOptions)
     }
   } catch (err: any) {
     Analytics.handleError(err)
@@ -1971,6 +2002,7 @@ export async function joinWithProvider (
   inviteId: string,
   socialId: SocialKey,
   signUpDisabled = false,
+  sessionOptions?: ProviderSessionOptions,
   avatarUrl?: string
 ): Promise<WorkspaceLoginInfo | LoginInfo | null> {
   const normalizedEmail = email != null ? cleanEmail(email) : ''
@@ -1995,6 +2027,7 @@ export async function joinWithProvider (
     last,
     socialId,
     signUpDisabled,
+    sessionOptions,
     avatarUrl
   )
 
@@ -2006,7 +2039,16 @@ export async function joinWithProvider (
     ctx,
     db,
     branding,
-    generateToken(loginInfo.account, workspaceUuid, { accountSession: 'true' }),
+    generateToken(
+      loginInfo.account,
+      workspaceUuid,
+      {
+        accountSession: 'true',
+        ...(sessionOptions?.authMethod !== undefined ? { authMethod: sessionOptions.authMethod } : {})
+      },
+      undefined,
+      { exp: sessionOptions?.exp }
+    ),
     loginInfo.account,
     workspace,
     invite
