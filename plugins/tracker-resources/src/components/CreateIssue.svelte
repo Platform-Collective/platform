@@ -957,6 +957,7 @@
       bind:value={object.title}
       placeholder={tracker.string.IssueTitlePlaceholder}
       format="text-multiline"
+      allowNewlines={false}
       on:keydown={(event) => {
         handleIssueTitleKeyDown(event, () => {
           // Focus the description directly; moving to the next focus manager element kept the

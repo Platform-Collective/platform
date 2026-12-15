@@ -52,7 +52,7 @@ export function guardMultilineComposition (event: KeyboardEvent, composing = fal
 }
 
 /** Run after forwarded field handlers so they can reserve Enter before paragraph insertion. */
-export function multilineKeydown (event: KeyboardEvent, composing = false): void {
+export function multilineKeydown (event: KeyboardEvent, composing = false, allowNewlines = true): void {
   if (event.key !== 'Enter' || guardMultilineComposition(event, composing)) return
   if (isSubmitKey(event)) {
     const input = event.currentTarget as HTMLTextAreaElement
@@ -70,17 +70,23 @@ export function multilineKeydown (event: KeyboardEvent, composing = false): void
     return
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (!allowNewlines) {
+    event.preventDefault()
+    return
+  }
   insertBreak(event.currentTarget as HTMLTextAreaElement, event, event.shiftKey ? '\n' : '\n\n')
 }
 
 /** Soft keyboards can send beforeinput without any keydown. */
-export function multilineBeforeInput (event: InputEvent, composing = false): void {
+export function multilineBeforeInput (event: InputEvent, composing = false, allowNewlines = true): void {
   if (event.isComposing || composing) return
-  if (event.inputType === 'insertLineBreak') {
-    insertBreak(event.currentTarget as HTMLTextAreaElement, event, '\n')
-  } else if (event.inputType === 'insertParagraph') {
-    insertBreak(event.currentTarget as HTMLTextAreaElement, event, '\n\n')
+  const { inputType } = event
+  if (inputType !== 'insertLineBreak' && inputType !== 'insertParagraph') return
+  if (!allowNewlines) {
+    event.preventDefault()
+    return
   }
+  insertBreak(event.currentTarget as HTMLTextAreaElement, event, inputType === 'insertLineBreak' ? '\n' : '\n\n')
 }
 
 /** Svelte action for the closest owner of a delegated or native multiline save. */

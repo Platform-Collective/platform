@@ -37,6 +37,7 @@
   export let placeholder: IntlString = plugin.string.EditBoxPlaceholder
   export let placeholderParam: any | undefined = undefined
   export let format: 'text' | 'password' | 'number' | 'text-multiline' = 'text'
+  export let allowNewlines: boolean = true
   export let maxDigitsAfterPoint: number | undefined = undefined
   export let minValue: number | undefined = undefined
   export let maxValue: number | undefined = undefined
@@ -220,10 +221,10 @@
           on:compositionstart={() => (composing = true)}
           on:compositionend={() => (composing = false)}
           use:trackMultilineChange
-          on:beforeinput={(event) => multilineBeforeInput(event, composing)}
+          on:beforeinput={(event) => multilineBeforeInput(event, composing, allowNewlines)}
           on:keydown={(event) => guardMultilineComposition(event, composing)}
           on:keydown
-          on:keydown={(event) => multilineKeydown(event, composing)}
+          on:keydown={(event) => multilineKeydown(event, composing, allowNewlines)}
           on:keypress
           on:blur={() => {
             dispatch('blur', value)
