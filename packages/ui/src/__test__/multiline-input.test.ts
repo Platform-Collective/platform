@@ -6,8 +6,6 @@ import { componentRuntime, type ComponentConstructor, type MountedComponent } fr
 const src = resolve(__dirname, '..')
 
 describe('native multiline input', () => {
-  let onEditorSubmit: typeof MultilineInput.onEditorSubmit
-  let guardSubmit: typeof MultilineInput.guardSubmit
   let component: MountedComponent
   let runtime: ReturnType<typeof componentRuntime>
   const showStatus = jest.fn()
@@ -23,9 +21,6 @@ describe('native multiline input', () => {
         onTranslate('Type here')
       }
     })
-    const actions = runtime.load(resolve(src, 'multiline-input.ts'))
-    onEditorSubmit = actions.onEditorSubmit as typeof onEditorSubmit
-    guardSubmit = actions.guardSubmit as typeof guardSubmit
     runtime.modules.set('@hcengineering/theme', {
       themeStore: {
         subscribe: (fn: (v: unknown) => void) => {
@@ -60,6 +55,10 @@ describe('native multiline input', () => {
     component?.$destroy()
     document.body.innerHTML = ''
   })
+
+  function getActions (): typeof MultilineInput {
+    return runtime.load(resolve(src, 'multiline-input.ts')) as unknown as typeof MultilineInput
+  }
 
   function mount (name = 'TextArea', props: Record<string, unknown> = {}): HTMLTextAreaElement {
     const C = runtime.load(resolve(src, `components/${name}.svelte`)).default as ComponentConstructor
@@ -102,6 +101,14 @@ describe('native multiline input', () => {
     input.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(true)
     expect(input.value).toBe(expected)
+  })
+
+  it.each(['insertParagraph', 'insertLineBreak'])('keeps wrapped titles on one logical line for %s', (inputType) => {
+    const input = mount('EditBox', { format: 'text-multiline', allowNewlines: false })
+    const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true })
+    input.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(input.value).toBe('AlphaBeta')
   })
 
   it('preserves IME confirmation and consumes submit modifiers', () => {
@@ -359,7 +366,7 @@ describe('native multiline input', () => {
       finish = resolve
     })
     const save = jest.fn<Promise<void>, []>().mockReturnValue(pending)
-    const action = onEditorSubmit(node, save)
+    const action = getActions().onEditorSubmit(node, save)
     try {
       node.dispatchEvent(new Event('editor-submit', { bubbles: true, cancelable: true }))
       node.dispatchEvent(new Event('editor-submit', { bubbles: true, cancelable: true }))
@@ -377,7 +384,7 @@ describe('native multiline input', () => {
     const node = document.createElement('div')
     const failure = new Error('Save failed')
     const save = jest.fn().mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined)
-    const action = onEditorSubmit(node, save)
+    const action = getActions().onEditorSubmit(node, save)
     try {
       node.dispatchEvent(new Event('editor-submit', { cancelable: true }))
       await runtime.tick()
@@ -398,8 +405,8 @@ describe('native multiline input', () => {
         finish = resolve
       })
       const persist = jest.fn<Promise<void>, []>().mockReturnValue(pending)
-      const save = guardSubmit(persist)
-      const action = onEditorSubmit(node, save)
+      const save = getActions().guardSubmit(persist)
+      const action = getActions().onEditorSubmit(node, save)
       try {
         if (first === 'button') {
           void save()
