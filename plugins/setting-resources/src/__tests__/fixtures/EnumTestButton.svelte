@@ -6,6 +6,12 @@
   export let pressed: boolean = false
 </script>
 
-<button type="button" aria-label={label || (hasMenu ? 'Options' : undefined)} aria-pressed={pressed} {disabled} on:click>
+<button
+  type="button"
+  aria-label={label || (hasMenu ? 'Options' : undefined)}
+  aria-pressed={pressed}
+  {disabled}
+  on:click
+>
   {label}
 </button>
