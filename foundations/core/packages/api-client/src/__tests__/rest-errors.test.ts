@@ -18,6 +18,8 @@ import core, {
   type Ref,
   type Doc,
   type PersonId,
+  type TxDomainEvent,
+  generateId,
   SocialIdType,
   OperationDomain,
   TxFactory
@@ -41,10 +43,38 @@ describe('REST HTTP errors', () => {
     jest.useRealTimers()
   })
 
-  it.each(['[]', 'null', '1', '{}'])('treatsAValidJsonSuccessBodyAsACommittedTransaction (%s)', async (body) => {
+  it.each(['[]', 'null', '{}'])('accepts a legacy empty transaction acknowledgment (%s)', async (body) => {
     const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(body, { status: 200 }))
     const client = publicApi.createRestClient(endpoint, 'workspace', token)
     await expect(client.tx(transaction)).resolves.toEqual({})
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([1, true, 'unknown'])('reports a primitive transaction acknowledgment once (%s)', async (result) => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(result))
+    const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+    const error: unknown = await client.tx(transaction).catch((error: unknown) => error)
+    expect(error).toBeInstanceOf(publicApi.RestHttpError)
+    expect(error).toMatchObject({ httpStatus: 200, outcomeUnknown: true })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([0, false, 'accepted'])('preserves a domain event response (%s)', async (result) => {
+    const event: TxDomainEvent<{ kind: string }> = {
+      _id: generateId(),
+      _class: core.class.TxDomainEvent,
+      space: core.space.Tx,
+      objectSpace: core.space.Tx,
+      modifiedBy: transaction.modifiedBy,
+      modifiedOn: transaction.modifiedOn,
+      domain: 'communication' as OperationDomain,
+      event: { kind: 'test' }
+    }
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(result))
+    const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+    await expect(client.tx(event)).resolves.toBe(result)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
@@ -52,6 +82,15 @@ describe('REST HTTP errors', () => {
     jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ object: { sequence: 7 } }))
     const client = publicApi.createRestClient(endpoint, 'workspace', token)
     await expect(client.tx(transaction)).resolves.toEqual({ object: { sequence: 7 } })
+  })
+
+  it('preserves the nonempty list of results from a compound transaction', async () => {
+    const results = [{ success: true, serverTime: 1 }, { object: { sequence: 7 } }]
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(results))
+    const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+    await expect(client.tx(transaction)).resolves.toEqual(results)
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it.each(['network', 'body', '', 500, 503, 401, 403])('never replays a transaction after %s', async (failure) => {
@@ -127,23 +166,33 @@ describe('REST HTTP errors', () => {
     expect(timeout).toHaveBeenCalledWith(expect.any(Function), 1000)
   })
 
-  it('stops retrying a write after five rate-limited attempts', async () => {
+  it('reports the final rate-limit delay without waiting when no attempt remains', async () => {
     jest.useFakeTimers()
-    const timeout = jest.spyOn(globalThis, 'setTimeout')
-    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
-      return new Response('rate limited', { status: 429, headers: { 'Retry-After-ms': '1' } })
-    })
+    const fetch = jest.spyOn(globalThis, 'fetch')
+    fetch.mockImplementation(
+      async () =>
+        new Response('rate limited', {
+          status: 429,
+          headers: { 'Retry-After-ms': fetch.mock.calls.length < 5 ? '100' : '3600000' }
+        })
+    )
     const client = publicApi.createRestClient(endpoint, 'workspace', token)
+    const rejected = jest.fn()
 
-    const result = client.tx(transaction).catch((error: unknown) => error)
-    await jest.runAllTimersAsync()
-    const error: unknown = await result
+    void client.tx(transaction).catch((error: unknown) => {
+      rejected(error)
+    })
+    await jest.advanceTimersByTimeAsync(400)
+
     expect(fetch).toHaveBeenCalledTimes(5)
-    expect(timeout).toHaveBeenCalledWith(expect.any(Function), 100)
-    expect(error).toBeInstanceOf(publicApi.RestHttpError)
-    expect(error).toHaveProperty('httpStatus', 429)
-    expect(error).toHaveProperty('retryAfterMs', 100)
-    expect(error).toHaveProperty('rejectedBeforeWrite', true)
+    expect(rejected).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'RestHttpError',
+        httpStatus: 429,
+        retryAfterMs: 3600000,
+        rejectedBeforeWrite: true
+      })
+    )
   })
 
   it.each(['network', 'body', 500, 503])('never replays a v1 write after %s', async (failure) => {
@@ -162,13 +211,27 @@ describe('REST HTTP errors', () => {
     expect(error).toHaveProperty('outcomeUnknown', true)
   })
 
-  it.each(['[]', 'null', '1'])('treats a valid JSON v1 write result as committed (%s)', async (body) => {
-    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(body, { status: 200 }))
-    const client = publicApi.createRestClient(endpoint, 'workspace', token)
+  it.each([[], null, 1, {}, ''].map((result) => ({ result })))(
+    'rejects unusable create and addCollection acknowledgments ($result)',
+    async ({ result }) => {
+      const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(result))
+      const client = publicApi.createRestClient(endpoint, 'workspace', token)
+      const expected = { name: 'RestHttpError', httpStatus: 200, outcomeUnknown: true }
 
-    await expect(client.createDoc(core.class.Doc, 'space' as Ref<Space>, {})).resolves.toEqual({})
-    expect(fetch).toHaveBeenCalledTimes(1)
-  })
+      await expect(client.createDoc(core.class.Doc, 'space' as Ref<Space>, {})).rejects.toMatchObject(expected)
+      await expect(
+        client.addCollection(
+          core.class.Doc,
+          'space' as Ref<Space>,
+          'parent' as Ref<Doc>,
+          core.class.Doc,
+          'children',
+          {}
+        )
+      ).rejects.toMatchObject(expected)
+      expect(fetch).toHaveBeenCalledTimes(2)
+    }
+  )
 
   it('returns the string id from createDoc', async () => {
     jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json('created-id'))
@@ -186,8 +249,13 @@ describe('REST HTTP errors', () => {
     ).resolves.toBe('attached-id')
   })
 
-  it('returns object results from update and remove', async () => {
-    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ object: { sequence: 7 } }))
+  it.each([
+    { name: 'object', result: { object: { sequence: 7 } }, expected: { object: { sequence: 7 } } },
+    { name: 'null', result: null, expected: {} },
+    { name: 'empty array', result: [], expected: {} },
+    { name: 'unexpected string', result: 'unexpected-id' }
+  ])('handles $name acknowledgments from update and remove', async ({ result, expected }) => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(result))
     const client = publicApi.createRestClient(endpoint, 'workspace', token)
     const doc: Doc = {
       _class: core.class.Doc,
@@ -197,8 +265,14 @@ describe('REST HTTP errors', () => {
       modifiedBy: 'caller' as PersonId
     }
 
-    await expect(client.update(doc, {})).resolves.toEqual({ object: { sequence: 7 } })
-    await expect(client.remove(doc)).resolves.toEqual({ object: { sequence: 7 } })
+    for (const write of [() => client.update(doc, {}), () => client.remove(doc)]) {
+      if (expected !== undefined) {
+        await expect(write()).resolves.toEqual(expected)
+      } else {
+        await expect(write()).rejects.toMatchObject({ name: 'RestHttpError', httpStatus: 200, outcomeUnknown: true })
+      }
+    }
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('updates rate limits after a successful write', async () => {
@@ -219,11 +293,11 @@ describe('REST HTTP errors', () => {
       if (fetch.mock.calls.length === 1) {
         return new Response('rate limited', { status: 429, headers: { 'Retry-After-ms': '100' } })
       }
-      return Response.json({})
+      return Response.json('created-id')
     })
     const client = publicApi.createRestClient(endpoint, 'workspace', token)
 
-    await expect(client.createDoc(core.class.Doc, 'space' as Ref<Space>, {})).resolves.toEqual({})
+    await expect(client.createDoc(core.class.Doc, 'space' as Ref<Space>, {})).resolves.toBe('created-id')
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(fetch.mock.calls[0][1]?.body).toBe(fetch.mock.calls[1][1]?.body)
   })
@@ -296,5 +370,121 @@ describe('REST HTTP errors', () => {
     expect(log).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
     expect(errorLog).not.toHaveBeenCalled()
+  })
+
+  describe('ensurePerson write contract', () => {
+    const ensured = {
+      uuid: 'person-uuid',
+      socialId: 'social-id',
+      localPerson: 'local-person'
+    }
+
+    function ensurePerson (client: publicApi.RestClient): Promise<typeof ensured> {
+      return client.ensurePerson(SocialIdType.EMAIL, 'person@example.com', 'First', 'Last', {
+        addGuestEmployee: true
+      })
+    }
+
+    it('returns all identifiers and preserves the POST request', async () => {
+      const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(ensured))
+      const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+      await expect(ensurePerson(client)).resolves.toEqual(ensured)
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(fetch).toHaveBeenCalledWith(`${endpoint}/api/v1/ensure-person/workspace`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'accept-encoding': 'snappy, gzip'
+        },
+        keepalive: true,
+        body: JSON.stringify({
+          socialType: SocialIdType.EMAIL,
+          socialValue: 'person@example.com',
+          firstName: 'First',
+          lastName: 'Last',
+          options: { addGuestEmployee: true }
+        })
+      })
+    })
+
+    it('retries an explicitly rejected 429 with the same request', async () => {
+      jest.useFakeTimers()
+      const fetch = jest.spyOn(globalThis, 'fetch')
+      fetch.mockImplementationOnce(
+        async () => new Response('rate limited', { status: 429, headers: { 'Retry-After-ms': '100' } })
+      )
+      fetch.mockImplementationOnce(async () => Response.json(ensured))
+      const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+      const result = ensurePerson(client)
+      await jest.runAllTimersAsync()
+
+      await expect(result).resolves.toEqual(ensured)
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(fetch.mock.calls[0][1]?.body).toBe(fetch.mock.calls[1][1]?.body)
+    })
+
+    it('stops after five explicitly rejected 429 responses with write status metadata', async () => {
+      jest.useFakeTimers()
+      const fetch = jest
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(
+          async () => new Response('rate limited', { status: 429, headers: { 'Retry-After-ms': '100' } })
+        )
+      const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+      const result = ensurePerson(client).catch((error: unknown) => error)
+      await jest.runAllTimersAsync()
+      const error: unknown = await result
+
+      expect(fetch).toHaveBeenCalledTimes(5)
+      expect(error).toBeInstanceOf(publicApi.RestHttpError)
+      expect(error).toMatchObject({
+        httpStatus: 429,
+        retryAfterMs: 100,
+        rejectedBeforeWrite: true
+      })
+      expect(error).not.toHaveProperty('outcomeUnknown', true)
+    })
+
+    it.each([null, {}, { uuid: 'person-uuid', socialId: 'social-id' }])(
+      'rejects incomplete ensurePerson acknowledgments without replay (%j)',
+      async (result) => {
+        const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(result))
+        const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+        await expect(ensurePerson(client)).rejects.toMatchObject({
+          name: 'RestHttpError',
+          httpStatus: 200,
+          outcomeUnknown: true
+        })
+        expect(fetch).toHaveBeenCalledTimes(1)
+      }
+    )
+
+    it.each(['transport', 'malformed', 500])('does not replay an unknown outcome after %s', async (failure) => {
+      jest.useFakeTimers()
+      const cause = new Error('ordinary mock transport failure')
+      const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        if (failure === 'transport') throw cause
+        if (failure === 'malformed') return new Response('invalid JSON', { status: 200 })
+        return new Response('failure', { status: failure as number })
+      })
+      const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+      const result = ensurePerson(client).catch((error: unknown) => error)
+      await jest.runAllTimersAsync()
+      const error: unknown = await result
+
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(error).toBeInstanceOf(publicApi.RestHttpError)
+      expect(error).toMatchObject({
+        httpStatus: failure === 'transport' ? undefined : failure === 'malformed' ? 200 : 500,
+        outcomeUnknown: true
+      })
+      if (failure !== 500) expect(error).toHaveProperty('cause')
+    })
   })
 })
