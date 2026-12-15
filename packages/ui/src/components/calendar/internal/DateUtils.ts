@@ -98,6 +98,7 @@ const wallClockFormatters = new Map<string, Intl.DateTimeFormat>()
 
 /** Represent the selected time zone's local fields in UTC so the device time zone cannot normalize them. */
 export function dateInputWallClock (date: Date, timeZone: string): Date {
+  if (Number.isNaN(date.getTime())) return date
   let formatter = wallClockFormatters.get(timeZone)
   if (formatter === undefined) {
     formatter = new Intl.DateTimeFormat('en-US', {
@@ -122,6 +123,7 @@ export function dateInputWallClock (date: Date, timeZone: string): Date {
 }
 
 export function dateInputWallClockToInstant (date: Date, timeZone: string): Date {
+  if (Number.isNaN(date.getTime())) return date
   const instant = zonedTimeToUtc(date.toISOString().slice(0, -1), timeZone)
   // If the requested wall time is in a gap, advance to the corresponding time after the gap.
   const behind = date.getTime() - dateInputWallClock(instant, timeZone).getTime()
