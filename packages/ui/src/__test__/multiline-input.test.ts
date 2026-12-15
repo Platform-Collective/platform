@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EPL-2.0
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type * as MultilineInput from '../multiline-input'
 import { componentRuntime, type ComponentConstructor, type MountedComponent } from './svelte-component'
@@ -13,7 +14,7 @@ describe('native multiline input', () => {
   beforeEach(() => {
     runtime = componentRuntime()
     showStatus.mockClear()
-    runtime.modules.set('@hcengineering/analytics', { Analytics: { handleError: jest.fn() } })
+    runtime.modules.set('@hcengineering/analytics', { Analytics: { handleError: jest.fn(), handleEvent: jest.fn() } })
     runtime.modules.set('@hcengineering/platform', {
       setPlatformStatus: showStatus,
       unknownError: (error: unknown) => error,
@@ -357,6 +358,77 @@ describe('native multiline input', () => {
     input.dispatchEvent(request)
     expect(request.defaultPrevented).toBe(false)
     expect(key(input, { ctrlKey: true }).defaultPrevented).toBe(false)
+  })
+
+  it('keeps the to-do editor open after a failed transaction and allows retry', async () => {
+    const directory = resolve(src, '../../../plugins/time-resources/src')
+    const empty = runtime.evaluate('', resolve(src, 'components/EmptyChild.svelte')).default
+    const slot = runtime.evaluate('<slot />', resolve(src, 'components/SaveDialogBody.svelte')).default
+    const button = runtime.evaluate(
+      '<script>export let label; export let disabled = false;</script><button {disabled} on:click>{label}</button>',
+      resolve(src, 'components/DialogButton.svelte')
+    ).default
+    const commit = jest.fn()
+      .mockResolvedValueOnce({ result: false })
+      .mockResolvedValueOnce({ result: true })
+    const actions = existsSync(resolve(src, 'multiline-input.ts')) ? getActions() : {}
+    runtime.modules.set('@hcengineering/ui', {
+      ...actions, Button: button, EditBox: empty, Label: empty, Component: empty, Scroller: slot
+    })
+    runtime.modules.set('@hcengineering/calendar-resources', { EventReminders: empty, VisibilityEditor: empty })
+    runtime.modules.set('@hcengineering/calendar-resources/src/plugin', {
+      default: { class: { ExternalCalendar: 'calendar' }, string: {} }
+    })
+    runtime.modules.set('@hcengineering/calendar', {})
+    runtime.modules.set('@hcengineering/contact', { getCurrentEmployee: () => 'employee' })
+    runtime.modules.set('@hcengineering/core', {
+      default: { string: { Space: 'Space' } },
+      getCurrentAccount: () => ({ uuid: 'account', primarySocialId: 'social' }),
+      SortingOrder: { Ascending: 1 }
+    })
+    runtime.modules.set('@hcengineering/presentation', {
+      SpaceSelector: empty,
+      createQuery: () => ({ query: () => {} }),
+      getClient: () => ({
+        apply: () => ({
+          findOne: async () => undefined,
+          addCollection: async () => 'todo-id',
+          commit
+        })
+      })
+    })
+    runtime.modules.set('@hcengineering/tags', { default: { component: { DraftTagsEditor: empty } } })
+    runtime.modules.set('@hcengineering/task', {
+      default: { class: { Project: 'project' } }, makeRank: () => 'rank'
+    })
+    runtime.modules.set('@hcengineering/text-editor-resources', { StyledTextBox: empty })
+    runtime.modules.set('@hcengineering/time', {
+      TimeEvents: { ToDoCreated: 'created' }, ToDoPriority: { NoPriority: 0 }
+    })
+    runtime.modules.set('@hcengineering/tracker', {})
+    runtime.modules.set(resolve(directory, 'issue-planning'), {})
+    runtime.modules.set(resolve(directory, 'plugin'), {
+      default: { class: { ToDo: 'todo' }, space: { ToDos: 'todos' }, ids: { NotAttached: 'none' },
+        string: { AddToDo: 'Add to-do' } }
+    })
+    for (const name of ['DueDateEditor', 'PriorityEditor', 'Workslots']) {
+      runtime.modules.set(resolve(directory, 'components', name + '.svelte'), { default: empty })
+    }
+    const C = runtime.load(resolve(directory, 'components/CreateToDoPopup.svelte')).default as ComponentConstructor
+    component = new C({ target: document.body, props: { value: 'Plan work' } })
+    const close = jest.fn()
+    component.$on('close', close)
+    const save = Array.from(document.querySelectorAll('button')).find((node) => node.textContent === 'Add to-do')
+    if (save === undefined) throw new Error('The to-do save button did not render')
+    save.click()
+    await new Promise<void>((done) => setTimeout(done, 0))
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(close).not.toHaveBeenCalled()
+    expect(showStatus).toHaveBeenCalledWith(expect.any(Error))
+    save.click()
+    await new Promise<void>((done) => setTimeout(done, 0))
+    expect(commit).toHaveBeenCalledTimes(2)
+    expect(close).toHaveBeenCalledTimes(1)
   })
 
   it('claims one save while the nearest owner is pending', async () => {
