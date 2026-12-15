@@ -70,7 +70,7 @@ function openFirstMenu (): NonNullable<Parameters<typeof showPopup>[3]> {
 }
 
 async function settle (): Promise<void> {
-  await tick()
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
   await tick()
 }
 
@@ -99,6 +99,22 @@ describe('rendered enum option removal', () => {
       expect(update).toHaveBeenCalledTimes(1)
       const changes: DocumentUpdate<Enum> = { $pull: { enumValues: 'a' } }
       expect(update).toHaveBeenCalledWith(expect.anything(), expect.anything(), changes)
+    } finally {
+      component.$destroy()
+    }
+  })
+
+  it('leaves the remaining options alone if the selected option is already gone', async () => {
+    const { component, value } = mountEnum(['a', 'b'])
+    update.mockResolvedValue({})
+    try {
+      const closeMenu = openFirstMenu()
+      component.$set({ value: { ...value, enumValues: ['b'] } })
+      await settle()
+      expect(optionRow().querySelector('input')?.value).toBe('b')
+      closeMenu('delete')
+      await settle()
+      expect(update).not.toHaveBeenCalled()
     } finally {
       component.$destroy()
     }
