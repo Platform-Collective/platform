@@ -2,6 +2,9 @@
   "string": {
     "Office": "Ofis",
     "Room": "Oda",
+    "RoomHasUnfinishedMeetings": "Planlanmış, bekleyen veya etkin toplantılar varken bu oda silinemez. Önce bu toplantıları bitirin veya kaldırın.",
+    "RoomRemovalFailed": "Oda veya toplantıları değişti. Sayfayı yenileyip odayı silmeyi tekrar deneyin.",
+    "FloorRemovalFailed": "Odalar veya toplantı tutanakları bulunan bu kat silinemez. Önce bunları kaldırın.",
     "RoomType": "Oda tipi",
     "Share": "Paylaş",
     "StopShare": "Paylaşmayı durdur",
@@ -160,6 +163,12 @@
     "GroupByDate": "Tarihe göre",
     "SpeakingWhileMuted": "Mikrofonunuz kapalı - diğerleri sizi duymuyor",
     "SpeakingWhileMutedAlert": "Mikrofon kapalıyken konuştuğumda uyar",
-    "ScreenSharedBy": "{name} ekranı paylaşıyor"
+    "ScreenSharedBy": "{name} ekranı paylaşıyor",
+    "ScreenShareFailed": "Ekran paylaşılamıyor",
+    "ScreenShareDenied": "Ekran paylaşımı tarayıcınız veya işletim sisteminiz tarafından engellendi. Sistem gizlilik ayarlarında tarayıcınız için ekran kaydına izin verin ve tekrar deneyin.",
+    "ScreenShareUnsupported": "Ekran paylaşımı bu tarayıcıda veya bağlantıda desteklenmiyor. HTTPS üzerinden güncel bir masaüstü tarayıcısı kullanın.",
+    "ScreenShareError": "Ekran paylaşımı başlatılamadı. Lütfen tekrar deneyin.",
+    "ScreenShareNotStartedTitle": "Ekran paylaşımı başlatılmadı",
+    "ScreenShareNotStarted": "Ekran paylaşımı başlatılmadı. İptal etmediyseniz, tarayıcınızın ve işletim sisteminizin bu site için ekran paylaşımına izin verdiğini kontrol edin."
   }
 }

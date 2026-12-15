@@ -67,11 +67,14 @@
     "PushSubscribeError": "푸시 알림을 구독하지 못했습니다. 다시 시도해 주세요.",
     "PushSubscribeErrorPermissionDenied": "알림 권한이 거부되었습니다. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.",
     "PushSubscribeErrorNetwork": "푸시 서비스에 연결하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.",
+    "PushSubscribeErrorBrowserBrave": "Brave에서 푸시 알림 설정을 완료하지 못했습니다. 데스크톱용 Brave에서 설정 → 개인정보 보호 및 보안에서 ‘푸시 메시지에 Google 서비스 사용’을 확인하세요. 꺼져 있으면 켠 후 Brave를 다시 시작하고 다시 시도하세요. 옵션이 없거나 이미 켜져 있으면 인터넷 연결을 확인하고 다시 시도하세요.",
     "PushSubscribeErrorNotSupported": "이 브라우저는 푸시 알림을 지원하지 않습니다.",
     "PushOnDesktop": "데스크톱 앱에서는 사용할 수 없습니다",
     "AlreadySubscribed": "이 브라우저는 이미 구독되어 있습니다",
     "PushNotConfigured": "이 서버에는 푸시 알림이 구성되어 있지 않습니다",
     "PushNotSupported": "이 브라우저에서 지원되지 않습니다",
-    "PushDenied": "브라우저 설정에서 알림이 차단되어 있습니다"
+    "PushDenied": "브라우저 설정에서 알림이 차단되어 있습니다",
+    "WorkspaceDefaults": "워크스페이스 기본값",
+    "WorkspaceDefaultsDescription": "이 설정은 직접 변경하지 않은 워크스페이스의 모든 사용자에게 적용됩니다. 사용자는 자신의 설정에서 여전히 재정의할 수 있습니다. 이전에 자신의 설정에서 알림을 변경한 사용자는 해당 알림에 대해 자신의 값을 유지합니다."
     }
 }
