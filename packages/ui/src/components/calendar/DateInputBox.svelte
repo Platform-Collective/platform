@@ -18,7 +18,7 @@
   import Icon from '../Icon.svelte'
   import Label from '../Label.svelte'
   import IconClose from '../icons/Close.svelte'
-  import { daysInMonth, fromCurrentToTz, getUserTimezone, stepDateInputDay } from './internal/DateUtils'
+  import { daysInMonth, fromCurrentToTz, fromTzToCurrent, getUserTimezone, stepDateInputDay } from './internal/DateUtils'
 
   export let currentDate: Date | null
   export let withTime: boolean = false
@@ -168,7 +168,8 @@
             if (ed === 'day' && !withTime) {
               currentDate = stepDateInputDay(currentDate, val, timeZone)
             } else {
-              currentDate = setValue(val, currentDate, ed)
+              const changed = setValue(val, currentDate, ed)
+              currentDate = timeZone ? fromTzToCurrent(changed, timeZone) : changed
             }
             dateToEdits(currentDate)
           }
