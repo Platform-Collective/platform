@@ -264,6 +264,8 @@
     "AddedAsBlocked": "Contrassegnato come bloccato",
     "AddedAsBlocking": "Contrassegnato come bloccante",
     "IssueTemplate": "Modello",
+    "TemplateDeleteEffect": "Eliminare questo modello dal progetto? Non sarà più disponibile per i nuovi ticket. I ticket già creati saranno conservati.",
+    "TemplateLinkedDeleteEffect": "Eliminare questo modello dal progetto? Non sarà più disponibile per i nuovi ticket. I ticket già creati saranno conservati. Le nuove posizioni di un tipo collegato non genereranno più ticket da questo modello.",
     "IssueTemplates": "Modelli",
     "NewProcess": "Nuovo modello",
     "SaveProcess": "Salva modello",
