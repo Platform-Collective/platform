@@ -368,12 +368,15 @@ describe('native multiline input', () => {
       '<script>export let label; export let disabled = false;</script><button {disabled} on:click>{label}</button>',
       resolve(src, 'components/DialogButton.svelte')
     ).default
-    const commit = jest.fn()
-      .mockResolvedValueOnce({ result: false })
-      .mockResolvedValueOnce({ result: true })
+    const commit = jest.fn().mockResolvedValueOnce({ result: false }).mockResolvedValueOnce({ result: true })
     const actions = existsSync(resolve(src, 'multiline-input.ts')) ? getActions() : {}
     runtime.modules.set('@hcengineering/ui', {
-      ...actions, Button: button, EditBox: empty, Label: empty, Component: empty, Scroller: slot
+      ...actions,
+      Button: button,
+      EditBox: empty,
+      Label: empty,
+      Component: empty,
+      Scroller: slot
     })
     runtime.modules.set('@hcengineering/calendar-resources', { EventReminders: empty, VisibilityEditor: empty })
     runtime.modules.set('@hcengineering/calendar-resources/src/plugin', {
@@ -399,17 +402,23 @@ describe('native multiline input', () => {
     })
     runtime.modules.set('@hcengineering/tags', { default: { component: { DraftTagsEditor: empty } } })
     runtime.modules.set('@hcengineering/task', {
-      default: { class: { Project: 'project' } }, makeRank: () => 'rank'
+      default: { class: { Project: 'project' } },
+      makeRank: () => 'rank'
     })
     runtime.modules.set('@hcengineering/text-editor-resources', { StyledTextBox: empty })
     runtime.modules.set('@hcengineering/time', {
-      TimeEvents: { ToDoCreated: 'created' }, ToDoPriority: { NoPriority: 0 }
+      TimeEvents: { ToDoCreated: 'created' },
+      ToDoPriority: { NoPriority: 0 }
     })
     runtime.modules.set('@hcengineering/tracker', {})
     runtime.modules.set(resolve(directory, 'issue-planning'), {})
     runtime.modules.set(resolve(directory, 'plugin'), {
-      default: { class: { ToDo: 'todo' }, space: { ToDos: 'todos' }, ids: { NotAttached: 'none' },
-        string: { AddToDo: 'Add to-do' } }
+      default: {
+        class: { ToDo: 'todo' },
+        space: { ToDos: 'todos' },
+        ids: { NotAttached: 'none' },
+        string: { AddToDo: 'Add to-do' }
+      }
     })
     for (const name of ['DueDateEditor', 'PriorityEditor', 'Workslots']) {
       runtime.modules.set(resolve(directory, 'components', name + '.svelte'), { default: empty })
