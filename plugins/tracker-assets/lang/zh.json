@@ -115,6 +115,7 @@
     "DocumentColor": "",
     "Rank": "排名",
     "TypeIssuePriority": "问题优先级",
+    "TypeMilestoneStatus": "里程碑状态",
     "IssueTitlePlaceholder": "问题标题",
     "SubIssueTitlePlaceholder": "子问题标题",
     "IssueDescriptionPlaceholder": "添加描述…",
@@ -270,6 +271,8 @@
     "CapacityValue": "共 {value} 天",
     "NewRelatedIssue": "新相关问题",
     "RelatedIssuesNotFound": "未找到相关问题",
+    "IssueNotFound": "未找到问题 {id}。它可能已被删除，或者您没有查看权限。",
+    "ShowProjectIssues": "显示 {project} 中的所有问题",
 
     "AddedReference": "添加了引用",
     "AddedAsBlocked": "标记为被阻塞",
@@ -362,7 +365,12 @@
     "GanttVisibleRange": "范围",
     "GanttNotScheduled": "未安排",
     "GanttMissingStartDates": "{count} 个任务没有开始日期。",
-    "GanttSetDatesHint": "为任务设置开始日期和截止日期，即可在时间轴上显示。"
+    "GanttSetDatesHint": "为任务设置开始日期和截止日期，即可在时间轴上显示。",
+    "CreateIssueFromMessage": "创建问题",
+    "SourceMessage": "源消息",
+    "CopyingAttachments": "正在复制附件… {current}/{total}",
+    "MessageAttachmentsTooLarge": "未包含大于 {limit} MB 的附件。",
+    "MessageAttachmentsNotCopied": "部分附件无法复制，未包含：{names}。"
   },
   "status": {}
 }
