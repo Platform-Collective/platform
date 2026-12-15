@@ -264,6 +264,8 @@
     "AddedAsBlocked": "Marcado como bloqueado",
     "AddedAsBlocking": "Marcado como bloqueante",
     "IssueTemplate": "Plantilla",
+    "TemplateDeleteEffect": "¿Eliminar esta plantilla del proyecto? Ya no estará disponible para nuevas incidencias. Las incidencias ya creadas se conservan.",
+    "TemplateLinkedDeleteEffect": "¿Eliminar esta plantilla del proyecto? Ya no estará disponible para nuevas incidencias. Las incidencias ya creadas se conservan. Las nuevas vacantes de un tipo vinculado también dejarán de crear incidencias a partir de esta plantilla.",
     "IssueTemplates": "Plantillas",
     "NewProcess": "Nueva plantilla",
     "SaveProcess": "Guardar plantilla",

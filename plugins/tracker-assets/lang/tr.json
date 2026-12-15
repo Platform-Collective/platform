@@ -281,6 +281,8 @@
     "AddedAsBlocked": "Engellendi olarak işaretlendi",
     "AddedAsBlocking": "Engelliyor olarak işaretlendi",
     "IssueTemplate": "Şablon",
+    "TemplateDeleteEffect": "Bu şablon projeden silinsin mi? Artık yeni işler için kullanılamaz. Daha önce oluşturulan işler korunur.",
+    "TemplateLinkedDeleteEffect": "Bu şablon projeden silinsin mi? Artık yeni işler için kullanılamaz. Daha önce oluşturulan işler korunur. Bağlı türdeki yeni açık pozisyonlar da artık bu şablondan iş oluşturmaz.",
     "IssueTemplates": "Şablonlar",
     "NewProcess": "Yeni şablon",
     "SaveProcess": "Şablonu kaydet",

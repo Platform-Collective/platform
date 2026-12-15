@@ -269,6 +269,8 @@
     "AddedAsBlocking": "Označeno jako blokující",
 
     "IssueTemplate": "Šablona",
+    "TemplateDeleteEffect": "Smazat tuto šablonu z projektu? Pro nové úkoly už nebude dostupná. Již vytvořené úkoly zůstanou zachovány.",
+    "TemplateLinkedDeleteEffect": "Smazat tuto šablonu z projektu? Pro nové úkoly už nebude dostupná. Již vytvořené úkoly zůstanou zachovány. Nové pracovní pozice propojeného typu už také nebudou vytvářet úkoly z této šablony.",
     "IssueTemplates": "Šablony",
     "NewProcess": "Nová šablona",
     "SaveProcess": "Uložit šablonu",

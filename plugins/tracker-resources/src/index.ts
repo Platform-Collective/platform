@@ -28,9 +28,9 @@ import {
   toIdMap,
   type TxOperations
 } from '@hcengineering/core'
-import { type Resources, type Status, translate } from '@hcengineering/platform'
+import { getResource, type Resources, type Status, translate } from '@hcengineering/platform'
 import { getClient, MessageBox, type ObjectSearchResult } from '@hcengineering/presentation'
-import { type Component, type Issue, type Milestone, type Project } from '@hcengineering/tracker'
+import { type Component, type Issue, type IssueTemplate, type Milestone, type Project } from '@hcengineering/tracker'
 import {
   closePanel,
   getCurrentLocation,
@@ -376,6 +376,16 @@ async function moveAndDeleteMilestones (
   })
 }
 
+async function deleteIssueTemplate (object: Doc | Doc[] | undefined, event?: Event): Promise<void> {
+  if (object === undefined || event === undefined) return
+  const templates = (Array.isArray(object) ? object : [object]) as IssueTemplate[]
+  const confirmation = templates.some((template) => (template.relations?.length ?? 0) > 0)
+    ? tracker.string.TemplateLinkedDeleteEffect
+    : tracker.string.TemplateDeleteEffect
+  const deleteAction = await getResource(view.actionImpl.Delete)
+  await deleteAction(object, event, { confirmation })
+}
+
 async function deleteMilestone (milestones: Milestone | Milestone[]): Promise<void> {
   const client = getClient()
   const milestoneArray = Array.isArray(milestones) ? milestones : [milestones]
@@ -579,6 +589,7 @@ export default async (): Promise<Resources> => ({
     EditProject: editProject,
     DeleteMilestone: deleteMilestone,
     DeleteProject: deleteProject,
+    DeleteIssueTemplate: deleteIssueTemplate,
     DeleteIssue: deleteIssue
   },
   messageActionImpl: messageIssueResources.messageActionImpl,

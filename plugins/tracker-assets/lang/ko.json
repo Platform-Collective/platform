@@ -357,7 +357,9 @@
     "SourceMessage": "원본 메시지",
     "CopyingAttachments": "첨부 파일 복사 중… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다.",
-    "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}."
+    "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}.",
+    "TemplateDeleteEffect": "프로젝트에서 이 템플릿을 삭제하시겠습니까? 새 이슈에는 사용할 수 없지만 이미 만든 이슈는 유지됩니다.",
+    "TemplateLinkedDeleteEffect": "프로젝트에서 이 템플릿을 삭제하시겠습니까? 새 이슈에는 사용할 수 없지만 이미 만든 이슈는 유지됩니다. 연결된 유형의 새 채용 공고에서도 이 템플릿으로 이슈가 만들어지지 않습니다."
   },
   "status": {}
 }
