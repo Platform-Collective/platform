@@ -137,7 +137,7 @@
     for (const tag of tags) {
       await ops.addCollection(tagsPlugin.class.TagReference, time.space.ToDos, id, time.class.ToDo, 'labels', tag)
     }
-    await ops.commit()
+    if (!(await ops.commit()).result) throw new Error('Unable to create the to-do')
   }
 
   let _calendar: Ref<Calendar> = `${myAccount.uuid}_calendar` as Ref<Calendar>
