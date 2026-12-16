@@ -121,11 +121,11 @@ for (const [mode, status, otherStatus] of [
 
     await issues.selectFilter('Status', status)
     await page.keyboard.press('Escape')
-    await expect(allMode).toBeChecked()
-    await expect(allMode).toBeDisabled()
     await issues.checkFilter('Status', 'is')
     await issues.checkFilteredIssueExist(match)
     await issues.checkFilteredIssueNotExist(excluded)
+    await expect(allMode).toBeChecked()
+    await expect(allMode).toBeDisabled()
 
     // Return through history in the same browser session to restore the originating mode.
     await issues.clickLinkSidebarMyIssue()
@@ -145,6 +145,7 @@ for (const [mode, status, otherStatus] of [
     await issues.clickModelSelectorAll()
     await issues.checkFilter('Title', 'contains', id)
     await sourceMode.click()
+    await expect(page).toHaveURL(modeUrl)
     await expect(issues.buttonFilter()).toBeEnabled()
     await expect(sourceRadio).toBeChecked()
     await expect(issues.buttonClearFilers()).toBeHidden()
