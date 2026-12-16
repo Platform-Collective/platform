@@ -19,7 +19,14 @@ export function fillIssueDefaults (hierarchy: Hierarchy, draft: IssueDraft, valu
       values[key] = draftValues[key]
     }
   }
+  finalizeIssueDefaults(hierarchy, draft, value)
+}
+
+/** Applies final defaults after the pre-create hooks, keeping fields explicitly cleared in the draft absent. */
+export function finalizeIssueDefaults (hierarchy: Hierarchy, draft: IssueDraft, value: DocData<Issue>): void {
   fillDefaults(hierarchy, value, tracker.class.Issue)
+  const draftValues = draft as unknown as Record<string, unknown>
+  const values = value as unknown as Record<string, unknown>
   for (const [key, attribute] of hierarchy.getAllAttributes(tracker.class.Issue, core.class.AttachedDoc)) {
     const cleared = isCreateIssueAttributeCleared(draftValues, { _class: tracker.class.Issue, key, mixin: false })
     if (attribute.isCustom === true && (cleared || (key in draftValues && draftValues[key] === undefined))) {
