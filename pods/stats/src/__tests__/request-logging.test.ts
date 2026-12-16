@@ -9,7 +9,8 @@ const mockHandlers = new Map<string, (req: unknown) => void>()
 jest.mock('koa', () => ({
   __esModule: true,
   default: jest.fn(() => {
-    const app = { use: jest.fn(() => app), listen: jest.fn(() => ({ close: jest.fn() })) }
+    const app = { use: jest.fn(), listen: jest.fn(() => ({ close: jest.fn() })) }
+    app.use.mockReturnValue(app)
     return app
   })
 }))
