@@ -116,6 +116,8 @@ export interface WorkspaceStatus extends WorkspaceVersion {
   usageInfo?: UsageStatus
 
   targetRegion?: string
+  // Version whose upgrade failed in 'upgrade-failed' mode; a different version retries the upgrade.
+  upgradeFailedVersion?: string | null
 }
 
 export interface Workspace {
@@ -437,6 +439,7 @@ export type Query<T> = {
 }
 
 export interface QueryOperator<T> {
+  $eq?: T | null
   $in?: T[]
   $lt?: T
   $lte?: T
@@ -469,6 +472,7 @@ export type WorkspaceEvent =
   | 'progress'
   | 'create-done'
   | 'upgrade-done'
+  | 'upgrade-failed'
   | 'migrate-backup-started' // -> state = 'migration-backup'
   | 'restore-started'
   | 'restore-done'

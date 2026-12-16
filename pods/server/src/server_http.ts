@@ -22,6 +22,7 @@ import { Analytics } from '@hcengineering/analytics'
 import {
   generateId,
   platformNow,
+  safeHttpLogFormat,
   systemAccountUuid,
   type MeasureContext,
   type Tx,
@@ -59,6 +60,7 @@ import { compress } from 'snappy'
 import { setImmediate } from 'timers/promises'
 import 'utf-8-validate'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import { isExpiredOidcTokenError } from './token-expiry'
 import { registerRPC } from './rpc'
 import { retrieveJson } from './utils'
 
@@ -141,7 +143,7 @@ export function startHttpServer (
 
   const myStream = new MyStream()
 
-  app.use(morgan('short', { stream: myStream }))
+  app.use(morgan(safeHttpLogFormat, { stream: myStream }))
 
   const getUsers = (): any => Array.from(sessions.sessions.entries()).map(([k, v]) => v.session.getUser())
 
@@ -497,35 +499,37 @@ export function startHttpServer (
     }
 
     if (webSocketData.session instanceof Promise) {
-      void webSocketData.session.then((s) => {
-        if ('error' in s) {
-          void cs.send(
-            ctx,
-            {
-              id: -1,
-              error: errorToStatus(s.error),
-              terminate: s.terminate
-            },
-            false,
-            false
-          )
-          // No connection to account service, retry from client.
-          setTimeout(() => {
-            cs.close()
-          }, 1000)
-        }
-        if ('upgrade' in s) {
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-          void cs
-            .send(ctx, { id: -1, result: { state: 'upgrading', stats: (s as any).upgradeInfo } }, false, false)
-            .then(() => {
-              cs.close()
-            })
-        }
-      })
-      void webSocketData.session.catch((err) => {
+      const handleSessionError = (err: unknown): void => {
+        cs.close()
         ctx.error('unexpected error in websocket', { err })
-      })
+      }
+      // Await initialization sends so serialization failures reach the session error handler.
+      // Errors reported by the WebSocket send callback are handled by the socket adapter.
+      void webSocketData.session
+        .then(async (s) => {
+          if ('error' in s) {
+            // No connection to account service, retry from client.
+            setTimeout(() => {
+              if (!cs.isClosed) cs.close()
+            }, 1000)
+            await cs.send(
+              ctx,
+              {
+                id: -1,
+                error: errorToStatus(s.error),
+                terminate: s.terminate
+              },
+              false,
+              false
+            )
+          }
+          if ('upgrade' in s) {
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+            await cs.send(ctx, { id: -1, result: { state: 'upgrading', stats: (s as any).upgradeInfo } }, false, false)
+            cs.close()
+          }
+        })
+        .catch(handleSessionError)
     }
 
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
@@ -603,19 +607,9 @@ export function startHttpServer (
       if (LOGGING_ENABLED) {
         ctx.error('invalid token', err)
       }
+      const terminate = isExpiredOidcTokenError(err, token)
       wss.handleUpgrade(request, socket, head, (ws) => {
-        const resp: Response<any> = {
-          id: -1,
-          error: UNAUTHORIZED,
-          result: 'hello'
-        }
-        ws.send(rpcHandler.serialize(resp, false), { binary: false })
-        ws.onmessage = (msg) => {
-          const resp: Response<any> = {
-            error: UNAUTHORIZED
-          }
-          ws.send(rpcHandler.serialize(resp, false), { binary: false })
-        }
+        rejectUnauthorizedHandshake(ws, (resp) => rpcHandler.serialize(resp, false), terminate)
       })
     }
   })
@@ -646,7 +640,42 @@ export function startHttpServer (
     )
   }
 }
-function createWebsocketClientSocket (
+/** Delivery window for the terminating response before a rejected socket is closed. */
+export const REJECTED_HANDSHAKE_CLOSE_DELAY_MS = 250
+
+/**
+ * Answers a WebSocket handshake whose token failed verification. The socket never
+ * gets an authorized session; every further message is answered with UNAUTHORIZED.
+ */
+export function rejectUnauthorizedHandshake (
+  ws: WebSocket,
+  serialize: (resp: Response<any>) => any,
+  terminate: boolean
+): void {
+  const resp: Response<any> = {
+    id: -1,
+    error: UNAUTHORIZED,
+    result: 'hello',
+    ...(terminate ? { terminate: true } : {})
+  }
+  ws.send(serialize(resp), { binary: false })
+  ws.onmessage = () => {
+    ws.send(serialize({ error: UNAUTHORIZED }), { binary: false })
+  }
+  if (!terminate) return
+  // A terminating response ends the connection. Close it server-side after a short
+  // delivery window instead of relying on the client to close it.
+  const timer = setTimeout(() => {
+    ws.close()
+    ws.terminate()
+  }, REJECTED_HANDSHAKE_CLOSE_DELAY_MS)
+  ws.once('close', () => {
+    clearTimeout(timer)
+  })
+}
+
+/** Creates the transport used by session expiry notification and bounded shutdown. */
+export function createWebsocketClientSocket (
   ws: WebSocket,
   data: {
     remoteAddress: string
@@ -671,7 +700,7 @@ function createWebsocketClientSocket (
         return
       }
       await ctx.with('backpressure', {}, async () => {
-        while (ws.bufferedAmount > backpressureSize) {
+        while (ws.bufferedAmount > backpressureSize && ws.readyState === ws.OPEN && !cs.isClosed) {
           await setImmediate()
         }
       })
@@ -710,6 +739,9 @@ function createWebsocketClientSocket (
       let sendMsg = smsg
       if (_compression) {
         sendMsg = await compress(smsg)
+      }
+      if (ws.readyState !== ws.OPEN || cs.isClosed) {
+        return
       }
       const st = platformNow()
       await new Promise<void>((resolve) => {
