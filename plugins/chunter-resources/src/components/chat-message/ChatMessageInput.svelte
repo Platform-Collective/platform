@@ -29,6 +29,7 @@
   import { isElementFromSidebar } from '@hcengineering/workbench-resources'
 
   import { getChannelSpace } from '../../utils'
+  import { gifEmojiAction } from '../../gif-action'
   import { getChatMessageEditData, type ChatMessageInputData } from '../../chat-message-utils'
   import { registerQuoteInput } from '../../quote-action'
   import ChannelTypingInfo from '../ChannelTypingInfo.svelte'
@@ -338,6 +339,7 @@
   {shouldSaveDraft}
   {boundary}
   {autofocus}
+  emojiAction={gifEmojiAction}
   on:message={onMessage}
   on:update={onUpdate}
   on:focus

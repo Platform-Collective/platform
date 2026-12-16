@@ -18159,6 +18159,12 @@ importers:
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/emoji':
+        specifier: workspace:^0.7.0
+        version: link:../emoji
+      '@hcengineering/gif':
+        specifier: workspace:^0.7.0
+        version: link:../gif
       '@hcengineering/login':
         specifier: workspace:^0.7.0
         version: link:../login
