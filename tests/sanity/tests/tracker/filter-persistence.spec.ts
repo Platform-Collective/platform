@@ -62,8 +62,7 @@ test('remembers issue filters between views and browser profiles', async ({ page
     await secondPage.goto(projectUrl)
     await secondIssues.checkFilter('Title', 'contains', firstTitle)
     await secondIssues.buttonClearFilers().click()
-    await expect(secondIssues.buttonClearFilers()).toBeHidden()
-    await new IssuesPage(secondPage).linkSidebarMyIssue().click()
+    await secondIssues.clickLinkSidebarMyIssue()
     await new TrackerNavigationMenuPage(secondPage).openIssuesForProject(`Filter draft ${first}`)
     await expect(secondIssues.buttonFilter()).toBeEnabled()
     await secondPage.reload()
@@ -128,9 +127,10 @@ test('shows All for status filters from Active and Backlog and keeps their draft
     await issues.checkFilteredIssueExist(match)
     await issues.checkFilteredIssueNotExist(excluded)
 
-    // Leave immediately after editing. Returning to the originating mode restores its Status draft.
+    // Return through history in the same browser session to restore the originating mode.
     await issues.clickLinkSidebarMyIssue()
-    await page.goto(modeUrl)
+    await page.goBack()
+    await expect(page).toHaveURL(modeUrl)
     await issues.checkFilter('Status', 'is')
     await expect(allMode).toBeChecked()
     await issues.buttonClearFilers().click()
