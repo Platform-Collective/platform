@@ -133,11 +133,20 @@ for (const [mode, status, otherStatus] of [
     await expect(page).toHaveURL(modeUrl)
     await issues.checkFilter('Status', 'is')
     await expect(allMode).toBeChecked()
+    await issues.checkFilteredIssueExist(match)
+    await issues.checkFilteredIssueNotExist(excluded)
+
     await issues.buttonClearFilers().click()
     await expect(sourceRadio).toBeChecked()
     await expect(issues.buttonClearFilers()).toBeHidden()
+    await issues.checkFilteredIssueExist(excluded)
+    await issues.checkFilteredIssueNotExist(match)
 
     await issues.clickModelSelectorAll()
     await issues.checkFilter('Title', 'contains', id)
+    await sourceMode.click()
+    await expect(issues.buttonFilter()).toBeEnabled()
+    await expect(sourceRadio).toBeChecked()
+    await expect(issues.buttonClearFilers()).toBeHidden()
   })
 }
