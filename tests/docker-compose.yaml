@@ -380,6 +380,7 @@ services:
     # the main account service would steal its queue messages.
     environment:
       - ACCOUNT_PORT=3004
+      - OTP_RETRY_DELAY=10
       - SERVER_SECRET=secret
       - ADMIN_EMAILS=admin,${PLATFORM_ADMIN_EMAILS}
       - WORKSPACE_LIMIT_PER_USER=100
