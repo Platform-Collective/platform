@@ -360,8 +360,10 @@
         componentClearedBySwitch = true
       }
     } else {
-      if (milestoneClearedBySwitch && object.milestone == null) object.milestone = duplicateProjectSource.milestone ?? null
-      if (componentClearedBySwitch && object.component == null) object.component = duplicateProjectSource.component ?? null
+      if (milestoneClearedBySwitch && object.milestone == null)
+        object.milestone = duplicateProjectSource.milestone ?? null
+      if (componentClearedBySwitch && object.component == null)
+        object.component = duplicateProjectSource.component ?? null
       milestoneClearedBySwitch = false
       componentClearedBySwitch = false
     }
