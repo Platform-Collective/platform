@@ -2,6 +2,8 @@
 
 import core, { type Account, type AccountUuid, type PersonId, type Ref, type TxOperations } from '@hcengineering/core'
 import view, { type ViewFilterPreference } from '@hcengineering/view'
+import type { Filter } from '@hcengineering/view'
+import { createViewFilterDraft } from '../view-filter-draft'
 import { createViewFilterStorage } from '../view-filter-preference'
 
 type Owner = Pick<Account, 'uuid' | 'socialIds'>
@@ -15,7 +17,7 @@ const user: Owner = { uuid: 'account-one' as AccountUuid, socialIds: ['person-on
 const other: Owner = { uuid: 'account-two' as AccountUuid, socialIds: ['person-two' as PersonId] }
 const value = '[{"index":1}]'
 
-function fixture (): {
+function fixture (beforeUpdate: () => Promise<void> = async () => {}): {
   profile: (account: Owner, legacy?: string) => ReturnType<typeof createViewFilterStorage>
   documents: Map<Ref<ViewFilterPreference>, ViewFilterPreference>
 } {
@@ -62,6 +64,7 @@ function fixture (): {
           }
         }),
         update: async (doc: ViewFilterPreference, update: Pick<ViewFilterPreference, 'filters'>) => {
+          await beforeUpdate()
           documents.set(doc._id, { ...doc, ...update })
         }
       } as unknown as TxOperations
@@ -92,6 +95,61 @@ describe('server filter preferences', () => {
     await profile(user).write(scope, '[]')
     expect(await profile(user, value).read(scope)).toBe('[]')
     expect(await profile(user).read(scope)).toBe('[]')
+  })
+
+  it.each(['return', 'dispose'])('orders a %s behind the latest write while a write is in flight', async (boundary) => {
+    let finishUpdate = (): void => {}
+    let startUpdate = (): void => {}
+    const started = new Promise<void>((resolve) => {
+      startUpdate = resolve
+    })
+    const blocked = new Promise<void>((resolve) => {
+      finishUpdate = resolve
+    })
+    const { profile } = fixture(async () => {
+      startUpdate()
+      await blocked
+    })
+    const storage = profile(user)
+    const write = jest.spyOn(storage, 'write')
+    await storage.write(scope, value)
+    write.mockClear()
+    const restore = jest.fn()
+    const draft = createViewFilterDraft(storage, restore, jest.fn())
+    const filters = [{ index: 2 }] as Filter[]
+    const latest = [{ index: 3 }] as Filter[]
+    const otherScope = { key: 'other/issues' }
+
+    jest.useFakeTimers()
+    try {
+      draft.enter(scope, false)
+      draft.edit(scope.key, filters)
+      jest.runOnlyPendingTimers()
+      await started
+      draft.edit(scope.key, latest)
+      expect(write).toHaveBeenCalledTimes(1)
+
+      if (boundary === 'dispose') {
+        draft.dispose()
+        const fresh = createViewFilterDraft(storage, restore, jest.fn())
+        fresh.enter(scope, false)
+      } else {
+        draft.enter(otherScope, false)
+        draft.enter(scope, false)
+      }
+      expect(write.mock.calls).toEqual([
+        [scope, JSON.stringify(filters)],
+        [scope, JSON.stringify(latest)]
+      ])
+      finishUpdate()
+      expect(await storage.read(scope)).toBe(JSON.stringify(latest))
+      expect(restore).toHaveBeenLastCalledWith(latest)
+      jest.runOnlyPendingTimers()
+      expect(write).toHaveBeenCalledTimes(2)
+    } finally {
+      finishUpdate()
+      jest.useRealTimers()
+    }
   })
 
   it('keeps one preference when two profiles attempt the first import', async () => {

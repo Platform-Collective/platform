@@ -22,6 +22,50 @@ describe('view filter drafts', () => {
     ).toBe(scope.key)
   })
 
+  it('writes only the last snapshot in a burst of edits', () => {
+    jest.useFakeTimers()
+    try {
+      const storage = { read: jest.fn(async () => undefined), write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {}) }
+      const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
+      draft.enter(scope, false)
+      draft.edit(scope.key, priority)
+      jest.advanceTimersByTime(250)
+      draft.edit(scope.key, saved)
+      jest.advanceTimersByTime(250)
+      expect(storage.write).not.toHaveBeenCalled()
+
+      jest.runOnlyPendingTimers()
+      expect(storage.write.mock.calls).toEqual([[scope, JSON.stringify(saved)]])
+      draft.dispose()
+      expect(storage.write).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('flushes an immediate clear under the old scope before leaving, then flushes the new scope separately', () => {
+    jest.useFakeTimers()
+    try {
+      const storage = { read: jest.fn(async () => undefined), write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {}) }
+      const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
+      draft.enter(scope, false)
+      draft.edit(scope.key, priority)
+      draft.edit(scope.key, [])
+      draft.enter(other, false)
+      expect(storage.write.mock.calls).toEqual([[scope, '[]']])
+
+      draft.edit(other.key, saved)
+      draft.dispose()
+      jest.runOnlyPendingTimers()
+      expect(storage.write.mock.calls).toEqual([
+        [scope, '[]'],
+        [other, JSON.stringify(saved)]
+      ])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('restores a draft read in a fresh controller and keeps the other project empty', async () => {
     const data = new Map<string, string>()
     const storage = {
@@ -71,6 +115,7 @@ describe('view filter drafts', () => {
     complete(JSON.stringify(priority))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(restore).toHaveBeenLastCalledWith([])
+    draft.dispose()
     expect(write).toHaveBeenCalledWith(scope, JSON.stringify(saved))
   })
 
@@ -92,6 +137,7 @@ describe('view filter drafts', () => {
     const draft = createViewFilterDraft({ read: jest.fn(), write }, jest.fn(), jest.fn())
     draft.enter(scope, true)
     draft.edit(scope.key, [])
+    draft.dispose()
     expect(write).toHaveBeenCalledWith(scope, '[]')
   })
 })
