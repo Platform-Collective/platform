@@ -299,7 +299,7 @@
     "CreateDocumentDescription": "Gewährt Benutzern die Möglichkeit, ein Dokument zu erstellen",
     "UpdateDocumentOwnerPermission": "Dokumentenbesitzer aktualisieren",
     "UpdateDocumentOwnerDescription": "Gewährt Benutzern die Möglichkeit, einen Dokumentenbesitzer zu aktualisieren",
-    
+
     "CreateDocumentCategoryPermission": "Dokumentenkategorie erstellen",
     "CreateDocumentCategoryDescription": "Gewährt Benutzern die Möglichkeit, eine Dokumentenkategorie zu erstellen",
     "UpdateDocumentCategoryPermission": "Dokumentenkategorie aktualisieren",

@@ -123,7 +123,7 @@
     "Archived": "Archivado",
     "Deleted": "Eliminado",
     "MetaAbstract": "Resumen",
-    
+
     "Obsolete": "Obsoleto",
     "MakeDocumentObsolete": "Marcar como obsoleto",
     "MakeDocumentObsoleteDialog": "Marcar {count, plural, =0 {documento} other {documentos}} como obsoleto",
@@ -304,7 +304,7 @@
     "CreateDocumentDescription": "Otorga a los usuarios la capacidad de crear un documento",
     "UpdateDocumentOwnerPermission": "Actualizar propietario del documento",
     "UpdateDocumentOwnerDescription": "Otorga a los usuarios la capacidad de actualizar el propietario de un documento",
-    
+
     "CreateDocumentCategoryPermission": "Crear categoría de documento",
     "CreateDocumentCategoryDescription": "Otorga a los usuarios la capacidad de crear una categoría de documento",
     "UpdateDocumentCategoryPermission": "Actualizar categoría de documento",
@@ -340,4 +340,3 @@
     "ToReview": "A Revisar"
   }
 }
-
