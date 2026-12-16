@@ -3,6 +3,7 @@
 
 import activity from '@hcengineering/activity'
 import chunter from '@hcengineering/chunter'
+import type { Doc, Space } from '@hcengineering/core'
 import gifPlugin from '@hcengineering/gif'
 import { showPopup } from '@hcengineering/ui'
 import { tick } from 'svelte'
@@ -43,7 +44,7 @@ jest.mock('../../ChannelTypingInfo.svelte', () => jest.requireActual('./mocks/Em
 
 const showPopupMock = showPopup as jest.Mock
 
-async function mount (object: Record<string, unknown>): Promise<HTMLDivElement> {
+async function mount (object: Doc<Space>): Promise<HTMLDivElement> {
   const target = document.createElement('div')
   // eslint-disable-next-line no-new
   new ChatMessageInput({ target, props: { object } })
@@ -53,8 +54,12 @@ async function mount (object: Record<string, unknown>): Promise<HTMLDivElement> 
 
 // A channel message box and a thread reply box are the same component; they differ in the
 // object they hang off, which picks ChatMessage or ThreadMessage.
-const channel = { _id: 'channel-1', _class: chunter.class.Channel, space: 'space-1' }
-const threadParent = { _id: 'message-1', _class: activity.class.ActivityMessage, space: 'space-1' }
+const channel = { _id: 'channel-1', _class: chunter.class.Channel, space: 'space-1' } as unknown as Doc<Space>
+const threadParent = {
+  _id: 'message-1',
+  _class: activity.class.ActivityMessage,
+  space: 'space-1'
+} as unknown as Doc<Space>
 
 beforeEach(() => {
   showPopupMock.mockReset()

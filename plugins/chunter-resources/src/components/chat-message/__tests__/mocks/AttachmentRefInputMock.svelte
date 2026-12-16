@@ -36,7 +36,4 @@
 </script>
 
 <!-- The toolbar emoji button of the real input: it runs the action it was given. -->
-<button
-  class="emojiButtonMock"
-  on:click={onClick}
-/>
+<button class="emojiButtonMock" on:click={onClick} />
