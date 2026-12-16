@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import type {
   Doc,
   MeasureContext,
@@ -221,6 +220,14 @@ export class WorkspaceManager {
         return
       }
       await this.fulltextProducer.send(ctx, ws, [workspaceEvents.fullReindex()])
+    } else if (mm.type === QueueWorkspaceEvent.Reindex) {
+      // Migrations request a partial reindex (`client.reindex(domain, classes)`) on the workspace topic;
+      // it is done by the fulltext consumer, so hand it on unless the workspace is being restored.
+      if (this.restoring.has(ws)) {
+        return
+      }
+      const mmd = mm as QueueWorkspaceReindexMessage
+      await this.fulltextProducer.send(ctx, ws, [workspaceEvents.reindex(mmd.domain, mmd.classes)])
     } else if (
       mm.type === QueueWorkspaceEvent.Deleted ||
       mm.type === QueueWorkspaceEvent.Archived ||
@@ -259,24 +266,30 @@ export class WorkspaceManager {
       await this.withIndexer(this.ctx, ws, token, true, async (indexer) => {
         await indexer.dropWorkspace()
         const toIndex = await indexer.getIndexClassess()
+        let failedDomains = 0
         this.ctx.info('reindex starting full', { workspace: ws })
         await this.ctx.with(
           'reindex-workspace',
           {},
           async (ctx) => {
             for (const { domain, classes } of toIndex) {
+              await control.heartbeat()
               try {
-                await control.heartbeat()
                 await indexer.reindex(ctx, domain, classes, control)
               } catch (err: any) {
-                ctx.error('failed to reindex domain', { workspace: ws })
-                throw err
+                // A domain failure must not replay the destructive workspace drop via Kafka retries.
+                failedDomains++
+                ctx.error('failed to reindex domain', { err, workspace: ws, domain })
               }
             }
           },
           { workspace: ws }
         )
-        this.ctx.info('reindex full done', { workspace: ws })
+        if (failedDomains > 0) {
+          this.ctx.error('reindex full failed', { workspace: ws, failedDomains })
+        } else {
+          this.ctx.info('reindex full done', { workspace: ws })
+        }
       })
     } else if (mm.type === QueueWorkspaceEvent.Reindex) {
       const mmd = mm as QueueWorkspaceReindexMessage
@@ -285,8 +298,8 @@ export class WorkspaceManager {
           try {
             await indexer.reindex(this.ctx, mmd.domain, mmd.classes, control)
           } catch (err: any) {
-            this.ctx.error('failed to reindex domain', { workspace: ws })
-            throw err
+            // Leave the failure visible without blocking subsequent fulltext messages indefinitely.
+            this.ctx.error('failed to reindex domain', { err, workspace: ws, domain: mmd.domain })
           }
         })
       }
@@ -364,30 +377,33 @@ export class WorkspaceManager {
     create: boolean = false,
     op: (indexer: WorkspaceIndexer) => Promise<void>
   ): Promise<boolean> {
-    while (this.restoring.has(workspace)) {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-    }
-    let idx = this.indexers.get(workspace)
-    if (idx === undefined && create) {
-      idx = this.createIndexer(ctx, workspace, token)
-      this.indexers.set(workspace, idx)
-    }
-    if (idx === undefined) {
-      return false
-    }
-    try {
-      if (idx instanceof Promise) {
-        idx = await idx
-        this.indexers.set(workspace, idx)
+    for (;;) {
+      while (this.restoring.has(workspace)) {
+        await new Promise((resolve) => setTimeout(resolve, 1000))
       }
-    } catch (err: any) {
-      this.indexers.delete(workspace)
-      return false
+
+      let entry = this.indexers.get(workspace)
+      if (entry === undefined && create) {
+        entry = this.createIndexer(ctx, workspace, token)
+        this.indexers.set(workspace, entry)
+      }
+      if (entry === undefined) return false
+
+      let indexer: WorkspaceIndexer
+      try {
+        indexer = entry instanceof Promise ? await entry : entry
+      } catch (err: unknown) {
+        if (this.indexers.get(workspace) === entry) this.indexers.delete(workspace)
+        return false
+      }
+
+      const current = this.indexers.get(workspace)
+      if (current !== entry && current !== indexer) continue
+
+      this.indexers.set(workspace, indexer)
+      await indexer.doOperation(op)
+      return true
     }
-    if (await idx.doOperation(op)) {
-      this.indexers.delete(workspace)
-    }
-    return true
   }
 
   async shutdown (deleteTopics: boolean = false): Promise<void> {
@@ -413,14 +429,11 @@ export class WorkspaceManager {
   }
 
   async closeWorkspace (workspace: WorkspaceUuid): Promise<void> {
-    let idx = this.indexers.get(workspace)
-    if (idx !== undefined) {
-      if (idx instanceof Promise) {
-        idx = await idx
-      }
-      if (await idx.close()) {
-        this.indexers.delete(workspace)
-      }
-    }
+    const entry = this.indexers.get(workspace)
+    if (entry === undefined) return
+
+    this.indexers.delete(workspace)
+    const indexer = await entry
+    await indexer.close()
   }
 }

@@ -11,7 +11,23 @@ describe('Mongo custom sorting', () => {
     }
 
     expect(buildCustomSortBranches(rules, 'status')).toEqual([
-      { case: { $not: { $in: ['$status', ['archived', 'deleted']] } }, then: 0 }
+      { case: { $not: [{ $in: [{ $ifNull: ['$status', null] }, ['archived', 'deleted']] }] }, then: 0 }
+    ])
+  })
+
+  it('treats a missing value like null in exclusion rules', () => {
+    const rules: SortingRules<string | null> = {
+      order: SortingOrder.Descending,
+      cases: [
+        { query: { $nin: [null, 'archived'] }, index: 0 },
+        { query: { $ne: null }, index: 1 }
+      ]
+    }
+    const field = { $ifNull: ['$status', null] }
+
+    expect(buildCustomSortBranches(rules, 'status')).toEqual([
+      { case: { $not: [{ $in: [field, [null, 'archived']] }] }, then: 0 },
+      { case: { $ne: [field, null] }, then: 1 }
     ])
   })
 

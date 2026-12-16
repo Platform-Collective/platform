@@ -184,7 +184,7 @@
       {#if objectsPromise}
         <Loading />
       {:else}
-        {#each groups as cat, i}
+        {#each groups as cat, i (cat._id)}
           {@const values = cat.elements}
           {#if values.length > 0}
             {#if i > 0}<div class="menu-separator" />{/if}

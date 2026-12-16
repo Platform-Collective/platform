@@ -4,9 +4,11 @@ import core, {
   type AnyAttribute,
   type Attribute,
   type Class,
+  ClassifierKind,
   type Doc,
   Hierarchy,
   type Ref,
+  type RefTo,
   SortingOrder,
   type Space,
   type Status,
@@ -41,10 +43,29 @@ function status (id: string, _class: Ref<Class<Status>> = statusClass): Status {
 
 function createHierarchy (): Hierarchy {
   const hierarchy = new Hierarchy()
-  jest.spyOn(hierarchy, 'findAttribute').mockReturnValue({
-    type: { _class: core.class.RefTo, to: statusClass }
-  } as unknown as AnyAttribute)
-  jest.spyOn(hierarchy, 'getClass').mockReturnValue({ _id: statusClass } as unknown as Class<Doc>)
+  const attributeType: RefTo<Status> = { _class: core.class.RefTo, label: core.string.Ref, to: statusClass }
+  const attribute: AnyAttribute = {
+    _id: 'test:attribute:Status' as Ref<AnyAttribute>,
+    _class: core.class.Attribute,
+    space: core.space.Model,
+    modifiedOn: 0,
+    modifiedBy: core.account.System,
+    label: core.string.Status,
+    attributeOf: core.class.Doc,
+    name: 'status',
+    type: attributeType
+  }
+  const classDoc: Class<Doc> = {
+    _id: statusClass,
+    _class: core.class.Class,
+    space: core.space.Model,
+    modifiedOn: 0,
+    modifiedBy: core.account.System,
+    label: core.string.Class,
+    kind: ClassifierKind.CLASS
+  }
+  jest.spyOn(hierarchy, 'findAttribute').mockReturnValue(attribute)
+  jest.spyOn(hierarchy, 'getClass').mockReturnValue(classDoc)
   jest.spyOn(hierarchy, 'hasMixin').mockReturnValue(true)
   jest.spyOn(hierarchy, 'isDerived').mockImplementation((value, base) => {
     return (
@@ -97,6 +118,25 @@ describe('getOrderBySorting', () => {
           { query: 'first', index: 1 }
         ]
       }
+    })
+  })
+
+  it('returns a usable sort after a transient project lookup failure and recovers on the next request', async () => {
+    const hierarchy = createHierarchy()
+    const findOne = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Project lookup unavailable'))
+      .mockResolvedValueOnce({ $lookup: { type: { statuses: [{ _id: 'first' }] } } })
+    const client = { getHierarchy: () => hierarchy, findOne } as unknown as TxOperations
+    const orderBy: ['status', SortingOrder] = ['status', SortingOrder.Ascending]
+    const statuses = [status('first')]
+    jest.spyOn(utils, 'sortCategories').mockResolvedValue(['first' as Ref<Status>])
+
+    await expect(getOrderBySorting(client, core.class.Doc, orderBy, projectId, statuses, true)).resolves.toEqual({
+      status: SortingOrder.Ascending
+    })
+    await expect(getOrderBySorting(client, core.class.Doc, orderBy, projectId, statuses, true)).resolves.toMatchObject({
+      status: { cases: [{ query: 'first', index: 0 }] }
     })
   })
 

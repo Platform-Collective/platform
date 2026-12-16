@@ -18,11 +18,12 @@ export function buildCustomSortBranches<T> (
       if (q.$in !== undefined) {
         return { case: { $in: [`$${key}`, q.$in] }, then: selector.index }
       }
+      const field = { $ifNull: [`$${key}`, null] }
       if (q.$nin !== undefined) {
-        return { case: { $not: { $in: [`$${key}`, q.$nin] } }, then: selector.index }
+        return { case: { $not: [{ $in: [field, q.$nin] }] }, then: selector.index }
       }
       if (q.$ne !== undefined) {
-        return { case: { $ne: [`$${key}`, q.$ne] }, then: selector.index }
+        return { case: { $ne: [field, q.$ne] }, then: selector.index }
       }
     }
     return { case: { $eq: [`$${key}`, selector.query] }, then: selector.index }

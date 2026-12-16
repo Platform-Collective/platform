@@ -86,10 +86,10 @@ function mapSortingValue (order: SortingOrder | SortingRules<any>, val: any): an
       if (q.$in?.includes(val) ?? false) {
         return r.index
       }
-      if (q.$nin !== undefined && !q.$nin.includes(val)) {
+      if (q.$nin !== undefined && !(val == null ? q.$nin.some((value) => value == null) : q.$nin.includes(val))) {
         return r.index
       }
-      if (q.$ne !== undefined && q.$ne !== val) {
+      if (q.$ne !== undefined && q.$ne !== (val ?? null)) {
         return r.index
       }
     }
@@ -109,6 +109,9 @@ function getSortingResult (aValue: any, bValue: any, order: SortingOrder | Sorti
     if (typeof bValue === 'undefined') {
       return 1
     }
+    // Preserve the text representation used by ordinary sorting for explicit nulls.
+    aValue ??= 'null'
+    bValue ??= 'null'
   }
 
   const orderOrder = typeof order === 'object' ? order.order : order

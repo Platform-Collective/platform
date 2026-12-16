@@ -49,5 +49,5 @@ test('the label picker includes labels whose category is no longer loaded', () =
   const visible = groupTagElements([known], objects, 'tags:category:NoCategory' as Ref<TagCategory>).flatMap(
     (group) => group.elements
   )
-  expect(visible.map((item) => item._id).sort()).toEqual(['known-label', 'orphan'])
+  expect(visible.map((item) => item._id).sort((a, b) => a.localeCompare(b))).toEqual(['known-label', 'orphan'])
 })

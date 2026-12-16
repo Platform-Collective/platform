@@ -27,16 +27,19 @@
   } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
+  import task from '@hcengineering/task'
   import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
   import { BuildModelKey, OrderOption, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher, onDestroy } from 'svelte'
+  import { getOrderBySorting } from '../../order-by-sorting'
   import { SelectionFocusProvider } from '../../selection'
   import { statusStore } from '../../status'
   import { claimResultCountOwner, releaseResultCountOwner, setResultCount } from '../../stores'
   import { buildConfigLookup } from '../../utils'
-  import { getOrderBySorting } from '../../order-by-sorting'
   import { getResultOptions, getResultQuery } from '../../viewOptions'
   import ListCategories from './ListCategories.svelte'
+  import { getCategoryReadOptions } from './category-read-options'
+  import { getListSortOptions, type StatusSortModel } from './sort-options'
   import { getListSorting } from './sorting'
 
   export let _class: Ref<Class<Doc>>
@@ -102,8 +105,8 @@
 
   $: orderBy = viewOptions.orderBy
 
-  // Some attributes (e.g. statuses) are not ordered by their stored value, see getOrderBySorting.
-  let orderBySorting: { orderBy: OrderOption, sort: SortingQuery<Doc> } | undefined
+  // Use the configured presenter order when a status sort has project context.
+  let orderSort: SortingQuery<Doc> | undefined
   let orderSortReady = false
   let orderSortRequest = 0
   const updateOrderBySorting = reduceCalls(async function (
@@ -114,14 +117,15 @@
     statuses: Status[],
     statusesReady: boolean
   ) {
-    if (orderBy === undefined) {
-      orderBySorting = undefined
+    if (request !== orderSortRequest) return
+    if (orderBy === undefined || (orderBy[0] === 'status' && space === undefined)) {
+      orderSort = undefined
       orderSortReady = true
       return
     }
     const sort = await getOrderBySorting(client, _class, orderBy, space, statuses, statusesReady)
     if (request !== orderSortRequest || sort === undefined) return
-    orderBySorting = { orderBy, sort }
+    orderSort = typeof sort[orderBy[0]] === 'object' ? sort : undefined
     orderSortReady = true
   })
   $: {
@@ -130,25 +134,47 @@
     void updateOrderBySorting(request, _class, orderBy, space, $statusStore.array, $statusStore.ready)
   }
 
-  $: orderSort =
-    orderBy !== undefined
-      ? orderBySorting !== undefined &&
-        orderBySorting.orderBy[0] === orderBy[0] &&
-        orderBySorting.orderBy[1] === orderBy[1]
-        ? orderBySorting.sort
-        : getListSorting(hierarchy, _class, orderBy)
-      : undefined
-
   const docsQuery = createQuery()
   const docsQuerySlow = createQuery()
 
   let configOptions: FindOptions<Doc> | undefined
   $: lookup = buildConfigLookup(client.getHierarchy(), _class, config, options?.lookup)
   $: configOptions = options
-  $: resultOptions = {
-    ...configOptions,
-    ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
-    ...(orderSort !== undefined ? { sort: orderSort } : {})
+  // Use the shared workflow ranking when no project-specific rules apply.
+  const workflowQuery = createQuery()
+  let workflows: StatusSortModel['workflows'] | undefined
+  $: sortByWorkflow = orderBy?.[0] === 'status' && (space === undefined || (orderSortReady && orderSort === undefined))
+  $: if (sortByWorkflow) {
+    workflowQuery.query(task.class.TaskType, {}, (res) => {
+      workflows = res.map((it) => it.statuses)
+    })
+  } else {
+    workflowQuery.unsubscribe()
+    workflows = undefined
+  }
+  let statusSortModel: StatusSortModel | undefined
+  $: statusSortModel =
+    sortByWorkflow && workflows !== undefined
+      ? {
+          statuses: $statusStore.array,
+          categories: client.getModel().findAllSync(core.class.StatusCategory, {}),
+          workflows
+        }
+      : undefined
+
+  $: sortReady = orderSortReady && (!sortByWorkflow || ($statusStore.ready && statusSortModel !== undefined))
+  let resultOptions: FindOptions<Doc> | undefined
+  $: if (sortReady) {
+    resultOptions = getListSortOptions(
+      hierarchy,
+      _class,
+      {
+        ...configOptions,
+        ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
+        ...(orderBy !== undefined ? { sort: orderSort ?? getListSorting(hierarchy, _class, orderBy) } : {})
+      },
+      statusSortModel
+    )
   }
 
   const updateOptions = reduceCalls(async function (options: FindOptions<Doc> | undefined, viewOptions: ViewOptions) {
@@ -186,29 +212,28 @@
 
   let categoryQueryOptions: Partial<FindOptions<Doc>>
   $: categoryQueryOptions = {
-    ...noLookupSortingOptions(resultOptions),
+    ...getCategoryReadOptions(queryNoLookup, resultOptions ?? {}),
     projection: {
-      ...resultOptions.projection,
+      ...resultOptions?.projection,
       _id: 1,
       _class: 1,
       ...getProjection(viewOptions.groupBy, queryNoLookup, _class)
     }
   }
 
-  $: if (orderSortReady) {
-    docsQuery.query(
-      _class,
-      queryNoLookup,
-      (res) => {
-        fastDocs = res
-        fastQueryIds = new Set(res.map((it) => it._id))
-        queryReady = true
-      },
-      { ...categoryQueryOptions, limit: 1000 }
-    )
-  }
+  $: readyDocsQuery = sortReady ? docsQuery : undefined
+  $: readyDocsQuery?.query(
+    _class,
+    queryNoLookup,
+    (res) => {
+      fastDocs = res
+      fastQueryIds = new Set(res.map((it) => it._id))
+      queryReady = true
+    },
+    { ...categoryQueryOptions, limit: 1000 }
+  )
 
-  $: if (orderSortReady && fastDocs.length === 1000 && queryNoLookup.$search == null) {
+  $: if (sortReady && fastDocs.length === 1000 && queryNoLookup.$search == null) {
     docsQuerySlow.query(
       _class,
       queryNoLookup,
@@ -258,11 +283,6 @@
     return newQuery
   }
 
-  function noLookupSortingOptions(options: FindOptions<Doc>): FindOptions<Doc> {
-    const { lookup, sort, ...resultOptions } = options
-    return resultOptions
-  }
-
   const dispatch = createEventDispatcher()
 
   $: dispatch('content', docs)
@@ -278,6 +298,11 @@
     }
   }
 
+  const selectOnEvent =
+    (offset: 0 | 2 | -2) =>
+    (event: CustomEvent<Doc>): void =>
+      select(offset, event.detail)
+
   let dragItem: {
     doc?: Doc
     revert?: () => void
@@ -288,7 +313,8 @@
 </script>
 
 <div class="list-container" bind:this={listDiv}>
-  <ListCategories
+  <svelte:component
+    this={resultOptions === undefined ? undefined : ListCategories}
     bind:this={listCategories}
     newObjectProps={() => (space != null ? { space } : {})}
     {docs}
@@ -321,18 +347,12 @@
     {listDiv}
     {compactMode}
     bind:dragItem
-    on:select={(evt) => {
-      select(0, evt.detail)
-    }}
-    on:select-next={(evt) => {
-      select(2, evt.detail)
-    }}
-    on:select-prev={(evt) => {
-      select(-2, evt.detail)
-    }}
+    on:select={selectOnEvent(0)}
+    on:select-next={selectOnEvent(2)}
+    on:select-prev={selectOnEvent(-2)}
     on:collapsed
     {resultQuery}
-    {resultOptions}
+    resultOptions={resultOptions ?? {}}
     {readonly}
   />
 </div>

@@ -85,7 +85,14 @@
     { sort: { label: SortingOrder.Ascending } }
   )
 
-  $: dispatch('categories', { categories, visibleCategories })
+  $: {
+    const visibleIds = new Set(visibleCategories.map((group) => group._id))
+    dispatch(
+      'categories',
+      categories.filter((item) => visibleIds.has(item._id))
+    )
+    dispatch('categoryGroups', { categories, visibleCategories })
+  }
 
   const selectItem = (item: TagCategoryGroup): void => {
     if (category === item._id) {

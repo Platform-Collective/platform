@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import { Analytics } from '@hcengineering/analytics'
 import core, {
   type Class,
   type Doc,
@@ -37,20 +38,25 @@ export async function getOrderBySorting (
     return defaultSort
   }
   if (!statusesReady) return undefined
-  let values = statuses.filter((it) => hierarchy.isDerived(it._class, attrClass)).map((it) => it._id)
-  if (space !== undefined) {
-    const project = await client.findOne(
-      task.class.Project,
-      { _id: space as Ref<Project> },
-      { lookup: { type: task.class.ProjectType } }
-    )
-    const projectType = project?.$lookup?.type
-    if (projectType !== undefined) {
-      const projectStatuses = new Set(projectType.statuses.map((status) => status._id))
-      values = values.filter((status) => projectStatuses.has(status))
+  try {
+    let values = statuses.filter((it) => hierarchy.isDerived(it._class, attrClass)).map((it) => it._id)
+    if (space !== undefined) {
+      const project = await client.findOne(
+        task.class.Project,
+        { _id: space as Ref<Project> },
+        { lookup: { type: task.class.ProjectType } }
+      )
+      const projectType = project?.$lookup?.type
+      if (projectType !== undefined) {
+        const projectStatuses = new Set(projectType.statuses.map((status) => status._id))
+        values = values.filter((status) => projectStatuses.has(status))
+      }
     }
+    if (values.length === 0) return defaultSort
+    const sorted = await sortCategories(client, attrClass, space, values)
+    return { [key]: buildSortingRules(order, sorted) }
+  } catch (error) {
+    Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+    return defaultSort
   }
-  if (values.length === 0) return defaultSort
-  const sorted = await sortCategories(client, attrClass, space, values)
-  return { [key]: buildSortingRules(order, sorted) }
 }

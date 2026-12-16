@@ -11,7 +11,7 @@ export class LeftSideMenuPage extends CommonPage {
 
   buttonChunter = (): Locator => this.page.locator('button[id$="ApplicationLabelChunter"]')
   buttonContacts = (): Locator => this.page.locator('button[id$="Contacts"]')
-  buttonTracker = (): Locator => this.page.locator('button[id$="TrackerApplication"]')
+  buttonTracker = (): Locator => this.page.getByTestId('app-sidebar-tracker')
   buttonRecruiting = (): Locator => this.page.locator('[id="app-recruit\\:string\\:RecruitApplication"]')
   buttonNotification = (): Locator => this.page.locator('button[id$="app-notification:string:Inbox"]')
   buttonDocuments = (): Locator => this.page.locator('button[id$="document:string:DocumentApplication"]')

@@ -120,7 +120,7 @@
   on:change={(evt) => {
     category = evt.detail.category ?? undefined
   }}
-  on:categories={(evt) => {
+  on:categoryGroups={(evt) => {
     categories = evt.detail.categories
     visibleCategories = evt.detail.visibleCategories
   }}

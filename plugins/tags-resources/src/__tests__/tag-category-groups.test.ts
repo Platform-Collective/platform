@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import { findProperty } from '@hcengineering/core'
 import type { Class, Doc, PersonId, Ref, Space } from '@hcengineering/core'
 import type { Asset } from '@hcengineering/platform'
 import type { TagCategory, TagElement } from '@hcengineering/tags'
@@ -138,6 +139,24 @@ describe('groupTagElements', () => {
     expect(after[1].query).toEqual({ category: restored._id })
     expect(categories).toEqual([known])
     expect(searchResults).toEqual([missing])
+  })
+
+  it('matches fallback membership for null, missing, unknown, default and named categories', () => {
+    const nullCategory = { ...regular, _id: 'null' as Ref<TagElement>, category: null } as unknown as TagElement
+    const missingCategory = { ...regular, _id: 'missing-value' as Ref<TagElement> }
+    delete (missingCategory as Partial<TagElement>).category
+    const fixtures = [nullCategory, missingCategory, missing, defaultElement, regular]
+    const query = getTagCategoryQuery([known, other], other._id, NO_CATEGORY)
+
+    expect(findProperty(fixtures, 'category', query.category).map((item) => item._id)).toEqual(
+      groupTagElements([known, other], fixtures, NO_CATEGORY)[1].elements.map((item) => item._id)
+    )
+    expect(findProperty(fixtures, 'category', query.category).map((item) => item._id)).toEqual([
+      nullCategory._id,
+      missingCategory._id,
+      missing._id,
+      defaultElement._id
+    ])
   })
 
   it('keeps the fallback query independent of the currently displayed labels', () => {
