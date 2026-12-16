@@ -1,0 +1,111 @@
+/** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
+
+import activity from '@hcengineering/activity'
+import chunter from '@hcengineering/chunter'
+import gifPlugin from '@hcengineering/gif'
+import { showPopup } from '@hcengineering/ui'
+import { tick } from 'svelte'
+import { gifEmojiAction } from '../../../gif-action'
+import ChatMessageInput from '../ChatMessageInput.svelte'
+import { inputSpy } from './mocks/inputSpy'
+
+jest.mock('@hcengineering/ui', () => ({ showPopup: jest.fn(), ThrottledCaller: jest.fn() }))
+jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleEvent: jest.fn(), handleError: jest.fn() } }))
+jest.mock('@hcengineering/text', () => ({ EmptyMarkup: '{}', isEmptyMarkup: () => true }))
+jest.mock('@hcengineering/presence-resources', () => ({ setTyping: jest.fn(), clearTyping: jest.fn() }))
+jest.mock('@hcengineering/view-resources', () => ({ getObjectId: jest.fn() }))
+jest.mock('@hcengineering/workbench-resources', () => ({ isElementFromSidebar: jest.fn() }))
+jest.mock('@hcengineering/activity-resources', () => ({
+  getSpace: (object: { space: string }) => object.space,
+  editingMessageStore: { subscribe: () => () => {}, set: jest.fn() }
+}))
+jest.mock('@hcengineering/attachment-resources', () => ({
+  AttachmentRefInput: jest.requireActual('./mocks/AttachmentRefInputMock.svelte').default
+}))
+jest.mock('@hcengineering/presentation', () => ({
+  getClient: () => ({ getHierarchy: () => ({ isDerived: (a: string, b: string) => a === b }) }),
+  createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
+  draftsStore: {
+    subscribe: (run: (v: unknown) => void) => {
+      run({})
+      return () => {}
+    }
+  },
+  DraftController: Object.assign(
+    jest.fn(() => ({ save: jest.fn(), remove: jest.fn() })),
+    { save: jest.fn(), remove: jest.fn() }
+  )
+}))
+jest.mock('../../../utils', () => ({ getChannelSpace: (_class: string, _id: string, space: string) => space }))
+jest.mock('../../../quote-action', () => ({ registerQuoteInput: jest.fn() }))
+jest.mock('../../ChannelTypingInfo.svelte', () => jest.requireActual('./mocks/EmptyMock.svelte'))
+
+const showPopupMock = showPopup as jest.Mock
+
+async function mount (object: Record<string, unknown>): Promise<HTMLDivElement> {
+  const target = document.createElement('div')
+  // eslint-disable-next-line no-new
+  new ChatMessageInput({ target, props: { object } })
+  await tick()
+  return target
+}
+
+// A channel message box and a thread reply box are the same component; they differ in the
+// object they hang off, which picks ChatMessage or ThreadMessage.
+const channel = { _id: 'channel-1', _class: chunter.class.Channel, space: 'space-1' }
+const threadParent = { _id: 'message-1', _class: activity.class.ActivityMessage, space: 'space-1' }
+
+beforeEach(() => {
+  showPopupMock.mockReset()
+  inputSpy.mounted.length = 0
+  Object.values(inputSpy.editorHandler).forEach((fn) => fn.mockReset())
+})
+
+describe.each([
+  ['classic channel', channel, chunter.class.ChatMessage],
+  ['thread reply', threadParent, chunter.class.ThreadMessage]
+])('ChatMessageInput toolbar in a %s', (_name, object, messageClass) => {
+  it('gives the input the emoji/GIF picker action', async () => {
+    await mount(object)
+    expect(inputSpy.mounted).toHaveLength(1)
+    expect(inputSpy.mounted[0]._class).toBe(messageClass)
+    expect(inputSpy.mounted[0].emojiAction).toBe(gifEmojiAction)
+  })
+
+  it('opens the tabbed picker from the toolbar button', async () => {
+    const target = await mount(object)
+    ;(target.querySelector('.emojiButtonMock') as HTMLButtonElement).click()
+
+    expect(showPopupMock).toHaveBeenCalledTimes(1)
+    expect(showPopupMock.mock.calls[0][0]).toBe(gifPlugin.component.GifPickerPopup)
+  })
+
+  it('inserts a chosen emoji or workspace GIF once and returns focus, and a dismissal changes nothing', async () => {
+    const target = await mount(object)
+    const handler = inputSpy.editorHandler
+    const open = (): ((result: unknown) => void) => {
+      showPopupMock.mockReset()
+      ;(target.querySelector('.emojiButtonMock') as HTMLButtonElement).click()
+      return showPopupMock.mock.calls[0][3]
+    }
+
+    open()({ kind: 'emoji', text: ':party:', image: 'blob-9' })
+    expect(handler.insertEmoji).toHaveBeenCalledTimes(1)
+    expect(handler.insertEmoji).toHaveBeenCalledWith(':party:', 'blob-9')
+    expect(handler.insertGif).not.toHaveBeenCalled()
+    expect(handler.focus).toHaveBeenCalledTimes(1)
+
+    const gif = { kind: 'gif', 'file-id': 'blob-1', width: 320, height: 240 }
+    open()(gif)
+    expect(handler.insertGif).toHaveBeenCalledTimes(1)
+    expect(handler.insertGif).toHaveBeenCalledWith(gif)
+    expect(handler.insertEmoji).toHaveBeenCalledTimes(1)
+    expect(handler.focus).toHaveBeenCalledTimes(2)
+
+    open()(undefined)
+    expect(handler.insertEmoji).toHaveBeenCalledTimes(1)
+    expect(handler.insertGif).toHaveBeenCalledTimes(1)
+    expect(handler.focus).toHaveBeenCalledTimes(2)
+  })
+})
