@@ -8,7 +8,9 @@ import { createServer } from '../server'
 
 jest.mock('../middleware', () => ({
   ...jest.requireActual('../middleware'),
-  withAuthorization: jest.fn((_req, _res, next: () => void) => next())
+  withAuthorization: jest.fn((_req, _res, next: () => void) => {
+    next()
+  })
 }))
 
 const config: Config = {

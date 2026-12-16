@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 import { MeasureMetricsContext } from '@hcengineering/core'
-import { buildStorageFromConfig } from '@hcengineering/server-storage'
+import { buildStorageFromConfig, FallbackStorageAdapter } from '@hcengineering/server-storage'
 import { format } from 'util'
 import { start } from '../server'
 import { startCollaborator } from '../starter'
@@ -13,10 +13,9 @@ jest.mock('@hcengineering/server-storage', () => ({
 }))
 
 it.each([false, true])('omits private startup diagnostics (storage allocated: %s)', async (allocated) => {
-  const close = jest.fn(async () => {
-    throw new Error('test-private-cleanup')
-  })
-  jest.mocked(buildStorageFromConfig).mockReturnValue({ close } as ReturnType<typeof buildStorageFromConfig>)
+  const adapter = new FallbackStorageAdapter([])
+  const close = jest.spyOn(adapter, 'close').mockRejectedValue(new Error('test-private-cleanup'))
+  jest.mocked(buildStorageFromConfig).mockReturnValue(adapter)
   jest.mocked(start).mockRejectedValue(new Error('test-private-startup'))
   const previousStorage = process.env.STORAGE_CONFIG
   process.env.STORAGE_CONFIG = allocated ? 'minio|https://storage.invalid' : 'test-private-storage'

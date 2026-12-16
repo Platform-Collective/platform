@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 import { MeasureMetricsContext } from '@hcengineering/core'
-import type { StorageAdapter } from '@hcengineering/server-core'
+import { FallbackStorageAdapter } from '@hcengineering/server-storage'
 import { format } from 'util'
 import { start } from '..'
 
@@ -17,7 +17,7 @@ it('logs invalid branding configuration without the private input', () => {
   })
   const serviceUrl = 'https://service.invalid'
   const config: Parameters<typeof start>[1] = {
-    storageAdapter: {} as StorageAdapter,
+    storageAdapter: new FallbackStorageAdapter([]),
     accountsUrl: serviceUrl,
     uploadUrl: serviceUrl,
     filesUrl: serviceUrl,
