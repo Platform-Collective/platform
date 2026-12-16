@@ -75,18 +75,16 @@
   $: if (mode === undefined || (queries as any)[mode] === undefined) {
     ;[[mode]] = config
   }
-  // ModeSelector ↔ Status-Filter conflict resolution. When the user has an
-  // explicit Status filter active (via FilterButton/InlineFilterChips), the
-  // ModeSelector greys out + shows a tooltip — status is now controlled by
-  // the filter chip rather than the All/Active/Backlog shortcut. Re-enables
-  // automatically when the status-filter is removed.
+  // An explicit Status filter uses the All query and highlight while the
+  // selected route mode still owns the draft.
   $: hasStatusFilter = $filterStore.some((f) => f.key.key === 'status')
+  $: displayedMode = hasStatusFilter ? 'all' : mode
 
-  $: if (mode !== undefined) {
-    query = hasStatusFilter && mode !== 'all' ? { ...all } : { ...(queries as any)[mode] }
+  $: if (displayedMode !== undefined) {
+    query = { ...(queries as any)[displayedMode] }
     modeSelectorProps = {
       config,
-      mode,
+      mode: displayedMode,
       onChange: (newMode: string) => dispatch('action', { mode: newMode }),
       disabled: hasStatusFilter,
       disabledReason: tracker.string.ModeSelectorDisabledByFilter
@@ -110,7 +108,7 @@
 </script>
 
 {#if query !== undefined && modeSelectorProps !== undefined}
-  <IssuesView query={finalQuery} space={currentSpace} {icon} {title} {modeSelectorProps}>
+  <IssuesView query={finalQuery} space={currentSpace} {icon} {title} {modeSelectorProps} draftView={mode}>
     <svelte:fragment slot="type_selector" let:viewlet>
       {#if !allProjectsTypes}
         <TypeSelector {baseClass} project={currentSpace} allTypes={toVL(viewlet)?.descriptor === view.viewlet.List} />

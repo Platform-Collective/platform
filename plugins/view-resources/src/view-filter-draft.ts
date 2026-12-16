@@ -8,6 +8,7 @@ export interface ViewFilterScope {
   legacyKey?: string
 }
 
+/** Operations on the same draft are applied in call order, including across controllers. */
 export interface ViewFilterStorage {
   read: (scope: ViewFilterScope) => Promise<string | undefined>
   write: (scope: ViewFilterScope, value: string) => Promise<void>
@@ -35,7 +36,15 @@ interface Visit {
   override?: Filter[]
 }
 
-/** Restores drafts on entry and ignores reads superseded by navigation or a user edit. */
+const WRITE_DELAY_MS = 500
+
+interface DraftWrite {
+  scope: ViewFilterScope
+  value: string
+  timer: ReturnType<typeof setTimeout>
+}
+
+/** Restores drafts on entry and batches user edits until idle or the visit ends. */
 export function createViewFilterDraft (
   storage: ViewFilterStorage,
   restore: (filters: Filter[]) => void,
@@ -48,11 +57,26 @@ export function createViewFilterDraft (
 } {
   let visit: Visit | undefined
   let pending: Visit | undefined
+  let scheduled: DraftWrite | undefined
+
+  function flush (): void {
+    if (scheduled === undefined) return
+    const { scope, value, timer } = scheduled
+    scheduled = undefined
+    clearTimeout(timer)
+    try {
+      void storage.write(scope, value).catch(reportError)
+    } catch (error) {
+      reportError(error)
+    }
+  }
 
   return {
     enter (scope, savedView, override) {
       if (visit?.scope.key === scope.key && visit.savedView === savedView && override === undefined) return
       if (visit?.scope.key === scope.key && visit.override === override && override !== undefined) return
+      // Queue the old visit's write before a later visit can read the same scope.
+      flush()
       const current = { scope, savedView, override }
       visit = current
       pending = undefined
@@ -81,7 +105,9 @@ export function createViewFilterDraft (
       pending = undefined
       setLoading(false)
       try {
-        void storage.write(visit.scope, JSON.stringify(filters)).catch(reportError)
+        const value = JSON.stringify(filters)
+        clearTimeout(scheduled?.timer)
+        scheduled = { scope: visit.scope, value, timer: setTimeout(flush, WRITE_DELAY_MS) }
       } catch (error) {
         reportError(error)
       }
@@ -89,6 +115,7 @@ export function createViewFilterDraft (
     dispose () {
       visit = undefined
       pending = undefined
+      flush()
     }
   }
 }
