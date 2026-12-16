@@ -52,13 +52,13 @@ export async function startCollaborator (ctx: MeasureContext, onClose?: () => vo
     process.on('SIGINT', close)
     process.on('SIGTERM', close)
     process.on('exit', close)
-  } catch (error) {
-    ctx.error('Collaborator startup failed', { error })
+  } catch {
+    ctx.error('Collaborator startup failed')
     process.exitCode = 1
     try {
       await storageAdapter?.close()
-    } catch (closeError) {
-      ctx.error('Collaborator storage cleanup failed', { error: closeError })
+    } catch {
+      ctx.error('Collaborator storage cleanup failed')
     }
     // Metrics timers can keep a failed pod alive even with exitCode set.
     process.exit(1)

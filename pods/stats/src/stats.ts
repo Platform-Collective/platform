@@ -141,8 +141,8 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
         workspaces: allWorkspaces
       }
       req.body = dta
-    } catch (err: any) {
-      ctx.error('Statistics request failed', { error: err, host: req.host, ip: req.ip })
+    } catch {
+      ctx.error('Statistics request failed')
       req.res.writeHead(404, {})
       req.res.end()
     }
@@ -169,9 +169,8 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       const json = {}
       req.res.setHeader('Content-Type', 'application/json')
       req.body = json
-    } catch (err: any) {
-      Analytics.handleError(err)
-      console.error(err)
+    } catch {
+      ctx.error('Statistics request failed')
       req.res.writeHead(404, {})
       req.res.end()
     }
@@ -191,8 +190,8 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       }
       req.res.writeHead(200)
       req.res.end()
-    } catch (err: any) {
-      ctx.error('Statistics request failed', { error: err, host: req.host, ip: req.ip })
+    } catch {
+      ctx.error('Statistics request failed')
       req.res.writeHead(404, {})
       req.res.end()
     }
