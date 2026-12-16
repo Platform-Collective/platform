@@ -17,6 +17,7 @@
   import { getMetadata, setMetadata } from '@hcengineering/platform'
   import presentation from '@hcengineering/presentation'
   import {
+    Label,
     Location,
     Popup,
     Scroller,
@@ -38,6 +39,7 @@
   import PasswordRestore from './PasswordRestore.svelte'
   import SelectWorkspace from './SelectWorkspace.svelte'
   import SignupForm from './SignupForm.svelte'
+  import { fetchLoginCapabilities } from '../utils'
   import LoginTfaForm from './LoginTfaForm.svelte'
   import BottomActionComponent from './BottomAction.svelte'
   import { loginFooterActions } from '../footerActions'
@@ -51,9 +53,16 @@
 
   const signUpDisabled = getMetadata(login.metadata.DisableSignUp) ?? false
   const localLoginHidden = getMetadata(login.metadata.HideLocalLogin) ?? false
-  const useOTP = getMetadata(presentation.metadata.MailUrl) != null && getMetadata(presentation.metadata.MailUrl) !== ''
+  const otpConfigured =
+    getMetadata(presentation.metadata.MailUrl) != null &&
+    getMetadata(presentation.metadata.MailUrl) !== '' &&
+    getMetadata(login.metadata.DisableOtpLogin) !== true
+  // The account service is the source of truth (DISABLE_OTP_LOGIN there); the front flag only avoids a flicker.
+  let otpLoginEnabled = true
+  $: useOTP = otpConfigured && otpLoginEnabled
   let navigateUrl: string | undefined
   let tfaToken: string | undefined = undefined
+  let oidcGroupNotAllowed = false
 
   onDestroy(location.subscribe(updatePageLoc))
 
@@ -83,6 +92,7 @@
 
     navigateUrl = loc.query?.navigateUrl ?? undefined
     tfaToken = loc.query?.token ?? undefined
+    oidcGroupNotAllowed = loc.query?.oidcError === 'group_not_allowed'
   }
 
   async function chooseToken(): Promise<void> {
@@ -112,6 +122,12 @@
   }
 
   onMount(chooseToken)
+  onMount(() => {
+    if (!otpConfigured) return
+    void fetchLoginCapabilities().then((capabilities) => {
+      otpLoginEnabled = capabilities.otpLoginEnabled
+    })
+  })
 </script>
 
 {#if page === 'admin'}
@@ -124,6 +140,9 @@
         <Scroller padding={'1rem 0'}>
           <div class="form-content">
             {#if page === 'login'}
+              {#if oidcGroupNotAllowed}
+                <div class="oidc-error"><Label label={login.status.OidcGroupNotAllowed} /></div>
+              {/if}
               {#if localLoginHidden}
                 <ProvidersOnlyForm />
               {:else}
@@ -171,6 +190,15 @@
 {/if}
 
 <style lang="scss">
+  .oidc-error {
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    color: var(--system-error-color);
+    background-color: var(--theme-button-default);
+    border: 1px solid var(--system-error-60-color);
+    border-radius: 0.5rem;
+  }
+
   .login {
     position: relative;
     display: flex;

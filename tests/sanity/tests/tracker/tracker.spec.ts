@@ -36,6 +36,8 @@ test.describe('Tracker tests', () => {
     for (const [panel, statuses] of panelStatusMap) {
       const pPage = panel.split('/')
       await performPanelTest(page, statuses, pPage[0], pPage[1])
+      const labels = await page.locator('.switcher-container, .panel-container > .header').allInnerTexts()
+      expect(labels.join(' ')).not.toMatch(/\b[a-z][\w-]*:string:[\w-]+\b/i)
     }
   })
 

@@ -16,9 +16,10 @@
   import notification, {
     ActivityNotificationViewlet,
     DisplayInboxNotification,
-    DocNotifyContext
+    DocNotifyContext,
+    type InboxNotification
   } from '@hcengineering/notification'
-  import { Ref, Timestamp } from '@hcengineering/core'
+  import { type Doc, Ref, Timestamp } from '@hcengineering/core'
   import { createEventDispatcher } from 'svelte'
   import { ListView } from '@hcengineering/ui'
   import { getClient } from '@hcengineering/presentation'
@@ -27,13 +28,16 @@
   import DocNotifyContextCard from '../DocNotifyContextCard.svelte'
   import { archiveContextNotifications, notificationsComparator, unarchiveContextNotifications } from '../../utils'
   import { InboxData } from '../../types'
+  import { trackSelectedContext } from './rowSelection'
 
   export let data: InboxData
   export let selectedContext: Ref<DocNotifyContext> | undefined
   export let archived = false
 
   const client = getClient()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    click: { context: DocNotifyContext | undefined, object?: Doc, notification?: InboxNotification }
+  }>()
   const inboxClient = InboxNotificationsClientImpl.getClient()
   const contextByIdStore = inboxClient.contextById
 
@@ -58,16 +62,24 @@
   }
   $: updateDisplayData(data)
 
-  // Keep the highlighted row stable while the currently selected context is
-  // being removed from displayData (e.g. right after archiving it) instead
-  // of momentarily losing the highlight (findIndex would return -1 for one
-  // render until the parent updates `selectedContext`).
   let stableIndex = 0
-  $: {
-    const idx = displayData.findIndex(([context]) => context === selectedContext)
-    if (idx !== -1) {
-      stableIndex = idx
+  let observedContext: Ref<DocNotifyContext> | undefined
+  let pendingContext: Ref<DocNotifyContext> | undefined
+  $: syncParentSelection(selectedContext, displayData)
+
+  function syncParentSelection(context: Ref<DocNotifyContext> | undefined, rows: typeof displayData): void {
+    if (context !== observedContext) {
+      observedContext = context
+      pendingContext = context
     }
+    if (pendingContext === undefined) return
+
+    const index = rows.findIndex(([id]) => id === pendingContext)
+    if (index === -1) return
+
+    stableIndex = index
+    listSelection = index
+    pendingContext = undefined
   }
 
   function updateDisplayData(data: InboxData): void {
@@ -82,13 +94,21 @@
       })
     }
 
-    displayData = result.sort(([, notifications1], [, notifications2]) =>
-      notificationsComparator(notifications1[0], notifications2[0])
+    setDisplayData(
+      result.sort(([, notifications1], [, notifications2]) =>
+        notificationsComparator(notifications1[0], notifications2[0])
+      )
     )
   }
 
-  async function archiveContext(listSelection: number): Promise<void> {
-    const contextId = displayData[listSelection]?.[0]
+  function setDisplayData(next: typeof displayData): void {
+    listSelection = trackSelectedContext(displayData, next, listSelection)
+    stableIndex = trackSelectedContext(displayData, next, stableIndex)
+    displayData = next
+  }
+
+  async function archiveContext(index: number): Promise<void> {
+    const contextId = displayData[index]?.[0]
     const context = $contextByIdStore.get(contextId)
     if (contextId === undefined || context === undefined) {
       return
@@ -96,7 +116,7 @@
 
     archivingContexts = archivingContexts.add(contextId)
     try {
-      const nextContextId = displayData[listSelection + 1]?.[0] ?? displayData[listSelection - 1]?.[0]
+      const nextContextId = displayData[index + 1]?.[0] ?? displayData[index - 1]?.[0]
       const nextContext = $contextByIdStore.get(nextContextId)
 
       if (archived) {
@@ -105,9 +125,8 @@
         void archiveContextNotifications(context)
       }
 
-      list.select(Math.min(listSelection, displayData.length - 2))
       archivedContexts = archivedContexts.set(contextId, context.lastUpdateTimestamp ?? 0)
-      displayData = displayData.filter(([id]) => id !== contextId)
+      setDisplayData(displayData.filter(([id]) => id !== contextId))
 
       if (selectedContext === contextId || selectedContext === undefined) {
         dispatch('click', { context: nextContext })
@@ -151,6 +170,7 @@
       const contextId = displayData[listSelection]?.[0]
       const context = $contextByIdStore.get(contextId)
 
+      if (context !== undefined) stableIndex = listSelection
       dispatch('click', { context })
     }
   }
@@ -167,7 +187,8 @@
   function selectIndex(index: number): void {
     if (displayData.length === 0) return
 
-    list.select(Math.max(0, Math.min(index, displayData.length - 1)))
+    listSelection = Math.max(0, Math.min(index, displayData.length - 1))
+    list.select(listSelection)
   }
 </script>
 
@@ -208,8 +229,9 @@
           isArchiving={archivingContexts.has(contextId)}
           on:archive={() => archiveContext(itemIndex)}
           on:click={(event) => {
-            dispatch('click', event.detail)
+            stableIndex = itemIndex
             listSelection = itemIndex
+            dispatch('click', event.detail)
           }}
         />
       {/if}
