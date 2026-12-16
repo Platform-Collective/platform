@@ -122,7 +122,7 @@ describe('postgres operations', () => {
     await txStorage.close()
 
     const ctx = new MeasureMetricsContext('client', {})
-    const serverStorage = await createPostgresAdapter(
+    const adapter = await createPostgresAdapter(
       ctx,
       hierarchy,
       dbUri,
@@ -132,9 +132,11 @@ describe('postgres operations', () => {
       },
       model
     )
-    await serverStorage.init?.(ctx, contextVars)
+    // Kept in the outer variable so afterEach closes the adapter and releases its connections.
+    serverStorage = adapter
+    await adapter.init?.(ctx, contextVars)
     client = await createClient(async (handler) => {
-      return wrapAdapterToClient(ctx, serverStorage, txes)
+      return wrapAdapterToClient(ctx, adapter, txes)
     })
 
     operations = new TxOperations(client, core.account.System)

@@ -273,6 +273,8 @@ jobs:
       # database from DB_URL against PostgreSQL. rushx is used because `rush test` is
       # incremental and would skip packages it has just tested.
       - name: Testing on PostgreSQL...
+        # Report PostgreSQL results even when the CockroachDB run above has failed.
+        if: ${{ !cancelled() }}
         run: |
           for pkg in foundations/server/packages/postgres services/worker pods/fulltext; do
             echo "::group::$pkg"
