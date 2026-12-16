@@ -79,42 +79,42 @@ test('remembers issue filters between views and browser profiles', async ({ page
   await expect(issues.buttonClearFilers()).toBeHidden()
 })
 
-test('shows All for status filters from Active and Backlog and keeps their drafts separate', async ({ page }) => {
-  await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker`)
-  const navigator = new TrackerNavigationMenuPage(page)
-  const showMenu = page.locator('button[id$=":ShowMenu"]')
-  await expect(navigator.allProjects().or(showMenu)).toBeVisible()
-  if (await showMenu.isVisible()) await showMenu.click()
-  const projectPage = new NewProjectPage(page)
-  const issues = new IssuesPage(page)
-  const id = generateProjectId()
-  const name = `Status filter draft ${id}`
-  await navigator.pressCreateProjectButton()
-  await projectPage.inputTitle().fill(name)
-  await projectPage.inputIdentifier().fill(id)
-  await projectPage.buttonMakePrivate().click()
-  await projectPage.buttonCreateProject().click()
-  await navigator.checkProjectExist(name)
-  if (!(await navigator.issuesLinkForProject(name).isVisible())) await navigator.openProject(name)
-  await navigator.openIssuesForProject(name)
+for (const [mode, status, otherStatus] of [
+  ['Active', 'Backlog', 'In Progress'],
+  ['Backlog', 'In Progress', 'Backlog']
+] as const) {
+  test(`shows All for a Status filter from ${mode} and keeps its draft separate`, async ({ page }) => {
+    await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker`)
+    const navigator = new TrackerNavigationMenuPage(page)
+    const showMenu = page.locator('button[id$=":ShowMenu"]')
+    await expect(navigator.allProjects().or(showMenu)).toBeVisible()
+    if (await showMenu.isVisible()) await showMenu.click()
+    const projectPage = new NewProjectPage(page)
+    const issues = new IssuesPage(page)
+    const id = generateProjectId()
+    const name = `Status filter draft ${id}`
+    await navigator.pressCreateProjectButton()
+    await projectPage.inputTitle().fill(name)
+    await projectPage.inputIdentifier().fill(id)
+    await projectPage.buttonMakePrivate().click()
+    await projectPage.buttonCreateProject().click()
+    await navigator.checkProjectExist(name)
+    if (!(await navigator.issuesLinkForProject(name).isVisible())) await navigator.openProject(name)
+    await navigator.openIssuesForProject(name)
 
-  const allMode = issues.modelSelectorAll().getByRole('radio')
-  const activeMode = issues.modelSelectorActive().getByRole('radio')
-  const backlogMode = issues.modelSelectorBacklog().getByRole('radio')
-  const activeTitle = `Active issue ${id}`
-  const backlogTitle = `Backlog issue ${id}`
-  await expect(allMode).toBeChecked()
-  await issues.createNewIssue({ title: activeTitle, description: '', status: 'In Progress' }, true)
-  await issues.createNewIssue({ title: backlogTitle, description: '', status: 'Backlog' }, true)
-  await issues.selectFilter('Title', id)
-  await page.keyboard.press('Escape')
+    const allMode = issues.modelSelectorAll().getByRole('radio')
+    const sourceMode = mode === 'Active' ? issues.modelSelectorActive() : issues.modelSelectorBacklog()
+    const sourceRadio = sourceMode.getByRole('radio')
+    const match = `${status} issue ${id}`
+    const excluded = `${otherStatus} issue ${id}`
+    await expect(allMode).toBeChecked()
+    await issues.createNewIssue({ title: match, description: '', status }, true)
+    await issues.createNewIssue({ title: excluded, description: '', status: otherStatus }, true)
+    await issues.selectFilter('Title', id)
+    await page.keyboard.press('Escape')
 
-  for (const [mode, radio, status, match, excluded] of [
-    [issues.modelSelectorActive(), activeMode, 'Backlog', backlogTitle, activeTitle],
-    [issues.modelSelectorBacklog(), backlogMode, 'In Progress', activeTitle, backlogTitle]
-  ] as const) {
-    await mode.click()
-    await expect(radio).toBeChecked()
+    await sourceMode.click()
+    await expect(sourceRadio).toBeChecked()
     await expect(issues.buttonFilter()).toBeEnabled()
     await expect(issues.buttonClearFilers()).toBeHidden()
     const modeUrl = page.url()
@@ -134,10 +134,10 @@ test('shows All for status filters from Active and Backlog and keeps their draft
     await issues.checkFilter('Status', 'is')
     await expect(allMode).toBeChecked()
     await issues.buttonClearFilers().click()
-    await expect(radio).toBeChecked()
+    await expect(sourceRadio).toBeChecked()
     await expect(issues.buttonClearFilers()).toBeHidden()
 
     await issues.clickModelSelectorAll()
     await issues.checkFilter('Title', 'contains', id)
-  }
-})
+  })
+}
