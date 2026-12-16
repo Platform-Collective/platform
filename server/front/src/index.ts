@@ -14,15 +14,20 @@
 // limitations under the License.
 //
 
+import { getClient as getAccountClient, type AccountClient } from '@hcengineering/account-client'
 import { Analytics } from '@hcengineering/analytics'
 import {
+  AccountRole,
   MeasureContext,
   Blob as PlatformBlob,
   WorkspaceIds,
   metricsAggregate,
   redactUrl,
+  roleOrder,
   safeHttpLogFormat,
-  type Ref
+  systemAccountUuid,
+  type Ref,
+  type WorkspaceUuid
 } from '@hcengineering/core'
 import platform, { PlatformError } from '@hcengineering/platform'
 import { TokenError, decodeToken } from '@hcengineering/server-token'
@@ -36,7 +41,6 @@ import morgan from 'morgan'
 import { join, normalize, resolve } from 'path'
 import { cwd } from 'process'
 import sharp, { type Sharp } from 'sharp'
-import { getClient as getAccountClient } from '@hcengineering/account-client'
 import { preConditions } from './utils'
 
 import fs, { createReadStream, mkdtempSync } from 'fs'
@@ -45,12 +49,26 @@ import { tmpdir } from 'os'
 
 const cacheControlValue = 'public, no-cache, must-revalidate, max-age=365d'
 const cacheControlNoCache = 'public, no-store, no-cache, must-revalidate, max-age=0'
+const WORKSPACE_LOGO_KEY = 'logo'
 
 const KEEP_ALIVE_TIMEOUT = 5 // seconds
 const KEEP_ALIVE_MAX = 1000
 const KEEP_ALIVE_HEADERS = {
   Connection: 'keep-alive',
   'Keep-Alive': `timeout=${KEEP_ALIVE_TIMEOUT}, max=${KEEP_ALIVE_MAX}`
+}
+
+async function canWriteFile (client: AccountClient, workspace: WorkspaceUuid, key: string): Promise<boolean> {
+  const login = await client.getLoginInfoByToken()
+  if (login === null || !('workspace' in login) || login.workspace !== workspace) {
+    return false
+  }
+  if (login.account === systemAccountUuid) {
+    return true
+  }
+  return key === WORKSPACE_LOGO_KEY
+    ? login.role === AccountRole.Owner
+    : roleOrder[login.role] >= roleOrder[AccountRole.Guest]
 }
 
 async function storageUpload (
@@ -444,18 +462,20 @@ export function start (
     })
   )
 
-  const getWorkspaceIds = async (ctx: MeasureContext, token: string, path?: string): Promise<WorkspaceIds | null> => {
-    const accountClient = getAccountClient(config.accountsUrlInternal ?? config.accountsUrl, token)
+  const getAccounts = (token: string): AccountClient =>
+    getAccountClient(config.accountsUrlInternal ?? config.accountsUrl, token)
+
+  const getWorkspaceIds = async (
+    ctx: MeasureContext,
+    accountClient: AccountClient,
+    path: string
+  ): Promise<WorkspaceIds | null> => {
     const workspaceInfo = await accountClient.getWorkspaceInfo()
     const wsIds = {
       uuid: workspaceInfo.uuid,
       dataId: workspaceInfo.dataId,
       url: workspaceInfo.url
     }
-    if (path === undefined) {
-      return wsIds
-    }
-
     const actualUuid = workspaceInfo.uuid
     const expectedUuid = path.split('/')[2]
     if (expectedUuid !== undefined && actualUuid !== expectedUuid) {
@@ -487,7 +507,7 @@ export function start (
             (req.query.token as string | undefined) ??
             authorizationToken ??
             ''
-          const wsIds = await getWorkspaceIds(ctx, token, req.path)
+          const wsIds = await getWorkspaceIds(ctx, getAccounts(token), req.path)
           if (wsIds === null) {
             res.status(403).send()
             return
@@ -604,9 +624,9 @@ export function start (
       'post-file',
       {},
       async (ctx) => {
-        const file = req.files?.file as UploadedFile
+        const file = req.files?.file
 
-        if (file === undefined) {
+        if (file === undefined || Array.isArray(file)) {
           res.status(400).send()
           return
         }
@@ -618,13 +638,16 @@ export function start (
         }
 
         try {
-          const token = authHeader.split(' ')[1]
-          const workspaceDataId = await getWorkspaceIds(ctx, token, req.path)
-          if (workspaceDataId === null) {
+          const accounts = getAccounts(authHeader.split(' ')[1])
+          const wsIds = await getWorkspaceIds(ctx, accounts, req.path)
+          if (
+            wsIds === null ||
+            (file.name === WORKSPACE_LOGO_KEY && !(await canWriteFile(accounts, wsIds.uuid, file.name)))
+          ) {
             res.status(403).send()
             return
           }
-          const { uuid, etag } = await storageUpload(ctx, config.storageAdapter, workspaceDataId, file)
+          const { uuid, etag } = await storageUpload(ctx, config.storageAdapter, wsIds, file)
 
           res.status(200).send([
             {
@@ -640,6 +663,10 @@ export function start (
             }
           ])
         } catch (error: any) {
+          if (error instanceof PlatformError && error.status.code === platform.status.Forbidden) {
+            res.status(403).send()
+            return
+          }
           if (error instanceof PlatformError && error.status.code === platform.status.Unauthorized) {
             res.status(401).send()
             return
@@ -660,23 +687,32 @@ export function start (
         return
       }
 
-      const token = authHeader.split(' ')[1]
-      const workspaceDataId = await getWorkspaceIds(ctx, token, req.path)
-      if (workspaceDataId === null) {
+      const accounts = getAccounts(authHeader.split(' ')[1])
+      const wsIds = await getWorkspaceIds(ctx, accounts, req.path)
+      if (wsIds === null) {
         res.status(403).send()
         return
       }
-      const uuid = req.query.file as string
-      if (uuid === '') {
-        res.status(500).send()
+      const uuid = req.query.file
+      if (typeof uuid !== 'string' || uuid === '') {
+        res.status(400).send()
         return
       }
 
-      // TODO: We need to allow delete only of user attached documents. (https://front.hc.engineering/workbench/platform/tracker/TSK-1081)
-      await config.storageAdapter.remove(ctx, workspaceDataId, [uuid])
+      if (!(await canWriteFile(accounts, wsIds.uuid, uuid))) {
+        res.status(403).send()
+        return
+      }
+
+      // TODO: Check whether the caller can delete the document that owns this blob.
+      await config.storageAdapter.remove(ctx, wsIds, [uuid])
 
       res.status(200).send()
     } catch (error: any) {
+      if (error instanceof PlatformError && error.status.code === platform.status.Forbidden) {
+        res.status(403).send()
+        return
+      }
       if (error instanceof PlatformError && error.status.code === platform.status.Unauthorized) {
         res.status(401).send()
         return
