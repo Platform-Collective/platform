@@ -32,11 +32,11 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
   'keeps private request diagnostics out of formatted output: %s',
   (route) => {
     const output: string[] = []
-    const consoleError = jest.spyOn(console, 'error').mockImplementation((...args) => {
+    jest.spyOn(console, 'error').mockImplementation((...args) => {
       output.push(format(...args))
     })
     const analytics = jest.spyOn(Analytics, 'handleError').mockImplementation(() => {})
-    const on = jest.spyOn(process, 'on').mockReturnValue(process)
+    jest.spyOn(process, 'on').mockReturnValue(process)
     const previous = process.env.SERVER_SECRET
     process.env.SERVER_SECRET = 'synthetic-server-secret'
     jest.mocked(decodeToken).mockImplementation(() => {
@@ -60,8 +60,6 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
       if (previous === undefined) delete process.env.SERVER_SECRET
       else process.env.SERVER_SECRET = previous
       jest.restoreAllMocks()
-      on.mockRestore()
-      consoleError.mockRestore()
     }
   }
 )

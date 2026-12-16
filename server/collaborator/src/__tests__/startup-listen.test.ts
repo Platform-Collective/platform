@@ -53,18 +53,10 @@ it('runs express and reports listening only after the successful listen callback
   expect(server.close).toHaveBeenCalled()
 })
 it('rejects bind failures without a listening message', async () => {
-  server.listen.mockImplementation(() => {
-    queueMicrotask(() =>
-      server.emit('error', Object.assign(new Error('synthetic bind failure'), { code: 'EADDRINUSE' }))
-    )
-    return server
-  })
-  let error: unknown
-  try {
-    await start(ctx, config, {} as unknown as StorageAdapter)
-  } catch (e) {
-    error = e
-  }
-  expect(error instanceof Error).toBe(true)
+  server.listen.mockReturnValue(server)
+  const pending = start(ctx, config, {} as unknown as StorageAdapter)
+  expect(server.listenerCount('error')).toBe(1)
+  server.emit('error', Object.assign(new Error('synthetic bind failure'), { code: 'EADDRINUSE' }))
+  await expect(pending).rejects.toMatchObject({ code: 'EADDRINUSE' })
   expect(info.mock.calls.some(([message]) => message === 'Running collaborator server')).toBe(false)
 })

@@ -27,14 +27,14 @@ it.each([false, true])('omits private startup diagnostics (storage allocated: %s
   const exit = jest.spyOn(process, 'exit').mockImplementation(() => undefined as never)
   const previousExit = process.exitCode
   try {
-    await startCollaborator(new MeasureMetricsContext('collaborator-test', {}))
+    await expect(startCollaborator(new MeasureMetricsContext('collaborator-test', {}))).resolves.toBeUndefined()
     expect(process.exitCode).toBe(1)
     expect(exit).toHaveBeenCalledWith(1)
     expect(close).toHaveBeenCalledTimes(allocated ? 1 : 0)
     expect(output.join('\n')).not.toContain('test-private-')
-    expect(output).toEqual(
-      allocated ? ['Collaborator startup failed', 'Collaborator storage cleanup failed'] : ['Collaborator startup failed']
-    )
+    const expected = ['Collaborator startup failed']
+    if (allocated) expected.push('Collaborator storage cleanup failed')
+    expect(output).toEqual(expected)
   } finally {
     if (previousStorage === undefined) delete process.env.STORAGE_CONFIG
     else process.env.STORAGE_CONFIG = previousStorage
