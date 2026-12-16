@@ -762,7 +762,8 @@ export async function createIssueTypeMixinDefaults (
   const data: Record<string, unknown> = {}
   const parent = hierarchy.getClass(targetClass).extends
   for (const [key, attr] of hierarchy.getAllAttributes(targetClass, parent)) {
-    const cleared = draft !== undefined && isCreateIssueAttributeCleared(draft, { _class: targetClass, key, mixin: true })
+    const cleared =
+      draft !== undefined && isCreateIssueAttributeCleared(draft, { _class: targetClass, key, mixin: true })
     if (attr.defaultValue != null && !cleared) {
       data[key] = attr.defaultValue
     }

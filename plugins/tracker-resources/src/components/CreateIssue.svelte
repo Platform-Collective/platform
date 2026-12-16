@@ -163,8 +163,7 @@
   // let project: Project | undefined
   let object = getDefaultObjectFromDraft() ?? getDefaultObject(id)
   let isAssigneeTouched = false
-  let kind: Ref<TaskType> | undefined =
-    draft == null ? originalIssue?.kind : draft.kind !== '' ? draft.kind : undefined
+  let kind: Ref<TaskType> | undefined = draft == null ? originalIssue?.kind : draft.kind !== '' ? draft.kind : undefined
   let duplicateSource = draft == null ? originalIssue : undefined
   let duplicateProjectSource = duplicateSource
 
@@ -351,8 +350,10 @@
         componentClearedBySwitch = true
       }
     } else {
-      if (milestoneClearedBySwitch && object.milestone == null) object.milestone = duplicateProjectSource.milestone ?? null
-      if (componentClearedBySwitch && object.component == null) object.component = duplicateProjectSource.component ?? null
+      if (milestoneClearedBySwitch && object.milestone == null)
+        object.milestone = duplicateProjectSource.milestone ?? null
+      if (componentClearedBySwitch && object.component == null)
+        object.component = duplicateProjectSource.component ?? null
       milestoneClearedBySwitch = false
       componentClearedBySwitch = false
     }
