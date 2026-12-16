@@ -25,7 +25,10 @@ describe('view filter drafts', () => {
   it('writes only the last snapshot in a burst of edits', () => {
     jest.useFakeTimers()
     try {
-      const storage = { read: jest.fn(async () => undefined), write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {}) }
+      const storage = {
+        read: jest.fn(async () => undefined),
+        write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {})
+      }
       const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
       draft.enter(scope, false)
       draft.edit(scope.key, priority)
@@ -46,7 +49,10 @@ describe('view filter drafts', () => {
   it('flushes an immediate clear under the old scope before leaving, then flushes the new scope separately', () => {
     jest.useFakeTimers()
     try {
-      const storage = { read: jest.fn(async () => undefined), write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {}) }
+      const storage = {
+        read: jest.fn(async () => undefined),
+        write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {})
+      }
       const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
       draft.enter(scope, false)
       draft.edit(scope.key, priority)
