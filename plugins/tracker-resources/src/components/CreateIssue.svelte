@@ -98,7 +98,7 @@
     setCreateIssueMixinValues,
     setCreateIssueAttributeValue
   } from '../create-issue-attributes'
-  import { fillIssueDefaults } from '../issue-defaults'
+  import { fillIssueDefaults, finalizeIssueDefaults } from '../issue-defaults'
   import { handleIssueTitleKeyDown, normalizeIssueTitle } from '../issue-title'
   import { activeComponent, activeMilestone, generateIssueShortLink, updateIssueRelation } from '../issues'
   import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData } from '../message-issue'
@@ -166,6 +166,7 @@
   let kind: Ref<TaskType> | undefined =
     draft == null ? originalIssue?.kind : draft.kind !== '' ? draft.kind : undefined
   let duplicateSource = draft == null ? originalIssue : undefined
+  let duplicateProjectSource = duplicateSource
 
   let templateId: Ref<IssueTemplate> | undefined = draft?.template?.template
   let appliedTemplateId: Ref<IssueTemplate> | undefined = draft?.template?.template
@@ -239,6 +240,7 @@
         ...base,
         ...customFields.attributes,
         ...(mixin !== undefined && mixinValues !== undefined ? { [mixin]: mixinValues } : {}),
+        kind: originalIssue.kind,
         status: originalIssue.status,
         priority: originalIssue.priority,
         component: originalIssue.component,
@@ -320,7 +322,7 @@
     requiredAttributesFilled
 
   $: empty = {
-    ...getUntouchedCreateIssueDraft(getTaskTypeAttributes(hierarchy, selectedTaskType), kind),
+    ...getUntouchedCreateIssueDraft(createIssueAttributes, kind),
     assignee: assignee ?? currentProject?.defaultAssignee,
     status: status ?? currentProject?.defaultIssueStatus,
     parentIssue: parentIssue?._id,
@@ -338,19 +340,19 @@
   let milestoneClearedBySwitch = false
   let componentClearedBySwitch = false
 
-  $: if (duplicateSource !== undefined && _space !== undefined) {
-    if (_space !== duplicateSource.space) {
-      if (object.milestone != null && object.milestone === duplicateSource.milestone) {
+  $: if (duplicateProjectSource !== undefined && _space !== undefined) {
+    if (_space !== duplicateProjectSource.space) {
+      if (object.milestone != null && object.milestone === duplicateProjectSource.milestone) {
         object.milestone = null
         milestoneClearedBySwitch = true
       }
-      if (object.component != null && object.component === duplicateSource.component) {
+      if (object.component != null && object.component === duplicateProjectSource.component) {
         object.component = null
         componentClearedBySwitch = true
       }
     } else {
-      if (milestoneClearedBySwitch && object.milestone == null) object.milestone = duplicateSource.milestone ?? null
-      if (componentClearedBySwitch && object.component == null) object.component = duplicateSource.component ?? null
+      if (milestoneClearedBySwitch && object.milestone == null) object.milestone = duplicateProjectSource.milestone ?? null
+      if (componentClearedBySwitch && object.component == null) object.component = duplicateProjectSource.component ?? null
       milestoneClearedBySwitch = false
       componentClearedBySwitch = false
     }
@@ -364,6 +366,9 @@
     templateId = undefined
     template = undefined
     duplicateSource = undefined
+    duplicateProjectSource = undefined
+    milestoneClearedBySwitch = false
+    componentClearedBySwitch = false
     defaultsKind = undefined
     object = getDefaultObject(undefined, true)
     fillDefaults(hierarchy, object, tracker.class.Issue)
@@ -655,7 +660,7 @@
       }
 
       await docCreateManager.commit(operations, _id, currentProject, value, 'pre')
-      fillDefaults(hierarchy, value, tracker.class.Issue)
+      finalizeIssueDefaults(hierarchy, object, value)
 
       await operations.addCollection(
         tracker.class.Issue,
@@ -672,7 +677,8 @@
         _id,
         _space,
         kind,
-        taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin)
+        taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin),
+        draftValues
       )
       for (const [mixin, attributes] of customFields.mixins) {
         if (mixin !== taskTypeMixin) await operations.createMixin(_id, tracker.class.Issue, _space, mixin, attributes)

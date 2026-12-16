@@ -17,7 +17,7 @@ import {
   getCreateIssueAttributeValues,
   setCreateIssueAttributeValue
 } from '../create-issue-attributes'
-import { fillIssueDefaults } from '../issue-defaults'
+import { fillIssueDefaults, finalizeIssueDefaults } from '../issue-defaults'
 
 jest.mock('@hcengineering/presentation', () => ({
   ...jest.requireActual('../../../../packages/presentation/src/required-value'),
@@ -171,6 +171,7 @@ describe('create issue draft recovery', () => {
         const taskTypeValues = getCreateIssueAttributeValues(taskTypeAttributes, { ...restored })
         const payload = { ...issueValues } as unknown as DocData<Issue>
         fillIssueDefaults(hierarchy, restored, payload)
+        finalizeIssueDefaults(hierarchy, restored, payload)
 
         expect(issueValues).toEqual({})
         expect(taskTypeValues).toEqual({})
