@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { getClient, type AccountClient } from '@hcengineering/account-client'
+import { getClient } from '@hcengineering/account-client'
 import {
   AccountRole,
   MeasureMetricsContext,
@@ -34,13 +34,18 @@ describe('Front file authorization', () => {
   })
   const remove = jest.spyOn(storage, 'remove')
   const accountsUrl = 'http://accounts.test'
-  const login = jest.fn<ReturnType<AccountClient['getLoginInfoByToken']>, []>()
+  const actualAccounts = jest.requireActual<typeof import('@hcengineering/account-client')>(
+    '@hcengineering/account-client'
+  )
+  const client = actualAccounts.getClient(accountsUrl)
+  const login = jest.spyOn(client, 'getLoginInfoByToken')
   let server: Server
   let baseUrl: string
   let tempDir: string
 
   beforeAll(async () => {
-    const workspaceInfo: Awaited<ReturnType<AccountClient['getWorkspaceInfo']>> = {
+    jest.mocked(getClient).mockReturnValue(client)
+    jest.spyOn(client, 'getWorkspaceInfo').mockResolvedValue({
       uuid: workspace,
       url: 'test',
       name: 'Test',
@@ -50,11 +55,7 @@ describe('Front file authorization', () => {
       versionPatch: 0,
       mode: 'active',
       processingAttemps: 0
-    }
-    jest.mocked(getClient).mockReturnValue({
-      getWorkspaceInfo: async () => workspaceInfo,
-      getLoginInfoByToken: login
-    } as AccountClient)
+    })
     const listen = jest.spyOn(express.application, 'listen').mockImplementation(function (this: Express) {
       server = new Server(this).listen(0, '127.0.0.1')
       return server
@@ -161,12 +162,15 @@ describe('Front file authorization', () => {
     })
   })
 
-  test('rejects a non-owner admin and an owner role from another workspace', async () => {
+  test('rejects a non-owner admin', async () => {
     setRole(AccountRole.Admin)
     expect(await writeFile('POST', 'logo', false)).toBe(403)
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  test('rejects an owner role from another workspace', async () => {
     setRole(AccountRole.Owner, account, 'other-workspace' as WorkspaceUuid)
     expect(await writeFile('DELETE', 'logo', false)).toBe(403)
-    expect(put).not.toHaveBeenCalled()
     expect(remove).not.toHaveBeenCalled()
   })
 
