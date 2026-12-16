@@ -20,7 +20,7 @@
     "WorkspaceRateLimit": "El servidor está ocupado. Espere un momento e inténtelo de nuevo",
     "AccountAlreadyConfirmed": "La cuenta ya está confirmada",
     "WorkspaceAlreadyExists": "El espacio de trabajo ya existe",
-        "InvalidOtp": "Código inválido",
+    "InvalidOtp": "Código inválido",
     "OtpLocked": "Demasiados códigos incorrectos. Espere un momento y solicite un código nuevo.",
     "PasswordLoginLocked": "El inicio de sesión con contraseña está bloqueado debido a demasiados intentos fallidos. Use el método de inicio de sesión OTP para desbloquear su cuenta.",
     "InviteNotFound": "Invitación con correo electrónico:{email} no encontrada.",

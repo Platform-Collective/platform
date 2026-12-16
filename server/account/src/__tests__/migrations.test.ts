@@ -50,8 +50,6 @@ describe('invite domain migration', () => {
     const inviteMigrations = migrations.filter(([, statement]) => statement.includes('allowed_domains'))
 
     expect(inviteMigrations.map(([name]) => name)).toEqual(['account_db_v33_add_invite_allowed_domains'])
-    expect(inviteMigrations[0]?.[1]).toContain(
-      `ADD COLUMN IF NOT EXISTS allowed_domains ${columnType}`
-    )
+    expect(inviteMigrations[0]?.[1]).toContain(`ADD COLUMN IF NOT EXISTS allowed_domains ${columnType}`)
   })
 })
