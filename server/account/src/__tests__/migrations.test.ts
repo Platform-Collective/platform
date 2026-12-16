@@ -40,3 +40,18 @@ describe('account db migrations', () => {
     }
   )
 })
+
+describe('invite domain migration', () => {
+  it.each([
+    ['postgres', 'TEXT'],
+    ['cockroach', 'STRING']
+  ] as const)('uses v33 and preserves existing invites (%s)', (flavor, columnType) => {
+    const migrations = getMigrations('global_account', flavor)
+    const inviteMigrations = migrations.filter(([, statement]) => statement.includes('allowed_domains'))
+
+    expect(inviteMigrations.map(([name]) => name)).toEqual(['account_db_v33_add_invite_allowed_domains'])
+    expect(inviteMigrations[0]?.[1]).toContain(
+      `ADD COLUMN IF NOT EXISTS allowed_domains ${columnType}`
+    )
+  })
+})
