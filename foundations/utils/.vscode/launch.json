@@ -220,7 +220,7 @@
       "request": "launch",
       "args": ["src/__start.ts"],
       "env": {
-        // "MONGO_URL": "mongodb://localhost:27018",
+        // "MONGO_URL": "mongodb://localhost:27018/?directConnection=true",
         // "DB_URL": "mongodb://localhost:27018",
         // "DB_URL": "postgresql://postgres:example@localhost:5432",
         "DB_URL": "postgresql://root@huly.local:26258/defaultdb?sslmode=disable",
@@ -421,7 +421,7 @@
         "ACCOUNTS_URL": "http://localhost:3003",
         "TRANSACTOR_URL": "ws://localhost:3334",
         "ACCOUNT_DB_URL": "postgresql://root@localhost:26258/defaultdb?sslmode=disable",
-        "MONGO_URL": "mongodb://localhost:27018",
+        "MONGO_URL": "mongodb://localhost:27018/?directConnection=true",
         "ELASTIC_URL": "http://localhost:9201",
         "SERVER_SECRET": "secret",
         "DB_URL": "postgresql://root@localhost:26258/defaultdb?sslmode=disable",
