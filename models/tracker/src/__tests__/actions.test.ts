@@ -5,9 +5,11 @@ import { Builder } from '@hcengineering/model'
 import type { Action } from '@hcengineering/view'
 import { createActions } from '../actions'
 import tracker from '../plugin'
+import { TMilestone } from '../types'
 
 it('registers mark-as-duplicate with its own icon and visibility tester', () => {
   const builder = new Builder()
+  builder.createModel(TMilestone)
   createActions(builder, 'issues', 'components', 'my-issues')
 
   const tx = builder

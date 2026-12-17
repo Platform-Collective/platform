@@ -24,6 +24,8 @@
     "OpenInNewTab": "在新标签页中打开",
     "NewVersionAvailable": "有新版本可用",
     "PleaseUpdate": "请更新",
+    "SessionExpiryWarning": "会话即将过期",
+    "SessionExpiryWarningDescription": "会话将在几分钟后过期。请在退出登录前保存尚未发送的内容。",
     "ServerUnderMaintenance": "正在为新版本准备工作区...",
     "WorkspaceCreating": "创建进行中...",
     "AccessDenied": "对象不存在或您无权访问",
@@ -35,6 +37,8 @@
     "ConfigureWidgets": "配置小部件",
     "Tab": "选项卡",
     "WorkspaceIsArchived": "工作区因未使用而归档，请与我们联系以恢复...",
-    "WorkspaceIsMigrating": "工作区正在更新。请稍候..."
+    "WorkspaceIsMigrating": "工作区正在更新。请稍候...",
+    "FailedToLoadWorkspaces": "加载工作区失败",
+    "NoWorkspacesFound": "未找到工作区"
   }
 }

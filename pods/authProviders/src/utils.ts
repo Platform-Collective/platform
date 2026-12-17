@@ -12,7 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { AccountDB, joinWithProvider, LoginInfo, loginOrSignUpWithProvider } from '@hcengineering/account'
+import {
+  type AccountDB,
+  joinWithProvider,
+  type LoginInfo,
+  loginOrSignUpWithProvider,
+  type ProviderSessionOptions
+} from '@hcengineering/account'
 import { BrandingMap, concatLink, getBranding, MeasureContext, SocialKey } from '@hcengineering/core'
 import { randomUUID } from 'crypto'
 import { IncomingHttpHeaders } from 'http'
@@ -173,7 +179,8 @@ export async function handleProviderAuth (
   first: string,
   last: string,
   socialKey: SocialKey,
-  signUpDisabled: boolean | undefined
+  signUpDisabled: boolean | undefined,
+  sessionOptions?: ProviderSessionOptions
 ): Promise<string> {
   try {
     measureCtx.info('Provider auth handler', { email, type: providerType })
@@ -191,7 +198,8 @@ export async function handleProviderAuth (
         last,
         state.inviteId,
         socialKey,
-        signUpDisabled
+        signUpDisabled,
+        sessionOptions
       )
     } else {
       loginInfo = await loginOrSignUpWithProvider(
@@ -202,15 +210,15 @@ export async function handleProviderAuth (
         first,
         last,
         socialKey,
-        signUpDisabled === true || state.autoJoin === true
+        signUpDisabled === true || state.autoJoin === true,
+        sessionOptions
       )
     }
 
     if (loginInfo === null) {
       measureCtx.info('Failed to auth: no associated account found', {
         email,
-        type: providerType,
-        user
+        type: providerType
       })
       return concatLink(branding?.front ?? frontUrl, '/login')
     } else {
@@ -229,7 +237,7 @@ export async function handleProviderAuth (
       return `${origin}?${query}`
     }
   } catch (err: any) {
-    measureCtx.error('failed to auth', { err, type: providerType, user })
+    measureCtx.error('failed to auth', { err, type: providerType })
     return ''
   }
 }
