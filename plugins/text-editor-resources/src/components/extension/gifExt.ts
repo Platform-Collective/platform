@@ -15,9 +15,9 @@
 //
 
 import { type Blob, type Ref } from '@hcengineering/core'
-import presentation, { getBlobRef, gifSettings } from '@hcengineering/presentation'
+import presentation, { getBlobRef, getFileUrl, gifSettings } from '@hcengineering/presentation'
 import { translate } from '@hcengineering/platform'
-import { GifNode } from '@hcengineering/text'
+import { GifNode, type GifOptions } from '@hcengineering/text'
 import { Plugin } from '@tiptap/pm/state'
 import { type Readable } from 'svelte/store'
 
@@ -60,7 +60,7 @@ function createExternalGifPlaceholder (alt: unknown, onLoad: () => void): HTMLEl
   return placeholder
 }
 
-export interface GifExtensionOptions {
+export interface GifExtensionOptions extends GifOptions {
   getBlobRef: (fileId: Ref<Blob>, filename?: string, size?: number) => Promise<{ src: string, srcset: string }>
   // The workspace GIF settings. autoLoadExternal turns the click-to-load placeholder off.
   settings: Readable<{ autoLoadExternal: boolean }>
@@ -75,6 +75,7 @@ export const GifExtension = GifNode.extend<GifExtensionOptions>({
   addOptions () {
     return {
       getBlobRef: async (file, name, size) => await getBlobRef(file, name, size),
+      getFileUrl: (fileId) => getFileUrl(fileId),
       settings: gifSettings
     }
   },

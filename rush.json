@@ -601,6 +601,11 @@
       "shouldPublish": false
     },
     {
+      "packageName": "@hcengineering/perf-tests",
+      "projectFolder": "ws-tests/perf",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/importer",
       "projectFolder": "packages/importer",
       "shouldPublish": false

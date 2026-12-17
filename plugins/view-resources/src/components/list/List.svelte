@@ -25,15 +25,18 @@
   } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
+  import task from '@hcengineering/task'
   import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import { SelectionFocusProvider } from '../../selection'
   import { claimResultCountOwner, releaseResultCountOwner, setResultCount } from '../../stores'
+  import { statusStore } from '../../status'
   import { buildConfigLookup } from '../../utils'
   import { getResultOptions, getResultQuery } from '../../viewOptions'
   import ListCategories from './ListCategories.svelte'
   import { getCategoryReadOptions } from './category-read-options'
+  import { getListSortOptions, type StatusSortModel } from './sort-options'
   import { getListSorting } from './sorting'
 
   export let _class: Ref<Class<Doc>>
@@ -105,11 +108,37 @@
   let configOptions: FindOptions<Doc> | undefined
   $: lookup = buildConfigLookup(client.getHierarchy(), _class, config, options?.lookup)
   $: configOptions = options
-  $: resultOptions = {
-    ...configOptions,
-    ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
-    ...(orderBy !== undefined ? { sort: getListSorting(hierarchy, _class, orderBy) } : {})
+  // Workflows of all task types rank statuses when the list is ordered by status.
+  const workflowQuery = createQuery()
+  let workflows: StatusSortModel['workflows'] = []
+  $: sortByStatus = orderBy?.[0] === 'status'
+  $: if (sortByStatus) {
+    workflowQuery.query(task.class.TaskType, {}, (res) => {
+      workflows = res.map((it) => it.statuses)
+    })
+  } else {
+    workflowQuery.unsubscribe()
+    workflows = []
   }
+  let statusSortModel: StatusSortModel | undefined
+  $: statusSortModel = sortByStatus
+    ? {
+        statuses: $statusStore.array,
+        categories: client.getModel().findAllSync(core.class.StatusCategory, {}),
+        workflows
+      }
+    : undefined
+
+  $: resultOptions = getListSortOptions(
+    hierarchy,
+    _class,
+    {
+      ...configOptions,
+      ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
+      ...(orderBy !== undefined ? { sort: getListSorting(hierarchy, _class, orderBy) } : {})
+    },
+    statusSortModel
+  )
 
   const updateOptions = reduceCalls(async function (options: FindOptions<Doc> | undefined, viewOptions: ViewOptions) {
     configOptions = await getResultOptions(options, viewOptionsConfig, viewOptions)

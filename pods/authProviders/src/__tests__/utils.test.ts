@@ -37,6 +37,7 @@ describe('handleProviderAuth', () => {
         'Example',
         {} as any,
         false,
+        undefined,
         async () => {
           throw syncFailure
         }
@@ -54,6 +55,7 @@ describe('handleProviderAuth', () => {
     const onAuthenticated = jest.fn(async () => {})
     ;(loginOrSignUpWithProvider as jest.Mock).mockResolvedValue({ account: 'account-id', token: 'token' })
 
+    const sessionOptions = { exp: 123, authMethod: 'oidc' as const }
     await handleProviderAuth(
       measureCtx,
       db as any,
@@ -67,6 +69,7 @@ describe('handleProviderAuth', () => {
       'Example',
       {} as any,
       false,
+      sessionOptions,
       onAuthenticated
     )
 
@@ -80,7 +83,8 @@ describe('handleProviderAuth', () => {
       'Person',
       'Example',
       {},
-      false
+      false,
+      sessionOptions
     )
   })
 
@@ -115,6 +119,7 @@ describe('handleProviderAuth', () => {
       'Example',
       {} as any,
       false,
+      undefined,
       onAuthenticated
     )
 
@@ -159,6 +164,7 @@ describe('handleProviderAuth', () => {
       'Example',
       {} as any,
       false,
+      undefined,
       onAuthenticated
     )
 
