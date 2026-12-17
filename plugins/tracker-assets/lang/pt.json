@@ -113,6 +113,7 @@
     "DocumentColor": "",
     "Rank": "Classificação",
     "TypeIssuePriority": "Prioridade da Tarefa",
+    "TypeMilestoneStatus": "Estado do marco",
     "IssueTitlePlaceholder": "Título da Tarefa",
     "SubIssueTitlePlaceholder": "Título da Sub-Tarefa",
     "IssueDescriptionPlaceholder": "Adicionar descrição...",
@@ -257,6 +258,8 @@
     "CapacityValue": "de {value}d",
     "NewRelatedIssue": "Nova tarefa relacionada",
     "RelatedIssuesNotFound": "Tarefas relacionadas não encontradas",
+    "IssueNotFound": "A tarefa {id} não foi encontrada. Pode ter sido eliminada ou pode não ter permissão para a visualizar.",
+    "ShowProjectIssues": "Mostrar todas as tarefas de {project}",
     "AddedReference": "Referência adicionada",
     "AddedAsBlocked": "Marcado como bloqueado",
     "AddedAsBlocking": "Marcado como bloqueador",
@@ -345,7 +348,12 @@
     "GanttVisibleRange": "Período",
     "GanttNotScheduled": "Não agendado",
     "GanttMissingStartDates": "{count} tarefas não têm data de início.",
-    "GanttSetDatesHint": "Defina as datas de início e conclusão de uma tarefa para a apresentar na cronologia."
+    "GanttSetDatesHint": "Defina as datas de início e conclusão de uma tarefa para a apresentar na cronologia.",
+    "CreateIssueFromMessage": "Criar problema",
+    "SourceMessage": "Mensagem original",
+    "CopyingAttachments": "A copiar anexos… {current}/{total}",
+    "MessageAttachmentsTooLarge": "Os anexos com mais de {limit} MB não foram incluídos.",
+    "MessageAttachmentsNotCopied": "Alguns anexos não puderam ser copiados e não foram incluídos: {names}."
   },
   "status": {}
 }

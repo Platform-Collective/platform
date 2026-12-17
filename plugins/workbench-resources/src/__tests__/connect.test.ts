@@ -97,6 +97,7 @@ jest.mock(
         }
       })
     },
+    decodeTokenPayload: jest.fn(() => ({})),
     refreshClient: jest.fn(),
     refreshCommunicationClient: jest.fn(),
     setPresentationCookie: jest.fn(),

@@ -129,6 +129,7 @@
     "DocumentColor": "Dokumentfarbe",
     "Rank": "Rang",
     "TypeIssuePriority": "Aufgabenpriorität",
+    "TypeMilestoneStatus": "Meilensteinstatus",
     "IssueTitlePlaceholder": "Aufgabentitel",
     "SubIssueTitlePlaceholder": "Unteraufgabentitel",
     "IssueDescriptionPlaceholder": "Beschreibung hinzufügen...",
@@ -301,6 +302,8 @@
     "CapacityValue": "von {value}T",
     "NewRelatedIssue": "Neue verwandte Aufgabe",
     "RelatedIssuesNotFound": "Keine verwandten Aufgaben gefunden",
+    "IssueNotFound": "Aufgabe {id} wurde nicht gefunden. Sie wurde möglicherweise gelöscht, oder Sie haben keine Berechtigung, sie anzuzeigen.",
+    "ShowProjectIssues": "Alle Aufgaben in {project} anzeigen",
 
     "AddedReference": "Referenz hinzugefügt",
     "AddedAsBlocked": "Als blockiert markiert",
@@ -599,7 +602,12 @@
     "GanttVisibleRange": "Zeitraum",
     "GanttNotScheduled": "Nicht geplant",
     "GanttMissingStartDates": "Für {count} Aufgaben ist kein Startdatum festgelegt.",
-    "GanttSetDatesHint": "Legen Sie für ein Issue Start- und Fälligkeitsdatum fest, damit es auf der Zeitachse erscheint."
+    "GanttSetDatesHint": "Legen Sie für ein Issue Start- und Fälligkeitsdatum fest, damit es auf der Zeitachse erscheint.",
+    "CreateIssueFromMessage": "Aufgabe erstellen",
+    "SourceMessage": "Ursprüngliche Nachricht",
+    "CopyingAttachments": "Anhänge werden kopiert… {current}/{total}",
+    "MessageAttachmentsTooLarge": "Anhänge größer als {limit} MB wurden nicht übernommen.",
+    "MessageAttachmentsNotCopied": "Einige Anhänge konnten nicht kopiert werden und wurden nicht übernommen: {names}."
   },
   "status": {}
 }

@@ -166,7 +166,9 @@ describe('OpenID callback redirects', () => {
     const authenticate = await invokeOpenidLogin()
 
     expect(authenticate.mock.calls[0][1]).not.toHaveProperty('prompt')
-    expect(measureCtx.warn).toHaveBeenCalledTimes(1)
-    expect(measureCtx.warn).toHaveBeenCalledWith('Ignoring invalid OPENID_PROMPT configuration')
+    // Other startup warnings (such as an unset OPENID_SESSION_LIFETIME) may also be logged.
+    const warnings = (measureCtx.warn as jest.Mock).mock.calls
+    expect(warnings.filter(([message]) => message === 'Ignoring invalid OPENID_PROMPT configuration')).toHaveLength(1)
+    expect(JSON.stringify(warnings)).not.toContain('unexpected-value')
   })
 })

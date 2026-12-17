@@ -113,6 +113,7 @@
     "DocumentColor": "",
     "Rank": "Sıra",
     "TypeIssuePriority": "Sorun önceliği",
+    "TypeMilestoneStatus": "Kilometre taşı durumu",
     "IssueTitlePlaceholder": "Sorun başlığı",
     "SubIssueTitlePlaceholder": "Alt sorun başlığı",
     "IssueDescriptionPlaceholder": "Açıklama ekle…",
@@ -274,6 +275,8 @@
     "CapacityValue": "{value}g üzerinden",
     "NewRelatedIssue": "Yeni ilgili sorun",
     "RelatedIssuesNotFound": "İlgili sorun bulunamadı",
+    "IssueNotFound": "{id} sorunu bulunamadı. Silinmiş olabilir veya görüntüleme izniniz olmayabilir.",
+    "ShowProjectIssues": "{project} projesindeki tüm sorunları göster",
     "AddedReference": "Referans eklendi",
     "AddedAsBlocked": "Engellendi olarak işaretlendi",
     "AddedAsBlocking": "Engelliyor olarak işaretlendi",
@@ -582,7 +585,12 @@
     "GanttVisibleRange": "Aralık",
     "GanttNotScheduled": "Planlanmadı",
     "GanttMissingStartDates": "{count} görevin başlangıç tarihi yok.",
-    "GanttSetDatesHint": "Zaman çizelgesinde görmek için bir göreve başlangıç ve bitiş tarihleri ekleyin."
+    "GanttSetDatesHint": "Zaman çizelgesinde görmek için bir göreve başlangıç ve bitiş tarihleri ekleyin.",
+    "CreateIssueFromMessage": "Sorun oluştur",
+    "SourceMessage": "Kaynak mesaj",
+    "CopyingAttachments": "Ekler kopyalanıyor… {current}/{total}",
+    "MessageAttachmentsTooLarge": "{limit} MB’den büyük ekler dahil edilmedi.",
+    "MessageAttachmentsNotCopied": "Bazı ekler kopyalanamadı ve dahil edilmedi: {names}."
   },
   "status": {}
 }
