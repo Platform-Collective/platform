@@ -66,11 +66,11 @@ jest.mock('@hcengineering/ui', () => ({
       export let value
       export let format
     </script>
-    <input
-      data-testid={format === 'number' ? 'time-report-value' : 'time-report-description'}
-      type={format === 'number' ? 'number' : 'text'}
-      bind:value
-    />
+    {#if format === 'number'}
+      <input data-testid="time-report-value" type="number" bind:value />
+    {:else}
+      <input data-testid="time-report-description" type="text" bind:value />
+    {/if}
   `),
   Label: mockComponent('<span></span>'),
   NotificationSeverity: { Info: 'info', Error: 'error' }
@@ -97,8 +97,8 @@ jest.mock('../../../../utils', () => ({
   getTimeReportDate: () => 123,
   getTimeReportDayType: () => 'previous'
 }))
-jest.mock('../../TitlePresenter.svelte', () => mockComponent('<div></div>'))
-jest.mock('../TimeReportDayDropdown.svelte', () => mockComponent('<div></div>'))
+jest.mock('../../TitlePresenter.svelte', () => ({ __esModule: true, default: mockComponent('<div></div>') }))
+jest.mock('../TimeReportDayDropdown.svelte', () => ({ __esModule: true, default: mockComponent('<div></div>') }))
 jest.mock('../issue-timer', () => ({ commitTimerWrite: jest.fn(), saveReportOnce: jest.fn() }))
 
 const issueId = 'issue' as Ref<Issue>
