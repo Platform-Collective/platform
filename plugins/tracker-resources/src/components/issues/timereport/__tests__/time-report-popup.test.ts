@@ -159,14 +159,16 @@ it.each(['create', 'edit'] as const)('rejects -1 and submits 0.25 when %s a repo
 
   await setValue(input, '-1')
   expect(submit.disabled).toBe(true)
-  submit.click()
+  if (submit.form === null) throw new Error('Submit button is not attached to a form')
+  submit.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   await flushWrites()
   expect(addCollection).not.toHaveBeenCalled()
   expect(update).not.toHaveBeenCalled()
 
   await setValue(input, '0.25')
   expect(submit.disabled).toBe(false)
-  submit.click()
+  if (submit.form === null) throw new Error('Submit button is not attached to a form')
+  submit.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   await flushWrites()
 
   if (value === undefined) {
