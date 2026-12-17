@@ -594,15 +594,23 @@ export class HtmlParser {
           state.closeNode(MarkupNodeType.comment)
         },
 
-        onclosetag (tag: string) {
+        onclosetag (tag: string, isImplied: boolean) {
           if (rawDepth !== undefined) {
             rawDepth -= 1
 
             if (rawDepth === 0) {
               const start = rawPos ?? 0
-              const end = parser.endIndex + 1
-              const text = html.substring(start, end)
-              state.addText(text)
+              const { startIndex, endIndex } = parser
+              let end = endIndex + 1
+              if (isImplied) {
+                // htmlparser2 gives EOF closures equal indices. Void and self-closing tags close at their own start.
+                if (startIndex === endIndex) {
+                  end = html.length
+                } else if (startIndex !== start) {
+                  end = startIndex
+                }
+              }
+              state.addText(html.substring(start, end))
               rawPos = undefined
               rawDepth = undefined
             }
