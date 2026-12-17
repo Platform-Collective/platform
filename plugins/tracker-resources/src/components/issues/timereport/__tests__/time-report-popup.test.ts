@@ -26,21 +26,31 @@ const addCollection = jest.fn(async (): Promise<string> => 'report')
 const update = jest.fn(async (): Promise<void> => {})
 const client = { addCollection, update }
 
-jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn(), handleEvent: jest.fn() } }), { virtual: true })
-jest.mock('@hcengineering/contact', () => ({
-  __esModule: true,
-  default: { mixin: { Employee: 'contact:mixin:Employee' } },
-  mixin: { Employee: 'contact:mixin:Employee' },
-  getCurrentEmployee: () => null
-}), { virtual: true })
+jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn(), handleEvent: jest.fn() } }), {
+  virtual: true
+})
+jest.mock(
+  '@hcengineering/contact',
+  () => ({
+    __esModule: true,
+    default: { mixin: { Employee: 'contact:mixin:Employee' } },
+    mixin: { Employee: 'contact:mixin:Employee' },
+    getCurrentEmployee: () => null
+  }),
+  { virtual: true }
+)
 jest.mock('@hcengineering/contact-resources', () => ({ UserBox: mockComponent('<div></div>') }), { virtual: true })
 jest.mock('@hcengineering/core', () => ({}), { virtual: true })
-jest.mock('@hcengineering/platform', () => ({ translate: async (label: string): Promise<string> => label }), { virtual: true })
-jest.mock('@hcengineering/presentation', () => ({
-  __esModule: true,
-  default: { string: { Create: 'Create', Save: 'Save' } },
-  string: { Create: 'Create', Save: 'Save' },
-  Card: mockComponent(`
+jest.mock('@hcengineering/platform', () => ({ translate: async (label: string): Promise<string> => label }), {
+  virtual: true
+})
+jest.mock(
+  '@hcengineering/presentation',
+  () => ({
+    __esModule: true,
+    default: { string: { Create: 'Create', Save: 'Save' } },
+    string: { Create: 'Create', Save: 'Save' },
+    Card: mockComponent(`
     <script>
       export let canSave
       export let okAction
@@ -52,17 +62,25 @@ jest.mock('@hcengineering/presentation', () => ({
       <button type="submit" disabled={!canSave}>{okLabel}</button>
     </form>
   `),
-  getClientWithTxErrors: () => client
-}), { virtual: true })
-jest.mock('@hcengineering/tracker', () => ({
-  TimeReportDayType: { PreviousWorkDay: 'previous' },
-  TrackerEvents: { IssueTimeSpentAdded: 'added', IssueTimeSpentUpdated: 'updated' }
-}), { virtual: true })
-jest.mock('@hcengineering/ui', () => ({
-  addNotification: jest.fn(),
-  Button: mockComponent('<button on:click><slot name="content"></slot><slot></slot></button>'),
-  DatePresenter: mockComponent('<div></div>'),
-  EditBox: mockComponent(`
+    getClientWithTxErrors: () => client
+  }),
+  { virtual: true }
+)
+jest.mock(
+  '@hcengineering/tracker',
+  () => ({
+    TimeReportDayType: { PreviousWorkDay: 'previous' },
+    TrackerEvents: { IssueTimeSpentAdded: 'added', IssueTimeSpentUpdated: 'updated' }
+  }),
+  { virtual: true }
+)
+jest.mock(
+  '@hcengineering/ui',
+  () => ({
+    addNotification: jest.fn(),
+    Button: mockComponent('<button on:click><slot name="content"></slot><slot></slot></button>'),
+    DatePresenter: mockComponent('<div></div>'),
+    EditBox: mockComponent(`
     <script>
       export let value
       export let format
@@ -73,9 +91,11 @@ jest.mock('@hcengineering/ui', () => ({
       <input data-testid="time-report-description" type="text" bind:value />
     {/if}
   `),
-  Label: mockComponent('<span></span>'),
-  NotificationSeverity: { Info: 'info', Error: 'error' }
-}), { virtual: true })
+    Label: mockComponent('<span></span>'),
+    NotificationSeverity: { Info: 'info', Error: 'error' }
+  }),
+  { virtual: true }
+)
 jest.mock('@hcengineering/view-resources', () => ({ SimpleNotification: {} }), { virtual: true })
 jest.mock('../../../../plugin', () => {
   const value = {

@@ -38,24 +38,26 @@ const report: TimeSpendReport = {
   description: ''
 }
 
-const query = jest.fn(
-  (_class: unknown, _query: unknown, callback: (reports: TimeSpendReport[]) => void): void => {
-    callback([report])
-  }
-)
+const query = jest.fn((_class: unknown, _query: unknown, callback: (reports: TimeSpendReport[]) => void): void => {
+  callback([report])
+})
 
 jest.mock('@hcengineering/core', () => ({ SortingOrder: { Descending: -1 } }), { virtual: true })
 jest.mock('@hcengineering/presentation', () => ({ createQuery: () => ({ query }) }), { virtual: true })
 jest.mock('@hcengineering/tracker', () => ({}), { virtual: true })
-jest.mock('@hcengineering/ui', () => ({
-  Expandable: mockComponent('<div><slot name="title"></slot><slot></slot></div>'),
-  Label: mockComponent('<span></span>'),
-  Spinner: mockComponent('<span></span>'),
-  floorFractionDigits: (value: number, digits: number): number => {
-    const factor = 10 ** digits
-    return Math.floor(value * factor) / factor
-  }
-}), { virtual: true })
+jest.mock(
+  '@hcengineering/ui',
+  () => ({
+    Expandable: mockComponent('<div><slot name="title"></slot><slot></slot></div>'),
+    Label: mockComponent('<span></span>'),
+    Spinner: mockComponent('<span></span>'),
+    floorFractionDigits: (value: number, digits: number): number => {
+      const factor = 10 ** digits
+      return Math.floor(value * factor) / factor
+    }
+  }),
+  { virtual: true }
+)
 jest.mock('../../../../plugin', () => ({
   __esModule: true,
   default: {
@@ -65,7 +67,9 @@ jest.mock('../../../../plugin', () => ({
 }))
 jest.mock('../TimePresenter.svelte', () => ({
   __esModule: true,
-  default: mockComponent('<script>export let value</script><span class="time-presenter" data-value={value}>{value}h</span>')
+  default: mockComponent(
+    '<script>export let value</script><span class="time-presenter" data-value={value}>{value}h</span>'
+  )
 }))
 jest.mock('../TimeSpendReportsList.svelte', () => ({ __esModule: true, default: mockComponent('<div></div>') }))
 jest.mock('../EstimationProgressCircle.svelte', () => ({ __esModule: true, default: mockComponent('<span></span>') }))
