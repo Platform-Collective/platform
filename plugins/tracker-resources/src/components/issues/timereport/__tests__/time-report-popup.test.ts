@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Class, Ref, Space } from '@hcengineering/core'
-import { SvelteComponent, tick } from 'svelte'
+import { tick, type SvelteComponent } from 'svelte'
 import type { Issue, TimeSpendReport } from '@hcengineering/tracker'
 import type * as svelteCompiler from 'svelte/compiler'
 import type * as ts from 'typescript'
