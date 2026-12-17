@@ -54,15 +54,12 @@ describe('raw HTML boundaries', () => {
     '<aside><custom-tag>A</custom-tag>',
     '<aside>A<custom-tag data-x="unfinished',
     '<aside>A</aside '
-  ])(
-    'preserves an unclosed raw element at EOF: %s',
-    (html) => {
-      expect(htmlToMarkup(html)).toMatchObject({
-        type: MarkupNodeType.doc,
-        content: [paragraph(text(html))]
-      })
-    }
-  )
+  ])('preserves an unclosed raw element at EOF: %s', (html) => {
+    expect(htmlToMarkup(html)).toMatchObject({
+      type: MarkupNodeType.doc,
+      content: [paragraph(text(html))]
+    })
+  })
 
   it('preserves entities inside raw HTML and decodes them outside it', () => {
     expect(htmlToMarkup('<aside>A&amp;B</aside><p>&lt;&amp;&gt;</p>')).toMatchObject({
