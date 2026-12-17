@@ -1,23 +1,17 @@
 {
   "repository": "Platform-Collective/platform",
   "branch": "develop",
-  "since": "2026-11-17T00:00:00.000Z",
-  "until": "2026-12-16T14:30:15.053Z",
-  "generatedAt": "2026-12-16T14:30:15.053Z",
+  "since": "2026-11-18T00:00:00.000Z",
+  "until": "2026-12-17T09:58:25.368Z",
+  "generatedAt": "2026-12-17T09:58:25.368Z",
   "totals": {
-    "commits": 185,
+    "commits": 181,
     "pullRequestsOpened": 170,
-    "pullRequestsClosed": 186,
+    "pullRequestsClosed": 182,
     "issuesOpened": 7,
     "issuesClosed": 3
   },
   "daily": [
-    {
-      "date": "2026-11-17",
-      "commits": 5,
-      "pullRequests": 2,
-      "issues": 0
-    },
     {
       "date": "2026-11-18",
       "commits": 6,
@@ -189,15 +183,21 @@
     {
       "date": "2026-12-16",
       "commits": 1,
-      "pullRequests": 4,
+      "pullRequests": 6,
+      "issues": 0
+    },
+    {
+      "date": "2026-12-17",
+      "commits": 1,
+      "pullRequests": 0,
       "issues": 0
     }
   ],
   "contributors": [
     {
       "name": "MichaelUray",
-      "commits": 140,
-      "pullRequests": 118,
+      "commits": 138,
+      "pullRequests": 117,
       "issues": 1
     },
     {
@@ -208,7 +208,7 @@
     },
     {
       "name": "fdzalex",
-      "commits": 6,
+      "commits": 4,
       "pullRequests": 4,
       "issues": 1
     },
@@ -216,6 +216,12 @@
       "name": "ahmadoqsrawi",
       "commits": 0,
       "pullRequests": 2,
+      "issues": 0
+    },
+    {
+      "name": "shanzez",
+      "commits": 1,
+      "pullRequests": 1,
       "issues": 0
     },
     {
@@ -235,12 +241,6 @@
       "commits": 0,
       "pullRequests": 0,
       "issues": 1
-    },
-    {
-      "name": "shanzez",
-      "commits": 1,
-      "pullRequests": 0,
-      "issues": 0
     },
     {
       "name": "tariqsaidofficial",
