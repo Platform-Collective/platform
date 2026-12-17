@@ -18,7 +18,7 @@
   export let is: string
   export let props: Record<string, unknown> = {}
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: { emoji: string } }>()
   let root: HTMLDivElement
 
   // Tests simulate the child component closing by firing a DOM "mockclose" event with a detail.

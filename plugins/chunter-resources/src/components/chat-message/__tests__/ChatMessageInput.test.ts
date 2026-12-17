@@ -143,6 +143,30 @@ describe('ChatMessageInput on a class that switched GIFs off', () => {
     expect(inputSpy.mounted[0].emojiAction).toBeUndefined()
   })
 
+  // A reply's object is the parent ChatMessage, which has no switch of its own; the class it is attached to decides.
+  const parentOnControlledDoc = {
+    _id: 'message-2',
+    _class: activity.class.ActivityMessage,
+    attachedToClass: controlledDoc._class,
+    space: 'space-1'
+  } as unknown as Doc<Space>
+
+  it.each([
+    ['new reply', {}],
+    ['edited reply', { chatMessage: sentMessage, shouldSaveDraft: false }]
+  ])('gives a %s under a comment on that class no GIF action', async (_name, props) => {
+    gifOffClasses.add(controlledDoc._class)
+    await mount(parentOnControlledDoc, props)
+    expect(inputSpy.mounted).toHaveLength(1)
+    expect(inputSpy.mounted[0].emojiAction).toBeUndefined()
+  })
+
+  it('keeps the GIF action for a reply when the parent is attached to a class without the switch', async () => {
+    gifOffClasses.add(controlledDoc._class)
+    await mount({ ...threadParent, attachedToClass: chunter.class.Channel } as unknown as Doc<Space>)
+    expect(inputSpy.mounted[0].emojiAction).toBe(gifEmojiAction)
+  })
+
   it('keeps the GIF action for a class without the switch, also when editing', async () => {
     gifOffClasses.add(controlledDoc._class)
     await mount(channel, { chatMessage: sentMessage, shouldSaveDraft: false })

@@ -60,7 +60,11 @@
   const createdMessageQuery = createQuery()
   // Decided here, not by the caller: the editing paths render this input directly, so a flag passed only
   // through the activity extension would not reach them.
-  $: allowGifs = isGifAllowedForClass(hierarchy, object._class)
+  // A reply's object is its parent message, so the class the parent is attached to decides as well.
+  $: allowGifs =
+    isGifAllowedForClass(hierarchy, object._class) &&
+    (!hierarchy.isDerived(object._class, activity.class.ActivityMessage) ||
+      isGifAllowedForClass(hierarchy, (object as ActivityMessage).attachedToClass))
 
   const draftKey = `${object._id}_${_class}`
   const draftController = new DraftController<MessageDraft>(draftKey)
