@@ -601,7 +601,7 @@ export class HtmlParser {
             if (rawDepth === 0) {
               const start = rawPos ?? 0
               const { startIndex, endIndex } = parser
-              let end = isImplied ? endIndex + 1 : html.indexOf('>', endIndex) + 1
+              let end = endIndex + 1
               if (isImplied) {
                 // htmlparser2 gives EOF closures equal indices. Void and self-closing tags close at their own start.
                 if (startIndex === endIndex) {
@@ -609,6 +609,9 @@ export class HtmlParser {
                 } else if (startIndex !== start) {
                   end = startIndex
                 }
+              } else {
+                const closeEnd = html.indexOf('>', endIndex)
+                end = closeEnd === -1 ? html.length : closeEnd + 1
               }
               state.addText(html.substring(start, end))
               rawPos = undefined
