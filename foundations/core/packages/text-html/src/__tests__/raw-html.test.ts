@@ -48,7 +48,13 @@ describe('raw HTML boundaries', () => {
     })
   })
 
-  it.each(['<aside>A&amp;B', '<aside>', '<aside><custom-tag>A</custom-tag>', '<aside>A<custom-tag data-x="unfinished'])(
+  it.each([
+    '<aside>A&amp;B',
+    '<aside>',
+    '<aside><custom-tag>A</custom-tag>',
+    '<aside>A<custom-tag data-x="unfinished',
+    '<aside>A</aside '
+  ])(
     'preserves an unclosed raw element at EOF: %s',
     (html) => {
       expect(htmlToMarkup(html)).toMatchObject({
