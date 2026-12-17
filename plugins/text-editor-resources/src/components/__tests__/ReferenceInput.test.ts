@@ -100,6 +100,25 @@ describe('ReferenceInput emoji button', () => {
     })
   })
 
+  describe('when emojiAction is undefined', () => {
+    it('opens the plain emoji popup also after it was set at mount and then cleared', async () => {
+      const target = document.createElement('div')
+      const run = jest.fn()
+      const input = new ReferenceInput({
+        target,
+        props: { emojiAction: { label: textEditor.string.Emoji, icon: {} as any, action: run, order: 4001 } }
+      })
+      await tick()
+      input.$set({ emojiAction: undefined })
+      await tick()
+      emojiButton(target).click()
+
+      expect(run).not.toHaveBeenCalled()
+      expect(showPopupMock).toHaveBeenCalledTimes(1)
+      expect(showPopupMock.mock.calls[0][0]).toBe(emojiPlugin.component.EmojiPopup)
+    })
+  })
+
   describe('with an emojiAction', () => {
     const picker = (): { action: RefAction, run: jest.Mock } => {
       const run = jest.fn()

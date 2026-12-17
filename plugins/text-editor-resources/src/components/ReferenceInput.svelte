@@ -51,7 +51,7 @@
   export let placeholder: IntlString | undefined = undefined
   export let extraActions: RefAction[] = []
   // Lets a consumer swap the emoji button for another picker (the chat input uses the emoji/GIF picker)
-  export let emojiAction: RefAction = emojiRefAction
+  export let emojiAction: RefAction | undefined = undefined
   export let loading: boolean = false
   export let focusable: boolean = false
   export let noborder: boolean = false
@@ -115,14 +115,16 @@
     }
   }
 
-  let actions: RefAction[] = [mentionRefAction, emojiAction].concat(...extraActions).sort((a, b) => a.order - b.order)
+  let actions: RefAction[] = [mentionRefAction, emojiAction ?? emojiRefAction]
+    .concat(...extraActions)
+    .sort((a, b) => a.order - b.order)
   let modelActions: RefAction[] = []
 
   void getModelRefActions().then((actions) => {
     modelActions = actions
   })
 
-  $: actions = [mentionRefAction, emojiAction]
+  $: actions = [mentionRefAction, emojiAction ?? emojiRefAction]
     .concat(...extraActions)
     .concat(...modelActions)
     .sort((a, b) => a.order - b.order)

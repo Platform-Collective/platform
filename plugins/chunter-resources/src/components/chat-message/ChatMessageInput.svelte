@@ -29,6 +29,7 @@
   import { isElementFromSidebar } from '@hcengineering/workbench-resources'
 
   import { getChannelSpace } from '../../utils'
+  import { isGifAllowedForClass } from '@hcengineering/gif'
   import { gifEmojiAction } from '../../gif-action'
   import { getChatMessageEditData, type ChatMessageInputData } from '../../chat-message-utils'
   import { registerQuoteInput } from '../../quote-action'
@@ -57,6 +58,9 @@
     ? chunter.class.ThreadMessage
     : chunter.class.ChatMessage
   const createdMessageQuery = createQuery()
+  // Decided here, not by the caller: the editing paths render this input directly, so a flag passed only
+  // through the activity extension would not reach them.
+  $: allowGifs = isGifAllowedForClass(hierarchy, object._class)
 
   const draftKey = `${object._id}_${_class}`
   const draftController = new DraftController<MessageDraft>(draftKey)
@@ -339,7 +343,7 @@
   {shouldSaveDraft}
   {boundary}
   {autofocus}
-  emojiAction={gifEmojiAction}
+  emojiAction={allowGifs ? gifEmojiAction : undefined}
   on:message={onMessage}
   on:update={onUpdate}
   on:focus

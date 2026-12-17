@@ -25,7 +25,12 @@ jest.mock('@hcengineering/attachment-resources', () => ({
   AttachmentRefInput: jest.requireActual('./mocks/AttachmentRefInputMock.svelte').default
 }))
 jest.mock('@hcengineering/presentation', () => ({
-  getClient: () => ({ getHierarchy: () => ({ isDerived: (a: string, b: string) => a === b }) }),
+  getClient: () => ({
+    getHierarchy: () => ({
+      isDerived: (a: string, b: string) => a === b,
+      classHierarchyMixin: (_class: string) => (gifOffClasses.has(_class) ? { allowGifs: false } : undefined)
+    })
+  }),
   createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
   draftsStore: {
     subscribe: (run: (v: unknown) => void) => {
@@ -43,11 +48,13 @@ jest.mock('../../../quote-action', () => ({ registerQuoteInput: jest.fn() }))
 jest.mock('../../ChannelTypingInfo.svelte', () => jest.requireActual('./mocks/EmptyMock.svelte'))
 
 const showPopupMock = showPopup as jest.Mock
+// Classes whose ClassGifSettings mixin says allowGifs: false (the model sets it on controlled documents).
+const gifOffClasses = new Set<string>()
 
-async function mount (object: Doc<Space>): Promise<HTMLDivElement> {
+async function mount (object: Doc<Space>, props: Record<string, unknown> = {}): Promise<HTMLDivElement> {
   const target = document.createElement('div')
   // eslint-disable-next-line no-new
-  new ChatMessageInput({ target, props: { object } })
+  new ChatMessageInput({ target, props: { object, ...props } })
   await tick()
   return target
 }
@@ -62,6 +69,7 @@ const threadParent = {
 } as unknown as Doc<Space>
 
 beforeEach(() => {
+  gifOffClasses.clear()
   showPopupMock.mockReset()
   inputSpy.mounted.length = 0
   Object.values(inputSpy.editorHandler).forEach((fn) => fn.mockReset())
@@ -112,5 +120,32 @@ describe.each([
     expect(handler.insertEmoji).toHaveBeenCalledTimes(1)
     expect(handler.insertGif).toHaveBeenCalledTimes(1)
     expect(handler.focus).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ChatMessageInput on a class that switched GIFs off', () => {
+  const controlledDoc = {
+    _id: 'doc-1',
+    _class: 'documents:class:ControlledDocument',
+    space: 'space-1'
+  } as unknown as Doc<Space>
+  // ChatMessagePresenter (editing a sent message) and ChatMessagePopup render this component directly, with
+  // the object and, when editing, the message. Neither goes through the activity extension.
+  const sentMessage = { _id: 'msg-1', message: '{}', attachments: 0 }
+
+  it.each([
+    ['new message', {}],
+    ['editing a sent message', { chatMessage: sentMessage, shouldSaveDraft: false }]
+  ])('gives the input no GIF action for a %s', async (_name, props) => {
+    gifOffClasses.add(controlledDoc._class)
+    await mount(controlledDoc, props)
+    expect(inputSpy.mounted).toHaveLength(1)
+    expect(inputSpy.mounted[0].emojiAction).toBeUndefined()
+  })
+
+  it('keeps the GIF action for a class without the switch, also when editing', async () => {
+    gifOffClasses.add(controlledDoc._class)
+    await mount(channel, { chatMessage: sentMessage, shouldSaveDraft: false })
+    expect(inputSpy.mounted[0].emojiAction).toBe(gifEmojiAction)
   })
 })
