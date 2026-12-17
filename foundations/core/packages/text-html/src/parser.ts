@@ -595,7 +595,7 @@ export class HtmlParser {
           state.closeNode(MarkupNodeType.comment)
         },
 
-        onclosetag(tag: string, isImplied: boolean) {
+        onclosetag (tag: string, isImplied: boolean) {
           if (rawDepth !== undefined) {
             rawDepth -= 1
 
