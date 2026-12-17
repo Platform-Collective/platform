@@ -49,7 +49,6 @@ jest.mock('@hcengineering/presentation', () => ({
     <form on:submit|preventDefault={() => { if (canSave) void okAction() }}>
       <slot name="header"></slot>
       <slot></slot>
-      <slot name="pool"></slot>
       <button type="submit" disabled={!canSave}>{okLabel}</button>
     </form>
   `),
