@@ -61,9 +61,13 @@
     border: 1px solid var(--global-subtle-ui-BorderColor);
     border-radius: var(--medium-BorderRadius);
     fill: var(--global-secondary-TextColor);
+    // Own stacking context: the marker's z-index only competes with the icon inside this box.
+    isolation: isolate;
 
     &__marker {
       position: absolute;
+      // Avatars are positioned with z-index: 1 (.hulyAvatar-container), so without this they cover the counter.
+      z-index: 2;
       top: -0.375rem;
       right: 0;
       transform: translateX(calc(100% - 0.875rem));
