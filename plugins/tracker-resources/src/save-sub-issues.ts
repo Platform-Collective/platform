@@ -8,6 +8,7 @@ import { isEmptyMarkup } from '@hcengineering/text'
 import tracker from '@hcengineering/tracker'
 import type { Issue, IssueDraft, IssueParentInfo, Project } from '@hcengineering/tracker'
 import { fillIssueDefaults } from './issue-defaults'
+import { createIssueTypeMixinDefaults } from './utils'
 
 const MAX_PARALLEL_DESCRIPTION_UPLOADS = 4
 
@@ -82,6 +83,7 @@ export async function saveSubIssues (
       cvalue,
       childId
     )
+    await createIssueTypeMixinDefaults(operations, childId, project._id, subIssue.kind)
     if ((subIssue.labels?.length ?? 0) > 0) {
       for (const label of subIssue.labels) {
         await operations.addCollection(tags.class.TagReference, project._id, childId, tracker.class.Issue, 'labels', {

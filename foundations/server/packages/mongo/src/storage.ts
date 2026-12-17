@@ -66,6 +66,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   calcHashHash,
+  getDatabaseReadControl,
   type DbAdapter,
   type DbAdapterHandler,
   type DomainHelperOperations,
@@ -88,6 +89,7 @@ import {
   type UpdateFilter,
   type WithId
 } from 'mongodb'
+import { readBoundedCursor } from './bounded-read'
 import { DBCollectionHelper, getMongoClient, getWorkspaceMongoDB, type MongoClientReference } from './utils'
 
 function translateDoc (doc: Doc, hash: string): Doc {
@@ -913,17 +915,25 @@ abstract class MongoAdapterBase implements DbAdapter {
   ): Promise<Map<T, number>> {
     return ctx.with('groupBy', { domain }, async (ctx) => {
       const coll = this.collection(domain)
-      const grResult = await coll
-        .aggregate([
-          ...(query !== undefined ? [{ $match: query }] : []),
-          {
-            $group: {
-              _id: '$' + field,
-              count: { $sum: 1 }
-            }
-          }
-        ])
-        .toArray()
+      const pipeline = [
+        ...(query !== undefined ? [{ $match: query }] : []),
+        { $group: { _id: '$' + field, count: { $sum: 1 } } }
+      ]
+      const read = getDatabaseReadControl()
+      const grResult =
+        read === undefined
+          ? await coll.aggregate(pipeline).toArray()
+          : await readBoundedCursor(
+              this.db,
+              coll.collectionName,
+              {
+                aggregate: coll.collectionName,
+                pipeline,
+                cursor: {},
+                readConcern: this.db.readConcern
+              },
+              read
+            )
       return new Map(grResult.map((it) => [it._id as unknown as T, it.count]))
     })
   }
@@ -943,6 +953,35 @@ abstract class MongoAdapterBase implements DbAdapter {
       const st = platformNow()
       let result: FindResult<T>
       const domain = this.hierarchy.getDomain(_class)
+      const read = getDatabaseReadControl()
+      if (read !== undefined) {
+        if (
+          options?.lookup != null ||
+          options?.associations != null ||
+          options?.total === true ||
+          this.isEnumSort(_class, options) ||
+          this.isRulesSort(options)
+        ) {
+          throw new Error('This MongoDB find is outside the bounded read profile')
+        }
+        const { collectionName } = this.collection(domain)
+        const rows = await readBoundedCursor(
+          this.db,
+          collectionName,
+          {
+            find: collectionName,
+            filter: pageQuery,
+            limit: options?.limit,
+            sort: this.collectSort(options, _class),
+            projection: this.calcProjection(options, _class),
+            readConcern: this.db.readConcern
+          },
+          read
+        )
+        const docs = this.stripHash(rows as unknown as T[]) as T[]
+        this.handleEvent(domain, 'read', docs.length)
+        return toFindResult(docs, -1)
+      }
       if (
         options?.lookup != null ||
         options?.associations != null ||

@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { Class, Doc, Ref } from '@hcengineering/core'
-  import type { IntlString } from '@hcengineering/platform'
+  import { translateCB, type IntlString } from '@hcengineering/platform'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
   import { TagCategory, TagElement, findTagCategory } from '@hcengineering/tags'
   import {
@@ -34,6 +34,7 @@
   import { createEventDispatcher } from 'svelte'
   import tags from '../plugin'
   import { createTagElement } from '../utils'
+  import { getTagDialogLabel, getTagLabel } from '../tag-label'
   import CreateTagElement from './CreateTagElement.svelte'
   import IconView from './icons/View.svelte'
   import IconViewHide from './icons/ViewHide.svelte'
@@ -54,6 +55,20 @@
   let categories: TagCategory[] = []
   let isSingleCategory = true
   let inProcess = false
+  let fallbackKeyLabel = ''
+  let labelRequest = 0
+
+  function resolveKeyLabel(target: Ref<Class<Doc>>, explicitLabel: string, language: string): void {
+    const request = ++labelRequest
+    fallbackKeyLabel = ''
+    if (explicitLabel !== '') return
+    translateCB(getTagLabel(getClient().getHierarchy(), target), {}, language, (value) => {
+      if (request === labelRequest) fallbackKeyLabel = getTagDialogLabel(value, language)
+    })
+  }
+
+  $: resolveKeyLabel(targetClass, keyLabel, $themeStore.language)
+  $: resolvedKeyLabel = keyLabel || fallbackKeyLabel
 
   const dispatch = createEventDispatcher()
   const query = createQuery()
@@ -78,7 +93,8 @@
   }
 
   async function createTagElementPopup(): Promise<void> {
-    showPopup(CreateTagElement, { targetClass, title: search, keyTitle: keyLabel }, 'top', onCreateTagElement)
+    if (resolvedKeyLabel === '') return
+    showPopup(CreateTagElement, { targetClass, title: search, keyTitle: resolvedKeyLabel }, 'top', onCreateTagElement)
   }
 
   async function createTagElementQuick(): Promise<void> {
@@ -88,7 +104,7 @@
       findTagCategory(search, categories),
       undefined,
       undefined,
-      keyLabel
+      resolvedKeyLabel
     )
     await onCreateTagElement(res)
   }
@@ -126,7 +142,7 @@
 
   async function onSearchKeydown(ev: KeyboardEvent): Promise<void> {
     if (ev.code !== 'Enter') return
-    if (!inProcess && !hideAdd && objects.length < 1) {
+    if (!inProcess && !hideAdd && resolvedKeyLabel !== '' && objects.length < 1) {
       inProcess = true
       await createTagElementQuick()
       ev.preventDefault()
@@ -160,7 +176,14 @@
       />
     {/if}
     {#if !hideAdd}
-      <Button kind={'ghost'} size={'large'} icon={IconAdd} dataId={'btnAdd'} on:click={createTagElementPopup} />
+      <Button
+        kind={'ghost'}
+        size={'large'}
+        icon={IconAdd}
+        dataId={'btnAdd'}
+        disabled={resolvedKeyLabel === ''}
+        on:click={createTagElementPopup}
+      />
     {/if}
   </div>
   <div class="scroll">
@@ -227,12 +250,16 @@
       {/each}
       {#if objects.length === 0}
         {#if !hideAdd && search !== ''}
-          <button class="menu-item focus flex-row-center" on:click={createTagElementQuick}>
-            <Label label={tags.string.QuickAddItems} params={{ word: keyLabel, title: search }} />
+          <button
+            class="menu-item focus flex-row-center"
+            disabled={resolvedKeyLabel === ''}
+            on:click={createTagElementQuick}
+          >
+            <Label label={tags.string.QuickAddItems} params={{ word: resolvedKeyLabel, title: search }} />
           </button>
         {/if}
         <div class="empty">
-          <Label label={tags.string.NoItems} params={{ word: keyLabel }} />
+          <Label label={tags.string.NoItems} params={{ word: resolvedKeyLabel }} />
         </div>
       {/if}
     </div>
