@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Ref } from '@hcengineering/core'
-import { SvelteComponent, tick } from 'svelte'
+import { tick, type SvelteComponent } from 'svelte'
 import type { Issue, TimeSpendReport } from '@hcengineering/tracker'
 import type * as svelteCompiler from 'svelte/compiler'
 import type * as ts from 'typescript'
@@ -38,8 +38,8 @@ const report: TimeSpendReport = {
   description: ''
 }
 
-const query = jest.fn((_class: unknown, _query: unknown, callback: (reports: TimeSpendReport[]) => void): void => {
-  callback([report])
+const query = jest.fn((_class: unknown, _query: unknown, onReports: (reports: TimeSpendReport[]) => void): void => {
+  onReports([report])
 })
 
 jest.mock('@hcengineering/core', () => ({ SortingOrder: { Descending: -1 } }), { virtual: true })
@@ -81,11 +81,31 @@ function issue (reportedTime: number): Issue {
     _id: 'issue' as Issue['_id'],
     _class: 'tracker:class:Issue' as Issue['_class'],
     space: 'project' as Issue['space'],
+    attachedTo: 'parent' as Issue['attachedTo'],
+    attachedToClass: 'tracker:class:Issue' as Issue['attachedToClass'],
+    collection: 'subIssues',
+    modifiedOn: 0,
+    modifiedBy: 'employee' as Issue['modifiedBy'],
+    kind: 'type' as Issue['kind'],
+    status: 'status' as Issue['status'],
+    number: 1,
+    assignee: null,
+    dueDate: null,
+    identifier: 'TEST-1',
+    rank: '0|000001:',
+    title: 'Test issue',
+    description: null,
+    priority: 0,
+    component: null,
+    subIssues: 0,
+    parents: [],
+    startDate: null,
+    reports: 1,
     estimation: 4,
     reportedTime,
     remainingTime: 5,
     childInfo: []
-  } as unknown as Issue
+  }
 }
 
 function renderedTimes (target: HTMLElement): Array<string | null> {
