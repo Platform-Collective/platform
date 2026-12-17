@@ -132,7 +132,7 @@ describe('negative legacy time reports', () => {
     const target = document.body.appendChild(document.createElement('div'))
     const details = new TimeSpendReports({
       target,
-      props: { issue: issue(-1), query: { attachedTo: { $in: ['issue'] } } }
+      props: { issue: issue(-1), query: { attachedTo: { $in: ['issue' as Ref<Issue>] } } }
     })
     components.push(details)
     await tick()
