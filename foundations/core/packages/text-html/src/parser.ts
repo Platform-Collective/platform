@@ -535,7 +535,6 @@ export class HtmlParser {
 
     let rawPos: number | undefined
     let rawDepth: number | undefined
-    let rawTag: string | undefined
 
     const parser = new Parser(
       {
@@ -559,8 +558,7 @@ export class HtmlParser {
             handler.handleOpenTag(state, tag, attributes)
           } else {
             rawPos = parser.startIndex
-            rawDepth = isPlainDiv ? 1 : 0
-            rawTag = tag
+            rawDepth = 1
           }
         },
 
@@ -602,12 +600,11 @@ export class HtmlParser {
 
             if (rawDepth === 0) {
               const start = rawPos ?? 0
-              const end = parser.endIndex + (rawTag === 'div' ? 1 : 0)
+              const end = parser.endIndex + 1
               const text = html.substring(start, end)
               state.addText(text)
               rawPos = undefined
               rawDepth = undefined
-              rawTag = undefined
             }
             return
           }
