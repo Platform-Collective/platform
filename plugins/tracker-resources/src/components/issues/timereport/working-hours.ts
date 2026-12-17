@@ -37,14 +37,15 @@ export interface TimeParts {
  */
 export function splitTime (value: number, hoursPerDay: number = DEFAULT_HOURS_PER_DAY, hoursOnly = false): TimeParts {
   const sign = value < 0 ? -1 : 1
+  const applySign = (part: number): number => (part === 0 ? 0 : sign * part)
   const absoluteValue = Math.abs(value)
   const total = Math.round(absoluteValue * MINUTES_PER_HOUR)
   if (!Number.isFinite(total) || total <= 0) return { days: 0, hours: 0, minutes: 0 }
   if (hoursOnly) {
     return {
       days: 0,
-      hours: sign * Math.floor(total / MINUTES_PER_HOUR),
-      minutes: sign * (total % MINUTES_PER_HOUR)
+      hours: applySign(Math.floor(total / MINUTES_PER_HOUR)),
+      minutes: applySign(total % MINUTES_PER_HOUR)
     }
   }
   const dayHours = normalizeHoursPerDay(hoursPerDay) ?? DEFAULT_HOURS_PER_DAY
@@ -61,9 +62,9 @@ export function splitTime (value: number, hoursPerDay: number = DEFAULT_HOURS_PE
     rest = 0
   }
   return {
-    days: sign * days,
-    hours: sign * Math.floor(rest / MINUTES_PER_HOUR),
-    minutes: sign * (rest % MINUTES_PER_HOUR)
+    days: applySign(days),
+    hours: applySign(Math.floor(rest / MINUTES_PER_HOUR)),
+    minutes: applySign(rest % MINUTES_PER_HOUR)
   }
 }
 
