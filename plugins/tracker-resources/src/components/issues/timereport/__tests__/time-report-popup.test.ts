@@ -76,7 +76,7 @@ jest.mock('@hcengineering/ui', () => ({
   NotificationSeverity: { Info: 'info', Error: 'error' }
 }), { virtual: true })
 jest.mock('@hcengineering/view-resources', () => ({ SimpleNotification: {} }), { virtual: true })
-jest.mock('../../../plugin', () => ({
+jest.mock('../../../../plugin', () => ({
   __esModule: true,
   default: {
     class: { Issue: 'tracker:class:Issue', TimeSpendReport: 'tracker:class:TimeSpendReport' },
@@ -93,7 +93,7 @@ jest.mock('../../../plugin', () => ({
     }
   }
 }))
-jest.mock('../../../utils', () => ({
+jest.mock('../../../../utils', () => ({
   getTimeReportDate: () => 123,
   getTimeReportDayType: () => 'previous'
 }))

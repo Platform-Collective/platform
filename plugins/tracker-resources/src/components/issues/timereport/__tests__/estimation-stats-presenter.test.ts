@@ -56,7 +56,7 @@ jest.mock('@hcengineering/ui', () => ({
     return Math.floor(value * factor) / factor
   }
 }), { virtual: true })
-jest.mock('../../../plugin', () => ({
+jest.mock('../../../../plugin', () => ({
   __esModule: true,
   default: {
     class: { TimeSpendReport: 'tracker:class:TimeSpendReport' },
