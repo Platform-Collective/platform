@@ -535,6 +535,7 @@ export class HtmlParser {
 
     let rawPos: number | undefined
     let rawDepth: number | undefined
+    let skipRawClosingText = false
 
     const parser = new Parser(
       {
@@ -563,7 +564,7 @@ export class HtmlParser {
         },
 
         ontext (text: string) {
-          if (rawDepth !== undefined) {
+          if (rawDepth !== undefined || skipRawClosingText) {
             return
           }
 
@@ -612,6 +613,7 @@ export class HtmlParser {
               } else {
                 const closeEnd = html.indexOf('>', endIndex)
                 end = closeEnd === -1 ? html.length : closeEnd + 1
+                skipRawClosingText = closeEnd === -1
               }
               state.addText(html.substring(start, end))
               rawPos = undefined
