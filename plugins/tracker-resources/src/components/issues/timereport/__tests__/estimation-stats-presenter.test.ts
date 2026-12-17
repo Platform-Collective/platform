@@ -63,11 +63,12 @@ jest.mock('../../../../plugin', () => ({
     string: { ReportedTime: 'Spent', TimeSpendReports: 'Reports' }
   }
 }))
-jest.mock('../TimePresenter.svelte', () =>
-  mockComponent('<script>export let value</script><span class="time-presenter" data-value={value}>{value}h</span>')
-)
-jest.mock('../TimeSpendReportsList.svelte', () => mockComponent('<div></div>'))
-jest.mock('../EstimationProgressCircle.svelte', () => mockComponent('<span></span>'))
+jest.mock('../TimePresenter.svelte', () => ({
+  __esModule: true,
+  default: mockComponent('<script>export let value</script><span class="time-presenter" data-value={value}>{value}h</span>')
+}))
+jest.mock('../TimeSpendReportsList.svelte', () => ({ __esModule: true, default: mockComponent('<div></div>') }))
+jest.mock('../EstimationProgressCircle.svelte', () => ({ __esModule: true, default: mockComponent('<span></span>') }))
 
 const components: SvelteComponent[] = []
 
