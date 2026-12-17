@@ -3,11 +3,11 @@
 import { MarkupNodeType, type MarkupNode } from '@hcengineering/text-core'
 import { htmlToMarkup } from '..'
 
-function text (value: string): MarkupNode {
+function text(value: string): MarkupNode {
   return { type: MarkupNodeType.text, text: value }
 }
 
-function paragraph (...content: MarkupNode[]): MarkupNode {
+function paragraph(...content: MarkupNode[]): MarkupNode {
   return { type: MarkupNodeType.paragraph, content }
 }
 
