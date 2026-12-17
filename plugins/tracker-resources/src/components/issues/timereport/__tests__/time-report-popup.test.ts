@@ -30,6 +30,7 @@ jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn
 jest.mock('@hcengineering/contact', () => ({
   __esModule: true,
   default: { mixin: { Employee: 'contact:mixin:Employee' } },
+  mixin: { Employee: 'contact:mixin:Employee' },
   getCurrentEmployee: () => null
 }), { virtual: true })
 jest.mock('@hcengineering/contact-resources', () => ({ UserBox: mockComponent('<div></div>') }), { virtual: true })
@@ -38,6 +39,7 @@ jest.mock('@hcengineering/platform', () => ({ translate: async (label: string): 
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
   default: { string: { Create: 'Create', Save: 'Save' } },
+  string: { Create: 'Create', Save: 'Save' },
   Card: mockComponent(`
     <script>
       export let canSave
@@ -76,9 +78,8 @@ jest.mock('@hcengineering/ui', () => ({
   NotificationSeverity: { Info: 'info', Error: 'error' }
 }), { virtual: true })
 jest.mock('@hcengineering/view-resources', () => ({ SimpleNotification: {} }), { virtual: true })
-jest.mock('../../../../plugin', () => ({
-  __esModule: true,
-  default: {
+jest.mock('../../../../plugin', () => {
+  const value = {
     class: { Issue: 'tracker:class:Issue', TimeSpendReport: 'tracker:class:TimeSpendReport' },
     string: {
       TimeSpendReportAdd: 'Add',
@@ -92,7 +93,8 @@ jest.mock('../../../../plugin', () => ({
       HourLabel: 'h'
     }
   }
-}))
+  return { __esModule: true, ...value, default: value }
+})
 jest.mock('../../../../utils', () => ({
   getTimeReportDate: () => 123,
   getTimeReportDayType: () => 'previous'
