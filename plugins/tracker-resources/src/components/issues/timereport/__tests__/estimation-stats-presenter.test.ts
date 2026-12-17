@@ -81,7 +81,7 @@ function issue (reportedTime: number): Issue {
     reportedTime,
     remainingTime: 5,
     childInfo: []
-  } as Issue
+  } as unknown as Issue
 }
 
 function renderedTimes (target: HTMLElement): Array<string | null> {
