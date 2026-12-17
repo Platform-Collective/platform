@@ -35,7 +35,8 @@ describe('raw HTML boundaries', () => {
     '<aside><span>A</span><!-- comment --></aside>',
     '<custom-tag />',
     '<wbr>',
-    '<aside></aside>'
+    '<aside></aside>',
+    '<aside>A</aside >'
   ])('preserves %s before the next paragraph and at EOF', (html) => {
     expect(htmlToMarkup(`${html}<p>After</p>`)).toMatchObject({
       type: MarkupNodeType.doc,
