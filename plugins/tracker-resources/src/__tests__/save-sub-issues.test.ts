@@ -7,6 +7,7 @@ import tags from '@hcengineering/tags'
 import tracker from '@hcengineering/tracker'
 import type { Issue, IssueDraft, IssueParentInfo, Project } from '@hcengineering/tracker'
 import { saveSubIssues } from '../save-sub-issues'
+import { createIssueTypeMixinDefaults } from '../utils'
 
 jest.mock('@hcengineering/presentation', () => ({ createMarkup: jest.fn() }), { virtual: true })
 jest.mock('@hcengineering/tracker', () => ({
@@ -17,6 +18,7 @@ jest.mock('@hcengineering/tags', () => ({
   __esModule: true,
   default: { class: { TagReference: 'tags:class:TagReference' } }
 }))
+jest.mock('../utils', () => ({ createIssueTypeMixinDefaults: jest.fn().mockResolvedValue(undefined) }))
 jest.mock('@hcengineering/text', () => ({ isEmptyMarkup: (markup: string) => markup === '' }))
 
 const project = {
@@ -85,6 +87,7 @@ function mockClient (attributes: MockAttribute[] = []): MockClientResult {
 }
 
 beforeEach(() => {
+  jest.mocked(createIssueTypeMixinDefaults).mockClear()
   upload.mockReset()
   upload.mockImplementation(async (_doc, markup) => `blob-${markup}` as Awaited<ReturnType<typeof createMarkup>>)
 })
@@ -95,6 +98,23 @@ it('does no work for an empty template', async () => {
   expect(client.updateDoc).not.toHaveBeenCalled()
   expect(client.apply).not.toHaveBeenCalled()
   expect(upload).not.toHaveBeenCalled()
+})
+
+it('creates the task type mixin defaults for every child', async () => {
+  const { operations, txClient } = mockClient()
+  const children = drafts(2)
+  await saveSubIssues(txClient, project, children, parents, parentId)
+
+  expect(createIssueTypeMixinDefaults).toHaveBeenCalledTimes(2)
+  children.forEach((child, index) => {
+    expect(createIssueTypeMixinDefaults).toHaveBeenNthCalledWith(
+      index + 1,
+      operations,
+      child._id,
+      project._id,
+      child.kind
+    )
+  })
 })
 
 it('reserves 29 numbers once and commits children and labels in draft order', async () => {

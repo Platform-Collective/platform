@@ -168,6 +168,37 @@ describe('server', () => {
     }
   })
 
+  it('closes the websocket when sending the upgrade response fails', async () => {
+    const send = jest.fn().mockRejectedValueOnce(new Error('response delivery failed'))
+    const addSession = jest.spyOn(sessionMgr, 'addSession').mockImplementationOnce(async (_ctx, socket) => {
+      jest.spyOn(socket, 'send').mockImplementation(send)
+      return { upgrade: true }
+    })
+    const conn = connect()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await new Promise<void>((resolve, reject) => {
+        conn.once('close', () => {
+          resolve()
+        })
+        conn.once('error', reject)
+        timer = setTimeout(() => {
+          reject(new Error('upgrade socket remained open'))
+        }, 1500)
+      })
+      expect(send).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ id: -1, result: { state: 'upgrading', stats: undefined } }),
+        false,
+        false
+      )
+    } finally {
+      clearTimeout(timer)
+      conn.terminate()
+      addSession.mockRestore()
+    }
+  })
+
   it('should connect to server', (done) => {
     const conn = connect()
     conn.on('open', () => {

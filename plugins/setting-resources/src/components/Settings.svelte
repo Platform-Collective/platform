@@ -15,7 +15,7 @@
 <script lang="ts">
   import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
   import login, { loginId } from '@hcengineering/login'
-  import { getMetadata } from '@hcengineering/platform'
+  import { getMetadata, translate, type IntlString } from '@hcengineering/platform'
   import { getClient, createQuery, isDisabled } from '@hcengineering/presentation'
   import settingPlg from '../plugin'
   import setting, { SettingsCategory, SettingsEvents } from '@hcengineering/setting'
@@ -31,6 +31,7 @@
     navigate,
     resolvedLocationStore,
     settingsSeparators,
+    setTreeCollapsed,
     showPopup,
     type AnyComponent,
     deviceOptionsStore as deviceInfo,
@@ -44,11 +45,15 @@
     sidebarStore,
     logOut
   } from '@hcengineering/workbench-resources'
+  import { themeStore } from '@hcengineering/theme'
   import workbench from '@hcengineering/workbench'
   import { ComponentType, onDestroy, onMount } from 'svelte'
+  import { filterSettingsCategories } from '../settings-search'
+  import { queryWorkspaceCategories } from '../workspace-categories'
+  import SettingsSearch from './SettingsSearch.svelte'
   import { clearSettingsStore, settingsStore, type SettingsStore } from '../store'
   import { Analytics } from '@hcengineering/analytics'
-  import { isSettingsCategoryVisible } from '../settings-category'
+  import { isSettingsCategoryVisible, splitSettingsNavigation } from '../settings-category'
 
   export let workbenchWidth: number = 0
 
@@ -58,7 +63,50 @@
   let category: SettingsCategory | undefined
   let categoryId: string = ''
 
-  let categories: SettingsCategory[] = []
+  let allCategories: SettingsCategory[] = []
+  let workspacePages: SettingsCategory[] = []
+  let query: string | undefined = ''
+  let translations: ReadonlyMap<IntlString, string> | undefined
+  let translationRequest = 0
+
+  queryWorkspaceCategories((result) => {
+    workspacePages = result
+  })
+
+  async function loadSearchLabels(
+    main: SettingsCategory[],
+    workspace: SettingsCategory[],
+    language: string
+  ): Promise<void> {
+    const request = ++translationRequest
+    translations = undefined
+    const keys = new Set([...main, ...workspace].flatMap(({ label, keywords }) => [label, ...(keywords ?? [])]))
+    const labels = await Promise.all(
+      Array.from(keys, async (key) => [key, await translate(key, {}, language)] as const)
+    )
+    if (request === translationRequest) translations = new Map(labels)
+  }
+
+  $: void loadSearchLabels(allCategories, workspacePages, $themeStore.language)
+  $: searchText = query?.trim() ?? ''
+  $: if (searchText === '') {
+    for (const entry of allCategories) {
+      if (entry.extraComponents?.navigation !== undefined) setTreeCollapsed(entry._id, false, 'settings-search')
+    }
+  }
+  $: visibleCategories =
+    translations === undefined ? allCategories : filterSettingsCategories(allCategories, searchText, translations)
+  $: workspaceMatches =
+    translations === undefined ||
+    searchText === '' ||
+    visibleCategories.some((entry) => entry._id === setting.ids.Setting)
+      ? undefined
+      : filterSettingsCategories(workspacePages, searchText, translations).map((entry) => entry.name)
+  $: categories =
+    workspaceMatches !== undefined && workspaceMatches.length > 0
+      ? allCategories.filter((entry) => entry._id === setting.ids.Setting || visibleCategories.includes(entry))
+      : visibleCategories
+
   const account = getCurrentAccount()
   let asideComponent: ComponentType | AnyComponent | null = null
   let asideProps: object | null = null
@@ -68,7 +116,7 @@
     setting.class.SettingsCategory,
     {},
     (res) => {
-      categories = res.filter(
+      allCategories = res.filter(
         (p) =>
           hasAccountRole(account, p.role) &&
           !isDisabled(p.feature) &&
@@ -97,7 +145,7 @@
   })
 
   function findCategory(name: string): SettingsCategory | undefined {
-    return categories.find((x) => x.name === name)
+    return allCategories.find((x) => x.name === name)
   }
   function selectCategory(id: string): void {
     clearSettingsStore()
@@ -148,6 +196,10 @@
   $: $deviceInfo.replacedPanel = replacedPanel
   onDestroy(() => ($deviceInfo.replacedPanel = undefined))
 
+  let topLevelCategories: SettingsCategory[] = []
+  let workspaceCategories: SettingsCategory[] = []
+  $: ({ topLevel: topLevelCategories, inWorkspace: workspaceCategories } = splitSettingsNavigation(categories))
+
   defineSeparators('setting', settingsSeparators)
 </script>
 
@@ -164,8 +216,16 @@
         <Label label={setting.string.Settings} />
       </div>
 
+      <SettingsSearch bind:query />
+
+      {#if searchText !== '' && translations !== undefined && categories.length === 0}
+        <div class="p-2 content-dark-color" role="status">
+          <Label label={settingPlg.string.NoSettingsFound} />
+        </div>
+      {/if}
+
       <Scroller shrink>
-        {#each categories as _category}
+        {#each topLevelCategories as _category}
           {#if _category.extraComponents?.navigation && (_category.expandable ?? _category._id === setting.ids.Setting)}
             <NavGroup
               _id={_category._id}
@@ -173,14 +233,48 @@
               categoryName={_category.name}
               highlighted={_category.name === categoryId}
               tools={_category.extraComponents?.tools}
+              collapsedPrefix={searchText === '' ? '' : 'settings-search'}
             >
               <Component
                 is={_category.extraComponents?.navigation}
                 props={{
                   kind: 'navigation',
-                  categoryName: _category.name
+                  categoryName: _category.name,
+                  ...(_category._id === setting.ids.Setting ? { matchingCategoryNames: workspaceMatches } : {})
                 }}
               />
+              {#if _category._id === setting.ids.Setting && workspaceCategories.length > 0}
+                <div class="workspace-categories">
+                  {#each workspaceCategories as _workspaceCategory}
+                    {#if _workspaceCategory.extraComponents?.navigation && _workspaceCategory.expandable === true}
+                      <NavGroup
+                        _id={_workspaceCategory._id}
+                        label={_workspaceCategory.label}
+                        categoryName={_workspaceCategory.name}
+                        highlighted={_workspaceCategory.name === categoryId}
+                        tools={_workspaceCategory.extraComponents?.tools}
+                      >
+                        <Component
+                          is={_workspaceCategory.extraComponents?.navigation}
+                          props={{
+                            kind: 'navigation',
+                            categoryName: _workspaceCategory.name
+                          }}
+                        />
+                      </NavGroup>
+                    {:else}
+                      <NavItem
+                        icon={_workspaceCategory.icon}
+                        label={_workspaceCategory.label}
+                        selected={_workspaceCategory.name === categoryId}
+                        on:click={() => {
+                          selectCategory(_workspaceCategory.name)
+                        }}
+                      />
+                    {/if}
+                  {/each}
+                </div>
+              {/if}
             </NavGroup>
           {:else}
             <NavItem
@@ -250,3 +344,9 @@
     {/key}
   </div>
 {/if}
+
+<style lang="scss">
+  .workspace-categories {
+    padding-left: var(--spacing-2);
+  }
+</style>
