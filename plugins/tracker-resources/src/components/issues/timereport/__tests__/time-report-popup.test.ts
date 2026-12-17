@@ -26,15 +26,15 @@ const addCollection = jest.fn(async (): Promise<string> => 'report')
 const update = jest.fn(async (): Promise<void> => {})
 const client = { addCollection, update }
 
-jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn(), handleEvent: jest.fn() } }))
+jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn(), handleEvent: jest.fn() } }), { virtual: true })
 jest.mock('@hcengineering/contact', () => ({
   __esModule: true,
   default: { mixin: { Employee: 'contact:mixin:Employee' } },
   getCurrentEmployee: () => null
-}))
-jest.mock('@hcengineering/contact-resources', () => ({ UserBox: mockComponent('<div></div>') }))
-jest.mock('@hcengineering/core', () => ({}))
-jest.mock('@hcengineering/platform', () => ({ translate: async (label: string): Promise<string> => label }))
+}), { virtual: true })
+jest.mock('@hcengineering/contact-resources', () => ({ UserBox: mockComponent('<div></div>') }), { virtual: true })
+jest.mock('@hcengineering/core', () => ({}), { virtual: true })
+jest.mock('@hcengineering/platform', () => ({ translate: async (label: string): Promise<string> => label }), { virtual: true })
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
   default: { string: { Create: 'Create', Save: 'Save' } },
@@ -52,11 +52,11 @@ jest.mock('@hcengineering/presentation', () => ({
     </form>
   `),
   getClientWithTxErrors: () => client
-}))
+}), { virtual: true })
 jest.mock('@hcengineering/tracker', () => ({
   TimeReportDayType: { PreviousWorkDay: 'previous' },
   TrackerEvents: { IssueTimeSpentAdded: 'added', IssueTimeSpentUpdated: 'updated' }
-}))
+}), { virtual: true })
 jest.mock('@hcengineering/ui', () => ({
   addNotification: jest.fn(),
   Button: mockComponent('<button on:click><slot name="content"></slot><slot></slot></button>'),
@@ -74,8 +74,8 @@ jest.mock('@hcengineering/ui', () => ({
   `),
   Label: mockComponent('<span></span>'),
   NotificationSeverity: { Info: 'info', Error: 'error' }
-}))
-jest.mock('@hcengineering/view-resources', () => ({ SimpleNotification: {} }))
+}), { virtual: true })
+jest.mock('@hcengineering/view-resources', () => ({ SimpleNotification: {} }), { virtual: true })
 jest.mock('../../../plugin', () => ({
   __esModule: true,
   default: {

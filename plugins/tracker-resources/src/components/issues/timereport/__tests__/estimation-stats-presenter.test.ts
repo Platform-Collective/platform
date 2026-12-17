@@ -44,9 +44,9 @@ const query = jest.fn(
   }
 )
 
-jest.mock('@hcengineering/core', () => ({ SortingOrder: { Descending: -1 } }))
-jest.mock('@hcengineering/presentation', () => ({ createQuery: () => ({ query }) }))
-jest.mock('@hcengineering/tracker', () => ({}))
+jest.mock('@hcengineering/core', () => ({ SortingOrder: { Descending: -1 } }), { virtual: true })
+jest.mock('@hcengineering/presentation', () => ({ createQuery: () => ({ query }) }), { virtual: true })
+jest.mock('@hcengineering/tracker', () => ({}), { virtual: true })
 jest.mock('@hcengineering/ui', () => ({
   Expandable: mockComponent('<div><slot name="title"></slot><slot></slot></div>'),
   Label: mockComponent('<span></span>'),
@@ -55,7 +55,7 @@ jest.mock('@hcengineering/ui', () => ({
     const factor = 10 ** digits
     return Math.floor(value * factor) / factor
   }
-}))
+}), { virtual: true })
 jest.mock('../../../plugin', () => ({
   __esModule: true,
   default: {
