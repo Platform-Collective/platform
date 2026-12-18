@@ -76,6 +76,7 @@ import {
 } from '@hcengineering/postgres-base'
 import {
   calcHashHash,
+  confirmCreateWrites,
   type DbAdapter,
   type DbAdapterHandler,
   type DomainHelperOperations,
@@ -2031,6 +2032,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
       const domainFields = getSchemaAndFields(domain)
       if (ops.add.length > 0) {
         const res = await this.insert(ctx, domain, ops.add)
+        confirmCreateWrites(txs)
         if (Object.keys(res).length > 0) {
           result.push(res)
         }

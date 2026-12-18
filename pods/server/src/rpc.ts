@@ -47,12 +47,13 @@ import {
 import { setApiTokenRevocationChecker, verifyToken, type Token } from '@hcengineering/server-token'
 
 import { createHash } from 'crypto'
-import { type Express, type Response as ExpressResponse, type Request } from 'express'
+import { raw, type Express, type Response as ExpressResponse, type Request } from 'express'
 import type { OutgoingHttpHeaders } from 'http2'
 import { compress } from 'snappy'
 import { promisify } from 'util'
 import { gzip } from 'zlib'
 import { createBatchHandler, createBatchRegistry, sendBatchJson, type BatchRegistryFactory } from './batch'
+import { BULK_BODY_LIMIT, BulkWrite, BulkWriteError } from './bulk-write'
 import { retrieveJson } from './utils'
 
 import platform, { PlatformError, unknownError } from '@hcengineering/platform'
@@ -81,14 +82,25 @@ const sendError = (res: ExpressResponse, code: number, data: any): void => {
   res.end(JSON.stringify(data))
 }
 
+function parseBearerToken (authorization: string | undefined): string | undefined {
+  return /^Bearer +(\S+)$/i.exec(authorization ?? '')?.[1]
+}
+
+// Both headers describe the same delay. Every 429 of this file sends them as a pair.
+function retryAfterHeaders (retryAfterMs: number): OutgoingHttpHeaders {
+  return {
+    'Retry-After': `${Math.max(Math.round(retryAfterMs / 1000), 1)}`,
+    'Retry-After-ms': `${retryAfterMs}`
+  }
+}
+
 function rateLimitToHeaders (rateLimit?: RateLimitInfo): OutgoingHttpHeaders {
   if (rateLimit === undefined) {
     return {}
   }
   const { remaining, limit, reset, retryAfter } = rateLimit
   return {
-    'Retry-After': `${Math.max(Math.round((retryAfter ?? 0) / 1000), 1)}`,
-    'Retry-After-ms': `${retryAfter ?? 1000}`,
+    ...retryAfterHeaders(retryAfter ?? 1000),
     'X-RateLimit-Limit': `${limit}`,
     'X-RateLimit-Remaining': `${remaining}`,
     'X-RateLimit-Reset': `${reset}`
@@ -214,17 +226,24 @@ export function registerRPC (
         return
       }
       const authorization = req.headers.authorization
-      if (batch && (authorization === undefined || !/^Bearer +\S+$/i.test(authorization))) {
-        rejectBatch(401, 'unauthorized')
-        return
-      }
-      let token = authorization as string
-      if (token === null) {
-        sendError(res, 401, { message: 'Missing Authorization header' })
-        return
+      let token: string
+      if (batch || method === 'bulk-write') {
+        const bearerToken = parseBearerToken(authorization)
+        if (bearerToken === undefined) {
+          if (batch) rejectBatch(401, 'unauthorized')
+          else sendError(res, 401, { message: 'Missing Authorization header' })
+          return
+        }
+        token = bearerToken
+      } else {
+        // Node reports an absent header as undefined, not null.
+        if (authorization == null || authorization.trim() === '') {
+          sendError(res, 401, { message: 'Missing Authorization header' })
+          return
+        }
+        token = authorization.split(' ')[1]
       }
       const workspaceId = batch ? req.params.workspaceId : decodeURIComponent(req.params.workspaceId)
-      token = batch ? token.slice(6).trim() : token.split(' ')[1]
 
       // Verify signature, expiry, and (for revokable API tokens) revocation.
       let decodedToken: Token
@@ -395,6 +414,46 @@ export function registerRPC (
           return
         }
         throw err
+      }
+    })
+  })
+
+  const bulkWrite = new BulkWrite()
+  const parseBulkBody = raw({ type: 'application/json', limit: BULK_BODY_LIMIT, inflate: false })
+  app.post('/api/v1/bulk-write/:workspaceId', (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    if (req.get('Authorization') === undefined) {
+      res.status(401).json({ error: 'authorization_required' })
+      return
+    }
+    void withSession(req, res, 'bulk-write', async (ctx, session, rateLimit) => {
+      res.set(rateLimitToHeaders(rateLimit))
+      try {
+        const body = await new Promise<unknown>((resolve, reject) => {
+          parseBulkBody(req, res, (err?: unknown) => {
+            if (err != null) reject(err)
+            else resolve(req.body)
+          })
+        })
+        if (!Buffer.isBuffer(body)) {
+          res.status(415).json({ error: 'application_json_required' })
+          return
+        }
+        const groups = await bulkWrite.run(ctx, session, req.get('Idempotency-Key'), body)
+        res.json({ groups })
+      } catch (err) {
+        if (err instanceof BulkWriteError) {
+          if (err.retryAfterMs !== undefined) res.set(retryAfterHeaders(err.retryAfterMs))
+          res.status(err.status).json({ error: err.code })
+          return
+        }
+        const status = (err as { status?: number } | undefined)?.status
+        if (status === 413 || status === 415 || status === 400) {
+          res.status(status).json({ error: 'invalid_body' })
+          return
+        }
+        ctx.ctx.error('Bulk write request failed', { errorType: err instanceof Error ? err.name : typeof err })
+        res.status(503).json({ error: 'bulk_write_unavailable' })
       }
     })
   })

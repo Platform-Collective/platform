@@ -20,6 +20,7 @@ import {
   type Association,
   type AttachedDoc,
   type Blob,
+  type BulkCreate,
   type Class,
   type ClassCollaborators,
   type ClassifierKind,
@@ -455,6 +456,11 @@ export class TVersionableClass extends TClass implements VersionableClass {
   excludedProperties?: string[]
   excludedRelations?: string[] // ${associationId}_${a|b}
   excludeMixins?: Ref<Mixin<Doc>>[]
+}
+
+@MMixin(core.mixin.BulkCreate, core.class.Class)
+export class TBulkCreate extends TClass implements BulkCreate {
+  enabled!: boolean
 }
 
 @MMixin(core.mixin.TransientTTL, core.class.Class)

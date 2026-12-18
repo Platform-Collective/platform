@@ -638,6 +638,15 @@ export interface TxAccessLevel extends Class<Doc> {
 }
 
 /**
+ * Applied to a class to allow creating its documents through the bulk write endpoint.
+ * A subclass inherits the opt-in and can switch it off with its own `enabled: false`.
+ * @public
+ */
+export interface BulkCreate extends Class<Doc> {
+  enabled: boolean
+}
+
+/**
  * @public
  */
 export interface Person {

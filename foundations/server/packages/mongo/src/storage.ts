@@ -66,6 +66,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   calcHashHash,
+  confirmCreateWrites,
   getDatabaseReadControl,
   type DbAdapter,
   type DbAdapterHandler,
@@ -1437,9 +1438,12 @@ class MongoAdapter extends MongoAdapterBase {
               { domain },
               async () => {
                 try {
-                  await coll.bulkWrite(ops, {
+                  const result = await coll.bulkWrite(ops, {
                     ordered: false
                   })
+                  if (domainBulk.add.length > 0 && result.insertedCount === domainBulk.add.length) {
+                    confirmCreateWrites(txs)
+                  }
                 } catch (err: any) {
                   ctx.error('failed to perform bulk write', { error: err, txes: cutObjectArray(ops) })
                 }

@@ -34,10 +34,10 @@ import core, {
   type AccountUuid,
   matchQuery
 } from '@hcengineering/core'
-import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import { type Middleware, type TxMiddlewareResult, type PipelineContext } from '@hcengineering/server-core'
 import contact from '@hcengineering/contact'
 import { BaseMiddleware } from '@hcengineering/server-core'
+import { TxPreWriteError } from './tx-pre-write-error'
 
 /**
  * @public
@@ -228,10 +228,6 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
     }
 
     return true
-  }
-
-  private throwForbidden (): void {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
   // /**
@@ -429,12 +425,12 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
     return res
   }
 
-  protected checkPermissions (ctx: MeasureContext, tx: Tx): void {
+  protected checkPermissions (ctx: MeasureContext, tx: Tx, rootId: Ref<Tx> = tx._id): void {
     if (tx._class === core.class.TxApplyIf) {
       const applyTx = tx as TxApplyIf
 
       for (const t of applyTx.txes) {
-        this.checkPermissions(ctx, t)
+        this.checkPermissions(ctx, t, rootId)
       }
       return
     }
@@ -443,20 +439,20 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
     const h = this.context.hierarchy
     const isSpace = h.isDerived(cudTx.objectClass, core.class.Space)
 
-    this.checkSpacePermissions(ctx, cudTx, cudTx.objectSpace)
+    this.checkSpacePermissions(ctx, cudTx, cudTx.objectSpace, rootId)
     if (isSpace) {
-      this.checkSpaceTypePermissions(ctx, cudTx as TxCUD<Space>)
-      this.checkSpacePermissions(ctx, cudTx, cudTx.objectId as Ref<Space>, true)
+      this.checkSpaceTypePermissions(ctx, cudTx as TxCUD<Space>, rootId)
+      this.checkSpacePermissions(ctx, cudTx, cudTx.objectId as Ref<Space>, rootId, true)
     }
   }
 
-  private checkSpaceTypePermissions (ctx: MeasureContext, cudTx: TxCUD<Space>): void {
+  private checkSpaceTypePermissions (ctx: MeasureContext, cudTx: TxCUD<Space>, rootId: Ref<Tx>): void {
     const account = ctx.contextData.account
     const h = this.context.hierarchy
     if (account.primarySocialId === core.account.System) return
 
     if (h.isDerived(cudTx.objectClass, contact.class.PersonSpace)) {
-      this.throwForbidden()
+      throw new TxPreWriteError(rootId, 'forbidden')
     }
   }
 
@@ -464,6 +460,7 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
     ctx: MeasureContext,
     cudTx: TxCUD<Doc>,
     targetSpaceId: Ref<Space>,
+    rootId: Ref<Tx>,
     isSpace: boolean = false
   ): void {
     if (this.whitelistSpaces.has(targetSpaceId)) {
@@ -472,7 +469,7 @@ export class SpacePermissionsMiddleware extends BaseMiddleware implements Middle
     // NOTE: move this checking logic later to be defined in some server plugins?
     // so they can contribute checks into the middleware for their custom permissions?
     if (!this.checkPermission(ctx, targetSpaceId as Ref<TypedSpace>, cudTx, isSpace)) {
-      this.throwForbidden()
+      throw new TxPreWriteError(rootId, 'forbidden')
     }
   }
 }
