@@ -284,6 +284,7 @@ export interface Issue extends Task {
 
   // For subtasks
   subIssues: CollectionSize<Issue>
+  dependencies?: CollectionSize<IssueRelation>
   blockedBy?: RelatedDocument[]
   relations?: RelatedDocument[]
   parents: IssueParentInfo[]
@@ -544,15 +545,18 @@ export interface IssueParentInfo {
   space: Ref<Space>
 }
 
+/** Collection used for new typed dependencies. @public */
+export const issueDependencyCollection = 'dependencies'
+
 /**
  * Typed dependency between two Issues, used by the Gantt view to compute
  * cascade scheduling and critical path.
  *
- * Persisted as an AttachedDoc collection 'relations' on the source Issue.
+ * Typed dependencies use a separate collection from ordinary related documents.
  *
  * @public
  */
-export interface IssueRelation extends AttachedDoc<Issue, 'relations'> {
+export interface IssueRelation extends AttachedDoc<Issue, typeof issueDependencyCollection | 'relations'> {
   target: Ref<Issue> // successor
   kind: DependencyKind
   /** Lag in schedule days; can be negative (overlap). */

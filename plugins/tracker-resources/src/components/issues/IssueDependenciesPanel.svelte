@@ -7,7 +7,7 @@
   import { Label, addNotification, NotificationSeverity, showPopup } from '@hcengineering/ui'
   import { translate } from '@hcengineering/platform'
   import type { Ref } from '@hcengineering/core'
-  import type { Issue, IssueRelation } from '@hcengineering/tracker'
+  import { issueDependencyCollection, type Issue, type IssueRelation } from '@hcengineering/tracker'
   import tracker from '../../plugin'
   import { canEditIssue } from '../../utils'
   import DependencyEditor from '../DependencyEditor.svelte'
@@ -160,7 +160,7 @@
           sourceIssue.space,
           sourceId,
           tracker.class.Issue,
-          'relations',
+          issueDependencyCollection,
           { target: targetId, kind: 'finish-to-start', lag: 0 }
         )
         await ops.commit()
