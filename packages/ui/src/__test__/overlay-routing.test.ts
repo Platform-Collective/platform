@@ -17,8 +17,15 @@ let popups: typeof Popups
 let router: typeof Router
 let trigger: HTMLButtonElement
 
-async function settle (): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 80))
+async function settle (timeout = 80): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, timeout))
+}
+
+async function waitFor (condition: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    await settle(attempt === 0 ? 80 : 30)
+    if (condition()) return
+  }
 }
 
 function detach (): void {
@@ -100,7 +107,10 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
     route('issue')
     await controller.openOverlay('create', trigger, guarded ? async () => true : undefined)
     history.go(-2)
-    await settle()
+    await waitFor(() => {
+      const path = router.getLocation().path
+      return get(controller.overlayStore) === undefined && path.length === 1 && path[0] === 'previous'
+    })
     expect(get(controller.overlayStore)).toBeUndefined()
     expect(router.getLocation().path).toEqual(['previous'])
   })
@@ -112,13 +122,20 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
     else {
       history.back()
     }
-    await settle()
+    await waitFor(() =>
+      mode === 'child' ? get(popups.popupstore).length === 0 : history.state.hulyOverlay === undefined
+    )
     history.forward()
-    await settle()
+    await waitFor(() => {
+      if (mode === 'child') return get(popups.popupstore).length === 0
+      const path = router.getLocation().path
+      const expected = mode === 'replace' ? 'destination' : 'issue'
+      return history.state.hulyOverlay === undefined && path.length === 1 && path[0] === expected
+    })
     if (mode === 'child') {
       expect(get(popups.popupstore)).toHaveLength(0)
       history.back()
-      await settle()
+      await waitFor(() => get(controller.overlayStore) === undefined)
       expect(get(controller.overlayStore)).toBeUndefined()
     } else {
       expect(history.state.hulyOverlay).toBeUndefined()
@@ -131,11 +148,11 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
     window.location.hash = 'destination'
     await settle()
     history.back()
-    await settle()
+    await waitFor(() => history.state.hulyOverlay === undefined && window.location.hash === '')
     expect(history.state.hulyOverlay).toBeUndefined()
     expect(window.location.hash).toBe('')
     history.forward()
-    await settle()
+    await waitFor(() => history.state.hulyOverlay === undefined && window.location.hash === '#destination')
     expect(window.location.hash).toBe('#destination')
     expect(history.state.hulyOverlay).toBeUndefined()
   })
@@ -152,7 +169,7 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
     await controller.openOverlay('widget', trigger)
     expect(history.state.hulyOverlay.id).not.toEqual(oldOwner)
     history.back()
-    await settle()
+    await waitFor(() => get(controller.overlayStore) === undefined)
     expect(get(controller.overlayStore)).toBeUndefined()
   })
 
@@ -229,7 +246,10 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
     expect(router.getLocation().path).toEqual(['destination'])
     if (mode === 'two-navigations') {
       history.back()
-      await settle()
+      await waitFor(() => {
+        const path = router.getLocation().path
+        return path.length === 1 && path[0] === 'first'
+      })
       expect(router.getLocation().path).toEqual(['first'])
     }
   })
@@ -265,7 +285,11 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
     }
     await settle()
     history.back()
-    await settle()
+    await waitFor(
+      () =>
+        get(controller.overlayStore) === (mode === 'pin' ? undefined : 'properties') &&
+        get(popups.popupstore).every((p) => p.dock === true)
+    )
     expect(get(controller.overlayStore)).toBe(mode === 'pin' ? undefined : 'properties')
     expect(get(popups.popupstore).filter((p) => p.dock !== true)).toHaveLength(0)
   })
@@ -306,7 +330,16 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
       throw new Error('Cannot close')
     }
     history.go(-3)
-    await settle()
+    await waitFor(() => {
+      const path = router.getLocation().path
+      return (
+        get(popups.popupstore).length === 1 &&
+        get(controller.overlayStore) === 'properties' &&
+        path.length === 1 &&
+        path[0] === 'issue' &&
+        history.state.hulyOverlay?.level === 2
+      )
+    })
     expect(get(popups.popupstore)).toHaveLength(1)
     expect(get(controller.overlayStore)).toBe('properties')
     expect(router.getLocation().path).toEqual(['issue'])
@@ -347,7 +380,16 @@ describe.each([false, true])('overlay history with state routing %s', (desktop) 
     await controller.openOverlay('create', trigger, async () => false)
     popups.showPopup(component, {})
     history.go(-3)
-    await settle()
+    await waitFor(() => {
+      const path = router.getLocation().path
+      return (
+        path.length === 1 &&
+        path[0] === 'issue' &&
+        get(controller.overlayStore) === 'create' &&
+        get(popups.popupstore).length === 1 &&
+        history.state.hulyOverlay?.level === 2
+      )
+    })
     expect(router.getLocation().path).toEqual(['issue'])
     expect(get(controller.overlayStore)).toBe('create')
     expect(get(popups.popupstore)).toHaveLength(1)
