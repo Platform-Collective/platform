@@ -578,14 +578,10 @@ export class HulyFormatImporter {
     }
     const byLiteralName = this.accountsByName.get(identity)
     const selectorIsAmbiguous = mode === 'name' ? this.ambiguousNames.has(value) : this.ambiguousEmails.has(email)
-    if (selectorIsAmbiguous && byLiteralName === undefined) {
+    if (selectorIsAmbiguous) {
       throw new Error(`Ambiguous account for ${mode}: ${value}`)
     }
-    const bySelector = selectorIsAmbiguous
-      ? undefined
-      : mode === 'name'
-        ? this.accountsByName.get(value)
-        : this.accountsByEmail.get(email)
+    const bySelector = mode === 'name' ? this.accountsByName.get(value) : this.accountsByEmail.get(email)
     if (byLiteralName !== undefined && bySelector !== undefined && byLiteralName !== bySelector) {
       throw new Error(
         `Ambiguous account for identity: ${identity}; literal name and ${mode} selector resolve to different accounts`
