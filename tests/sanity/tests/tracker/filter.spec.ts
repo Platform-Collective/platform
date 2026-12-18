@@ -24,6 +24,11 @@ test.describe('Tracker filters tests', () => {
     await (await page.goto(`${PlatformURI}/workbench/sanity-ws`))?.finished()
   })
 
+  test.afterEach(async () => {
+    // Filters are saved per view on the server; keep them from leaking into later tests.
+    await issuesPage.clearSavedFilters()
+  })
+
   // TODO: We need to split them into separate one's and fix.
   test.skip('Modified date', async () => {
     const newIssue: NewIssue = {
@@ -238,6 +243,7 @@ test.describe('Tracker filters tests', () => {
   test('Status filter', async () => {
     await issuesPage.linkSidebarAll().click()
     await issuesPage.clickModelSelectorAll()
+    await issuesPage.clearSavedFilters()
 
     for (const status of DEFAULT_STATUSES) {
       await test.step(`Status Filter ${status}`, async () => {
@@ -255,6 +261,7 @@ test.describe('Tracker filters tests', () => {
     await leftSideMenuPage.clickTracker()
 
     await issuesPage.clickModelSelectorAll()
+    await issuesPage.clearSavedFilters()
 
     for (const priority of PRIORITIES) {
       await test.step(`Priority Filter ${priority}`, async () => {
@@ -272,6 +279,7 @@ test.describe('Tracker filters tests', () => {
     await leftSideMenuPage.clickTracker()
 
     await issuesPage.clickModelSelectorAll()
+    await issuesPage.clearSavedFilters()
 
     await issuesPage.selectFilter('Created by', createdBy)
     await issuesPage.inputSearch().press('Escape')
@@ -290,6 +298,7 @@ test.describe('Tracker filters tests', () => {
     await leftSideMenuPage.clickTracker()
 
     await issuesPage.clickModelSelectorAll()
+    await issuesPage.clearSavedFilters()
 
     await issuesPage.selectFilter('Component', defaultComponent)
     await issuesPage.inputSearch().press('Escape')
@@ -310,6 +319,7 @@ test.describe('Tracker filters tests', () => {
     await leftSideMenuPage.clickTracker()
 
     await issuesPage.clickModelSelectorAll()
+    await issuesPage.clearSavedFilters()
 
     await test.step(`Check Title filter for ${firstSearch}`, async () => {
       await issuesPage.selectFilter('Title', firstSearch)
@@ -336,6 +346,7 @@ test.describe('Tracker filters tests', () => {
     await leftSideMenuPage.clickTracker()
 
     await issuesPage.clickModelSelectorAll()
+    await issuesPage.clearSavedFilters()
 
     await issuesPage.selectFilter('Modified by', modifierName)
     await issuesPage.inputSearch().press('Escape')
@@ -399,6 +410,7 @@ test.describe('Tracker filters tests', () => {
     }
 
     await issuesPage.clickModelSelectorAll()
+    await issuesPage.clearSavedFilters()
     await issuesPage.createNewIssue(labelIssue)
 
     await test.step('Check Label filter for exist Label', async () => {

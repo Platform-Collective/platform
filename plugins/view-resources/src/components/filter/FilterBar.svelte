@@ -18,7 +18,7 @@
   import { Button, IconAdd, IconClose, eventToHTMLElement, getCurrentLocation, showPopup } from '@hcengineering/ui'
   import { Filter, FilterMode, FilteredView, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
-  import { filterStore, removeFilter, selectedFilterStore, setFilters, updateFilter } from '../../filter'
+  import { filterStore, removeFilter, selectedFilterStore, clearFilters, updateFilter } from '../../filter'
   import { makeFilterQuery } from '../../filter/query-builder'
   import view from '../../plugin'
   import { activeViewlet, getActiveViewletId, makeViewletKey } from '../../utils'
@@ -186,7 +186,7 @@
           label={view.string.ClearFilters}
           kind={'ghost'}
           on:click={() => {
-            setFilters([])
+            clearFilters()
           }}
         />
       </div>

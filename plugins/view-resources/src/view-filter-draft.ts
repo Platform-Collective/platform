@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import type { Location } from '@hcengineering/ui'
+import type { Filter } from '@hcengineering/view'
+
+export interface ViewFilterScope {
+  key: string
+  legacyKey?: string
+}
+
+/** Operations on the same draft are applied in call order, including across controllers. */
+export interface ViewFilterStorage {
+  read: (scope: ViewFilterScope) => Promise<string | undefined>
+  write: (scope: ViewFilterScope, value: string) => Promise<void>
+}
+
+/** The server already scopes preferences to the workspace and account. */
+export function viewFilterKey (location: Location, objectClass: string, space?: string, view?: string): string {
+  return JSON.stringify([location.path.slice(2), objectClass, space ?? null, view ?? null])
+}
+
+function parseDraft (value: string | undefined): Filter[] {
+  if (value === undefined) return []
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (Array.isArray(parsed)) return parsed
+  } catch {
+    // A malformed draft should not prevent opening the view.
+  }
+  return []
+}
+
+interface Visit {
+  scope: ViewFilterScope
+  savedView: boolean
+  override?: Filter[]
+}
+
+const WRITE_DELAY_MS = 500
+
+interface DraftWrite {
+  scope: ViewFilterScope
+  value: string
+  timer: ReturnType<typeof setTimeout>
+}
+
+/** Restores drafts on entry and batches user edits until idle or the visit ends. */
+export function createViewFilterDraft (
+  storage: ViewFilterStorage,
+  restore: (filters: Filter[]) => void,
+  reportError: (error: unknown) => void,
+  setLoading: (loading: boolean) => void = () => {}
+): {
+  enter: (scope: ViewFilterScope, savedView: boolean, override?: Filter[]) => void
+  edit: (key: string, filters: Filter[]) => void
+  dispose: () => void
+} {
+  let visit: Visit | undefined
+  let pending: Visit | undefined
+  let scheduled: DraftWrite | undefined
+  const eventWindow = typeof window === 'undefined' ? undefined : window
+  const eventDocument = typeof document === 'undefined' ? undefined : document
+
+  function write (scope: ViewFilterScope, value: string): void {
+    try {
+      void storage.write(scope, value).catch(reportError)
+    } catch (error) {
+      reportError(error)
+    }
+  }
+
+  function flush (): void {
+    if (scheduled === undefined) return
+    const { scope, value, timer } = scheduled
+    scheduled = undefined
+    clearTimeout(timer)
+    write(scope, value)
+  }
+
+  function flushWhenHidden (): void {
+    if (eventDocument?.visibilityState === 'hidden') flush()
+  }
+
+  eventWindow?.addEventListener('pagehide', flush)
+  eventDocument?.addEventListener('visibilitychange', flushWhenHidden)
+
+  return {
+    enter (scope, savedView, override) {
+      if (visit?.scope.key === scope.key && visit.savedView === savedView && override === undefined) return
+      if (visit?.scope.key === scope.key && visit.override === override && override !== undefined) return
+      // Queue the old visit's write before a later visit can read the same scope.
+      flush()
+      const current = { scope, savedView, override }
+      visit = current
+      pending = undefined
+      setLoading(!savedView && override === undefined)
+      if (savedView && override === undefined) return
+      restore(override ?? [])
+      if (override !== undefined) return
+      pending = current
+      void storage
+        .read(scope)
+        .then((value) => {
+          if (pending === current) {
+            restore(parseDraft(value))
+          }
+        })
+        .catch(reportError)
+        .finally(() => {
+          if (pending === current) {
+            pending = undefined
+            setLoading(false)
+          }
+        })
+    },
+    edit (key, filters) {
+      if (visit?.scope.key !== key) return
+      pending = undefined
+      setLoading(false)
+      try {
+        const value = JSON.stringify(filters)
+        clearTimeout(scheduled?.timer)
+        scheduled = undefined
+        if (filters.length === 0) {
+          write(visit.scope, value)
+        } else {
+          scheduled = { scope: visit.scope, value, timer: setTimeout(flush, WRITE_DELAY_MS) }
+        }
+      } catch (error) {
+        reportError(error)
+      }
+    },
+    dispose () {
+      eventWindow?.removeEventListener('pagehide', flush)
+      eventDocument?.removeEventListener('visibilitychange', flushWhenHidden)
+      visit = undefined
+      pending = undefined
+      flush()
+    }
+  }
+}

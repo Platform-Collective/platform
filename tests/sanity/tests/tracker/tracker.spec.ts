@@ -114,6 +114,7 @@ test.describe('Tracker tests', () => {
     const issuesPage = new IssuesPage(page)
     await navigate(page)
     await issuesPage.navigateToIssues()
+    await issuesPage.clearSavedFilters()
     const values = [2, 4, 6, 8]
     const assignee = 'Chen Rosamund'
     const status = 'In Progress'
