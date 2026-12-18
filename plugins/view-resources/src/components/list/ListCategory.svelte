@@ -80,7 +80,6 @@
   export let _class: Ref<Class<Doc>>
   export let config: Array<string | BuildModelKey>
   export let configurations: Record<Ref<Class<Doc>>, Viewlet['config']> | undefined
-  export let configurationsVersion: number
   export let viewOptions: ViewOptions
   export let newObjectProps: (doc: Doc | undefined) => Record<string, any> | undefined
   export let viewOptionsConfig: ViewOptionModel[] | undefined = undefined
@@ -96,6 +95,7 @@
   export let resultQuery: DocumentQuery<Doc>
   export let resultOptions: FindOptions<Doc>
   export let parentCategories: number = 0
+  export let firstCategory = false
   export let limiter: RateLimiter
   export let listProvider: SelectionFocusProvider
   export let singleCategoryLimit = 50
@@ -107,7 +107,7 @@
 
   const docsQuery = createQuery()
 
-  const autoFoldLimit = 20
+  const autoFoldLimit = 200
   const defaultLimit = 20
 
   let loading = false
@@ -176,9 +176,6 @@
   }
 
   $: categoryCollapseKey = `list_collapsing_${location.pathname}_${groupPersistKey}`
-  $: storedCollapseState = localStorage.getItem(categoryCollapseKey)
-
-  $: collapsed = storedCollapseState === 'true' || storedCollapseState === null
   let wasLoaded = false
 
   const dispatch = createEventDispatcher()
@@ -188,18 +185,28 @@
     return res
   }
 
-  function initCollapsed(singleCat: boolean, lastLevel: boolean, level: number): void {
-    if (localStorage.getItem(categoryCollapseKey) === null) {
-      collapsed =
-        (!disableHeader &&
-          !singleCat &&
-          itemProj.length > (lastLevel ? autoFoldLimit : singleCategoryLimit) / (level + 1)) ||
+  function resolveCollapsed(
+    key: string,
+    singleCat: boolean,
+    lastLevel: boolean,
+    level: number,
+    first: boolean
+  ): boolean {
+    const saved = localStorage.getItem(key)
+    if (saved !== null) return saved === 'true'
+
+    // Keep the first group open on the first visit so its initial page is visible.
+    return (
+      !first &&
+      ((!disableHeader &&
+        !singleCat &&
+        itemProj.length > (lastLevel ? autoFoldLimit : singleCategoryLimit) / (level + 1)) ||
         parentCategories > 10 ||
-        (level > 1 && parentCategories > 5)
-    }
+        (level > 1 && parentCategories > 5))
+    )
   }
 
-  $: initCollapsed(singleCat, lastLevel, level)
+  $: collapsed = resolveCollapsed(categoryCollapseKey, singleCat, lastLevel, level, firstCategory)
 
   const handleRowFocused = (object: Doc) => {
     dispatch('row-focus', object)
@@ -496,15 +503,18 @@
 
   const listItems: ListItem[] = []
 
-  function getDocItemModel(docClass: Ref<Class<Doc>>): AttributeModel[] {
-    let res = itemModels.get(docClass)
+  function getDocItemModel(
+    models: Map<Ref<Class<Doc>>, AttributeModel[]>,
+    docClass: Ref<Class<Doc>>
+  ): AttributeModel[] {
+    let res = models.get(docClass)
     if (res) {
       return res
     }
 
     try {
       for (const ac of client.getHierarchy().getAncestors(docClass)) {
-        res = itemModels.get(ac)
+        res = models.get(ac)
 
         if (res !== undefined) {
           return res
@@ -605,73 +615,72 @@
       {:else if itemModels != null && itemModels.size > 0 && (!collapsed || wasLoaded || dragItemIndex !== undefined)}
         {@const HLimited = lastLevel ? limited.length : itemProj.length}
         {#if limited}
-          {#key configurationsVersion}
-            {#each limited as docObject, i (docObject._id)}
-              <ListItem
-                bind:this={listItems[i]}
-                {docObject}
-                model={getDocItemModel(Hierarchy.mixinOrClass(docObject))}
-                {groupByKey}
-                selected={isSelected(docObject, $focusStore)}
-                {readonly}
-                checked={selectedObjectIdsSet.has(docObject._id)}
-                dragHidden={docObject._id === dragHiddenId}
-                last={i === limited.length - 1 && HLimited >= itemProj.length}
-                lastCat={i === limited.length - 1 && (oneCat || lastCat) && HLimited >= itemProj.length}
-                on:dragstart={(e) => {
-                  dragStart(e, docObject, i)
-                }}
-                on:dragenter={(e) => {
-                  if (dragItemIndex !== undefined) {
-                    e.stopPropagation()
-                    e.preventDefault()
-                  }
-                }}
-                on:dragover={(e) => {
-                  dragover(e, i)
-                }}
-                on:drop={dropItemHandle}
-                on:check={(ev) => dispatch('check', { docs: ev.detail.docs, value: ev.detail.value })}
-                on:contextmenu={async (event) => {
-                  await handleMenuOpened(event, docObject)
-                }}
-                on:focus={() => {}}
-                on:mouseover={mouseAttractor(() => {
-                  handleRowFocused(docObject)
-                })}
-                on:mouseenter={mouseAttractor(() => {
-                  handleRowFocused(docObject)
-                })}
-                {props}
-                {compactMode}
-                on:on-mount={() => {
-                  wasLoaded = true
-                }}
-              />
-            {/each}
-            {#if HLimited < itemProj.length}
-              <!-- svelte-ignore a11y-click-events-have-key-events -->
-              <div
-                class="listGrid antiList__row row gap-2 flex-grow hoverable showMore last"
-                class:lastCat={oneCat || lastCat}
-                on:mouseenter={() => {
-                  $focusStore.focus = undefined
-                }}
-                on:click={() => {
-                  if (limit !== undefined) limit += 50
-                }}
-              >
-                <span class="caption-color"><Label label={ui.string.ShowMore} /></span>
-                {#if loading}
-                  <div class="p-1">
-                    <Loading shrink size={'small'} />
-                  </div>
-                {:else}
-                  <span class="content-halfcontent-color ml-0-5">({HLimited} / {itemProj.length})</span>
-                {/if}
-              </div>
-            {/if}
-          {/key}
+          {#each limited as docObject, i (docObject._id)}
+            {@const rowModel = getDocItemModel(itemModels, Hierarchy.mixinOrClass(docObject))}
+            <ListItem
+              bind:this={listItems[i]}
+              {docObject}
+              model={rowModel}
+              {groupByKey}
+              selected={isSelected(docObject, $focusStore)}
+              {readonly}
+              checked={selectedObjectIdsSet.has(docObject._id)}
+              dragHidden={docObject._id === dragHiddenId}
+              last={i === limited.length - 1 && HLimited >= itemProj.length}
+              lastCat={i === limited.length - 1 && (oneCat || lastCat) && HLimited >= itemProj.length}
+              on:dragstart={(e) => {
+                dragStart(e, docObject, i)
+              }}
+              on:dragenter={(e) => {
+                if (dragItemIndex !== undefined) {
+                  e.stopPropagation()
+                  e.preventDefault()
+                }
+              }}
+              on:dragover={(e) => {
+                dragover(e, i)
+              }}
+              on:drop={dropItemHandle}
+              on:check={(ev) => dispatch('check', { docs: ev.detail.docs, value: ev.detail.value })}
+              on:contextmenu={async (event) => {
+                await handleMenuOpened(event, docObject)
+              }}
+              on:focus={() => {}}
+              on:mouseover={mouseAttractor(() => {
+                handleRowFocused(docObject)
+              })}
+              on:mouseenter={mouseAttractor(() => {
+                handleRowFocused(docObject)
+              })}
+              {props}
+              {compactMode}
+              on:on-mount={() => {
+                wasLoaded = true
+              }}
+            />
+          {/each}
+          {#if HLimited < itemProj.length}
+            <!-- svelte-ignore a11y-click-events-have-key-events -->
+            <div
+              class="listGrid antiList__row row gap-2 flex-grow hoverable showMore last"
+              class:lastCat={oneCat || lastCat}
+              on:mouseenter={() => {
+                $focusStore.focus = undefined
+              }}
+              on:click={() => {
+                if (limit !== undefined) limit += 50
+              }}
+            >
+              <span class="caption-color"><Label label={ui.string.ShowMore} /></span>
+              {#if loading}
+                <div class="p-1">
+                  <Loading shrink size={'small'} />
+                </div>
+              {:else}
+                <span class="content-halfcontent-color ml-0-5">({HLimited} / {itemProj.length})</span>
+              {/if}
+            </div>
+          {/if}
         {/if}
       {/if}
     </ExpandCollapse>

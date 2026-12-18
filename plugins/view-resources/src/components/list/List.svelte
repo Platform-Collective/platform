@@ -95,6 +95,7 @@
   // after a successful search produced new results.
   const resultCountOwner = reportResultCount ? claimResultCountOwner() : undefined
   let queryReady = false
+  let firstResult = false
   $: if (queryReady && resultCountOwner !== undefined) setResultCount(resultCountOwner, docs.length)
   onDestroy(() => {
     if (resultCountOwner !== undefined) releaseResultCountOwner(resultCountOwner)
@@ -190,6 +191,7 @@
     (res) => {
       fastDocs = res
       fastQueryIds = new Set(res.map((it) => it._id))
+      firstResult = true
       queryReady = true
     },
     { ...categoryQueryOptions, limit: 1000 }
@@ -302,6 +304,7 @@
     {props}
     {listDiv}
     {compactMode}
+    loading={!firstResult}
     bind:dragItem
     on:select={(evt) => {
       select(0, evt.detail)
