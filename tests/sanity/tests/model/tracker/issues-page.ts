@@ -191,16 +191,20 @@ export class IssuesPage extends CommonTrackerPage {
   async clearSavedFilters (): Promise<void> {
     const clear = this.buttonClearFilers()
     await expect(this.buttonFilter()).toBeEnabled()
-    if (!(await clear.isVisible())) {
-      await this.page.reload()
-    }
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await expect(this.buttonFilter()).toBeEnabled()
-      if (!(await clear.isVisible())) return
-      await clear.click()
-      await expect(clear).toBeHidden()
-      await this.page.reload()
-    }
+    if (!(await clear.isVisible())) return
+    const view = this.page.url()
+    await clear.click()
+    await expect(clear).toBeHidden()
+
+    // Leaving the view flushes the debounced clear. Returning waits for the queued write before reload.
+    await this.openNavigator()
+    await this.clickLinkSidebarMyIssue()
+    await expect(this.page).toHaveURL(/\/my-issues(?:[?#]|$)/)
+    await this.page.goBack()
+    await expect(this.page).toHaveURL(view)
+    await expect(this.buttonFilter()).toBeEnabled()
+    await expect(clear).toBeHidden()
+    await this.page.reload()
     await expect(this.buttonFilter()).toBeEnabled()
     await expect(clear).toBeHidden()
   }
