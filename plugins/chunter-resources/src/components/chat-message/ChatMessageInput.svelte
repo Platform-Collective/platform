@@ -334,6 +334,7 @@
 </script>
 
 <AttachmentRefInput
+  inlineImages
   {focusIndex}
   bind:this={inputRef}
   bind:attachments={inputAttachments}

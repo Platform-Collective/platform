@@ -1,4 +1,12 @@
-import { hashAttrs, isEmptyMarkup, jsonToMarkup, stripHash } from '../utils'
+import {
+  getImagePreviewType,
+  hashAttrs,
+  isEmptyMarkup,
+  isFileId,
+  isWorkspaceFileId,
+  jsonToMarkup,
+  stripHash
+} from '../utils'
 import { MarkupNodeType } from '../model'
 import { nodeDoc, nodeGif, nodeParagraph, nodeText } from '../dsl'
 
@@ -76,4 +84,94 @@ describe('isEmptyMarkup with a gif node', () => {
     expect(isEmptyMarkup(undefined)).toBe(true)
     expect(isEmptyMarkup('')).toBe(true)
   })
+})
+
+describe('isFileId', () => {
+  it('accepts any non-empty string', () => {
+    expect(isFileId('6578a1b2c3d4e5f6a7b8c9d0')).toBe(true)
+    expect(isFileId('https://images.example/image.png')).toBe(true)
+  })
+
+  it.each(['', null, undefined, 42, false])('rejects %j', (value) => {
+    expect(isFileId(value)).toBe(false)
+  })
+})
+
+describe('isWorkspaceFileId', () => {
+  it('accepts stored file IDs', () => {
+    expect(isWorkspaceFileId('6f1e0c3a-1b2c-4d5e-8f90-1234567890ab')).toBe(true)
+    expect(isWorkspaceFileId('folder/image +.png')).toBe(true)
+    expect(isWorkspaceFileId('65f1a0b2c3d4e5f6a7b8c9d0')).toBe(true)
+    expect(isWorkspaceFileId('image.v2.png')).toBe(true)
+    expect(isWorkspaceFileId('folder/my image+1.png')).toBe(true)
+    expect(isWorkspaceFileId('folder/image%20name.png')).toBe(true)
+    expect(isWorkspaceFileId('50%25.png')).toBe(true)
+    expect(isWorkspaceFileId('..a/b..')).toBe(true)
+    expect(isWorkspaceFileId('folder/\ud83d\ude00.png')).toBe(true)
+  })
+
+  it.each([
+    ' ',
+    '   ',
+    '\t',
+    '.',
+    '..',
+    '../x',
+    'a/../b',
+    'a/./b',
+    'a//b',
+    'a/',
+    ' x',
+    'x ',
+    'a\\b',
+    'x\u0000',
+    'javascript:x',
+    'javascript://x',
+    'data:,x',
+    'blob:abc',
+    'a/%2e%2e/%2e%2e/x',
+    '%2E%2E/x',
+    'a/.%2e/x',
+    'a/%2e/x',
+    'a%2f..%2fb',
+    'a%5cb',
+    'x?y',
+    'x#y',
+    '%zz',
+    'a/%',
+    'x\ud83d',
+    'x\ud83dy',
+    '\ude00x',
+    'x\ude00\ud83d'
+  ])('rejects the address-like value %p', (value) => {
+    expect(isWorkspaceFileId(value)).toBe(false)
+  })
+
+  it.each([
+    undefined,
+    null,
+    '',
+    42,
+    'https://other.example/x',
+    'blob:https://other.example/x',
+    '//other.example/x',
+    '/files/x',
+    '\\\\other.example\\x'
+  ])('rejects %p', (value) => {
+    expect(isWorkspaceFileId(value)).toBe(false)
+  })
+})
+
+describe('getImagePreviewType', () => {
+  it('keeps image types', () => {
+    expect(getImagePreviewType('image/png')).toBe('image/png')
+    expect(getImagePreviewType('IMAGE/HEIC')).toBe('image/heic')
+  })
+
+  it.each([undefined, null, '', 'application/octet-stream', 'video/mp4', ' image/png'])(
+    'falls back to image/* for %p',
+    (value) => {
+      expect(getImagePreviewType(value)).toBe('image/*')
+    }
+  )
 })
