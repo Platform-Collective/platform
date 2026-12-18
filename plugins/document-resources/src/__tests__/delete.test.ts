@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import contact from '@hcengineering/contact'
+import type { Client, DocumentQuery, Ref } from '@hcengineering/core'
+import document, { type Document } from '@hcengineering/document'
+import { getClient } from '@hcengineering/presentation'
+import { MessageBox, showPopup } from '@hcengineering/ui'
+import view from '@hcengineering/view'
+import { deleteObjects } from '@hcengineering/view-resources'
+import { countSubdocuments, deleteDocument } from '../delete'
+
+jest.mock('@hcengineering/presentation', () => ({
+  getClient: jest.fn()
+}))
+
+jest.mock('@hcengineering/ui', () => ({
+  MessageBox: 'MessageBox',
+  showPopup: jest.fn()
+}))
+
+jest.mock('@hcengineering/view-resources', () => ({
+  deleteObjects: jest.fn()
+}))
+
+function makeDocument (id: string, parent?: Ref<Document>): Document {
+  return {
+    _id: id as Ref<Document>,
+    _class: document.class.Document,
+    parent
+  } as unknown as Document
+}
+
+describe('countSubdocuments', () => {
+  it('counts all descendants once across multiple roots and stops at cycles', async () => {
+    const rootA = makeDocument('root-a')
+    const rootB = makeDocument('root-b')
+    const documents = [
+      rootA,
+      rootB,
+      makeDocument('child-a', rootA._id),
+      makeDocument('shared', rootA._id),
+      makeDocument('child-b', rootB._id),
+      makeDocument('shared', rootB._id),
+      makeDocument('grandchild', 'child-a' as Ref<Document>),
+      makeDocument('cycle', 'shared' as Ref<Document>),
+      makeDocument('shared', 'cycle' as Ref<Document>)
+    ]
+    const findAll = jest.fn(async (_class: unknown, query: DocumentQuery<Document>) => {
+      const parents = (query.parent as { $in: Array<Ref<Document>> }).$in
+      return documents.filter((doc) => doc.parent !== undefined && parents.includes(doc.parent))
+    })
+    const client = { findAll } as unknown as Client
+
+    await expect(countSubdocuments(client, [rootA, rootB, rootA])).resolves.toBe(5)
+
+    expect(findAll.mock.calls.map((call) => call[1])).toEqual([
+      { parent: { $in: [rootA._id, rootB._id] } },
+      {
+        parent: {
+          $in: ['child-a', 'shared', 'child-b']
+        }
+      },
+      { parent: { $in: ['grandchild', 'cycle'] } }
+    ])
+  })
+
+  it('returns zero without querying for an empty selection', async () => {
+    const client = { findAll: jest.fn() } as unknown as Client
+
+    await expect(countSubdocuments(client, [])).resolves.toBe(0)
+    expect(client.findAll).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteDocument', () => {
+  const root = makeDocument('root')
+  const findAll = jest.fn()
+  const client = { findAll } as unknown as Client
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.mocked(getClient).mockReturnValue(client)
+    jest.mocked(deleteObjects).mockResolvedValue(undefined)
+    findAll.mockResolvedValue([])
+  })
+
+  it('keeps the existing confirmation dialog when there are no subdocuments', async () => {
+    await deleteDocument(root, {} as Event)
+
+    expect(showPopup).toHaveBeenCalledWith(
+      contact.component.DeleteConfirmationPopup,
+      expect.objectContaining({
+        object: root,
+        skipCheck: false,
+        deleteAction: expect.any(Function)
+      }),
+      undefined
+    )
+    expect(showPopup).not.toHaveBeenCalledWith(MessageBox, expect.anything())
+  })
+
+  it('passes the descendant count and deletion parameters to the warning dialog', async () => {
+    const afterDelete = jest.fn(async () => {})
+    findAll.mockResolvedValueOnce([makeDocument('child', root._id)]).mockResolvedValueOnce([])
+
+    await deleteDocument(root, {} as Event, { skipCheck: true, afterDelete })
+
+    expect(showPopup).toHaveBeenCalledWith(MessageBox, {
+      label: view.string.DeleteObject,
+      message: document.string.DeleteDocumentConfirm,
+      params: { count: 1, subdocumentCount: 1 },
+      action: expect.any(Function)
+    })
+
+    const props = jest.mocked(showPopup).mock.calls[0][1] as { action: () => Promise<void> }
+    await props.action()
+
+    expect(deleteObjects).toHaveBeenCalledWith(client, [root], true)
+    expect(afterDelete).toHaveBeenCalledTimes(1)
+  })
+})
