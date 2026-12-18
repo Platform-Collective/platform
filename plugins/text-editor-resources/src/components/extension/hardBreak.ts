@@ -1,29 +1,51 @@
-import { type KeyboardShortcutCommand } from '@tiptap/core'
-import HardBreak, { type HardBreakOptions as HardBreakOptionsBase } from '@tiptap/extension-hard-break'
+import { isMobileInput } from '@hcengineering/ui'
+import HardBreak from '@tiptap/extension-hard-break'
+import { Plugin } from '@tiptap/pm/state'
 
-export interface HardBreakOptions extends HardBreakOptionsBase {
-  shortcuts?: 'full' | 'compact'
-}
+// Keep line breaks identical in compact composers and full document editors.
+// Mod+Enter belongs to the submit/save owner, including editors with submit disabled.
+export const HardBreakExtension = HardBreak.extend({
+  addProseMirrorPlugins () {
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            // Use beforeinput so soft keyboards that bypass keydown can insert a line break.
+            beforeinput: (view, event) => {
+              if (
+                event.inputType !== 'insertParagraph' ||
+                !event.cancelable ||
+                event.defaultPrevented ||
+                event.isComposing ||
+                view.composing ||
+                !view.editable ||
+                !isMobileInput(view.dom.ownerDocument.defaultView ?? undefined)
+              ) {
+                return false
+              }
 
-export const HardBreakExtension = HardBreak.extend<HardBreakOptions>({
+              const { $from, from } = view.state.selection
+              if ($from.depth !== 1 || $from.parent.type !== view.state.schema.nodes.paragraph) return false
+
+              const handled =
+                $from.nodeBefore?.type === view.state.schema.nodes.hardBreak
+                  ? this.editor
+                      .chain()
+                      .deleteRange({ from: from - 1, to: from })
+                      .splitBlock()
+                      .run()
+                  : this.editor.commands.setHardBreak()
+              if (handled) event.preventDefault()
+              return handled
+            }
+          }
+        }
+      })
+    ]
+  },
   addKeyboardShortcuts () {
-    let shortcuts: Record<string, KeyboardShortcutCommand> = {}
-
-    switch (this.options.shortcuts) {
-      case 'compact':
-        shortcuts = {
-          'Ctrl-Enter': () => this.editor.commands.setHardBreak(),
-          'Alt-Enter': () => this.editor.commands.setHardBreak()
-        }
-        break
-      case 'full':
-      default:
-        shortcuts = {
-          'Shift-Enter': () => this.editor.commands.setHardBreak()
-        }
-        break
+    return {
+      'Shift-Enter': () => this.editor.commands.setHardBreak()
     }
-
-    return shortcuts
   }
 })

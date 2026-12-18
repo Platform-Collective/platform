@@ -19,13 +19,23 @@
   import calendar from '@hcengineering/calendar-resources/src/plugin'
   import { getCurrentEmployee } from '@hcengineering/contact'
   import core, { AttachedData, Doc, Ref, SortingOrder, generateId, getCurrentAccount } from '@hcengineering/core'
+  import { setPlatformStatus, unknownError } from '@hcengineering/platform'
   import { SpaceSelector, createQuery, getClient } from '@hcengineering/presentation'
   import tagsPlugin, { TagReference } from '@hcengineering/tags'
   import task, { makeRank } from '@hcengineering/task'
   import { StyledTextBox } from '@hcengineering/text-editor-resources'
   import { TimeEvents, ToDo, ToDoPriority, WorkSlot } from '@hcengineering/time'
   import tracker, { type Issue } from '@hcengineering/tracker'
-  import { Button, Component, EditBox, IconClose, Label, Scroller } from '@hcengineering/ui'
+  import {
+    onEditorSubmit,
+    guardSubmit,
+    Button,
+    Component,
+    EditBox,
+    IconClose,
+    Label,
+    Scroller
+  } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import time from '../plugin'
   import DueDateEditor from './DueDateEditor.svelte'
@@ -60,8 +70,21 @@
 
   let loading = false
 
+  const saveOnce = guardSubmit(() => (!loading && todo?.title ? saveToDo() : undefined))
+
   async function saveToDo(): Promise<void> {
     loading = true
+    try {
+      await createToDo()
+      dispatch('close', true)
+    } catch (error) {
+      await setPlatformStatus(unknownError(error))
+    } finally {
+      loading = false
+    }
+  }
+
+  async function createToDo(): Promise<void> {
     const ops = client.apply(undefined, 'create-todo')
     const latestTodo = await ops.findOne(
       time.class.ToDo,
@@ -114,8 +137,7 @@
     for (const tag of tags) {
       await ops.addCollection(tagsPlugin.class.TagReference, time.space.ToDos, id, time.class.ToDo, 'labels', tag)
     }
-    await ops.commit()
-    dispatch('close', true)
+    if (!(await ops.commit()).result) throw new Error('Unable to create the to-do')
   }
 
   let _calendar: Ref<Calendar> = `${myAccount.uuid}_calendar` as Ref<Calendar>
@@ -196,7 +218,7 @@
   let tags: AttachedData<TagReference>[] = []
 </script>
 
-<div class="eventPopup-container">
+<div class="eventPopup-container" use:onEditorSubmit={saveOnce}>
   <div class="header flex-between">
     <EditBox
       bind:value={todo.title}
@@ -284,7 +306,7 @@
         kind="primary"
         {loading}
         label={time.string.AddToDo}
-        on:click={saveToDo}
+        on:click={saveOnce}
         disabled={todo?.title === undefined || todo?.title === ''}
       />
     </div>

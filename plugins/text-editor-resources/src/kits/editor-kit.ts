@@ -63,7 +63,6 @@ import { FileUploadExtension } from '../components/extension/shortcuts/fileUploa
 import { ImageUploadExtension } from '../components/extension/shortcuts/imageUpload'
 import { IndentExtension, indentExtensionOptions } from '../components/extension/shortcuts/indent'
 import { LinkKeymapExtension } from '../components/extension/shortcuts/linkKeymap'
-import { ParagraphKeymapExtension } from '../components/extension/shortcuts/paragraphKeymap'
 import { SmartPasteExtension } from '../components/extension/shortcuts/smartPaste'
 import { TableMetadataPasteExtension } from '../components/extension/shortcuts/tablePaste'
 import { HandleSubmitExtension } from '../components/extension/shortcuts/handleSubmit'
@@ -97,7 +96,7 @@ const StaticEditorKit = extensionKit(
       paragraph: e(Paragraph, { HTMLAttributes: { dir: 'auto' } }),
       heading: e(Heading, { HTMLAttributes: { dir: 'auto' } }),
 
-      shortcuts: e(subKits.shortcuts, context), // needs to be loaded as early as possible to override the default behavior
+      shortcuts: e(subKits.shortcuts), // needs to be loaded as early as possible to override the default behavior
 
       // ===========================================================================================
       // Extensions and kits with separate / shortened implementations in the server-side editor kit
@@ -106,10 +105,10 @@ const StaticEditorKit = extensionKit(
 
       tables: e(subKits.tables),
       lists: e(subKits.lists, context),
-      submit: e(HandleSubmitExtension, { useModKey: context.mode === 'full' }),
+      submit: e(HandleSubmitExtension),
       codeSnippets: e(subKits.codeSnippets),
       textColorStyling: e(TextColorStylingKit, context.mode === 'full'),
-      hardBreak: e(HardBreakExtension, { shortcuts: context.mode }),
+      hardBreak: e(HardBreakExtension),
       reference: e(ReferenceExtension, referenceConfig),
       file: e(FileExtension, { inline: true }),
       image: e(ImageExtension),
@@ -197,14 +196,13 @@ const subKits = {
 
   shortcuts: extensionKit(
     'shortcuts-kit',
-    (e, context: EditorKitContext) =>
+    (e) =>
       ({
         fileUpload: e(FileUploadExtension, false),
         imageUpload: e(ImageUploadExtension, false),
         indent: e(IndentExtension, indentExtensionOptions),
         smartPaste: e(SmartPasteExtension),
         tableMetadataPaste: e(TableMetadataPasteExtension),
-        paragraphKeymap: e(ParagraphKeymapExtension, context.mode === 'compact'),
         linkKeymap: e(LinkKeymapExtension),
         listKeymap: e(ListKeymapExtension, {
           listTypes: [
@@ -293,6 +291,8 @@ export async function getEditorKit (
   for (const e of options) {
     newOptions = mergeKitOptions(newOptions, e)
   }
+  // Disabling message submission delegates Mod+Enter to the surrounding save owner.
+  if (newOptions.submit === false) newOptions = { ...newOptions, submit: {} }
   return kit.configure(newOptions)
 }
 

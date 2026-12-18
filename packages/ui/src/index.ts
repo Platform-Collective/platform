@@ -17,6 +17,7 @@ import { addLocation } from '@hcengineering/platform'
 import { type SvelteComponent } from 'svelte'
 import { readable, writable } from 'svelte/store'
 import Root from './components/internal/Root.svelte'
+import { setMobileInput } from './keyboard-input'
 import { uiId, uis } from './plugin'
 import type { DeviceOptions } from './types'
 
@@ -271,6 +272,8 @@ export { default as FocusHandler } from './components/FocusHandler.svelte'
 export { default as ListView } from './components/ListView.svelte'
 export { default as ToggleButton } from './components/ToggleButton.svelte'
 export { default as ExpandCollapse } from './components/ExpandCollapse.svelte'
+export { isMobileInput, isSubmitKey } from './keyboard-input'
+export { onEditorSubmit, guardSubmit } from './multiline-input'
 export { default as BooleanIcon } from './components/BooleanIcon.svelte'
 export { default as Expandable } from './components/Expandable.svelte'
 export { default as BarDashboard } from './components/BarDashboard.svelte'
@@ -362,6 +365,10 @@ export const deviceOptionsStore = writable<DeviceOptions>({
   minWidth: false,
   twoRows: false,
   firstDayOfWeek: 1
+})
+
+deviceOptionsStore.subscribe(({ isMobile }) => {
+  setMobileInput(isMobile)
 })
 
 export default uis
