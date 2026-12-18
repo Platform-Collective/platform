@@ -33,6 +33,7 @@
   export let preference: ViewletPreference | undefined = undefined
   export let loading = true
   export let disabled: boolean = false
+  export let allowInitialListSize = true
 
   const dispatch = createEventDispatcher()
 
@@ -91,7 +92,7 @@
 {#if viewlet}
   <div class="flex-row-center gap-2 reverse">
     {#if viewOptions}
-      <ViewOptionsButton {viewlet} {kind} {viewOptions} {disabled} />
+      <ViewOptionsButton {viewlet} {kind} {viewOptions} {disabled} {allowInitialListSize} />
     {/if}
     <ButtonIcon
       icon={view.icon.Configure}

@@ -75,6 +75,7 @@
         "NoGrouping": "그룹화 없음",
         "Grouping": "그룹화",
         "Ordering": "정렬",
+    "InitialListSize": "목록 초기 크기",
         "Manual": "수동",
         "Ascending": "오름차순",
         "Descending": "내림차순",

@@ -55,6 +55,8 @@
   import ListHeader from './ListHeader.svelte'
   import ListItem from './ListItem.svelte'
 
+  import { GROUP_INITIAL_SIZE, INITIAL_LIST_SIZE_KEY, autoLoadMore, getInitialListSize } from '../../list-auto-load'
+
   export let category: PrimitiveType | AggregateValue
   export let headerComponent: AttributeModel | undefined
   export let singleCat: boolean
@@ -98,7 +100,7 @@
   export let parentCategories: number = 0
   export let limiter: RateLimiter
   export let listProvider: SelectionFocusProvider
-  export let singleCategoryLimit = 50
+  export let singleCategoryLimit: number | undefined = undefined
   export let readonly: boolean = false
 
   $: lastLevel = level + 1 >= viewOptions.groupBy.length
@@ -108,11 +110,17 @@
   const docsQuery = createQuery()
 
   const autoFoldLimit = 20
-  const defaultLimit = 20
 
   let loading = false
-  $: initialLimit = !lastLevel ? undefined : singleCat ? singleCategoryLimit : defaultLimit
-  $: limit = initialLimit
+  $: initialLimit = !lastLevel
+    ? undefined
+    : (singleCategoryLimit ?? getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], GROUP_INITIAL_SIZE))
+  let limit: number | undefined
+  $: setInitialLimit(initialLimit)
+
+  function setInitialLimit(value: number | undefined): void {
+    limit = value
+  }
 
   $: selection = $focusStore.provider?.selection
 
@@ -183,6 +191,10 @@
 
   const dispatch = createEventDispatcher()
 
+  function loadNextPage(): void {
+    if (!loading && limit !== undefined) limit += GROUP_INITIAL_SIZE
+  }
+
   function limitGroup(items: Doc[], limit: number | undefined): Doc[] {
     const res = limit !== undefined ? items.slice(0, limit) : items
     return res
@@ -190,10 +202,11 @@
 
   function initCollapsed(singleCat: boolean, lastLevel: boolean, level: number): void {
     if (localStorage.getItem(categoryCollapseKey) === null) {
+      const foldLimit = lastLevel
+        ? autoFoldLimit
+        : ((level === 0 ? singleCategoryLimit : undefined) ?? GROUP_INITIAL_SIZE)
       collapsed =
-        (!disableHeader &&
-          !singleCat &&
-          itemProj.length > (lastLevel ? autoFoldLimit : singleCategoryLimit) / (level + 1)) ||
+        (!disableHeader && !singleCat && itemProj.length > foldLimit / (level + 1)) ||
         parentCategories > 10 ||
         (level > 1 && parentCategories > 5)
     }
@@ -657,9 +670,8 @@
                 on:mouseenter={() => {
                   $focusStore.focus = undefined
                 }}
-                on:click={() => {
-                  if (limit !== undefined) limit += 50
-                }}
+                on:click={loadNextPage}
+                use:autoLoadMore={{ count: HLimited, loading, loadMore: loadNextPage }}
               >
                 <span class="caption-color"><Label label={ui.string.ShowMore} /></span>
                 {#if loading}

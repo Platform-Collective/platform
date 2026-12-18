@@ -73,7 +73,7 @@
         bind:loading
         viewletQuery={{ _id: hr.viewlet.TableMember }}
       />
-      <ViewletSettingButton kind={'tertiary'} bind:viewlet bind:viewOptions />
+      <ViewletSettingButton kind={'tertiary'} bind:viewlet bind:viewOptions allowInitialListSize={false} />
       {#if !readonly}
         <Button id={hr.string.AddMember} icon={IconAdd} kind={'ghost'} on:click={createApp} />
       {/if}
