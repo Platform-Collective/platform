@@ -58,18 +58,31 @@ export function createViewFilterDraft (
   let visit: Visit | undefined
   let pending: Visit | undefined
   let scheduled: DraftWrite | undefined
+  const eventWindow = typeof window === 'undefined' ? undefined : window
+  const eventDocument = typeof document === 'undefined' ? undefined : document
 
-  function flush (): void {
-    if (scheduled === undefined) return
-    const { scope, value, timer } = scheduled
-    scheduled = undefined
-    clearTimeout(timer)
+  function write (scope: ViewFilterScope, value: string): void {
     try {
       void storage.write(scope, value).catch(reportError)
     } catch (error) {
       reportError(error)
     }
   }
+
+  function flush (): void {
+    if (scheduled === undefined) return
+    const { scope, value, timer } = scheduled
+    scheduled = undefined
+    clearTimeout(timer)
+    write(scope, value)
+  }
+
+  function flushWhenHidden (): void {
+    if (eventDocument?.visibilityState === 'hidden') flush()
+  }
+
+  eventWindow?.addEventListener('pagehide', flush)
+  eventDocument?.addEventListener('visibilitychange', flushWhenHidden)
 
   return {
     enter (scope, savedView, override) {
@@ -107,12 +120,19 @@ export function createViewFilterDraft (
       try {
         const value = JSON.stringify(filters)
         clearTimeout(scheduled?.timer)
-        scheduled = { scope: visit.scope, value, timer: setTimeout(flush, WRITE_DELAY_MS) }
+        scheduled = undefined
+        if (filters.length === 0) {
+          write(visit.scope, value)
+        } else {
+          scheduled = { scope: visit.scope, value, timer: setTimeout(flush, WRITE_DELAY_MS) }
+        }
       } catch (error) {
         reportError(error)
       }
     },
     dispose () {
+      eventWindow?.removeEventListener('pagehide', flush)
+      eventDocument?.removeEventListener('visibilitychange', flushWhenHidden)
       visit = undefined
       pending = undefined
       flush()

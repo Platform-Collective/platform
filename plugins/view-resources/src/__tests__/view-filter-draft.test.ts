@@ -12,6 +12,34 @@ const priority = [
 ] as unknown as Filter[]
 const saved = [{ ...priority[0], value: ['low'] }]
 
+function installLifecycle () {
+  const windowEvents = new EventTarget()
+  const documentEvents = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: windowEvents })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: documentEvents })
+
+  function restoreGlobal (name: 'window' | 'document', descriptor: PropertyDescriptor | undefined): void {
+    if (descriptor === undefined) {
+      Reflect.deleteProperty(globalThis, name)
+    } else {
+      Object.defineProperty(globalThis, name, descriptor)
+    }
+  }
+
+  return {
+    windowEvents,
+    documentEvents,
+    removePagehide: jest.spyOn(windowEvents, 'removeEventListener'),
+    removeVisibilitychange: jest.spyOn(documentEvents, 'removeEventListener'),
+    restore: () => {
+      restoreGlobal('window', windowDescriptor)
+      restoreGlobal('document', documentDescriptor)
+    }
+  }
+}
+
 describe('view filter drafts', () => {
   it('keeps modes and projects independent and excludes transient URL state', () => {
     expect(scope.key).not.toBe(other.key)
@@ -42,6 +70,90 @@ describe('view filter drafts', () => {
       draft.dispose()
       expect(storage.write).toHaveBeenCalledTimes(1)
     } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('writes a clear immediately without running timers', () => {
+    jest.useFakeTimers()
+    try {
+      const write = jest.fn(async () => {})
+      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
+      draft.enter(scope, false)
+      draft.edit(scope.key, [])
+      expect(write).toHaveBeenCalledWith(scope, '[]')
+      jest.runOnlyPendingTimers()
+      expect(write).toHaveBeenCalledTimes(1)
+      draft.dispose()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('cancels an older pending edit when clearing', () => {
+    jest.useFakeTimers()
+    try {
+      const write = jest.fn(async () => {})
+      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
+      draft.enter(scope, false)
+      draft.edit(scope.key, priority)
+      draft.edit(scope.key, [])
+      expect(write.mock.calls).toEqual([[scope, '[]']])
+      jest.runOnlyPendingTimers()
+      expect(write).toHaveBeenCalledTimes(1)
+      draft.dispose()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it.each(['pagehide', 'hidden'])('flushes a pending edit on %s', (event) => {
+    jest.useFakeTimers()
+    const lifecycle = installLifecycle()
+    try {
+      const write = jest.fn(async () => {})
+      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
+      draft.enter(scope, false)
+      draft.edit(scope.key, priority)
+      if (event === 'pagehide') {
+        lifecycle.windowEvents.dispatchEvent(new Event('pagehide'))
+      } else {
+        lifecycle.documentEvents.dispatchEvent(new Event('visibilitychange'))
+        expect(write).not.toHaveBeenCalled()
+        lifecycle.documentEvents.visibilityState = 'hidden'
+        lifecycle.documentEvents.dispatchEvent(new Event('visibilitychange'))
+      }
+      expect(write).toHaveBeenCalledWith(scope, JSON.stringify(priority))
+      jest.runOnlyPendingTimers()
+      expect(write).toHaveBeenCalledTimes(1)
+      draft.dispose()
+    } finally {
+      lifecycle.restore()
+      jest.useRealTimers()
+    }
+  })
+
+  it('removes lifecycle listeners on dispose', () => {
+    jest.useFakeTimers()
+    const lifecycle = installLifecycle()
+    try {
+      const write = jest.fn(async () => {})
+      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
+      draft.enter(scope, false)
+      draft.edit(scope.key, priority)
+      draft.dispose()
+      expect(write).toHaveBeenCalledTimes(1)
+      expect(lifecycle.removePagehide).toHaveBeenCalledWith('pagehide', expect.any(Function))
+      expect(lifecycle.removeVisibilitychange).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+
+      write.mockClear()
+      lifecycle.windowEvents.dispatchEvent(new Event('pagehide'))
+      lifecycle.documentEvents.visibilityState = 'hidden'
+      lifecycle.documentEvents.dispatchEvent(new Event('visibilitychange'))
+      jest.runOnlyPendingTimers()
+      expect(write).not.toHaveBeenCalled()
+    } finally {
+      lifecycle.restore()
       jest.useRealTimers()
     }
   })
@@ -140,7 +252,7 @@ describe('view filter drafts', () => {
 
   it('persists clearing while a saved view is still selected', () => {
     const write = jest.fn(async () => {})
-    const draft = createViewFilterDraft({ read: jest.fn(), write }, jest.fn(), jest.fn())
+    const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
     draft.enter(scope, true)
     draft.edit(scope.key, [])
     draft.dispose()
