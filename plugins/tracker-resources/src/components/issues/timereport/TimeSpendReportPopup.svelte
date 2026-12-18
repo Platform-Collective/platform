@@ -20,12 +20,21 @@
   import presentation, { Card, getClientWithTxErrors } from '@hcengineering/presentation'
   import { UserBox } from '@hcengineering/contact-resources'
   import { Issue, TimeReportDayType, TimeSpendReport } from '@hcengineering/tracker'
-  import { addNotification, Button, DatePresenter, EditBox, Label, NotificationSeverity } from '@hcengineering/ui'
+  import {
+    addNotification,
+    Button,
+    DatePresenter,
+    EditBox,
+    Label,
+    NotificationSeverity,
+    themeStore
+  } from '@hcengineering/ui'
   import { SimpleNotification } from '@hcengineering/view-resources'
   import tracker from '../../../plugin'
   import { getTimeReportDate, getTimeReportDayType } from '../../../utils'
   import TitlePresenter from '../TitlePresenter.svelte'
   import TimeReportDayDropdown from './TimeReportDayDropdown.svelte'
+  import { formatTimeReportValue, parseTimeReportValue } from './timeReportValue'
   import { saveTimeSpendReport } from './create-time-spend-report'
   import type { IssueTimerWarning } from './issue-timer'
 
@@ -36,7 +45,7 @@
   export let assignee: Ref<Employee> | null | undefined = issue?.assignee as Ref<Employee>
 
   export let value: TimeSpendReport | undefined
-  export let placeholder: IntlString = tracker.string.TimeSpendReportValue
+  export let placeholder: IntlString = tracker.string.TimeSpendReportValuePlaceholder
   export let defaultTimeReportDay: TimeReportDayType = TimeReportDayType.PreviousWorkDay
   // Prefill a new report, e.g. with the time measured by an issue timer, and reuse its ID so retries cannot duplicate it.
   export let initialValue: Partial<Pick<TimeSpendReport, 'date' | 'value' | 'description'>> | undefined = undefined
@@ -51,6 +60,32 @@
   }
 
   let selectedTimeReportDay = getTimeReportDayType(data.date)
+
+  const initialDuration = data.value
+  let valueText = formatTimeReportValue(initialDuration)
+  let valueEdited = false
+  let hourUnits: string[] = []
+  let minuteUnits: string[] = []
+
+  $: void loadUnits($themeStore.language)
+
+  async function loadUnits(language: string): Promise<void> {
+    try {
+      hourUnits = [await translate(tracker.string.HourLabel, {}, language)]
+      minuteUnits = [await translate(tracker.string.MinuteLabel, {}, language)]
+    } catch {}
+  }
+
+  $: data.value = valueEdited ? parseTimeReportValue(valueText, hourUnits, minuteUnits) : initialDuration
+
+  function setValue(hours: number): void {
+    valueEdited = true
+    valueText = formatTimeReportValue(hours)
+  }
+
+  function handleValueInput(): void {
+    valueEdited = true
+  }
 
   export function canClose(): boolean {
     return true
@@ -84,7 +119,7 @@
   label={value === undefined ? tracker.string.TimeSpendReportAdd : tracker.string.TimeSpendReportValue}
   {canSave}
   okAction={save}
-  gap={'gapV-4'}
+  gap="gapV-4"
   on:close
   okLabel={value === undefined ? presentation.string.Create : presentation.string.Save}
   on:changeContent
@@ -107,59 +142,61 @@
   <div class="flex-row-center gap-2">
     <EditBox
       autoFocus
-      bind:value={data.value}
+      bind:value={valueText}
       {placeholder}
-      maxWidth={'9rem'}
-      format={'number'}
-      maxDigitsAfterPoint={3}
-      kind={'editbox'}
+      maxWidth="9rem"
+      kind="editbox"
+      on:input={handleValueInput}
     />
-    <Button kind={'link-bordered'} on:click={() => (data.value = 0.25)}>
+    {#if data.value !== undefined && Number.isFinite(data.value) && data.value !== 0}
+      <span class="flex-no-shrink content-dark-color">= {formatTimeReportValue(data.value)}</span>
+    {/if}
+    <Button kind="link-bordered" on:click={() => setValue(0.25)}>
       <span slot="content">15<Label label={tracker.string.MinuteLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => (data.value = 0.5)}>
+    <Button kind="link-bordered" on:click={() => setValue(0.5)}>
       <span slot="content">30<Label label={tracker.string.MinuteLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => (data.value = 1)}>
+    <Button kind="link-bordered" on:click={() => setValue(1)}>
       <span slot="content">1<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => (data.value = 2)}>
+    <Button kind="link-bordered" on:click={() => setValue(2)}>
       <span slot="content">2<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => (data.value = 4)}>
+    <Button kind="link-bordered" on:click={() => setValue(4)}>
       <span slot="content">4<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => (data.value = 6)}>
+    <Button kind="link-bordered" on:click={() => setValue(6)}>
       <span slot="content">6<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => (data.value = 7)}>
+    <Button kind="link-bordered" on:click={() => setValue(7)}>
       <span slot="content">7<Label label={tracker.string.HourLabel} /></span>
     </Button>
-    <Button kind={'link-bordered'} on:click={() => (data.value = 8)}>
+    <Button kind="link-bordered" on:click={() => setValue(8)}>
       <span slot="content">8<Label label={tracker.string.HourLabel} /></span>
     </Button>
   </div>
-  <EditBox bind:value={data.description} placeholder={tracker.string.TimeSpendReportDescription} kind={'editbox'} />
+  <EditBox bind:value={data.description} placeholder={tracker.string.TimeSpendReportDescription} kind="editbox" />
   <svelte:fragment slot="pool">
     <UserBox
       _class={contact.mixin.Employee}
       label={contact.string.Employee}
-      kind={'regular'}
-      size={'large'}
+      kind="regular"
+      size="large"
       bind:value={data.employee}
       showNavigate={false}
     />
     <TimeReportDayDropdown
-      kind={'regular'}
-      size={'large'}
+      kind="regular"
+      size="large"
       bind:selected={selectedTimeReportDay}
       on:selected={({ detail }) => (data.date = getTimeReportDate(detail))}
     />
     <DatePresenter
       bind:value={data.date}
       editable
-      kind={'regular'}
-      size={'large'}
+      kind="regular"
+      size="large"
       on:change={({ detail }) => (selectedTimeReportDay = getTimeReportDayType(detail))}
     />
   </svelte:fragment>
