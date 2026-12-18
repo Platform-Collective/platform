@@ -279,6 +279,8 @@
     "AddedAsBlocking": "标记为阻塞",
 
     "IssueTemplate": "模板",
+    "TemplateDeleteEffect": "{count, plural, =1 {要从项目中删除此模板吗？创建新问题时将无法使用此模板。已创建的问题会保留。} other {要从各自的项目中删除选中的 # 个模板吗？创建新问题时将无法使用这些模板。已创建的问题会保留。}}",
+    "TemplateLinkedDeleteEffect": "{count, plural, =1 {要从项目中删除此模板吗？创建新问题时将无法使用此模板。已创建的问题会保留。新建关联类型的职位空缺时，也不会再通过此模板创建问题。} other {要从各自的项目中删除选中的 # 个模板吗？创建新问题时将无法使用这些模板。已创建的问题会保留。 新建关联类型的职位空缺时，也不会再通过已删除的模板创建问题。}}",
     "IssueTemplates": "模板",
     "NewProcess": "新模板",
     "SaveProcess": "保存模板",

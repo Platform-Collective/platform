@@ -276,6 +276,8 @@
     "AddedAsBlocking": "Oznaczono jako blokujące",
 
     "IssueTemplate": "Szablon",
+    "TemplateDeleteEffect": "{count, plural, =1 {Usunąć ten szablon z projektu? Nie będzie już dostępny dla nowych zgłoszeń. Utworzone wcześniej zgłoszenia pozostaną.} other {Usunąć wybrane szablony z projektów (liczba: #)? Nie będą już dostępne dla nowych zgłoszeń. Utworzone wcześniej zgłoszenia pozostaną.}}",
+    "TemplateLinkedDeleteEffect": "{count, plural, =1 {Usunąć ten szablon z projektu? Nie będzie już dostępny dla nowych zgłoszeń. Utworzone wcześniej zgłoszenia pozostaną. Nowe oferty pracy powiązanego typu przestaną też tworzyć zgłoszenia z tego szablonu.} other {Usunąć wybrane szablony z projektów (liczba: #)? Nie będą już dostępne dla nowych zgłoszeń. Utworzone wcześniej zgłoszenia pozostaną. Nowe oferty pracy powiązanych typów przestaną tworzyć zgłoszenia z usuniętych szablonów.}}",
     "IssueTemplates": "Szablony",
     "NewProcess": "Nowy szablon",
     "SaveProcess": "Zapisz szablon",

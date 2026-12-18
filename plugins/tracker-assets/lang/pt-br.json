@@ -264,6 +264,8 @@
     "AddedAsBlocked": "Marcado como bloqueado",
     "AddedAsBlocking": "Marcado como bloqueador",
     "IssueTemplate": "Modelo",
+    "TemplateDeleteEffect": "{count, plural, =1 {Excluir este modelo do projeto? Ele não estará mais disponível para novas tarefas. As tarefas já criadas serão mantidas.} other {Excluir os # modelos selecionados dos respectivos projetos? Eles não estarão mais disponíveis para novas tarefas. As tarefas já criadas serão mantidas.}}",
+    "TemplateLinkedDeleteEffect": "{count, plural, =1 {Excluir este modelo do projeto? Ele não estará mais disponível para novas tarefas. As tarefas já criadas serão mantidas. As novas vagas de um tipo vinculado também deixarão de criar tarefas a partir deste modelo.} other {Excluir os # modelos selecionados dos respectivos projetos? Eles não estarão mais disponíveis para novas tarefas. As tarefas já criadas serão mantidas. As novas vagas de tipos vinculados deixarão de criar tarefas a partir dos modelos excluídos.}}",
     "IssueTemplates": "Modelos",
     "NewProcess": "Novo Modelo",
     "SaveProcess": "Guardar Modelo",

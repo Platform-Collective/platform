@@ -104,6 +104,7 @@ import {
   issueTitleProvider,
   resolveLocation
 } from './issues'
+import { deleteIssueTemplate } from './delete-issue-template'
 import tracker from './plugin'
 import { copyIssueBranch } from './copy-issue-branch'
 import { formatIssueValue } from './issueTableFormatter'
@@ -579,6 +580,7 @@ export default async (): Promise<Resources> => ({
     EditProject: editProject,
     DeleteMilestone: deleteMilestone,
     DeleteProject: deleteProject,
+    DeleteIssueTemplate: deleteIssueTemplate,
     DeleteIssue: deleteIssue
   },
   messageActionImpl: messageIssueResources.messageActionImpl,

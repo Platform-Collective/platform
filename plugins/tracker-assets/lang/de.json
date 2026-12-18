@@ -310,6 +310,8 @@
     "AddedAsBlocking": "Als blockierend markiert",
 
     "IssueTemplate": "Vorlage",
+    "TemplateDeleteEffect": "{count, plural, =1 {Diese Vorlage aus ihrem Projekt löschen? Sie steht für neue Vorgänge nicht mehr zur Verfügung. Bereits erstellte Vorgänge bleiben erhalten.} other {# ausgewählte Vorlagen aus ihren Projekten löschen? Sie stehen für neue Vorgänge nicht mehr zur Verfügung. Bereits erstellte Vorgänge bleiben erhalten.}}",
+    "TemplateLinkedDeleteEffect": "{count, plural, =1 {Diese Vorlage aus ihrem Projekt löschen? Sie steht für neue Vorgänge nicht mehr zur Verfügung. Bereits erstellte Vorgänge bleiben erhalten. Beim Anlegen neuer Stellen eines verknüpften Typs entstehen auch keine Vorgänge mehr aus dieser Vorlage.} other {# ausgewählte Vorlagen aus ihren Projekten löschen? Sie stehen für neue Vorgänge nicht mehr zur Verfügung. Bereits erstellte Vorgänge bleiben erhalten. Neue Stellen verknüpfter Typen erstellen keine Vorgänge mehr aus den gelöschten Vorlagen.}}",
     "IssueTemplates": "Vorlagen",
     "NewProcess": "Neue Vorlage",
     "SaveProcess": "Vorlage speichern",
