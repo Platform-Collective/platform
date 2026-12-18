@@ -31,7 +31,7 @@ import { readFileSync } from 'fs'
 import * as yaml from 'js-yaml'
 import mammoth from 'mammoth'
 import { join } from 'path'
-import { API_TOKEN_ENV, type CredentialOptions, type ImportCredentials, resolveCredentials } from './credentials'
+import { API_TOKEN_ENV, type CredentialOptions, resolveCredentials } from './credentials'
 
 class ConsoleLogger implements Logger {
   log (msg: string, data?: any): void {
@@ -50,12 +50,11 @@ class ConsoleLogger implements Logger {
 /**
  * @public
  */
-export function importTool (): void {
+export async function importTool (): Promise<void> {
   function getFrontUrl (): string {
     const frontUrl = process.env.FRONT_URL
     if (frontUrl === undefined) {
-      console.error('please provide front url')
-      process.exit(1)
+      throw new Error('Please provide the front URL through FRONT_URL')
     }
     return frontUrl
   }
@@ -67,15 +66,9 @@ export function importTool (): void {
     workspaceUrl: string,
     f: (client: TxOperations, uploader: FileUploader) => Promise<void>
   ): Promise<void> {
-    let auth: ImportCredentials
-    try {
-      auth = resolveCredentials(credentials)
-    } catch (err: any) {
-      console.error(err.message)
-      process.exit(1)
-    }
-    if (workspaceUrl === '') {
-      return
+    const auth = resolveCredentials(credentials)
+    if (workspaceUrl.trim() === '') {
+      throw new Error('Please provide a workspace URL')
     }
     const config = await (await fetch(concatLink(getFrontUrl(), '/config.json'))).json()
     console.log('Setting up Accounts URL: ', config.ACCOUNTS_URL)
@@ -88,8 +81,7 @@ export function importTool (): void {
       const unauthAccountClient = getAccountClient()
       const loginInfo = await unauthAccountClient.login(auth.user, auth.password)
       if (loginInfo.token === undefined || loginInfo.account === undefined || loginInfo.socialId === undefined) {
-        console.log('Login failed for user: ', auth.user)
-        return
+        throw new Error(`Login failed for user: ${auth.user}`)
       }
       token = loginInfo.token
       socialId = loginInfo.socialId
@@ -106,12 +98,10 @@ export function importTool (): void {
     const allWorkspaces = await accountClient.getUserWorkspaces()
     const workspaces = allWorkspaces.filter((ws) => ws.url === workspaceUrl)
     if (workspaces.length < 1) {
-      console.log('Workspace not found: ', workspaceUrl)
-      return
+      throw new Error(`Workspace not found: ${workspaceUrl}`)
     }
     console.log('Workspace found')
     const selectedWs = await accountClient.selectWorkspace(workspaces[0].url)
-    console.log({ ...selectedWs, token: '***' })
 
     console.log('Connecting to Transactor URL: ', selectedWs.endpoint)
     const connection = await createClient(selectedWs.endpoint, selectedWs.token)
@@ -124,10 +114,9 @@ export function importTool (): void {
     )
     try {
       await f(client, fileUploader)
-    } catch (err: any) {
-      console.error(err)
+    } finally {
+      await connection.close()
     }
-    await connection.close()
   }
 
   // import-notion-with-teamspaces /home/anna/work/notion/pages/exported --workspace ws1 --user user1 --password 1234
@@ -226,5 +215,5 @@ export function importTool (): void {
       await converter.flush()
     })
 
-  program.parse(process.argv)
+  await program.parseAsync(process.argv)
 }

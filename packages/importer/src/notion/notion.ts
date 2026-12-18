@@ -14,7 +14,6 @@
 //
 import {
   type AttachedData,
-  type Blob,
   type Data,
   type Ref,
   type TxOperations,
@@ -78,11 +77,23 @@ export async function importNotion (
   teamspace?: string
 ): Promise<void> {
   const files = await getFilesForImport(dir)
+  if (!files.some((file) => file.name.endsWith(MD_EXTENSION) || file.name.endsWith(CSV_EXTENSION))) {
+    console.error('No teamspaces found in directory: ', dir)
+    throw new Error('No teamspaces found in directory: ' + dir)
+  }
 
   const fileMetaMap = new Map<string, FileMetadata>()
   const documentMetaMap = new Map<string, DocumentMetadata>()
 
   await collectMetadata(dir, files, fileMetaMap, documentMetaMap)
+  const hasActionableContent = [...fileMetaMap.values()].some(
+    (meta) =>
+      !meta.isFolder && (meta.extension === MD_EXTENSION || (meta.extension === CSV_EXTENSION && meta.hasChildren))
+  )
+  if (!hasActionableContent) {
+    console.error('No teamspaces found in directory: ', dir)
+    throw new Error('No teamspaces found in directory: ' + dir)
+  }
   console.log(fileMetaMap)
   console.log(documentMetaMap)
 
@@ -90,7 +101,7 @@ export async function importNotion (
     const spaceIdMap = await createTeamspaces(fileMetaMap, client)
     if (spaceIdMap.size === 0) {
       console.error('No teamspaces found in directory: ', dir)
-      return
+      throw new Error('No teamspaces found in directory: ' + dir)
     }
     await importFiles(client, fileUploader, fileMetaMap, documentMetaMap, spaceIdMap)
   } else {
@@ -405,10 +416,13 @@ async function importAttachment (
   }
 
   const file = new File([new Uint8Array(data)], docMeta.name)
-  await fileUploader.uploadFile(docMeta.id, file)
+  const uploadResult = await fileUploader.uploadFile(docMeta.id, file)
+  if (!uploadResult.success) {
+    throw new Error('Failed to upload attachment file: ' + docMeta.name)
+  }
 
   const attachedData: AttachedData<Attachment> = {
-    file: docMeta.id as Ref<Blob>,
+    file: uploadResult.id,
     name: docMeta.name,
     lastModified: Date.now(),
     type: file.type,
