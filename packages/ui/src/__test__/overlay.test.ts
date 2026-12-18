@@ -719,8 +719,7 @@ describe('overlay closes once and restores focus', () => {
         guard.mock.calls.length === 1 &&
         published.length === 0
       const go = jest.spyOn(history, 'go')
-      const positiveMoves = (): number =>
-        go.mock.calls.filter(([delta]) => delta !== undefined && delta > 0).length
+      const positiveMoves = (): number => go.mock.calls.filter(([delta]) => delta !== undefined && delta > 0).length
       window.addEventListener('popstate', listener)
       try {
         await openOverlay('create', trigger, mode === 'unguarded' ? undefined : guard)
