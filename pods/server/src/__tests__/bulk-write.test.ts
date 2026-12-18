@@ -101,7 +101,7 @@ class TestStorage extends BaseMiddleware {
   readonly writes: Tx[] = []
   private spaceLookups = 0
 
-  constructor(
+  constructor (
     context: PipelineContext,
     readonly data: DbAdapter,
     private readonly hooks: StorageHooks
@@ -109,7 +109,7 @@ class TestStorage extends BaseMiddleware {
     super(context)
   }
 
-  override async findAll<T extends Doc>(
+  override async findAll<T extends Doc> (
     _ctx: MeasureContext<SessionData>,
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
@@ -124,7 +124,7 @@ class TestStorage extends BaseMiddleware {
     return await this.data.findAll(_ctx, _class, query, options)
   }
 
-  override async groupBy<T>(_ctx: MeasureContext<SessionData>, domain: Domain, field: string): Promise<Map<T, number>> {
+  override async groupBy<T> (_ctx: MeasureContext<SessionData>, domain: Domain, field: string): Promise<Map<T, number>> {
     const result = new Map<T, number>()
     for (const doc of await this.data.findAll(_ctx, core.class.Doc, {})) {
       if (this.context.hierarchy.getDomain(doc._class) !== domain) continue
@@ -135,12 +135,12 @@ class TestStorage extends BaseMiddleware {
   }
 
   /** Storage-level read by ID: every class of the domain, independent of read access. */
-  async load(ctx: MeasureContext, domain: Domain, ids: Ref<Doc>[]): Promise<Doc[]> {
+  async load (ctx: MeasureContext, domain: Domain, ids: Ref<Doc>[]): Promise<Doc[]> {
     const docs = await this.data.load(ctx, domain, ids)
     return docs.filter((doc) => this.context.hierarchy.getDomain(doc._class) === domain)
   }
 
-  override async tx(_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
+  override async tx (_ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
     this.writes.push(...txes)
     for (const tx of txes) {
       if (tx._class === core.class.TxCreateDoc) {
@@ -425,7 +425,7 @@ describe('bulk write HTTP', () => {
     })
   })
 
-  async function post(
+  async function post (
     key: string,
     body: unknown,
     bearer = token,
@@ -440,7 +440,7 @@ describe('bulk write HTTP', () => {
     })
   }
 
-  async function postWithAuthorization(key: string, authorization?: string): Promise<globalThis.Response> {
+  async function postWithAuthorization (key: string, authorization?: string): Promise<globalThis.Response> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Idempotency-Key': key }
     if (authorization !== undefined) headers.Authorization = authorization
     return await fetch(`${baseUrl}/bulk-write/${WORKSPACE}`, {
@@ -450,24 +450,24 @@ describe('bulk write HTTP', () => {
     })
   }
 
-  function group(space = MEMBER, count = 1): { space: Ref<Space>; documents: Array<typeof DOCUMENT> } {
+  function group (space = MEMBER, count = 1): { space: Ref<Space>; documents: Array<typeof DOCUMENT> } {
     return { space, documents: Array.from({ length: count }, () => DOCUMENT) }
   }
 
-  function withId(id: Ref<Doc>, _class = EXAMPLE): { _id: Ref<Doc>; class: Ref<Class<Doc>>; attributes: {} } {
+  function withId (id: Ref<Doc>, _class = EXAMPLE): { _id: Ref<Doc>; class: Ref<Class<Doc>>; attributes: {} } {
     return { ...DOCUMENT, _id: id, class: _class }
   }
 
-  function writes(): Tx[] {
+  function writes (): Tx[] {
     return storage.writes
   }
 
-  async function seed(_class: Ref<Class<Doc>>, space: Ref<Space>, id: Ref<Doc>): Promise<void> {
+  async function seed (_class: Ref<Class<Doc>>, space: Ref<Space>, id: Ref<Doc>): Promise<void> {
     await storage.data.tx(operation, spaces.createTxCreateDoc(_class, space, {}, id))
   }
 
   /** Changes a space the way the server does, so the read-access state follows. */
-  async function updateSpace(id: Ref<Space>, operations: DocumentUpdate<Space>): Promise<void> {
+  async function updateSpace (id: Ref<Space>, operations: DocumentUpdate<Space>): Promise<void> {
     await head.tx(operation, [spaces.createTxUpdateDoc(core.class.Space, core.space.Space, id, operations)])
   }
 

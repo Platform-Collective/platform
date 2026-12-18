@@ -61,7 +61,7 @@ interface Receipt {
 }
 
 export class BulkWriteError extends Error {
-  constructor(
+  constructor (
     readonly status: number,
     readonly code: string,
     readonly retryAfterMs?: number
@@ -70,22 +70,22 @@ export class BulkWriteError extends Error {
   }
 }
 
-function capacityRetryAfter(expiries: number[], now: number): number {
+function capacityRetryAfter (expiries: number[], now: number): number {
   const finite = expiries.filter(Number.isFinite)
   const earliest = finite.length > 0 ? Math.min(...finite) : now + 1000
   // Whole seconds with jitter, so that both retry headers describe the same delay.
   return Math.max(1, Math.ceil((earliest - now) / 1000 + Math.random())) * 1000
 }
 
-function record(value: unknown): value is Record<string, unknown> {
+function record (value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function isReference(value: unknown): value is string {
+function isReference (value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 160 && !/[^A-Za-z0-9_.:@-]/.test(value)
 }
 
-function isSafeValue(value: unknown, depth = 0): boolean {
+function isSafeValue (value: unknown, depth = 0): boolean {
   if (depth > 20) return false
   if (Array.isArray(value)) return value.every((item) => isSafeValue(item, depth + 1))
   if (record(value)) {
@@ -102,7 +102,7 @@ function isSafeValue(value: unknown, depth = 0): boolean {
   return typeof value !== 'number' || Number.isFinite(value)
 }
 
-function parseBatch(body: Buffer): Batch {
+function parseBatch (body: Buffer): Batch {
   let payload: unknown
   try {
     payload = JSON.parse(body.toString('utf8'))
@@ -170,7 +170,7 @@ const DOCUMENT_FIELDS = new Set([
   'collection'
 ])
 
-function canCreate(hierarchy: Hierarchy, item: BulkDocument): boolean {
+function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
   if (hierarchy.findClass(item.class)?.kind !== ClassifierKind.CLASS) return false
   // A class has to opt in. The exclusions below stay as a second line of defence.
   if (hierarchy.classHierarchyMixin(item.class, core.mixin.BulkCreate)?.enabled !== true) return false
@@ -206,7 +206,7 @@ function canCreate(hierarchy: Hierarchy, item: BulkDocument): boolean {
   })
 }
 
-async function writableSpaces(ctx: ClientSessionCtx, session: Session, ids: Ref<Space>[]): Promise<Set<Ref<Space>>> {
+async function writableSpaces (ctx: ClientSessionCtx, session: Session, ids: Ref<Space>[]): Promise<Set<Ref<Space>>> {
   // The read goes through the session, so a space outside the read access of the account is not returned.
   const spaces = await session.findAllRaw(ctx, core.class.Space, { _id: { $in: ids } }, { limit: ids.length })
   const hierarchy = ctx.pipeline.context.hierarchy
@@ -218,7 +218,7 @@ async function writableSpaces(ctx: ClientSessionCtx, session: Session, ids: Ref<
 }
 
 /** Reads documents through the session, which applies the read access of the account. */
-async function readableIds(ctx: ClientSessionCtx, session: Session, docs: Doc[]): Promise<Set<Ref<Doc>>> {
+async function readableIds (ctx: ClientSessionCtx, session: Session, docs: Doc[]): Promise<Set<Ref<Doc>>> {
   const result = new Set<Ref<Doc>>()
   for (const [_class, classDocs] of groupByArray(docs, (doc) => doc._class)) {
     const ids = classDocs.map((doc) => doc._id)
@@ -235,7 +235,7 @@ async function readableIds(ctx: ClientSessionCtx, session: Session, docs: Doc[])
  * that the endpoint does not confirm whether such a document exists.
  * Returns undefined when the pipeline has no storage-level access.
  */
-async function checkSuppliedIds(
+async function checkSuppliedIds (
   ctx: ClientSessionCtx,
   session: Session,
   group: BulkGroup,
@@ -264,7 +264,7 @@ async function checkSuppliedIds(
 /**
  * Verifies each adapter-confirmed create against its storage domain using the normalized document.
  */
-async function storedCompletely(ctx: ClientSessionCtx, written: Doc[]): Promise<boolean> {
+async function storedCompletely (ctx: ClientSessionCtx, written: Doc[]): Promise<boolean> {
   const storage = ctx.pipeline.context.lowLevelStorage
   if (storage === undefined) return false
   const hierarchy = ctx.pipeline.context.hierarchy
@@ -304,7 +304,7 @@ export class BulkWrite {
    * Runs the operation alone for its workspace: earlier turns finish first. The turn ends when the
    * operation settles, whether it resolves or rejects.
    */
-  private async inTurn<T>(workspace: WorkspaceUuid, operation: () => Promise<T>): Promise<T> {
+  private async inTurn<T> (workspace: WorkspaceUuid, operation: () => Promise<T>): Promise<T> {
     const previous = this.turns.get(workspace) ?? Promise.resolve()
     let release: () => void = () => {}
     const turn = new Promise<void>((resolve) => {
@@ -326,7 +326,7 @@ export class BulkWrite {
    * Checks one group and submits it as a single apply. Errors that escape show that a check before the
    * submission failed; the group was not submitted then.
    */
-  private async executeGroup(
+  private async executeGroup (
     ctx: ClientSessionCtx,
     session: Session,
     group: BulkGroup,
@@ -380,7 +380,7 @@ export class BulkWrite {
     })
   }
 
-  async run(ctx: ClientSessionCtx, session: Session, key: string | undefined, body: Buffer): Promise<GroupResult[]> {
+  async run (ctx: ClientSessionCtx, session: Session, key: string | undefined, body: Buffer): Promise<GroupResult[]> {
     const account = session.getRawAccount()
     if (!hasAccountRole(account, AccountRole.User) || session.token.grant !== undefined || session.isUpgradeClient()) {
       throw new BulkWriteError(403, 'forbidden')

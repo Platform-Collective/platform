@@ -82,19 +82,19 @@ const sendError = (res: ExpressResponse, code: number, data: any): void => {
   res.end(JSON.stringify(data))
 }
 
-function parseBearerToken(authorization: string | undefined): string | undefined {
+function parseBearerToken (authorization: string | undefined): string | undefined {
   return /^Bearer +(\S+)$/i.exec(authorization ?? '')?.[1]
 }
 
 // Both headers describe the same delay. Every 429 of this file sends them as a pair.
-function retryAfterHeaders(retryAfterMs: number): OutgoingHttpHeaders {
+function retryAfterHeaders (retryAfterMs: number): OutgoingHttpHeaders {
   return {
     'Retry-After': `${Math.max(Math.round(retryAfterMs / 1000), 1)}`,
     'Retry-After-ms': `${retryAfterMs}`
   }
 }
 
-function rateLimitToHeaders(rateLimit?: RateLimitInfo): OutgoingHttpHeaders {
+function rateLimitToHeaders (rateLimit?: RateLimitInfo): OutgoingHttpHeaders {
   if (rateLimit === undefined) {
     return {}
   }
@@ -107,7 +107,7 @@ function rateLimitToHeaders(rateLimit?: RateLimitInfo): OutgoingHttpHeaders {
   }
 }
 
-async function sendJson(
+async function sendJson (
   req: Request,
   res: ExpressResponse,
   result: any,
@@ -159,7 +159,7 @@ async function sendJson(
   res.end(body)
 }
 
-export function registerRPC(
+export function registerRPC (
   app: Express,
   sessions: SessionManager,
   ctx: MeasureContext,
@@ -169,7 +169,7 @@ export function registerRPC(
   const rpcSessions = new Map<string, RPCClientInfo>()
   const handleBatch = createBatchHandler(batchRegistry)
 
-  function getAccountClient(token?: string): AccountClient {
+  function getAccountClient (token?: string): AccountClient {
     return getAccountClientRaw(accountsUrl, token)
   }
 
@@ -178,7 +178,7 @@ export function registerRPC(
   // space-membership, role and read-only checks. They must only be reachable by trusted
   // system/service accounts. Regular clients must go through `/api/v1/tx`, which is
   // executed via the permission-checked `session.txRaw` path.
-  function ensureSystemAccount(session: Session, res: ExpressResponse): boolean {
+  function ensureSystemAccount (session: Session, res: ExpressResponse): boolean {
     if (session.getUser() !== systemAccountUuid) {
       sendError(res, 403, { message: 'Forbidden: system account required for direct operations' })
       return false
@@ -202,7 +202,7 @@ export function registerRPC(
     }
   })
 
-  async function withSession(
+  async function withSession (
     req: Request,
     res: ExpressResponse,
     method: string,
@@ -577,7 +577,7 @@ export function registerRPC(
       const rops = new TxOperations(client, pid)
 
       const hierarchy = ctx.pipeline.context.hierarchy
-      async function doOp(): Promise<any> {
+      async function doOp (): Promise<any> {
         if (hierarchy.isDerived(request._class, core.class.AttachedDoc)) {
           return await rops.updateCollection(
             request._class,
@@ -928,7 +928,7 @@ export function registerRPC(
   })
 }
 
-function createClosingSocket(rawToken: string, rpcSessions: Map<string, RPCClientInfo>): ConnectionSocket {
+function createClosingSocket (rawToken: string, rpcSessions: Map<string, RPCClientInfo>): ConnectionSocket {
   return {
     id: rawToken,
     isClosed: false,

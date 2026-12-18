@@ -93,18 +93,18 @@ import {
 import { readBoundedCursor } from './bounded-read'
 import { DBCollectionHelper, getMongoClient, getWorkspaceMongoDB, type MongoClientReference } from './utils'
 
-function translateDoc(doc: Doc, hash: string): Doc {
+function translateDoc (doc: Doc, hash: string): Doc {
   return { ...doc, '%hash%': hash } as any
 }
 
-function isLookupQuery<T extends Doc>(query: DocumentQuery<T>): boolean {
+function isLookupQuery<T extends Doc> (query: DocumentQuery<T>): boolean {
   for (const key in query) {
     if (key.includes('$lookup.')) return true
   }
   return false
 }
 
-function isLookupSort<T extends Doc>(sort: SortingQuery<T> | undefined): boolean {
+function isLookupSort<T extends Doc> (sort: SortingQuery<T> | undefined): boolean {
   if (sort === undefined) return false
   for (const key in sort) {
     if (key.includes('$lookup.')) return true
@@ -121,7 +121,7 @@ interface LookupStep {
   pipeline?: any
 }
 
-export async function toArray<T>(cursor: AbstractCursor<T>): Promise<T[]> {
+export async function toArray<T> (cursor: AbstractCursor<T>): Promise<T[]> {
   const data: T[] = []
 
   while (true) {
@@ -148,17 +148,17 @@ abstract class MongoAdapterBase implements DbAdapter {
 
   handlers: DbAdapterHandler[] = []
 
-  on(handler: DbAdapterHandler): void {
+  on (handler: DbAdapterHandler): void {
     this.handlers.push(handler)
   }
 
-  handleEvent(domain: Domain, event: 'add' | 'update' | 'delete' | 'read', count: number): void {
+  handleEvent (domain: Domain, event: 'add' | 'update' | 'delete' | 'read', count: number): void {
     for (const handler of this.handlers) {
       handler(domain, event, count, this._db)
     }
   }
 
-  constructor(
+  constructor (
     protected readonly db: Db,
     protected readonly hierarchy: Hierarchy,
     protected readonly modelDb: ModelDb,
@@ -168,7 +168,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     this._db = new DBCollectionHelper(db)
   }
 
-  async traverse<T extends Doc>(
+  async traverse<T extends Doc> (
     domain: Domain,
     query: DocumentQuery<T>,
     options?: Pick<FindOptions<T>, 'sort' | 'limit' | 'projection'>
@@ -209,7 +209,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  private translateRawQuery<T extends Doc>(query: DocumentQuery<T>): Filter<Document> {
+  private translateRawQuery<T extends Doc> (query: DocumentQuery<T>): Filter<Document> {
     const translated: any = {}
     for (const key in query) {
       const value = (query as any)[key]
@@ -229,7 +229,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return translated
   }
 
-  async rawFindAll<T extends Doc>(domain: Domain, query: DocumentQuery<T>, options?: FindOptions<T>): Promise<T[]> {
+  async rawFindAll<T extends Doc> (domain: Domain, query: DocumentQuery<T>, options?: FindOptions<T>): Promise<T[]> {
     let cursor = this.db.collection(domain).find<T>(this.translateRawQuery(query))
     if (options?.limit !== undefined) {
       cursor = cursor.limit(options.limit)
@@ -254,7 +254,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return await cursor.toArray()
   }
 
-  async rawUpdate<T extends Doc>(
+  async rawUpdate<T extends Doc> (
     domain: Domain,
     query: DocumentQuery<T>,
     operations: DocumentUpdate<T>
@@ -271,30 +271,30 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  rawDeleteMany<T extends Doc>(domain: Domain, query: DocumentQuery<T>): Promise<void> {
+  rawDeleteMany<T extends Doc> (domain: Domain, query: DocumentQuery<T>): Promise<void> {
     return this.db.collection(domain).deleteMany(this.translateRawQuery(query)).then()
   }
 
   abstract init(ctx: MeasureContext): Promise<void>
 
-  collection<TSchema extends Document = Document>(domain: Domain): Collection<TSchema> {
+  collection<TSchema extends Document = Document> (domain: Domain): Collection<TSchema> {
     return this._db.collection(domain)
   }
 
-  helper(): DomainHelperOperations {
+  helper (): DomainHelperOperations {
     return this._db
   }
 
-  async tx(ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
+  async tx (ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
     return []
   }
 
-  close(): Promise<void> {
+  close (): Promise<void> {
     this.client.close()
     return Promise.resolve()
   }
 
-  private translateQuery<T extends Doc>(
+  private translateQuery<T extends Doc> (
     clazz: Ref<Class<T>>,
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
@@ -376,7 +376,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return { base: translatedBase, lookup: translatedLookup }
   }
 
-  private getLookupValue<T extends Doc>(
+  private getLookupValue<T extends Doc> (
     clazz: Ref<Class<T>>,
     lookup: Lookup<T>,
     result: LookupStep[],
@@ -419,7 +419,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  private getReverseLookupValue(lookup: ReverseLookups, result: LookupStep[], parent?: string): void {
+  private getReverseLookupValue (lookup: ReverseLookups, result: LookupStep[], parent?: string): void {
     const fullKey = parent !== undefined ? parent + '.' + '_id' : '_id'
     const lid = lookup?._id ?? {}
     for (const key in lid) {
@@ -459,7 +459,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  private getLookups<T extends Doc>(
+  private getLookups<T extends Doc> (
     _class: Ref<Class<T>>,
     lookup: Lookup<T> | undefined,
     parent?: string
@@ -470,7 +470,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return result
   }
 
-  private getAssociations(associations: AssociationQuery[], parentId: string = ''): LookupStep[] {
+  private getAssociations (associations: AssociationQuery[], parentId: string = ''): LookupStep[] {
     const res: LookupStep[] = []
     for (const association of associations) {
       const _id = association[0]
@@ -501,7 +501,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return res
   }
 
-  private fillLookup<T extends Doc>(
+  private fillLookup<T extends Doc> (
     _class: Ref<Class<T>>,
     object: any,
     key: string,
@@ -529,7 +529,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  private fillAssociationsValue(
+  private fillAssociationsValue (
     source: any,
     associations: AssociationQuery[],
     parentKey: string,
@@ -565,7 +565,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return res
   }
 
-  private fillLookupValue<T extends Doc>(
+  private fillLookupValue<T extends Doc> (
     ctx: MeasureContext,
     clazz: Ref<Class<T>>,
     lookup: Lookup<T> | undefined,
@@ -593,7 +593,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  private fillReverseLookup<T extends Doc>(
+  private fillReverseLookup<T extends Doc> (
     clazz: Ref<Class<T>>,
     lookup: ReverseLookups,
     object: any,
@@ -630,7 +630,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  private fillSortPipeline<T extends Doc>(
+  private fillSortPipeline<T extends Doc> (
     clazz: Ref<Class<T>>,
     options: FindOptions<T> | undefined,
     pipeline: any[]
@@ -669,7 +669,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  private async findWithPipeline<T extends Doc>(
+  private async findWithPipeline<T extends Doc> (
     ctx: MeasureContext,
     domain: Domain,
     clazz: Ref<Class<T>>,
@@ -796,7 +796,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return toFindResult(this.stripHash(result) as T[], total)
   }
 
-  private fillAssociations<T extends Doc>(
+  private fillAssociations<T extends Doc> (
     obj: WithLookup<T>,
     associations: AssociationQuery[],
     parentId: string = '',
@@ -809,7 +809,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return obj
   }
 
-  private translateKey<T extends Doc>(
+  private translateKey<T extends Doc> (
     key: string,
     clazz: Ref<Class<T>>,
     mixins?: Set<Ref<Class<Doc>>>
@@ -839,7 +839,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return { key: tKey, lookup }
   }
 
-  private clearExtraLookups(row: any): void {
+  private clearExtraLookups (row: any): void {
     for (const key in row) {
       if (key.endsWith('_lookup') || key.endsWith('_association')) {
         // eslint-disable-next-line
@@ -848,7 +848,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  private checkMixinKey<T extends Doc>(key: string, clazz: Ref<Class<T>>, mixins?: Set<Ref<Class<Doc>>>): string {
+  private checkMixinKey<T extends Doc> (key: string, clazz: Ref<Class<T>>, mixins?: Set<Ref<Class<Doc>>>): string {
     if (!key.includes('.')) {
       try {
         const attr = this.hierarchy.findAttribute(clazz, key)
@@ -864,7 +864,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return key
   }
 
-  private getEnumById<T extends Doc>(_class: Ref<Class<T>>, key: string): Enum | undefined {
+  private getEnumById<T extends Doc> (_class: Ref<Class<T>>, key: string): Enum | undefined {
     const attr = this.hierarchy.findAttribute(_class, key)
     if (attr !== undefined) {
       if (attr.type._class === core.class.EnumOf) {
@@ -875,14 +875,14 @@ abstract class MongoAdapterBase implements DbAdapter {
     return undefined
   }
 
-  private isEnumSort<T extends Doc>(_class: Ref<Class<T>>, options?: FindOptions<T>): boolean {
+  private isEnumSort<T extends Doc> (_class: Ref<Class<T>>, options?: FindOptions<T>): boolean {
     if (options?.sort === undefined) return false
     return Object.keys(options.sort).some(
       (key) => this.hierarchy.findAttribute(_class, key)?.type?._class === core.class.EnumOf
     )
   }
 
-  private isDate<T extends Doc>(_class: Ref<Class<T>>, key: string): boolean {
+  private isDate<T extends Doc> (_class: Ref<Class<T>>, key: string): boolean {
     const attr = this.hierarchy.findAttribute(_class, key)
     if (attr !== undefined) {
       return attr.type._class === core.class.TypeDate
@@ -890,14 +890,14 @@ abstract class MongoAdapterBase implements DbAdapter {
     return false
   }
 
-  private isRulesSort<T extends Doc>(options?: FindOptions<T>): boolean {
+  private isRulesSort<T extends Doc> (options?: FindOptions<T>): boolean {
     if (options?.sort !== undefined) {
       return Object.values(options.sort).some((it) => typeof it === 'object')
     }
     return false
   }
 
-  private isArrayLengthSort<T extends Doc>(clazz: Ref<Class<T>>, key: string): boolean {
+  private isArrayLengthSort<T extends Doc> (clazz: Ref<Class<T>>, key: string): boolean {
     if (!key.endsWith('.length')) return false
     const arrayKey = key.slice(0, -7)
     const [mixin, ...path] = arrayKey.split('.')
@@ -908,7 +908,7 @@ abstract class MongoAdapterBase implements DbAdapter {
   }
 
   @withContext('groupBy')
-  groupBy<T, D extends Doc = Doc>(
+  groupBy<T, D extends Doc = Doc> (
     ctx: MeasureContext,
     domain: Domain,
     field: string,
@@ -939,7 +939,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     })
   }
 
-  findAll<T extends Doc>(
+  findAll<T extends Doc> (
     ctx: MeasureContext,
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
@@ -1093,7 +1093,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     })
   }
 
-  private collectSort<T extends Doc>(
+  private collectSort<T extends Doc> (
     options:
       | (FindOptions<T> & {
           domain?: Domain | undefined // Allow to find for Doc's in specified domain only.
@@ -1118,7 +1118,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return sort
   }
 
-  private buildPaginationQuery<T extends Doc>(
+  private buildPaginationQuery<T extends Doc> (
     _class: Ref<Class<T>>,
     options?: ServerFindOptions<T>
   ): Filter<Document> | undefined {
@@ -1152,7 +1152,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return { $or: branches }
   }
 
-  private calcProjection<T extends Doc>(
+  private calcProjection<T extends Doc> (
     options:
       | (FindOptions<T> & {
           domain?: Domain | undefined // Allow to find for Doc's in specified domain only.
@@ -1183,7 +1183,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return projection
   }
 
-  stripHash<T extends Doc>(docs: T | T[]): T | T[] {
+  stripHash<T extends Doc> (docs: T | T[]): T | T[] {
     if (Array.isArray(docs)) {
       docs.forEach((it) => {
         if ('%hash%' in it) {
@@ -1199,16 +1199,16 @@ abstract class MongoAdapterBase implements DbAdapter {
     return docs
   }
 
-  curHash(): string {
+  curHash (): string {
     return Date.now().toString(16) // Current hash value
   }
 
   @withContext('get-domain-hash')
-  async getDomainHash(ctx: MeasureContext, domain: Domain): Promise<string> {
+  async getDomainHash (ctx: MeasureContext, domain: Domain): Promise<string> {
     return await calcHashHash(ctx, domain, this)
   }
 
-  strimSize(str?: string): string {
+  strimSize (str?: string): string {
     if (str == null) {
       return ''
     }
@@ -1219,7 +1219,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     return str
   }
 
-  find(_ctx: MeasureContext, domain: Domain): StorageIterator {
+  find (_ctx: MeasureContext, domain: Domain): StorageIterator {
     const ctx = _ctx.newChild('find', { domain })
     const coll = this.db.collection<Doc>(domain)
     let iterator: FindCursor<Doc>
@@ -1262,7 +1262,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  rawFind(_ctx: MeasureContext, domain: Domain): RawFindIterator {
+  rawFind (_ctx: MeasureContext, domain: Domain): RawFindIterator {
     const ctx = _ctx.newChild('findRaw', { domain })
     const coll = this.db.collection<Doc>(domain)
     let iterator: FindCursor<Doc>
@@ -1289,7 +1289,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     }
   }
 
-  load(ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<Doc[]> {
+  load (ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<Doc[]> {
     return ctx.with('load', { domain }, async () => {
       if (docs.length === 0) {
         return []
@@ -1300,7 +1300,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     })
   }
 
-  upload(ctx: MeasureContext, domain: Domain, docs: Doc[]): Promise<void> {
+  upload (ctx: MeasureContext, domain: Domain, docs: Doc[]): Promise<void> {
     return ctx.with('upload', { domain }, (ctx) => {
       const coll = this.collection(domain)
 
@@ -1308,7 +1308,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     })
   }
 
-  clean(ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<void> {
+  clean (ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<void> {
     return ctx.with('clean', {}, async () => {
       if (docs.length > 0) {
         await this.db.collection<Doc>(domain).deleteMany({ _id: { $in: docs } })
@@ -1330,11 +1330,11 @@ interface OperationBulk {
 }
 
 class MongoAdapter extends MongoAdapterBase {
-  async init(ctx: MeasureContext): Promise<void> {
+  async init (ctx: MeasureContext): Promise<void> {
     await this._db.init()
   }
 
-  updateBulk(bulk: OperationBulk, tx: Tx): void {
+  updateBulk (bulk: OperationBulk, tx: Tx): void {
     switch (tx._class) {
       case core.class.TxCreateDoc:
         this.txCreateDoc(bulk, tx as TxCreateDoc<Doc>)
@@ -1356,7 +1356,7 @@ class MongoAdapter extends MongoAdapterBase {
     }
   }
 
-  async tx(ctx: MeasureContext, ...txes: Tx[]): Promise<TxResult[]> {
+  async tx (ctx: MeasureContext, ...txes: Tx[]): Promise<TxResult[]> {
     const result: TxResult[] = []
 
     const h = this.hierarchy
@@ -1511,11 +1511,11 @@ class MongoAdapter extends MongoAdapterBase {
     return result
   }
 
-  protected txRemoveDoc(bulk: OperationBulk, tx: TxRemoveDoc<Doc>): void {
+  protected txRemoveDoc (bulk: OperationBulk, tx: TxRemoveDoc<Doc>): void {
     bulk.bulkOperations.push({ deleteOne: { filter: { _id: tx.objectId } } })
   }
 
-  protected txMixin(bulk: OperationBulk, tx: TxMixin<Doc, Doc>): void {
+  protected txMixin (bulk: OperationBulk, tx: TxMixin<Doc, Doc>): void {
     const filter = { _id: tx.objectId }
     const modifyOp = {
       modifiedBy: tx.modifiedBy,
@@ -1546,7 +1546,7 @@ class MongoAdapter extends MongoAdapterBase {
     }
   }
 
-  private translateMixinAttrs(mixin: Ref<Mixin<Doc>>, attributes: Record<string, any>): Record<string, any> {
+  private translateMixinAttrs (mixin: Ref<Mixin<Doc>>, attributes: Record<string, any>): Record<string, any> {
     const attrs: Record<string, any> = {}
     let count = 0
     for (const [k, v] of Object.entries(attributes)) {
@@ -1566,12 +1566,12 @@ class MongoAdapter extends MongoAdapterBase {
     return attrs
   }
 
-  protected txCreateDoc(bulk: OperationBulk, tx: TxCreateDoc<Doc>): void {
+  protected txCreateDoc (bulk: OperationBulk, tx: TxCreateDoc<Doc>): void {
     const doc = TxProcessor.createDoc2Doc(tx)
     bulk.add.push(translateDoc(doc, this.curHash()))
   }
 
-  protected txUpdateDoc(bulk: OperationBulk, tx: TxUpdateDoc<Doc>): void {
+  protected txUpdateDoc (bulk: OperationBulk, tx: TxUpdateDoc<Doc>): void {
     if (isOperator(tx.operations)) {
       const operator = Object.keys(tx.operations)[0]
       if (operator === '$update') {
@@ -1670,12 +1670,12 @@ class MongoAdapter extends MongoAdapterBase {
 class MongoTxAdapter extends MongoAdapterBase implements TxAdapter {
   txColl: Collection<Doc> | undefined
 
-  async init(ctx: MeasureContext): Promise<void> {
+  async init (ctx: MeasureContext): Promise<void> {
     await this._db.init(DOMAIN_TX)
     await this._db.init(DOMAIN_MODEL_TX)
   }
 
-  override async tx(ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
+  override async tx (ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
     if (tx.length === 0) {
       return []
     }
@@ -1756,7 +1756,7 @@ class MongoTxAdapter extends MongoAdapterBase implements TxAdapter {
     return []
   }
 
-  private txCollection(): Collection<Doc> {
+  private txCollection (): Collection<Doc> {
     if (this.txColl !== undefined) {
       return this.txColl
     }
@@ -1765,7 +1765,7 @@ class MongoTxAdapter extends MongoAdapterBase implements TxAdapter {
   }
 
   @withContext('get-model')
-  async getModel(ctx: MeasureContext): Promise<Tx[]> {
+  async getModel (ctx: MeasureContext): Promise<Tx[]> {
     const txCollection = this.db.collection<Tx>(DOMAIN_MODEL_TX)
     const cursor = txCollection.find({}, { sort: { modifiedOn: 1, _id: 1 } })
     const model = await toArray<Tx>(cursor)
@@ -1774,7 +1774,7 @@ class MongoTxAdapter extends MongoAdapterBase implements TxAdapter {
     const userTx: Tx[] = []
 
     // Ignore old Employee accounts.
-    function isPersonAccount(tx: Tx): boolean {
+    function isPersonAccount (tx: Tx): boolean {
       return (
         (tx._class === core.class.TxCreateDoc ||
           tx._class === core.class.TxUpdateDoc ||
@@ -1787,7 +1787,7 @@ class MongoTxAdapter extends MongoAdapterBase implements TxAdapter {
   }
 }
 
-export async function uploadDocuments(
+export async function uploadDocuments (
   ctx: MeasureContext,
   docs: Doc[],
   coll: Collection<Document>,
@@ -1815,7 +1815,7 @@ export async function uploadDocuments(
   }
 }
 
-function fillEnumSort(
+function fillEnumSort (
   enumOf: Enum,
   key: string,
   pipeline: any[],
@@ -1841,7 +1841,7 @@ function fillEnumSort(
   }
   sort[`sort_${key}`] = options.sort[_key] === SortingOrder.Ascending ? 1 : -1
 }
-function fillDateSort(key: string, pipeline: any[], sort: any, options: FindOptions<Doc>, _key: string): void {
+function fillDateSort (key: string, pipeline: any[], sort: any, options: FindOptions<Doc>, _key: string): void {
   if (options.sort === undefined) {
     options.sort = {}
   }
@@ -1853,7 +1853,7 @@ function fillDateSort(key: string, pipeline: any[], sort: any, options: FindOpti
   sort[`sort_isNull_${key}`] = options.sort[_key] === SortingOrder.Ascending ? 1 : -1
   sort[key] = options.sort[_key] === SortingOrder.Ascending ? 1 : -1
 }
-function fillCustomSort<T extends Doc>(
+function fillCustomSort<T extends Doc> (
   rules: SortingRules<T>,
   key: string,
   pipeline: any[],
@@ -1892,7 +1892,7 @@ function fillCustomSort<T extends Doc>(
   sort[`sort_${key}`] = rules.order === SortingOrder.Ascending ? 1 : -1
 }
 
-function translateLikeQuery(pattern: string): { $regex: string; $options: string } {
+function translateLikeQuery (pattern: string): { $regex: string; $options: string } {
   return {
     $regex: `^${pattern
       .split('%')
@@ -1905,7 +1905,7 @@ function translateLikeQuery(pattern: string): { $regex: string; $options: string
 /**
  * @public
  */
-export async function createMongoAdapter(
+export async function createMongoAdapter (
   ctx: MeasureContext,
   hierarchy: Hierarchy,
   url: string,
@@ -1923,7 +1923,7 @@ export async function createMongoAdapter(
 /**
  * @public
  */
-export async function createMongoTxAdapter(
+export async function createMongoTxAdapter (
   ctx: MeasureContext,
   hierarchy: Hierarchy,
   url: string,
