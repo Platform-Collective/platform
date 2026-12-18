@@ -291,6 +291,10 @@
     "PreviousWorkDay": "前一个工作日",
     "TimeReportDayTypeLabel": "选择时间报告日类型",
     "DefaultAssignee": "默认问题受理人",
+    "RequireAssignee": "必须指定负责人",
+    "AssigneeRequired": "必须指定负责人。",
+    "AssigneeRequiredForIssue": "请为 {issue} 指定负责人。",
+    "MoveIssuesFailed": "无法移动问题。项目设置可能已更改，请重试。",
 
     "SevenHoursLength": "七小时",
     "EightHoursLength": "八小时",

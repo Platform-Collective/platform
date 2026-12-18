@@ -1,5 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test'
 import { CalendarPage } from '../calendar-page'
+import { fillRequiredAssignee } from '../../tracker/tracker.utils'
 import path from 'path'
 
 export class CommonTrackerPage extends CalendarPage {
@@ -181,6 +182,7 @@ export class CommonTrackerPage extends CalendarPage {
     await this.issueTitleInput().fill('issue')
     await this.componentIssueButton().click()
     await this.page.click(`.selectPopup button:has-text("${componentName}")`)
+    await fillRequiredAssignee(this.page)
     await this.createIssueButton().click()
     await this.page.waitForSelector('form.antiCard', { state: 'detached' })
   }
