@@ -1340,11 +1340,7 @@ export class WorkspaceImporter {
     const contentId = await this.createCollaborativeContent(document.id, collabId, content, spaceId)
 
     const templateId = document.template
-    const {
-      seqNumber,
-      prefix,
-      category: templateCategory
-    } = await useDocumentTemplate(this.client, templateId)
+    const { seqNumber, prefix, category: templateCategory } = await useDocumentTemplate(this.client, templateId)
 
     const ops = this.client.apply()
 
