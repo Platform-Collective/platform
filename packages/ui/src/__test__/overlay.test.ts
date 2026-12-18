@@ -16,6 +16,13 @@ async function settle (): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 30))
 }
 
+async function waitFor (condition: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (condition()) return
+    await settle()
+  }
+}
+
 async function back (): Promise<void> {
   history.back()
   await settle()
@@ -696,12 +703,29 @@ describe('overlay closes once and restores focus', () => {
       const listener = (event: PopStateEvent): void => {
         published.push({ url: location.href, state: applicationState(event.state) })
       }
+      const confirmationCount = mode === 'nested-confirmation' ? 2 : mode === 'confirmation' ? 1 : 0
+      const destinationReached = (): boolean =>
+        get(overlayStore) === undefined &&
+        get(popupstore).length === 0 &&
+        location.href === destination &&
+        published.length === 1 &&
+        document.activeElement === trigger
+      const restored = (): boolean =>
+        get(overlayStore) === 'create' &&
+        location.pathname === '/issue' &&
+        history.state.hulyOverlay?.level === confirmationCount + 1 &&
+        get(popupstore).length === confirmationCount &&
+        guard.mock.calls.length === 1 &&
+        published.length === 0
+      const go = jest.spyOn(history, 'go')
+      const positiveMoves = (): number =>
+        go.mock.calls.filter(([delta]) => delta !== undefined && delta > 0).length
       window.addEventListener('popstate', listener)
       try {
         await openOverlay('create', trigger, mode === 'unguarded' ? undefined : guard)
         if (mode === 'nested-confirmation') showPopup((() => {}) as unknown as AnyComponent, {})
         history.go(mode === 'nested-confirmation' ? -4 : -3)
-        await settle()
+        await waitFor(() => (mode === 'unguarded' || mode === 'accepted' ? destinationReached() : restored()))
         if (mode === 'rejected') {
           expect(get(overlayStore)).toBe('create')
           expect(location.pathname).toBe('/issue')
@@ -709,7 +733,6 @@ describe('overlay closes once and restores focus', () => {
           expect(published).toEqual([])
           allow = true
           history.go(-3)
-          await settle()
         }
         if (mode.endsWith('confirmation')) {
           expect(get(popupstore)).toHaveLength(mode === 'nested-confirmation' ? 2 : 1)
@@ -717,22 +740,26 @@ describe('overlay closes once and restores focus', () => {
           expect(published).toEqual([])
           // A confirmation can replace itself while the original Back is pending.
           closePopup()
-          showPopup((() => {}) as unknown as AnyComponent, {})
-          await settle()
+          const replacement = showPopup((() => {}) as unknown as AnyComponent, {})
+          await waitFor(
+            () =>
+              get(popupstore).at(-1)?.id === replacement.id &&
+              history.state.hulyOverlay?.level === confirmationCount + 1
+          )
           expect(await closeOverlay()).toBe(true)
           decide(true)
-          await settle()
         }
         if (mode === 'repeated-back') {
+          const restores = positiveMoves()
           history.go(-3)
-          await settle()
+          await waitFor(() => positiveMoves() > restores && restored())
           expect(get(overlayStore)).toBe('create')
           expect(location.pathname).toBe('/issue')
           expect(published).toEqual([])
           decide(true)
-          await settle()
           expect(guard).toHaveBeenCalledTimes(1)
         }
+        await waitFor(destinationReached)
         expect(get(overlayStore)).toBeUndefined()
         expect(get(popupstore)).toHaveLength(0)
         expect(location.href).toBe(destination)
