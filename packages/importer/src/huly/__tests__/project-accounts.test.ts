@@ -272,10 +272,12 @@ test.each(['name', 'email'])('rejects an ambiguous %s selector even when the lit
     ? [first, second].map((person) => ({ ...verified, value: 'alex@example.test', attachedTo: person._id }))
     : []
   for (const persons of [[literal, first, second], [second, first, literal]]) {
-    const transactions: Tx[] = []
-    await expect(runImport(identities, { persons: [...persons, defaultPersons[1]], owner, transactions }))
-      .rejects.toThrow(`Ambiguous account for ${mode}: ${mode === 'name' ? 'Alex' : 'alex@example.test'}`)
-    expect(transactions).toHaveLength(0)
+    for (const orderedIdentities of [identities, [...identities].reverse()]) {
+      const transactions: Tx[] = []
+      await expect(runImport(orderedIdentities, { persons: [...persons, defaultPersons[1]], owner, transactions }))
+        .rejects.toThrow(`Ambiguous account for ${mode}: ${mode === 'name' ? 'Alex' : 'alex@example.test'}`)
+      expect(transactions).toHaveLength(0)
+    }
   }
 })
 
@@ -306,6 +308,30 @@ test.each(['name', 'email'])('accepts a literal and %s selector resolving to the
     : []
   const { docs } = await runImport(identities, { persons, owner })
   expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({ owners: ['same-account'] })
+})
+
+test('accepts a unique email-prefixed literal when the selector has no match', async () => {
+  const owner = 'email:alex@example.test'
+  const persons: PersonFixture[] = [
+    { _id: 'literal', name: owner, personUuid: 'literal-account' },
+    defaultPersons[1]
+  ]
+  const { docs } = await runImport([], { persons, owner })
+  expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({ owners: ['literal-account'] })
+})
+
+test('rejects an ambiguous prefixed literal even when its selector is unique', async () => {
+  const persons: PersonFixture[] = [
+    { _id: 'literal1', name: 'name:Alex', personUuid: 'first-account' },
+    { _id: 'literal2', name: 'name:Alex', personUuid: 'second-account' },
+    { _id: 'selected', name: 'Alex', personUuid: 'selected-account' },
+    defaultPersons[1]
+  ]
+  const transactions: Tx[] = []
+  await expect(runImport([], { persons, owner: 'name:Alex', transactions })).rejects.toThrow(
+    'Ambiguous account for name: name:Alex'
+  )
+  expect(transactions).toHaveLength(0)
 })
 
 test('uses a name selector when no literal display name contains its prefix', async () => {
