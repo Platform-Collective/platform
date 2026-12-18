@@ -38,6 +38,7 @@
   export let icon: Asset | AnySvelteComponent | undefined = undefined
   export let dropdownIcon: Asset | AnySvelteComponent | undefined = undefined
   export let showTooltipMain: LabelAndProps | undefined = undefined
+  export let showTooltipDropdown: LabelAndProps | undefined = undefined
   export let mainButtonId: string | undefined = undefined
   export let disabled: boolean = false
   export let loading: boolean = false
@@ -89,6 +90,7 @@
       justify="center"
       borderStyle="none"
       on:click={openDropdown}
+      showTooltip={showTooltipDropdown}
       {size}
       {disabled}
       {loading}

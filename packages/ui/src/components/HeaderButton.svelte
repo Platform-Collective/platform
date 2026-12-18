@@ -16,6 +16,7 @@
   import { HeaderButtonAction, SelectPopupValueType } from '../types'
   import { checkPermission, Client, getCurrentAccount, hasAccountRole, TxOperations } from '@hcengineering/core'
   import { ButtonWithDropdown, Button, Loading, IconAdd, IconDropdown } from '../index'
+  import ui from '../plugin'
 
   export let mainActionId: number | string | null = null
   export let loading = false
@@ -89,11 +90,12 @@
       {:else}
         <ButtonWithDropdown
           icon={IconAdd}
-          justify={'left'}
-          kind={'primary'}
+          justify="left"
+          kind="primary"
           label={mainAction.label}
           dropdownItems={items}
           dropdownIcon={IconDropdown}
+          showTooltipDropdown={{ direction: 'bottom', label: ui.string.MoreActions }}
           on:dropdown-selected={(ev) => {
             items.find((a) => a.id === ev.detail)?.callback()
           }}

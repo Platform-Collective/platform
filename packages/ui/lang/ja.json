@@ -22,6 +22,7 @@
     "MinutesShort": "{value}分",
     "HoursShort": "{value}時間",
     "DaysShort": "{value}日",
+    "MoreActions": "その他の操作",
     "ShowMore": "もっと表示",
     "ShowLess": "表示を減らす",
     "Search": "検索",
