@@ -16,11 +16,12 @@ async function settle (): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 30))
 }
 
-async function waitFor (condition: () => boolean): Promise<void> {
+async function waitFor (name: string, condition: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 100; attempt++) {
     if (condition()) return
     await settle()
   }
+  throw new Error(`Timed out waiting for ${name}`)
 }
 
 async function back (): Promise<void> {
@@ -725,7 +726,9 @@ describe('overlay closes once and restores focus', () => {
         await openOverlay('create', trigger, mode === 'unguarded' ? undefined : guard)
         if (mode === 'nested-confirmation') showPopup((() => {}) as unknown as AnyComponent, {})
         history.go(mode === 'nested-confirmation' ? -4 : -3)
-        await waitFor(() => (mode === 'unguarded' || mode === 'accepted' ? destinationReached() : restored()))
+        await waitFor('destination or restored overlay', () =>
+          mode === 'unguarded' || mode === 'accepted' ? destinationReached() : restored()
+        )
         if (mode === 'rejected') {
           expect(get(overlayStore)).toBe('create')
           expect(location.pathname).toBe('/issue')
@@ -739,11 +742,15 @@ describe('overlay closes once and restores focus', () => {
           expect(location.pathname).toBe('/issue')
           expect(published).toEqual([])
           // A confirmation can replace itself while the original Back is pending.
+          const previousKey = history.state.hulyEntry.key
           closePopup()
           const replacement = showPopup((() => {}) as unknown as AnyComponent, {})
           await waitFor(
+            'replacement popup entry',
             () =>
               get(popupstore).at(-1)?.id === replacement.id &&
+              history.state.hulyEntry?.key !== undefined &&
+              history.state.hulyEntry.key !== previousKey &&
               history.state.hulyOverlay?.level === confirmationCount + 1
           )
           expect(await closeOverlay()).toBe(true)
@@ -752,14 +759,15 @@ describe('overlay closes once and restores focus', () => {
         if (mode === 'repeated-back') {
           const restores = positiveMoves()
           history.go(-3)
-          await waitFor(() => positiveMoves() > restores && restored())
+          await waitFor('second restoration', () => positiveMoves() > restores && restored())
           expect(get(overlayStore)).toBe('create')
           expect(location.pathname).toBe('/issue')
           expect(published).toEqual([])
           decide(true)
           expect(guard).toHaveBeenCalledTimes(1)
         }
-        await waitFor(destinationReached)
+        await waitFor('destination reached', destinationReached)
+        if (mode === 'repeated-back') expect(guard).toHaveBeenCalledTimes(1)
         expect(get(overlayStore)).toBeUndefined()
         expect(get(popupstore)).toHaveLength(0)
         expect(location.href).toBe(destination)
