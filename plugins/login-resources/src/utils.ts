@@ -91,6 +91,8 @@ export async function fetchLoginCapabilities (token: string | null = null): Prom
   guestLoginAvailable: boolean
   otpLoginEnabled: boolean
   workspaceCreationAllowed: boolean
+  publicJoinSignUpEnabled: boolean
+  guestSettingsLocked: boolean
 }> {
   try {
     const accountClient = getAccountClient(token)
@@ -99,10 +101,19 @@ export async function fetchLoginCapabilities (token: string | null = null): Prom
       ...capabilities,
       // Older account services do not report otpLoginEnabled: OTP login is on there.
       otpLoginEnabled: capabilities.otpLoginEnabled !== false,
-      workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true
+      workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true,
+      publicJoinSignUpEnabled: capabilities.publicJoinSignUpEnabled ?? true,
+      guestSettingsLocked: capabilities.guestSettingsLocked ?? false
     }
   } catch {
-    return { signUpEnabled: true, guestLoginAvailable: true, otpLoginEnabled: true, workspaceCreationAllowed: true }
+    return {
+      signUpEnabled: true,
+      guestLoginAvailable: true,
+      otpLoginEnabled: true,
+      workspaceCreationAllowed: true,
+      publicJoinSignUpEnabled: true,
+      guestSettingsLocked: false
+    }
   }
 }
 
