@@ -294,6 +294,20 @@ test('preserves a unique literal display name beginning with name:', async () =>
   })
 })
 
+test.each(['name', 'email'])('accepts a literal and %s selector resolving to the same account', async (mode) => {
+  const owner = mode === 'name' ? 'name:Alex' : 'email:alex@example.test'
+  const persons: PersonFixture[] = [
+    { _id: 'literal', name: owner, personUuid: 'same-account' },
+    { _id: 'selected', name: 'Alex', personUuid: 'same-account' },
+    defaultPersons[1]
+  ]
+  const identities: Identity[] = mode === 'email'
+    ? [{ ...verified, value: 'alex@example.test', attachedTo: 'selected' }]
+    : []
+  const { docs } = await runImport(identities, { persons, owner })
+  expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({ owners: ['same-account'] })
+})
+
 test('uses a name selector when no literal display name contains its prefix', async () => {
   const selectedPerson: PersonFixture = {
     _id: 'selected-person',
