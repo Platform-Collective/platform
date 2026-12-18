@@ -124,7 +124,7 @@
     "Filter": "Filtr",
     "AllMatchValue": "Všechny odpovídající hodnoty",
     "FirstMatchValue": "První odpovídající hodnota",
-    "ConfigLabel": "Konfigurace procesů",
+    "ConfigLabel": "Procesy",
     "ConfigDescription": "Definujte procesy pro automatizaci pracovních postupů a obchodních procesů.",
     "RunProcessPermission": "Spustit proces",
     "CancelProcessPermission": "Zrušit proces",

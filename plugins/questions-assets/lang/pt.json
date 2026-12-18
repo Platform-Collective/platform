@@ -31,7 +31,7 @@
     "TypePercentage": "Percentagem",
     "TypeQuestionOption": "Opção",
     "TypeRank": "Posição",
-    "ConfigLabel": "Questões",
+    "ConfigLabel": "Perguntas",
     "ConfigDescription": "Criação de questões e avaliações usada por formações, quizzes e inquéritos"
   }
 }

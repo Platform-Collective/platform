@@ -20,6 +20,6 @@
     "NoVariantsForProduct": "此产品没有变种。",
     "CreateVariant": "创建变种",
     "ConfigLabel": "库存",
-    "ConfigDescription": "用于管理扩展的扩展"
+    "ConfigDescription": "整理和管理库存。"
   }
 }

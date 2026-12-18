@@ -101,7 +101,7 @@
     "DeleteChecklist": "Checkliste löschen",
     "DeleteChecklistConfirm": "Das Löschen einer Checkliste ist endgültig und kann nicht rückgängig gemacht werden.",
     "ConvertToCard": "In Karte umwandeln",
-    "ConfigLabel": "Board",
-    "ConfigDescription": "Erweiterung zur Verwaltung von Kanban-Boards."
+    "ConfigLabel": "Boards",
+    "ConfigDescription": "Arbeit auf Kanban-Boards organisieren."
   }
 }

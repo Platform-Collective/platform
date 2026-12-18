@@ -101,7 +101,7 @@
     "DeleteChecklist": "Supprimer la liste de contrôle",
     "DeleteChecklistConfirm": "La suppression d'une liste de contrôle est permanente et il n'y a aucun moyen de la récupérer.",
     "ConvertToCard": "Convertir en carte",
-    "ConfigLabel": "Tableau",
+    "ConfigLabel": "Tableaux",
     "ConfigDescription": "Extension pour gérer les tableaux Kanban."
   }
 }

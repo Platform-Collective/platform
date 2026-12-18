@@ -101,7 +101,7 @@
     "DeleteChecklist": "Usuń listę kontrolną",
     "DeleteChecklistConfirm": "Usuwanie listy kontrolnej jest trwałe i nie ma możliwości jej przywrócenia.",
     "ConvertToCard": "Konwertuj na kartę",
-    "ConfigLabel": "Tablica",
-    "ConfigDescription": "Rozszerzenie do zarządzania tablicami Kanbanowymi."
+    "ConfigLabel": "Tablice",
+    "ConfigDescription": "Organizuj pracę na tablicach Kanban."
   }
 }

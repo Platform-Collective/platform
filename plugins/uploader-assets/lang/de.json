@@ -4,7 +4,7 @@
     "Retry": "Wiederholen",
     "UploadFiles": "Dateien Hochladen",
     "UploadFolders": "Ordner Hochladen",
-    "UploadingTo": "Lade {files, plural, =1 {# Datei} other {# Dateien}} hoch nach"
+    "UploadingTo": "Hochladen von {files, plural, =1 {# Datei} other {# Dateien}} nach"
   },
   "status": {
     "Error": "Fehler",
