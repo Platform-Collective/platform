@@ -140,7 +140,7 @@ export async function toArray<T> (cursor: AbstractCursor<T>): Promise<T[]> {
 }
 
 export interface DbAdapterOptions {
-  calculateHash?: (doc: Doc) => { digest: string; size: number }
+  calculateHash?: (doc: Doc) => { digest: string, size: number }
 }
 
 abstract class MongoAdapterBase implements DbAdapter {
@@ -298,7 +298,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     clazz: Ref<Class<T>>,
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
-  ): { base: Filter<Document>; lookup: Filter<Document> } {
+  ): { base: Filter<Document>, lookup: Filter<Document> } {
     const translatedBase: any = {}
     const translatedLookup: any = {}
 
@@ -813,7 +813,7 @@ abstract class MongoAdapterBase implements DbAdapter {
     key: string,
     clazz: Ref<Class<T>>,
     mixins?: Set<Ref<Class<Doc>>>
-  ): { key: string; lookup: boolean } {
+  ): { key: string, lookup: boolean } {
     const arr = key.split('.').filter((p) => p)
     let tKey = ''
     let lookup = false
@@ -1892,7 +1892,7 @@ function fillCustomSort<T extends Doc> (
   sort[`sort_${key}`] = rules.order === SortingOrder.Ascending ? 1 : -1
 }
 
-function translateLikeQuery (pattern: string): { $regex: string; $options: string } {
+function translateLikeQuery (pattern: string): { $regex: string, $options: string } {
   return {
     $regex: `^${pattern
       .split('%')

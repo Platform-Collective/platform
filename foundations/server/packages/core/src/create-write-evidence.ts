@@ -12,7 +12,7 @@ const observedCreates = new AsyncLocalStorage<Map<Ref<Tx>, Doc | undefined>>()
 export async function collectCreateWrites<T> (
   creates: TxCreateDoc<Doc>[],
   submit: () => Promise<T>
-): Promise<{ outcome: T; written: Doc[] }> {
+): Promise<{ outcome: T, written: Doc[] }> {
   const expected = new Map<Ref<Tx>, Doc | undefined>(creates.map((tx) => [tx._id, undefined]))
   const outcome = await observedCreates.run(expected, submit)
   const written = creates.flatMap((tx) => {

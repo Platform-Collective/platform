@@ -1212,7 +1212,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     field: string,
     joins: JoinProps[],
     value: unknown
-  ): { expression: string; value: unknown } {
+  ): { expression: string, value: unknown } {
     const attr = this.hierarchy.findAttribute(_class, field)
     if (
       attr?.type._class === core.class.TypeIdentifier ||
@@ -2297,7 +2297,7 @@ class PostgresTxAdapter extends PostgresAdapterBase implements TxAdapter {
     return this.stripHash(model) as Tx[]
   }
 }
-function prepareJsonValue (tkey: string, valType: string): { tlkey: string; arrowCount: number } {
+function prepareJsonValue (tkey: string, valType: string): { tlkey: string, arrowCount: number } {
   if (valType === '::string') {
     valType = '' // No need to add a string conversion
   }

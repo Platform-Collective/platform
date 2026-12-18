@@ -48,8 +48,8 @@ interface Batch {
 }
 
 type GroupResult =
-  | { status: 'acknowledged'; ids: Ref<Doc>[] }
-  | { status: 'unknown'; attemptedIds: Ref<Doc>[] }
+  | { status: 'acknowledged', ids: Ref<Doc>[] }
+  | { status: 'unknown', attemptedIds: Ref<Doc>[] }
   | { status: 'exists' | 'forbidden' | 'invalid' | 'not_attempted' }
 
 interface Receipt {
