@@ -1378,6 +1378,44 @@ describe('account operations', () => {
         expect(handleError).not.toHaveBeenCalled()
       })
     })
+
+    test('rejects a workspace token from an invite join once OIDC synchronization removed the membership', async () => {
+      const account = mockPersonId as AccountUuid
+      const workspace = {
+        uuid: 'invite-workspace-uuid' as WorkspaceUuid,
+        name: 'Invite Workspace',
+        url: 'invite-workspace',
+        region: 'eu'
+      }
+      // The invite join assigned the membership and issued a workspace token in the same login
+      const roles = new Map<WorkspaceUuid, AccountRole>([[workspace.uuid, AccountRole.User]])
+      const transactionDb = {
+        ...mockDb,
+        transactionActive: true,
+        getWorkspaceRole: jest.fn(async (_account: AccountUuid, ws: WorkspaceUuid) => roles.get(ws) ?? null),
+        unassignWorkspace: jest.fn(async (_account: AccountUuid, ws: WorkspaceUuid) => {
+          roles.delete(ws)
+        })
+      } as unknown as AccountDB
+      ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue({ type: SocialIdType.OIDC, personUuid: account })
+      ;(mockDb.socialId.find as jest.Mock).mockResolvedValue([{ _id: 'social-id-1' }])
+      ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ uuid: account, firstName: 'John', lastName: 'Doe' })
+      ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(workspace)
+      ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
+        account,
+        workspace: workspace.uuid,
+        extra: { accountSession: 'true' }
+      })
+
+      await utils.synchronizeOidcWorkspaceRoles(mockCtx, transactionDb, account, 'subject', [
+        { workspaceUuid: workspace.uuid, workspaceUrl: workspace.url, role: null }
+      ])
+
+      expect(roles.has(workspace.uuid)).toBe(false)
+      await expect(
+        getLoginInfoByToken(mockCtx, transactionDb, mockBranding, mockToken, {}, { clientNetworkPosition: 'external' })
+      ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+    })
   })
 
   describe('getLoginWithWorkspaceInfo', () => {
