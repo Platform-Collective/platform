@@ -6,7 +6,7 @@
     "allowJs": true,
     "outDir": "./lib",
     "declarationDir": "./types",
-    "lib": ["esnext", "dom"],
+    "lib": ["esnext", "dom"]
   },
   "include": ["tests/**/*"]
 }
