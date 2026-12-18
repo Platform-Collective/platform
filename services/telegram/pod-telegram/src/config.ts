@@ -1,3 +1,5 @@
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 interface Config {
   Host: string | undefined
   Port: number
@@ -73,7 +75,7 @@ const config = (() => {
     MongoURI: process.env[envMap.MongoURI],
     AccountsURL: process.env[envMap.AccountsURL],
     ServiceID: process.env[envMap.ServiceID],
-    Secret: process.env[envMap.Secret]
+    Secret: requireTokenSecret(process.env[envMap.Secret], envMap.Secret)
   }
 
   const missingEnv = required.filter((key) => params[key] === undefined).map((key) => envMap[key])
