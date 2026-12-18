@@ -116,8 +116,10 @@ describe('OTP operator injection', () => {
           .fn()
           .mockResolvedValue({ socialId: victimSocialId._id, code: '424242', expiresOn: Date.now() + 60_000 }),
         update: jest.fn(),
-        deleteMany: jest.fn()
+        deleteMany: jest.fn().mockResolvedValue(1)
       },
+      advanceLatestOtpAttempt: jest.fn().mockResolvedValue({ code: '424242', attempts: 1 }),
+      reserveOtpSend: jest.fn().mockResolvedValue({ reserved: false, now: 0, retryOn: 0 }),
       socialId: {
         findOne: jest.fn().mockResolvedValue(victimSocialId),
         find: jest.fn().mockResolvedValue([]),
@@ -272,15 +274,8 @@ describe('OTP operator injection', () => {
 
     test('a correct string code still logs in', async () => {
       const result = await validateOtp(mockCtx, db, null, '', { email: victimEmail, code: '424242' })
-      expect(db.otp.find).toHaveBeenCalledWith(
-        { socialId: { $eq: victimSocialId._id }, expiresOn: { $gt: expect.any(Number) } },
-        { createdOn: 'descending' },
-        1
-      )
-      expect(db.otp.findOne).toHaveBeenCalledWith({
-        socialId: { $eq: victimSocialId._id },
-        code: { $eq: '424242' }
-      })
+      expect(db.advanceLatestOtpAttempt).toHaveBeenCalledWith(victimSocialId._id)
+      expect(db.otp.deleteMany).toHaveBeenNthCalledWith(1, { socialId: victimSocialId._id, code: '424242' })
       expect(result.token).toBeDefined()
     })
   })
