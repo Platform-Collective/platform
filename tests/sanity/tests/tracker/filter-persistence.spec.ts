@@ -61,10 +61,13 @@ test('remembers issue filters between views and browser profiles', async ({ page
     const secondIssues = new IssuesPage(secondPage)
     await secondPage.goto(projectUrl)
     await secondIssues.checkFilter('Title', 'contains', firstTitle)
-    await secondIssues.buttonClearFilers().click()
-    await secondIssues.clickLinkSidebarMyIssue()
-    await new TrackerNavigationMenuPage(secondPage).openIssuesForProject(`Filter draft ${first}`)
-    await expect(secondIssues.buttonFilter()).toBeEnabled()
+
+    await issues.buttonClearFilers().click()
+    await expect(issues.buttonClearFilers()).toBeHidden()
+    await page.reload()
+    await expect(issues.buttonFilter()).toBeEnabled()
+    await expect(issues.buttonClearFilers()).toBeHidden()
+
     await secondPage.reload()
     await expect(secondIssues.buttonFilter()).toBeEnabled()
     await expect(secondIssues.buttonClearFilers()).toBeHidden()

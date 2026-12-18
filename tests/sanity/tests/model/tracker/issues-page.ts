@@ -196,7 +196,7 @@ export class IssuesPage extends CommonTrackerPage {
     await clear.click()
     await expect(clear).toBeHidden()
 
-    // Leaving the view flushes the debounced clear. Returning waits for the queued write before reload.
+    // Clearing is written immediately. Revisit the view before reloading to verify that it stays empty.
     await this.openNavigator()
     await this.clickLinkSidebarMyIssue()
     await expect(this.page).toHaveURL(/\/my-issues(?:[?#]|$)/)
