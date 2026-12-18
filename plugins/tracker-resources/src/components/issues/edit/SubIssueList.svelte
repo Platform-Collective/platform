@@ -13,14 +13,23 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Class, Doc, DocumentQuery, Ref } from '@hcengineering/core'
+  import { Class, Doc, DocumentQuery, Ref, getCurrentAccount } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
-  import { ActionContext } from '@hcengineering/presentation'
+  import { ActionContext, getCurrentWorkspaceUrl } from '@hcengineering/presentation'
   import { Issue } from '@hcengineering/tracker'
   import { AnyComponent, AnySvelteComponent, registerFocus } from '@hcengineering/ui'
   import { ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
-  import { List, ListSelectionProvider, SelectDirection } from '@hcengineering/view-resources'
-  import { createEventDispatcher } from 'svelte'
+  import {
+    columnKey,
+    List,
+    listColumnLayoutKey,
+    ListSelectionProvider,
+    readListColumnWidths,
+    SelectDirection,
+    type ListColumnLayout
+  } from '@hcengineering/view-resources'
+  import { createEventDispatcher, setContext } from 'svelte'
+  import { writable } from 'svelte/store'
   import tracker from '../../../plugin'
 
   export let query: DocumentQuery<Issue> | undefined = undefined
@@ -33,6 +42,65 @@
   export let createItemDialog: AnySvelteComponent | AnyComponent | undefined = undefined
   export let createItemLabel: IntlString | undefined = undefined
   export let createItemDialogProps: Record<string, any> | undefined = undefined
+
+  export let adjustableColumns = false
+  export let defaultHiddenColumns: readonly string[] = []
+
+  const columnLayout = writable<ListColumnLayout | undefined>(undefined)
+  setContext(listColumnLayoutKey, columnLayout)
+
+  const compactWidths = { subissue: 80, substatus: 52, subtitle: 80 }
+  const defaultWidths = {
+    priority: 58,
+    subissue: 96,
+    substatus: 58,
+    subtitle: 144,
+    subcomponent: 112,
+    subdueDate: 104,
+    assignee: 70
+  }
+  let savedWidths: Record<string, number> = {}
+  let previewWidth: Record<string, number> = {}
+  $: widthKey = adjustableColumns
+    ? 'listColumnWidths:' + getCurrentWorkspaceUrl() + ':' + getCurrentAccount().uuid + ':' + viewlet._id
+    : undefined
+  $: if (widthKey !== undefined) {
+    savedWidths = readListColumnWidths(widthKey)
+    previewWidth = {}
+  }
+  $: if (compactMode) previewWidth = {}
+  $: $columnLayout = adjustableColumns
+    ? {
+        compact: compactMode,
+        compactWidths,
+        flexibleKey: 'subtitle',
+        defaults: defaultWidths,
+        widths: { ...savedWidths, ...previewWidth },
+        resize,
+        cancelResize: () => {
+          previewWidth = {}
+        }
+      }
+    : undefined
+
+  function resize(key: string, width: number, commit: boolean): void {
+    if (widthKey === undefined) return
+    if (!commit) {
+      previewWidth = { [key]: width }
+      return
+    }
+    savedWidths = { ...savedWidths, ...readListColumnWidths(widthKey), [key]: width }
+    previewWidth = {}
+    try {
+      localStorage.setItem(widthKey, JSON.stringify(savedWidths))
+    } catch {
+      // The in-memory layout is still usable if browser storage is unavailable.
+    }
+  }
+
+  $: savedConfig = preference.find((it) => it.attachedTo === viewlet._id)?.config
+  $: config = savedConfig ?? viewlet.config.filter((field) => !defaultHiddenColumns.includes(columnKey(field)))
+  $: listConfigurations = adjustableColumns ? { ...configurations, [tracker.class.Issue]: config } : configurations
 
   let list: List
 
@@ -80,8 +148,8 @@
     _class={tracker.class.Issue}
     {viewOptions}
     viewOptionsConfig={viewlet.viewOptions?.other}
-    config={preference.find((it) => it.attachedTo === viewlet._id)?.config ?? viewlet.config}
-    {configurations}
+    {config}
+    configurations={listConfigurations}
     {query}
     flatHeaders={true}
     {disableHeader}
