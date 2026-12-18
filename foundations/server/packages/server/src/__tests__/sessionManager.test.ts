@@ -25,9 +25,9 @@ import core, {
 } from '@hcengineering/core'
 import type { LoginInfoWorkspace } from '@hcengineering/account-client'
 import type { ClientSessionCtx, ConnectionSocket, Pipeline, Session } from '@hcengineering/server-core'
-import platform, { unknownError } from '@hcengineering/platform'
+import platform, { setMetadata, unknownError } from '@hcengineering/platform'
 import { SlidingWindowRateLimitter } from '@hcengineering/rpc'
-import type { Token } from '@hcengineering/server-token'
+import serverToken, { type Token } from '@hcengineering/server-token'
 
 // Import the module under test after mocks are set up
 import type { ClientSession } from '../client'
@@ -122,6 +122,7 @@ describe('TSessionManager', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    setMetadata(serverToken.metadata.Secret, 'test-secret')
 
     // Setup mock context
     mockContext = new MeasureMetricsContext('test', {})
