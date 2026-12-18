@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact from '@hcengineering/contact'
-import type { Client, DocumentQuery, Ref } from '@hcengineering/core'
+import { type Client, type DocumentQuery, type FindOptions, type Ref, shouldShowArchived } from '@hcengineering/core'
 import { type Document } from '@hcengineering/document'
 import { getClient, MessageBox } from '@hcengineering/presentation'
 import { showPopup } from '@hcengineering/ui'
@@ -74,9 +74,9 @@ describe('countSubdocuments', () => {
   it('counts descendants without restricting their spaces', async () => {
     const root = makeDocument('root')
     const documents = [
-      makeDocument('archived-child', root._id),
-      makeDocument('inaccessible-child', root._id),
-      makeDocument('archived-grandchild', 'archived-child' as Ref<Document>)
+      makeDocument('child-a', root._id),
+      makeDocument('child-b', root._id),
+      makeDocument('grandchild', 'child-a' as Ref<Document>)
     ]
     const findAll = jest.fn(async (_class: unknown, query: DocumentQuery<Document>) => {
       const parents = (query.parent as { $in: Array<Ref<Document>> }).$in
@@ -87,8 +87,8 @@ describe('countSubdocuments', () => {
     await expect(countSubdocuments(client, [root])).resolves.toBe(3)
     expect(findAll.mock.calls.map((call) => call[1])).toEqual([
       { parent: { $in: [root._id] } },
-      { parent: { $in: ['archived-child', 'inaccessible-child'] } },
-      { parent: { $in: ['archived-grandchild'] } }
+      { parent: { $in: ['child-a', 'child-b'] } },
+      { parent: { $in: ['grandchild'] } }
     ])
   })
 })
@@ -120,17 +120,42 @@ describe('deleteDocument', () => {
     expect(showPopup).not.toHaveBeenCalledWith(MessageBox, expect.anything())
   })
 
-  it('uses the permission-aware confirmation dialog for the descendant warning', async () => {
+  it('warns when the only descendants are in an accessible archived space', async () => {
+    const child = makeDocument('child', root._id)
+    const archivedDocuments = [child, makeDocument('grandchild', child._id)]
+    findAll.mockImplementation(
+      async (_class: Ref<Document>, query: DocumentQuery<Document>, options?: FindOptions<Document>) => {
+        const parents = (query.parent as { $in: Array<Ref<Document>> }).$in
+        return shouldShowArchived(query, options)
+          ? archivedDocuments.filter((doc) => doc.parent !== undefined && parents.includes(doc.parent))
+          : []
+      }
+    )
+
+    await deleteDocument(root, {} as Event)
+
+    expect(showPopup).toHaveBeenCalledWith(
+      contact.component.DeleteConfirmationPopup,
+      expect.objectContaining({
+        skipCheck: false,
+        confirmation: document.string.DeleteDocumentConfirm,
+        confirmationParams: { subdocumentCount: 2 }
+      }),
+      undefined
+    )
+  })
+
+  it('hands the descendant warning and delete action to the permission-aware dialog', async () => {
     const afterDelete = jest.fn(async () => {})
     findAll.mockResolvedValueOnce([makeDocument('child', root._id)]).mockResolvedValueOnce([])
 
-    await deleteDocument(root, {} as Event, { skipCheck: true, afterDelete })
+    await deleteDocument(root, {} as Event, { afterDelete })
 
     expect(showPopup).toHaveBeenCalledWith(
       contact.component.DeleteConfirmationPopup,
       {
         object: root,
-        skipCheck: true,
+        skipCheck: false,
         deleteAction: expect.any(Function),
         confirmation: document.string.DeleteDocumentConfirm,
         confirmationParams: { subdocumentCount: 1 }
@@ -142,7 +167,7 @@ describe('deleteDocument', () => {
     const props = jest.mocked(showPopup).mock.calls[0][1] as { deleteAction: () => Promise<void> }
     await props.deleteAction()
 
-    expect(deleteObjects).toHaveBeenCalledWith(client, [root], true)
+    expect(deleteObjects).toHaveBeenCalledWith(client, [root], false)
     expect(afterDelete).toHaveBeenCalledTimes(1)
   })
 })
