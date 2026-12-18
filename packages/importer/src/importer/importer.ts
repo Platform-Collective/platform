@@ -316,7 +316,7 @@ export class WorkspaceImporter {
 
     for (const space of this.workspaceData.spaces) {
       if (space.class === document.class.Teamspace) {
-        await this.importTeamspace(space as ImportTeamspace)
+        await this.importTeamspace(space)
       } else if (space.class === tracker.class.Project) {
         await this.importProject(space as ImportProject)
       } else if (space.class === documents.class.OrgSpace) {
@@ -1345,7 +1345,7 @@ export class WorkspaceImporter {
       seqNumber,
       prefix,
       category: templateCategory
-    } = await useDocumentTemplate(this.client, templateId as unknown as Ref<DocumentTemplate>)
+    } = await useDocumentTemplate(this.client, templateId)
 
     const ops = this.client.apply()
 
@@ -1437,7 +1437,7 @@ export class WorkspaceImporter {
 
     const hierarchy = this.client.getHierarchy()
     if (hierarchy.isDerived(_class, core.class.AttachedDoc)) {
-      const { space, attachedTo, attachedToClass, collection, ...data } = props as unknown as Props<AttachedDoc>
+      const { space, attachedTo, attachedToClass, collection, ...data } = props
       if (
         attachedTo === undefined ||
         space === undefined ||
@@ -1446,15 +1446,7 @@ export class WorkspaceImporter {
       ) {
         throw new Error('Add collection step must have attachedTo, attachedToClass, collection and space')
       }
-      await this.client.addCollection(
-        _class,
-        space,
-        attachedTo,
-        attachedToClass,
-        collection,
-        data,
-        _id as Ref<AttachedDoc> | undefined
-      )
+      await this.client.addCollection(_class, space, attachedTo, attachedToClass, collection, data, _id)
     } else {
       await this.client.createDoc(_class, props.space, props, _id)
     }

@@ -94,7 +94,7 @@ test('uses the returned blob ID for a successfully uploaded Notion attachment', 
   jest.spyOn(console, 'log').mockImplementation(() => {})
   jest.spyOn(console, 'warn').mockImplementation(() => {})
   try {
-    await importNotion(client as unknown as TxOperations, uploader as unknown as FileUploader, folder, 'Target')
+    await importNotion(client, uploader, folder, 'Target')
     expect(uploadFile).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ name: 'asset' }))
     const attachmentId = uploadFile.mock.calls[0][0]
     expect(attachmentId).not.toBe('returned-blob-id')
