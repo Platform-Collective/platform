@@ -228,6 +228,27 @@ test.each([
   })
 })
 
+test.each([
+  { description: 'literal name', owner: 'Import Owner' },
+  { description: 'explicit name selector', owner: 'name:Import Owner' }
+])('rejects ambiguous private project ownership by $description in either query order', async ({ owner }) => {
+  const duplicateOwners: PersonFixture[] = [
+    { _id: 'owner-person', name: 'Owner,Import', personUuid: 'owner-account' },
+    { _id: 'duplicate-owner-person', name: 'Owner,Import', personUuid: 'duplicate-owner-account' }
+  ]
+  for (const persons of [duplicateOwners, [...duplicateOwners].reverse()]) {
+    const transactions: Tx[] = []
+    await expect(runImport([], { persons: [...persons, defaultPersons[1]], owner, transactions })).rejects.toThrow(
+      'Ambiguous account for name: Import Owner'
+    )
+    expect(
+      transactions.some(
+        (tx) => tx._class === core.class.TxCreateDoc && (tx as TxCreateDoc<Doc>).objectClass === tracker.class.Project
+      )
+    ).toBe(false)
+  }
+})
+
 test('passes a declared project type through the folder import and uses its targetClass', async () => {
   const { docs, transactions } = await runImport([verified], { projectType: 'Custom' })
   const project = docs.find((doc) => doc._class === tracker.class.Project)
@@ -268,6 +289,14 @@ test('applies a declared project type when updating the default project', async 
     objectClass: tracker.class.Project,
     operations: { type: projectType?._id }
   })
+  expect(transactions).toContainEqual(
+    expect.objectContaining({
+      _class: core.class.TxMixin,
+      objectId: tracker.project.DefaultProject,
+      objectClass: tracker.class.Project,
+      mixin: (projectType as ProjectType).targetClass
+    })
+  )
 })
 
 test('fails before creating a project when its classic project type does not exist', async () => {
