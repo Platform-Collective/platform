@@ -36,11 +36,16 @@
   import IssueStatusIcon from '../IssueStatusIcon.svelte'
 
   export let issue: WithLookup<Issue>
+  export let showAncestors: boolean = true
   $: parentIssueId = issue.attachedTo !== tracker.ids.NoParent ? issue.attachedTo : undefined
-  let parentIssue: Issue | undefined = undefined
-  const parentQuery = createQuery()
+  let parentIssues: Issue[] = []
+  $: parentIssue = parentIssues[parentIssues.length - 1]
+  let parentLoadId = 0
+  let previousParentIssueId: Ref<Issue> | undefined
 
   const subIssuesQuery = createQuery()
+  const parentQuery = createQuery()
+  const client = getClient()
 
   let subIssues: WithLookup<Issue>[] | undefined
   let subIssuesElement: Element
@@ -55,19 +60,47 @@
   function openSubIssue(target: Ref<Issue>) {
     const subIssue = subIssues?.find((p) => p._id === target)
     if (subIssue !== undefined) {
-      openIssue(subIssue)
+      void openIssue(subIssue)
     }
   }
 
-  function openParentIssue() {
-    if (parentIssue) {
-      closeTooltip()
-      openIssue(parentIssue)
+  function openParentIssue(target: Issue): void {
+    closeTooltip()
+    void openIssue(target)
+  }
+
+  async function loadParentIssues(currentIssue: WithLookup<Issue>, includeAncestors: boolean): Promise<void> {
+    const loadId = ++parentLoadId
+    const parents: Issue[] = []
+    const visited = new Set<Ref<Issue>>([currentIssue._id])
+    let currentId: Ref<Issue> | undefined =
+      currentIssue.attachedTo !== tracker.ids.NoParent ? currentIssue.attachedTo : undefined
+
+    try {
+      while (currentId !== undefined && !visited.has(currentId)) {
+        visited.add(currentId)
+        const parent = await client.findOne(tracker.class.Issue, { _id: currentId })
+        if (loadId !== parentLoadId) return
+        if (parent === undefined) break
+        parents.unshift(parent)
+        if (!includeAncestors) break
+        currentId = parent.attachedTo !== tracker.ids.NoParent ? parent.attachedTo : undefined
+      }
+    } catch {
+      if (loadId === parentLoadId) parentIssues = parents
+      return
     }
+
+    if (loadId === parentLoadId) parentIssues = parents
   }
 
   $: areSubIssuesLoading = !subIssues
   $: if (parentIssueId) {
+    if (parentIssueId !== previousParentIssueId) {
+      previousParentIssueId = parentIssueId
+      parentLoadId++
+      parentIssues = []
+    }
     subIssuesQuery.query(
       tracker.class.Issue,
       { attachedTo: parentIssueId },
@@ -81,20 +114,23 @@
         }
       }
     )
-    parentQuery.query(
+    const parentQueryChanged = parentQuery.query(
       tracker.class.Issue,
       { _id: parentIssueId },
-      (res) => {
-        parentIssue = res[0]
+      () => {
+        void loadParentIssues(issue, showAncestors)
       },
-      {
-        limit: 1
-      }
+      { limit: 1 }
     )
+    if (!parentQueryChanged) {
+      void loadParentIssues(issue, showAncestors)
+    }
   } else {
     subIssuesQuery.unsubscribe()
     parentQuery.unsubscribe()
-    parentIssue = undefined
+    previousParentIssueId = undefined
+    parentLoadId++
+    parentIssues = []
     subIssues = []
   }
 
@@ -102,11 +138,9 @@
 
   let categories: IdMap<StatusCategory> = new Map()
 
-  getClient()
-    .findAll(core.class.StatusCategory, {})
-    .then((res) => {
-      categories = toIdMap(res)
-    })
+  client.findAll(core.class.StatusCategory, {}).then((res) => {
+    categories = toIdMap(res)
+  })
 
   let sortedSubIssues: WithLookup<Issue>[] = []
 
@@ -151,23 +185,25 @@
 
 {#if parentIssue}
   <div class="flex root">
-    <div class="item clear-mins">
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <div
-        class="flex-center parent-issue cursor-pointer"
-        use:tooltip={{ label: tracker.string.OpenParent, direction: 'bottom' }}
-        on:click={openParentIssue}
-      >
-        {#if parentStatus}
-          <div class="pr-2">
-            <IssueStatusIcon space={parentIssue.space} taskType={parentIssue.kind} value={parentStatus} size="small" />
-          </div>
-        {/if}
-        <span class="overflow-label flex-no-shrink mr-2">{parentIssue.identifier}</span>
-        <span class="overflow-label issue-title">{parentIssue.title}</span>
+    {#each parentIssues as parent (parent._id)}
+      <div class="item clear-mins">
+        <!-- svelte-ignore a11y-click-events-have-key-events -->
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <div
+          class="flex-center parent-issue cursor-pointer"
+          use:tooltip={{ label: tracker.string.OpenParent, direction: 'bottom' }}
+          on:click={() => openParentIssue(parent)}
+        >
+          {#if parent._id === parentIssue._id && parentStatus}
+            <div class="pr-2">
+              <IssueStatusIcon space={parent.space} taskType={parent.kind} value={parentStatus} size="small" />
+            </div>
+          {/if}
+          <span class="overflow-label flex-no-shrink mr-2">{parent.identifier}</span>
+          <span class="overflow-label issue-title">{parent.title}</span>
+        </div>
       </div>
-    </div>
+    {/each}
 
     <div class="item">
       {#if areSubIssuesLoading}
