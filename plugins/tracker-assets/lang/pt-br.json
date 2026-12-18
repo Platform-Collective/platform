@@ -202,6 +202,8 @@
     "AllFilters": "todos os filtros",
     "NoDescription": "Sem descrição",
     "SearchIssue": "Procurar tarefa...",
+    "ShowProjectOwners": "Mostrar proprietários na barra lateral",
+    "HideProjectOwners": "Ocultar proprietários na barra lateral",
     "SearchMilestone": "Procurar objetivo...",
     "StatusHistory": "Histórico de estado",
     "NewSubIssue": "Adicionar sub-tarefa...",
@@ -353,7 +355,15 @@
     "SourceMessage": "Mensagem original",
     "CopyingAttachments": "Copiando anexos… {current}/{total}",
     "MessageAttachmentsTooLarge": "Anexos com mais de {limit} MB não foram incluídos.",
-    "MessageAttachmentsNotCopied": "Alguns anexos não puderam ser copiados e não foram incluídos: {names}."
+    "MessageAttachmentsNotCopied": "Alguns anexos não puderam ser copiados e não foram incluídos: {names}.",
+    "CopyReleaseList": "Copiar lista de versões",
+    "ReleaseListLoading": "Carregando issues concluídas…",
+    "ReleaseListCount": "Issues concluídas: {count}",
+    "ReleaseListEmpty": "Este marco não tem issues concluídas.",
+    "ReleaseListMarkdown": "Lista de versões (Markdown / texto simples)",
+    "ReleaseListCopied": "Lista de versões copiada.",
+    "ReleaseListCopyFallback": "Falha ao acessar a área de transferência. O texto está selecionado; copie-o com o teclado ou o menu de contexto.",
+    "ReleaseListLoadFailed": "Não foi possível carregar as issues concluídas. Feche esta caixa de diálogo e tente novamente."
   },
   "status": {}
 }

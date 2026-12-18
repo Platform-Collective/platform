@@ -242,6 +242,8 @@
     "AllFilters": "allen Filtern",
     "NoDescription": "Keine Beschreibung",
     "SearchIssue": "Nach Aufgabe suchen...",
+    "ShowProjectOwners": "Owner in der Seitenleiste anzeigen",
+    "HideProjectOwners": "Owner in der Seitenleiste ausblenden",
     "SearchMilestone": "Nach Meilenstein suchen...",
 
     "StatusHistory": "Statusverlauf",
@@ -607,7 +609,15 @@
     "SourceMessage": "Ursprüngliche Nachricht",
     "CopyingAttachments": "Anhänge werden kopiert… {current}/{total}",
     "MessageAttachmentsTooLarge": "Anhänge größer als {limit} MB wurden nicht übernommen.",
-    "MessageAttachmentsNotCopied": "Einige Anhänge konnten nicht kopiert werden und wurden nicht übernommen: {names}."
+    "MessageAttachmentsNotCopied": "Einige Anhänge konnten nicht kopiert werden und wurden nicht übernommen: {names}.",
+    "CopyReleaseList": "Release-Liste kopieren",
+    "ReleaseListLoading": "Erledigte Issues werden geladen…",
+    "ReleaseListCount": "Erledigte Issues: {count}",
+    "ReleaseListEmpty": "Dieser Milestone enthält keine erledigten Issues.",
+    "ReleaseListMarkdown": "Release-Liste (Markdown / Klartext)",
+    "ReleaseListCopied": "Release-Liste kopiert.",
+    "ReleaseListCopyFallback": "Kein Zugriff auf die Zwischenablage. Der Text ist ausgewählt; kopiere ihn mit der Tastatur oder dem Kontextmenü.",
+    "ReleaseListLoadFailed": "Die erledigten Issues konnten nicht geladen werden. Schließe den Dialog und versuche es erneut."
   },
   "status": {}
 }
