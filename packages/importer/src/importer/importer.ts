@@ -31,7 +31,6 @@ import documents, {
 } from '@hcengineering/controlled-documents'
 import core, {
   type AttachedData,
-  type AttachedDoc,
   type Class,
   type CollaborativeDoc,
   type Data,
@@ -69,7 +68,7 @@ import tracker, {
   TimeReportDayType
 } from '@hcengineering/tracker'
 import view from '@hcengineering/view'
-import { type Props, type UnifiedUpdate, type UnifiedDoc, type UnifiedFile, type UnifiedMixin } from '../types'
+import { type UnifiedUpdate, type UnifiedDoc, type UnifiedFile, type UnifiedMixin } from '../types'
 import { type Logger } from './logger'
 import { type MarkdownPreprocessor, NoopMarkdownPreprocessor } from './preprocessor'
 import { type FileUploader } from './uploader'
