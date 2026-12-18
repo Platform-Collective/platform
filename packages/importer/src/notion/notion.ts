@@ -86,6 +86,15 @@ export async function importNotion (
   const documentMetaMap = new Map<string, DocumentMetadata>()
 
   await collectMetadata(dir, files, fileMetaMap, documentMetaMap)
+  const hasActionableContent = [...fileMetaMap.values()].some(
+    (meta) =>
+      !meta.isFolder &&
+      (meta.extension === MD_EXTENSION || (meta.extension === CSV_EXTENSION && meta.hasChildren))
+  )
+  if (!hasActionableContent) {
+    console.error('No teamspaces found in directory: ', dir)
+    throw new Error('No teamspaces found in directory: ' + dir)
+  }
   console.log(fileMetaMap)
   console.log(documentMetaMap)
 
