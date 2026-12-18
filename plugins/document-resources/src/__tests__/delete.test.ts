@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact from '@hcengineering/contact'
-import { type Client, type DocumentQuery, type FindOptions, type Ref, shouldShowArchived } from '@hcengineering/core'
-import { type Document } from '@hcengineering/document'
+import {
+  type Client,
+  type DocumentQuery,
+  type FindOptions,
+  type PersonId,
+  type Ref,
+  shouldShowArchived
+} from '@hcengineering/core'
+import type { Document, Teamspace } from '@hcengineering/document'
 import { getClient, MessageBox } from '@hcengineering/presentation'
 import { showPopup } from '@hcengineering/ui'
 import { deleteObjects } from '@hcengineering/view-resources'
@@ -22,12 +29,18 @@ jest.mock('@hcengineering/view-resources', () => ({
   deleteObjects: jest.fn()
 }))
 
-function makeDocument (id: string, parent?: Ref<Document>): Document {
+function makeDocument (id: string, parent = document.ids.NoParent): Document {
   return {
     _id: id as Ref<Document>,
     _class: document.class.Document,
+    space: 'teamspace' as Ref<Teamspace>,
+    modifiedOn: 0,
+    modifiedBy: 'test-user' as PersonId,
+    title: id,
+    content: null,
+    rank: '',
     parent
-  } as unknown as Document
+  }
 }
 
 describe('countSubdocuments', () => {
