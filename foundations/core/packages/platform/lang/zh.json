@@ -20,12 +20,13 @@
     "WorkspaceRateLimit": "服务器繁忙，请稍后再试",
     "AccountAlreadyConfirmed": "账户已确认",
     "WorkspaceAlreadyExists": "工作区已存在",
-        "InvalidOtp": "无效的代码",
+    "InvalidOtp": "无效的代码",
     "OtpLocked": "错误验证码次数过多。请稍后再请求新的验证码。",
     "PasswordLoginLocked": "由于登录尝试失败次数过多，密码登录已被锁定。请使用 OTP 登录方式解锁您的账户。",
     "InviteNotFound": "未找到包含以下电子邮件的邀请:{email}。",
     "WorkspaceLimitReached": "您已达到工作区限制。请联系我们...",
     "ReadOnlyAccount": "匿名访客演示",
-    "SocialIdAlreadyExists": "社交ID已存在"
+    "SocialIdAlreadyExists": "社交ID已存在",
+    "EmailVerificationUnavailable": "限制电子邮件域名的邀请需要验证电子邮件。请在此服务器上配置邮件服务，或移除域名限制。"
   }
 }
