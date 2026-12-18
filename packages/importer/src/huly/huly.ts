@@ -553,18 +553,45 @@ export class HulyFormatImporter {
     const mode = identity.startsWith('name:') ? 'name' : identity.startsWith('email:') ? 'email' : undefined
     const value = mode === undefined ? identity : identity.slice(mode.length + 1)
     const email = value.trim().toLowerCase()
-    if (mode !== 'email' && this.ambiguousNames.has(value)) {
-      throw new Error(`Ambiguous account for name: ${value}`)
+
+    if (mode === undefined) {
+      if (this.ambiguousNames.has(value)) {
+        throw new Error(`Ambiguous account for name: ${value}`)
+      }
+      if (this.ambiguousEmails.has(email)) {
+        throw new Error(`Ambiguous account for email: ${value}`)
+      }
+      const byName = this.accountsByName.get(value)
+      const byEmail = this.accountsByEmail.get(email)
+      if (byName !== undefined && byEmail !== undefined && byName !== byEmail) {
+        throw new Error(`Ambiguous account for: ${value}; use name: or email: to select an identity`)
+      }
+      const account = byName ?? byEmail
+      if (account === undefined) {
+        throw new Error(`Account not found: ${identity}`)
+      }
+      return account
     }
-    const byName = mode === 'email' ? undefined : this.accountsByName.get(value)
-    if (mode !== 'name' && this.ambiguousEmails.has(email)) {
-      throw new Error(`Ambiguous account for email: ${value}`)
+
+    if (this.ambiguousNames.has(identity)) {
+      throw new Error(`Ambiguous account for name: ${identity}`)
     }
-    const byEmail = mode === 'name' ? undefined : this.accountsByEmail.get(email)
-    if (byName !== undefined && byEmail !== undefined && byName !== byEmail) {
-      throw new Error(`Ambiguous account for: ${value}; use name: or email: to select an identity`)
+    const byLiteralName = this.accountsByName.get(identity)
+    const selectorIsAmbiguous = mode === 'name' ? this.ambiguousNames.has(value) : this.ambiguousEmails.has(email)
+    if (selectorIsAmbiguous && byLiteralName === undefined) {
+      throw new Error(`Ambiguous account for ${mode}: ${value}`)
     }
-    const account = byName ?? byEmail
+    const bySelector = selectorIsAmbiguous
+      ? undefined
+      : mode === 'name'
+        ? this.accountsByName.get(value)
+        : this.accountsByEmail.get(email)
+    if (byLiteralName !== undefined && bySelector !== undefined && byLiteralName !== bySelector) {
+      throw new Error(
+        `Ambiguous account for identity: ${identity}; literal name and ${mode} selector resolve to different accounts`
+      )
+    }
+    const account = byLiteralName ?? bySelector
     if (account === undefined) {
       throw new Error(`Account not found: ${identity}`)
     }

@@ -703,12 +703,10 @@ export class WorkspaceImporter {
     if (project.projectType !== undefined && projectTypeId === undefined) {
       throw new Error(`Project type not found for "${project.title}": ${project.projectType.name}`)
     }
-    const projectType =
-      projectTypeId !== undefined && projectTypeId !== oldProject.type
-        ? await this.client.findOne(task.class.ProjectType, { _id: projectTypeId })
-        : undefined
-    if (projectTypeId !== undefined && projectTypeId !== oldProject.type && projectType === undefined) {
-      throw new Error(`Project type not found for "${project.title}": ${project.projectType?.name ?? projectTypeId}`)
+    const targetProjectTypeId = projectTypeId ?? oldProject.type
+    const projectType = await this.client.findOne(task.class.ProjectType, { _id: targetProjectTypeId })
+    if (projectType === undefined) {
+      throw new Error(`Project type not found for "${project.title}": ${project.projectType?.name ?? targetProjectTypeId}`)
     }
     const maxIssueNumber = this.getMaxImportIssueNumber(project)
     const codePoint = project.emoji?.codePointAt(0)
@@ -732,11 +730,11 @@ export class WorkspaceImporter {
           ? this.issueStatusByName.get(project.defaultIssueStatus.name)
           : oldProject.defaultIssueStatus,
       defaultTimeReportDay: oldProject.defaultTimeReportDay,
-      type: projectTypeId ?? oldProject.type
+      type: targetProjectTypeId
     }
 
     await this.client.updateDoc(tracker.class.Project, core.space.Space, projectId, projectData)
-    if (projectType !== undefined) {
+    if (!this.client.getHierarchy().hasMixin(oldProject, projectType.targetClass)) {
       await this.client.createMixin(projectId, tracker.class.Project, core.space.Space, projectType.targetClass, {})
     }
     return projectId

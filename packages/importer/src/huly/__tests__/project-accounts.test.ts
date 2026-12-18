@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact from '@hcengineering/contact'
-import core, { SocialIdType, TxOperations, TxProcessor } from '@hcengineering/core'
+import core, { Hierarchy, SocialIdType, TxOperations, TxProcessor } from '@hcengineering/core'
 import type { Blob, Client, Doc, Ref, Tx, TxCreateDoc, TxMixin, TxUpdateDoc } from '@hcengineering/core'
 import task, { type ProjectType } from '@hcengineering/task'
 import tracker from '@hcengineering/tracker'
@@ -31,6 +31,7 @@ interface RunImportOptions {
   declareProjectType?: boolean
   classicProjectType?: boolean
   defaultProject?: boolean
+  defaultProjectMixin?: boolean
   withIssue?: boolean
   failAttachmentUpload?: boolean
   transactions?: Tx[]
@@ -75,7 +76,8 @@ async function runImport (identities: Identity[], options: RunImportOptions = {}
       sequence: 0,
       defaultIssueStatus: tracker.status.Backlog,
       defaultTimeReportDay: 0,
-      type: tracker.ids.ClassingProjectType
+      type: tracker.ids.ClassingProjectType,
+      ...(options.defaultProjectMixin === true ? { [tracker.mixin.ClassicProjectTypeData]: {} } : {})
     }
     docs.push(defaultProject)
   }
@@ -107,6 +109,7 @@ async function runImport (identities: Identity[], options: RunImportOptions = {}
     domainRequest: jest.fn(),
     searchFulltext: jest.fn(),
     getHierarchy: () => ({
+      hasMixin: Hierarchy.hasMixin,
       isDerived: () => false,
       findDomain: () => undefined,
       getClass: () => ({ icon: undefined })
@@ -228,6 +231,68 @@ test.each([
   })
 })
 
+test.each(['name', 'email'])(
+  'rejects a literal name and %s selector resolving to different accounts in either query order',
+  async (mode) => {
+    const owner = mode === 'name' ? 'name:Alex' : 'email:alex@example.test'
+    const literalPerson: PersonFixture = {
+      _id: 'literal-person',
+      name: owner,
+      personUuid: 'literal-account'
+    }
+    const selectedPerson: PersonFixture = {
+      _id: 'selected-person',
+      name: 'Alex',
+      personUuid: 'selected-account'
+    }
+    const identities: Identity[] =
+      mode === 'email'
+        ? [{ ...verified, value: 'alex@example.test', attachedTo: selectedPerson._id }]
+        : []
+
+    for (const persons of [
+      [literalPerson, selectedPerson],
+      [selectedPerson, literalPerson]
+    ]) {
+      const transactions: Tx[] = []
+      await expect(
+        runImport(identities, { persons: [...persons, defaultPersons[1]], owner, transactions })
+      ).rejects.toThrow(`literal name and ${mode} selector resolve to different accounts`)
+      expect(transactions).toHaveLength(0)
+    }
+  }
+)
+
+test('preserves a unique literal display name beginning with name:', async () => {
+  const literalPerson: PersonFixture = {
+    _id: 'literal-person',
+    name: 'name:Alex',
+    personUuid: 'literal-account'
+  }
+  const { docs } = await runImport([], {
+    persons: [literalPerson, defaultPersons[1]],
+    owner: 'name:Alex'
+  })
+  expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({
+    owners: ['literal-account']
+  })
+})
+
+test('uses a name selector when no literal display name contains its prefix', async () => {
+  const selectedPerson: PersonFixture = {
+    _id: 'selected-person',
+    name: 'Alex',
+    personUuid: 'selected-account'
+  }
+  const { docs } = await runImport([], {
+    persons: [selectedPerson, defaultPersons[1]],
+    owner: 'name:Alex'
+  })
+  expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({
+    owners: ['selected-account']
+  })
+})
+
 test.each([
   { description: 'literal name', owner: 'Import Owner' },
   { description: 'explicit name selector', owner: 'name:Import Owner' }
@@ -297,6 +362,35 @@ test('applies a declared project type when updating the default project', async 
       mixin: (projectType as ProjectType).targetClass
     })
   )
+})
+
+test('repairs a missing project type mixin when a repeated import keeps the same type', async () => {
+  const { transactions } = await runImport([verified], {
+    defaultProject: true,
+    withIssue: false
+  })
+  const projectMixins = transactions.filter(
+    (tx): tx is TxMixin<Doc, Doc> =>
+      tx._class === core.class.TxMixin && (tx as TxMixin<Doc, Doc>).objectId === tracker.project.DefaultProject
+  )
+  expect(projectMixins).toHaveLength(1)
+  expect(projectMixins[0]).toMatchObject({
+    objectClass: tracker.class.Project,
+    mixin: tracker.mixin.ClassicProjectTypeData
+  })
+})
+
+test('does not duplicate an existing project type mixin during a repeated import', async () => {
+  const { transactions } = await runImport([verified], {
+    defaultProject: true,
+    defaultProjectMixin: true,
+    withIssue: false
+  })
+  expect(
+    transactions.some(
+      (tx) => tx._class === core.class.TxMixin && (tx as TxMixin<Doc, Doc>).objectId === tracker.project.DefaultProject
+    )
+  ).toBe(false)
 })
 
 test('fails before creating a project when its classic project type does not exist', async () => {
