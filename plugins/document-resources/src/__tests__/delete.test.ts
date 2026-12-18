@@ -5,7 +5,6 @@ import type { Client, DocumentQuery, Ref } from '@hcengineering/core'
 import { type Document } from '@hcengineering/document'
 import { getClient, MessageBox } from '@hcengineering/presentation'
 import { showPopup } from '@hcengineering/ui'
-import view from '@hcengineering/view'
 import { deleteObjects } from '@hcengineering/view-resources'
 import { countSubdocuments, deleteDocument } from '../delete'
 import document from '../plugin'
@@ -71,6 +70,27 @@ describe('countSubdocuments', () => {
     await expect(countSubdocuments(client, [])).resolves.toBe(0)
     expect(client.findAll).not.toHaveBeenCalled()
   })
+
+  it('counts descendants without restricting their spaces', async () => {
+    const root = makeDocument('root')
+    const documents = [
+      makeDocument('archived-child', root._id),
+      makeDocument('inaccessible-child', root._id),
+      makeDocument('archived-grandchild', 'archived-child' as Ref<Document>)
+    ]
+    const findAll = jest.fn(async (_class: unknown, query: DocumentQuery<Document>) => {
+      const parents = (query.parent as { $in: Array<Ref<Document>> }).$in
+      return documents.filter((doc) => doc.parent !== undefined && parents.includes(doc.parent))
+    })
+    const client = { findAll } as unknown as Client
+
+    await expect(countSubdocuments(client, [root])).resolves.toBe(3)
+    expect(findAll.mock.calls.map((call) => call[1])).toEqual([
+      { parent: { $in: [root._id] } },
+      { parent: { $in: ['archived-child', 'inaccessible-child'] } },
+      { parent: { $in: ['archived-grandchild'] } }
+    ])
+  })
 })
 
 describe('deleteDocument', () => {
@@ -100,21 +120,27 @@ describe('deleteDocument', () => {
     expect(showPopup).not.toHaveBeenCalledWith(MessageBox, expect.anything())
   })
 
-  it('passes the descendant count and deletion parameters to the warning dialog', async () => {
+  it('uses the permission-aware confirmation dialog for the descendant warning', async () => {
     const afterDelete = jest.fn(async () => {})
     findAll.mockResolvedValueOnce([makeDocument('child', root._id)]).mockResolvedValueOnce([])
 
     await deleteDocument(root, {} as Event, { skipCheck: true, afterDelete })
 
-    expect(showPopup).toHaveBeenCalledWith(MessageBox, {
-      label: view.string.DeleteObject,
-      message: document.string.DeleteDocumentConfirm,
-      params: { count: 1, subdocumentCount: 1 },
-      action: expect.any(Function)
-    })
+    expect(showPopup).toHaveBeenCalledWith(
+      contact.component.DeleteConfirmationPopup,
+      {
+        object: root,
+        skipCheck: true,
+        deleteAction: expect.any(Function),
+        confirmation: document.string.DeleteDocumentConfirm,
+        confirmationParams: { subdocumentCount: 1 }
+      },
+      undefined
+    )
+    expect(showPopup).not.toHaveBeenCalledWith(MessageBox, expect.anything())
 
-    const props = jest.mocked(showPopup).mock.calls[0][1] as { action: () => Promise<void> }
-    await props.action()
+    const props = jest.mocked(showPopup).mock.calls[0][1] as { deleteAction: () => Promise<void> }
+    await props.deleteAction()
 
     expect(deleteObjects).toHaveBeenCalledWith(client, [root], true)
     expect(afterDelete).toHaveBeenCalledTimes(1)
