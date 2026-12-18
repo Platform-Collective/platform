@@ -51,7 +51,7 @@
     "Lock": "ロック",
     "Unlock": "ロック解除",
     "Locked": "ロック済み",
-    "DeleteDocumentConfirm": "Do you want to delete {count, plural, =1 {this document} other {these # documents}}? This will also delete {subdocumentCount, plural, =1 {# subdocument} other {# subdocuments}}.",
+    "DeleteDocumentConfirm": "Do you want to delete {count, plural, =1 {this document} other {these # documents}}? This will also delete at least {subdocumentCount, plural, =1 {# subdocument} other {# subdocuments}}.",
     "ConfigLabel": "ドキュメント",
     "ConfigDescription": "共同ドキュメント編集のための拡張機能",
     "Icon": "アイコン",

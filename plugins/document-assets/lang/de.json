@@ -51,7 +51,7 @@
     "Lock": "Sperren",
     "Unlock": "Entsperren",
     "Locked": "Gesperrt",
-    "DeleteDocumentConfirm": "Möchten Sie {count, plural, =1 {dieses Dokument} other {diese # Dokumente}} löschen? Dadurch {subdocumentCount, plural, =1 {wird auch # Unterdokument} other {werden auch # Unterdokumente}} gelöscht.",
+    "DeleteDocumentConfirm": "Möchten Sie {count, plural, =1 {dieses Dokument} other {diese # Dokumente}} löschen? Dadurch {subdocumentCount, plural, =1 {wird auch mindestens # Unterdokument} other {werden auch mindestens # Unterdokumente}} gelöscht.",
     "ConfigLabel": "Dokumente",
     "ConfigDescription": "Erweiterung für kollaborative Dokumentbearbeitung",
     "Icon": "Symbol",

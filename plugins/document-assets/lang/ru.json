@@ -56,7 +56,7 @@
     "Lock": "Запретить изменения",
     "Unlock": "Разрешить изменения",
     "Locked": "Защищено от изменений",
-    "DeleteDocumentConfirm": "Do you want to delete {count, plural, =1 {this document} other {these # documents}}? This will also delete {subdocumentCount, plural, =1 {# subdocument} other {# subdocuments}}.",
+    "DeleteDocumentConfirm": "Do you want to delete {count, plural, =1 {this document} other {these # documents}}? This will also delete at least {subdocumentCount, plural, =1 {# subdocument} other {# subdocuments}}.",
 
     "ConfigLabel": "Документы",
     "ConfigDescription": "Расширение по работе с текстовыми документами",

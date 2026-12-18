@@ -56,7 +56,7 @@
     "Lock": "锁定",
     "Unlock": "解锁",
     "Locked": "已锁定",
-    "DeleteDocumentConfirm": "Do you want to delete {count, plural, =1 {this document} other {these # documents}}? This will also delete {subdocumentCount, plural, =1 {# subdocument} other {# subdocuments}}.",
+    "DeleteDocumentConfirm": "Do you want to delete {count, plural, =1 {this document} other {these # documents}}? This will also delete at least {subdocumentCount, plural, =1 {# subdocument} other {# subdocuments}}.",
 
     "ConfigLabel": "文档",
     "ConfigDescription": "协作文档编辑扩展",

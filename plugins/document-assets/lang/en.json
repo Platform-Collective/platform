@@ -56,7 +56,7 @@
     "Lock": "Lock",
     "Unlock": "Unlock",
     "Locked": "Locked",
-    "DeleteDocumentConfirm": "Do you want to delete {count, plural, =1 {this document} other {these # documents}}? This will also delete {subdocumentCount, plural, =1 {# subdocument} other {# subdocuments}}.",
+    "DeleteDocumentConfirm": "Do you want to delete {count, plural, =1 {this document} other {these # documents}}? This will also delete at least {subdocumentCount, plural, =1 {# subdocument} other {# subdocuments}}.",
 
     "ConfigLabel": "Documents",
     "ConfigDescription": "Extension for collaborative document editing",
