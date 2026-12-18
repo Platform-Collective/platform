@@ -4,9 +4,8 @@ import { Analytics } from '@hcengineering/analytics'
 import contact from '@hcengineering/contact'
 import type { Client, Ref } from '@hcengineering/core'
 import { type Document } from '@hcengineering/document'
-import { getClient, MessageBox } from '@hcengineering/presentation'
+import { getClient } from '@hcengineering/presentation'
 import { showPopup } from '@hcengineering/ui'
-import view from '@hcengineering/view'
 import { deleteObjects } from '@hcengineering/view-resources'
 import document from './plugin'
 
@@ -55,23 +54,15 @@ export async function deleteDocument (
     }
   }
 
-  if (subdocumentCount === 0) {
-    showPopup(
-      contact.component.DeleteConfirmationPopup,
-      {
-        object,
-        skipCheck,
-        deleteAction
-      },
-      undefined
-    )
-    return
-  }
-
-  showPopup(MessageBox, {
-    label: view.string.DeleteObject,
-    message: document.string.DeleteDocumentConfirm,
-    params: { count: objects.length, subdocumentCount },
-    action: deleteAction
-  })
+  showPopup(
+    contact.component.DeleteConfirmationPopup,
+    {
+      object,
+      skipCheck,
+      deleteAction,
+      confirmation: subdocumentCount > 0 ? document.string.DeleteDocumentConfirm : undefined,
+      confirmationParams: { subdocumentCount }
+    },
+    undefined
+  )
 }
