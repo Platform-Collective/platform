@@ -308,6 +308,10 @@
     "PreviousWorkDay": "Previous Working Day",
     "TimeReportDayTypeLabel": "Select time report day type",
     "DefaultAssignee": "Default assignee for issues",
+    "RequireAssignee": "Require assignee",
+    "AssigneeRequired": "An assignee is required.",
+    "AssigneeRequiredForIssue": "Select an assignee for {issue}.",
+    "MoveIssuesFailed": "Issues could not be moved. The project settings may have changed; please try again.",
 
     "SevenHoursLength": "Seven Hours",
     "EightHoursLength": "Eight Hours",
