@@ -1342,12 +1342,13 @@ export class WorkspaceImporter {
     const contentId = await this.createCollaborativeContent(document.id, collabId, content, spaceId)
 
     const templateId = document.template
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Required for the template reference type.
+    /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion -- Required for the template reference type. */
     const {
       seqNumber,
       prefix,
       category: templateCategory
     } = await useDocumentTemplate(this.client, templateId as unknown as Ref<DocumentTemplate>)
+    /* eslint-enable @typescript-eslint/no-unnecessary-type-assertion */
 
     const ops = this.client.apply()
 
@@ -1449,7 +1450,7 @@ export class WorkspaceImporter {
       ) {
         throw new Error('Add collection step must have attachedTo, attachedToClass, collection and space')
       }
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Required for the attached-document ID type.
+      /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion -- Required for the attached-document ID type. */
       await this.client.addCollection(
         _class,
         space,
@@ -1459,6 +1460,7 @@ export class WorkspaceImporter {
         data,
         _id as Ref<AttachedDoc> | undefined
       )
+      /* eslint-enable @typescript-eslint/no-unnecessary-type-assertion */
     } else {
       await this.client.createDoc(_class, props.space, props, _id)
     }
