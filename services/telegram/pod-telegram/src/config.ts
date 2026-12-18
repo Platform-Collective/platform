@@ -49,7 +49,7 @@ const defaults: Partial<Config> = {
   Secret: undefined
 }
 
-const required: Array<keyof Config> = ['TelegramApiID', 'TelegramApiHash', 'MongoURI', 'AccountsURL', 'Secret']
+const required: Array<keyof Config> = ['TelegramApiID', 'TelegramApiHash', 'MongoURI', 'AccountsURL']
 
 const mergeConfigs = <T> (defaults: Partial<T>, params: Partial<T>): T => {
   const result = { ...defaults }
