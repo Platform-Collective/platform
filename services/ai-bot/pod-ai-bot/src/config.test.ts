@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-const readSecret = () => require('./config').default.ServerSecret
+const readSecret = (): string => require('./config').default.ServerSecret
 
 describe('startup token configuration', () => {
   beforeEach(() => {

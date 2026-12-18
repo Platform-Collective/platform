@@ -2,7 +2,7 @@
 
 jest.mock('dotenv', () => ({ config: jest.fn() }))
 
-const readSecret = () => require('./config').default.Secret
+const readSecret = (): string => require('./config').default.Secret
 
 describe('startup token configuration', () => {
   beforeEach(() => {
