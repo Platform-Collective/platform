@@ -56,6 +56,16 @@ export default mergeIds(trackerId, tracker, {
     MilestoneCategory: '' as Ref<ObjectSearchCategory>
   },
   string: {
+    SimilarProjects: '' as IntlString,
+    SimilarProjectsUnavailable: '' as IntlString,
+    ConfirmSimilarProject: '' as IntlString,
+    CreateSimilarProjectAnyway: '' as IntlString,
+    SimilarProjectOwners: '' as IntlString,
+    SimilarProjectOwnersUnavailable: '' as IntlString,
+    SimilarProjectMember: '' as IntlString,
+    SimilarProjectNotMember: '' as IntlString,
+    JoinSimilarProject: '' as IntlString,
+    SimilarProjectActionFailed: '' as IntlString,
     CreateIssueFromMessage: '' as IntlString,
     SourceMessage: '' as IntlString,
     CopyingAttachments: '' as IntlString,

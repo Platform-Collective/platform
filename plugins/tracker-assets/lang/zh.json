@@ -1,5 +1,15 @@
 {
   "string": {
+    "SimilarProjects": "相似项目",
+    "SimilarProjectsUnavailable": "部分相似项目无法检查。",
+    "ConfirmSimilarProject": "已存在非常相似的项目。是否仍要创建另一个项目？",
+    "CreateSimilarProjectAnyway": "仍然创建",
+    "SimilarProjectOwners": "所有者：{owners}",
+    "SimilarProjectOwnersUnavailable": "所有者不可用",
+    "SimilarProjectMember": "成员",
+    "SimilarProjectNotMember": "非成员",
+    "JoinSimilarProject": "加入",
+    "SimilarProjectActionFailed": "无法更新项目成员资格。请重试。",
     "Calendar": "日历",
     "ProjectsApplication": "项目",
     "GotoProjectsApplication": "切换到项目",

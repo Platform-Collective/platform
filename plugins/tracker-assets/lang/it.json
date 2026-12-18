@@ -1,5 +1,15 @@
 {
   "string": {
+    "SimilarProjects": "Progetti simili",
+    "SimilarProjectsUnavailable": "Non è stato possibile verificare alcuni progetti simili.",
+    "ConfirmSimilarProject": "Esiste già un progetto molto simile. Vuoi creare un altro progetto?",
+    "CreateSimilarProjectAnyway": "Crea comunque",
+    "SimilarProjectOwners": "Proprietari: {owners}",
+    "SimilarProjectOwnersUnavailable": "Proprietari non disponibili",
+    "SimilarProjectMember": "Membro",
+    "SimilarProjectNotMember": "Non membro",
+    "JoinSimilarProject": "Unisciti",
+    "SimilarProjectActionFailed": "Impossibile aggiornare l’appartenenza al progetto. Riprova.",
     "Calendar": "Calendario",
     "ProjectsApplication": "Progetti",
     "GotoProjectsApplication": "Passa a Progetti",
