@@ -59,7 +59,9 @@
     "PaletteManagementMenu": "Gerenciar predefinições de cor",
     "BetaVersion": "Versão beta",
     "LoadGif": "Carregar GIF",
-    "ExternalGif": "GIF"
+    "ExternalGif": "GIF",
+    "TabOpened": "Aba aberta",
+    "FailedToOpenTab": "Falha ao abrir a aba"
   },
   "status": {
     "FileTooLarge": "Arquivo muito grande"

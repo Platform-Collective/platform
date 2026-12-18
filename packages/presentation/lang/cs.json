@@ -59,7 +59,9 @@
     "PaletteManagementMenu": "Spravovat barevné předvolby",
     "BetaVersion": "Beta verze",
     "LoadGif": "Načíst GIF",
-    "ExternalGif": "GIF"
+    "ExternalGif": "GIF",
+    "TabOpened": "Karta otevřena",
+    "FailedToOpenTab": "Kartu se nepodařilo otevřít"
   },
   "status": {
     "FileTooLarge": "Soubor je příliš velký"
