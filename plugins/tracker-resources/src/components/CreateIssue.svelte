@@ -37,6 +37,7 @@
   import { getResource, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
   import preference, { SpacePreference } from '@hcengineering/preference'
   import {
+    AttributeBarEditor,
     Card,
     createMarkup,
     createQuery,
@@ -53,7 +54,7 @@
   } from '@hcengineering/presentation'
   import tags, { type TagElement, TagReference } from '@hcengineering/tags'
   import { TaskType } from '@hcengineering/task'
-  import { TaskKindSelector } from '@hcengineering/task-resources'
+  import { TaskKindSelector, taskTypeStore } from '@hcengineering/task-resources'
   import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
   import {
     Component as ComponentType,
@@ -85,7 +86,19 @@
   import { ObjectBox } from '@hcengineering/view-resources'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
-  import { fillIssueDefaults } from '../issue-defaults'
+  import {
+    areRequiredAttributesFilled,
+    fillCreateIssueAttributeDefaults,
+    getCreateIssueAttributeObject,
+    getCreateIssueAttributes,
+    getCreateIssueAttributeValues,
+    getTaskTypeAttributes,
+    getUntouchedCreateIssueDraft,
+    removeChangedTaskTypeValues,
+    setCreateIssueMixinValues,
+    setCreateIssueAttributeValue
+  } from '../create-issue-attributes'
+  import { fillIssueDefaults, finalizeIssueDefaults } from '../issue-defaults'
   import { handleIssueTitleKeyDown, normalizeIssueTitle } from '../issue-title'
   import { activeComponent, activeMilestone, generateIssueShortLink, updateIssueRelation } from '../issues'
   import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData } from '../message-issue'
@@ -94,7 +107,7 @@
   import SetParentIssueActionPopup from './SetParentIssueActionPopup.svelte'
   import SubIssues from './SubIssues.svelte'
   import ComponentSelector from './components/ComponentSelector.svelte'
-  import { getDuplicateIssueCustomFields } from './duplicate-issue'
+  import { getDuplicateIssueCustomFields, getDuplicateIssueSource } from './duplicate-issue'
   import AssigneeEditor from './issues/AssigneeEditor.svelte'
   import IssueNotification from './issues/IssueNotification.svelte'
   import ParentIssue from './issues/ParentIssue.svelte'
@@ -144,13 +157,15 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
   const parentQuery = createQuery()
+  const createIssueAttributesQuery = createQuery()
 
   let _space = draft?.space ?? space
   // let project: Project | undefined
   let object = getDefaultObjectFromDraft() ?? getDefaultObject(id)
   let isAssigneeTouched = false
-  let kind: Ref<TaskType> | undefined = draft == null ? originalIssue?.kind : undefined
+  let kind: Ref<TaskType> | undefined = draft == null ? originalIssue?.kind : draft.kind !== '' ? draft.kind : undefined
   let duplicateSource = draft == null ? originalIssue : undefined
+  let duplicateProjectSource = duplicateSource
 
   let templateId: Ref<IssueTemplate> | undefined = draft?.template?.template
   let appliedTemplateId: Ref<IssueTemplate> | undefined = draft?.template?.template
@@ -217,8 +232,14 @@
       subIssues: []
     }
     if (originalIssue !== undefined && !ignoreOriginal) {
+      const customFields = getDuplicateIssueCustomFields(hierarchy, originalIssue)
+      const mixin = $taskTypeStore.get(originalIssue.kind)?.targetClass
+      const mixinValues = mixin !== undefined ? customFields.mixins.get(mixin) : undefined
       const res: IssueDraft = {
         ...base,
+        ...customFields.attributes,
+        ...(mixin !== undefined && mixinValues !== undefined ? { [mixin]: mixinValues } : {}),
+        kind: originalIssue.kind,
         status: originalIssue.status,
         priority: originalIssue.priority,
         component: originalIssue.component,
@@ -251,7 +272,44 @@
   let currentProject: Project | undefined
 
   let descriptionBox: AttachmentStyledBox | undefined
+  let previousKind = kind
+  let defaultsKind: Ref<TaskType> | undefined
+  let attributesRevision = 0
+  let createIssueAttributes = getCreateIssueAttributes(hierarchy)
 
+  $: selectedTaskType = kind !== undefined ? $taskTypeStore.get(kind) : undefined
+  $: if (attributesRevision >= 0) {
+    createIssueAttributes = getCreateIssueAttributes(hierarchy, selectedTaskType)
+  }
+  $: createIssueAttributesQuery.query(
+    core.class.Attribute,
+    {
+      attributeOf: {
+        $in: [tracker.class.Issue, ...(selectedTaskType !== undefined ? [selectedTaskType.targetClass] : [])]
+      }
+    },
+    () => {
+      attributesRevision += 1
+    }
+  )
+  $: if (kind !== previousKind) {
+    duplicateSource = getDuplicateIssueSource(duplicateSource, kind)
+    const previousAttributes = getTaskTypeAttributes(
+      hierarchy,
+      previousKind !== undefined ? $taskTypeStore.get(previousKind) : undefined
+    )
+    const nextAttributes = getTaskTypeAttributes(hierarchy, selectedTaskType)
+    object = removeChangedTaskTypeValues(object, previousAttributes, nextAttributes)
+    object.kind = kind ?? ('' as Ref<TaskType>)
+    previousKind = kind
+    defaultsKind = undefined
+  }
+  $: if (selectedTaskType !== undefined && defaultsKind !== selectedTaskType._id) {
+    defaultsKind = selectedTaskType._id
+    object = fillCreateIssueAttributeDefaults(getTaskTypeAttributes(hierarchy, selectedTaskType), object)
+  }
+  $: objectValues = object as unknown as Record<string, unknown>
+  $: requiredAttributesFilled = areRequiredAttributesFilled(createIssueAttributes, objectValues)
   $: updateIssueStatusId(object, currentProject)
   $: updateAssigneeId(object, currentProject)
   $: canSave =
@@ -259,9 +317,11 @@
     normalizeIssueTitle(object.title ?? '').length > 0 &&
     object.status !== undefined &&
     kind !== undefined &&
-    currentProject !== undefined
+    currentProject !== undefined &&
+    requiredAttributesFilled
 
   $: empty = {
+    ...getUntouchedCreateIssueDraft(createIssueAttributes, kind),
     assignee: assignee ?? currentProject?.defaultAssignee,
     status: status ?? currentProject?.defaultIssueStatus,
     parentIssue: parentIssue?._id,
@@ -279,19 +339,21 @@
   let milestoneClearedBySwitch = false
   let componentClearedBySwitch = false
 
-  $: if (duplicateSource !== undefined && _space !== undefined) {
-    if (_space !== duplicateSource.space) {
-      if (object.milestone != null && object.milestone === duplicateSource.milestone) {
+  $: if (duplicateProjectSource !== undefined && _space !== undefined) {
+    if (_space !== duplicateProjectSource.space) {
+      if (object.milestone != null && object.milestone === duplicateProjectSource.milestone) {
         object.milestone = null
         milestoneClearedBySwitch = true
       }
-      if (object.component != null && object.component === duplicateSource.component) {
+      if (object.component != null && object.component === duplicateProjectSource.component) {
         object.component = null
         componentClearedBySwitch = true
       }
     } else {
-      if (milestoneClearedBySwitch && object.milestone == null) object.milestone = duplicateSource.milestone ?? null
-      if (componentClearedBySwitch && object.component == null) object.component = duplicateSource.component ?? null
+      if (milestoneClearedBySwitch && object.milestone == null)
+        object.milestone = duplicateProjectSource.milestone ?? null
+      if (componentClearedBySwitch && object.component == null)
+        object.component = duplicateProjectSource.component ?? null
       milestoneClearedBySwitch = false
       componentClearedBySwitch = false
     }
@@ -305,6 +367,10 @@
     templateId = undefined
     template = undefined
     duplicateSource = undefined
+    duplicateProjectSource = undefined
+    milestoneClearedBySwitch = false
+    componentClearedBySwitch = false
+    defaultsKind = undefined
     object = getDefaultObject(undefined, true)
     fillDefaults(hierarchy, object, tracker.class.Issue)
   }
@@ -532,9 +598,27 @@
 
       const identifier = `${currentProject?.identifier}-${number}`
       const customFields = getDuplicateIssueCustomFields(hierarchy, duplicateSource, kind)
+      const draftValues = object as unknown as Record<string, unknown>
+      const issueAttributeValues = getCreateIssueAttributeValues(
+        getCreateIssueAttributes(hierarchy),
+        draftValues,
+        customFields.attributes
+      )
+      const taskTypeTargetClass = selectedTaskType?.targetClass
+      const taskTypeAttributes = getTaskTypeAttributes(hierarchy, selectedTaskType)
+      if (taskTypeTargetClass !== undefined && hierarchy.isMixin(taskTypeTargetClass)) {
+        setCreateIssueMixinValues(
+          customFields.mixins,
+          taskTypeTargetClass,
+          getCreateIssueAttributeValues(taskTypeAttributes, draftValues, customFields.mixins.get(taskTypeTargetClass))
+        )
+      }
 
       const value: DocData<Issue> = {
-        ...customFields.attributes,
+        ...issueAttributeValues,
+        ...(taskTypeTargetClass !== undefined && !hierarchy.isMixin(taskTypeTargetClass)
+          ? getCreateIssueAttributeValues(taskTypeAttributes, draftValues, issueAttributeValues)
+          : {}),
         title: normalizeIssueTitle(object.title),
         description: null,
         assignee: object.assignee,
@@ -577,7 +661,7 @@
       }
 
       await docCreateManager.commit(operations, _id, currentProject, value, 'pre')
-      fillDefaults(hierarchy, value, tracker.class.Issue)
+      finalizeIssueDefaults(hierarchy, object, value)
 
       await operations.addCollection(
         tracker.class.Issue,
@@ -594,7 +678,8 @@
         _id,
         _space,
         kind,
-        taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin)
+        taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin),
+        draftValues
       )
       for (const [mixin, attributes] of customFields.mixins) {
         if (mixin !== taskTypeMixin) await operations.createMixin(_id, tracker.class.Issue, _space, mixin, attributes)
@@ -1009,6 +1094,23 @@
       />
     {/key}
   </div>
+  {#if createIssueAttributes.length > 0}
+    <div id="issue-custom-attributes" class="popupPanel-body__aside-grid m-3">
+      {#each createIssueAttributes as attribute (attribute.attr._id)}
+        <AttributeBarEditor
+          key={attribute}
+          _class={attribute._class}
+          object={getCreateIssueAttributeObject(hierarchy, objectValues, attribute)}
+          draft
+          showHeader
+          size={'medium'}
+          on:update={(event) => {
+            object = setCreateIssueAttributeValue(object, attribute, event.detail.value)
+          }}
+        />
+      {/each}
+    </div>
+  {/if}
   {#if _space}
     <SubIssues
       bind:this={subIssuesComponent}
@@ -1202,3 +1304,9 @@
     </DocCreateExtComponent>
   </svelte:fragment>
 </Card>
+
+<style lang="scss">
+  #issue-custom-attributes {
+    row-gap: 0.5rem;
+  }
+</style>
