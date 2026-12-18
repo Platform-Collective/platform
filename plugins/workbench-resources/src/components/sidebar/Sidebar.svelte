@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { panelstore } from '@hcengineering/ui'
+  import { panelstore, viewportStore } from '@hcengineering/ui'
   import { Widget, WidgetPreference } from '@hcengineering/workbench'
 
   import workbench from '../../plugin'
@@ -34,7 +34,7 @@
   const preferencesQuery = createQuery()
 
   let preferences: WidgetPreference[] = []
-  $: preferencesQuery.query(workbench.class.WidgetPreference, {}, (res) => {
+  preferencesQuery.query(workbench.class.WidgetPreference, {}, (res) => {
     preferences = res
   })
 
@@ -42,13 +42,20 @@
   $: if ((!mini || mini) && $panelstore.panel?.refit !== undefined) $panelstore.panel.refit()
 </script>
 
-<div id="sidebar" class="antiPanel-application vertical sidebar-container" class:mini={mini || $sidebarStore.float}>
-  {#if mini}
-    <SidebarMini {widgets} {preferences} />
-  {:else if $sidebarStore.variant === SidebarVariant.EXPANDED}
-    <SidebarExpanded {widgets} {preferences} />
-  {/if}
-</div>
+{#if !$viewportStore.compact || (!mini && $sidebarStore.widget !== undefined)}
+  <div
+    id="sidebar"
+    class="antiPanel-application vertical sidebar-container"
+    class:mini={!$viewportStore.compact && (mini || $sidebarStore.float)}
+    class:compact={$viewportStore.compact}
+  >
+    {#if mini}
+      <SidebarMini {widgets} {preferences} />
+    {:else if $sidebarStore.variant === SidebarVariant.EXPANDED}
+      <SidebarExpanded {widgets} {preferences} />
+    {/if}
+  </div>
+{/if}
 
 <style lang="scss">
   .sidebar-container {
@@ -63,6 +70,27 @@
       width: calc(3.5rem + 1px) !important;
       min-width: calc(3.5rem + 1px) !important;
       max-width: calc(3.5rem + 1px) !important;
+    }
+  }
+  .sidebar-container.compact {
+    flex: 1;
+    width: 100% !important;
+    min-width: 0;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    :global(.sidebar-wrap__content) {
+      position: static;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      filter: none;
+    }
+    :global(.antiSeparator) {
+      display: none;
+    }
+    :global(.sidebar-wrap__content ~ *) {
+      display: none;
     }
   }
   @media (max-width: 1024px) {

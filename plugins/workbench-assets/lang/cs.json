@@ -1,5 +1,17 @@
 {
   "string": {
+    "Navigation": "Navigace",
+    "Issues": "Úkoly",
+    "Search": "Hledat",
+    "MobileMore": "Další",
+    "Account": "Účet",
+    "Applications": "Aplikace",
+    "WorkspaceClock": "Hodiny pracovního prostoru",
+
+    "Navigator": "Navigátor",
+    "CloseNavigator": "Zavřít navigátor",
+    "SwitchWorkspace": "Přepnout pracovní prostor",
+    "Tabs": "Karty",
     "More": "Více...",
     "Delete": "Smazat",
     "ShowMenu": "Zobrazit menu",

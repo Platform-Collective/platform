@@ -2,7 +2,16 @@
 import tracker from '@hcengineering/tracker'
 import type { Ref } from '@hcengineering/core'
 import type { Viewlet } from '@hcengineering/view'
-import { activate, capture, expect, issueEditors, openNavigator, resetOverlays, test } from './fixtures'
+import {
+  activate,
+  activateViewControl,
+  capture,
+  expect,
+  issueEditors,
+  openNavigator,
+  resetOverlays,
+  test
+} from './fixtures'
 import { isSurveyComplete } from './contracts'
 import type { MobileSurvey } from './fixtures'
 import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
@@ -41,8 +50,8 @@ async function openProject (page: Page, survey: MobileSurvey): Promise<void> {
 async function chooseView (page: Page, survey: MobileSurvey, id: Ref<Viewlet>): Promise<void> {
   survey.phase('select concrete viewlet and All mode')
   const tab = page.getByTestId(`tab-${id}`)
-  await activate(page, tab)
-  await activate(page, new IssuesPage(page).modelSelectorAll())
+  await activateViewControl(page, tab)
+  await activateViewControl(page, new IssuesPage(page).modelSelectorAll())
   await expect(tab.locator('input[name="viewletSelector"]')).toBeChecked()
 }
 
@@ -74,7 +83,7 @@ test('survey reaches real list board and create', async ({ page, survey }, info)
       },
       async () => {
         await resetOverlays(page, projectURL)
-        await activate(page, new IssuesPage(page).modelSelectorAll())
+        await activateViewControl(page, new IssuesPage(page).modelSelectorAll())
         await expect(new IssuesPage(page).issuesList()).toContainText(survey.issue.title)
       }
     )

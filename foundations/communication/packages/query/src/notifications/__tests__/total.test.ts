@@ -43,6 +43,29 @@ const hulylake: HulylakeWorkspaceClient = {
   patchJson: jest.fn()
 }
 
+test('unread totals include creates outside a partial window without adding display rows', async () => {
+  const first = { ...NotificationProcessor.create(event('first')), created: new Date(1000) }
+  const second: Notification = { ...first, id: 'second' as Notification['id'], created: new Date(2000) }
+  const rows: WithTotal<Notification> = Object.assign([first, second], { total: 2 })
+  const client = { findNotifications: jest.fn(async () => rows) } as unknown as FindClient
+  const seen: Array<Window<Notification>> = []
+  const query = new NotificationQuery(
+    client,
+    hulylake,
+    1,
+    { read: false, limit: 1, total: true, order: SortingOrder.Ascending },
+    undefined,
+    (window) => seen.push(window)
+  )
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(seen.at(-1)?.getTotal()).toBe(2)
+  await query.onEvent(event('third'))
+  expect(seen.at(-1)?.getTotal()).toBe(3)
+  expect(seen.at(-1)?.getResult()).toHaveLength(1)
+  await query.onEvent(event('read', true))
+  expect(seen.at(-1)?.getTotal()).toBe(3)
+})
+
 test('a strict unread window stays bounded across earlier, equal and later creation times', async () => {
   const rows: WithTotal<Notification> = Object.assign([], { total: 0 })
   const client = { findNotifications: jest.fn(async () => rows) } as unknown as FindClient

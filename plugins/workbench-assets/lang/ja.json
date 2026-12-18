@@ -1,5 +1,17 @@
 {
   "string": {
+    "Navigation": "ナビゲーション",
+    "Issues": "課題",
+    "Search": "検索",
+    "MobileMore": "その他",
+    "Account": "アカウント",
+    "Applications": "アプリケーション",
+    "WorkspaceClock": "ワークスペースの時計",
+
+    "Navigator": "ナビゲーター",
+    "CloseNavigator": "ナビゲーターを閉じる",
+    "SwitchWorkspace": "ワークスペースを切り替える",
+    "Tabs": "タブ",
     "More": "その他...",
     "Delete": "削除",
     "ShowMenu": "メニューを表示",

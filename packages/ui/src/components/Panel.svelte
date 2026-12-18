@@ -21,7 +21,6 @@
     resizeObserver,
     Button,
     ButtonGroup,
-    Scroller,
     panelSeparators,
     ButtonItem,
     Header,
@@ -35,6 +34,7 @@
   import IconScale from './icons/Scale.svelte'
   import IconScaleFull from './icons/ScaleFull.svelte'
 
+  import { viewportStore } from '../viewport'
   import plugin from '../plugin'
 
   export let innerWidth: number = 0
@@ -145,6 +145,7 @@
   }
 
   let isPrinting = false
+  $: mobileLayout = $viewportStore.compact || $deviceInfo.isMobile
   afterUpdate(() => {
     dispatch('resize', { panelWidth, innerWidth, ...headerState })
   })
@@ -164,6 +165,7 @@
   class="popupPanel panel"
   class:withPageHeader={$$slots['page-header'] !== undefined}
   class:withPageFooter={$$slots['page-footer'] !== undefined}
+  class:compact={$viewportStore.compact}
   class:embedded
   use:resizeObserver={(element) => {
     panelWidth = element.clientWidth
@@ -173,7 +175,7 @@
   <Header
     type={'type-panel'}
     noPrint={!printHeader}
-    adaptive={$deviceInfo.isMobile ? 'disabled' : adaptive}
+    adaptive={$viewportStore.compact || $deviceInfo.isMobile ? 'disabled' : adaptive}
     {hideBefore}
     {hideSearch}
     {hideActions}
@@ -269,45 +271,30 @@
       <slot name="extra" />
     </svelte:fragment>
   </Header>
-  <div class="popupPanel-body {$deviceInfo.isMobile ? 'mobile' : 'main'}" class:asideShown>
-    {#if $deviceInfo.isMobile}
-      <div
-        class="popupPanel-body__mobile"
-        use:resizeObserver={(element) => {
-          innerWidth = element.clientWidth
-        }}
-      >
-        <Scroller horizontal padding={'.5rem .75rem'}>
-          {#if $$slots.header && isHeader}
-            <div class="popupPanel-body__header mobile bottom-divider" class:max={useMaxWidth}>
-              <slot name="header" />
-            </div>
-          {/if}
-          <slot />
-        </Scroller>
-      </div>
-    {:else}
-      <div
-        class="popupPanel-body__main"
-        use:resizeObserver={(element) => {
-          innerWidth = element.clientWidth
-        }}
-      >
-        {#if $$slots.header && isHeader}
-          <div class="popupPanel-body__header-wrapper">
-            <div class="popupPanel-body__header main" class:max={useMaxWidth}>
-              <slot name="header" />
-            </div>
+  <div class="popupPanel-body {mobileLayout ? 'mobile' : 'main'}" class:asideShown>
+    <div
+      class={mobileLayout ? 'popupPanel-body__mobile' : 'popupPanel-body__main'}
+      use:resizeObserver={(element) => {
+        innerWidth = element.clientWidth
+      }}
+    >
+      {#if $$slots.header && isHeader}
+        <div class="popupPanel-body__header-wrapper">
+          <div
+            class="popupPanel-body__header {mobileLayout ? 'mobile bottom-divider' : 'main'}"
+            class:max={useMaxWidth}
+          >
+            <slot name="header" />
           </div>
-        {/if}
-        <slot />
-        {#if isPrinting && printAside}
-          <div class="only-print pagebreak">
-            <slot name="aside" />
-          </div>
-        {/if}
-      </div>
-    {/if}
+        </div>
+      {/if}
+      <slot />
+      {#if !mobileLayout && isPrinting && printAside}
+        <div class="only-print pagebreak">
+          <slot name="aside" />
+        </div>
+      {/if}
+    </div>
 
     {#if $$slots.aside && isAside && asideShown}
       <Separator name={'panel-aside'} float={asideFloat} index={0} />
@@ -331,3 +318,20 @@
     <slot name="page-footer" />
   </div>
 </div>
+
+<style lang="scss">
+  .popupPanel.compact {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    border-radius: 0;
+  }
+  .popupPanel-body__mobile {
+    display: block;
+    overflow: auto;
+    padding: 0.5rem 0.75rem;
+  }
+  .popupPanel-body__mobile .popupPanel-body__header-wrapper {
+    display: contents;
+  }
+</style>

@@ -435,7 +435,7 @@ module.exports = [
         : []),
       new HtmlWebpackPlugin({
         meta: {
-          viewport: 'width=device-width, initial-scale=1.0'
+          viewport: 'width=device-width, initial-scale=1.0, viewport-fit=cover'
         }
       }),
       ...(prod ? [new CompressionPlugin()] : []),

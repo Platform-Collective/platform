@@ -410,3 +410,6 @@ export default async (): Promise<Resources> => ({
     GetLink: getLink
   }
 })
+
+export { compactListLayoutKey } from './list-layout'
+export type { CompactListLayout } from './list-layout'

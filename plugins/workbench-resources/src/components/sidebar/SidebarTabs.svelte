@@ -16,7 +16,7 @@
   import { Widget, WidgetTab } from '@hcengineering/workbench'
   import { createEventDispatcher } from 'svelte'
   import presentation from '@hcengineering/presentation'
-  import { Action, Component } from '@hcengineering/ui'
+  import { Action, Component, viewportStore } from '@hcengineering/ui'
   import view from '@hcengineering/view'
 
   import SidebarTab from './SidebarTab.svelte'
@@ -26,7 +26,7 @@
   export let widget: Widget
   export let selected: string | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: string, open: string }>()
 
   function getActions(tab: WidgetTab): Action[] {
     const pinAction: Action = {
@@ -54,8 +54,8 @@
   }
 </script>
 
-<div class="tabs">
-  {#each tabs as tab}
+<div class="tabs" class:compact={$viewportStore.compact}>
+  {#each tabs as tab (tab.id)}
     {#if widget.tabComponent}
       <Component
         is={widget.tabComponent}
@@ -81,6 +81,11 @@
 </div>
 
 <style lang="scss">
+  .tabs.compact {
+    width: 48px;
+    min-width: 48px;
+    max-width: 48px;
+  }
   .tabs {
     display: flex;
     flex-direction: column;

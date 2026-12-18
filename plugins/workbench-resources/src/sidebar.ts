@@ -13,9 +13,14 @@
 // limitations under the License.
 //
 import { WorkbenchEvents, type Widget, type WidgetTab } from '@hcengineering/workbench'
-import { type Class, type Doc, getCurrentAccount, type Ref } from '@hcengineering/core'
+import { type Class, type Doc, type Ref } from '@hcengineering/core'
 import { get, writable } from 'svelte/store'
-import { getCurrentLocation, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
+import {
+  getCurrentLocation,
+  deviceOptionsStore as deviceInfo,
+  rootBarIdentity,
+  type RootBarIdentity
+} from '@hcengineering/ui'
 import { getResource } from '@hcengineering/platform'
 
 import { locationWorkspaceStore } from './utils'
@@ -52,28 +57,36 @@ export const defaultSidebarState: SidebarState = {
 
 export const sidebarStore = writable<SidebarState>(defaultSidebarState)
 
-locationWorkspaceStore.subscribe((workspace) => {
-  sidebarStore.set(getSidebarStateFromLocalStorage(workspace ?? ''))
+let sidebarOwner: RootBarIdentity | undefined
+
+/** Capture the connection that owns a widget's cleanup. */
+export function getSidebarOwner (): RootBarIdentity | undefined {
+  return sidebarOwner
+}
+
+rootBarIdentity.subscribe((identity) => {
+  if (identity === sidebarOwner) return
+  sidebarOwner = identity
+  sidebarStore.set(getSidebarStateFromLocalStorage(identity?.workspace ?? ''))
 })
 
 sidebarStore.subscribe(setSidebarStateToLocalStorage)
 
 export function syncSidebarState (): void {
-  const workspace = get(locationWorkspaceStore)
-  sidebarStore.set(getSidebarStateFromLocalStorage(workspace ?? ''))
+  if (sidebarOwner?.workspace !== get(locationWorkspaceStore)) return
+  sidebarStore.set(getSidebarStateFromLocalStorage(sidebarOwner?.workspace ?? ''))
 }
 function getSideBarLocalStorageKey (workspace: string): string | undefined {
-  const me = getCurrentAccount()
-  if (me == null || workspace === '') return undefined
-  return `workbench.${workspace}.${me.uuid}.sidebar.state.`
+  if (sidebarOwner === undefined || workspace !== sidebarOwner.workspace) return undefined
+  return `workbench.${workspace}.${sidebarOwner.account}.sidebar.state.`
 }
 
 function getSidebarStateFromLocalStorage (workspace: string): SidebarState {
   const sidebarStateLocalStorageKey = getSideBarLocalStorageKey(workspace)
-  if (sidebarStateLocalStorageKey === undefined) return defaultSidebarState
+  if (sidebarStateLocalStorageKey === undefined) return { ...defaultSidebarState, widgetsState: new Map() }
   const state = window.localStorage.getItem(sidebarStateLocalStorageKey)
 
-  if (state == null || state === '') return defaultSidebarState
+  if (state == null || state === '') return { ...defaultSidebarState, widgetsState: new Map() }
 
   try {
     const parsed = JSON.parse(state)
@@ -89,12 +102,12 @@ function getSidebarStateFromLocalStorage (workspace: string): SidebarState {
   } catch (e) {
     console.error(e)
     setSidebarStateToLocalStorage(defaultSidebarState)
-    return defaultSidebarState
+    return { ...defaultSidebarState, widgetsState: new Map() }
   }
 }
 
 function setSidebarStateToLocalStorage (state: SidebarState): void {
-  const workspace = get(locationWorkspaceStore)
+  const workspace = sidebarOwner?.workspace
   if (workspace == null || workspace === '') return
 
   const sidebarStateLocalStorageKey = getSideBarLocalStorageKey(workspace)
@@ -139,7 +152,8 @@ export function openWidget (
   })
 }
 
-export function closeWidget (widget: Ref<Widget>): void {
+export function closeWidget (widget: Ref<Widget>, owner = sidebarOwner): void {
+  if (owner !== sidebarOwner) return
   const state = get(sidebarStore)
   const { widgetsState } = state
 
