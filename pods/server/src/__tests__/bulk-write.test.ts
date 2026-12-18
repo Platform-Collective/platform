@@ -804,7 +804,7 @@ describe('bulk write HTTP', () => {
     if (submit === undefined) throw new Error('Expected session submission')
     txRaw.mockImplementationOnce(async (ctx, tx) => {
       // The public payload is already validated. Fault the generated transaction to exercise the pipeline rejection.
-      return await submit(ctx, { ...tx, meta: { invalid: undefined } } as unknown as Tx)
+      return await submit(ctx, Object.assign({}, tx, { meta: { invalid: undefined } }))
     })
     const response = await post('invalid-normalization', { groups: [group(), group()] })
     expect(response.status).toBe(200)
