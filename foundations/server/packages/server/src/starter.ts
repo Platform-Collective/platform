@@ -33,8 +33,8 @@ export function serverConfigFromEnv (): ServerEnv {
   }
 
   const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.log('Please provide server secret')
+  if (serverSecret == null || serverSecret.trim() === '') {
+    console.error('SERVER_SECRET must be set to a non-empty value')
     process.exit(1)
   }
 
