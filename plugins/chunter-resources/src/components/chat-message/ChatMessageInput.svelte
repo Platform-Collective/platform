@@ -17,9 +17,21 @@
   import { Analytics } from '@hcengineering/analytics'
   import attachment, { type Attachment } from '@hcengineering/attachment'
   import { AttachmentRefInput } from '@hcengineering/attachment-resources'
-  import chunter, { ChatMessage, ChunterEvents, ThreadMessage } from '@hcengineering/chunter'
+  import chunter, {
+    ChatMessage,
+    ChunterEvents,
+    ThreadMessage,
+    type ChatMessageCreatedHandler,
+    type RegisterChatMessageCreatedHandler
+  } from '@hcengineering/chunter'
   import { Class, Doc, generateId, getCurrentAccount, Ref, type CommitResult } from '@hcengineering/core'
-  import { createQuery, DraftController, draftsStore, getClient } from '@hcengineering/presentation'
+  import {
+    ComponentExtensions,
+    createQuery,
+    DraftController,
+    draftsStore,
+    getClient
+  } from '@hcengineering/presentation'
   import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
   import { createEventDispatcher, onMount } from 'svelte'
   import { getObjectId } from '@hcengineering/view-resources'
@@ -50,7 +62,7 @@
 
   type MessageDraft = Pick<ChatMessage, '_id' | 'message' | 'attachments'>
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ submit: boolean }>()
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -215,6 +227,24 @@
     })
   }
 
+  const messageCreatedHandlers = new Set<ChatMessageCreatedHandler>()
+  const onMessageCreated: RegisterChatMessageCreatedHandler = (handler) => {
+    messageCreatedHandlers.add(handler)
+    return () => messageCreatedHandlers.delete(handler)
+  }
+
+  function notifyMessageCreated(event: CustomEvent, _id: Ref<ChatMessage>): void {
+    const { message, attachments } = event.detail
+    const createdEvent = { _id, _class, space: getSpace(object), object, message, attachments }
+    messageCreatedHandlers.forEach((handler) => {
+      try {
+        void Promise.resolve(handler(createdEvent)).catch((err) => Analytics.handleError(err))
+      } catch (err: any) {
+        Analytics.handleError(err)
+      }
+    })
+  }
+
   function onUpdate(event: CustomEvent): void {
     if (!isEmptyMarkup(event.detail.message)) {
       void updateTypingInfo()
@@ -228,15 +258,29 @@
   }
 
   async function handleCreate(event: CustomEvent, _id: Ref<ChatMessage>): Promise<void> {
+    let res: CommitResult
     try {
-      const res = await createMessage(event, _id, `chunter.create.${_class} ${object._class}`)
+      res = await createMessage(event, _id, `chunter.create.${_class} ${object._class}`)
+    } catch (err: any) {
+      Analytics.handleError(err)
+      try {
+        const objectId = await getObjectId(object, client.getHierarchy())
+        Analytics.handleEvent(ChunterEvents.MessageCreated, { ok: false, objectId, objectClass: object._class })
+      } catch (analyticsError: any) {
+        Analytics.handleError(analyticsError)
+      }
+      return
+    }
 
+    if (res.result) {
+      notifyMessageCreated(event, _id)
+    }
+
+    try {
       console.log(`create.${_class} measure`, res.serverTime, res.time)
       const objectId = await getObjectId(object, client.getHierarchy())
       Analytics.handleEvent(ChunterEvents.MessageCreated, { ok: res.result, objectId, objectClass: object._class })
     } catch (err: any) {
-      const objectId = await getObjectId(object, client.getHierarchy())
-      Analytics.handleEvent(ChunterEvents.MessageCreated, { ok: false, objectId, objectClass: object._class })
       Analytics.handleError(err)
     }
   }
@@ -354,6 +398,11 @@
   on:blur
   bind:loading
   onKeyDown={handleKeyDown}
+/>
+
+<ComponentExtensions
+  extension={chunter.extensions.ChatMessageInput}
+  props={{ object, content: inputContent, chatMessage, withTypingInfo, onMessageCreated }}
 />
 
 {#if withTypingInfo}
