@@ -205,6 +205,7 @@ export class HulyFormatImporter {
   private employeesByName = new Map<string, Ref<Employee>>()
   private readonly accountsByName = new Map<string, AccountUuid>()
   private readonly accountsByEmail = new Map<string, AccountUuid>()
+  private readonly ambiguousNames = new Set<string>()
   private readonly ambiguousEmails = new Set<string>()
   private readonly personIdByEmail = new Map<string, PersonId>()
   private controlledDocumentCategories = new Map<string, Ref<DocumentCategory>>()
@@ -552,6 +553,9 @@ export class HulyFormatImporter {
     const mode = identity.startsWith('name:') ? 'name' : identity.startsWith('email:') ? 'email' : undefined
     const value = mode === undefined ? identity : identity.slice(mode.length + 1)
     const email = value.trim().toLowerCase()
+    if (mode !== 'email' && this.ambiguousNames.has(value)) {
+      throw new Error(`Ambiguous account for name: ${value}`)
+    }
     const byName = mode === 'email' ? undefined : this.accountsByName.get(value)
     if (mode !== 'name' && this.ambiguousEmails.has(email)) {
       throw new Error(`Ambiguous account for email: ${value}`)
@@ -882,6 +886,7 @@ export class HulyFormatImporter {
     this.personsByName.clear()
     this.accountsByName.clear()
     this.accountsByEmail.clear()
+    this.ambiguousNames.clear()
     this.ambiguousEmails.clear()
     const accountsByPerson = new Map<Ref<Person>, AccountUuid>()
     for (const person of await this.client.findAll(contact.class.Person, {})) {
@@ -889,10 +894,13 @@ export class HulyFormatImporter {
       this.personsByName.set(name, person._id)
       if (person.personUuid !== undefined) {
         const account = person.personUuid as AccountUuid
+        const existing = this.accountsByName.get(name)
+        if (existing !== undefined && existing !== account) this.ambiguousNames.add(name)
         this.accountsByName.set(name, account)
         accountsByPerson.set(person._id, account)
       }
     }
+    for (const name of this.ambiguousNames) this.accountsByName.delete(name)
 
     for (const identity of await this.client.findAll(contact.class.SocialIdentity, { type: SocialIdType.EMAIL })) {
       // Only verified, non-deleted identities identify an account.
