@@ -31,6 +31,7 @@ import documents, {
 } from '@hcengineering/controlled-documents'
 import core, {
   type AttachedData,
+  type AttachedDoc,
   type Class,
   type CollaborativeDoc,
   type Data,
@@ -68,7 +69,7 @@ import tracker, {
   TimeReportDayType
 } from '@hcengineering/tracker'
 import view from '@hcengineering/view'
-import { type UnifiedUpdate, type UnifiedDoc, type UnifiedFile, type UnifiedMixin } from '../types'
+import { type Props, type UnifiedUpdate, type UnifiedDoc, type UnifiedFile, type UnifiedMixin } from '../types'
 import { type Logger } from './logger'
 import { type MarkdownPreprocessor, NoopMarkdownPreprocessor } from './preprocessor'
 import { type FileUploader } from './uploader'
@@ -315,7 +316,8 @@ export class WorkspaceImporter {
 
     for (const space of this.workspaceData.spaces) {
       if (space.class === document.class.Teamspace) {
-        await this.importTeamspace(space)
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Required for compiler narrowing.
+        await this.importTeamspace(space as ImportTeamspace)
       } else if (space.class === tracker.class.Project) {
         await this.importProject(space as ImportProject)
       } else if (space.class === documents.class.OrgSpace) {
@@ -1340,7 +1342,12 @@ export class WorkspaceImporter {
     const contentId = await this.createCollaborativeContent(document.id, collabId, content, spaceId)
 
     const templateId = document.template
-    const { seqNumber, prefix, category: templateCategory } = await useDocumentTemplate(this.client, templateId)
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Required for the template reference type.
+    const {
+      seqNumber,
+      prefix,
+      category: templateCategory
+    } = await useDocumentTemplate(this.client, templateId as unknown as Ref<DocumentTemplate>)
 
     const ops = this.client.apply()
 
@@ -1432,7 +1439,8 @@ export class WorkspaceImporter {
 
     const hierarchy = this.client.getHierarchy()
     if (hierarchy.isDerived(_class, core.class.AttachedDoc)) {
-      const { space, attachedTo, attachedToClass, collection, ...data } = props
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Required for attached-document properties.
+      const { space, attachedTo, attachedToClass, collection, ...data } = props as unknown as Props<AttachedDoc>
       if (
         attachedTo === undefined ||
         space === undefined ||
@@ -1441,7 +1449,16 @@ export class WorkspaceImporter {
       ) {
         throw new Error('Add collection step must have attachedTo, attachedToClass, collection and space')
       }
-      await this.client.addCollection(_class, space, attachedTo, attachedToClass, collection, data, _id)
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Required for the attached-document ID type.
+      await this.client.addCollection(
+        _class,
+        space,
+        attachedTo,
+        attachedToClass,
+        collection,
+        data,
+        _id as Ref<AttachedDoc> | undefined
+      )
     } else {
       await this.client.createDoc(_class, props.space, props, _id)
     }
