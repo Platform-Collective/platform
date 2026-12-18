@@ -263,6 +263,22 @@ test.each(['name', 'email'])(
   }
 )
 
+test.each(['name', 'email'])('rejects an ambiguous %s selector even when the literal is unique', async (mode) => {
+  const owner = mode === 'name' ? 'name:Alex' : 'email:alex@example.test'
+  const literal: PersonFixture = { _id: 'literal', name: owner, personUuid: 'literal-account' }
+  const first: PersonFixture = { _id: 'first', name: 'Alex', personUuid: 'first-account' }
+  const second: PersonFixture = { _id: 'second', name: 'Alex', personUuid: 'second-account' }
+  const identities: Identity[] = mode === 'email'
+    ? [first, second].map((person) => ({ ...verified, value: 'alex@example.test', attachedTo: person._id }))
+    : []
+  for (const persons of [[literal, first, second], [second, first, literal]]) {
+    const transactions: Tx[] = []
+    await expect(runImport(identities, { persons: [...persons, defaultPersons[1]], owner, transactions }))
+      .rejects.toThrow(`Ambiguous account for ${mode}: ${mode === 'name' ? 'Alex' : 'alex@example.test'}`)
+    expect(transactions).toHaveLength(0)
+  }
+})
+
 test('preserves a unique literal display name beginning with name:', async () => {
   const literalPerson: PersonFixture = {
     _id: 'literal-person',
