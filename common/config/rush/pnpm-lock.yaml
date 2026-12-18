@@ -26772,6 +26772,9 @@ importers:
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0
+      '@types/node':
+        specifier: ^24.13.3
+        version: 24.13.6
       '@types/qrcode':
         specifier: ^1.5.5
         version: 1.5.6

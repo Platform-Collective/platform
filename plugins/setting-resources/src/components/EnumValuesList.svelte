@@ -31,16 +31,20 @@
   export let disableMouseOver: boolean = false
 
   let selected: string | undefined
-  let opened: number | undefined = undefined
+  let dragValues: string[] | undefined
+  let opened: string | undefined = undefined
   const elements: HTMLElement[] = []
 
   function dragswap(ev: MouseEvent, item: string): boolean {
+    if (selected === undefined || dragValues === undefined) return false
     const s = values.findIndex((p) => p === selected)
     const i = values.findIndex((p) => p === item)
+    const element = elements[i]
+    if (s < 0 || i < 0 || element === undefined) return false
     if (i < s) {
-      return ev.offsetY < elements[i].offsetHeight / 2
+      return ev.offsetY < element.offsetHeight / 2
     } else if (i > s) {
-      return ev.offsetY > elements[i].offsetHeight / 2
+      return ev.offsetY > element.offsetHeight / 2
     }
     return false
   }
@@ -53,44 +57,43 @@
     }
   }
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    remove: string
+    drop: void
+    editstart: void
+    editcancel: void
+    editinput: void
+    update: string[]
+  }>()
 
-  async function remove(target: string): Promise<void> {
+  function remove(target: string): void {
     dispatch('remove', target)
   }
 
-  async function onDrop(): Promise<void> {
+  function onDrop(): void {
+    if (dragValues === undefined) return
+    // Clear before dispatch: dragend must not cancel a submitted drop.
+    dragValues = undefined
     dispatch('drop')
   }
 
-  const items: (DropdownIntlItem & { action: () => void })[] = [
+  const items: DropdownIntlItem[] = [
     {
       id: 'delete',
       icon: IconDelete,
-      label: setting.string.Delete,
-      action: () => {
-        if (opened !== undefined) {
-          void remove(values[opened])
-          opened = undefined
-        }
-      }
+      label: setting.string.Delete
     }
   ]
 
-  function openPopup(ev: MouseEvent, n: number) {
-    if (opened === undefined) {
-      opened = n
-      showPopup(ModernPopup, { items }, eventToHTMLElement(ev), (result) => {
-        if (result) {
-          switch (result) {
-            case 'delete':
-              remove(values[n])
-              break
-          }
-        }
-        opened = undefined
-      })
-    }
+  function openPopup(ev: MouseEvent, option: string): void {
+    if (opened !== undefined) return
+    opened = option
+    showPopup(ModernPopup, { items }, eventToHTMLElement(ev), (result) => {
+      if (result === 'delete' && values.includes(option)) {
+        remove(option)
+      }
+      opened = undefined
+    })
   }
 
   const handleKeydown = (evt: KeyboardEvent): void => {
@@ -107,52 +110,68 @@
   }
 </script>
 
-{#each values as item, i}
+{#each values as item, i (i)}
   <button
     bind:this={elements[i]}
     draggable={!disableMouseOver}
     class="hulyTableAttr-content__row"
     class:disableMouseOver
-    class:hovered={opened === i && !disableMouseOver}
+    class:hovered={opened === item && !disableMouseOver}
     class:selected={selected === item}
     on:dragover|preventDefault={(ev) => {
       dragover(ev, item)
     }}
     on:drop|preventDefault={onDrop}
     on:dragstart={() => {
+      dragValues = [...values]
+      dispatch('editstart')
       selected = item
     }}
     on:dragend={() => {
       selected = undefined
+      if (dragValues !== undefined) {
+        values = dragValues
+        dragValues = undefined
+        dispatch('editcancel')
+      }
     }}
   >
     <button class="hulyTableAttr-content__row-dragMenu" class:drag={!disableMouseOver}>
-      <IconMoreV2 size={'small'} />
+      <IconMoreV2 size="small" />
     </button>
-    <div class="hulyTableAttr-content__row-label font-regular-14 accent">
+    <div
+      class="hulyTableAttr-content__row-label font-regular-14 accent"
+      on:focusin={() => {
+        dispatch('editstart')
+      }}
+    >
       <ModernEditbox
-        kind={'ghost'}
-        size={'small'}
+        kind="ghost"
+        size="small"
         label={setting.string.EnterOptionTitle}
         on:keydown={handleKeydown}
+        on:input={() => {
+          dispatch('editstart')
+          dispatch('editinput')
+        }}
         on:blur={() => {
           update()
         }}
         bind:value={values[i]}
-        width={'100%'}
+        width="100%"
       />
     </div>
     <div class="hulyTableAttr-content__row-label grow" />
     {#if !disableMouseOver}
       <ButtonIcon
-        kind={'tertiary'}
+        kind="tertiary"
         icon={IconMoreV}
         iconProps={{ fill: 'var(--global-tertiary-TextColor)' }}
-        size={'small'}
-        pressed={opened === i}
+        size="small"
+        pressed={opened === item}
         hasMenu
         on:click={(ev) => {
-          openPopup(ev, i)
+          openPopup(ev, item)
         }}
       />
     {/if}
