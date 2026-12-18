@@ -11,7 +11,7 @@ import type { KeyedAttribute } from '@hcengineering/presentation'
 import tags from '@hcengineering/tags'
 import type { TagCategory, TagElement, TagReference } from '@hcengineering/tags'
 import { showPopup } from '@hcengineering/ui'
-import { SvelteComponent, tick } from 'svelte'
+import { tick, type SvelteComponent } from 'svelte'
 import Tags from '../components/Tags.svelte'
 import TagsEditor from '../components/TagsEditor.svelte'
 import TagsPopup from '../components/TagsPopup.svelte'
@@ -38,7 +38,11 @@ jest.mock('@hcengineering/presentation', () => ({
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
 jest.mock('@hcengineering/tags', () => ({
   __esModule: true,
-  default: { class: { TagReference: 'tags:class:TagReference' } },
+  default: {
+    class: { TagReference: 'tags:class:TagReference' },
+    category: { NoCategory: 'tags:category:NoCategory' },
+    string: { Tags: 'tags:string:Tags', AddLabel: 'tags:string:AddLabel', TagLabel: 'tags:string:TagLabel' }
+  },
   findTagCategory: jest.fn()
 }))
 jest.mock('../plugin', () => ({
@@ -49,7 +53,16 @@ jest.mock('../plugin', () => ({
       TagElement: 'tags:class:TagElement',
       TagCategory: 'tags:class:TagCategory'
     },
-    string: { Expert: 'Expert', Meaningfull: 'Meaningful', Initial: 'Initial' }
+    category: { NoCategory: 'tags:category:NoCategory' },
+    string: {
+      AddTagTooltip: 'tags:string:AddTagTooltip',
+      Expert: 'Expert',
+      Meaningfull: 'Meaningful',
+      Initial: 'Initial',
+      OtherCategoryLabel: 'tags:string:OtherCategoryLabel',
+      QuickAddItems: 'tags:string:QuickAddItems',
+      NoItems: 'tags:string:NoItems'
+    }
   }
 }))
 jest.mock('../utils', () => ({ createTagElement: jest.fn() }))
@@ -183,7 +196,7 @@ async function openPopup (persisted = true): Promise<void> {
   const update = call[4] as (result: { action: string, tag?: TagElement }) => void
   const popup = new TagsPopup({
     target: document.body,
-    props: call[1] as { targetClass: Ref<Class<Doc>>, selected: Ref<TagElement>[], hideAdd: boolean }
+    props: call[1] as { targetClass: Ref<Class<Doc>>, selected: Array<Ref<TagElement>>, hideAdd: boolean }
   })
   popup.$on('update', (event) => {
     update(event.detail)
@@ -199,7 +212,7 @@ function toggle (): void {
 }
 
 interface QueryScope {
-  _id?: { $in: Ref<Doc>[] }
+  _id?: { $in: Array<Ref<Doc>> }
   targetClass?: Ref<Class<Doc>>
   attachedTo?: Ref<Doc>
   attachedToClass?: Ref<Class<Doc>>
