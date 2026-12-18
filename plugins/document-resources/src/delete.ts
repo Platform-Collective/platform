@@ -20,7 +20,7 @@ export async function countSubdocuments (client: Client, documents: Document[]):
   let count = 0
 
   while (parents.length > 0) {
-    const children = await client.findAll(document.class.Document, { parent: { $in: parents } })
+    const children = await client.findAll(document.class.Document, { parent: { $in: parents } }, { showArchived: true })
     const nextParents: Array<Ref<Document>> = []
 
     for (const child of children) {
