@@ -106,7 +106,7 @@ describe('deleteDocument', () => {
   })
 
   it('keeps the existing confirmation dialog when there are no subdocuments', async () => {
-    await deleteDocument(root, {} as Event)
+    await deleteDocument(root, new Event('click'))
 
     expect(showPopup).toHaveBeenCalledWith(
       contact.component.DeleteConfirmationPopup,
@@ -132,7 +132,7 @@ describe('deleteDocument', () => {
       }
     )
 
-    await deleteDocument(root, {} as Event)
+    await deleteDocument(root, new Event('click'))
 
     expect(showPopup).toHaveBeenCalledWith(
       contact.component.DeleteConfirmationPopup,
@@ -149,7 +149,7 @@ describe('deleteDocument', () => {
     const afterDelete = jest.fn(async () => {})
     findAll.mockResolvedValueOnce([makeDocument('child', root._id)]).mockResolvedValueOnce([])
 
-    await deleteDocument(root, {} as Event, { afterDelete })
+    await deleteDocument(root, new Event('click'), { afterDelete })
 
     expect(showPopup).toHaveBeenCalledWith(
       contact.component.DeleteConfirmationPopup,
