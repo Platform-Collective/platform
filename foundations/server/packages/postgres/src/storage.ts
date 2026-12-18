@@ -81,6 +81,7 @@ import {
   type DbAdapterHandler,
   type DomainHelperOperations,
   estimateDocSize,
+  getDatabaseReadControl,
   type RawFindIterator,
   type ServerFindOptions,
   type TxAdapter
@@ -114,7 +115,7 @@ import {
   simpleEscape,
   toWithLookup
 } from './utils'
-async function* createCursorGenerator (
+async function* createCursorGenerator(
   client: postgres.Sql,
   sql: string,
   params: any,
@@ -147,7 +148,7 @@ class ValuesVariables {
 
   valueHashes = new Map<string, string>()
 
-  add (value: any, type: string = ''): string {
+  add(value: any, type: string = ''): string {
     // Compact value if string and same
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       const vkey = `${value}:${type}`
@@ -165,18 +166,18 @@ class ValuesVariables {
     }
   }
 
-  getValues (): any[] {
+  getValues(): any[] {
     return this.values
   }
 
-  addArray (value: any[], type: string = ''): string {
+  addArray(value: any[], type: string = ''): string {
     return this.add(
       value.filter((it) => it != null),
       type
     )
   }
 
-  addArrayI (value: any[], type: string = ''): string {
+  addArrayI(value: any[], type: string = ''): string {
     const vals = value.filter((it) => it != null)
     if (vals.length === 0) {
       return "array['NULL']"
@@ -184,7 +185,7 @@ class ValuesVariables {
     return this.add(vals, type)
   }
 
-  injectVars (sql: string): string {
+  injectVars(sql: string): string {
     const escQuote = (d: any | any[]): string => {
       if (d == null) {
         return 'NULL'
@@ -216,7 +217,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
   protected readonly _helper: DBCollectionHelper
   protected readonly tableFields = new Map<string, string[]>()
 
-  constructor (
+  constructor(
     protected readonly client: DBClient,
 
     protected readonly mgr: ConnectionMgr,
@@ -232,14 +233,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
     this._helper = new DBCollectionHelper(this.client, this.workspaceId)
   }
 
-  reserveContext (id: string): () => void {
+  reserveContext(id: string): () => void {
     this.mgr.getConnection(id, this.mgrId, true)
     return () => {
       this.mgr.release(id) // We need to release first
     }
   }
 
-  async traverse<T extends Doc> (
+  async traverse<T extends Doc>(
     _domain: Domain,
     query: DocumentQuery<T>,
     options?: Pick<FindOptions<T>, 'sort' | 'limit' | 'projection'>
@@ -278,7 +279,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  helper (): DomainHelperOperations {
+  helper(): DomainHelperOperations {
     return this._helper
   }
 
@@ -291,12 +292,22 @@ abstract class PostgresAdapterBase implements DbAdapter {
     excludeDomains?: string[]
   ): Promise<void>
 
-  async close (): Promise<void> {
+  async close(): Promise<void> {
     this.mgr.close(this.mgrId)
     this.refClient.close()
   }
 
-  async rawFindAll<T extends Doc> (_domain: Domain, query: DocumentQuery<T>, options?: FindOptions<T>): Promise<T[]> {
+  /** Retry a read through the connection manager, stopping when the bounded read is aborted. */
+  private async retryRead(
+    id: string | undefined,
+    signal: AbortSignal | undefined,
+    fn: (client: DBClient) => Promise<any>
+  ): Promise<any> {
+    // Bounded reads use the pool's transaction API instead of a session reservation.
+    return await this.mgr.retry(signal === undefined ? id : undefined, this.mgrId, fn, signal)
+  }
+
+  async rawFindAll<T extends Doc>(_domain: Domain, query: DocumentQuery<T>, options?: FindOptions<T>): Promise<T[]> {
     const domain = translateDomain(_domain)
     const vars = new ValuesVariables()
     const select = `SELECT ${this.getProjection(vars, domain, options?.projection, [])} FROM ${domain}`
@@ -315,7 +326,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return result.map((p) => parseDocWithProjection(p, domain, options?.projection))
   }
 
-  buildRawOrder<T extends Doc> (domain: string, sort: SortingQuery<T>, vars: ValuesVariables): string {
+  buildRawOrder<T extends Doc>(domain: string, sort: SortingQuery<T>, vars: ValuesVariables): string {
     const res: string[] = []
     for (const key in sort) {
       const val = sort[key]
@@ -342,7 +353,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  buildRawQuery<T extends Doc> (
+  buildRawQuery<T extends Doc>(
     vars: ValuesVariables,
     domain: string,
     query: DocumentQuery<T>,
@@ -361,7 +372,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return res.join(' AND ')
   }
 
-  async rawUpdate<T extends Doc> (
+  async rawUpdate<T extends Doc>(
     domain: Domain,
     query: DocumentQuery<T>,
     operations: DocumentUpdate<T>
@@ -420,7 +431,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private async rawUpdateDoc<T extends Doc> (
+  private async rawUpdateDoc<T extends Doc>(
     domain: Domain,
     query: DocumentQuery<T>,
     operations: DocumentUpdate<T>,
@@ -453,7 +464,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     })
   }
 
-  async rawDeleteMany<T extends Doc> (domain: Domain, query: DocumentQuery<T>): Promise<void> {
+  async rawDeleteMany<T extends Doc>(domain: Domain, query: DocumentQuery<T>): Promise<void> {
     const vars = new ValuesVariables()
     const translatedQuery = this.buildRawQuery(vars, domain, query)
     await this.mgr.retry(undefined, this.mgrId, async (client) => {
@@ -461,12 +472,16 @@ abstract class PostgresAdapterBase implements DbAdapter {
     })
   }
 
-  findAll<T extends Doc> (
+  findAll<T extends Doc>(
     ctx: MeasureContext<SessionData>,
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
+    const read = getDatabaseReadControl()
+    if (read !== undefined && options?.memoryLimit !== undefined) {
+      throw new Error('Cursor reads are outside the bounded read profile')
+    }
     let fquery: any = ''
     const vars = new ValuesVariables()
     return ctx.with(
@@ -503,9 +518,8 @@ abstract class PostgresAdapterBase implements DbAdapter {
             sqlChunks.push(`LIMIT ${escape(options.limit)}`)
           }
 
-          return (await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
-            let total = options?.total === true ? 0 : -1
-            if (options?.total === true) {
+          return (await this.retryRead(ctx.id, read?.signal, async (connection) => {
+            const count = async (): Promise<number> => {
               const pvars = new ValuesVariables()
               const totalChunks: string[] = []
               const joins = this.buildJoin(_class, options?.lookup)
@@ -520,17 +534,26 @@ abstract class PostgresAdapterBase implements DbAdapter {
               }
               const totalReq = `SELECT COUNT(${domain}._id) as count FROM ${domain}`
               const totalSql = [totalReq, ...totalChunks].join(' ')
-              const totalResult = await connection.execute(totalSql, pvars.getValues())
+              const totalResult = await connection.execute(totalSql, pvars.getValues(), read)
               const parsed = Number.parseInt(totalResult[0].count)
-              total = Number.isNaN(parsed) ? 0 : parsed
+              return Number.isNaN(parsed) ? 0 : parsed
             }
+            // Without joins or a cursor, an underfilled first page contains every matching row.
+            const firstPageLimit =
+              joins.length === 0 &&
+              options?.associations === undefined &&
+              options?.pagination === undefined &&
+              options?.memoryLimit === undefined
+                ? options?.limit
+                : undefined
+            let total = options?.total === true && firstPageLimit === undefined ? await count() : -1
 
             const finalSql: string = [select, ...sqlChunks].join(' ')
             fquery = finalSql
 
             let result: DBResult = Object.assign([], { count: 0 })
             if (options?.memoryLimit === undefined) {
-              result = await connection.execute(finalSql, vars.getValues())
+              result = await connection.execute(finalSql, vars.getValues(), read)
             } else {
               let currentSize = 0
               // For unlimited requests, use cursor and check for sizes
@@ -560,6 +583,9 @@ abstract class PostgresAdapterBase implements DbAdapter {
                 throw err
               }
             }
+            if (options?.total === true && firstPageLimit !== undefined) {
+              total = result.length < firstPageLimit ? result.length : await count()
+            }
             if (options?.lookup === undefined && options?.associations === undefined) {
               return toFindResult(
                 result.map((p) => parseDocWithProjection(p, domain, projection)),
@@ -587,7 +613,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     )
   }
 
-  private localizeProjection<T extends Doc> (
+  private localizeProjection<T extends Doc>(
     _class: Ref<Class<T>>,
     projection: Projection<T> | undefined
   ): Projection<T> | undefined {
@@ -622,12 +648,12 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return res
   }
 
-  private buildJoins<T extends Doc> (_class: Ref<Class<T>>, options: ServerFindOptions<T> | undefined): JoinProps[] {
+  private buildJoins<T extends Doc>(_class: Ref<Class<T>>, options: ServerFindOptions<T> | undefined): JoinProps[] {
     const joins = this.buildJoin(_class, options?.lookup)
     return joins
   }
 
-  addSecurity<T extends Doc> (
+  addSecurity<T extends Doc>(
     _class: Ref<Class<T>>,
     vars: ValuesVariables,
     query: DocumentQuery<T>,
@@ -664,7 +690,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private async parseLookup<T extends Doc> (
+  private async parseLookup<T extends Doc>(
     ctx: MeasureContext<SessionData>,
     rows: any[],
     joins: JoinProps[],
@@ -685,7 +711,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
 
     for (const row of rows) {
-      const doc = toWithLookup<T>(parseDoc(row, getSchema(row._class)))
+      const doc = toWithLookup<T>(parseDoc(row, getSchema(domain)))
 
       const lookup = doc.$lookup as Record<string, any>
 
@@ -722,7 +748,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return [...map.values()]
   }
 
-  async fetchAssociations (
+  async fetchAssociations(
     ctx: MeasureContext<SessionData>,
     parentMap: Map<string, WithLookup<Doc>>,
     associations: AssociationQuery[]
@@ -769,7 +795,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
       const nextParentMap = new Map<string, WithLookup<Doc>>()
       for (const row of rows) {
         const parentId = row.parent_id
-        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(row._class))
+        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(domain))
 
         const parent = parentMap.get(parentId)
         if (parent === undefined) continue
@@ -791,7 +817,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private parseLookupColumns (
+  private parseLookupColumns(
     row: any,
     simpleJoins: JoinProps[],
     reverseJoins: JoinProps[],
@@ -860,7 +886,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private getLookupValue (
+  private getLookupValue(
     fullPath: string,
     obj: Record<string, any>,
     shouldCreate: boolean = true
@@ -894,7 +920,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private getModelLookupValue<T extends Doc> (doc: WithLookup<T>, join: JoinProps, otherJoins: JoinProps[]): any {
+  private getModelLookupValue<T extends Doc>(doc: WithLookup<T>, join: JoinProps, otherJoins: JoinProps[]): any {
     if (join.fromAlias.startsWith('lookup_')) {
       const other = otherJoins.find((j) => j.toAlias === join.fromAlias)
       if (other !== undefined) {
@@ -909,7 +935,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private buildJoinString (vars: ValuesVariables, value: JoinProps[]): string {
+  private buildJoinString(vars: ValuesVariables, value: JoinProps[]): string {
     const res: string[] = []
     const wsId = vars.add(this.workspaceId, '::uuid')
     for (const val of value) {
@@ -929,7 +955,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return res.join(' ')
   }
 
-  private buildJoin<T extends Doc> (clazz: Ref<Class<T>>, lookup: Lookup<T> | undefined): JoinProps[] {
+  private buildJoin<T extends Doc>(clazz: Ref<Class<T>>, lookup: Lookup<T> | undefined): JoinProps[] {
     const res: JoinProps[] = []
     if (lookup !== undefined) {
       this.buildJoinValue(clazz, lookup, res)
@@ -937,14 +963,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return res
   }
 
-  private isArrayLookup (_class: Ref<Class<Doc>>, key: string): boolean {
+  private isArrayLookup(_class: Ref<Class<Doc>>, key: string): boolean {
     const attr = this.hierarchy.findAttribute(_class, key)
     if (attr === undefined) return false
     if (attr.type._class === core.class.ArrOf) return true
     return false
   }
 
-  private buildJoinValue<T extends Doc> (
+  private buildJoinValue<T extends Doc>(
     clazz: Ref<Class<T>>,
     lookup: Lookup<T>,
     res: JoinProps[],
@@ -984,7 +1010,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private getArrayLookup (
+  private getArrayLookup(
     parentDomain: string,
     key: string,
     _class: Ref<Class<Doc>>,
@@ -1012,7 +1038,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     })
   }
 
-  private getReverseLookupValue (
+  private getReverseLookupValue(
     parentDomain: string,
     lookup: ReverseLookups,
     result: JoinProps[],
@@ -1050,14 +1076,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private getEnumVals (attr: AnyAttribute): Enum | undefined {
+  private getEnumVals(attr: AnyAttribute): Enum | undefined {
     try {
       const ref = (attr.type as EnumOf).of
       return this.modelDb.getObject<Enum>(ref)
     } catch {}
   }
 
-  private buildOrder<T extends Doc> (
+  private buildOrder<T extends Doc>(
     vars: ValuesVariables,
     _class: Ref<Class<T>>,
     baseDomain: string,
@@ -1074,7 +1100,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
       }
       if (typeof val === 'number') {
         const key = escape(_key)
-        if (attr !== undefined && NumericTypes.includes(attr.type._class)) {
+        const arrayKey = _key.endsWith('.length') ? _key.slice(0, -7) : undefined
+        const arrayType = arrayKey !== undefined ? this.getValueType(_class, arrayKey) : 'common'
+        if (arrayKey !== undefined && (arrayType === 'array' || arrayType === 'dataArray')) {
+          const array = this.getKey(_class, baseDomain, escape(arrayKey), joins, true)
+          const length =
+            arrayType === 'array' ? `cardinality(${array})` : `jsonb_array_length(NULLIF(${array}, 'null'::jsonb))`
+          res.push(`COALESCE(${length}, 0) ${val === 1 ? 'ASC' : 'DESC'}`)
+        } else if (attr !== undefined && NumericTypes.includes(attr.type._class)) {
           res.push(
             `(${this.getKey(_class, baseDomain, key, joins)})::numeric ${val === 1 ? 'ASC' : 'DESC'}${
               pagination ? (val === 1 ? ' NULLS FIRST' : ' NULLS LAST') : ''
@@ -1121,7 +1154,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private buildPaginationQuery<T extends Doc> (
+  private buildPaginationQuery<T extends Doc>(
     vars: ValuesVariables,
     _class: Ref<Class<T>>,
     baseDomain: string,
@@ -1173,13 +1206,13 @@ abstract class PostgresAdapterBase implements DbAdapter {
    * Builds a keyset comparison term: an SQL expression for a cursor field along with a value
    * normalized to the type the expression yields.
    */
-  private getPaginationTerm<T extends Doc> (
+  private getPaginationTerm<T extends Doc>(
     _class: Ref<Class<T>>,
     baseDomain: string,
     field: string,
     joins: JoinProps[],
     value: unknown
-  ): { expression: string, value: unknown } {
+  ): { expression: string; value: unknown } {
     const attr = this.hierarchy.findAttribute(_class, field)
     if (
       attr?.type._class === core.class.TypeIdentifier ||
@@ -1203,7 +1236,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return { expression, value }
   }
 
-  private buildQuery<T extends Doc> (
+  private buildQuery<T extends Doc>(
     vars: ValuesVariables,
     _class: Ref<Class<T>>,
     baseDomain: string,
@@ -1237,7 +1270,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return res.join(' AND ')
   }
 
-  private getValueType<T extends Doc> (_class: Ref<Class<T>>, key: string): ValueType {
+  private getValueType<T extends Doc>(_class: Ref<Class<T>>, key: string): ValueType {
     const splitted = key.split('.')
     const mixinOrKey = splitted[0]
     const domain = this.hierarchy.getDomain(_class)
@@ -1257,7 +1290,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  private fillClass<T extends Doc> (
+  private fillClass<T extends Doc>(
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>
   ): ObjQueryType<Doc['_class']> | undefined {
@@ -1308,7 +1341,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return value
   }
 
-  private getKey<T extends Doc> (
+  private getKey<T extends Doc>(
     _class: Ref<Class<T>>,
     baseDomain: string,
     key: string,
@@ -1321,7 +1354,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return `${baseDomain}.${this.transformKey(baseDomain, _class, key, isDataArray)}`
   }
 
-  private transformLookupKey (domain: string, key: string, joins: JoinProps[], isDataArray: boolean = false): string {
+  private transformLookupKey(domain: string, key: string, joins: JoinProps[], isDataArray: boolean = false): string {
     const arr = key.split('.').filter((p) => p !== '$lookup')
     const tKey = arr.pop() ?? ''
     const path = arr.join('.')
@@ -1341,7 +1374,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return `${join.toAlias}."${tKey}"`
   }
 
-  private transformKey<T extends Doc> (
+  private transformKey<T extends Doc>(
     domain: string,
     _class: Ref<Class<T>>,
     key: string,
@@ -1375,7 +1408,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return isDataArray || isNestedField ? `data->'${tKey}'` : `data#>>'{${tKey}}'`
   }
 
-  private checkMixinKey<T extends Doc> (key: string, _class: Ref<Class<T>>, isDataArray: boolean): string {
+  private checkMixinKey<T extends Doc>(key: string, _class: Ref<Class<T>>, isDataArray: boolean): string {
     if (!key.includes('.')) {
       try {
         const attr = this.hierarchy.findAttribute(_class, key)
@@ -1394,7 +1427,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return key
   }
 
-  private translateQueryValue (vars: ValuesVariables, tkey: string, value: any, type: ValueType): string | undefined {
+  private translateQueryValue(vars: ValuesVariables, tkey: string, value: any, type: ValueType): string | undefined {
     const tkeyData = tkey.includes('data') && (tkey.includes('->') || tkey.includes('#>>'))
     if (tkeyData && (Array.isArray(value) || (typeof value !== 'object' && typeof value !== 'string'))) {
       value = Array.isArray(value)
@@ -1552,7 +1585,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
         : `${tkey} @> '${typeof value === 'string' ? '"' + escape(value) + '"' : value}'`
   }
 
-  private getReverseProjection (vars: ValuesVariables, join: JoinProps): string[] {
+  private getReverseProjection(vars: ValuesVariables, join: JoinProps): string[] {
     let classsesQuery = ''
     if (join.classes !== undefined) {
       if (join.classes.length === 1) {
@@ -1567,7 +1600,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     ]
   }
 
-  private getProjectionsAliases (vars: ValuesVariables, join: JoinProps): string[] {
+  private getProjectionsAliases(vars: ValuesVariables, join: JoinProps): string[] {
     if (join.table === DOMAIN_MODEL) return []
     if (join.path === '') return []
     if (join.isReverse) return this.getReverseProjection(vars, join)
@@ -1580,15 +1613,15 @@ abstract class PostgresAdapterBase implements DbAdapter {
   }
 
   @withContext('get-domain-hash')
-  async getDomainHash (ctx: MeasureContext, domain: Domain): Promise<string> {
+  async getDomainHash(ctx: MeasureContext, domain: Domain): Promise<string> {
     return await calcHashHash(ctx, domain, this)
   }
 
-  curHash (): string {
+  curHash(): string {
     return Date.now().toString(16) // Current hash value
   }
 
-  private getProjection<T extends Doc> (
+  private getProjection<T extends Doc>(
     vars: ValuesVariables,
     baseDomain: string,
     projection: Projection<T> | undefined,
@@ -1624,11 +1657,11 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return res.join(', ')
   }
 
-  async tx (ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
+  async tx(ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
     return []
   }
 
-  stripHash<T extends Doc> (docs: T | T[]): T | T[] {
+  stripHash<T extends Doc>(docs: T | T[]): T | T[] {
     if (Array.isArray(docs)) {
       docs.forEach((it) => {
         if ('%hash%' in it) {
@@ -1644,7 +1677,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return docs
   }
 
-  strimSize (str?: string): string {
+  strimSize(str?: string): string {
     if (str == null) {
       return ''
     }
@@ -1655,7 +1688,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     return str
   }
 
-  find (_ctx: MeasureContext, domain: Domain): StorageIterator {
+  find(_ctx: MeasureContext, domain: Domain): StorageIterator {
     const ctx = _ctx.newChild('find', { domain })
 
     let initialized: boolean = false
@@ -1666,7 +1699,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
 
     const workspaceId = this.workspaceId
 
-    function createBulk (projection: string, limit = 50000): AsyncGenerator<Doc[]> {
+    function createBulk(projection: string, limit = 50000): AsyncGenerator<Doc[]> {
       const sql = `
         SELECT ${projection}
         FROM ${tdomain}
@@ -1708,7 +1741,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  rawFind (_ctx: MeasureContext, domain: Domain): RawFindIterator {
+  rawFind(_ctx: MeasureContext, domain: Domain): RawFindIterator {
     const ctx = _ctx.newChild('findRaw', { domain })
 
     let initialized: boolean = false
@@ -1719,7 +1752,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
 
     const workspaceId = this.workspaceId
 
-    function createBulk (projection: string, limit = 1000): AsyncGenerator<Doc[]> {
+    function createBulk(projection: string, limit = 1000): AsyncGenerator<Doc[]> {
       const sql = `
         SELECT ${projection}
         FROM ${tdomain}
@@ -1756,7 +1789,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  load (ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<Doc[]> {
+  load(ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<Doc[]> {
     return ctx.with('load', { domain }, async () => {
       if (docs.length === 0) {
         return []
@@ -1775,7 +1808,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     })
   }
 
-  upload (ctx: MeasureContext, domain: Domain, docs: Doc[], handleConflicts: boolean = true): Promise<void> {
+  upload(ctx: MeasureContext, domain: Domain, docs: Doc[], handleConflicts: boolean = true): Promise<void> {
     return ctx.with('upload', { domain }, async (ctx) => {
       const schemaFields = getSchemaAndFields(domain)
       const filedsWithData = [...schemaFields.fields, 'data']
@@ -1820,7 +1853,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     })
   }
 
-  async clean (ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<void> {
+  async clean(ctx: MeasureContext, domain: Domain, docs: Ref<Doc>[]): Promise<void> {
     const tdomain = translateDomain(domain)
     const batchSize = 2500
     const query = `DELETE FROM ${tdomain} WHERE "workspaceId" = $1 AND _id = ANY($2::text[])`
@@ -1834,12 +1867,13 @@ abstract class PostgresAdapterBase implements DbAdapter {
     }
   }
 
-  groupBy<T, P extends Doc> (
+  groupBy<T, P extends Doc>(
     ctx: MeasureContext,
     domain: Domain,
     field: string,
     query?: DocumentQuery<P>
   ): Promise<Map<T, number>> {
+    const read = getDatabaseReadControl()
     const key = isDataField(domain, field) ? `data ->> '${field}'` : `"${field}"`
     return ctx.with('groupBy', { domain }, async (ctx) => {
       try {
@@ -1851,8 +1885,8 @@ abstract class PostgresAdapterBase implements DbAdapter {
           `GROUP BY _${field}`
         ]
         const finalSql = sqlChunks.join(' ')
-        return await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
-          const result = await connection.execute(finalSql, vars.getValues())
+        return await this.retryRead(ctx.id, read?.signal, async (connection) => {
+          const result = await connection.execute(finalSql, vars.getValues(), read)
           return new Map(
             result.map((r) => [r[`_${field.toLowerCase()}`], typeof r.count === 'string' ? parseInt(r.count) : r.count])
           )
@@ -1865,7 +1899,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
   }
 
   @withContext('insert')
-  async insert (ctx: MeasureContext, domain: string, docs: Doc[]): Promise<TxResult> {
+  async insert(ctx: MeasureContext, domain: string, docs: Doc[]): Promise<TxResult> {
     await this.upload(ctx, domain as Domain, docs, false)
     return {}
   }
@@ -1883,7 +1917,7 @@ interface OperationBulk {
 const initRateLimit = new RateLimiter(1)
 
 export class PostgresAdapter extends PostgresAdapterBase {
-  async init (
+  async init(
     ctx: MeasureContext,
     contextVars: Record<string, any>,
     domains?: string[],
@@ -1900,7 +1934,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
     this._helper.domains = new Set(resultDomains as Domain[])
   }
 
-  private process (txes: Tx[]): OperationBulk {
+  private process(txes: Tx[]): OperationBulk {
     const ops: OperationBulk = {
       add: [],
       mixins: [],
@@ -1945,7 +1979,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
     return ops
   }
 
-  private async txMixin (ctx: MeasureContext, tx: TxMixin<Doc, Doc>, schemaFields: SchemaAndFields): Promise<TxResult> {
+  private async txMixin(ctx: MeasureContext, tx: TxMixin<Doc, Doc>, schemaFields: SchemaAndFields): Promise<TxResult> {
     await ctx.with('tx-mixin', { _class: tx.objectClass, mixin: tx.mixin }, async (ctx) => {
       await this.mgr.write(ctx.id, this.mgrId, async (client) => {
         const doc = await this.findDoc(ctx, client, tx.objectClass, tx.objectId, true)
@@ -1977,7 +2011,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
     return {}
   }
 
-  async tx (ctx: MeasureContext, ...txes: Tx[]): Promise<TxResult[]> {
+  async tx(ctx: MeasureContext, ...txes: Tx[]): Promise<TxResult[]> {
     const result: TxResult[] = []
 
     const h = this.hierarchy
@@ -2031,7 +2065,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
     return result
   }
 
-  protected async txUpdateDoc (
+  protected async txUpdateDoc(
     ctx: MeasureContext,
     domain: Domain,
     txes: TxUpdateDoc<Doc>[],
@@ -2093,7 +2127,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
     return result
   }
 
-  private updateDoc<T extends Doc> (
+  private updateDoc<T extends Doc>(
     ctx: MeasureContext,
     domain: Domain,
     txes: TxUpdateDoc<T>[],
@@ -2186,7 +2220,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
     })
   }
 
-  private findDoc (
+  private findDoc(
     ctx: MeasureContext,
     client: DBClient,
     _class: Ref<Class<Doc>>,
@@ -2208,7 +2242,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
 }
 
 class PostgresTxAdapter extends PostgresAdapterBase implements TxAdapter {
-  async init (
+  async init(
     ctx: MeasureContext,
     contextVars: Record<string, any>,
     domains?: string[],
@@ -2222,7 +2256,7 @@ class PostgresTxAdapter extends PostgresAdapterBase implements TxAdapter {
     this._helper.domains = new Set(resultDomains as Domain[])
   }
 
-  override async tx (ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
+  override async tx(ctx: MeasureContext, ...tx: Tx[]): Promise<TxResult[]> {
     if (tx.length === 0) {
       return []
     }
@@ -2248,7 +2282,7 @@ class PostgresTxAdapter extends PostgresAdapterBase implements TxAdapter {
     return []
   }
 
-  async getModel (ctx: MeasureContext): Promise<Tx[]> {
+  async getModel(ctx: MeasureContext): Promise<Tx[]> {
     const res: DBDoc[] = await this.mgr.retry(undefined, this.mgrId, (client) => {
       const query = `
         SELECT * 
@@ -2263,7 +2297,7 @@ class PostgresTxAdapter extends PostgresAdapterBase implements TxAdapter {
     return this.stripHash(model) as Tx[]
   }
 }
-function prepareJsonValue (tkey: string, valType: string): { tlkey: string, arrowCount: number } {
+function prepareJsonValue(tkey: string, valType: string): { tlkey: string; arrowCount: number } {
   if (valType === '::string') {
     valType = '' // No need to add a string conversion
   }
@@ -2281,7 +2315,7 @@ function prepareJsonValue (tkey: string, valType: string): { tlkey: string, arro
 /**
  * @public
  */
-export async function createPostgresAdapter (
+export async function createPostgresAdapter(
   ctx: MeasureContext,
   hierarchy: Hierarchy,
   url: string,
@@ -2303,7 +2337,7 @@ export async function createPostgresAdapter (
 /**
  * @public
  */
-export async function createPostgresTxAdapter (
+export async function createPostgresTxAdapter(
   ctx: MeasureContext,
   hierarchy: Hierarchy,
   url: string,

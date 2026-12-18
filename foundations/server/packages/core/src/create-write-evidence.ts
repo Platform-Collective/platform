@@ -9,10 +9,10 @@ const observedCreates = new AsyncLocalStorage<Map<Ref<Tx>, Doc | undefined>>()
  * Collects documents confirmed by an adapter for the specified create transaction IDs.
  * @public
  */
-export async function collectCreateWrites<T> (
+export async function collectCreateWrites<T>(
   creates: TxCreateDoc<Doc>[],
   submit: () => Promise<T>
-): Promise<{ outcome: T, written: Doc[] }> {
+): Promise<{ outcome: T; written: Doc[] }> {
   const expected = new Map<Ref<Tx>, Doc | undefined>(creates.map((tx) => [tx._id, undefined]))
   const outcome = await observedCreates.run(expected, submit)
   const written = creates.flatMap((tx) => {
@@ -27,7 +27,7 @@ export async function collectCreateWrites<T> (
  * Keep the normalized document for readback, indexed by transaction ID rather than document ID.
  * @public
  */
-export function confirmCreateWrites (txes: Tx[]): void {
+export function confirmCreateWrites(txes: Tx[]): void {
   const expected = observedCreates.getStore()
   if (expected === undefined) return
   for (const tx of txes) {

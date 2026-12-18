@@ -7,7 +7,7 @@ import platform, { PlatformError, Severity, Status } from '@hcengineering/platfo
  * @public
  */
 export class TxPreWriteError extends PlatformError<Record<string, never>> {
-  constructor (
+  constructor(
     readonly txId: string | undefined,
     readonly reason: 'invalid' | 'forbidden'
   ) {

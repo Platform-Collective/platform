@@ -7,6 +7,7 @@ import contact, {
   type SocialIdentityRef
 } from '@hcengineering/contact'
 import core, {
+  BATCH_LIMITS,
   buildSocialIdString,
   generateId,
   pickPrimarySocialId,
@@ -51,6 +52,7 @@ import type { OutgoingHttpHeaders } from 'http2'
 import { compress } from 'snappy'
 import { promisify } from 'util'
 import { gzip } from 'zlib'
+import { createBatchHandler, createBatchRegistry, sendBatchJson, type BatchRegistryFactory } from './batch'
 import { BULK_BODY_LIMIT, BulkWrite, BulkWriteError } from './bulk-write'
 import { retrieveJson } from './utils'
 
@@ -81,14 +83,14 @@ const sendError = (res: ExpressResponse, code: number, data: any): void => {
 }
 
 // Both headers describe the same delay. Every 429 of this file sends them as a pair.
-function retryAfterHeaders (retryAfterMs: number): OutgoingHttpHeaders {
+function retryAfterHeaders(retryAfterMs: number): OutgoingHttpHeaders {
   return {
     'Retry-After': `${Math.max(Math.round(retryAfterMs / 1000), 1)}`,
     'Retry-After-ms': `${retryAfterMs}`
   }
 }
 
-function rateLimitToHeaders (rateLimit?: RateLimitInfo): OutgoingHttpHeaders {
+function rateLimitToHeaders(rateLimit?: RateLimitInfo): OutgoingHttpHeaders {
   if (rateLimit === undefined) {
     return {}
   }
@@ -101,7 +103,7 @@ function rateLimitToHeaders (rateLimit?: RateLimitInfo): OutgoingHttpHeaders {
   }
 }
 
-async function sendJson (
+async function sendJson(
   req: Request,
   res: ExpressResponse,
   result: any,
@@ -153,10 +155,17 @@ async function sendJson (
   res.end(body)
 }
 
-export function registerRPC (app: Express, sessions: SessionManager, ctx: MeasureContext, accountsUrl: string): void {
+export function registerRPC(
+  app: Express,
+  sessions: SessionManager,
+  ctx: MeasureContext,
+  accountsUrl: string,
+  batchRegistry: BatchRegistryFactory = createBatchRegistry
+): void {
   const rpcSessions = new Map<string, RPCClientInfo>()
+  const handleBatch = createBatchHandler(batchRegistry)
 
-  function getAccountClient (token?: string): AccountClient {
+  function getAccountClient(token?: string): AccountClient {
     return getAccountClientRaw(accountsUrl, token)
   }
 
@@ -165,7 +174,7 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
   // space-membership, role and read-only checks. They must only be reachable by trusted
   // system/service accounts. Regular clients must go through `/api/v1/tx`, which is
   // executed via the permission-checked `session.txRaw` path.
-  function ensureSystemAccount (session: Session, res: ExpressResponse): boolean {
+  function ensureSystemAccount(session: Session, res: ExpressResponse): boolean {
     if (session.getUser() !== systemAccountUuid) {
       sendError(res, 403, { message: 'Forbidden: system account required for direct operations' })
       return false
@@ -189,7 +198,7 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
     }
   })
 
-  async function withSession (
+  async function withSession(
     req: Request,
     res: ExpressResponse,
     method: string,
@@ -200,21 +209,31 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
       token: string
     ) => Promise<void>
   ): Promise<void> {
+    const batch = method === 'batch'
+    const rejectBatch = (status: number, code: string): void => {
+      if (!res.destroyed && !res.headersSent) {
+        sendBatchJson(res, status, { error: { code } }, { Connection: 'close' })
+      }
+    }
     try {
       if (req.params.workspaceId === undefined || req.params.workspaceId === '') {
         res.writeHead(400, {})
         res.end('Missing workspace')
         return
       }
-      // Node reports an absent header as undefined, not null.
       const authorization = req.headers.authorization
+      if (batch && (authorization === undefined || !/^Bearer +\S+$/i.test(authorization))) {
+        rejectBatch(401, 'unauthorized')
+        return
+      }
+      // Node reports an absent header as undefined, not null.
       if (authorization == null || authorization.trim() === '') {
         sendError(res, 401, { message: 'Missing Authorization header' })
         return
       }
       let token = authorization
-      const workspaceId = decodeURIComponent(req.params.workspaceId)
-      token = token.split(' ')[1]
+      const workspaceId = batch ? req.params.workspaceId : decodeURIComponent(req.params.workspaceId)
+      token = batch ? token.slice(6).trim() : token.split(' ')[1]
 
       // Verify signature, expiry, and (for revokable API tokens) revocation.
       let decodedToken: Token
@@ -224,11 +243,13 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         // Keep the response opaque, but leave operators something to debug with:
         // expired, revoked and unverifiable all look identical from outside.
         ctx.warn('REST token rejected', { method, error: err?.message })
-        sendError(res, 401, { message: 'Invalid or revoked token' })
+        if (batch) rejectBatch(401, 'unauthorized')
+        else sendError(res, 401, { message: 'Invalid or revoked token' })
         return
       }
       if (workspaceId !== decodedToken.workspace) {
-        sendError(res, 403, { message: 'Invalid workspace', workspace: decodedToken.workspace })
+        if (batch) rejectBatch(403, 'forbidden')
+        else sendError(res, 403, { message: 'Invalid workspace', workspace: decodedToken.workspace })
         return
       }
 
@@ -238,6 +259,10 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         const cs: ConnectionSocket = createClosingSocket(token, rpcSessions)
         const s = await sessions.addSession(ctx, cs, decodedToken, token, token)
         if (!('session' in s)) {
+          if (batch) {
+            rejectBatch(403, 'forbidden')
+            return
+          }
           sendError(res, 403, {
             message: 'Failed to create session',
             mode: 'specialError' in s ? (s.specialError ?? '') : 'upgrading'
@@ -259,6 +284,19 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         }
       )
       if (rateLimit !== undefined) {
+        if (batch) {
+          if (res.destroyed || res.headersSent) return
+          sendBatchJson(
+            res,
+            429,
+            { error: { code: 'rejected' } },
+            {
+              ...rateLimitToHeaders(rateLimit),
+              Connection: 'close'
+            }
+          )
+          return
+        }
         const { remaining, limit, reset, retryAfter } = rateLimit
         const retryHeaders: OutgoingHttpHeaders = {
           ...keepAliveOptions,
@@ -279,7 +317,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         )
       }
     } catch (err: any) {
-      sendError(res, 500, { message: 'Failed to execute operation', error: err.message })
+      if (batch) rejectBatch(503, 'unavailable')
+      else sendError(res, 500, { message: 'Failed to execute operation', error: err.message })
     }
   }
 
@@ -319,6 +358,24 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
 
       const result = await session.findAllRaw(ctx, _class, query, options)
       await sendJson(req, res, result, rateLimitToHeaders(rateLimit))
+    })
+  })
+
+  app.post('/api/v1/batch/:workspaceId', (req, res) => {
+    const deadlineAt = performance.now() + BATCH_LIMITS.durationMs
+    const deadline = AbortSignal.timeout(BATCH_LIMITS.durationMs)
+    const onTimeout = (): void => {
+      if (!res.destroyed && !res.headersSent) {
+        sendBatchJson(res, 422, { error: { code: 'budgetExceeded' } }, { Connection: 'close' })
+      }
+    }
+    deadline.addEventListener('abort', onTimeout, { once: true })
+    void withSession(req, res, 'batch', async (ctx, session, rateLimit) => {
+      deadline.removeEventListener('abort', onTimeout)
+      if (res.destroyed || res.headersSent) return
+      await handleBatch(req, res, ctx, session, rateLimitToHeaders(rateLimit), deadline, deadlineAt)
+    }).finally(() => {
+      deadline.removeEventListener('abort', onTimeout)
     })
   })
 
@@ -510,7 +567,7 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
       const rops = new TxOperations(client, pid)
 
       const hierarchy = ctx.pipeline.context.hierarchy
-      async function doOp (): Promise<any> {
+      async function doOp(): Promise<any> {
         if (hierarchy.isDerived(request._class, core.class.AttachedDoc)) {
           return await rops.updateCollection(
             request._class,
@@ -861,7 +918,7 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
   })
 }
 
-function createClosingSocket (rawToken: string, rpcSessions: Map<string, RPCClientInfo>): ConnectionSocket {
+function createClosingSocket(rawToken: string, rpcSessions: Map<string, RPCClientInfo>): ConnectionSocket {
   return {
     id: rawToken,
     isClosed: false,
