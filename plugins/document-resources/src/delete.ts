@@ -3,11 +3,12 @@
 import { Analytics } from '@hcengineering/analytics'
 import contact from '@hcengineering/contact'
 import type { Client, Ref } from '@hcengineering/core'
-import document, { type Document } from '@hcengineering/document'
-import { getClient } from '@hcengineering/presentation'
-import { MessageBox, showPopup } from '@hcengineering/ui'
+import { type Document } from '@hcengineering/document'
+import { getClient, MessageBox } from '@hcengineering/presentation'
+import { showPopup } from '@hcengineering/ui'
 import view from '@hcengineering/view'
 import { deleteObjects } from '@hcengineering/view-resources'
+import document from './plugin'
 
 export interface DeleteDocumentProps {
   skipCheck?: boolean
@@ -50,7 +51,7 @@ export async function deleteDocument (
       await deleteObjects(client, objects, skipCheck)
       await props?.afterDelete?.()
     } catch (err) {
-      Analytics.handleError(err)
+      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
     }
   }
 

@@ -2,19 +2,20 @@
 
 import contact from '@hcengineering/contact'
 import type { Client, DocumentQuery, Ref } from '@hcengineering/core'
-import document, { type Document } from '@hcengineering/document'
-import { getClient } from '@hcengineering/presentation'
-import { MessageBox, showPopup } from '@hcengineering/ui'
+import { type Document } from '@hcengineering/document'
+import { getClient, MessageBox } from '@hcengineering/presentation'
+import { showPopup } from '@hcengineering/ui'
 import view from '@hcengineering/view'
 import { deleteObjects } from '@hcengineering/view-resources'
 import { countSubdocuments, deleteDocument } from '../delete'
+import document from '../plugin'
 
 jest.mock('@hcengineering/presentation', () => ({
-  getClient: jest.fn()
+  getClient: jest.fn(),
+  MessageBox: 'MessageBox'
 }))
 
 jest.mock('@hcengineering/ui', () => ({
-  MessageBox: 'MessageBox',
   showPopup: jest.fn()
 }))
 
@@ -75,7 +76,7 @@ describe('countSubdocuments', () => {
 describe('deleteDocument', () => {
   const root = makeDocument('root')
   const findAll = jest.fn()
-  const client = { findAll } as unknown as Client
+  const client = { findAll } as unknown as ReturnType<typeof getClient>
 
   beforeEach(() => {
     jest.clearAllMocks()
