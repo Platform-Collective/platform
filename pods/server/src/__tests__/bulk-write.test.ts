@@ -440,6 +440,16 @@ describe('bulk write HTTP', () => {
     })
   }
 
+  async function postWithAuthorization(key: string, authorization?: string): Promise<globalThis.Response> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Idempotency-Key': key }
+    if (authorization !== undefined) headers.Authorization = authorization
+    return await fetch(`${baseUrl}/bulk-write/${WORKSPACE}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ groups: [group()] })
+    })
+  }
+
   function group(space = MEMBER, count = 1): { space: Ref<Space>; documents: Array<typeof DOCUMENT> } {
     return { space, documents: Array.from({ length: count }, () => DOCUMENT) }
   }
@@ -1007,6 +1017,38 @@ describe('bulk write HTTP', () => {
     expect(groups[0]).toEqual({ status: 'invalid' })
     expect(groups[1].status).toBe('acknowledged')
     expect(txRaw).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a non-Bearer scheme', `Basic ${token}`],
+    ['additional fields', `Bearer ${token} extra`]
+  ])('rejects %s without writing', async (_name, authorization) => {
+    const response = await postWithAuthorization('invalid-authorization', authorization)
+    expect(response.status).toBe(401)
+    expect(txRaw).not.toHaveBeenCalled()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('rejects empty and missing Authorization headers without writing', async () => {
+    for (const [key, authorization] of [
+      ['empty-authorization', ''],
+      ['missing-authorization', undefined]
+    ] as Array<[string, string | undefined]>) {
+      const response = await postWithAuthorization(key, authorization)
+      expect(response.status).toBe(401)
+    }
+    expect(txRaw).not.toHaveBeenCalled()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it.each([1, 2, 5])('accepts Bearer authorization with %i separating space(s)', async (spaces) => {
+    const response = await postWithAuthorization(
+      `authorization-spacing-${spaces}`,
+      `Bearer${' '.repeat(spaces)}${token}`
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ groups: [{ status: 'acknowledged', ids: [expect.any(String)] }] })
+    expect(writes()).toHaveLength(1)
   })
 
   it('answers 401 instead of 500 when the Authorization header is missing on shared routes', async () => {

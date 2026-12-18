@@ -82,6 +82,10 @@ const sendError = (res: ExpressResponse, code: number, data: any): void => {
   res.end(JSON.stringify(data))
 }
 
+function parseBearerToken(authorization: string | undefined): string | undefined {
+  return /^Bearer +(\S+)$/i.exec(authorization ?? '')?.[1]
+}
+
 // Both headers describe the same delay. Every 429 of this file sends them as a pair.
 function retryAfterHeaders(retryAfterMs: number): OutgoingHttpHeaders {
   return {
@@ -222,18 +226,24 @@ export function registerRPC(
         return
       }
       const authorization = req.headers.authorization
-      if (batch && (authorization === undefined || !/^Bearer +\S+$/i.test(authorization))) {
-        rejectBatch(401, 'unauthorized')
-        return
+      let token: string
+      if (batch || method === 'bulk-write') {
+        const bearerToken = parseBearerToken(authorization)
+        if (bearerToken === undefined) {
+          if (batch) rejectBatch(401, 'unauthorized')
+          else sendError(res, 401, { message: 'Missing Authorization header' })
+          return
+        }
+        token = bearerToken
+      } else {
+        // Node reports an absent header as undefined, not null.
+        if (authorization == null || authorization.trim() === '') {
+          sendError(res, 401, { message: 'Missing Authorization header' })
+          return
+        }
+        token = authorization.split(' ')[1]
       }
-      // Node reports an absent header as undefined, not null.
-      if (authorization == null || authorization.trim() === '') {
-        sendError(res, 401, { message: 'Missing Authorization header' })
-        return
-      }
-      let token = authorization
       const workspaceId = batch ? req.params.workspaceId : decodeURIComponent(req.params.workspaceId)
-      token = batch ? token.slice(6).trim() : token.split(' ')[1]
 
       // Verify signature, expiry, and (for revokable API tokens) revocation.
       let decodedToken: Token
