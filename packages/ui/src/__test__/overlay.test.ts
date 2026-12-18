@@ -260,7 +260,10 @@ describe('overlay closes once and restores focus', () => {
     showPopup(component, {})
     if (action === 'close') expect(await closeOverlay()).toBe(true)
     if (action === 'replace') await openOverlay('widget', trigger)
-    if (action === 'navigate') navigate({ path: ['destination'] })
+    if (action === 'navigate') {
+      navigate({ path: ['destination'] })
+      for (let attempt = 0; attempt < 100 && location.pathname !== '/destination'; attempt++) await settle()
+    }
     await settle()
     expect(get(popupstore)).toHaveLength(0)
     if (action === 'navigate') {
