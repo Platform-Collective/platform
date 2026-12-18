@@ -109,7 +109,7 @@ async function runImport (identities: Identity[], options: RunImportOptions = {}
     domainRequest: jest.fn(),
     searchFulltext: jest.fn(),
     getHierarchy: () => ({
-      hasMixin: Hierarchy.hasMixin,
+      hasMixin: Hierarchy.hasMixin.bind(Hierarchy),
       isDerived: () => false,
       findDomain: () => undefined,
       getClass: () => ({ icon: undefined })

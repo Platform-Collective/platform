@@ -94,7 +94,6 @@ test('uses the returned blob ID for a successfully uploaded Notion attachment', 
   jest.spyOn(console, 'log').mockImplementation(() => {})
   jest.spyOn(console, 'warn').mockImplementation(() => {})
   try {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- The mock is not a full TxOperations.
     await importNotion(client as unknown as TxOperations, uploader, folder, 'Target')
     expect(uploadFile).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ name: 'asset' }))
     const attachmentId = uploadFile.mock.calls[0][0]

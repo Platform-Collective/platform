@@ -316,7 +316,6 @@ export class WorkspaceImporter {
 
     for (const space of this.workspaceData.spaces) {
       if (space.class === document.class.Teamspace) {
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Required for compiler narrowing.
         await this.importTeamspace(space as ImportTeamspace)
       } else if (space.class === tracker.class.Project) {
         await this.importProject(space as ImportProject)
@@ -1340,13 +1339,11 @@ export class WorkspaceImporter {
     const contentId = await this.createCollaborativeContent(document.id, collabId, content, spaceId)
 
     const templateId = document.template
-    /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion -- Required for the template reference type. */
     const {
       seqNumber,
       prefix,
       category: templateCategory
     } = await useDocumentTemplate(this.client, templateId as unknown as Ref<DocumentTemplate>)
-    /* eslint-enable @typescript-eslint/no-unnecessary-type-assertion */
 
     const ops = this.client.apply()
 
@@ -1438,7 +1435,6 @@ export class WorkspaceImporter {
 
     const hierarchy = this.client.getHierarchy()
     if (hierarchy.isDerived(_class, core.class.AttachedDoc)) {
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Required for attached-document properties.
       const { space, attachedTo, attachedToClass, collection, ...data } = props as unknown as Props<AttachedDoc>
       if (
         attachedTo === undefined ||
@@ -1448,7 +1444,6 @@ export class WorkspaceImporter {
       ) {
         throw new Error('Add collection step must have attachedTo, attachedToClass, collection and space')
       }
-      /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion -- Required for the attached-document ID type. */
       await this.client.addCollection(
         _class,
         space,
@@ -1458,7 +1453,6 @@ export class WorkspaceImporter {
         data,
         _id as Ref<AttachedDoc> | undefined
       )
-      /* eslint-enable @typescript-eslint/no-unnecessary-type-assertion */
     } else {
       await this.client.createDoc(_class, props.space, props, _id)
     }
