@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import {
+import core, {
   type Account,
   type AttachedData,
   type AttachedDoc,
@@ -34,6 +34,7 @@ import {
   type IterateOptions,
   Hierarchy,
   MeasureMetricsContext,
+  type MeasureContext,
   type Mixin,
   type MixinData,
   type MixinUpdate,
@@ -52,12 +53,12 @@ import {
   type TxResult,
   type WithLookup
 } from '@hcengineering/core'
-import { PlatformError, type Status, unknownError } from '@hcengineering/platform'
+import { PlatformError, type Status } from '@hcengineering/platform'
 
 import { AuthOptions } from '../types'
 import { getWorkspaceToken } from '../utils'
 import type { EnsurePersonOptions, RestClient } from './types'
-import { extractJson, RateLimitError, withRetry } from './utils'
+import { extractJson, RateLimitError, RestHttpError, withRetry } from './utils'
 
 export function createRestClient (endpoint: string, workspaceId: string, token: string): RestClient {
   return new RestClientImpl(endpoint, workspaceId, token)
@@ -68,11 +69,33 @@ export async function connectRest (url: string, options: AuthOptions): Promise<R
   return createRestClient(endpoint, workspaceId, token)
 }
 
-const rateLimitError = 'rate-limit'
+const maxWriteAttempts = 5
+const defaultRetryAfterMs = 1000
+const minRetryAfterMs = 100
 const defaultRateLimitRetryTimeout = 120000
 
-function isRLE (err: any): boolean {
-  return err.message === rateLimitError
+function isRLE (err: unknown): err is RateLimitError {
+  return err instanceof RateLimitError
+}
+
+interface WriteResponse {
+  value: unknown
+  status: number
+}
+
+function isRecord (value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isIdentifier (value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function unknownWriteOutcome (status?: number, cause?: unknown): RestHttpError {
+  const error = new RestHttpError(status)
+  error.outcomeUnknown = true
+  if (cause !== undefined) error.cause = cause
+  return error
 }
 
 export class RestClientImpl implements RestClient {
@@ -125,7 +148,7 @@ export class RestClientImpl implements RestClient {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
         await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
+        throw new RestHttpError(response.status)
       }
       this.updateRateLimit(response)
       return await extractJson<FindResult<T>>(response)
@@ -184,7 +207,7 @@ export class RestClientImpl implements RestClient {
       })
       if (!response.ok) {
         await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
+        throw new RestHttpError(response.status)
       }
       this.updateRateLimit(response)
       return await extractJson<FindPageResult<T>>(response)
@@ -265,31 +288,34 @@ export class RestClientImpl implements RestClient {
     this.currentRateLimit = { remaining, limit: rateLimitLimit }
   }
 
-  private async checkRateLimits (response: Response, rateLimitRetryDeadline?: number): Promise<void> {
-    if (response.status === 429) {
-      // Extract rate limit information from headers
-      const retryAfter = response.headers.get('Retry-After')
-      const retryAfterMS = response.headers.get('Retry-After-ms')
-      const rateLimitReset = response.headers.get('X-RateLimit-Reset')
+  private rateLimitDelay (response: Response): number {
+    const retryAfter = response.headers.get('Retry-After')
+    const retryAfterMs = response.headers.get('Retry-After-ms')
+    const rateLimitReset = response.headers.get('X-RateLimit-Reset')
+    this.updateRateLimit(response)
+    const retryAfterSeconds = retryAfter != null ? Number(retryAfter) : NaN
+    const requestedWaitTime =
+      (retryAfterMs != null ? parseInt(retryAfterMs) : undefined) ??
+      (retryAfter != null
+        ? Number.isFinite(retryAfterSeconds)
+          ? retryAfterSeconds * 1000
+          : Date.parse(retryAfter) - Date.now()
+        : rateLimitReset != null
+          ? new Date(parseInt(rateLimitReset)).getTime() - Date.now()
+          : defaultRetryAfterMs)
+    return Number.isFinite(requestedWaitTime) && requestedWaitTime > 0
+      ? Math.max(requestedWaitTime, minRetryAfterMs)
+      : defaultRetryAfterMs
+  }
 
-      this.updateRateLimit(response)
-      const retryAfterSeconds = retryAfter != null ? Number(retryAfter) : NaN
-      const waitTime =
-        (retryAfterMS != null ? parseInt(retryAfterMS) : undefined) ??
-        (retryAfter != null
-          ? Number.isFinite(retryAfterSeconds)
-            ? retryAfterSeconds * 1000
-            : Date.parse(retryAfter) - Date.now()
-          : rateLimitReset != null
-            ? new Date(parseInt(rateLimitReset)).getTime() - Date.now()
-            : 1000) // Default to 1 seconds if no headers are provided
-      const wait = Number.isFinite(waitTime) && waitTime > 0 ? waitTime : 1000
-      if (rateLimitRetryDeadline !== undefined && Date.now() + wait >= rateLimitRetryDeadline) {
-        throw new RateLimitError(true)
-      }
-      await new Promise((resolve) => setTimeout(resolve, wait))
-      throw new RateLimitError()
+  private async checkRateLimits (response: Response, rateLimitRetryDeadline?: number): Promise<void> {
+    if (response.status !== 429) return
+    const waitTime = this.rateLimitDelay(response)
+    if (rateLimitRetryDeadline !== undefined && Date.now() + waitTime >= rateLimitRetryDeadline) {
+      throw new RateLimitError(waitTime, true)
     }
+    await new Promise((resolve) => setTimeout(resolve, waitTime))
+    throw new RateLimitError(waitTime, false)
   }
 
   async getAccount (): Promise<Account> {
@@ -299,7 +325,7 @@ export class RestClientImpl implements RestClient {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
         await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
+        throw new RestHttpError(response.status)
       }
       this.updateRateLimit(response)
       return await extractJson<Account>(response)
@@ -310,7 +336,7 @@ export class RestClientImpl implements RestClient {
     return result
   }
 
-  async getModel (full: boolean = false): Promise<{ hierarchy: Hierarchy, model: ModelDb }> {
+  async getModel (full: boolean = false, ctx?: MeasureContext): Promise<{ hierarchy: Hierarchy, model: ModelDb }> {
     const requestUrl = new URL(concatLink(this.endpoint, `/api/v1/load-model/${this.workspace}`))
     if (full) {
       requestUrl.searchParams.append('full', 'true')
@@ -320,7 +346,7 @@ export class RestClientImpl implements RestClient {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
         await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
+        throw new RestHttpError(response.status)
       }
       this.updateRateLimit(response)
 
@@ -329,8 +355,7 @@ export class RestClientImpl implements RestClient {
       const hierarchy = new Hierarchy()
       const model = new ModelDb(hierarchy)
 
-      const ctx = new MeasureMetricsContext('loadModel', {})
-      buildModel(ctx, modelResponse, undefined, hierarchy, model)
+      buildModel(ctx ?? new MeasureMetricsContext('loadModel', {}), modelResponse, undefined, hierarchy, model)
 
       return { hierarchy, model }
     }, isRLE)
@@ -348,27 +373,57 @@ export class RestClientImpl implements RestClient {
     return (await this.findAll(_class, query, { ...options, limit: 1 })).shift()
   }
 
-  async tx (tx: Tx): Promise<TxResult> {
-    const requestUrl = concatLink(this.endpoint, `/api/v1/tx/${this.workspace}`)
-    await this.checkRate()
-    const result = await withRetry<TxResult & { error?: Status }>(async () => {
-      const response = await fetch(requestUrl, {
-        method: 'POST',
-        headers: this.jsonHeaders(),
-        keepalive: true,
-        body: JSON.stringify(tx)
-      })
+  private async sendWrite (requestUrl: string, body: string): Promise<WriteResponse> {
+    let attempts = 0
+    while (true) {
+      attempts++
+      let response: Response
+      try {
+        response = await fetch(requestUrl, {
+          method: 'POST',
+          headers: this.jsonHeaders(),
+          keepalive: true,
+          body
+        })
+      } catch (error) {
+        throw unknownWriteOutcome(undefined, error)
+      }
+      if (response.status === 429) {
+        const delay = this.rateLimitDelay(response)
+        if (attempts === maxWriteAttempts) throw new RateLimitError(delay, false)
+        await new Promise((resolve) => setTimeout(resolve, delay))
+        continue
+      }
       if (!response.ok) {
-        await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
+        throw response.status >= 500 ? unknownWriteOutcome(response.status) : new RestHttpError(response.status)
       }
       this.updateRateLimit(response)
-      return await extractJson<TxResult>(response)
-    }, isRLE)
-    if (result.error !== undefined) {
-      throw new PlatformError(result.error)
+      let value: unknown
+      try {
+        value = await extractJson<unknown>(response)
+      } catch (error) {
+        throw unknownWriteOutcome(response.status, error)
+      }
+      if (isRecord(value) && value.error !== undefined) {
+        const status = value.error
+        if (!isRecord(status) || typeof status.code !== 'string' || typeof status.severity !== 'number') {
+          throw unknownWriteOutcome(response.status)
+        }
+        throw new PlatformError(status as unknown as Status)
+      }
+      return { value, status: response.status }
     }
-    return result
+  }
+
+  async tx (tx: Tx): Promise<TxResult> {
+    const { value, status } = await this.v1Write('tx', tx)
+    if (value == null) return {}
+    // Domain events return the handler's payload, including scalar values.
+    if (tx._class === core.class.TxDomainEvent) return value
+    // A nonempty array carries results for a compound transaction.
+    if (Array.isArray(value)) return value.length > 0 ? value : {}
+    if (!isRecord(value)) throw unknownWriteOutcome(status)
+    return value
   }
 
   async searchFulltext (query: SearchQuery, options: SearchOptions): Promise<SearchResult> {
@@ -392,7 +447,7 @@ export class RestClientImpl implements RestClient {
       })
       if (!response.ok) {
         await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
+        throw new RestHttpError(response.status)
       }
       this.updateRateLimit(response)
       return await extractJson<TxResult>(response)
@@ -422,7 +477,7 @@ export class RestClientImpl implements RestClient {
         })
         if (!response.ok) {
           await this.checkRateLimits(response, rateLimitRetryDeadline)
-          throw new PlatformError(unknownError(response.statusText))
+          throw new RestHttpError(response.status)
         }
         this.updateRateLimit(response)
         const value = await extractJson<T>(response)
@@ -440,55 +495,41 @@ export class RestClientImpl implements RestClient {
     lastName: string,
     options?: EnsurePersonOptions
   ): Promise<{ uuid: PersonUuid, socialId: PersonId, localPerson: string }> {
-    const requestUrl = concatLink(this.endpoint, `/api/v1/ensure-person/${this.workspace}`)
-    await this.checkRate()
-    const result = await withRetry(async () => {
-      const response = await fetch(requestUrl, {
-        method: 'POST',
-        headers: this.jsonHeaders(),
-        keepalive: true,
-        body: JSON.stringify({
-          socialType,
-          socialValue,
-          firstName,
-          lastName,
-          options
-        })
-      })
-      if (!response.ok) {
-        await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
-      }
-      this.updateRateLimit(response)
-      return await extractJson<{ uuid: PersonUuid, socialId: PersonId, localPerson: string }>(response)
-    }, isRLE)
-    if (result.error !== undefined) {
-      throw new PlatformError(result.error)
+    const { value, status } = await this.v1Write('ensure-person', {
+      socialType,
+      socialValue,
+      firstName,
+      lastName,
+      options
+    })
+    if (
+      !isRecord(value) ||
+      !isIdentifier(value.uuid) ||
+      !isIdentifier(value.socialId) ||
+      !isIdentifier(value.localPerson)
+    ) {
+      throw unknownWriteOutcome(status)
     }
-    return result
+    return { uuid: value.uuid as PersonUuid, socialId: value.socialId as PersonId, localPerson: value.localPerson }
   }
 
-  private async v1op<T extends Doc, P> (op: string, data: any): Promise<P> {
+  private async v1Write (op: string, data: object): Promise<WriteResponse> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/${op}/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry<{ result?: Ref<T>, error?: Status }>(async () => {
-      const response = await fetch(requestUrl, {
-        method: 'POST',
-        headers: this.jsonHeaders(),
-        keepalive: true,
-        body: JSON.stringify(data)
-      })
-      if (!response.ok) {
-        await this.checkRateLimits(response)
-        throw new PlatformError(unknownError(response.statusText))
-      }
-      this.updateRateLimit(response)
-      return await extractJson<TxResult>(response)
-    }, isRLE)
-    if (result.error !== undefined) {
-      throw new PlatformError(result.error)
-    }
-    return result as P
+    return await this.sendWrite(requestUrl, JSON.stringify(data))
+  }
+
+  private async writeIdentifier<T extends Doc> (op: string, data: object): Promise<Ref<T>> {
+    const { value, status } = await this.v1Write(op, data)
+    if (!isIdentifier(value)) throw unknownWriteOutcome(status)
+    return value as Ref<T>
+  }
+
+  private async writeResult (op: string, data: object): Promise<TxResult> {
+    const { value, status } = await this.v1Write(op, data)
+    if (value === null || (Array.isArray(value) && value.length === 0)) return {}
+    if (!isRecord(value)) throw unknownWriteOutcome(status)
+    return value
   }
 
   createDoc<T extends Doc> (
@@ -499,7 +540,7 @@ export class RestClientImpl implements RestClient {
     modifiedOn?: Timestamp,
     modifiedBy?: PersonId
   ): Promise<Ref<T>> {
-    return this.v1op('create', {
+    return this.writeIdentifier<T>('create', {
       _class,
       space,
       attributes,
@@ -520,7 +561,7 @@ export class RestClientImpl implements RestClient {
     modifiedOn?: Timestamp,
     modifiedBy?: PersonId
   ): Promise<Ref<P>> {
-    return this.v1op('addCollection', {
+    return this.writeIdentifier<P>('addCollection', {
       _class,
       space,
       attachedTo,
@@ -555,7 +596,7 @@ export class RestClientImpl implements RestClient {
       ;(req as any as AttachedDoc).attachedToClass = adoc.attachedToClass
       ;(req as any as AttachedDoc).collection = adoc.collection
     }
-    return this.v1op('update', req)
+    return this.writeResult('update', req)
   }
 
   remove<T extends Doc> (doc: T, modifiedOn?: Timestamp, modifiedBy?: PersonId): Promise<TxResult> {
@@ -572,7 +613,7 @@ export class RestClientImpl implements RestClient {
       ;(req as any as AttachedDoc).attachedToClass = adoc.attachedToClass
       ;(req as any as AttachedDoc).collection = adoc.collection
     }
-    return this.v1op('remove', req)
+    return this.writeResult('remove', req)
   }
 
   createMixin<D extends Doc, M extends D> (
@@ -584,7 +625,7 @@ export class RestClientImpl implements RestClient {
     modifiedOn?: Timestamp,
     modifiedBy?: PersonId
   ): Promise<TxResult> {
-    return this.v1op('createMixin', {
+    return this.writeResult('createMixin', {
       objectId,
       objectClass,
       objectSpace,
@@ -604,7 +645,7 @@ export class RestClientImpl implements RestClient {
     modifiedOn?: Timestamp,
     modifiedBy?: PersonId
   ): Promise<TxResult> {
-    return this.v1op('updateMixin', {
+    return this.writeResult('updateMixin', {
       objectId,
       objectClass,
       objectSpace,

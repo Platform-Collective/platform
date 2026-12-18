@@ -14,7 +14,20 @@
 //
 
 import { Blob, CollaborativeDoc, Markup, MarkupBlobRef, Ref, WorkspaceUuid, concatLink } from '@hcengineering/core'
+import { PlatformError, unknownError } from '@hcengineering/platform'
 import { encodeDocumentId } from './utils'
+
+/** HTTP failure with optional metadata for callers and adapters. @public */
+export class CollaboratorHttpError extends PlatformError<Record<string, unknown>> {
+  readonly httpStatus?: number
+
+  constructor (httpStatus?: number, message = httpStatus === undefined ? 'HTTP error' : `HTTP error ${httpStatus}`) {
+    super(unknownError(message))
+    this.name = 'CollaboratorHttpError'
+    this.message = message
+    this.httpStatus = httpStatus
+  }
+}
 
 /** @public */
 export interface GetContentRequest {
@@ -105,7 +118,7 @@ class CollaboratorClientImpl implements CollaboratorClient {
     })
 
     if (!res.ok) {
-      throw new Error('HTTP error ' + res.status)
+      throw new CollaboratorHttpError(res.status)
     }
 
     const result = await res.json()
