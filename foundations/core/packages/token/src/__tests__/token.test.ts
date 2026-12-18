@@ -48,6 +48,7 @@ describe('generateToken', () => {
     expect(() => generateToken(account, undefined, undefined, '')).toThrow('Token secret is not configured')
     expect(() => decodeToken(token, true, '')).toThrow('Token secret is not configured')
     expect(() => requireTokenSecret(undefined)).toThrow('SECRET must be set to a non-empty value')
+    expect(() => requireTokenSecret('')).toThrow('SECRET must be set to a non-empty value')
     expect(() => requireTokenSecret('   ')).toThrow('SECRET must be set to a non-empty value')
     expect(requireTokenSecret('configured-secret')).toBe('configured-secret')
     setMetadata(plugin.metadata.Secret, '')

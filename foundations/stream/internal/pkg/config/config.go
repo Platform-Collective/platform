@@ -16,6 +16,7 @@ package config
 
 import (
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -68,7 +69,7 @@ func FromEnv() (*Config, error) {
 		result.EndpointURL = nil
 	}
 
-	if !result.Insecure && result.ServerSecret == "" {
+	if !result.Insecure && strings.TrimSpace(result.ServerSecret) == "" {
 		return nil, errors.New("server secret must be provided for secure confgiuration")
 	}
 
