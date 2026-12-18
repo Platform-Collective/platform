@@ -19,7 +19,14 @@ import {
   loginOrSignUpWithProvider,
   type ProviderSessionOptions
 } from '@hcengineering/account'
-import { BrandingMap, concatLink, getBranding, MeasureContext, SocialKey } from '@hcengineering/core'
+import {
+  BrandingMap,
+  concatLink,
+  getBranding,
+  MeasureContext,
+  normalizeExternalAvatarUrl,
+  SocialKey
+} from '@hcengineering/core'
 import { randomUUID } from 'crypto'
 import { IncomingHttpHeaders } from 'http'
 import qs from 'querystringify'
@@ -80,6 +87,20 @@ export function encodeState (ctx: any, brandings: BrandingMap, nonce?: string): 
   }
 
   return encodeURIComponent(JSON.stringify(state))
+}
+
+/**
+ * Picks the avatar URL from a provider profile: the OIDC `picture` claim, or the first
+ * entry of the passport `photos` list (Google, GitHub). Only https URLs are returned.
+ */
+export function getProviderAvatarUrl (user: any): string | undefined {
+  if (user == null || typeof user !== 'object') return undefined
+  const candidates = [user.picture, Array.isArray(user.photos) ? user.photos[0]?.value : undefined]
+  for (const candidate of candidates) {
+    const url = normalizeExternalAvatarUrl(candidate)
+    if (url !== undefined) return url
+  }
+  return undefined
 }
 
 function parseSessionCookieSecure (value: string | undefined): boolean | undefined {
@@ -180,13 +201,16 @@ export async function handleProviderAuth (
   last: string,
   socialKey: SocialKey,
   signUpDisabled: boolean | undefined,
-  sessionOptions?: ProviderSessionOptions
+  sessionOptions?: ProviderSessionOptions,
+  providerAvatarUrl?: string
 ): Promise<string> {
   try {
     measureCtx.info('Provider auth handler', { email, type: providerType })
     let loginInfo: LoginInfo | null
     const state = safeParseAuthState(rawState)
     const branding = getBranding(brandings, state?.branding)
+    // Providers that do not pass a passport profile (OIDC) pass the avatar URL explicitly.
+    const avatarUrl = normalizeExternalAvatarUrl(providerAvatarUrl) ?? getProviderAvatarUrl(user)
 
     if (state.inviteId != null && state.inviteId !== '' && state.autoJoin !== true) {
       loginInfo = await joinWithProvider(
@@ -199,7 +223,8 @@ export async function handleProviderAuth (
         state.inviteId,
         socialKey,
         signUpDisabled,
-        sessionOptions
+        sessionOptions,
+        avatarUrl
       )
     } else {
       loginInfo = await loginOrSignUpWithProvider(
@@ -211,7 +236,8 @@ export async function handleProviderAuth (
         last,
         socialKey,
         signUpDisabled === true || state.autoJoin === true,
-        sessionOptions
+        sessionOptions,
+        avatarUrl
       )
     }
 
