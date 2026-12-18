@@ -246,9 +246,7 @@ test.each(['name', 'email'])(
       personUuid: 'selected-account'
     }
     const identities: Identity[] =
-      mode === 'email'
-        ? [{ ...verified, value: 'alex@example.test', attachedTo: selectedPerson._id }]
-        : []
+      mode === 'email' ? [{ ...verified, value: 'alex@example.test', attachedTo: selectedPerson._id }] : []
 
     for (const persons of [
       [literalPerson, selectedPerson],
@@ -268,14 +266,19 @@ test.each(['name', 'email'])('rejects an ambiguous %s selector even when the lit
   const literal: PersonFixture = { _id: 'literal', name: owner, personUuid: 'literal-account' }
   const first: PersonFixture = { _id: 'first', name: 'Alex', personUuid: 'first-account' }
   const second: PersonFixture = { _id: 'second', name: 'Alex', personUuid: 'second-account' }
-  const identities: Identity[] = mode === 'email'
-    ? [first, second].map((person) => ({ ...verified, value: 'alex@example.test', attachedTo: person._id }))
-    : []
-  for (const persons of [[literal, first, second], [second, first, literal]]) {
+  const identities: Identity[] =
+    mode === 'email'
+      ? [first, second].map((person) => ({ ...verified, value: 'alex@example.test', attachedTo: person._id }))
+      : []
+  for (const persons of [
+    [literal, first, second],
+    [second, first, literal]
+  ]) {
     for (const orderedIdentities of [identities, [...identities].reverse()]) {
       const transactions: Tx[] = []
-      await expect(runImport(orderedIdentities, { persons: [...persons, defaultPersons[1]], owner, transactions }))
-        .rejects.toThrow(`Ambiguous account for ${mode}: ${mode === 'name' ? 'Alex' : 'alex@example.test'}`)
+      await expect(
+        runImport(orderedIdentities, { persons: [...persons, defaultPersons[1]], owner, transactions })
+      ).rejects.toThrow(`Ambiguous account for ${mode}: ${mode === 'name' ? 'Alex' : 'alex@example.test'}`)
       expect(transactions).toHaveLength(0)
     }
   }
@@ -303,19 +306,15 @@ test.each(['name', 'email'])('accepts a literal and %s selector resolving to the
     { _id: 'selected', name: 'Alex', personUuid: 'same-account' },
     defaultPersons[1]
   ]
-  const identities: Identity[] = mode === 'email'
-    ? [{ ...verified, value: 'alex@example.test', attachedTo: 'selected' }]
-    : []
+  const identities: Identity[] =
+    mode === 'email' ? [{ ...verified, value: 'alex@example.test', attachedTo: 'selected' }] : []
   const { docs } = await runImport(identities, { persons, owner })
   expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({ owners: ['same-account'] })
 })
 
 test('accepts a unique email-prefixed literal when the selector has no match', async () => {
   const owner = 'email:alex@example.test'
-  const persons: PersonFixture[] = [
-    { _id: 'literal', name: owner, personUuid: 'literal-account' },
-    defaultPersons[1]
-  ]
+  const persons: PersonFixture[] = [{ _id: 'literal', name: owner, personUuid: 'literal-account' }, defaultPersons[1]]
   const { docs } = await runImport([], { persons, owner })
   expect(docs.find((doc) => doc._class === tracker.class.Project)).toMatchObject({ owners: ['literal-account'] })
 })

@@ -705,7 +705,9 @@ export class WorkspaceImporter {
     const targetProjectTypeId = projectTypeId ?? oldProject.type
     const projectType = await this.client.findOne(task.class.ProjectType, { _id: targetProjectTypeId })
     if (projectType === undefined) {
-      throw new Error(`Project type not found for "${project.title}": ${project.projectType?.name ?? targetProjectTypeId}`)
+      throw new Error(
+        `Project type not found for "${project.title}": ${project.projectType?.name ?? targetProjectTypeId}`
+      )
     }
     const maxIssueNumber = this.getMaxImportIssueNumber(project)
     const codePoint = project.emoji?.codePointAt(0)
