@@ -702,6 +702,13 @@ export class WorkspaceImporter {
     if (project.projectType !== undefined && projectTypeId === undefined) {
       throw new Error(`Project type not found for "${project.title}": ${project.projectType.name}`)
     }
+    const projectType =
+      projectTypeId !== undefined && projectTypeId !== oldProject.type
+        ? await this.client.findOne(task.class.ProjectType, { _id: projectTypeId })
+        : undefined
+    if (projectTypeId !== undefined && projectTypeId !== oldProject.type && projectType === undefined) {
+      throw new Error(`Project type not found for "${project.title}": ${project.projectType?.name ?? projectTypeId}`)
+    }
     const maxIssueNumber = this.getMaxImportIssueNumber(project)
     const codePoint = project.emoji?.codePointAt(0)
     const projectData = {
@@ -728,6 +735,9 @@ export class WorkspaceImporter {
     }
 
     await this.client.updateDoc(tracker.class.Project, core.space.Space, projectId, projectData)
+    if (projectType !== undefined) {
+      await this.client.createMixin(projectId, tracker.class.Project, core.space.Space, projectType.targetClass, {})
+    }
     return projectId
   }
 
