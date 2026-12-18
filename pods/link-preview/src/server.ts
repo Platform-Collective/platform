@@ -19,7 +19,7 @@ import { getCPUInfo, getMemoryInfo } from '@hcengineering/server-core'
 import { decodeToken, TokenError } from '@hcengineering/server-token'
 
 import cors from 'cors'
-import express, { type Express, type NextFunction, type Response } from 'express'
+import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { type Server } from 'http'
 import morgan from 'morgan'
 
@@ -78,7 +78,16 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       handleRequest(ctx, name, fn, req, res, next)
     }
 
-  app.use(morgan(safeHttpLogFormat, { stream: new LogStream() }))
+  const detailsAccessLog = morgan.compile<Request, Response>(
+    ':remote-addr :remote-user :method /details HTTP/:http-version :status :res[content-length] - :response-time ms'
+  )
+  app.use(
+    morgan<Request, Response>(
+      (tokens, req, res) =>
+        req.route?.path === '/details' ? detailsAccessLog(tokens, req, res) : safeHttpLogFormat(tokens, req, res),
+      { stream: new LogStream() }
+    )
+  )
 
   app.get(
     '/details',
@@ -96,8 +105,8 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       try {
         const result = await parseLinkPreviewDetails(ctx, config, url)
         res.status(200).json(result)
-      } catch (err) {
-        console.error({ message: 'failed to parse link preview details', url, err })
+      } catch {
+        ctx.error('failed to parse link preview details')
         res.status(422).json({ message: 'Unprocessable Entity' })
       }
     })

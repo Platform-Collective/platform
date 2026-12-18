@@ -416,8 +416,8 @@ export function start (
   if (config.brandingUrl !== undefined) {
     try {
       brandingUrl = new URL(config.brandingUrl)
-    } catch (e) {
-      console.error('Invalid branding URL. Must be absolute URL.', e)
+    } catch {
+      console.error('Invalid branding URL. Must be absolute URL.')
     }
   }
 

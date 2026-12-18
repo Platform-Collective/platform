@@ -13,21 +13,20 @@
 // limitations under the License.
 //
 
-import config from './config.js'
 import { runAgent } from './agent.js'
 
 export const start = async (): Promise<void> => {
-  console.log('Starting love worker', config)
+  console.log('Starting love worker')
 
   runAgent()
   const onClose = (): void => {}
 
   process.on('SIGINT', onClose)
   process.on('SIGTERM', onClose)
-  process.on('uncaughtException', (e: Error) => {
-    console.error(e)
+  process.on('uncaughtException', () => {
+    console.error('Love worker uncaught exception')
   })
-  process.on('unhandledRejection', (e: Error) => {
-    console.error(e)
+  process.on('unhandledRejection', () => {
+    console.error('Love worker unhandled rejection')
   })
 }

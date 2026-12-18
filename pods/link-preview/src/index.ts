@@ -77,6 +77,6 @@ async function main (): Promise<void> {
   })
 }
 
-void main().catch((err) => {
-  console.error(err)
+void main().catch(() => {
+  console.error('Link preview startup failed')
 })
