@@ -12,7 +12,15 @@ const priority = [
 ] as unknown as Filter[]
 const saved = [{ ...priority[0], value: ['low'] }]
 
-function installLifecycle () {
+interface LifecycleMocks {
+  windowEvents: EventTarget
+  documentEvents: EventTarget & { visibilityState: string }
+  removePagehide: jest.SpyInstance
+  removeVisibilitychange: jest.SpyInstance
+  restore: () => void
+}
+
+function installLifecycle (): LifecycleMocks {
   const windowEvents = new EventTarget()
   const documentEvents = Object.assign(new EventTarget(), { visibilityState: 'visible' })
   const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
