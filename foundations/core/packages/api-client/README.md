@@ -236,6 +236,45 @@ main().catch((error) => {
 
 Comments are `chunter.class.ChatMessage` documents attached to the issue's internal `_id`; the displayed issue identifier is used only to find the issue. `message` contains Huly markup, not plain text. This example reads at most 100 direct comments, excludes activity events such as status changes, and does not traverse comment threads. Results follow the authenticated user's access rights.
 
+### Subscriptions API
+
+The WebSocket client can notify you about changes in the workspace. This is what live views are built on.
+
+#### onTx
+
+Calls the listener with the transactions the server delivered to this connection, including the ones caused by this client. Returns a function that removes the listener.
+
+```ts
+const unsubscribe = client.onTx((txes) => {
+  for (const tx of txes) {
+    console.log(tx._class, tx.objectSpace)
+  }
+})
+
+// later
+unsubscribe()
+```
+
+#### onConnectionEvent
+
+Calls the listener when the connection state changes. Transactions missed while the connection was down are not replayed, so reload the data you keep on `Reconnected` and `Refresh`.
+
+```ts
+import { ClientConnectEvent } from '@hcengineering/core'
+
+client.onConnectionEvent((event) => {
+  if (event === ClientConnectEvent.Reconnected || event === ClientConnectEvent.Refresh) {
+    // reload your data
+  }
+})
+```
+
+#### Notes
+
+- Subscribing sends nothing to the server.
+- Transactions contain user data. Do not log them.
+- After `close()` no listener is called.
+
 ### Documents API
 
 The client provides three main methods for managing documents: `createDoc`, `updateDoc`, and `removeDoc`. These methods allow you to perform CRUD operations on documents.
