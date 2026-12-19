@@ -2,7 +2,12 @@
 
 import type { Location } from '@hcengineering/ui'
 import type { Filter } from '@hcengineering/view'
-import { createFilterPersistence, makeFilterStorageKey, isSavedFilterLocation } from '../filter-persistence'
+import {
+  createFilterPersistence,
+  makeFilterStorageKey,
+  isSavedFilterLocation,
+  isUnchangedSavedView
+} from '../filter-persistence'
 
 const location: Location = { path: ['workbench', 'workspace', 'tracker', 'all-issues'] }
 const key = makeFilterStorageKey(location, 'issue')
@@ -248,5 +253,52 @@ describe('saved filter locations', () => {
     expect(isSavedFilterLocation(selected, { ...location, query: { mode: 'list' }, fragment: 'panel' })).toBe(true)
     expect(isSavedFilterLocation(selected, { path: [...location.path, 'other'] })).toBe(false)
     expect(isSavedFilterLocation(undefined, location)).toBe(false)
+  })
+})
+
+describe('unchanged saved views', () => {
+  const selected = { location, filters: JSON.stringify(filters) }
+
+  it('treats only the saved view filters at its path as belonging to the saved view', () => {
+    expect(isUnchangedSavedView(selected, location, filters)).toBe(true)
+    expect(isUnchangedSavedView(selected, { ...location, query: { mode: 'list' } }, filters)).toBe(true)
+    expect(isUnchangedSavedView(selected, location, [])).toBe(false)
+    expect(
+      isUnchangedSavedView(selected, location, [{ ...filters[0], value: ['closed'] }])
+    ).toBe(false)
+    expect(isUnchangedSavedView(selected, { path: [...location.path, 'other'] }, filters)).toBe(false)
+    expect(isUnchangedSavedView(undefined, location, filters)).toBe(false)
+  })
+
+  it('persists clearing filters that match the still-selected saved view across reloads', () => {
+    // A draft was saved, then stored as a saved view at the same path and opened.
+    const storage = createStorage()
+    const restore = jest.fn()
+    const persistence = createFilterPersistence(storage, restore)
+    persistence.load(key, false)
+    persistence.save(key, filters, false)
+    persistence.load(key, isSavedFilterLocation(selected, location))
+    persistence.save(key, filters, isUnchangedSavedView(selected, location, filters))
+    expect(storage.getItem(key)).toBe(JSON.stringify(filters))
+
+    // "Clear filters" notifies while the saved view is still selected.
+    persistence.save(key, [], isUnchangedSavedView(selected, location, []))
+
+    createFilterPersistence(storage, restore).load(key, false)
+    expect(restore).toHaveBeenLastCalledWith([])
+    expect(storage.getItem(key)).toBeNull()
+  })
+
+  it('keeps edits made on top of a saved view as the unsaved draft', () => {
+    const storage = createStorage()
+    const restore = jest.fn()
+    const edited = [...filters, { ...filters[0], index: 2, value: ['closed'] }]
+    const persistence = createFilterPersistence(storage, restore)
+    persistence.load(key, true)
+    persistence.save(key, filters, isUnchangedSavedView(selected, location, filters))
+    expect(storage.getItem(key)).toBeNull()
+    persistence.save(key, edited, isUnchangedSavedView(selected, location, edited))
+    createFilterPersistence(storage, restore).load(key, false)
+    expect(restore).toHaveBeenLastCalledWith(edited)
   })
 })
