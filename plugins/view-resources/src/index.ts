@@ -102,7 +102,6 @@ import GrowPresenter from './components/list/GrowPresenter.svelte'
 import ListView from './components/list/ListView.svelte'
 import SortableDocList from './components/list/SortableDocList.svelte'
 import SortableList from './components/list/SortableList.svelte'
-import SortableListItem from './components/list/SortableListItem.svelte'
 import MasterDetailBrowser from './components/masterDetail/MasterDetailBrowser.svelte'
 import MasterDetailView from './components/masterDetail/MasterDetailView.svelte'
 import TreeElement from './components/navigator/TreeElement.svelte'
@@ -162,10 +161,8 @@ export { default as ActionHandler } from './components/ActionHandler.svelte'
 export { default as BaseDocPresenter } from './components/BaseDocPresenter.svelte'
 export { default as DocsNavigator } from './components/DocsNavigator.svelte'
 export { default as FixedColumn } from './components/FixedColumn.svelte'
-export { default as LinkPresenter } from './components/LinkPresenter.svelte'
 export { default as MarkupDiffPresenter } from './components/MarkupDiffPresenter.svelte'
 export { default as MarkupPresenter } from './components/MarkupPresenter.svelte'
-export { default as MarkupPreviewPopup } from './components/MarkupPreviewPopup.svelte'
 export { default as ContextMenu } from './components/Menu.svelte'
 export { default as ObjectBox } from './components/ObjectBox.svelte'
 export { default as ObjectBoxPopup } from './components/ObjectBoxPopup.svelte'
@@ -261,7 +258,6 @@ export {
   ObjectMention,
   SortableDocList,
   SortableList,
-  SortableListItem,
   SpaceHeader,
   SpacePresenter,
   StringEditor,
