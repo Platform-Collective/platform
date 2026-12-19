@@ -560,6 +560,10 @@
   async function syncLoc(loc: Location): Promise<void> {
     accessDeniedStore.set(false)
     const originalLoc = JSON.stringify(loc)
+    const sourceLoc = loc
+    // Redirects below replace the current history entry, so they must be skipped
+    // if the user has already navigated elsewhere while we were waiting
+    const isOutdated = (): boolean => isDestroyed || $location !== sourceLoc
     if ($tabIdStore !== $prevTabIdStore) {
       if ($prevTabIdStore) {
         const prevTab = tabs.find((t) => t._id === $prevTabIdStore)
@@ -589,7 +593,7 @@
         const lastValue = JSON.parse(last)
 
         if (isSameSegments(lastValue, loc, 2)) {
-          navigateDone = navigate(lastValue)
+          navigateDone = navigate(lastValue, true)
           if (navigateDone) {
             return
           }
@@ -614,7 +618,8 @@
             }
           }
           loc.path.length = len
-          if (navigate(loc)) {
+          if (isOutdated()) return
+          if (navigate(loc, true)) {
             return
           }
         }
@@ -649,7 +654,7 @@
             loc.path.length = 5
           }
           if (fragment === undefined) {
-            navigate(loc)
+            if (!isOutdated()) navigate(loc, true)
             return
           }
         }
