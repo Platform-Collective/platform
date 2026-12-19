@@ -1,0 +1,70 @@
+{
+  "incrementalBuildIgnoredGlobs": [
+    "lib/**",
+    "rush-logs/**",
+    "coverage/**",
+    ".rush/**",
+    ".build/**",
+    ".validate/**",
+    ".format/**",
+    "types",
+    "lang/**"
+  ],
+  "disableBuildCacheForProject": false,
+  "operationSettings": [
+    {
+      "operationName": "build",
+      "outputFolderNames": [
+        "lib",
+        ".build",
+        "lang"
+      ]
+    },
+    {
+      "operationName": "test",
+      "outputFolderNames": [
+        "coverage"
+      ]
+    },
+    {
+      "operationName": "format",
+      "outputFolderNames": [
+        ".format"
+      ]
+    },
+    {
+      "operationName": "_phase:build",
+      "outputFolderNames": [
+        "lib",
+        ".build",
+        "lang"
+      ]
+    },
+    {
+      "operationName": "_phase:validate",
+      "outputFolderNames": [
+        "types",
+        ".validate"
+      ]
+    },
+    {
+      "operationName": "_phase:bundle",
+      "outputFolderNames": [
+        "bundle"
+      ],
+      "disableBuildCacheForOperation": true
+    },
+    {
+      "operationName": "_phase:package",
+      "outputFolderNames": [
+        "dist"
+      ]
+    },
+    {
+      "operationName": "_phase:test",
+      "outputFolderNames": [
+        "coverage"
+      ]
+    }
+  ]
+}

@@ -14657,6 +14657,268 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  ../../packages/mobile-sdk:
+    dependencies:
+      '@hcengineering/core':
+        specifier: workspace:^0.7.26
+        version: link:../../foundations/core/packages/core
+      '@hcengineering/platform':
+        specifier: workspace:^0.7.20
+        version: link:../../foundations/core/packages/platform
+    devDependencies:
+      '@hcengineering/achievement-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/achievement-assets
+      '@hcengineering/activity':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/activity
+      '@hcengineering/activity-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/activity-assets
+      '@hcengineering/ai-assistant-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/ai-assistant-assets
+      '@hcengineering/analytics-collector-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/analytics-collector-assets
+      '@hcengineering/attachment':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/attachment
+      '@hcengineering/attachment-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/attachment-assets
+      '@hcengineering/billing-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/billing-assets
+      '@hcengineering/bitrix-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/bitrix-assets
+      '@hcengineering/board-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/board-assets
+      '@hcengineering/calendar-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/calendar-assets
+      '@hcengineering/card-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/card-assets
+      '@hcengineering/chat-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/chat-assets
+      '@hcengineering/chunter':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/chunter
+      '@hcengineering/chunter-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/chunter-assets
+      '@hcengineering/communication-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/communication-assets
+      '@hcengineering/contact':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/contact
+      '@hcengineering/contact-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/contact-assets
+      '@hcengineering/controlled-documents-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/controlled-documents-assets
+      '@hcengineering/desktop-downloads-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/desktop-downloads-assets
+      '@hcengineering/desktop-preferences-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/desktop-preferences-assets
+      '@hcengineering/diffview-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/diffview-assets
+      '@hcengineering/document-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/document-assets
+      '@hcengineering/drive-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/drive-assets
+      '@hcengineering/emoji-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/emoji-assets
+      '@hcengineering/export-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/export-assets
+      '@hcengineering/gif-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/gif-assets
+      '@hcengineering/global-profile-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/global-profile-assets
+      '@hcengineering/gmail-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/gmail-assets
+      '@hcengineering/guest-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/guest-assets
+      '@hcengineering/hr-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/hr-assets
+      '@hcengineering/huly-mail-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/huly-mail-assets
+      '@hcengineering/inbox-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/inbox-assets
+      '@hcengineering/inventory-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/inventory-assets
+      '@hcengineering/lead-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/lead-assets
+      '@hcengineering/login-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/login-assets
+      '@hcengineering/love-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/love-assets
+      '@hcengineering/mail-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/mail-assets
+      '@hcengineering/media-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/media-assets
+      '@hcengineering/notification':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/notification
+      '@hcengineering/notification-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/notification-assets
+      '@hcengineering/onboard-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/onboard-assets
+      '@hcengineering/platform-rig':
+        specifier: workspace:^0.7.21
+        version: link:../../foundations/utils/packages/platform-rig
+      '@hcengineering/preference':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/preference
+      '@hcengineering/preference-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/preference-assets
+      '@hcengineering/presentation':
+        specifier: workspace:^0.7.0
+        version: link:../../packages/presentation
+      '@hcengineering/print-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/print-assets
+      '@hcengineering/process-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/process-assets
+      '@hcengineering/products-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/products-assets
+      '@hcengineering/questions-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/questions-assets
+      '@hcengineering/rating-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/rating-assets
+      '@hcengineering/recorder-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/recorder-assets
+      '@hcengineering/recruit-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/recruit-assets
+      '@hcengineering/request-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/request-assets
+      '@hcengineering/setting-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/setting-assets
+      '@hcengineering/support-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/support-assets
+      '@hcengineering/survey-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/survey-assets
+      '@hcengineering/tags-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/tags-assets
+      '@hcengineering/task-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/task-assets
+      '@hcengineering/telegram-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/telegram-assets
+      '@hcengineering/templates-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/templates-assets
+      '@hcengineering/test-management-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/test-management-assets
+      '@hcengineering/text-editor-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/text-editor-assets
+      '@hcengineering/time-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/time-assets
+      '@hcengineering/tracker-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/tracker-assets
+      '@hcengineering/training-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/training-assets
+      '@hcengineering/ui':
+        specifier: workspace:^0.7.0
+        version: link:../../packages/ui
+      '@hcengineering/uploader-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/uploader-assets
+      '@hcengineering/view-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/view-assets
+      '@hcengineering/workbench-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/workbench-assets
+      '@types/jest':
+        specifier: ^30.0.0
+        version: 30.0.0
+      '@types/node':
+        specifier: ^24.13.3
+        version: 24.13.6
+      '@typescript-eslint/eslint-plugin':
+        specifier: ^8.67.0
+        version: 8.71.1(@typescript-eslint/parser@8.71.1(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      '@typescript-eslint/parser':
+        specifier: ^8.67.0
+        version: 8.71.1(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      eslint:
+        specifier: ^9.39.5
+        version: 9.39.5(jiti@2.7.0)
+      eslint-config-love:
+        specifier: ^157.0.0
+        version: 157.0.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      eslint-plugin-n:
+        specifier: ^18.3.0
+        version: 18.4.1(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      eslint-plugin-promise:
+        specifier: ^7.3.0
+        version: 7.3.0(eslint@9.39.5(jiti@2.7.0))
+      eslint-plugin-secure-coding:
+        specifier: ^5.4.4
+        version: 5.4.16(@typescript-eslint/utils@8.71.1(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      eslint-plugin-svelte:
+        specifier: ^3.23.0
+        version: 3.23.0(eslint@9.39.5(jiti@2.7.0))(svelte@4.2.20)(ts-node@10.9.2(@types/node@24.13.6)(typescript@5.9.3))
+      jest:
+        specifier: ^30.4.2
+        version: 30.5.2(@types/node@24.13.6)(ts-node@10.9.2(@types/node@24.13.6)(typescript@5.9.3))
+      prettier:
+        specifier: ^3.6.2
+        version: 3.6.2
+      ts-jest:
+        specifier: ^29.4.12
+        version: 29.4.14(@babel/core@7.28.5)(@jest/transform@30.5.2)(@jest/types@30.5.1)(babel-jest@30.5.2(@babel/core@7.28.5))(esbuild@0.25.12)(jest-util@30.5.1)(jest@30.5.2(@types/node@24.13.6)(ts-node@10.9.2(@types/node@24.13.6)(typescript@5.9.3)))(typescript@5.9.3)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   ../../packages/panel:
     dependencies:
       '@hcengineering/activity':
