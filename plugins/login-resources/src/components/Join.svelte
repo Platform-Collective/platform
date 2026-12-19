@@ -30,6 +30,7 @@
     getInviteWorkspaceName,
     join,
     joinByToken,
+    logInOrConfirm,
     setLoginInfo,
     signUpJoin,
     getLoginInfo
@@ -111,8 +112,9 @@
       status = loginStatus
 
       if (result != null) {
-        await logIn(result)
-        setLoginInfo(result)
+        if (!(await logInOrConfirm(result))) {
+          return
+        }
 
         if (location.query?.navigateUrl != null) {
           try {
