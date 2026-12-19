@@ -28,6 +28,7 @@ import { extractBranding, type Branding, type BrandingMap } from './branding'
 import config from './config'
 import { ApiError } from './error'
 import { signPDF } from './sign'
+import { DEFAULT_PRODUCT_NAME } from '@hcengineering/platform'
 import { extractToken } from './token'
 
 function getAccountClient (token: string): AccountClient {
@@ -104,7 +105,7 @@ export function createServer (storageConfig: StorageConfiguration, brandings: Br
 
       const originalFile = await storageAdapter.read(measureCtx, wsIds, fileId)
       const ctx = {
-        title: branding?.title ?? 'Huly'
+        title: branding?.title ?? DEFAULT_PRODUCT_NAME
       }
       const signRes = await signPDF(Buffer.concat(originalFile), config.Cert, config.CertPwd, ctx)
 

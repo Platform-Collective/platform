@@ -1,5 +1,6 @@
 {
   "string": {
+    "PlatformAccount": "{app}",
     "Apply": "Apply",
     "Contacts": "Contacts",
     "Persons": "Persons",

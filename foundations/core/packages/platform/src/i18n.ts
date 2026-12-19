@@ -34,6 +34,22 @@ const loaders = new Map<Plugin, Loader>()
 const translations = new Map<string, Map<Plugin, Messages | Status>>()
 const cache = new Map<string, Map<IntlString, IntlMessageFormat | Status>>()
 const englishTranslationsForMissing = new Map<Plugin, Messages | Status>()
+
+/**
+ * Product name used for the `{app}` placeholder when `platform.metadata.ProductName` is not set.
+ * @public
+ */
+export const DEFAULT_PRODUCT_NAME = 'Platform'
+
+/**
+ * Adds the `{app}` placeholder (the configured product name) to the message parameters,
+ * so any message can mention the product without each caller passing it.
+ * An explicitly passed `app` parameter wins.
+ */
+function withDefaultParams<P extends Record<string, any>> (params: P | undefined): P {
+  if (params?.app !== undefined) return params
+  return { ...params, app: getMetadata(platform.metadata.ProductName) ?? DEFAULT_PRODUCT_NAME } as unknown as P
+}
 /**
  * @public
  * @param plugin -
@@ -203,7 +219,7 @@ export async function translate<P extends Record<string, any>> (
     // handleIntlPipelineFailure, which would cache a permanent Status
     // failure for `message` and break future (valid) calls with it.
     try {
-      return compiled.format(params)
+      return compiled.format(withDefaultParams(params))
     } catch (err) {
       await setStatus(unknownError(err), skipError)
       return message
@@ -224,7 +240,7 @@ export async function translate<P extends Record<string, any>> (
     localCache.set(message, compiledNew)
 
     try {
-      return compiledNew.format(params)
+      return compiledNew.format(withDefaultParams(params))
     } catch (err) {
       await setStatus(unknownError(err), skipError)
       return message
@@ -257,7 +273,7 @@ export function translateCB<P extends Record<string, any>> (
       return
     }
     try {
-      resolve(compiled.format(params))
+      resolve(compiled.format(withDefaultParams(params)))
     } catch (err) {
       void setStatus(unknownError(err), skipError)
       resolve(message)
@@ -300,7 +316,7 @@ export function translateCB<P extends Record<string, any>> (
   }
 
   try {
-    resolve(compiledNew.format(params))
+    resolve(compiledNew.format(withDefaultParams(params)))
   } catch (err) {
     void setStatus(unknownError(err), skipError)
     resolve(message)

@@ -62,6 +62,8 @@ export default mergeIds(contactId, contact, {
     TranslationSettings: '' as AnyComponent
   },
   string: {
+    // Name of the built-in account identity provider, resolves to the configured product name
+    PlatformAccount: '' as IntlString,
     SearchEmployee: '' as IntlString,
     SearchPerson: '' as IntlString,
     SearchOrganization: '' as IntlString,
