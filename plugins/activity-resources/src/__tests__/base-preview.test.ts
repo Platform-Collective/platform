@@ -1,39 +1,136 @@
+/** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { compile, preprocess } from 'svelte/compiler'
-import sveltePreprocess from 'svelte-preprocess'
+import type { PersonId } from '@hcengineering/core'
+import { tick, type SvelteComponent } from 'svelte'
+import BasePreview from '../components/BasePreview.svelte'
 
-const { readFileSync } = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('node:fs')
+jest.mock(
+  '@hcengineering/activity',
+  () => ({
+    __esModule: true,
+    default: { extension: { ActivityEmployeePresenter: 'activityEmployeePresenter' }, icon: { Activity: 'activity' } }
+  }),
+  { virtual: true }
+)
+jest.mock('@hcengineering/contact', () => ({}), { virtual: true })
+jest.mock(
+  '@hcengineering/contact-resources',
+  () => ({
+    Avatar: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
+    SystemAvatar: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
+    getPersonByPersonIdCb: (_account: PersonId, onPerson: (person: { name: string }) => void) => {
+      onPerson({ name: 'A very long activity sender name that cannot fit in a narrow preview' })
+    }
+  }),
+  { virtual: true }
+)
+jest.mock(
+  '@hcengineering/core',
+  () => ({
+    __esModule: true,
+    default: { string: { System: 'System' } }
+  }),
+  { virtual: true }
+)
+jest.mock('@hcengineering/platform', () => ({ getEmbeddedLabel: (label: string) => label }), { virtual: true })
+jest.mock(
+  '@hcengineering/presentation',
+  () => ({
+    ComponentExtensions: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
+    LiteMessageViewer: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
+    getClient: () => ({ getHierarchy: () => ({ getClass: () => ({ label: 'Document' }) }) })
+  }),
+  { virtual: true }
+)
+jest.mock('@hcengineering/text', () => ({ markupToText: (markup: string) => markup }), { virtual: true })
+jest.mock(
+  '@hcengineering/ui',
+  () => ({
+    Icon: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
+    Label: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
+    TimeSince: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
+    resizeObserver: (element: HTMLElement, onResize: (element: HTMLElement) => void) => {
+      onResize(element)
+      return { destroy: jest.fn() }
+    },
+    tooltip: () => ({ destroy: jest.fn() })
+  }),
+  { virtual: true }
+)
+jest.mock(
+  '@hcengineering/view-resources',
+  () => ({
+    classIcon: () => 'activity',
+    DocNavLink: jest.requireActual('./fixtures/BasePreviewStub.svelte').default
+  }),
+  { virtual: true }
+)
 
-async function getStyles (): Promise<string> {
-  const filename = 'src/components/BasePreview.svelte'
-  const source = await preprocess(readFileSync(filename, 'utf8'), sveltePreprocess(), { filename })
-  const { css } = compile(source.code, { filename, css: 'external' })
-  return css.code
-    .replace(/\.svelte-[\w-]+/g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([{}:;>])\s*/g, '$1')
-    .replace(/;}/g, '}')
+const longMessage = 'unbroken-activity-message-'.repeat(12)
+const longSenderName = 'A very long activity sender name that cannot fit in a narrow preview'
+const timestamp = 1767225600000
+let previewWidth = 300
+let component: SvelteComponent | undefined
+
+async function mountPreview (width: number): Promise<HTMLElement> {
+  previewWidth = width
+  const target = document.createElement('div')
+  document.body.appendChild(target)
+  component = new BasePreview({
+    target,
+    props: { account: 'sender' as PersonId, text: longMessage, timestamp }
+  })
+  await tick()
+  const root = target.querySelector<HTMLElement>('.root')
+  if (root === null) throw new Error('Missing BasePreview root')
+  return root
 }
 
-it('wraps narrow preview content without clipping long text', async () => {
-  const styles = await getStyles()
+function child (root: HTMLElement, selector: string): HTMLElement {
+  const element = root.querySelector<HTMLElement>(selector)
+  if (element === null) throw new Error(`Missing ${selector}`)
+  return element
+}
 
-  expect(styles).toContain('.root.compact{height:auto;align-items:flex-start}')
-  expect(styles).toContain('.root.compact .left{height:auto;flex-wrap:wrap}')
-  expect(styles).toContain('.root.compact .textContent{max-height:none;white-space:normal;overflow-wrap:anywhere}')
+beforeEach(() => {
+  jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => previewWidth)
 })
 
-it('keeps the timestamp visible beside narrow preview content', async () => {
-  const styles = await getStyles()
-
-  expect(styles).toContain('.root.compact .right{flex-shrink:0}')
+afterEach(() => {
+  component?.$destroy()
+  component = undefined
+  document.body.replaceChildren()
+  jest.restoreAllMocks()
 })
 
-it('keeps the existing single-line layout outside compact previews', async () => {
-  const styles = await getStyles()
+it('applies wrapping and preserves the timestamp area in a narrow rendered preview', async () => {
+  const root = await mountPreview(299)
+  const text = child(root, '.textContent')
+  const right = child(root, '.right')
 
-  expect(styles).toContain('.root{display:flex;align-items:center;justify-content:space-between;height:2.375rem')
-  expect(styles).toContain('.textContent{display:inline;overflow:hidden;max-height:1.25rem')
-  expect(styles).not.toContain('.root{height:auto')
+  expect(root.textContent).toContain(longMessage)
+  expect(root.textContent).toContain(String(timestamp))
+  expect(root.classList.contains('compact')).toBe(true)
+  expect(getComputedStyle(root).height).toBe('auto')
+  expect(getComputedStyle(root).alignItems).toBe('flex-start')
+  expect(getComputedStyle(child(root, '.left')).flexWrap).toBe('wrap')
+  expect(getComputedStyle(text).whiteSpace).toBe('normal')
+  expect(getComputedStyle(text).overflowWrap).toBe('anywhere')
+  expect(getComputedStyle(right).flexShrink).toBe('0')
+})
+
+it('keeps the single-line layout in a wide rendered preview', async () => {
+  const root = await mountPreview(300)
+  const text = child(root, '.textContent')
+
+  expect(root.textContent).toContain(longSenderName)
+  expect(root.textContent).toContain(longMessage)
+  expect(root.textContent).toContain(String(timestamp))
+  expect(root.classList.contains('compact')).toBe(false)
+  expect(getComputedStyle(root).height).toBe('2.375rem')
+  expect(getComputedStyle(root).alignItems).toBe('center')
+  expect(getComputedStyle(text).overflow).toBe('hidden')
+  expect(getComputedStyle(text).maxHeight).toBe('1.25rem')
+  expect(getComputedStyle(child(root, '.right')).flexShrink).toBe('')
 })
