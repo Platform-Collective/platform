@@ -9,7 +9,6 @@ import core, {
   type Account,
   type AccountUuid,
   type Class,
-  type Client,
   type Doc,
   type Ref,
   type TxCreateDoc
@@ -50,7 +49,7 @@ const { popupFixture, menuRows, openMenus, joinPath } = jest.requireActual<Popup
 )
 const source = joinPath(require.resolve('@hcengineering/view-resources/package.json'), '..', 'src')
 
-function createClient (): Client {
+function createClient () {
   const builder = new Builder()
   createCoreModel(builder)
   createViewModel(builder)
@@ -67,7 +66,7 @@ function createClient (): Client {
       findAllSync: (_class: unknown, query: { 'context.mode': ViewContextType }) =>
         actions.filter((action) => action.context.mode.includes(query['context.mode']))
     })
-  } as unknown as Client
+  }
 }
 
 function documentOf (_class: Ref<Class<Doc>>, id: string): Doc {
