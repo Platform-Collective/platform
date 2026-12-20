@@ -109,7 +109,7 @@
     }
   }
   function focusTarget(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
-    if (focusSpeed && target !== activeElement) {
+    if (focusSpeed) {
       activeElement = target
       showActionPopup(action, target, isPopupHidden)
     }
@@ -175,9 +175,7 @@
             bind:this={btns[i]}
             class="ap-menuItem antiPopup-submenu withIconHover"
             class:hover={btns[i] === activeElement}
-            on:mousemove={() => {
-              if (btns[i] !== activeElement) focusTarget(action, btns[i])
-            }}
+            on:mousemove={() => focusTarget(action, btns[i])}
             on:click={() => {
               activeElement = btns[i]
               showActionPopup(action, btns[i])
