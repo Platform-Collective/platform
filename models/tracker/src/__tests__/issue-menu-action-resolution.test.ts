@@ -6,6 +6,8 @@ import core, {
   AccountRole,
   setCurrentAccount,
   TxProcessor,
+  type Account,
+  type AccountUuid,
   type Class,
   type Client,
   type Doc,
@@ -43,7 +45,7 @@ interface PopupFixtureModule {
   joinPath: (...parts: string[]) => string
 }
 
-const { popupFixture, menuRows, openMenus, uiSource, joinPath } = jest.requireActual<PopupFixtureModule>(
+const { popupFixture, menuRows, openMenus, joinPath } = jest.requireActual<PopupFixtureModule>(
   '../../../../packages/ui/src/__test__/popup-fixture'
 )
 const source = joinPath(require.resolve('@hcengineering/view-resources/package.json'), '..', 'src')
@@ -155,7 +157,14 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
 
 describe('issue menu action resolution', () => {
   beforeAll(() => {
-    setCurrentAccount({ role: AccountRole.Maintainer } as Parameters<typeof setCurrentAccount>[0])
+    const account: Account = {
+      uuid: '' as AccountUuid,
+      role: AccountRole.Maintainer,
+      primarySocialId: core.account.System,
+      socialIds: [core.account.System],
+      fullSocialIds: []
+    }
+    setCurrentAccount(account)
   })
 
   it('keeps New related issue direct for an organization resolved through the real action model', async () => {
