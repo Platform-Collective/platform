@@ -81,6 +81,7 @@
   }
   export let placeholder: IntlString | undefined = undefined
   export let extraActions: RefAction[] = []
+  export let emojiAction: RefAction | undefined = undefined
   export let boundary: HTMLElement | undefined = undefined
   export let skipAttachmentsPreload = false
   export let onKeyDown: ((event: KeyboardEvent) => boolean) | undefined = undefined
@@ -644,6 +645,7 @@
       {boundary}
       {docClass}
       objectSpace={space}
+      {emojiAction}
       extraActions={[
         ...extraActions,
         {

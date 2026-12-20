@@ -33,7 +33,7 @@
 
   import view from '@hcengineering/view'
   import TextEditor from './TextEditor.svelte'
-  import { defaultRefActions, getModelRefActions } from './editor/actions'
+  import { emojiRefAction, getModelRefActions, mentionRefAction } from './editor/actions'
   import Send from './icons/Send.svelte'
   import { EditorKitOptions } from '../kits/editor-kit'
 
@@ -50,6 +50,8 @@
   export let haveAttachment = false
   export let placeholder: IntlString | undefined = undefined
   export let extraActions: RefAction[] = []
+  // Lets a consumer swap the emoji button for another picker (the chat input uses the emoji/GIF picker)
+  export let emojiAction: RefAction | undefined = undefined
   export let loading: boolean = false
   export let focusable: boolean = false
   export let noborder: boolean = false
@@ -113,14 +115,16 @@
     }
   }
 
-  let actions: RefAction[] = defaultRefActions.concat(...extraActions).sort((a, b) => a.order - b.order)
+  let actions: RefAction[] = [mentionRefAction, emojiAction ?? emojiRefAction]
+    .concat(...extraActions)
+    .sort((a, b) => a.order - b.order)
   let modelActions: RefAction[] = []
 
   void getModelRefActions().then((actions) => {
     modelActions = actions
   })
 
-  $: actions = defaultRefActions
+  $: actions = [mentionRefAction, emojiAction ?? emojiRefAction]
     .concat(...extraActions)
     .concat(...modelActions)
     .sort((a, b) => a.order - b.order)

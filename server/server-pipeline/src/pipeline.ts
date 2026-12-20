@@ -53,6 +53,7 @@ import {
   TransientMiddleware,
   TxValidatorMiddleware
 } from '@hcengineering/middleware'
+import { GifMiddleware } from '@hcengineering/server-gif'
 import { WorkspaceNotificationDefaultsMiddleware } from '@hcengineering/server-notification-resources'
 import {
   createBenchmarkAdapter,
@@ -165,6 +166,7 @@ export function createServerPipeline (
       VersioningMiddleware.create,
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
       TxValidatorMiddleware.createDerived,
+      GifMiddleware.create, // GIF library removal rule
       WorkspaceNotificationDefaultsMiddleware.create, // Workspace notification defaults editing restrictions
       TransientMiddleware.create,
       TxMiddleware.create, // Store tx into transaction domain
