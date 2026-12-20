@@ -4,12 +4,14 @@ import activity, { type ActivityMessage } from '@hcengineering/activity'
 import { type Class, type Doc, type PersonId, type Ref, type Space } from '@hcengineering/core'
 import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
-import { get, type Writable, writable } from 'svelte/store'
+import { get, readable, type Writable, writable } from 'svelte/store'
 
+import type * as PanelModule from '../../../../packages/panel/src/components/Panel.svelte'
 import type * as ActivityStore from '../activity'
 import type * as ActivityModule from '../components/Activity.svelte'
 
 const TARGET = 'comment-15' as Ref<ActivityMessage>
+const OTHER_TARGET = 'comment-3' as Ref<ActivityMessage>
 
 function route (query?: Record<string, string | null>): Location {
   return { path: ['workbench', 'workspace', 'tracker', 'WS-7'], query }
@@ -53,6 +55,14 @@ jest.mock(
 jest.mock(
   '@hcengineering/ui',
   () => ({
+    get Panel () {
+      return jest.requireActual('../../../../packages/ui/src/components/Panel.svelte').default
+    },
+    Component: jest.requireActual('../../../../packages/panel/src/__tests__/mocks/ComponentMock.svelte').default,
+    deviceOptionsStore: mockDevice,
+    printModeStore: readable(false),
+    resizeObserver: () => {},
+    getCurrentResolvedLocation: () => get(mockLocation),
     get location () {
       return mockLocation
     },
@@ -74,6 +84,70 @@ jest.mock(
   }),
   { virtual: true }
 )
+
+const mockDevice = readable({ isMobile: true })
+
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  getResource: async () => jest.requireActual('../utils').shouldScrollToActivity
+}))
+
+jest.mock('@hcengineering/activity', () => {
+  const api = jest.requireActual('@hcengineering/activity')
+  return {
+    ...api,
+    default: {
+      ...api.default,
+      component: {
+        ...api.default.component,
+        get Activity () {
+          return jest.requireActual('../components/Activity.svelte').default
+        }
+      }
+    }
+  }
+})
+
+jest.mock(
+  '@hcengineering/presence',
+  () => ({
+    __esModule: true,
+    default: { component: { Presence: jest.requireActual('./mocks/EmptyMock.svelte').default } }
+  }),
+  { virtual: true }
+)
+
+jest.mock('../../../../packages/ui/src', () => ({
+  Button: jest.requireActual('./mocks/EmptyMock.svelte').default,
+  ButtonGroup: jest.requireActual('./mocks/EmptyMock.svelte').default,
+  Header: jest.requireActual('./mocks/EmptyMock.svelte').default,
+  Separator: jest.requireActual('./mocks/EmptyMock.svelte').default,
+  Scroller: jest.requireActual('../../../../packages/ui/src/components/Scroller.svelte').default,
+  defineSeparators: () => {},
+  deviceOptionsStore: mockDevice,
+  resizeObserver: () => {}
+}))
+
+jest.mock('../../../../packages/ui/src/plugin', () => ({
+  __esModule: true,
+  default: { string: { Close: 'Close' } }
+}))
+
+jest.mock('@hcengineering/theme', () => ({ themeStore: readable({ fontSize: 14 }) }), { virtual: true })
+
+jest.mock('../../../../packages/ui/src/resize', () => ({ resizeObserver: () => {} }))
+jest.mock('../../../../packages/ui/src/tooltips', () => ({
+  closeTooltip: () => {},
+  tooltipstore: readable({})
+}))
+jest.mock('../../../../packages/ui/src/types', () => ({ defaultSP: { multipler: { top: 0, bottom: 0 } } }))
+jest.mock('../../../../packages/ui/src/utils', () => ({
+  DelayedCaller: class {
+    call (callback: () => void): void {
+      callback()
+    }
+  }
+}))
 
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }), { virtual: true })
 
@@ -117,6 +191,7 @@ let mockScrolledIntoView: HTMLElement[] = []
 let clearMessageInLocation: () => void
 let messageInFocus: Writable<Ref<ActivityMessage> | undefined>
 let feed: SvelteComponent | undefined
+let panel: InstanceType<(typeof PanelModule)['default']> | undefined
 let boundary: HTMLElement | undefined
 
 beforeAll(() => {
@@ -127,11 +202,13 @@ beforeAll(() => {
       mockScrolledIntoView.push(this)
     }
   })
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: mockScrollTo })
   Activity = jest.requireActual<typeof ActivityModule>('../components/Activity.svelte').default
   ;({ clearMessageInLocation, messageInFocus } = jest.requireActual<typeof ActivityStore>('../activity'))
 })
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/workbench/workspace/tracker/WS-7')
   mockLocation.set(route())
   mockQueries.length = 0
   mockScrollTo.mockClear()
@@ -139,6 +216,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  panel?.$destroy()
+  panel = undefined
+  jest.useRealTimers()
   feed?.$destroy()
   feed = undefined
   boundary?.remove()
@@ -311,5 +391,69 @@ describe('the scroll position of the activity feed', () => {
     expect(mockScrolledIntoView.map((element) => element.id)).toContain('comment-3')
     expect(isHighlighted('comment-3')).toBe(true)
     expect(isHighlighted(TARGET)).toBe(false)
+  })
+})
+
+function openMobilePanel (): HTMLElement {
+  const { default: Panel } = jest.requireActual<typeof PanelModule>(
+    '../../../../packages/panel/src/components/Panel.svelte'
+  )
+  boundary = document.body.appendChild(document.createElement('div'))
+  panel = new Panel({ target: boundary, props: { object: OBJECT, withoutInput: true, selectedAside: false } })
+  const scroller = boundary.querySelector<HTMLElement>('.popupPanel-body__mobile .scroller-container .scroll')
+  if (scroller === null) throw new Error('The mobile panel has no outer scroller')
+  return scroller
+}
+
+function openIssue (issue: string, message?: Ref<ActivityMessage>): void {
+  const path = ['workbench', 'workspace', 'tracker', issue]
+  window.history.replaceState(null, '', '/' + path.join('/') + (message === undefined ? '' : `?message=${message}`))
+  mockLocation.set({ path, query: message === undefined ? undefined : { message } })
+}
+
+describe('the activity feed in the mobile panel', () => {
+  it('scrolls to linked messages on first open and after switching issues', async () => {
+    jest.useFakeTimers()
+    openIssue('WS-7', TARGET)
+    const scroller = openMobilePanel()
+    await settle()
+    publishComments()
+    await settle()
+    jest.advanceTimersByTime(150)
+
+    expect(mockScrolledIntoView).toContain(scroller.querySelector(`#${TARGET}`))
+
+    mockScrolledIntoView = []
+    openIssue('WS-8', OTHER_TARGET)
+    panel?.$set({ object: { ...OBJECT, _id: 'other-issue' as Ref<Doc> } })
+    await settle()
+    publishComments()
+    await settle()
+    jest.advanceTimersByTime(150)
+
+    expect(mockScrolledIntoView).toContain(scroller.querySelector(`#${OTHER_TARGET}`))
+  })
+
+  it('preserves the first swipe and resets immediately on an unlinked issue change', async () => {
+    jest.useFakeTimers()
+    const scroller = openMobilePanel()
+    await settle()
+
+    jest.advanceTimersByTime(300)
+    scroller.scrollTop = 480
+    scroller.dispatchEvent(new Event('scroll'))
+    jest.advanceTimersByTime(900)
+    expect(scroller.scrollTop).toBe(480)
+
+    openIssue('WS-8')
+    panel?.$set({ object: { ...OBJECT, _id: 'other-issue' as Ref<Doc> } })
+    await settle()
+    expect(scroller.scrollTop).toBe(0)
+
+    scroller.scrollTop = 300
+    panel?.$set({ panelWidth: 390 })
+    await settle()
+    jest.advanceTimersByTime(1200)
+    expect(scroller.scrollTop).toBe(300)
   })
 })
