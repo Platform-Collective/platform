@@ -7,6 +7,7 @@ import type { Card } from '@hcengineering/card'
 import { MessageType, type Message } from '@hcengineering/communication-types'
 import { modalStore, Popup, popupstore } from '@hcengineering/ui'
 import type { PopupPositionElement } from '@hcengineering/ui'
+import { getResource } from '@hcengineering/platform'
 import { get } from 'svelte/store'
 import { tick } from 'svelte'
 
@@ -26,12 +27,14 @@ jest.mock('@hcengineering/ui', () => jest.requireActual('../../browser-tests/ui'
 jest.mock('../../../../packages/ui/src/index', () => jest.requireActual('../../browser-tests/ui'))
 jest.mock('@hcengineering/theme', () => jest.requireActual('../../browser-tests/theme'))
 jest.mock('../../../../packages/ui/src/resize', () => jest.requireActual('../../browser-tests/resize'))
+jest.mock('@hcengineering/contact', () => ({ formatName: () => 'Author' }))
 jest.mock('@hcengineering/view', () => ({
   __esModule: true,
   default: { string: { MoreActions: 'embedded:embedded:More actions' } }
 }))
 jest.mock('../actions', () => ({
   getMessageActions: jest.fn(async () => [
+    { _id: 'add-reaction', label: 'embedded:embedded:Add reaction', action: 'add-reaction', menu: true },
     { _id: 'reply', label: 'embedded:embedded:Reply', action: 'reply', menu: true }
   ])
 }))
@@ -86,6 +89,7 @@ function message (id: string): Message {
 
 let presenters: MessagePresenter[] = []
 let popupHost: Popup
+const runAction = jest.fn()
 
 async function flush (): Promise<void> {
   await tick()
@@ -117,6 +121,15 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  runAction.mockClear()
+  jest.mocked(getResource).mockImplementation(async (resource) => {
+    return jest.fn(() => {
+      runAction(resource)
+    })
+  })
+  jest.spyOn(document, 'createRange').mockImplementation(() =>
+    Object.assign(new Range(), { getBoundingClientRect: () => DOMRect.fromRect({ x: 10, y: 10, width: 20, height: 20 }) })
+  )
   modalStore.set([])
   const target = document.body.appendChild(document.createElement('div'))
   const workflow = document.body.appendChild(document.createElement('button'))
@@ -133,6 +146,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  jest.restoreAllMocks()
   modalStore.set([])
   popupHost.$destroy()
   presenters.forEach((presenter) => {
@@ -150,7 +164,7 @@ it('anchors the real touch menu to its button without opening the desktop panel'
   expect(row).not.toBeNull()
   expect(button).not.toBeNull()
   expect(panel).not.toBeNull()
-  if (button == null) throw new Error('Missing touch actions button')
+  if (button == null) return
 
   const buttonRect = DOMRect.fromRect({ x: 120, y: 80, width: 32, height: 32 })
   button.getBoundingClientRect = () => buttonRect
@@ -208,4 +222,28 @@ it('retains point positioning and the held-open panel for desktop context menus'
   await dismissWithEscape()
   expect(row.classList.contains('active')).toBe(false)
   expect(panel?.classList.contains('opened')).toBe(false)
+})
+
+it('activates the highlighted menu action after moving focus with the arrow keys', async () => {
+  await flush()
+  document
+    .getElementById('first')
+    ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 110 }))
+  await flush()
+
+  function focusedAction (): HTMLButtonElement {
+    const focused = document.activeElement
+    if (!(focused instanceof HTMLButtonElement)) throw new Error('Expected focus on a menu button')
+    return focused
+  }
+
+  expect(focusedAction().textContent?.trim()).toBe('Add reaction')
+  for (const key of ['ArrowDown', 'ArrowUp', 'ArrowDown']) {
+    focusedAction().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    await flush()
+  }
+  // jsdom does not synthesize the native button click from Enter or Space.
+  focusedAction().click()
+  await flush()
+  expect(runAction.mock.calls).toEqual([['reply']])
 })

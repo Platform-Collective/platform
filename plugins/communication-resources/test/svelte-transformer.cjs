@@ -14,7 +14,7 @@ module.exports = {
     if (!filename.endsWith('.svelte')) return { code: transpile(source) }
 
     const input = source
-      .replace(/<script\b[^>]*>([\s\S]*?)<\/script>/g, (_, script) => {
+      .replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/g, (_, attributes, script) => {
         const code = transpileModule(script, {
           compilerOptions: {
             module: ModuleKind.ESNext,
@@ -22,7 +22,7 @@ module.exports = {
             verbatimModuleSyntax: true
           }
         }).outputText
-        return `<script>${code}</script>`
+        return `<script${attributes.replace(/\s+lang=(?:"ts"|'ts')/, '')}>${code}</script>`
       })
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '')
     const { js } = compile(input, { filename, generate: 'dom', css: 'external' })
