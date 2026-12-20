@@ -85,7 +85,7 @@
   } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { ObjectBox } from '@hcengineering/view-resources'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte'
   import { writable } from 'svelte/store'
 
   import { fillIssueDefaults } from '../issue-defaults'
@@ -804,6 +804,11 @@
   const manager = createFocusManager()
 
   let attachments: Map<Ref<Attachment>, Attachment> = new Map<Ref<Attachment>, Attachment>()
+
+  onMount(() => {
+    const restoredAttachments = descriptionBox?.getAttachments() ?? []
+    if (restoredAttachments.length > 0) attachments = toIdMap(restoredAttachments)
+  })
 
   function isMemberOfProject(project: Project | undefined): boolean {
     if (project == null) return false
