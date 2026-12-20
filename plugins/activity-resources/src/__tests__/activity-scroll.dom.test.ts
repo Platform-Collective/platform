@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import activity, { type ActivityMessage } from '@hcengineering/activity'
+import activity, { activityId, type ActivityMessage } from '@hcengineering/activity'
 import {
   type AccountUuid,
   AccountRole,
@@ -11,6 +11,7 @@ import {
   setCurrentAccount,
   type Space
 } from '@hcengineering/core'
+import { addLocation } from '@hcengineering/platform'
 import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
 import { get, readable, type Writable, writable } from 'svelte/store'
@@ -95,11 +96,6 @@ jest.mock(
 )
 
 const mockDevice = readable({ isMobile: true })
-
-jest.mock('@hcengineering/platform', () => ({
-  ...jest.requireActual('@hcengineering/platform'),
-  getResource: async () => jest.requireActual('../utils').shouldScrollToActivity
-}))
 
 jest.mock('@hcengineering/activity', () => {
   const api = jest.requireActual('@hcengineering/activity')
@@ -221,6 +217,10 @@ beforeAll(() => {
   })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: mockScrollTo })
   Activity = jest.requireActual<typeof ActivityModule>('../components/Activity.svelte').default
+  const { shouldScrollToActivity } = jest.requireActual<typeof import('../utils')>('../utils')
+  addLocation(activityId, async () => ({
+    default: async () => ({ function: { ShouldScrollToActivity: shouldScrollToActivity } })
+  }))
   ;({ clearMessageInLocation, messageInFocus } = jest.requireActual<typeof ActivityStore>('../activity'))
 })
 
