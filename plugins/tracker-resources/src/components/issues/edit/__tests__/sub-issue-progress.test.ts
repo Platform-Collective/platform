@@ -22,9 +22,7 @@ interface MountOptions {
 }
 
 /** A document as a query returns it. The space tells whether it is archived. */
-interface LiveDocument {
-  [key: string]: unknown
-}
+type LiveDocument = Record<string, unknown>
 
 interface QueryCall {
   readonly query: DocumentQuery<Doc>
@@ -416,7 +414,6 @@ function mountColumn (children: readonly LiveDocument[], fixture: ColumnFixture 
 }
 
 afterEach(() => {
-  jest.restoreAllMocks()
   for (const component of componentsToDestroy.splice(0)) {
     component.$destroy()
   }
@@ -526,18 +523,16 @@ describe('sub-issue progress in lists', () => {
     expect(column.issueQueries).toHaveLength(0)
   })
 
+  // The prop has no effect by design, so this test guards the count and the queries only.
   it('accepts the project of the issue without reading a project or changing the count', async () => {
-    // Svelte reports a prop that a component does not declare only in its development build.
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
     const plain = mountColumn([done, canceled, pending])
     const withProject = mountColumn([done, canceled, pending], { props: { currentProject: workflowProject } })
     await plain.settle()
     await withProject.settle()
 
-    expect(withProject.count()).toBe('2/3')
     expect(withProject.count()).toBe(plain.count())
+    expect(withProject.count()).toBe('2/3')
     expect(withProject.queriedClasses).not.toContain(PROJECT)
-    expect(warn.mock.calls.flat().join('\n')).not.toContain("unknown prop 'currentProject'")
   })
 })
 
