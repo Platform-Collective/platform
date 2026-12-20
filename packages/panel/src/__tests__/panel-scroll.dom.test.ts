@@ -92,11 +92,7 @@ jest.mock('../../../ui/src/plugin', () => ({
   default: { string: { Close: 'Close' } }
 }))
 
-jest.mock(
-  '@hcengineering/theme',
-  () => ({ themeStore: readable({ fontSize: 14 }) }),
-  { virtual: true }
-)
+jest.mock('@hcengineering/theme', () => ({ themeStore: readable({ fontSize: 14 }) }), { virtual: true })
 
 jest.mock('../../../ui/src/resize', () => ({ resizeObserver: () => {} }))
 jest.mock('../../../ui/src/tooltips', () => ({
@@ -157,7 +153,9 @@ async function waitFor (content: HTMLElement, expected: number): Promise<void> {
 function openPanel (): HTMLElement {
   target = document.body.appendChild(document.createElement('div'))
   panel = new Panel({ target, props: { object: OBJECT, withoutActivity: false, isAside: false, selectedAside: false } })
-  const content = target.querySelector<HTMLElement>('.popupPanel-body__main .scrollerMock, .popupPanel-body__mobile .scroller-container .scroll')
+  const content = target.querySelector<HTMLElement>(
+    '.popupPanel-body__main .scrollerMock, .popupPanel-body__mobile .scroller-container .scroll'
+  )
   if (content === null) throw new Error('The panel has no scroll container')
   return content
 }

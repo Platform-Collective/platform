@@ -128,9 +128,8 @@ jest.mock(
   '@hcengineering/view-resources',
   () => ({
     DocNavLink: jest.requireActual('./mocks/EmptyMock.svelte').default,
-    ParentsNavigator: jest.requireActual(
-      '../../../../../../view-resources/src/components/ParentsNavigator.svelte'
-    ).default,
+    ParentsNavigator: jest.requireActual('../../../../../../view-resources/src/components/ParentsNavigator.svelte')
+      .default,
     RelationsEditor: jest.requireActual('./mocks/EmptyMock.svelte').default,
     UpDownNavigator: jest.requireActual('./mocks/EmptyMock.svelte').default,
     accessDeniedStore: writable(false),
@@ -262,7 +261,7 @@ class MockQuery {
     return undefined
   }
 
-  unsubscribe(): void {}
+  unsubscribe (): void {}
 }
 
 interface IssueView {

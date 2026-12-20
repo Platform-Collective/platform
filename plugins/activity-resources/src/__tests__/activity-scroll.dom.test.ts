@@ -109,7 +109,7 @@ class MockQuery {
     return undefined
   }
 
-  unsubscribe(): void {}
+  unsubscribe (): void {}
 }
 
 let Activity: (typeof ActivityModule)['default']
