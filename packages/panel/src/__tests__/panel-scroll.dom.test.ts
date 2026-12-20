@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { type Class, type Doc, type Ref, type Space } from '@hcengineering/core'
+import { type Class, type Doc, type PersonId, type Ref, type Space } from '@hcengineering/core'
 import { tick, type SvelteComponent } from 'svelte'
 import { readable } from 'svelte/store'
 
@@ -14,7 +14,9 @@ const OTHER_PAGE = '/workbench/workspace/tracker/WS-8'
 const OBJECT = {
   _id: 'issue' as Ref<Doc>,
   _class: 'tracker:class:Issue' as Ref<Class<Doc>>,
-  space: 'workspace' as Ref<Space>
+  space: 'workspace' as Ref<Space>,
+  modifiedOn: 0,
+  modifiedBy: 'person' as PersonId
 }
 
 function mockShouldScrollToActivity (): boolean {

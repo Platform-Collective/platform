@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import activity, { type ActivityMessage } from '@hcengineering/activity'
-import { type Class, type Doc, type Ref, type Space } from '@hcengineering/core'
+import { type Class, type Doc, type PersonId, type Ref, type Space } from '@hcengineering/core'
 import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
 import { get, type Writable, writable } from 'svelte/store'
@@ -19,6 +19,8 @@ const OBJECT = {
   _id: 'issue' as Ref<Doc>,
   _class: 'tracker:class:Issue' as Ref<Class<Doc>>,
   space: 'workspace' as Ref<Space>,
+  modifiedOn: 0,
+  modifiedBy: 'person' as PersonId,
   references: 0
 }
 
