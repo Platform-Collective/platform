@@ -71,7 +71,7 @@
               : getPlatformColorForTextDef(space.name, $themeStore.dark).icon
         }}
     title={space.name}
-    type={'nested'}
+    type="nested"
     highlighted={space._id === currentSpace}
     {visible}
     actions={() => getActions(space)}
@@ -79,7 +79,7 @@
   >
     <span slot="extra" class="project-identifier content-trans-color" aria-hidden="true">{space.identifier}</span>
 
-    {#each specials as special}
+    {#each specials as special (special.id)}
       <NavLink space={space._id} special={special.id}>
         <SpecialElement
           indent

@@ -63,7 +63,9 @@ async function loadStyles (): Promise<() => void> {
   const style = document.createElement('style')
   style.textContent = `${globalCss}\n${unscopedComponentCss}`
   document.head.append(style)
-  return () => style.remove()
+  return () => {
+    style.remove()
+  }
 }
 
 function navigatorRuntime (): ReturnType<typeof componentRuntime> {
