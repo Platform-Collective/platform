@@ -53,6 +53,7 @@ async function loadStyles (): Promise<() => void> {
     css: 'external'
   }).css?.code
   if (componentCss === undefined) throw new Error('Project navigation styles were not generated')
+  const unscopedComponentCss = componentCss.replace(/\.svelte-[\w-]+/g, '')
 
   const globalCss = ['panel.scss', '_layouts.scss']
     .map((filename) => compileString(readFileSync(resolve(themeStylesPath, filename), 'utf8'), {
@@ -60,7 +61,7 @@ async function loadStyles (): Promise<() => void> {
     }).css)
     .join('\n')
   const style = document.createElement('style')
-  style.textContent = `${globalCss}\n${componentCss}`
+  style.textContent = `${globalCss}\n${unscopedComponentCss}`
   document.head.append(style)
   return () => style.remove()
 }
