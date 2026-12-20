@@ -80,7 +80,6 @@ it('renders grouped issue actions with relation commands and returns focus on Ar
     expect(openMenus()).toHaveLength(2)
     expect(menuRows(openMenus()[1])).toEqual([
       'New related issue',
-      null,
       'Mark as blocked by...',
       'Mark as blocking...',
       'Reference another issue...'

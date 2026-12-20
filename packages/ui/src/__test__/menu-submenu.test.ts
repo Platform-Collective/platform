@@ -206,16 +206,17 @@ describe('menu row that opens a submenu', () => {
       await fixture.runtime.tick()
 
       expect(labelsOf(submenu(2))).toEqual(['Nested action'])
+      expect(document.activeElement).toBe(itemsOf(submenu(2))[0])
       const moreRow = itemsOf(submenu(1))[1]
 
       press('ArrowLeft')
-      await fixture.runtime.tick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
       await fixture.runtime.tick()
       expect(openMenus()).toHaveLength(2)
       expect(document.activeElement).toBe(moreRow)
 
       press('ArrowLeft')
-      await fixture.runtime.tick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
       await fixture.runtime.tick()
       expect(openMenus()).toHaveLength(1)
       expect(document.activeElement).toBe(relationsRow)

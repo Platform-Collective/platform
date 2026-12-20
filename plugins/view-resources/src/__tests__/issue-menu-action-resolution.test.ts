@@ -105,7 +105,10 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
     getResource: async (resource: string) =>
       resource === tracker.component.RelationsPopup ? RelationsPopup : async () => true
   })
-  fixture.runtime.modules.set('@hcengineering/view', jest.requireActual('@hcengineering/view'))
+  fixture.runtime.modules.set('@hcengineering/view', {
+    ...jest.requireActual<Record<string, unknown>>('@hcengineering/view'),
+    component: {}
+  })
   fixture.runtime.modules.set('@hcengineering/presentation', {
     addRefreshListener: () => {},
     getClient: () => client
@@ -184,6 +187,11 @@ describe('issue menu action resolution', () => {
     const menu = await mountResolvedMenu(documentOf(_class, _name), [tracker.action.NewRelatedIssue])
     try {
       expect(menu.rows()).not.toContain(tracker.string.NewRelatedIssue)
+      if (_class === tracker.class.Issue) {
+        menu.clickRow(tracker.string.MenuRelations)
+        await menu.tick()
+        expect(menu.submenuRows()).not.toContain(tracker.string.NewRelatedIssue)
+      }
     } finally {
       menu.close()
     }
