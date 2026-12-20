@@ -8,7 +8,7 @@
 
   const dispatch = createEventDispatcher<{ remove: void }>()
 
-  function remove (): void {
+  function remove(): void {
     dispatch('remove')
   }
 </script>

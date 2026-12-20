@@ -2,19 +2,26 @@
 <script lang="ts">
   export let content = ''
 
-  export function focus (): void {}
-  export function isFocused (): boolean {
+  export function focus(): void {}
+  export function isFocused(): boolean {
     return false
   }
-  export function isEditable (): boolean {
+  export function isEditable(): boolean {
     return true
   }
-  export function setEditable (): void {}
-  export function setContent (value: string): void {
+  export function setEditable(): void {}
+  export function setContent(value: string): void {
     content = value
   }
-  export function submit (): void {}
-  export function removeAttachment (): void {}
+  export function submit(): void {}
+  export function removeAttachment(): void {}
 </script>
 
-<div data-testid="description-editor" role="textbox" aria-label="Description" tabindex="0" contenteditable bind:textContent={content}></div>
+<div
+  data-testid="description-editor"
+  role="textbox"
+  aria-label="Description"
+  tabindex="0"
+  contenteditable
+  bind:textContent={content}
+></div>

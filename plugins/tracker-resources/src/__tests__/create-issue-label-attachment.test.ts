@@ -100,7 +100,8 @@ jest.mock('../plugin', () => ({
 }))
 jest.mock('@hcengineering/attachment-resources', () => ({
   AttachmentPresenter: jest.requireActual('./CreateIssueAttachmentPresenterStub.svelte').default,
-  AttachmentStyledBox: jest.requireActual('../../../attachment-resources/src/components/AttachmentStyledBox.svelte').default
+  AttachmentStyledBox: jest.requireActual('../../../attachment-resources/src/components/AttachmentStyledBox.svelte')
+    .default
 }))
 jest.mock('@hcengineering/core', () => ({
   __esModule: true,
@@ -119,7 +120,8 @@ jest.mock('@hcengineering/platform', () => ({
   __esModule: true,
   ...jest.requireActual('@hcengineering/platform'),
   getMetadata: () => 'workspace',
-  getResource: async () => jest.requireActual('../../../tags-resources/src/components/TagsDropdownEditor.svelte').default,
+  getResource: async () =>
+    jest.requireActual('../../../tags-resources/src/components/TagsDropdownEditor.svelte').default,
   getResourceP: () => jest.requireActual('../../../tags-resources/src/components/TagsDropdownEditor.svelte').default,
   setPlatformStatus: jest.fn(),
   translate: async (value: string) => value,
@@ -128,9 +130,9 @@ jest.mock('@hcengineering/platform', () => ({
   }
 }))
 jest.mock('@hcengineering/presentation', () => {
-  const { DraftController, MultipleDraftController, draftsStore } = jest.requireActual<
-    typeof PresentationDrafts
-  >('../../../../packages/presentation/src/drafts')
+  const { DraftController, MultipleDraftController, draftsStore } = jest.requireActual<typeof PresentationDrafts>(
+    '../../../../packages/presentation/src/drafts'
+  )
   const hierarchy = {
     getAttribute: () => ({ label: 'Labels', type: { itemLabel: 'Labels' } }),
     isDerived: () => false,
@@ -140,7 +142,8 @@ jest.mock('@hcengineering/presentation', () => {
     __esModule: true,
     default: { metadata: { WorkspaceUuid: 'workspace' } },
     Card: jest.requireActual('./CreateIssueCardStub.svelte').default,
-    DocCreateExtComponent: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default,
+    DocCreateExtComponent: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte')
+      .default,
     DocCreateExtensionManager: { create: () => ({ commit: jest.fn(), getAnalyticsProps: async () => ({}) }) },
     DraftController,
     MultipleDraftController,
@@ -168,7 +171,10 @@ jest.mock('@hcengineering/presentation', () => {
 })
 jest.mock('@hcengineering/task', () => ({
   getTaskTypeStates: (kind: string, types: Map<string, { statuses: string[] }>, statuses: Map<string, unknown>) =>
-    types.get(kind)?.statuses.map((status) => statuses.get(status)).filter((status) => status !== undefined) ?? []
+    types
+      .get(kind)
+      ?.statuses.map((status) => statuses.get(status))
+      .filter((status) => status !== undefined) ?? []
 }))
 jest.mock('@hcengineering/text', () => ({
   EmptyMarkup: '',
@@ -242,20 +248,48 @@ jest.mock('../message-issue', () => ({
   getCopyableMessageAttachments: () => []
 }))
 jest.mock('../utils', () => ({ createIssueTypeMixinDefaults: jest.fn() }))
-jest.mock('../components/SetParentIssueActionPopup.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/SubIssues.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/duplicate-issue', () => ({ getDuplicateIssueCustomFields: () => ({ attributes: {}, mixins: new Map() }) }))
-jest.mock('../components/components/ComponentSelector.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/issues/AssigneeEditor.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/issues/IssueNotification.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/issues/ParentIssue.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/issues/PriorityEditor.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/issues/StatusEditor.svelte', () => ({ default: jest.requireActual('../components/issues/StatusEditor.svelte').default }))
-jest.mock('../components/issues/IssueStatusIcon.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/issues/StatusPresenter.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/issues/timereport/EstimationEditor.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/milestones/MilestoneSelector.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
-jest.mock('../components/projects/ProjectPresenter.svelte', () => ({ default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default }))
+jest.mock('../components/SetParentIssueActionPopup.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/SubIssues.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/duplicate-issue', () => ({
+  getDuplicateIssueCustomFields: () => ({ attributes: {}, mixins: new Map() })
+}))
+jest.mock('../components/components/ComponentSelector.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/issues/AssigneeEditor.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/issues/IssueNotification.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/issues/ParentIssue.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/issues/PriorityEditor.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/issues/StatusEditor.svelte', () => ({
+  default: jest.requireActual('../components/issues/StatusEditor.svelte').default
+}))
+jest.mock('../components/issues/IssueStatusIcon.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/issues/StatusPresenter.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/issues/timereport/EstimationEditor.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/milestones/MilestoneSelector.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
+jest.mock('../components/projects/ProjectPresenter.svelte', () => ({
+  default: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default
+}))
 
 async function finishBatch (files: File[] | FileList, options: FileUploadOptions): Promise<void> {
   for (const file of Array.from(files)) {
@@ -371,9 +405,7 @@ describe('CreateIssue fields with attachments', () => {
 
       target.querySelector<HTMLButtonElement>('#status-editor button')?.click()
       await settle()
-      const selectStatus = mockShowPopup.mock.calls.at(-1)?.[3] as
-        | ((status: string) => Promise<void>)
-        | undefined
+      const selectStatus = mockShowPopup.mock.calls.at(-1)?.[3] as ((status: string) => Promise<void>) | undefined
       expect(selectStatus).toBeDefined()
       await selectStatus?.('done')
       await settle()
@@ -429,9 +461,9 @@ describe('CreateIssue fields with attachments', () => {
       await settle()
       expect(attachmentNames(target).sort(compareText)).toEqual(['first.png', 'second.png'])
 
-      const attachmentDraft = new drafts.DraftController<
-        Record<string, { _id: string, name: string, file: string }>
-      >('new-issue_attachments')
+      const attachmentDraft = new drafts.DraftController<Record<string, { _id: string, name: string, file: string }>>(
+        'new-issue_attachments'
+      )
       const uploaded = Object.values(attachmentDraft.get() ?? {})
       expect(uploaded.map((file) => file.name).sort(compareText)).toEqual(['first.png', 'second.png'])
       expect(new Set(uploaded.map((file) => file._id)).size).toBe(2)
@@ -463,9 +495,11 @@ describe('CreateIssue fields with attachments', () => {
         attachments: 2
       })
       expect(issueDraft.get()?.labels).toHaveLength(1)
-      expect(Object.values(attachmentDraft.get() ?? {}).map((file) => file._id).sort(compareText)).toEqual(
-        uploaded.map((file) => file._id).sort(compareText)
-      )
+      expect(
+        Object.values(attachmentDraft.get() ?? {})
+          .map((file) => file._id)
+          .sort(compareText)
+      ).toEqual(uploaded.map((file) => file._id).sort(compareText))
 
       expect(new drafts.MultipleDraftController('tracker:ids:IssueDraft').getNext()).toBe('new-issue')
 
@@ -484,9 +518,11 @@ describe('CreateIssue fields with attachments', () => {
         attachments: 2
       })
       expect(issueDraft.get()?.labels).toHaveLength(1)
-      expect(Object.values(attachmentDraft.get() ?? {}).map((file) => file._id).sort(compareText)).toEqual(
-        uploaded.map((file) => file._id).sort(compareText)
-      )
+      expect(
+        Object.values(attachmentDraft.get() ?? {})
+          .map((file) => file._id)
+          .sort(compareText)
+      ).toEqual(uploaded.map((file) => file._id).sort(compareText))
     } finally {
       component?.$destroy()
       target.remove()
