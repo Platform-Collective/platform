@@ -87,7 +87,7 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
 }> {
   const fixture = popupFixture()
   const client = createClient()
-  const platform = jest.requireActual<Record<string, unknown>>('@hcengineering/platform')
+  const platform = fixture.runtime.modules.get('@hcengineering/platform') as Record<string, unknown>
   const coreModule = jest.requireActual<Record<string, unknown>>('@hcengineering/core')
   fixture.runtime.modules.set('@hcengineering/ui', { Menu: fixture.Menu, showPopup: () => {}, getEventPositionElement: () => {} })
   const RelationsPopup = fixture.runtime.evaluate(
@@ -101,11 +101,8 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
   ).default
 
   fixture.runtime.modules.set('@hcengineering/core', coreModule)
-  fixture.runtime.modules.set('@hcengineering/platform', {
-    ...platform,
-    getResource: async (resource: string) =>
-      resource === tracker.component.RelationsPopup ? RelationsPopup : async () => true
-  })
+  platform.getResource = async (resource: string) =>
+    resource === tracker.component.RelationsPopup ? RelationsPopup : async () => true
   fixture.runtime.modules.set('@hcengineering/view', {})
   fixture.runtime.modules.set(joinPath(source, 'plugin'), {
     default: { class: { Action: view.class.Action }, mixin: { IgnoreActions: view.mixin.IgnoreActions } }
