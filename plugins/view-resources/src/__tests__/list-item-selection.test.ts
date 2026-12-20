@@ -1,74 +1,229 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { Doc } from '@hcengineering/core'
-import { writable } from 'svelte/store'
-import ListItem from '../components/list/ListItem.svelte'
+import { RateLimiter, SortingOrder, type Class, type Doc, type Ref } from '@hcengineering/core'
+import type { IntlString } from '@hcengineering/platform'
+import { genRanks } from '@hcengineering/task'
+import type { AttributeModel, ViewOptions } from '@hcengineering/view'
+import ListCategory from '../components/list/ListCategory.svelte'
+import TitlePresenterStub from './TitlePresenterStub.svelte'
 
-jest.mock('@hcengineering/core', () => ({ getObjectValue: jest.fn() }))
+const category = 'In Progress'
+const issueClass = 'tracker:class:Issue' as Ref<Class<Doc>>
+const mockIssues: Doc[] = genRanks(2).map((rank, index) => ({
+  _id: `issue-${index}` as Doc['_id'],
+  _class: issueClass,
+  space: 'tracker:space:Project' as Doc['space'],
+  modifiedOn: 0,
+  modifiedBy: 'core:account:Person' as Doc['modifiedBy'],
+  rank,
+  status: category,
+  title: `Issue ${index}`
+}))
+
+const titleModel: AttributeModel = {
+  key: 'title',
+  label: 'Title' as IntlString,
+  _class: issueClass,
+  presenter: TitlePresenterStub,
+  displayProps: { grow: true },
+  sortingKey: 'title',
+  collectionAttr: false,
+  isLookup: false
+}
+
+const mockClient = {
+  getHierarchy: () => ({ getAncestors: () => [] as Ref<Class<Doc>>[] }),
+  update: jest.fn()
+}
+
+jest.mock('@hcengineering/contact', () => ({
+  __esModule: true,
+  default: { store: { Permissions: 'contact:store:Permissions' } }
+}))
 jest.mock('@hcengineering/notification', () => ({
   __esModule: true,
-  default: { component: { NotificationPresenter: 'notification-presenter' } }
+  default: { component: { NotificationPresenter: 'notification:component:NotificationPresenter' } }
 }))
-jest.mock('@hcengineering/presentation', () => ({ getClient: () => ({}), updateAttribute: jest.fn() }))
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@hcengineering/platform'),
+  getResource: async () => undefined
+}))
+jest.mock('@hcengineering/presentation', () => ({
+  createQuery: () => ({
+    query: (_class: unknown, _query: unknown, callback?: (docs: Doc[]) => void) => callback?.(mockIssues),
+    unsubscribe: () => {}
+  }),
+  getClient: () => mockClient,
+  updateAttribute: jest.fn()
+}))
 jest.mock('@hcengineering/ui', () => {
-  const child = jest.requireActual('./ListItemChildMock.svelte').default
+  const empty = jest.requireActual('./ListItemChildMock.svelte').default
+  const slot = jest.requireActual('./SlotStub.svelte').default
+  const { writable } = jest.requireActual('svelte/store')
   return {
-    CheckBox: child,
-    Component: child,
-    IconCircles: child,
+    CheckBox: empty,
+    Component: empty,
+    ExpandCollapse: slot,
+    IconCircles: empty,
+    Label: empty,
+    Loading: empty,
+    Scroller: slot,
+    default: { string: { ShowMore: 'show-more' } },
     deviceOptionsStore: writable({ isMobile: false }),
+    mouseAttractor: (handler: () => void) => handler,
+    panelstore: writable({}),
     tooltip: () => {}
   }
 })
-jest.mock('../components/list/GrowPresenter.svelte', () => ({
-  default: jest.requireActual('./ListItemChildMock.svelte').default
+jest.mock('../actions', () => ({ showMenu: jest.fn() }))
+jest.mock('../components/list/ListHeader.svelte', () => ({
+  default: jest.requireActual('./SlotStub.svelte').default
 }))
-jest.mock('../components/list/ListPresenter.svelte', () => ({
-  default: jest.requireActual('./ListItemChildMock.svelte').default
+jest.mock('../index', () => ({
+  FixedColumn: jest.requireActual('./SlotStub.svelte').default,
+  canChangeAttribute: jest.fn(),
+  restrictionStore: jest.requireActual('svelte/store').writable({ readonly: false })
 }))
 jest.mock('../plugin', () => ({ __esModule: true, default: { string: { Select: 'select' } } }))
 
-const components: ListItem[] = []
-const docObject: Doc = {
-  _id: 'issue-1' as Doc['_id'],
-  _class: 'test:class:Issue' as Doc['_class'],
-  space: 'test:space:Space' as Doc['space'],
-  modifiedOn: 0,
-  modifiedBy: 'test:person:User' as Doc['modifiedBy']
+const components: ListCategory[] = []
+
+async function flush (): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0)
+  })
 }
 
-function render (): HTMLElement {
+async function render (): Promise<ListCategory> {
   const target = document.createElement('div')
-  const component = new ListItem({
+  document.body.appendChild(target)
+  const component = new ListCategory({
     target,
     props: {
-      docObject,
-      model: [],
-      groupByKey: undefined,
-      checked: false,
-      selected: false
+      category,
+      singleCat: true,
+      oneCat: true,
+      lastCat: true,
+      disableHeader: true,
+      groupByKey: 'status',
+      itemProj: mockIssues,
+      selectedObjectIds: [],
+      itemModels: new Map([[issueClass, [titleModel]]]),
+      level: 0,
+      _class: issueClass,
+      config: [],
+      configurationsVersion: 0,
+      viewOptions: { groupBy: ['status'], orderBy: ['rank', SortingOrder.Ascending] } as ViewOptions,
+      newObjectProps: () => ({}),
+      dragItem: {},
+      groupPersistKey: 'status',
+      resultQuery: {},
+      resultOptions: {},
+      limiter: new RateLimiter(1)
     }
   })
   components.push(component)
-  return target
+  await flush()
+  return component
 }
+
+function rows (): HTMLElement[] {
+  const handles = document.body.querySelectorAll<HTMLElement>('.draggable-container')
+  return Array.from(handles, (handle) => handle.parentElement as HTMLElement)
+}
+
+function handle (row: HTMLElement): HTMLElement {
+  return row.querySelector<HTMLElement>('.draggable-container') as HTMLElement
+}
+
+function titleLink (row: HTMLElement): HTMLElement {
+  return row.querySelector<HTMLElement>('a.title-link') as HTMLElement
+}
+
+// jsdom has no DragEvent. The list only reads dataTransfer and offsetY, so a mouse event carries them.
+function drag (type: string, element: Element, offsetY?: number): DragEvent {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true })
+  const dataTransfer = { effectAllowed: 'uninitialized', dropEffect: 'none' }
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  if (offsetY !== undefined) Object.defineProperty(event, 'offsetY', { value: offsetY })
+  element.dispatchEvent(event)
+  return event as unknown as DragEvent
+}
+
+beforeEach(() => {
+  localStorage.clear()
+})
 
 afterEach(() => {
   for (const component of components.splice(0)) component.$destroy()
+  document.body.replaceChildren()
 })
 
-test('only the dedicated handle starts a list-row drag', () => {
-  const target = render()
-  const row = target.querySelector<HTMLElement>('.listGrid')
-  const handle = target.querySelector<HTMLElement>('.draggable-container')
-  if (row === null || handle === null) throw new Error('Missing list row or drag handle')
-  const dragStart = jest.fn()
-  const component = components[0]
-  component.$on('dragstart', dragStart)
+test('only the handle of a row is draggable', async () => {
+  await render()
+  const [row] = rows()
 
   expect(row.draggable).toBe(false)
-  expect(handle.draggable).toBe(true)
+  expect(handle(row).draggable).toBe(true)
+})
 
-  handle.dispatchEvent(new MouseEvent('dragstart', { bubbles: true }))
+test('a drag that starts at the handle moves the document to the drop position', async () => {
+  const component = await render()
+  const dragStart = jest.fn()
+  component.$on('dragstart', dragStart)
+  const [first, second] = rows()
+
+  const start = drag('dragstart', handle(first))
+  expect(start.dataTransfer?.effectAllowed).toBe('move')
   expect(dragStart).toHaveBeenCalledTimes(1)
+
+  drag('dragover', second, 10)
+  await flush()
+  drag('drop', second)
+  await flush()
+
+  expect(mockClient.update).toHaveBeenCalledTimes(1)
+  const [moved, update] = mockClient.update.mock.calls[0]
+  expect(moved).toBe(mockIssues[0])
+  expect(update).toEqual({ rank: expect.any(String) })
+  expect(update.rank).not.toBe(mockIssues[0].rank)
+})
+
+test('a drag that starts on the title of a row does not move the document', async () => {
+  const component = await render()
+  const dragStart = jest.fn()
+  component.$on('dragstart', dragStart)
+  const [first, second] = rows()
+  const link = titleLink(first)
+  expect(link.textContent).toBe('Issue 0')
+
+  const start = drag('dragstart', link)
+  expect(dragStart).not.toHaveBeenCalled()
+  expect(start.dataTransfer?.effectAllowed).toBe('uninitialized')
+
+  drag('dragover', second, 10)
+  await flush()
+  drag('drop', second)
+  await flush()
+
+  expect(mockClient.update).not.toHaveBeenCalled()
+})
+
+test('a drag that starts on the title of a row does not move the document', async () => {
+  const component = await render()
+  const dragStart = jest.fn()
+  component.$on('dragstart', dragStart)
+  const [first, second] = rows()
+  const link = titleLink(first)
+  expect(link.textContent).toBe('Issue 0')
+
+  const start = drag('dragstart', link)
+  expect(dragStart).not.toHaveBeenCalled()
+  expect(start.dataTransfer?.effectAllowed).toBe('uninitialized')
+
+  drag('dragover', second, 10)
+  drag('drop', second)
+  await flush()
+
+  expect(mockClient.update).not.toHaveBeenCalled()
 })
