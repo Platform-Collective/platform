@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
 import { resolve } from 'node:path'
