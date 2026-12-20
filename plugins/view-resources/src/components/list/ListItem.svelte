@@ -100,9 +100,9 @@
   on:dragenter
   on:dragleave
   on:drop
-  on:dragstart
 >
-  <div class="draggable-container" draggable={true}>
+  <!-- Only a drag that starts at the handle moves the document. A drag of selected text or of a nested link starts elsewhere and is not forwarded. -->
+  <div class="draggable-container" draggable={true} on:dragstart>
     <div class="draggable-mark">
       <IconCircles size={'small'} />
     </div>
