@@ -15,7 +15,10 @@ const virtualModules = {
   actions: `
     import { getEmbeddedLabel } from '@hcengineering/platform'
     export async function getMessageActions () {
-      return [{ _id: 'reply', label: getEmbeddedLabel('Reply'), action: 'reply', menu: true }]
+      return [
+        { _id: 'add-reaction', label: getEmbeddedLabel('Add reaction'), action: 'add-reaction' },
+        { _id: 'reply', label: getEmbeddedLabel('Reply'), action: 'reply', menu: true }
+      ]
     }
     export async function showOriginalMessage () {}
     export async function translateMessage () {}
@@ -59,7 +62,9 @@ const virtualModules = {
     export async function translate (label) { return labelText(label) }
     export function getMetadata () { return undefined }
     export function setMetadata () {}
-    export async function getResource () { return async () => {} }
+    export async function getResource (resource) {
+      return async () => { document.body.dataset.lastAction = resource }
+    }
     export function plugin (id, namespaces) {
       for (const [section, values] of Object.entries(namespaces)) {
         for (const key of Object.keys(values)) {

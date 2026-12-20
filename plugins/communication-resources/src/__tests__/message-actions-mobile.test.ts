@@ -7,7 +7,6 @@ import type { Card } from '@hcengineering/card'
 import { MessageType, type Message } from '@hcengineering/communication-types'
 import { modalStore, Popup, popupstore } from '@hcengineering/ui'
 import type { PopupPositionElement } from '@hcengineering/ui'
-import { getResource } from '@hcengineering/platform'
 import { get } from 'svelte/store'
 import { tick } from 'svelte'
 
@@ -21,7 +20,9 @@ jest.mock('@hcengineering/contact-resources', () => ({
 }))
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getResource: jest.fn()
+  getResource: jest.fn(async (resource: string) => () => {
+    runAction(resource)
+  })
 }))
 jest.mock('@hcengineering/ui', () => jest.requireActual('../../browser-tests/ui'))
 jest.mock('../../../../packages/ui/src/index', () => jest.requireActual('../../browser-tests/ui'))
@@ -122,11 +123,6 @@ beforeAll(() => {
 
 beforeEach(() => {
   runAction.mockClear()
-  jest.mocked(getResource).mockImplementation(async (resource) => {
-    return jest.fn(() => {
-      runAction(resource)
-    })
-  })
   jest.spyOn(document, 'createRange').mockImplementation(() =>
     Object.assign(new Range(), { getBoundingClientRect: () => DOMRect.fromRect({ x: 10, y: 10, width: 20, height: 20 }) })
   )

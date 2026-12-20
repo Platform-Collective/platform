@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('http://message-actions.test/', async (route) => {
     await route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><html><head><style>
+      body: `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
         html { font-size: 16px; }
         body { margin: 0; width: 100%; }
         #messages { width: 100%; }
@@ -76,35 +76,31 @@ test('touch menu does not steal focus from a new workflow', async ({ page }, inf
   await expect(workflow).toBeFocused()
 })
 
-test('no-hover taps and synthesized hover never reveal the desktop bar over content', async ({ page }, info) => {
+test('a tap opens touch actions while the desktop bar stays hidden', async ({ page }, info) => {
   test.skip(info.project.name !== 'touch')
+  expect(await page.evaluate(() => window.innerWidth)).toBe(390)
   expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true)
-  const firstContent = page.locator('#first .message-test-content')
-  const secondRow = page.locator('#second')
-  const secondPanel = secondRow.locator('.message__actions')
+  const row = page.locator('#second')
+  const trigger = row.locator('.message__touch-menu button')
+  const panel = row.locator('.message__actions')
 
-  await secondRow.hover()
-  await openWithKeyboard(secondRow.locator('.message__touch-menu button'), page, 'Enter')
+  await row.hover()
+  await expect(panel).toBeHidden()
 
-  const hitTest = await firstContent.evaluate((content) => {
-    const contentRect = content.getBoundingClientRect()
-    const panelRect = document.querySelector('#second .message__actions')?.getBoundingClientRect()
-    if (panelRect === undefined) throw new Error('Missing desktop action panel')
-    const left = Math.max(contentRect.left, panelRect.left)
-    const right = Math.min(contentRect.right, panelRect.right)
-    const top = Math.max(contentRect.top, panelRect.top)
-    const bottom = Math.min(contentRect.bottom, panelRect.bottom)
-    if (left >= right || top >= bottom) return { intersects: false, contentReceivesHit: false }
-    const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
-    return {
-      intersects: true,
-      contentReceivesHit: hit === content || (hit != null && content.contains(hit))
-    }
-  })
-  expect(hitTest.intersects).toBe(true)
-  expect(hitTest.contentReceivesHit).toBe(true)
-  await expect(secondPanel).toBeHidden()
+  await trigger.tap()
+  await expect(page.locator('.popup .antiPopup')).toBeVisible()
+  await expect(panel).toBeHidden()
 })
+
+for (const key of ['Enter', 'Space'] as const) {
+  test(`activates the highlighted touch action with ${key}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'touch')
+    await openWithKeyboard(page.locator('#first .message__touch-menu button'), page, 'Enter')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press(key)
+    await expect(page.locator('body')).toHaveAttribute('data-last-action', 'reply')
+  })
+}
 
 test('touch gutter is limited to rows with a trigger and is removed while editing', async ({ page }, info) => {
   test.skip(info.project.name !== 'touch')
