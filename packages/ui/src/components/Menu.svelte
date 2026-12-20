@@ -40,11 +40,12 @@
       ev.preventDefault()
       ev.stopPropagation()
     }
-    const focusedIndex = btns.findIndex((button) => button === document.activeElement)
+    const focused = document.activeElement
+    const focusedIndex = focused == null ? -1 : btns.findIndex((button) => button === focused)
     const n = focusedIndex >= 0 ? focusedIndex : btns.indexOf(activeElement)
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
       const next = btns[n + (ev.key === 'ArrowDown' ? 1 : -1)]
-      if (next !== undefined) {
+      if (next instanceof HTMLElement) {
         activeElement = next
         if (focusedIndex >= 0) next.focus()
       }
@@ -59,7 +60,9 @@
     }
     if (ev.key === 'ArrowRight') {
       dispatch('update', 'right')
-      if (n >= 0) showActionPopup(actions[n], btns[n])
+      const action = actions[n]
+      const target = btns[n]
+      if (action !== undefined && target instanceof HTMLElement) showActionPopup(action, target)
       ev.preventDefault()
       ev.stopPropagation()
     }
