@@ -31,6 +31,7 @@
   const dispatch = createEventDispatcher()
   const btns: HTMLElement[] = []
   let activeElement: HTMLElement
+  let popup: HTMLElement
   const category = popupCategory || generateId()
   const nextCategory = generateId()
 
@@ -115,7 +116,6 @@
   }
 
   let focusSpeed: boolean = false
-  let popup: HTMLElement
 
   $: popup?.focus()
 </script>

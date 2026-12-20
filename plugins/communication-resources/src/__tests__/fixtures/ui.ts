@@ -1,28 +1,34 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import type * as Ui from '@hcengineering/ui'
 import { writable } from 'svelte/store'
-import type { DeviceOptions } from '@hcengineering/ui'
 
-export { default as ButtonIcon } from '../../../../../packages/ui/src/components/ButtonIcon.svelte'
-export { default as IconMoreH } from '../../../../../packages/ui/src/components/icons/MoreH.svelte'
-export { default as IconMoreV } from '../../../../../packages/ui/src/components/icons/MoreV.svelte'
-export { default as Label } from '../../../../../packages/ui/src/components/Label.svelte'
-export { default as Menu } from '../../../../../packages/ui/src/components/Menu.svelte'
-export { default as Popup } from '../../../../../packages/ui/src/components/Popup.svelte'
 export { resizeObserver } from './resize'
 
-type Ui = typeof import('@hcengineering/ui')
+type UiExports = typeof Ui
+type PopupExports = Pick<UiExports, 'closePopup' | 'getEventPositionElement' | 'popupstore' | 'showPopup'>
 
-// Load the real stores in Jest without compiling sibling package sources as part of this package.
-export const { closePopup, getEventPositionElement, popupstore, showPopup } = jest.requireActual<
-Pick<Ui, 'closePopup' | 'getEventPositionElement' | 'popupstore' | 'showPopup'>
->('../../../../../packages/ui/src/popups')
-export const { modalStore } = jest.requireActual<Pick<Ui, 'modalStore'>>('../../../../../packages/ui/src/modals')
+// Load the real UI modules at runtime so Svelte and TypeScript check this package through its dependency types.
+function loadComponent<K extends keyof UiExports> (name: string): UiExports[K] {
+  return jest.requireActual<{ default: UiExports[K] }>(`../../../../../packages/ui/src/components/${name}.svelte`)
+    .default
+}
+
+export const ButtonIcon = loadComponent<'ButtonIcon'>('ButtonIcon')
+export const IconMoreH = loadComponent<'IconMoreH'>('icons/MoreH')
+export const IconMoreV = loadComponent<'IconMoreV'>('icons/MoreV')
+export const Label = loadComponent<'Label'>('Label')
+export const Menu = loadComponent<'Menu'>('Menu')
+export const Popup = loadComponent<'Popup'>('Popup')
+export const { closePopup, getEventPositionElement, popupstore, showPopup } = jest.requireActual<PopupExports>(
+  '../../../../../packages/ui/src/popups'
+)
+export const { modalStore } = jest.requireActual<Pick<UiExports, 'modalStore'>>('../../../../../packages/ui/src/modals')
 
 export const testing = true
 export const checkAdaptiveMatching = (): boolean => false
 
-export const deviceOptionsStore = writable<DeviceOptions>({
+export const deviceOptionsStore = writable<Ui.DeviceOptions>({
   docWidth: window.innerWidth,
   docHeight: window.innerHeight,
   isPortrait: window.innerHeight >= window.innerWidth,
