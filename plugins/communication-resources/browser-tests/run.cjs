@@ -18,7 +18,12 @@ function run (args, env = process.env) {
 try {
   run([resolve(__dirname, 'build.cjs'), bundle])
   run(
-    [resolve(__dirname, '../node_modules/@playwright/test/cli.js'), 'test', '-c', resolve(__dirname, 'playwright.config.ts')],
+    [
+      resolve(__dirname, '../node_modules/@playwright/test/cli.js'),
+      'test',
+      '-c',
+      resolve(__dirname, 'playwright.config.ts')
+    ],
     { ...process.env, MESSAGE_ACTIONS_BROWSER_BUNDLE: bundle }
   )
 } finally {

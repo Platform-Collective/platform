@@ -124,7 +124,9 @@ beforeAll(() => {
 beforeEach(() => {
   runAction.mockClear()
   jest.spyOn(document, 'createRange').mockImplementation(() =>
-    Object.assign(new Range(), { getBoundingClientRect: () => DOMRect.fromRect({ x: 10, y: 10, width: 20, height: 20 }) })
+    Object.assign(new Range(), {
+      getBoundingClientRect: () => DOMRect.fromRect({ x: 10, y: 10, width: 20, height: 20 })
+    })
   )
   modalStore.set([])
   const target = document.body.appendChild(document.createElement('div'))
