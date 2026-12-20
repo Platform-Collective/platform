@@ -70,8 +70,10 @@ export class IssuesDetailsPage extends CommonTrackerPage {
   readonly popupListItems = (issueTitle: string): Locator =>
     this.page.locator('div.popup div.list-item', { hasText: issueTitle })
 
-  readonly antiPopupSubMenueBtn = (actionFirst: string): Locator =>
-    this.page.locator('button.antiPopup-submenu', { hasText: actionFirst })
+  readonly currentPopup = (): Locator => this.page.locator('div.popup').last()
+
+  readonly currentPopupMenuItem = (action: string): Locator =>
+    this.currentPopup().getByRole('button', { name: action, exact: true })
 
   readonly stateHistoryDropdown = (nameDr: string): Locator => {
     return this.popup().locator(this.page.getByRole('button', { name: nameDr }))
@@ -178,7 +180,7 @@ export class IssuesDetailsPage extends CommonTrackerPage {
 
   async moreActionOnIssue (action: string): Promise<void> {
     await this.buttonMoreActions().click()
-    await this.selectFromDropdown(this.page, action)
+    await this.currentPopupMenuItem(action).click()
   }
 
   async waitDetailsOpened (issueTitle: string): Promise<void> {
@@ -227,20 +229,10 @@ export class IssuesDetailsPage extends CommonTrackerPage {
 
   async moreActionOnIssueWithSecondLevel (actionFirst: string, actionSecond: string): Promise<void> {
     await this.buttonMoreActions().click()
-    // The menu opens a submenu only for a slow pointer move (MouseSpeedTracker), so a single fast hover
-    // can be ignored, and a click on the already active item does nothing. Move the pointer a bit within
-    // the item until the submenu is shown instead of clicking it.
-    const submenuButton = this.antiPopupSubMenueBtn(actionFirst)
-    let attempt = 0
-    await expect(async () => {
-      const box = await submenuButton.boundingBox()
-      expect(box).not.toBeNull()
-      const x = Math.min(10 + attempt * 3, Math.max((box?.width ?? 20) - 10, 10))
-      attempt++
-      await submenuButton.hover({ position: { x, y: (box?.height ?? 20) / 2 } })
-      await expect(this.popupSpanLabel(actionSecond)).toBeVisible({ timeout: 1000 })
-    }).toPass({ intervals: [100], timeout: 15000 })
-    await this.selectFromDropdown(this.page, actionSecond)
+    await this.currentPopupMenuItem(actionFirst).click()
+    const secondLevelAction = this.currentPopupMenuItem(actionSecond)
+    await expect(secondLevelAction).toBeVisible()
+    await secondLevelAction.click()
   }
 
   async checkIfTextBlockedByIsVisible (): Promise<void> {

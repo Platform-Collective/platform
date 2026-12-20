@@ -33,12 +33,17 @@ interface PopupFixtureModule {
 interface Submenu {
   label: string
   order: number
+  target?: string
+  component?: unknown
+  componentAction?: string
 }
 
 interface ResolvedAction {
   _id: string
   label: string
   action: () => Promise<void>
+  actionPopup?: unknown
+  actionProps?: Record<string, unknown>
   context: { mode: ViewContextType, group: ActionGroup, menuOrder?: number, menu?: Submenu }
 }
 
@@ -76,10 +81,34 @@ const issue = { _id: 'issue' }
 function mountMenu (resolvedActions: ResolvedAction[], excludedActions: string[] = []): MenuHarness {
   const fixture = popupFixture()
   const invokeAction = jest.fn(async () => {})
+  const RelationsPopup = fixture.runtime.evaluate(
+    `<script>
+      import { Menu } from '@hcengineering/ui'
+      export let actions = []
+      export let value
+      const commands = ['Mark as blocked by...', 'Mark as blocking...', 'Reference another issue...'].map((label) => ({
+        label,
+        action: async () => {}
+      }))
+    </script>
+    <Menu actions={[...actions, ...commands]} on:update on:close on:changeContent />`,
+    joinPath(source, '__tests__/relations-popup-fixture.svelte')
+  ).default
+  const preparedActions = resolvedActions.map((resolved) => {
+    if (resolved.context.menu?.label !== 'Relations') return resolved
+    return {
+      ...resolved,
+      actionPopup: resolved._id === 'Relations' ? RelationsPopup : resolved.actionPopup,
+      context: {
+        ...resolved.context,
+        menu: { ...resolved.context.menu, component: RelationsPopup, componentAction: 'Relations' }
+      }
+    }
+  })
   fixture.runtime.modules.set('@hcengineering/presentation', { getClient: () => ({}) })
   fixture.runtime.modules.set('@hcengineering/view', {})
   fixture.runtime.modules.set('@hcengineering/ui', { Menu: fixture.Menu })
-  fixture.runtime.modules.set(joinPath(source, 'actions'), { getActions: async () => resolvedActions, invokeAction })
+  fixture.runtime.modules.set(joinPath(source, 'actions'), { getActions: async () => preparedActions, invokeAction })
   const Menu = fixture.runtime.load(joinPath(source, 'components/Menu.svelte')).default as ComponentType
   const onClose = jest.fn()
   fixture.mountFrame()
@@ -200,8 +229,7 @@ describe('context menu with submenus', () => {
     }
   })
 
-  it('offers a submenu only while it has a visible action', async () => {
-    // No copy action is visible, so the menu offers no Copy submenu.
+  it('keeps single visible entries directly in the menu', async () => {
     const menu = mountMenu([
       action('Status', 'edit', { menuOrder: 1 }),
       action('Component', 'edit', { menu: PLANNING }),
@@ -211,13 +239,53 @@ describe('context menu with submenus', () => {
     try {
       await menu.tick()
 
-      expect(menu.rows()).toEqual(['Status', null, 'Planning', 'Relations', null, 'Duplicate'])
+      expect(menu.rows()).toEqual(['Status', null, 'Component', null, 'Add relation', 'Duplicate'])
     } finally {
       menu.destroy()
     }
   })
 
-  it('offers the entries of a submenu in the order it received them when its row is clicked', async () => {
+  it('keeps the intended Gantt actions direct when only one entry remains per group', async () => {
+    const menu = mountMenu(issueActions(), [
+      'Component',
+      'Milestone',
+      'Relations',
+      'New related issue',
+      'Set parent issue',
+      'Add sub-issue',
+      'Unset parent issue',
+      'Copy issue title',
+      'Copy Git branch name'
+    ])
+    try {
+      await menu.tick()
+
+      expect(menu.rows()).toEqual([
+        'Status',
+        'Priority',
+        'Assignee',
+        'Labels',
+        'Set due date',
+        'Move to project',
+        null,
+        'Open',
+        'Open in new tab',
+        null,
+        'Add time report',
+        null,
+        'Copy',
+        null,
+        'Add relation',
+        'Duplicate',
+        null,
+        'Delete'
+      ])
+    } finally {
+      menu.destroy()
+    }
+  })
+
+  it('offers relation commands and issue actions at one submenu level', async () => {
     const menu = mountMenu(issueActions())
     try {
       await menu.tick()
@@ -228,10 +296,13 @@ describe('context menu with submenus', () => {
         'Unset parent issue',
         'Add relation',
         'Add sub-issue',
-        'Relations',
         'New related issue',
-        'Set parent issue'
+        'Set parent issue',
+        'Mark as blocked by...',
+        'Mark as blocking...',
+        'Reference another issue...'
       ])
+      expect(menu.openMenus()).toBe(2)
     } finally {
       menu.destroy()
     }
@@ -250,7 +321,11 @@ describe('context menu with submenus', () => {
         _id: 'Add sub-issue',
         label: 'Add sub-issue',
         action: expect.any(Function),
-        context: { mode: 'context', group: 'associate', menu: RELATIONS }
+        context: expect.objectContaining({
+          mode: 'context',
+          group: 'associate',
+          menu: expect.objectContaining({ label: 'Relations', order: 2 })
+        })
       })
       expect(menu.openMenus()).toBe(0)
       expect(menu.onClose).toHaveBeenCalledTimes(1)

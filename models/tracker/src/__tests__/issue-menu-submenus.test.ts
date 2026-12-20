@@ -68,7 +68,6 @@ const SUBMENUS: Array<[string, ...IntlString[]]> = [
   [
     MENU_RELATIONS,
     core.string.AddRelation,
-    tracker.string.Relations,
     tracker.string.NewSubIssue,
     tracker.string.SetParent,
     tracker.string.UnsetParentIssue,
@@ -86,7 +85,12 @@ const SUBMENUS: Array<[string, ...IntlString[]]> = [
 describe('issue context menu', () => {
   const actions = issueContextActions()
   /** The actions of one menu level, in the order the menu offers them. */
-  const actionsIn = (menu: string | undefined): Action[] => actions.filter((action) => submenuOf(action) === menu)
+  const actionsIn = (menu: string | undefined): Action[] =>
+    actions.filter(
+      (action) =>
+        submenuOf(action) === menu &&
+        (action.context.menu as { componentAction?: Ref<Action> } | undefined)?.componentAction !== action._id
+    )
   const labelsIn = (menu: string | undefined): IntlString[] => actionsIn(menu).map((action) => action.label)
 
   /** A submenu with its position among the submenus and its actions. */
@@ -114,6 +118,22 @@ describe('issue context menu', () => {
       }
     }
     expect(topLevel).toEqual(expect.arrayContaining(TOP_LEVEL))
+  })
+
+  it('keeps the generic new-related-issue action and groups it only for issues', () => {
+    const newRelatedIssue = actions.find((action) => action._id === tracker.action.NewRelatedIssue)
+
+    expect(newRelatedIssue?.target).toBe(core.class.Doc)
+    expect(newRelatedIssue?.context.menu).toMatchObject({ target: tracker.class.Issue })
+  })
+
+  it('uses the existing relations popup as the only level for relation commands', () => {
+    const relations = actions.find((action) => action._id === tracker.action.Relations)
+
+    expect(relations?.context.menu).toMatchObject({
+      component: tracker.component.RelationsPopup,
+      componentAction: tracker.action.Relations
+    })
   })
 
   it('keeps opening in a new tab next to Open, as the only action for it', () => {
