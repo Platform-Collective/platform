@@ -278,7 +278,7 @@
           innerWidth = element.clientWidth
         }}
       >
-        <Scroller bind:divScroll={mobileScrollElement} horizontal padding={'.5rem .75rem'}>
+        <Scroller bind:divScroll={mobileScrollElement} horizontal padding=".5rem .75rem">
           {#if $$slots.header && isHeader}
             <div class="popupPanel-body__header mobile bottom-divider" class:max={useMaxWidth}>
               <slot name="header" />
