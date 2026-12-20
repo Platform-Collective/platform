@@ -14,7 +14,7 @@
     // limitations under the License.
 -->
 <script lang="ts">
-  import { afterUpdate, createEventDispatcher, SvelteComponent } from 'svelte'
+  import { afterUpdate, createEventDispatcher, onDestroy, SvelteComponent } from 'svelte'
   import { Writable, writable } from 'svelte/store'
 
   import activity from '@hcengineering/activity'
@@ -81,14 +81,14 @@
   const dispatch = createEventDispatcher()
 
   let lastHref: string
-  let timer: any
-  let lastScrollHeight: number = -1
-  let count: number = 0
+  let lastObject: Doc['_id'] | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let updateGeneration = 0
+  let mobileScrollElement: HTMLElement | undefined | null
   let panel: Panel
 
   let activityRef: SvelteComponent | undefined
 
-  const waitCount = 10
   const PanelScrollTop: Writable<Record<string, number>> = writable<Record<string, number>>({})
 
   // The activity highlight adds and removes the `message` query of the page a linked message belongs to.
@@ -98,43 +98,54 @@
     return url.href
   }
 
-  const startScrollHeightCheck = () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => {
-      if (content == null) {
-        return
-      }
-      if (lastScrollHeight <= content?.scrollHeight && count <= waitCount) {
-        count = lastScrollHeight < content.scrollHeight ? 0 : count + 1
-        lastScrollHeight = content.scrollHeight
-
-        startScrollHeightCheck()
-      } else {
-        lastScrollHeight = -1
-        count = 0
-
-        const page = pageOf(window.location.href)
-        content.scrollTop = $PanelScrollTop[page]
-        $PanelScrollTop[page] = 0
-        lastHref = page
-      }
-    }, 50)
-  }
-
   afterUpdate(async () => {
-    const fn = await getResource(activity.function.ShouldScrollToActivity)
+    clearTimeout(timer)
+    const generation = ++updateGeneration
+    const href = window.location.href
+    const objectId = object._id
+    const scrollElement = $deviceInfo.isMobile ? mobileScrollElement : content
+    const isCurrent = (): boolean =>
+      generation === updateGeneration &&
+      href === window.location.href &&
+      objectId === object._id &&
+      scrollElement === ($deviceInfo.isMobile ? mobileScrollElement : content)
 
-    const page = pageOf(window.location.href)
+    const fn = await getResource(activity.function.ShouldScrollToActivity)
+    if (!isCurrent()) return
+
+    const page = pageOf(href)
     if (showActivity && fn?.()) {
-      // The activity scrolls to the linked message itself. The page counts as positioned from here on, so
-      // that an update of this panel keeps the reading position once the highlight removes the target.
+      // The activity positions the target. Its URL cleanup must keep that position.
       lastHref = page
+      lastObject = objectId
       return
     }
 
-    if (lastHref !== page) {
-      startScrollHeightCheck()
+    if (scrollElement == null || (lastHref === page && lastObject === objectId)) return
+
+    let lastHeight = -1
+    let count = 0
+    const checkHeight = (): void => {
+      if (!isCurrent() || (showActivity && fn?.())) return
+
+      const height = scrollElement.scrollHeight
+      if (lastHeight <= height && count <= 10) {
+        count = lastHeight < height ? 0 : count + 1
+        lastHeight = height
+        timer = setTimeout(checkHeight, 50)
+      } else {
+        scrollElement.scrollTop = ($deviceInfo.isMobile ? 0 : $PanelScrollTop[page]) ?? 0
+        $PanelScrollTop[page] = 0
+        lastHref = page
+        lastObject = objectId
+      }
     }
+    timer = setTimeout(checkHeight, 50)
+  })
+
+  onDestroy(() => {
+    updateGeneration++
+    clearTimeout(timer)
   })
 
   $: max = useMaxWidth === true || $printModeStore
@@ -146,6 +157,7 @@
   {isHeader}
   bind:panelWidth
   bind:innerWidth
+  bind:mobileScrollElement
   bind:withoutTitle
   on:open
   on:close

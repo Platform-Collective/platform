@@ -44,7 +44,7 @@
   import HierarchyAddPopup from '../HierarchyAddPopup.svelte'
   import { makeRank } from '@hcengineering/task'
   import view from '@hcengineering/view'
-  import { DocNavLink, showMenu, RelationsEditor, UpDownNavigator } from '@hcengineering/view-resources'
+  import { DocNavLink, ParentsNavigator, showMenu, RelationsEditor, UpDownNavigator } from '@hcengineering/view-resources'
   import ProjectPresenter from '../../projects/ProjectPresenter.svelte'
   import { InboxNotificationsClientImpl } from '@hcengineering/notification-resources'
   import { Analytics } from '@hcengineering/analytics'
@@ -96,15 +96,22 @@
 
   let issueId: Ref<Issue> | undefined
 
-  $: {
-    issueLoaded = false
-    void getIssueIdByIdentifier(_id).then((res) => {
-      issueId = res ?? (_id as Ref<Issue>)
+  let issueIdRequest = 0
 
-      if (lastId === undefined) {
-        lastId = issueId
-      }
-    })
+  $: void resolveIssueId(_id)
+
+  async function resolveIssueId(id: string): Promise<void> {
+    const request = ++issueIdRequest
+    issueLoaded = false
+    try {
+      const resolved = await getIssueIdByIdentifier(id)
+      if (request !== issueIdRequest) return
+
+      issueId = resolved ?? (id as Ref<Issue>)
+      lastId ??= issueId
+    } catch (err) {
+      if (request === issueIdRequest) Analytics.handleError(err)
+    }
   }
 
   $: read(issueId)
@@ -118,6 +125,7 @@
   }
 
   onDestroy(async () => {
+    issueIdRequest++
     if (issueId === undefined) return
     void inboxClient.readDoc(issueId)
   })
@@ -273,6 +281,9 @@
       {#if !embedded && issue.space}
         <ProjectPresenter value={issue.space} openIssues={true} />
         <span class="breadcrumb-separator">›</span>
+      {/if}
+      {#if !embedded && innerWidth >= 600 && issue.attachedTo !== tracker.ids.NoParent}
+        <ParentsNavigator element={issue} />
       {/if}
       {#if embedded}
         <DocNavLink noUnderline object={issue}>
