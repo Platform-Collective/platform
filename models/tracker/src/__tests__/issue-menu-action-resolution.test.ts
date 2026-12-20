@@ -57,7 +57,7 @@ const { popupFixture, menuRows, openMenus, uiSource, joinPath } = jest.requireAc
 const source = joinPath(require.resolve('@hcengineering/view-resources/package.json'), '..', 'src')
 const trackerResources = joinPath(uiSource, '../../../plugins/tracker-resources/src')
 
-function createClient(): ActionClient {
+function createClient (): ActionClient {
   const builder = new Builder()
   createCoreModel(builder)
   createViewModel(builder)
@@ -77,7 +77,7 @@ function createClient(): ActionClient {
   }
 }
 
-function documentOf(_class: Ref<Class<Doc>>, id: string): Doc {
+function documentOf (_class: Ref<Class<Doc>>, id: string): Doc {
   return {
     _id: id as Ref<Doc>,
     _class,
@@ -87,7 +87,7 @@ function documentOf(_class: Ref<Class<Doc>>, id: string): Doc {
   }
 }
 
-async function mountResolvedMenu(
+async function mountResolvedMenu (
   object: Doc | Doc[],
   excludedActions: string[] = []
 ): Promise<{
@@ -136,7 +136,7 @@ async function mountResolvedMenu(
     }
   })
   const { showMenu } = fixture.runtime.load(joinPath(source, 'actions.ts')) as {
-    showMenu: (event: MouseEvent, props: { object: Doc | Doc[]; excludedActions: string[] }) => void
+    showMenu: (event: MouseEvent, props: { object: Doc | Doc[], excludedActions: string[] }) => void
   }
   fixture.mountFrame()
   showMenu(new MouseEvent('contextmenu'), { object, excludedActions })

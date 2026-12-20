@@ -46,7 +46,7 @@ import { restrictionStore } from './utils'
  *
  * @public
  */
-export function normalizeActionContext<T extends Doc>(doc: T | T[] | undefined): T | T[] | undefined {
+export function normalizeActionContext<T extends Doc> (doc: T | T[] | undefined): T | T[] | undefined {
   if (Array.isArray(doc) && doc.length === 1) {
     return doc[0]
   }
@@ -56,7 +56,7 @@ export function normalizeActionContext<T extends Doc>(doc: T | T[] | undefined):
 /**
  * @public
  */
-export function getSelection(focus: FocusSelection, selection: SelectionStore): Doc[] {
+export function getSelection (focus: FocusSelection, selection: SelectionStore): Doc[] {
   let docs: Doc[] = []
   if (selection.docs.length > 0) {
     docs = selection.docs
@@ -80,7 +80,7 @@ addRefreshListener(() => {
  * So if we have contribution for Doc, Space and we ask for Project and derivedFrom=Space,
  * we won't receive Doc contribution but receive Space ones.
  */
-export async function getActions(
+export async function getActions (
   client: Client,
   doc: Doc | Doc[],
   derived: Ref<Class<Doc>> = core.class.Doc,
@@ -103,7 +103,7 @@ export async function getActions(
   return filteredActions
 }
 
-export async function filterAvailableActions(
+export async function filterAvailableActions (
   actions: Action[],
   client: Client,
   doc: Doc | Doc[],
@@ -133,7 +133,7 @@ export async function filterAvailableActions(
 }
 
 /** @public */
-export async function invokeAction(
+export async function invokeAction (
   object: Doc | Doc[],
   evt: Event,
   action: Action,
@@ -147,7 +147,7 @@ export async function invokeAction(
   })
 }
 
-export async function getContextActions(
+export async function getContextActions (
   client: Client,
   doc: Doc | Doc[],
   context: {
@@ -164,7 +164,7 @@ export async function getContextActions(
   return result
 }
 
-function getKeyboardActionsSync(
+function getKeyboardActionsSync (
   client: Client,
   doc: Doc | Doc[],
   derived: Ref<Class<Doc>> = core.class.Doc,
@@ -186,7 +186,7 @@ function getKeyboardActionsSync(
   return filteredActions
 }
 
-function filterAvailableActionsSync(
+function filterAvailableActionsSync (
   actions: Action[],
   client: Client,
   doc: Doc | Doc[],
@@ -209,7 +209,7 @@ function filterAvailableActionsSync(
   return result
 }
 
-export function getContextActionsSync(
+export function getContextActionsSync (
   client: Client,
   doc: Doc | Doc[],
   context: {
@@ -225,7 +225,7 @@ export function getContextActionsSync(
   return result
 }
 
-function getIgnoreActions(ignoreActions: Array<Ref<Action> | ActionIgnore>, doc: Doc): Array<Ref<Action>> {
+function getIgnoreActions (ignoreActions: Array<Ref<Action> | ActionIgnore>, doc: Doc): Array<Ref<Action>> {
   const ignore: Array<Ref<Action>> = []
   const h = getClient().getHierarchy()
   for (const a of ignoreActions) {
@@ -243,7 +243,7 @@ function getIgnoreActions(ignoreActions: Array<Ref<Action> | ActionIgnore>, doc:
 /**
  * @public
  */
-export function filterActions(
+export function filterActions (
   client: Client,
   doc: Doc | Doc[],
   actions: Array<WithLookup<Action>>,
@@ -259,7 +259,7 @@ export function filterActions(
   return overridden.size > 0 ? applicable.filter((action) => !overridden.has(action._id)) : applicable
 }
 
-function filterActionsForDoc(
+function filterActionsForDoc (
   client: Client,
   doc: Doc,
   actions: Array<WithLookup<Action>>,
@@ -332,7 +332,7 @@ restrictionStore.subscribe((v) => {
   disableActions = v.disableActions
 })
 
-export function showMenu(ev: MouseEvent, props: any, onClose?: (result: any) => void | Promise<void>): void {
+export function showMenu (ev: MouseEvent, props: any, onClose?: (result: any) => void | Promise<void>): void {
   ev.stopPropagation()
   ev.preventDefault()
   if (disableActions) return

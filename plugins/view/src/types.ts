@@ -882,7 +882,7 @@ export interface ToggleViewOption extends ViewOption {
 export interface DropdownViewOption extends ViewOption {
   type: 'dropdown'
   defaultValue: string
-  values: Array<{ label: IntlString; id: string; hidden?: (viewOptions: ViewOptions) => boolean }>
+  values: Array<{ label: IntlString, id: string, hidden?: (viewOptions: ViewOptions) => boolean }>
 }
 
 /**

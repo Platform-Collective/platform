@@ -7,7 +7,7 @@ const RELATIONS = ['Add relation', 'New sub-issue']
 
 const entry = (label: string): Action => ({ label: label as IntlString, action: jest.fn(async () => {}) })
 
-async function openMenu(relations?: (fixture: PopupFixture) => Action[]): Promise<PopupFixture> {
+async function openMenu (relations?: (fixture: PopupFixture) => Action[]): Promise<PopupFixture> {
   const fixture = popupFixture()
   fixture.mountFrame()
   fixture.showPopup(fixture.Menu, {
@@ -27,46 +27,46 @@ async function openMenu(relations?: (fixture: PopupFixture) => Action[]): Promis
   return fixture
 }
 
-function itemsOf(popup: Element): HTMLButtonElement[] {
+function itemsOf (popup: Element): HTMLButtonElement[] {
   return Array.from(popup.querySelectorAll('button.ap-menuItem'))
 }
 
-function labelsOf(popup: Element): Array<string | undefined> {
+function labelsOf (popup: Element): Array<string | undefined> {
   return Array.from(popup.querySelectorAll('button.ap-menuItem'), (item) => item.textContent?.trim())
 }
 
-function menu(): Element {
+function menu (): Element {
   return openMenus()[0]
 }
 
-function submenuRow(): HTMLButtonElement {
+function submenuRow (): HTMLButtonElement {
   expect(labelsOf(menu())).toEqual(['Open', 'Relations', 'Delete'])
   return itemsOf(menu())[1]
 }
 
-function popupAt(depth: number): Element {
+function popupAt (depth: number): Element {
   return openMenus()[depth]
 }
 
-function submenu(depth: number = 1): Element {
+function submenu (depth: number = 1): Element {
   expect(openMenus()).toHaveLength(depth + 1)
   return popupAt(depth)
 }
 
-function press(key: string): void {
+function press (key: string): void {
   document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 }
 
-function pressEnter(): void {
+function pressEnter (): void {
   press('Enter')
   ;(document.activeElement as HTMLButtonElement | null)?.click()
 }
 
-function movePointer(screenX: number, screenY: number): void {
+function movePointer (screenX: number, screenY: number): void {
   window.dispatchEvent(new MouseEvent('mousemove', { screenX, screenY }))
 }
 
-async function clickSubmenuRowAfter(move: () => void | Promise<void>): Promise<Array<string | undefined>> {
+async function clickSubmenuRowAfter (move: () => void | Promise<void>): Promise<Array<string | undefined>> {
   const fixture = await openMenu()
   try {
     await move()
@@ -79,7 +79,7 @@ async function clickSubmenuRowAfter(move: () => void | Promise<void>): Promise<A
   }
 }
 
-async function openSubmenuWithKeyboard(fixture: PopupFixture): Promise<void> {
+async function openSubmenuWithKeyboard (fixture: PopupFixture): Promise<void> {
   press('ArrowDown')
   press('ArrowRight')
   await fixture.runtime.tick()

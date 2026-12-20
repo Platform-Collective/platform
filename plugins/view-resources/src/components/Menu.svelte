@@ -59,7 +59,7 @@
   }
 
   function submenuActions(resolved: ResolvedMenuAction[]): Action[] {
-    const submenus = new Map<IntlString, { menu: ActionMenu; entries: ResolvedMenuAction[] }>()
+    const submenus = new Map<IntlString, { menu: ActionMenu, entries: ResolvedMenuAction[] }>()
     for (const entry of resolved) {
       const menu = entry.context.menu
       if (menu !== undefined) {
