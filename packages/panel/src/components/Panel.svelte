@@ -86,7 +86,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined
   let updateGeneration = 0
   let mobileScrollElement: HTMLElement | undefined | null
-  let lastMobileScroll: { element: HTMLElement; objectId: Doc['_id'] } | undefined
+  let lastMobileScroll: { element: HTMLElement, objectId: Doc['_id'] } | undefined
   let panel: Panel
 
   let activityRef: SvelteComponent | undefined

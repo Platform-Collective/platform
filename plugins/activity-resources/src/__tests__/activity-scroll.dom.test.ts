@@ -20,9 +20,8 @@ import type * as PanelModule from '../../../../packages/panel/src/components/Pan
 import type * as ActivityStore from '../activity'
 import type * as ActivityModule from '../components/Activity.svelte'
 
-const { default: activity, activityId } = jest.requireActual<typeof import('@hcengineering/activity')>(
-  '@hcengineering/activity'
-)
+const { default: activity, activityId } =
+  jest.requireActual<typeof import('@hcengineering/activity')>('@hcengineering/activity')
 
 const TARGET = 'comment-15' as Ref<ActivityMessage>
 const OTHER_TARGET = 'comment-3' as Ref<ActivityMessage>
