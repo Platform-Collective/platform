@@ -133,10 +133,17 @@ describe('menu row that opens a submenu', () => {
     }
   })
 
-  it('ignores the right arrow when no row is active', async () => {
-    const fixture = await openMenu()
+  it('ignores the right arrow when no row exists', async () => {
+    const fixture = popupFixture()
+    fixture.mountFrame()
+    fixture.showPopup(fixture.Menu, { actions: [] })
+    await fixture.runtime.tick()
     try {
-      expect(() => press('ArrowRight')).not.toThrow()
+      const emptyMenu = menu().querySelector('.antiPopup')
+      expect(emptyMenu).not.toBeNull()
+      expect(() =>
+        emptyMenu?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+      ).not.toThrow()
       expect(openMenus()).toHaveLength(1)
     } finally {
       fixture.closeAll()
