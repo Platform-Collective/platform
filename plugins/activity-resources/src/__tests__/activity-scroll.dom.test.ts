@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { ActivityMessage } from '@hcengineering/activity'
+import type * as ActivityApi from '@hcengineering/activity'
 import {
   type AccountUuid,
   AccountRole,
@@ -16,12 +16,13 @@ import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
 import { get, readable, type Writable, writable } from 'svelte/store'
 
-import type * as PanelModule from '../../../../packages/panel/src/components/Panel.svelte'
 import type * as ActivityStore from '../activity'
 import type * as ActivityModule from '../components/Activity.svelte'
+import type * as ActivityUtils from '../utils'
 
-const { default: activity, activityId } =
-  jest.requireActual<typeof import('@hcengineering/activity')>('@hcengineering/activity')
+type ActivityMessage = ActivityApi.ActivityMessage
+
+const { default: activity, activityId } = jest.requireActual<typeof ActivityApi>('@hcengineering/activity')
 
 const TARGET = 'comment-15' as Ref<ActivityMessage>
 const OTHER_TARGET = 'comment-3' as Ref<ActivityMessage>
@@ -199,7 +200,7 @@ let mockScrolledIntoView: HTMLElement[] = []
 let clearMessageInLocation: () => void
 let messageInFocus: Writable<Ref<ActivityMessage> | undefined>
 let feed: SvelteComponent | undefined
-let panel: InstanceType<(typeof PanelModule)['default']> | undefined
+let panel: SvelteComponent | undefined
 let boundary: HTMLElement | undefined
 
 beforeAll(() => {
@@ -220,7 +221,7 @@ beforeAll(() => {
   })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: mockScrollTo })
   Activity = jest.requireActual<typeof ActivityModule>('../components/Activity.svelte').default
-  const { shouldScrollToActivity } = jest.requireActual<typeof import('../utils')>('../utils')
+  const { shouldScrollToActivity } = jest.requireActual<typeof ActivityUtils>('../utils')
   addLocation(activityId, async () => ({
     default: async () => ({ function: { ShouldScrollToActivity: shouldScrollToActivity } })
   }))
@@ -415,7 +416,7 @@ describe('the scroll position of the activity feed', () => {
 })
 
 function openMobilePanel (): HTMLElement {
-  const { default: Panel } = jest.requireActual<typeof PanelModule>(
+  const { default: Panel } = jest.requireActual<{ default: typeof SvelteComponent }>(
     '../../../../packages/panel/src/components/Panel.svelte'
   )
   boundary = document.body.appendChild(document.createElement('div'))
