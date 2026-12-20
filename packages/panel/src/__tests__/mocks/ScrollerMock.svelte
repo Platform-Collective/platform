@@ -12,7 +12,7 @@
     Object.defineProperty(node, 'scrollTop', {
       configurable: true,
       get: () => top,
-      set: (value: number) => {
+      set: (value: number): void => {
         const position = Number(value)
         top = Number.isNaN(position) ? 0 : position
       }

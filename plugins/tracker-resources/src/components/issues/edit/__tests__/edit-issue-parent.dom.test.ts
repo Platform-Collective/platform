@@ -6,6 +6,8 @@ import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
 import { get, readable, writable } from 'svelte/store'
 
+import type * as EditIssueModule from '../EditIssue.svelte'
+
 const ISSUE_CLASS = 'tracker:class:Issue'
 
 const mockNoParent = 'no-parent' as Ref<Issue>
@@ -31,122 +33,174 @@ const mockClient = {
   update: async () => {}
 }
 
-jest.mock('@hcengineering/attachment-resources', () => ({
-  AttachmentStyleBoxCollabEditor: jest.requireActual('./mocks/EmptyMock.svelte').default
-}))
+jest.mock(
+  '@hcengineering/attachment-resources',
+  () => ({
+    AttachmentStyleBoxCollabEditor: jest.requireActual('./mocks/EmptyMock.svelte').default
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/panel', () => ({
-  Panel: jest.requireActual('./mocks/PanelMock.svelte').default
-}))
+jest.mock(
+  '@hcengineering/panel',
+  () => ({
+    Panel: jest.requireActual('./mocks/PanelMock.svelte').default
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/presentation', () => ({
-  __esModule: true,
-  ActionContext: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  ComponentExtensions: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  contextStore: readable({ getLastContext: () => undefined }),
-  createQuery: () => new MockQuery(),
-  default: { metadata: {}, string: { AccessDenied: 'Access denied', Saved: 'Saved' } },
-  getClient: () => mockClient
-}))
+jest.mock(
+  '@hcengineering/presentation',
+  () => ({
+    __esModule: true,
+    ActionContext: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    ComponentExtensions: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    contextStore: readable({ getLastContext: () => undefined }),
+    createQuery: () => new MockQuery(),
+    default: { metadata: {}, string: { AccessDenied: 'Access denied', Saved: 'Saved' } },
+    getClient: () => mockClient
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/setting', () => ({
-  __esModule: true,
-  default: { icon: { Setting: 'setting' }, string: { ClassSetting: 'Class settings' } },
-  settingId: 'setting'
-}))
+jest.mock(
+  '@hcengineering/setting',
+  () => ({
+    __esModule: true,
+    default: { icon: { Setting: 'setting' }, string: { ClassSetting: 'Class settings' } },
+    settingId: 'setting'
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/task-resources', () => ({
-  taskTypeStore: writable(new Map()),
-  typeStore: writable(new Map())
-}))
+jest.mock(
+  '@hcengineering/task-resources',
+  () => ({
+    taskTypeStore: writable(new Map()),
+    typeStore: writable(new Map())
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/tracker', () => ({
-  trackerId: 'tracker',
-  TrackerEvents: { IssueParentUnset: 'IssueParentUnset', IssueTitleUpdated: 'IssueTitleUpdated' }
-}))
+jest.mock(
+  '@hcengineering/tracker',
+  () => ({
+    trackerId: 'tracker',
+    TrackerEvents: { IssueParentUnset: 'IssueParentUnset', IssueTitleUpdated: 'IssueTitleUpdated' }
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/task', () => ({
-  __esModule: true,
-  default: { statusCategory: { UnStarted: 'unstarted' } },
-  makeRank: () => 'rank'
-}))
+jest.mock(
+  '@hcengineering/task',
+  () => ({
+    __esModule: true,
+    default: { statusCategory: { UnStarted: 'unstarted' } },
+    makeRank: () => 'rank'
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/view', () => ({
-  __esModule: true,
-  default: {
-    action: { Open: 'open' },
-    extensions: { EditDocTitleExtension: 'edit-doc-title' },
-    mixin: { ObjectEditorFooter: 'object-editor-footer' }
-  }
-}))
+jest.mock(
+  '@hcengineering/view',
+  () => ({
+    __esModule: true,
+    default: {
+      action: { Open: 'open' },
+      extensions: { EditDocTitleExtension: 'edit-doc-title' },
+      mixin: { ObjectEditorFooter: 'object-editor-footer' }
+    }
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/view-resources', () => ({
-  DocNavLink: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  ParentsNavigator: jest.requireActual('./mocks/ParentsNavigatorMock.svelte').default,
-  RelationsEditor: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  UpDownNavigator: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  accessDeniedStore: writable(false),
-  showMenu: () => {},
-  statusStore: readable({ byId: new Map() })
-}))
+jest.mock(
+  '@hcengineering/view-resources',
+  () => ({
+    DocNavLink: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    ParentsNavigator: jest.requireActual('./mocks/ParentsNavigatorMock.svelte').default,
+    RelationsEditor: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    UpDownNavigator: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    accessDeniedStore: writable(false),
+    showMenu: () => {},
+    statusStore: readable({ byId: new Map() })
+  }),
+  { virtual: true }
+)
 
 jest.mock('@hcengineering/workbench', () => ({ workbenchId: 'workbench' }))
 
-jest.mock('@hcengineering/notification-resources', () => ({
-  InboxNotificationsClientImpl: { getClient: () => ({ readDoc: async () => {} }) }
-}))
+jest.mock(
+  '@hcengineering/notification-resources',
+  () => ({
+    InboxNotificationsClientImpl: { getClient: () => ({ readDoc: async () => {} }) }
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/analytics', () => ({
-  Analytics: { handleEvent: jest.fn(), handleError: jest.fn() }
-}))
+jest.mock(
+  '@hcengineering/analytics',
+  () => ({
+    Analytics: { handleEvent: jest.fn(), handleError: jest.fn() }
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/ui', () => ({
-  Button: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  Component: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  EditBox: jest.requireActual('./mocks/EditBoxMock.svelte').default,
-  FocusHandler: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  Icon: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  Label: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  Spinner: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  IconDetails: 'icon-details',
-  IconForward: 'icon-forward',
-  IconMixin: 'icon-mixin',
-  IconMoreH: 'icon-more-h',
-  closeTooltip: () => {},
-  createFocusManager: () => ({}),
-  getCurrentResolvedLocation: () => {
-    const current = get(mockLocation)
-    return { path: [...current.path], query: current.query, fragment: current.fragment }
-  },
-  getPanelURI: () => '',
-  getPlatformColorDef: () => ({ icon: 'color' }),
-  navigate: (location: Location) => {
-    mockNavigations.push(location)
-    mockLocation.set(location)
-    return true
-  },
-  showPopup: () => {},
-  themeStore: readable({ dark: false }),
-  tooltip: () => {}
-}))
+jest.mock(
+  '@hcengineering/ui',
+  () => ({
+    Button: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    Component: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    EditBox: jest.requireActual('./mocks/EditBoxMock.svelte').default,
+    FocusHandler: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    Icon: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    Label: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    Spinner: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    IconDetails: 'icon-details',
+    IconForward: 'icon-forward',
+    IconMixin: 'icon-mixin',
+    IconMoreH: 'icon-more-h',
+    closeTooltip: () => {},
+    createFocusManager: () => ({}),
+    getCurrentResolvedLocation: () => {
+      const current = get(mockLocation)
+      return { path: [...current.path], query: current.query, fragment: current.fragment }
+    },
+    getPanelURI: () => '',
+    getPlatformColorDef: () => ({ icon: 'color' }),
+    navigate: (location: Location) => {
+      mockNavigations.push(location)
+      mockLocation.set(location)
+      return true
+    },
+    showPopup: () => {},
+    themeStore: readable({ dark: false }),
+    tooltip: () => {}
+  }),
+  { virtual: true }
+)
 
 // Only the identifiers the view and its parent link read from the plugin are of interest here.
-jest.mock('../../../../plugin', () => ({
-  __esModule: true,
-  class: { Issue: ISSUE_CLASS },
-  ids: { NoParent: mockNoParent },
-  icon: { Parent: 'parent', UnsetParent: 'unset-parent' },
-  string: {
-    AddParentIssue: 'Add parent issue',
-    AllIssues: 'All issues',
-    IssueDescriptionPlaceholder: 'Describe the issue',
-    IssueTitlePlaceholder: 'Issue title',
-    OpenParent: 'Open parent',
-    UnsetParentIssue: 'Unset parent issue'
-  },
-  component: { CreateIssue: 'create-issue' },
-  extensions: { EditIssueHeader: 'edit-issue-header', EditIssueTitle: 'edit-issue-title' }
-}))
+jest.mock(
+  '../../../../plugin',
+  () => ({
+    __esModule: true,
+    class: { Issue: ISSUE_CLASS },
+    ids: { NoParent: mockNoParent },
+    icon: { Parent: 'parent', UnsetParent: 'unset-parent' },
+    string: {
+      AddParentIssue: 'Add parent issue',
+      AllIssues: 'All issues',
+      IssueDescriptionPlaceholder: 'Describe the issue',
+      IssueTitlePlaceholder: 'Issue title',
+      OpenParent: 'Open parent',
+      UnsetParentIssue: 'Unset parent issue'
+    },
+    component: { CreateIssue: 'create-issue' },
+    extensions: { EditIssueHeader: 'edit-issue-header', EditIssueTitle: 'edit-issue-title' }
+  }),
+  { virtual: true }
+)
 
 jest.mock('../../../../utils', () => ({
   canEditIssue: async () => false,
@@ -190,7 +244,7 @@ class MockQuery {
     return undefined
   }
 
-  unsubscribe (): void {}
+  unsubscribe(): void {}
 }
 
 interface IssueView {
@@ -198,7 +252,7 @@ interface IssueView {
   open: (identifier: string) => Promise<void>
 }
 
-let EditIssue: typeof import('../EditIssue.svelte').default
+let EditIssue: (typeof EditIssueModule)['default']
 const views: SvelteComponent[] = []
 
 function issue (data: { _id: Ref<Issue>, identifier: string, title: string }, attachedTo: Ref<Issue>): Issue {
@@ -208,13 +262,13 @@ function issue (data: { _id: Ref<Issue>, identifier: string, title: string }, at
     space: 'workspace',
     attachedTo,
     modifiedOn: 0
-  } as unknown as Issue
+  }
 }
 
 mockIssues.push(issue(PARENT, mockNoParent), issue(CHILD, PARENT._id))
 
 beforeAll(() => {
-  EditIssue = jest.requireActual<typeof import('../EditIssue.svelte')>('../EditIssue.svelte').default
+  EditIssue = jest.requireActual<typeof EditIssueModule>('../EditIssue.svelte').default
 })
 
 beforeEach(() => {

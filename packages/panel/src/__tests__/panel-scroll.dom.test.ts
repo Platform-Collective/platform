@@ -4,6 +4,8 @@ import { type Class, type Doc, type Ref, type Space } from '@hcengineering/core'
 import { tick, type SvelteComponent } from 'svelte'
 import { readable } from 'svelte/store'
 
+import type * as PanelModule from '../components/Panel.svelte'
+
 const PAGE = '/workbench/workspace/tracker/WS-7'
 // The address of a linked comment. The activity scrolls to the message, the panel does not position it.
 const LINKED_PAGE = `${PAGE}?message=comment-15`
@@ -19,44 +21,64 @@ function mockShouldScrollToActivity (): boolean {
   return new URL(window.location.href).searchParams.has('message')
 }
 
-jest.mock('@hcengineering/core', () => ({
-  AccountRole: { DocGuest: 'DocGuest' },
-  getCurrentAccount: () => ({ role: 'User' })
-}))
+jest.mock(
+  '@hcengineering/core',
+  () => ({
+    AccountRole: { DocGuest: 'DocGuest' },
+    getCurrentAccount: () => ({ role: 'User' })
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/activity', () => ({
-  __esModule: true,
-  default: {
-    component: { Activity: jest.requireActual('./mocks/ActivityMock.svelte').default },
-    function: { ShouldScrollToActivity: 'should-scroll-to-activity' }
-  }
-}))
+jest.mock(
+  '@hcengineering/activity',
+  () => ({
+    __esModule: true,
+    default: {
+      component: { Activity: jest.requireActual('./mocks/ActivityMock.svelte').default },
+      function: { ShouldScrollToActivity: 'should-scroll-to-activity' }
+    }
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/platform', () => ({
-  getResource: () => Promise.resolve(mockShouldScrollToActivity)
-}))
+jest.mock(
+  '@hcengineering/platform',
+  () => ({
+    getResource: async () => mockShouldScrollToActivity()
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/presence', () => ({
-  __esModule: true,
-  default: { component: { Presence: jest.requireActual('./mocks/EmptyMock.svelte').default } }
-}))
+jest.mock(
+  '@hcengineering/presence',
+  () => ({
+    __esModule: true,
+    default: { component: { Presence: jest.requireActual('./mocks/EmptyMock.svelte').default } }
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/ui', () => ({
-  Component: jest.requireActual('./mocks/ComponentMock.svelte').default,
-  Panel: jest.requireActual('./mocks/PanelMock.svelte').default,
-  Scroller: jest.requireActual('./mocks/ScrollerMock.svelte').default,
-  deviceOptionsStore: readable({ isMobile: false }),
-  printModeStore: readable(false),
-  resizeObserver: () => {}
-}))
+jest.mock(
+  '@hcengineering/ui',
+  () => ({
+    Component: jest.requireActual('./mocks/ComponentMock.svelte').default,
+    Panel: jest.requireActual('./mocks/PanelMock.svelte').default,
+    Scroller: jest.requireActual('./mocks/ScrollerMock.svelte').default,
+    deviceOptionsStore: readable({ isMobile: false }),
+    printModeStore: readable(false),
+    resizeObserver: () => {}
+  }),
+  { virtual: true }
+)
 
-let Panel: typeof import('../components/Panel.svelte').default
+let Panel: (typeof PanelModule)['default']
 let panel: SvelteComponent | undefined
 let target: HTMLElement | undefined
 let updates = 0
 
 beforeAll(() => {
-  Panel = jest.requireActual<typeof import('../components/Panel.svelte')>('../components/Panel.svelte').default
+  Panel = jest.requireActual<typeof PanelModule>('../components/Panel.svelte').default
 })
 
 beforeEach(() => {

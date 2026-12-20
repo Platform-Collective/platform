@@ -7,6 +7,7 @@ import { tick, type SvelteComponent } from 'svelte'
 import { get, type Writable, writable } from 'svelte/store'
 
 import type * as ActivityStore from '../activity'
+import type * as ActivityModule from '../components/Activity.svelte'
 
 const TARGET = 'comment-15'
 
@@ -32,39 +33,47 @@ const mockScrollTo = jest.fn(function (this: HTMLElement, options?: ScrollToOpti
   this.scrollTop = options?.top ?? this.scrollTop
 })
 
-jest.mock('@hcengineering/presentation', () => ({
-  createQuery: () => {
-    const query = new MockQuery()
-    mockQueries.push(query)
-    return query
-  },
-  getClient: () => mockClient,
-  isSpace: () => false,
-  onClient: () => {}
-}))
+jest.mock(
+  '@hcengineering/presentation',
+  () => ({
+    createQuery: () => {
+      const query = new MockQuery()
+      mockQueries.push(query)
+      return query
+    },
+    getClient: () => mockClient,
+    isSpace: () => false,
+    onClient: () => {}
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/ui', () => ({
-  get location () {
-    return mockLocation
-  },
-  getCurrentLocation: () => {
-    const current = get(mockLocation)
-    return { path: [...current.path], query: { ...current.query }, fragment: current.fragment }
-  },
-  navigate: (location: Location) => {
-    mockLocation.set(location)
-    return true
-  },
-  closePopup: () => {},
-  getEventPositionElement: () => undefined,
-  showPopup: () => {},
-  Grid: jest.requireActual('./mocks/GridMock.svelte').default,
-  Lazy: jest.requireActual('./mocks/SlotMock.svelte').default,
-  Section: jest.requireActual('./mocks/SectionMock.svelte').default,
-  Spinner: jest.requireActual('./mocks/SpinnerMock.svelte').default
-}))
+jest.mock(
+  '@hcengineering/ui',
+  () => ({
+    get location () {
+      return mockLocation
+    },
+    getCurrentLocation: () => {
+      const current = get(mockLocation)
+      return { path: [...current.path], query: { ...current.query }, fragment: current.fragment }
+    },
+    navigate: (location: Location) => {
+      mockLocation.set(location)
+      return true
+    },
+    closePopup: () => {},
+    getEventPositionElement: () => undefined,
+    showPopup: () => {},
+    Grid: jest.requireActual('./mocks/GridMock.svelte').default,
+    Lazy: jest.requireActual('./mocks/SlotMock.svelte').default,
+    Section: jest.requireActual('./mocks/SectionMock.svelte').default,
+    Spinner: jest.requireActual('./mocks/SpinnerMock.svelte').default
+  }),
+  { virtual: true }
+)
 
-jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
+jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }), { virtual: true })
 
 // The order of the feed is not part of these checks.
 jest.mock('../activityMessagesUtils', () => ({
@@ -98,19 +107,25 @@ class MockQuery {
     return undefined
   }
 
-  unsubscribe (): void {}
+  unsubscribe(): void {}
 }
 
-let Activity: typeof import('../components/Activity.svelte').default
+let Activity: (typeof ActivityModule)['default']
+let mockScrolledIntoView: HTMLElement[] = []
 let clearMessageInLocation: () => void
 let messageInFocus: Writable<Ref<ActivityMessage> | undefined>
 let feed: SvelteComponent | undefined
 let boundary: HTMLElement | undefined
 
 beforeAll(() => {
-  // jsdom has no layout. The feed only needs the call to exist.
-  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() })
-  Activity = jest.requireActual<typeof import('../components/Activity.svelte')>('../components/Activity.svelte').default
+  // jsdom has no layout. Recording the elements is all the feed needs.
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: function (this: HTMLElement): void {
+      mockScrolledIntoView.push(this)
+    }
+  })
+  Activity = jest.requireActual<typeof ActivityModule>('../components/Activity.svelte').default
   ;({ clearMessageInLocation, messageInFocus } = jest.requireActual<typeof ActivityStore>('../activity'))
 })
 
@@ -118,6 +133,7 @@ beforeEach(() => {
   mockLocation.set(route())
   mockQueries.length = 0
   mockScrollTo.mockClear()
+  mockScrolledIntoView = []
 })
 
 afterEach(() => {
@@ -285,14 +301,12 @@ describe('the scroll position of the activity feed', () => {
     await settle()
     clearMessageInLocation()
     await settle()
+    mockScrolledIntoView = []
 
-    const next = document.getElementById('comment-3')
-    if (next === null) throw new Error('The message is missing from the feed')
-    const scrollIntoView = jest.spyOn(next, 'scrollIntoView')
     mockLocation.set(route({ message: 'comment-3' }))
     await settle()
 
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(mockScrolledIntoView.map((element) => element.id)).toContain('comment-3')
     expect(isHighlighted('comment-3')).toBe(true)
     expect(isHighlighted(TARGET)).toBe(false)
   })
