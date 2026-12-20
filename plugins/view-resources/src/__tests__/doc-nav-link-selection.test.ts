@@ -27,6 +27,7 @@ const mockClient = {
 }
 
 jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@hcengineering/platform'),
   getMetadata: (key: string) => mockMetadata.get(key)
 }))
 jest.mock('@hcengineering/presentation', () => ({
@@ -66,6 +67,7 @@ jest.mock('../utils', () => ({
 
 const components: DocNavLinkFixture[] = []
 
+// Runs pending timers, including the one in which jsdom follows a link.
 async function flush (): Promise<void> {
   await new Promise<void>((resolve) => {
     setTimeout(resolve, 0)
@@ -119,6 +121,7 @@ test('while the address is still unresolved, a click is left to the browser', as
   expect(placeholder.startsWith('#')).toBe(true)
 
   const event = click(link)
+  await flush()
 
   expect(event.defaultPrevented).toBe(false)
   expect(window.location.hash).toBe(placeholder)
@@ -153,6 +156,7 @@ test('a click that ends on selected title text does not follow the unresolved ad
   selectText(link)
 
   const event = click(link)
+  await flush()
 
   expect(event.defaultPrevented).toBe(true)
   expect(window.location.hash).toBe('')

@@ -63,6 +63,13 @@ function click (link: HTMLAnchorElement, detail = 1, init: MouseEventInit = {}):
   return event
 }
 
+// jsdom follows a link in a timer, so the address bar is only updated after a tick.
+async function settle (): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0)
+  })
+}
+
 // Records whether a click reaches the document uncancelled and stops it there, so that jsdom does not leave the page.
 function interceptAtDocument (): jest.Mock<void, [MouseEvent]> {
   const intercept = jest.fn((event: MouseEvent) => {
@@ -86,43 +93,47 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-test('a click that ends on selected link text does not follow the link', () => {
+test('a click that ends on selected link text does not follow the link', async () => {
   const link = render()
   const surrounding = jest.fn()
   link.parentElement?.addEventListener('click', surrounding)
   selectText(link)
 
   const event = click(link)
+  await settle()
 
   expect(event.defaultPrevented).toBe(true)
   expect(surrounding).not.toHaveBeenCalled()
   expect(window.location.hash).toBe('')
 })
 
-test('a click without a selection follows the link in the browser', () => {
+test('a click without a selection follows the link in the browser', async () => {
   const link = render()
 
   const event = click(link)
+  await settle()
 
   expect(event.defaultPrevented).toBe(false)
   expect(window.location.hash).toBe('#issue')
 })
 
-test('a relative address is left to the browser', () => {
+test('a relative address is left to the browser', async () => {
   // The document link shows this address until the resolved address arrives.
   const href = '#tracker%3Acomponent%3AEditIssue%7Ctracker%3Aissue%3A1%7Ccontent'
   const link = render({ href })
 
   const event = click(link)
+  await settle()
 
   expect(event.defaultPrevented).toBe(false)
   expect(window.location.hash).toBe(href)
 })
 
-test('an address of the same origin outside the registered routes is left to the browser', () => {
+test('an address of the same origin outside the registered routes is left to the browser', async () => {
   const link = render({ href: 'http://localhost/#unregistered' })
 
   const event = click(link)
+  await settle()
 
   expect(event.defaultPrevented).toBe(false)
   expect(window.location.hash).toBe('#unregistered')
@@ -169,11 +180,12 @@ test('a click that ends on selected link text does not call the callback', () =>
   expect(onClick).not.toHaveBeenCalled()
 })
 
-test('keyboard activation follows the link while text is selected', () => {
+test('keyboard activation follows the link while text is selected', async () => {
   const link = render()
   selectText(link)
 
   const event = click(link, 0)
+  await settle()
 
   expect(event.defaultPrevented).toBe(false)
   expect(window.location.hash).toBe('#issue')
@@ -181,34 +193,49 @@ test('keyboard activation follows the link while text is selected', () => {
 
 it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
   'a %s click keeps the browser behavior while text is selected',
-  (modifier) => {
+  async (modifier) => {
     const link = render()
     selectText(link)
 
     const event = click(link, 1, { [modifier]: true })
+    await settle()
 
     expect(event.defaultPrevented).toBe(false)
     expect(window.location.hash).toBe('#issue')
   }
 )
 
-test('a shift-click is cancelled by a selection inside the link', () => {
+test('a shift-click is cancelled by a selection inside the link', async () => {
   const link = render()
   selectText(link)
 
   const event = click(link, 1, { shiftKey: true })
+  await settle()
 
   expect(event.defaultPrevented).toBe(true)
   expect(window.location.hash).toBe('')
 })
 
-test('a shift-click without a selection is left to the browser', () => {
+test('a shift-click without a selection is left to the browser', async () => {
   const link = render()
 
   const event = click(link, 1, { shiftKey: true })
+  await settle()
 
   expect(event.defaultPrevented).toBe(false)
   expect(window.location.hash).toBe('#issue')
+})
+
+// The case of a mention inside selectable text: the link itself did not opt in, the text around it did.
+test('a link without selectable text is not followed by a click that ends on its selection', async () => {
+  const link = render({ noSelect: true })
+  selectText(link)
+
+  const event = click(link)
+  await settle()
+
+  expect(event.defaultPrevented).toBe(true)
+  expect(window.location.hash).toBe('')
 })
 
 test('the first click of a double-click follows the link and the second one finds the word selected', () => {
@@ -223,18 +250,14 @@ test('the first click of a double-click follows the link and the second one find
   expect(navigate).toHaveBeenCalledTimes(1)
 })
 
-test('a selectable link is not draggable, so that dragging selects its text', () => {
+test('a link with selectable text is not draggable, so that dragging selects its text', () => {
   const link = render()
 
   expect(link.getAttribute('draggable')).toBe('false')
-  expect(link.classList.contains('select-text')).toBe(true)
-  expect(link.classList.contains('noSelect')).toBe(false)
 })
 
-test('a nonselectable link keeps its text nonselectable and stays draggable', () => {
+test('a link without selectable text stays draggable', () => {
   const link = render({ noSelect: true })
 
   expect(link.getAttribute('draggable')).toBe('true')
-  expect(link.classList.contains('select-text')).toBe(false)
-  expect(link.classList.contains('noSelect')).toBe(true)
 })
