@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { writable } from 'svelte/store'
-import type { DeviceOptions } from '../../../../../packages/ui/src/types'
+import type { DeviceOptions } from '@hcengineering/ui'
 
 export { default as ButtonIcon } from '../../../../../packages/ui/src/components/ButtonIcon.svelte'
 export { default as IconMoreH } from '../../../../../packages/ui/src/components/icons/MoreH.svelte'
@@ -9,10 +9,15 @@ export { default as IconMoreV } from '../../../../../packages/ui/src/components/
 export { default as Label } from '../../../../../packages/ui/src/components/Label.svelte'
 export { default as Menu } from '../../../../../packages/ui/src/components/Menu.svelte'
 export { default as Popup } from '../../../../../packages/ui/src/components/Popup.svelte'
-export { closePopup, getEventPositionElement, popupstore, showPopup } from '../../../../../packages/ui/src/popups'
-export { modalStore } from '../../../../../packages/ui/src/modals'
 export { resizeObserver } from './resize'
-export type { Action } from '../../../../../packages/ui/src/types'
+
+type Ui = typeof import('@hcengineering/ui')
+
+// Load the real stores in Jest without compiling sibling package sources as part of this package.
+export const { closePopup, getEventPositionElement, popupstore, showPopup } = jest.requireActual<
+Pick<Ui, 'closePopup' | 'getEventPositionElement' | 'popupstore' | 'showPopup'>
+>('../../../../../packages/ui/src/popups')
+export const { modalStore } = jest.requireActual<Pick<Ui, 'modalStore'>>('../../../../../packages/ui/src/modals')
 
 export const testing = true
 export const checkAdaptiveMatching = (): boolean => false
