@@ -299,14 +299,26 @@ describe('shared menu keyboard navigation', () => {
   it('activates the second action after hovering the third and pressing ArrowUp then Enter', async () => {
     const [first, , third] = openMenu()
     await flush()
+    expect(document.activeElement).toBe(first)
     await hover(third)
     expect(third.classList.contains('hover')).toBe(true)
-    expect(document.activeElement).toBe(first)
 
     keyDown('ArrowUp')
     await flush()
     activateButton('Enter')
     expect(runAction.mock.calls).toEqual([['Second action']])
+  })
+
+  it.each(['Enter', ' '])('activates the hovered third action directly with %j', async (key) => {
+    const [first, , third] = openMenu()
+    await flush()
+    expect(document.activeElement).toBe(first)
+    await hover(third)
+    expect(third.classList.contains('hover')).toBe(true)
+
+    activateButton(key)
+    await flush()
+    expect(runAction.mock.calls).toEqual([['Third action']])
   })
 
   it('aligns focus and highlight at both ends of the menu', async () => {
@@ -343,10 +355,12 @@ describe('shared menu keyboard navigation', () => {
   it('preserves header input focus and its native arrow keys while an action is highlighted', async () => {
     const [, , third] = openMenu()
     await flush()
-    await hover(third)
     const input = target.querySelector('input')
     if (input == null) throw new Error('Expected a menu header input')
     input.focus()
+    await hover(third)
+    expect(document.activeElement).toBe(input)
+    expect(third.classList.contains('hover')).toBe(true)
 
     for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
       expect(keyDown(key)).toBe(true)
