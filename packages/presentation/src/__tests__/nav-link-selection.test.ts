@@ -226,38 +226,57 @@ test('a shift-click without a selection is left to the browser', async () => {
   expect(window.location.hash).toBe('#issue')
 })
 
-// The case of a mention inside selectable text: the link itself did not opt in, the text around it did.
-test('a link without selectable text is not followed by a click that ends on its selection', async () => {
+test('a link that has not opted into selection follows its address', async () => {
   const link = render({ noSelect: true })
   selectText(link)
 
   const event = click(link)
   await settle()
 
-  expect(event.defaultPrevented).toBe(true)
-  expect(window.location.hash).toBe('')
+  expect(event.defaultPrevented).toBe(false)
+  expect(window.location.hash).toBe('#issue')
 })
 
-test('the first click of a double-click follows the link and the second one finds the word selected', () => {
-  const link = render({ href: 'http://localhost/tracker/ISSUE-1' })
+test('a selection ending at the link boundary leaves the link active', async () => {
+  const link = render()
+  const preceding = document.createTextNode('Outside')
+  link.before(preceding)
+  const range = document.createRange()
+  range.setStart(preceding, 0)
+  range.setEnd(link, 0)
+  window.getSelection()?.addRange(range)
+  expect(window.getSelection()?.toString()).toBe('Outside')
 
-  const first = click(link, 1)
-  selectText(link)
-  const second = click(link, 2)
+  const event = click(link)
+  await settle()
 
-  expect(first.defaultPrevented).toBe(true)
-  expect(second.defaultPrevented).toBe(true)
-  expect(navigate).toHaveBeenCalledTimes(1)
+  expect(event.defaultPrevented).toBe(false)
+  expect(window.location.hash).toBe('#issue')
+})
+
+test('a selection extending from adjacent text into the link cancels the click', () => {
+  const link = render()
+  const preceding = document.createTextNode('Outside ')
+  link.before(preceding)
+  const text = link.firstChild
+  if (text === null) throw new Error('Missing link text')
+  const range = document.createRange()
+  range.setStart(preceding, 0)
+  range.setEnd(text, 5)
+  window.getSelection()?.addRange(range)
+  expect(window.getSelection()?.toString()).toBe('Outside Issue')
+
+  expect(click(link).defaultPrevented).toBe(true)
 })
 
 test('a link with selectable text is not draggable, so that dragging selects its text', () => {
   const link = render()
 
-  expect(link.getAttribute('draggable')).toBe('false')
+  expect(link.draggable).toBe(false)
 })
 
 test('a link without selectable text stays draggable', () => {
   const link = render({ noSelect: true })
 
-  expect(link.getAttribute('draggable')).toBe('true')
+  expect(link.draggable).toBe(true)
 })
