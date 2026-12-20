@@ -7,11 +7,15 @@
   export let isRemovable: boolean
 
   const dispatch = createEventDispatcher<{ remove: void }>()
+
+  function remove (): void {
+    dispatch('remove')
+  }
 </script>
 
 <div style:background-color={backgroundColor}>
   <span>{label}</span>
   {#if isRemovable}
-    <button type="button" aria-label="Remove {label}" on:click={() => dispatch('remove')}>×</button>
+    <button type="button" aria-label="Remove {label}" on:click={remove}>×</button>
   {/if}
 </div>

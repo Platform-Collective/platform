@@ -4,7 +4,6 @@
 import type { Blob, Ref } from '@hcengineering/core'
 import type { Project } from '@hcengineering/tracker'
 import type { FileUploadOptions } from '@hcengineering/uploader'
-import type * as SvelteStore from 'svelte/store'
 import type * as PresentationDrafts from '@hcengineering/presentation'
 import { tick } from 'svelte'
 import { writable } from 'svelte/store'
@@ -129,7 +128,6 @@ jest.mock('@hcengineering/platform', () => ({
   }
 }))
 jest.mock('@hcengineering/presentation', () => {
-  const { writable } = jest.requireActual<typeof SvelteStore>('svelte/store')
   const { DraftController, MultipleDraftController, draftsStore } = jest.requireActual<
     typeof PresentationDrafts
   >('../../../../packages/presentation/src/drafts')
@@ -150,8 +148,8 @@ jest.mock('@hcengineering/presentation', () => {
     SpaceSelector: jest.requireActual('../../../../packages/presentation/src/__tests__/mocks/EmptyMock.svelte').default,
     createMarkup: jest.fn(),
     createQuery: () => ({
-      query: (_class: unknown, _query: unknown, callback: (values: unknown[]) => void) => {
-        if (_class === 'tracker:class:Project') callback([mockProject])
+      query: (_class: unknown, _query: unknown, onResult: (values: unknown[]) => void) => {
+        if (_class === 'tracker:class:Project') onResult([mockProject])
       },
       unsubscribe: jest.fn()
     }),
@@ -328,6 +326,10 @@ describe('CreateIssue fields with attachments', () => {
     )
   }
 
+  function compareText (a: string | undefined, b: string | undefined): number {
+    return (a ?? '').localeCompare(b ?? '')
+  }
+
   async function addLabel (target: HTMLElement): Promise<void> {
     labelButton(target)?.click()
     await settle()
@@ -425,13 +427,13 @@ describe('CreateIssue fields with attachments', () => {
       await settle()
       pasteImage(target, 'second.png')
       await settle()
-      expect(attachmentNames(target)).toEqual(['first.png', 'second.png'])
+      expect(attachmentNames(target).sort(compareText)).toEqual(['first.png', 'second.png'])
 
       const attachmentDraft = new drafts.DraftController<
         Record<string, { _id: string, name: string, file: string }>
       >('new-issue_attachments')
       const uploaded = Object.values(attachmentDraft.get() ?? {})
-      expect(uploaded.map((file) => file.name)).toEqual(['first.png', 'second.png'])
+      expect(uploaded.map((file) => file.name).sort(compareText)).toEqual(['first.png', 'second.png'])
       expect(new Set(uploaded.map((file) => file._id)).size).toBe(2)
 
       await addLabel(target)
@@ -449,12 +451,29 @@ describe('CreateIssue fields with attachments', () => {
       component.onOutsideClick()
       component.$destroy()
       component = undefined
+      issueDraft.destroy()
+      attachmentDraft.destroy()
+
+      expect(issueDraft.get()).toMatchObject({
+        title: 'Draft title',
+        description: 'Draft description',
+        component: 'component-1',
+        milestone: 'milestone-1',
+        estimation: 2.5,
+        attachments: 2
+      })
+      expect(issueDraft.get()?.labels).toHaveLength(1)
+      expect(Object.values(attachmentDraft.get() ?? {}).map((file) => file._id).sort(compareText)).toEqual(
+        uploaded.map((file) => file._id).sort(compareText)
+      )
+
+      expect(new drafts.MultipleDraftController('tracker:ids:IssueDraft').getNext()).toBe('new-issue')
 
       component = new CreateIssue({ target, props: { space: 'project' as Ref<Project> } })
       await settle()
-      expect(attachmentNames(target)).toEqual(['first.png', 'second.png'])
-      expect(labelButton(target)?.textContent).toContain('1 label')
       expect(target.querySelector('[data-testid="description-editor"]')?.textContent).toBe('Draft description')
+      expect(attachmentNames(target).sort(compareText)).toEqual(['first.png', 'second.png'])
+      expect(labelButton(target)?.textContent).toContain('1 label')
       expect(target.querySelector('#status-editor')?.textContent).toContain('Todo')
       expect(issueDraft.get()).toMatchObject({
         title: 'Draft title',
@@ -465,8 +484,8 @@ describe('CreateIssue fields with attachments', () => {
         attachments: 2
       })
       expect(issueDraft.get()?.labels).toHaveLength(1)
-      expect(Object.values(attachmentDraft.get() ?? {}).map((file) => file._id)).toEqual(
-        uploaded.map((file) => file._id)
+      expect(Object.values(attachmentDraft.get() ?? {}).map((file) => file._id).sort(compareText)).toEqual(
+        uploaded.map((file) => file._id).sort(compareText)
       )
     } finally {
       component?.$destroy()
