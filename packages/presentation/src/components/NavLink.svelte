@@ -33,14 +33,21 @@
   export let noSelect: boolean = true
   export let maxWidth: string | undefined = undefined
 
-  // A pointer click that ends on selected text inside the link completes a selection. It must not activate the link.
-  function hasTextSelection(target: Node): boolean {
+  function hasSelectedText(link: Node): boolean {
     const selection = window.getSelection()
     if (selection === null || selection.isCollapsed) return false
+
+    const contents = document.createRange()
+    contents.selectNodeContents(link)
     for (let i = 0; i < selection.rangeCount; i++) {
       const range = selection.getRangeAt(i)
-      if (range.collapsed || range.toString() === '') continue
-      if (target.contains(range.commonAncestorContainer) || range.intersectsNode(target)) return true
+      if (!range.intersectsNode(link)) continue
+
+      // Check the text within the link, including when a selection crosses its boundary.
+      const overlap = range.cloneRange()
+      if (range.compareBoundaryPoints(Range.START_TO_START, contents) < 0) overlap.setStart(link, 0)
+      if (range.compareBoundaryPoints(Range.END_TO_END, contents) > 0) overlap.setEnd(link, link.childNodes.length)
+      if (overlap.toString() !== '') return true
     }
     return false
   }
@@ -48,14 +55,15 @@
   function clickHandler(e: MouseEvent): void {
     if (disabled) return
 
-    // Shift is not a modifier here: a shift-drag extends a selection and may end on the link.
+    // Shift-click can extend the selection. Keyboard activation has no click count.
     if (
+      !noSelect &&
       !e.metaKey &&
       !e.ctrlKey &&
       !e.altKey &&
       e.detail > 0 &&
       e.currentTarget instanceof Node &&
-      hasTextSelection(e.currentTarget)
+      hasSelectedText(e.currentTarget)
     ) {
       e.preventDefault()
       e.stopPropagation()
@@ -109,7 +117,6 @@
     class:transparent
     class:fs-bold={accent}
     class:select-text={!noSelect}
-    class:noSelect
     style:flex-shrink={shrink}
     style:max-width={maxWidth}
     {title}
@@ -132,7 +139,6 @@
     style:flex-shrink={shrink}
     style:max-width={maxWidth}
     class:select-text={!noSelect}
-    class:noSelect
     {title}
     on:click={clickHandler}
   >
@@ -145,11 +151,6 @@
   a:not(.antiMention) {
     min-width: 0;
     font-weight: inherit;
-
-    &.noSelect {
-      -webkit-user-select: none;
-      user-select: none;
-    }
 
     &:not(.noOverflow) {
       overflow: hidden;

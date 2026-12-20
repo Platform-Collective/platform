@@ -501,6 +501,8 @@
     border: 1px solid var(--theme-popup-divider);
     border-radius: 0.75rem;
     box-shadow: var(--theme-popup-shadow);
+    -webkit-user-select: none;
+    user-select: none;
 
     &.doublePadding {
       padding: 1rem;
@@ -634,8 +636,8 @@
     border: 1px solid var(--theme-popup-divider);
     border-radius: 0.25rem;
     box-shadow: var(--theme-popup-shadow);
-    -webkit-user-select: text;
-    user-select: text;
+    -webkit-user-select: none;
+    user-select: none;
     display: flex;
     align-items: center;
 

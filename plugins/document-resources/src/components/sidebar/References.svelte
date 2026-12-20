@@ -79,8 +79,8 @@
       flex-grow: 1;
       font-weight: 500;
       color: var(--caption-color);
-      -webkit-user-select: text;
-      user-select: text;
+      -webkit-user-select: none;
+      user-select: none;
     }
   }
 </style>

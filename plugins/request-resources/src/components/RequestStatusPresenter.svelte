@@ -35,8 +35,9 @@
 <style lang="scss">
   .yesno-container {
     max-width: fit-content;
-    -webkit-user-select: text;
-    user-select: text;
+    -webkit-user-select: none;
+    user-select: none;
+
     span {
       margin-left: 0.25rem;
       white-space: nowrap;

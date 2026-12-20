@@ -20,8 +20,8 @@
 
 <style lang="scss">
   .container {
-    user-select: text;
-    -webkit-user-select: text;
+    user-select: none;
+    -webkit-user-select: none;
     font-size: 14px;
     color: var(--theme-content-color);
     &.WARNING {

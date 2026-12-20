@@ -97,8 +97,8 @@
     overflow: auto;
     background: var(--theme-popup-color);
     border-radius: 0.5rem;
-    user-select: text;
-    -webkit-user-select: text;
+    user-select: none;
+    -webkit-user-select: none;
     box-shadow: var(--theme-popup-shadow);
 
     .message {
