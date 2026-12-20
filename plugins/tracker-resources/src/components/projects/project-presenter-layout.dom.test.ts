@@ -51,8 +51,7 @@ async function loadStyles (): Promise<() => void> {
     filename: presenterFilename,
     generate: 'dom',
     css: 'external'
-  }).css?.code
-  if (componentCss === undefined) throw new Error('Project navigation styles were not generated')
+  }).css?.code ?? ''
   const unscopedComponentCss = componentCss.replace(/\.svelte-[\w-]+/g, '')
 
   const globalCss = ['panel.scss', '_layouts.scss']
