@@ -130,9 +130,13 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
   const Menu = fixture.runtime.load(joinPath(source, 'components/Menu.svelte')).default
   fixture.mountFrame()
   fixture.showPopup(Menu, { object, excludedActions })
-  await fixture.runtime.tick()
-  await fixture.runtime.tick()
-  await fixture.runtime.tick()
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const firstRow = openMenus()[0]?.querySelector('button.ap-menuItem')
+    if (firstRow) break
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await fixture.runtime.tick()
+  }
+  expect(openMenus()[0]?.querySelector('button.ap-menuItem')).not.toBeNull()
 
   return {
     rows: () => menuRows(openMenus()[0]),
