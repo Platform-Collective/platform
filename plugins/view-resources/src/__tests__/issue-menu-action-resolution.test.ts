@@ -77,6 +77,7 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
   const client = createClient()
   const platform = jest.requireActual<Record<string, unknown>>('@hcengineering/platform')
   const coreModule = jest.requireActual<Record<string, unknown>>('@hcengineering/core')
+  fixture.runtime.modules.set('@hcengineering/ui', { Menu: fixture.Menu, showPopup: () => {}, getEventPositionElement: () => {} })
   const RelationsPopup = fixture.runtime.evaluate(
     `<script>
       import { Menu } from '@hcengineering/ui'

@@ -81,6 +81,7 @@ const issue = { _id: 'issue' }
 function mountMenu (resolvedActions: ResolvedAction[], excludedActions: string[] = []): MenuHarness {
   const fixture = popupFixture()
   const invokeAction = jest.fn(async () => {})
+  fixture.runtime.modules.set('@hcengineering/ui', { Menu: fixture.Menu })
   const RelationsPopup = fixture.runtime.evaluate(
     `<script>
       import { Menu } from '@hcengineering/ui'
