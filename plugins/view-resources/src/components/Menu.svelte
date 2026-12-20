@@ -121,11 +121,21 @@
     }))
 
     const grouped = resolved.filter(({ context }) => context.menu !== undefined && appliesToMenuTarget(context.menu))
+    const groupSizes = new Map<IntlString, number>()
+    for (const { context } of grouped) {
+      const label = context.menu?.label
+      if (label !== undefined) groupSizes.set(label, (groupSizes.get(label) ?? 0) + 1)
+    }
+    const isSingleton = (context: ViewContext): boolean =>
+      context.menu !== undefined && groupSizes.get(context.menu.label) === 1
     resActions = [
       ...resolved
-        .filter(({ context }) => context.menu === undefined || !appliesToMenuTarget(context.menu))
+        .filter(
+          ({ context }) =>
+            context.menu === undefined || !appliesToMenuTarget(context.menu) || isSingleton(context)
+        )
         .map(({ action }) => action),
-      ...submenuActions(grouped),
+      ...submenuActions(grouped.filter(({ context }) => !isSingleton(context))),
       ...actions
     ].sort((a, b) => (order as any)[a.group ?? 'other'] - (order as any)[b.group ?? 'other'])
     if (resActions.length > 0) {
