@@ -44,12 +44,19 @@ interface PopupFixtureModule {
   joinPath: (...parts: string[]) => string
 }
 
+interface ActionClient {
+  getHierarchy: () => Builder['hierarchy']
+  getModel: () => {
+    findAllSync: (_class: unknown, query: { 'context.mode': ViewContextType }) => Action[]
+  }
+}
+
 const { popupFixture, menuRows, openMenus, joinPath } = jest.requireActual<PopupFixtureModule>(
   '../../../../packages/ui/src/__test__/popup-fixture'
 )
 const source = joinPath(require.resolve('@hcengineering/view-resources/package.json'), '..', 'src')
 
-function createClient () {
+function createClient (): ActionClient {
   const builder = new Builder()
   createCoreModel(builder)
   createViewModel(builder)
