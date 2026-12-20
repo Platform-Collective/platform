@@ -167,7 +167,7 @@ test.describe('Tracker issue tests', () => {
       await issuesPage.createNewIssue(newIssue)
       await issuesPage.searchIssueByName(newIssue.title)
 
-      await issuesPage.doActionOnIssue(newIssue.title, 'Set parent issue…')
+      await issuesPage.doActionOnIssue(newIssue.title, 'Relations', 'Set parent issue…')
       await issuesPage.selectMenuItem(page, parentIssue.title, true)
 
       await issuesPage.searchIssueByName(newIssue.title)

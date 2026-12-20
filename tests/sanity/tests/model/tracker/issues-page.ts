@@ -555,9 +555,13 @@ export class IssuesPage extends CommonTrackerPage {
     await expect(this.parentIssueLocator(issueName)).toHaveText(parentName)
   }
 
-  async doActionOnIssue (issueName: string, action: string): Promise<void> {
+  async doActionOnIssue (issueName: string, ...actions: string[]): Promise<void> {
     await this.issueByName(issueName).click({ button: 'right' })
-    await this.selectFromDropdown(this.page, action)
+    for (const action of actions) {
+      const menuItem = this.page.locator('div.popup').last().getByRole('button', { name: action, exact: true })
+      await expect(menuItem).toBeVisible()
+      await menuItem.click()
+    }
   }
 
   async checkAllIssuesByPriority (priorityName: string): Promise<void> {
