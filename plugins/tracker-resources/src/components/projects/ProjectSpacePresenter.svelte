@@ -77,6 +77,8 @@
     actions={() => getActions(space)}
     {forciblyCollapsed}
   >
+    <span slot="extra" class="project-identifier content-trans-color" aria-hidden="true">{space.identifier}</span>
+
     {#each specials as special}
       <NavLink space={space._id} special={special.id}>
         <SpecialElement
@@ -100,3 +102,11 @@
     </svelte:fragment>
   </TreeNode>
 {/if}
+
+<style lang="scss">
+  .project-identifier {
+    flex-shrink: 0;
+    margin-left: 0.25rem;
+    white-space: nowrap;
+  }
+</style>
