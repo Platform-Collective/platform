@@ -44,6 +44,7 @@
   export let transparent: boolean = false
   export let focusIndex: number = -1
   export let boundary: HTMLElement | undefined = undefined
+  export let resetBoundaryOnNavigation = true
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -86,7 +87,7 @@
 
     if (id === undefined) {
       // The highlight can clear its URL while the message is still being read.
-      if (!isClearedMessageTarget(previousLocation, loc)) boundary?.scrollTo({ top: 0 })
+      if (resetBoundaryOnNavigation && !isClearedMessageTarget(previousLocation, loc)) boundary?.scrollTo({ top: 0 })
       selectedMessageId = undefined
     }
 
@@ -95,15 +96,14 @@
   })
 
   onMount(() => {
-    if (!boundary) {
-      return
+    const scrollBoundary = boundary
+    if (scrollBoundary == null) return
+
+    const onWheel = (): void => {
+      shouldScroll = false
     }
 
-    boundary.addEventListener('wheel', () => {
-      shouldScroll = false
-    })
-
-    boundary.addEventListener('scroll', (a) => {
+    const onScroll = (a: Event): void => {
       const diff = a.timeStamp - prevScrollTimestamp
 
       if (!isAutoScroll) {
@@ -112,10 +112,18 @@
 
       isAutoScroll = isAutoScroll ? diff < 100 || prevScrollTimestamp === 0 : false
       prevScrollTimestamp = a.timeStamp
-    })
+    }
+
+    scrollBoundary.addEventListener('wheel', onWheel)
+    scrollBoundary.addEventListener('scroll', onScroll)
+    return () => {
+      scrollBoundary.removeEventListener('wheel', onWheel)
+      scrollBoundary.removeEventListener('scroll', onScroll)
+    }
   })
 
   onDestroy(() => {
+    clearTimeout(timer)
     unsubscribe()
     unsubscribeLocation()
   })

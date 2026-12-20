@@ -22,6 +22,7 @@
   import {
     Component,
     deviceOptionsStore as deviceInfo,
+    getCurrentLocation,
     printModeStore,
     Panel,
     Scroller,
@@ -85,6 +86,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined
   let updateGeneration = 0
   let mobileScrollElement: HTMLElement | undefined | null
+  let lastMobileScroll: { element: HTMLElement; objectId: Doc['_id'] } | undefined
   let panel: Panel
 
   let activityRef: SvelteComponent | undefined
@@ -101,14 +103,29 @@
   afterUpdate(async () => {
     clearTimeout(timer)
     const generation = ++updateGeneration
-    const href = window.location.href
     const objectId = object._id
-    const scrollElement = $deviceInfo.isMobile ? mobileScrollElement : content
+    if ($deviceInfo.isMobile) {
+      if (
+        mobileScrollElement != null &&
+        (lastMobileScroll?.element !== mobileScrollElement || lastMobileScroll.objectId !== objectId)
+      ) {
+        lastMobileScroll = { element: mobileScrollElement, objectId }
+        if (!showActivity || getCurrentLocation().query?.message == null) {
+          mobileScrollElement.scrollTop = 0
+        }
+      }
+      return
+    }
+
+    lastMobileScroll = undefined
+    const href = window.location.href
+    const scrollElement = content
     const isCurrent = (): boolean =>
       generation === updateGeneration &&
       href === window.location.href &&
       objectId === object._id &&
-      scrollElement === ($deviceInfo.isMobile ? mobileScrollElement : content)
+      !$deviceInfo.isMobile &&
+      scrollElement === content
 
     const fn = await getResource(activity.function.ShouldScrollToActivity)
     if (!isCurrent()) return
@@ -134,7 +151,7 @@
         lastHeight = height
         timer = setTimeout(checkHeight, 50)
       } else {
-        scrollElement.scrollTop = ($deviceInfo.isMobile ? 0 : $PanelScrollTop[page]) ?? 0
+        scrollElement.scrollTop = $PanelScrollTop[page] ?? 0
         $PanelScrollTop[page] = 0
         lastHref = page
         lastObject = objectId
@@ -280,12 +297,19 @@
   {#if $deviceInfo.isMobile}
     <div bind:this={content} class="popupPanel-body__mobile-content clear-mins" class:max>
       <slot />
-      {#if showActivity}
+      {#if showActivity && mobileScrollElement != null}
         <div class="panel-activity" class:no-print={!printActivity}>
           {#key object._id}
             <Component
               is={activity.component.Activity}
-              props={{ object, showCommenInput: !withoutInput, shouldScroll: embedded, focusIndex: 1000 }}
+              props={{
+                object,
+                showCommenInput: !withoutInput,
+                shouldScroll: embedded,
+                focusIndex: 1000,
+                boundary: mobileScrollElement,
+                resetBoundaryOnNavigation: false
+              }}
             />
           {/key}
         </div>
