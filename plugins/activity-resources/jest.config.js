@@ -4,7 +4,7 @@ module.exports = {
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
   transform: {
     '^.+\\.tsx?$': 'ts-jest',
-    '^.+\\.(js|svelte)$': '<rootDir>/src/__tests__/svelte-jest-transformer.js'
+    '^.+\\.(js|svelte)$': '<rootDir>/test/svelte-transformer.cjs'
   },
   transformIgnorePatterns: ['node_modules/(?!(?:\\.pnpm/)?svelte(?:/|@))']
 }
