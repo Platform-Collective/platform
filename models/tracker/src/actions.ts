@@ -34,7 +34,13 @@ import { defaultPriorities, issuePriorities } from '@hcengineering/tracker-resou
  * The actions of a submenu keep their registration order inside it.
  */
 const menuPlanning: ActionMenu = { label: tracker.string.MenuPlanning, order: 1, icon: view.icon.Timeline }
-const menuRelations: ActionMenu = { label: tracker.string.MenuRelations, order: 2, icon: tracker.icon.Relations }
+const menuRelations: ActionMenu = {
+  label: tracker.string.MenuRelations,
+  order: 2,
+  icon: tracker.icon.Relations,
+  component: tracker.component.RelationsPopup,
+  componentAction: tracker.action.Relations
+}
 const menuCopy: ActionMenu = { label: tracker.string.MenuCopy, order: 3, icon: view.icon.Copy }
 
 function createGotoSpecialAction (
@@ -404,7 +410,7 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser', 'editor'],
         group: 'associate',
-        menu: menuRelations
+        menu: { ...menuRelations, target: tracker.class.Issue }
       }
     },
     tracker.action.NewRelatedIssue

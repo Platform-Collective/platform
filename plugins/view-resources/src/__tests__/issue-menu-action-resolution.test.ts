@@ -21,6 +21,8 @@ import { createModel as createTrackerModel } from '@hcengineering/model-tracker'
 import tracker from '@hcengineering/tracker'
 import type { ComponentType } from 'svelte'
 
+jest.mock('@tiptap/html', () => ({ generateHTML: jest.fn(), generateJSON: jest.fn() }))
+
 interface PopupFixtureModule {
   popupFixture: () => {
     runtime: {

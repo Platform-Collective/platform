@@ -42,7 +42,7 @@ import {
   AccountUuid,
   Blob
 } from '@hcengineering/core'
-import { Asset, IntlString, Resource, Status } from '@hcengineering/platform'
+import { AnyComponent, Asset, IntlString, Resource, Status } from '@hcengineering/platform'
 import { Preference } from '@hcengineering/preference'
 import {
   AnyComponent,
@@ -646,6 +646,12 @@ export interface ActionMenu {
   // Position among the submenus of the menu, lower first
   order: number
   icon?: Asset
+  // Group only documents derived from this class; the action itself remains available to its own target.
+  target?: Ref<Class<Doc>>
+  // A component that accepts the grouped UI actions as `actions` instead of the default Menu component.
+  component?: AnyComponent
+  // The action whose popup is rendered by component; it is not repeated as an entry.
+  componentAction?: Ref<Action>
 }
 
 /**

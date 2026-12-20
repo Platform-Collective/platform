@@ -45,33 +45,45 @@
     remove: 8
   }
 
-  /** One row per submenu for the actions that name it, in the order of the submenus. */
-  function submenuActions(resolved: Array<{ context: ViewContext, action: Action }>): Action[] {
-    const submenus = new Map<IntlString, { menu: ActionMenu, entries: Action[] }>()
-    for (const { context, action } of resolved) {
-      const menu = context.menu
+  interface ResolvedMenuAction {
+    id: Ref<ViewAction>
+    context: ViewContext
+    action: Action
+  }
+
+  function appliesToMenuTarget(menu: ActionMenu): boolean {
+    const target = menu.target
+    if (target === undefined) return true
+    const objects = Array.isArray(object) ? object : [object]
+    return objects.every((item) => getClient().getHierarchy().isDerived(item._class, target))
+  }
+
+  function submenuActions(resolved: ResolvedMenuAction[]): Action[] {
+    const submenus = new Map<IntlString, { menu: ActionMenu, entries: ResolvedMenuAction[] }>()
+    for (const entry of resolved) {
+      const menu = entry.context.menu
       if (menu !== undefined) {
         const submenu = submenus.get(menu.label)
         if (submenu === undefined) {
-          submenus.set(menu.label, { menu, entries: [action] })
+          submenus.set(menu.label, { menu, entries: [entry] })
         } else {
-          submenu.entries.push(action)
+          submenu.entries.push(entry)
         }
       }
     }
-    return [...submenus.values()]
-      .sort((a, b) => a.menu.order - b.menu.order)
-      .map(({ menu, entries }) => ({
+    return [...submenus.values()].sort((a, b) => a.menu.order - b.menu.order).map(({ menu, entries }) => {
+      if (entries.length === 1) return entries[0].action
+      const host = entries.find((entry) => entry.id === menu.componentAction)
+      const actions = entries.filter((entry) => entry !== host).map((entry) => entry.action)
+      return {
         label: menu.label,
         icon: menu.icon,
         group: 'submenu',
-        // The menu opens `component` itself on hover, on click and with the right arrow.
-        action: async (): Promise<void> => {
-          /* It never calls `action`. */
-        },
-        component: Menu,
-        props: { actions: entries }
-      }))
+        action: async (): Promise<void> => {},
+        component: host !== undefined && menu.component !== undefined ? menu.component : Menu,
+        props: { ...(host?.action.props ?? {}), actions }
+      }
+    })
   }
 
   function setActions(result: ViewAction[]): void {
@@ -88,7 +100,8 @@
       return true
     })
     filtered.sort((a, b) => (a.context.menuOrder ?? Infinity) - (b.context.menuOrder ?? Infinity))
-    const resolved: Array<{ context: ViewContext, action: Action }> = filtered.map((a) => ({
+    const resolved: ResolvedMenuAction[] = filtered.map((a) => ({
+      id: a._id,
       context: a.context,
       action: {
         label: a.label,
@@ -107,9 +120,12 @@
       }
     }))
 
+    const grouped = resolved.filter(({ context }) => context.menu !== undefined && appliesToMenuTarget(context.menu))
     resActions = [
-      ...resolved.filter(({ context }) => context.menu === undefined).map(({ action }) => action),
-      ...submenuActions(resolved),
+      ...resolved
+        .filter(({ context }) => context.menu === undefined || !appliesToMenuTarget(context.menu))
+        .map(({ action }) => action),
+      ...submenuActions(grouped),
       ...actions
     ].sort((a, b) => (order as any)[a.group ?? 'other'] - (order as any)[b.group ?? 'other'])
     if (resActions.length > 0) {
@@ -121,5 +137,5 @@
 </script>
 
 {#if loaded}
-  <Menu actions={resActions} on:close on:changeContent />
+  <Menu actions={resActions} on:close on:update on:changeContent />
 {/if}
