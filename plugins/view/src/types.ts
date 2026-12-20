@@ -616,6 +616,9 @@ export interface Action<T extends Doc = Doc, P = Record<string, any>> extends Do
   // For example, it could be global action and action for focus class, second one fill override first one.
   override?: Ref<Action>[]
 
+  // Only replace actions when this action matches every document in the selection.
+  overrideForSelection?: boolean
+
   // Available only for workspace owners
   secured?: boolean
   allowedForEditableContent?: 'always' | 'noSelection'
@@ -879,7 +882,7 @@ export interface ToggleViewOption extends ViewOption {
 export interface DropdownViewOption extends ViewOption {
   type: 'dropdown'
   defaultValue: string
-  values: Array<{ label: IntlString, id: string, hidden?: (viewOptions: ViewOptions) => boolean }>
+  values: Array<{ label: IntlString; id: string; hidden?: (viewOptions: ViewOptions) => boolean }>
 }
 
 /**

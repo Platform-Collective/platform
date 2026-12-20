@@ -43,7 +43,7 @@ const menuRelations: ActionMenu = {
 }
 const menuCopy: ActionMenu = { label: tracker.string.MenuCopy, order: 3, icon: view.icon.Copy }
 
-function createGotoSpecialAction (
+function createGotoSpecialAction(
   builder: Builder,
   id: string,
   key: KeyBinding,
@@ -58,7 +58,7 @@ function createGotoSpecialAction (
     query
   })
 }
-export function createActions (builder: Builder, issuesId: string, componentsId: string, myIssuesId: string): void {
+export function createActions(builder: Builder, issuesId: string, componentsId: string, myIssuesId: string): void {
   createAction(builder, {
     action: tracker.actionImpl.CreateIssueFromMessage,
     label: tracker.string.CreateIssueFromMessage,
@@ -280,13 +280,13 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
     input: 'any',
     category: view.category.Editor,
     target: tracker.class.Issue,
-    // Takes the place of the action for every document, to offer it in the Relations submenu of issues.
     context: {
       mode: ['context', 'browser'],
       group: 'associate',
       menu: menuRelations
     },
-    override: [view.action.AddRelation]
+    override: [view.action.AddRelation],
+    overrideForSelection: true
   })
 
   createAction(

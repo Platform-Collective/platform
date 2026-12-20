@@ -123,9 +123,7 @@
         (it.$lookup?.category?.visible ?? true) &&
         (it.context.application === viewContext?.application || it.context.application === undefined)
     )
-    for (const d of docs) {
-      fActions = filterActions(client, d, fActions)
-    }
+    fActions = filterActions(client, docs, fActions)
 
     if (docs.length === 0) {
       fActions = fActions.filter((it) => it.input === 'none')
