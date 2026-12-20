@@ -22,12 +22,18 @@
   } from '@hcengineering/activity'
   import { Class, Doc, getCurrentAccount, Ref, SortingOrder } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { Grid, Lazy, location, Section, Spinner } from '@hcengineering/ui'
+  import { Grid, Lazy, type Location, location, Section, Spinner } from '@hcengineering/ui'
   import { onDestroy, onMount } from 'svelte'
 
   import { editingMessageStore, messageInFocus } from '../activity'
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
-  import { canGroupMessages, getActivityNewestFirst, getMessageFromLoc, getSpace } from '../utils'
+  import {
+    canGroupMessages,
+    getActivityNewestFirst,
+    getMessageFromLoc,
+    getSpace,
+    isClearedMessageTarget
+  } from '../utils'
   import ActivityMessagePresenter from './activity-message/ActivityMessagePresenter.svelte'
   import ActivityExtensionComponent from './ActivityExtension.svelte'
   import ActivityFilter from './ActivityFilter.svelte'
@@ -56,6 +62,7 @@
 
   let activityBox: HTMLElement | undefined
   let selectedMessageId: Ref<ActivityMessage> | undefined = undefined
+  let previousLocation: Location | undefined
 
   let shouldScroll = true
   let isAutoScroll = false
@@ -78,10 +85,12 @@
     const id = getMessageFromLoc(loc)
 
     if (id === undefined) {
-      boundary?.scrollTo({ top: 0 })
+      // The highlight can clear its URL while the message is still being read.
+      if (!isClearedMessageTarget(previousLocation, loc)) boundary?.scrollTo({ top: 0 })
       selectedMessageId = undefined
     }
 
+    previousLocation = loc
     messageInFocus.set(id)
   })
 
