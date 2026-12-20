@@ -14,10 +14,10 @@
 -->
 <script lang="ts">
   import { Class, Doc, Ref } from '@hcengineering/core'
-  import { Asset } from '@hcengineering/platform'
+  import { Asset, IntlString } from '@hcengineering/platform'
   import { getClient } from '@hcengineering/presentation'
   import { Action, Menu } from '@hcengineering/ui'
-  import { ActionGroup, Action as ViewAction, ViewContextType } from '@hcengineering/view'
+  import { ActionGroup, Action as ViewAction, ActionMenu, ViewContext, ViewContextType } from '@hcengineering/view'
   import { getActions, invokeAction } from '../actions'
 
   export let object: Doc | Doc[]
@@ -32,18 +32,49 @@
 
   let loaded = false
 
-  const order: Record<ActionGroup | 'primary', number> = {
+  // The submenus follow the edit group: actions that stay on the top level keep their place.
+  const order: Record<ActionGroup | 'primary' | 'submenu', number> = {
     primary: 0,
     create: 1,
     edit: 2,
-    copy: 3,
-    associate: 4,
-    tools: 5,
-    other: 6,
-    remove: 7
+    submenu: 3,
+    copy: 4,
+    associate: 5,
+    tools: 6,
+    other: 7,
+    remove: 8
   }
 
-  void getActions(getClient(), object, baseMenuClass, mode).then((result) => {
+  /** One row per submenu for the actions that name it, in the order of the submenus. */
+  function submenuActions(resolved: Array<{ context: ViewContext, action: Action }>): Action[] {
+    const submenus = new Map<IntlString, { menu: ActionMenu, entries: Action[] }>()
+    for (const { context, action } of resolved) {
+      const menu = context.menu
+      if (menu !== undefined) {
+        const submenu = submenus.get(menu.label)
+        if (submenu === undefined) {
+          submenus.set(menu.label, { menu, entries: [action] })
+        } else {
+          submenu.entries.push(action)
+        }
+      }
+    }
+    return [...submenus.values()]
+      .sort((a, b) => a.menu.order - b.menu.order)
+      .map(({ menu, entries }) => ({
+        label: menu.label,
+        icon: menu.icon,
+        group: 'submenu',
+        // The menu opens `component` itself on hover, on click and with the right arrow.
+        action: async (): Promise<void> => {
+          /* It never calls `action`. */
+        },
+        component: Menu,
+        props: { actions: entries }
+      }))
+  }
+
+  function setActions(result: ViewAction[]): void {
     const filtered = result.filter((a) => {
       if (excludedActions.includes(a._id)) {
         return false
@@ -57,29 +88,36 @@
       return true
     })
     filtered.sort((a, b) => (a.context.menuOrder ?? Infinity) - (b.context.menuOrder ?? Infinity))
-    const newActions: Action[] = filtered.map((a) => ({
-      label: a.label,
-      icon: a.icon as Asset,
-      inline: a.inline,
-      group: a.context.menuOrder !== undefined ? 'primary' : (a.context.group ?? 'other'),
-      action: async (_: any, evt: Event) => {
-        if (overrides?.has(a._id)) {
-          overrides.get(a._id)?.(object, evt)
-          return
-        }
-        invokeAction(object, evt, a)
-      },
-      component: a.actionPopup,
-      props: { ...a.actionProps, value: object }
+    const resolved: Array<{ context: ViewContext, action: Action }> = filtered.map((a) => ({
+      context: a.context,
+      action: {
+        label: a.label,
+        icon: a.icon as Asset,
+        inline: a.inline,
+        group: a.context.menuOrder !== undefined ? 'primary' : (a.context.group ?? 'other'),
+        action: async (_: any, evt: Event) => {
+          if (overrides?.has(a._id)) {
+            overrides.get(a._id)?.(object, evt)
+            return
+          }
+          invokeAction(object, evt, a)
+        },
+        component: a.actionPopup,
+        props: { ...a.actionProps, value: object }
+      }
     }))
 
-    resActions = [...newActions, ...actions].sort(
-      (a, b) => (order as any)[a.group ?? 'other'] - (order as any)[b.group ?? 'other']
-    )
+    resActions = [
+      ...resolved.filter(({ context }) => context.menu === undefined).map(({ action }) => action),
+      ...submenuActions(resolved),
+      ...actions
+    ].sort((a, b) => (order as any)[a.group ?? 'other'] - (order as any)[b.group ?? 'other'])
     if (resActions.length > 0) {
       loaded = true
     }
-  })
+  }
+
+  void getActions(getClient(), object, baseMenuClass, mode).then(setActions)
 </script>
 
 {#if loaded}
