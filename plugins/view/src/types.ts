@@ -42,7 +42,7 @@ import {
   AccountUuid,
   Blob
 } from '@hcengineering/core'
-import { AnyComponent, Asset, IntlString, Resource, Status } from '@hcengineering/platform'
+import { Asset, IntlString, Resource, Status } from '@hcengineering/platform'
 import { Preference } from '@hcengineering/preference'
 import {
   AnyComponent,
