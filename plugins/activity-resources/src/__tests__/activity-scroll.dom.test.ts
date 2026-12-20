@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import activity, { activityId, type ActivityMessage } from '@hcengineering/activity'
+import type { ActivityMessage } from '@hcengineering/activity'
 import {
   type AccountUuid,
   AccountRole,
@@ -19,6 +19,10 @@ import { get, readable, type Writable, writable } from 'svelte/store'
 import type * as PanelModule from '../../../../packages/panel/src/components/Panel.svelte'
 import type * as ActivityStore from '../activity'
 import type * as ActivityModule from '../components/Activity.svelte'
+
+const { default: activity, activityId } = jest.requireActual<typeof import('@hcengineering/activity')>(
+  '@hcengineering/activity'
+)
 
 const TARGET = 'comment-15' as Ref<ActivityMessage>
 const OTHER_TARGET = 'comment-3' as Ref<ActivityMessage>
