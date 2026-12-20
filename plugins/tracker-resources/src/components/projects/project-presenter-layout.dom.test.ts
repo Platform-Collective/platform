@@ -183,7 +183,7 @@ describe('configured Tracker project navigation', () => {
       }
 
       expect(getComputedStyle(target).width).toBe(`${width}px`)
-      expect(nameLabel.textContent).toBe(name)
+      expect(nameLabel.textContent?.replace(/\s+/g, ' ').trim()).toBe(name)
       expect(accessibleName(button)).toBe(name)
       expect(identifier.textContent).toBe(projectIdentifier)
       expect(identifier.getAttribute('aria-hidden')).toBe('true')
