@@ -380,7 +380,12 @@ describe('CreateIssue fields with attachments', () => {
     document.body.append(target)
     const component = new CreateIssue({
       target,
-      props: { space: 'project' as Ref<Project> }
+      props: {
+        space: 'project' as Ref<Project>,
+        relatedTo: undefined,
+        parentIssue: undefined,
+        originalIssue: undefined
+      }
     })
     let releaseUpload: () => void = () => {}
     try {
@@ -451,7 +456,12 @@ describe('CreateIssue fields with attachments', () => {
     issueDraft.destroy()
     let component: CreateIssue | undefined = new CreateIssue({
       target,
-      props: { space: 'project' as Ref<Project> }
+      props: {
+        space: 'project' as Ref<Project>,
+        relatedTo: undefined,
+        parentIssue: undefined,
+        originalIssue: undefined
+      }
     })
     try {
       await settle()
@@ -503,7 +513,15 @@ describe('CreateIssue fields with attachments', () => {
 
       expect(new drafts.MultipleDraftController('tracker:ids:IssueDraft').getNext()).toBe('new-issue')
 
-      component = new CreateIssue({ target, props: { space: 'project' as Ref<Project> } })
+      component = new CreateIssue({
+        target,
+        props: {
+          space: 'project' as Ref<Project>,
+          relatedTo: undefined,
+          parentIssue: undefined,
+          originalIssue: undefined
+        }
+      })
       await settle()
       expect(target.querySelector('[data-testid="description-editor"]')?.textContent).toBe('Draft description')
       expect(attachmentNames(target).sort(compareText)).toEqual(['first.png', 'second.png'])
