@@ -6,11 +6,13 @@
 import type { Card } from '@hcengineering/card'
 import { MessageType, type Message } from '@hcengineering/communication-types'
 import { modalStore, Popup, popupstore } from '@hcengineering/ui'
-import type { PopupPositionElement } from '@hcengineering/ui'
+import type { Action, PopupPositionElement } from '@hcengineering/ui'
 import { get } from 'svelte/store'
 import { tick } from 'svelte'
 
 import MessagePresenter from '../components/message/MessagePresenter.svelte'
+import MenuTestHost from './MenuTestHost.svelte'
+import MessageTestEmpty from './MessageTestEmpty.svelte'
 
 jest.mock('@hcengineering/contact-resources', () => ({
   Avatar: jest.requireActual('./MessageTestEmpty.svelte').default,
@@ -244,4 +246,113 @@ it('activates the highlighted menu action after moving focus with the arrow keys
   focusedAction().click()
   await flush()
   expect(runAction.mock.calls).toEqual([['reply']])
+})
+
+describe('shared menu keyboard navigation', () => {
+  let menu: MenuTestHost
+  let target: HTMLElement
+  const actions: Action[] = ['First action', 'Second action', 'Third action'].map((label) => ({
+    label: `embedded:embedded:${label}` as Action['label'],
+    action: async () => {
+      runAction(label)
+    }
+  }))
+
+  function openMenu (items = actions): HTMLButtonElement[] {
+    menu = new MenuTestHost({ target, props: { actions: items } })
+    return Array.from(target.querySelectorAll<HTMLButtonElement>('button.ap-menuItem'))
+  }
+
+  function keyDown (key: string): boolean {
+    const focused = document.activeElement
+    if (!(focused instanceof HTMLElement)) throw new Error('Expected focus in the menu')
+    return focused.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  }
+
+  function activateButton (key: string): void {
+    const focused = document.activeElement
+    if (!(focused instanceof HTMLButtonElement)) throw new Error('Expected focus on a menu button')
+    const keyDownAllowed = keyDown(key)
+    const keyUpAllowed = focused.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }))
+    // jsdom does not dispatch the native click from keyboard activation.
+    if (keyDownAllowed && (key === 'Enter' || keyUpAllowed)) focused.click()
+  }
+
+  async function hover (button: HTMLButtonElement): Promise<void> {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(100)
+    for (const time of [100, 200, 300]) {
+      now.mockReturnValue(time)
+      button.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, screenX: time / 100 }))
+      await flush()
+    }
+    now.mockRestore()
+  }
+
+  beforeEach(() => {
+    target = document.body.appendChild(document.createElement('div'))
+  })
+
+  afterEach(() => {
+    menu.$destroy()
+  })
+
+  it('activates the second action after hovering the third and pressing ArrowUp then Enter', async () => {
+    const [first, , third] = openMenu()
+    await flush()
+    await hover(third)
+    expect(third.classList.contains('hover')).toBe(true)
+    expect(document.activeElement).toBe(first)
+
+    keyDown('ArrowUp')
+    await flush()
+    activateButton('Enter')
+    expect(runAction.mock.calls).toEqual([['Second action']])
+  })
+
+  it('aligns focus and highlight at both ends of the menu', async () => {
+    const [first, , third] = openMenu()
+    await flush()
+    await hover(third)
+    keyDown('ArrowDown')
+    await flush()
+    expect(document.activeElement).toBe(third)
+    expect(third.classList.contains('hover')).toBe(true)
+
+    await hover(first)
+    keyDown('ArrowUp')
+    await flush()
+    expect(document.activeElement).toBe(first)
+    expect(first.classList.contains('hover')).toBe(true)
+  })
+
+  it.each(['Enter', ' '])('opens the selected component submenu with %j', async (key) => {
+    const submenu = { ...actions[1], component: MessageTestEmpty }
+    const [, second] = openMenu([actions[0], submenu, actions[2]])
+    await flush()
+    keyDown('ArrowDown')
+    await flush()
+    expect(document.activeElement).toBe(second)
+    expect(second.classList.contains('hover')).toBe(true)
+
+    activateButton(key)
+    await flush()
+    expect(get(popupstore).map((popup) => popup.is)).toEqual([MessageTestEmpty])
+    expect(runAction).not.toHaveBeenCalled()
+  })
+
+  it('preserves header input focus and its native arrow keys while an action is highlighted', async () => {
+    const [, , third] = openMenu()
+    await flush()
+    await hover(third)
+    const input = target.querySelector('input')
+    if (input == null) throw new Error('Expected a menu header input')
+    input.focus()
+
+    for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+      expect(keyDown(key)).toBe(true)
+      await flush()
+      expect(document.activeElement).toBe(input)
+      expect(third.classList.contains('hover')).toBe(true)
+    }
+  })
 })
