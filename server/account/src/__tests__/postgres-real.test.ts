@@ -6,7 +6,7 @@ import { generateUuid, SocialIdType, type AccountUuid, type PersonId } from '@hc
 import { getDBClient, shutdownPostgres, type PostgresClientReference } from '@hcengineering/postgres'
 import { PostgresAccountDB } from '../collections/postgres/postgres'
 import { type SocialId } from '../types'
-import { createAccount, getDbFlavor, normalizeValue } from '../utils'
+import { createAccount, getDbFlavor, normalizeValue, verifyOtpAttempt } from '../utils'
 
 jest.setTimeout(90000)
 
@@ -180,6 +180,62 @@ describe('real-account', () => {
     expect(usersPG.length).toBe(2)
   })
 
+  // CockroachDB is the default account DB and behaves differently under contention (SERIALIZABLE, retries)
+  describe.each([
+    ['postgres', () => pgAccount],
+    ['cockroach', () => crAccount]
+  ])('otp concurrency (%s)', (_name, getAccount) => {
+    const code = '123456'
+
+    async function createOtp (): Promise<PersonId> {
+      const socialId = (await getAccount().socialId.find({ personUuid: users[0].uuid })).find(
+        (it) => it.type === SocialIdType.EMAIL
+      ) as SocialId
+      const now = Date.now()
+      await getAccount().otp.insertOne({ socialId: socialId._id, code, expiresOn: now + 60000, createdOn: now })
+      return socialId._id
+    }
+
+    it('deleteMany lets exactly one of many concurrent consumers delete the code', async () => {
+      const socialId = await createOtp()
+
+      const results = await Promise.all(
+        Array.from({ length: 20 }, async () => await getAccount().otp.deleteMany({ socialId, code }))
+      )
+
+      expect(results.reduce((sum, it) => sum + it, 0)).toBe(1)
+      expect(await getAccount().otp.find({ socialId })).toHaveLength(0)
+    })
+
+    it('only one concurrent verify + consume flow succeeds for the same valid code', async () => {
+      const socialId = await createOtp()
+
+      // Same sequence as validateOtp: verify the attempt, then atomically consume the code.
+      // Kept below the attempts limit so every request is 'valid' and only consume can stop the extras.
+      const results = await Promise.all(
+        Array.from({ length: 4 }, async () => {
+          if ((await verifyOtpAttempt(getAccount(), socialId, code)) !== 'valid') return false
+          return (await getAccount().otp.deleteMany({ socialId, code })) > 0
+        })
+      )
+
+      expect(results.filter((it) => it).length).toBe(1)
+    })
+
+    it('concurrent attempts cannot exceed the attempts limit', async () => {
+      const socialId = await createOtp()
+
+      const results = await Promise.all(
+        Array.from({ length: 30 }, async () => await verifyOtpAttempt(getAccount(), socialId, code))
+      )
+
+      // Default OTP_MAX_ATTEMPTS is 5: at most 5 concurrent requests may be accepted
+      expect(results.filter((it) => it === 'valid').length).toBeLessThanOrEqual(5)
+      const [otp] = await getAccount().otp.find({ socialId })
+      expect(otp.attempts).toBe(30)
+    })
+  })
+
   it('check invites', async () => {
     const wsUuid = await crAccount.createWorkspace(
       {
@@ -223,6 +279,79 @@ describe('real-account', () => {
     })
     expect(inviteLinkPG).toBeDefined()
   })
+
+  async function claimFailedUpgrades (account: PostgresAccountDB, wsLivenessMs?: number): Promise<string[]> {
+    const names = ['same-version', 'other-version', 'no-version']
+    const failedVersions = ['0.8.0', '0.7.5', undefined]
+    for (let i = 0; i < names.length; i++) {
+      await account.createWorkspace(
+        { url: names[i], name: names[i], allowGuestSignUp: false, allowReadOnlyGuest: false },
+        {
+          isDisabled: false,
+          mode: 'upgrade-failed',
+          versionMajor: 0,
+          versionMinor: 7,
+          versionPatch: 0,
+          lastVisit: Date.now(),
+          processingAttempts: 4,
+          ...(failedVersions[i] !== undefined ? { upgradeFailedVersion: failedVersions[i] } : {})
+        }
+      )
+    }
+    const claimed: string[] = []
+    for (let i = 0; i < names.length + 1; i++) {
+      const ws = await account.getPendingWorkspace('', { major: 0, minor: 8, patch: 0 }, 'upgrade', 60000, wsLivenessMs)
+      if (ws === undefined) break
+      claimed.push(ws.url)
+    }
+    return claimed.sort()
+  }
+
+  it.each([undefined, 60000])(
+    'caps claims when workers crash before upgrade-started (liveness %s)',
+    async (wsLivenessMs) => {
+      for (const account of [crAccount, pgAccount]) {
+        await account.createWorkspace(
+          { url: 'crashing-upgrade', name: 'crashing-upgrade', allowGuestSignUp: false, allowReadOnlyGuest: false },
+          {
+            isDisabled: false,
+            mode: 'upgrade-failed',
+            versionMajor: 0,
+            versionMinor: 7,
+            versionPatch: 0,
+            lastVisit: Date.now(),
+            processingAttempts: 4,
+            upgradeFailedVersion: '0.7.5'
+          }
+        )
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const ws = await account.getPendingWorkspace(
+            '',
+            { major: 0, minor: 8, patch: 0 },
+            'upgrade',
+            60000,
+            wsLivenessMs
+          )
+          expect(ws?.url).toBe('crashing-upgrade')
+          if (ws === undefined) throw new Error('Expected another bounded claim')
+          // No upgrade-started report: only let the claim lease expire before the next worker.
+          await account.workspaceStatus.update({ workspaceUuid: ws.uuid }, { lastProcessingTime: 0 })
+        }
+        expect(
+          await account.getPendingWorkspace('', { major: 0, minor: 8, patch: 0 }, 'upgrade', 60000, wsLivenessMs)
+        ).toBeUndefined()
+      }
+    }
+  )
+
+  it.each([undefined, 60000])(
+    'claims an upgrade-failed workspace only for another version (liveness %s)',
+    async (wsLivenessMs) => {
+      for (const account of [crAccount, pgAccount]) {
+        expect(await claimFailedUpgrades(account, wsLivenessMs)).toEqual(['no-version', 'other-version'])
+      }
+    }
+  )
 })
 
 async function migratePostgreSQL (pgAccount: PostgresAccountDB, pgDbUri: string): Promise<void> {

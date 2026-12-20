@@ -2,9 +2,10 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
-  // Exercise the real Svelte stores, which ship as ESM, in Jest's CommonJS runtime.
   transform: {
-    '^.+\\.[tj]s$': ['ts-jest', { tsconfig: { allowJs: true } }]
+    '^.+\\.ts$': 'ts-jest',
+    // Compile Svelte components and their real ESM stores for the CommonJS Jest runtime.
+    '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs'
   },
   transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
 }

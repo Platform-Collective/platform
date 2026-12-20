@@ -30,6 +30,7 @@ import core, {
   isArchivingMode,
   isMigrationMode,
   isRestoringMode,
+  isRestoreFailedMode,
   isWorkspaceCreating,
   type MeasureContext,
   type PersonId,
@@ -85,7 +86,7 @@ import {
   workspaceEvents,
   type WorkspaceStatistics
 } from '@hcengineering/server-core'
-import { generateToken, type Token } from '@hcengineering/server-token'
+import { generateToken, isTokenExpired, type Token } from '@hcengineering/server-token'
 import { ClientSession } from './client'
 import { sendResponse } from './utils'
 import { Workspace } from './workspace'
@@ -108,6 +109,7 @@ export interface Timeouts {
 }
 
 export class TSessionManager implements SessionManager {
+  private readonly expiredSessions = new WeakSet<Session>()
   private readonly statusPromises = new Map<string, Promise<void>>()
   readonly workspaces = new Map<WorkspaceUuid, Workspace>()
   checkInterval: any
@@ -357,12 +359,56 @@ export class TSessionManager implements SessionManager {
     this.ctx.measure('workspaces-systemonly', sysOnlyWorkspaces, true)
   }
 
+  private isExpiredOidcSession (session: Session, now: number): boolean {
+    // Only newly configured OIDC sessions opt into active expiry enforcement.
+    return session.token?.extra?.authMethod === 'oidc' && isTokenExpired(session.token, now)
+  }
+
+  private expireSession (ctx: MeasureContext, session: Session, socket: ConnectionSocket, wsId: WorkspaceUuid): void {
+    if (this.expiredSessions.has(session)) return
+    this.expiredSessions.add(session)
+
+    let socketClosed = false
+    const closeSocket = (): void => {
+      if (socketClosed) return
+      socketClosed = true
+      try {
+        socket.close()
+      } catch (err) {
+        ctx.error('failed to close expired session socket', { err })
+      }
+    }
+    // Backpressure/compression and queue publication must never extend access.
+    // Give the terminating frame a bounded opportunity to flush before closing.
+    const deadline = setTimeout(closeSocket, 250)
+    void Promise.resolve()
+      .then(async () => {
+        await socket.send(ctx, { error: UNAUTHORIZED, terminate: true }, session.binaryMode, session.useCompression)
+      })
+      .catch((err) => {
+        ctx.error('failed to notify expired session', { err })
+      })
+      .finally(() => {
+        clearTimeout(deadline)
+        closeSocket()
+      })
+
+    // close removes both session map entries before awaiting the logout queue.
+    void this.close(ctx, socket, wsId, false).catch((err) => {
+      ctx.error('failed to clean up expired session', { err })
+    })
+  }
+
   private handleSessionTick (now: number): void {
     for (const s of this.sessions.values()) {
       const isCurrentUserTick = this.ticks % ticksPerSecond === s.tickHash
 
       if (isCurrentUserTick) {
         const wsId = s.session.workspace.uuid
+        if (this.isExpiredOidcSession(s.session, now)) {
+          this.expireSession(this.ticksContext, s.session, s.socket, wsId)
+          continue
+        }
         const lastRequestDiff = now - s.session.lastRequest
 
         let timeout = hangSessionTimeoutSeconds * 1000
@@ -564,7 +610,7 @@ export class TSessionManager implements SessionManager {
       return { resp: { error: new Error('Workspace not found or not available'), terminate: true } }
     }
 
-    if (isArchivingMode(workspaceInfo.mode)) {
+    if (isArchivingMode(workspaceInfo.mode) || isRestoreFailedMode(workspaceInfo.mode)) {
       // No access to disabled workspaces for regular users
       return {
         resp: {
@@ -640,7 +686,8 @@ export class TSessionManager implements SessionManager {
       ctx.warn('open workspace', {
         account: token.account,
         workspace: workspaceUuid,
-        ...token.extra
+        source: token.extra?.service ?? 'user',
+        mode: token.extra?.mode
       })
 
       workspace = this.createWorkspace(ctx.parent ?? ctx, ctx, token, workspaceInfo.url, workspaceInfo.dataId, branding)
@@ -800,13 +847,22 @@ export class TSessionManager implements SessionManager {
 
           const accountUuid = account.account
           if (accountUuid !== systemAccountUuid && accountUuid !== guestAccount) {
-            await this.usersProducer.send(ctx, workspace.wsId.uuid, [
-              userEvents.login({
-                user: accountUuid,
-                sessions: this.countUserSessions(workspace, accountUuid),
-                socialIds: account.socialIds.map((it) => it._id)
-              })
-            ])
+            try {
+              await this.usersProducer.send(ctx, workspace.wsId.uuid, [
+                userEvents.login({
+                  user: accountUuid,
+                  sessions: this.countUserSessions(workspace, accountUuid),
+                  socialIds: account.socialIds.map((it) => it._id)
+                })
+              ])
+            } catch (err: unknown) {
+              // The caller never gets the session, so it must not stay registered.
+              this.sessions.delete(ws.id)
+              if (workspace.sessions.get(session.sessionId)?.session === session) {
+                workspace.sessions.delete(session.sessionId)
+              }
+              throw err
+            }
           }
 
           // Mark workspace as init completed and we had at least one client.
@@ -844,7 +900,12 @@ export class TSessionManager implements SessionManager {
     ws: ConnectionSocket
   ): Promise<void> {
     if (LOGGING_ENABLED) {
-      ctx.info('reloading workspace', { url: workspace.wsId.url, token: JSON.stringify(token) })
+      ctx.info('reloading workspace', {
+        url: workspace.wsId.url,
+        account: token.account,
+        workspace: token.workspace,
+        source: token.extra?.service ?? 'user'
+      })
     }
 
     // Mark as upgrade, to prevent any new clients to connect during close
@@ -1065,6 +1126,7 @@ export class TSessionManager implements SessionManager {
 
       const clientCtx: ClientSessionCtx = {
         requestId: undefined,
+        trackActivity: false,
         pipeline,
         sendResponse: async () => {
           // No response
@@ -1097,7 +1159,12 @@ export class TSessionManager implements SessionManager {
     }
   }
 
-  async close (ctx: MeasureContext, ws: ConnectionSocket, workspaceUuid: WorkspaceUuid): Promise<void> {
+  async close (
+    ctx: MeasureContext,
+    ws: ConnectionSocket,
+    workspaceUuid: WorkspaceUuid,
+    closeSocket = true
+  ): Promise<void> {
     const workspace = this.workspaces.get(workspaceUuid)
 
     const sessionRef = this.sessions.get(ws.id)
@@ -1156,10 +1223,12 @@ export class TSessionManager implements SessionManager {
         }
         this.reconnectIds.add(sessionRef.session.sessionId)
       }
-      try {
-        sessionRef.socket.close()
-      } catch (err) {
-        // Ignore if closed
+      if (closeSocket) {
+        try {
+          sessionRef.socket.close()
+        } catch (err) {
+          // Ignore if closed
+        }
       }
     }
   }
@@ -1329,7 +1398,8 @@ export class TSessionManager implements SessionManager {
           result: msg,
           error,
           time: platformNowDiff(st),
-          rateLimit,
+          // Clients retry errors with no remaining slots. This request already ran.
+          rateLimit: rateLimit?.remaining === 0 ? undefined : rateLimit,
           queue: service.requests.size
         })
     }
@@ -1399,6 +1469,11 @@ export class TSessionManager implements SessionManager {
     request: Request<any>,
     workspaceId: WorkspaceUuid
   ): Promise<void> {
+    if (this.expiredSessions.has(service) || this.isExpiredOidcSession(service, Date.now())) {
+      this.expireSession(requestCtx, service, ws, workspaceId)
+      return
+    }
+
     // Calculate total number of clients
     const reqId = generateId()
     const source = service.token.extra?.service ?? '🤦‍♂️user'
@@ -1448,8 +1523,7 @@ export class TSessionManager implements SessionManager {
       let rateLimit: RateLimitInfo | undefined
       if (request.method !== 'ping') {
         rateLimit = this.checkRate(service)
-        // If remaining is 0, rate limit is exceeded
-        if (rateLimit?.remaining === 0) {
+        if (rateLimit.retryAfter !== undefined) {
           service.updateLast()
           void ws.send(
             requestCtx,
@@ -1510,7 +1584,12 @@ export class TSessionManager implements SessionManager {
       } catch (err: any) {
         Analytics.handleError(err)
         if (LOGGING_ENABLED) {
-          this.ctx.error('error handle request', { error: err, request })
+          this.ctx.error('error handle request', {
+            error: err,
+            requestId: request.id,
+            method: request.method,
+            paramsCount: Array.isArray(request.params) ? request.params.length : undefined
+          })
         }
         await ws.send(
           requestCtx,
@@ -1536,8 +1615,7 @@ export class TSessionManager implements SessionManager {
     operation: (ctx: ClientSessionCtx, rateLimit: RateLimitInfo | undefined) => Promise<void>
   ): Promise<RateLimitInfo | undefined> {
     const rateLimitStatus = this.checkRate(service)
-    // If remaining is 0, rate limit is exceeded
-    if (rateLimitStatus?.remaining === 0) {
+    if (rateLimitStatus.retryAfter !== undefined) {
       return await Promise.resolve(rateLimitStatus)
     }
 

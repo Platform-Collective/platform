@@ -94,6 +94,7 @@ export interface UserMixin extends Class<Doc> {}
  * @public
  */
 export interface SettingsCategory extends Doc {
+  keywords?: IntlString[]
   name: string
   label: IntlString
   icon: Asset
@@ -188,9 +189,6 @@ export default plugin(settingId, {
     Setting: '' as Ref<Doc>,
     Integrations: '' as Ref<Doc>,
     Relations: '' as Ref<Doc>,
-    Support: '' as Ref<Doc>,
-    Privacy: '' as Ref<Doc>,
-    Terms: '' as Ref<Doc>,
     ClassSetting: '' as Ref<Doc>,
     General: '' as Ref<Doc>,
     Members: '' as Ref<Doc>,
@@ -229,9 +227,6 @@ export default plugin(settingId, {
     Password: '' as AnyComponent,
     WorkspaceSettings: '' as AnyComponent,
     Integrations: '' as AnyComponent,
-    Support: '' as AnyComponent,
-    Privacy: '' as AnyComponent,
-    Terms: '' as AnyComponent,
     ClassSetting: '' as AnyComponent,
     PermissionPresenter: '' as AnyComponent,
     AttributePermissionPresenter: '' as AnyComponent,
@@ -255,6 +250,10 @@ export default plugin(settingId, {
     ApiTokens: '' as AnyComponent
   },
   string: {
+    ProfileKeywords: '' as IntlString,
+    PasswordKeywords: '' as IntlString,
+    SecurityKeywords: '' as IntlString,
+    IntegrationsKeywords: '' as IntlString,
     Settings: '' as IntlString,
     Setting: '' as IntlString,
     Spaces: '' as IntlString,
@@ -276,7 +275,7 @@ export default plugin(settingId, {
     Proceed: '' as IntlString,
     SendConfirmation: '' as IntlString,
     NewEmail: '' as IntlString,
-    AccountSettings: '' as IntlString,
+    Profile: '' as IntlString,
     ChangePassword: '' as IntlString,
     Saving: '' as IntlString,
     Saved: '' as IntlString,
@@ -288,6 +287,7 @@ export default plugin(settingId, {
     Classes: '' as IntlString,
     Members: '' as IntlString,
     Configure: '' as IntlString,
+    Modules: '' as IntlString,
     InviteSettings: '' as IntlString,
     RoleCapabilitySettings: '' as IntlString,
     DefaultInviteRoleForJoin: '' as IntlString,

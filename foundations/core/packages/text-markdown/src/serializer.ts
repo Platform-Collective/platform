@@ -13,11 +13,20 @@
 // limitations under the License.
 //
 
-import { MarkupMark, MarkupMarkType, MarkupNode, MarkupNodeType } from '@hcengineering/text-core'
+import {
+  getOrderedListStart,
+  MarkupMark,
+  MarkupMarkType,
+  MarkupNode,
+  MarkupNodeType,
+  parseCalloutEmoji
+} from '@hcengineering/text-core'
 import { markupToHtml } from '@hcengineering/text-html'
 
 import { isInSet, markEq } from './marks'
 import { nodeContent, nodeAttrs } from './node'
+
+const MAX_ORDERED_LIST_NUMBER = 999999999
 
 type FirstDelim = (i: number, attrs?: Record<string, any>, parentAttrs?: Record<string, any>) => string
 interface IState {
@@ -37,7 +46,8 @@ interface IState {
   quote: (str: string) => string
   repeat: (str: string, n: number) => string
   markString: (mark: MarkupMark, open: boolean, parent: MarkupNode, index: number) => string
-  renderHtml: (node: MarkupNode) => string
+  renderHtml: (node: MarkupNode, escapeText?: boolean) => string
+  escapeText: boolean
   refUrl: string
   imageUrl: string
   inAutolink?: boolean
@@ -195,14 +205,15 @@ export const storeNodes: Record<string, NodeProcessor> = {
     state.renderList(node, '  ', formatTodoItem)
   },
   orderedList: (state, node) => {
-    let start = 1
-    if (nodeAttrs(node).order !== undefined) {
-      start = Number(nodeAttrs(node).order)
-    }
-    const maxW = String(start + nodeContent(node).length - 1).length
+    const attrs = nodeAttrs(node)
+    // Editor lists use start; keep order as a fallback for existing Markdown data.
+    // CommonMark markers must be non-negative and contain at most nine digits.
+    const start = Math.max(0, Math.min(getOrderedListStart(attrs), MAX_ORDERED_LIST_NUMBER))
+    const last = Math.min(start + nodeContent(node).length - 1, MAX_ORDERED_LIST_NUMBER)
+    const maxW = Math.max(String(start).length, String(last).length)
     const space = state.repeat(' ', maxW + 2)
     state.renderList(node, space, (i: number) => {
-      const nStr = String(start + i)
+      const nStr = String(Math.min(start + i, MAX_ORDERED_LIST_NUMBER))
       return state.repeat(' ', maxW - nStr.length) + nStr + '. '
     })
   },
@@ -216,7 +227,11 @@ export const storeNodes: Record<string, NodeProcessor> = {
     state.renderContent(node)
   },
   paragraph: (state, node) => {
-    state.renderInline(node)
+    if (state.escapeText && nodeContent(node).length === 0) {
+      state.write('<p></p>')
+    } else {
+      state.renderInline(node)
+    }
     state.closeBlock(node)
   },
   subLink: (state, node) => {
@@ -330,12 +345,39 @@ export const storeNodes: Record<string, NodeProcessor> = {
       }
     }
   },
-  text: (state, node) => {
+  text: (state, node, parent) => {
     // Check if test has reference mark, in this case we need to remove [[]]
-    state.text(node.text ?? '')
+    const isCode =
+      parent.type === MarkupNodeType.code_block ||
+      parent.type === MarkupNodeType.mermaid ||
+      node.marks?.some((mark) => mark.type === MarkupMarkType.code) === true
+    state.text(node.text ?? '', state.escapeText && !isCode)
   },
   emoji: (state, node) => {
-    state.text(node.attrs?.emoji as string)
+    state.text(node.attrs?.emoji as string, state.escapeText)
+  },
+  callout: (state, node) => {
+    if (parseCalloutEmoji(nodeAttrs(node).emoji) !== null) {
+      // GitHub admonitions have no custom emoji attribute, so retain the lossless HTML form for those.
+      state.write(state.renderHtml(node, true).replace(/\n/g, '&#10;'))
+      state.closeBlock(node)
+      return
+    }
+    const content = nodeContent(node)
+    const hasOnlyEmptyParagraph =
+      content.length === 1 && content[0].type === MarkupNodeType.paragraph && nodeContent(content[0]).length === 0
+    const escapeText = state.escapeText
+    state.escapeText = true
+    try {
+      state.wrapBlock('> ', '> [!NOTE]', node, () => {
+        // Separate the marker paragraph from blocks that cannot interrupt a paragraph.
+        state.closeBlock(node)
+        state.flushClose(2)
+        if (!hasOnlyEmptyParagraph) state.renderContent(node)
+      })
+    } finally {
+      state.escapeText = escapeText
+    }
   },
   table: (state, node) => {
     state.write(state.renderHtml(node))
@@ -414,7 +456,8 @@ export const storeMarks: Record<string, MarkProcessor> = {
       if (state.renderAHref === true) {
         return `<a href="${encodeURI(mark.attrs?.href)}">`
       } else {
-        state.inAutolink = isPlainURL(mark, parent, index)
+        // In callouts, keep the escaped label separate from the destination.
+        state.inAutolink = !state.escapeText && isPlainURL(mark, parent, index)
         return state.inAutolink ? '<' : '['
       }
     },
@@ -427,7 +470,8 @@ export const storeMarks: Record<string, MarkProcessor> = {
 
         const href = (mark.attrs?.href as string) ?? ''
         // eslint-disable-next-line
-        const url = href.replace(/[\(\)"\\<>]/g, '\\$&')
+        let url = href.replace(/[\(\)"\\<>]/g, '\\$&')
+        if (state.escapeText) url = url.replace(/&/g, '\\&')
         const hasSpaces = url.includes(' ')
 
         return inAutolink === true
@@ -512,13 +556,14 @@ export const storeMarks: Record<string, MarkProcessor> = {
   }
 }
 
-export type HtmlWriter = (markup: MarkupNode) => string
+export type HtmlWriter = (markup: MarkupNode, escapeText?: boolean) => string
 
 export interface StateOptions {
   tightLists: boolean
   refUrl: string
   imageUrl: string
   htmlWriter?: HtmlWriter
+  warn?: (message: string, meta: Record<string, unknown>) => void
 }
 export class MarkdownState implements IState {
   nodes: Record<string, NodeProcessor>
@@ -529,6 +574,7 @@ export class MarkdownState implements IState {
   closedNode?: MarkupNode
   inTightList: boolean
   options: StateOptions
+  escapeText: boolean
   refUrl: string
   imageUrl: string
   htmlWriter: HtmlWriter
@@ -543,9 +589,10 @@ export class MarkdownState implements IState {
     this.delim = this.out = ''
     this.closed = false
     this.inTightList = false
+    this.escapeText = false
     this.refUrl = options.refUrl
     this.imageUrl = options.imageUrl
-    this.htmlWriter = options.htmlWriter ?? markupToHtml
+    this.htmlWriter = options.htmlWriter ?? ((node, escapeText = false) => markupToHtml(node, { escapeText }))
 
     this.options = options
   }
@@ -571,8 +618,8 @@ export class MarkdownState implements IState {
     }
   }
 
-  renderHtml (node: MarkupNode): string {
-    return this.htmlWriter(node)
+  renderHtml (node: MarkupNode, escapeText = this.escapeText): string {
+    return this.htmlWriter(node, escapeText)
   }
 
   wrapBlock (delim: string, firstDelim: string | null, node: MarkupNode, f: () => void): void {
@@ -627,10 +674,14 @@ export class MarkdownState implements IState {
   // :: (Node)
   // Render the given node as a block.
   render (node: MarkupNode, parent: MarkupNode, index: number): void {
-    if (this.nodes[node.type] === undefined) {
-      throw new Error('Token type `' + node.type + '` not supported by Markdown renderer')
+    const processor = this.nodes[node.type]
+    if (processor === undefined) {
+      // Unknown node type, render its content (if any) instead of failing the whole document
+      this.options.warn?.('Unknown Markdown node type', { type: node.type })
+      this.renderContent(node)
+      return
     }
-    this.nodes[node.type](this, node, parent, index)
+    processor(this, node, parent, index)
   }
 
   // :: (Node)
@@ -700,7 +751,14 @@ export class MarkdownState implements IState {
   }
 
   renderNodeInline (state: InlineState, index: number): void {
-    state.marks = state.node?.marks ?? []
+    // Unknown marks have no markdown representation, ignore them and keep the text
+    const marks = state.node?.marks ?? []
+    for (const mark of marks) {
+      if (this.marks[mark.type] === undefined) {
+        this.options.warn?.('Unknown Markdown mark type', { type: mark.type })
+      }
+    }
+    state.marks = marks.filter((mark) => this.marks[mark.type] !== undefined)
     this.updateHardBreakMarks(state, index)
     if (state.node !== undefined && state.node.type !== MarkupNodeType.text) {
       state.marks = state.marks.filter((mark) => mark.type !== MarkupMarkType.code)
@@ -764,12 +822,16 @@ export class MarkdownState implements IState {
   }
 
   private renderMarkText (inner: MarkupMark, state: InlineState, index: number): void {
-    this.text(
-      this.markString(inner, true, state.parent, index) +
-        (state.node?.text as string) +
-        this.markString(inner, false, state.parent, index + 1),
-      false
-    )
+    this.text(this.markString(inner, true, state.parent, index), false)
+    if (state.node !== undefined) {
+      const htmlMark = inner.type === MarkupMarkType.textStyle || inner.type === MarkupMarkType.textColor
+      if (this.escapeText && htmlMark) {
+        this.text(this.htmlEsc(this.htmlEsc(state.node.text ?? '')), false)
+      } else {
+        this.render(state.node, state.parent, index)
+      }
+    }
+    this.text(this.markString(inner, false, state.parent, index + 1), false)
   }
 
   private updateActiveMarks (state: InlineState, len: number, index: number): void {
@@ -926,8 +988,13 @@ export class MarkdownState implements IState {
       return ''
     }
     str = str.replace(/[`*\\~\[\]]/g, '\\$&') // eslint-disable-line
+    if (this.escapeText) str = str.replace(/[_<>&|]/g, '\\$&')
     if (startOfLine) {
       str = str.replace(/^[:#\-*+]/, '\\$&').replace(/^(\d+)\./, '$1\\.')
+      if (this.escapeText) {
+        str = str.replace(/^([ \t]*)([:#\-*+=>])/, '$1\\$2').replace(/^([ \t]*)(\d+)([.)])/, '$1$2\\$3')
+        str = str.replace(/^[ \t]+/, (spaces) => spaces.replace(/ /g, '&#32;').replace(/\t/g, '&#9;'))
+      }
     }
     str = str.replace(/\r?\n/g, '\\\n')
     return str
@@ -966,7 +1033,7 @@ export class MarkdownState implements IState {
     if (value === undefined) {
       const info = this.marks[mark.type]
       if (info == null) {
-        throw new Error(`No info for mark ${mark.type}`)
+        return ''
       }
       value = open ? info.open : info.close
     }

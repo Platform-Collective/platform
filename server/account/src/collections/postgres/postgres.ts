@@ -21,7 +21,8 @@ import {
   type AccountRole,
   type WorkspaceUuid,
   type AccountUuid,
-  type PersonUuid
+  type PersonUuid,
+  versionToString
 } from '@hcengineering/core'
 
 import { getMigrations } from './migrations'
@@ -176,6 +177,17 @@ export class PostgresDbCollection<T extends Record<string, any>, K extends keyof
       const castType = this.fieldTypes[key]
       const snakeKey = toSnakeCase(key)
       switch (operator) {
+        case '$eq': {
+          const val = Object.values(qKey as object)[0]
+          if (val === null) {
+            whereChunks.push(`"${snakeKey}" IS NULL`)
+          } else {
+            currIdx++
+            whereChunks.push(`"${snakeKey}" = ${formatVar(currIdx, castType)}`)
+            values.push(val)
+          }
+          break
+        }
         case '$in': {
           const inVals = Object.values(qKey as object)[0]
           if (inVals.length === 0) {
@@ -269,7 +281,7 @@ export class PostgresDbCollection<T extends Record<string, any>, K extends keyof
     return res as T
   }
 
-  async unsafe (sql: string, values: any[], client?: ISql): Promise<any[]> {
+  async unsafe (sql: string, values: any[], client?: ISql): Promise<any[] & { count?: number }> {
     if (client !== undefined) {
       return await client.unsafe(sql, values)
     } else if (this.options.withRetryClient !== undefined) {
@@ -411,7 +423,7 @@ export class PostgresDbCollection<T extends Record<string, any>, K extends keyof
     await this.unsafe(finalSql, [...updateValues, ...whereValues], client)
   }
 
-  async deleteMany (query: Query<T>, client?: ISql): Promise<void> {
+  async deleteMany (query: Query<T>, client?: ISql): Promise<number> {
     const sqlChunks: string[] = [`DELETE FROM ${this.getTableName()}`]
     const [whereClause, whereValues] = this.buildWhereClause(query)
 
@@ -420,7 +432,9 @@ export class PostgresDbCollection<T extends Record<string, any>, K extends keyof
     }
 
     const finalSql = sqlChunks.join(' ')
-    await this.unsafe(finalSql, whereValues, client)
+    const result = await this.unsafe(finalSql, whereValues, client)
+    // Number of rows actually deleted by this statement (reported by the driver, no RETURNING needed)
+    return result.count ?? 0
   }
 }
 
@@ -499,7 +513,7 @@ export class AccountPostgresDbCollection
     await super.update(query, ops, client)
   }
 
-  async deleteMany (query: Query<Account>, client?: ISql): Promise<void> {
+  async deleteMany (query: Query<Account>, client?: ISql): Promise<number> {
     if (Object.keys(query).some((k) => this.passwordKeys.includes(k))) {
       throw new Error('Passwords are not allowed in delete query')
     }
@@ -514,7 +528,7 @@ export class AccountPostgresDbCollection
       )`
     await this.unsafe(passwordsSql, whereValues, client)
 
-    await super.deleteMany(query, client)
+    return await super.deleteMany(query, client)
   }
 }
 
@@ -1026,7 +1040,10 @@ export class PostgresAccountDB implements AccountDB {
       "s.mode IN ('archiving-pending-backup', 'archiving-backup', 'archiving-pending-clean', 'archiving-clean')"
     const versionSql =
       '(s.version_major < $1 OR (s.version_major = $1 AND s.version_minor < $2) OR (s.version_major = $1 AND s.version_minor = $2 AND s.version_patch < $3))'
-    const pendingUpgradeSql = `(((s.is_disabled = FALSE OR s.is_disabled IS NULL) AND (s.mode = 'active' OR s.mode IS NULL) AND ${versionSql} ${wsLivenessMs !== undefined ? 'AND s.last_visit > $4' : ''}) OR ((s.is_disabled = FALSE OR s.is_disabled IS NULL) AND s.mode = 'upgrading'))`
+    const livenessSql = wsLivenessMs !== undefined ? 'AND s.last_visit > $4' : ''
+    // A failed upgrade is retried only by another, newer version than the one that failed.
+    const failedVersionParam = wsLivenessMs !== undefined ? '$5' : '$4'
+    const pendingUpgradeSql = `(((s.is_disabled = FALSE OR s.is_disabled IS NULL) AND (s.mode = 'active' OR s.mode IS NULL) AND ${versionSql} ${livenessSql}) OR ((s.is_disabled = FALSE OR s.is_disabled IS NULL) AND s.mode = 'upgrading') OR ((s.is_disabled = FALSE OR s.is_disabled IS NULL) AND s.mode = 'upgrade-failed' AND s.upgrade_failed_version IS DISTINCT FROM ${failedVersionParam} AND ${versionSql} ${livenessSql}))`
     let operationSql: string = ''
     switch (operation) {
       case 'create':
@@ -1049,13 +1066,19 @@ export class PostgresAccountDB implements AccountDB {
       if (wsLivenessMs !== undefined) {
         values.push(Date.now() - wsLivenessMs)
       }
+      values.push(versionToString(version))
     }
     whereChunks.push(operationSql)
 
     // TODO: support returning pending deletion workspaces when we will actually want
     // to clear them with the worker.
     whereChunks.push("s.mode <> 'manual-creation'")
-    whereChunks.push('(s.processing_attempts IS NULL OR s.processing_attempts <= 3)')
+    // A failed upgrade has used up its attempts; the upgrade-started event resets them for the new version.
+    // Bound claims after terminal failure too: crashes before upgrade-started must exhaust the budget.
+    // Keep this bound in sync with the MongoDB claim query.
+    whereChunks.push(
+      "(s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))"
+    )
     whereChunks.push(`(s.last_processing_time IS NULL OR s.last_processing_time < $${values.length + 1})`)
     values.push(Date.now() - processingTimeoutMs)
 
@@ -1078,7 +1101,9 @@ export class PostgresAccountDB implements AccountDB {
 
       if ((res.length ?? 0) > 0) {
         await rTx.unsafe(
-          `UPDATE ${this.workspaceStatus.getTableName()} SET processing_attempts = processing_attempts + 1, "last_processing_time" = $1 WHERE workspace_uuid = $2`,
+          `UPDATE ${this.workspaceStatus.getTableName()}
+           SET processing_attempts = COALESCE(processing_attempts, 0) + 1, "last_processing_time" = $1
+           WHERE workspace_uuid = $2`,
           [Date.now(), res[0].uuid]
         )
       }

@@ -16,23 +16,26 @@
 import { mergeAttributes, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import MentionList from '../MentionList.svelte'
+import { parseAbsoluteUrl } from '../link-validation'
 import { SvelteRenderer } from '../node-view'
 
 import { ReferenceNode, type ReferenceNodeProps, type ReferenceOptions } from '@hcengineering/text'
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionOptions, type SuggestionProps } from './suggestion'
 
-import { type Blob, type Class, type Doc, type Ref } from '@hcengineering/core'
+import { type Blob, type Class, type Doc, type Ref, type Space } from '@hcengineering/core'
 import { getMetadata, getResource, translate } from '@hcengineering/platform'
 import presentation, { createQuery, getBlobRef, getClient, MessageBox } from '@hcengineering/presentation'
 import view, { type ObjectTooltip, type ReferenceObjectProvider } from '@hcengineering/view'
 import activity, { type ActivityMessage } from '@hcengineering/activity'
 import contact from '@hcengineering/contact'
-import { parseLocation, showPopup, tooltip, type LabelAndProps, type Location, fromCodePoint } from '@hcengineering/ui'
+import { parseLocation, showPopup, tooltip, type LabelAndProps, type Location } from '@hcengineering/ui'
+import { getEmojiFromCodePoints } from '@hcengineering/emoji'
 import workbench, { type Application } from '@hcengineering/workbench'
 
 export interface ReferenceExtensionOptions extends ReferenceOptions {
   suggestion: Omit<SuggestionOptions, 'editor'>
   docClass?: Ref<Class<Doc>>
+  getObjectSpace?: () => Ref<Space> | undefined
   multipleMentions?: boolean
   openDocument?: (_class: Ref<Class<Doc>>, _id: Ref<Doc>, event?: MouseEvent) => void | Promise<void>
 }
@@ -51,7 +54,6 @@ export const ReferenceExtension = ReferenceNode.extend<ReferenceExtensionOptions
           const overrideSpace = nodeAfter?.text?.startsWith(' ')
 
           if (overrideSpace !== undefined && overrideSpace) {
-            // eslint-disable-next-line
             range.to += 1
           }
 
@@ -76,7 +78,6 @@ export const ReferenceExtension = ReferenceNode.extend<ReferenceExtensionOptions
           if (range.from > editor.state.doc.content.size) return false
           const $from = editor.state.doc.resolve(range.from)
           const type = editor.schema.nodes[this.name]
-          // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
           return !!$from.parent.type.contentMatch.matchType(type)
         }
       }
@@ -251,7 +252,6 @@ export const ReferenceExtension = ReferenceNode.extend<ReferenceExtensionOptions
             if (node.type.name === this.name) {
               isMention = true
 
-              // eslint-disable-next-line
               tr.insertText(this.options.suggestion.char || '', pos, pos + node.nodeSize)
 
               return false
@@ -268,6 +268,7 @@ export const ReferenceExtension = ReferenceNode.extend<ReferenceExtensionOptions
       Suggestion({
         editor: this.editor,
         docClass: this.options.docClass,
+        getObjectSpace: this.options.getObjectSpace,
         multipleMentions: this.options.multipleMentions,
         ...this.options.suggestion
       }),
@@ -522,9 +523,8 @@ export async function getTargetObjectFromUrl (
 
   let location: Location
   if (typeof urlOrLocation === 'string') {
-    if (!URL.canParse(urlOrLocation)) return
-
-    const url = new URL(urlOrLocation)
+    const url = parseAbsoluteUrl(urlOrLocation)
+    if (url === undefined) return
 
     const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
     if (url.origin !== frontUrl) return
@@ -602,9 +602,8 @@ export function buildReferenceUrl (props: Partial<ReferenceNodeProps>, refUrl: s
 
 export function parseReferenceUrl (urlString: string, refUrl: string = 'ref://'): ReferenceNodeProps | undefined {
   if (!urlString.startsWith(refUrl)) return
-  if (!URL.canParse(urlString)) return
-
-  const url = new URL(urlString)
+  const url = parseAbsoluteUrl(urlString)
+  if (url === undefined) return
   const label = url.searchParams?.get('label') ?? ''
   const id = (url.searchParams?.get('_id') as Ref<Doc>) ?? undefined
   const objectclass = (url.searchParams?.get('_class') as Ref<Class<Doc>>) ?? undefined
@@ -624,17 +623,18 @@ function makeQuery (obj: Record<string, string | number | boolean | null | undef
 }
 
 function parseEmoji (icon: number | number[] | Ref<Blob>): string | undefined {
-  if (typeof icon === 'object' && '__ref' in icon) {
+  if (typeof icon !== 'number' && !Array.isArray(icon)) {
     return undefined
   }
   try {
-    return Array.isArray(icon) ? fromCodePoint(...icon) : fromCodePoint(icon as number)
+    return getEmojiFromCodePoints(icon)
   } catch (err) {}
   return undefined
 }
 
 function createEmojiElement (emojiCode: number | number[] | Ref<Blob>): HTMLElement {
   const root = document.createElement('span')
+  root.classList.add('emoji')
   Object.assign(root.style, {
     display: 'inline',
     flexShrink: '0',

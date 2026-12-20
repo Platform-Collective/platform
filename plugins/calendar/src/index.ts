@@ -293,6 +293,7 @@ const calendarPlugin = plugin(calendarId, {
     Busy: '' as IntlString,
     Private: '' as IntlString,
     NotAllPermissions: '' as IntlString,
+    IntegrationFailed: '' as IntlString,
     Value: '' as IntlString,
     Schedule: '' as IntlString,
     ScheduleNew: '' as IntlString,
@@ -352,3 +353,5 @@ const calendarPlugin = plugin(calendarId, {
 
 export default calendarPlugin
 export * from './utils'
+
+export * from './calendar-day'

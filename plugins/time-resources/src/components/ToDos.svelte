@@ -15,14 +15,15 @@
 
 <script lang="ts">
   import { getCurrentEmployee } from '@hcengineering/contact'
-  import type { DocumentQuery, IdMap, Ref, WithLookup } from '@hcengineering/core'
-  import { SortingOrder, toIdMap } from '@hcengineering/core'
+  import type { DocumentQuery, IdMap, Ref, Space, WithLookup } from '@hcengineering/core'
+  import core, { SortingOrder, toIdMap } from '@hcengineering/core'
   import type { IntlString } from '@hcengineering/platform'
-  import { createQuery } from '@hcengineering/presentation'
+  import { createQuery, getClient } from '@hcengineering/presentation'
   import type { TagElement } from '@hcengineering/tags'
   import tags from '@hcengineering/tags'
   import type { ToDo, WorkSlot } from '@hcengineering/time'
-  import type { Project } from '@hcengineering/tracker'
+  import task from '@hcengineering/task'
+  import type { Issue, Project } from '@hcengineering/tracker'
   import tracker from '@hcengineering/tracker'
   import {
     ButtonIcon,
@@ -31,16 +32,26 @@
     IconMenuOpen,
     Label,
     Scroller,
-    areDatesEqual,
     defaultSP,
     deviceOptionsStore as deviceInfo,
+    ticker,
     todosSP
   } from '@hcengineering/ui'
+  import { statusStore } from '@hcengineering/view-resources'
   import view from '@hcengineering/view-resources/src/plugin'
   import type { ToDosMode } from '..'
   import time from '../plugin'
+  import { filterVisibleToDos } from '../to-do-query'
   import { getNearest } from '../utils'
+  import {
+    getBlockerIds,
+    getPlanningIssueIds,
+    getToDoPlanningConstraints,
+    type IssuePlanningConstraints
+  } from '../issue-planning'
+  import { queryPlanningIssues } from '../planning-query'
   import CreateToDo from './CreateToDo.svelte'
+  import { isPlannedTodoVisible } from './planned-todos'
   import ToDoGroup from './ToDoGroup.svelte'
 
   export let mode: ToDosMode
@@ -54,6 +65,17 @@
   const activeQuery = createQuery()
   const tagsQuery = createQuery()
   const projectsQuery = createQuery()
+  const archivedSpacesQuery = createQuery()
+
+  let archivedSpaces = new Set<Ref<Space>>()
+  archivedSpacesQuery.query(
+    core.class.Space,
+    { archived: true },
+    (result) => {
+      archivedSpaces = new Set(result.map((project) => project._id))
+    },
+    { projection: { _id: 1 }, showArchived: true }
+  )
 
   let projects: IdMap<Project> = new Map()
   projectsQuery.query(tracker.class.Project, { archived: false }, (result) => {
@@ -142,6 +164,8 @@
         _id: { $in: ids }
       }
     }
+    // Known limit: archived todos are hidden after the 200-row query cap, so later visible rows can be missed.
+    // Postgres does not support a top-level $or here, and its $nin excludes missing attachedSpace values.
     if (activeQ !== undefined) {
       activeQuery.query(
         time.class.ToDo,
@@ -169,7 +193,8 @@
         },
         {
           limit: 200,
-          sort: { rank: SortingOrder.Ascending }
+          sort: { rank: SortingOrder.Ascending },
+          lookup: { _id: { workslots: time.class.WorkSlot } }
         }
       )
     } else {
@@ -199,30 +224,57 @@
   let rawActive: WithLookup<ToDo>[] = []
   let todoValue: string = ''
 
-  $: active = filterActive(mode, rawActive, currentDate)
+  $: active = filterActive(mode, filterVisibleToDos(rawActive, archivedSpaces), currentDate)
 
-  $: groups = group(inbox, done, active, todoValue)
+  // Planning hints for unplanned ToDos: one query for all attached issues and one for all their
+  // blockers, shared by every row instead of a query pair per row.
+  const hierarchy = getClient().getHierarchy()
+  const planningIssuesQuery = createQuery()
+  const planningBlockersQuery = createQuery()
+  let planningIssues: IdMap<Issue> = new Map()
+  let planningBlockers: IdMap<Issue> = new Map()
+  let planningConstraints = new Map<Ref<ToDo>, IssuePlanningConstraints>()
+
+  $: queryPlanningIssues(
+    planningIssuesQuery,
+    tracker.class.Issue,
+    getPlanningIssueIds(inbox, (clazz) => hierarchy.isDerived(clazz, tracker.class.Issue)),
+    (value) => (planningIssues = value)
+  )
+  $: queryPlanningIssues(
+    planningBlockersQuery,
+    tracker.class.Issue,
+    getBlockerIds(Array.from(planningIssues.values())).sort(),
+    (value) => (planningBlockers = value)
+  )
+  $: resolvedStatuses = new Set(
+    $statusStore.array
+      .filter((status) => status.category === task.statusCategory.Won || status.category === task.statusCategory.Lost)
+      .map((status) => status._id)
+  )
+  $: {
+    const next = getToDoPlanningConstraints(
+      inbox,
+      planningIssues,
+      planningBlockers,
+      resolvedStatuses,
+      $ticker,
+      planningConstraints
+    )
+    // Svelte invalidates object props even when their identity is unchanged. Only assign on a real change.
+    if (next !== planningConstraints) planningConstraints = next
+  }
+
+  $: groups = group(
+    filterVisibleToDos(inbox, archivedSpaces),
+    filterVisibleToDos(done, archivedSpaces),
+    active,
+    todoValue
+  )
 
   function filterActive(mode: ToDosMode, raw: WithLookup<ToDo>[], currentDate: Date): WithLookup<ToDo>[] {
     if (mode === 'planned') {
-      const today = areDatesEqual(new Date(), currentDate)
-      const res: WithLookup<ToDo>[] = []
-      const endDay = new Date().setHours(23, 59, 59, 999)
-      for (const todo of raw) {
-        const nearest = getNearest(getWorkslots(todo))
-        if (nearest === undefined) {
-          res.push(todo)
-        } else {
-          if (today) {
-            if (nearest.dueDate < endDay) {
-              res.push(todo)
-            }
-          } else if (areDatesEqual(new Date(nearest.date), currentDate)) {
-            res.push(todo)
-          }
-        }
-      }
-      return res
+      return raw.filter((todo) => isPlannedTodoVisible(getNearest(getWorkslots(todo)), currentDate))
     } else {
       return raw
     }
@@ -337,6 +389,7 @@
         showDuration={group[0] !== time.string.Unplanned}
         {mode}
         {projects}
+        {planningConstraints}
       />
     {/each}
   </Scroller>

@@ -18,7 +18,8 @@ import {
   type Version,
   type AccountUuid,
   type WorkspaceMode,
-  type WorkspaceUuid
+  type WorkspaceUuid,
+  versionToString
 } from '@hcengineering/core'
 import { AccountPostgresDbCollection, PostgresAccountDB, PostgresDbCollection } from '../collections/postgres/postgres'
 import { type Sql } from 'postgres'
@@ -85,6 +86,15 @@ describe('PostgresDbCollection', () => {
       expect(mockClient.unsafe).toHaveBeenCalledWith(
         'SELECT * FROM global_account.workspace WHERE "mode" IN ($1, $2)',
         ['active', 'creating']
+      )
+    })
+
+    it('should handle $eq operator', async () => {
+      await collection.find({ mode: { $eq: 'active' as const }, name: { $eq: null } })
+
+      expect(mockClient.unsafe).toHaveBeenCalledWith(
+        'SELECT * FROM global_account.workspace WHERE "mode" = $1 AND "name" IS NULL',
+        ['active']
       )
     })
 
@@ -199,6 +209,20 @@ describe('PostgresDbCollection', () => {
       expect(mockClient.unsafe).toHaveBeenCalledWith('DELETE FROM global_account.workspace WHERE "mode" = $1', [
         'deleted'
       ])
+    })
+  })
+
+  describe('deleteMany count', () => {
+    it('should return deleted rows count reported by the driver', async () => {
+      ;(mockClient.unsafe as jest.Mock).mockResolvedValueOnce(Object.assign([], { count: 3 }))
+
+      expect(await collection.deleteMany({ mode: 'deleted' as const })).toBe(3)
+    })
+
+    it('should return 0 when nothing was deleted', async () => {
+      ;(mockClient.unsafe as jest.Mock).mockResolvedValueOnce(Object.assign([], { count: 0 }))
+
+      expect(await collection.deleteMany({ mode: 'deleted' as const })).toBe(0)
     })
   })
 
@@ -665,7 +689,7 @@ describe('PostgresAccountDB', () => {
                INNER JOIN global_account.workspace_status as s ON s.workspace_uuid = w.uuid
                WHERE s.mode IN ('pending-creation', 'creating')
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3)
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
                AND (s.last_processing_time IS NULL OR s.last_processing_time < $1)
                AND (w.region IS NULL OR w.region = '')
                ORDER BY s.last_visit DESC
@@ -724,10 +748,22 @@ describe('PostgresAccountDB', () => {
                       (s.is_disabled = FALSE OR s.is_disabled IS NULL)
                       AND s.mode = 'upgrading'
                   )
+                  OR
+                  (
+                      (s.is_disabled = FALSE OR s.is_disabled IS NULL)
+                      AND s.mode = 'upgrade-failed'
+                      AND s.upgrade_failed_version IS DISTINCT FROM $5
+                      AND (
+                        s.version_major < $1
+                        OR (s.version_major = $1 AND s.version_minor < $2)
+                        OR (s.version_major = $1 AND s.version_minor = $2 AND s.version_patch < $3)
+                      )
+                      AND s.last_visit > $4
+                  )
                )
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3)
-               AND (s.last_processing_time IS NULL OR s.last_processing_time < $5)
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
+               AND (s.last_processing_time IS NULL OR s.last_processing_time < $6)
                AND (w.region IS NULL OR w.region = '')
                ORDER BY s.last_visit DESC
                LIMIT 1`
@@ -740,6 +776,7 @@ describe('PostgresAccountDB', () => {
           version.minor,
           version.patch,
           NOW - wsLivenessMs,
+          versionToString(version),
           NOW - processingTimeoutMs
         ])
       })
@@ -797,11 +834,23 @@ describe('PostgresAccountDB', () => {
                       (s.is_disabled = FALSE OR s.is_disabled IS NULL)
                       AND s.mode = 'upgrading'
                     )
+                    OR
+                    (
+                      (s.is_disabled = FALSE OR s.is_disabled IS NULL)
+                      AND s.mode = 'upgrade-failed'
+                      AND s.upgrade_failed_version IS DISTINCT FROM $5
+                      AND (
+                        s.version_major < $1
+                        OR (s.version_major = $1 AND s.version_minor < $2)
+                        OR (s.version_major = $1 AND s.version_minor = $2 AND s.version_patch < $3)
+                      )
+                      AND s.last_visit > $4
+                    )
                   )
                )
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3)
-               AND (s.last_processing_time IS NULL OR s.last_processing_time < $5)
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
+               AND (s.last_processing_time IS NULL OR s.last_processing_time < $6)
                AND (w.region IS NULL OR w.region = '')
                ORDER BY s.last_visit DESC
                LIMIT 1`
@@ -814,6 +863,7 @@ describe('PostgresAccountDB', () => {
           version.minor,
           version.patch,
           NOW - wsLivenessMs,
+          versionToString(version),
           NOW - processingTimeoutMs
         ])
       })
@@ -871,6 +921,18 @@ describe('PostgresAccountDB', () => {
                       (s.is_disabled = FALSE OR s.is_disabled IS NULL)
                       AND s.mode = 'upgrading'
                     )
+                    OR
+                    (
+                      (s.is_disabled = FALSE OR s.is_disabled IS NULL)
+                      AND s.mode = 'upgrade-failed'
+                      AND s.upgrade_failed_version IS DISTINCT FROM $5
+                      AND (
+                        s.version_major < $1
+                        OR (s.version_major = $1 AND s.version_minor < $2)
+                        OR (s.version_major = $1 AND s.version_minor = $2 AND s.version_patch < $3)
+                      )
+                      AND s.last_visit > $4
+                    )
                   )
                  OR
                  s.mode IN (
@@ -892,8 +954,8 @@ describe('PostgresAccountDB', () => {
                  s.mode IN ('pending-deletion', 'deleting')
                )
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3)
-               AND (s.last_processing_time IS NULL OR s.last_processing_time < $5)
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
+               AND (s.last_processing_time IS NULL OR s.last_processing_time < $6)
                AND (w.region IS NULL OR w.region = '')
                ORDER BY s.last_visit DESC
                LIMIT 1`
@@ -906,6 +968,7 @@ describe('PostgresAccountDB', () => {
           version.minor,
           version.patch,
           NOW - wsLivenessMs,
+          versionToString(version),
           NOW - processingTimeoutMs
         ])
       })
@@ -947,7 +1010,7 @@ describe('PostgresAccountDB', () => {
                INNER JOIN global_account.workspace_status as s ON s.workspace_uuid = w.uuid
                WHERE s.mode IN ('pending-creation', 'creating')
                AND s.mode <> 'manual-creation'
-               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3)
+               AND (s.processing_attempts IS NULL OR s.processing_attempts <= 3 OR (s.mode = 'upgrade-failed' AND s.processing_attempts <= 7))
                AND (s.last_processing_time IS NULL OR s.last_processing_time < $1)
                AND region = $2
                ORDER BY s.last_visit DESC
@@ -970,7 +1033,7 @@ describe('PostgresAccountDB', () => {
           mockClient.unsafe.mock.calls[1][0].replace(/\s+/g, ' ').replace(/\(\s/g, '(').replace(/\s\)/g, ')')
         ).toEqual(
           `UPDATE global_account.workspace_status
-           SET processing_attempts = processing_attempts + 1, "last_processing_time" = $1
+           SET processing_attempts = COALESCE(processing_attempts, 0) + 1, "last_processing_time" = $1
            WHERE workspace_uuid = $2`
             .replace(/\s+/g, ' ')
             .replace(/\(\s/g, '(')

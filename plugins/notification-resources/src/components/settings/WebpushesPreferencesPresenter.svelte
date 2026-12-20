@@ -140,7 +140,9 @@
             ? notification.string.PushSubscribeErrorPermissionDenied
             : subscribeResult === 'not_supported'
               ? notification.string.PushSubscribeErrorNotSupported
-              : notification.string.PushSubscribeErrorNetwork,
+              : subscribeResult === 'brave_registration_error'
+                ? notification.string.PushSubscribeErrorBrowserBrave
+                : notification.string.PushSubscribeErrorNetwork,
         canSubmit: false
       })
     }

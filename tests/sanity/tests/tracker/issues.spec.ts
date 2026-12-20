@@ -46,6 +46,46 @@ test.describe('Tracker issue tests', () => {
     await issuesDetailsPage.checkIssue(newIssue)
   })
 
+  test('Long issue titles wrap without accepting line breaks', async ({ page }) => {
+    const title = `Long issue title-${generateId()} ${'Keep the full title visible when editing. '.repeat(8)}`.trim()
+    await issuesPage.linkSidebarAll().click()
+    await issuesPage.clickModelSelectorAll()
+    await issuesPage.buttonCreateNewIssue().click()
+    await issuesPage.fillNewIssueForm({ title, description: '', projectName: 'Default' })
+
+    const createTitle = issuesPage.issueNameInput()
+    // Enter keeps the title on one line and moves on to the description, like a single-line input.
+    await createTitle.press('Enter')
+    await expect(createTitle).toHaveValue(title)
+    await expect(issuesPage.issueDescriptionInput()).toBeFocused()
+    await createTitle.press('Shift+Enter')
+    await expect(createTitle).toHaveValue(title)
+    await expect(createTitle).toBeVisible()
+    expect(
+      await createTitle.evaluate((editor) => editor.clientHeight > parseFloat(getComputedStyle(editor).fontSize) * 2)
+    ).toBe(true)
+    await issuesPage.clickButtonCreateIssue()
+    await issuesPage.searchIssueByName(title)
+    await issuesPage.openIssueByName(title)
+
+    const editTitle = issuesDetailsPage.inputTitle()
+    await expect(editTitle).toHaveValue(title)
+    const updatedTitle = `${title} Updated`
+    await editTitle.fill(updatedTitle)
+    for (const key of ['Enter', 'Shift+Enter']) {
+      await editTitle.press(key)
+      await expect(editTitle).toHaveValue(updatedTitle)
+    }
+    expect(
+      await editTitle.evaluate((editor) => editor.clientHeight > parseFloat(getComputedStyle(editor).fontSize) * 2)
+    ).toBe(true)
+    await editTitle.press('Tab')
+    await issuesDetailsPage.clickCloseIssueButton()
+    await issuesPage.searchIssueByName(updatedTitle)
+    await issuesPage.openIssueByName(updatedTitle)
+    await expect(issuesDetailsPage.inputTitle()).toHaveValue(updatedTitle)
+  })
+
   test('Edit an issue', async ({ page }) => {
     const newIssue: NewIssue = {
       title: `Issue with all parameters and attachments-${generateId()}`,
@@ -160,6 +200,22 @@ test.describe('Tracker issue tests', () => {
       await trackerNavigationMenuPage.openIssuesForProject('Default')
       await issuesPage.checkParentIssue(newIssue.title, parentIssue.title)
     })
+  })
+
+  test('shows the common issue actions as the first menu group', async ({ page }) => {
+    await prepareNewIssueWithOpenStep(page, {
+      title: `Issue action menu-${generateId()}`,
+      description: '',
+      projectName: 'Default'
+    })
+    await issuesDetailsPage.buttonMoreActions().click()
+
+    const menu = page.locator('.antiPopup .ap-box').filter({
+      has: page.getByRole('button', { name: 'Move to project', exact: true })
+    })
+    const group = menu.locator(':scope > .ap-menuItem:nth-child(-n+7)')
+    await expect(group).toHaveText(['Status', 'Priority', 'Assignee', 'Labels', 'Set due date…', 'Move to project', ''])
+    await expect(group.nth(6)).toHaveClass(/separator/)
   })
 
   test('Move to project', async ({ page }) => {

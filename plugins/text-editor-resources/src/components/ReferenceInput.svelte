@@ -13,9 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Blob, Class, Doc, Markup, Ref } from '@hcengineering/core'
+  import { Blob, Class, Doc, Markup, Ref, Space } from '@hcengineering/core'
   import { Asset, IntlString } from '@hcengineering/platform'
-  import { EmptyMarkup, isEmptyMarkup, mergeKitOptions } from '@hcengineering/text'
+  import { EmptyMarkup, isEmptyMarkup, markupToJSON, mergeKitOptions } from '@hcengineering/text'
   import textEditor, { RefAction, TextEditorHandler } from '@hcengineering/text-editor'
   import {
     AnySvelteComponent,
@@ -33,7 +33,7 @@
 
   import view from '@hcengineering/view'
   import TextEditor from './TextEditor.svelte'
-  import { defaultRefActions, getModelRefActions } from './editor/actions'
+  import { emojiRefAction, getModelRefActions, mentionRefAction } from './editor/actions'
   import Send from './icons/Send.svelte'
   import { EditorKitOptions } from '../kits/editor-kit'
 
@@ -50,6 +50,8 @@
   export let haveAttachment = false
   export let placeholder: IntlString | undefined = undefined
   export let extraActions: RefAction[] = []
+  // Lets a consumer swap the emoji button for another picker (the chat input uses the emoji/GIF picker)
+  export let emojiAction: RefAction | undefined = undefined
   export let loading: boolean = false
   export let focusable: boolean = false
   export let noborder: boolean = false
@@ -58,6 +60,7 @@
   export let onPaste: ((view: EditorView, event: ClipboardEvent) => boolean) | undefined = undefined
   export let onCancel: (() => void) | undefined = undefined
   export let docClass: Ref<Class<Doc>> | undefined = undefined
+  export let objectSpace: Ref<Space> | undefined = undefined
   export let kitOptions: Partial<EditorKitOptions> = {}
   export let onKeyDown: ((view: EditorView, event: KeyboardEvent) => boolean) | undefined = undefined
 
@@ -112,20 +115,26 @@
     }
   }
 
-  let actions: RefAction[] = defaultRefActions.concat(...extraActions).sort((a, b) => a.order - b.order)
+  let actions: RefAction[] = [mentionRefAction, emojiAction ?? emojiRefAction]
+    .concat(...extraActions)
+    .sort((a, b) => a.order - b.order)
   let modelActions: RefAction[] = []
 
   void getModelRefActions().then((actions) => {
     modelActions = actions
   })
 
-  $: actions = defaultRefActions
+  $: actions = [mentionRefAction, emojiAction ?? emojiRefAction]
     .concat(...extraActions)
     .concat(...modelActions)
     .sort((a, b) => a.order - b.order)
 
   export function submit(): void {
     editor?.submit()
+  }
+
+  export function appendMarkup(markup: Markup): void {
+    editor?.getEditor()?.chain().focus('end').insertContent(markupToJSON(markup)).run()
   }
 
   function handleAction(a: RefAction, evt?: Event): void {
@@ -190,6 +199,7 @@
           dropcursor: false,
           reference: {
             docClass,
+            getObjectSpace: () => objectSpace,
             multipleMentions: true
           },
           hooks: {

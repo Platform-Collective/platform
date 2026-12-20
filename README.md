@@ -1,12 +1,17 @@
 # Platform
 
 ![GitHub License](https://img.shields.io/github/license/Platform-Collective/platform?style=for-the-badge)
+[![Slack](https://img.shields.io/badge/Slack-join-4A154B?style=for-the-badge&logo=slack)](https://join.slack.com/t/platform-collective/shared_invite/zt-4gkzfgk4w-7hWA5V2KL0CGMTldQ~VViw)
 
 ## About
 
 This repository is the Platform Collective platform — a framework for building business applications such as CRM, project management, chat, HRM and ATS systems.
 
 It is a fork of [Huly Platform](https://github.com/hcengineering/platform) by Hardcore Engineering Inc. and is developed independently. For the original project, see the [upstream repository](https://github.com/hcengineering/platform).
+
+## Community
+
+Have questions or want to contribute? Join our [Slack community](https://join.slack.com/t/platform-collective/shared_invite/zt-4gkzfgk4w-7hWA5V2KL0CGMTldQ~VViw).
 
 ## Changelog
 
@@ -29,7 +34,10 @@ The platform uses two types of version tags to distinguish between production-re
   - Not recommended for production use
 
 ## Activity
-![Alt](https://repobeats.axiom.co/api/embed/c786b1f60ed65782ecce3f9584ea9fc505684715.svg "Repobeats analytics image")
+
+[![Repository activity over the last 30 UTC calendar days](https://raw.githubusercontent.com/Platform-Collective/platform/stats/activity.svg)](https://github.com/Platform-Collective/platform/actions/workflows/repository-activity.yml)
+
+Updated daily from GitHub. See [metric definitions and setup](docs/REPOSITORY_ACTIVITY.md).
 
 ## Architecture
 
@@ -39,6 +47,7 @@ For detailed information about the platform architecture, services, and their in
 
 - [Platform](#platform)
   - [About](#about)
+  - [Community](#community)
   - [Changelog](#changelog)
   - [Versions](#versions)
   - [Architecture](#architecture)
@@ -170,6 +179,8 @@ sh ./scripts/presetup-rush.sh
 
 Development environment setup requires Docker to be installed on system.
 
+The development Compose stack supplies a development-only `SECRET` in `dev/.env`, which your environment can override. For self-hosting, configure a unique, non-empty secret consistently across all services; hulylake uses `HULY_TOKEN_SECRET` and stream uses `STREAM_SERVER_SECRET`. Changing the secret invalidates existing tokens and requires a coordinated service restart. See [token secret setup](dev/token-secret.md).
+
 Support is available for both amd64 and arm64 containers on Linux and macOS.
 
 ```bash
@@ -285,9 +296,8 @@ rushx dev-debug -g 'pattern' # To execute tests in debug mode with only the matc
 
 ## Package publishing
 
-```bash
-node ./common/scripts/bump.js -p projectName
-```
+Packages are released through the [Publish npm workflow](.github/workflows/publish-npm.yml).
+See [docs/RELEASING.md](docs/RELEASING.md) for access, environment protection and release instructions.
 
 ## Additional testing
 

@@ -21,7 +21,6 @@ import core, {
   systemAccountUuid,
   withContext
 } from '@hcengineering/core'
-import { getMetadata } from '@hcengineering/platform'
 import {
   type BlobStorageIterator,
   type BucketInfo,
@@ -31,7 +30,7 @@ import {
   type StorageConfiguration,
   type UploadedObjectInfo
 } from '@hcengineering/server-core'
-import serverToken, { generateToken } from '@hcengineering/server-token'
+import { generateToken } from '@hcengineering/server-token'
 import { type Readable } from 'stream'
 import { type UploadObjectParams, DatalakeClient, type WorkspaceStats } from './client'
 import { NotFoundError } from './error'
@@ -75,10 +74,6 @@ export class DatalakeService implements StorageAdapter {
     readonly cfg: DatalakeConfig,
     readonly options: DatalakeClientOptions = {}
   ) {
-    const secret = getMetadata(serverToken.metadata.Secret)
-    if (secret === undefined) {
-      console.warn('Server secret not set, datalake storage adapter initialized with default secret')
-    }
     const token = generateToken(systemAccountUuid, undefined)
     this.client = createDatalakeClient(cfg, token)
     this.retryCount = options.retryCount ?? 5

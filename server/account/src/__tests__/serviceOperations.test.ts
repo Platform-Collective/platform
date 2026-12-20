@@ -32,7 +32,10 @@ import {
   type IntegrationSecret,
   type IntegrationSecretKey,
   SubscriptionStatus,
-  SubscriptionType
+  SubscriptionType,
+  type WorkspaceStatus,
+  type WorkspaceInfoWithStatus,
+  type WorkspaceEvent
 } from '../types'
 import * as utils from '../utils'
 import {
@@ -47,7 +50,9 @@ import {
   updateIntegration,
   updateIntegrationSecret,
   addIntegrationSecret,
-  upsertSubscription
+  upsertSubscription,
+  updateWorkspaceInfo,
+  performWorkspaceOperation
 } from '../serviceOperations'
 
 // Mock platform
@@ -1600,6 +1605,421 @@ describe('upsertSubscription', () => {
         trialEnd: subscriptionData.trialEnd,
         providerData: subscriptionData.providerData
       })
+    )
+  })
+})
+
+describe('restore lifecycle', () => {
+  const workspaceUuid = 'restore-workspace' as WorkspaceUuid
+  const version = { major: 1, minor: 0, patch: 0 }
+  const ctx = { info: jest.fn() } as unknown as MeasureContext
+  let status: WorkspaceStatus
+  let db: AccountDB
+
+  async function event (event: WorkspaceEvent, message?: string): Promise<void> {
+    await updateWorkspaceInfo(ctx, db, null, 'worker', { workspaceUuid, version, event, progress: 0, message })
+  }
+
+  async function retry (admin = true, tokenWorkspace = workspaceUuid): Promise<void> {
+    jest.mocked(decodeTokenVerbose).mockReturnValue({
+      account: 'test-account' as AccountUuid,
+      workspace: tokenWorkspace,
+      extra: admin ? { admin: 'true' } : {}
+    })
+    await performWorkspaceOperation(ctx, db, null, 'user', {
+      workspaceId: workspaceUuid,
+      event: 'unarchive',
+      params: []
+    })
+    jest.mocked(decodeTokenVerbose).mockReturnValue({
+      account: 'test-account' as AccountUuid,
+      workspace: workspaceUuid,
+      extra: { service: 'workspace' }
+    })
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    status = {
+      workspaceUuid,
+      mode: 'pending-restore',
+      processingAttempts: 0,
+      isDisabled: false,
+      versionMajor: 1,
+      versionMinor: 0,
+      versionPatch: 0
+    }
+    const update = jest.fn(async (query: Record<string, unknown>, changes: Partial<WorkspaceStatus>) => {
+      const matches = Object.entries(query).every(([key, expected]) => {
+        const actual = status[key as keyof WorkspaceStatus]
+        if (expected != null && typeof expected === 'object') {
+          const op = expected as { $in?: unknown[], $ne?: unknown, $lte?: number }
+          if (op.$in !== undefined) return op.$in.includes(actual)
+          if ('$ne' in op) return actual !== op.$ne
+          if (op.$lte !== undefined) return actual == null || Number(actual) <= op.$lte
+        }
+        return actual === expected
+      })
+      if (matches) Object.assign(status, changes)
+    })
+    db = {
+      workspace: { exists: jest.fn().mockResolvedValue(true), update: jest.fn() },
+      workspaceStatus: { findOne: jest.fn(async () => ({ ...status })), update }
+    } as unknown as AccountDB
+    jest.mocked(decodeTokenVerbose).mockReturnValue({
+      account: 'test-account' as AccountUuid,
+      workspace: workspaceUuid,
+      extra: { service: 'workspace' }
+    })
+    jest
+      .spyOn(utils, 'getWorkspacesInfoWithStatusByIds')
+      .mockImplementation(async () => [{ uuid: workspaceUuid, status } as unknown as WorkspaceInfoWithStatus])
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  test.each(['unarchive', 'migration'] as const)('%s fails after exactly three claimed attempts', async (entry) => {
+    status.processingAttempts = 12
+    if (entry === 'unarchive') {
+      status.mode = 'archived'
+      await retry()
+    } else {
+      status.mode = 'migration-clean'
+      await event('migrate-clean-done')
+    }
+    expect(status.processingAttempts).toBe(0)
+    for (let claim = 1; claim <= 3; claim++) {
+      status.processingAttempts = (status.processingAttempts ?? 0) + 1
+      await event('restore-started')
+      await event('restore-started') // A duplicate start must not erase the claim.
+      expect(status.processingAttempts).toBe(claim)
+      await event('restore-failed', 'secret storage endpoint and credentials')
+      expect(status.mode).toBe(claim === 3 ? 'restore-failed' : 'restoring')
+      expect(status.processingMessage).toBe('Restore failed. Retry or contact support.')
+    }
+    const failed = { ...status }
+    await event('restore-started')
+    await event('restore-done')
+    await event('restore-failed')
+    expect(status).toEqual(failed)
+    await event('ping')
+    await event('progress')
+    expect(status).toMatchObject({ mode: 'restore-failed', processingMessage: failed.processingMessage })
+  })
+
+  test('late failures and starts cannot change a successful restore', async () => {
+    status.processingAttempts = 3
+    await event('restore-started')
+    await event('restore-done')
+    await event('restore-failed')
+    await event('restore-started')
+    expect(status.mode).toBe('active')
+  })
+
+  test('an old failure cannot change pending retry or a retry racing the status update', async () => {
+    status.mode = 'restore-failed'
+    await retry()
+    await event('restore-failed')
+    expect(status.mode).toBe('pending-restore')
+    status.mode = 'restoring'
+    status.processingAttempts = 3
+    jest.mocked(db.workspaceStatus.findOne).mockImplementationOnce(async () => {
+      const previous = { ...status }
+      status.mode = 'pending-restore'
+      status.processingAttempts = 0
+      return previous
+    })
+    await event('restore-failed')
+    expect(status.mode).toBe('pending-restore')
+    expect(status.processingAttempts).toBe(0)
+  })
+
+  test('a failure cannot terminate a newer claim racing the status update', async () => {
+    status.mode = 'restoring'
+    status.processingAttempts = 3
+    jest.mocked(db.workspaceStatus.findOne).mockImplementationOnce(async () => {
+      const previous = { ...status }
+      status.processingAttempts = 4
+      return previous
+    })
+    await event('restore-failed')
+    expect(status.mode).toBe('restoring')
+    expect(status.processingAttempts).toBe(4)
+  })
+
+  test('lease expiry preserves claims and a heartbeat without a message preserves the failure reason', async () => {
+    status.processingAttempts = 2
+    await event('restore-started')
+    await event('restore-failed')
+    await event('ping')
+    expect(status.processingMessage).toBe('Restore failed. Retry or contact support.')
+    status.lastProcessingTime = 0
+    status.processingAttempts++
+    await event('restore-started')
+    await event('restore-failed')
+    expect(status.mode).toBe('restore-failed')
+  })
+
+  test.each(['ping', 'progress'] as const)('%s without a message preserves the failure reason', async (name) => {
+    status.mode = 'restoring'
+    await event('restore-failed')
+    await event(name)
+    expect(status.processingMessage).toBe('Restore failed. Retry or contact support.')
+  })
+
+  test.each(['creating', 'upgrading', 'archiving-backup'] as const)(
+    'empty ping and progress messages clear stale messages while %s',
+    async (mode) => {
+      status.mode = mode
+      for (const name of ['ping', 'progress'] as const) {
+        status.processingMessage = 'Previous step failed'
+        await event(name, '')
+        expect(status.processingMessage).toBe('')
+      }
+    }
+  )
+
+  test('restore events pass mode and attempt guards to the status collection', async () => {
+    await event('restore-started')
+    expect(db.workspaceStatus.update).toHaveBeenLastCalledWith(
+      { workspaceUuid, mode: { $in: ['pending-restore', 'restoring'] } },
+      expect.objectContaining({ mode: 'restoring' })
+    )
+    status.processingAttempts = 3
+    await event('restore-failed')
+    expect(db.workspaceStatus.update).toHaveBeenLastCalledWith(
+      { workspaceUuid, mode: 'restoring', processingAttempts: 3 },
+      expect.objectContaining({ mode: 'restore-failed' })
+    )
+    status.mode = 'restoring'
+    await event('restore-done')
+    expect(db.workspaceStatus.update).toHaveBeenLastCalledWith(
+      { workspaceUuid, mode: 'restoring' },
+      expect.objectContaining({ mode: 'active' })
+    )
+  })
+
+  test.each([true, false])('failed restore can be retried with admin=%s', async (admin) => {
+    status.mode = 'restore-failed'
+    status.processingAttempts = 3
+    await retry(admin, admin ? ('another-workspace' as WorkspaceUuid) : workspaceUuid)
+    expect(status).toMatchObject({ mode: 'pending-restore', processingAttempts: 0, processingProgress: 0 })
+    expect(status.lastProcessingTime).toBeLessThanOrEqual(Date.now() - 30000)
+  })
+
+  test('retry keeps existing permission and mode restrictions', async () => {
+    status.mode = 'restore-failed'
+    await expect(retry(false, 'another-workspace' as WorkspaceUuid)).rejects.toThrow()
+    status.mode = 'active'
+    await expect(retry()).rejects.toThrow()
+  })
+})
+
+describe('upgrade failure lifecycle', () => {
+  const workspaceUuid = 'upgrade-workspace' as WorkspaceUuid
+  const NOW = 1_000_000_000
+  const minute = 60 * 1000
+  const ctx = { info: jest.fn() } as unknown as MeasureContext
+  let version = { major: 1, minor: 1, patch: 0 }
+  let status: WorkspaceStatus
+  let db: AccountDB
+
+  async function event (event: WorkspaceEvent, message?: string): Promise<void> {
+    await updateWorkspaceInfo(ctx, db, null, 'worker', { workspaceUuid, version, event, progress: 0, message })
+  }
+
+  /** Mirrors getPendingWorkspace: a claim increments the attempts, then the worker reports upgrade-started. */
+  async function claimAndStart (): Promise<void> {
+    status.processingAttempts = (status.processingAttempts ?? 0) + 1
+    await event('upgrade-started')
+  }
+
+  async function resetAttempts (): Promise<void> {
+    jest.mocked(decodeTokenVerbose).mockReturnValueOnce({
+      account: 'test-account' as AccountUuid,
+      workspace: workspaceUuid,
+      extra: { admin: 'true' }
+    })
+    await performWorkspaceOperation(ctx, db, null, 'admin', {
+      workspaceId: workspaceUuid,
+      event: 'reset-attempts',
+      params: []
+    })
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.spyOn(Date, 'now').mockReturnValue(NOW)
+    version = { major: 1, minor: 1, patch: 0 }
+    status = {
+      workspaceUuid,
+      mode: 'active',
+      processingAttempts: 0,
+      isDisabled: false,
+      versionMajor: 1,
+      versionMinor: 0,
+      versionPatch: 0
+    }
+    const update = jest.fn(async (query: Record<string, unknown>, changes: Partial<WorkspaceStatus>) => {
+      const matches = Object.entries(query).every(([key, expected]) => {
+        const actual = status[key as keyof WorkspaceStatus]
+        if (expected != null && typeof expected === 'object') {
+          const op = expected as { $lte?: number }
+          if (op.$lte !== undefined) return actual == null || Number(actual) <= op.$lte
+        }
+        return actual === expected
+      })
+      if (matches) Object.assign(status, changes)
+    })
+    db = {
+      workspace: { exists: jest.fn().mockResolvedValue(true), update: jest.fn() },
+      workspaceStatus: { findOne: jest.fn(async () => ({ ...status })), update }
+    } as unknown as AccountDB
+    jest.mocked(decodeTokenVerbose).mockReturnValue({
+      account: 'test-account' as AccountUuid,
+      workspace: workspaceUuid,
+      extra: { service: 'workspace' }
+    })
+    jest
+      .spyOn(utils, 'getWorkspacesInfoWithStatusByIds')
+      .mockImplementation(async () => [{ uuid: workspaceUuid, status } as unknown as WorkspaceInfoWithStatus])
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  test('waits longer after each failure and ends in upgrade-failed after four runs', async () => {
+    const nextClaims: number[] = []
+    for (let run = 1; run <= 4; run++) {
+      await claimAndStart()
+      expect(status.mode).toBe('upgrading')
+      await event('upgrade-failed', 'Upgrade failed: 1 migrations failed and remain pending: test/broken')
+      expect(status.processingMessage).toBe('Upgrade failed. Contact support. Pending migrations: test/broken')
+      if (run < 4) {
+        expect(status.mode).toBe('upgrading')
+        // getPendingWorkspace claims once lastProcessingTime is older than the 30 s processing timeout.
+        nextClaims.push((status.lastProcessingTime ?? 0) + 30 * 1000 - NOW)
+      }
+    }
+    expect(nextClaims).toEqual([1 * minute, 4 * minute, 16 * minute])
+    expect(status).toMatchObject({
+      mode: 'upgrade-failed',
+      upgradeFailedVersion: '1.1.0',
+      processingMessage: 'Upgrade failed. Contact support. Pending migrations: test/broken',
+      versionMajor: 1,
+      versionMinor: 0
+    })
+
+    // Heartbeats and late reports do not hide the failed state or its reason.
+    const failed = { ...status }
+    await event('ping')
+    await event('upgrade-failed', 'late report')
+    expect(status).toEqual(failed)
+  })
+
+  test('a newer version starts the failed upgrade with fresh attempts', async () => {
+    status.mode = 'upgrade-failed'
+    status.upgradeFailedVersion = '1.1.0'
+    status.processingAttempts = 4
+    version = { major: 1, minor: 2, patch: 0 }
+    await claimAndStart()
+    expect(status).toMatchObject({ mode: 'upgrading', processingAttempts: 0 })
+    await event('upgrade-failed')
+    expect(status.mode).toBe('upgrading')
+    await event('upgrade-done')
+    expect(status).toMatchObject({ mode: 'active', versionMinor: 2 })
+    expect(status.upgradeFailedVersion).toBeNull()
+    expect(status.processingMessage).toBe('')
+  })
+
+  test('an operator reset retries a failed upgrade with the same version', async () => {
+    status.mode = 'upgrade-failed'
+    status.upgradeFailedVersion = '1.1.0'
+    status.processingAttempts = 4
+    await resetAttempts()
+    expect(status).toMatchObject({
+      mode: 'upgrading',
+      processingAttempts: -1,
+      lastProcessingTime: NOW - 30 * 1000,
+      upgradeFailedVersion: null,
+      processingMessage: ''
+    })
+    const delays: number[] = []
+    for (let run = 0; run < 4; run++) {
+      await claimAndStart()
+      await event('upgrade-failed')
+      if (run < 3) {
+        expect(status.mode).toBe('upgrading')
+        delays.push((status.lastProcessingTime ?? 0) + 30 * 1000 - NOW)
+      }
+    }
+    expect(delays).toEqual([minute, 4 * minute, 16 * minute])
+    expect(status.mode).toBe('upgrade-failed')
+  })
+
+  test('late failure reports cannot change a completed upgrade or a newer claim', async () => {
+    await claimAndStart()
+    await event('upgrade-done')
+    await event('upgrade-failed')
+    expect(status.mode).toBe('active')
+
+    status.mode = 'upgrading'
+    status.processingAttempts = 3
+    jest.mocked(db.workspaceStatus.findOne).mockImplementationOnce(async () => {
+      const previous = { ...status }
+      status.processingAttempts = 4
+      return previous
+    })
+    await event('upgrade-failed')
+    expect(status).toMatchObject({ mode: 'upgrading', processingAttempts: 4 })
+  })
+
+  test('stores a fixed reason instead of the free-text error of a failed upgrade', async () => {
+    status.mode = 'upgrading'
+    status.processingAttempts = 3
+    await event(
+      'upgrade-failed',
+      'Upgrade failed: connect ECONNREFUSED 10.1.2.3:26257 at /srv/huly/db.ts while SELECT * FROM global_account.workspace'
+    )
+    expect(status.processingMessage).toBe('Upgrade failed. Contact support.')
+
+    status.mode = 'upgrading'
+    status.processingAttempts = 3
+    await event('upgrade-failed', 'Upgrade failed: 2 migrations failed and remain pending: a/b, c/d; host 10.1.2.3')
+    expect(status.processingMessage).toBe('Upgrade failed. Contact support.')
+
+    status.mode = 'upgrading'
+    status.processingAttempts = 3
+    await event('upgrade-failed', 'Upgrade failed: 2 migrations failed and remain pending: core/a-1, notification/b_2')
+    expect(status.processingMessage).toBe(
+      'Upgrade failed. Contact support. Pending migrations: core/a-1, notification/b_2'
+    )
+
+    status.mode = 'upgrading'
+    status.processingAttempts = 3
+    await event('upgrade-failed', 'Upgrade failed: 1 migrations failed and remain pending: 10.1.2.3:26257/x')
+    expect(status.processingMessage).toBe('Upgrade failed. Contact support.')
+  })
+
+  test('stores a fixed reason for failure pings of older workspace services', async () => {
+    await event('ping', 'Upgrade failed: connect ECONNREFUSED 10.1.2.3:26257')
+    expect(status.processingMessage).toBe('Upgrade failed. Contact support.')
+    await event('ping', 'Create failed: relation "global_account.workspace" does not exist')
+    expect(status.processingMessage).toBe('Create failed. Contact support.')
+    await event('ping', 'Create failed')
+    expect(status.processingMessage).toBe('Create failed. Contact support.')
+  })
+
+  test('the failure report passes mode and attempt guards to the status collection', async () => {
+    status.mode = 'upgrading'
+    status.processingAttempts = 3
+    await event('upgrade-failed', 'Upgrade failed: timeout')
+    expect(db.workspaceStatus.update).toHaveBeenLastCalledWith(
+      { workspaceUuid, mode: 'upgrading', processingAttempts: 3 },
+      expect.objectContaining({ mode: 'upgrade-failed', upgradeFailedVersion: '1.1.0' })
     )
   })
 })

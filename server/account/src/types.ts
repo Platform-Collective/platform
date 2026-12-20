@@ -108,6 +108,8 @@ export interface WorkspaceStatus extends WorkspaceVersion {
   usageInfo?: UsageStatus
 
   targetRegion?: string
+  // Version whose upgrade failed in 'upgrade-failed' mode; a different version retries the upgrade.
+  upgradeFailedVersion?: string | null
 }
 
 export interface Workspace {
@@ -133,6 +135,7 @@ export interface OTP {
   code: string
   expiresOn: Timestamp
   createdOn: Timestamp
+  attempts?: number
 }
 
 export interface WorkspaceInvite {
@@ -410,7 +413,8 @@ export interface DbCollection<T> {
   insertOne: (data: Partial<T>) => Promise<any>
   insertMany: (data: Partial<T>[]) => Promise<any>
   update: (query: Query<T>, ops: Operations<T>) => Promise<void>
-  deleteMany: (query: Query<T>) => Promise<void>
+  // Returns the number of rows actually deleted by this call
+  deleteMany: (query: Query<T>) => Promise<number>
 }
 
 export type Sort<T> = {
@@ -422,6 +426,7 @@ export type Query<T> = {
 }
 
 export interface QueryOperator<T> {
+  $eq?: T | null
   $in?: T[]
   $lt?: T
   $lte?: T
@@ -454,9 +459,11 @@ export type WorkspaceEvent =
   | 'progress'
   | 'create-done'
   | 'upgrade-done'
+  | 'upgrade-failed'
   | 'migrate-backup-started' // -> state = 'migration-backup'
   | 'restore-started'
   | 'restore-done'
+  | 'restore-failed'
   | 'migrate-backup-done' // -> state = 'migration-pending-cleaning'
   | 'migrate-clean-started' // -> state = 'migration-cleaning'
   | 'migrate-clean-done' // -> state = 'pending-restoring'

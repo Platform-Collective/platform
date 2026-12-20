@@ -13,7 +13,7 @@ import {
   type ServiceStatistics,
   type WorkspaceStatistics
 } from '@hcengineering/server-core'
-import serverToken, { decodeToken } from '@hcengineering/server-token'
+import serverToken, { decodeToken, requireTokenSecret } from '@hcengineering/server-token'
 import cors from '@koa/cors'
 import type { IncomingHttpHeaders } from 'http'
 import Koa from 'koa'
@@ -52,11 +52,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
   const servicePort = parseInt(process.env.PORT ?? '4900')
   ctx.info('Starting stats service')
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    ctx.info('Please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   setMetadata(serverToken.metadata.Secret, serverSecret)
   setMetadata(serverToken.metadata.Service, 'stats')
@@ -142,7 +138,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       }
       req.body = dta
     } catch (err: any) {
-      console.error(err, req.host, req.headers, req.ip)
+      console.error(err, req.host, req.ip)
       req.res.writeHead(404, {})
       req.res.end()
     }
@@ -192,7 +188,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       req.res.writeHead(200)
       req.res.end()
     } catch (err: any) {
-      console.error(err, req.host, req.headers, req.ip)
+      console.error(err, req.host, req.ip)
       req.res.writeHead(404, {})
       req.res.end()
     }

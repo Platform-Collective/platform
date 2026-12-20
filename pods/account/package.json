@@ -29,7 +29,7 @@
     "_phase:validate": "compile validate"
   },
   "bashScripts": {
-    "run-local": "cross-env DB_URL=mongodb://localhost:27017 MINIO_ACCESS_KEY=minioadmi MINIO_SECRET_KEY=minioadmin MINIO_ENDPOINT=localhost SERVER_SECRET='secret' TRANSACTOR_URL=ws://localhost:3333 ts-node src/__start.ts"
+    "run-local": "cross-env DB_URL=mongodb://localhost:27017 MINIO_ACCESS_KEY=minioadmi MINIO_SECRET_KEY=minioadmin MINIO_ENDPOINT=localhost SERVER_SECRET='dev-only-token-secret-change-before-deployment' TRANSACTOR_URL=ws://localhost:3333 ts-node src/__start.ts"
   },
   "devDependencies": {
     "cross-env": "~7.0.3",

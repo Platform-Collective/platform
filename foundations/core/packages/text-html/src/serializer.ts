@@ -14,6 +14,10 @@
 //
 
 import {
+  getCalloutEmoji,
+  getCalloutKind,
+  getOrderedListStart,
+  parseCalloutEmoji,
   type Attrs,
   type AttrValue,
   type MarkupMark,
@@ -22,14 +26,15 @@ import {
   MarkupNodeType
 } from '@hcengineering/text-core'
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface HtmlSerializerOptions {}
+export interface HtmlSerializerOptions {
+  escapeText?: boolean
+}
 
 export class HtmlSerializer {
   constructor (private readonly options: HtmlSerializerOptions = {}) {}
 
   serialize (markup: MarkupNode): string {
-    const builder = new NodeBuilder(true)
+    const builder = new NodeBuilder(true, this.options.escapeText === true)
     addNode(builder, markup)
     return builder.toText()
   }
@@ -38,10 +43,17 @@ export class HtmlSerializer {
 class NodeBuilder {
   textParts: string[] = []
 
-  constructor (private readonly addTags: boolean) {}
+  constructor (
+    private readonly addTags: boolean,
+    private readonly escapeText = false
+  ) {}
 
   addText (text: string): void {
     this.textParts.push(text)
+  }
+
+  addContentText (text: string): void {
+    this.addText(this.escapeText ? escapeHtml(text) : text)
   }
 
   openTag (
@@ -197,6 +209,15 @@ function addNodeContent (builder: NodeBuilder, node?: MarkupNode): void {
     builder.openTag('p', { style })
     addNodes(builder, nodes)
     builder.closeTag('p')
+  } else if (node.type === MarkupNodeType.callout) {
+    const kind = getCalloutKind(attrs.kind)
+    builder.openTag('div', {
+      'data-type': 'callout',
+      'data-kind': kind,
+      'data-emoji': parseCalloutEmoji(attrs.emoji) ?? getCalloutEmoji(kind)
+    })
+    addNodes(builder, nodes)
+    builder.closeTag('div')
   } else if (node.type === MarkupNodeType.blockquote) {
     builder.openTag('blockquote')
     addNodes(builder, nodes)
@@ -217,7 +238,7 @@ function addNodeContent (builder: NodeBuilder, node?: MarkupNode): void {
     builder.closeTag('code')
     builder.closeTag('pre')
   } else if (node.type === MarkupNodeType.text) {
-    builder.addText(node.text ?? '')
+    builder.addContentText(node.text ?? '')
   } else if (node.type === MarkupNodeType.gif) {
     // Deliberately not modelled on the image case below: that one reads attrs.src only, so a
     // library gif (file-id set, src null) would serialize to src="undefined" and lose the blob
@@ -252,12 +273,14 @@ function addNodeContent (builder: NodeBuilder, node?: MarkupNode): void {
       'data-objectclass': attrs.objectclass,
       'data-label': attrs.label
     })
-    builder.addText(label !== undefined ? `@${label}` : '')
+    builder.addContentText(label !== undefined ? `@${label}` : '')
     builder.closeTag('span')
   } else if (node.type === MarkupNodeType.hard_break) {
     builder.openTag('br', {}, { selfClosing: true })
   } else if (node.type === MarkupNodeType.ordered_list) {
-    builder.openTag('ol')
+    // Editor lists use start; keep order as a fallback for existing Markdown data.
+    const start = getOrderedListStart(attrs)
+    builder.openTag('ol', { start: start !== 1 ? start : undefined })
     addNodes(builder, nodes)
     builder.closeTag('ol')
   } else if (node.type === MarkupNodeType.bullet_list) {
