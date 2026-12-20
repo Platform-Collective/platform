@@ -634,8 +634,8 @@
     border: 1px solid var(--theme-popup-divider);
     border-radius: 0.25rem;
     box-shadow: var(--theme-popup-shadow);
-    -webkit-user-select: none;
-    user-select: none;
+    -webkit-user-select: text;
+    user-select: text;
     display: flex;
     align-items: center;
 

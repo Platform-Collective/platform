@@ -29,13 +29,20 @@ jest.mock('../components/list/ListPresenter.svelte', () => ({
 jest.mock('../plugin', () => ({ __esModule: true, default: { string: { Select: 'select' } } }))
 
 const components: ListItem[] = []
+const docObject: Doc = {
+  _id: 'issue-1' as Doc['_id'],
+  _class: 'test:class:Issue' as Doc['_class'],
+  space: 'test:space:Space' as Doc['space'],
+  modifiedOn: 0,
+  modifiedBy: 'test:person:User' as Doc['modifiedBy']
+}
 
 function render (): HTMLElement {
   const target = document.createElement('div')
   const component = new ListItem({
     target,
     props: {
-      docObject: { _id: 'issue-1' } as Doc,
+      docObject,
       model: [],
       groupByKey: undefined,
       checked: false,

@@ -92,7 +92,6 @@
   class:last
   class:lastCat
   style:visibility={dragHidden ? 'hidden' : undefined}
-  draggable={true}
   on:contextmenu
   on:focus
   on:mouseenter
@@ -103,7 +102,7 @@
   on:drop
   on:dragstart
 >
-  <div class="draggable-container">
+  <div class="draggable-container" draggable={true}>
     <div class="draggable-mark">
       <IconCircles size={'small'} />
     </div>

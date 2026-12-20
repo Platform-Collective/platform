@@ -19,6 +19,7 @@ const components: NavLinkSelectionFixture[] = []
 
 function render (noSelect = false): HTMLAnchorElement {
   const target = document.createElement('div')
+  document.body.appendChild(target)
   const component = new NavLinkSelectionFixture({ target, props: { onClick, noSelect } })
   components.push(component)
   const link = target.querySelector('a')
@@ -48,12 +49,20 @@ beforeEach(() => {
 afterEach(() => {
   for (const component of components.splice(0)) component.$destroy()
   window.getSelection()?.removeAllRanges()
+  document.body.replaceChildren()
   jest.useRealTimers()
 })
 
 test('a click on selected link text does not navigate', () => {
   const link = render()
   selectText(link)
+  const selection = window.getSelection()
+  const range = selection?.getRangeAt(0)
+  expect({
+    text: selection?.toString(),
+    collapsed: selection?.isCollapsed,
+    contained: range !== undefined && link.contains(range.commonAncestorContainer)
+  }).toEqual({ text: 'Issue title', collapsed: false, contained: true })
 
   click(link)
   jest.runAllTimers()
@@ -104,5 +113,8 @@ test('an ordinary click on a nonselectable link remains synchronous', () => {
 
   click(link)
 
+  expect(link.draggable).toBe(true)
+  expect(link.classList.contains('noSelect')).toBe(true)
+  expect(link.classList.contains('select-text')).toBe(false)
   expect(onClick).toHaveBeenCalledTimes(1)
 })

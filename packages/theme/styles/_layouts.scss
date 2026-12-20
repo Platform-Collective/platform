@@ -64,8 +64,7 @@ button {
   -webkit-user-select: none;
   user-select: none;
 }
-// Keep native drag handles and semantic controls free of text selection.
-[draggable='true'],
+// Keep semantic controls and resize targets free of text selection.
 [role='button'],
 [role='menuitem'],
 [role='separator'],

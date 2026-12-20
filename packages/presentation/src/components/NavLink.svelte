@@ -15,6 +15,7 @@
 <script lang="ts">
   import { getMetadata } from '@hcengineering/platform'
   import uiPlugin, { closePopup, closeTooltip, navigate, parseLocation } from '@hcengineering/ui'
+  import { onDestroy } from 'svelte'
   import presentation from '../plugin'
 
   export let href: string | undefined
@@ -33,9 +34,33 @@
   export let noSelect: boolean = true
   export let maxWidth: string | undefined = undefined
 
-  function clickHandler(e: MouseEvent): void {
-    if (disabled) return
+  const DOUBLE_CLICK_DELAY = 250
+  let pendingClick: ReturnType<typeof setTimeout> | undefined
 
+  function hasTextSelection(target: Node): boolean {
+    const selection = window.getSelection()
+    if (selection === null || selection.isCollapsed) return false
+    for (let i = 0; i < selection.rangeCount; i++) {
+      const range = selection.getRangeAt(i)
+      if (range.collapsed || range.toString() === '') continue
+      if (
+        target.contains(range.commonAncestorContainer) ||
+        target.contains(range.startContainer) ||
+        target.contains(range.endContainer) ||
+        range.intersectsNode(target)
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
+  function cancelPendingClick(): void {
+    if (pendingClick !== undefined) clearTimeout(pendingClick)
+    pendingClick = undefined
+  }
+
+  function activateClick(e: MouseEvent): void {
     if (onClick !== undefined) {
       e.preventDefault()
       e.stopPropagation()
@@ -66,6 +91,40 @@
       } catch {}
     }
   }
+
+  function clickHandler(e: MouseEvent): void {
+    if (disabled) return
+
+    const modified = e.metaKey || e.ctrlKey || e.altKey
+    if (!modified && e.detail > 0 && e.currentTarget instanceof Node && hasTextSelection(e.currentTarget)) {
+      cancelPendingClick()
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+
+    if (!noSelect && !modified && e.detail === 1) {
+      cancelPendingClick()
+      e.preventDefault()
+      e.stopPropagation()
+      pendingClick = setTimeout(() => {
+        pendingClick = undefined
+        activateClick(e)
+      }, DOUBLE_CLICK_DELAY)
+      return
+    }
+
+    if (!noSelect && !modified && e.detail > 1) {
+      cancelPendingClick()
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+
+    activateClick(e)
+  }
+
+  onDestroy(cancelPendingClick)
 </script>
 
 {#if disabled || href === undefined}
@@ -83,6 +142,7 @@
     class:transparent
     class:fs-bold={accent}
     class:select-text={!noSelect}
+    class:noSelect
     style:flex-shrink={shrink}
     style:max-width={maxWidth}
     {title}
@@ -93,6 +153,7 @@
 {:else}
   <a
     {href}
+    draggable={noSelect}
     class:noUnderline={noUnderline || disabled}
     class:noOverflow
     class:inline
@@ -104,6 +165,7 @@
     style:flex-shrink={shrink}
     style:max-width={maxWidth}
     class:select-text={!noSelect}
+    class:noSelect
     {title}
     on:click={clickHandler}
   >
@@ -116,6 +178,11 @@
   a:not(.antiMention) {
     min-width: 0;
     font-weight: inherit;
+
+    &.noSelect {
+      -webkit-user-select: none;
+      user-select: none;
+    }
 
     &:not(.noOverflow) {
       overflow: hidden;

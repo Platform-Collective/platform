@@ -56,6 +56,7 @@
         {noUnderline}
         {inline}
         {colorInherit}
+        {noSelect}
         component={tracker.component.EditIssue}
         shrink={0}
       >

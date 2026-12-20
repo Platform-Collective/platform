@@ -4,7 +4,16 @@
   import { mergeQueries, SortingOrder, type DocumentQuery, type Ref } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import type { Issue, Project } from '@hcengineering/tracker'
-  import ui, { Button, IconBack, IconForward, Label, MonthCalendar, showPanel, themeStore } from '@hcengineering/ui'
+  import ui, {
+    Button,
+    IconBack,
+    IconCircles,
+    IconForward,
+    Label,
+    MonthCalendar,
+    showPanel,
+    themeStore
+  } from '@hcengineering/ui'
   import {
     claimResultCountOwner,
     releaseResultCountOwner,
@@ -239,16 +248,22 @@
               class="calendar-issue"
               type="button"
               title={`${issue.identifier} ${issue.title}`}
-              draggable={!saving && !$restrictionStore.readonly && editable.get(issue._id) === true}
               aria-disabled={$restrictionStore.disableNavigation}
-              on:dragstart={(event) => {
-                startDrag(event, issue)
-              }}
               on:dragend={endDrag}
               on:click|stopPropagation={() => {
                 openIssue(issue)
               }}
             >
+              <span
+                class="calendar-issue-drag-handle"
+                aria-hidden="true"
+                draggable={!saving && !$restrictionStore.readonly && editable.get(issue._id) === true}
+                on:dragstart={(event) => {
+                  startDrag(event, issue)
+                }}
+              >
+                <IconCircles size="small" />
+              </span>
               <span class="issue-code">{issue.identifier}</span>
               {issue.title}
             </button>
@@ -337,6 +352,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
+    -webkit-user-select: text;
+    user-select: text;
 
     &[aria-disabled='true'] {
       cursor: default;
@@ -346,6 +363,15 @@
       outline: 2px solid currentColor;
       outline-offset: -2px;
     }
+  }
+
+  .calendar-issue-drag-handle {
+    display: inline-flex;
+    margin-right: 0.125rem;
+    vertical-align: middle;
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .issue-code {
