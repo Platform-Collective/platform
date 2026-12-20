@@ -3,18 +3,8 @@
 
 import { resolve } from 'node:path'
 
-interface ComponentRuntime {
-  modules: Map<string, unknown>
-  load: (filename: string) => Record<string, unknown>
-  evaluate: (source: string, filename: string) => Record<string, unknown>
-  tick: () => Promise<void>
-}
-
-interface MountedComponent {
-  $destroy: () => void
-}
-
-type ComponentConstructor = new (options: { target: HTMLElement }) => MountedComponent
+import type { ComponentConstructor } from './svelte-component'
+import { createInboxRuntime, mountPopup, pressEnter, pressKey, cleanup } from './menu-test-helpers'
 
 interface MenuFixture {
   button: HTMLButtonElement
@@ -24,9 +14,6 @@ interface MenuFixture {
   settle: () => Promise<void>
 }
 
-const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
-  './svelte-component'
-)
 const ui = resolve(__dirname, '..')
 const components = resolve(ui, 'components')
 const notification = resolve(__dirname, '../../../../plugins/notification-resources/src')
@@ -38,26 +25,6 @@ const strings = {
 }
 const entries = Object.values(strings)
 
-let destroyPopup: (() => void) | undefined
-let destroyMenu: (() => void) | undefined
-
-/** jsdom leaves the default action of a key to the test, so the click of Enter follows the key itself. */
-function pressEnter (element: HTMLElement): void {
-  const dispatched = element.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
-  )
-  if (dispatched) element.click()
-}
-
-/** Sends a key to the control that has the focus. */
-function pressKey (key: 'Escape'): void {
-  const element = document.activeElement
-  if (!(element instanceof HTMLElement)) {
-    throw new Error('No control has the focus')
-  }
-  element.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }))
-}
-
 function menuRows (): HTMLButtonElement[] {
   return Array.from(document.querySelectorAll<HTMLButtonElement>('.hulyPopup-row'))
 }
@@ -68,43 +35,10 @@ function menuEntries (): Array<string | null> {
 
 /** Runs the real Inbox menu with its real button and popup portal; only services are substitutes. */
 const mountInboxMenu = async (): Promise<MenuFixture> => {
-  const runtime = componentRuntime()
-  const store = runtime.evaluate("export { writable } from 'svelte/store'", resolve(__dirname, 'test-menu-store.ts'))
-  const { writable } = store as { writable: <T>(value: T) => unknown }
-  const empty = runtime.evaluate('', resolve(__dirname, 'test-empty-icon.svelte')).default
+  const { runtime, services, empty } = createInboxRuntime(moreActions, moreActions)
   const archiveAll = jest.fn()
   const readAll = jest.fn()
   const unreadAll = jest.fn()
-  const services: Record<string, unknown> = {
-    checkAdaptiveMatching: () => false,
-    deviceOptionsStore: writable({ size: 'lg' }),
-    resizeObserver: () => ({}),
-    testing: false
-  }
-  // Services are registered first; the real menu button, its popup and its tooltips join them once they are loaded.
-  runtime.modules.set(ui, services)
-  runtime.modules.set(resolve(ui, 'index'), services)
-  runtime.modules.set(resolve(ui, 'types'), {})
-  runtime.modules.set(resolve(ui, 'plugin'), { default: { string: { MoreActions: moreActions } } })
-  runtime.modules.set(resolve(ui, 'utils'), {
-    capitalizeFirstLetter: (value: string) => value,
-    formatKey: (key: string) => [key]
-  })
-  runtime.modules.set('fast-equals', {
-    deepEqual: (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
-  })
-  runtime.modules.set(
-    resolve(components, 'Scroller.svelte'),
-    runtime.evaluate('<slot />', resolve(ui, 'test-scroller.svelte'))
-  )
-  runtime.modules.set('@hcengineering/platform', {
-    getMetadata: () => undefined,
-    translateCB: (label: string, _params: unknown, _language: string | undefined, resolve: (value: string) => void) => {
-      resolve(label)
-    }
-  })
-  runtime.modules.set('@hcengineering/theme', { themeStore: writable({ language: 'en' }) })
-  runtime.modules.set('@hcengineering/analytics', { Analytics: { handleError: () => {} } })
   runtime.modules.set('@hcengineering/view', {
     default: { icon: { Eye: empty, EyeCrossed: empty, CheckCircle: empty }, string: { MoreActions: moreActions } }
   })
@@ -117,19 +51,13 @@ const mountInboxMenu = async (): Promise<MenuFixture> => {
   runtime.modules.set(resolve(notification, 'utils'), { archiveAll, readAll, unreadAll })
   Object.assign(services, runtime.load(resolve(ui, 'popups.ts')), runtime.load(resolve(ui, 'tooltips.ts')))
 
-  const Popup = runtime.load(resolve(components, 'Popup.svelte')).default as ComponentConstructor
-  const popup = new Popup({ target: document.body })
-  destroyPopup = () => {
-    popup.$destroy()
-  }
+  mountPopup(runtime)
 
   const target = document.createElement('div')
   document.body.append(target)
-  const InboxMenuButton = runtime.load(resolve(notification, 'components/inbox/InboxMenuButton.svelte')).default as ComponentConstructor
-  const menu = new InboxMenuButton({ target })
-  destroyMenu = () => {
-    menu.$destroy()
-  }
+  const component = resolve(notification, 'components/inbox/InboxMenuButton.svelte')
+  const InboxMenuButton = runtime.load(component).default as ComponentConstructor
+  cleanup.push(new InboxMenuButton({ target }))
 
   await runtime.tick()
   const button = target.querySelector('button')
@@ -140,10 +68,7 @@ const mountInboxMenu = async (): Promise<MenuFixture> => {
 }
 
 afterEach(() => {
-  destroyMenu?.()
-  destroyPopup?.()
-  destroyMenu = undefined
-  destroyPopup = undefined
+  for (const component of cleanup.splice(0).reverse()) component.$destroy()
   document.body.replaceChildren()
 })
 
@@ -154,7 +79,7 @@ test('gives the icon-only Inbox menu an accessible name', async () => {
   expect(button.getAttribute('aria-label')).toBe(moreActions)
 })
 
-test('opens the Inbox menu with the keyboard, runs an entry and dismisses it with Escape', async () => {
+test('opens the Inbox menu, runs an entry and dismisses it with Escape', async () => {
   const { button, archiveAll, readAll, unreadAll, settle } = await mountInboxMenu()
 
   button.focus()

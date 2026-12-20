@@ -3,27 +3,14 @@
 
 import { resolve } from 'node:path'
 
-interface ComponentRuntime {
-  modules: Map<string, unknown>
-  load: (filename: string) => Record<string, unknown>
-  evaluate: (source: string, filename: string) => Record<string, unknown>
-  tick: () => Promise<void>
-}
-
-interface MountedComponent {
-  $destroy: () => void
-}
-
-type ComponentConstructor = new (options: { target: HTMLElement }) => MountedComponent
+import type { ComponentConstructor } from './svelte-component'
+import { createInboxRuntime, mountPopup, pressEnter, pressKey, cleanup } from './menu-test-helpers'
 
 interface HeaderFixture {
   button: HTMLButtonElement
   settle: () => Promise<void>
 }
 
-const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
-  './svelte-component'
-)
 const ui = resolve(__dirname, '..')
 const components = resolve(ui, 'components')
 const inboxComponents = resolve(__dirname, '../../../../plugins/inbox-resources/src/components')
@@ -38,67 +25,14 @@ const strings = {
 }
 const entries = [strings.ReadAll, strings.ClearAll]
 
-let destroyPopup: (() => void) | undefined
-let destroyHeader: (() => void) | undefined
-
-/** jsdom leaves the default action of a key to the test, so the click of Enter follows the key itself. */
-function pressEnter (element: HTMLElement): void {
-  const dispatched = element.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
-  )
-  if (dispatched) element.click()
-}
-
-/** Sends a key to the control that has the focus. */
-function pressKey (key: 'Escape'): void {
-  const element = document.activeElement
-  if (!(element instanceof HTMLElement)) {
-    throw new Error('No control has the focus')
-  }
-  element.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }))
-}
-
 function menuEntries (): Array<string | null> {
   return Array.from(document.querySelectorAll('.hulyPopup-row__label')).map((entry) => entry.textContent)
 }
 
 /** Runs the real communication Inbox header, menu button and popup portal; only services are substitutes. */
 async function mountInboxHeader (): Promise<HeaderFixture> {
-  const runtime = componentRuntime()
-  const store = runtime.evaluate("export { writable } from 'svelte/store'", resolve(__dirname, 'test-header-store.ts'))
-  const { writable } = store as { writable: <T>(value: T) => unknown }
-  const empty = runtime.evaluate('', resolve(__dirname, 'test-empty-icon.svelte')).default
-  const services: Record<string, unknown> = {
-    checkAdaptiveMatching: () => false,
-    deviceOptionsStore: writable({ size: 'lg' }),
-    resizeObserver: () => ({}),
-    testing: false
-  }
-  // Services are registered first; the real menu button, its popup and its tooltips join them once they are loaded.
-  runtime.modules.set(ui, services)
-  runtime.modules.set(resolve(ui, 'index'), services)
-  runtime.modules.set(resolve(ui, 'types'), {})
-  runtime.modules.set(resolve(ui, 'plugin'), { default: { string: { MoreActions: moreActionsLabel } } })
-  runtime.modules.set(resolve(ui, 'utils'), {
-    capitalizeFirstLetter: (value: string) => value,
-    formatKey: (key: string) => [key]
-  })
-  runtime.modules.set('fast-equals', {
-    deepEqual: (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
-  })
-  runtime.modules.set(
-    resolve(components, 'Scroller.svelte'),
-    runtime.evaluate('<slot />', resolve(ui, 'test-scroller.svelte'))
-  )
+  const { runtime, services, empty } = createInboxRuntime(moreActionsLabel, moreActions)
   runtime.modules.set('@hcengineering/core', { SortingOrder: { Ascending: 0 } })
-  runtime.modules.set('@hcengineering/platform', {
-    getMetadata: () => undefined,
-    translateCB: (label: string, _params: unknown, _language: string | undefined, resolve: (value: string) => void) => {
-      resolve(label === moreActionsLabel ? moreActions : label)
-    }
-  })
-  runtime.modules.set('@hcengineering/theme', { themeStore: writable({ language: 'en' }) })
-  runtime.modules.set('@hcengineering/analytics', { Analytics: { handleError: () => {} } })
   runtime.modules.set('@hcengineering/presentation', {
     getCommunicationClient: () => ({ findNotificationContexts: async () => [] })
   })
@@ -124,19 +58,12 @@ async function mountInboxHeader (): Promise<HeaderFixture> {
   runtime.modules.set(resolve(inboxComponents, '../plugin'), { default: { string: strings } })
   runtime.modules.set(resolve(inboxComponents, 'InboxViewSettings.svelte'), { default: empty })
 
-  const Popup = runtime.load(resolve(components, 'Popup.svelte')).default as ComponentConstructor
-  const popup = new Popup({ target: document.body })
-  destroyPopup = () => {
-    popup.$destroy()
-  }
+  mountPopup(runtime)
 
   const target = document.createElement('div')
   document.body.append(target)
   const InboxHeader = runtime.load(resolve(inboxComponents, 'InboxHeader.svelte')).default as ComponentConstructor
-  const header = new InboxHeader({ target })
-  destroyHeader = () => {
-    header.$destroy()
-  }
+  cleanup.push(new InboxHeader({ target }))
 
   await runtime.tick()
   const button = target.querySelector<HTMLButtonElement>('button.hulyButton')
@@ -147,10 +74,7 @@ async function mountInboxHeader (): Promise<HeaderFixture> {
 }
 
 afterEach(() => {
-  destroyHeader?.()
-  destroyPopup?.()
-  destroyHeader = undefined
-  destroyPopup = undefined
+  for (const component of cleanup.splice(0).reverse()) component.$destroy()
   document.body.replaceChildren()
 })
 
