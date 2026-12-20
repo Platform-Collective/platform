@@ -24,10 +24,7 @@ const { componentRuntime } = require('../../../../../packages/ui/src/__test__/sv
 
 const presenterFilename = resolve(__dirname, 'ProjectSpacePresenter.svelte')
 const genericPresenterFilename = resolve(__dirname, 'ProjectPresenter.svelte')
-const treeNodeFilename = resolve(
-  __dirname,
-  '../../../../view-resources/src/components/navigator/TreeNode.svelte'
-)
+const treeNodeFilename = resolve(__dirname, '../../../../view-resources/src/components/navigator/TreeNode.svelte')
 const navGroupFilename = resolve(__dirname, '../../../../../packages/ui/src/components/NavGroup.svelte')
 const themeStylesPath = resolve(__dirname, '../../../../../packages/theme/styles')
 const projectIdentifier = 'R128'
@@ -49,17 +46,21 @@ async function loadStyles (): Promise<() => void> {
     sveltePreprocess({ typescript: { tsconfigFile: false } }),
     { filename: presenterFilename }
   )
-  const componentCss = compile(prepared.code, {
-    filename: presenterFilename,
-    generate: 'dom',
-    css: 'external'
-  }).css?.code ?? ''
+  const componentCss =
+    compile(prepared.code, {
+      filename: presenterFilename,
+      generate: 'dom',
+      css: 'external'
+    }).css?.code ?? ''
   const unscopedComponentCss = componentCss.replace(/\.svelte-[\w-]+/g, '')
 
   const globalCss = ['panel.scss', '_layouts.scss']
-    .map((filename) => compileString(readFileSync(resolve(themeStylesPath, filename), 'utf8'), {
-      loadPaths: [themeStylesPath]
-    }).css)
+    .map(
+      (filename) =>
+        compileString(readFileSync(resolve(themeStylesPath, filename), 'utf8'), {
+          loadPaths: [themeStylesPath]
+        }).css
+    )
     .join('\n')
   const style = document.createElement('style')
   style.textContent = `${globalCss}\n${unscopedComponentCss}`
@@ -144,77 +145,80 @@ describe('configured Tracker project navigation', () => {
       width: 360,
       name: 'デスクトップのプロジェクトナビゲーションに表示する非常に長いプロジェクト名'
     }
-  ])('places a non-shrinking identifier outside the clipping label with named controls at $width px', async ({ width, name }) => {
-    const runtime = navigatorRuntime()
-    const removeStyles = await loadStyles()
-    const ProjectSpacePresenter = runtime.load(presenterFilename).default as ComponentConstructor
-    const target = document.createElement('div')
-    target.style.width = `${width}px`
-    document.body.append(target)
-    const component = new ProjectSpacePresenter({
-      target,
-      props: {
-        space: {
-          _id: 'project-r128',
-          name,
-          identifier: projectIdentifier,
-          members: [],
-          archived: true
-        },
-        model: { specials: [], icon: 'home' },
-        currentSpace: 'project-r128',
-        currentSpecial: undefined,
-        getActions: async () => [
-          { inline: true, icon: 'inline', label: 'Inline action', action: jest.fn() },
-          { icon: 'menu', label: 'Menu action', action: jest.fn() }
-        ]
-      }
-    })
+  ])(
+    'places a non-shrinking identifier outside the clipping label with named controls at $width px',
+    async ({ width, name }) => {
+      const runtime = navigatorRuntime()
+      const removeStyles = await loadStyles()
+      const ProjectSpacePresenter = runtime.load(presenterFilename).default as ComponentConstructor
+      const target = document.createElement('div')
+      target.style.width = `${width}px`
+      document.body.append(target)
+      const component = new ProjectSpacePresenter({
+        target,
+        props: {
+          space: {
+            _id: 'project-r128',
+            name,
+            identifier: projectIdentifier,
+            members: [],
+            archived: true
+          },
+          model: { specials: [], icon: 'home' },
+          currentSpace: 'project-r128',
+          currentSpecial: undefined,
+          getActions: async () => [
+            { inline: true, icon: 'inline', label: 'Inline action', action: jest.fn() },
+            { icon: 'menu', label: 'Menu action', action: jest.fn() }
+          ]
+        }
+      })
 
-    try {
-      await Promise.resolve()
-      await runtime.tick()
-      const button = target.querySelector<HTMLButtonElement>('.hulyNavGroup-header')
-      const nameLabel = target.querySelector<HTMLElement>('.overflow-label')
-      const nameContainer = target.querySelector<HTMLElement>('.hulyNavGroup-header__label')
-      const identifier = target.querySelector<HTMLElement>('.project-identifier')
-      const tools = target.querySelector<HTMLElement>('.hulyNavGroup-header__tools')
-      expect(button).not.toBeNull()
-      expect(nameLabel).not.toBeNull()
-      expect(nameContainer).not.toBeNull()
-      expect(identifier).not.toBeNull()
-      expect(tools).not.toBeNull()
-      if (button === null || nameLabel === null || nameContainer === null || identifier === null || tools === null) {
-        throw new Error('The configured project navigator row is incomplete')
-      }
+      try {
+        await Promise.resolve()
+        await runtime.tick()
+        const button = target.querySelector<HTMLButtonElement>('.hulyNavGroup-header')
+        const nameLabel = target.querySelector<HTMLElement>('.overflow-label')
+        const nameContainer = target.querySelector<HTMLElement>('.hulyNavGroup-header__label')
+        const identifier = target.querySelector<HTMLElement>('.project-identifier')
+        const tools = target.querySelector<HTMLElement>('.hulyNavGroup-header__tools')
+        expect(button).not.toBeNull()
+        expect(nameLabel).not.toBeNull()
+        expect(nameContainer).not.toBeNull()
+        expect(identifier).not.toBeNull()
+        expect(tools).not.toBeNull()
+        if (button === null || nameLabel === null || nameContainer === null || identifier === null || tools === null) {
+          throw new Error('The configured project navigator row is incomplete')
+        }
 
-      expect(getComputedStyle(target).width).toBe(`${width}px`)
-      expect(nameLabel.textContent?.replace(/\s+/g, ' ').trim()).toBe(name)
-      expect(accessibleName(nameContainer)).toBe(name)
-      expect(accessibleName(button)).toBe(`${name} Inline action Menu action`)
-      expect(accessibleName(button)).not.toContain(projectIdentifier)
-      expect(identifier.textContent).toBe(projectIdentifier)
-      expect(identifier.getAttribute('aria-hidden')).toBe('true')
-      expect(identifier.parentElement).toBe(nameContainer)
-      expect(identifier.closest('.overflow-label')).toBeNull()
-      expect(getComputedStyle(identifier).display).not.toBe('none')
-      expect(getComputedStyle(identifier).visibility).not.toBe('hidden')
-      expect(getComputedStyle(identifier).flexShrink).toBe('0')
-      expect(getComputedStyle(identifier).whiteSpace).toBe('nowrap')
-      expect(getComputedStyle(nameLabel).overflow).toBe('hidden')
-      expect(getComputedStyle(nameLabel).textOverflow).toBe('ellipsis')
-      expect(Number.parseFloat(getComputedStyle(nameContainer).minWidth)).toBe(0)
-      expect(button.classList.contains('highlighted')).toBe(true)
-      expect(getComputedStyle(tools).display).toBe('flex')
-      const controls = Array.from(button.querySelectorAll<HTMLElement>('.project-control'))
-      expect(controls).toHaveLength(2)
-      expect(controls.map((control) => accessibleName(control))).toEqual(['Inline action', 'Menu action'])
-    } finally {
-      component.$destroy()
-      removeStyles()
-      target.remove()
+        expect(getComputedStyle(target).width).toBe(`${width}px`)
+        expect(nameLabel.textContent?.replace(/\s+/g, ' ').trim()).toBe(name)
+        expect(accessibleName(nameContainer)).toBe(name)
+        expect(accessibleName(button)).toBe(`${name} Inline action Menu action`)
+        expect(accessibleName(button)).not.toContain(projectIdentifier)
+        expect(identifier.textContent).toBe(projectIdentifier)
+        expect(identifier.getAttribute('aria-hidden')).toBe('true')
+        expect(identifier.parentElement).toBe(nameContainer)
+        expect(identifier.closest('.overflow-label')).toBeNull()
+        expect(getComputedStyle(identifier).display).not.toBe('none')
+        expect(getComputedStyle(identifier).visibility).not.toBe('hidden')
+        expect(getComputedStyle(identifier).flexShrink).toBe('0')
+        expect(getComputedStyle(identifier).whiteSpace).toBe('nowrap')
+        expect(getComputedStyle(nameLabel).overflow).toBe('hidden')
+        expect(getComputedStyle(nameLabel).textOverflow).toBe('ellipsis')
+        expect(Number.parseFloat(getComputedStyle(nameContainer).minWidth)).toBe(0)
+        expect(button.classList.contains('highlighted')).toBe(true)
+        expect(getComputedStyle(tools).display).toBe('flex')
+        const controls = Array.from(button.querySelectorAll<HTMLElement>('.project-control'))
+        expect(controls).toHaveLength(2)
+        expect(controls.map((control) => accessibleName(control))).toEqual(['Inline action', 'Menu action'])
+      } finally {
+        component.$destroy()
+        removeStyles()
+        target.remove()
+      }
     }
-  })
+  )
 
   it('leaves the generic archived-project presenter unchanged', () => {
     const runtime = componentRuntime()
