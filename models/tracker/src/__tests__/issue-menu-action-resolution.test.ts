@@ -51,12 +51,13 @@ interface ActionClient {
   }
 }
 
-const { popupFixture, menuRows, openMenus, joinPath } = jest.requireActual<PopupFixtureModule>(
+const { popupFixture, menuRows, openMenus, uiSource, joinPath } = jest.requireActual<PopupFixtureModule>(
   '../../../../packages/ui/src/__test__/popup-fixture'
 )
 const source = joinPath(require.resolve('@hcengineering/view-resources/package.json'), '..', 'src')
+const trackerResources = joinPath(uiSource, '../../../plugins/tracker-resources/src')
 
-function createClient (): ActionClient {
+function createClient(): ActionClient {
   const builder = new Builder()
   createCoreModel(builder)
   createViewModel(builder)
@@ -76,7 +77,7 @@ function createClient (): ActionClient {
   }
 }
 
-function documentOf (_class: Ref<Class<Doc>>, id: string): Doc {
+function documentOf(_class: Ref<Class<Doc>>, id: string): Doc {
   return {
     _id: id as Ref<Doc>,
     _class,
@@ -86,41 +87,46 @@ function documentOf (_class: Ref<Class<Doc>>, id: string): Doc {
   }
 }
 
-async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): Promise<{
+async function mountResolvedMenu(
+  object: Doc | Doc[],
+  excludedActions: string[] = []
+): Promise<{
   rows: () => Array<string | null>
   clickRow: (label: string) => void
   tick: () => Promise<void>
   submenuRows: () => Array<string | null>
   close: () => void
+  queryRelations: jest.Mock
 }> {
   const fixture = popupFixture()
   const client = createClient()
   const platform = fixture.runtime.modules.get('@hcengineering/platform') as Record<string, unknown>
   const coreModule = jest.requireActual<Record<string, unknown>>('@hcengineering/core')
-  fixture.runtime.modules.set('@hcengineering/ui', { Menu: fixture.Menu, showPopup: () => {}, getEventPositionElement: () => {} })
-  const RelationsPopup = fixture.runtime.evaluate(
-    `<script>
-      import { Menu } from '@hcengineering/ui'
-      export let actions = []
-      export let value
-    </script>
-    <Menu {actions} on:update on:close on:changeContent />`,
-    joinPath(source, '__tests__/resolved-relations-popup-fixture.svelte')
-  ).default
-
+  const queryRelations = jest.fn()
   fixture.runtime.modules.set('@hcengineering/core', coreModule)
-  platform.getResource = async (resource: string) =>
-    resource === tracker.component.RelationsPopup ? RelationsPopup : async () => true
   fixture.runtime.modules.set('@hcengineering/view', {})
   fixture.runtime.modules.set(joinPath(source, 'plugin'), {
     default: { class: { Action: view.class.Action }, mixin: { IgnoreActions: view.mixin.IgnoreActions } }
   })
   fixture.runtime.modules.set('@hcengineering/presentation', {
     addRefreshListener: () => {},
-    getClient: () => client
+    getClient: () => client,
+    createQuery: () => ({ query: queryRelations })
   })
-  fixture.runtime.modules.set('@hcengineering/analytics', { Analytics: { handleError: () => {}, handleEvent: () => {} } })
-  fixture.runtime.modules.set('@hcengineering/ui', { Menu: fixture.Menu, showPopup: () => {}, getEventPositionElement: () => {} })
+  fixture.runtime.modules.set('@hcengineering/analytics', {
+    Analytics: { handleError: () => {}, handleEvent: () => {} }
+  })
+  fixture.runtime.modules.set('@hcengineering/ui', {
+    Menu: fixture.Menu,
+    showPopup: fixture.showPopup,
+    getEventPositionElement: () => undefined
+  })
+  fixture.runtime.modules.set('@hcengineering/activity', { default: {} })
+  fixture.runtime.modules.set(joinPath(trackerResources, 'issues'), {})
+  fixture.runtime.modules.set(joinPath(trackerResources, 'plugin'), { default: tracker })
+  const RelationsPopup = fixture.runtime.load(joinPath(trackerResources, 'components/RelationsPopup.svelte')).default
+  platform.getResource = async (resource: string) =>
+    resource === tracker.component.RelationsPopup ? RelationsPopup : async () => true
   fixture.runtime.modules.set(joinPath(source, 'utils'), {
     restrictionStore: {
       subscribe: (run: (value: { disableActions: boolean }) => void) => {
@@ -129,20 +135,17 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
       }
     }
   })
-  fixture.runtime.modules.set(joinPath(source, 'components/Menu.svelte'), { default: fixture.Menu })
-  fixture.runtime.load(joinPath(source, 'actions.ts'))
-  fixture.runtime.modules.delete(joinPath(source, 'components/Menu.svelte'))
-  const Menu = fixture.runtime.load(joinPath(source, 'components/Menu.svelte')).default
+  const { showMenu } = fixture.runtime.load(joinPath(source, 'actions.ts')) as {
+    showMenu: (event: MouseEvent, props: { object: Doc | Doc[]; excludedActions: string[] }) => void
+  }
   fixture.mountFrame()
-  fixture.showPopup(Menu, { object, excludedActions })
+  showMenu(new MouseEvent('contextmenu'), { object, excludedActions })
   for (let attempt = 0; attempt < 50; attempt++) {
     const firstRow = openMenus()[0]?.querySelector('button.ap-menuItem')
     if (firstRow) break
     await new Promise((resolve) => setTimeout(resolve, 0))
     await fixture.runtime.tick()
   }
-  expect(openMenus()[0]?.querySelector('button.ap-menuItem')).not.toBeNull()
-
   return {
     rows: () => menuRows(openMenus()[0]),
     clickRow: (label) => {
@@ -157,7 +160,8 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
       await fixture.runtime.tick()
     },
     submenuRows: () => menuRows(openMenus()[1]),
-    close: fixture.closeAll
+    close: fixture.closeAll,
+    queryRelations
   }
 }
 
@@ -193,6 +197,37 @@ describe('issue menu action resolution', () => {
       await menu.tick()
       expect(menu.submenuRows()).toContain(tracker.string.NewRelatedIssue)
       expect(menu.submenuRows()).not.toContain(tracker.string.Relations)
+    } finally {
+      menu.close()
+    }
+  })
+
+  it.each([
+    ['issue first', [tracker.class.Issue, contact.class.Organization]],
+    ['organization first', [contact.class.Organization, tracker.class.Issue]]
+  ])('keeps one direct Add relation for a mixed selection with the %s', async (_order, classes) => {
+    const menu = await mountResolvedMenu(classes.map((_class, index) => documentOf(_class, String(index))))
+    try {
+      expect(menu.rows().filter((label) => label === core.string.AddRelation)).toHaveLength(1)
+      expect(menu.rows()).not.toContain(tracker.string.MenuRelations)
+    } finally {
+      menu.close()
+    }
+  })
+
+  it('opens Relations for a checked issue and queries relationships for that issue', async () => {
+    const issue = documentOf(tracker.class.Issue, 'checked-issue')
+    const menu = await mountResolvedMenu([issue])
+    try {
+      menu.clickRow(tracker.string.MenuRelations)
+      await menu.tick()
+
+      expect(menu.submenuRows()).toContain(tracker.string.NewSubIssue)
+      expect(menu.queryRelations).toHaveBeenCalledWith(
+        issue._class,
+        { 'blockedBy._id': issue._id },
+        expect.any(Function)
+      )
     } finally {
       menu.close()
     }
