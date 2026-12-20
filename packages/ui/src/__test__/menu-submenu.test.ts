@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 import type { IntlString } from '@hcengineering/platform'
 import type { Action } from '../types'
-import { openMenus, popupFixture, type PopupFixture } from './popup-fixture'
+import { joinPath, openMenus, popupFixture, uiSource, type PopupFixture } from './popup-fixture'
 
 const RELATIONS = ['Add relation', 'New sub-issue']
 
@@ -198,6 +198,15 @@ describe('menu row that opens a submenu', () => {
         props: { actions: [entry('Nested action')] }
       }
     ])
+    const { modalStore } = fixture.runtime.load(joinPath(uiSource, 'modals.ts')) as unknown as {
+      modalStore: {
+        subscribe: (run: (popups: Array<{ options: { category: string } }>) => void) => () => void
+      }
+    }
+    let categories: string[] = []
+    const unsubscribe = modalStore.subscribe((popups) => {
+      categories = popups.map((popup) => popup.options.category)
+    })
     try {
       const relationsRow = submenuRow()
       await openSubmenuWithKeyboard(fixture)
@@ -208,19 +217,23 @@ describe('menu row that opens a submenu', () => {
       expect(labelsOf(submenu(2))).toEqual(['Nested action'])
       expect(document.activeElement).toBe(itemsOf(submenu(2))[0])
       const moreRow = itemsOf(submenu(1))[1]
+      const beforeLeft = [...categories]
 
       press('ArrowLeft')
       await new Promise((resolve) => setTimeout(resolve, 0))
       await fixture.runtime.tick()
       expect(document.activeElement).toBe(moreRow)
+      expect(categories).toEqual(beforeLeft.slice(0, 2))
       expect(openMenus()).toHaveLength(2)
 
       press('ArrowLeft')
       await new Promise((resolve) => setTimeout(resolve, 0))
       await fixture.runtime.tick()
+      expect(categories).toEqual(beforeLeft.slice(0, 1))
       expect(openMenus()).toHaveLength(1)
       expect(document.activeElement).toBe(relationsRow)
     } finally {
+      unsubscribe()
       fixture.closeAll()
     }
   })

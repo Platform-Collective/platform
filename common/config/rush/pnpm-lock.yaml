@@ -13603,6 +13603,9 @@ importers:
       '@hcengineering/platform-rig':
         specifier: workspace:^0.7.21
         version: link:../../foundations/utils/packages/platform-rig
+      '@hcengineering/view-resources':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/view-resources
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0

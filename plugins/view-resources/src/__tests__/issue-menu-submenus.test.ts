@@ -7,6 +7,7 @@ import type { ComponentType, SvelteComponent } from 'svelte'
 interface ComponentRuntime {
   modules: Map<string, unknown>
   load: (filename: string) => Record<string, unknown>
+  evaluate: (source: string, filename: string) => Record<string, unknown>
   tick: () => Promise<void>
 }
 

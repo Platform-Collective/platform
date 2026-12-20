@@ -46,7 +46,7 @@ interface PopupFixtureModule {
 const { popupFixture, menuRows, openMenus, uiSource, joinPath } = jest.requireActual<PopupFixtureModule>(
   '../../../../packages/ui/src/__test__/popup-fixture'
 )
-const source = joinPath(uiSource, '../../../plugins/view-resources/src')
+const source = joinPath(require.resolve('@hcengineering/view-resources/package.json'), '..', 'src')
 
 function createClient (): Client {
   const builder = new Builder()
