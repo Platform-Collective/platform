@@ -30,7 +30,8 @@
 
   const dispatch = createEventDispatcher()
   const btns: HTMLElement[] = []
-  let activeElement: HTMLElement
+  let activeElement: HTMLElement | undefined
+  let actionPopupTarget: HTMLElement | undefined
   const category = popupCategory || generateId()
   const nextCategory = generateId()
 
@@ -40,10 +41,11 @@
       ev.preventDefault()
       ev.stopPropagation()
     }
-    const n = btns.indexOf(activeElement) ?? 0
+    const n = activeElement === undefined ? -1 : btns.indexOf(activeElement)
     if (ev.key === 'ArrowDown') {
       if (n < btns.length - 1) {
         activeElement = btns[n + 1]
+        activeElement.focus()
       }
       ev.preventDefault()
       ev.stopPropagation()
@@ -51,6 +53,7 @@
     if (ev.key === 'ArrowUp') {
       if (n > 0) {
         activeElement = btns[n - 1]
+        activeElement.focus()
       }
       ev.preventDefault()
       ev.stopPropagation()
@@ -63,7 +66,7 @@
     }
     if (ev.key === 'ArrowRight') {
       dispatch('update', 'right')
-      showActionPopup(actions[n], activeElement)
+      if (n >= 0) showActionPopup(actions[n], btns[n])
       ev.preventDefault()
       ev.stopPropagation()
     }
@@ -71,19 +74,22 @@
 
   onMount(() => {
     dispatch('update')
-    if (btns[0]) {
-      btns[0].focus()
-    }
+    activeElement = btns[0]
+    activeElement?.focus()
   })
   onDestroy(() => {
     closePopup(category)
   })
 
-  function showActionPopup(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
+  function showActionPopup(action: Action | undefined, target: HTMLElement | undefined, isPopupHidden?: boolean): void {
+    if (action === undefined || target === undefined) return
+    if (actionPopupTarget === target && action.component !== undefined && !isPopupHidden) return
     closePopup(category)
     closePopup(nextCategory)
+    actionPopupTarget = undefined
 
     if (action.component !== undefined && !isPopupHidden) {
+      actionPopupTarget = target
       showPopup(
         action.component,
         { ...action.props, popupCategory: nextCategory },
@@ -91,10 +97,10 @@
         (evt) => {
           dispatch('close')
         },
-        // A menu in the submenu is left with the left arrow: close the submenu and focus its row again.
         (update) => {
           if (update === 'left') {
             closePopup(category)
+            actionPopupTarget = undefined
             target.focus()
           }
         },
@@ -110,6 +116,7 @@
   }
   export function clearFocus(): void {
     closePopup(category)
+    actionPopupTarget = undefined
     activeElement = popup
   }
 
