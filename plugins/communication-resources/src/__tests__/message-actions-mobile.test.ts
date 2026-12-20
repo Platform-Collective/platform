@@ -26,10 +26,10 @@ jest.mock('@hcengineering/platform', () => ({
     runAction(resource)
   })
 }))
-jest.mock('@hcengineering/ui', () => jest.requireActual('../../browser-tests/ui'))
-jest.mock('../../../../packages/ui/src/index', () => jest.requireActual('../../browser-tests/ui'))
-jest.mock('@hcengineering/theme', () => jest.requireActual('../../browser-tests/theme'))
-jest.mock('../../../../packages/ui/src/resize', () => jest.requireActual('../../browser-tests/resize'))
+jest.mock('@hcengineering/ui', () => jest.requireActual('./fixtures/ui'))
+jest.mock('../../../../packages/ui/src/index', () => jest.requireActual('./fixtures/ui'))
+jest.mock('@hcengineering/theme', () => jest.requireActual('./fixtures/theme'))
+jest.mock('../../../../packages/ui/src/resize', () => jest.requireActual('./fixtures/resize'))
 jest.mock('@hcengineering/contact', () => ({ formatName: () => 'Author' }))
 jest.mock('@hcengineering/view', () => ({
   __esModule: true,
