@@ -22,6 +22,7 @@
   import tracker from '../../plugin'
 
   export let value: Project | Ref<Project> | undefined
+  export let showIdentifier = false
   export let inline: boolean = false
   export let accent: boolean = false
   export let colorInherit: boolean = false
@@ -62,16 +63,36 @@
       />
     </div>
     <span class="label no-underline nowrap" class:fs-bold={accent}>
-      {#if openIssues && (isAdminUser() || projectObj.members.includes(getCurrentAccount().uuid))}
-        <NavLink space={projectObj._id} special={'issues'} noUnderline={false}>
+      <span class="project-name" title={projectObj.name}>
+        {#if openIssues && (isAdminUser() || projectObj.members.includes(getCurrentAccount().uuid))}
+          <NavLink space={projectObj._id} special="issues" noUnderline={false}>
+            {projectObj.name}
+          </NavLink>
+        {:else}
           {projectObj.name}
-        </NavLink>
-      {:else}
-        {projectObj.name}
-      {/if}
+        {/if}
+      </span>
+      {#if showIdentifier}<span class="project-identifier content-trans-color">{projectObj.identifier}</span>{/if}
       {#if projectObj.archived}
         <Label label={presentation.string.Archived} />
       {/if}
     </span>
   </div>
 {/if}
+
+<style lang="scss">
+  .label {
+    display: flex;
+    align-items: center;
+  }
+  .project-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .project-identifier {
+    flex-shrink: 0;
+    margin-left: 0.25rem;
+  }
+</style>
