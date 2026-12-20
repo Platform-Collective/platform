@@ -18,7 +18,7 @@
   import { getClient } from '@hcengineering/presentation'
   import { Action, Menu } from '@hcengineering/ui'
   import { ActionGroup, Action as ViewAction, ActionMenu, ViewContext, ViewContextType } from '@hcengineering/view'
-  import { getActions, invokeAction } from '../actions'
+  import { getActions, invokeAction, normalizeActionContext } from '../actions'
 
   export let object: Doc | Doc[]
   export let baseMenuClass: Ref<Class<Doc>> | undefined = undefined
@@ -59,7 +59,7 @@
   }
 
   function submenuActions(resolved: ResolvedMenuAction[]): Action[] {
-    const submenus = new Map<IntlString, { menu: ActionMenu, entries: ResolvedMenuAction[] }>()
+    const submenus = new Map<IntlString, { menu: ActionMenu; entries: ResolvedMenuAction[] }>()
     for (const entry of resolved) {
       const menu = entry.context.menu
       if (menu !== undefined) {
@@ -71,19 +71,21 @@
         }
       }
     }
-    return [...submenus.values()].sort((a, b) => a.menu.order - b.menu.order).map(({ menu, entries }) => {
-      if (entries.length === 1) return entries[0].action
-      const host = entries.find((entry) => entry.id === menu.componentAction)
-      const actions = entries.filter((entry) => entry !== host).map((entry) => entry.action)
-      return {
-        label: menu.label,
-        icon: menu.icon,
-        group: 'submenu',
-        action: async (): Promise<void> => {},
-        component: host !== undefined && menu.component !== undefined ? menu.component : Menu,
-        props: { ...(host?.action.props ?? {}), actions }
-      }
-    })
+    return [...submenus.values()]
+      .sort((a, b) => a.menu.order - b.menu.order)
+      .map(({ menu, entries }) => {
+        if (entries.length === 1) return entries[0].action
+        const host = entries.find((entry) => entry.id === menu.componentAction)
+        const actions = entries.filter((entry) => entry !== host).map((entry) => entry.action)
+        return {
+          label: menu.label,
+          icon: menu.icon,
+          group: 'submenu',
+          action: async (): Promise<void> => {},
+          component: host !== undefined && menu.component !== undefined ? menu.component : Menu,
+          props: { ...(host?.action.props ?? {}), actions }
+        }
+      })
   }
 
   function setActions(result: ViewAction[]): void {
@@ -116,7 +118,7 @@
           invokeAction(object, evt, a)
         },
         component: a.actionPopup,
-        props: { ...a.actionProps, value: object }
+        props: { ...a.actionProps, value: a.input === 'focus' ? normalizeActionContext(object) : object }
       }
     }))
 
@@ -131,8 +133,7 @@
     resActions = [
       ...resolved
         .filter(
-          ({ context }) =>
-            context.menu === undefined || !appliesToMenuTarget(context.menu) || isSingleton(context)
+          ({ context }) => context.menu === undefined || !appliesToMenuTarget(context.menu) || isSingleton(context)
         )
         .map(({ action }) => action),
       ...submenuActions(grouped.filter(({ context }) => !isSingleton(context))),
