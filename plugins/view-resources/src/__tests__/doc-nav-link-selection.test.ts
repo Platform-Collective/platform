@@ -36,7 +36,7 @@ jest.mock('@hcengineering/presentation', () => ({
   MessageBox: jest.requireActual('./ListItemChildMock.svelte').default,
   NavLink: jest.requireActual('@hcengineering/presentation/src/components/NavLink.svelte').default,
   createQuery: () => ({
-    query: (_class: unknown, _query: unknown, callback?: (docs: Doc[]) => void) => callback?.([{}])
+    query: (_class: unknown, _query: unknown, callback?: (docs: Doc[]) => void) => callback?.([mockIssue])
   }),
   getClient: () => mockClient
 }))

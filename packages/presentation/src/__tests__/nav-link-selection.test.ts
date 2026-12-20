@@ -71,9 +71,11 @@ async function settle (): Promise<void> {
 }
 
 // Records whether a click reaches the document uncancelled and stops it there, so that jsdom does not leave the page.
-function interceptAtDocument (): jest.Mock<void, [MouseEvent]> {
-  const intercept = jest.fn((event: MouseEvent) => {
+function interceptAtDocument (): jest.Mock<boolean, [Event]> {
+  const intercept = jest.fn((event: Event) => {
+    const alreadyPrevented = event.defaultPrevented
     event.preventDefault()
+    return alreadyPrevented
   })
   document.addEventListener('click', intercept)
   documentIntercepts.push(intercept)
@@ -143,10 +145,10 @@ test('an external address is left to the browser', () => {
   const reached = interceptAtDocument()
   const link = render({ href: 'https://elsewhere.example/page' })
 
-  const event = click(link)
+  click(link)
 
-  expect(event.defaultPrevented).toBe(false)
   expect(reached).toHaveBeenCalledTimes(1)
+  expect(reached).toHaveReturnedWith(false)
 })
 
 test('an address of a registered route is navigated in the application', () => {

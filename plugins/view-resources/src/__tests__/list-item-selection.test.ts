@@ -9,7 +9,7 @@ import TitlePresenterStub from './TitlePresenterStub.svelte'
 
 const category = 'In Progress'
 const issueClass = 'tracker:class:Issue' as Ref<Class<Doc>>
-const mockIssues: Doc[] = genRanks(2).map((rank, index) => ({
+const mockIssues = genRanks(2).map((rank, index) => ({
   _id: `issue-${index}` as Doc['_id'],
   _class: issueClass,
   space: 'tracker:space:Project' as Doc['space'],
