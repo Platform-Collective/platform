@@ -39,15 +39,19 @@
       dispatch('close')
       ev.preventDefault()
       ev.stopPropagation()
+      return
     }
+
     const focused = document.activeElement
-    const focusedIndex = focused == null ? -1 : btns.findIndex((button) => button === focused)
-    const n = focusedIndex >= 0 ? focusedIndex : btns.indexOf(activeElement)
+    if (!popup.contains(focused)) return
+
+    const activeIndex = btns.indexOf(activeElement)
+    const n = activeIndex >= 0 ? activeIndex : btns.findIndex((button) => button === focused)
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-      const next = btns[n + (ev.key === 'ArrowDown' ? 1 : -1)]
+      const next = btns[n + (ev.key === 'ArrowDown' ? 1 : -1)] ?? btns[n]
       if (next instanceof HTMLElement) {
         activeElement = next
-        if (focusedIndex >= 0) next.focus()
+        next.focus()
       }
       ev.preventDefault()
       ev.stopPropagation()
@@ -95,10 +99,14 @@
       )
     }
   }
-  function focusTarget(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
+  function activateTarget(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
+    activeElement = target
+    showActionPopup(action, target, isPopupHidden)
+  }
+
+  function hoverTarget(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
     if (focusSpeed && target !== activeElement) {
-      activeElement = target
-      showActionPopup(action, target, isPopupHidden)
+      activateTarget(action, target, isPopupHidden)
     }
   }
   export function clearFocus(): void {
@@ -142,7 +150,7 @@
               class="ap-menuItem flex-row-center withIcon w-full"
               class:hover={btns[i] === activeElement}
               on:mousemove={() => {
-                if (btns[i] !== activeElement) focusTarget(action, btns[i])
+                hoverTarget(action, btns[i])
               }}
               on:click|preventDefault|stopPropagation={(evt) => {
                 if (!action.inline) dispatch('close')
@@ -162,10 +170,10 @@
             class="ap-menuItem antiPopup-submenu withIconHover"
             class:hover={btns[i] === activeElement}
             on:mousemove={() => {
-              if (btns[i] !== activeElement) focusTarget(action, btns[i])
+              hoverTarget(action, btns[i])
             }}
             on:click={() => {
-              focusTarget(action, btns[i])
+              activateTarget(action, btns[i])
             }}
           >
             {#if action.icon}
@@ -182,7 +190,7 @@
             class="ap-menuItem flex-row-center withIcon"
             class:hover={btns[i] === activeElement}
             on:mousemove={() => {
-              if (btns[i] !== activeElement) focusTarget(action, btns[i], action.isSubmenuRightClicking)
+              hoverTarget(action, btns[i], action.isSubmenuRightClicking)
             }}
             on:click={(evt) => {
               if (!action.inline) dispatch('close')
