@@ -17,7 +17,7 @@ import { createModel as createContactModel } from '@hcengineering/model-contact'
 import { createModel as createCoreModel } from '@hcengineering/model-core'
 import { createModel as createTaskModel } from '@hcengineering/model-task'
 import { createModel as createTrackerModel } from '@hcengineering/model-tracker'
-import view from '@hcengineering/model-view'
+import view, { createModel as createViewModel } from '@hcengineering/model-view'
 import tracker from '@hcengineering/tracker'
 import type { Action, ViewContextType } from '@hcengineering/view'
 import type { ComponentType } from 'svelte'
@@ -51,6 +51,7 @@ const source = joinPath(require.resolve('@hcengineering/view-resources/package.j
 function createClient (): Client {
   const builder = new Builder()
   createCoreModel(builder)
+  createViewModel(builder)
   createContactModel(builder)
   createTaskModel(builder)
   createTrackerModel(builder)
