@@ -164,6 +164,7 @@ describe('issue menu action resolution', () => {
   it('keeps New related issue direct for an organization resolved through the real action model', async () => {
     const menu = await mountResolvedMenu(documentOf(contact.class.Organization, 'organization'))
     try {
+      expect(menu.rows()).toContain(core.string.AddRelation)
       expect(menu.rows()).toContain(tracker.string.NewRelatedIssue)
       expect(menu.rows()).not.toContain(tracker.string.MenuRelations)
     } finally {
