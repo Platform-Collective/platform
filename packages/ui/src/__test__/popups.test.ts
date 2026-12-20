@@ -31,8 +31,7 @@ describe('fitPopupElement with measured dimensions', () => {
   ])('centers a top popup with width $width horizontally', ({ width, expected }) => {
     const props = fitMeasuredPopup('top', width, 200)
 
-    expect(props.left).toBe(expected)
-    expect(props.top).toBe('15vh')
+    expect({ left: props.left, top: props.top }).toEqual({ left: expected, top: '15vh' })
   })
 
   it.each([
@@ -43,8 +42,7 @@ describe('fitPopupElement with measured dimensions', () => {
     ({ width, height, expectedLeft, expectedTop }) => {
       const props = fitMeasuredPopup('center', width, height)
 
-      expect(props.left).toBe(expectedLeft)
-      expect(props.top).toBe(expectedTop)
+      expect({ left: props.left, top: props.top }).toEqual({ left: expectedLeft, top: expectedTop })
     }
   )
 
@@ -56,8 +54,7 @@ describe('fitPopupElement with measured dimensions', () => {
     ({ width, height, expectedLeft, expectedTop }) => {
       const props = fitMeasuredPopup(undefined, width, height)
 
-      expect(props.left).toBe(expectedLeft)
-      expect(props.top).toBe(expectedTop)
+      expect({ left: props.left, top: props.top }).toEqual({ left: expectedLeft, top: expectedTop })
     }
   )
 
@@ -77,7 +74,6 @@ describe('fitPopupPositionedElement vertical alignment', () => {
 
     const { props } = fitPopupPositionedElement(modal, alignment, {})
 
-    expect(props.top).toBe('140px')
-    expect(props.left).toBe('154px')
+    expect({ left: props.left, top: props.top }).toEqual({ left: '154px', top: '140px' })
   })
 })
