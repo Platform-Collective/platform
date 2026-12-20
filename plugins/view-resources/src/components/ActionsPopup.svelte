@@ -592,6 +592,10 @@
     .selectPopup.actionsPopup .actionsSearchItem {
       height: auto;
       min-height: 2.25rem;
+
+      :global(.searchResult .name) {
+        white-space: normal;
+      }
     }
   }
 </style>

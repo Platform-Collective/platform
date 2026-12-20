@@ -39,22 +39,35 @@ function escapeRegExp (value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+function blockAt (css: string, start: number): string {
+  const open = css.indexOf('{', start)
+  expect(open).toBeGreaterThanOrEqual(0)
+  let depth = 0
+  for (let index = open; index < css.length; index++) {
+    if (css[index] === '{') depth++
+    if (css[index] === '}') {
+      depth--
+      if (depth === 0) return css.slice(open + 1, index)
+    }
+  }
+  throw new Error('Unclosed CSS block')
+}
+
 function declarations (css: string, selector: string, maxWidth?: string): string {
-  const mediaStart =
-    maxWidth === undefined
-      ? 0
-      : css.search(new RegExp(`@media\\s*\\(\\s*max-width\\s*:\\s*${escapeRegExp(maxWidth)}\\s*\\)`))
-  expect(mediaStart).toBeGreaterThanOrEqual(0)
-  const scopedCss = css.slice(mediaStart)
+  let scopedCss = css
+  if (maxWidth !== undefined) {
+    const media = new RegExp(`@media\\s*\\(\\s*max-width\\s*:\\s*${escapeRegExp(maxWidth)}\\s*\\)`).exec(css)
+    expect(media).not.toBeNull()
+    scopedCss = blockAt(css, (media?.index ?? 0) + (media?.[0].length ?? 0))
+  }
   const match = scopedCss.match(new RegExp(`[^{}]*${escapeRegExp(selector)}[^{}]*\\{([^{}]*)\\}`))
   expect(match).not.toBeNull()
   return match?.[1] ?? ''
 }
 
 describe('responsive search styles', () => {
-  it('allows search result titles to wrap', async () => {
-    const filename = resolve(testDirectory, '../../../../packages/presentation/src/components/SearchResult.svelte')
-    const css = await compileStyles(filename)
+  it('allows search palette titles to wrap only inside the narrow-screen media block', async () => {
+    const css = await compileStyles(resolve(testDirectory, '../components/ActionsPopup.svelte'))
 
     expect(declarations(css, '.name', '480px')).toMatch(/white-space:\s*normal/)
   })
@@ -67,5 +80,17 @@ describe('responsive search styles', () => {
     const resultItem = declarations(css, '.actionsSearchItem', media)
     expect(resultItem).toMatch(/height:\s*auto/)
     expect(resultItem).toMatch(/min-height:\s*2.25rem/)
+  })
+
+  it('keeps mention picker titles on one line', async () => {
+    const searchResultCss = await compileStyles(
+      resolve(testDirectory, '../../../../packages/presentation/src/components/SearchResult.svelte')
+    )
+    const mentionCss = await compileStyles(
+      resolve(testDirectory, '../../../text-editor-resources/src/components/MentionPopup.svelte')
+    )
+
+    expect(declarations(searchResultCss, '.name')).not.toMatch(/white-space:\s*normal/)
+    expect(mentionCss).not.toMatch(/white-space:\s*normal/)
   })
 })
