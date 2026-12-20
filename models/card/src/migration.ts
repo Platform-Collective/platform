@@ -16,6 +16,7 @@
 import cardPlugin, { cardId, DOMAIN_CARD, type Card, type Role } from '@hcengineering/card'
 import core, {
   DOMAIN_MODEL,
+  DOMAIN_MODEL_TX,
   SortingOrder,
   TxOperations,
   type Class,
@@ -24,7 +25,8 @@ import core, {
   type Data,
   type Doc,
   type DocumentUpdate,
-  type Ref
+  type Ref,
+  type TxCUD
 } from '@hcengineering/core'
 import {
   createOrUpdate,
@@ -38,6 +40,7 @@ import {
 import tags from '@hcengineering/tags'
 import view, { type ViewOptionModel, type Viewlet } from '@hcengineering/view'
 import card from '.'
+import { isModelViewlet } from './viewlets'
 
 export const cardOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
@@ -66,6 +69,11 @@ export const cardOperation: MigrateOperation = {
         state: 'fill-versioning',
         mode: 'upgrade',
         func: fillVersioning
+      },
+      {
+        state: 'remove-dangling-viewlet-txes',
+        mode: 'upgrade',
+        func: removeDanglingViewletTxes
       }
     ])
   },
@@ -297,6 +305,7 @@ async function migrateRestrictedPermissions (_client: MigrationUpgradeClient): P
   }
 }
 
+// Only creates a grid for the types that have none, so the model defined grids are never written to.
 async function addGridViewlet (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
@@ -432,7 +441,8 @@ async function getCardParentWithParentInfo (
   return doc
 }
 
-async function removeVariantViewlets (client: Client): Promise<void> {
+/** @internal Exported for tests. */
+export async function removeVariantViewlets (client: Client): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const desc = client
     .getHierarchy()
@@ -440,6 +450,7 @@ async function removeVariantViewlets (client: Client): Promise<void> {
     .filter((c) => c !== card.class.Card)
   const viewlets = await client.findAll(view.class.Viewlet, { attachTo: { $in: desc }, variant: { $exists: true } })
   for (const viewlet of viewlets) {
+    if (isModelViewlet(viewlet)) continue
     await txOp.remove(viewlet)
   }
 }
@@ -468,7 +479,43 @@ function extractObjectData<T extends Doc> (doc: T): Data<T> {
   return data as Data<T>
 }
 
-async function migrateViewlets (client: Client): Promise<void> {
+const danglingTxBatchSize = 500
+
+/**
+ * Removes the stored viewlet txes that match no document: neither the model nor the workspace
+ * has ever created their viewlet.
+ *
+ * Upgrade steps and triggers used to store updates of model viewlets under generated ids. The
+ * workspace service and the transactor each get their own, and every release changes them, so such
+ * an update is skipped with a warning on every model load.
+ *
+ * This covers the viewlets of every plugin, not only of card types: an update does not say what its
+ * viewlet was attached to. Nothing is lost, an update of a viewlet without a stable id does not
+ * outlive the release that stored it.
+ *
+ * @internal Exported for tests.
+ */
+export async function removeDanglingViewletTxes (client: MigrationClient): Promise<void> {
+  const txes = await client.find<TxCUD<Viewlet>>(DOMAIN_MODEL_TX, { objectClass: view.class.Viewlet })
+  // A viewlet created and later removed in the workspace is not in the model either, keep its history.
+  const created = new Set(txes.filter((tx) => tx._class === core.class.TxCreateDoc).map((tx) => tx.objectId))
+  const dangling = txes
+    .filter(
+      (tx) =>
+        tx._class !== core.class.TxCreateDoc &&
+        !created.has(tx.objectId) &&
+        client.model.findObject(tx.objectId) === undefined
+    )
+    .map((tx) => tx._id)
+  for (let i = 0; i < dangling.length; i += danglingTxBatchSize) {
+    await client.deleteMany<TxCUD<Viewlet>>(DOMAIN_MODEL_TX, {
+      _id: { $in: dangling.slice(i, i + danglingTxBatchSize) }
+    })
+  }
+}
+
+/** Populate card type viewlets from the base configuration and their own attributes. */
+export async function migrateViewlets (client: Client): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const viewlets = await client.findAll(view.class.Viewlet, { attachTo: card.class.Card, variant: { $exists: false } })
   const masterTags = await client.findAll(card.class.MasterTag, {})
@@ -490,16 +537,18 @@ async function migrateViewlets (client: Client): Promise<void> {
           resConfig.push(attr[1].name)
         }
       }
-      const current = currentViewlets.find(
+      const matching = currentViewlets.filter(
         (p) => p.attachTo === masterTag._id && p.variant === viewlet.variant && p.descriptor === viewlet.descriptor
       )
+      // A type may have both the model viewlet and a copy an earlier upgrade created, update the copy.
+      const current = matching.find((p) => !isModelViewlet(p)) ?? matching[0]
       if (current === undefined) {
         await txOp.createDoc(view.class.Viewlet, core.space.Model, {
           ...base,
           config: resConfig,
           attachTo: masterTag._id
         })
-      } else {
+      } else if (!isModelViewlet(current)) {
         await txOp.diffUpdate(current, {
           ...base,
           config: resConfig,
@@ -620,11 +669,13 @@ async function updateCustomFieldsDisplayProps (client: MigrationClient): Promise
   }
 }
 
+/** @internal Exported for tests. */
 export async function makeConfigSortable (client: Client): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
   const currentViewlets = await client.findAll(view.class.Viewlet, { attachTo: { $in: masterTags.map((p) => p._id) } })
   for (const currentViewlet of currentViewlets) {
+    if (isModelViewlet(currentViewlet)) continue
     if (currentViewlet.configOptions?.sortable === true) continue
     if (currentViewlet._id == null) {
       console.warn('[makeConfigSortable] Skipping viewlet without an id', { attachTo: currentViewlet.attachTo })
@@ -681,6 +732,7 @@ async function fillVersioning (client: MigrationClient): Promise<void> {
   }
 }
 
+/** @internal Exported for tests. */
 export async function addShowAllVersionsViewOption (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
@@ -703,6 +755,7 @@ export async function addShowAllVersionsViewOption (client: MigrationUpgradeClie
   for (const v of viewlets) {
     // Skip CardSpace viewlets if any (though they shouldn't be in allViewletTargets)
     if (v.attachTo === card.class.CardSpace) continue
+    if (isModelViewlet(v)) continue
 
     const viewOptions = v.viewOptions ?? { groupBy: [], orderBy: [], other: [] }
     const other = viewOptions.other ?? []
