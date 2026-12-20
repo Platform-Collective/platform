@@ -81,7 +81,7 @@ jest.mock('../../../ui/src', () => ({
   ButtonGroup: jest.requireActual('./mocks/EmptyMock.svelte').default,
   Header: jest.requireActual('./mocks/EmptyMock.svelte').default,
   Separator: jest.requireActual('./mocks/EmptyMock.svelte').default,
-  Scroller: jest.requireActual('./mocks/ScrollerMock.svelte').default,
+  Scroller: jest.requireActual('../../../ui/src/components/Scroller.svelte').default,
   defineSeparators: () => {},
   deviceOptionsStore: mockDevice,
   resizeObserver: () => {}
@@ -90,6 +90,26 @@ jest.mock('../../../ui/src', () => ({
 jest.mock('../../../ui/src/plugin', () => ({
   __esModule: true,
   default: { string: { Close: 'Close' } }
+}))
+
+jest.mock(
+  '@hcengineering/theme',
+  () => ({ themeStore: readable({ fontSize: 14 }) }),
+  { virtual: true }
+)
+
+jest.mock('../../../ui/src/resize', () => ({ resizeObserver: () => {} }))
+jest.mock('../../../ui/src/tooltips', () => ({
+  closeTooltip: () => {},
+  tooltipstore: readable({})
+}))
+jest.mock('../../../ui/src/types', () => ({ defaultSP: { multipler: { top: 0, bottom: 0 } } }))
+jest.mock('../../../ui/src/utils', () => ({
+  DelayedCaller: class {
+    call (callback: () => void): void {
+      callback()
+    }
+  }
 }))
 
 let Panel: (typeof PanelModule)['default']
@@ -137,7 +157,7 @@ async function waitFor (content: HTMLElement, expected: number): Promise<void> {
 function openPanel (): HTMLElement {
   target = document.body.appendChild(document.createElement('div'))
   panel = new Panel({ target, props: { object: OBJECT, withoutActivity: false, isAside: false, selectedAside: false } })
-  const content = target.querySelector<HTMLElement>('.popupPanel-body__main .scrollerMock, .popupPanel-body__mobile .scrollerMock')
+  const content = target.querySelector<HTMLElement>('.popupPanel-body__main .scrollerMock, .popupPanel-body__mobile .scroller-container .scroll')
   if (content === null) throw new Error('The panel has no scroll container')
   return content
 }
@@ -215,7 +235,7 @@ describe('the scroll position of a panel with an activity feed', () => {
     await settle()
     jest.advanceTimersByTime(1200)
 
-    expect(target?.querySelector('.popupPanel-body__mobile .scrollerMock')).toBe(scrollingElement)
+    expect(target?.querySelector('.popupPanel-body__mobile .scroller-container .scroll')).toBe(scrollingElement)
     expect(scrollingElement.scrollTop).toBe(0)
   })
 
