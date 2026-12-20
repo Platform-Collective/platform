@@ -23,7 +23,7 @@
   import { Message, MessageType } from '@hcengineering/communication-types'
   import { getResource } from '@hcengineering/platform'
   import { MessageAction } from '@hcengineering/communication'
-  import { Ref } from '@hcengineering/core'
+  import { generateId, Ref } from '@hcengineering/core'
 
   import MessageActionsPanel from './MessageActionsPanel.svelte'
   import MessageBody from './MessageBody.svelte'
@@ -126,11 +126,11 @@
   }
 
   let isActionsPanelOpened = false
+  let isTouchActionsMenuOpened = false
+  let touchActionsButton: HTMLButtonElement | undefined
 
-  function showActionsMenu(event: MouseEvent): void {
-    isActionsPanelOpened = true
-
-    const contextMenuActions: Action[] = actions.map((action) => ({
+  function getContextMenuActions(event: MouseEvent): Action[] {
+    return actions.map((action) => ({
       label: action.label,
       icon: action.icon,
       action: async () => {
@@ -138,8 +138,41 @@
         await actionFn(message, card, event)
       }
     }))
+  }
 
-    showPopup(Menu, { actions: contextMenuActions }, getEventPositionElement(event), () => {
+  function showTouchActionsMenu(event: MouseEvent): void {
+    const trigger = touchActionsButton
+    if (trigger === undefined) return
+
+    const popupId = `message-actions-${generateId()}`
+    isTouchActionsMenuOpened = true
+
+    showPopup(
+      Menu,
+      { actions: getContextMenuActions(event) },
+      trigger,
+      () => {
+        isTouchActionsMenuOpened = false
+
+        const activeElement = document.activeElement
+        const menuElement = document.getElementById(popupId)
+        const focusWasCleared =
+          activeElement == null || activeElement === document.body || activeElement === document.documentElement
+        const focusIsInMenu = activeElement != null && menuElement?.contains(activeElement) === true
+
+        if (trigger.isConnected && (focusWasCleared || focusIsInMenu)) {
+          trigger.focus()
+        }
+      },
+      undefined,
+      { category: 'popup', overlay: true, id: popupId, refId: popupId }
+    )
+  }
+
+  function showActionsMenu(event: MouseEvent): void {
+    isActionsPanelOpened = true
+
+    showPopup(Menu, { actions: getContextMenuActions(event) }, getEventPositionElement(event), () => {
       isActionsPanelOpened = false
     })
   }
@@ -162,8 +195,9 @@
   class="message"
   id={`${message.id}`}
   on:contextmenu={showActions ? handleContextMenu : undefined}
-  class:active={isActionsPanelOpened && !isEditing}
+  class:active={(isActionsPanelOpened || isTouchActionsMenuOpened) && !isEditing}
   class:noHover={readonly}
+  class:hasTouchActions={showActions}
   style:padding
 >
   {#if message.type === MessageType.Activity}
@@ -186,12 +220,13 @@
   {#if showActions}
     <div class="message__touch-menu">
       <ButtonIcon
+        bind:element={touchActionsButton}
         icon={IconMoreH}
         iconSize="small"
         size="small"
         kind="tertiary"
         tooltip={{ label: view.string.MoreActions, direction: 'bottom' }}
-        on:click={showActionsMenu}
+        on:click={showTouchActionsMenu}
       />
     </div>
     <div class="message__actions" class:opened={isActionsPanelOpened}>
@@ -222,10 +257,6 @@
 
     &:hover:not(.noHover) {
       background: var(--global-ui-BackgroundColor);
-
-      .message__actions {
-        visibility: visible;
-      }
     }
 
     &.active {
@@ -247,14 +278,17 @@
     right: 2.25rem;
     visibility: hidden;
     z-index: 2;
+  }
 
-    &.opened {
+  @media (hover: hover) {
+    .message:hover:not(.noHover) .message__actions,
+    .message__actions.opened {
       visibility: visible;
     }
   }
 
   @media (hover: none) {
-    .message {
+    .message.hasTouchActions {
       padding-right: 3.5rem;
     }
 

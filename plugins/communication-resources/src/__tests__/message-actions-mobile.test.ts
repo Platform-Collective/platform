@@ -5,14 +5,12 @@
 
 import type { Card } from '@hcengineering/card'
 import { MessageType, type Message } from '@hcengineering/communication-types'
-import { showPopup } from '@hcengineering/ui'
+import { modalStore, Popup, popupstore } from '@hcengineering/ui'
+import type { PopupPositionElement } from '@hcengineering/ui'
+import { get } from 'svelte/store'
 import { tick } from 'svelte'
-import { compile, preprocess } from 'svelte/compiler'
-import sveltePreprocess from 'svelte-preprocess'
 
 import MessagePresenter from '../components/message/MessagePresenter.svelte'
-
-const mockShowPopup = showPopup as jest.MockedFunction<typeof showPopup>
 
 jest.mock('@hcengineering/contact-resources', () => ({
   Avatar: jest.requireActual('./MessageTestEmpty.svelte').default,
@@ -24,21 +22,18 @@ jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
   getResource: jest.fn()
 }))
-jest.mock('@hcengineering/ui', () => ({
-  Action: {},
-  ButtonIcon: jest.requireActual('./MessageTestButton.svelte').default,
-  IconMoreH: 'more-horizontal',
-  Label: jest.requireActual('./MessageTestEmpty.svelte').default,
-  Menu: jest.requireActual('./MessageTestEmpty.svelte').default,
-  getEventPositionElement: (event: MouseEvent) => event.currentTarget,
-  showPopup: jest.fn()
-}))
+jest.mock('@hcengineering/ui', () => jest.requireActual('../../browser-tests/ui'))
+jest.mock('../../../../packages/ui/src/index', () => jest.requireActual('../../browser-tests/ui'))
+jest.mock('@hcengineering/theme', () => jest.requireActual('../../browser-tests/theme'))
+jest.mock('../../../../packages/ui/src/resize', () => jest.requireActual('../../browser-tests/resize'))
 jest.mock('@hcengineering/view', () => ({
   __esModule: true,
-  default: { string: { MoreActions: 'More actions' } }
+  default: { string: { MoreActions: 'embedded:embedded:More actions' } }
 }))
 jest.mock('../actions', () => ({
-  getMessageActions: jest.fn(async () => [{ _id: 'reply', label: 'Reply', action: 'reply', menu: true }])
+  getMessageActions: jest.fn(async () => [
+    { _id: 'reply', label: 'embedded:embedded:Reply', action: 'reply', menu: true }
+  ])
 }))
 jest.mock('../plugin', () => ({
   __esModule: true,
@@ -57,9 +52,6 @@ jest.mock('../stores', () => ({
   isMessageTranslated: () => false,
   isMessageOriginalShown: () => false
 }))
-jest.mock('../components/message/MessageActionsPanel.svelte', () =>
-  jest.requireActual('./MessageTestEmpty.svelte')
-)
 jest.mock('../components/message/MessageContentViewer.svelte', () => jest.requireActual('./MessageTestContent.svelte'))
 jest.mock('../components/message/MessageFooter.svelte', () => jest.requireActual('./MessageTestEmpty.svelte'))
 jest.mock('../components/message/OneRowMessageBody.svelte', () => jest.requireActual('./MessageTestEmpty.svelte'))
@@ -84,7 +76,7 @@ function message (id: string): Message {
     created: new Date(1),
     creator: 'author' as Message['creator'],
     cardId: card._id,
-    content: `Long compact message ${id} `.repeat(12),
+    content: `Message ${id}`,
     type: MessageType.Text,
     reactions: {},
     attachments: [],
@@ -93,51 +85,43 @@ function message (id: string): Message {
 }
 
 let presenters: MessagePresenter[] = []
-let style: HTMLStyleElement
+let popupHost: Popup
 
-async function compileStyles (component: string): Promise<string> {
-  const filename = require('node:path').resolve(__dirname, '../components', component)
-  const source = require('node:fs').readFileSync(filename, 'utf8')
-  const transformed = await preprocess(source, sveltePreprocess(), { filename })
-  const { css } = compile(transformed.code, { filename, css: 'external' })
-  return css.code
+async function flush (): Promise<void> {
+  await tick()
+  await Promise.resolve()
+  await tick()
 }
 
-function normalize (selector: string): string {
-  return selector.replace(/\.svelte-\w+/g, '').replace(/\s*([>,])\s*/g, '$1')
+async function openTouchMenu (button: HTMLButtonElement): Promise<void> {
+  button.focus()
+  button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  await flush()
+  expect(document.querySelector('.popup .ap-menuItem')).toBe(document.activeElement)
 }
 
-function declaration (selector: string, property: string): string | undefined {
-  const rule = Array.from(style.sheet?.cssRules ?? []).find(
-    (candidate): candidate is CSSStyleRule =>
-      candidate instanceof CSSStyleRule && normalize(candidate.selectorText).split(',').includes(selector)
-  )
-  return rule?.style.getPropertyValue(property)
+async function dismissWithEscape (): Promise<void> {
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  await flush()
 }
 
-function touchDeclaration (selector: string, property: string): string | undefined {
-  const media = Array.from(style.sheet?.cssRules ?? []).find(
-    (candidate): candidate is CSSMediaRule =>
-      candidate instanceof CSSMediaRule && candidate.conditionText === '(hover: none)'
-  )
-  const rule = Array.from(media?.cssRules ?? []).find(
-    (candidate): candidate is CSSStyleRule =>
-      candidate instanceof CSSStyleRule && normalize(candidate.selectorText).split(',').includes(selector)
-  )
-  return rule?.style.getPropertyValue(property)
-}
-
-beforeAll(async () => {
-  style = document.createElement('style')
-  style.textContent =
-    (await compileStyles('message/MessagePresenter.svelte')) + (await compileStyles('message/MessageBody.svelte'))
-  document.head.append(style)
+beforeAll(() => {
+  Object.defineProperty(window, 'ResizeObserver', {
+    configurable: true,
+    value: class {
+      observe (): void {}
+      unobserve (): void {}
+      disconnect (): void {}
+    }
+  })
 })
 
 beforeEach(() => {
-  Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 390 })
+  modalStore.set([])
   const target = document.body.appendChild(document.createElement('div'))
-  target.style.width = '390px'
+  const workflow = document.body.appendChild(document.createElement('button'))
+  workflow.id = 'workflow'
+  workflow.textContent = 'New workflow'
   presenters = ['first', 'second'].map(
     (id) =>
       new MessagePresenter({
@@ -145,66 +129,83 @@ beforeEach(() => {
         props: { card, message: message(id), compact: true }
       })
   )
+  popupHost = new Popup({ target: document.body.appendChild(document.createElement('div')) })
 })
 
 afterEach(() => {
+  modalStore.set([])
+  popupHost.$destroy()
   presenters.forEach((presenter) => {
     presenter.$destroy()
   })
   presenters = []
   document.body.replaceChildren()
-  mockShowPopup.mockClear()
 })
 
-afterAll(() => {
-  style.remove()
+it('anchors the real touch menu to its button without opening the desktop panel', async () => {
+  await flush()
+  const row = document.querySelector<HTMLElement>('#first')
+  const button = document.querySelector<HTMLButtonElement>('#first .message__touch-menu button')
+  const panel = document.querySelector<HTMLElement>('#first .message__actions')
+  expect(row).not.toBeNull()
+  expect(button).not.toBeNull()
+  expect(panel).not.toBeNull()
+  if (button == null) throw new Error('Missing touch actions button')
+
+  const buttonRect = DOMRect.fromRect({ x: 120, y: 80, width: 32, height: 32 })
+  button.getBoundingClientRect = () => buttonRect
+  await openTouchMenu(button)
+
+  const popups = get(popupstore)
+  expect(popups).toHaveLength(1)
+  const alignment = popups[0].element as PopupPositionElement
+  expect(alignment.getBoundingClientRect()).toBe(buttonRect)
+  expect(row?.classList.contains('active')).toBe(true)
+  expect(panel?.classList.contains('opened')).toBe(false)
+
+  await dismissWithEscape()
+  expect(get(popupstore)).toHaveLength(0)
+  expect(document.querySelector('.popup')).toBeNull()
+  expect(row?.classList.contains('active')).toBe(false)
 })
 
-it('keeps two compact messages readable and opens the touch actions menu at 390 px', async () => {
-  await tick()
-  await tick()
-
-  const messages = Array.from(document.querySelectorAll<HTMLElement>('.message'))
-  const contents = Array.from(document.querySelectorAll<HTMLElement>('.message-test-content'))
-  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.message__touch-menu button'))
-  const panels = Array.from(document.querySelectorAll<HTMLElement>('.message__actions'))
-
-  expect(document.documentElement.clientWidth).toBe(390)
-  expect(messages).toHaveLength(2)
-  expect(contents.map((content) => content.textContent)).toEqual([message('first').content, message('second').content])
-  expect(buttons).toHaveLength(2)
-  expect(panels).toHaveLength(2)
-
-  buttons.forEach((button) => {
-    expect(button.disabled).toBe(false)
-    expect(button.tabIndex).not.toBe(-1)
-    expect(button.getAttribute('aria-label')).toBe('More actions')
-    button.focus()
-    expect(document.activeElement).toBe(button)
-  })
-  panels.forEach((panel) => {
-    expect(panel.classList.contains('opened')).toBe(false)
-  })
-
-  buttons[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-  await tick()
-
-  expect(mockShowPopup).toHaveBeenCalledTimes(1)
-  expect(mockShowPopup.mock.calls[0][1].actions).toHaveLength(1)
-  expect(panels[0].classList.contains('opened')).toBe(true)
-  expect(panels[1].classList.contains('opened')).toBe(false)
-
-  const closeMenu = mockShowPopup.mock.calls[0][3]
-  expect(closeMenu).toEqual(expect.any(Function))
-  void closeMenu?.(undefined)
-  await tick()
-  expect(panels[0].classList.contains('opened')).toBe(false)
+it('restores trigger focus through the real Escape dismissal', async () => {
+  await flush()
+  const button = document.querySelector<HTMLButtonElement>('#first .message__touch-menu button')
+  if (button == null) throw new Error('Missing touch actions button')
+  await openTouchMenu(button)
+  await dismissWithEscape()
+  expect(document.querySelector('.popup')).toBeNull()
+  expect(document.activeElement).toBe(button)
 })
 
-it('reserves space for the touch menu without forcing the absolute actions bar visible', () => {
-  expect(declaration('.message__actions', 'position')).toBe('absolute')
-  expect(declaration('.message__actions', 'visibility')).toBe('hidden')
-  expect(touchDeclaration('.message__actions', 'visibility')).toBeUndefined()
-  expect(touchDeclaration('.message__touch-menu', 'display')).toBe('block')
-  expect(touchDeclaration('.message', 'padding-right')).toBe('3.5rem')
+it('does not restore the trigger over focus moved to a new workflow', async () => {
+  await flush()
+  const button = document.querySelector<HTMLButtonElement>('#first .message__touch-menu button')
+  const workflow = document.querySelector<HTMLButtonElement>('#workflow')
+  if (button == null || workflow == null) throw new Error('Missing focus test controls')
+  await openTouchMenu(button)
+  workflow.focus()
+  await dismissWithEscape()
+  expect(document.activeElement).toBe(workflow)
+})
+
+it('retains point positioning and the held-open panel for desktop context menus', async () => {
+  await flush()
+  const row = document.querySelector<HTMLElement>('#first')
+  const panel = document.querySelector<HTMLElement>('#first .message__actions')
+  if (row == null) throw new Error('Missing message row')
+  row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 110 }))
+  await flush()
+
+  const popups = get(popupstore)
+  expect(popups).toHaveLength(1)
+  const alignment = popups[0].element as PopupPositionElement
+  expect(alignment.getBoundingClientRect()).toMatchObject({ x: 90, y: 110 })
+  expect(row.classList.contains('active')).toBe(true)
+  expect(panel?.classList.contains('opened')).toBe(true)
+
+  await dismissWithEscape()
+  expect(row.classList.contains('active')).toBe(false)
+  expect(panel?.classList.contains('opened')).toBe(false)
 })

@@ -18502,6 +18502,9 @@ importers:
       '@hcengineering/platform-rig':
         specifier: workspace:^0.7.21
         version: link:../../foundations/utils/packages/platform-rig
+      '@playwright/test':
+        specifier: ^1.63.0
+        version: 1.63.0
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0
@@ -18517,6 +18520,12 @@ importers:
       autoprefixer:
         specifier: ^10.4.14
         version: 10.4.21(postcss@8.5.28)
+      esbuild:
+        specifier: ^0.25.10
+        version: 0.25.12
+      esbuild-svelte:
+        specifier: ^0.9.3
+        version: 0.9.3(esbuild@0.25.12)(svelte@4.2.20)
       eslint:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)
@@ -18535,6 +18544,9 @@ importers:
       jest:
         specifier: ^30.4.2
         version: 30.5.2(@types/node@24.13.6)(ts-node@10.9.2(@types/node@24.13.6)(typescript@5.9.3))
+      jest-environment-jsdom:
+        specifier: ^30.4.1
+        version: 30.5.2(bufferutil@4.0.9)(utf-8-validate@6.0.5)
       postcss:
         specifier: 8.5.28
         version: 8.5.28
