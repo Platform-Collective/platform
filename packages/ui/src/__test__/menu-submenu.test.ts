@@ -251,6 +251,51 @@ describe('menu row that opens a submenu', () => {
     }
   })
 
+  it.each(['ArrowRight', 'click', 'slow hover'])(
+    'reopens the submenu with %s after closing it from the parent row',
+    async (input) => {
+      const fixture = await openMenu()
+      const now = jest.spyOn(Date, 'now')
+      try {
+        const row = submenuRow()
+        await openSubmenuWithKeyboard(fixture)
+        const firstChild = submenu()
+
+        row.focus()
+        row.click()
+        await fixture.runtime.tick()
+        expect(document.activeElement).toBe(row)
+        expect(submenu()).toBe(firstChild)
+
+        press('ArrowLeft')
+        await fixture.runtime.tick()
+        expect(openMenus()).toHaveLength(1)
+        expect(document.activeElement).toBe(row)
+
+        if (input === 'ArrowRight') {
+          press('ArrowRight')
+        } else if (input === 'click') {
+          row.click()
+        } else {
+          now.mockReturnValue(1000)
+          movePointer(300, 200)
+          now.mockReturnValue(1100)
+          movePointer(302, 200)
+          await fixture.runtime.tick()
+          now.mockReturnValue(1200)
+          row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, screenX: 304, screenY: 200 }))
+        }
+        await fixture.runtime.tick()
+
+        expect(openMenus()).toHaveLength(2)
+        expect(labelsOf(submenu())).toEqual(RELATIONS)
+      } finally {
+        now.mockRestore()
+        fixture.closeAll()
+      }
+    }
+  )
+
   it('closes nested submenus one level at a time and restores each parent row', async () => {
     const fixture = await openMenu((current) => [
       entry('Add relation'),
