@@ -2,7 +2,7 @@
 
 import { type Class, type Doc, type PersonId, type Ref, type Space } from '@hcengineering/core'
 import { tick, type SvelteComponent } from 'svelte'
-import { readable } from 'svelte/store'
+import { readable, writable } from 'svelte/store'
 
 import type * as PanelModule from '../components/Panel.svelte'
 
@@ -10,6 +10,8 @@ const PAGE = '/workbench/workspace/tracker/WS-7'
 // The address of a linked comment. The activity scrolls to the message, the panel does not position it.
 const LINKED_PAGE = `${PAGE}?message=comment-15`
 const OTHER_PAGE = '/workbench/workspace/tracker/WS-8'
+
+const mockDevice = writable({ isMobile: false })
 
 const OBJECT = {
   _id: 'issue' as Ref<Doc>,
@@ -65,14 +67,30 @@ jest.mock(
   '@hcengineering/ui',
   () => ({
     Component: jest.requireActual('./mocks/ComponentMock.svelte').default,
-    Panel: jest.requireActual('./mocks/PanelMock.svelte').default,
+    Panel: jest.requireActual('../../../ui/src/components/Panel.svelte').default,
     Scroller: jest.requireActual('./mocks/ScrollerMock.svelte').default,
-    deviceOptionsStore: readable({ isMobile: false }),
+    deviceOptionsStore: mockDevice,
     printModeStore: readable(false),
     resizeObserver: () => {}
   }),
   { virtual: true }
 )
+
+jest.mock('../../../ui/src', () => ({
+  Button: jest.requireActual('./mocks/EmptyMock.svelte').default,
+  ButtonGroup: jest.requireActual('./mocks/EmptyMock.svelte').default,
+  Header: jest.requireActual('./mocks/EmptyMock.svelte').default,
+  Separator: jest.requireActual('./mocks/EmptyMock.svelte').default,
+  Scroller: jest.requireActual('./mocks/ScrollerMock.svelte').default,
+  defineSeparators: () => {},
+  deviceOptionsStore: mockDevice,
+  resizeObserver: () => {}
+}))
+
+jest.mock('../../../ui/src/plugin', () => ({
+  __esModule: true,
+  default: { string: { Close: 'Close' } }
+}))
 
 let Panel: (typeof PanelModule)['default']
 let panel: SvelteComponent | undefined
@@ -89,6 +107,8 @@ beforeEach(() => {
 
 afterEach(() => {
   panel?.$destroy()
+  mockDevice.set({ isMobile: false })
+  jest.useRealTimers()
   panel = undefined
   target?.remove()
   target = undefined
@@ -116,8 +136,8 @@ async function waitFor (content: HTMLElement, expected: number): Promise<void> {
 
 function openPanel (): HTMLElement {
   target = document.body.appendChild(document.createElement('div'))
-  panel = new Panel({ target, props: { object: OBJECT, withoutActivity: false } })
-  const content = target.querySelector<HTMLElement>('.scrollerMock')
+  panel = new Panel({ target, props: { object: OBJECT, withoutActivity: false, isAside: false, selectedAside: false } })
+  const content = target.querySelector<HTMLElement>('.popupPanel-body__main .scrollerMock, .popupPanel-body__mobile .scrollerMock')
   if (content === null) throw new Error('The panel has no scroll container')
   return content
 }
@@ -175,6 +195,42 @@ describe('the scroll position of a panel with an activity feed', () => {
 
     window.history.replaceState(null, '', PAGE)
     await position(content, 480)
+  })
+
+  it('resets the outer mobile scroller when the document changes after highlight cleanup', async () => {
+    jest.useFakeTimers()
+    mockDevice.set({ isMobile: true })
+    window.history.replaceState(null, '', LINKED_PAGE)
+    const scrollingElement = openPanel()
+    await update()
+    scrollTo(scrollingElement, 480)
+
+    window.history.replaceState(null, '', PAGE)
+    await update()
+    jest.advanceTimersByTime(1200)
+    expect(scrollingElement.scrollTop).toBe(480)
+
+    window.history.replaceState(null, '', OTHER_PAGE)
+    panel?.$set({ object: { ...OBJECT, _id: 'other-issue' as Ref<Doc> } })
+    await settle()
+    jest.advanceTimersByTime(1200)
+
+    expect(target?.querySelector('.popupPanel-body__mobile .scrollerMock')).toBe(scrollingElement)
+    expect(scrollingElement.scrollTop).toBe(0)
+  })
+
+  it('keeps the target position when a message arrives during the initial restore delay', async () => {
+    jest.useFakeTimers()
+    const content = openPanel()
+    await update()
+    jest.advanceTimersByTime(25)
+
+    window.history.replaceState(null, '', LINKED_PAGE)
+    await update()
+    content.scrollTop = 480
+    jest.advanceTimersByTime(1200)
+
+    expect(content.scrollTop).toBe(480)
   })
 
   it('returns to the saved position of a page after visiting another page', async () => {

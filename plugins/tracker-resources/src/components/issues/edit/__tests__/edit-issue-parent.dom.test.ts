@@ -12,18 +12,28 @@ const ISSUE_CLASS = 'tracker:class:Issue' as Ref<Class<Issue>>
 
 const mockNoParent = 'no-parent' as Ref<Issue>
 const PARENT = { _id: 'parent' as Ref<Issue>, identifier: 'WS-12', title: 'Parent issue' }
+const GRANDPARENT = { _id: 'grandparent' as Ref<Issue>, identifier: 'WS-24', title: 'Grandparent issue' }
 const CHILD = { _id: 'child' as Ref<Issue>, identifier: 'WS-7', title: 'Sub-issue' }
 
 const mockLocation = writable<Location>({ path: ['workbench', 'workspace', 'tracker', CHILD.identifier] })
 const mockNavigations: Location[] = []
 const mockRequests: MockRequest[] = []
 const mockIssues: Issue[] = []
+const mockPendingLookups = new Map<string, (value: Issue | undefined) => void>()
+let mockDeferLookups = false
 const mockClient = {
   findAll: async () => [],
-  findOne: async (_class: unknown, query: Record<string, unknown>): Promise<Issue | undefined> =>
-    mockIssues.find((issue) =>
+  findOne: async (_class: unknown, query: Record<string, unknown>): Promise<Issue | undefined> => {
+    if (mockDeferLookups && typeof query.identifier === 'string') {
+      const identifier = query.identifier
+      return await new Promise((resolve) => {
+        mockPendingLookups.set(identifier, resolve)
+      })
+    }
+    return mockIssues.find((issue) =>
       query.identifier !== undefined ? issue.identifier === query.identifier : issue._id === query._id
-    ),
+    )
+  },
   getHierarchy: () => ({
     as: () => ({}),
     getAttribute: () => 'description',
@@ -118,7 +128,9 @@ jest.mock(
   '@hcengineering/view-resources',
   () => ({
     DocNavLink: jest.requireActual('./mocks/EmptyMock.svelte').default,
-    ParentsNavigator: jest.requireActual('./mocks/ParentsNavigatorMock.svelte').default,
+    ParentsNavigator: jest.requireActual(
+      '../../../../../../view-resources/src/components/ParentsNavigator.svelte'
+    ).default,
     RelationsEditor: jest.requireActual('./mocks/EmptyMock.svelte').default,
     UpDownNavigator: jest.requireActual('./mocks/EmptyMock.svelte').default,
     accessDeniedStore: writable(false),
@@ -127,6 +139,14 @@ jest.mock(
   }),
   { virtual: true }
 )
+
+jest.mock('../../../../../../view-resources/src/utils', () => ({
+  isAttachedDoc: (doc: Doc) => 'attachedTo' in doc
+}))
+
+jest.mock('../../../../../../view-resources/src/components/DocsNavigator.svelte', () => ({
+  default: jest.requireActual('./mocks/DocsNavigatorMock.svelte').default
+}))
 
 jest.mock('@hcengineering/workbench', () => ({ workbenchId: 'workbench' }), { virtual: true })
 
@@ -247,6 +267,7 @@ class MockQuery {
 
 interface IssueView {
   target: HTMLElement
+  component: SvelteComponent
   open: (identifier: string) => Promise<void>
 }
 
@@ -259,11 +280,12 @@ function issue (data: { _id: Ref<Issue>, identifier: string, title: string }, at
     _class: ISSUE_CLASS,
     space: 'workspace',
     attachedTo,
+    attachedToClass: ISSUE_CLASS,
     modifiedOn: 0
   } as unknown as Issue
 }
 
-mockIssues.push(issue(PARENT, mockNoParent), issue(CHILD, PARENT._id))
+mockIssues.push(issue(GRANDPARENT, mockNoParent), issue(PARENT, mockNoParent), issue(CHILD, PARENT._id))
 
 beforeAll(() => {
   EditIssue = jest.requireActual<typeof EditIssueModule>('../EditIssue.svelte').default
@@ -272,10 +294,16 @@ beforeAll(() => {
 beforeEach(() => {
   mockRequests.length = 0
   mockNavigations.length = 0
+  jest.replaceProperty(window, 'innerWidth', 390)
 })
 
 afterEach(() => {
   for (const component of views.splice(0)) component.$destroy()
+  mockDeferLookups = false
+  mockPendingLookups.clear()
+  jest.restoreAllMocks()
+  const parent = mockIssues.find((row) => row._id === PARENT._id)
+  if (parent !== undefined) parent.attachedTo = mockNoParent
   mockLocation.set({ path: ['workbench', 'workspace', 'tracker', CHILD.identifier] })
 })
 
@@ -327,6 +355,7 @@ async function openView (identifier: string): Promise<IssueView> {
   await showIssue(identifier, 0)
   return {
     target,
+    component,
     open: async (next: string): Promise<void> => {
       const since = mockRequests.length
       component.$set({ _id: next })
@@ -355,6 +384,48 @@ describe('the parent of a sub-issue in the issue view', () => {
     const titleBox = view.target.querySelector('.titleBox')
     if (link === null || titleBox === null) throw new Error('The parent link or the title is missing')
     expect(titleBox.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+  })
+
+  it.each([
+    { width: 1200, ancestors: [GRANDPARENT.identifier, PARENT.identifier] },
+    { width: 390, ancestors: [] }
+  ])('shows the expected ancestor navigation at $width px', async ({ width, ancestors }) => {
+    jest.replaceProperty(window, 'innerWidth', width)
+    const parent = mockIssues.find((row) => row._id === PARENT._id)
+    if (parent === undefined) throw new Error('Missing parent fixture')
+    parent.attachedTo = GRANDPARENT._id
+
+    const view = await openView(CHILD.identifier)
+
+    expect(Array.from(view.target.querySelectorAll('.parentsNavigator a'), (link) => link.textContent)).toEqual(
+      ancestors
+    )
+    expect(header(view)).toContain(CHILD.identifier)
+    expect(parentLink(view)?.textContent).toContain(PARENT.identifier)
+  })
+
+  it('keeps the child open when an earlier parent identifier lookup finishes last', async () => {
+    const view = await openView(GRANDPARENT.identifier)
+    mockDeferLookups = true
+
+    view.component.$set({ _id: PARENT.identifier })
+    await settle()
+    view.component.$set({ _id: CHILD.identifier })
+    await settle()
+    const resolveParent = mockPendingLookups.get(PARENT.identifier)
+    const resolveChild = mockPendingLookups.get(CHILD.identifier)
+    if (resolveParent === undefined || resolveChild === undefined) throw new Error('Missing identifier lookups')
+
+    const since = mockRequests.length
+    resolveChild(mockIssues.find((row) => row._id === CHILD._id))
+    await showIssue(CHILD.identifier, since)
+    expect(header(view)).toContain(CHILD.identifier)
+
+    const afterChild = mockRequests.length
+    resolveParent(mockIssues.find((row) => row._id === PARENT._id))
+    await settle()
+    expect(mockRequests.slice(afterChild).some((request) => matches(request, { _id: PARENT._id }))).toBe(false)
+    expect(header(view)).toContain(CHILD.identifier)
   })
 
   it('opens the parent issue from the link above the title', async () => {

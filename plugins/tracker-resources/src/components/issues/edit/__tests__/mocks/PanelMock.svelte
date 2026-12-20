@@ -11,7 +11,7 @@
   export let printAside: boolean = false
   export let adaptive: string = 'disabled'
   export let content: HTMLElement | undefined | null = undefined
-  export let innerWidth: number = 0
+  export let innerWidth: number = window.innerWidth
 </script>
 
 <div class="panelMock">
