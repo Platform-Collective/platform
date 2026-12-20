@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { CommonPage } from '../common-page'
 
+const PROJECT_NAME_SELECTOR = '.hulyNavGroup-header__label > span.overflow-label'
+
 export class TrackerNavigationMenuPage extends CommonPage {
   page: Page
 
@@ -13,16 +15,16 @@ export class TrackerNavigationMenuPage extends CommonPage {
   starredProjectsMenuSelector = '#navGroup-tree-stared'
 
   buttonCreateProject = (): Locator => this.page.locator(this.yoursProjectsMenuSelector).locator('xpath=../button[1]')
-  buttonProjectsParent = (): Locator => this.page.locator('button.hulyNavGroup-header span')
+  buttonProjectsParent = (): Locator => this.page.locator(PROJECT_NAME_SELECTOR)
   templateLinkForProject = (projectName: string): Locator =>
     this.page.locator(`a[href$="templates"][href*="${projectName}"]`)
 
-  starredProjectsInMenu = (): Locator => this.page.locator(`${this.starredProjectsMenuSelector} span`)
+  starredProjectsInMenu = (): Locator => this.page.locator(`${this.starredProjectsMenuSelector} ${PROJECT_NAME_SELECTOR}`)
 
   issuesLinkForProject = (projectName: string): Locator =>
     this.page
       .locator('button.hulyNavGroup-header')
-      .filter({ has: this.page.locator('.hulyNavGroup-header__label').getByText(projectName, { exact: true }) })
+      .filter({ has: this.page.locator(PROJECT_NAME_SELECTOR).getByText(projectName, { exact: true }) })
       .locator('xpath=following-sibling::div[1]/a[contains(@href, "issues")]', { hasText: 'Issues' })
 
   milestonesLinkForProject = (projectName: string): Locator =>
@@ -60,15 +62,13 @@ export class TrackerNavigationMenuPage extends CommonPage {
   }
 
   async checkProjectWillBeRemovedFromYours (projectName: string): Promise<void> {
-    await this.page.waitForSelector(`${this.yoursProjectsMenuSelector} span:has-text("${projectName}")`, {
-      state: 'detached'
-    })
+    await this.page.locator(this.yoursProjectsMenuSelector).locator(PROJECT_NAME_SELECTOR)
+      .filter({ hasText: projectName })
+      .waitFor({ state: 'detached' })
   }
 
   async checkProjectWillBeRemovedFromStarred (projectName: string): Promise<void> {
-    await this.page.waitForSelector(`${this.starredProjectsMenuSelector} span:has-text("${projectName}")`, {
-      state: 'detached'
-    })
+    await this.starredProjectsInMenu().filter({ hasText: projectName }).waitFor({ state: 'detached' })
   }
 
   async checkProjectNotExist (projectName: string): Promise<void> {

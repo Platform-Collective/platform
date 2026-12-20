@@ -135,6 +135,7 @@
         {#if label}<Label {label} />{/if}
         {#if title}{title}{/if}
       </span>
+      <!-- labelExtra accepts noninteractive content beside the label inside the group header button. -->
       <slot name="labelExtra" />
       {#if actions.length > 0}
         <IconDownOutline size={'tiny'} />

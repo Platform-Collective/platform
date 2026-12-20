@@ -115,6 +115,7 @@
     }}
   >
     <svelte:fragment slot="extra"><slot name="extra" /></svelte:fragment>
+    <!-- labelExtra is rendered inside the group header button and must contain only noninteractive content. -->
     <svelte:fragment slot="labelExtra"><slot name="labelExtra" /></svelte:fragment>
     <svelte:fragment slot="tools">
       {#if inlineActions.length > 0}
