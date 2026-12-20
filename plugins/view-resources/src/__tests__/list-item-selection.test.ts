@@ -31,7 +31,7 @@ const titleModel: AttributeModel = {
 }
 
 const mockClient = {
-  getHierarchy: () => ({ getAncestors: () => [] as Ref<Class<Doc>>[] }),
+  getHierarchy: () => ({ getAncestors: (): Array<Ref<Class<Doc>>> => [] }),
   update: jest.fn()
 }
 
@@ -49,7 +49,10 @@ jest.mock('@hcengineering/platform', () => ({
 }))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
-    query: (_class: unknown, _query: unknown, callback?: (docs: Doc[]) => void) => callback?.([...mockIssues]),
+    query: (_class: unknown, _query: unknown, onResult?: (docs: Doc[]) => void) => {
+      const results = [...mockIssues]
+      onResult?.(results)
+    },
     unsubscribe: () => {}
   }),
   getClient: () => mockClient,
@@ -96,6 +99,7 @@ async function flush (): Promise<void> {
 async function render (): Promise<ListCategory> {
   const target = document.createElement('div')
   document.body.appendChild(target)
+  const viewOptions: ViewOptions = { groupBy: ['status'], orderBy: ['rank', SortingOrder.Ascending] }
   const component = new ListCategory({
     target,
     props: {
@@ -112,7 +116,7 @@ async function render (): Promise<ListCategory> {
       _class: issueClass,
       config: [],
       configurationsVersion: 0,
-      viewOptions: { groupBy: ['status'], orderBy: ['rank', SortingOrder.Ascending] } as ViewOptions,
+      viewOptions,
       newObjectProps: () => ({}),
       dragItem: {},
       groupPersistKey: 'status',
