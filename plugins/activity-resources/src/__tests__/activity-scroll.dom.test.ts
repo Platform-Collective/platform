@@ -58,7 +58,7 @@ jest.mock(
     get Panel () {
       return jest.requireActual('../../../../packages/ui/src/components/Panel.svelte').default
     },
-    Component: jest.requireActual('../../../../packages/panel/src/__tests__/mocks/ComponentMock.svelte').default,
+    Component: jest.requireActual('./mocks/PanelComponentMock.svelte').default,
     deviceOptionsStore: mockDevice,
     printModeStore: readable(false),
     resizeObserver: () => {},
@@ -87,6 +87,11 @@ jest.mock(
 
 const mockDevice = readable({ isMobile: true })
 
+jest.mock('@hcengineering/core', () => ({
+  ...jest.requireActual('@hcengineering/core'),
+  getCurrentAccount: () => ({ role: 'User' })
+}))
+
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
   getResource: async () => jest.requireActual('../utils').shouldScrollToActivity
@@ -112,7 +117,7 @@ jest.mock(
   '@hcengineering/presence',
   () => ({
     __esModule: true,
-    default: { component: { Presence: jest.requireActual('./mocks/EmptyMock.svelte').default } }
+    default: { component: { Presence: 'presence:component:Presence' } }
   }),
   { virtual: true }
 )
