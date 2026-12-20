@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import activity, { type ActivityMessage } from '@hcengineering/activity'
-import { type Class, type Doc, type PersonId, type Ref, type Space } from '@hcengineering/core'
+import {
+  type AccountUuid,
+  AccountRole,
+  type Class,
+  type Doc,
+  type PersonId,
+  type Ref,
+  setCurrentAccount,
+  type Space
+} from '@hcengineering/core'
 import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
 import { get, readable, type Writable, writable } from 'svelte/store'
@@ -86,11 +95,6 @@ jest.mock(
 )
 
 const mockDevice = readable({ isMobile: true })
-
-jest.mock('@hcengineering/core', () => ({
-  ...jest.requireActual('@hcengineering/core'),
-  getCurrentAccount: () => ({ role: 'User' })
-}))
 
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
@@ -200,6 +204,14 @@ let panel: InstanceType<(typeof PanelModule)['default']> | undefined
 let boundary: HTMLElement | undefined
 
 beforeAll(() => {
+  setCurrentAccount({
+    uuid: 'account' as AccountUuid,
+    role: AccountRole.User,
+    primarySocialId: OBJECT.modifiedBy,
+    socialIds: [OBJECT.modifiedBy],
+    fullSocialIds: []
+  })
+
   // jsdom has no layout. Recording the elements is all the feed needs.
   Object.defineProperty(Element.prototype, 'scrollIntoView', {
     configurable: true,
