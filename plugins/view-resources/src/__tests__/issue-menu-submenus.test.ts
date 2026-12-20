@@ -299,6 +299,7 @@ describe('context menu with submenus', () => {
         'Add sub-issue',
         'New related issue',
         'Set parent issue',
+        null,
         'Mark as blocked by...',
         'Mark as blocking...',
         'Reference another issue...'

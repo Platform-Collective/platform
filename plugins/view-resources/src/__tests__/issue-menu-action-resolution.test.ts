@@ -4,21 +4,22 @@
 import contact from '@hcengineering/contact'
 import core, {
   AccountRole,
-  Hierarchy,
-  MeasureMetricsContext,
-  ModelDb,
   setCurrentAccount,
+  TxProcessor,
   type Class,
   type Client,
   type Doc,
-  type Ref
+  type Ref,
+  type TxCreateDoc
 } from '@hcengineering/core'
 import { Builder } from '@hcengineering/model'
 import { createModel as createContactModel } from '@hcengineering/model-contact'
 import { createModel as createCoreModel } from '@hcengineering/model-core'
 import { createModel as createTaskModel } from '@hcengineering/model-task'
 import { createModel as createTrackerModel } from '@hcengineering/model-tracker'
+import view from '@hcengineering/model-view'
 import tracker from '@hcengineering/tracker'
+import type { Action, ViewContextType } from '@hcengineering/view'
 import type { ComponentType } from 'svelte'
 
 jest.mock('@tiptap/html', () => ({ generateHTML: jest.fn(), generateJSON: jest.fn() }))
@@ -53,10 +54,17 @@ function createClient (): Client {
   createContactModel(builder)
   createTaskModel(builder)
   createTrackerModel(builder)
-  const hierarchy = new Hierarchy()
-  const model = new ModelDb(hierarchy)
-  model.addTxes(new MeasureMetricsContext('test', {}), builder.getTxes(), false)
-  return { getHierarchy: () => hierarchy, getModel: () => model } as unknown as Client
+  const actions = builder
+    .getTxes()
+    .filter((tx) => tx._class === core.class.TxCreateDoc && (tx as TxCreateDoc<Doc>).objectClass === view.class.Action)
+    .map((tx) => TxProcessor.createDoc2Doc(tx as TxCreateDoc<Action>))
+  return {
+    getHierarchy: () => builder.hierarchy,
+    getModel: () => ({
+      findAllSync: (_class: unknown, query: { 'context.mode': ViewContextType }) =>
+        actions.filter((action) => action.context.mode.includes(query['context.mode']))
+    })
+  } as unknown as Client
 }
 
 function documentOf (_class: Ref<Class<Doc>>, id: string): Doc {
@@ -72,6 +80,7 @@ function documentOf (_class: Ref<Class<Doc>>, id: string): Doc {
 async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): Promise<{
   rows: () => Array<string | null>
   clickRow: (label: string) => void
+  tick: () => Promise<void>
   submenuRows: () => Array<string | null>
   close: () => void
 }> {
@@ -112,7 +121,7 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
     }
   })
   fixture.runtime.modules.set(joinPath(source, 'components/Menu.svelte'), { default: fixture.Menu })
-  fixture.runtime.load(joinPath(source, 'actions'))
+  fixture.runtime.load(joinPath(source, 'actions.ts'))
   fixture.runtime.modules.delete(joinPath(source, 'components/Menu.svelte'))
   const Menu = fixture.runtime.load(joinPath(source, 'components/Menu.svelte')).default
   fixture.mountFrame()
@@ -129,6 +138,10 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
       )
       expect(row).toBeDefined()
       row?.click()
+    },
+    tick: async () => {
+      await fixture.runtime.tick()
+      await fixture.runtime.tick()
     },
     submenuRows: () => menuRows(openMenus()[1]),
     close: fixture.closeAll
@@ -156,7 +169,7 @@ describe('issue menu action resolution', () => {
       expect(menu.rows()).not.toContain(tracker.string.NewRelatedIssue)
       expect(menu.rows()).toContain(tracker.string.MenuRelations)
       menu.clickRow(tracker.string.MenuRelations)
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await menu.tick()
       expect(menu.submenuRows()).toContain(tracker.string.NewRelatedIssue)
       expect(menu.submenuRows()).not.toContain(tracker.string.Relations)
     } finally {

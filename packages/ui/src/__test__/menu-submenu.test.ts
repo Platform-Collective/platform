@@ -210,10 +210,12 @@ describe('menu row that opens a submenu', () => {
 
       press('ArrowLeft')
       await fixture.runtime.tick()
+      await fixture.runtime.tick()
       expect(openMenus()).toHaveLength(2)
       expect(document.activeElement).toBe(moreRow)
 
       press('ArrowLeft')
+      await fixture.runtime.tick()
       await fixture.runtime.tick()
       expect(openMenus()).toHaveLength(1)
       expect(document.activeElement).toBe(relationsRow)
