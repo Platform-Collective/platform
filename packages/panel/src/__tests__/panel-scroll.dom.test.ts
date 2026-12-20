@@ -70,7 +70,7 @@ jest.mock(
     Panel: jest.requireActual('../../../ui/src/components/Panel.svelte').default,
     Scroller: jest.requireActual('./mocks/ScrollerMock.svelte').default,
     deviceOptionsStore: mockDevice,
-    getCurrentLocation: () => ({ query: Object.fromEntries(new URLSearchParams(window.location.search)) }),
+    getCurrentLocation: () => ({ query: { message: new URL(window.location.href).searchParams.get('message') } }),
     printModeStore: readable(false),
     resizeObserver: () => {}
   }),
