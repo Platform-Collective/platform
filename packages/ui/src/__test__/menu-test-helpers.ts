@@ -8,6 +8,11 @@ type Runtime = ReturnType<typeof componentRuntime>
 
 export const cleanup: MountedComponent[] = []
 
+export function cleanupMenu (): void {
+  for (const component of cleanup.splice(0).reverse()) component.$destroy()
+  document.body.replaceChildren()
+}
+
 // jsdom does not implement the default click on Enter; dispatch it explicitly.
 export function pressEnter (element: HTMLElement): void {
   const dispatched = element.dispatchEvent(
@@ -53,7 +58,10 @@ export function createInboxRuntime (label: string, translation: string): {
   runtime.modules.set('fast-equals', {
     deepEqual: (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
   })
-  runtime.modules.set(resolve(components, 'Scroller.svelte'), runtime.evaluate('<slot />', resolve(ui, 'test-scroller.svelte')))
+  runtime.modules.set(
+    resolve(components, 'Scroller.svelte'),
+    runtime.evaluate('<slot />', resolve(ui, 'test-scroller.svelte'))
+  )
   runtime.modules.set('@hcengineering/platform', {
     getMetadata: () => undefined,
     translateCB: (value: string, _params: unknown, _language: string | undefined, callback: (v: string) => void) => {

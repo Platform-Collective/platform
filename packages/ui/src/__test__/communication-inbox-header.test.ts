@@ -4,7 +4,7 @@
 import { resolve } from 'node:path'
 
 import type { ComponentConstructor } from './svelte-component'
-import { createInboxRuntime, mountPopup, pressEnter, pressKey, cleanup } from './menu-test-helpers'
+import { createInboxRuntime, mountPopup, pressEnter, pressKey, cleanup, cleanupMenu } from './menu-test-helpers'
 
 interface HeaderFixture {
   button: HTMLButtonElement
@@ -73,10 +73,7 @@ async function mountInboxHeader (): Promise<HeaderFixture> {
   return { button, settle: runtime.tick }
 }
 
-afterEach(() => {
-  for (const component of cleanup.splice(0).reverse()) component.$destroy()
-  document.body.replaceChildren()
-})
+afterEach(cleanupMenu)
 
 test('names the communication Inbox menu before opening and after Escape', async () => {
   const { button, settle } = await mountInboxHeader()

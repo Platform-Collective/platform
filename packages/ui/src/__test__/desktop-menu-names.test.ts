@@ -3,7 +3,7 @@
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { componentRuntime, type ComponentConstructor } from './svelte-component'
-import { cleanup, mountPopup, pressEnter, pressKey } from './menu-test-helpers'
+import { cleanup, cleanupMenu, mountPopup, pressEnter, pressKey } from './menu-test-helpers'
 
 interface Action {
   id: string
@@ -125,10 +125,7 @@ beforeAll(() => {
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => {} })
 })
 
-afterEach(() => {
-  for (const component of cleanup.splice(0).reverse()) component.$destroy()
-  document.body.replaceChildren()
-})
+afterEach(cleanupMenu)
 
 test('gives the action menu of the header an accessible name', async () => {
   await mountHeader([

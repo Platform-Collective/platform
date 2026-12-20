@@ -4,7 +4,7 @@
 import { resolve } from 'node:path'
 
 import type { ComponentConstructor } from './svelte-component'
-import { createInboxRuntime, mountPopup, pressEnter, pressKey, cleanup } from './menu-test-helpers'
+import { createInboxRuntime, mountPopup, pressEnter, pressKey, cleanup, cleanupMenu } from './menu-test-helpers'
 
 interface MenuFixture {
   button: HTMLButtonElement
@@ -67,10 +67,7 @@ const mountInboxMenu = async (): Promise<MenuFixture> => {
   return { button, archiveAll, readAll, unreadAll, settle: runtime.tick }
 }
 
-afterEach(() => {
-  for (const component of cleanup.splice(0).reverse()) component.$destroy()
-  document.body.replaceChildren()
-})
+afterEach(cleanupMenu)
 
 test('gives the icon-only Inbox menu an accessible name', async () => {
   const { button } = await mountInboxMenu()
