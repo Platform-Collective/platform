@@ -153,6 +153,9 @@
     "ComponentMembersSearchPlaceholder": "更改组件成员…",
     "MoveToProject": "移动到项目",
     "Duplicate": "复制",
+    "MenuPlanning": "计划",
+    "MenuRelations": "关系",
+    "MenuCopy": "复制",
 
     "GotoIssues": "前往问题",
     "GotoActive": "前往活跃问题",

@@ -205,6 +205,10 @@ export default mergeIds(trackerId, tracker, {
     NumberLabels: '' as IntlString,
     MoveToProject: '' as IntlString,
     Duplicate: '' as IntlString,
+    // Submenus of the issue context menu
+    MenuPlanning: '' as IntlString,
+    MenuRelations: '' as IntlString,
+    MenuCopy: '' as IntlString,
     MoveIssues: '' as IntlString,
     MoveIssuesDescription: '' as IntlString,
     ManageAttributes: '' as IntlString,

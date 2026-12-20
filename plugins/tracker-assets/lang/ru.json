@@ -172,6 +172,9 @@
     "ComponentMembersSearchPlaceholder": "Изменить участников компонента\u2026",
     "MoveToProject": "Изменить проект",
     "Duplicate": "Дублировать",
+    "MenuPlanning": "Планирование",
+    "MenuRelations": "Зависимости",
+    "MenuCopy": "Копировать",
 
     "GotoIssues": "Перейти к задачам",
     "GotoActive": "Перейти к активным задачам",
