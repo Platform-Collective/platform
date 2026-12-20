@@ -25,7 +25,6 @@ const titleModel: AttributeModel = {
   label: 'Title' as IntlString,
   _class: issueClass,
   presenter: TitlePresenterStub,
-  displayProps: { grow: true },
   sortingKey: 'title',
   collectionAttr: false,
   isLookup: false
@@ -50,7 +49,7 @@ jest.mock('@hcengineering/platform', () => ({
 }))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
-    query: (_class: unknown, _query: unknown, callback?: (docs: Doc[]) => void) => callback?.(mockIssues),
+    query: (_class: unknown, _query: unknown, callback?: (docs: Doc[]) => void) => callback?.([...mockIssues]),
     unsubscribe: () => {}
   }),
   getClient: () => mockClient,
@@ -152,6 +151,7 @@ function drag (type: string, element: Element, offsetY?: number): DragEvent {
 
 beforeEach(() => {
   localStorage.clear()
+  mockClient.update.mockClear()
 })
 
 afterEach(() => {
@@ -203,25 +203,6 @@ test('a drag that starts on the title of a row does not move the document', asyn
 
   drag('dragover', second, 10)
   await flush()
-  drag('drop', second)
-  await flush()
-
-  expect(mockClient.update).not.toHaveBeenCalled()
-})
-
-test('a drag that starts on the title of a row does not move the document', async () => {
-  const component = await render()
-  const dragStart = jest.fn()
-  component.$on('dragstart', dragStart)
-  const [first, second] = rows()
-  const link = titleLink(first)
-  expect(link.textContent).toBe('Issue 0')
-
-  const start = drag('dragstart', link)
-  expect(dragStart).not.toHaveBeenCalled()
-  expect(start.dataTransfer?.effectAllowed).toBe('uninitialized')
-
-  drag('dragover', second, 10)
   drag('drop', second)
   await flush()
 
