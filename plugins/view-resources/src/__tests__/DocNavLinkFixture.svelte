@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
   import type { Doc } from '@hcengineering/core'
-  import type { AnyComponent } from '@hcengineering/presentation'
+  import type { AnyComponent } from '@hcengineering/ui'
   import DocNavLink from '../components/DocNavLink.svelte'
 
   export let object: Doc | undefined = undefined

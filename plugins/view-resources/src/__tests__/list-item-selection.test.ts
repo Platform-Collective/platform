@@ -5,6 +5,7 @@ import type { IntlString } from '@hcengineering/platform'
 import { genRanks } from '@hcengineering/task'
 import type { AttributeModel, ViewOptions } from '@hcengineering/view'
 import ListCategory from '../components/list/ListCategory.svelte'
+import { ListSelectionProvider } from '../selection'
 import TitlePresenterStub from './TitlePresenterStub.svelte'
 
 const category = 'In Progress'
@@ -89,6 +90,7 @@ jest.mock('../index', () => ({
 jest.mock('../plugin', () => ({ __esModule: true, default: { string: { Select: 'select' } } }))
 
 const components: ListCategory[] = []
+const providers: ListSelectionProvider[] = []
 
 async function flush (): Promise<void> {
   await new Promise<void>((resolve) => {
@@ -100,29 +102,43 @@ async function render (): Promise<ListCategory> {
   const target = document.createElement('div')
   document.body.appendChild(target)
   const viewOptions: ViewOptions = { groupBy: ['status'], orderBy: ['rank', SortingOrder.Ascending] }
+  const listProvider = new ListSelectionProvider(() => {}, false)
+  providers.push(listProvider)
   const component = new ListCategory({
     target,
     props: {
       category,
+      headerComponent: undefined,
       singleCat: true,
       oneCat: true,
       lastCat: true,
       disableHeader: true,
       groupByKey: 'status',
+      space: undefined,
+      baseMenuClass: undefined,
       itemProj: mockIssues,
+      createItemDialog: undefined,
+      createItemDialogProps: undefined,
+      createItemLabel: undefined,
+      createItemEvent: undefined,
       selectedObjectIds: [],
       itemModels: new Map([[issueClass, [titleModel]]]),
+      extraHeaders: undefined,
       level: 0,
+      lookup: {},
       _class: issueClass,
       config: [],
+      configurations: undefined,
       configurationsVersion: 0,
       viewOptions,
       newObjectProps: () => ({}),
       dragItem: {},
+      listDiv: target,
       groupPersistKey: 'status',
       resultQuery: {},
       resultOptions: {},
-      limiter: new RateLimiter(1)
+      limiter: new RateLimiter(1),
+      listProvider
     }
   })
   components.push(component)
@@ -160,6 +176,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const component of components.splice(0)) component.$destroy()
+  for (const provider of providers.splice(0)) provider.destroy()
   document.body.replaceChildren()
 })
 
