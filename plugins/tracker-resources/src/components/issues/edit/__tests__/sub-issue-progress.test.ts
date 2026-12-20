@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
+import { shouldShowArchived, type DocumentQuery, type Doc, type FindOptions } from '@hcengineering/core'
 import { readFileSync } from 'node:fs'
 import { resolve as resolvePath } from 'node:path'
 
@@ -20,20 +21,33 @@ interface MountOptions {
   props?: Record<string, unknown>
 }
 
+/** A document as a query returns it. The space tells whether it is archived. */
+interface LiveDocument {
+  [key: string]: unknown
+}
+
+interface QueryCall {
+  readonly query: DocumentQuery<Doc>
+  readonly options: FindOptions<Doc> | undefined
+  readonly publish: (result: unknown[]) => void
+}
+
 interface LiveQuery {
   query: (
     _class: string,
-    query: Record<string, unknown>,
+    query: DocumentQuery<Doc>,
     publish: (result: unknown[]) => void,
-    options: unknown
+    options?: FindOptions<Doc>
   ) => boolean
   unsubscribe: () => void
 }
 
-interface QueryCall {
-  readonly query: Record<string, unknown>
-  readonly options: unknown
-  readonly publish: (result: unknown[]) => void
+/** The queries of one view. */
+interface QueryLog {
+  /** The class of every query, in order. */
+  readonly queriedClasses: string[]
+  /** The queries for issues, in order. */
+  readonly issueQueries: QueryCall[]
 }
 
 interface Store<T> {
@@ -54,6 +68,7 @@ interface UiKit {
 interface View {
   readonly runtime: ComponentRuntime
   readonly target: HTMLElement
+  readonly queriedClasses: string[]
   readonly issueQueries: QueryCall[]
   readonly navigate: jest.Mock
   readonly viewResources: Record<string, unknown>
@@ -62,11 +77,28 @@ interface View {
 
 interface DetailsView extends View {
   readonly header: () => HTMLElement | null
+  readonly embeddedList: () => HTMLElement | null
   readonly openList: () => HTMLButtonElement | null
 }
 
 interface ColumnView extends View {
   readonly count: () => string
+}
+
+/** What the components find in the application. */
+interface Fixture {
+  /** The project of the issue and of its sub-issues. */
+  readonly project?: string
+  /** The queries for issues are answered only when the test publishes a result. */
+  readonly withhold?: boolean
+}
+
+/** The column of a list and of a kanban card. */
+interface ColumnFixture extends Fixture {
+  /** The sub-issues that the kanban looks up for the card. The column shows them instead of a query. */
+  readonly lookup?: readonly LiveDocument[]
+  /** Props of the column besides the issue. */
+  readonly props?: Record<string, unknown>
 }
 
 type ComponentConstructor = new (options: MountOptions) => MountedComponent
@@ -77,6 +109,8 @@ const ISSUE = 'tracker:class:Issue'
 const PROJECT = 'tracker:class:Project'
 const VIEWLET = 'view:class:Viewlet'
 const VIEWLET_PREFERENCE = 'view:class:ViewletPreference'
+const OPEN_PROJECT = 'project'
+const ARCHIVED_PROJECT = 'archived-project'
 const WON = 'task:statusCategory:Won'
 const LOST = 'task:statusCategory:Lost'
 const ACTIVE = 'task:statusCategory:Active'
@@ -92,6 +126,7 @@ const done = { _id: 'first', status: 'done' }
 const fixed = { _id: 'second', status: 'done' }
 const canceled = { _id: 'third', status: 'canceled' }
 const pending = { _id: 'fourth', status: 'pending' }
+const workflowProject = { _id: OPEN_PROJECT, type: 'workflow' }
 
 // Label of the UI kit, translated with the English strings.
 const LABEL_SOURCE = `<script>
@@ -133,7 +168,8 @@ const LIST_SOURCE = `<script>
   import { rows } from 'rows-fixture'
   const dispatch = createEventDispatcher()
   onMount(() => dispatch('content', rows))
-</script>`
+</script>
+<div class="embedded-list"></div>`
 
 // View options button of the view, which provides the viewlet and its options.
 const SETTINGS_SOURCE = `<script>
@@ -182,21 +218,27 @@ function createUiKit (runtime: ComponentRuntime): UiKit {
   return { empty, button, circle, label }
 }
 
-/** Live query that answers with a fixed result per class and records the sub-issue queries. */
-function liveQuery (results: Map<string, unknown[]>, issueQueries: QueryCall[]): LiveQuery {
+/**
+ * Live query that answers with a fixed result per class. Like the server, it leaves out the documents of an
+ * archived space unless the query shows archived ones.
+ */
+function liveQuery (results: Map<string, LiveDocument[]>, log: QueryLog, withheld: boolean): LiveQuery {
   const run = (
     _class: string,
-    query: Record<string, unknown>,
+    query: DocumentQuery<Doc>,
     publish: (result: unknown[]) => void,
-    options: unknown
+    options?: FindOptions<Doc>
   ): boolean => {
     const result = results.get(_class)
     if (result === undefined) return false
+    log.queriedClasses.push(_class)
     if (_class === ISSUE) {
-      issueQueries.push({ query, options, publish })
+      log.issueQueries.push({ query, options, publish })
+      if (withheld) return true
     }
+    const visible = result.filter((doc) => doc.space !== ARCHIVED_PROJECT || shouldShowArchived(query, options))
     queueMicrotask(() => {
-      publish(liveResult(result))
+      publish(liveResult(visible))
     })
     return true
   }
@@ -204,20 +246,21 @@ function liveQuery (results: Map<string, unknown[]>, issueQueries: QueryCall[]):
 }
 
 /** One browser runtime with the services of the application replaced by fixed values. */
-function createView (children: unknown[]): View {
+function createView (children: readonly LiveDocument[], fixture: Fixture = {}): View {
   const runtime = componentRuntime()
   const { modules, evaluate, tick } = runtime
   const target = document.createElement('div')
   document.body.appendChild(target)
   targetsToRemove.push(target)
-  const issueQueries: QueryCall[] = []
+  const project = fixture.project ?? OPEN_PROJECT
+  const log: QueryLog = { queriedClasses: [], issueQueries: [] }
   const navigate = jest.fn()
   const { empty, button, circle, label } = createUiKit(runtime)
   const writable = createStore(evaluate)
 
-  const results = new Map<string, unknown[]>([
-    [ISSUE, children],
-    [PROJECT, [{ _id: 'project', type: 'workflow' }]],
+  const results = new Map<string, LiveDocument[]>([
+    [ISSUE, children.map((child) => ({ space: project, ...child }))],
+    [PROJECT, [workflowProject]],
     [VIEWLET, []],
     [VIEWLET_PREFERENCE, []]
   ])
@@ -233,6 +276,7 @@ function createView (children: unknown[]): View {
     string: {
       AddSubIssues: 'AddSubIssues',
       OpenSubIssues: 'OpenSubIssues',
+      SubIssues: 'SubIssues',
       SubIssuesList: 'SubIssuesList',
       SubIssuesListProgress: 'SubIssuesListProgress'
     },
@@ -270,7 +314,7 @@ function createView (children: unknown[]): View {
   })
   modules.set('@hcengineering/presentation', {
     ActionContext: empty,
-    createQuery: (): LiveQuery => liveQuery(results, issueQueries),
+    createQuery: (): LiveQuery => liveQuery(results, log, fixture.withhold === true),
     getClient: (): object => client
   })
   modules.set('@hcengineering/task', {
@@ -320,7 +364,7 @@ function createView (children: unknown[]): View {
       await tick()
     }
   }
-  return { runtime, target, issueQueries, navigate, viewResources, settle }
+  return { runtime, target, ...log, navigate, viewResources, settle }
 }
 
 function mount (view: View, file: string, props: Record<string, unknown>): void {
@@ -329,8 +373,13 @@ function mount (view: View, file: string, props: Record<string, unknown>): void 
 }
 
 /** The sub-issues of an issue as the issue details list them. */
-function mountDetails (children: unknown[], count: number, listed: unknown[]): DetailsView {
-  const view = createView(children)
+function mountDetails (
+  children: readonly LiveDocument[],
+  count: number,
+  listed: unknown[],
+  fixture: Fixture = {}
+): DetailsView {
+  const view = createView(children, fixture)
   const { runtime, target, viewResources } = view
   const { evaluate: compiler } = runtime
   const viewlet = { _id: 'tracker:viewlet:SubIssues', attachTo: ISSUE, descriptor: 'view:descriptor:List' }
@@ -339,25 +388,35 @@ function mountDetails (children: unknown[], count: number, listed: unknown[]): D
   viewResources.List = compile(compiler, LIST_SOURCE)
   viewResources.ViewletsSettingButton = compile(compiler, SETTINGS_SOURCE)
   mount(view, resolvePath(edit, 'SubIssues.svelte'), {
-    issue: { _id: 'parent', _class: ISSUE, space: 'project', subIssues: count }
+    issue: { _id: 'parent', _class: ISSUE, space: fixture.project ?? OPEN_PROJECT, subIssues: count }
   })
   return {
     ...view,
     header: (): HTMLElement | null => target.querySelector<HTMLElement>('.flex-between'),
+    embeddedList: (): HTMLElement | null => target.querySelector<HTMLElement>('.embedded-list'),
     openList: (): HTMLButtonElement | null => target.querySelector<HTMLButtonElement>(OPEN_LIST)
   }
 }
 
-/** The sub-issues of an issue as list columns and kanban cards show them. */
-function mountColumn (children: unknown[]): ColumnView {
-  const view = createView(children)
-  mount(view, resolvePath(edit, 'SubIssuesSelector.svelte'), {
-    value: { _id: 'parent', _class: ISSUE, space: 'project', subIssues: children.length }
-  })
+/** The sub-issues of an issue as the column of a list or of a kanban card shows them. */
+function mountColumn (children: readonly LiveDocument[], fixture: ColumnFixture = {}): ColumnView {
+  const view = createView(children, fixture)
+  const { lookup, props = {} } = fixture
+  const value: LiveDocument = {
+    _id: 'parent',
+    _class: ISSUE,
+    space: fixture.project ?? OPEN_PROJECT,
+    subIssues: children.length
+  }
+  if (lookup !== undefined) {
+    value.$lookup = { subIssues: lookup }
+  }
+  mount(view, resolvePath(edit, 'SubIssuesSelector.svelte'), { value, ...props })
   return { ...view, count: (): string => text(view.target) }
 }
 
 afterEach(() => {
+  jest.restoreAllMocks()
   for (const component of componentsToDestroy.splice(0)) {
     component.$destroy()
   }
@@ -414,6 +473,21 @@ describe('sub-issue progress in the issue details', () => {
     )
   })
 
+  it('shows the section before the sub-issues are read', async () => {
+    const view = mountDetails([done, pending], 2, [], { withhold: true })
+    await view.settle()
+
+    // The counter of the issue tells that there are sub-issues. Their statuses are still being read.
+    expect(view.issueQueries).toHaveLength(1)
+    expect(text(view.header())).toBe('Sub-issues')
+    expect(view.embeddedList()).not.toBeNull()
+    expect(view.openList()?.disabled).toBe(false)
+
+    view.issueQueries[0]?.publish(liveResult([done, pending]))
+    await view.settle()
+    expect(text(view.header())).toBe('Sub-issues (1/2)')
+  })
+
   it('hides the progress when no sub-issue can be read', async () => {
     const view = mountDetails([], 3, [])
     await view.settle()
@@ -450,5 +524,43 @@ describe('sub-issue progress in lists', () => {
 
     expect(column.count()).toBe('')
     expect(column.issueQueries).toHaveLength(0)
+  })
+
+  it('accepts the project of the issue without reading a project or changing the count', async () => {
+    // Svelte reports a prop that a component does not declare only in its development build.
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const plain = mountColumn([done, canceled, pending])
+    const withProject = mountColumn([done, canceled, pending], { props: { currentProject: workflowProject } })
+    await plain.settle()
+    await withProject.settle()
+
+    expect(withProject.count()).toBe('2/3')
+    expect(withProject.count()).toBe(plain.count())
+    expect(withProject.queriedClasses).not.toContain(PROJECT)
+    expect(warn.mock.calls.flat().join('\n')).not.toContain("unknown prop 'currentProject'")
+  })
+})
+
+describe('sub-issue progress in an archived project', () => {
+  // The server returns documents of an archived space only to a query that shows archived ones.
+  const children = [done, fixed, pending]
+
+  it('shows the progress of the kanban column', async () => {
+    const kanban = mountColumn([...children], { project: ARCHIVED_PROJECT, lookup: [...children] })
+    const details = mountDetails([...children], 3, [], { project: ARCHIVED_PROJECT })
+    await kanban.settle()
+    await details.settle()
+
+    expect(kanban.count()).toBe('2/3')
+    expect(text(details.header())).toBe(`Sub-issues (${kanban.count()})`)
+    expect(details.issueQueries[0]?.options).toMatchObject({ showArchived: true })
+  })
+
+  it('reads the sub-issues for the column of a list as well', async () => {
+    const column = mountColumn([...children], { project: ARCHIVED_PROJECT })
+    await column.settle()
+
+    expect(column.count()).toBe('2/3')
+    expect(column.issueQueries[0]?.options).toMatchObject({ showArchived: true })
   })
 })
