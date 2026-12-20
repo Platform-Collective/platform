@@ -101,6 +101,7 @@ async function flush (): Promise<void> {
 async function render (): Promise<ListCategory> {
   const target = document.createElement('div')
   document.body.appendChild(target)
+  jest.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100))
   const viewOptions: ViewOptions = { groupBy: ['status'], orderBy: ['rank', SortingOrder.Ascending] }
   const listProvider = new ListSelectionProvider(() => {}, false)
   providers.push(listProvider)
@@ -159,10 +160,10 @@ function titleLink (row: HTMLElement): HTMLElement {
   return row.querySelector<HTMLElement>('a.title-link') as HTMLElement
 }
 
-// jsdom has no DragEvent. The list only reads dataTransfer and offsetY, so a mouse event carries them.
-function drag (type: string, element: Element, offsetY?: number): DragEvent {
-  const event = new MouseEvent(type, { bubbles: true, cancelable: true })
-  const dataTransfer = { effectAllowed: 'uninitialized', dropEffect: 'none' }
+// jsdom has no DragEvent. Use a mouse event with the drag properties the list reads.
+function drag (type: string, element: Element, offsetY?: number, dropEffect = 'none'): DragEvent {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: 20 })
+  const dataTransfer = { effectAllowed: 'uninitialized', dropEffect }
   Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
   if (offsetY !== undefined) Object.defineProperty(event, 'offsetY', { value: offsetY })
   element.dispatchEvent(event)
@@ -177,6 +178,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const component of components.splice(0)) component.$destroy()
   for (const provider of providers.splice(0)) provider.destroy()
+  window.getSelection()?.removeAllRanges()
   document.body.replaceChildren()
 })
 
@@ -201,6 +203,7 @@ test('a drag that starts at the handle moves the document to the drop position',
   drag('dragover', second, 10)
   await flush()
   drag('drop', second)
+  drag('dragend', handle(first), undefined, 'move')
   await flush()
 
   expect(mockClient.update).toHaveBeenCalledTimes(1)
@@ -228,4 +231,51 @@ test('a drag that starts on the title of a row does not move the document', asyn
   await flush()
 
   expect(mockClient.update).not.toHaveBeenCalled()
+})
+
+test('a text drag after cancelling a grip drag does not write a document', async () => {
+  await render()
+  const [first, second] = rows()
+  const grip = handle(first)
+
+  drag('dragstart', grip)
+  drag('dragend', grip)
+  await flush()
+
+  const link = titleLink(second)
+  const selectedText = document.createRange()
+  selectedText.selectNodeContents(link)
+  window.getSelection()?.addRange(selectedText)
+  drag('dragstart', link)
+  drag('dragenter', second)
+  drag('dragover', second, 10)
+  await flush()
+  drag('drop', second)
+  drag('dragend', link)
+  await flush()
+
+  expect(mockClient.update).not.toHaveBeenCalled()
+})
+
+test('the next grip drag can reorder after a cancellation', async () => {
+  await render()
+  const [first, second] = rows()
+
+  drag('dragstart', handle(first))
+  drag('dragend', handle(first))
+  await flush()
+
+  const grip = handle(second)
+  drag('dragstart', grip)
+  drag('dragenter', first)
+  Object.defineProperty(first, 'offsetHeight', { value: 20 })
+  drag('dragover', first, 5)
+  await flush()
+  drag('drop', first)
+  drag('dragend', grip, undefined, 'move')
+  await flush()
+
+  expect(mockClient.update).toHaveBeenCalledTimes(1)
+  expect(mockClient.update).toHaveBeenCalledWith(mockIssues[1], { rank: expect.any(String) })
+  expect(mockClient.update.mock.calls[0][1].rank).not.toBe(mockIssues[1].rank)
 })
