@@ -105,9 +105,9 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
     getResource: async (resource: string) =>
       resource === tracker.component.RelationsPopup ? RelationsPopup : async () => true
   })
-  fixture.runtime.modules.set('@hcengineering/view', {
-    ...jest.requireActual<Record<string, unknown>>('@hcengineering/view'),
-    component: {}
+  fixture.runtime.modules.set('@hcengineering/view', {})
+  fixture.runtime.modules.set(joinPath(source, 'plugin'), {
+    default: { class: { Action: view.class.Action } }
   })
   fixture.runtime.modules.set('@hcengineering/presentation', {
     addRefreshListener: () => {},

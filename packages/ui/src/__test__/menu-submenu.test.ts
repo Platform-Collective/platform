@@ -212,8 +212,8 @@ describe('menu row that opens a submenu', () => {
       press('ArrowLeft')
       await new Promise((resolve) => setTimeout(resolve, 0))
       await fixture.runtime.tick()
-      expect(openMenus()).toHaveLength(2)
       expect(document.activeElement).toBe(moreRow)
+      expect(openMenus()).toHaveLength(2)
 
       press('ArrowLeft')
       await new Promise((resolve) => setTimeout(resolve, 0))
