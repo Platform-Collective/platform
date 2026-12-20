@@ -15,7 +15,6 @@
 <script lang="ts">
   import { getMetadata } from '@hcengineering/platform'
   import uiPlugin, { closePopup, closeTooltip, navigate, parseLocation } from '@hcengineering/ui'
-  import { onDestroy } from 'svelte'
   import presentation from '../plugin'
 
   export let href: string | undefined
@@ -34,33 +33,35 @@
   export let noSelect: boolean = true
   export let maxWidth: string | undefined = undefined
 
-  const DOUBLE_CLICK_DELAY = 250
-  let pendingClick: ReturnType<typeof setTimeout> | undefined
-
+  // A pointer click that ends on selected text inside the link completes a selection. It must not activate the link.
   function hasTextSelection(target: Node): boolean {
     const selection = window.getSelection()
     if (selection === null || selection.isCollapsed) return false
     for (let i = 0; i < selection.rangeCount; i++) {
       const range = selection.getRangeAt(i)
       if (range.collapsed || range.toString() === '') continue
-      if (
-        target.contains(range.commonAncestorContainer) ||
-        target.contains(range.startContainer) ||
-        target.contains(range.endContainer) ||
-        range.intersectsNode(target)
-      ) {
-        return true
-      }
+      if (target.contains(range.commonAncestorContainer) || range.intersectsNode(target)) return true
     }
     return false
   }
 
-  function cancelPendingClick(): void {
-    if (pendingClick !== undefined) clearTimeout(pendingClick)
-    pendingClick = undefined
-  }
+  function clickHandler(e: MouseEvent): void {
+    if (disabled) return
 
-  function activateClick(e: MouseEvent): void {
+    // Shift is not a modifier here: a shift-drag extends a selection and may end on the link.
+    if (
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      e.detail > 0 &&
+      e.currentTarget instanceof Node &&
+      hasTextSelection(e.currentTarget)
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+
     if (onClick !== undefined) {
       e.preventDefault()
       e.stopPropagation()
@@ -91,40 +92,6 @@
       } catch {}
     }
   }
-
-  function clickHandler(e: MouseEvent): void {
-    if (disabled) return
-
-    const modified = e.metaKey || e.ctrlKey || e.altKey
-    if (!modified && e.detail > 0 && e.currentTarget instanceof Node && hasTextSelection(e.currentTarget)) {
-      cancelPendingClick()
-      e.preventDefault()
-      e.stopPropagation()
-      return
-    }
-
-    if (!noSelect && !modified && e.detail === 1) {
-      cancelPendingClick()
-      e.preventDefault()
-      e.stopPropagation()
-      pendingClick = setTimeout(() => {
-        pendingClick = undefined
-        activateClick(e)
-      }, DOUBLE_CLICK_DELAY)
-      return
-    }
-
-    if (!noSelect && !modified && e.detail > 1) {
-      cancelPendingClick()
-      e.preventDefault()
-      e.stopPropagation()
-      return
-    }
-
-    activateClick(e)
-  }
-
-  onDestroy(cancelPendingClick)
 </script>
 
 {#if disabled || href === undefined}
