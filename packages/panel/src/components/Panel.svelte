@@ -91,6 +91,13 @@
   const waitCount = 10
   const PanelScrollTop: Writable<Record<string, number>> = writable<Record<string, number>>({})
 
+  // The activity highlight adds and removes the `message` query of the page a linked message belongs to.
+  const pageOf = (href: string): string => {
+    const url = new URL(href)
+    url.searchParams.delete('message')
+    return url.href
+  }
+
   const startScrollHeightCheck = () => {
     clearTimeout(timer)
     timer = setTimeout(() => {
@@ -106,9 +113,10 @@
         lastScrollHeight = -1
         count = 0
 
-        content.scrollTop = $PanelScrollTop[window.location.href]
-        $PanelScrollTop[window.location.href] = 0
-        lastHref = window.location.href
+        const page = pageOf(window.location.href)
+        content.scrollTop = $PanelScrollTop[page]
+        $PanelScrollTop[page] = 0
+        lastHref = page
       }
     }, 50)
   }
@@ -116,11 +124,15 @@
   afterUpdate(async () => {
     const fn = await getResource(activity.function.ShouldScrollToActivity)
 
+    const page = pageOf(window.location.href)
     if (showActivity && fn?.()) {
+      // The activity scrolls to the linked message itself. The page counts as positioned from here on, so
+      // that an update of this panel keeps the reading position once the highlight removes the target.
+      lastHref = page
       return
     }
 
-    if (lastHref !== window.location.href) {
+    if (lastHref !== page) {
       startScrollHeightCheck()
     }
   })
@@ -297,7 +309,7 @@
     <Scroller
       bind:divScroll={content}
       on:divScrollTop={(event) => {
-        if (lastHref === window.location.href && event && event.detail !== $PanelScrollTop[lastHref]) {
+        if (lastHref === pageOf(window.location.href) && event && event.detail !== $PanelScrollTop[lastHref]) {
           $PanelScrollTop[lastHref] = event.detail
         }
       }}
