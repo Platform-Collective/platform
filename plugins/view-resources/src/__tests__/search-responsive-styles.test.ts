@@ -90,7 +90,11 @@ describe('responsive search styles', () => {
       resolve(testDirectory, '../../../text-editor-resources/src/components/MentionPopup.svelte')
     )
 
-    expect(declarations(searchResultCss, '.name')).not.toMatch(/white-space:\s*normal/)
+    const titleRules = [...searchResultCss.matchAll(/[^{}]*\.name[^{}]*\{([^{}]*)\}/g)]
+    expect(titleRules.length).toBeGreaterThan(0)
+    for (const rule of titleRules) {
+      expect(rule[1]).not.toMatch(/white-space:\s*normal/)
+    }
     expect(mentionCss).not.toMatch(/white-space:\s*normal/)
   })
 })
