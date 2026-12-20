@@ -15,11 +15,15 @@ export class TrackerNavigationMenuPage extends CommonPage {
   starredProjectsMenuSelector = '#navGroup-tree-stared'
 
   buttonCreateProject = (): Locator => this.page.locator(this.yoursProjectsMenuSelector).locator('xpath=../button[1]')
-  buttonProjectsParent = (): Locator => this.page.locator(PROJECT_NAME_SELECTOR)
+  projectButton = (projectName: string): Locator =>
+    this.page
+      .locator('button.hulyNavGroup-header')
+      .filter({ has: this.page.locator(PROJECT_NAME_SELECTOR).filter({ hasText: projectName }) })
   templateLinkForProject = (projectName: string): Locator =>
     this.page.locator(`a[href$="templates"][href*="${projectName}"]`)
 
-  starredProjectsInMenu = (): Locator => this.page.locator(`${this.starredProjectsMenuSelector} ${PROJECT_NAME_SELECTOR}`)
+  starredProjectsInMenu = (): Locator =>
+    this.page.locator(`${this.starredProjectsMenuSelector} ${PROJECT_NAME_SELECTOR}`)
 
   issuesLinkForProject = (projectName: string): Locator =>
     this.page
@@ -54,7 +58,7 @@ export class TrackerNavigationMenuPage extends CommonPage {
   }
 
   async checkProjectExist (projectName: string): Promise<void> {
-    await expect(this.buttonProjectsParent().filter({ hasText: projectName })).toHaveCount(1)
+    await expect(this.projectButton(projectName)).toHaveCount(1)
   }
 
   async checkProjectStarred (projectName: string): Promise<void> {
@@ -62,7 +66,9 @@ export class TrackerNavigationMenuPage extends CommonPage {
   }
 
   async checkProjectWillBeRemovedFromYours (projectName: string): Promise<void> {
-    await this.page.locator(this.yoursProjectsMenuSelector).locator(PROJECT_NAME_SELECTOR)
+    await this.page
+      .locator(this.yoursProjectsMenuSelector)
+      .locator(PROJECT_NAME_SELECTOR)
       .filter({ hasText: projectName })
       .waitFor({ state: 'detached' })
   }
@@ -72,11 +78,11 @@ export class TrackerNavigationMenuPage extends CommonPage {
   }
 
   async checkProjectNotExist (projectName: string): Promise<void> {
-    await expect(this.buttonProjectsParent().filter({ hasText: projectName })).toHaveCount(0)
+    await expect(this.projectButton(projectName)).toHaveCount(0)
   }
 
   async openProject (projectName: string): Promise<void> {
-    await this.buttonProjectsParent().filter({ hasText: projectName }).click()
+    await this.projectButton(projectName).click()
   }
 
   async openTemplateForProject (projectName: string): Promise<void> {
@@ -88,22 +94,16 @@ export class TrackerNavigationMenuPage extends CommonPage {
   }
 
   async makeActionWithProject (projectName: string, action: string): Promise<void> {
-    await this.buttonProjectsParent().filter({ hasText: projectName }).hover()
-    await this.buttonProjectsParent()
-      .filter({ hasText: projectName })
-      .locator('xpath=../..')
-      .locator('div[class*="tools"] button')
-      .click()
+    const button = this.projectButton(projectName)
+    await button.hover()
+    await button.locator('div[class*="tools"] button').click()
     await this.selectFromDropdown(this.page, action)
   }
 
   async makeActionWithStarredProject (projectName: string, action: string): Promise<void> {
-    await this.starredProjectsInMenu().filter({ hasText: projectName }).hover()
-    await this.starredProjectsInMenu()
-      .filter({ hasText: projectName })
-      .locator('xpath=../..')
-      .locator('div[class*="tools"] button')
-      .click()
+    const button = this.starredProjectsInMenu().filter({ hasText: projectName }).locator('xpath=../..')
+    await button.hover()
+    await button.locator('div[class*="tools"] button').click()
     await this.selectFromDropdown(this.page, action)
   }
 
