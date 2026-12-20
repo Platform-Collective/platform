@@ -196,7 +196,7 @@ describe('configured Tracker project navigation', () => {
       expect(getComputedStyle(identifier).whiteSpace).toBe('nowrap')
       expect(getComputedStyle(nameLabel).overflow).toBe('hidden')
       expect(getComputedStyle(nameLabel).textOverflow).toBe('ellipsis')
-      expect(getComputedStyle(nameContainer).minWidth).toBe('0px')
+      expect(Number.parseFloat(getComputedStyle(nameContainer).minWidth)).toBe(0)
       expect(button.querySelectorAll('.project-control')).toHaveLength(2)
     } finally {
       component.$destroy()
