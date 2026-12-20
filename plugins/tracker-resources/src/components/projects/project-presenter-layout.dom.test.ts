@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { compileString } from 'sass'
 import { compile, preprocess } from 'svelte/compiler'
 import sveltePreprocess from 'svelte-preprocess'
 
@@ -17,82 +18,243 @@ const { componentRuntime } = require('../../../../../packages/ui/src/__test__/sv
     evaluate: (source: string, filename: string) => Record<string, unknown>
     load: (filename: string) => Record<string, unknown>
     modules: Map<string, unknown>
+    tick: () => Promise<void>
   }
 }
 
-const filename = resolve(__dirname, 'ProjectPresenter.svelte')
-const projectName = 'A very long project name that must leave its identifier visible on a narrow screen'
-const themeStore = {
-  subscribe: (run: (value: { dark: boolean }) => void): (() => void) => {
-    run({ dark: false })
-    return jest.fn()
+const presenterFilename = resolve(__dirname, 'ProjectSpacePresenter.svelte')
+const genericPresenterFilename = resolve(__dirname, 'ProjectPresenter.svelte')
+const treeNodeFilename = resolve(
+  __dirname,
+  '../../../../view-resources/src/components/navigator/TreeNode.svelte'
+)
+const navGroupFilename = resolve(__dirname, '../../../../../packages/ui/src/components/NavGroup.svelte')
+const themeStylesPath = resolve(__dirname, '../../../../../packages/theme/styles')
+const projectIdentifier = 'R128'
+
+function accessibleName (element: Element): string {
+  function text (node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
+    if (!(node instanceof Element) || node.getAttribute('aria-hidden') === 'true') return ''
+    return Array.from(node.childNodes).map(text).join('')
   }
+  return text(element).replace(/\s+/g, ' ').trim()
 }
 
-it('keeps the project identifier separate and truncates only the full project name', async () => {
+async function loadStyles (): Promise<() => void> {
+  const prepared = await preprocess(
+    readFileSync(presenterFilename, 'utf8'),
+    sveltePreprocess({ typescript: { tsconfigFile: false } }),
+    { filename: presenterFilename }
+  )
+  const componentCss = compile(prepared.code, {
+    filename: presenterFilename,
+    generate: 'dom',
+    css: 'external'
+  }).css?.code
+  if (componentCss === undefined) throw new Error('Project navigation styles were not generated')
+
+  const globalCss = ['panel.scss', '_layouts.scss']
+    .map((filename) => compileString(readFileSync(resolve(themeStylesPath, filename), 'utf8'), {
+      loadPaths: [themeStylesPath]
+    }).css)
+    .join('\n')
+  const style = document.createElement('style')
+  style.textContent = `${globalCss}\n${componentCss}`
+  document.head.append(style)
+  return () => style.remove()
+}
+
+function navigatorRuntime (): ReturnType<typeof componentRuntime> {
   const runtime = componentRuntime()
-  const empty = runtime.evaluate('<span />', resolve(__dirname, 'ProjectPresenterEmpty.svelte')).default
-  runtime.modules.set('@hcengineering/core', { getCurrentAccount: jest.fn() })
-  runtime.modules.set('@hcengineering/presentation', {
-    default: { string: { Archived: 'Archived' } },
-    createQuery: () => ({ query: jest.fn() }),
-    IconWithEmoji: empty,
-    isAdminUser: () => false
-  })
+  const empty = runtime.evaluate('<span />', resolve(__dirname, 'ProjectNavigatorEmpty.svelte')).default
+  const control = runtime.evaluate(
+    '<button type="button" class="project-control" aria-hidden="true"></button>',
+    resolve(__dirname, 'ProjectNavigatorControl.svelte')
+  ).default
+  const themeStore = {
+    subscribe: (run: (value: { dark: boolean }) => void): (() => void) => {
+      run({ dark: false })
+      return jest.fn()
+    }
+  }
+
+  runtime.modules.set('@hcengineering/core', {})
+  runtime.modules.set('@hcengineering/platform', { getEmbeddedLabel: (label: string) => label, getResource: jest.fn() })
   runtime.modules.set('@hcengineering/tracker', {})
-  runtime.modules.set('@hcengineering/ui', {
-    Icon: empty,
+  runtime.modules.set('@hcengineering/presentation', { IconWithEmoji: empty })
+  runtime.modules.set('@hcengineering/view', {
+    default: { ids: { IconWithEmoji: 'emoji' }, string: { MoreActions: 'More actions' } }
+  })
+  runtime.modules.set('@hcengineering/workbench', {})
+  runtime.modules.set('@hcengineering/workbench-resources', { SpecialElement: empty })
+  runtime.modules.set('..', {
+    showPopup: jest.fn(),
+    Menu: empty,
+    Action: empty,
     Label: empty,
+    Component: empty,
+    IconDown: 'down',
+    IconDownOutline: 'down-outline',
+    IconOpenedArrow: 'opened-arrow',
+    IconFolderCollapsed: 'folder-collapsed',
+    IconFolderExpanded: 'folder-expanded',
+    Icon: empty,
+    getTreeCollapsed: () => false,
+    setTreeCollapsed: jest.fn(),
+    tooltip: () => undefined
+  })
+
+  const NavGroup = runtime.load(navGroupFilename).default
+  runtime.modules.set('@hcengineering/ui', {
+    ActionIcon: 'action',
+    IconMoreH: 'more',
+    Menu: empty,
+    showPopup: jest.fn(),
+    getTreeCollapsed: () => false,
+    NavItem: empty,
+    NavGroup,
+    ButtonIcon: control,
     getPlatformColorDef: jest.fn(),
     getPlatformColorForTextDef: () => ({ icon: 'color' }),
     themeStore
   })
-  runtime.modules.set('@hcengineering/view', { default: { ids: { IconWithEmoji: 'emoji' } } })
-  runtime.modules.set('@hcengineering/view-resources', { NavLink: empty })
-  runtime.modules.set('../../plugin', { default: { icon: { Home: 'home' } } })
+  const TreeNode = runtime.load(treeNodeFilename).default
+  runtime.modules.set('@hcengineering/view-resources', { NavLink: empty, TreeNode })
+  return runtime
+}
 
-  const ProjectPresenter = runtime.load(filename).default as ComponentConstructor
-  const target = document.createElement('div')
-  document.body.append(target)
-  const component = new ProjectPresenter({
-    target,
-    props: {
-      value: {
-        _id: 'project-r128',
-        name: projectName,
-        identifier: 'R128',
-        members: [],
-        archived: false
-      },
-      openIssues: false,
-      showIdentifier: true
+describe('configured Tracker project navigation', () => {
+  afterEach(() => {
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+    jest.restoreAllMocks()
+  })
+
+  it.each([
+    {
+      width: 144,
+      name: 'Äußerst langer lokalisierter Projektname für eine schmale Navigation'
+    },
+    {
+      width: 360,
+      name: 'デスクトップのプロジェクトナビゲーションに表示する非常に長いプロジェクト名'
+    }
+  ])('keeps the identifier visible and the accessible name intact at $width px', async ({ width, name }) => {
+    const runtime = navigatorRuntime()
+    const removeStyles = await loadStyles()
+    const ProjectSpacePresenter = runtime.load(presenterFilename).default as ComponentConstructor
+    const target = document.createElement('div')
+    target.style.width = `${width}px`
+    document.body.append(target)
+    const component = new ProjectSpacePresenter({
+      target,
+      props: {
+        space: {
+          _id: 'project-r128',
+          name,
+          identifier: projectIdentifier,
+          members: [],
+          archived: true
+        },
+        model: { specials: [], icon: 'home' },
+        currentSpace: undefined,
+        currentSpecial: undefined,
+        getActions: async () => [
+          { inline: true, icon: 'inline', label: 'Inline action', action: jest.fn() },
+          { icon: 'menu', label: 'Menu action', action: jest.fn() }
+        ]
+      }
+    })
+
+    try {
+      await Promise.resolve()
+      await runtime.tick()
+      const button = target.querySelector<HTMLButtonElement>('.hulyNavGroup-header')
+      const nameLabel = target.querySelector<HTMLElement>('.overflow-label')
+      const nameContainer = target.querySelector<HTMLElement>('.hulyNavGroup-header__label')
+      const identifier = target.querySelector<HTMLElement>('.project-identifier')
+      expect(button).not.toBeNull()
+      expect(nameLabel).not.toBeNull()
+      expect(nameContainer).not.toBeNull()
+      expect(identifier).not.toBeNull()
+      if (button === null || nameLabel === null || nameContainer === null || identifier === null) {
+        throw new Error('The configured project navigator row is incomplete')
+      }
+
+      expect(getComputedStyle(target).width).toBe(`${width}px`)
+      expect(nameLabel.textContent).toBe(name)
+      expect(accessibleName(button)).toBe(name)
+      expect(identifier.textContent).toBe(projectIdentifier)
+      expect(identifier.getAttribute('aria-hidden')).toBe('true')
+      expect(identifier.parentElement).toBe(button)
+      expect(identifier.closest('.overflow-label, .hulyNavGroup-header__label')).toBeNull()
+      expect(getComputedStyle(identifier).display).not.toBe('none')
+      expect(getComputedStyle(identifier).visibility).not.toBe('hidden')
+      expect(getComputedStyle(identifier).flexShrink).toBe('0')
+      expect(getComputedStyle(identifier).whiteSpace).toBe('nowrap')
+      expect(getComputedStyle(nameLabel).overflow).toBe('hidden')
+      expect(getComputedStyle(nameLabel).textOverflow).toBe('ellipsis')
+      expect(getComputedStyle(nameContainer).minWidth).toBe('0px')
+      expect(button.querySelectorAll('.project-control')).toHaveLength(2)
+    } finally {
+      component.$destroy()
+      removeStyles()
+      target.remove()
     }
   })
 
-  try {
-    const identifier = target.querySelector<HTMLElement>('.project-identifier')
-    const name = target.querySelector<HTMLElement>('.project-name')
-    expect(identifier?.textContent).toBe('R128')
-    expect(name?.textContent).toBe(projectName)
-    expect(name?.contains(identifier as Node)).toBe(false)
-    expect(identifier?.parentElement).toBe(name?.parentElement)
-    expect(name?.title).toBe(projectName)
+  it('leaves the generic archived-project presenter unchanged', () => {
+    const runtime = componentRuntime()
+    const empty = runtime.evaluate('<span />', resolve(__dirname, 'ProjectPresenterEmpty.svelte')).default
+    const status = runtime.evaluate(
+      '<span class="project-status">Archiviert – nicht mehr aktiv</span>',
+      resolve(__dirname, 'ProjectPresenterStatus.svelte')
+    ).default
+    runtime.modules.set('@hcengineering/core', { getCurrentAccount: jest.fn() })
+    runtime.modules.set('@hcengineering/presentation', {
+      default: { string: { Archived: 'Archived' } },
+      createQuery: () => ({ query: jest.fn() }),
+      IconWithEmoji: empty,
+      isAdminUser: () => false
+    })
+    runtime.modules.set('@hcengineering/tracker', {})
+    runtime.modules.set('@hcengineering/ui', {
+      Icon: empty,
+      Label: status,
+      getPlatformColorDef: jest.fn(),
+      getPlatformColorForTextDef: () => ({ icon: 'color' }),
+      themeStore: {
+        subscribe: (run: (value: { dark: boolean }) => void): (() => void) => {
+          run({ dark: false })
+          return jest.fn()
+        }
+      }
+    })
+    runtime.modules.set('@hcengineering/view', { default: { ids: { IconWithEmoji: 'emoji' } } })
+    runtime.modules.set('@hcengineering/view-resources', { NavLink: empty })
+    runtime.modules.set('../../plugin', { default: { icon: { Home: 'home' } } })
 
-    const prepared = await preprocess(
-      readFileSync(filename, 'utf8'),
-      sveltePreprocess({ typescript: { tsconfigFile: false } }),
-      { filename }
-    )
-    const styles = compile(prepared.code, { filename, generate: 'dom', css: 'external' }).css?.code ?? ''
-    const identifierStyles = /\.project-identifier\.svelte-[^{]+\{([^}]*)\}/.exec(styles)?.[1] ?? ''
-    const nameStyles = /\.project-name\.svelte-[^{]+\{([^}]*)\}/.exec(styles)?.[1] ?? ''
-    expect(identifierStyles).toMatch(/flex-shrink:\s*0/)
-    expect(nameStyles).toMatch(/min-width:\s*0/)
-    expect(nameStyles).toMatch(/overflow:\s*hidden/)
-    expect(nameStyles).toMatch(/text-overflow:\s*ellipsis/)
-    expect(nameStyles).toMatch(/white-space:\s*nowrap/)
-  } finally {
-    component.$destroy()
-    target.remove()
-  }
+    const ProjectPresenter = runtime.load(genericPresenterFilename).default as ComponentConstructor
+    const target = document.createElement('div')
+    document.body.append(target)
+    const name = 'Ein sehr langer Projektname mit übersetztem Archivstatus'
+    const component = new ProjectPresenter({
+      target,
+      props: {
+        value: { _id: 'project-r128', name, identifier: projectIdentifier, members: [], archived: true },
+        openIssues: false
+      }
+    })
+
+    try {
+      const label = target.querySelector<HTMLElement>('.label')
+      expect(label?.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${name} Archiviert – nicht mehr aktiv`)
+      expect(target.querySelector('.project-name')).toBeNull()
+      expect(target.querySelector('.project-identifier')).toBeNull()
+    } finally {
+      component.$destroy()
+      target.remove()
+    }
+  })
 })
