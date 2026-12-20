@@ -44,9 +44,13 @@ function submenuRow (): HTMLButtonElement {
   return itemsOf(menu())[1]
 }
 
+function popupAt (depth: number): Element {
+  return openMenus()[depth]
+}
+
 function submenu (depth: number = 1): Element {
   expect(openMenus()).toHaveLength(depth + 1)
-  return openMenus()[depth]
+  return popupAt(depth)
 }
 
 function press (key: string): void {
@@ -216,7 +220,7 @@ describe('menu row that opens a submenu', () => {
 
       expect(labelsOf(submenu(2))).toEqual(['Nested action'])
       expect(document.activeElement).toBe(itemsOf(submenu(2))[0])
-      const moreRow = itemsOf(submenu(1))[1]
+      const moreRow = itemsOf(popupAt(1))[1]
       const beforeLeft = [...categories]
 
       press('ArrowLeft')

@@ -107,7 +107,7 @@ async function mountResolvedMenu (object: Doc, excludedActions: string[] = []): 
   })
   fixture.runtime.modules.set('@hcengineering/view', {})
   fixture.runtime.modules.set(joinPath(source, 'plugin'), {
-    default: { class: { Action: view.class.Action } }
+    default: { class: { Action: view.class.Action }, mixin: { IgnoreActions: view.mixin.IgnoreActions } }
   })
   fixture.runtime.modules.set('@hcengineering/presentation', {
     addRefreshListener: () => {},
