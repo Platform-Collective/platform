@@ -16,7 +16,7 @@
   import core, { IdMap, Ref, SortingOrder, StatusCategory, WithLookup, toIdMap } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import task from '@hcengineering/task'
-  import { Issue } from '@hcengineering/tracker'
+  import { Issue, Project } from '@hcengineering/tracker'
   import { Button, ButtonKind, ButtonSize, ProgressCircle, SelectPopup, showPanel } from '@hcengineering/ui'
   import { statusStore } from '@hcengineering/view-resources'
   import tracker from '../../../plugin'
@@ -25,6 +25,12 @@
   import IssueStatusIcon from '../IssueStatusIcon.svelte'
 
   export let value: WithLookup<Issue>
+
+  /**
+   * @deprecated The count reads the category from the status of each sub-issue and needs no project. Callers that
+   *   still pass the project of the issue are supported; the prop has no effect.
+   */
+  export let currentProject: Project | undefined = undefined
 
   export let kind: ButtonKind = 'link-bordered'
   export let size: ButtonSize = 'small'
@@ -61,6 +67,8 @@
           subIssues = res
         },
         {
+          // Read the sub-issues of an archived project as well, like the lookup of the kanban does.
+          showArchived: true,
           sort: { rank: SortingOrder.Ascending }
         }
       )
