@@ -71,11 +71,13 @@
   import {
     addNotification,
     Button,
+    Chip,
     Component,
     createFocusManager,
     DatePresenter,
     EditBox,
     FocusHandler,
+    getPlatformColorDef,
     IconAttachment,
     Label,
     showPopup,
@@ -84,6 +86,7 @@
   import view from '@hcengineering/view'
   import { ObjectBox } from '@hcengineering/view-resources'
   import { createEventDispatcher, onDestroy } from 'svelte'
+  import { writable } from 'svelte/store'
 
   import { fillIssueDefaults } from '../issue-defaults'
   import {
@@ -101,6 +104,7 @@
   import SubIssues from './SubIssues.svelte'
   import ComponentSelector from './components/ComponentSelector.svelte'
   import { getDuplicateIssueCustomFields } from './duplicate-issue'
+  import IssueDraftFields from './IssueDraftFields.svelte'
   import AssigneeEditor from './issues/AssigneeEditor.svelte'
   import IssueNotification from './issues/IssueNotification.svelte'
   import ParentIssue from './issues/ParentIssue.svelte'
@@ -736,8 +740,13 @@
   }
 
   function addTagRef(tag: TagElement): void {
-    object.labels = [...object.labels, tagAsRef(tag)]
+    object = { ...object, labels: [...object.labels, tagAsRef(tag)] }
   }
+
+  function removeTagRef(tag: Ref<TagElement>): void {
+    object.labels = object.labels.filter((label) => label.tag !== tag)
+  }
+
   function handleTemplateChange(evt: CustomEvent<Ref<IssueTemplate>>): void {
     if (templateId == null) {
       templateId = evt.detail
@@ -869,6 +878,15 @@
     originalIssue,
     preferences
   }
+
+  // Subscribe inside the pool slot so successive updates during a flush use the latest draft values
+  // when the slot scope is refreshed.
+  const draftFields = writable({
+    value: object,
+    kind,
+    defaultIssueStatus: currentProject?.defaultIssueStatus
+  })
+  $: draftFields.set({ value: object, kind, defaultIssueStatus: currentProject?.defaultIssueStatus })
 </script>
 
 <FocusHandler {manager} />
@@ -1030,25 +1048,27 @@
   <DocCreateExtComponent manager={docCreateManager} kind={'body'} space={currentProject} props={extraProps} />
   <svelte:fragment slot="pool">
     <div id="status-editor">
-      {#if kind !== undefined}
-        <StatusEditor
-          focusIndex={3}
-          value={{ ...object, kind }}
-          kind={'regular'}
-          size={'large'}
-          defaultIssueStatus={currentProject?.defaultIssueStatus}
-          shouldShowLabel={true}
-          short
-          on:refocus={() => {
-            manager.setFocusPos(3)
-          }}
-          on:change={({ detail }) => {
-            if (object.status !== detail) {
-              object.status = detail
-            }
-          }}
-        />
-      {/if}
+      <IssueDraftFields fields={draftFields} let:value={fields}>
+        {#if fields.kind !== undefined}
+          <StatusEditor
+            focusIndex={3}
+            value={{ ...fields.value, kind: fields.kind }}
+            kind={'regular'}
+            size={'large'}
+            defaultIssueStatus={fields.defaultIssueStatus}
+            shouldShowLabel={true}
+            short
+            on:refocus={() => {
+              manager.setFocusPos(3)
+            }}
+            on:change={({ detail }) => {
+              if (object.status !== detail) {
+                object.status = detail
+              }
+            }}
+          />
+        {/if}
+      </IssueDraftFields>
     </div>
     <div id="priority-editor">
       <PriorityEditor
@@ -1080,24 +1100,22 @@
         }}
       />
     </div>
-    <Component
-      is={tags.component.TagsDropdownEditor}
-      props={{
-        focusIndex: 6,
-        items: object.labels,
-        key,
-        targetClass: tracker.class.Issue,
-        countLabel: tracker.string.NumberLabels,
-        kind: 'regular',
-        size: 'large'
-      }}
-      on:open={(evt) => {
-        addTagRef(evt.detail)
-      }}
-      on:delete={(evt) => {
-        object.labels = object.labels.filter((it) => it.tag !== evt.detail._id)
-      }}
-    />
+    <IssueDraftFields fields={draftFields} let:value={fields}>
+      <Component
+        is={tags.component.TagsDropdownEditor}
+        props={{
+          focusIndex: 6,
+          items: fields.value.labels,
+          key,
+          targetClass: tracker.class.Issue,
+          countLabel: tracker.string.NumberLabels,
+          kind: 'regular',
+          size: 'large'
+        }}
+        on:open={(evt) => addTagRef(evt.detail)}
+        on:delete={(evt) => removeTagRef(evt.detail._id)}
+      />
+    </IssueDraftFields>
     <ComponentSelector
       focusIndex={7}
       value={object.component}
@@ -1143,6 +1161,20 @@
       />
     </div>
     <DocCreateExtComponent manager={docCreateManager} kind={'pool'} space={currentProject} props={extraProps} />
+    <IssueDraftFields fields={draftFields} let:value={fields}>
+      {#if fields.value.labels.length > 0}
+        <div class="new-line flex-row-center flex-wrap gap-1" data-id="create-issue-selected-labels">
+          {#each fields.value.labels as label (label._id)}
+            <Chip
+              label={label.title}
+              backgroundColor={getPlatformColorDef(label.color ?? 0, $themeStore.dark).color}
+              isRemovable
+              on:remove={() => removeTagRef(label.tag)}
+            />
+          {/each}
+        </div>
+      {/if}
+    </IssueDraftFields>
   </svelte:fragment>
   <svelte:fragment slot="attachments">
     {#each messageAttachments as file}
