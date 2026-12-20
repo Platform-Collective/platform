@@ -107,5 +107,11 @@
       padding-left: 0.5rem;
       color: var(--global-secondary-TextColor);
     }
+
+    @media (max-width: 480px) {
+      .name {
+        white-space: normal;
+      }
+    }
   }
 </style>

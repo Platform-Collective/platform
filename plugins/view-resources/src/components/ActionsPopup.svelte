@@ -583,4 +583,15 @@
     background-color: var(--theme-divider-color);
     border-radius: 0.25rem;
   }
+
+  @media (max-width: 480px) {
+    .actionsHint {
+      display: none;
+    }
+
+    .selectPopup.actionsPopup .actionsSearchItem {
+      height: auto;
+      min-height: 2.25rem;
+    }
+  }
 </style>
