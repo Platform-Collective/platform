@@ -36,6 +36,8 @@ function accessibleName (element: Element): string {
   function text (node: Node): string {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
     if (!(node instanceof Element) || node.getAttribute('aria-hidden') === 'true') return ''
+    const ariaLabel = node.getAttribute('aria-label')
+    if (ariaLabel !== null) return ariaLabel
     return Array.from(node.childNodes).map(text).join('')
   }
   return text(element).replace(/\s+/g, ' ').trim()
@@ -71,7 +73,7 @@ function navigatorRuntime (): ReturnType<typeof componentRuntime> {
   const runtime = componentRuntime()
   const empty = runtime.evaluate('<span />', resolve(__dirname, 'ProjectNavigatorEmpty.svelte')).default
   const control = runtime.evaluate(
-    '<button type="button" class="project-control" aria-hidden="true"></button>',
+    '<script>export let tooltip</script><button type="button" class="project-control" aria-label={tooltip.label}></button>',
     resolve(__dirname, 'ProjectNavigatorControl.svelte')
   ).default
   const themeStore = {
@@ -142,7 +144,7 @@ describe('configured Tracker project navigation', () => {
       width: 360,
       name: 'デスクトップのプロジェクトナビゲーションに表示する非常に長いプロジェクト名'
     }
-  ])('keeps the identifier visible and the accessible name intact at $width px', async ({ width, name }) => {
+  ])('places a non-shrinking identifier outside the clipping label with named controls at $width px', async ({ width, name }) => {
     const runtime = navigatorRuntime()
     const removeStyles = await loadStyles()
     const ProjectSpacePresenter = runtime.load(presenterFilename).default as ComponentConstructor
@@ -160,7 +162,7 @@ describe('configured Tracker project navigation', () => {
           archived: true
         },
         model: { specials: [], icon: 'home' },
-        currentSpace: undefined,
+        currentSpace: 'project-r128',
         currentSpecial: undefined,
         getActions: async () => [
           { inline: true, icon: 'inline', label: 'Inline action', action: jest.fn() },
@@ -176,21 +178,25 @@ describe('configured Tracker project navigation', () => {
       const nameLabel = target.querySelector<HTMLElement>('.overflow-label')
       const nameContainer = target.querySelector<HTMLElement>('.hulyNavGroup-header__label')
       const identifier = target.querySelector<HTMLElement>('.project-identifier')
+      const tools = target.querySelector<HTMLElement>('.hulyNavGroup-header__tools')
       expect(button).not.toBeNull()
       expect(nameLabel).not.toBeNull()
       expect(nameContainer).not.toBeNull()
       expect(identifier).not.toBeNull()
-      if (button === null || nameLabel === null || nameContainer === null || identifier === null) {
+      expect(tools).not.toBeNull()
+      if (button === null || nameLabel === null || nameContainer === null || identifier === null || tools === null) {
         throw new Error('The configured project navigator row is incomplete')
       }
 
       expect(getComputedStyle(target).width).toBe(`${width}px`)
       expect(nameLabel.textContent?.replace(/\s+/g, ' ').trim()).toBe(name)
-      expect(accessibleName(button)).toBe(name)
+      expect(accessibleName(nameContainer)).toBe(name)
+      expect(accessibleName(button)).toBe(`${name} Inline action Menu action`)
+      expect(accessibleName(button)).not.toContain(projectIdentifier)
       expect(identifier.textContent).toBe(projectIdentifier)
       expect(identifier.getAttribute('aria-hidden')).toBe('true')
-      expect(identifier.parentElement).toBe(button)
-      expect(identifier.closest('.overflow-label, .hulyNavGroup-header__label')).toBeNull()
+      expect(identifier.parentElement).toBe(nameContainer)
+      expect(identifier.closest('.overflow-label')).toBeNull()
       expect(getComputedStyle(identifier).display).not.toBe('none')
       expect(getComputedStyle(identifier).visibility).not.toBe('hidden')
       expect(getComputedStyle(identifier).flexShrink).toBe('0')
@@ -198,7 +204,11 @@ describe('configured Tracker project navigation', () => {
       expect(getComputedStyle(nameLabel).overflow).toBe('hidden')
       expect(getComputedStyle(nameLabel).textOverflow).toBe('ellipsis')
       expect(Number.parseFloat(getComputedStyle(nameContainer).minWidth)).toBe(0)
-      expect(button.querySelectorAll('.project-control')).toHaveLength(2)
+      expect(button.classList.contains('highlighted')).toBe(true)
+      expect(getComputedStyle(tools).display).toBe('flex')
+      const controls = Array.from(button.querySelectorAll<HTMLElement>('.project-control'))
+      expect(controls).toHaveLength(2)
+      expect(controls.map((control) => accessibleName(control))).toEqual(['Inline action', 'Menu action'])
     } finally {
       component.$destroy()
       removeStyles()

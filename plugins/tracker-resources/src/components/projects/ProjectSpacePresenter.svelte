@@ -77,7 +77,7 @@
     actions={() => getActions(space)}
     {forciblyCollapsed}
   >
-    <span slot="extra" class="project-identifier content-trans-color" aria-hidden="true">{space.identifier}</span>
+    <span slot="labelExtra" class="project-identifier content-trans-color" aria-hidden="true">{space.identifier}</span>
 
     {#each specials as special (special.id)}
       <NavLink space={space._id} special={special.id}>

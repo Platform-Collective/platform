@@ -135,6 +135,7 @@
         {#if label}<Label {label} />{/if}
         {#if title}{title}{/if}
       </span>
+      <slot name="labelExtra" />
       {#if actions.length > 0}
         <IconDownOutline size={'tiny'} />
       {/if}

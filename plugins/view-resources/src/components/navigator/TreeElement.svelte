@@ -115,6 +115,7 @@
     }}
   >
     <svelte:fragment slot="extra"><slot name="extra" /></svelte:fragment>
+    <svelte:fragment slot="labelExtra"><slot name="labelExtra" /></svelte:fragment>
     <svelte:fragment slot="tools">
       {#if inlineActions.length > 0}
         {#each inlineActions as action}
