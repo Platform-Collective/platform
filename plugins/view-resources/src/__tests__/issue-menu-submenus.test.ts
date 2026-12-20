@@ -256,6 +256,8 @@ describe('context menu with submenus', () => {
       'Set parent issue',
       'Add sub-issue',
       'Unset parent issue',
+      'Labels',
+      'Move to project',
       'Copy issue title',
       'Copy Git branch name'
     ])
@@ -266,9 +268,7 @@ describe('context menu with submenus', () => {
         'Status',
         'Priority',
         'Assignee',
-        'Labels',
         'Set due date',
-        'Move to project',
         null,
         'Open',
         'Open in new tab',

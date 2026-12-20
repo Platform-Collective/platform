@@ -137,6 +137,30 @@ describe('menu row that opens a submenu', () => {
     }
   })
 
+  it('opens the first highlighted submenu when the right arrow is pressed immediately after mount', async () => {
+    const fixture = popupFixture()
+    fixture.mountFrame()
+    fixture.showPopup(fixture.Menu, {
+      actions: [
+        {
+          label: 'Planning' as IntlString,
+          action: async () => {},
+          component: fixture.Menu,
+          props: { actions: [entry('Component')] }
+        }
+      ]
+    })
+    await fixture.runtime.tick()
+    try {
+      press('ArrowRight')
+      await fixture.runtime.tick()
+
+      expect(labelsOf(submenu())).toEqual(['Component'])
+    } finally {
+      fixture.closeAll()
+    }
+  })
+
   it('ignores the right arrow when no row exists', async () => {
     const fixture = popupFixture()
     fixture.mountFrame()
