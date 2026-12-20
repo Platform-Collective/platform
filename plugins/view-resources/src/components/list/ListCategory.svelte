@@ -318,6 +318,7 @@
   function dropItemHandle(ev: MouseEvent): void {
     ev.stopPropagation()
     ev.preventDefault()
+    if (dragItem.doc === undefined || dragItem.completing !== undefined) return
     const update: DocumentUpdate<Doc> = {}
     if (dragItemIndex !== undefined && lastLevel && viewOptions.orderBy?.[0] === 'rank') {
       const prev = limited[dragItemIndex - 1] as DocWithRank
@@ -400,17 +401,16 @@
       // The source row is reconciled by its live query.
       dragHiddenId = undefined
     }
+    if (dragItem.completing !== undefined) return
+
     const rect = listDiv.getBoundingClientRect()
     const inRect = ev.clientY > rect.top && ev.clientY < rect.top + rect.height
-    if (!inRect) {
-      if (items.findIndex((p) => p._id === dragItem.doc?._id) === -1 && dragItem.doc !== undefined) {
-        items = [...items.slice(0, initIndex), dragItem.doc, ...items.slice(initIndex)]
-      }
-      if (level === 0) {
-        dragItem.doc = undefined
-        dragItem.revert = undefined
-      }
+    const doc = dragItem.doc
+    if (!inRect && doc !== undefined && !items.some((item) => item._id === doc._id)) {
+      items = [...items.slice(0, initIndex), doc, ...items.slice(initIndex)]
     }
+    dragItem.doc = undefined
+    dragItem.revert = undefined
   }
 
   let listeningForWindowDragEnd = false
@@ -442,7 +442,8 @@
   function dragStartHandler(e: CustomEvent<any>): void {
     const { target, index } = e.detail
     dragItemIndex = index
-    ;(target as EventTarget).addEventListener('dragend', (e) => dragEndListener(e, index))
+    ;(target as EventTarget).addEventListener('dragend', (e) => dragEndListener(e, index), { once: true })
+    listenForWindowDragEnd()
   }
 
   function dragStart(ev: DragEvent, docObject: Doc, i: number): void {
@@ -450,7 +451,7 @@
       ev.dataTransfer.effectAllowed = 'move'
       ev.dataTransfer.dropEffect = 'move'
     }
-    ev.target?.addEventListener('dragend', (e) => dragEndListener(e, i))
+    ev.target?.addEventListener('dragend', (e) => dragEndListener(e, i), { once: true })
     dragSourceId = docObject._id
     dragHiddenId = undefined
     dragItem = {
