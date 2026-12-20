@@ -16,11 +16,11 @@ import { Builder } from '@hcengineering/model'
 import { createModel as createContactModel } from '@hcengineering/model-contact'
 import { createModel as createCoreModel } from '@hcengineering/model-core'
 import { createModel as createTaskModel } from '@hcengineering/model-task'
-import { createModel as createTrackerModel } from '@hcengineering/model-tracker'
 import view, { createModel as createViewModel } from '@hcengineering/model-view'
-import tracker from '@hcengineering/tracker'
 import type { Action, ViewContextType } from '@hcengineering/view'
 import type { ComponentType } from 'svelte'
+import { createModel as createTrackerModel } from '../index'
+import tracker from '../plugin'
 
 jest.mock('@tiptap/html', () => ({ generateHTML: jest.fn(), generateJSON: jest.fn() }))
 
