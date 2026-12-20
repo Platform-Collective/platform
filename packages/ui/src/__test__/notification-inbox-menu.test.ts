@@ -25,11 +25,11 @@ const strings = {
 }
 const entries = Object.values(strings)
 
-function menuRows (): HTMLButtonElement[] {
+const menuRows = (): HTMLButtonElement[] => {
   return Array.from(document.querySelectorAll<HTMLButtonElement>('.hulyPopup-row'))
 }
 
-function menuEntries (): Array<string | null> {
+const menuEntries = (): Array<string | null> => {
   return Array.from(document.querySelectorAll('.hulyPopup-row__label')).map((entry) => entry.textContent)
 }
 

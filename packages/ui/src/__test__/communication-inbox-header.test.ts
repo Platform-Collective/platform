@@ -25,12 +25,12 @@ const strings = {
 }
 const entries = [strings.ReadAll, strings.ClearAll]
 
-function menuEntries (): Array<string | null> {
+const menuEntries = (): Array<string | null> => {
   return Array.from(document.querySelectorAll('.hulyPopup-row__label')).map((entry) => entry.textContent)
 }
 
 /** Runs the real communication Inbox header, menu button and popup portal; only services are substitutes. */
-async function mountInboxHeader (): Promise<HeaderFixture> {
+const mountInboxHeader = async (): Promise<HeaderFixture> => {
   const { runtime, services, empty } = createInboxRuntime(moreActionsLabel, moreActions)
   runtime.modules.set('@hcengineering/core', { SortingOrder: { Ascending: 0 } })
   runtime.modules.set('@hcengineering/presentation', {

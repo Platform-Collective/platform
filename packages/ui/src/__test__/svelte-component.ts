@@ -17,17 +17,17 @@ export type ComponentConstructor = new (options: {
 }) => MountedComponent
 
 /** Compile components with one browser runtime and explicit service substitutes. */
-export function componentRuntime (): {
+export const componentRuntime = (): {
   modules: Map<string, unknown>
   load: (filename: string) => Record<string, unknown>
   evaluate: (source: string, filename: string) => Record<string, unknown>
   tick: () => Promise<void>
-} {
+} => {
   const cache = new Map<string, { exports: Record<string, unknown> }>()
   const modules = new Map<string, unknown>()
   const runtime = resolve(dirname(require.resolve('svelte/package.json')), 'src/runtime')
   const options = { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
-  function evaluate (source: string, filename: string): Record<string, unknown> {
+  const evaluate = (source: string, filename: string): Record<string, unknown> => {
     const module = { exports: {} }
     cache.set(filename, module)
     if (filename.endsWith('.svelte')) {
@@ -65,7 +65,7 @@ export function componentRuntime (): {
     )
     return module.exports
   }
-  function load (filename: string): Record<string, unknown> {
+  const load = (filename: string): Record<string, unknown> => {
     return cache.get(filename)?.exports ?? evaluate(readFileSync(filename, 'utf8'), filename)
   }
   return { modules, load, evaluate, tick: (load(resolve(runtime, 'index.js')) as { tick: () => Promise<void> }).tick }

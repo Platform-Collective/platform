@@ -8,35 +8,38 @@ type Runtime = ReturnType<typeof componentRuntime>
 
 export const cleanup: MountedComponent[] = []
 
-export function cleanupMenu (): void {
+export const cleanupMenu = (): void => {
   for (const component of cleanup.splice(0).reverse()) component.$destroy()
   document.body.replaceChildren()
 }
 
 // jsdom does not implement the default click on Enter; dispatch it explicitly.
-export function pressEnter (element: HTMLElement): void {
+export const pressEnter = (element: HTMLElement): void => {
   const dispatched = element.dispatchEvent(
     new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
   )
   if (dispatched) element.click()
 }
 
-export function pressKey (key: 'ArrowDown' | 'Enter' | 'Escape'): void {
+export const pressKey = (key: 'ArrowDown' | 'Enter' | 'Escape'): void => {
   const element = document.activeElement
   if (!(element instanceof HTMLElement)) throw new Error('No control has the focus')
   element.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }))
 }
 
-export function mountPopup (runtime: Runtime): void {
+export const mountPopup = (runtime: Runtime): void => {
   const Popup = runtime.load(resolve(components, 'Popup.svelte')).default as ComponentConstructor
   cleanup.push(new Popup({ target: document.body }))
 }
 
-export function createInboxRuntime (label: string, translation: string): {
+export const createInboxRuntime = (
+  label: string,
+  translation: string
+): {
   runtime: Runtime
   services: Record<string, unknown>
   empty: unknown
-} {
+} => {
   const runtime = componentRuntime()
   const store = runtime.evaluate("export { writable } from 'svelte/store'", resolve(ui, 'test-menu-store.ts'))
   const { writable } = store as { writable: <T>(value: T) => unknown }

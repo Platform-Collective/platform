@@ -28,29 +28,28 @@ const german = new Map(
   Object.entries(jest.requireActual<{ string: Record<string, string> }>('../../lang/de.json').string)
 )
 
-
 /** Waits for pending work and for the selection throttle of the menu list, then lets Svelte flush. */
-async function settle (runtime: Runtime): Promise<void> {
+const settle = async (runtime: Runtime): Promise<void> => {
   await delay(40)
   await runtime.tick()
 }
 
-function headerButtons (): HTMLButtonElement[] {
+const headerButtons = (): HTMLButtonElement[] => {
   return Array.from(document.querySelectorAll<HTMLButtonElement>('.antiNav-subheader button'))
 }
 
 /** The labels of the entries of the open action menu. */
-function menuEntries (): Array<string | null> {
+const menuEntries = (): Array<string | null> => {
   return Array.from(document.querySelectorAll('.selectPopup .menu-item .label')).map((entry) => entry.textContent)
 }
 
 /** The label of the highlighted entry of the open action menu. */
-function selectedEntry (): string | null | undefined {
+const selectedEntry = (): string | null | undefined => {
   return document.querySelector('.selectPopup .list-item.selection .menu-item .label')?.textContent
 }
 
 /** Runs the real header button with its real buttons and popup portal; only services are substitutes. */
-async function mountHeader (actions: Action[]): Promise<Fixture> {
+const mountHeader = async (actions: Action[]): Promise<Fixture> => {
   const runtime = componentRuntime()
   const store = runtime.evaluate("export { writable } from 'svelte/store'", resolve(ui, 'header-button-store.ts'))
   const { writable } = store as { writable: <T>(value: T) => unknown }
