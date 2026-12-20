@@ -128,7 +128,7 @@ jest.mock(
   { virtual: true }
 )
 
-jest.mock('@hcengineering/workbench', () => ({ workbenchId: 'workbench' }))
+jest.mock('@hcengineering/workbench', () => ({ workbenchId: 'workbench' }), { virtual: true })
 
 jest.mock(
   '@hcengineering/notification-resources',
@@ -181,26 +181,22 @@ jest.mock(
 )
 
 // Only the identifiers the view and its parent link read from the plugin are of interest here.
-jest.mock(
-  '../../../../plugin',
-  () => ({
-    __esModule: true,
-    class: { Issue: ISSUE_CLASS },
-    ids: { NoParent: mockNoParent },
-    icon: { Parent: 'parent', UnsetParent: 'unset-parent' },
-    string: {
-      AddParentIssue: 'Add parent issue',
-      AllIssues: 'All issues',
-      IssueDescriptionPlaceholder: 'Describe the issue',
-      IssueTitlePlaceholder: 'Issue title',
-      OpenParent: 'Open parent',
-      UnsetParentIssue: 'Unset parent issue'
-    },
-    component: { CreateIssue: 'create-issue' },
-    extensions: { EditIssueHeader: 'edit-issue-header', EditIssueTitle: 'edit-issue-title' }
-  }),
-  { virtual: true }
-)
+jest.mock('../../../../plugin', () => ({
+  __esModule: true,
+  class: { Issue: ISSUE_CLASS },
+  ids: { NoParent: mockNoParent },
+  icon: { Parent: 'parent', UnsetParent: 'unset-parent' },
+  string: {
+    AddParentIssue: 'Add parent issue',
+    AllIssues: 'All issues',
+    IssueDescriptionPlaceholder: 'Describe the issue',
+    IssueTitlePlaceholder: 'Issue title',
+    OpenParent: 'Open parent',
+    UnsetParentIssue: 'Unset parent issue'
+  },
+  component: { CreateIssue: 'create-issue' },
+  extensions: { EditIssueHeader: 'edit-issue-header', EditIssueTitle: 'edit-issue-title' }
+}))
 
 jest.mock('../../../../utils', () => ({
   canEditIssue: async () => false,

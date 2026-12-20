@@ -45,7 +45,7 @@ jest.mock(
 jest.mock(
   '@hcengineering/platform',
   () => ({
-    getResource: async () => mockShouldScrollToActivity()
+    getResource: async () => mockShouldScrollToActivity
   }),
   { virtual: true }
 )
@@ -105,11 +105,11 @@ async function wait (ms: number): Promise<void> {
   })
 }
 
+// Gives the panel time to position its content: it waits for the height of the content to settle.
 async function waitFor (content: HTMLElement, expected: number): Promise<void> {
   for (let i = 0; i < 300 && content.scrollTop !== expected; i++) {
     await wait(10)
   }
-  if (content.scrollTop !== expected) throw new Error(`The content did not reach the scroll position ${expected}`)
 }
 
 function openPanel (): HTMLElement {
@@ -133,16 +133,16 @@ async function update (): Promise<void> {
   await settle()
 }
 
-// The panel waits for the height of its content to settle before it positions the content.
+// Positions the content for the current address after an update of the panel.
 async function position (content: HTMLElement, expected: number): Promise<void> {
   await update()
   await waitFor(content, expected)
+  expect(content.scrollTop).toBe(expected)
 }
 
 describe('the scroll position of a panel with an activity feed', () => {
   it('starts at the top when a page opens without a message target', async () => {
     const content = openPanel()
-    await settle()
     content.scrollTop = 300
 
     await position(content, 0)
@@ -177,7 +177,6 @@ describe('the scroll position of a panel with an activity feed', () => {
 
   it('returns to the saved position of a page after visiting another page', async () => {
     const content = openPanel()
-    await settle()
     content.scrollTop = 300
     await position(content, 0)
     scrollTo(content, 480)

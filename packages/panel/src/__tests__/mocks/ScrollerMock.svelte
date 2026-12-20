@@ -6,6 +6,10 @@
 
   const dispatch = createEventDispatcher<{ divScrollTop: number }>()
 
+  function reportScroll (): void {
+    dispatch('divScrollTop', divScroll?.scrollTop ?? 0)
+  }
+
   // A browser shows the top of the content for a position it does not know. jsdom would keep NaN instead.
   function likeBrowser (node: HTMLElement): void {
     let top = 0
@@ -20,11 +24,6 @@
   }
 </script>
 
-<div
-  class="scrollerMock"
-  use:likeBrowser
-  bind:this={divScroll}
-  on:scroll={() => dispatch('divScrollTop', divScroll?.scrollTop ?? 0)}
->
+<div class="scrollerMock" use:likeBrowser bind:this={divScroll} on:scroll={reportScroll}>
   <slot />
 </div>
