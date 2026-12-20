@@ -35,6 +35,11 @@
   const category = popupCategory || generateId()
   const nextCategory = generateId()
 
+  function closeActionPopup(): void {
+    actionPopupTarget = undefined
+    closePopup(category)
+  }
+
   const keyDown = (ev: KeyboardEvent): void => {
     if (ev.key === 'Tab') {
       dispatch('close')
@@ -60,7 +65,7 @@
     }
     if (ev.key === 'ArrowLeft') {
       dispatch('update', 'left')
-      closePopup(category)
+      closeActionPopup()
       ev.preventDefault()
       ev.stopPropagation()
     }
@@ -78,15 +83,14 @@
     activeElement?.focus()
   })
   onDestroy(() => {
-    closePopup(category)
+    closeActionPopup()
   })
 
   function showActionPopup(action: Action | undefined, target: HTMLElement | undefined, isPopupHidden?: boolean): void {
     if (action === undefined || target === undefined) return
     if (actionPopupTarget === target && action.component !== undefined && !isPopupHidden) return
-    closePopup(category)
+    closeActionPopup()
     closePopup(nextCategory)
-    actionPopupTarget = undefined
 
     if (action.component !== undefined && !isPopupHidden) {
       actionPopupTarget = target
@@ -99,8 +103,7 @@
         },
         (update) => {
           if (update === 'left') {
-            closePopup(category)
-            actionPopupTarget = undefined
+            closeActionPopup()
             target.focus()
           }
         },
@@ -115,8 +118,7 @@
     }
   }
   export function clearFocus(): void {
-    closePopup(category)
-    actionPopupTarget = undefined
+    closeActionPopup()
     activeElement = popup
   }
 
