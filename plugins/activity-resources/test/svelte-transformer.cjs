@@ -5,7 +5,7 @@ const sass = require('sass')
 const ts = require('typescript')
 
 module.exports = {
-  process(source, filename) {
+  process (source, filename) {
     let code = source
     if (filename.endsWith('.svelte')) {
       const javascript = source
