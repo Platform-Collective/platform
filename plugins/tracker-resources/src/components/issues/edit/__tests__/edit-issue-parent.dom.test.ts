@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { type Doc, type Ref } from '@hcengineering/core'
+import { type Class, type Doc, type Ref } from '@hcengineering/core'
 import type { Issue } from '@hcengineering/tracker'
 import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
@@ -8,7 +8,7 @@ import { get, readable, writable } from 'svelte/store'
 
 import type * as EditIssueModule from '../EditIssue.svelte'
 
-const ISSUE_CLASS = 'tracker:class:Issue'
+const ISSUE_CLASS = 'tracker:class:Issue' as Ref<Class<Issue>>
 
 const mockNoParent = 'no-parent' as Ref<Issue>
 const PARENT = { _id: 'parent' as Ref<Issue>, identifier: 'WS-12', title: 'Parent issue' }
@@ -260,7 +260,7 @@ function issue (data: { _id: Ref<Issue>, identifier: string, title: string }, at
     space: 'workspace',
     attachedTo,
     modifiedOn: 0
-  }
+  } as unknown as Issue
 }
 
 mockIssues.push(issue(PARENT, mockNoParent), issue(CHILD, PARENT._id))

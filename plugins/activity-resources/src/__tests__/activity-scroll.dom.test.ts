@@ -9,7 +9,7 @@ import { get, type Writable, writable } from 'svelte/store'
 import type * as ActivityStore from '../activity'
 import type * as ActivityModule from '../components/Activity.svelte'
 
-const TARGET = 'comment-15'
+const TARGET = 'comment-15' as Ref<ActivityMessage>
 
 function route (query?: Record<string, string | null>): Location {
   return { path: ['workbench', 'workspace', 'tracker', 'WS-7'], query }
