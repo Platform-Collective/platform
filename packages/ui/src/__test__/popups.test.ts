@@ -2,9 +2,25 @@
 import { fitPopupElement, fitPopupPositionedElement } from '../popups'
 import type { DeviceOptions, PopupAlignment } from '../types'
 
-const device = { docHeight: 900 } as DeviceOptions
+const device: DeviceOptions = {
+  docWidth: 1440,
+  docHeight: 900,
+  isPortrait: false,
+  isMobile: false,
+  navigator: { visible: true, float: false, direction: 'vertical' },
+  fontSize: 16,
+  size: 'xl',
+  sizes: { xs: false, sm: false, md: false, lg: false, xl: true, xxl: false },
+  minWidth: false,
+  twoRows: false,
+  firstDayOfWeek: 1
+}
 
-function fitMeasuredPopup (element: PopupAlignment | undefined, width: number, height: number): Record<string, string | number> {
+function fitMeasuredPopup (
+  element: PopupAlignment | undefined,
+  width: number,
+  height: number
+): Record<string, string | number> {
   return fitPopupElement(document.createElement('div'), device, element, undefined, width, height).props
 }
 
@@ -22,22 +38,28 @@ describe('fitPopupElement with measured dimensions', () => {
   it.each([
     { width: 320, height: 180, expectedLeft: 'calc(50% - 160px)', expectedTop: 'calc(50% - 90px)' },
     { width: 641, height: 301, expectedLeft: 'calc(50% - 320.5px)', expectedTop: 'calc(50% - 150.5px)' }
-  ])('centers a $width × $height center popup horizontally and vertically', ({ width, height, expectedLeft, expectedTop }) => {
-    const props = fitMeasuredPopup('center', width, height)
+  ])(
+    'centers a $width × $height center popup horizontally and vertically',
+    ({ width, height, expectedLeft, expectedTop }) => {
+      const props = fitMeasuredPopup('center', width, height)
 
-    expect(props.left).toBe(expectedLeft)
-    expect(props.top).toBe(expectedTop)
-  })
+      expect(props.left).toBe(expectedLeft)
+      expect(props.top).toBe(expectedTop)
+    }
+  )
 
   it.each([
     { width: 320, height: 180, expectedLeft: 'calc(50% - 160px)', expectedTop: 'calc(50% - 90px)' },
     { width: 641, height: 301, expectedLeft: 'calc(50% - 320.5px)', expectedTop: 'calc(50% - 150.5px)' }
-  ])('centers a $width × $height default popup horizontally and vertically', ({ width, height, expectedLeft, expectedTop }) => {
-    const props = fitMeasuredPopup(undefined, width, height)
+  ])(
+    'centers a $width × $height default popup horizontally and vertically',
+    ({ width, height, expectedLeft, expectedTop }) => {
+      const props = fitMeasuredPopup(undefined, width, height)
 
-    expect(props.left).toBe(expectedLeft)
-    expect(props.top).toBe(expectedTop)
-  })
+      expect(props.left).toBe(expectedLeft)
+      expect(props.top).toBe(expectedTop)
+    }
+  )
 
   it('centers a middle popup horizontally', () => {
     expect(fitMeasuredPopup('middle', 641, 301).left).toBe('calc(50% - 320.5px)')
