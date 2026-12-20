@@ -40,17 +40,13 @@
       ev.preventDefault()
       ev.stopPropagation()
     }
-    const n = btns.indexOf(activeElement) ?? 0
-    if (ev.key === 'ArrowDown') {
-      if (n < btns.length - 1) {
-        activeElement = btns[n + 1]
-      }
-      ev.preventDefault()
-      ev.stopPropagation()
-    }
-    if (ev.key === 'ArrowUp') {
-      if (n > 0) {
-        activeElement = btns[n - 1]
+    const focusedIndex = btns.findIndex((button) => button === document.activeElement)
+    const n = focusedIndex >= 0 ? focusedIndex : btns.indexOf(activeElement)
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      const next = btns[n + (ev.key === 'ArrowDown' ? 1 : -1)]
+      if (next !== undefined) {
+        activeElement = next
+        if (focusedIndex >= 0) next.focus()
       }
       ev.preventDefault()
       ev.stopPropagation()
@@ -63,7 +59,7 @@
     }
     if (ev.key === 'ArrowRight') {
       dispatch('update', 'right')
-      showActionPopup(actions[n], activeElement)
+      if (n >= 0) showActionPopup(actions[n], btns[n])
       ev.preventDefault()
       ev.stopPropagation()
     }
