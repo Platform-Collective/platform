@@ -64,6 +64,16 @@ button {
   -webkit-user-select: none;
   user-select: none;
 }
+// Keep native drag handles and semantic controls free of text selection.
+[draggable='true'],
+[role='button'],
+[role='menuitem'],
+[role='separator'],
+.cursor-row-resize,
+.cursor-col-resize {
+  -webkit-user-select: none;
+  user-select: none;
+}
 input {
   min-width: 0;
   font: inherit;
@@ -888,8 +898,6 @@ a.no-line {
   font-weight: 500;
   font-size: 1rem;
   color: var(--theme-caption-color);
-  user-select: none;
-  -webkit-user-select: none;
   text-rendering: optimizeLegibility;
 }
 .trans-title {
@@ -897,8 +905,6 @@ a.no-line {
   font-weight: 600;
   font-size: .75rem;
   color: var(--theme-dark-color);
-  user-select: none;
-  -webkit-user-select: none;
   text-rendering: optimizeLegibility;
 }
 .text-16px { font-size: 16px; }

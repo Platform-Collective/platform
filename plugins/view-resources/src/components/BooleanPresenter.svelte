@@ -29,8 +29,8 @@
 <style lang="scss">
   .yesno-container {
     max-width: fit-content;
-    user-select: none;
-    -webkit-user-select: none;
+    user-select: text;
+    -webkit-user-select: text;
 
     span {
       width: 1.6rem;

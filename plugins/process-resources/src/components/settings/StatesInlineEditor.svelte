@@ -69,8 +69,8 @@
     font-weight: 500;
     font-size: 1rem;
     color: var(--theme-caption-color);
-    -webkit-user-select: none;
-    user-select: none;
+    -webkit-user-select: text;
+    user-select: text;
     border-bottom: 1px solid var(--theme-divider-color);
   }
 </style>

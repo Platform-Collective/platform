@@ -1203,8 +1203,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    user-select: none;
-    -webkit-user-select: none;
   }
   .ac-header__counter {
     flex-shrink: 0;
@@ -1225,8 +1223,6 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-    user-select: none;
-    -webkit-user-select: none;
   }
 
   .ac-header__icon-button {
