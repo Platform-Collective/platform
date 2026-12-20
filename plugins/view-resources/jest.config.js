@@ -1,12 +1,27 @@
+// SPDX-License-Identifier: EPL-2.0
+
 module.exports = {
-  preset: 'ts-jest',
-  testEnvironment: 'node',
-  testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
-  // stores.ts (exercised by the result-count owner-token test) imports
-  // `svelte/store`, which ships as ESM and cannot be required under the ts-jest
-  // CommonJS runtime with the repo's pnpm layout. Map it to a faithful local
-  // stand-in, mirroring the @hcengineering/presentation package.
-  moduleNameMapper: {
-    '^svelte/store$': '<rootDir>/src/__mocks__/svelte-store.ts'
-  }
+  projects: [
+    {
+      displayName: 'node',
+      preset: 'ts-jest',
+      testEnvironment: 'node',
+      testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
+      testPathIgnorePatterns: ['.*list-item-selection\\.test\\.ts$'],
+      moduleNameMapper: {
+        '^svelte/store$': '<rootDir>/src/__mocks__/svelte-store.ts'
+      }
+    },
+    {
+      displayName: 'svelte-dom',
+      preset: 'ts-jest',
+      testEnvironment: 'jsdom',
+      testMatch: ['**/list-item-selection.test.ts'],
+      transform: {
+        '^.+\\.ts$': 'ts-jest',
+        '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'
+      },
+      transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
+    }
+  ]
 }

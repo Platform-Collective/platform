@@ -8,7 +8,12 @@ module.exports = {
       preset: 'ts-jest',
       testEnvironment: 'node',
       testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
-      testPathIgnorePatterns: ['.*drawing\\.test\\.ts$', '.*externalGif\\.test\\.ts$', '.*gifSettings\\.test\\.ts$']
+      testPathIgnorePatterns: [
+        '.*drawing\\.test\\.ts$',
+        '.*externalGif\\.test\\.ts$',
+        '.*gifSettings\\.test\\.ts$',
+        '.*nav-link-selection\\.test\\.ts$'
+      ]
     },
     // configuration for drawing tests (jsdom environment)
     {
@@ -37,7 +42,7 @@ module.exports = {
       displayName: 'svelte-dom',
       preset: 'ts-jest',
       testEnvironment: 'jsdom',
-      testMatch: ['**/externalGif.test.ts', '**/gifSettings.test.ts'],
+      testMatch: ['**/externalGif.test.ts', '**/gifSettings.test.ts', '**/nav-link-selection.test.ts'],
       transform: {
         '^.+\\.ts$': 'ts-jest',
         '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs'
