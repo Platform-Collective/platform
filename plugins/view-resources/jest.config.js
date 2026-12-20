@@ -7,7 +7,7 @@ module.exports = {
       preset: 'ts-jest',
       testEnvironment: 'node',
       testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
-      testPathIgnorePatterns: ['.*list-item-selection\\.test\\.ts$'],
+      testPathIgnorePatterns: ['.*list-item-selection\\.test\\.ts$', '.*doc-nav-link-selection\\.test\\.ts$'],
       moduleNameMapper: {
         '^svelte/store$': '<rootDir>/src/__mocks__/svelte-store.ts'
       }
@@ -16,7 +16,7 @@ module.exports = {
       displayName: 'svelte-dom',
       preset: 'ts-jest',
       testEnvironment: 'jsdom',
-      testMatch: ['**/list-item-selection.test.ts'],
+      testMatch: ['**/list-item-selection.test.ts', '**/doc-nav-link-selection.test.ts'],
       transform: {
         '^.+\\.ts$': 'ts-jest',
         '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'

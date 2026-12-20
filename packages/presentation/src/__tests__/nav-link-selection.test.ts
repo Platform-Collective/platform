@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import { type Location, navigate } from '@hcengineering/ui'
+
 import NavLinkSelectionFixture from './NavLinkSelectionFixture.svelte'
 
+const mockMetadata = new Map<unknown, unknown>([
+  ['front-url', 'http://localhost'],
+  ['routes', new Map([['tracker', 'tracker:plugin']])]
+])
 const onClick = jest.fn()
 
-jest.mock('@hcengineering/platform', () => ({ getMetadata: jest.fn() }))
+jest.mock('@hcengineering/platform', () => ({
+  getMetadata: (key: string) => mockMetadata.get(key)
+}))
 jest.mock('../plugin', () => ({ __esModule: true, default: { metadata: { FrontUrl: 'front-url' } } }))
 jest.mock('@hcengineering/ui', () => ({
   __esModule: true,
@@ -12,15 +20,25 @@ jest.mock('@hcengineering/ui', () => ({
   closePopup: jest.fn(),
   closeTooltip: jest.fn(),
   navigate: jest.fn(),
-  parseLocation: jest.fn()
+  parseLocation: (url: URL): Location => ({ path: url.pathname.split('/').filter((segment) => segment !== '') })
 }))
 
-const components: NavLinkSelectionFixture[] = []
+interface FixtureProps {
+  href?: string
+  onClick?: ((event: MouseEvent) => void) | undefined
+  noSelect?: boolean
+}
 
-function render (noSelect = false): HTMLAnchorElement {
+const components: NavLinkSelectionFixture[] = []
+const documentIntercepts: EventListener[] = []
+
+function render (props: FixtureProps = {}): HTMLAnchorElement {
   const target = document.createElement('div')
   document.body.appendChild(target)
-  const component = new NavLinkSelectionFixture({ target, props: { onClick, noSelect } })
+  const component = new NavLinkSelectionFixture({
+    target,
+    props: { href: '#issue', onClick: undefined, noSelect: false, ...props }
+  })
   components.push(component)
   const link = target.querySelector('a')
   if (link === null) throw new Error('Missing link')
@@ -33,88 +51,190 @@ function selectText (link: HTMLAnchorElement): void {
   const range = document.createRange()
   range.selectNodeContents(text)
   const selection = window.getSelection()
-  selection?.removeAllRanges()
-  selection?.addRange(range)
+  if (selection === null) throw new Error('Missing selection')
+  selection.removeAllRanges()
+  selection.addRange(range)
+  if (selection.toString() !== 'Issue title') throw new Error('Selection was not applied')
 }
 
-function click (link: HTMLAnchorElement, detail = 1, init: MouseEventInit = {}): void {
-  link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail, ...init }))
+function click (link: HTMLAnchorElement, detail = 1, init: MouseEventInit = {}): MouseEvent {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail, ...init })
+  link.dispatchEvent(event)
+  return event
+}
+
+// Records whether a click reaches the document uncancelled and stops it there, so that jsdom does not leave the page.
+function interceptAtDocument (): jest.Mock<void, [MouseEvent]> {
+  const intercept = jest.fn((event: MouseEvent) => {
+    event.preventDefault()
+  })
+  document.addEventListener('click', intercept)
+  documentIntercepts.push(intercept)
+  return intercept
 }
 
 beforeEach(() => {
-  jest.useFakeTimers()
+  history.replaceState(null, '', '/')
   onClick.mockClear()
+  jest.mocked(navigate).mockClear()
 })
 
 afterEach(() => {
   for (const component of components.splice(0)) component.$destroy()
+  for (const intercept of documentIntercepts.splice(0)) document.removeEventListener('click', intercept)
   window.getSelection()?.removeAllRanges()
   document.body.replaceChildren()
-  jest.useRealTimers()
 })
 
-test('a click on selected link text does not navigate', () => {
+test('a click that ends on selected link text does not follow the link', () => {
   const link = render()
+  const surrounding = jest.fn()
+  link.parentElement?.addEventListener('click', surrounding)
   selectText(link)
-  const selection = window.getSelection()
-  const range = selection?.getRangeAt(0)
-  expect({
-    text: selection?.toString(),
-    collapsed: selection?.isCollapsed,
-    contained: range !== undefined && link.contains(range.commonAncestorContainer)
-  }).toEqual({ text: 'Issue title', collapsed: false, contained: true })
+
+  const event = click(link)
+
+  expect(event.defaultPrevented).toBe(true)
+  expect(surrounding).not.toHaveBeenCalled()
+  expect(window.location.hash).toBe('')
+})
+
+test('a click without a selection follows the link in the browser', () => {
+  const link = render()
+
+  const event = click(link)
+
+  expect(event.defaultPrevented).toBe(false)
+  expect(window.location.hash).toBe('#issue')
+})
+
+test('a relative address is left to the browser', () => {
+  // The document link shows this address until the resolved address arrives.
+  const href = '#tracker%3Acomponent%3AEditIssue%7Ctracker%3Aissue%3A1%7Ccontent'
+  const link = render({ href })
+
+  const event = click(link)
+
+  expect(event.defaultPrevented).toBe(false)
+  expect(window.location.hash).toBe(href)
+})
+
+test('an address of the same origin outside the registered routes is left to the browser', () => {
+  const link = render({ href: 'http://localhost/#unregistered' })
+
+  const event = click(link)
+
+  expect(event.defaultPrevented).toBe(false)
+  expect(window.location.hash).toBe('#unregistered')
+})
+
+test('an external address is left to the browser', () => {
+  const reached = interceptAtDocument()
+  const link = render({ href: 'https://elsewhere.example/page' })
+
+  const event = click(link)
+
+  expect(event.defaultPrevented).toBe(false)
+  expect(reached).toHaveBeenCalledTimes(1)
+})
+
+test('an address of a registered route is navigated in the application', () => {
+  const reached = interceptAtDocument()
+  const link = render({ href: 'http://localhost/tracker/ISSUE-1' })
+
+  const event = click(link)
+
+  expect(event.defaultPrevented).toBe(true)
+  expect(navigate).toHaveBeenCalledTimes(1)
+  expect(navigate).toHaveBeenCalledWith({ path: ['tracker', 'ISSUE-1'] })
+  expect(reached).not.toHaveBeenCalled()
+})
+
+test('a click without a selection calls the callback at once', () => {
+  const link = render({ onClick })
+
+  const event = click(link)
+
+  expect(onClick).toHaveBeenCalledTimes(1)
+  expect(onClick).toHaveBeenCalledWith(event)
+  expect(event.defaultPrevented).toBe(true)
+})
+
+test('a click that ends on selected link text does not call the callback', () => {
+  const link = render({ onClick })
+  selectText(link)
 
   click(link)
-  jest.runAllTimers()
 
   expect(onClick).not.toHaveBeenCalled()
 })
 
-test('a click without a selection navigates', () => {
-  const link = render()
-
-  click(link)
-  jest.runAllTimers()
-
-  expect(onClick).toHaveBeenCalledTimes(1)
-})
-
-test('keyboard activation still navigates while link text is selected', () => {
+test('keyboard activation follows the link while text is selected', () => {
   const link = render()
   selectText(link)
 
-  click(link, 0)
+  const event = click(link, 0)
 
-  expect(onClick).toHaveBeenCalledTimes(1)
+  expect(event.defaultPrevented).toBe(false)
+  expect(window.location.hash).toBe('#issue')
 })
 
-test('modifier activation still navigates while link text is selected', () => {
+it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
+  'a %s click keeps the browser behavior while text is selected',
+  (modifier) => {
+    const link = render()
+    selectText(link)
+
+    const event = click(link, 1, { [modifier]: true })
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(window.location.hash).toBe('#issue')
+  }
+)
+
+test('a shift-click is cancelled by a selection inside the link', () => {
   const link = render()
   selectText(link)
 
-  click(link, 1, { ctrlKey: true })
+  const event = click(link, 1, { shiftKey: true })
 
-  expect(onClick).toHaveBeenCalledTimes(1)
+  expect(event.defaultPrevented).toBe(true)
+  expect(window.location.hash).toBe('')
 })
 
-test('a double-click that selects link text does not navigate', () => {
+test('a shift-click without a selection is left to the browser', () => {
   const link = render()
 
-  click(link)
-  selectText(link)
-  click(link, 2)
-  jest.runAllTimers()
+  const event = click(link, 1, { shiftKey: true })
 
-  expect(onClick).not.toHaveBeenCalled()
+  expect(event.defaultPrevented).toBe(false)
+  expect(window.location.hash).toBe('#issue')
 })
 
-test('an ordinary click on a nonselectable link remains synchronous', () => {
-  const link = render(true)
+test('the first click of a double-click follows the link and the second one finds the word selected', () => {
+  const link = render({ href: 'http://localhost/tracker/ISSUE-1' })
 
-  click(link)
+  const first = click(link, 1)
+  selectText(link)
+  const second = click(link, 2)
 
-  expect(link.draggable).toBe(true)
-  expect(link.classList.contains('noSelect')).toBe(true)
+  expect(first.defaultPrevented).toBe(true)
+  expect(second.defaultPrevented).toBe(true)
+  expect(navigate).toHaveBeenCalledTimes(1)
+})
+
+test('a selectable link is not draggable, so that dragging selects its text', () => {
+  const link = render()
+
+  expect(link.getAttribute('draggable')).toBe('false')
+  expect(link.classList.contains('select-text')).toBe(true)
+  expect(link.classList.contains('noSelect')).toBe(false)
+})
+
+test('a nonselectable link keeps its text nonselectable and stays draggable', () => {
+  const link = render({ noSelect: true })
+
+  expect(link.getAttribute('draggable')).toBe('true')
   expect(link.classList.contains('select-text')).toBe(false)
-  expect(onClick).toHaveBeenCalledTimes(1)
+  expect(link.classList.contains('noSelect')).toBe(true)
 })

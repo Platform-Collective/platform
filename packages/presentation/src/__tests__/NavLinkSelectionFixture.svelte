@@ -2,8 +2,9 @@
 <script lang="ts">
   import NavLink from '../components/NavLink.svelte'
 
-  export let onClick: (event: MouseEvent) => void
+  export let href: string | undefined = '#issue'
+  export let onClick: ((event: MouseEvent) => void) | undefined = undefined
   export let noSelect: boolean = false
 </script>
 
-<NavLink href="#issue" {onClick} {noSelect}>Issue title</NavLink>
+<NavLink {href} {onClick} {noSelect}>Issue title</NavLink>
