@@ -106,7 +106,13 @@
   }
 
   function hoverTarget(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
-    if (focusSpeed && target !== activeElement) {
+    if (!focusSpeed) return
+
+    const focused = document.activeElement
+    if (focused !== target && btns.some((button) => button === focused)) {
+      target.focus({ preventScroll: true })
+    }
+    if (target !== activeElement) {
       activateTarget(action, target, isPopupHidden)
     }
   }
