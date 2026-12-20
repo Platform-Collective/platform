@@ -110,7 +110,7 @@
       issueId = resolved ?? (id as Ref<Issue>)
       lastId ??= issueId
     } catch (err) {
-      if (request === issueIdRequest) Analytics.handleError(err)
+      if (request === issueIdRequest) Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
     }
   }
 
