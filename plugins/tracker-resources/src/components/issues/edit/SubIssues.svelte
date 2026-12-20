@@ -13,6 +13,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { Ref } from '@hcengineering/core'
+  import { createQuery } from '@hcengineering/presentation'
   import { Issue, trackerId } from '@hcengineering/tracker'
   import {
     Button,
@@ -23,8 +25,9 @@
     navigate,
     showPopup
   } from '@hcengineering/ui'
-  import { createFilter, restrictionStore, setFilters } from '@hcengineering/view-resources'
+  import { createFilter, restrictionStore, setFilters, statusStore } from '@hcengineering/view-resources'
   import tracker from '../../../plugin'
+  import { countCompletedSubIssues } from '../../../sub-issue-progress'
   import LinkSubIssueActionPopup from '../../LinkSubIssueActionPopup.svelte'
   import HierarchyAddPopup from '../HierarchyAddPopup.svelte'
   import QueryIssuesList from './QueryIssuesList.svelte'
@@ -34,7 +37,31 @@
 
   export let focusIndex = -1
 
-  let size = issue.subIssues
+  const progressQuery = createQuery()
+  let subIssues: Array<Pick<Issue, 'status'>> = []
+
+  function updateSubIssues(issueId: Ref<Issue>, hasChildren: boolean): void {
+    subIssues = []
+    if (hasChildren) {
+      progressQuery.query(
+        tracker.class.Issue,
+        { attachedTo: issueId },
+        (result) => {
+          subIssues = result
+        },
+        // The progress needs the statuses of all sub-issues. The list below may be filtered.
+        { projection: { _id: 1, attachedTo: 1, status: 1 } }
+      )
+    } else {
+      progressQuery.unsubscribe()
+    }
+  }
+
+  $: issueId = issue._id
+  $: hasChildren = issue.subIssues > 0
+  $: updateSubIssues(issueId, hasChildren)
+  $: total = subIssues.length
+  $: completed = countCompletedSubIssues(subIssues, $statusStore.byId)
 
   /**
    * Sub-issue add chooser: same pattern as EditIssue's parent-chooser —
@@ -62,22 +89,21 @@
   createParams={{ space: issue.space, parentIssue: issue }}
   createLabel={tracker.string.AddSubIssues}
   customAddAction={openSubChooser}
-  hasSubIssues={issue.subIssues > 0}
+  hasSubIssues={total > 0}
   {focusIndex}
   {shouldSaveDraft}
-  on:docs={(evt) => {
-    size = evt.detail.length
-  }}
 >
   <svelte:fragment slot="chevron">
-    <Label label={tracker.string.SubIssuesList} params={{ subIssues: size }} />
+    <span style:white-space="nowrap">
+      <Label label={tracker.string.SubIssuesListProgress} params={{ completed, total }} />
+    </span>
   </svelte:fragment>
   <svelte:fragment slot="buttons">
     {#if !$restrictionStore.disableNavigation}
       <Button
         icon={IconScaleFull}
         kind={'ghost'}
-        disabled={size === 0}
+        disabled={total === 0}
         showTooltip={{ label: tracker.string.OpenSubIssues, direction: 'bottom' }}
         on:click={() => {
           const filter = createFilter(tracker.class.Issue, 'attachedTo', [issue._id])
