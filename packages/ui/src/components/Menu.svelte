@@ -91,7 +91,13 @@
         (evt) => {
           dispatch('close')
         },
-        undefined,
+        // A menu in the submenu is left with the left arrow: close the submenu and focus its row again.
+        (update) => {
+          if (update === 'left') {
+            closePopup(category)
+            target.focus()
+          }
+        },
         { category, overlay: false }
       )
     }
