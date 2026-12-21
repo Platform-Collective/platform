@@ -5,7 +5,6 @@ import chunter, { type ChatMessage, type ThreadMessage } from '@hcengineering/ch
 import contact, { type Employee, type Person, type PersonSpace, type SocialIdentity } from '@hcengineering/contact'
 import core, {
   AccountRole,
-  assertUpdateShape,
   TxFactory,
   TxProcessor,
   type AccountUuid,
@@ -279,7 +278,8 @@ async function applyPostedUpdate (
   const result = await OnActionRequest([tx], control)
   for (const derived of result) {
     if (derived._class === core.class.TxUpdateDoc) {
-      assertUpdateShape((derived as TxUpdateDoc<Doc>).operations)
+      const keys = Object.keys((derived as TxUpdateDoc<Doc>).operations)
+      expect(keys.every((key) => key.startsWith('$')) || keys.every((key) => !key.startsWith('$'))).toBe(true)
     }
   }
   return result
