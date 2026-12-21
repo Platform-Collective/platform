@@ -33,7 +33,8 @@ describe('issue request header extension', () => {
     createCoreModel(builder)
     createModel(builder)
 
-    expect(getRegistrations(builder, tracker.extensions.EditIssueHeader).map(({ attributes }) => attributes.component))
-      .toEqual([actionRequest.component.IssueActionRequests])
+    expect(
+      getRegistrations(builder, tracker.extensions.EditIssueHeader).map(({ attributes }) => attributes.component)
+    ).toEqual([actionRequest.component.IssueActionRequests])
   })
 })
