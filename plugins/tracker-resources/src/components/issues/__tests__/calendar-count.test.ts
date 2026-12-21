@@ -5,6 +5,7 @@ import type { DocumentQuery } from '@hcengineering/core'
 import type { Issue } from '@hcengineering/tracker'
 import { setResultCount } from '@hcengineering/view-resources'
 import { tick } from 'svelte'
+import type * as Store from 'svelte/store'
 
 import CalendarView from '../CalendarView.svelte'
 
@@ -50,14 +51,14 @@ jest.mock('@hcengineering/ui', () => {
     Button: component,
     Label: component,
     MonthCalendar: component,
-    themeStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').readable({ language: 'en' }),
+    themeStore: jest.requireActual<typeof Store>('svelte/store').readable({ language: 'en' }),
     default: { string: { Back: 'Back', Next: 'Next', Today: 'Today' } }
   }
 })
 jest.mock('@hcengineering/view-resources', () => ({
   claimResultCountOwner: () => ({}),
   releaseResultCountOwner: () => {},
-  restrictionStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').readable({}),
+  restrictionStore: jest.requireActual<typeof Store>('svelte/store').readable({}),
   setResultCount: jest.fn()
 }))
 jest.mock('../../../plugin', () => ({ __esModule: true, default: { class: { Issue: 'Issue' }, string: {} } }))
