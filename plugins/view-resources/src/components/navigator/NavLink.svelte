@@ -81,7 +81,14 @@
 {#if disabled}
   <slot />
 {:else}
-  <a class:noUnderline class="noBold" style:flex-shrink={shrink} {href} on:click={clickHandler} on:auxclick={clickHandler}>
+  <a
+    class:noUnderline
+    class="noBold"
+    style:flex-shrink={shrink}
+    {href}
+    on:click={clickHandler}
+    on:auxclick={clickHandler}
+  >
     <slot />
   </a>
 {/if}

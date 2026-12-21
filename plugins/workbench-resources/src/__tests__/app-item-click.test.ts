@@ -39,12 +39,15 @@ interface RenderedItem {
 const rendered: RenderedItem[] = []
 const standaloneItems: AppItem[] = []
 
-function render (props: {
-  disabled?: boolean
-  loading?: boolean
-  size: 'large' | 'small'
-  tooltipLabel?: IntlString
-}, app: string = 'tracker'): RenderedItem {
+function render (
+  props: {
+    disabled?: boolean
+    loading?: boolean
+    size: 'large' | 'small'
+    tooltipLabel?: IntlString
+  },
+  app: string = 'tracker'
+): RenderedItem {
   const target = document.createElement('div')
   document.body.appendChild(target)
   const navLink = new NavLink({ target, props: { app } })
