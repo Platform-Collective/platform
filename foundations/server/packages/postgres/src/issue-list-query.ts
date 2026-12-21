@@ -13,7 +13,7 @@ export function issueDuePredicate (
     ? `(CASE WHEN jsonb_typeof(${domain}."data" -> 'dueDate') = 'number'
         THEN (${domain}."data" ->> 'dueDate')::numeric END)`
     : `${domain}."dueDate"`
-  const noon = `mod(${due}, ${MILLISECONDS_PER_DAY}) = ${CALENDAR_DATE_UTC_NOON}`
+  const noon = `mod(${due} - ${CALENDAR_DATE_UTC_NOON}, ${MILLISECONDS_PER_DAY}) = 0`
   const bounds = (start: number | undefined, end: number): string =>
     `${start === undefined ? '' : `${due} >= ${bind(start, '::bigint')} AND `}${due} < ${bind(end, '::bigint')}`
   return (

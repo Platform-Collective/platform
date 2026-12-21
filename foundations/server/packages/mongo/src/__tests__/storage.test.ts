@@ -119,6 +119,14 @@ describe('mongo operations', () => {
       $issueDueCalendar: [{ ...range, exclude: true }]
     })
     expect(outside.map(({ name }) => name).sort()).toEqual(['next', 'undated'])
+    const next = outside.find(({ name }) => name === 'next')
+    if (next === undefined) throw new Error('Expected the issue at the exclusive end')
+    expect(
+      await serverStorage.findAll(ctx, issueClass, { _id: next._id, $issueDueCalendar: [range] })
+    ).toHaveLength(0)
+    expect(
+      await serverStorage.findAll(ctx, issueClass, { _id: next._id, $issueDueCalendar: [{ ...range, exclude: true }] })
+    ).toHaveLength(1)
   })
 
   it('charges bounded batch adapter reads including security grouping', async () => {

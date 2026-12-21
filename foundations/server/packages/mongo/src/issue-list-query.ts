@@ -5,7 +5,7 @@ import type { Document } from 'mongodb'
 
 export function issueDueExpression (value: unknown): Document | false {
   if (!Array.isArray(value) || value.length === 0 || value.length > 24) return false
-  const noon = { $eq: [{ $mod: ['$dueDate', MILLISECONDS_PER_DAY] }, CALENDAR_DATE_UTC_NOON] }
+  const noon = { $eq: [{ $mod: [{ $subtract: ['$dueDate', CALENDAR_DATE_UTC_NOON] }, MILLISECONDS_PER_DAY] }, 0] }
   const bounds = (start: number | undefined, end: number): Document | false => ({
     $and: [...(start === undefined ? [] : [{ $gte: ['$dueDate', start] }]), { $lt: ['$dueDate', end] }]
   })

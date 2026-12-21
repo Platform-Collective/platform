@@ -1022,7 +1022,7 @@ abstract class MongoAdapterBase implements DbAdapter {
 
             let doc: WithId<Document> | null
 
-            if (typeof fQuery._id === 'string') {
+            if (typeof fQuery._id === 'string' && query.$issueDueCalendar === undefined) {
               doc = await coll.findOne({ _id: fQuery._id }, findOptions)
               if (doc != null && matchQuery([doc as unknown as Doc], query, _class, this.hierarchy).length === 0) {
                 doc = null

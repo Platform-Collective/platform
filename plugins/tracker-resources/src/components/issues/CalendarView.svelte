@@ -18,6 +18,7 @@
   import {
     getCalendarDayKey,
     getCalendarQueryWindow,
+    getDueDateLoadRange,
     groupIssuesByCalendarDay,
     moveCalendarMonth,
     moveIssueToCalendarDay
@@ -59,11 +60,12 @@
   $: baseQuery = mergeQueries(query, space === undefined ? {} : { space })
   $: showArchived = viewOptions?.hideArchived === false
   $: calendarWindow = getCalendarQueryWindow(currentDate)
+  $: loadRange = getDueDateLoadRange(calendarWindow)
   // Equivalent requests keep their active subscription and may never produce another callback.
   $: if (
     issueQuery.query(
       tracker.class.Issue,
-      mergeQueries(baseQuery, { dueDate: { $gte: calendarWindow.start, $lt: calendarWindow.end } }),
+      mergeQueries(baseQuery, { dueDate: { $gte: loadRange.start, $lt: loadRange.end } }),
       (result) => {
         windowIssues = result
         windowIssuesLoaded = true
@@ -76,7 +78,7 @@
   $: if (
     spanningQuery.query(
       tracker.class.Issue,
-      mergeQueries(baseQuery, { dueDate: { $gte: calendarWindow.end }, startDate: { $lt: calendarWindow.end } }),
+      mergeQueries(baseQuery, { dueDate: { $gte: loadRange.end }, startDate: { $lt: loadRange.end } }),
       (result) => {
         spanningIssues = result
         spanningIssuesLoaded = true
