@@ -149,15 +149,20 @@
     }
   }
 
-  async function resolveDraftAttachment(id: Ref<Attachment>): Promise<void> {
+  async function resolveDraftAttachment(id: Ref<Attachment>): Promise<boolean> {
+    if (!unresolvedDraftAttachments.has(id)) return true
     while (unresolvedDraftAttachments.has(id) && !disposed) {
       await tick()
       await existingAttachmentsReady
     }
+    return !unresolvedDraftAttachments.has(id)
   }
 
-  $: if (Array.from(new Set([...attachments.keys(), ...Array.from(removedAttachments).map((item) => item._id)])).length > 0) {
-    finishExistingAttachmentsQuery?.()
+  $: if (
+    Array.from(new Set([...attachments.keys(), ...Array.from(removedAttachments).map((item) => item._id)])).length > 0
+  ) {
+    const previousReady = existingAttachmentsReady
+    const previousFinish = finishExistingAttachmentsQuery
     let finish = (): void => {}
     existingAttachmentsReady = new Promise<void>((resolve) => {
       finish = resolve
@@ -187,10 +192,15 @@
       }
     )
     if (queried === false) {
-      markExistingAttachments(existingAttachments)
-      unresolvedDraftAttachments.clear()
-      finish()
-      if (finishExistingAttachmentsQuery === finish) finishExistingAttachmentsQuery = undefined
+      existingAttachmentsReady = previousReady
+      finishExistingAttachmentsQuery = previousFinish
+      if (previousFinish === undefined) {
+        markExistingAttachments(existingAttachments)
+        unresolvedDraftAttachments.clear()
+        existingAttachmentsReady = Promise.resolve()
+      }
+    } else {
+      previousFinish?.()
     }
   } else {
     existingAttachments = []
@@ -431,14 +441,15 @@
     }
   }
 
-  async function saveAttachment(doc: Attachment): Promise<void> {
-    await resolveDraftAttachment(doc._id)
+  async function saveAttachment(doc: Attachment): Promise<boolean> {
+    if (!(await resolveDraftAttachment(doc._id))) return false
     if (existingAttachments.includes(doc._id)) {
       originalAttachments.add(doc._id)
     } else {
       await client.addCollection(attachment.class.Attachment, space, objectId, _class, 'attachments', doc, doc._id)
     }
     newAttachments.delete(doc._id)
+    return true
   }
 
   function toFiles(list: FileList | null | undefined): File[] {
@@ -476,8 +487,8 @@
     dispatch('update', { message: content, attachments: attachments.size })
   }
 
-  async function deleteAttachment(attachment: Attachment): Promise<void> {
-    await resolveDraftAttachment(attachment._id)
+  async function deleteAttachment(attachment: Attachment): Promise<boolean> {
+    if (!(await resolveDraftAttachment(attachment._id))) return false
     if (attachment.type === 'application/link-preview') {
       urlSet.delete(getUrlKey(attachment.name))
     }
@@ -493,6 +504,7 @@
     } else {
       await deleteFile(attachment.file)
     }
+    return true
   }
 
   function discardUnsavedEdit(): void {
@@ -540,8 +552,8 @@
     await Promise.all(
       pending.map(async (attachment) => {
         try {
-          await limiter.exec(async () => await deleteAttachment(attachment))
-          removedAttachments.delete(attachment)
+          const deleted = await limiter.exec(async () => await deleteAttachment(attachment))
+          if (deleted) removedAttachments.delete(attachment)
         } catch (error) {
           reportAttachmentError(error)
         }
@@ -567,7 +579,7 @@
         if (inlineImages && disposed) return false
         if (newAttachments.has(id)) {
           try {
-            await saveAttachment(attachment)
+            if (!(await saveAttachment(attachment))) return false
             if (inlineImages) {
               originalAttachments.add(id)
               savedDuringEdit.add(id)
