@@ -104,7 +104,8 @@
     resizeAriaLabel = value
   })
 
-  $: rawConfig = (viewletPreference?.attachedTo === viewlet?._id ? viewletPreference?.config : undefined) ?? viewlet?.config ?? []
+  $: rawConfig =
+    (viewletPreference?.attachedTo === viewlet?._id ? viewletPreference?.config : undefined) ?? viewlet?.config ?? []
   $: currentConfig = viewlet === undefined ? [] : normalizeProjectColumns(rawConfig, viewlet.config)
   $: lookup = buildConfigLookup(hierarchy, tracker.class.Project, currentConfig)
   $: projectQuery.query<Project>(
@@ -409,7 +410,11 @@
                 </button>
                 {#if !collapsedGroups.has(section.id)}
                   {#each section.projects as project (project._id)}
-                    <div class="project-card" data-id="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
+                    <div
+                      class="project-card"
+                      data-id="project-overview-row"
+                      on:contextmenu={(event) => openContextMenu(event, project)}
+                    >
                       <AllProjectsProjectPresenter
                         object={project}
                         {favoriteIds}
@@ -426,7 +431,11 @@
               {/each}
             {:else}
               {#each sortedProjects as project (project._id)}
-                <div class="project-card" data-id="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
+                <div
+                  class="project-card"
+                  data-id="project-overview-row"
+                  on:contextmenu={(event) => openContextMenu(event, project)}
+                >
                   <AllProjectsProjectPresenter
                     object={project}
                     {favoriteIds}
@@ -442,7 +451,12 @@
             {/if}
           </div>
         {:else}
-          <div class="project-table" role="table" aria-label={pageAriaLabel} style:min-width={`max(100%, ${tableMinWidth}px)`}>
+          <div
+            class="project-table"
+            role="table"
+            aria-label={pageAriaLabel}
+            style:min-width={`max(100%, ${tableMinWidth}px)`}
+          >
             <div class="project-row project-header" role="row">
               {#each models as attribute (columnId(attribute))}
                 {@const sortKey = Array.isArray(attribute.sortingKey) ? attribute.sortingKey[0] : attribute.sortingKey}
@@ -481,7 +495,12 @@
               {/each}
             </div>
             {#each sortedProjects as project (project._id)}
-              <div class="project-row" role="row" data-id="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
+              <div
+                class="project-row"
+                role="row"
+                data-id="project-overview-row"
+                on:contextmenu={(event) => openContextMenu(event, project)}
+              >
                 {#each models as attribute (columnId(attribute))}
                   <div class="project-column project-value" role="cell" style={columnStyle(attribute)}>
                     <svelte:component

@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import {
-  getObjectValue,
-  SortingOrder,
-  type AccountUuid,
-  type Ref
-} from '@hcengineering/core'
+import { getObjectValue, SortingOrder, type AccountUuid, type Ref } from '@hcengineering/core'
 import type { Project } from '@hcengineering/tracker'
 import type { BuildModelKey } from '@hcengineering/view'
 
@@ -13,7 +8,9 @@ export type ProjectColumn = string | BuildModelKey
 
 export function projectColumnId (column: ProjectColumn): string {
   return typeof column === 'string'
-    ? (column === '' ? 'project' : column)
+    ? column === ''
+      ? 'project'
+      : column
     : (column.displayProps?.key ?? (column.key === '' ? 'project' : column.key))
 }
 
@@ -23,8 +20,8 @@ export function normalizeProjectColumns (config: ProjectColumn[], defaults: Proj
   const membersColumn = defaults.find((entry) => projectColumnId(entry) === 'members')
   if (projectColumn === undefined || typeof projectColumn === 'string') return config
 
-  const legacy = config.find((entry) =>
-    entry === '' || (typeof entry !== 'string' && entry.key === '' && entry.displayProps?.key === undefined)
+  const legacy = config.find(
+    (entry) => entry === '' || (typeof entry !== 'string' && entry.key === '' && entry.displayProps?.key === undefined)
   )
   if (legacy === undefined) return config
   return config.map((entry) => {

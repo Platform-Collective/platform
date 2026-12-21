@@ -19,8 +19,8 @@
   $: joinAction = member
     ? Promise.resolve(undefined)
     : filterAvailableActions(joinActions, client, object)
-      .then(([action]) => action)
-      .catch(() => undefined)
+        .then(([action]) => action)
+        .catch(() => undefined)
 </script>
 
 <div class="membership">
