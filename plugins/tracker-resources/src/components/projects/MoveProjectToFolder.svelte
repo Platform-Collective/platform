@@ -3,7 +3,7 @@
   import type { Ref } from '@hcengineering/core'
   import { Card, getClient } from '@hcengineering/presentation'
   import type { Project } from '@hcengineering/tracker'
-  import { Button, Label, Loading } from '@hcengineering/ui'
+  import { Button, Label, Loading, Status } from '@hcengineering/ui'
   import workbench, { type ProjectFolder, type ProjectFolderTree } from '@hcengineering/workbench'
   import { watchProjectFolders } from '@hcengineering/workbench-resources'
   import { onMount } from 'svelte'
@@ -23,6 +23,8 @@
   let expectedHome: Ref<ProjectFolder> | null = null
   let expectedDestinationPublic: boolean | undefined
   let shortcutFolder: Ref<ProjectFolder> | null = null
+  let expectedShortcutPublic: boolean | undefined
+  let shortcutConflict: ProjectFolderConflictError | undefined
   let initialized = false
   let error = false
   let pending = false
@@ -71,13 +73,30 @@
     }
   }
 
+  function selectShortcut(id: Ref<ProjectFolder> | null): void {
+    shortcutFolder = id
+    expectedShortcutPublic = projectFolderDestinationPublic(tree, id)
+    shortcutConflict = undefined
+  }
+
   async function submit(op: 'addReference' | 'removeReference', id: Ref<ProjectFolder> | null): Promise<void> {
     pending = true
     error = false
+    shortcutConflict = undefined
     try {
-      await changeProjectFolder(client, { op, projectId: project._id, folderId: id })
-    } catch {
-      error = true
+      await changeProjectFolder(client, {
+        op,
+        projectId: project._id,
+        folderId: id,
+        ...(op === 'addReference' ? { expectedDestinationPublic: expectedShortcutPublic } : {})
+      })
+    } catch (err) {
+      if (err instanceof ProjectFolderConflictError && err.conflict.conflict === 'destination') {
+        shortcutConflict = err
+        if (shortcutFolder === id) expectedShortcutPublic = err.conflict.isPublic
+      } else {
+        error = true
+      }
     } finally {
       pending = false
     }
@@ -105,12 +124,14 @@
     />
     <ProjectFolderPicker
       folders={tree.folders}
-      bind:value={shortcutFolder}
+      value={shortcutFolder}
+      on:change={({ detail }) => selectShortcut(detail)}
       label={tracker.string.AddProjectFolderShortcut}
     />
     <Button
       label={tracker.string.AddProjectFolderShortcut}
       disabled={shortcutFolder === null ||
+        expectedShortcutPublic === undefined ||
         shortcutFolder === homeFolder ||
         pending ||
         links.some((link) => link.folderId === shortcutFolder)}
@@ -131,7 +152,9 @@
         />
       {/if}
     {/each}
-    {#if error}
+    {#if shortcutConflict !== undefined}
+      <div role="alert"><Status status={shortcutConflict.status} overflow={false} /></div>
+    {:else if error}
       <p role="alert"><Label label={tracker.string.ProjectActionFailed} /></p>
     {/if}
   {/if}

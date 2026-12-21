@@ -420,6 +420,16 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       const [existing] = await adapter.findAll(ctx, workbench.class.FolderProjectReference, { _id: id, workspace })
       const add = params.op === 'addReference'
       if (add === (existing !== undefined)) return projectId
+      if (add) {
+        validateFolderParent(folders, folderId)
+        const conflict = destinationConflict(
+          folders,
+          folderId,
+          params.expectedDestinationPublic,
+          publicFolderIds(folders)
+        )
+        if (conflict !== undefined) return conflict
+      }
       const tx = add
         ? factory.createTxCreateDoc(
             workbench.class.FolderProjectReference,
