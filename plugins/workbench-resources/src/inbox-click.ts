@@ -13,7 +13,7 @@ export function createInboxClickHandler (
 ): (event: MouseEvent) => void {
   let lastLoc: Location | undefined
   return (event) => {
-    if (event.metaKey || event.ctrlKey) return
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const { isInbox, navigatorCollapsed, location } = getState()
     if (isInbox && navigatorCollapsed) {
       void toggleNav()

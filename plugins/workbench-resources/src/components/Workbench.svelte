@@ -108,7 +108,6 @@
   } from '@hcengineering/workbench'
   import communication from '@hcengineering/communication'
   import { getContext, onDestroy, onMount, tick } from 'svelte'
-  import { createInboxClickHandler } from '../inbox-click'
   import { subscribeMobile } from '../mobile'
   import workbench from '../plugin'
   import {
@@ -121,6 +120,7 @@
     reportWorkspaceRead,
     workspacesStore
   } from '../utils'
+  import { createInboxClickHandler } from '../inbox-click'
   import AccountPopup from './AccountPopup.svelte'
   import AppItem from './AppItem.svelte'
   import AppSwitcher from './AppSwitcher.svelte'
@@ -1072,7 +1072,7 @@
           size={appsMini ? 'small' : 'large'}
           on:click={() => showPopup(AppSwitcher, { apps }, popupPosition)}
         />
-        <a href={supportLink} target="_blank" rel="noopener noreferrer">
+        <a href={supportWidgetLoading ? undefined : supportLink} target="_blank" rel="noopener noreferrer">
           <AppItem
             icon={support.icon.Support}
             label={support.string.ContactUs}

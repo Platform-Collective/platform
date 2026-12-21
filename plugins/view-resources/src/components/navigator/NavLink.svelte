@@ -72,7 +72,7 @@
       e.stopImmediatePropagation()
       return
     }
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    if (e.type !== 'click' || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
     navigate(loc)
   }
@@ -81,7 +81,7 @@
 {#if disabled}
   <slot />
 {:else}
-  <a class:noUnderline class="noBold" style:flex-shrink={shrink} {href} on:click={clickHandler}>
+  <a class:noUnderline class="noBold" style:flex-shrink={shrink} {href} on:click={clickHandler} on:auxclick={clickHandler}>
     <slot />
   </a>
 {/if}
