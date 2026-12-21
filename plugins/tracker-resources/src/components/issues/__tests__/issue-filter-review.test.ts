@@ -2,19 +2,18 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type * as Core from '@hcengineering/core'
-import core from '@hcengineering/core'
-import type { Doc, DocumentQuery, Ref, Status } from '@hcengineering/core'
+import core, { SortingOrder } from '@hcengineering/core'
+import type { Class, Doc, DocumentQuery, Ref, Status } from '@hcengineering/core'
 import type { Issue } from '@hcengineering/tracker'
 import { resolvedLocationStore } from '@hcengineering/ui'
 import { filterStore, resultIssueCountStore } from '@hcengineering/view-resources'
-import type { Filter } from '@hcengineering/view'
+import type { Filter, ViewOptions } from '@hcengineering/view'
 import view from '@hcengineering/view'
 import { tick } from 'svelte'
+import type { ComponentConstructorOptions, SvelteComponent } from 'svelte'
 import { get } from 'svelte/store'
 import type * as Store from 'svelte/store'
 
-import ModeSelector from '../../../../../view-resources/src/components/filter/ModeSelector.svelte'
-import List from '../../../../../view-resources/src/components/list/List.svelte'
 import IssuesView from '../IssuesView.svelte'
 
 function projectionRow (id: string): Doc {
@@ -149,6 +148,24 @@ jest.mock('../../../plugin', () => ({
   }
 }))
 
+interface ListProps {
+  _class: Ref<Class<Doc>>
+  config: string[]
+  viewOptions: ViewOptions
+  query: DocumentQuery<Doc>
+}
+
+interface ComponentModule<Props extends object> {
+  default: new (options: ComponentConstructorOptions<Props>) => SvelteComponent<Props>
+}
+
+const { default: ModeSelector } = jest.requireActual<ComponentModule<{ filter: Filter }>>(
+  '../../../../../view-resources/src/components/filter/ModeSelector.svelte'
+)
+const { default: List } = jest.requireActual<ComponentModule<ListProps>>(
+  '../../../../../view-resources/src/components/list/List.svelte'
+)
+
 beforeEach(() => {
   jest.useFakeTimers()
   mockQueries.length = 0
@@ -237,9 +254,9 @@ it('retains rows after a refresh failure and clears them for a failed replacemen
   const instance = new List({
     target,
     props: {
-      _class: 'tracker:class:Issue',
+      _class: core.class.Doc,
       config: [],
-      viewOptions: { groupBy: [] },
+      viewOptions: { groupBy: [], orderBy: ['_id', SortingOrder.Ascending] },
       query: { marker: 'projection-old' }
     }
   })
