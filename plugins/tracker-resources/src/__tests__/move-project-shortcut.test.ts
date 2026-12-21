@@ -37,7 +37,13 @@ jest.mock('@hcengineering/presentation', () => ({
 }))
 jest.mock('@hcengineering/ui', () => {
   const component = jest.requireActual('./FolderDialogStub.svelte').default
-  return { Button: component, Label: component, Loading: component, Status: component, themeStore: writable({ language: 'en' }) }
+  return {
+    Button: component,
+    Label: component,
+    Loading: component,
+    Status: component,
+    themeStore: writable({ language: 'en' })
+  }
 })
 jest.mock('@hcengineering/workbench-resources', () => ({
   watchProjectFolders: (_client: unknown, update: (tree: ProjectFolderTree) => void) => folderTree.subscribe(update),
@@ -75,7 +81,9 @@ it('keeps the shortcut visibility selected before refresh and uses the conflict 
       ...params,
       expectedDestinationPublic: false
     })
-    expect(target.querySelector('[role=alert]')?.textContent).toContain(tracker.string.ProjectFolderDestinationNowPublic)
+    expect(target.querySelector('[role=alert]')?.textContent).toContain(
+      tracker.string.ProjectFolderDestinationNowPublic
+    )
     expect(target.querySelector('[role=alert]')?.textContent).toContain('Planning / Target')
     expect(domainRequest).toHaveBeenCalledTimes(1)
 
