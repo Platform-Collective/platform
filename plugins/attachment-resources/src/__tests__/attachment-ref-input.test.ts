@@ -424,6 +424,28 @@ describe('comment composer file handling', () => {
     expect(message.mock.calls[0][0].detail.attachments).toBe(2)
   })
 
+  it('allows typing while a pre-submit upload is pending', async () => {
+    const upload = deferred<undefined>()
+    uploadFile.mockImplementationOnce(async () => await upload.promise)
+    paste([new File(['image'], 'image.webp', { type: 'image/webp' })])
+    await settle()
+    const editor = target.querySelector('textarea')
+    if (editor === null) throw new Error('Missing editor')
+    const text = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'new' }] }] })
+
+    editor.value = text
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+
+    expect({ disabled: editor.disabled, value: editor.value, sendDisabled: sendButton().disabled }).toEqual({
+      disabled: false,
+      value: text,
+      sendDisabled: true
+    })
+    upload.resolve(undefined)
+    await settle()
+  })
+
   it('freezes typing and image paste while an edit is being persisted', async () => {
     const message = jest.fn()
     composer.$on('message', message)
@@ -454,6 +476,57 @@ describe('comment composer file handling', () => {
     }).toEqual({ disabled: true, uploads: 1, saves: 1, valueWhileSaving: original })
     expect(message).toHaveBeenCalledTimes(1)
     expect(message.mock.calls[0][0].detail.attachments).toBe(1)
+  })
+
+  it.each(['drop', 'file input'] as const)('rejects %s while an edit is being persisted', async (source) => {
+    const message = jest.fn()
+    composer.$on('message', message)
+    paste([new File(['image'], 'first.webp', { type: 'image/webp' })])
+    await settle()
+    const save = deferred<undefined>()
+    mockAddCollection.mockImplementationOnce(async () => await save.promise)
+    sendButton().click()
+    await settle()
+    const second = new File(['image'], 'second.webp', { type: 'image/webp' })
+
+    if (source === 'drop') {
+      const event = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [second] } })
+      target.querySelector('textarea')?.dispatchEvent(event)
+    } else {
+      const input = target.querySelector('input')
+      if (input === null) throw new Error('Missing file input')
+      Object.defineProperty(input, 'files', { value: [second] })
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    await settle()
+    save.resolve(undefined)
+    await settle()
+
+    expect(uploadFile).toHaveBeenCalledTimes(1)
+    expect(mockAddCollection).toHaveBeenCalledTimes(1)
+    expect(message.mock.calls[0][0].detail.attachments).toBe(1)
+  })
+
+  it('cleans up an upload completing during programmatic persistence without inserting it', async () => {
+    paste([new File(['image'], 'first.webp', { type: 'image/webp' })])
+    await settle()
+    const upload = deferred<undefined>()
+    uploadFile.mockImplementationOnce(async () => await upload.promise)
+    paste([new File(['image'], 'second.webp', { type: 'image/webp' })])
+    await settle()
+    const save = deferred<undefined>()
+    mockAddCollection.mockImplementationOnce(async () => await save.promise)
+
+    const saving = composer.createAttachments()
+    await settle()
+    upload.resolve(undefined)
+    await settle()
+
+    expect(storage.deleteFile).toHaveBeenCalledWith('token', 'workspace', uploadFile.mock.calls[1][2])
+    expect(inserted.map((markup) => JSON.parse(markup).attrs.alt)).toEqual(['first.webp'])
+    save.resolve(undefined)
+    await saving
   })
 
   it('does not release the parent loading lock after dispatch', async () => {

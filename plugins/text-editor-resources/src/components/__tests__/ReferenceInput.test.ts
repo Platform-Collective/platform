@@ -159,16 +159,17 @@ describe('ReferenceInput emoji button', () => {
 })
 
 describe('ReferenceInput persistence state', () => {
-  it('disables editing while loading and restores it afterwards', async () => {
+  it('keeps send loading editable and applies readonly independently', async () => {
     const target = document.createElement('div')
-    const input = new ReferenceInput({ target, props: { loading: false } })
+    const input = new ReferenceInput({ target, props: { loading: true, readonly: false } })
     await tick()
+    expect(editorSpy.setEditable).toHaveBeenLastCalledWith(true)
 
-    input.$set({ loading: true })
+    input.$set({ readonly: true })
     await tick()
     expect(editorSpy.setEditable).toHaveBeenLastCalledWith(false)
 
-    input.$set({ loading: false })
+    input.$set({ loading: false, readonly: false })
     await tick()
     expect(editorSpy.setEditable).toHaveBeenLastCalledWith(true)
     input.$destroy()
