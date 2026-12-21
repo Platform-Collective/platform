@@ -33,7 +33,7 @@ const AUTHOR = 'author' as PersonId
 
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getMetadata: (key: string) => key === 'server-notification:metadata:MailUrl' ? 'http://mail.test' : undefined
+  getMetadata: (key: string) => (key === 'server-notification:metadata:MailUrl' ? 'http://mail.test' : undefined)
 }))
 
 jest.mock('@hcengineering/server-notification-resources', () => ({
@@ -77,7 +77,10 @@ function makeControl (
   changeStatus: (category: Ref<StatusCategory>, assignee?: Ref<Person> | null) => Promise<Tx[]>
   changeAssignee: (assignee: Ref<Person>) => Promise<Tx[]>
   apply: jest.Mock
-  routeIssueNotifications: (originTx: TxCUD<Issue>, ...fields: string[]) => Promise<Array<TxCreateDoc<InboxNotification>>>
+  routeIssueNotifications: (
+    originTx: TxCUD<Issue>,
+    ...fields: string[]
+  ) => Promise<Array<TxCreateDoc<InboxNotification>>>
   unsubscribe: () => void
 } {
   const factory = new TxFactory(AUTHOR)
@@ -140,7 +143,12 @@ function makeControl (
   let category = task.statusCategory.ToDo
   let subscribed = true
   const apply = jest.fn(async () => {})
-  const personSpace = { _id: 'person-space', get person () { return issue.assignee } }
+  const personSpace = {
+    _id: 'person-space',
+    get person () {
+      return issue.assignee
+    }
+  }
   const control = {
     ctx: {
       contextData: {
@@ -254,18 +262,21 @@ function makeControl (
     },
     routeIssueNotifications: async (originTx, ...fields) => {
       const messages = (fields.length === 0 ? [undefined] : fields).map((field) =>
-        TxProcessor.createDoc2Doc(factory.createTxCreateDoc<DocUpdateMessage>(activity.class.DocUpdateMessage, issue.space, {
-          txId: originTx._id,
-          objectId: issue._id,
-          objectClass: issue._class,
-          attachedTo: issue._id,
-          attachedToClass: issue._class,
-          action: originTx._class === core.class.TxCreateDoc ? 'create' : 'update',
-          collection: 'docUpdateMessages',
-          attributeUpdates: field === undefined
-            ? undefined
-            : { attrKey: field, attrClass: core.class.RefTo, set: [], added: [], removed: [], isMixin: false }
-        }))
+        TxProcessor.createDoc2Doc(
+          factory.createTxCreateDoc<DocUpdateMessage>(activity.class.DocUpdateMessage, issue.space, {
+            txId: originTx._id,
+            objectId: issue._id,
+            objectClass: issue._class,
+            attachedTo: issue._id,
+            attachedToClass: issue._class,
+            action: originTx._class === core.class.TxCreateDoc ? 'create' : 'update',
+            collection: 'docUpdateMessages',
+            attributeUpdates:
+              field === undefined
+                ? undefined
+                : { attrKey: field, attrClass: core.class.RefTo, set: [], added: [], removed: [], isMixin: false }
+          })
+        )
       )
       activityMessages.push(...messages)
       const txes = await createCollaboratorNotifications(control.ctx, originTx, control, messages)
@@ -345,13 +356,22 @@ describe('issue todo status automation', () => {
   const originalFetch = globalThis.fetch
 
   beforeEach(() => {
-    mockGetContentByTemplate.mockReset().mockImplementation(
-      async (_doc: unknown, _sender: unknown, type: string, _control: unknown, _data: unknown, inbox: InboxNotification) => ({
-        text: inbox._id,
-        html: '<p>Notification</p>',
-        subject: type
-      })
-    )
+    mockGetContentByTemplate
+      .mockReset()
+      .mockImplementation(
+        async (
+          _doc: unknown,
+          _sender: unknown,
+          type: string,
+          _control: unknown,
+          _data: unknown,
+          inbox: InboxNotification
+        ) => ({
+          text: inbox._id,
+          html: '<p>Notification</p>',
+          subject: type
+        })
+      )
   })
 
   afterEach(() => {
@@ -441,65 +461,68 @@ describe('issue todo status automation', () => {
     expect(creates).toHaveLength(1)
   })
 
-  it.each([true, false])(
-    'routes reassignment mail correctly when issue email is %s',
-    async (issueEmailEnabled) => {
-      const { control, changeAssignee, routeIssueNotifications, unsubscribe, apply } = makeControl([], true, [], issueEmailEnabled)
-      unsubscribe()
-      const [tx] = await changeAssignee('other-employee' as Ref<Person>)
-      const automaticTodo = tx as TxCreateDoc<Doc>
-      expect(automaticTodo.objectClass).toBe(time.class.ProjectToDo)
-      const manualTodo = createManualTodo(control, automaticTodo)
+  it.each([true, false])('routes reassignment mail correctly when issue email is %s', async (issueEmailEnabled) => {
+    const { control, changeAssignee, routeIssueNotifications, unsubscribe, apply } = makeControl(
+      [],
+      true,
+      [],
+      issueEmailEnabled
+    )
+    unsubscribe()
+    const [tx] = await changeAssignee('other-employee' as Ref<Person>)
+    const automaticTodo = tx as TxCreateDoc<Doc>
+    expect(automaticTodo.objectClass).toBe(time.class.ProjectToDo)
+    const manualTodo = createManualTodo(control, automaticTodo)
 
-      const issueNotifications = await routeIssueNotifications(control.txes[0] as TxCUD<Issue>, 'assignee')
-      expect(issueNotifications).toHaveLength(1)
-      const issueDeliveries = await deliver(control, issueNotifications)
-      await OnToDoCreate([automaticTodo, manualTodo], control)
-      const plannerNotifications = getPlannerNotifications(apply)
-      expect(plannerNotifications).toHaveLength(2)
-      const plannerDeliveries = await deliver(control, plannerNotifications)
-      const manual = plannerNotifications.find((tx) =>
-        (tx.attributes as CommonInboxNotification).messageHtml?.includes('Manual Planner item') === true
-      )
-      const automatic = plannerNotifications.find((tx) => tx !== manual)
+    const issueNotifications = await routeIssueNotifications(control.txes[0] as TxCUD<Issue>, 'assignee')
+    expect(issueNotifications).toHaveLength(1)
+    const issueDeliveries = await deliver(control, issueNotifications)
+    await OnToDoCreate([automaticTodo, manualTodo], control)
+    const plannerNotifications = getPlannerNotifications(apply)
+    expect(plannerNotifications).toHaveLength(2)
+    const plannerDeliveries = await deliver(control, plannerNotifications)
+    const manual = plannerNotifications.find(
+      (tx) => (tx.attributes as CommonInboxNotification).messageHtml?.includes('Manual Planner item') === true
+    )
+    const automatic = plannerNotifications.find((tx) => tx !== manual)
 
-      expect(issueDeliveries).toEqual(issueEmailEnabled
+    expect(issueDeliveries).toEqual(
+      issueEmailEnabled
         ? [{ subject: ISSUE_ASSIGNEE_TYPE, to: [RECIPIENT_EMAIL], text: issueNotifications[0].objectId }]
-        : [])
-      expect(plannerDeliveries).toEqual(issueEmailEnabled
+        : []
+    )
+    expect(plannerDeliveries).toEqual(
+      issueEmailEnabled
         ? [{ subject: TODO_TYPE, to: [RECIPIENT_EMAIL], text: manual?.objectId }]
         : [
             { subject: TODO_TYPE, to: [RECIPIENT_EMAIL], text: automatic?.objectId },
             { subject: TODO_TYPE, to: [RECIPIENT_EMAIL], text: manual?.objectId }
-          ])
-    }
-  )
+          ]
+    )
+  })
 
-  it.each([true, false])(
-    'routes status mail for an assignee with issue subscription set to %s',
-    async (subscribed) => {
-      const { control, changeStatus, apply, routeIssueNotifications, unsubscribe } = makeControl()
-      if (!subscribed) unsubscribe()
-      await changeStatus(task.statusCategory.Active)
-      const automaticTodo = (apply.mock.calls[0] as unknown as [unknown, TxCreateDoc<Doc>[]])[1][0]
-      apply.mockClear()
+  it.each([true, false])('routes status mail for an assignee with issue subscription set to %s', async (subscribed) => {
+    const { control, changeStatus, apply, routeIssueNotifications, unsubscribe } = makeControl()
+    if (!subscribed) unsubscribe()
+    await changeStatus(task.statusCategory.Active)
+    const automaticTodo = (apply.mock.calls[0] as unknown as [unknown, TxCreateDoc<Doc>[]])[1][0]
+    apply.mockClear()
 
-      const issueNotifications = await routeIssueNotifications(control.txes[0] as TxCUD<Issue>, 'status')
-      expect(issueNotifications).toHaveLength(subscribed ? 1 : 0)
-      const issueDeliveries = await deliver(control, issueNotifications)
-      await OnToDoCreate([automaticTodo], control)
-      const plannerNotifications = getPlannerNotifications(apply)
-      expect(plannerNotifications).toHaveLength(1)
-      const plannerDeliveries = await deliver(control, plannerNotifications)
+    const issueNotifications = await routeIssueNotifications(control.txes[0] as TxCUD<Issue>, 'status')
+    expect(issueNotifications).toHaveLength(subscribed ? 1 : 0)
+    const issueDeliveries = await deliver(control, issueNotifications)
+    await OnToDoCreate([automaticTodo], control)
+    const plannerNotifications = getPlannerNotifications(apply)
+    expect(plannerNotifications).toHaveLength(1)
+    const plannerDeliveries = await deliver(control, plannerNotifications)
 
-      expect(issueDeliveries).toEqual(subscribed
-        ? [{ subject: ISSUE_STATUS_TYPE, to: [RECIPIENT_EMAIL], text: issueNotifications[0].objectId }]
-        : [])
-      expect(plannerDeliveries).toEqual(subscribed
-        ? []
-        : [{ subject: TODO_TYPE, to: [RECIPIENT_EMAIL], text: plannerNotifications[0].objectId }])
-    }
-  )
+    expect(issueDeliveries).toEqual(
+      subscribed ? [{ subject: ISSUE_STATUS_TYPE, to: [RECIPIENT_EMAIL], text: issueNotifications[0].objectId }] : []
+    )
+    expect(plannerDeliveries).toEqual(
+      subscribed ? [] : [{ subject: TODO_TYPE, to: [RECIPIENT_EMAIL], text: plannerNotifications[0].objectId }]
+    )
+  })
 
   it('keeps existing email eligibility for Planner items created with an issue', async () => {
     const { control, issue, apply, routeIssueNotifications } = makeControl()
