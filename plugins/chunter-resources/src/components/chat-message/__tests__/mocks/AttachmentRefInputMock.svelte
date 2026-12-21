@@ -33,11 +33,11 @@
   }
 
   async function send(): Promise<void> {
-    const data = { message: 'edited', attachments: 0 }
+    const data = { message: 'edited', attachments: 1 }
     try {
       if (confirmMessage === undefined || (await confirmMessage(data))) dispatch('message', data)
     } catch {
-      // The attachment input reports a rejected edit without emitting a submission event.
+      // The attachment input reports a rejected write without emitting a submission event.
     }
   }
   export function isEmptyDraft(): boolean {

@@ -5,6 +5,17 @@
   import { editorSpy } from './editorSpy'
 
   export let content: unknown = undefined
+  const chain = {
+    focus: () => chain,
+    insertContent: (content: unknown) => {
+      editorSpy.appendMarkup(content)
+      return chain
+    },
+    run: () => true
+  }
+  export function getEditor(): { chain: () => typeof chain } {
+    return { chain: () => chain }
+  }
   export function insertEmoji(text: string, image?: string): void {
     editorSpy.insertEmoji(text, image)
   }

@@ -185,6 +185,22 @@ describe('ReferenceInput persistence state', () => {
     input.$destroy()
   })
 
+  it('blocks appending a quote while readonly and allows it after saving', async () => {
+    const target = document.createElement('div')
+    const input = new ReferenceInput({ target, props: { readonly: true } })
+    await tick()
+    const quote = { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Quoted' }] }] }
+
+    input.appendMarkup(JSON.stringify(quote))
+    expect(editorSpy.appendMarkup).not.toHaveBeenCalled()
+
+    input.$set({ readonly: false })
+    await tick()
+    input.appendMarkup(JSON.stringify(quote))
+    expect(editorSpy.appendMarkup).toHaveBeenCalledWith(quote)
+    input.$destroy()
+  })
+
   it('keeps send loading editable and applies readonly independently', async () => {
     const target = document.createElement('div')
     const input = new ReferenceInput({ target, props: { loading: true, readonly: false } })

@@ -3,7 +3,7 @@
 
 import activity from '@hcengineering/activity'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
-import type { Doc, Space } from '@hcengineering/core'
+import type { CommitResult, Doc, Space } from '@hcengineering/core'
 import gifPlugin from '@hcengineering/gif'
 import { showPopup } from '@hcengineering/ui'
 import { tick } from 'svelte'
@@ -26,11 +26,20 @@ jest.mock('@hcengineering/attachment-resources', () => ({
 }))
 const mockUpdate = jest.fn<Promise<void>, unknown[]>()
 const mockUpdateWithoutErrors = jest.fn(async () => {})
+const mockAddCollection = jest.fn(async (..._args: unknown[]) => {})
+const mockCommit = jest.fn<Promise<CommitResult>, []>()
+const mockRemoveDraft = jest.fn()
+
+const apply = (): { addCollection: typeof mockAddCollection, commit: typeof mockCommit } => ({
+  addCollection: mockAddCollection,
+  commit: mockCommit
+})
 
 jest.mock('@hcengineering/presentation', () => ({
-  getClientWithTxErrors: () => ({ update: mockUpdate }),
+  getClientWithTxErrors: () => ({ update: mockUpdate, apply }),
   getClient: () => ({
     update: mockUpdateWithoutErrors,
+    apply,
     getHierarchy: () => ({
       isDerived: (a: string, b: string) => a === b,
       classHierarchyMixin: (_class: string) => (gifOffClasses.has(_class) ? { allowGifs: false } : undefined)
@@ -44,7 +53,7 @@ jest.mock('@hcengineering/presentation', () => ({
     }
   },
   DraftController: Object.assign(
-    jest.fn(() => ({ save: jest.fn(), remove: jest.fn() })),
+    jest.fn(() => ({ save: jest.fn(), remove: mockRemoveDraft })),
     { save: jest.fn(), remove: jest.fn() }
   )
 }))
@@ -76,6 +85,9 @@ const threadParent = {
 beforeEach(() => {
   gifOffClasses.clear()
   showPopupMock.mockReset()
+  mockAddCollection.mockClear()
+  mockCommit.mockReset().mockResolvedValue({ result: true, serverTime: 0, time: 0 })
+  mockRemoveDraft.mockClear()
   inputSpy.mounted.length = 0
   Object.values(inputSpy.editorHandler).forEach((fn) => fn.mockReset())
 })
@@ -207,4 +219,52 @@ it('keeps editing when the transaction rejects', async () => {
   expect(mockUpdate).toHaveBeenCalledTimes(1)
   expect(mockUpdateWithoutErrors).not.toHaveBeenCalled()
   component.$destroy()
+})
+
+
+describe.each([
+  ['new message', channel, chunter.class.ChatMessage, 'comments'],
+  ['thread reply', threadParent, chunter.class.ThreadMessage, 'replies']
+])('saving a %s', (_name, object, messageClass, collection) => {
+  it.each(['rejection', 'result=false'])('keeps the draft after %s and submits only after retry commits', async (failure) => {
+    let finish: (result: CommitResult) => void = () => {}
+    let reject: (error: Error) => void = () => {}
+    mockCommit.mockReturnValueOnce(new Promise<CommitResult>((resolve, fail) => {
+      finish = resolve
+      reject = fail
+    }))
+    const component = new ChatMessageInput({ target: document.createElement('div'), props: { object } })
+    const submitted = jest.fn()
+    component.$on('submit', submitted)
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 10; i++) await tick()
+    }
+    await settle()
+    component.submit()
+    await settle()
+    const beforeCommit = [submitted.mock.calls.length, mockRemoveDraft.mock.calls.length]
+    if (failure === 'rejection') reject(new Error('Creation refused'))
+    else finish({ result: false, serverTime: 0, time: 0 })
+    await settle()
+    const afterFailure = [submitted.mock.calls.length, mockRemoveDraft.mock.calls.length]
+    component.submit()
+    await settle()
+
+    expect({ beforeCommit, afterFailure }).toEqual({ beforeCommit: [0, 0], afterFailure: [0, 0] })
+    expect(mockAddCollection).toHaveBeenCalledTimes(2)
+    const draftId = mockAddCollection.mock.calls[0][6]
+    expect(draftId).toBeDefined()
+    for (const [type, , parentId, , name, data, id] of mockAddCollection.mock.calls) {
+      expect({ type, parentId, name, data, id }).toEqual({
+        type: messageClass,
+        parentId: object._id,
+        name: collection,
+        data: expect.objectContaining({ message: 'edited', attachments: 1 }),
+        id: draftId
+      })
+    }
+    expect(submitted).toHaveBeenCalledTimes(1)
+    expect(mockRemoveDraft).toHaveBeenCalledTimes(1)
+    component.$destroy()
+  })
 })

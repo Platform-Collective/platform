@@ -78,7 +78,7 @@ jest.mock('@hcengineering/uploader', () => ({
   getUploadHandlers: () => [{ order: 1, label: 'external', icon: {}, handler: 'external' }]
 }))
 jest.mock('../components/AttachmentPresenter.svelte', () =>
-  jest.requireActual('../../../../packages/presentation/src/__tests__/EmptyNode.svelte')
+  jest.requireActual('./AttachmentPresenterStub.svelte')
 )
 
 async function settle (): Promise<void> {
@@ -162,7 +162,7 @@ describe('comment composer file handling', () => {
   }
 
   function sendButton (): HTMLButtonElement {
-    const button = target.querySelector('button')
+    const button = target.querySelector<HTMLButtonElement>('.send-actions button:last-child')
     if (button === null) throw new Error('Missing send button')
     return button
   }
@@ -193,7 +193,7 @@ describe('comment composer file handling', () => {
     })
     composer.$set({ showActions: true })
     await settle()
-    const action = target.querySelector('button')
+    const action = target.querySelector<HTMLButtonElement>('.buttons-panel button')
     if (action === null) throw new Error('Missing external upload action')
     action.click()
     await settle()
@@ -731,6 +731,35 @@ describe('comment composer file handling', () => {
     expect(mockRemoveCollection).toHaveBeenCalledTimes(accepted ? 1 : 0)
     expect(submitted).toHaveBeenCalledTimes(accepted ? 1 : 0)
     if (!accepted) expect(sendButton().disabled).toBe(false)
+  })
+
+  it('blocks chip removal while awaiting message confirmation and allows it after a failed save', async () => {
+    const confirmation = deferred<boolean>()
+    const props = { confirmMessage: async () => await confirmation.promise, skipAttachmentsPreload: false }
+    composer.$set({ ...props, objectId: 'chip-issue' as Ref<Doc> })
+    await settle()
+    const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
+    if (refresh === undefined) throw new Error('Missing attachment subscription')
+    refresh([{ ...storedInline('chip-issue'), metadata: undefined }])
+    await settle()
+    const chip = target.querySelector<HTMLButtonElement>('.remove-attachment')
+    if (chip === null) throw new Error('Missing attachment chip')
+
+    sendButton().click()
+    await settle()
+    const disabled = chip.disabled
+    // Deliver an already queued remove event even though the control is now disabled.
+    chip.dispatchEvent(new MouseEvent('click'))
+    await settle()
+    const retained = !composer.isEmptyDraft()
+    confirmation.resolve(false)
+    await settle()
+
+    expect({ disabled, retained }).toEqual({ disabled: true, retained: true })
+    expect(chip.disabled).toBe(false)
+    chip.click()
+    await settle()
+    expect(composer.isEmptyDraft()).toBe(true)
   })
 
   it('uses the original record ownership after the sender switches draft IDs', async () => {
