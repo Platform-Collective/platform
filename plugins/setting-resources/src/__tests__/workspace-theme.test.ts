@@ -73,6 +73,8 @@ afterEach(async () => {
 })
 
 async function render (workspaceSetting: WorkspaceSetting | undefined = existing): Promise<void> {
+  component?.$destroy()
+  document.body.replaceChildren()
   component = new WorkspaceTheme({ target: document.body, props: { workspaceSetting } })
   await tick()
 }
