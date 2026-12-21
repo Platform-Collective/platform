@@ -172,10 +172,16 @@ describe('ReferenceInput persistence state', () => {
     buttons(target)[0].click()
     selectEmoji({ text: ':party:' })
 
-    expect(showPopupMock).toHaveBeenCalledTimes(1)
-    expect(editorSpy.insertText).not.toHaveBeenCalled()
-    expect(editorSpy.insertEmoji).not.toHaveBeenCalled()
-    expect(editorSpy.focus).not.toHaveBeenCalled()
+    input.$set({ readonly: false })
+    await tick()
+    selectEmoji({ text: ':late:' })
+
+    expect({
+      popups: showPopupMock.mock.calls.length,
+      mentions: editorSpy.insertText.mock.calls,
+      emoji: editorSpy.insertEmoji.mock.calls,
+      focus: editorSpy.focus.mock.calls
+    }).toEqual({ popups: 1, mentions: [], emoji: [], focus: [] })
     input.$destroy()
   })
 

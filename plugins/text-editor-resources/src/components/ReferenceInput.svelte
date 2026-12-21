@@ -85,37 +85,46 @@
     editor?.setContent(content)
   }
 
-  const editorHandler: TextEditorHandler = {
-    insertText: (text) => {
-      if (!readonly) editor?.insertText(text)
-    },
-    insertGif: (attrs: { 'file-id'?: Ref<Blob>, src?: string, width?: number, height?: number, alt?: string }) => {
-      if (!readonly) editor?.insertGif(attrs)
-    },
-    insertEmoji: (text: string, image?: Ref<Blob>) => {
-      if (!readonly) editor?.insertEmoji(text, image)
-    },
-    insertMarkup: (markup) => {
-      if (!readonly) editor?.insertMarkup(markup)
-    },
-    insertTemplate: (name, markup) => {
-      if (!readonly) editor?.insertMarkup(markup)
-    },
-    insertTable(options: { rows?: number, cols?: number, withHeaderRow?: boolean }) {
-      if (!readonly) editor?.insertTable(options)
-    },
-    insertCodeBlock: () => {
-      if (!readonly) editor?.insertCodeBlock()
-    },
-    insertSeparatorLine: () => {
-      if (!readonly) editor?.insertSeparatorLine()
-    },
-    insertContent: (content) => {
-      if (!readonly) editor?.insertContent(content)
-    },
-    focus: () => {
-      if (!readonly) editor?.focus()
+  let actionGeneration = 0
+  // Invalidate pickers opened before the save, even if they return after it finishes.
+  $: if (readonly) actionGeneration += 1
+
+  function createActionHandler(): TextEditorHandler {
+    const generation = actionGeneration
+    const canRun = (): boolean => !readonly && generation === actionGeneration
+    return {
+      insertText: (text) => {
+        if (canRun()) editor?.insertText(text)
+      },
+      insertGif: (attrs: { 'file-id'?: Ref<Blob>, src?: string, width?: number, height?: number, alt?: string }) => {
+        if (canRun()) editor?.insertGif(attrs)
+      },
+      insertEmoji: (text: string, image?: Ref<Blob>) => {
+        if (canRun()) editor?.insertEmoji(text, image)
+      },
+      insertMarkup: (markup) => {
+        if (canRun()) editor?.insertMarkup(markup)
+      },
+      insertTemplate: (name, markup) => {
+        if (canRun()) editor?.insertMarkup(markup)
+      },
+      insertTable(options: { rows?: number, cols?: number, withHeaderRow?: boolean }) {
+        if (canRun()) editor?.insertTable(options)
+      },
+      insertCodeBlock: () => {
+        if (canRun()) editor?.insertCodeBlock()
+      },
+      insertSeparatorLine: () => {
+        if (canRun()) editor?.insertSeparatorLine()
+      },
+      insertContent: (content) => {
+        if (canRun()) editor?.insertContent(content)
+      },
+      focus: () => {
+        if (canRun()) editor?.focus()
+      }
     }
+
   }
 
   let actions: RefAction[] = [mentionRefAction, emojiAction ?? emojiRefAction]
@@ -147,7 +156,7 @@
 
   function handleAction(a: RefAction, evt?: Event): void {
     if (readonly) return
-    a.action(evt?.target as HTMLElement, editorHandler)
+    a.action(evt?.target as HTMLElement, createActionHandler())
   }
 
   // Focusable control with index
