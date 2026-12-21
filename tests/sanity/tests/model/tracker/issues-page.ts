@@ -558,7 +558,7 @@ export class IssuesPage extends CommonTrackerPage {
   async doActionOnIssue (issueName: string, ...actions: string[]): Promise<void> {
     await this.issueByName(issueName).click({ button: 'right' })
     for (const action of actions) {
-      const menuItem = this.page.locator('div.popup').last().getByRole('button', { name: action, exact: true })
+      const menuItem = this.currentIssueMenuItem(action)
       await expect(menuItem).toBeVisible()
       await menuItem.click()
     }

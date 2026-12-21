@@ -70,11 +70,6 @@ export class IssuesDetailsPage extends CommonTrackerPage {
   readonly popupListItems = (issueTitle: string): Locator =>
     this.page.locator('div.popup div.list-item', { hasText: issueTitle })
 
-  readonly currentPopup = (): Locator => this.page.locator('div.popup').last()
-
-  readonly currentPopupMenuItem = (action: string): Locator =>
-    this.currentPopup().getByRole('button', { name: action, exact: true })
-
   readonly stateHistoryDropdown = (nameDr: string): Locator => {
     return this.popup().locator(this.page.getByRole('button', { name: nameDr }))
   }
@@ -180,7 +175,7 @@ export class IssuesDetailsPage extends CommonTrackerPage {
 
   async moreActionOnIssue (action: string): Promise<void> {
     await this.buttonMoreActions().click()
-    await this.currentPopupMenuItem(action).click()
+    await this.currentIssueMenuItem(action).click()
   }
 
   async waitDetailsOpened (issueTitle: string): Promise<void> {
@@ -229,8 +224,8 @@ export class IssuesDetailsPage extends CommonTrackerPage {
 
   async moreActionOnIssueWithSecondLevel (actionFirst: string, actionSecond: string): Promise<void> {
     await this.buttonMoreActions().click()
-    await this.currentPopupMenuItem(actionFirst).click()
-    const secondLevelAction = this.currentPopupMenuItem(actionSecond)
+    await this.currentIssueMenuItem(actionFirst).click()
+    const secondLevelAction = this.currentIssueMenuItem(actionSecond)
     await expect(secondLevelAction).toBeVisible()
     await secondLevelAction.click()
   }
