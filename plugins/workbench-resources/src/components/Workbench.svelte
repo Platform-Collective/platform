@@ -290,8 +290,8 @@
       if (event instanceof WheelEvent) {
         if (event.deltaY === 0) return
         userScrollDirection = event.deltaY > 0 ? 1 : -1
-      } else if (event instanceof TouchEvent) {
-        const nextY = event.touches[0]?.clientY
+      } else if (event.type === 'touchstart' || event.type === 'touchmove') {
+        const nextY = (event as TouchEvent).touches[0]?.clientY
         const previousY = touchY
         touchY = nextY
         if (event.type === 'touchstart') {
@@ -313,10 +313,11 @@
     }
 
     function onScroll(event: Event): void {
-      if (!mobileAdaptive || performance.now() - userScrollAt > 1000) return
+      if (!mobileAdaptive) return
       const target = event.target
       if (!(target instanceof Element) || !contentPanel?.contains(target) || target.closest('.popup') !== null) return
-      scrollChrome.onScroll(target, userScrollDirection)
+      const direction = performance.now() - userScrollAt <= 1000 ? userScrollDirection : 0
+      scrollChrome.onScroll(target, direction)
     }
 
     for (const name of intents) {

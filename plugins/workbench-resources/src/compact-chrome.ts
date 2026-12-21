@@ -14,8 +14,8 @@ export interface ScrollChromeOptions {
 }
 
 export interface ScrollChrome {
-  /** Feed a scroll event and the direction of the current gesture, if known. */
-  onScroll: (target: Element, direction?: -1 | 1) => void
+  /** Feed a scroll event and the direction of the current gesture. Pass zero for passive movement. */
+  onScroll: (target: Element, direction?: -1 | 0 | 1) => void
   /** Show the chrome again, e.g. after navigation. */
   reset: () => void
   isHidden: () => boolean
@@ -24,7 +24,7 @@ export interface ScrollChrome {
 export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome {
   const threshold = options.threshold ?? 24
   const startZone = options.startZone ?? 48
-  const positions = new WeakMap<Element, number>()
+  let positions = new WeakMap<Element, number>()
   const reversed = new WeakMap<Element, boolean>()
   let hidden = false
   let travel = 0
@@ -55,6 +55,10 @@ export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome 
         lastTarget = target
         travel = 0
       }
+      if (direction === 0) {
+        travel = 0
+        return
+      }
       if (previous === undefined) return
       const delta = top - previous
       // Horizontal scrolling (wide tables, tab strips) leaves the vertical position as it is.
@@ -71,6 +75,7 @@ export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome 
       else if (travel <= -threshold) set(false)
     },
     reset: () => {
+      positions = new WeakMap<Element, number>()
       lastTarget = undefined
       set(false)
     },

@@ -105,6 +105,24 @@ describe('phone chrome that gives way to scrolling content', () => {
     expect(changes).toEqual([true, false])
   })
 
+  it('tracks passive position changes so the first reverse gesture uses the current position', () => {
+    const chrome = createScrollChrome({ onChange: () => {} })
+    const list = scroller()
+    scrollTo(list, 900)
+    chrome.onScroll(list, 1)
+    scrollTo(list, 960)
+    chrome.onScroll(list, 1)
+    expect(chrome.isHidden()).toBe(true)
+
+    scrollTo(list, 1200)
+    chrome.onScroll(list, 0)
+    expect(chrome.isHidden()).toBe(true)
+
+    scrollTo(list, 1100)
+    chrome.onScroll(list, -1)
+    expect(chrome.isHidden()).toBe(false)
+  })
+
   it('shows the chrome again after navigation', () => {
     const changes: boolean[] = []
     const chrome = createScrollChrome({ onChange: (hidden) => changes.push(hidden) })
