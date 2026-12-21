@@ -27,3 +27,29 @@ it('refreshes a due-date total once for a batch of changes to its class', async 
     await live.close()
   }
 })
+
+it('reports a failed refresh and recovers even when the confirmed results are unchanged', async () => {
+  const storage = await createClient(connect)
+  const fetch = jest.spyOn(storage, 'findAll').mockResolvedValue(toFindResult([], 0))
+  const live = new LiveQuery(storage)
+  const query = { $issueDueCalendar: [{ dayEnd: 800, timeEnd: 1200 }] }
+  const callback = jest.fn()
+  const onError = jest.fn()
+  const release = Reflect.apply(live.query, live, [core.class.Space, query, callback, { total: true }, onError]) as () => void
+  try {
+    await live.queryFind(core.class.Space, query, { total: true })
+    const changed = new TxFactory(core.account.System).createTxUpdateDoc(
+      core.class.Space, core.space.Space, 'space' as Ref<Space>, { name: 'changed' }
+    )
+    const error = new Error('read unavailable')
+    fetch.mockRejectedValueOnce(error)
+    await live.tx(changed)
+    expect(onError).toHaveBeenCalledWith(error)
+    expect(callback).toHaveBeenCalledTimes(1)
+    await live.tx(changed)
+    expect(callback).toHaveBeenCalledTimes(2)
+  } finally {
+    release()
+    await live.close()
+  }
+})
