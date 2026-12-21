@@ -672,16 +672,34 @@ describe('action request notifications through the production pipeline', () => {
     expect((await inbox()).filter(({ types }) => types?.includes(actionRequest.ids.ResponseReminder) === true))
       .toHaveLength(1)
 
+    const edit = new TxFactory(social(requesterAccount))
     await current().tx(actor, [
-      new TxFactory(social(requesterAccount)).createTxUpdateDoc(
-        actionRequest.class.ActionRequest, projectId, requestId, { reminderEnabled: false }
-      )
+      edit.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, requestId, { reminderInterval: 3 })
+    ])
+    await drain(actor)
+    const rescheduled = sendTimers.mock.lastCall?.[2][1]?.data
+    if (rescheduled === undefined) throw new Error('Expected the edited schedule')
+    expect(rescheduled).toMatchObject({ sequence: 2, targetDate: first.targetDate + 3 * 3_600_000 })
+    expect(rescheduled.id).not.toBe(next.id)
+    await deliver(next)
+
+    await current().tx(actor, [
+      edit.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, requestId, { reminderEnabled: false })
     ])
     await drain(actor)
     expect(sendTimers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), [
       expect.objectContaining({ type: 'cancel' })
     ])
-    await deliver(next)
+    await deliver(rescheduled)
+    await current().tx(actor, [
+      edit.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, requestId, {
+        status: ActionRequestStatus.Completed
+      })
+    ])
+    await drain(actor)
+    expect(sendTimers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), [
+      expect.objectContaining({ type: 'cancel' })
+    ])
     expect((await inbox()).filter(({ types }) => types?.includes(actionRequest.ids.ResponseReminder) === true))
       .toHaveLength(1)
   })
