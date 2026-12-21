@@ -231,6 +231,9 @@
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar-bar-color) transparent;
   }
+  .view-options-scroll .antiCard-menu__item > :global(div) {
+    flex-shrink: 0;
+  }
   .view-options-scroll::-webkit-scrollbar {
     width: 6px;
   }
