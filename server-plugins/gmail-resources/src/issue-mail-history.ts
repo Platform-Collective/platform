@@ -53,8 +53,9 @@ export async function previousIssueStatus (
       !Number.isFinite(trigger.modifiedOn) ||
       !('operations' in trigger) ||
       fieldWrite(trigger.operations, 'space') !== 'unchanged'
-    )
-      {return}
+    ) {
+      return
+    }
     const write = fieldWrite(trigger.operations, 'status')
     if (typeof write === 'string' || write.value !== next) return
 
@@ -90,8 +91,9 @@ export async function previousIssueStatus (
         tx.modifiedOn >= trigger.modifiedOn ||
         typeof value !== 'string' ||
         value === ''
-      )
-        {return}
+      ) {
+        return
+      }
       found = { at: tx.modifiedOn, status: value }
     }
     return history.length < HISTORY_LIMIT ? found?.status : undefined

@@ -55,8 +55,9 @@ export async function projectIssueChange (
           status?.space !== issue.space &&
           status?.space !== core.space.Model &&
           status?.space !== core.space.Workspace
-        )
-          {return}
+        ) {
+          return
+        }
         return cleanMailLine(status?.name)
       }
       case 'priority': {
