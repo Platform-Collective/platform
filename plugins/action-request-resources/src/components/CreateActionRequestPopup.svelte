@@ -28,7 +28,7 @@
   let requester: Ref<Person> | undefined
   let recipients: Array<Ref<Person>> = []
   let mentioned: Array<Ref<Person>> = []
-  let docQuery: DocumentQuery<Person> = { _id: { $in: [] } }
+  let docQuery: DocumentQuery<Employee> = { active: true, _id: { $in: [] } }
   let dueDate: Timestamp | null = null
   let reminderEnabled = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderEnabled
   let reminderInterval = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderInterval
@@ -71,14 +71,17 @@
           const accessible = employees.filter(
             (employee) => employee._id !== requester && hasProjectAccess(project, employee)
           )
-          const accessibleIds = new Set<Ref<Person>>(accessible.map(({ _id }) => _id))
+          const accessibleIds = new Set<string>(accessible.map(({ _id }) => _id))
           const accessibleMentions = rawMentions.filter((person) => accessibleIds.has(person))
           mentioned = withoutOpenActionRequests(accessibleMentions, openRequests)
           droppedRecipients = rawMentions.length - accessibleMentions.length
           alreadyRequested = accessibleMentions.length - mentioned.length
           recipients = [...mentioned]
-          const available = withoutOpenActionRequests([...accessibleIds], openRequests)
-          docQuery = { _id: { $in: available } }
+          const available = withoutOpenActionRequests(
+            accessible.map(({ _id }) => _id),
+            openRequests
+          )
+          docQuery = { active: true, _id: { $in: available } }
         }
       }
     } catch (error: unknown) {
