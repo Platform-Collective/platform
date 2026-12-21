@@ -38,7 +38,7 @@ test.each(['', null, undefined, 42, false])('ignores an invalid inline image fil
 })
 
 function attachment (id: string, metadata?: Attachment['metadata']): Attachment {
-  return { _id: id, file: id, metadata } as unknown as Attachment
+  return { _id: id, file: id, metadata }
 }
 
 function withImages (...files: string[]): string {
