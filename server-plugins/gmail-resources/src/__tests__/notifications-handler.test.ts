@@ -68,6 +68,10 @@ jest.mock('@hcengineering/server-notification-resources', () => ({
         typeof import('@hcengineering/server-notification-resources')
       >('@hcengineering/server-notification-resources')
       .notificationMailMarkupToText(markup),
+  mailTranslationLanguage: (locale?: string) =>
+    jest.requireActual<typeof import('@hcengineering/server-notification-resources')>(
+      '@hcengineering/server-notification-resources'
+    ).mailTranslationLanguage(locale),
   getAllowedProviders: (...args: unknown[]) => mockGetAllowedProviders(...args),
   getNotificationLink: async () => 'https://app.example.test/issue/MAIL-22?tab=history&message=test',
   getContentByTemplate: (...args: unknown[]) => mockGetContentByTemplate(...args),
@@ -181,8 +185,15 @@ describe('NotificationsHandler', () => {
       previous: 'todo',
       history: false,
       member: true,
-      recipientLocales: true,
+      recipientLocales: 'status',
       expected: 'Status: Todo → In progress'
+    },
+    {
+      previous: undefined,
+      history: false,
+      member: true,
+      recipientLocales: 'assignment',
+      expected: 'Assigned to you'
     },
     {
       previous: undefined,
@@ -205,7 +216,9 @@ describe('NotificationsHandler', () => {
       priorityEvent,
       recipientLocales
     }) => {
-      const type = 'tracker:notification:Issue_status'
+      const assignment = recipientLocales === 'assignment'
+      const type = assignment ? tracker.ids.AssigneeNotification : 'tracker:notification:Issue_status'
+      let subjectTemplate = assignment ? '{doc} was assigned to you' : '{doc} updated'
       const message = {
         _id: 'status-change',
         _class: commentEvent === true ? chunter.class.ChatMessage : activity.class.DocUpdateMessage,
@@ -216,8 +229,8 @@ describe('NotificationsHandler', () => {
         objectClass: ISSUE_CLASS,
         action: 'update',
         attributeUpdates: {
-          attrKey: priorityEvent === true ? 'priority' : 'status',
-          set: [priorityEvent === true ? IssuePriority.High : 'doing'],
+          attrKey: assignment ? 'assignee' : priorityEvent === true ? 'priority' : 'status',
+          set: [assignment ? RECIPIENT : priorityEvent === true ? IssuePriority.High : 'doing'],
           prevValue: previous
         },
         message: JSON.stringify({
@@ -294,9 +307,18 @@ describe('NotificationsHandler', () => {
         findAll,
         hierarchy: {
           isDerived: (clazz: unknown, parent: unknown) => clazz === parent,
-          findAttribute: () => ({ label: tracker.string.BarLabelPriority })
+          findAttribute: () => ({ label: tracker.string.BarLabelPriority }),
+          classHierarchyMixin: (_class: string, mixin: string) =>
+            mixin === serverNotification.mixin.TextPresenter
+              ? { presenter: `${MAIL_FIXTURE}:function:TextPresenter` }
+              : undefined
         },
-        modelDb: { getObject: jest.fn() }
+        modelDb: {
+          getObject: () => ({
+            templates: { subjectTemplate, textTemplate: '{body}', htmlTemplate: '{body} {link}' }
+          }),
+          findAllSync: () => []
+        }
       } as unknown as TriggerControl
 
       const resources = await gmailResources()
@@ -304,7 +326,7 @@ describe('NotificationsHandler', () => {
         notifications: Array<TxCreateDoc<InboxNotification>>,
         control: TriggerControl & { recipientMailLocales?: ReadonlyMap<AccountUuid, string> }
       ) => Promise<unknown> = resources.trigger.NotificationsHandler
-      if (recipientLocales === true) {
+      if (recipientLocales !== undefined) {
         const second = makeNotification('second-status-notification', type)
         second.objectClass = tx.objectClass
         second.attributes = { ...tx.attributes, user: SECOND_RECIPIENT }
@@ -334,19 +356,29 @@ describe('NotificationsHandler', () => {
         expect(german.to).toEqual([EMAIL])
         expect(english.to).toEqual([SECOND_EMAIL])
         expect(german).toMatchObject({
-          subject: expect.stringContaining('Vorgang aktualisiert'),
+          subject: expect.stringContaining(assignment ? 'Ihnen zugewiesen' : 'Vorgang aktualisiert'),
           text: expect.stringContaining('Vorgang öffnen: https://app.example.test'),
           html: expect.stringContaining('Vorgang aktualisiert')
         })
         expect(german.text).toContain('Vorgang aktualisiert')
         expect(german.html).toContain('Vorgang öffnen</a>')
         expect(english).toMatchObject({
-          subject: expect.stringContaining('Issue updated'),
+          subject: expect.stringContaining(assignment ? 'Assigned to you' : 'Issue updated'),
           text: expect.stringContaining('Open issue: https://app.example.test'),
           html: expect.stringContaining('Issue updated')
         })
         expect(english.text).toContain('Issue updated')
         expect(english.html).toContain('Open issue</a>')
+
+        subjectTemplate = 'Custom issue subject'
+        mockGetContentByTemplate.mockResolvedValueOnce({
+          subject: subjectTemplate,
+          text: 'Custom body',
+          html: '<p>Custom body</p>'
+        })
+        fetchMock.mockClear()
+        await notify([tx], { ...control, recipientMailLocales: new Map([[RECIPIENT, 'de']]) })
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).subject).toBe(subjectTemplate)
 
         for (const locales of [
           new Map([[RECIPIENT, '']]),
@@ -373,6 +405,7 @@ describe('NotificationsHandler', () => {
       if (longComment === true) {
         expect(mail.html).toBe('<p>email for tracker:notification:Issue_status</p>')
         fetchMock.mockClear()
+        subjectTemplate = '{title}'
         mockGetContentByTemplate.mockImplementationOnce(
           jest.requireActual<typeof import('@hcengineering/server-notification-resources')>(
             '@hcengineering/server-notification-resources'
@@ -385,20 +418,7 @@ describe('NotificationsHandler', () => {
         await notify([tx], {
           ...control,
           workspace: { ...control.workspace, url: 'workspace' },
-          branding: { ...control.branding, front: 'https://app.example.test' } as TriggerControl['branding'],
-          hierarchy: {
-            ...control.hierarchy,
-            classHierarchyMixin: (_class, mixin) =>
-              mixin === serverNotification.mixin.TextPresenter
-                ? { presenter: `${MAIL_FIXTURE}:function:TextPresenter` }
-                : undefined
-          } as TriggerControl['hierarchy'],
-          modelDb: {
-            getObject: () => ({
-              templates: { subjectTemplate: '{title}', textTemplate: '{body}', htmlTemplate: '{body} {link}' }
-            }),
-            findAllSync: () => []
-          } as unknown as TriggerControl['modelDb'],
+          branding: { ...control.branding, front: 'https://app.example.test' },
           recipientMailLocales: new Map([[RECIPIENT, 'de']])
         })
         expect(fetchMock).toHaveBeenCalledTimes(1)

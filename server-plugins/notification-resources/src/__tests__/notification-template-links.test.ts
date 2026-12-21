@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, { type Doc, type Ref } from '@hcengineering/core'
+import type { PersonSpace } from '@hcengineering/contact'
+import core, { type AccountUuid, type Doc, type Ref } from '@hcengineering/core'
 import notification, {
   notificationId,
   type CommonInboxNotification,
+  type DocNotifyContext,
   type NotificationType
 } from '@hcengineering/notification'
 import { addLocation, addStringsLoader, type Plugin } from '@hcengineering/platform'
@@ -13,17 +15,20 @@ import serverNotification from '@hcengineering/server-notification'
 import { getContentByTemplate, type Content } from '..'
 import { getNotificationLink } from '../utils'
 
-it('uses a URL in the plain-text notification and a clickable link in HTML', async () => {
-  const fixturePlugin = 'email-template-test' as Plugin
-  addLocation(fixturePlugin, async () => ({
-    default: async () => ({ function: { TextPresenter: async () => 'Card title' } })
-  }))
+beforeAll(() => {
   addStringsLoader(notificationId, async (language) => ({
     string: {
       ViewIn: language === 'de' ? 'Ansehen in {app}' : 'Open in {app}',
       MailIssueUpdated: language === 'de' ? 'Vorgang aktualisiert' : 'Issue updated',
       MailIssueCommented: language === 'de' ? 'Neuer Kommentar zum Vorgang' : 'New issue comment'
     }
+  }))
+})
+
+it('uses a URL in the plain-text notification and a clickable link in HTML', async () => {
+  const fixturePlugin = 'email-template-test' as Plugin
+  addLocation(fixturePlugin, async () => ({
+    default: async () => ({ function: { TextPresenter: async () => 'Card title' } })
   }))
   const doc: Doc = {
     _id: 'card-1' as Ref<Doc>,
@@ -81,11 +86,21 @@ it('keeps the previous template contract while translating its notification cont
     workspace: { url: 'workspace' },
     branding: { front: 'https://example.com' }
   } as unknown as TriggerControl
-  const data = {
+  const data: CommonInboxNotification = {
+    _id: 'notification' as Ref<CommonInboxNotification>,
     _class: notification.class.CommonInboxNotification,
+    space: 'person-space' as Ref<PersonSpace>,
+    modifiedBy: core.account.System,
+    modifiedOn: 0,
+    user: 'recipient' as AccountUuid,
+    isViewed: false,
+    docNotifyContext: 'context' as Ref<DocNotifyContext>,
+    objectId: doc._id,
+    objectClass: doc._class,
+    archived: false,
     header: notification.string.MailIssueUpdated,
     message: notification.string.MailIssueCommented
-  } as CommonInboxNotification
+  }
   const render: (
     doc: Doc,
     sender: string,

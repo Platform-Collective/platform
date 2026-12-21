@@ -54,7 +54,7 @@ export async function renderIssueMail (context: IssueMailContext, subject: strin
     html.push(`<p><a href="${escapeMailHtml(link)}">${escapeMailHtml(open)}</a></p>`)
   }
   return {
-    subject: locale === undefined ? subject : `${heading} · ${context.event}`,
+    subject,
     html: html.join('\n'),
     text: text.join('\n')
   }
