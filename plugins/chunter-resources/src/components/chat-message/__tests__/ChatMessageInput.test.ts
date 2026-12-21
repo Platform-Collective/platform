@@ -15,7 +15,7 @@ jest.mock('@hcengineering/ui', () => ({ showPopup: jest.fn(), ThrottledCaller: j
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleEvent: jest.fn(), handleError: jest.fn() } }))
 jest.mock('@hcengineering/text', () => ({ EmptyMarkup: '{}', isEmptyMarkup: () => true }))
 jest.mock('@hcengineering/presence-resources', () => ({ setTyping: jest.fn(), clearTyping: jest.fn() }))
-jest.mock('@hcengineering/view-resources', () => ({ getObjectId: jest.fn() }))
+jest.mock('@hcengineering/view-resources', () => ({ getObjectId: jest.fn(async () => 'object-id') }))
 jest.mock('@hcengineering/workbench-resources', () => ({ isElementFromSidebar: jest.fn() }))
 jest.mock('@hcengineering/activity-resources', () => ({
   getSpace: (object: { space: string }) => object.space,
@@ -229,11 +229,11 @@ describe.each([
     'keeps the draft after %s and submits only after retry commits',
     async (failure) => {
       let finish: (result: CommitResult) => void = () => {}
-      let reject: (error: Error) => void = () => {}
+      let rejectCommit: (error: Error) => void = () => {}
       mockCommit.mockReturnValueOnce(
-        new Promise<CommitResult>((resolve, fail) => {
+        new Promise<CommitResult>((resolve, reject) => {
           finish = resolve
-          reject = fail
+          rejectCommit = reject
         })
       )
       const component = new ChatMessageInput({ target: document.createElement('div'), props: { object } })
@@ -246,7 +246,7 @@ describe.each([
       component.submit()
       await settle()
       const beforeCommit = [submitted.mock.calls.length, mockRemoveDraft.mock.calls.length]
-      if (failure === 'rejection') reject(new Error('Creation refused'))
+      if (failure === 'rejection') rejectCommit(new Error('Creation refused'))
       else finish({ result: false, serverTime: 0, time: 0 })
       await settle()
       const afterFailure = [submitted.mock.calls.length, mockRemoveDraft.mock.calls.length]
