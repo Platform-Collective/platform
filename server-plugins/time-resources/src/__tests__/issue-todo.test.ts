@@ -27,7 +27,9 @@ import type { Issue, IssueStatus } from '@hcengineering/tracker'
 import { IssueToDoFactory, OnToDoCreate } from '../index'
 
 const EMAIL_PROVIDER = gmail.providers.EmailNotificationProvider
+const ISSUE_ASSIGNEE_TYPE = 'tracker:ids:AssigneeNotification' as Ref<NotificationType>
 const ISSUE_STATUS_TYPE = 'notification:class:NotificationType_tracker:class:Issue_status' as Ref<NotificationType>
+const TODO_TYPE = 'time:ids:ToDoCreated' as Ref<NotificationType>
 const RECIPIENT_EMAIL = 'recipient@example.test'
 const mockGetContentByTemplate = jest.fn()
 const mockGetNotificationProviderControl = jest.fn()
@@ -88,7 +90,7 @@ function makeControl (
   const factory = new TxFactory(core.account.System)
   const issueTypes: NotificationType[] = [
     {
-      _id: tracker.ids.AssigneeNotification,
+      _id: ISSUE_ASSIGNEE_TYPE,
       _class: notification.class.NotificationType,
       space: core.space.Model,
       field: 'assignee',
@@ -108,7 +110,7 @@ function makeControl (
     }
   ] as unknown as NotificationType[]
   const todoType = {
-    _id: time.ids.ToDoCreated,
+    _id: TODO_TYPE,
     _class: notification.class.NotificationType,
     space: core.space.Model,
     txClasses: [core.class.TxCreateDoc],
@@ -119,7 +121,7 @@ function makeControl (
   const types = [...issueTypes, todoType]
   providerControl = new NotificationProviderControl(
     [],
-    [tracker.ids.AssigneeNotification, ISSUE_STATUS_TYPE].map((type) => ({
+    [ISSUE_ASSIGNEE_TYPE, ISSUE_STATUS_TYPE].map((type) => ({
       _id: `${type}-setting`,
       _class: notification.class.NotificationTypeSetting,
       space: core.space.Workspace,
@@ -188,7 +190,7 @@ function makeControl (
             {
               provider: notification.providers.InboxNotificationProvider,
               ignoredTypes: [],
-              enabledTypes: [time.ids.ToDoCreated]
+              enabledTypes: [TODO_TYPE]
             }
           ]
         }
@@ -324,7 +326,10 @@ async function deliver (
   globalThis.fetch = fetchMock
   const resources = await gmailResources()
   await resources.trigger.NotificationsHandler(notifications, control)
-  return fetchMock.mock.calls.map((call) => JSON.parse(call[1].body as string) as Delivery)
+  return fetchMock.mock.calls.map((call) => {
+    const body = JSON.parse(call[1].body as string) as Delivery
+    return { subject: body.subject, to: body.to }
+  })
 }
 
 describe('issue todo status automation', () => {
@@ -432,11 +437,11 @@ describe('issue todo status automation', () => {
   it.each([
     {
       issueEmailEnabled: true,
-      expectedReasons: [tracker.ids.AssigneeNotification, time.ids.ToDoCreated]
+      expectedReasons: [ISSUE_ASSIGNEE_TYPE, TODO_TYPE]
     },
     {
       issueEmailEnabled: false,
-      expectedReasons: [time.ids.ToDoCreated, time.ids.ToDoCreated]
+      expectedReasons: [TODO_TYPE, TODO_TYPE]
     }
   ])(
     'routes reassignment mail correctly when issue email is $issueEmailEnabled',
@@ -492,9 +497,9 @@ describe('issue todo status automation', () => {
     const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(apply)])
 
     expect(deliveries).toEqual([
-      { subject: tracker.ids.AssigneeNotification, to: [RECIPIENT_EMAIL] },
-      { subject: time.ids.ToDoCreated, to: [RECIPIENT_EMAIL] },
-      { subject: time.ids.ToDoCreated, to: [RECIPIENT_EMAIL] }
+      { subject: ISSUE_ASSIGNEE_TYPE, to: [RECIPIENT_EMAIL] },
+      { subject: TODO_TYPE, to: [RECIPIENT_EMAIL] },
+      { subject: TODO_TYPE, to: [RECIPIENT_EMAIL] }
     ])
   })
 
