@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact from '@hcengineering/contact'
-import type { Doc, Ref, Space, TxOperations } from '@hcengineering/core'
+import type { Ref, Space, TxOperations } from '@hcengineering/core'
 import tags from '@hcengineering/tags'
 import type { BitrixClient } from '../client'
 import bitrix from '../index'
@@ -35,7 +35,19 @@ function page (ids: string[], next?: number, total = ids.length): object {
   return { result: ids.map((ID) => ({ ID })), total, next }
 }
 
-function setup () {
+interface SyncFixture {
+  ops: SyncOptions
+  call: jest.Mock
+  commit: jest.Mock
+  monitor: jest.Mock
+  report: jest.Mock
+  remove: jest.Mock
+  addCollection: jest.Mock
+  knownTags: string[][]
+  setReference: jest.Mock
+}
+
+function setup (): SyncFixture {
   const companyMapping = mapping(BitrixEntityType.Company)
   const contactMapping = mapping(BitrixEntityType.Contact)
   const remove = jest.fn()
@@ -60,7 +72,7 @@ function setup () {
   })
   const companyTag = { _id: 'company-tag' as Ref<BitrixSyncDoc>, _class: tags.class.TagElement, space }
   const knownTags: string[][] = []
-  const setReference = jest.fn<void, [Ref<Doc>]>()
+  const setReference = jest.fn()
   jest
     .mocked(convert)
     .mockImplementation(async (_client, entity, _space, _fields, raw, _users, _existing, _categories, tags) => {
@@ -104,7 +116,7 @@ function setup () {
     remove,
     addCollection
   }
-  const ops: SyncOptions & { report: typeof report } = {
+  const ops: SyncOptions = {
     client: client as unknown as TxOperations,
     bitrixClient: { call } as unknown as BitrixClient,
     space,

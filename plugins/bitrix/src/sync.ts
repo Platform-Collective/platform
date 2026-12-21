@@ -264,7 +264,8 @@ export async function syncDocument (
       }
     }
     const committed = await applyOp.commit()
-    if (committed?.result !== true) return false
+    const confirmation: unknown = committed?.result
+    if (confirmation !== true) return false
   } catch (err) {
     console.error(err)
     return false
