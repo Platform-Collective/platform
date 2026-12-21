@@ -18,6 +18,18 @@ export class AllProjectsPage extends CommonTrackerPage {
     })
   }
 
+  async searchForProject (search: string): Promise<void> {
+    const input = this.page.getByPlaceholder('Search projects …')
+    await input.fill(search)
+    await input.press('Enter')
+  }
+
+  async checkCompactProjectCard (title: string): Promise<void> {
+    await expect(this.projectRow(title)).toBeVisible()
+    await expect(this.page.getByRole('table', { name: 'All projects' })).toBeHidden()
+    await expect(this.page.locator('[data-id="btn-viewOptions"]')).toBeVisible()
+  }
+
   async showArchivedProjects (): Promise<void> {
     await this.page.locator('[data-id="project-filter-archived"]').click()
   }

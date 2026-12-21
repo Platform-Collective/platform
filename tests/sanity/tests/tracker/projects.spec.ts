@@ -25,7 +25,7 @@ test.describe('Tracker Projects tests', () => {
     await (await page.goto(`${PlatformURI}/workbench/sanity-ws`))?.finished()
   })
 
-  test('User can create project', async () => {
+  test('User can create project', async ({ page }) => {
     const projectId = generateProjectId()
     const newProjectData: NewProject = {
       title: `NewProject-${projectId}`,
@@ -49,6 +49,18 @@ test.describe('Tracker Projects tests', () => {
     await test.step('User see project in all projects table', async () => {
       await trackerNavigationMenuPage.openAllProjects()
       await allProjectsPage.checkProjectExistInTable(newProjectData.title)
+    })
+
+    await test.step('User can find the project in the compact overview', async () => {
+      const viewport = page.viewportSize()
+      try {
+        await page.setViewportSize({ width: 390, height: 844 })
+        await allProjectsPage.searchForProject(projectId)
+        await allProjectsPage.checkCompactProjectCard(newProjectData.title)
+        await allProjectsPage.searchForProject('')
+      } finally {
+        if (viewport !== null) await page.setViewportSize(viewport)
+      }
     })
 
     await test.step('User can open created project', async () => {

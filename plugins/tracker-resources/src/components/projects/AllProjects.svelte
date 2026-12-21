@@ -347,16 +347,15 @@
       />
       <ViewletSettingButton {viewlet} showViewOptions={grouped || compact} defaultConfig={viewlet?.config} />
       {#if canCreate && createComponent !== undefined}
-        <div class="create-project">
-          <Button
-            icon={IconAdd}
-            label={createLabel}
-            title={createTitle}
-            kind="primary"
-            showTooltip={{ label: createLabel }}
-            on:click={createProject}
-          />
-        </div>
+        <Button
+          icon={IconAdd}
+          label={createLabel}
+          title={createTitle}
+          kind="primary"
+          adaptiveShrink="sm"
+          showTooltip={{ label: createLabel }}
+          on:click={createProject}
+        />
       {/if}
     </svelte:fragment>
   </Header>
@@ -658,9 +657,6 @@
     font-size: 0.75rem;
   }
   @media (max-width: 700px) {
-    .create-project :global(button) {
-      padding: 0 0.5rem;
-    }
     .toolbar {
       align-items: stretch;
       flex-direction: column-reverse;
