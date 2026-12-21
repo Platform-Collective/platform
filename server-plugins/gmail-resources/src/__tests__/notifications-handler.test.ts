@@ -165,7 +165,13 @@ describe('NotificationsHandler', () => {
     { previous: undefined, history: true, member: false, expected: 'Status: In progress' },
     { previous: undefined, history: true, member: true, commentEvent: true, expected: '<Current comment>' },
     { previous: 'todo', history: true, member: true, laterStatus: 'done', expected: 'Status: Todo → In progress' },
-    { previous: IssuePriority.Medium, history: true, member: true, priorityEvent: true, expected: 'Priority: Medium → High' },
+    {
+      previous: IssuePriority.Medium,
+      history: true,
+      member: true,
+      priorityEvent: true,
+      expected: 'Priority: Medium → High'
+    },
     {
       previous: undefined,
       history: true,
@@ -290,9 +296,7 @@ describe('NotificationsHandler', () => {
       expect(mail.html).not.toContain('Comment 60')
       if (history && member) {
         expect(mail.text.indexOf(expected)).toBeLessThan(mail.text.indexOf('Earlier activity'))
-        expect(mail.html.indexOf(lead)).toBeLessThan(
-          mail.html.indexOf('Earlier activity')
-        )
+        expect(mail.html.indexOf(lead)).toBeLessThan(mail.html.indexOf('Earlier activity'))
         expect(mail.text).toMatch(/Earlier activity[\s\S]+<Comment 40>[\s\S]+<Comment 30>/)
         expect(mail.html).toMatch(/Earlier activity[\s\S]+&lt;Comment 40&gt;[\s\S]+&lt;Comment 30&gt;/)
         expect(mail.text).toContain('Example Author')
