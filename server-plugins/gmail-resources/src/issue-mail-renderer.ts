@@ -3,6 +3,7 @@
 import notification from '@hcengineering/notification'
 import { translate } from '@hcengineering/platform'
 import type { Content } from '@hcengineering/server-notification-resources'
+import tracker from '@hcengineering/tracker'
 import { escapeMailHtml, mailParagraph } from './mail-layout'
 import type { IssueMailContext } from './mail-content-types'
 
@@ -17,7 +18,12 @@ function issueLink (href: string): string | undefined {
   }
 }
 
-export async function renderIssueMail (context: IssueMailContext, subject: string, locale?: string): Promise<Content> {
+export async function renderIssueMail (
+  context: IssueMailContext,
+  subject: string,
+  locale?: string,
+  subjectTemplate?: string
+): Promise<Content> {
   const heading = `${context.identifier} · ${context.title}`
   const event = context.actor === '' ? context.event : `${context.event} · ${context.actor}`
   const text = [heading, event]
@@ -53,9 +59,14 @@ export async function renderIssueMail (context: IssueMailContext, subject: strin
     text.push('', `${open}: ${link}`)
     html.push(`<p><a href="${escapeMailHtml(link)}">${escapeMailHtml(open)}</a></p>`)
   }
-  return {
-    subject,
-    html: html.join('\n'),
-    text: text.join('\n')
+  // Recognize the complete built-in patterns so custom subject wording is preserved.
+  if (locale !== undefined) {
+    if (subjectTemplate === '{doc} updated') {
+      subject = `${heading} · ${context.event}`
+    } else if (subjectTemplate === '{doc} was assigned to you') {
+      const assigned = await translate(tracker.string.IssueAssignedToYou, {}, locale)
+      subject = `${heading} · ${assigned}`
+    }
   }
+  return { subject, html: html.join('\n'), text: text.join('\n') }
 }

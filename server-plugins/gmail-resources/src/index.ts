@@ -53,9 +53,8 @@ import {
   getAllowedProviders,
   NotificationProviderControl
 } from '@hcengineering/server-notification-resources'
-import { getMetadata, translate } from '@hcengineering/platform'
+import { getMetadata } from '@hcengineering/platform'
 import activity, { ActivityMessage } from '@hcengineering/activity'
-import tracker from '@hcengineering/tracker'
 import { getEmployeeByAcc, getPerson } from '@hcengineering/server-contact'
 import { buildIssueMailContext } from './issue-mail-context'
 import { renderIssueMail } from './issue-mail-renderer'
@@ -183,17 +182,9 @@ async function notifyByEmail (
     try {
       const context = await buildIssueMailContext(control, doc, message, senderName, data.user, language)
       if (context !== undefined) {
-        let subject = content.subject
-        if (language !== undefined) {
-          const template = control.modelDb.getObject(type)?.templates?.subjectTemplate
-          if (template === '{doc} updated') {
-            subject = `${context.identifier} · ${context.title} · ${context.event}`
-          } else if (template === '{doc} was assigned to you') {
-            const assigned = await translate(tracker.string.IssueAssignedToYou, {}, language)
-            subject = `${context.identifier} · ${context.title} · ${assigned}`
-          }
-        }
-        content = await renderIssueMail(context, subject, language)
+        const template =
+          language === undefined ? undefined : control.modelDb.getObject(type)?.templates?.subjectTemplate
+        content = await renderIssueMail(context, content.subject, language, template)
       }
     } catch (err) {
       control.ctx.warn('Could not render issue mail context', { err })
