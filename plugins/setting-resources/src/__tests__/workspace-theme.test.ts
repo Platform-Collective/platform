@@ -3,7 +3,7 @@
  */
 // SPDX-License-Identifier: EPL-2.0
 
-import { AccountRole, type Account } from '@hcengineering/core'
+import { AccountRole, type Account, setCurrentAccount } from '@hcengineering/core'
 import type { WorkspaceSetting } from '@hcengineering/setting'
 import { tick } from 'svelte'
 import WorkspaceTheme from '../components/WorkspaceTheme.svelte'
@@ -21,10 +21,6 @@ const mockClient = {
   diffUpdate: jest.fn()
 }
 
-jest.mock('@hcengineering/core', () => {
-  const actual = jest.requireActual('@hcengineering/core')
-  return { ...actual, getCurrentAccount: () => mockAccount }
-})
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
   getMetadata: () => mockCatalog
@@ -61,6 +57,7 @@ let component: WorkspaceTheme | undefined
 
 beforeEach(() => {
   mockAccount = { role: AccountRole.Owner } as Account
+  setCurrentAccount(mockAccount)
   mockCatalog = catalog
   mockClient.findOne.mockResolvedValue(existing)
   mockClient.createDoc.mockResolvedValue(existing._id)
@@ -81,6 +78,7 @@ async function render (workspaceSetting: WorkspaceSetting | undefined = existing
 
 it('disables theme selection for non-owners', async () => {
   mockAccount = { role: AccountRole.User } as Account
+  setCurrentAccount(mockAccount)
   await render()
   const button = document.querySelector<HTMLButtonElement>('button[data-theme-id="compact"]')
   expect(button?.disabled).toBe(true)
