@@ -194,7 +194,17 @@ describe('NotificationsHandler', () => {
     }
   ])(
     'leads issue mail with the status transition before earlier comments ($expected, history $history, member $member, later status $laterStatus)',
-    async ({ previous, history, member, expected, commentEvent, laterStatus, longComment, priorityEvent, recipientLocales }) => {
+    async ({
+      previous,
+      history,
+      member,
+      expected,
+      commentEvent,
+      laterStatus,
+      longComment,
+      priorityEvent,
+      recipientLocales
+    }) => {
       const type = 'tracker:notification:Issue_status'
       const message = {
         _id: 'status-change',
@@ -305,9 +315,11 @@ describe('NotificationsHandler', () => {
         mockGetEmployeeByAcc.mockImplementation(async (_control: TriggerControl, recipient: AccountUuid) => ({
           _id: recipient
         }))
-        control.lowLevel.rawFindAll = jest.fn().mockImplementation(async (_domain, query) => [
-          { value: query.attachedTo === RECIPIENT ? EMAIL : SECOND_EMAIL }
-        ])
+        control.lowLevel.rawFindAll = jest
+          .fn()
+          .mockImplementation(async (_domain, query) => [
+            { value: query.attachedTo === RECIPIENT ? EMAIL : SECOND_EMAIL }
+          ])
 
         await notify([tx, second], {
           ...control,

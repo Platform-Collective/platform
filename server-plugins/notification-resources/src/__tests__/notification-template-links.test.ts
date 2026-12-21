@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import core, { type Doc, type Ref } from '@hcengineering/core'
-import notification, { notificationId, type CommonInboxNotification, type NotificationType } from '@hcengineering/notification'
+import notification, {
+  notificationId,
+  type CommonInboxNotification,
+  type NotificationType
+} from '@hcengineering/notification'
 import { addLocation, addStringsLoader, type Plugin } from '@hcengineering/platform'
 import { type ActivityMessage } from '@hcengineering/activity'
 import { type TriggerControl } from '@hcengineering/server-core'

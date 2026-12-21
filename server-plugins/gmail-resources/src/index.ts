@@ -313,7 +313,10 @@ function hasEmailProvider (n: InboxNotification, availableProviders: AvailablePr
   return providers?.find((p) => p === gmail.providers.EmailNotificationProvider) !== undefined
 }
 
-async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], control: NotificationMailControl): Promise<Tx[]> {
+async function NotificationsHandler (
+  txes: TxCreateDoc<InboxNotification>[],
+  control: NotificationMailControl
+): Promise<Tx[]> {
   control.ctx.info('NotificationsHandler: received InboxNotification txes', {
     count: txes.length,
     workspace: control.workspace?.url,
