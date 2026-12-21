@@ -36,6 +36,7 @@ import tracker from '@hcengineering/tracker'
 import workbench, {
   DOMAIN_PROJECT_FOLDER,
   PROJECT_FOLDER_OPERATION,
+  PROJECT_FOLDERS_CONFIGURATION,
   indexProjectFolders,
   type FolderProjectPlacement,
   type FolderProjectReference,
@@ -143,6 +144,11 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     if (domain !== PROJECT_FOLDER_OPERATION) return await this.provideDomainRequest(ctx, domain, params)
     const { account, workspace } = ctx.contextData
     if (workspace.uuid !== this.context.workspace.uuid) return forbidden()
+    const enabled = this.context.modelDb.findObject(PROJECT_FOLDERS_CONFIGURATION)?.enabled === true
+    if (!enabled) {
+      if (params.findTree === true) return { domain, value: null }
+      return forbidden()
+    }
     if (params.findTree === true) {
       return { domain, value: canReadProjectFolders(account.role) ? await this.readTree(ctx, workspace.uuid) : null }
     }

@@ -17,7 +17,7 @@
   import core, { Doc, Ref, Space, AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
   import { IntlString, getResource } from '@hcengineering/platform'
   import preference from '@hcengineering/preference'
-  import { getClient } from '@hcengineering/presentation'
+  import { createQuery, getClient } from '@hcengineering/presentation'
   import {
     Action,
     AnyComponent,
@@ -30,6 +30,7 @@
   import { TreeNode } from '@hcengineering/view-resources'
   import workbench, {
     indexProjectFolders,
+    PROJECT_FOLDERS_CONFIGURATION,
     type ProjectFolder,
     type ProjectFolderTree,
     type SpacesNavModel
@@ -89,9 +90,20 @@
 
   let projectFolders: ProjectFolderTree | null = null
 
+  const configurationQuery = createQuery()
   onMount(() => {
     if (model.projectFolders === undefined || !hasAccountRole(getCurrentAccount(), AccountRole.User)) return
-    return watchProjectFolders(client, (tree) => { projectFolders = tree })
+    let stop: (() => void) | undefined
+    configurationQuery.query(core.class.PluginConfiguration, { _id: PROJECT_FOLDERS_CONFIGURATION }, ([config]) => {
+      if (config?.enabled === true) {
+        stop ??= watchProjectFolders(client, (tree) => { projectFolders = tree })
+      } else {
+        stop?.()
+        stop = undefined
+        projectFolders = null
+      }
+    })
+    return () => { stop?.() }
   })
 
   function getFolderActions(id: Ref<ProjectFolder>): Promise<Action[]> {

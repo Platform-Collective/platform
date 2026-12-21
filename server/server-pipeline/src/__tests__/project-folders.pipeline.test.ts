@@ -4,6 +4,7 @@ import core, {
   AccountRole,
   DOMAIN_SPACE,
   MeasureMetricsContext,
+  TxFactory,
   systemAccountUuid,
   type Account,
   type AccountUuid,
@@ -15,6 +16,7 @@ import core, {
   type FindOptions,
   type MeasureContext,
   type PersonId,
+  type PluginConfiguration,
   type Ref,
   type SessionData,
   type TxCreateDoc,
@@ -44,6 +46,7 @@ jest.mock('@hcengineering/account-client', () => ({ getClient: () => ({ getWorks
 jest.mock('@hcengineering/server-token', () => ({ generateToken: () => 'synthetic' }))
 
 const PROJECT_FOLDER_OPERATION = 'project-folders' as OperationDomain
+const configurationId = 'plugin-configuration-project-folders' as Ref<PluginConfiguration>
 
 const guestUuid = '00000000-0000-4000-8000-00000000000c' as AccountUuid
 const otherUuid = '00000000-0000-4000-8000-00000000000a' as AccountUuid
@@ -146,6 +149,9 @@ describe('project folders', () => {
         _class: core.class.SystemSpace
       }))
     ] as Doc[])
+    if (pipeline.context.modelDb.findObject(configurationId) !== undefined) {
+      await setEnabled(pipeline, true)
+    }
   }, 60_000)
 
   afterEach(async () => {
@@ -162,6 +168,14 @@ describe('project folders', () => {
     return pipeline
   }
 
+  async function setEnabled (pipeline: Pipeline, enabled: boolean): Promise<void> {
+    const owner = ctxFor(pipeline, account(otherUuid, otherSocial, AccountRole.Owner))
+    const factory = new TxFactory(otherSocial)
+    await pipeline.tx(owner, [factory.createTxUpdateDoc(
+      core.class.PluginConfiguration, core.space.Model, configurationId, { enabled }
+    )])
+  }
+
   async function request (ctx: MeasureContext<SessionData>, params: DomainParams): Promise<unknown> {
     return (await current().domainRequest(ctx, PROJECT_FOLDER_OPERATION, params)).value
   }
@@ -174,6 +188,12 @@ describe('project folders', () => {
     if (value === undefined) throw new Error('Missing folder revision')
     return value
   }
+
+  it('withholds folders when the workspace disables the module', async () => {
+    const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+    if (current().context.modelDb.findObject(configurationId) !== undefined) await setEnabled(current(), false)
+    expect(await request(owner, { findTree: true })).toBeNull()
+  })
 
   it('serves shared folders only to internal accounts and reserves writes for workspace managers', async () => {
     const domain = 'project-folders' as OperationDomain

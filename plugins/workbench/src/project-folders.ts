@@ -4,6 +4,7 @@ import type {
   Doc,
   Domain,
   OperationDomain,
+  PluginConfiguration,
   Rank,
   Ref,
   Space,
@@ -37,6 +38,8 @@ export interface FolderProjectPlacement extends Doc {
 }
 
 export const PROJECT_FOLDER_OPERATION = 'project-folders' as OperationDomain
+
+export const PROJECT_FOLDERS_CONFIGURATION = 'plugin-configuration-project-folders' as Ref<PluginConfiguration>
 
 export interface ProjectFolderTree {
   folders: Array<Pick<ProjectFolder, '_id' | 'name' | 'parent' | 'rank' | 'private'> & { revision?: string }>
