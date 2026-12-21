@@ -134,23 +134,42 @@ async function readEarlierComments (
     seen.add(comment._id)
     const excerpt = commentExcerpt(comment)
     if (excerpt === undefined) continue
-    earlier.push({ comment: { excerpt, timestamp: eventTime(comment) }, author: comment.createdBy ?? comment.modifiedBy })
+    earlier.push({
+      comment: { excerpt, timestamp: eventTime(comment) },
+      author: comment.createdBy ?? comment.modifiedBy
+    })
     if (earlier.length === HISTORY_LIMIT) break
   }
-  const authors = [...new Set(earlier.map(({ author }) => author).filter(
-    (author) => typeof author === 'string' && author !== core.account.System
-  ))]
+  const authors = [
+    ...new Set(
+      earlier
+        .map(({ author }) => author)
+        .filter((author) => typeof author === 'string' && author !== core.account.System)
+    )
+  ]
   if (authors.length === 0) return earlier.map(({ comment }) => comment)
 
-  const identities = await control.findAll(control.ctx, contact.class.SocialIdentity, {
-    _id: { $in: authors as SocialIdentityRef[] }
-  }, { limit: authors.length })
+  const identities = await control.findAll(
+    control.ctx,
+    contact.class.SocialIdentity,
+    {
+      _id: { $in: authors as SocialIdentityRef[] }
+    },
+    { limit: authors.length }
+  )
   if (identities.length === 0) return earlier.map(({ comment }) => comment)
   const authorToPerson = new Map(identities.map(({ _id, attachedTo }) => [_id, attachedTo]))
-  const people = await control.findAll(control.ctx, contact.class.Person, {
-    _id: { $in: [...new Set(authorToPerson.values())] }
-  }, { limit: authors.length })
-  const names = new Map(people.map(({ _id, name }) => [_id, cleanMailLine(formatName(name, control.branding?.lastNameFirst))]))
+  const people = await control.findAll(
+    control.ctx,
+    contact.class.Person,
+    {
+      _id: { $in: [...new Set(authorToPerson.values())] }
+    },
+    { limit: authors.length }
+  )
+  const names = new Map(
+    people.map(({ _id, name }) => [_id, cleanMailLine(formatName(name, control.branding?.lastNameFirst))])
+  )
   return earlier.map(({ comment, author }) => {
     const person = authorToPerson.get(author as SocialIdentityRef)
     return { ...comment, author: person === undefined ? undefined : names.get(person) }

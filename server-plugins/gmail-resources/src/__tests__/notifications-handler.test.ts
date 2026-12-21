@@ -159,7 +159,14 @@ describe('NotificationsHandler', () => {
     { previous: undefined, history: true, member: false, expected: 'Status: In progress' },
     { previous: undefined, history: true, member: true, commentEvent: true, expected: '<Current comment>' },
     { previous: 'todo', history: true, member: true, laterStatus: 'done', expected: 'Status: Todo → In progress' },
-    { previous: undefined, history: true, member: true, commentEvent: true, longComment: true, expected: 'email for tracker:notification:Issue_status' }
+    {
+      previous: undefined,
+      history: true,
+      member: true,
+      commentEvent: true,
+      longComment: true,
+      expected: 'email for tracker:notification:Issue_status'
+    }
   ])(
     'leads issue mail with the status transition before earlier comments ($expected, history $history, member $member, later status $laterStatus)',
     async ({ previous, history, member, expected, commentEvent, laterStatus, longComment }) => {
@@ -176,7 +183,12 @@ describe('NotificationsHandler', () => {
         attributeUpdates: { attrKey: 'status', set: ['doing'], prevValue: previous },
         message: JSON.stringify({
           type: 'doc',
-          content: [{ type: 'paragraph', content: [{ type: 'text', text: longComment === true ? 'a'.repeat(25000) : '<Current comment>' }] }]
+          content: [
+            {
+              type: 'paragraph',
+              content: [{ type: 'text', text: longComment === true ? 'a'.repeat(25000) : '<Current comment>' }]
+            }
+          ]
         }),
         modifiedBy: core.account.System,
         modifiedOn: 50
