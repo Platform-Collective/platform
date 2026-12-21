@@ -41,6 +41,7 @@
     Scroller
   } from '@hcengineering/ui'
   import { AttributeModel, BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
+  import { deepEqual } from 'fast-equals'
   import { Analytics } from '@hcengineering/analytics'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import { fade } from 'svelte/transition'
@@ -147,54 +148,64 @@
         })
       : resultQuery
 
-  $: if (lastLevel) {
-    void limiter.add(async () => {
-      try {
-        const started = docsQuery.query(
-          _class,
-          { ...finalResultQuery, ...docKeys },
-          (res) => {
-            items = res
-            confirmedRows = true
-            readFailed = false
-            if (
-              dragHiddenId !== undefined &&
-              dragSourceId === undefined &&
-              !res.some((it) => it._id === dragHiddenId)
-            ) {
-              dragHiddenId = undefined
-            }
-            loading = false
-            const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
-            if (focusDoc) {
-              handleRowFocused(focusDoc)
-            }
-          },
-          { ...resultOptions, limit: limit ?? 200 },
-          () => {
-            loading = false
-            readFailed = true
-          }
-        )
-        if (started) {
-          loading = true
-          readFailed = false
-          confirmedRows = false
-          items = []
-        }
-      } catch (e) {
-        Analytics.handleError(e)
-        loading = false
-        readFailed = true
-      }
-    })
-  } else {
-    docsQuery.unsubscribe()
-    loading = false
-    readFailed = false
-    confirmedRows = false
-    items = []
+  interface RowRead {
+    clazz: Ref<Class<Doc>>
+    query: DocumentQuery<Doc>
+    options: FindOptions<Doc>
   }
+  let currentRead: RowRead | undefined
+  let rowGeneration = 0
+
+  function readRows(next: RowRead | undefined): void {
+    if (deepEqual(currentRead, next)) return
+    const generation = ++rowGeneration
+    currentRead = next
+    docsQuery.unsubscribe()
+    items = []
+    confirmedRows = false
+    readFailed = false
+    loading = next !== undefined
+    if (next === undefined) return
+
+    void limiter.add(async () => {
+      if (generation !== rowGeneration) return
+      docsQuery.query(
+        next.clazz,
+        next.query,
+        (res) => {
+          if (generation !== rowGeneration) return
+          items = res
+          confirmedRows = true
+          readFailed = false
+          loading = false
+          if (
+            dragHiddenId !== undefined &&
+            dragSourceId === undefined &&
+            !res.some((it) => it._id === dragHiddenId)
+          ) {
+            dragHiddenId = undefined
+          }
+          const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
+          if (focusDoc !== undefined) handleRowFocused(focusDoc)
+        },
+        next.options,
+        () => {
+          if (generation !== rowGeneration) return
+          loading = false
+          readFailed = true
+        }
+      )
+    }).catch((error: unknown) => {
+      if (generation !== rowGeneration) return
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+      loading = false
+      readFailed = true
+    })
+  }
+
+  $: readRows(lastLevel
+    ? { clazz: _class, query: { ...finalResultQuery, ...docKeys }, options: { ...resultOptions, limit: limit ?? 200 } }
+    : undefined)
 
   function retryRows(): void {
     void docsQuery.retry()

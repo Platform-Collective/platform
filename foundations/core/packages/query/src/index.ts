@@ -1034,7 +1034,7 @@ export class LiveQuery implements WithTx, Client {
       try {
         listener(error)
       } catch (listenerError) {
-        Analytics.handleError(listenerError)
+        Analytics.handleError(listenerError instanceof Error ? listenerError : new Error(String(listenerError)))
       }
     }
   }
