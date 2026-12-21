@@ -15,7 +15,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import contact, { Employee, Person } from '@hcengineering/contact'
-import gmail from '@hcengineering/gmail'
+import { EMAIL_NOTIFICATION_FALLBACKS, type EmailNotificationFallbacks } from '@hcengineering/gmail'
 
 import core, {
   AttachedData,
@@ -304,27 +304,6 @@ export async function OnToDoCreate (txes: TxCUD<Doc>[], control: TriggerControl)
     const senderInfo: SenderInfo = await getSenderInfo(control.ctx, tx.modifiedBy, control)
     const notificationControl = await getNotificationProviderControl(control.ctx, control)
     const notifyResult = await isShouldNotifyTx(control, createTx, todo, receiverInfo, true, false, notificationControl)
-    const issueUpdateId = control.contextCache.get(AUTOMATIC_ISSUE_UPDATE_TODO + createTx._id) as Ref<Tx> | undefined
-    const issueUpdate = control.txes.find((tx) => tx._id === issueUpdateId) as TxUpdateDoc<Issue> | undefined
-    if (issueUpdate !== undefined) {
-      const issueNotifyResult = await isShouldNotifyTx(
-        control,
-        issueUpdate,
-        object,
-        receiverInfo,
-        true,
-        false,
-        notificationControl
-      )
-      if (
-        issueNotifyResult.has(notification.providers.InboxNotificationProvider) &&
-        issueNotifyResult.has(gmail.providers.EmailNotificationProvider)
-      ) {
-        notifyResult.coveredProviders = [
-          ...new Set([...(notifyResult.coveredProviders ?? []), gmail.providers.EmailNotificationProvider])
-        ]
-      }
-    }
     const content = await getNotificationContent(tx, employee._id, senderInfo, todo, control)
     const data: Partial<Data<CommonInboxNotification>> = {
       ...content,
@@ -350,6 +329,13 @@ export async function OnToDoCreate (txes: TxCUD<Doc>[], control: TriggerControl)
       notification.class.CommonInboxNotification,
       tx
     )
+
+    const updateId: Ref<Tx> | undefined = control.contextCache.get(AUTOMATIC_ISSUE_UPDATE_TODO + createTx._id)
+    const notificationTx = txes[0] as TxCreateDoc<CommonInboxNotification> | undefined
+    if (updateId !== undefined && notificationTx !== undefined) {
+      const fallbacks: EmailNotificationFallbacks = control.contextCache.get(EMAIL_NOTIFICATION_FALLBACKS)
+      fallbacks.updateByNotification.set(notificationTx.objectId, updateId)
+    }
 
     await control.apply(control.ctx, txes)
 
@@ -672,6 +658,14 @@ async function getCreateToDoTx (
     data as Data<ProjectToDo>
   )
   if (updateTx !== undefined) {
+    const fallbacks: EmailNotificationFallbacks = control.contextCache.get(EMAIL_NOTIFICATION_FALLBACKS) ?? {
+      recipientsByUpdate: new Map(),
+      updateByNotification: new Map()
+    }
+    if (!fallbacks.recipientsByUpdate.has(updateTx._id)) {
+      fallbacks.recipientsByUpdate.set(updateTx._id, new Set())
+    }
+    control.contextCache.set(EMAIL_NOTIFICATION_FALLBACKS, fallbacks)
     control.contextCache.set(AUTOMATIC_ISSUE_UPDATE_TODO + innerTx._id, updateTx._id)
   }
   innerTx.space = core.space.Tx
