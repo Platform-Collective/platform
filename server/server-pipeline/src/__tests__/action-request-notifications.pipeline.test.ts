@@ -327,7 +327,7 @@ describe('action request notifications through the production pipeline', () => {
       new TxFactory(core.account.System).createTxCreateDoc(
         core.class.SpaceType,
         core.space.Model,
-        cast<never>({ name: 'Action request project', targetClass: 'action-request-test:roles' }),
+        cast<never>({ name: 'Action request project', targetClass: tracker.class.Project }),
         projectType
       ),
       new TxFactory(core.account.System).createTxCreateDoc(

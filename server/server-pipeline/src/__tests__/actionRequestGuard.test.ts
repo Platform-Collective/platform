@@ -718,7 +718,7 @@ describe('ActionRequestGuardMiddleware pipeline', () => {
     expect(ctx.contextData.broadcast.txes).toHaveLength(0)
   })
 
-  it('normalizes a client transaction marked as derived before validation', async () => {
+  it('rejects a client transaction marked as derived', async () => {
     const { pipeline, storage, ctxFor, seedRequest } = await setup()
     const request = seedRequest()
     const tx = {
@@ -726,9 +726,9 @@ describe('ActionRequestGuardMiddleware pipeline', () => {
       space: core.space.DerivedTx
     }
 
-    await pipeline.tx(ctxFor(accountFor(requesterAccount, requesterSocial)), [tx])
-    expect(storage.requests.get(request._id)?.status).toBe(ActionRequestStatus.Completed)
-    expect(storage.storedTxes).toMatchObject([{ space: core.space.Tx }])
+    await expectForbidden(pipeline.tx(ctxFor(accountFor(requesterAccount, requesterSocial)), [tx]))
+    expect(storage.requests.get(request._id)?.status).toBe(ActionRequestStatus.Pending)
+    expect(storage.storedTxes).toHaveLength(0)
   })
 
   it('allows system transactions through the client entry point', async () => {
@@ -790,7 +790,7 @@ describe('ActionRequest counter protection', () => {
     )
     const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
 
-    await expectForbidden(pipeline.tx(ctx, [tx]), platform.status.BadRequest)
+    await expectForbidden(pipeline.tx(ctx, [tx]))
 
     expect(storage.storedTxes).toHaveLength(0)
     expect(ctx.contextData.broadcast.txes).toHaveLength(0)
@@ -1016,7 +1016,7 @@ describe('ActionRequest update access and errors', () => {
     expect(storage.storedTxes).toHaveLength(0)
   })
 
-  it('omits missing updates and rejects conflicting object ids', async () => {
+  it('rejects missing updates and conflicting object ids', async () => {
     const { pipeline, storage, ctxFor, seedRequest } = await setup()
     const request = seedRequest()
     const missing = updateRequest('missing' as Ref<ActionRequest>, requesterSocial, {
@@ -1030,7 +1030,7 @@ describe('ActionRequest update access and errors', () => {
     )
     const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
 
-    await pipeline.tx(ctx, [missing])
+    await expectForbidden(pipeline.tx(ctx, [missing]))
     await expectForbidden(pipeline.tx(ctx, [conflicting]))
     expect(storage.storedTxes).toHaveLength(0)
   })
@@ -1068,8 +1068,7 @@ describe('ActionRequest counter hardening', () => {
     const tx = new TxFactory(requesterSocial).createTxUpdateDoc(core.class.Doc, project, issueId, operations)
     const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
 
-    const expectedCode = '$rename' in operations ? platform.status.BadRequest : platform.status.Forbidden
-    await expectForbidden(pipeline.tx(ctx, [tx]), expectedCode)
+    await expectForbidden(pipeline.tx(ctx, [tx]))
 
     expect(storage.storedTxes).toHaveLength(0)
     expect(ctx.contextData.broadcast.txes).toHaveLength(0)
