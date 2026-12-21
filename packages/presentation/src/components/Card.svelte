@@ -98,7 +98,6 @@
     if (onCancel) onCancel()
     else dispatch('close')
   }
-
 </script>
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
