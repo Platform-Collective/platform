@@ -133,6 +133,8 @@
   $: grouped = viewlet?.descriptor === view.viewlet.List
   $: compact = $deviceInfo.isMobile || (contentWidth !== undefined && contentWidth < 700)
 
+  $: tableMinWidth = models.reduce((width, attribute) => width + (columnWidth(attribute) || 180), 24)
+
   $: if (viewlet !== undefined) void updateModels(viewlet, currentConfig, lookup)
 
   async function updateModels(
@@ -345,7 +347,12 @@
         ignoreFragment
         viewletQuery={{ attachTo: tracker.class.Project, variant: { $exists: false } }}
       />
-      <ViewletSettingButton {viewlet} showViewOptions={grouped || compact} defaultConfig={viewlet?.config} />
+      <ViewletSettingButton
+        {viewlet}
+        showViewOptions={grouped || compact}
+        showConfigureColumns={!grouped && !compact}
+        defaultConfig={viewlet?.config}
+      />
       {#if canCreate && createComponent !== undefined}
         <Button
           icon={IconAdd}
@@ -435,7 +442,7 @@
             {/if}
           </div>
         {:else}
-          <div class="project-table" role="table" aria-label={pageAriaLabel}>
+          <div class="project-table" role="table" aria-label={pageAriaLabel} style:min-width={`max(100%, ${tableMinWidth}px)`}>
             <div class="project-row project-header" role="row">
               {#each models as attribute (columnId(attribute))}
                 {@const sortKey = Array.isArray(attribute.sortingKey) ? attribute.sortingKey[0] : attribute.sortingKey}
