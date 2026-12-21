@@ -57,7 +57,15 @@
         view.filter.FilterAfter,
         view.filter.FilterDateBetween
       ]
-  if (issueDue) filter.modes = [...issueDueChoices.map((choice) => issueDueModes[choice][0]), ...filter.modes]
+  if (issueDue) {
+    const legacy = [
+      view.filter.FilterDateOutdated,
+      view.filter.FilterDateToday,
+      view.filter.FilterDateWeek,
+      view.filter.FilterDateNextW
+    ]
+    filter.modes = [...issueDueChoices.map((choice) => issueDueModes[choice][0]), ...filter.modes.filter((mode) => !legacy.includes(mode))]
+  }
   filter.mode = filter.mode === undefined ? filter.modes[0] : filter.mode
 
   const dispatch = createEventDispatcher()

@@ -15,12 +15,12 @@ module.exports = {
   projects: [
     {
       ...node,
-      testPathIgnorePatterns: ['/calendar-count\\.test\\.ts$']
+      testPathIgnorePatterns: ['/(?:calendar-count|issue-due-count)\\.test\\.ts$']
     },
     {
       ...node,
       testEnvironment: 'jsdom',
-      testMatch: ['**/calendar-count.test.ts'],
+      testMatch: ['**/(?:calendar-count|issue-due-count).test.ts'],
       transform: {
         '^.+\\.ts$': 'ts-jest',
         '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'
