@@ -24,6 +24,7 @@ const mockQuery = jest.fn<
 void,
 [Ref<Class<Attachment>>, { attachedTo: Ref<Doc>, _id?: unknown }, (docs: Attachment[]) => void]
 >()
+const mockRemoveCollection = jest.fn(async () => {})
 
 jest.mock('../../../../packages/presentation/src/filetypes', () => ({ getFileMetadata: async () => ({}) }))
 jest.mock('@hcengineering/presentation', () => ({
@@ -36,7 +37,7 @@ jest.mock('@hcengineering/presentation', () => ({
     remove (): void {}
   },
   draftsStore: jest.requireActual('svelte/store').writable({}),
-  getClient: () => ({ addCollection: mockAddCollection }),
+  getClient: () => ({ addCollection: mockAddCollection, removeCollection: mockRemoveCollection }),
   createQuery: () => ({ query: mockQuery, unsubscribe: jest.fn() }),
   isLinkPreviewEnabled: () => false
 }))
@@ -86,6 +87,7 @@ describe('comment composer file handling', () => {
     jest.clearAllMocks()
     uploadFile.mockImplementation(async () => {})
     mockAddCollection.mockReset().mockResolvedValue(undefined)
+    mockRemoveCollection.mockReset().mockResolvedValue(undefined)
     inserted.length = 0
     jest.spyOn(console, 'warn').mockImplementation(() => {})
     jest.spyOn(console, 'trace').mockImplementation(() => {})
@@ -416,6 +418,50 @@ describe('comment composer file handling', () => {
     expect(mockAddCollection).toHaveBeenCalledTimes(3)
     expect(mockAddCollection.mock.calls[2][6]).toBe(second._id)
     expect(message.mock.calls[0]?.[0].detail.attachments).toBe(2)
+  })
+
+  it('retains stored ownership for a staged removal across a live refresh', async () => {
+    composer.$set({ skipAttachmentsPreload: false, objectId: 'owned-issue' as Ref<Doc> })
+    await settle()
+    const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
+    if (refresh === undefined) throw new Error('Missing attachment subscription')
+    const stored: Attachment = {
+      _id: 'stored' as Ref<Attachment>,
+      _class: 'attachment-class' as Ref<Class<Attachment>>,
+      collection: 'attachments',
+      modifiedOn: 0,
+      modifiedBy: '' as Attachment['modifiedBy'],
+      space: 'space' as Ref<Space>,
+      attachedTo: 'owned-issue' as Ref<Doc>,
+      attachedToClass: 'issue-class' as Ref<Class<Doc>>,
+      name: 'stored.webp',
+      file: 'stored-file' as Attachment['file'],
+      type: 'image/webp',
+      size: 1,
+      lastModified: 1,
+      metadata: { inlineImage: true }
+    }
+    refresh([stored])
+    paste([new File(['image'], 'new.webp', { type: 'image/webp' })])
+    await settle()
+
+    mockAddCollection.mockRejectedValueOnce(new Error('Save failed'))
+    sendButton().click()
+    await settle()
+    refresh([])
+    await settle()
+    sendButton().click()
+    await settle()
+
+    expect(mockRemoveCollection).toHaveBeenCalledWith(
+      stored._class,
+      stored.space,
+      stored._id,
+      stored.attachedTo,
+      stored.attachedToClass,
+      'attachments'
+    )
+    expect(storage.deleteFile).not.toHaveBeenCalledWith(expect.any(String), 'workspace', stored.file)
   })
 
   it.each(['image/webp', 'image/png'])(
