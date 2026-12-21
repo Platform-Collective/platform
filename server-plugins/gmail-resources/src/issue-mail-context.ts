@@ -58,6 +58,10 @@ export async function buildIssueMailContext (
     earlier: []
   }
 
+  let historyAccess: Promise<boolean> | undefined
+  const canReadHistory = async (): Promise<boolean> =>
+    await (historyAccess ??= canReadProjectHistory(control, issue, recipient))
+
   if (isComment) {
     const excerpt = commentExcerpt(message as ChatMessage)
     if (excerpt === undefined) return
@@ -71,7 +75,7 @@ export async function buildIssueMailContext (
           : control.hierarchy.findAttribute(issue._class, attributes.attrKey)?.label
       if (field !== undefined) {
         const label = await translate(field, {})
-        current.change = { label, ...(await projectIssueChange(control, issue, attributes)) }
+        current.change = { label, ...(await projectIssueChange(control, issue, update, canReadHistory)) }
       }
     }
   } else if (update?.objectId === issue._id && update.action === 'create') {
@@ -79,29 +83,41 @@ export async function buildIssueMailContext (
   }
 
   try {
-    current.earlier = await readEarlierComments(control, issue, message, recipient)
+    if (await canReadHistory()) current.earlier = await readEarlierComments(control, issue, message)
   } catch (err) {
     control.ctx.warn('Could not read earlier issue mail activity', { err })
   }
   return current
 }
 
+async function canReadProjectHistory (
+  control: TriggerControl,
+  issue: Issue,
+  recipient: AccountUuid
+): Promise<boolean> {
+  // Trigger reads aren't scoped to the recipient. Additional history requires explicit
+  // membership in the issue's current project.
+  try {
+    const [project] = await control.findAll(
+      control.ctx,
+      tracker.class.Project,
+      { _id: issue.space, archived: false },
+      { limit: 1 }
+    )
+    return project?.members?.includes(recipient) === true && !project.archived
+  } catch (err) {
+    control.ctx.warn('Could not check issue mail history access', { err })
+    return false
+  }
+}
+
 async function readEarlierComments (
   control: TriggerControl,
   issue: Issue,
-  message: ActivityMessage,
-  recipient: AccountUuid
+  message: ActivityMessage
 ): Promise<MailComment[]> {
-  // Trigger reads aren't scoped to the recipient. Restrict additional content to direct
-  // comments in the issue's current project, and require explicit project membership.
-  const [project] = await control.findAll(
-    control.ctx,
-    tracker.class.Project,
-    { _id: issue.space, archived: false },
-    { limit: 1 }
-  )
   const before = eventTime(message)
-  if (!project?.members?.includes(recipient) || project.archived || !Number.isFinite(before)) return []
+  if (!Number.isFinite(before)) return []
 
   const messages = await control.findAll(
     control.ctx,
