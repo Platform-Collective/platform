@@ -6,6 +6,7 @@ import core, {
   type Doc,
   type FindResult,
   type Hierarchy,
+  ISSUE_LIST_CLASS,
   type ObjQueryType,
   type Ref,
   type RefTo
@@ -22,7 +23,7 @@ import {
 import { type Filter, type FilterMode, type FilteredView, type KeyFilter } from '@hcengineering/view'
 import { get, writable } from 'svelte/store'
 import view from './plugin'
-import { issueDueCalendar, issueDueChoices, issueDueModes } from './issue-due-calendar'
+import { issueDueCalendar, issueDueChoices, issueDueCustomRange, issueDueModes } from './issue-due-calendar'
 import { makeFilterStorageKey } from './filter-persistence'
 
 /**
@@ -244,6 +245,12 @@ export async function dateNotSpecified (filter: Filter): Promise<ObjQueryType<an
 }
 
 export async function dateCustom (filter: Filter): Promise<ObjQueryType<any>> {
+  if (
+    filter.key.key === 'dueDate' &&
+    (filter.key._class === ISSUE_LIST_CLASS || getClient().getHierarchy().isDerived(filter.key._class, ISSUE_LIST_CLASS))
+  ) {
+    return { $issueDueCalendar: issueDueCustomRange(filter.value, filter.excludeDateRange) }
+  }
   if (filter.value.length === 1) {
     const todayStart = new Date(filter.value[0]).setHours(0, 0, 0, 0)
     const todayEnd = new Date(filter.value[0]).setHours(23, 59, 59, 999)

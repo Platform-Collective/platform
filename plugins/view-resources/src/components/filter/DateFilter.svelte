@@ -19,7 +19,7 @@
   import { Filter, FilterMode } from '@hcengineering/view'
   import { createEventDispatcher, onMount } from 'svelte'
   import view from '../../plugin'
-  import { issueDueChoices, issueDueModes } from '../../issue-due-calendar'
+  import { formatIssueDueDay, issueDueChoices, issueDueModes, readIssueDueDay } from '../../issue-due-calendar'
 
   // export let _class: Ref<Class<Doc>>
   // export let space: Ref<Space> | undefined = undefined
@@ -85,8 +85,8 @@
         RangeDatePopup,
         {
           label: filter.key.attribute.label,
-          startDate: filter.value[0] ? new Date(filter.value[0]) : null,
-          endDate: filter.value[1] ? new Date(filter.value[1]) : null
+          startDate: readIssueDueDay(filter.value[0]) ?? null,
+          endDate: readIssueDueDay(filter.value[1]) ?? null
         },
         undefined,
         (res) => {
@@ -95,7 +95,8 @@
             if (res.endDate && res.startDate !== res.endDate) {
               value.push(res.endDate)
             }
-            filter.value = value
+            filter.value = issueDue ? value.map(formatIssueDueDay) : value
+            filter.excludeDateRange = issueDue && exclude ? true : undefined
             onChange(filter)
             dispatch('close')
           }
@@ -104,11 +105,12 @@
     } else {
       showPopup(
         SimpleDatePopup,
-        { currentDate: filter.value[0] ? new Date(filter.value[0]) : null },
+        { currentDate: readIssueDueDay(filter.value[0]) ?? null },
         undefined,
         (res) => {
           if (res) {
-            filter.value = [res]
+            filter.value = issueDue && filter.mode === view.filter.FilterDateCustom ? [formatIssueDueDay(res)] : [res]
+            filter.excludeDateRange = issueDue && filter.mode === view.filter.FilterDateCustom && exclude ? true : undefined
             onChange(filter)
             dispatch('close')
           }
@@ -152,7 +154,10 @@
     on:close={(evt) => {
       if (evt.detail) {
         filter.mode = evt.detail
-        filter.excludeDateRange = undefined
+        filter.excludeDateRange =
+          issueDue && exclude && (filter.mode === view.filter.FilterDateBetween || filter.mode === view.filter.FilterDateCustom)
+            ? true
+            : undefined
         if (pickerFilters.includes(filter.mode)) {
           showPicker()
         } else {

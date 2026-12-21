@@ -8,6 +8,25 @@ export function makeFilterStorageKey (location: Location, filterClass?: string):
   return `filter/${location.path.map(encodeURIComponent).join('/')}${filterClass ?? ''}`
 }
 
+/**
+ * A view can opt into persisting specific URL-based filter fields alongside its filter chips.
+ * @public
+ */
+export type SavedLocationFilters = Record<string, string | undefined>
+
+export function savedLocationFiltersChanged (location: Location, selected: SavedLocationFilters): boolean {
+  return Object.entries(selected).some(([key, value]) => (location.query?.[key] ?? undefined) !== value)
+}
+
+export function updateSavedLocationFilters (location: Location, selected: SavedLocationFilters): Location {
+  const query = { ...location.query }
+  for (const [key, value] of Object.entries(selected)) {
+    if (value === undefined) delete query[key]
+    else query[key] = value
+  }
+  return { ...location, query }
+}
+
 const MAX_FILTER_DRAFTS = 100
 
 type FilterStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>

@@ -20,6 +20,11 @@
   import { createEventDispatcher, onMount } from 'svelte'
   import { filterStore, removeFilter, selectedFilterStore, setFilters, updateFilter } from '../../filter'
   import { makeFilterQuery } from '../../filter/query-builder'
+  import {
+    savedLocationFiltersChanged,
+    updateSavedLocationFilters,
+    type SavedLocationFilters
+  } from '../../filter-persistence'
   import view from '../../plugin'
   import { issueDueChoices, issueDueModes, watchIssueDueDay } from '../../issue-due-calendar'
   import { activeViewlet, getActiveViewletId, makeViewletKey } from '../../utils'
@@ -33,6 +38,7 @@
   export let query: DocumentQuery<Doc>
   export let viewOptions: ViewOptions | undefined = undefined
   export let hideSaveButtons: boolean = false
+  export let locationFilters: SavedLocationFilters = {}
   // Tracker IssuesView renders its own inline chip strip via <InlineFilterChips>
   // and sets hideChips=true so this component shrinks to just the SaveAs row.
   // Every other consumer keeps the legacy chip rendering — the redesign only
@@ -73,17 +79,17 @@
   async function saveCurrentFilteredView(filter: FilteredView | undefined): Promise<void> {
     if (filter !== undefined) {
       const filters = JSON.stringify($filterStore)
-      await client.update(filter, {
+      const location = savedLocationFiltersChanged(filter.location, locationFilters)
+        ? updateSavedLocationFilters(filter.location, locationFilters)
+        : undefined
+      const update = {
+        ...(location === undefined ? {} : { location }),
         filters,
         viewOptions,
         viewletId: getActiveViewletId()
-      })
-      selectedFilterStore.set({
-        ...filter,
-        filters,
-        viewOptions,
-        viewletId: getActiveViewletId()
-      })
+      }
+      await client.update(filter, update)
+      selectedFilterStore.set({ ...filter, ...update })
     }
   }
 
@@ -134,13 +140,15 @@
     selectedFilter: FilteredView | undefined,
     filters: Filter[],
     activeViewlet: Record<string, Ref<Viewlet> | null>,
-    viewOptionStore: Map<string, ViewOptions>
+    viewOptionStore: Map<string, ViewOptions>,
+    locationFilters: SavedLocationFilters
   ): boolean {
     if (selectedFilter === undefined) return false
     const loc = getCurrentLocation()
     const key = makeViewletKey(loc)
     if (selectedFilter.viewletId !== activeViewlet[key]) return true
     if (selectedFilter.filters !== JSON.stringify(filters)) return true
+    if (savedLocationFiltersChanged(selectedFilter.location, locationFilters)) return true
     if (selectedFilter.viewletId !== null) {
       const viewOptions = getViewOptions({ _id: selectedFilter.viewletId } as unknown as Viewlet, viewOptionStore)
       if (JSON.stringify(selectedFilter.viewOptions) !== JSON.stringify(viewOptions)) return true
@@ -153,24 +161,28 @@
     selectedFilter: FilteredView | undefined,
     filters: Filter[],
     activeViewlet: Record<string, Ref<Viewlet> | null>,
-    viewOptionStore: Map<string, ViewOptions>
+    viewOptionStore: Map<string, ViewOptions>,
+    locationFilters: SavedLocationFilters
   ): boolean {
     if (selectedFilter === undefined) return false
     if (!getCurrentAccount().socialIds.includes(selectedFilter.createdBy)) return false
-    return selectedFilterModified(selectedFilter, filters, activeViewlet, viewOptionStore)
+    return selectedFilterModified(selectedFilter, filters, activeViewlet, viewOptionStore, locationFilters)
   }
 
   $: hasFilters = $filterStore !== undefined && $filterStore.length > 0
   // The SaveAs row takes a full-width band of its own, so it is shown only
   // when there is something to save: one-off filters (no saved view open) or
   // a saved view that has been changed. An unchanged saved view gets no row.
+  $: hasLocationFilters = Object.entries(locationFilters).some(
+    ([key, value]) => value !== undefined || $selectedFilterStore?.location.query?.[key] != null
+  )
   $: showSaveRow =
     visible &&
-    hasFilters &&
+    (hasFilters || hasLocationFilters) &&
     !hideSaveButtons &&
     canSaveFilteredView &&
     ($selectedFilterStore === undefined ||
-      selectedFilterModified($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore))
+      selectedFilterModified($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore, locationFilters))
   $: showChipRow = visible && hasFilters && !hideChips
 </script>
 
@@ -221,7 +233,7 @@
             await saveFilteredView()
           }}
         />
-        {#if selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore)}
+        {#if selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore, locationFilters)}
           <Button
             icon={view.icon.Views}
             label={view.string.Save}
@@ -247,7 +259,7 @@
           await saveFilteredView()
         }}
       />
-      {#if selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore)}
+      {#if selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore, locationFilters)}
         <Button
           icon={view.icon.Views}
           label={view.string.Save}

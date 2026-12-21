@@ -24,9 +24,9 @@ export function issueDueCalendar (choice: IssueDueChoice, now: Date, firstDayOfW
     overdue: [undefined, 0],
     today: [0, 1],
     tomorrow: [1, 2],
-    nextThreeDays: [undefined, 4],
+    nextThreeDays: [0, 3],
     thisWeek: [-sinceWeekStart, endOfWeek],
-    nextWeek: [undefined, endOfWeek + 7]
+    nextWeek: [endOfWeek, endOfWeek + 7]
   }
   const [start, end] = spans[choice]
   function timeBoundary (offset: number): number {
@@ -43,6 +43,42 @@ export function issueDueCalendar (choice: IssueDueChoice, now: Date, firstDayOfW
     timeStart: start === undefined ? undefined : timeBoundary(start),
     timeEnd: timeBoundary(end)
   }
+}
+
+const storedDayPattern = /^\d{4}-\d{2}-\d{2}$/
+
+export function readIssueDueDay (value: unknown): Date | undefined {
+  const date =
+    typeof value === 'string'
+      ? new Date(storedDayPattern.test(value) ? `${value}T00:00:00` : value)
+      : value instanceof Date || typeof value === 'number'
+        ? new Date(value)
+        : undefined
+  if (date !== undefined && Number.isFinite(date.getTime())) return date
+}
+
+export function formatIssueDueDay (day: Date): string {
+  const year = String(day.getFullYear()).padStart(4, '0')
+  const month = String(day.getMonth() + 1).padStart(2, '0')
+  const date = String(day.getDate()).padStart(2, '0')
+  return `${year}-${month}-${date}`
+}
+
+export function issueDueCustomRange (
+  values: unknown[],
+  exclude?: true
+): IssueDueCalendarRange[] {
+  const first = readIssueDueDay(values[0])
+  const last = readIssueDueDay(values[1] ?? values[0])
+  if (first === undefined || last === undefined || values.length > 2) return []
+  first.setHours(0, 0, 0, 0)
+  last.setHours(0, 0, 0, 0)
+  if (last < first) return []
+  const dayStart = Date.UTC(first.getFullYear(), first.getMonth(), first.getDate())
+  const dayEnd = Date.UTC(last.getFullYear(), last.getMonth(), last.getDate() + 1)
+  last.setDate(last.getDate() + 1)
+  last.setHours(0, 0, 0, 0)
+  return [{ dayStart, dayEnd, timeStart: first.getTime(), timeEnd: last.getTime(), exclude }]
 }
 
 /** Refresh only when the local day changes, including after a suspended tab returns. */

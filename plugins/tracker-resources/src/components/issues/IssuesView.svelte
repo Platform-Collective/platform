@@ -134,6 +134,13 @@
     settledFilters = next.filters
   }
 
+  $: locationFilters = space === undefined
+    ? {
+        issueDueRange: $resolvedLocationStore.query?.issueDueRange ?? undefined,
+        issueDueThisWeek: $resolvedLocationStore.query?.issueDueThisWeek ?? undefined
+      }
+    : {}
+
   $: currentFilters = settledSource === searchQuery && settledFilters === $filterStore
   $: currentIssueCount = currentFilters ? $resultIssueCountStore : -1
 
@@ -315,6 +322,7 @@
   query={searchQuery}
   {viewOptions}
   hideChips={true}
+  {locationFilters}
   on:settled={acceptFilteredQuery}
 />
 <slot name="afterHeader" />

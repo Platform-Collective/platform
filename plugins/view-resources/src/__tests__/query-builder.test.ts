@@ -2,6 +2,7 @@
 import type { Class, DocumentQuery, Doc, Ref } from '@hcengineering/core'
 import type { Filter, FilterMode } from '@hcengineering/view'
 import { makeFilterQuery, type ResourceResolver } from '../filter/query-builder'
+import { issueDueCalendar, issueDueCustomRange } from '../issue-due-calendar'
 
 const mockResult = async (filter: Filter): Promise<{ $in: unknown }> => ({ $in: filter.value })
 const mockResolveResource = jest.fn(async () => mockResult)
@@ -42,6 +43,33 @@ describe('makeFilterQuery', () => {
     expect(await makeFilterQuery({}, filters, async () => mockMode, resolve)).toEqual({
       $issueDueCalendar: [{ dayEnd: 200, timeEnd: 300 }, excluded]
     })
+  })
+
+  it('combines a saved absolute range and today as alternatives, then subtracts the selected exclusion', async () => {
+    const now = new Date(2026, 10, 29, 13)
+    const today = issueDueCalendar('today', now, 1)
+    const later = issueDueCustomRange(['2026-12-03', '2026-12-05'])[0]
+    const excluded = issueDueCustomRange(['2026-12-04', '2026-12-04'], true)[0]
+    const filters = [today, later, excluded].map((range, index) => {
+      const filter = mockFilter('dueDate', [range], index + 1)
+      filter.key._class = 'tracker:class:Issue' as Ref<Class<Doc>>
+      return filter
+    })
+    const resolve: ResourceResolver = async <T>(): Promise<T> =>
+      (async (filter: Filter) => ({ $issueDueCalendar: filter.value })) as T
+
+    const combined = await makeFilterQuery({}, filters, async () => mockMode, resolve)
+    expect(combined.$issueDueCalendar).toEqual([
+      { dayStart: today.dayStart, dayEnd: later.dayEnd, timeStart: today.timeStart, timeEnd: later.timeEnd },
+      {
+        dayStart: today.dayEnd,
+        dayEnd: later.dayStart,
+        timeStart: today.timeEnd,
+        timeEnd: later.timeStart,
+        exclude: true
+      },
+      excluded
+    ])
   })
 
   it('resolves the resource then AND-combines a single $in filter', async () => {
