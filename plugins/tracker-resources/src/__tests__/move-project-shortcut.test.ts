@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { Ref } from '@hcengineering/core'
-import type { Project } from '@hcengineering/tracker'
+import core, { type Ref } from '@hcengineering/core'
+import trackerApi, { TimeReportDayType, type Project } from '@hcengineering/tracker'
 import { PROJECT_FOLDER_OPERATION, type ProjectFolder, type ProjectFolderTree } from '@hcengineering/workbench'
 import { tick } from 'svelte'
 import { writable } from 'svelte/store'
@@ -9,6 +9,22 @@ import MoveProjectToFolder from '../components/projects/MoveProjectToFolder.svel
 import tracker from '../plugin'
 
 const projectId = 'project' as Ref<Project>
+const project: Project = {
+  _id: projectId,
+  _class: trackerApi.class.Project,
+  space: core.space.Space,
+  modifiedOn: 0,
+  modifiedBy: core.account.System,
+  name: 'Shortcut project',
+  description: '',
+  private: false,
+  archived: false,
+  members: [],
+  type: trackerApi.ids.ClassingProjectType,
+  identifier: 'SHORTCUT',
+  sequence: 0,
+  defaultTimeReportDay: TimeReportDayType.PreviousWorkDay
+}
 const targetFolder = 'target' as Ref<ProjectFolder>
 const ancestor = 'ancestor' as Ref<ProjectFolder>
 
@@ -55,7 +71,7 @@ it('keeps the shortcut visibility selected before refresh and uses the conflict 
     .mockResolvedValueOnce({ value: { conflict: 'destination', isPublic: true, path: 'Planning / Target' } })
     .mockResolvedValueOnce({ value: projectId })
   const target = document.createElement('div')
-  const component = new MoveProjectToFolder({ target, props: { project: { _id: projectId } as Project } })
+  const component = new MoveProjectToFolder({ target, props: { project } })
   try {
     await tick()
     const select = target.querySelectorAll('select')[1]
