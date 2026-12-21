@@ -104,7 +104,7 @@ async function canReadProjectHistory (
       { _id: issue.space, archived: false },
       { limit: 1 }
     )
-    return project?.members?.includes(recipient) === true && !project.archived
+    return project !== undefined && !project.archived && (project.members?.includes(recipient) ?? false)
   } catch (err) {
     control.ctx.warn('Could not check issue mail history access', { err })
     return false

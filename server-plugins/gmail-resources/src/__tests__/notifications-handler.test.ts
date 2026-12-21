@@ -332,8 +332,8 @@ describe('NotificationsHandler', () => {
     const doing = 'doing' as Ref<IssueStatus>
     const done = 'done' as Ref<IssueStatus>
     const otherProject = 'other-project' as Ref<Space>
-    const created = factory.createTxCreateDoc(
-      tracker.class.Issue, PROJECT, { title: 'Topic', status: todo } as Data<Issue>, issueId, 10
+    const created = factory.createTxCreateDoc<Doc & Pick<Issue, 'title' | 'status'>>(
+      tracker.class.Issue, PROJECT, { title: 'Topic', status: todo }, issueId, 10
     )
     const earlier = factory.createTxUpdateDoc(tracker.class.Issue, PROJECT, issueId, { status: review },
       undefined, scenario === 'same timestamp' ? 50 : 40)

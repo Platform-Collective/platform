@@ -121,6 +121,8 @@ export async function projectIssueChange (
     previous = await previousIssueStatus(control, issue, message.txId, next)
     recovered = true
   }
-  const from = previous === next ? undefined : await readValue(previous)
+  const from = previous === next
+    ? undefined
+    : await (recovered ? readValue(previous).catch(() => undefined) : readValue(previous))
   return { from, to }
 }
