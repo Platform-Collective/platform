@@ -28,8 +28,15 @@ export interface ActionRequestReminderTimer {
   data: ActionRequestReminderMessage
 }
 
+function encodeTimerSegment (value: string): string {
+  return encodeURIComponent(value)
+    .replaceAll('~', '%7E')
+    .replaceAll('_', '%5F')
+    .replaceAll('%', '~')
+}
+
 export function actionRequestReminderPrefix (requestId: Ref<ActionRequest>): string {
-  return `actionRequestReminder_${requestId}_`
+  return `actionRequestReminder_${encodeTimerSegment(requestId)}_`
 }
 
 export function actionRequestReminderTimers (
@@ -39,7 +46,7 @@ export function actionRequestReminderTimers (
 ): ActionRequestReminderTimer[] {
   return getActionRequestReminderSchedule(request, workspace, now).map(({ sequence, targetDate }) => {
     const revision = request.reminderScheduleId
-    const id = `${actionRequestReminderPrefix(request._id)}${revision === undefined ? '' : revision + '_'}${sequence}_${targetDate}`
+    const id = `${actionRequestReminderPrefix(request._id)}${revision === undefined ? '' : encodeTimerSegment(revision) + '_'}${sequence}_${targetDate}`
     return {
       type: 'schedule',
       id,
