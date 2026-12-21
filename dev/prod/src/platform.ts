@@ -208,7 +208,7 @@ import * as AiAssistantLang from '@hcengineering/ai-assistant-assets/lang'
 import '@hcengineering/rating-assets'
 import * as RatingLang from '@hcengineering/rating-assets/lang'
 
-import { coreId } from '@hcengineering/core'
+import { coreId, type BrandingTheme } from '@hcengineering/core'
 import * as CoreLang from '@hcengineering/core/lang'
 import presentation, { loadServerConfig, createFileStorage, presentationId } from '@hcengineering/presentation'
 
@@ -299,6 +299,7 @@ export interface Branding {
   initWorkspace?: string
   defaultInviteRole?: string
   inviteLinkGeneratorRoles?: string[]
+  themes?: BrandingTheme[]
 }
 
 export type BrandingMap = Record<string, Branding>
@@ -761,6 +762,7 @@ export async function configurePlatform() {
 
   setMetadata(setting.metadata.DefaultInviteRole, myBranding.defaultInviteRole)
   setMetadata(setting.metadata.DefaultInviteLinkGeneratorRoles, myBranding.inviteLinkGeneratorRoles)
+  setMetadata(setting.metadata.WorkspaceThemes, myBranding.themes ?? [])
 
   try {
     const parsed = JSON.parse(config.EXCLUDED_APPLICATIONS_FOR_ANONYMOUS ?? '')

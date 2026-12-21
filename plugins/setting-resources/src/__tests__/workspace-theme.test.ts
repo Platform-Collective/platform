@@ -30,6 +30,7 @@ jest.mock('@hcengineering/setting', () => ({
   default: {
     class: { WorkspaceSetting: 'setting:class:WorkspaceSetting' },
     ids: { WorkspaceSetting: 'setting:ids:WorkspaceSetting' },
+    metadata: { WorkspaceThemes: 'setting:metadata:WorkspaceThemes' },
     string: {
       WorkspaceTheme: 'setting:string:WorkspaceTheme',
       WorkspaceThemeDescription: 'setting:string:WorkspaceThemeDescription',

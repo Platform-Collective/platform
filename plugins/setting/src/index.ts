@@ -15,6 +15,7 @@
 
 import type {
   AccountRole,
+  BrandingTheme,
   Blob,
   Class,
   Configuration,
@@ -444,6 +445,7 @@ export default plugin(settingId, {
   },
   metadata: {
     BackupUrl: '' as Metadata<string>,
+    WorkspaceThemes: '' as Metadata<BrandingTheme[]>,
     DefaultInviteRole: '' as Metadata<string | undefined>,
     DefaultInviteLinkGeneratorRoles: '' as Metadata<string[] | undefined>
   },

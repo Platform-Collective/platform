@@ -55,6 +55,7 @@
   import SettingsRow from './SettingsRow.svelte'
   import WorkspacePermissionEditor from './WorkspacePermissionEditor.svelte'
   import WorkspaceIdentityColor from './WorkspaceIdentityColor.svelte'
+  import WorkspaceTheme from './WorkspaceTheme.svelte'
 
   let loading = true
   let isEditingName = false
@@ -272,6 +273,7 @@
             />
           </SettingsRow>
           <WorkspaceIdentityColor workspaceSetting={workspaceSettings} />
+          <WorkspaceTheme workspaceSetting={workspaceSettings} />
 
           <div class="flex-col flex-gap-4 mt-6">
             <div class="title"><Label label={settingsRes.string.PasswordAgingRule} /></div>
