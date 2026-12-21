@@ -130,7 +130,7 @@
           {/if}
         {/if}
       </div>
-      •
+      <span class="separator">•</span>
     {/if}
 
     {#if text || intlLabel}
@@ -278,6 +278,59 @@
     }
     &.contentOnly {
       margin-left: 0;
+    }
+  }
+
+  // Narrow screens: the sender and the timestamp share the first line, the excerpt takes up to two
+  // lines below it and additional content continues below with the full width available.
+  @media (max-width: 480px) {
+    .root {
+      height: auto;
+      align-items: flex-start;
+
+      .left {
+        height: auto;
+        flex-wrap: wrap;
+      }
+
+      .header {
+        flex-shrink: 1;
+        min-width: 0;
+        overflow: hidden;
+
+        // The sender yields to the timestamp instead of running into it.
+        .icon + :global(*) {
+          min-width: 0;
+        }
+      }
+
+      .textContent {
+        flex-basis: 100%;
+        display: -webkit-box;
+        overflow: hidden;
+        max-height: none;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+
+      .right {
+        flex-shrink: 0;
+      }
+    }
+
+    // The first line keeps the height of the desktop row, so the sender and the timestamp stay aligned.
+    .root:not(.compact):not(.contentOnly) {
+      .header,
+      .right {
+        min-height: 2.375rem;
+      }
+    }
+
+    // A compact row has no sender line and keeps its separator in front of the excerpt.
+    .root:not(.compact) .separator {
+      display: none;
     }
   }
 </style>
