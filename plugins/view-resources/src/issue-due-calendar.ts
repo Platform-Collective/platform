@@ -32,7 +32,7 @@ export function issueDueCalendar (choice: IssueDueChoice, now: Date, firstDayOfW
   function timeBoundary (offset: number): number {
     const boundary = new Date(day)
     boundary.setDate(day.getDate() + offset)
-    return boundary.getTime()
+    return boundary.setHours(0, 0, 0, 0)
   }
   function dayBoundary (offset: number): number {
     return Date.UTC(day.getFullYear(), day.getMonth(), day.getDate() + offset)
