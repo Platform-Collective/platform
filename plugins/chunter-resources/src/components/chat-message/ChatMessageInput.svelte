@@ -25,7 +25,13 @@
     type RegisterChatMessageCreatedHandler
   } from '@hcengineering/chunter'
   import { Class, Doc, generateId, getCurrentAccount, Ref, type CommitResult } from '@hcengineering/core'
-  import { ComponentExtensions, createQuery, DraftController, draftsStore, getClient } from '@hcengineering/presentation'
+  import {
+    ComponentExtensions,
+    createQuery,
+    DraftController,
+    draftsStore,
+    getClient
+  } from '@hcengineering/presentation'
   import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
   import { createEventDispatcher, onMount } from 'svelte'
   import { getObjectId } from '@hcengineering/view-resources'
