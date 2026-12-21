@@ -64,7 +64,10 @@
       view.filter.FilterDateWeek,
       view.filter.FilterDateNextW
     ]
-    filter.modes = [...issueDueChoices.map((choice) => issueDueModes[choice][0]), ...filter.modes.filter((mode) => !legacy.includes(mode))]
+    filter.modes = [
+      ...issueDueChoices.map((choice) => issueDueModes[choice][0]),
+      ...filter.modes.filter((mode) => !legacy.includes(mode))
+    ]
   }
   filter.mode = filter.mode === undefined ? filter.modes[0] : filter.mode
 

@@ -90,22 +90,24 @@
   const resolveMode = async (id: Ref<FilterMode>): Promise<FilterMode | undefined> =>
     await client.findOne(view.class.FilterMode, { _id: id })
 
-  const makeQuery = reduceCalls(async (base: DocumentQuery<Doc>, filters: Filter[], generation: number): Promise<void> => {
-    if (generation !== requested) return
-    // Pass a real refresh callback (6th arg) instead of the no-op default in
-    // makeFilterQuery. A filter's async result-fn invokes refresh when its
-    // underlying data resolves/changes (e.g. lookup filters that load their
-    // value set asynchronously) so the query must be rebuilt and re-dispatched.
-    // This restores develop's behaviour, where the inline makeQuery passed
-    // `() => makeQuery(query, filters)` to each filter's result(). reduceCalls
-    // coalesces the re-entrant call, so this cannot spin into an infinite loop.
-    const next = await makeFilterQuery(base, filters, resolveMode, undefined, hierarchy, () => {
-      if (generation === requested) void makeQuery(base, filters, generation)
-    })
-    if (generation !== requested || base !== query || filters !== $filterStore) return
-    dispatch('change', next)
-    dispatch('settled', { query: next, source: base, filters })
-  })
+  const makeQuery = reduceCalls(
+    async (base: DocumentQuery<Doc>, filters: Filter[], generation: number): Promise<void> => {
+      if (generation !== requested) return
+      // Pass a real refresh callback (6th arg) instead of the no-op default in
+      // makeFilterQuery. A filter's async result-fn invokes refresh when its
+      // underlying data resolves/changes (e.g. lookup filters that load their
+      // value set asynchronously) so the query must be rebuilt and re-dispatched.
+      // This restores develop's behaviour, where the inline makeQuery passed
+      // `() => makeQuery(query, filters)` to each filter's result(). reduceCalls
+      // coalesces the re-entrant call, so this cannot spin into an infinite loop.
+      const next = await makeFilterQuery(base, filters, resolveMode, undefined, hierarchy, () => {
+        if (generation === requested) void makeQuery(base, filters, generation)
+      })
+      if (generation !== requested || base !== query || filters !== $filterStore) return
+      dispatch('change', next)
+      dispatch('settled', { query: next, source: base, filters })
+    }
+  )
 
   function requestQuery(base: DocumentQuery<Doc>, filters: Filter[]): void {
     void makeQuery(base, filters, ++requested)
@@ -113,11 +115,13 @@
 
   $: requestQuery(query, $filterStore)
 
-  onMount(() => watchIssueDueDay(() => {
-    if ($filterStore.some((filter) => issueDueChoices.some((choice) => issueDueModes[choice][0] === filter.mode))) {
-      requestQuery(query, $filterStore)
-    }
-  }))
+  onMount(() =>
+    watchIssueDueDay(() => {
+      if ($filterStore.some((filter) => issueDueChoices.some((choice) => issueDueModes[choice][0] === filter.mode))) {
+        requestQuery(query, $filterStore)
+      }
+    })
+  )
 
   let visible: boolean = false
   $: if (_class) {

@@ -127,7 +127,10 @@
   {#if value !== null && value !== undefined}
     {#if shouldShowLabel}
       {#if mode !== DateRangeMode.TIMEONLY}
-        {formatDate(currentDate ?? new Date(value), (currentDate ?? new Date(value)).getFullYear() !== today.getFullYear())}
+        {formatDate(
+          currentDate ?? new Date(value),
+          (currentDate ?? new Date(value)).getFullYear() !== today.getFullYear()
+        )}
       {/if}
       {#if withTime}
         {#if mode !== DateRangeMode.TIMEONLY}

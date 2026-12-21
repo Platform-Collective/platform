@@ -12,7 +12,13 @@ import core, {
 } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import { createQuery, getClient, type LiveQuery } from '@hcengineering/presentation'
-import { deviceOptionsStore, getCurrentResolvedLocation, resolvedLocationStore, type AnyComponent, type Location } from '@hcengineering/ui'
+import {
+  deviceOptionsStore,
+  getCurrentResolvedLocation,
+  resolvedLocationStore,
+  type AnyComponent,
+  type Location
+} from '@hcengineering/ui'
 import { type Filter, type FilterMode, type FilteredView, type KeyFilter } from '@hcengineering/view'
 import { get, writable } from 'svelte/store'
 import view from './plugin'

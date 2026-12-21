@@ -1569,9 +1569,10 @@ export class LiveQuery implements WithTx, Client {
     if (changed.length > 0) {
       const affected = (query: Query): boolean =>
         query.query.$issueDueCalendar !== undefined &&
-        changed.some((tx) =>
-          hierarchy.isDerived(tx.objectClass, query._class) ||
-          (query.options?.lookup !== undefined && this.getLookupWays(query.options.lookup, tx.objectClass).length > 0)
+        changed.some(
+          (tx) =>
+            hierarchy.isDerived(tx.objectClass, query._class) ||
+            (query.options?.lookup !== undefined && this.getLookupWays(query.options.lookup, tx.objectClass).length > 0)
         )
 
       for (const [id, query] of this.queue) {

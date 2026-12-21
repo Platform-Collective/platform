@@ -1234,7 +1234,9 @@ export function createModel (builder: Builder): void {
   ]
   for (const [mode, label] of issueDueModes) {
     builder.createDoc(
-      view.class.FilterMode, core.space.Model, { label, result: view.function.FilterIssueDue, disableValueSelector: true },
+      view.class.FilterMode,
+      core.space.Model,
+      { label, result: view.function.FilterIssueDue, disableValueSelector: true },
       mode
     )
   }

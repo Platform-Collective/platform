@@ -111,17 +111,20 @@
 
   $: selectedDueDate = space === undefined ? readIssueDueSelection($resolvedLocationStore.query) : undefined
   $: weekStart = $deviceOptionsStore.firstDayOfWeek
-  $: baseQuery = selectedDueDate === undefined ? query : { ...query, ...dueDateFilterQuery(selectedDueDate, now, weekStart) }
+  $: baseQuery =
+    selectedDueDate === undefined ? query : { ...query, ...dueDateFilterQuery(selectedDueDate, now, weekStart) }
   $: searchQuery = searchEncoded === '' ? { ...baseQuery } : { ...baseQuery, $search: searchEncoded }
   let resultQuery: DocumentQuery<Issue> = { ...query }
   let settledSource: DocumentQuery<Issue> | undefined
   let settledFilters: Filter[] | undefined
 
-  function acceptFilteredQuery(event: CustomEvent<{
-    query: DocumentQuery<Issue>
-    source: DocumentQuery<Issue>
-    filters: Filter[]
-  }>): void {
+  function acceptFilteredQuery(
+    event: CustomEvent<{
+      query: DocumentQuery<Issue>
+      source: DocumentQuery<Issue>
+      filters: Filter[]
+    }>
+  ): void {
     const next = event.detail
     if (!deepEqual(resultQuery, next.query)) {
       resetResultCount()
@@ -139,7 +142,11 @@
     navigate({ ...location, query: writeIssueDueSelection(location.query, selection) })
   }
 
-  function countTarget(result: DocumentQuery<Issue>, selection: DueDateFilter | undefined, date: Date): DocumentQuery<Issue> {
+  function countTarget(
+    result: DocumentQuery<Issue>,
+    selection: DueDateFilter | undefined,
+    date: Date
+  ): DocumentQuery<Issue> {
     if (selection !== undefined || result.$issueDueCalendar?.length === 0) return result
     const overdue = dueDateFilterQuery({ kind: 'overdue' }, date, 1)
     return {
@@ -148,9 +155,10 @@
     }
   }
 
-  $: dueCountQuery = space === undefined && currentFilters && currentIssueCount >= 0
-    ? countTarget(resultQuery, selectedDueDate, now)
-    : undefined
+  $: dueCountQuery =
+    space === undefined && currentFilters && currentIssueCount >= 0
+      ? countTarget(resultQuery, selectedDueDate, now)
+      : undefined
 
   $: if (title) {
     translateCB(title, {}, $themeStore.language, (res) => {

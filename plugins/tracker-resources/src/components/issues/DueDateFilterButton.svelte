@@ -51,7 +51,7 @@
   $: overdueBadge = selected === undefined || filtersOverdueIssues(selected)
   $: countLabel = selected === undefined ? tracker.string.FilterDueOverdueCount : tracker.string.FilterDueMatchCount
 
-  $: compactSize = ($deviceOptionsStore.isMobile || $deviceOptionsStore.size === 'xs') ? '44px' : undefined
+  $: compactSize = $deviceOptionsStore.isMobile || $deviceOptionsStore.size === 'xs' ? '44px' : undefined
 
   function openMenu(event: MouseEvent): void {
     const anchor = event.currentTarget as HTMLElement

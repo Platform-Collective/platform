@@ -89,7 +89,10 @@ export function getCalendarQueryWindow (date: Date): IssueCalendarRange {
 
 /** Include stored date-only values that lie past the grid's last local midnight. */
 export function getDueDateLoadRange (window: IssueCalendarRange): IssueCalendarRange {
-  return { start: Math.min(window.start, convertToDay(new Date(window.start)).getTime()), end: getDayEnd(window.end - 1) + 1 }
+  return {
+    start: Math.min(window.start, convertToDay(new Date(window.start)).getTime()),
+    end: getDayEnd(window.end - 1) + 1
+  }
 }
 
 /** Key of the local day that contains `date`, as used by {@link groupIssuesByCalendarDay}. */

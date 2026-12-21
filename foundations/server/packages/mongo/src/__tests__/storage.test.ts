@@ -111,7 +111,12 @@ describe('mongo operations', () => {
     }
     const range = { dayStart: day, dayEnd: nextDay, timeStart: time, timeEnd: nextTime }
     const ctx = new MeasureMetricsContext('issue-due-filter', {})
-    const inside = await serverStorage.findAll(ctx, issueClass, { $issueDueCalendar: [range] }, { limit: 1, total: true })
+    const inside = await serverStorage.findAll(
+      ctx,
+      issueClass,
+      { $issueDueCalendar: [range] },
+      { limit: 1, total: true }
+    )
     expect(inside.total).toBe(3)
     expect(inside).toHaveLength(1)
 
@@ -121,9 +126,7 @@ describe('mongo operations', () => {
     expect(outside.map(({ name }) => name).sort()).toEqual(['next', 'undated'])
     const next = outside.find(({ name }) => name === 'next')
     if (next === undefined) throw new Error('Expected the issue at the exclusive end')
-    expect(
-      await serverStorage.findAll(ctx, issueClass, { _id: next._id, $issueDueCalendar: [range] })
-    ).toHaveLength(0)
+    expect(await serverStorage.findAll(ctx, issueClass, { _id: next._id, $issueDueCalendar: [range] })).toHaveLength(0)
     expect(
       await serverStorage.findAll(ctx, issueClass, { _id: next._id, $issueDueCalendar: [{ ...range, exclude: true }] })
     ).toHaveLength(1)

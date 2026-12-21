@@ -2,7 +2,15 @@
 // Copyright © 2026 Hardcore Engineering Inc.
 // SPDX-License-Identifier: EPL-2.0
 //
-import { ISSUE_DUE_CALENDAR, ISSUE_LIST_CLASS, type Doc, type DocumentQuery, type Hierarchy, type IssueDueCalendarRange, type Ref } from '@hcengineering/core'
+import {
+  ISSUE_DUE_CALENDAR,
+  ISSUE_LIST_CLASS,
+  type Doc,
+  type DocumentQuery,
+  type Hierarchy,
+  type IssueDueCalendarRange,
+  type Ref
+} from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import type { Resource } from '@hcengineering/platform'
 import type { Filter, FilterMode } from '@hcengineering/view'

@@ -67,7 +67,7 @@
     <Button
       kind="ghost"
       size="small"
-      height={($deviceOptionsStore.isMobile || $deviceOptionsStore.size === 'xs') ? '44px' : undefined}
+      height={$deviceOptionsStore.isMobile || $deviceOptionsStore.size === 'xs' ? '44px' : undefined}
       label={view.string.Cancel}
       on:click={cancel}
     />
@@ -75,7 +75,7 @@
       dataId="issue-due-range-apply"
       kind="primary"
       size="small"
-      height={($deviceOptionsStore.isMobile || $deviceOptionsStore.size === 'xs') ? '44px' : undefined}
+      height={$deviceOptionsStore.isMobile || $deviceOptionsStore.size === 'xs' ? '44px' : undefined}
       label={tracker.string.Apply}
       disabled={!valid}
       stopPropagation={false}

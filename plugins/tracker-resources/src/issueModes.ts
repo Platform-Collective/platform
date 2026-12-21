@@ -2,9 +2,12 @@
 
 import { encodeDueDateFilter, parseDueDateFilter, type DueDateFilter } from './issue-due-filter'
 
-export function readIssueDueSelection (query: Record<string, string | null | undefined> | undefined): DueDateFilter | undefined {
-  return parseDueDateFilter(query?.issueDueRange) ??
-    (query?.issueDueThisWeek === '1' ? { kind: 'thisWeek' } : undefined)
+export function readIssueDueSelection (
+  query: Record<string, string | null | undefined> | undefined
+): DueDateFilter | undefined {
+  return (
+    parseDueDateFilter(query?.issueDueRange) ?? (query?.issueDueThisWeek === '1' ? { kind: 'thisWeek' } : undefined)
+  )
 }
 
 export function writeIssueDueSelection (
