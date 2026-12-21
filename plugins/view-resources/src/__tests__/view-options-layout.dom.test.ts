@@ -12,7 +12,7 @@ interface MountedComponent {
   $destroy: () => void
 }
 
-type ComponentConstructor = new (options: { target: HTMLElement; props: Record<string, unknown> }) => MountedComponent
+type ComponentConstructor = new (options: { target: HTMLElement, props: Record<string, unknown> }) => MountedComponent
 
 const { componentRuntime } = jest.requireActual<{
   componentRuntime: () => {
@@ -24,7 +24,7 @@ const { componentRuntime } = jest.requireActual<{
 
 const viewOptionsFilename = resolve('src/components/ViewOptions.svelte')
 
-function child(root: HTMLElement, selector: string): HTMLElement {
+function child (root: HTMLElement, selector: string): HTMLElement {
   const element = root.querySelector<HTMLElement>(selector)
   if (element === null) throw new Error(`Missing ${selector}`)
   return element
