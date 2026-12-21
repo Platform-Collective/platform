@@ -63,6 +63,7 @@ export default mergeIds(trackerId, tracker, {
     FilterDueNext3Days: '' as IntlString,
     FilterDueNext7Days: '' as IntlString,
     FilterDueNext14Days: '' as IntlString,
+    FilterDueThisWeek: '' as IntlString,
     FilterDueThisMonth: '' as IntlString,
     FilterDueUndated: '' as IntlString,
     FilterDueCustom: '' as IntlString,

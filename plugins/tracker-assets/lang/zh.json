@@ -7,6 +7,7 @@
     "FilterDueNext3Days": "未来 3 天",
     "FilterDueNext7Days": "未来 7 天",
     "FilterDueNext14Days": "未来 14 天",
+    "FilterDueThisWeek": "本周到期",
     "FilterDueThisMonth": "本月",
     "FilterDueUndated": "无截止日期",
     "FilterDueCustom": "自定义范围",
