@@ -727,7 +727,7 @@
    * other files, including image types browsers cannot show (HEIC, TIFF, ...), stay attachments.
    */
   async function loadFiles(files: File[]): Promise<void> {
-    if (files.length === 0) return
+    if (files.length === 0 || loading || submitting) return
     const target = objectId
     const context = getFileUploadContext()
     const workspace = context.workspace
@@ -747,7 +747,7 @@
         if (uploaded === undefined) continue
         const inline = inlineImages && isInlineImageType(file.type)
         const width = inline ? await getImageWidth(file) : undefined
-        if (disposed || objectId !== target || getCurrentWorkspaceUuid() !== workspace) {
+        if (disposed || loading || submitting || persisting || objectId !== target || getCurrentWorkspaceUuid() !== workspace) {
           await deleteFile(uploaded.uuid, workspace, context.token).catch(reportAttachmentError)
         } else {
           uploadContexts.set(uploaded.uuid, context)
@@ -793,6 +793,10 @@
     context: FileUploadContext
   ): Promise<void> {
     try {
+      if (loading || submitting || persisting) {
+        await deleteFile(uuid, context.workspace, context.token).catch(reportAttachmentError)
+        return
+      }
       uploadContexts.set(uuid, context)
       await updateAttachments(objectId)
       await _createAttachment(uuid, name, file, metadata)
@@ -802,6 +806,7 @@
   }
 
   async function uploadWith(uploader: UploadHandlerDefinition): Promise<void> {
+    if (loading || submitting) return
     const context = getFileUploadContext()
     const upload = await getResource(uploader.handler)
     const target = { objectId: docId ?? objectId, objectClass: docClass ?? _class }
@@ -858,6 +863,7 @@
       {focusable}
       autofocus={autofocus ? 'end' : false}
       loading={loading || submitting || fileUploads > 0 || loadingLinks}
+      readonly={loading || submitting}
       {boundary}
       {docClass}
       objectSpace={space}
@@ -867,13 +873,14 @@
         {
           label: textEditor.string.Attach,
           icon: AttachIcon,
+          disabled: loading || submitting,
           action: () => {
             dispatch('focus')
             inputFile.click()
           },
           order: 1001
         },
-        ...uploadActions
+        ...uploadActions.map((action) => ({ ...action, disabled: loading || submitting }))
       ]}
       showHeader={visibleAttachments.length > 0 || fileUploads > 0}
       haveAttachment={visibleAttachments.length > 0}

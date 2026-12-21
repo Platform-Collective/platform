@@ -54,6 +54,7 @@
   // Lets a consumer swap the emoji button for another picker (the chat input uses the emoji/GIF picker)
   export let emojiAction: RefAction | undefined = undefined
   export let loading: boolean = false
+  export let readonly: boolean = false
   export let focusable: boolean = false
   export let noborder: boolean = false
   export let boundary: HTMLElement | undefined = undefined
@@ -73,7 +74,7 @@
   let isEmpty = true
 
   $: setContent(content)
-  $: editor?.setEditable(!loading)
+  $: editor?.setEditable(!readonly)
   $: devSize = $deviceInfo.size
   $: shrinkButtons = checkAdaptiveMatching(devSize, 'sm')
 
