@@ -210,6 +210,11 @@ it('offers only invertible modes when editing a reloaded due-date exclusion', as
 })
 
 it('retains rows after a refresh failure and clears them for a failed replacement', async () => {
+  jest.useRealTimers()
+  const flushProjection = async (): Promise<void> => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await tick()
+  }
   const target = document.createElement('div')
   const instance = new List({
     target,
@@ -223,7 +228,7 @@ it('retains rows after a refresh failure and clears them for a failed replacemen
     return read
   }
   try {
-    await tick()
+    await flushProjection()
     last('projection-old').ready([{ _id: 'old-row' } as Doc])
     await tick()
     expect(rows()).toEqual(['old-row'])
@@ -233,8 +238,7 @@ it('retains rows after a refresh failure and clears them for a failed replacemen
     expect(target.querySelector('[role="alert"]')).not.toBeNull()
 
     instance.$set({ query: { marker: 'projection-new' } })
-    await tick()
-    await tick()
+    await flushProjection()
     last('projection-new').failed(new Error('replacement failed'))
     await tick()
     expect(rows()).toEqual([])

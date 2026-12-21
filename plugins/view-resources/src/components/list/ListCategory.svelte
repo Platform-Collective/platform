@@ -217,7 +217,7 @@
   $: collapsed = storedCollapseState === 'true' || storedCollapseState === null
   let wasLoaded = false
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<Record<string, any>>()
 
   function limitGroup(items: Doc[], limit: number | undefined): Doc[] {
     const res = limit !== undefined ? items.slice(0, limit) : items
@@ -706,7 +706,7 @@
                 <span class="caption-color"><Label label={ui.string.ShowMore} /></span>
                 {#if loading}
                   <div class="p-1">
-                    <Loading shrink size={'small'} />
+                    <Loading shrink size="small" />
                   </div>
                 {:else}
                   <span class="content-halfcontent-color ml-0-5">({HLimited} / {itemProj.length})</span>
