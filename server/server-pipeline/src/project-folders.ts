@@ -189,8 +189,9 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
           (operation) =>
             TxProcessor.isExtendsCUD(operation._class) && this.isFolderClass((operation as TxCUD<Doc>).objectClass)
         )
-      )
-        {return forbidden()}
+      ) {
+        return forbidden()
+      }
     }
     return await this.provideTx(ctx, txes)
   }
@@ -342,8 +343,12 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     if (folderId !== null && !folders.has(folderId)) return forbidden()
     if (params.op === 'deleteFolder' && folderId !== null) {
       const deleted = folders.get(folderId)
-      if (deleted === undefined || params.revision !== folderRevision(deleted, publicFolderIds(folders).has(folderId)))
-        {return forbidden()}
+      if (
+        deleted === undefined ||
+        params.revision !== folderRevision(deleted, publicFolderIds(folders).has(folderId))
+      ) {
+        return forbidden()
+      }
       const parent = deleted.parent
       validateFolderParent(folders, parent, folderId)
       await this.deleteFolder(ctx, workspace, folderId, parent, deleted.private === true, folders, factory)
