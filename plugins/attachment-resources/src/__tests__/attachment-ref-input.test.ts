@@ -787,7 +787,14 @@ describe('comment composer file handling', () => {
         setMetadata(presentation.metadata.Token, 'other-token')
       }
 
-      await complete({ uuid, name: 'external.txt', file: new File(['file'], 'external.txt'), metadata: {} })
+      await complete({
+        uuid,
+        name: 'external.txt',
+        type: 'text/plain',
+        file: new File(['file'], 'external.txt'),
+        path: undefined,
+        metadata: {}
+      })
 
       expect(storage.deleteFile).toHaveBeenCalledWith('token', 'workspace', uuid)
       expect(update).not.toHaveBeenCalled()
