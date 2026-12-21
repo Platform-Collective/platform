@@ -25,7 +25,9 @@
   export let activeAlias: string
   export let unread: number
   export let inputFocused: boolean
+  export let concealed = false
 
+  let navigationHeight = 56
   let navigationLabel = ''
   $: translateCB(workbench.string.Navigation, {}, $languageStore, (value) => {
     navigationLabel = value
@@ -40,7 +42,14 @@
 </script>
 
 {#if !inputFocused}
-  <nav aria-label={navigationLabel}>
+  <nav
+    aria-label={navigationLabel}
+    class:concealed
+    aria-hidden={concealed || undefined}
+    inert={concealed}
+    bind:offsetHeight={navigationHeight}
+    style:--navigation-height={`${navigationHeight}px`}
+  >
     {#each [issues, inbox] as app, index (index)}
       {#if app !== undefined}
         <a
@@ -74,12 +83,26 @@
 
 <style lang="scss">
   nav {
+    transition: margin-bottom 0.2s ease-out;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     flex-shrink: 0;
     width: 100%;
     border-top: 1px solid var(--global-ui-BorderColor);
     background: var(--global-surface-01-BackgroundColor);
+  }
+  nav.concealed {
+    margin-bottom: calc(-1 * var(--navigation-height, 56px));
+    visibility: hidden;
+    transition:
+      margin-bottom 0.2s ease-out,
+      visibility 0s 0.2s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    nav,
+    nav.concealed {
+      transition: none;
+    }
   }
   a,
   button,

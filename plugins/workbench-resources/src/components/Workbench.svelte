@@ -128,6 +128,7 @@
   } from '../utils'
   import type { ModulePermissionGroup } from '@hcengineering/core'
   import type { HiddenApplication } from '@hcengineering/workbench'
+  import { createScrollChrome } from '../compact-chrome'
   import MobileNavigation from './MobileNavigation.svelte'
   import MobileMore from './MobileMore.svelte'
   import AccountPopup from './AccountPopup.svelte'
@@ -266,6 +267,74 @@
     }
   })
   $: mobileUnread = $legacyUnread + newInboxUnread
+
+  let chromeScrolledAway = false
+  let compactHeaderHeight = 44
+  const scrollChrome = createScrollChrome({
+    onChange: (hidden) => {
+      chromeScrolledAway = hidden
+    }
+  })
+  $: chromeHidden = mobileAdaptive && (chromeScrolledAway || inputFocused)
+  $: if (!mobileAdaptive) scrollChrome.reset()
+  onMount(() => {
+    let userScrollAt = -Infinity
+    let userScrollDirection: -1 | 1 | undefined
+    let touchY: number | undefined
+    const intents = ['touchstart', 'touchmove', 'wheel', 'keydown'] as const
+
+    function onUserScroll(event: Event): void {
+      if (!mobileAdaptive) return
+      const target = event.target
+      if (!(target instanceof Element) || !contentPanel?.contains(target)) return
+      if (event instanceof WheelEvent) {
+        if (event.deltaY === 0) return
+        userScrollDirection = event.deltaY > 0 ? 1 : -1
+      } else if (event instanceof TouchEvent) {
+        const nextY = event.touches[0]?.clientY
+        const previousY = touchY
+        touchY = nextY
+        if (event.type === 'touchstart') {
+          userScrollDirection = undefined
+          userScrollAt = -Infinity
+          return
+        }
+        if (previousY === undefined || nextY === undefined || nextY === previousY) return
+        userScrollDirection = previousY > nextY ? 1 : -1
+      } else if (event instanceof KeyboardEvent && !inputFocused) {
+        if (['ArrowDown', 'PageDown', 'End'].includes(event.key)) userScrollDirection = 1
+        else if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) userScrollDirection = -1
+        else if (event.key === ' ') userScrollDirection = event.shiftKey ? -1 : 1
+        else return
+      } else {
+        return
+      }
+      userScrollAt = performance.now()
+    }
+
+    function onScroll(event: Event): void {
+      if (!mobileAdaptive || performance.now() - userScrollAt > 1000) return
+      const target = event.target
+      if (!(target instanceof Element) || !contentPanel?.contains(target) || target.closest('.popup') !== null) return
+      scrollChrome.onScroll(target, userScrollDirection)
+    }
+
+    for (const name of intents) {
+      document.addEventListener(name, onUserScroll, { capture: true, passive: true })
+    }
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    const unsubscribe = location.subscribe(() => {
+      userScrollAt = -Infinity
+      scrollChrome.reset()
+    })
+    return () => {
+      for (const name of intents) {
+        document.removeEventListener(name, onUserScroll, true)
+      }
+      document.removeEventListener('scroll', onScroll, true)
+      unsubscribe()
+    }
+  })
 
   let panelInstance: PanelInstance
   let popupInstance: Popup
@@ -1131,9 +1200,19 @@
       <path d="M15.8,17.5h1.8v-0.4C17,17.4,16.4,17.5,15.8,17.5z" />
     </clipPath>
   </svg>
-  <div class="workbench-container apps-{$deviceInfo.navigator.direction}" class:compact-shell={mobileAdaptive}>
+  <div
+    class="workbench-container apps-{$deviceInfo.navigator.direction}"
+    class:compact-shell={mobileAdaptive}
+    class:chrome-hidden={chromeHidden}
+    style:--compact-header-height={`${compactHeaderHeight}px`}
+  >
     {#if mobileAdaptive}
-      <header class="compact-header">
+      <header
+        class="compact-header"
+        bind:offsetHeight={compactHeaderHeight}
+        aria-hidden={chromeHidden || undefined}
+        inert={chromeHidden}
+      >
         {#if navigatorAvailable}
           <Button
             icon={TopMenu}
@@ -1494,6 +1573,7 @@
         activeAlias={currentAppAlias ?? ''}
         unread={mobileUnread}
         {inputFocused}
+        concealed={chromeHidden}
         owner={compactOverlayOwner}
       />
     {/if}
@@ -1545,13 +1625,44 @@
     }
   }
   .compact-header {
+    position: relative;
+    z-index: 1;
     display: flex;
+    transition: margin-top 0.2s ease-out;
     align-items: center;
     flex-shrink: 0;
     gap: 8px;
     min-height: 44px;
     padding: 0 8px;
     background: var(--global-surface-01-BackgroundColor);
+  }
+  .chrome-hidden > .compact-header {
+    margin-top: calc(-1 * var(--compact-header-height, 44px));
+    visibility: hidden;
+    transition:
+      margin-top 0.2s ease-out,
+      visibility 0s 0.2s;
+  }
+  .compact-shell :global(.document-page > .popupPanel > .hulyHeader-container) {
+    max-height: 8rem;
+    transition: max-height 0.2s ease-out;
+  }
+  .chrome-hidden :global(.document-page > .popupPanel > .hulyHeader-container) {
+    max-height: 0;
+    min-height: 0;
+    border-bottom-width: 0;
+    overflow: hidden;
+    visibility: hidden;
+    transition:
+      max-height 0.2s ease-out,
+      visibility 0s 0.2s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .compact-header,
+    .chrome-hidden > .compact-header,
+    .compact-shell :global(.document-page > .popupPanel > .hulyHeader-container) {
+      transition: none !important;
+    }
   }
   .compact-title {
     flex: 1;
