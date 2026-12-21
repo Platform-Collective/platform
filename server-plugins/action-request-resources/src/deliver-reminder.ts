@@ -9,7 +9,14 @@ import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee } from '@hcengineering/contact'
 import core, { type PersonId, type PersonUuid, type Ref, type TxOperations } from '@hcengineering/core'
 import notification, { type CommonInboxNotification, type DocNotifyContext } from '@hcengineering/notification'
-import { extractReferences, jsonToMarkup, markupToJSON, nodeDoc, nodeParagraph, nodeText } from '@hcengineering/text-core'
+import {
+  extractReferences,
+  jsonToMarkup,
+  markupToJSON,
+  nodeDoc,
+  nodeParagraph,
+  nodeText
+} from '@hcengineering/text-core'
 import tracker, { type Issue } from '@hcengineering/tracker'
 
 interface ReminderClients {
@@ -35,7 +42,10 @@ export async function deliverActionRequestReminder (
   if (request.nextReminderOn != null && request.nextReminderOn !== message.targetDate) return
   if (slot?.sequence !== message.sequence || slot.targetDate !== message.targetDate) return
 
-  const employee = await client.findOne(contact.mixin.Employee, { _id: request.assignee as Ref<Employee>, active: true })
+  const employee = await client.findOne(contact.mixin.Employee, {
+    _id: request.assignee as Ref<Employee>,
+    active: true
+  })
   const account = employee?.personUuid
   if (account === undefined) return
   const identity = await client.findOne(contact.class.SocialIdentity, {
@@ -50,10 +60,15 @@ export async function deliverActionRequestReminder (
   if (request.message !== undefined) {
     const source = await recipient.findOne(chunter.class.ChatMessage, { _id: request.message as Ref<ChatMessage> })
     if (source?.attachedTo !== issue._id || source.space !== issue.space) return
-    if (request.viaMention && !extractReferences(markupToJSON(source.message)).some(
-      (reference) => recipient.getHierarchy().isDerived(reference.objectClass, contact.class.Person) &&
-        reference.objectId === request.assignee
-    )) return
+    if (
+      request.viaMention &&
+      !extractReferences(markupToJSON(source.message)).some(
+        (reference) =>
+          recipient.getHierarchy().isDerived(reference.objectClass, contact.class.Person) &&
+          reference.objectId === request.assignee
+      )
+    )
+      {return}
   }
   const receiverSpace = await client.findOne(contact.class.PersonSpace, { person: request.assignee })
   if (receiverSpace === undefined) return
@@ -74,21 +89,23 @@ export async function deliverActionRequestReminder (
   if (inboxEvent === undefined) {
     claim.notMatch(notification.class.CommonInboxNotification, { _id: id })
     const existing = await client.findOne(notification.class.DocNotifyContext, { objectId: issue._id, user: account })
-    const context = existing?._id ?? await claim.createDoc(
-      notification.class.DocNotifyContext,
-      receiverSpace._id,
-      {
-        objectId: issue._id,
-        objectClass: issue._class,
-        objectSpace: issue.space,
-        user: account,
-        isPinned: false,
-        hidden: false
-      },
-      `actionRequestContext:${issue._id}:${account}` as Ref<DocNotifyContext>,
-      undefined,
-      core.account.System
-    )
+    const context =
+      existing?._id ??
+      (await claim.createDoc(
+        notification.class.DocNotifyContext,
+        receiverSpace._id,
+        {
+          objectId: issue._id,
+          objectClass: issue._class,
+          objectSpace: issue.space,
+          user: account,
+          isPinned: false,
+          hidden: false
+        },
+        `actionRequestContext:${issue._id}:${account}` as Ref<DocNotifyContext>,
+        undefined,
+        core.account.System
+      ))
     await claim.createDoc(
       notification.class.CommonInboxNotification,
       receiverSpace._id,
@@ -127,9 +144,11 @@ export async function deliverActionRequestReminder (
   )
   if (!(await claim.commit()).result) {
     const latest = await client.findOne(actionRequest.class.ActionRequest, { _id: request._id })
-    if (latest?.status === ActionRequestStatus.Pending &&
-        latest.reminderScheduleId === message.scheduleId &&
-        latest.remindersSent === request.remindersSent) {
+    if (
+      latest?.status === ActionRequestStatus.Pending &&
+      latest.reminderScheduleId === message.scheduleId &&
+      latest.remindersSent === request.remindersSent
+    ) {
       throw new Error('Pending action request changed during reminder delivery')
     }
   }

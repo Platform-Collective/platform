@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import actionRequest, { ActionRequestStatus, type ActionRequest, type ActionRequestReminderSettings } from '@hcengineering/action-request'
+import actionRequest, {
+  ActionRequestStatus,
+  type ActionRequest,
+  type ActionRequestReminderSettings
+} from '@hcengineering/action-request'
 import { getClient } from '@hcengineering/account-client'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person } from '@hcengineering/contact'
@@ -50,7 +54,9 @@ const createFields = new Set([
 const counterFields = new Set(['actionRequests', 'openActionRequests'])
 const counterMixin = actionRequest.mixin.ActionRequestTarget as string
 
-function validReminderSettings (request: ActionRequestReminderSettings & Pick<ActionRequest, 'reminderRequestedOn'>): boolean {
+function validReminderSettings (
+  request: ActionRequestReminderSettings & Pick<ActionRequest, 'reminderRequestedOn'>
+): boolean {
   return (
     (request.reminderEnabled === undefined || typeof request.reminderEnabled === 'boolean') &&
     (request.reminderInterval === undefined ||
@@ -214,20 +220,25 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
   }
 
   private validateWorkspaceDefaults (ctx: MeasureContext<SessionData>, tx: TxCUD<Doc>): void {
-    if (!hasAccountRole(ctx.contextData.account, AccountRole.Maintainer) ||
-        tx.objectId !== actionRequest.ids.WorkspaceActionRequestSettings ||
-        tx.objectSpace !== core.space.Workspace) {
+    if (
+      !hasAccountRole(ctx.contextData.account, AccountRole.Maintainer) ||
+      tx.objectId !== actionRequest.ids.WorkspaceActionRequestSettings ||
+      tx.objectSpace !== core.space.Workspace
+    ) {
       this.forbidden(ctx, 'Only workspace maintainers can set action request defaults')
     }
-    const settings = tx._class === core.class.TxCreateDoc
-      ? (tx as TxCreateDoc<Doc>).attributes
-      : tx._class === core.class.TxUpdateDoc
-        ? (tx as TxUpdateDoc<Doc>).operations
-        : undefined
+    const settings =
+      tx._class === core.class.TxCreateDoc
+        ? (tx as TxCreateDoc<Doc>).attributes
+        : tx._class === core.class.TxUpdateDoc
+          ? (tx as TxUpdateDoc<Doc>).operations
+          : undefined
     const fields = new Set<string>(['enabled', ...reminderFields])
-    if (settings === undefined ||
-        Object.keys(settings).some((key) => !fields.has(key)) ||
-        !validReminderSettings(settings)) {
+    if (
+      settings === undefined ||
+      Object.keys(settings).some((key) => !fields.has(key)) ||
+      !validReminderSettings(settings)
+    ) {
       this.forbidden(ctx, 'Invalid workspace action request defaults')
     }
   }

@@ -29,10 +29,7 @@ export interface ActionRequestReminderTimer {
 }
 
 function encodeTimerSegment (value: string): string {
-  return encodeURIComponent(value)
-    .replaceAll('~', '%7E')
-    .replaceAll('_', '%5F')
-    .replaceAll('%', '~')
+  return encodeURIComponent(value).replaceAll('~', '%7E').replaceAll('_', '%5F').replaceAll('%', '~')
 }
 
 export function actionRequestReminderPrefix (requestId: Ref<ActionRequest>): string {

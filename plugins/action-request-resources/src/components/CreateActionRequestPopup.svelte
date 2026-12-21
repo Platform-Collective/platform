@@ -95,21 +95,12 @@
   async function create(): Promise<void> {
     if (submissionFailed || issue === undefined || requester === undefined) return
     try {
-      await createActionRequests(
-        client,
-        issue,
-        message._id,
-        requester,
-        recipients,
-        mentioned,
-        dueDate,
-        {
-          reminderEnabled,
-          reminderInterval,
-          reminderIntervalUnit,
-          reminderLimit
-        }
-      )
+      await createActionRequests(client, issue, message._id, requester, recipients, mentioned, dueDate, {
+        reminderEnabled,
+        reminderInterval,
+        reminderIntervalUnit,
+        reminderLimit
+      })
     } catch (error) {
       submissionFailed = true
       await showActionRequestError(actionRequest.string.CreateFailed, error)

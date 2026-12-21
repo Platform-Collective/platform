@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import actionRequest, { ActionRequestStatus, type ActionRequest, type ActionRequestReminderMessage } from '@hcengineering/action-request'
+import actionRequest, {
+  ActionRequestStatus,
+  type ActionRequest,
+  type ActionRequestReminderMessage
+} from '@hcengineering/action-request'
 import chunter, { type ChatMessage, type ThreadMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person, type SocialIdentity } from '@hcengineering/contact'
 import core, {
@@ -231,11 +235,13 @@ const adapterFactory: DbAdapterFactory = async (_ctx, hierarchy, url) =>
 
 describe('action request notifications through the production pipeline', () => {
   let pipeline: Pipeline | undefined
-  const sendTimers = jest.fn(async (
-    _ctx: MeasureContext,
-    _workspace: WorkspaceUuid,
-    _messages: Array<{ type: string, data?: ActionRequestReminderMessage }>
-  ) => {})
+  const sendTimers = jest.fn(
+    async (
+      _ctx: MeasureContext,
+      _workspace: WorkspaceUuid,
+      _messages: Array<{ type: string, data?: ActionRequestReminderMessage }>
+    ) => {}
+  )
   let cleanup: (() => Promise<void>) | undefined
 
   beforeEach(async () => {
@@ -621,8 +627,8 @@ describe('action request notifications through the production pipeline', () => {
         const [doc] = await p.findAll(ctxFor(actor), cls, query, { ...options, limit: 1 })
         if (doc === undefined) return undefined
         // The REST client restores simple query values omitted by LookupMiddleware.
-        const matched = Object.entries(query).filter(([, value]) =>
-          typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        const matched = Object.entries(query).filter(
+          ([, value]) => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
         )
         return Object.assign(Object.fromEntries(matched), doc)
       },
@@ -670,7 +676,7 @@ describe('action request notifications through the production pipeline', () => {
       await deliverActionRequestReminder(
         {
           client: operationsFor(account(systemAccountUuid, AccountRole.Owner)),
-          accountFor: async (identity) => identity === social(assigneeAccount) ? assigneeAccount : undefined,
+          accountFor: async (identity) => (identity === social(assigneeAccount) ? assigneeAccount : undefined),
           recipientFor: async () => operationsFor(account(assigneeAccount, AccountRole.User))
         },
         message,

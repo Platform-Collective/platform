@@ -57,7 +57,9 @@ export async function onReminderScheduleChanged (txes: Tx[], control: TriggerCon
   for (const tx of txes) {
     if (tx.modifiedBy === core.account.System) continue
     const id = (tx as TxCUD<ActionRequest>).objectId
-    const request = (await control.findAll(control.ctx, actionRequest.class.ActionRequest, { _id: id }, { limit: 1 }))[0]
+    const request = (
+      await control.findAll(control.ctx, actionRequest.class.ActionRequest, { _id: id }, { limit: 1 })
+    )[0]
     if (request?.reminderScheduleId !== tx._id) continue
     const timers = actionRequestReminderTimers(request, undefined, tx.modifiedOn)
     await producer.send(control.ctx, control.workspace.uuid, [cancelMessage(id), ...timers])
