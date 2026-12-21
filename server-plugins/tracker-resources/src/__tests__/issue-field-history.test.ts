@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, {
+import {
   AccountRole,
   type AccountUuid,
   type Class,

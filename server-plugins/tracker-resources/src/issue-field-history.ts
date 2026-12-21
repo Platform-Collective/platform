@@ -126,7 +126,7 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
     let cursor: string | undefined
     do {
       // Scan by transaction ID. Marker detection does not depend on chronological order.
-      const markerProjection = { _class: 1, operations: 1 } as const
+      const markerProjection = { _id: 1, _class: 1, operations: 1 } as const
       const page = await findPage(
         core.class.Tx,
         query,
