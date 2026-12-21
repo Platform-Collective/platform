@@ -106,6 +106,7 @@ jest.mock('@hcengineering/presentation', () => ({
     query: (_class: unknown, _query: unknown, callback: (docs: PreviewDocument[]) => void, options?: unknown) => {
       mockState.callbacks.push(callback)
       mockState.queryOptions.push(options)
+      return true
     },
     unsubscribe: () => {}
   }),

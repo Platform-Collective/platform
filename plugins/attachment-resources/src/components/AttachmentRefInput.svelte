@@ -135,15 +135,42 @@
 
   const existingAttachmentsQuery = createQuery()
   let existingAttachments: Ref<Attachment>[] = []
+  let existingAttachmentsReady: Promise<void> = Promise.resolve()
+  let finishExistingAttachmentsQuery: (() => void) | undefined
+  const unresolvedDraftAttachments = new Set<Ref<Attachment>>()
 
-  $: if (Array.from(attachments.keys()).length > 0) {
-    existingAttachmentsQuery.query(
+  function markExistingAttachments(ids: Iterable<Ref<Attachment>>): void {
+    for (const id of ids) {
+      if (unresolvedDraftAttachments.delete(id)) {
+        originalAttachments.add(id)
+        newAttachments.delete(id)
+      }
+    }
+  }
+
+  async function resolveDraftAttachment(id: Ref<Attachment>): Promise<void> {
+    while (unresolvedDraftAttachments.has(id) && !disposed) {
+      await tick()
+      await existingAttachmentsReady
+    }
+  }
+
+  $: if (Array.from(new Set([...attachments.keys(), ...Array.from(removedAttachments).map((item) => item._id)])).length > 0) {
+    finishExistingAttachmentsQuery?.()
+    let finish = (): void => {}
+    existingAttachmentsReady = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    finishExistingAttachmentsQuery = finish
+    const queried = existingAttachmentsQuery.query(
       attachment.class.Attachment,
       {
         space,
         attachedTo: objectId,
         attachedToClass: _class,
-        _id: { $in: Array.from(attachments.keys()) }
+        _id: {
+          $in: Array.from(new Set([...attachments.keys(), ...Array.from(removedAttachments).map((item) => item._id)]))
+        }
       },
       (res) => {
         existingAttachments = res.map((p) => {
@@ -152,10 +179,24 @@
           }
           return p._id
         })
+        markExistingAttachments(existingAttachments)
+        unresolvedDraftAttachments.clear()
+        finish()
+        if (finishExistingAttachmentsQuery === finish) finishExistingAttachmentsQuery = undefined
       }
     )
+    if (queried === false) {
+      markExistingAttachments(existingAttachments)
+      unresolvedDraftAttachments.clear()
+      finish()
+      if (finishExistingAttachmentsQuery === finish) finishExistingAttachmentsQuery = undefined
+    }
   } else {
     existingAttachments = []
+    unresolvedDraftAttachments.clear()
+    finishExistingAttachmentsQuery?.()
+    finishExistingAttachmentsQuery = undefined
+    existingAttachmentsReady = Promise.resolve()
     existingAttachmentsQuery.unsubscribe()
   }
 
@@ -236,6 +277,7 @@
   $: visibleAttachments = getVisibleAttachments(attachments.values(), inlineFiles, inlineImages)
 
   async function updateAttachments(objectId: Ref<Doc>): Promise<void> {
+    unresolvedDraftAttachments.clear()
     if (previewObjectId !== objectId) {
       previewObjectId = objectId
       previewRestores.clear()
@@ -248,10 +290,12 @@
     if (draftAttachments && shouldSaveDraft) {
       attachments = new Map()
       newAttachments.clear()
+      unresolvedDraftAttachments.clear()
       Object.entries(draftAttachments).map((file) => {
         return attachments.set(file[0] as Ref<Attachment>, file[1])
       })
       Object.entries(draftAttachments).map((file) => {
+        unresolvedDraftAttachments.add(file[0] as Ref<Attachment>)
         return newAttachments.add(file[0] as Ref<Attachment>)
       })
       originalAttachments.clear()
@@ -387,10 +431,13 @@
   }
 
   async function saveAttachment(doc: Attachment): Promise<void> {
-    if (!existingAttachments.includes(doc._id)) {
+    await resolveDraftAttachment(doc._id)
+    if (existingAttachments.includes(doc._id)) {
+      originalAttachments.add(doc._id)
+    } else {
       await client.addCollection(attachment.class.Attachment, space, objectId, _class, 'attachments', doc, doc._id)
-      newAttachments.delete(doc._id)
     }
+    newAttachments.delete(doc._id)
   }
 
   function toFiles(list: FileList | null | undefined): File[] {
@@ -429,6 +476,7 @@
   }
 
   async function deleteAttachment(attachment: Attachment): Promise<void> {
+    await resolveDraftAttachment(attachment._id)
     if (attachment.type === 'application/link-preview') {
       urlSet.delete(getUrlKey(attachment.name))
     }
@@ -465,6 +513,7 @@
 
   onDestroy(() => {
     disposed = true
+    finishExistingAttachmentsQuery?.()
     if (!persisting) discardUnsavedEdit()
   })
 
