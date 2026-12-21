@@ -300,7 +300,7 @@ describe('project folders', () => {
       expectedHome: null,
       expectedDestinationPublic: true
     })
-    await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { op: 'addReference', projectId, folderId: parent })
+    await request(owner, { op: 'addReference', projectId, folderId: parent, expectedDestinationPublic: true })
     const before = (
       await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
         findTree: true
@@ -683,7 +683,7 @@ describe('project folders', () => {
 
     const parent = await request(owner, { op: 'saveFolder', name: 'Parent', parent: null })
     const child = await request(owner, { op: 'saveFolder', name: 'Child', parent, expectedDestinationPublic: true })
-    await request(owner, { op: 'addReference', folderId: child, projectId })
+    await request(owner, { op: 'addReference', folderId: child, projectId, expectedDestinationPublic: true })
     expect(await request(owner, { findTree: true })).toMatchObject({ references: [{ folderId: child, projectId }] })
 
     const adapter = pipeline.context.adapterManager?.getAdapter('project_folder' as Domain, true)
