@@ -20,6 +20,9 @@
   export function isEditable(): boolean {
     return true
   }
+  export function setEditable(editable: boolean): void {
+    editorSpy.setEditable(editable)
+  }
   export function setContent(): void {}
   export function clear(): void {}
   export function submit(): void {}

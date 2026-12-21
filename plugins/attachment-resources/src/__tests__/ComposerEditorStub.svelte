@@ -9,12 +9,16 @@
   export let kitOptions: Partial<EditorKitOptions>
   export let onPaste: (view: unknown, event: ClipboardEvent) => boolean
   const dispatch = createEventDispatcher<{ content: string, update: string }>()
+  let editable = true
 
   $: if (typeof kitOptions.hooks === 'object' && typeof kitOptions.hooks.emptyContent === 'object') {
     kitOptions.hooks.emptyContent.onChange?.(isEmptyMarkup(content))
   }
 
   export function setContent(): void {}
+  export function setEditable(value: boolean): void {
+    editable = value
+  }
   export function clear(): void {
     content = EmptyMarkup
   }
@@ -32,15 +36,22 @@
 </script>
 
 <!-- Leave descendant drop handling observable, like ProseMirror's own handlers. -->
-<div on:paste={(event) => onPaste({}, event)}>
+<div on:paste={(event) => {
+  if (editable) onPaste({}, event)
+}}>
   <textarea
     value={content}
+    disabled={!editable}
     on:input={(event) => {
+      if (!editable) {
+        event.currentTarget.value = content
+        return
+      }
       content = event.currentTarget.value
       dispatch('update', content)
     }}
     on:keydown={(event) => {
-      if (event.key === 'Enter') submit()
+      if (editable && event.key === 'Enter') submit()
     }}
   />
 </div>

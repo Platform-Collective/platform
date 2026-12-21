@@ -419,6 +419,38 @@ describe('comment composer file handling', () => {
     expect(message.mock.calls[0][0].detail.attachments).toBe(2)
   })
 
+  it('freezes typing and image paste while an edit is being persisted', async () => {
+    const message = jest.fn()
+    composer.$on('message', message)
+    paste([new File(['image'], 'first.webp', { type: 'image/webp' })])
+    await settle()
+    const save = deferred<void>()
+    mockAddCollection.mockImplementationOnce(async () => await save.promise)
+    sendButton().click()
+    await settle()
+    const editor = target.querySelector('textarea')
+    if (editor === null) throw new Error('Missing editor')
+    const original = editor.value
+
+    const disabled = editor.disabled
+    paste([new File(['image'], 'second.webp', { type: 'image/webp' })])
+    editor.value = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'new' }] }] })
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    const valueWhileSaving = editor.value
+    save.resolve(undefined)
+    await settle()
+
+    expect({
+      disabled,
+      uploads: uploadFile.mock.calls.length,
+      saves: mockAddCollection.mock.calls.length,
+      valueWhileSaving
+    }).toEqual({ disabled: true, uploads: 1, saves: 1, valueWhileSaving: original })
+    expect(message).toHaveBeenCalledTimes(1)
+    expect(message.mock.calls[0][0].detail.attachments).toBe(1)
+  })
+
   it('keeps the unsaved attachment after a live refresh during a partial save', async () => {
     const message = jest.fn()
     composer.$on('message', message)

@@ -5,5 +5,6 @@ export const editorSpy = {
   insertEmoji: jest.fn(),
   insertGif: jest.fn(),
   insertText: jest.fn(),
-  focus: jest.fn()
+  focus: jest.fn(),
+  setEditable: jest.fn()
 }
