@@ -402,7 +402,7 @@
                 </button>
                 {#if !collapsedGroups.has(section.id)}
                   {#each section.projects as project (project._id)}
-                    <div class="project-card" data-testid="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
+                    <div class="project-card" data-id="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
                       <AllProjectsProjectPresenter
                         object={project}
                         {favoriteIds}
@@ -419,7 +419,7 @@
               {/each}
             {:else}
               {#each sortedProjects as project (project._id)}
-                <div class="project-card" data-testid="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
+                <div class="project-card" data-id="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
                   <AllProjectsProjectPresenter
                     object={project}
                     {favoriteIds}
@@ -474,7 +474,7 @@
               {/each}
             </div>
             {#each sortedProjects as project (project._id)}
-              <div class="project-row" role="row" data-testid="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
+              <div class="project-row" role="row" data-id="project-overview-row" on:contextmenu={(event) => openContextMenu(event, project)}>
                 {#each models as attribute (columnId(attribute))}
                   <div class="project-column project-value" role="cell" style={columnStyle(attribute)}>
                     <svelte:component

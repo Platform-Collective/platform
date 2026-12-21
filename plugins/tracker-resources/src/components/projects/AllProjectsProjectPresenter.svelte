@@ -64,7 +64,7 @@
         size="small"
       />
     </div>
-    <div class="project-name" data-testid="project-overview-name">
+    <div class="project-name" data-id="project-overview-name">
       {#if joined}
         <NavLink app={trackerId} space={object._id} special="issues" noUnderline={false}>
           <span class="overflow-label">{object.name}</span>
