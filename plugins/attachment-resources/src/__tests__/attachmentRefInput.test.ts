@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import type { Attachment } from '@hcengineering/attachment'
 import type { Class, Doc, Ref, Space } from '@hcengineering/core'
 import { tick } from 'svelte'
 import type * as svelteCompiler from 'svelte/compiler'
@@ -23,30 +24,17 @@ const objectRef: Ref<Doc> = 'object' as Ref<Doc>
 const spaceRef: Ref<Space> = 'space' as Ref<Space>
 const classRef: Ref<Class<Doc>> = 'class' as Ref<Class<Doc>>
 
-interface PreviewDocument {
-  _id: string
-  _class: string
-  collection: string
-  space: string
-  attachedTo: string
-  attachedToClass: string
-  type: string
-  name: string
-  file: string
-  metadata?: { url?: string, title?: string }
-}
-
 interface MockState {
   sequence: number
   draft: boolean
-  initial: PreviewDocument[]
-  callbacks: Array<(docs: PreviewDocument[]) => void>
+  initial: Attachment[]
+  callbacks: Array<(docs: Attachment[]) => void>
   fetchDetails: jest.MockedFunction<(url: string) => Promise<typeof details>>
   upload: jest.MockedFunction<UploadFn>
   updateCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
   addCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
   removeCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
-  saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
+  saveDraft: jest.MockedFunction<(draft: Record<string, Attachment>) => void>
   queryOptions: unknown[]
   queryResults: boolean[]
 }
@@ -72,7 +60,7 @@ function mockComponent (source: string): unknown {
 jest.mock('@hcengineering/attachment', () => ({}))
 jest.mock('@hcengineering/core', () => ({
   generateId: () => 'attachment-' + ++mockState.sequence,
-  toIdMap: (docs: PreviewDocument[]) => new Map(docs.map((doc) => [doc._id, doc])),
+  toIdMap: (docs: Attachment[]) => new Map(docs.map((doc) => [doc._id, doc])),
   SortingOrder: { Ascending: 1, Descending: -1 },
   RateLimiter: class {
     async add (fn: () => Promise<void>): Promise<void> {
@@ -104,7 +92,7 @@ jest.mock('@hcengineering/presentation', () => ({
   getCurrentWorkspaceUuid: () => 'workspace',
   getFileUploadContext: () => ({ token: 'token', workspace: 'workspace' }),
   createQuery: () => ({
-    query: (_class: unknown, _query: unknown, callback: (docs: PreviewDocument[]) => void, options?: unknown) => {
+    query: (_class: unknown, _query: unknown, callback: (docs: Attachment[]) => void, options?: unknown) => {
       const accepted = mockState.queryResults.shift() ?? true
       if (accepted) mockState.callbacks.push(callback)
       mockState.queryOptions.push(options)
@@ -113,13 +101,13 @@ jest.mock('@hcengineering/presentation', () => ({
     unsubscribe: () => {}
   }),
   DraftController: class {
-    save (draft: Record<string, PreviewDocument>): void {
+    save (draft: Record<string, Attachment>): void {
       mockState.saveDraft(draft)
     }
     remove (): void {}
   },
   draftsStore: {
-    subscribe: (fn: (value: Record<string, Record<string, PreviewDocument>>) => void): (() => void) => {
+    subscribe: (fn: (value: Record<string, Record<string, Attachment>>) => void): (() => void) => {
       fn(mockState.draft ? { object_attachments: Object.fromEntries(mockState.initial.map((a) => [a._id, a])) } : {})
       return () => {}
     }
@@ -220,9 +208,9 @@ interface Composer {
   names: () => Array<string | null>
   selectFiles: (files: File[]) => void
   createAttachments: () => Promise<void>
-  resolveExisting: (docs: PreviewDocument[], refresh?: boolean, answer?: boolean) => Promise<void>
+  resolveExisting: (docs: Attachment[], refresh?: boolean, answer?: boolean) => Promise<void>
   destroy: () => void
-  saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
+  saveDraft: jest.MockedFunction<(draft: Record<string, Attachment>) => void>
   switchObject: (next: Ref<Doc>) => Promise<void>
   platform: { setPlatformStatus: jest.Mock }
 }
@@ -234,7 +222,7 @@ afterEach((): void => {
 })
 
 async function composer (
-  initial: PreviewDocument[] = [],
+  initial: Attachment[] = [],
   draft = false,
   stored: StoredFetch = async () => ({ ok: true, json: async () => details })
 ): Promise<Composer> {
@@ -245,7 +233,7 @@ async function composer (
   const updateCollection = jest.fn(async (..._args: unknown[]) => {})
   const addCollection = jest.fn(async (..._args: unknown[]) => {})
   const removeCollection = jest.fn(async (..._args: unknown[]) => {})
-  const saveDraft = jest.fn((_draft: Record<string, PreviewDocument>) => {})
+  const saveDraft = jest.fn((_draft: Record<string, Attachment>) => {})
   mockState = {
     sequence: 0,
     draft,
@@ -348,9 +336,9 @@ async function composer (
     names,
     selectFiles,
     createAttachments: async () => {
-      await (component as unknown as { createAttachments: () => Promise<void> }).createAttachments()
+      await component.createAttachments()
     },
-    resolveExisting: async (docs: PreviewDocument[], refresh = false, answer = true) => {
+    resolveExisting: async (docs: Attachment[], refresh = false, answer = true) => {
       component.$set({ attachments: new Map(mockState.initial.map((doc) => [doc._id, doc])) })
       await tick()
       if (refresh) {
@@ -370,28 +358,32 @@ async function composer (
   }
 }
 
-function preview (source = url): PreviewDocument {
+function preview (source = url): Attachment {
   return {
-    _id: 'saved',
-    _class: 'attachment',
+    _id: 'saved' as Ref<Attachment>,
+    _class: 'attachment' as Ref<Class<Attachment>>,
     collection: 'attachments',
-    space: 'space',
-    attachedTo: 'object',
-    attachedToClass: 'class',
+    space: spaceRef,
+    attachedTo: objectRef,
+    attachedToClass: classRef,
+    modifiedOn: 0,
+    modifiedBy: '' as Attachment['modifiedBy'],
+    size: 0,
+    lastModified: 0,
     type: 'application/link-preview',
     name: 'opaque-file-id',
-    file: 'saved-blob',
+    file: 'saved-blob' as Attachment['file'],
     metadata: { url: source }
   }
 }
 
-function fileAttachment (id: string): PreviewDocument {
+function fileAttachment (id: string): Attachment {
   return {
     ...preview(),
-    _id: id,
+    _id: id as Ref<Attachment>,
     type: 'image/webp',
     name: `${id}.webp`,
-    file: `${id}-blob`,
+    file: `${id}-blob` as Attachment['file'],
     metadata: undefined
   }
 }
@@ -492,7 +484,7 @@ describe('AttachmentRefInput URL preview lifecycle', () => {
 })
 
 describe('legacy preview source restoration', () => {
-  function legacy (): PreviewDocument {
+  function legacy (): Attachment {
     return { ...preview(), metadata: { title: 'Legacy' } }
   }
 

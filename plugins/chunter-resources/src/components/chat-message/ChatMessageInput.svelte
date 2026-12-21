@@ -247,7 +247,7 @@
     try {
       await client.update(chatMessage, getChatMessageEditData(data, Date.now()))
     } catch (err) {
-      Analytics.handleError(err)
+      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       const objectId = await getObjectId(object, client.getHierarchy())
       Analytics.handleEvent(ChunterEvents.MessageEdited, { ok: false, objectId, objectClass: object._class })
       throw err
@@ -259,7 +259,7 @@
         Analytics.handleEvent(ChunterEvents.MessageEdited, { ok: true, objectId, objectClass: object._class })
       })
       .catch((err) => {
-        Analytics.handleError(err)
+        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       })
     return true
   }
