@@ -48,6 +48,49 @@ async function mountShell (page: Page): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Navigation', exact: true })).toBeVisible()
 }
 
+test('compact chrome stays hidden through scroll-end changes and returns on reversal', async ({ page }) => {
+  await mountShell(page)
+  const list = page.getByRole('article', { name: 'Content', exact: true })
+  const navigation = page.getByRole('navigation', { name: 'Navigation', exact: true })
+  await list.evaluate((element) => {
+    element.style.cssText = 'height: 300px; overflow-y: auto; overflow-anchor: none;'
+    const items = document.createElement('div')
+    items.style.height = '1500px'
+    items.dataset.id = 'scroll-items'
+    element.append(items)
+  })
+  const items = page.getByTestId('scroll-items')
+
+  await list.hover()
+  await page.mouse.wheel(0, 900)
+  await expect.poll(async () => await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(800)
+  await page.mouse.wheel(0, 500)
+  await expect(navigation).toHaveCount(0)
+
+  await items.evaluate((element) => {
+    element.style.height = '1800px'
+  })
+  await page.mouse.wheel(0, 500)
+  await expect.poll(async () => await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(1300)
+  await expect(navigation).toHaveCount(0)
+
+  await items.evaluate((element) => {
+    element.style.height = '1200px'
+  })
+  await expect.poll(async () => await list.evaluate((element) => element.scrollTop)).toBeLessThan(1100)
+  await expect(navigation).toHaveCount(0)
+  await page.mouse.wheel(0, -150)
+  await expect(navigation).toBeVisible()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const shell = page.locator('.workbench-container')
+  await expect(shell).not.toHaveClass(/compact-shell/)
+  await list.hover()
+  await page.mouse.wheel(0, -300)
+  await expect.poll(async () => await list.evaluate((element) => element.scrollTop)).toBeLessThan(600)
+  await expect(shell).not.toHaveClass(/chrome-hidden/)
+})
+
 for (const variant of ['legacy', 'communication']) {
   test.describe(variant, () => {
     test('compact shell gives content its full width', async ({ page }) => {
