@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: EPL-2.0
 -->
 <script lang="ts">
+  import { createEventDispatcher } from 'svelte'
+  import type { ChatMessageInputData } from '../../../../chat-message-utils'
   import { inputSpy } from './inputSpy'
 
   export let emojiAction: any = undefined
@@ -19,11 +21,25 @@
   export let boundary: unknown = undefined
   export let autofocus: unknown = undefined
   export let loading: unknown = undefined
+  export let confirmMessage: ((data: ChatMessageInputData) => Promise<boolean>) | undefined = undefined
   export let onKeyDown: unknown = undefined
 
   export function removeDraft(): void {}
   export function appendMarkup(): void {}
-  export function submit(): void {}
+  const dispatch = createEventDispatcher<{ message: ChatMessageInputData }>()
+
+  export function submit(): void {
+    void send()
+  }
+
+  async function send(): Promise<void> {
+    const data = { message: 'edited', attachments: 0 }
+    try {
+      if (confirmMessage === undefined || (await confirmMessage(data))) dispatch('message', data)
+    } catch {
+      // The attachment input reports a rejected edit without emitting a submission event.
+    }
+  }
   export function isEmptyDraft(): boolean {
     return true
   }

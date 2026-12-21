@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import activity from '@hcengineering/activity'
-import chunter from '@hcengineering/chunter'
+import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import type { Doc, Space } from '@hcengineering/core'
 import gifPlugin from '@hcengineering/gif'
 import { showPopup } from '@hcengineering/ui'
@@ -24,8 +24,13 @@ jest.mock('@hcengineering/activity-resources', () => ({
 jest.mock('@hcengineering/attachment-resources', () => ({
   AttachmentRefInput: jest.requireActual('./mocks/AttachmentRefInputMock.svelte').default
 }))
+const mockUpdate = jest.fn<Promise<void>, unknown[]>()
+const mockUpdateWithoutErrors = jest.fn(async () => {})
+
 jest.mock('@hcengineering/presentation', () => ({
+  getClientWithTxErrors: () => ({ update: mockUpdate }),
   getClient: () => ({
+    update: mockUpdateWithoutErrors,
     getHierarchy: () => ({
       isDerived: (a: string, b: string) => a === b,
       classHierarchyMixin: (_class: string) => (gifOffClasses.has(_class) ? { allowGifs: false } : undefined)
@@ -172,4 +177,23 @@ describe('ChatMessageInput on a class that switched GIFs off', () => {
     await mount(channel, { chatMessage: sentMessage, shouldSaveDraft: false })
     expect(inputSpy.mounted[0].emojiAction).toBe(gifEmojiAction)
   })
+})
+
+it('keeps editing when the transaction rejects', async () => {
+  mockUpdate.mockRejectedValueOnce(new Error('Edit refused'))
+  const component = new ChatMessageInput({
+    target: document.createElement('div'),
+    props: { object: channel, chatMessage: { _id: 'msg-1', message: '{}', attachments: 0 } as ChatMessage,
+      shouldSaveDraft: false }
+  })
+  const submitted = jest.fn()
+  component.$on('submit', submitted)
+  await tick()
+  component.submit()
+  for (let i = 0; i < 10; i++) await tick()
+
+  expect(submitted).not.toHaveBeenCalled()
+  expect(mockUpdate).toHaveBeenCalledTimes(1)
+  expect(mockUpdateWithoutErrors).not.toHaveBeenCalled()
+  component.$destroy()
 })
