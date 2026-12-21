@@ -73,6 +73,58 @@ describe('phone chrome that gives way to scrolling content', () => {
     expect(chrome.isHidden()).toBe(false)
   })
 
+  it('restores on reverse intent at the clamped upper limit of a bottom-anchored chat', () => {
+    const chrome = createScrollChrome({ onChange: () => {} })
+    const chat = scroller(true)
+    Object.defineProperties(chat, {
+      clientHeight: { value: 400 },
+      scrollHeight: { configurable: true, value: 640 }
+    })
+    scrollTo(chat, -240)
+    chrome.onScroll(chat, 1)
+    scrollTo(chat, -140)
+    chrome.onScroll(chat, 1)
+    expect(chrome.isHidden()).toBe(true)
+
+    Object.defineProperty(chat, 'scrollHeight', { configurable: true, value: 500 })
+    scrollTo(chat, -100)
+    chrome.onScroll(chat, 0)
+    expect(chrome.isHidden()).toBe(true)
+
+    chrome.onReverseIntent(chat)
+    expect(chrome.isHidden()).toBe(false)
+  })
+
+  it('restores when reverse travel reaches the chat upper limit below the threshold', () => {
+    const chrome = createScrollChrome({ onChange: () => {} })
+    const chat = scroller(true)
+    Object.defineProperties(chat, {
+      clientHeight: { value: 400 },
+      scrollHeight: { configurable: true, value: 600 }
+    })
+    scrollTo(chat, -200)
+    chrome.onScroll(chat, 1)
+    scrollTo(chat, -110)
+    chrome.onScroll(chat, 1)
+    expect(chrome.isHidden()).toBe(true)
+
+    Object.defineProperty(chat, 'scrollHeight', { configurable: true, value: 500 })
+    scrollTo(chat, -100)
+    chrome.onScroll(chat, 1)
+    expect(chrome.isHidden()).toBe(true)
+    scrollTo(chat, -90)
+    chrome.onScroll(chat, 1)
+    chrome.onReverseIntent(chat)
+    expect(chrome.isHidden()).toBe(true)
+
+    scrollTo(chat, -99)
+    chrome.onScroll(chat, -1)
+    expect(chrome.isHidden()).toBe(true)
+    scrollTo(chat, -100)
+    chrome.onScroll(chat, -1)
+    expect(chrome.isHidden()).toBe(false)
+  })
+
   it('keeps the chrome hidden at the end, through extension and a clamp, until the scroll reverses', () => {
     const changes: boolean[] = []
     const chrome = createScrollChrome({ onChange: (hidden) => changes.push(hidden) })
