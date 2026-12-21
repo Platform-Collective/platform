@@ -227,7 +227,7 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
     const fields = new Set<string>(['enabled', ...reminderFields])
     if (settings === undefined ||
         Object.keys(settings).some((key) => !fields.has(key)) ||
-        !validReminderSettings(settings as ActionRequestReminderSettings)) {
+        !validReminderSettings(settings)) {
       this.forbidden(ctx, 'Invalid workspace action request defaults')
     }
   }
