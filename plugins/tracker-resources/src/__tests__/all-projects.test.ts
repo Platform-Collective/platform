@@ -44,6 +44,12 @@ describe('all projects filtering', () => {
     expect(filterProjects(projects, 'archived', '', ME)).toEqual([archived])
   })
 
+  it('includes owned projects in Mine and uses membership for Not joined', () => {
+    const owned = project('owned', { owners: [ME] })
+    expect(filterProjects([owned], 'mine', '', ME)).toEqual([owned])
+    expect(filterProjects([owned], 'not-joined', '', ME)).toEqual([owned])
+  })
+
   it('searches name, identifier and description without case sensitivity', () => {
     const value = project('Alpha', { identifier: 'XYZ', description: 'Bürogebäude' })
     expect(projectMatchesSearch(value, 'alpha')).toBe(true)
@@ -88,9 +94,13 @@ describe('project column preference migration', () => {
       { key: 'members' },
       { key: '', displayProps: { key: 'membership' } }
     ]
-    const legacy = [{ key: 'customField' }, { key: '' }, { key: 'modifiedOn' }]
+    const legacy = [{ key: 'customField' }, { key: '', displayProps: { columnWidth: 250 } }, { key: 'modifiedOn' }]
     const migrated = normalizeProjectColumns(legacy, defaults)
-    expect(migrated).toEqual([{ key: 'customField' }, defaults[0], { key: 'modifiedOn' }])
+    expect(migrated).toEqual([
+      { key: 'customField' },
+      { key: '', displayProps: { key: 'project', columnWidth: 250 } },
+      { key: 'modifiedOn' }
+    ])
     expect(normalizeProjectColumns(migrated, defaults)).toBe(migrated)
   })
 })

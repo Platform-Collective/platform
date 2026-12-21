@@ -19,11 +19,25 @@ export function projectColumnId (column: ProjectColumn): string {
 
 /** Upgrade the legacy project presenter while preserving column selection and order. */
 export function normalizeProjectColumns (config: ProjectColumn[], defaults: ProjectColumn[]): ProjectColumn[] {
-  if (!config.some((entry) => entry === '' || (typeof entry !== 'string' && entry.key === '' && entry.displayProps?.key === undefined))) return config
-  const defaultById = new Map(defaults.map((entry) => [projectColumnId(entry), entry]))
+  const projectColumn = defaults.find((entry) => projectColumnId(entry) === 'project')
+  const membersColumn = defaults.find((entry) => projectColumnId(entry) === 'members')
+  if (projectColumn === undefined || typeof projectColumn === 'string') return config
+
+  const legacy = config.find((entry) =>
+    entry === '' || (typeof entry !== 'string' && entry.key === '' && entry.displayProps?.key === undefined)
+  )
+  if (legacy === undefined) return config
   return config.map((entry) => {
-    const replacement = defaultById.get(projectColumnId(entry))
-    return replacement ?? entry
+    if (entry === legacy) {
+      return {
+        ...projectColumn,
+        displayProps: {
+          ...projectColumn.displayProps,
+          ...(typeof entry === 'string' ? undefined : entry.displayProps)
+        }
+      }
+    }
+    return entry === 'members' && membersColumn !== undefined ? membersColumn : entry
   })
 }
 
@@ -37,14 +51,18 @@ export interface ProjectSection {
   projects: Project[]
 }
 
-export function isProjectMember (project: Project, account: AccountUuid): boolean {
-  return (project.members ?? []).includes(account) || (project.owners ?? []).includes(account)
+function isProjectMember (project: Project, account: AccountUuid): boolean {
+  return (project.members ?? []).includes(account)
+}
+
+function isMyProject (project: Project, account: AccountUuid): boolean {
+  return isProjectMember(project, account) || (project.owners ?? []).includes(account)
 }
 
 export function projectFilterCounts (projects: Project[], account: AccountUuid): ProjectFilterCounts {
   return {
     all: projects.filter((project) => !project.archived).length,
-    mine: projects.filter((project) => !project.archived && isProjectMember(project, account)).length,
+    mine: projects.filter((project) => !project.archived && isMyProject(project, account)).length,
     'not-joined': projects.filter((project) => !project.archived && !isProjectMember(project, account)).length,
     archived: projects.filter((project) => project.archived).length
   }
@@ -66,7 +84,7 @@ export function filterProjects (
 ): Project[] {
   return projects.filter((project) => {
     if (filter === 'archived' ? !project.archived : project.archived) return false
-    if (filter === 'mine' && !isProjectMember(project, account)) return false
+    if (filter === 'mine' && !isMyProject(project, account)) return false
     if (filter === 'not-joined' && isProjectMember(project, account)) return false
     return projectMatchesSearch(project, search)
   })
@@ -109,7 +127,7 @@ export function groupProjects (
       ? 'archived'
       : favorites.has(project._id)
         ? 'favorites'
-        : isProjectMember(project, account)
+        : isMyProject(project, account)
           ? 'mine'
           : 'other'
     groups[group].push(project)
