@@ -10,6 +10,7 @@ import {
 } from '@hcengineering/core'
 import { tick, type SvelteComponent } from 'svelte'
 import { writable } from 'svelte/store'
+import actionRequest from '@hcengineering/action-request'
 import contact from '@hcengineering/contact'
 import tracker, { type Issue } from '@hcengineering/tracker'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
@@ -22,6 +23,9 @@ const addCollection = jest.fn(async () => 'request')
 const client = {
   getHierarchy: () => ({ isDerived: (actual: string, parent: string) => actual === parent }),
   findOne: jest.fn(async (cls: string) => {
+    if (cls === actionRequest.class.WorkspaceActionRequestSettings) {
+      return { reminderEnabled: false, reminderInterval: 5, reminderIntervalUnit: 'hours', reminderLimit: 7 }
+    }
     if (cls === contact.class.Person) return { _id: 'requester' }
     if (cls === tracker.class.Issue) return { _id: 'issue', _class: cls, space: 'project' }
     return { _id: 'project', private: false, members: [] }
@@ -52,6 +56,9 @@ jest.mock('@hcengineering/ui', () => ({
   Scroller: Frame,
   Button: Control,
   DatePresenter: Control,
+  NumberInput: Control,
+  DropdownLabelsIntl: Frame,
+  ToggleWithLabel: Frame,
   Label: Frame,
   Status: Frame,
   deviceOptionsStore: writable({ isMobile: false }),
@@ -107,7 +114,16 @@ it.each(['rejected', 'uncertain'])('keeps selection and prevents blind retry aft
     await settle()
     expect(commit).toHaveBeenCalledTimes(1)
     expect(addCollection.mock.calls[0]).toEqual(
-      expect.arrayContaining([expect.objectContaining({ assignee: 'assignee', dueDate: 123456789 })])
+      expect.arrayContaining([
+        expect.objectContaining({
+          assignee: 'assignee',
+          dueDate: 123456789,
+          reminderEnabled: false,
+          reminderInterval: 5,
+          reminderIntervalUnit: 'hours',
+          reminderLimit: 7
+        })
+      ])
     )
     expect(close).not.toHaveBeenCalled()
     expect(target.querySelector('form')).not.toBeNull()

@@ -47,7 +47,9 @@ import {
   DummyStorageAdapter,
   SessionDataImpl,
   type DbAdapterFactory,
-  type Pipeline
+  type Pipeline,
+  type PlatformQueue,
+  QueueTopic
 } from '@hcengineering/server-core'
 import task from '@hcengineering/task'
 import tracker, { type Issue, type IssueStatus, type Project } from '@hcengineering/tracker'
@@ -225,9 +227,11 @@ const adapterFactory: DbAdapterFactory = async (_ctx, hierarchy, url) =>
 
 describe('action request notifications through the production pipeline', () => {
   let pipeline: Pipeline | undefined
+  const sendTimers = jest.fn(async () => {})
   let cleanup: (() => Promise<void>) | undefined
 
   beforeEach(async () => {
+    sendTimers.mockClear()
     roles.clear()
     roles.set(requesterAccount, AccountRole.User)
     roles.set(assigneeAccount, AccountRole.User)
@@ -273,7 +277,15 @@ describe('action request notifications through the production pipeline', () => {
       ctx,
       dbUrl,
       buildModel().getTxes(),
-      { usePassedCtx: true, externalStorage: new DummyStorageAdapter() },
+      {
+        usePassedCtx: true,
+        externalStorage: new DummyStorageAdapter(),
+        queue: cast<PlatformQueue>({
+          getProducer: (_ctx: MeasureContext, topic: string) => ({
+            send: topic === QueueTopic.TimeMachine ? sendTimers : async () => {}
+          })
+        })
+      },
       {
         adapters: {
           Main: { factory: mainFactory, url: dbUrl },
@@ -589,6 +601,47 @@ describe('action request notifications through the production pipeline', () => {
     })
     expect(notifications.filter((entry) => entry.user === requesterAccount)).toHaveLength(0)
     expect(notifications.filter((entry) => entry.user === guestAccount)).toHaveLength(0)
+  })
+
+  it('records a workspace schedule and cancels pending reminders after it is disabled', async () => {
+    const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
+    const factory = new TxFactory(core.account.System)
+    await current().tx(system, [
+      factory.createTxCreateDoc(
+        actionRequest.class.WorkspaceActionRequestSettings,
+        core.space.Workspace,
+        {
+          enabled: true,
+          reminderEnabled: true,
+          reminderInterval: 1,
+          reminderIntervalUnit: 'hours',
+          reminderLimit: 2
+        },
+        actionRequest.ids.WorkspaceActionRequestSettings
+      )
+    ])
+
+    const actor = ctxFor(account(requesterAccount, AccountRole.User))
+    await current().tx(actor, [createRequest(assignee)])
+    await drain(actor)
+    const requestId = 'action-request-test:request' as Ref<ActionRequest>
+    const [request] = await current().findAll(system, actionRequest.class.ActionRequest, { _id: requestId })
+    expect(request).toMatchObject({ reminderInterval: 1, reminderIntervalUnit: 'hours', reminderLimit: 2 })
+    expect(sendTimers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), [
+      expect.objectContaining({ type: 'cancel' }),
+      expect.objectContaining({ data: expect.objectContaining({ kind: 'actionRequestReminder', sequence: 1 }) }),
+      expect.objectContaining({ data: expect.objectContaining({ kind: 'actionRequestReminder', sequence: 2 }) })
+    ])
+
+    await current().tx(actor, [
+      new TxFactory(social(requesterAccount)).createTxUpdateDoc(
+        actionRequest.class.ActionRequest, projectId, requestId, { reminderEnabled: false }
+      )
+    ])
+    await drain(actor)
+    expect(sendTimers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), [
+      expect.objectContaining({ type: 'cancel' })
+    ])
   })
 
   it('notifies the requester exactly once when the recipient answers in the thread', async () => {

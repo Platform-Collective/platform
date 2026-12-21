@@ -120,6 +120,8 @@ export interface MigrationClient {
 
   wsIds: WorkspaceIds
 
+  sendQueueMessages: <T>(topic: string, messages: T[]) => Promise<void>
+
   fullReindex: () => Promise<void>
   reindex: (domain: Domain, classes: Ref<Class<Doc>>[]) => Promise<void>
   readonly logger: ModelLogger
