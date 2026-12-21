@@ -115,6 +115,7 @@
     "DocumentColor": "",
     "Rank": "Rank",
     "TypeIssuePriority": "Issue priority",
+    "TypeMilestoneStatus": "Milestone status",
     "IssueTitlePlaceholder": "Issue title",
     "SubIssueTitlePlaceholder": "Sub-issue title",
     "IssueDescriptionPlaceholder": "Add description\u2026",
@@ -287,6 +288,8 @@
     "CapacityValue": "of {value}d",
     "NewRelatedIssue": "New related issue",
     "RelatedIssuesNotFound": "Related issues not found",
+    "IssueNotFound": "Issue {id} was not found. It may have been deleted, or you may not have permission to view it.",
+    "ShowProjectIssues": "Show all issues in {project}",
 
     "AddedReference": "Added reference",
     "AddedAsBlocked": "Marked as blocked",
@@ -305,6 +308,10 @@
     "PreviousWorkDay": "Previous Working Day",
     "TimeReportDayTypeLabel": "Select time report day type",
     "DefaultAssignee": "Default assignee for issues",
+    "RequireAssignee": "Require assignee",
+    "AssigneeRequired": "An assignee is required.",
+    "AssigneeRequiredForIssue": "Select an assignee for {issue}.",
+    "MoveIssuesFailed": "Issues could not be moved. The project settings may have changed; please try again.",
 
     "SevenHoursLength": "Seven Hours",
     "EightHoursLength": "Eight Hours",

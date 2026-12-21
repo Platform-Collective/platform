@@ -129,6 +129,7 @@
     "DocumentColor": "Dokumentfarbe",
     "Rank": "Rang",
     "TypeIssuePriority": "Aufgabenpriorität",
+    "TypeMilestoneStatus": "Meilensteinstatus",
     "IssueTitlePlaceholder": "Aufgabentitel",
     "SubIssueTitlePlaceholder": "Unteraufgabentitel",
     "IssueDescriptionPlaceholder": "Beschreibung hinzufügen...",
@@ -301,6 +302,8 @@
     "CapacityValue": "von {value}T",
     "NewRelatedIssue": "Neue verwandte Aufgabe",
     "RelatedIssuesNotFound": "Keine verwandten Aufgaben gefunden",
+    "IssueNotFound": "Aufgabe {id} wurde nicht gefunden. Sie wurde möglicherweise gelöscht, oder Sie haben keine Berechtigung, sie anzuzeigen.",
+    "ShowProjectIssues": "Alle Aufgaben in {project} anzeigen",
 
     "AddedReference": "Referenz hinzugefügt",
     "AddedAsBlocked": "Als blockiert markiert",
@@ -319,6 +322,10 @@
     "PreviousWorkDay": "Vorheriger Arbeitstag",
     "TimeReportDayTypeLabel": "Art des Zeiterfassungstags auswählen",
     "DefaultAssignee": "Standardzuweisung für Aufgaben",
+    "RequireAssignee": "Zuweisung erforderlich",
+    "AssigneeRequired": "Eine Zuweisung ist erforderlich.",
+    "AssigneeRequiredForIssue": "Weisen Sie {issue} einer Person zu.",
+    "MoveIssuesFailed": "Issues konnten nicht verschoben werden. Die Projekteinstellungen wurden möglicherweise geändert. Versuchen Sie es erneut.",
 
     "SevenHoursLength": "Sieben Stunden",
     "EightHoursLength": "Acht Stunden",
