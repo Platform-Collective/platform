@@ -170,6 +170,29 @@ describe('project folders', () => {
     return pipeline
   }
 
+  async function createProject (pipeline: Pipeline, projectId: Ref<Project>, name: string, identifier: string): Promise<void> {
+    const factory = new TxFactory(core.account.System)
+    await pipeline.tx(ctxFor(pipeline, system), [
+      factory.createTxCreateDoc(
+        tracker.class.Project,
+        core.space.Space,
+        {
+          name,
+          identifier,
+          sequence: 0,
+          defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
+          type: tracker.ids.ClassingProjectType,
+          description: '',
+          private: false,
+          archived: false,
+          members: [otherUuid],
+          owners: [otherUuid]
+        },
+        projectId
+      )
+    ])
+  }
+
   async function setEnabled (pipeline: Pipeline, enabled: boolean): Promise<void> {
     const owner = ctxFor(pipeline, account(otherUuid, otherSocial, AccountRole.Owner))
     const factory = new TxFactory(otherSocial)
@@ -242,25 +265,8 @@ describe('project folders', () => {
     const projectId = 'project-folder-project' as Ref<Project>
     const storage = current().context.lowLevelStorage
     if (storage === undefined) throw new Error('Storage fixture unavailable')
-    await storage.upload(ctxFor(current(), system), DOMAIN_SPACE, [
-      {
-        _id: projectId,
-        _class: tracker.class.Project,
-        space: core.space.Space,
-        modifiedOn: 1,
-        modifiedBy: otherSocial,
-        name: 'Workspace project',
-        identifier: 'WORK',
-        sequence: 0,
-        defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
-        type: tracker.ids.ClassingProjectType,
-        description: '',
-        private: false,
-        archived: false,
-        members: [otherUuid],
-        owners: [otherUuid]
-      } as Project
-    ])
+    await createProject(current(), projectId, 'Workspace project', 'WORK')
+    expect(await current().findAll(owner, tracker.class.Project, {})).toHaveLength(1)
 
     const save = { op: 'saveFolder', name: 'Parent', parent: null, defaultMembers: [], defaultRoles: {} }
     const parent = (await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, save)).value as string
@@ -434,27 +440,8 @@ describe('project folders', () => {
     const pipeline = current()
     const owner = ctxFor(pipeline, account(otherUuid, otherSocial, AccountRole.Owner))
     const projectId = 'shortcut-project' as Ref<Project>
-    const storage = pipeline.context.lowLevelStorage
-    if (storage === undefined) throw new Error('Storage fixture unavailable')
-    await storage.upload(ctxFor(pipeline, system), DOMAIN_SPACE, [
-      {
-        _id: projectId,
-        _class: tracker.class.Project,
-        space: core.space.Space,
-        modifiedOn: 1,
-        modifiedBy: otherSocial,
-        name: 'Shortcut project',
-        identifier: 'LINK',
-        sequence: 0,
-        defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
-        type: tracker.ids.ClassingProjectType,
-        description: '',
-        private: false,
-        archived: false,
-        members: [otherUuid],
-        owners: [otherUuid]
-      } as Project
-    ])
+    await createProject(pipeline, projectId, 'Shortcut project', 'LINK')
+    expect(await pipeline.findAll(owner, tracker.class.Project, {})).toHaveLength(1)
 
     const parent = await request(owner, { op: 'saveFolder', name: 'Parent', parent: null })
     const child = await request(owner, { op: 'saveFolder', name: 'Child', parent })
