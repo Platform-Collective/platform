@@ -629,6 +629,53 @@ describe('action request notifications through the production pipeline', () => {
     expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Responded })
   })
 
+  it('keeps a reply out of the former requester’s inbox after project access is revoked', async () => {
+    const actor = ctxFor(account(requesterAccount, AccountRole.User))
+    await current().tx(actor, [createRequest(assignee)])
+    await drain(actor)
+
+    const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
+    const admin = new TxFactory(core.account.System)
+    await current().tx(system, [
+      admin.createTxUpdateDoc(tracker.class.Project, core.space.Space, projectId, {
+        members: [assigneeAccount, guestAccount]
+      }),
+      admin.createTxUpdateDoc(tracker.class.Issue, projectId, issueId, { title: 'Title after membership removal' })
+    ])
+    await drain(system)
+
+    const responder = ctxFor(account(assigneeAccount, AccountRole.User))
+    const factory = new TxFactory(social(assigneeAccount))
+    const reply = factory.createTxCreateDoc(
+      chunter.class.ThreadMessage,
+      projectId,
+      cast<Data<ThreadMessage>>({
+        message: '<p>Done</p>',
+        attachedTo: commentId,
+        attachedToClass: chunter.class.ChatMessage,
+        collection: 'replies',
+        objectId: issueId,
+        objectClass: tracker.class.Issue,
+        attachments: 0
+      })
+    )
+    await current().tx(responder, [
+      factory.createTxCollectionCUD(chunter.class.ChatMessage, commentId, projectId, 'replies', reply)
+    ])
+    await drain(responder)
+
+    const answered = (await inbox()).filter(
+      (entry) => entry.user === requesterAccount && entry.types?.includes(actionRequest.ids.ResponseGiven) === true
+    )
+    expect(answered).toHaveLength(0)
+    const requests = await current().findAll(
+      ctxFor(account(systemAccountUuid, AccountRole.Owner)),
+      actionRequest.class.ActionRequest,
+      { _id: 'action-request-test:request' as Ref<ActionRequest> }
+    )
+    expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Responded })
+  })
+
   it('does not notify a guest without project access', async () => {
     const actor = ctxFor(account(requesterAccount, AccountRole.User))
     const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
