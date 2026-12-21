@@ -67,6 +67,7 @@ function creates (count: number, objectSpace: Ref<Project> = PROJECT_A): Array<T
 class HistoryStorage extends BaseMiddleware {
   readonly txes: Tx[] = []
   creates = creates(1)
+  removes: Tx[] = []
   issueId = ISSUE
   issueSpace = PROJECT_A
   issueSequence: Array<Ref<Project>> = []
@@ -105,8 +106,16 @@ class HistoryStorage extends BaseMiddleware {
       expect(options).toEqual({ limit: 2, projection: { _id: 1 } })
       return toFindResult(this.creates.slice(0, options?.limit) as unknown as T[])
     }
+    if (query._class === core.class.TxRemoveDoc) {
+      expect(query).toEqual({
+        _class: core.class.TxRemoveDoc,
+        objectId: this.issueId,
+        objectClass: tracker.class.Issue
+      })
+      expect(options).toEqual({ limit: 1, projection: { _id: 1 } })
+      return toFindResult(this.removes.slice(0, options?.limit) as unknown as T[])
+    }
     this.pageLimits.push(options?.limit)
-    expect(query).toMatchObject({ modifiedOn: { $gt: 1 } })
     let result = this.txes.filter((raw) => {
       const tx = raw as TxUpdateDoc<Issue>
       return (
@@ -243,7 +252,10 @@ describe('issue field history domain read', () => {
     expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'changed' })
     storage.creates = creates(2, PROJECT_B)
     storage.issueSpace = PROJECT_B
-    expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'multiple-creates' })
+    expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'unavailable' })
+    storage.creates = creates(1, PROJECT_B)
+    storage.removes = [factory.createTxRemoveDoc(tracker.class.Issue, PROJECT_B, ISSUE)]
+    expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'unavailable' })
     storage.readable = false
     expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'unavailable' })
   })

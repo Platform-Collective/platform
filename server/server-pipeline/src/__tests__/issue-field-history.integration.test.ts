@@ -408,11 +408,26 @@ describe(`issue field history on ${backend}`, () => {
     ])
     expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'unavailable' })
     await pipeline?.tx(systemCtx, [createIssue(PROJECT_A)])
-    expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'multiple-creates' })
+    expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'unavailable' })
+  })
+
+  it('marks a direct same-project recreate with skewed timestamps as unavailable', async () => {
+    await pipeline?.tx(systemCtx, [createProject(PROJECT_A), createIssue(PROJECT_A)])
+    await pipeline?.tx(systemCtx, [{ ...update(PROJECT_A, { estimation: 23 }), modifiedOn: 23 }])
+    await pipeline?.tx(systemCtx, [
+      {
+        ...new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_A, ISSUE),
+        modifiedOn: 20
+      }
+    ])
+    await pipeline?.tx(systemCtx, [createIssue(PROJECT_A, ISSUE, 20)])
+    await pipeline?.tx(systemCtx, [{ ...update(PROJECT_A, { estimation: 19 }), modifiedOn: 19 }])
+
+    expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'unavailable' })
   })
 
   it.each([true, false])(
-    'does not return edits from a removed lifetime that started in a different project (origin visible: %s)',
+    'marks a removed lifetime with skewed timestamps as unavailable (origin visible: %s)',
     async (originVisible) => {
       const origin = createIssue(PROJECT_A)
       await pipeline?.tx(systemCtx, [
@@ -421,7 +436,7 @@ describe(`issue field history on ${backend}`, () => {
         origin
       ])
       await pipeline?.tx(systemCtx, [update(PROJECT_A, { space: PROJECT_B })])
-      await pipeline?.tx(systemCtx, [{ ...update(PROJECT_B, { dueDate: 123 }), modifiedOn: 20 }])
+      await pipeline?.tx(systemCtx, [{ ...update(PROJECT_B, { dueDate: 123 }), modifiedOn: 23 }])
       expect((await history(memberCtx)).events).toEqual([expect.objectContaining({ field: 'dueDate', current: 123 })])
 
       await pipeline?.tx(systemCtx, [
@@ -432,33 +447,24 @@ describe(`issue field history on ${backend}`, () => {
       ])
       await pipeline?.tx(systemCtx, [createIssue(PROJECT_B, ISSUE, 20)])
       if (originVisible) {
-        expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'multiple-creates' })
+        expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'unavailable' })
         return
       }
 
       await pipeline?.tx(systemCtx, [
-        { ...update(PROJECT_B, { estimation: 21 }), modifiedOn: 21 },
-        { ...update(PROJECT_B, { estimation: 22 }), modifiedOn: 22 }
+        { ...update(PROJECT_B, { estimation: 22 }), modifiedOn: 22 },
+        { ...update(PROJECT_B, { estimation: 19 }), modifiedOn: 19 }
       ])
-      const withHidden = await history(memberCtx, { limit: 1 })
-      const withHiddenContinuation =
-        withHidden.nextCursor === undefined
-          ? undefined
-          : await history(memberCtx, { limit: 1, cursor: withHidden.nextCursor })
+      expect(await history(systemCtx)).toEqual({ events: [], unsupported: 'unavailable' })
+      const withHidden = await history(memberCtx)
 
       // Vary only the hidden create marker. The current issue and its visible transaction history stay identical.
       const storage = pipeline?.context.lowLevelStorage
       expect(storage).toBeDefined()
       await storage?.rawDeleteMany<Tx>(DOMAIN_TX, { _id: origin._id })
-      const withoutHidden = await history(memberCtx, { limit: 1 })
+      const withoutHidden = await history(memberCtx)
       expect(withHidden).toEqual(withoutHidden)
-      expect(withoutHidden.events).toEqual([expect.objectContaining({ field: 'estimation', current: 22 })])
-      expect(withoutHidden.nextCursor).toBeDefined()
-      const withoutHiddenContinuation = await history(memberCtx, { limit: 1, cursor: withoutHidden.nextCursor })
-      expect(withHiddenContinuation).toEqual(withoutHiddenContinuation)
-      expect(withoutHiddenContinuation).toEqual({
-        events: [expect.objectContaining({ field: 'estimation', current: 21 })]
-      })
+      expect(withoutHidden).toEqual({ events: [], unsupported: 'unavailable' })
     }
   )
 
