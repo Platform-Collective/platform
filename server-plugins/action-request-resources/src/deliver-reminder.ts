@@ -67,8 +67,9 @@ export async function deliverActionRequestReminder (
           recipient.getHierarchy().isDerived(reference.objectClass, contact.class.Person) &&
           reference.objectId === request.assignee
       )
-    )
-      {return}
+    ) {
+      return
+    }
   }
   const receiverSpace = await client.findOne(contact.class.PersonSpace, { person: request.assignee })
   if (receiverSpace === undefined) return
