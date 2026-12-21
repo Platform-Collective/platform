@@ -7,14 +7,14 @@ import actionRequest, {
 } from '@hcengineering/action-request'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee } from '@hcengineering/contact'
-import core, { type AccountUuid, type PersonId, type Ref, type TxOperations } from '@hcengineering/core'
+import core, { type PersonId, type PersonUuid, type Ref, type TxOperations } from '@hcengineering/core'
 import notification, { type CommonInboxNotification, type DocNotifyContext } from '@hcengineering/notification'
 import { extractReferences, jsonToMarkup, markupToJSON, nodeDoc, nodeParagraph, nodeText } from '@hcengineering/text-core'
 import tracker, { type Issue } from '@hcengineering/tracker'
 
 interface ReminderClients {
   client: TxOperations
-  accountFor: (identity: PersonId) => Promise<AccountUuid | undefined | null>
+  accountFor: (identity: PersonId) => Promise<PersonUuid | undefined>
   recipientFor: (identity: PersonId) => Promise<TxOperations>
 }
 
