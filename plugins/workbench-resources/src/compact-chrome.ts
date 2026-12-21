@@ -78,7 +78,10 @@ export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome 
     },
     onReverseIntent: (target) => {
       if (!hidden || lastTarget === undefined || !lastTarget.contains(target)) return
-      if (lastTarget.scrollHeight <= lastTarget.clientHeight || (!isReversed(lastTarget) && lastTarget.scrollTop <= 0)) {
+      if (
+        lastTarget.scrollHeight <= lastTarget.clientHeight ||
+        (!isReversed(lastTarget) && lastTarget.scrollTop <= 0)
+      ) {
         set(false)
       }
     },
