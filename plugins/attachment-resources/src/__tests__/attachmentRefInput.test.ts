@@ -48,6 +48,7 @@ interface MockState {
   removeCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
   saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
   queryOptions: unknown[]
+  queryResults: boolean[]
 }
 
 type UploadFn = (file?: File) => Promise<{ uuid: string, metadata?: Record<string, unknown> }>
@@ -104,9 +105,10 @@ jest.mock('@hcengineering/presentation', () => ({
   getFileUploadContext: () => ({ token: 'token', workspace: 'workspace' }),
   createQuery: () => ({
     query: (_class: unknown, _query: unknown, callback: (docs: PreviewDocument[]) => void, options?: unknown) => {
-      mockState.callbacks.push(callback)
+      const accepted = mockState.queryResults.shift() ?? true
+      if (accepted) mockState.callbacks.push(callback)
       mockState.queryOptions.push(options)
-      return true
+      return accepted
     },
     unsubscribe: () => {}
   }),
@@ -218,7 +220,7 @@ interface Composer {
   names: () => Array<string | null>
   selectFiles: (files: File[]) => void
   createAttachments: () => Promise<void>
-  resolveExisting: (docs: PreviewDocument[]) => Promise<void>
+  resolveExisting: (docs: PreviewDocument[], refresh?: boolean) => Promise<void>
   saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
   switchObject: (next: Ref<Doc>) => Promise<void>
   platform: { setPlatformStatus: jest.Mock }
@@ -254,7 +256,8 @@ async function composer (
     addCollection,
     removeCollection,
     saveDraft,
-    queryOptions: []
+    queryOptions: [],
+    queryResults: []
   }
   const fetchStored = jest.fn(stored)
   const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch')
@@ -345,9 +348,13 @@ async function composer (
     createAttachments: async () => {
       await (component as unknown as { createAttachments: () => Promise<void> }).createAttachments()
     },
-    resolveExisting: async (docs: PreviewDocument[]) => {
+    resolveExisting: async (docs: PreviewDocument[], refresh = false) => {
       component.$set({ attachments: new Map(mockState.initial.map((doc) => [doc._id, doc])) })
       await tick()
+      if (refresh) {
+        component.$set({ attachments: new Map(mockState.initial.map((doc) => [doc._id, doc])) })
+        await tick()
+      }
       const callback = mockState.callbacks[mockState.callbacks.length - 1]
       if (callback === undefined) throw new Error('Missing existing attachment query')
       callback(docs)
@@ -668,6 +675,20 @@ describe('AttachmentRefInput restored draft ownership', () => {
     const saving = c.createAttachments()
     await c.settle()
     await c.resolveExisting([first])
+    await saving
+
+    expect(c.addCollection.mock.calls.map((call) => call[6])).toEqual([second._id])
+  })
+
+  it('keeps waiting for an active restored-ID query across binding refreshes', async () => {
+    const first = fileAttachment('first')
+    const second = fileAttachment('second')
+    const c = await composer([first, second], true)
+    const saving = c.createAttachments()
+    await c.settle()
+    mockState.queryResults.push(true, false)
+
+    await c.resolveExisting([first], true)
     await saving
 
     expect(c.addCollection.mock.calls.map((call) => call[6])).toEqual([second._id])
