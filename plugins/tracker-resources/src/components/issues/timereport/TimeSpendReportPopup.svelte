@@ -20,7 +20,15 @@
   import presentation, { Card, getClientWithTxErrors } from '@hcengineering/presentation'
   import { UserBox } from '@hcengineering/contact-resources'
   import { Issue, TimeReportDayType, TimeSpendReport } from '@hcengineering/tracker'
-  import { addNotification, Button, DatePresenter, EditBox, Label, NotificationSeverity, themeStore } from '@hcengineering/ui'
+  import {
+    addNotification,
+    Button,
+    DatePresenter,
+    EditBox,
+    Label,
+    NotificationSeverity,
+    themeStore
+  } from '@hcengineering/ui'
   import { SimpleNotification } from '@hcengineering/view-resources'
   import tracker from '../../../plugin'
   import { getTimeReportDate, getTimeReportDayType } from '../../../utils'
