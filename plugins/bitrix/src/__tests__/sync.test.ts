@@ -191,7 +191,9 @@ it('preserves organization members when the contact limit cuts into the final pa
 
 it('starts reconciliation at the first page even when the parent starts later', async () => {
   const { ops, call, remove } = setup()
-  call.mockImplementation(async (method: string) => (method === 'crm.company.list' ? page(['company'], undefined, 51) : page([])))
+  call.mockImplementation(async (method: string) =>
+    method === 'crm.company.list' ? page(['company'], undefined, 51) : page([])
+  )
 
   await performSynchronization({ ...ops, skip: 50 })
 
