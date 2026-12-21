@@ -130,8 +130,7 @@ export async function deliverActionRequestReminder (
     const latest = await client.findOne(actionRequest.class.ActionRequest, { _id: request._id })
     if (latest?.status === ActionRequestStatus.Pending &&
         latest.reminderScheduleId === message.scheduleId &&
-        latest.remindersSent === request.remindersSent &&
-        (await client.findOne(notification.class.CommonInboxNotification, { _id: id })) === undefined) {
+        latest.remindersSent === request.remindersSent) {
       throw new Error('Pending action request changed during reminder delivery')
     }
   }
