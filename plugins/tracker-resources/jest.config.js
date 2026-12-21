@@ -20,7 +20,7 @@ module.exports = {
     {
       ...node,
       testEnvironment: 'jsdom',
-      testMatch: ['**/(?:calendar-count|issue-due-count).test.ts'],
+      testMatch: ['**/calendar-count.test.ts', '**/issue-due-count.test.ts'],
       transform: {
         '^.+\\.ts$': 'ts-jest',
         '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'
