@@ -88,7 +88,9 @@
       actionError = undefined
       executeCardAction(okAction, {
         onProcessing: (processing) => (okProcessing = processing),
-        onClose: () => { if (closeOnSave) dispatch('close') },
+        onClose: () => {
+          if (closeOnSave) dispatch('close')
+        },
         onError: (status) => (actionError = status)
       })
     }
