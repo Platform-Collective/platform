@@ -96,7 +96,6 @@ const actionRequest = plugin(actionRequestId, {
     ActionRequestNotificationGroup: '' as Ref<NotificationGroup>,
     ResponseRequested: '' as Ref<NotificationType>,
     ResponseGiven: '' as Ref<NotificationType>,
-    ResponseReminder: '' as Ref<NotificationType>,
     WorkspaceActionRequestSettings: '' as Ref<WorkspaceActionRequestSettings>,
     ActionRequestCreatedViewlet: '' as Ref<DocUpdateMessageViewlet>,
     ActionRequestUpdatedViewlet: '' as Ref<DocUpdateMessageViewlet>

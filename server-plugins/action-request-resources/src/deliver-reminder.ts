@@ -100,7 +100,6 @@ export async function deliverActionRequestReminder (
         header: actionRequest.string.ResponseReminder,
         message: actionRequest.string.ResponseReminder,
         messageHtml: jsonToMarkup(nodeDoc(nodeParagraph(nodeText(issue.title)))),
-        types: [actionRequest.ids.ResponseReminder],
         isViewed: false,
         archived: false,
         docNotifyContext: context

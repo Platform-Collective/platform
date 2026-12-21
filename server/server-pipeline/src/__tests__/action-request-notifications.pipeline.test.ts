@@ -56,6 +56,7 @@ import {
 import { deliverActionRequestReminder } from '@hcengineering/server-action-request-resources'
 import task from '@hcengineering/task'
 import tracker, { type Issue, type IssueStatus, type Project } from '@hcengineering/tracker'
+import { registerStringLoaders } from '../internationalization'
 import { createEmptyBroadcastOps, createServerPipeline } from '../pipeline'
 import { registerServerPlugins } from '../serverPlugins'
 
@@ -245,6 +246,7 @@ describe('action request notifications through the production pipeline', () => {
     roles.set(guestAccount, AccountRole.Guest)
     store = new MemoryStore()
     registerServerPlugins()
+    registerStringLoaders()
     const ctx = new MeasureMetricsContext('action-request-notifications', {})
     let dbUrl = 'memory://action-request-notifications'
     let mainFactory = adapterFactory
@@ -615,7 +617,15 @@ describe('action request notifications through the production pipeline', () => {
     const adapter: Pick<Client, 'getHierarchy' | 'getModel' | 'findOne' | 'findAll' | 'tx'> = {
       getHierarchy: () => p.context.hierarchy,
       getModel: () => p.context.modelDb,
-      findOne: async (cls, query, options) => (await p.findAll(ctxFor(actor), cls, query, { ...options, limit: 1 }))[0],
+      findOne: async (cls, query, options) => {
+        const [doc] = await p.findAll(ctxFor(actor), cls, query, { ...options, limit: 1 })
+        if (doc === undefined) return undefined
+        // The REST client restores simple query values omitted by LookupMiddleware.
+        const matched = Object.entries(query).filter(([, value]) =>
+          typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        )
+        return Object.assign(Object.fromEntries(matched), doc)
+      },
       findAll: async (cls, query, options) => await p.findAll(ctxFor(actor), cls, query, options),
       tx: async (tx) => await p.tx(ctxFor(actor), [tx])
     }
@@ -669,8 +679,9 @@ describe('action request notifications through the production pipeline', () => {
     }
     await deliver(first)
     await deliver(first)
-    expect((await inbox()).filter(({ types }) => types?.includes(actionRequest.ids.ResponseReminder) === true))
-      .toHaveLength(1)
+    const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
+    expect(reminders).toHaveLength(1)
+    expect(reminders[0].types).toBeUndefined()
 
     const edit = new TxFactory(social(requesterAccount))
     await current().tx(actor, [
@@ -700,8 +711,7 @@ describe('action request notifications through the production pipeline', () => {
     expect(sendTimers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), [
       expect.objectContaining({ type: 'cancel' })
     ])
-    expect((await inbox()).filter(({ types }) => types?.includes(actionRequest.ids.ResponseReminder) === true))
-      .toHaveLength(1)
+    expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(1)
   })
 
   it('notifies the requester exactly once when the recipient answers in the thread', async () => {
