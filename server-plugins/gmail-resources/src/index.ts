@@ -188,7 +188,7 @@ async function notifyByEmail (
           const template = control.modelDb.getObject(type)?.templates?.subjectTemplate
           if (template === '{doc} updated') {
             subject = `${context.identifier} · ${context.title} · ${context.event}`
-          } else if (type === tracker.ids.AssigneeNotification && template === '{doc} was assigned to you') {
+          } else if (template === '{doc} was assigned to you') {
             const assigned = await translate(tracker.string.IssueAssignedToYou, {}, language)
             subject = `${context.identifier} · ${context.title} · ${assigned}`
           }

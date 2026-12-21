@@ -68,8 +68,8 @@ jest.mock('@hcengineering/server-notification-resources', () => ({
         typeof import('@hcengineering/server-notification-resources')
       >('@hcengineering/server-notification-resources')
       .notificationMailMarkupToText(markup),
-  mailTranslationLanguage: (locale?: string) =>
-    jest.requireActual<typeof import('@hcengineering/server-notification-resources')>(
+  mailTranslationLanguage: (locale?: string): string | undefined =>
+    jest.requireActual<{ mailTranslationLanguage: (locale?: string) => string | undefined }>(
       '@hcengineering/server-notification-resources'
     ).mailTranslationLanguage(locale),
   getAllowedProviders: (...args: unknown[]) => mockGetAllowedProviders(...args),
@@ -217,7 +217,7 @@ describe('NotificationsHandler', () => {
       recipientLocales
     }) => {
       const assignment = recipientLocales === 'assignment'
-      const type = assignment ? tracker.ids.AssigneeNotification : 'tracker:notification:Issue_status'
+      const type = assignment ? 'tracker:ids:AssigneeNotification' : 'tracker:notification:Issue_status'
       let subjectTemplate = assignment ? '{doc} was assigned to you' : '{doc} updated'
       const message = {
         _id: 'status-change',
