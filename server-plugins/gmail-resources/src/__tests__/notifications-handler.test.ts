@@ -52,9 +52,11 @@ jest.mock('@hcengineering/server-contact', () => ({
 jest.mock('@hcengineering/server-notification-resources', () => ({
   AvailableProvidersCacheKey: 'AvailableNotificationProviders',
   notificationMailMarkupToText: (markup: string) =>
-    jest.requireActual<typeof import('@hcengineering/server-notification-resources')>(
-      '@hcengineering/server-notification-resources'
-    ).notificationMailMarkupToText(markup),
+    jest
+      .requireActual<
+        typeof import('@hcengineering/server-notification-resources')
+      >('@hcengineering/server-notification-resources')
+      .notificationMailMarkupToText(markup),
   getAllowedProviders: (...args: unknown[]) => mockGetAllowedProviders(...args),
   getNotificationLink: async () => 'https://app.example.test/issue/MAIL-22?tab=history&message=test',
   getContentByTemplate: (...args: unknown[]) => mockGetContentByTemplate(...args),

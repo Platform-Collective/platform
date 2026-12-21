@@ -10,7 +10,9 @@ export function mailExcerpt (value: string, limit: number): string | undefined {
   const clean = Array.from(value, (character) => {
     const code = character.charCodeAt(0)
     return code === 9 || code === 10 || (code >= 32 && code !== 127) ? character : ''
-  }).join('').trim()
+  })
+    .join('')
+    .trim()
   if (clean === '') return
   const chars = Array.from(clean.slice(0, (limit + 1) * 2))
   if (chars.length > limit) {
