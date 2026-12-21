@@ -98,7 +98,7 @@ async function readEarlierComments (
     control.ctx,
     tracker.class.Project,
     { _id: issue.space, archived: false },
-    { limit: 1, projection: { members: 1, archived: 1 } }
+    { limit: 1 }
   )
   const before = eventTime(message)
   if (!project?.members?.includes(recipient) || project.archived || !Number.isFinite(before)) return []
