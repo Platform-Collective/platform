@@ -65,7 +65,7 @@
   export let kitOptions: Partial<EditorKitOptions> = {}
   export let onKeyDown: ((view: EditorView, event: KeyboardEvent) => boolean) | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ message: Markup, update: Markup, focus: void, blur: void }>()
   const buttonSize = 'medium'
 
   let editor: TextEditor | undefined = undefined
