@@ -484,7 +484,16 @@
     return visibleAttachments.length === 0 && isEmptyMarkup(content)
   }
 
-  async function persistAttachments(message: Markup): Promise<boolean> {
+  async function commitRemovedAttachments(): Promise<void> {
+    const limiter = new RateLimiter(10)
+    removedAttachments.forEach((attachment) => {
+      void limiter.add(() => deleteAttachment(attachment))
+    })
+    await limiter.waitProcessing()
+    removedAttachments.clear()
+  }
+
+  async function persistAttachments(message: Markup, commitRemovals = true): Promise<boolean> {
     if (saved) return true
     if (persisting || disposed) return false
     persisting = true
@@ -512,18 +521,15 @@
       }
 
       if (inlineImages && disposed) return false
-      const limiter = new RateLimiter(10)
-      removedAttachments.forEach((attachment) => {
-        void limiter.add(() => deleteAttachment(attachment))
-      })
-      await limiter.waitProcessing()
+      if (commitRemovals) {
+        await commitRemovedAttachments()
+      }
       if (inlineImages && disposed) return false
       newAttachments.clear()
       savedDuringEdit.clear()
       urlSet.clear()
       previewUrls.clear()
       previewRequests.clear()
-      removedAttachments.clear()
       saved = true
       saveDraft()
       return true
@@ -541,10 +547,11 @@
     if (loading) return
     loading = true
     try {
-      if (!(await persistAttachments(event.detail)) || disposed) return
+      if (!(await persistAttachments(event.detail, false)) || disposed) return
       // Counters track persisted attachments, including inline images.
       dispatch('message', { message: event.detail, attachments: attachments.size })
       if (inlineImages) content = EmptyMarkup
+      await commitRemovedAttachments()
     } finally {
       loading = false
     }
