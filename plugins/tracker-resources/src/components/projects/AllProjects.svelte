@@ -104,7 +104,7 @@
     resizeAriaLabel = value
   })
 
-  $: rawConfig = viewletPreference?.config ?? viewlet?.config ?? []
+  $: rawConfig = (viewletPreference?.attachedTo === viewlet?._id ? viewletPreference?.config : undefined) ?? viewlet?.config ?? []
   $: currentConfig = viewlet === undefined ? [] : normalizeProjectColumns(rawConfig, viewlet.config)
   $: lookup = buildConfigLookup(hierarchy, tracker.class.Project, currentConfig)
   $: projectQuery.query<Project>(
@@ -256,6 +256,7 @@
   function resizeColumn(event: PointerEvent, attribute: AttributeModel): void {
     event.preventDefault()
     stopResize?.()
+    const viewletId = viewlet?._id
     const startX = event.clientX
     const startWidth = renderedColumnWidth(event, attribute)
     let finalWidth = startWidth
@@ -269,7 +270,7 @@
     }
     const up = (): void => {
       stopResize?.()
-      if (finalWidth !== startWidth) void saveColumnWidth(attribute, finalWidth)
+      if (finalWidth !== startWidth && viewletId === viewlet?._id) void saveColumnWidth(attribute, finalWidth)
     }
     stopResize = () => {
       window.removeEventListener('pointermove', move)

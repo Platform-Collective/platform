@@ -982,8 +982,8 @@ export function defineViewlets (builder: Builder): void {
     orderBy: [
       ['name', SortingOrder.Ascending],
       ['identifier', SortingOrder.Ascending],
-      ['members.length', SortingOrder.Descending],
-      ['owners.length', SortingOrder.Descending],
+      ['members', SortingOrder.Descending],
+      ['owners', SortingOrder.Descending],
       ['createdOn', SortingOrder.Descending],
       ['modifiedOn', SortingOrder.Descending]
     ],
@@ -1002,14 +1002,14 @@ export function defineViewlets (builder: Builder): void {
       key: 'members',
       label: core.string.Members,
       presenter: tracker.component.AllProjectsMembersPresenter,
-      sortingKey: 'members.length',
+      sortingKey: 'members',
       displayProps: { columnWidth: 144 }
     },
     {
       key: 'owners',
       label: tracker.string.ProjectResponsible,
       presenter: tracker.component.AllProjectsOwnerPresenter,
-      sortingKey: 'owners.length',
+      sortingKey: 'owners',
       displayProps: { columnWidth: 200 }
     },
     {

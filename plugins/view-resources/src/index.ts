@@ -180,6 +180,7 @@ export { default as ValueSelector } from './components/ValueSelector.svelte'
 export { default as ViewOptions } from './components/ViewOptions.svelte'
 export { default as ViewletClassSettings } from './components/ViewletClassSettings.svelte'
 export { default as ViewletSelector } from './components/ViewletSelector.svelte'
+export { ViewletSettingButton }
 export { default as ViewletsSettingButton } from './components/ViewletsSettingButton.svelte'
 export { default as FilterButton } from './components/filter/FilterButton.svelte'
 export { default as InlineFilterChips } from './components/filter/InlineFilterChips.svelte'
