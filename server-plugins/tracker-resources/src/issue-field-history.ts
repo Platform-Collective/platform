@@ -126,9 +126,7 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
     const query: DocumentQuery<Tx> = {
       objectId: issueId,
       objectClass: tracker.class.Issue,
-      objectSpace: before.project._id,
-      // Exclude the creation timestamp because earlier transactions can share it.
-      modifiedOn: { $gt: createdOn }
+      objectSpace: before.project._id
     }
     const page = await findPage(
       core.class.Tx,
@@ -138,12 +136,18 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
         await this.provideFindAll(ctx, core.class.Tx, query, { pagination, sort, projection, limit: fetchLimit })
     )
 
-    // The public ambiguity status depends only on create markers visible to the caller.
+    // The public ambiguity status depends only on lifecycle markers visible to the caller.
     const creates = await this.provideFindAll(
       ctx,
       core.class.Tx,
       { _class: core.class.TxCreateDoc, objectId: issueId, objectClass: tracker.class.Issue },
       { limit: 2, projection: { _id: 1 } }
+    )
+    const removes = await this.provideFindAll(
+      ctx,
+      core.class.Tx,
+      { _class: core.class.TxRemoveDoc, objectId: issueId, objectClass: tracker.class.Issue },
+      { limit: 1, projection: { _id: 1 } }
     )
     const after = await this.readIssue(ctx, issueId as Ref<Issue>)
     if (after === undefined) return unsupported('unavailable')
@@ -154,7 +158,7 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
     ) {
       return unsupported('changed')
     }
-    if (creates.length > 1) return unsupported('multiple-creates')
+    if (creates.length > 1 || removes.length > 0) return unsupported('unavailable')
     return {
       events: page.docs.flatMap((tx) => extractIssueFieldEvents(tx)),
       ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {})
