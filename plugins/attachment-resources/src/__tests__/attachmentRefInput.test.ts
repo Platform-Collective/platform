@@ -220,7 +220,8 @@ interface Composer {
   names: () => Array<string | null>
   selectFiles: (files: File[]) => void
   createAttachments: () => Promise<void>
-  resolveExisting: (docs: PreviewDocument[], refresh?: boolean) => Promise<void>
+  resolveExisting: (docs: PreviewDocument[], refresh?: boolean, answer?: boolean) => Promise<void>
+  destroy: () => void
   saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
   switchObject: (next: Ref<Doc>) => Promise<void>
   platform: { setPlatformStatus: jest.Mock }
@@ -348,7 +349,7 @@ async function composer (
     createAttachments: async () => {
       await (component as unknown as { createAttachments: () => Promise<void> }).createAttachments()
     },
-    resolveExisting: async (docs: PreviewDocument[], refresh = false) => {
+    resolveExisting: async (docs: PreviewDocument[], refresh = false, answer = true) => {
       component.$set({ attachments: new Map(mockState.initial.map((doc) => [doc._id, doc])) })
       await tick()
       if (refresh) {
@@ -357,7 +358,10 @@ async function composer (
       }
       const callback = mockState.callbacks[mockState.callbacks.length - 1]
       if (callback === undefined) throw new Error('Missing existing attachment query')
-      callback(docs)
+      if (answer) callback(docs)
+    },
+    destroy: () => {
+      component.$destroy()
     },
     saveDraft,
     switchObject,
@@ -688,10 +692,38 @@ describe('AttachmentRefInput restored draft ownership', () => {
     await c.settle()
     mockState.queryResults.push(true, false)
 
-    await c.resolveExisting([first], true)
+    await c.resolveExisting([], true, false)
+    await c.settle()
+    expect(c.addCollection).not.toHaveBeenCalled()
+    mockState.callbacks[mockState.callbacks.length - 1]([first])
     await saving
 
     expect(c.addCollection.mock.calls.map((call) => call[6])).toEqual([second._id])
+  })
+
+  it('cancels a restored save on destroy while ownership is unresolved', async () => {
+    const c = await composer([fileAttachment('first'), fileAttachment('second')], true)
+    const saving = c.createAttachments()
+    await c.settle()
+
+    c.destroy()
+    await saving
+
+    expect(c.addCollection).not.toHaveBeenCalled()
+  })
+
+  it('cancels an unresolved restored removal on destroy', async () => {
+    const stored = fileAttachment('stored')
+    const c = await composer([stored], true)
+    await c.state().removeAttachment(stored)
+    const saving = c.createAttachments()
+    await c.settle()
+
+    c.destroy()
+    await saving
+
+    expect(c.removeCollection).not.toHaveBeenCalled()
+    expect(c.deleteFile).not.toHaveBeenCalled()
   })
 
   it('removes a restored stored record instead of deleting only its blob', async () => {
