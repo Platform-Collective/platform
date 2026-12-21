@@ -238,6 +238,7 @@
   }
   .view-options-scroll .antiCard-menu__item > .overflow-label {
     white-space: normal;
+    word-break: normal;
     overflow-wrap: anywhere;
   }
   .view-options-scroll::-webkit-scrollbar {
