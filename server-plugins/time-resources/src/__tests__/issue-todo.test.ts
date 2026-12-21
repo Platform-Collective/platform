@@ -454,8 +454,9 @@ describe('issue todo status automation', () => {
       const issueNotification = await createIssueNotification(control, issue, control.txes[0] as TxCUD<Issue>)
       const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(control.apply as jest.Mock)])
 
-      expect(deliveries.map((delivery) => delivery.subject)).toEqual(expectedReasons)
-      expect(deliveries.map((delivery) => delivery.to)).toEqual(expectedReasons.map(() => [RECIPIENT_EMAIL]))
+      expect(deliveries).toEqual(
+        expectedReasons.map((subject) => ({ subject, to: [RECIPIENT_EMAIL] }))
+      )
     }
   )
 
@@ -469,8 +470,7 @@ describe('issue todo status automation', () => {
     const issueNotification = await createIssueNotification(control, issue, control.txes[0] as TxCUD<Issue>)
     const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(apply)])
 
-    expect(deliveries.map((delivery) => delivery.subject)).toEqual([ISSUE_STATUS_TYPE])
-    expect(deliveries.map((delivery) => delivery.to)).toEqual([[RECIPIENT_EMAIL]])
+    expect(deliveries).toEqual([{ subject: ISSUE_STATUS_TYPE, to: [RECIPIENT_EMAIL] }])
   })
 
   it('keeps existing email eligibility for Planner items created with an issue', async () => {
@@ -491,15 +491,10 @@ describe('issue todo status automation', () => {
     const issueNotification = await createIssueNotification(control, issue, createTx)
     const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(apply)])
 
-    expect(deliveries.map((delivery) => delivery.subject)).toEqual([
-      tracker.ids.AssigneeNotification,
-      time.ids.ToDoCreated,
-      time.ids.ToDoCreated
-    ])
-    expect(deliveries.map((delivery) => delivery.to)).toEqual([
-      [RECIPIENT_EMAIL],
-      [RECIPIENT_EMAIL],
-      [RECIPIENT_EMAIL]
+    expect(deliveries).toEqual([
+      { subject: tracker.ids.AssigneeNotification, to: [RECIPIENT_EMAIL] },
+      { subject: time.ids.ToDoCreated, to: [RECIPIENT_EMAIL] },
+      { subject: time.ids.ToDoCreated, to: [RECIPIENT_EMAIL] }
     ])
   })
 
