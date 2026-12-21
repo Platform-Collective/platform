@@ -18,7 +18,7 @@
   import core from '@hcengineering/core'
   import { getResource } from '@hcengineering/platform'
   import { getClient } from '@hcengineering/presentation'
-  import { Action, IconEdit } from '@hcengineering/ui'
+  import { Action, IconEdit, IconLink } from '@hcengineering/ui'
   import {
     NavLink,
     TreeItem,
@@ -32,6 +32,7 @@
   export let model: SpacesNavModel
   export let currentSpace: Ref<Space> | undefined
   export let space: Space
+  export let shortcutId: string | undefined = undefined
   export let currentSpecial: string | undefined
   export let currentFragment: string | undefined
   export let deselect: boolean = false
@@ -61,7 +62,7 @@
 </script>
 
 {#await getSpacePresenter(client, space._class) then presenter}
-  {#if model.specials && presenter}
+  {#if model.specials && presenter && shortcutId === undefined}
     <svelte:component
       this={presenter}
       {space}
@@ -78,9 +79,9 @@
     <NavLink space={space._id}>
       {#await getSpaceName(client, space) then name}
         <TreeItem
-          _id={space._id}
+          _id={shortcutId ?? space._id}
           title={name}
-          icon={classIcon(client, space._class)}
+          icon={shortcutId === undefined ? classIcon(client, space._class) : IconLink}
           selected={deselect ? false : currentSpace === space._id}
           actions={async () => await getActions(space)}
           bold={isChanged}

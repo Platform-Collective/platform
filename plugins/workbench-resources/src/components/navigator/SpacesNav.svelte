@@ -225,6 +225,7 @@
       <SpacesNavItem
         {model}
         space={entry.space}
+        shortcutId={entry.shortcutId}
         {currentSpace}
         {currentSpecial}
         {currentFragment}
