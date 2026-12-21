@@ -61,31 +61,34 @@ function setup () {
   const companyTag = { _id: 'company-tag' as Ref<BitrixSyncDoc>, _class: tags.class.TagElement, space }
   const knownTags: string[][] = []
   const setReference = jest.fn<void, [Ref<Doc>]>()
-  jest.mocked(convert).mockImplementation(async (_client, entity, _space, _fields, raw, _users, _existing, _categories, tags) => {
-    knownTags.push(tags.map((tag) => tag._id))
-    const document: BitrixSyncDoc = {
-      _id: `huly-${String(raw.ID)}` as Ref<BitrixSyncDoc>,
-      _class: entity.ofClass,
-      space,
-      modifiedOn: 1,
-      modifiedBy: 'test-user' as BitrixSyncDoc['modifiedBy'],
-      bitrixId: String(raw.ID),
-      type: entity.type
-    }
-    const result: ConvertResult = {
-      document,
-      mixins: {},
-      extraDocs: raw.ID === 'company' ? [{ ...document, ...companyTag }] : [],
-      extraSync: [],
-      gmailDocuments: [],
-      blobs: [],
-      syncRequests: raw.ID === 'reference-owner'
-        ? [{ type: BitrixEntityType.Contact, bitrixId: 'target', update: setReference }]
-        : [],
-      postOperations: []
-    }
-    return result
-  })
+  jest
+    .mocked(convert)
+    .mockImplementation(async (_client, entity, _space, _fields, raw, _users, _existing, _categories, tags) => {
+      knownTags.push(tags.map((tag) => tag._id))
+      const document: BitrixSyncDoc = {
+        _id: `huly-${String(raw.ID)}` as Ref<BitrixSyncDoc>,
+        _class: entity.ofClass,
+        space,
+        modifiedOn: 1,
+        modifiedBy: 'test-user' as BitrixSyncDoc['modifiedBy'],
+        bitrixId: String(raw.ID),
+        type: entity.type
+      }
+      const result: ConvertResult = {
+        document,
+        mixins: {},
+        extraDocs: raw.ID === 'company' ? [{ ...document, ...companyTag }] : [],
+        extraSync: [],
+        gmailDocuments: [],
+        blobs: [],
+        syncRequests:
+          raw.ID === 'reference-owner'
+            ? [{ type: BitrixEntityType.Contact, bitrixId: 'target', update: setReference }]
+            : [],
+        postOperations: []
+      }
+      return result
+    })
   const client = {
     getHierarchy: () => ({ hasMixin: () => false }),
     findAll: jest.fn(async (_class: string) => {

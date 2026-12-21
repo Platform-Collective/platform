@@ -730,10 +730,7 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
       }
 
       if (result.next === undefined) {
-        run.sourceComplete =
-          (ops.skip ?? 0) === 0 &&
-          toProcess.length <= remaining &&
-          result.total === run.recordsRead
+        run.sourceComplete = (ops.skip ?? 0) === 0 && toProcess.length <= remaining && result.total === run.recordsRead
         break
       }
       if (!Number.isSafeInteger(result.next) || result.next <= processed) {
