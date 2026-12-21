@@ -223,9 +223,9 @@ describe('connection resume lifecycle', () => {
       finishRead = resolve
     })
     const oldResponse = new Blob([JSON.stringify({ id: requestId, result: [{ _id: 'old-socket' }] })])
-    jest.spyOn(oldResponse, 'arrayBuffer').mockReturnValue(pendingRead)
+    const arrayBufferSpy = jest.spyOn(oldResponse, 'arrayBuffer').mockReturnValue(pendingRead)
     sockets[0].receive(oldResponse)
-    expect(oldResponse.arrayBuffer).toHaveBeenCalledTimes(1)
+    expect(arrayBufferSpy).toHaveBeenCalledTimes(1)
 
     freezeSocket(sockets[0])
     await jest.advanceTimersByTimeAsync(60_000)
