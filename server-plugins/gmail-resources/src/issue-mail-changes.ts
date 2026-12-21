@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { DocUpdateMessage } from '@hcengineering/activity'
+import type { DocAttributeUpdates } from '@hcengineering/activity'
 import contact, { formatName, type Person } from '@hcengineering/contact'
 import core, { type Ref, type Status } from '@hcengineering/core'
 import notification from '@hcengineering/notification'
@@ -8,7 +8,6 @@ import { translate, type IntlString } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
 import { notificationMailMarkupToText } from '@hcengineering/server-notification-resources'
 import tracker, { IssuePriority, type Component, type Issue, type Milestone } from '@hcengineering/tracker'
-import { previousIssueStatus } from './issue-mail-history'
 import { cleanMailLine, mailExcerpt } from './mail-layout'
 
 const priorityLabels: Partial<Record<number, IntlString>> = {
@@ -24,14 +23,11 @@ const EVENT_VALUE_FIELDS = new Set(['status', 'priority', 'dueDate', 'startDate'
 export async function projectIssueChange (
   control: TriggerControl,
   issue: Issue,
-  message: DocUpdateMessage,
-  canReadHistory: () => Promise<boolean>
+  update: DocAttributeUpdates
 ): Promise<{ from?: string, to?: string }> {
-  const update = message.attributeUpdates
-  if (update === undefined || update.isMixin || !Array.isArray(update.set) || update.set.length !== 1) return {}
+  if (update.isMixin || !Array.isArray(update.set) || update.set.length !== 1) return {}
   const [next] = update.set
-  let previous: unknown = update.prevValue
-  let recovered = false
+  const previous: unknown = update.prevValue
   const key = update.attrKey
   const locale = 'en'
   // Safe event values describe the triggering change even if the issue has since advanced.
@@ -49,10 +45,6 @@ export async function projectIssueChange (
           { _id: value as Ref<Status>, ofAttribute: tracker.attribute.IssueStatus },
           { limit: 1 }
         )
-        if (
-          recovered && value === previous && status?.space !== issue.space &&
-          status?.space !== core.space.Model && status?.space !== core.space.Workspace
-        ) return
         return cleanMailLine(status?.name)
       }
       case 'priority': {
@@ -114,13 +106,6 @@ export async function projectIssueChange (
 
   const to = await readValue(next)
   if (to === undefined) return {}
-  if (
-    key === 'status' && previous === undefined && typeof next === 'string' &&
-    typeof message.txId === 'string' && message.txId !== '' && await canReadHistory()
-  ) {
-    previous = await previousIssueStatus(control, issue, message.txId, next)
-    recovered = true
-  }
   const from = previous === next ? undefined : await readValue(previous)
   return { from, to }
 }
