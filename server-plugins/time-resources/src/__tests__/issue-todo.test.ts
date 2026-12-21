@@ -191,6 +191,11 @@ function makeControl (
               provider: notification.providers.InboxNotificationProvider,
               ignoredTypes: [],
               enabledTypes: [TODO_TYPE]
+            },
+            {
+              provider: EMAIL_PROVIDER,
+              ignoredTypes: [],
+              enabledTypes: [TODO_TYPE]
             }
           ]
         }
