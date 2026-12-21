@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import contact from '@hcengineering/contact'
+import type { Ref, Space, TxOperations } from '@hcengineering/core'
+import tags from '@hcengineering/tags'
+import type { BitrixClient } from '../client'
+import bitrix from '../index'
+import { performSynchronization, type SyncOptions } from '../sync'
+import { BitrixEntityType, type BitrixEntityMapping, type BitrixSyncDoc } from '../types'
+import { convert, type ConvertResult } from '../utils'
+
+jest.mock('../utils', () => ({ convert: jest.fn() }))
+
+const space = 'test-space' as Ref<Space>
+
+function mapping (type: BitrixEntityType): SyncOptions['mapping'] {
+  return {
+    _id: type as string as Ref<BitrixEntityMapping>,
+    _class: bitrix.class.EntityMapping,
+    space,
+    modifiedOn: 1,
+    modifiedBy: 'test-user' as BitrixSyncDoc['modifiedBy'],
+    ofClass: type === BitrixEntityType.Company ? contact.class.Organization : contact.class.Person,
+    type,
+    bitrixFields: {},
+    fields: 0,
+    comments: false,
+    activity: false,
+    attachments: false,
+    $lookup: { fields: [] }
+  }
+}
+
+function page (ids: string[], next?: number, total = ids.length): object {
+  return { result: ids.map((ID) => ({ ID })), total, next }
+}
+
+function setup (entity: BitrixEntityType = BitrixEntityType.Company) {
+  const companyMapping = mapping(BitrixEntityType.Company)
+  const contactMapping = mapping(BitrixEntityType.Contact)
+  const remove = jest.fn()
+  const addCollection = jest.fn()
+  const commit = jest.fn().mockResolvedValue({ result: true, time: 1, serverTime: 1 })
+  const monitor = jest.fn()
+  const report = jest.fn()
+  const call = jest.fn().mockImplementation(async (method: string) => {
+    switch (method) {
+      case 'crm.timeline.comment.fields':
+        return { result: {} }
+      case 'crm.enum.ownertype':
+      case 'user.search':
+        return page([])
+      case 'crm.company.list':
+        return page(['company'])
+      case 'crm.contact.list':
+        return page([])
+      default:
+        throw new Error(method)
+    }
+  })
+  const companyTag = { _id: 'company-tag' as Ref<BitrixSyncDoc>, _class: tags.class.TagElement, space }
+  const knownTags: Array<string[]> = []
+  jest.mocked(convert).mockImplementation(async (_client, entity, _space, _fields, raw, _users, _existing, _categories, tags) => {
+    knownTags.push(tags.map((tag) => tag._id))
+    const document: BitrixSyncDoc = {
+      _id: `huly-${String(raw.ID)}` as Ref<BitrixSyncDoc>,
+      _class: entity.ofClass,
+      space,
+      modifiedOn: 1,
+      modifiedBy: 'test-user' as BitrixSyncDoc['modifiedBy'],
+      bitrixId: String(raw.ID),
+      type: entity.type
+    }
+    const result: ConvertResult = {
+      document,
+      mixins: {},
+      extraDocs: raw.ID === 'company' ? [{ ...document, ...companyTag }] : [],
+      extraSync: [],
+      gmailDocuments: [],
+      blobs: [],
+      syncRequests: [],
+      postOperations: []
+    }
+    return result
+  })
+  const client = {
+    getHierarchy: () => ({ hasMixin: () => false }),
+    findAll: jest.fn(async (_class: string) => {
+      if (_class === bitrix.class.EntityMapping) return [companyMapping, contactMapping]
+      if (_class === contact.class.Member) return [{ contact: 'previous-contact' }]
+      return []
+    }),
+    apply: () => ({
+      createDoc: async (_class: string, _space: string, _data: object, id: string) => id,
+      createMixin: async () => ({}),
+      commit
+    }),
+    remove,
+    addCollection
+  }
+  const ops: SyncOptions & { report: typeof report } = {
+    client: client as unknown as TxOperations,
+    bitrixClient: { call } as unknown as BitrixClient,
+    space,
+    mapping: entity === BitrixEntityType.Company ? companyMapping : contactMapping,
+    limit: 10,
+    direction: 'ASC',
+    frontUrl: '',
+    loginInfo: { account: '', token: '' },
+    monitor,
+    report
+  }
+  return { ops, call, commit, monitor, report, remove, addCollection, knownTags }
+}
+
+beforeEach(() => {
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  jest.restoreAllMocks()
+})
+
+it('only reports confirmed records and keeps a failed write out of the known tags', async () => {
+  const { ops, call, commit, monitor, report, knownTags } = setup()
+  call.mockImplementation(async (method: string) =>
+    method === 'crm.company.list' ? page(['company', 'second']) : page([])
+  )
+  commit.mockResolvedValueOnce({ result: false, time: 1, serverTime: 1 })
+
+  const records = await performSynchronization(ops)
+
+  expect(records.map(({ bitrixId }) => bitrixId)).toEqual(['second'])
+  expect(monitor).toHaveBeenCalledTimes(1)
+  expect(report).toHaveBeenCalledWith({ synchronized: 1, failed: 1 })
+  expect(knownTags.slice(0, 2)).toEqual([[], []])
+})
+
+it('counts a nested page failure and preserves existing organization members', async () => {
+  const { ops, call, remove, report, addCollection } = setup()
+  call.mockImplementation(async (method: string, query: { start?: number }) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') {
+      if (query.start === 0) return page(['contact'], 50, 2)
+      throw new Error('Second source page unavailable')
+    }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(remove).not.toHaveBeenCalled()
+  expect(addCollection).toHaveBeenCalledTimes(1)
+  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 1 })
+})
+
+it('preserves organization members when the contact limit cuts into the final page', async () => {
+  const { ops, call, remove, addCollection, commit, report } = setup()
+  call.mockImplementation(async (method: string) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') return page(Array.from({ length: 101 }, (_, index) => String(index)))
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(remove).not.toHaveBeenCalled()
+  expect(addCollection).toHaveBeenCalledTimes(100)
+  expect(commit).toHaveBeenCalledTimes(101)
+  expect(report).toHaveBeenCalledWith({ synchronized: 101, failed: 0 })
+})
+
+it('starts reconciliation at the first page even when the parent starts later', async () => {
+  const { ops, call, remove } = setup()
+
+  await performSynchronization({ ...ops, skip: 50 })
+
+  expect(call).toHaveBeenCalledWith('crm.contact.list', expect.objectContaining({ start: 0 }))
+  expect(remove).toHaveBeenCalledTimes(1)
+})
+
+it('reports when setup aborts before reading records', async () => {
+  const { ops, call, report } = setup()
+  call.mockRejectedValueOnce(new Error('Source unavailable'))
+
+  expect(await performSynchronization(ops)).toEqual([])
+  expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1 })
+})
