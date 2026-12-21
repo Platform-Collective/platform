@@ -54,6 +54,13 @@
     }
   }
 
+  function savedAspectRatio(width: string | undefined, height: string | undefined): string | undefined {
+    const savedWidth = Number(width)
+    const savedHeight = Number(height)
+    if (!Number.isFinite(savedWidth) || savedWidth <= 0 || !Number.isFinite(savedHeight) || savedHeight <= 0) return
+    return `${savedWidth} / ${savedHeight}`
+  }
+
   let failed = false
   let image: ReturnType<typeof resolveImage>
   $: {
@@ -65,6 +72,7 @@
   $: alt = attrs.alt != null ? String(attrs.alt) : undefined
   $: width = attrs.width != null ? String(attrs.width) : undefined
   $: height = attrs.height != null ? String(attrs.height) : undefined
+  $: aspectRatio = compact ? undefined : savedAspectRatio(width, height)
   $: preview = getPreview(attrs, compact)
 
   function open(event: Event): void {
@@ -84,6 +92,8 @@
 {:else if preview !== undefined}
   <img
     class="image-preview-trigger"
+    class:auto-height={!compact && width !== undefined}
+    style:aspect-ratio={aspectRatio}
     src={image.src}
     srcset={image.srcset}
     {alt}
@@ -96,10 +106,23 @@
     on:error={() => (failed = true)}
   />
 {:else}
-  <img src={image.src} srcset={image.srcset} {alt} {width} {height} on:error={() => (failed = true)} />
+  <img
+    class:auto-height={!compact && width !== undefined}
+    style:aspect-ratio={aspectRatio}
+    src={image.src}
+    srcset={image.srcset}
+    {alt}
+    {width}
+    {height}
+    on:error={() => (failed = true)}
+  />
 {/if}
 
 <style lang="scss">
+  img.auto-height {
+    height: auto;
+  }
+
   .image-preview-trigger {
     cursor: zoom-in;
 
