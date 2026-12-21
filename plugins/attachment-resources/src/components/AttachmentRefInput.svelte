@@ -820,13 +820,7 @@
         if (uploaded === undefined) continue
         const inline = inlineImages && isInlineImageType(file.type)
         const width = inline ? await getImageWidth(file) : undefined
-        if (
-          disposed ||
-          loading ||
-          submitting ||
-          objectId !== target ||
-          getCurrentWorkspaceUuid() !== workspace
-        ) {
+        if (disposed || loading || submitting || objectId !== target || getCurrentWorkspaceUuid() !== workspace) {
           await deleteFile(uploaded.uuid, workspace, context.token).catch(reportAttachmentError)
         } else {
           uploadContexts.set(uploaded.uuid, context)

@@ -124,7 +124,6 @@
         if (canRun()) editor?.focus()
       }
     }
-
   }
 
   let actions: RefAction[] = [mentionRefAction, emojiAction ?? emojiRefAction]
