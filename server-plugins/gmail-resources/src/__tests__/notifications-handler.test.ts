@@ -17,6 +17,7 @@
 
 import activity from '@hcengineering/activity'
 import chunter from '@hcengineering/chunter'
+import contact from '@hcengineering/contact'
 import core, {
   type AccountUuid,
   type Class,
@@ -31,6 +32,7 @@ import gmail from '@hcengineering/gmail'
 import notification, { notificationId, type InboxNotification } from '@hcengineering/notification'
 import { addStringsLoader } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
+import { IssuePriority } from '@hcengineering/tracker'
 
 const mockGetAllowedProviders = jest.fn()
 const mockGetContentByTemplate = jest.fn()
@@ -69,6 +71,7 @@ import gmailResources from '../index'
 const RECIPIENT = 'recipient' as AccountUuid
 const EMAIL = 'recipient@example.test'
 const PROJECT = 'project' as Ref<Space>
+const COMMENT_AUTHOR = 'comment-author'
 const ISSUE_CLASS = 'tracker:class:Issue' as Ref<Class<Doc>>
 const ISSUE = 'issue' as Ref<Doc>
 const DUE_DATE_TYPE = 'tracker:notification:Issue_dueDate'
@@ -96,11 +99,14 @@ function makeNotification (id: string, type: string): TxCreateDoc<InboxNotificat
 addStringsLoader(notificationId, async () => ({
   string: {
     MailStatus: 'Status',
+    MailPriorityMedium: 'Medium',
+    MailPriorityHigh: 'High',
     MailIssueUpdated: 'Issue updated',
     MailIssueCommented: 'New issue comment',
     MailChangeModified: 'Changed',
     MailEarlierActivity: 'Earlier activity',
-    MailOpenIssue: 'Open issue'
+    MailOpenIssue: 'Open issue',
+    CommonNotificationChangedProperty: 'Priority'
   }
 }))
 
@@ -159,6 +165,7 @@ describe('NotificationsHandler', () => {
     { previous: undefined, history: true, member: false, expected: 'Status: In progress' },
     { previous: undefined, history: true, member: true, commentEvent: true, expected: '<Current comment>' },
     { previous: 'todo', history: true, member: true, laterStatus: 'done', expected: 'Status: Todo → In progress' },
+    { previous: IssuePriority.Medium, history: true, member: true, priorityEvent: true, expected: 'Priority: Medium → High' },
     {
       previous: undefined,
       history: true,
@@ -169,7 +176,7 @@ describe('NotificationsHandler', () => {
     }
   ])(
     'leads issue mail with the status transition before earlier comments ($expected, history $history, member $member, later status $laterStatus)',
-    async ({ previous, history, member, expected, commentEvent, laterStatus, longComment }) => {
+    async ({ previous, history, member, expected, commentEvent, laterStatus, longComment, priorityEvent }) => {
       const type = 'tracker:notification:Issue_status'
       const message = {
         _id: 'status-change',
@@ -180,7 +187,11 @@ describe('NotificationsHandler', () => {
         objectId: ISSUE,
         objectClass: ISSUE_CLASS,
         action: 'update',
-        attributeUpdates: { attrKey: 'status', set: ['doing'], prevValue: previous },
+        attributeUpdates: {
+          attrKey: priorityEvent === true ? 'priority' : 'status',
+          set: [priorityEvent === true ? IssuePriority.High : 'doing'],
+          prevValue: previous
+        },
         message: JSON.stringify({
           type: 'doc',
           content: [
@@ -199,7 +210,9 @@ describe('NotificationsHandler', () => {
       const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
       globalThis.fetch = fetchMock
       const contextCache = new Map([[CACHE_KEY, new Map([[tx.objectId, [gmail.providers.EmailNotificationProvider]]])]])
+      const readClasses: string[] = []
       const findAll = jest.fn(async (_ctx, clazz: string, query: Record<string, unknown>) => {
+        readClasses.push(clazz)
         if (clazz === ISSUE_CLASS) {
           return [
             {
@@ -208,7 +221,8 @@ describe('NotificationsHandler', () => {
               space: PROJECT,
               identifier: 'MAIL-22',
               title: '<Topic>',
-              status: laterStatus ?? 'doing'
+              status: laterStatus ?? 'doing',
+              priority: IssuePriority.Low
             }
           ]
         }
@@ -225,12 +239,19 @@ describe('NotificationsHandler', () => {
                 attachedToClass: ISSUE_CLASS,
                 createdOn: time,
                 modifiedOn: time,
+                modifiedBy: COMMENT_AUTHOR,
                 message: JSON.stringify({
                   type: 'doc',
                   content: [{ type: 'paragraph', content: [{ type: 'text', text: `<Comment ${time}>` }] }]
                 })
               }))
             : []
+        }
+        if (clazz === contact.class.SocialIdentity) {
+          return [{ _id: COMMENT_AUTHOR, _class: contact.class.SocialIdentity, attachedTo: 'comment-person' }]
+        }
+        if (clazz === contact.class.Person) {
+          return [{ _id: 'comment-person', _class: contact.class.Person, name: 'Author,Example' }]
         }
         if (clazz === activity.class.ActivityMessage) return [message]
         if (clazz === core.class.Status) {
@@ -243,7 +264,10 @@ describe('NotificationsHandler', () => {
         contextCache,
         lowLevel: { rawFindAll: jest.fn().mockResolvedValue([{ value: EMAIL }]) },
         findAll,
-        hierarchy: { isDerived: (clazz: unknown, parent: unknown) => clazz === parent },
+        hierarchy: {
+          isDerived: (clazz: unknown, parent: unknown) => clazz === parent,
+          findAttribute: () => ({ label: notification.string.CommonNotificationChangedProperty })
+        },
         modelDb: { getObject: jest.fn() }
       } as unknown as TriggerControl
 
@@ -257,7 +281,8 @@ describe('NotificationsHandler', () => {
         expect(mail.html).toBe('<p>email for tracker:notification:Issue_status</p>')
         return
       }
-      expect(mail.html).toContain(commentEvent === true ? '&lt;Current comment&gt;' : 'In progress')
+      const lead = commentEvent === true ? '&lt;Current comment&gt;' : priorityEvent === true ? 'High' : 'In progress'
+      expect(mail.html).toContain(lead)
       expect(mail.html).toContain('&lt;Topic&gt;')
       expect(mail.html).toContain('tab=history&amp;message=test')
       expect(mail.text).toContain('MAIL-22 · <Topic>')
@@ -265,11 +290,14 @@ describe('NotificationsHandler', () => {
       expect(mail.html).not.toContain('Comment 60')
       if (history && member) {
         expect(mail.text.indexOf(expected)).toBeLessThan(mail.text.indexOf('Earlier activity'))
-        expect(mail.html.indexOf(commentEvent === true ? '&lt;Current comment&gt;' : 'In progress')).toBeLessThan(
+        expect(mail.html.indexOf(lead)).toBeLessThan(
           mail.html.indexOf('Earlier activity')
         )
         expect(mail.text).toMatch(/Earlier activity[\s\S]+<Comment 40>[\s\S]+<Comment 30>/)
         expect(mail.html).toMatch(/Earlier activity[\s\S]+&lt;Comment 40&gt;[\s\S]+&lt;Comment 30&gt;/)
+        expect(mail.text).toContain('Example Author')
+        expect(readClasses.filter((clazz) => clazz === contact.class.SocialIdentity)).toHaveLength(1)
+        expect(readClasses.filter((clazz) => clazz === contact.class.Person)).toHaveLength(1)
         expect(mail.text.match(/Comment 30/g)).toHaveLength(1)
         expect(mail.html.match(/Comment 30/g)).toHaveLength(1)
       } else {

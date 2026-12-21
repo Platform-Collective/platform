@@ -18,6 +18,8 @@ const priorityLabels: Partial<Record<number, IntlString>> = {
   [IssuePriority.Low]: notification.string.MailPriorityLow
 }
 
+const EVENT_VALUE_FIELDS = new Set(['status', 'priority', 'dueDate', 'startDate', 'estimation', 'description'])
+
 export async function projectIssueChange (
   control: TriggerControl,
   issue: Issue,
@@ -28,10 +30,10 @@ export async function projectIssueChange (
   const previous: unknown = update.prevValue
   const key = update.attrKey
   const locale = 'en'
-  // Resolve status references from the event even if the issue has since advanced.
-  // Other values need a current issue field or the markup recorded by the activity.
+  // Safe event values describe the triggering change even if the issue has since advanced.
+  // Other fields must still match the value on the issue.
   const current: unknown = Object.getOwnPropertyDescriptor(issue, key)?.value
-  if (next !== current && key !== 'description' && key !== 'status') return {}
+  if (next !== current && !EVENT_VALUE_FIELDS.has(key)) return {}
 
   const readValue = async (value: unknown): Promise<string | undefined> => {
     switch (key) {
