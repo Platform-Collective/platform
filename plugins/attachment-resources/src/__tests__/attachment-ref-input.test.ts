@@ -141,6 +141,25 @@ describe('comment composer file handling', () => {
     return button
   }
 
+  function storedInline (objectId: string): Attachment {
+    return {
+      _id: 'stored' as Ref<Attachment>,
+      _class: 'attachment-class' as Ref<Class<Attachment>>,
+      collection: 'attachments',
+      modifiedOn: 0,
+      modifiedBy: '' as Attachment['modifiedBy'],
+      space: 'space' as Ref<Space>,
+      attachedTo: objectId as Ref<Doc>,
+      attachedToClass: 'issue-class' as Ref<Class<Doc>>,
+      name: 'stored.webp',
+      file: 'stored-file' as Attachment['file'],
+      type: 'image/webp',
+      size: 1,
+      lastModified: 1,
+      metadata: { inlineImage: true }
+    }
+  }
+
   it('disables send and Enter and empties the draft after removing the only inline image', async () => {
     const message = jest.fn()
     composer.$on('message', message)
@@ -425,22 +444,7 @@ describe('comment composer file handling', () => {
     await settle()
     const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
     if (refresh === undefined) throw new Error('Missing attachment subscription')
-    const stored: Attachment = {
-      _id: 'stored' as Ref<Attachment>,
-      _class: 'attachment-class' as Ref<Class<Attachment>>,
-      collection: 'attachments',
-      modifiedOn: 0,
-      modifiedBy: '' as Attachment['modifiedBy'],
-      space: 'space' as Ref<Space>,
-      attachedTo: 'owned-issue' as Ref<Doc>,
-      attachedToClass: 'issue-class' as Ref<Class<Doc>>,
-      name: 'stored.webp',
-      file: 'stored-file' as Attachment['file'],
-      type: 'image/webp',
-      size: 1,
-      lastModified: 1,
-      metadata: { inlineImage: true }
-    }
+    const stored = storedInline('owned-issue')
     refresh([stored])
     paste([new File(['image'], 'new.webp', { type: 'image/webp' })])
     await settle()
@@ -462,6 +466,115 @@ describe('comment composer file handling', () => {
       'attachments'
     )
     expect(storage.deleteFile).not.toHaveBeenCalledWith(expect.any(String), 'workspace', stored.file)
+  })
+
+  it('finishes non-inline saves when the caller unmounts during persistence', async () => {
+    composer.$set({ inlineImages: false })
+    let finishFirst: (() => void) | undefined
+    mockAddCollection.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        finishFirst = resolve
+      })
+    })
+    paste(['first', 'second'].map((name) => new File(['file'], name + '.txt', { type: 'text/plain' })))
+    await settle()
+
+    const saving = composer.createAttachments()
+    await settle()
+    composer.$destroy()
+    finishFirst?.()
+    await saving
+
+    expect(mockAddCollection).toHaveBeenCalledTimes(2)
+  })
+
+  it('cleans up a newly saved inline attachment when destroyed during removal cleanup', async () => {
+    composer.$set({ skipAttachmentsPreload: false, objectId: 'disposed-issue' as Ref<Doc> })
+    await settle()
+    const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
+    if (refresh === undefined) throw new Error('Missing attachment subscription')
+    const stored = storedInline('disposed-issue')
+    refresh([stored])
+    paste([new File(['image'], 'new.webp', { type: 'image/webp' })])
+    await settle()
+    let finishRemoval: (() => void) | undefined
+    mockRemoveCollection.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        finishRemoval = resolve
+      })
+    })
+
+    const saving = composer.createAttachments()
+    await settle()
+    expect(mockRemoveCollection).toHaveBeenCalledTimes(1)
+    composer.$destroy()
+    finishRemoval?.()
+    await saving
+
+    const created = mockAddCollection.mock.calls[0][5]
+    expect(mockRemoveCollection).toHaveBeenCalledWith(
+      created._class,
+      created.space,
+      created._id,
+      created.attachedTo,
+      created.attachedToClass,
+      'attachments'
+    )
+  })
+
+  it('deletes an upload in its original workspace after a workspace switch', async () => {
+    let finishUpload: (() => void) | undefined
+    uploadFile.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        finishUpload = resolve
+      })
+    })
+    paste([new File(['image'], 'image.webp', { type: 'image/webp' })])
+    await settle()
+
+    setMetadata(presentation.metadata.WorkspaceUuid, 'other-workspace' as WorkspaceUuid)
+    finishUpload?.()
+    await settle()
+
+    expect(storage.deleteFile).toHaveBeenCalledWith(expect.any(String), 'workspace', uploadFile.mock.calls[0][2])
+    expect(inserted).toEqual([])
+  })
+
+  it('saves an unsaved inline image restored after a failed save', async () => {
+    const message = jest.fn()
+    composer.$on('message', message)
+    paste(['first', 'second', 'third'].map((name) => new File(['image'], name + '.webp', { type: 'image/webp' })))
+    await settle()
+    mockAddCollection.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Save failed'))
+    sendButton().click()
+    await settle()
+    const second = mockAddCollection.mock.calls[1][5]
+    const editor = target.querySelector('textarea')
+    if (editor === null) throw new Error('Missing editor')
+    const withoutSecond = JSON.stringify({
+      type: 'doc',
+      content: [JSON.parse(inserted[0]), JSON.parse(inserted[2])]
+    })
+    editor.value = withoutSecond
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    mockAddCollection.mockRejectedValueOnce(new Error('Save failed again'))
+    sendButton().click()
+    await settle()
+
+    const restored = JSON.stringify({
+      type: 'doc',
+      content: inserted.map((markup) => JSON.parse(markup))
+    })
+    editor.value = restored
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    sendButton().click()
+    await settle()
+
+    expect(mockAddCollection.mock.calls.filter((call) => call[6] === second._id)).toHaveLength(2)
+    expect(message).toHaveBeenCalledTimes(1)
+    expect(message.mock.calls[0][0].detail.attachments).toBe(3)
   })
 
   it.each(['image/webp', 'image/png'])(

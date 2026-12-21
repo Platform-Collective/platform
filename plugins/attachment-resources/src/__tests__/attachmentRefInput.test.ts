@@ -96,6 +96,7 @@ jest.mock('@hcengineering/presentation', () => ({
     }
   }),
   getFileUrl: (file: string) => '/files/' + file,
+  getCurrentWorkspaceUuid: () => 'workspace',
   createQuery: () => ({
     query: (_class: unknown, _query: unknown, callback: (docs: PreviewDocument[]) => void, options?: unknown) => {
       mockState.callbacks.push(callback)
