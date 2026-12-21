@@ -90,11 +90,7 @@ export async function buildIssueMailContext (
   return current
 }
 
-async function canReadProjectHistory (
-  control: TriggerControl,
-  issue: Issue,
-  recipient: AccountUuid
-): Promise<boolean> {
+async function canReadProjectHistory (control: TriggerControl, issue: Issue, recipient: AccountUuid): Promise<boolean> {
   // Trigger reads aren't scoped to the recipient. Additional history requires explicit
   // membership in the issue's current project.
   try {

@@ -333,10 +333,20 @@ describe('NotificationsHandler', () => {
     const done = 'done' as Ref<IssueStatus>
     const otherProject = 'other-project' as Ref<Space>
     const created = factory.createTxCreateDoc<Doc & Pick<Issue, 'title' | 'status'>>(
-      tracker.class.Issue, PROJECT, { title: 'Topic', status: todo }, issueId, 10
+      tracker.class.Issue,
+      PROJECT,
+      { title: 'Topic', status: todo },
+      issueId,
+      10
     )
-    const earlier = factory.createTxUpdateDoc(tracker.class.Issue, PROJECT, issueId, { status: review },
-      undefined, scenario === 'same timestamp' ? 50 : 40)
+    const earlier = factory.createTxUpdateDoc(
+      tracker.class.Issue,
+      PROJECT,
+      issueId,
+      { status: review },
+      undefined,
+      scenario === 'same timestamp' ? 50 : 40
+    )
     const edit = factory.createTxUpdateDoc(tracker.class.Issue, PROJECT, issueId, { status: doing }, undefined, 50)
     const subsequent = factory.createTxUpdateDoc(tracker.class.Issue, PROJECT, issueId, { status: done }, undefined, 60)
     const issue = { ...TxProcessor.createDoc2Doc(created), identifier: 'MAIL-22', status: done }
@@ -358,10 +368,14 @@ describe('NotificationsHandler', () => {
 
     const transactions = [
       subsequent,
-      ...(scenario === 'missing trigger' ? [] : [{
-        ...edit,
-        objectId: scenario === 'different issue transaction' ? 'different-issue' as Ref<Issue> : edit.objectId
-      }]),
+      ...(scenario === 'missing trigger'
+        ? []
+        : [
+            {
+              ...edit,
+              objectId: scenario === 'different issue transaction' ? ('different-issue' as Ref<Issue>) : edit.objectId
+            }
+          ]),
       ...(scenario === 'earlier update' || scenario === 'same timestamp' ? [earlier] : []),
       created
     ]
@@ -371,8 +385,11 @@ describe('NotificationsHandler', () => {
       { _id: doing, name: 'In progress', space: core.space.Model }
     ].map((status) => ({ ...status, _class: core.class.Status, ofAttribute: tracker.attribute.IssueStatus }))
     const project = {
-      _id: PROJECT, _class: tracker.class.Project, members: scenario === 'nonmember' ? [] : [RECIPIENT],
-      archived: false, private: true
+      _id: PROJECT,
+      _class: tracker.class.Project,
+      members: scenario === 'nonmember' ? [] : [RECIPIENT],
+      archived: false,
+      private: true
     }
     const findAll = async (_ctx: unknown, clazz: string, query: Record<string, unknown>): Promise<unknown[]> => {
       if (clazz === ISSUE_CLASS) return [issue]
@@ -394,7 +411,12 @@ describe('NotificationsHandler', () => {
     globalThis.fetch = fetchMock
     const contextCache = new Map([[CACHE_KEY, new Map([[tx.objectId, [gmail.providers.EmailNotificationProvider]]])]])
     const control = {
-      ctx, contextCache, lowLevel: { rawFindAll }, findAll, hierarchy, modelDb: { getObject: jest.fn() }
+      ctx,
+      contextCache,
+      lowLevel: { rawFindAll },
+      findAll,
+      hierarchy,
+      modelDb: { getObject: jest.fn() }
     } as unknown as TriggerControl
 
     const resources = await gmailResources()

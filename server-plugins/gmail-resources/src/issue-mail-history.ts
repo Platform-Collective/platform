@@ -53,7 +53,8 @@ export async function previousIssueStatus (
       !Number.isFinite(trigger.modifiedOn) ||
       !('operations' in trigger) ||
       fieldWrite(trigger.operations, 'space') !== 'unchanged'
-    ) return
+    )
+      {return}
     const write = fieldWrite(trigger.operations, 'status')
     if (typeof write === 'string' || write.value !== next) return
 
@@ -84,9 +85,13 @@ export async function previousIssueStatus (
       // A second status write at the same timestamp has no dependable order. A truncated group
       // at the read limit is equally inconclusive.
       if (
-        found !== undefined || !Number.isFinite(tx.modifiedOn) || tx.modifiedOn >= trigger.modifiedOn ||
-        typeof value !== 'string' || value === ''
-      ) return
+        found !== undefined ||
+        !Number.isFinite(tx.modifiedOn) ||
+        tx.modifiedOn >= trigger.modifiedOn ||
+        typeof value !== 'string' ||
+        value === ''
+      )
+        {return}
       found = { at: tx.modifiedOn, status: value }
     }
     return history.length < HISTORY_LIMIT ? found?.status : undefined

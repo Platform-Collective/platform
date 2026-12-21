@@ -50,9 +50,13 @@ export async function projectIssueChange (
           { limit: 1 }
         )
         if (
-          recovered && value === previous && status?.space !== issue.space &&
-          status?.space !== core.space.Model && status?.space !== core.space.Workspace
-        ) return
+          recovered &&
+          value === previous &&
+          status?.space !== issue.space &&
+          status?.space !== core.space.Model &&
+          status?.space !== core.space.Workspace
+        )
+          {return}
         return cleanMailLine(status?.name)
       }
       case 'priority': {
@@ -115,14 +119,17 @@ export async function projectIssueChange (
   const to = await readValue(next)
   if (to === undefined) return {}
   if (
-    key === 'status' && previous === undefined && typeof next === 'string' &&
-    typeof message.txId === 'string' && message.txId !== '' && await canReadHistory()
+    key === 'status' &&
+    previous === undefined &&
+    typeof next === 'string' &&
+    typeof message.txId === 'string' &&
+    message.txId !== '' &&
+    (await canReadHistory())
   ) {
     previous = await previousIssueStatus(control, issue, message.txId, next)
     recovered = true
   }
-  const from = previous === next
-    ? undefined
-    : await (recovered ? readValue(previous).catch(() => undefined) : readValue(previous))
+  const from =
+    previous === next ? undefined : await (recovered ? readValue(previous).catch(() => undefined) : readValue(previous))
   return { from, to }
 }
