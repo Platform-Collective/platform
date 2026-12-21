@@ -21,6 +21,15 @@ importers:
       '@hcengineering/achievement-resources':
         specifier: workspace:^0.7.0
         version: link:../plugins/achievement-resources
+      '@hcengineering/action-request':
+        specifier: workspace:^0.7.0
+        version: link:../plugins/action-request
+      '@hcengineering/action-request-assets':
+        specifier: workspace:^0.7.0
+        version: link:../plugins/action-request-assets
+      '@hcengineering/action-request-resources':
+        specifier: workspace:^0.7.0
+        version: link:../plugins/action-request-resources
       '@hcengineering/activity':
         specifier: workspace:^0.7.0
         version: link:../plugins/activity
@@ -1102,6 +1111,15 @@ importers:
       '@hcengineering/achievement-resources':
         specifier: workspace:^0.7.0
         version: link:../../plugins/achievement-resources
+      '@hcengineering/action-request':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/action-request
+      '@hcengineering/action-request-assets':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/action-request-assets
+      '@hcengineering/action-request-resources':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/action-request-resources
       '@hcengineering/activity':
         specifier: workspace:^0.7.0
         version: link:../../plugins/activity
@@ -1558,6 +1576,12 @@ importers:
       '@hcengineering/request-resources':
         specifier: workspace:^0.7.0
         version: link:../../plugins/request-resources
+      '@hcengineering/server-action-request':
+        specifier: workspace:^0.7.0
+        version: link:../../server-plugins/action-request
+      '@hcengineering/server-action-request-resources':
+        specifier: workspace:^0.7.0
+        version: link:../../server-plugins/action-request-resources
       '@hcengineering/server-activity':
         specifier: workspace:^0.7.0
         version: link:../../server-plugins/activity
@@ -2099,6 +2123,12 @@ importers:
       '@hcengineering/s3':
         specifier: workspace:^0.7.18
         version: link:../../foundations/server/packages/s3
+      '@hcengineering/server-action-request':
+        specifier: workspace:^0.7.0
+        version: link:../../server-plugins/action-request
+      '@hcengineering/server-action-request-resources':
+        specifier: workspace:^0.7.0
+        version: link:../../server-plugins/action-request-resources
       '@hcengineering/server-activity':
         specifier: workspace:^0.7.0
         version: link:../../server-plugins/activity
@@ -6019,6 +6049,9 @@ importers:
       '@hcengineering/model-achievement':
         specifier: workspace:^0.7.0
         version: link:../achievement
+      '@hcengineering/model-action-request':
+        specifier: workspace:^0.7.0
+        version: link:../action-request
       '@hcengineering/model-activity':
         specifier: workspace:^0.7.0
         version: link:../activity
@@ -6163,6 +6196,9 @@ importers:
       '@hcengineering/model-request':
         specifier: workspace:^0.7.0
         version: link:../request
+      '@hcengineering/model-server-action-request':
+        specifier: workspace:^0.7.0
+        version: link:../server-action-request
       '@hcengineering/model-server-activity':
         specifier: workspace:^0.7.0
         version: link:../server-activity
