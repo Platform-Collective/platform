@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import core, {
+  AccountRole,
+  type Account,
+  type AccountUuid,
+  type Class,
+  type Doc,
+  type Domain,
+  Hierarchy,
+  type MeasureContext,
+  MeasureMetricsContext,
+  ModelDb,
+  type PersonId,
+  type Ref,
+  type SessionData,
+  systemAccountUuid,
+  type Tx,
+  TxFactory,
+  type WorkspaceUuid
+} from '@hcengineering/core'
+import platform from '@hcengineering/platform'
+import type { Middleware, PipelineContext } from '@hcengineering/server-core'
+import { ConfigurationMiddleware } from '../configuration'
+
+interface TestWorkspaceSetting extends Doc {
+  theme?: string
+  identificationColor?: string
+}
+
+const WORKSPACE_SETTING = 'setting:class:WorkspaceSetting' as Ref<Class<TestWorkspaceSetting>>
+const WORKSPACE_SETTING_ID = 'setting:ids:WorkspaceSetting' as Ref<TestWorkspaceSetting>
+const AUTHOR = 'test:person:Author' as PersonId
+
+function makeAccount (role: AccountRole, uuid = 'test:account:User' as AccountUuid): Account {
+  return { uuid, role, primarySocialId: AUTHOR, socialIds: [AUTHOR], fullSocialIds: [] }
+}
+
+async function makeMiddleware (): Promise<ConfigurationMiddleware> {
+  const hierarchy = new Hierarchy()
+  jest.spyOn(hierarchy, 'getDomain').mockReturnValue('setting' as Domain)
+  const context: PipelineContext = {
+    hierarchy,
+    modelDb: new ModelDb(hierarchy),
+    workspace: { uuid: 'test-workspace' as WorkspaceUuid, url: 'test-workspace' },
+    branding: null,
+    contextVars: {}
+  }
+  const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
+  const next = { tx: jest.fn(async () => ({})) } as unknown as Middleware
+  return await ConfigurationMiddleware.create(ctx, context, next)
+}
+
+function makeContext (account: Account, admin = false): MeasureContext<SessionData> {
+  const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
+  ctx.contextData = { account, admin } as SessionData
+  return ctx
+}
+
+function themeTransactions (): Tx[] {
+  const factory = new TxFactory(AUTHOR)
+  return [
+    factory.createTxCreateDoc(WORKSPACE_SETTING, core.space.Workspace, { theme: 'contrast' }, WORKSPACE_SETTING_ID),
+    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, { theme: 'contrast' }),
+    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
+      $unset: { theme: true }
+    }),
+    factory.createTxRemoveDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID)
+  ]
+}
+
+describe('workspace theme authorization', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it.each([AccountRole.User, AccountRole.Maintainer])('rejects every theme mutation for %s', async (role) => {
+    const account = makeAccount(role)
+    const middleware = await makeMiddleware()
+    for (const tx of themeTransactions()) {
+      await expect(middleware.tx(makeContext(account), [tx])).rejects.toMatchObject({
+        status: { code: platform.status.Forbidden }
+      })
+    }
+  })
+
+  it.each([
+    ['owner', makeAccount(AccountRole.Owner), false],
+    ['admin session', makeAccount(AccountRole.User), true],
+    ['system account', makeAccount(AccountRole.User, systemAccountUuid), false]
+  ])('allows theme mutations for %s', async (_name, account, admin) => {
+    const middleware = await makeMiddleware()
+    for (const tx of themeTransactions()) {
+      await expect(middleware.tx(makeContext(account, admin), [tx])).resolves.toEqual({})
+    }
+  })
+
+  it('does not restrict unrelated workspace setting changes', async () => {
+    const account = makeAccount(AccountRole.User)
+    const middleware = await makeMiddleware()
+    const factory = new TxFactory(AUTHOR)
+    const txes = [
+      factory.createTxCreateDoc(
+        WORKSPACE_SETTING,
+        core.space.Workspace,
+        { identificationColor: '#3364e2' },
+        WORKSPACE_SETTING_ID
+      ),
+      factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
+        identificationColor: '#3364e2'
+      })
+    ]
+    for (const tx of txes) {
+      await expect(middleware.tx(makeContext(account), [tx])).resolves.toEqual({})
+    }
+  })
+})
