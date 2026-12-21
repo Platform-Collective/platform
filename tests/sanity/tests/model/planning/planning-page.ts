@@ -176,9 +176,11 @@ export class PlanningPage extends CalendarPage {
   }
 
   async markDoneInToDos (title: string): Promise<void> {
-    await this.toDoInToDos(title).hover()
-    await this.checkboxToDoInToDos(title).hover()
-    await this.checkboxToDoInToDos(title).click()
+    // Checkbox is visible only on row hover; retry together in case the list re-renders.
+    await expect(async () => {
+      await this.toDoInToDos(title).hover()
+      await this.checkboxToDoInToDos(title).click({ timeout: 2000 })
+    }).toPass(retryOptions)
   }
 
   async clickButtonCreateAddSlot (): Promise<void> {
