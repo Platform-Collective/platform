@@ -146,22 +146,25 @@ beforeEach(() => {
 
 afterEach(() => jest.useRealTimers())
 
-it.each(['overdue', 'overdueAndToday'])('retains the selected status scope and drops completed records for %s', async (kind) => {
-  resolvedLocationStore.set({ path: [], query: { issueDueRange: kind } })
-  const target = document.createElement('div')
-  const instance = new IssuesView({
-    target,
-    props: { query: { status: { $in: mockStatusIds.slice(0, 3) } } }
-  })
-  try {
-    await tick()
-    expect(target.querySelector('[data-settle]')?.getAttribute('data-status')).toBe(
-      JSON.stringify({ $in: [mockStatusIds[0]] })
-    )
-  } finally {
-    instance.$destroy()
+it.each(['overdue', 'overdueAndToday'])(
+  'retains the selected status scope and drops completed records for %s',
+  async (kind) => {
+    resolvedLocationStore.set({ path: [], query: { issueDueRange: kind } })
+    const target = document.createElement('div')
+    const instance = new IssuesView({
+      target,
+      props: { query: { status: { $in: mockStatusIds.slice(0, 3) } } }
+    })
+    try {
+      await tick()
+      expect(target.querySelector('[data-settle]')?.getAttribute('data-status')).toBe(
+        JSON.stringify({ $in: [mockStatusIds[0]] })
+      )
+    } finally {
+      instance.$destroy()
+    }
   }
-})
+)
 
 it('counts a settled target without a viewlet reply, cancels superseded targets and preserves recovery', async () => {
   resolvedLocationStore.set({ path: [], query: { issueDueRange: 'today' } })
@@ -194,12 +197,14 @@ it('counts a settled target without a viewlet reply, cancels superseded targets 
 })
 
 it('offers only invertible modes when editing a reloaded due-date exclusion', async () => {
-  const filter = JSON.parse(JSON.stringify({
-    key: { key: 'dueDate', _class: 'tracker:class:Issue' },
-    excludeDateRange: true,
-    mode: view.filter.FilterIssueDueToday,
-    modes: [view.filter.FilterIssueDueToday, view.filter.FilterDateYesterday, view.filter.FilterDateM]
-  })) as Filter
+  const filter = JSON.parse(
+    JSON.stringify({
+      key: { key: 'dueDate', _class: 'tracker:class:Issue' },
+      excludeDateRange: true,
+      mode: view.filter.FilterIssueDueToday,
+      modes: [view.filter.FilterIssueDueToday, view.filter.FilterDateYesterday, view.filter.FilterDateM]
+    })
+  ) as Filter
   const instance = new ModeSelector({ target: document.createElement('div'), props: { filter } })
   try {
     await tick()
@@ -218,7 +223,12 @@ it('retains rows after a refresh failure and clears them for a failed replacemen
   const target = document.createElement('div')
   const instance = new List({
     target,
-    props: { _class: 'tracker:class:Issue', config: [], viewOptions: { groupBy: [] }, query: { marker: 'projection-old' } }
+    props: {
+      _class: 'tracker:class:Issue',
+      config: [],
+      viewOptions: { groupBy: [] },
+      query: { marker: 'projection-old' }
+    }
   })
   const rows = (): string[] =>
     Array.from(target.querySelectorAll('[data-projected-row]'), (row) => row.textContent ?? '')

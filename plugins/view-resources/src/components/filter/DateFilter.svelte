@@ -19,7 +19,13 @@
   import { Filter, FilterMode } from '@hcengineering/view'
   import { createEventDispatcher, onMount } from 'svelte'
   import view from '../../plugin'
-  import { canExcludeIssueDueMode, formatIssueDueDay, issueDueChoices, issueDueModes, readIssueDueDay } from '../../issue-due-calendar'
+  import {
+    canExcludeIssueDueMode,
+    formatIssueDueDay,
+    issueDueChoices,
+    issueDueModes,
+    readIssueDueDay
+  } from '../../issue-due-calendar'
 
   // export let _class: Ref<Class<Doc>>
   // export let space: Ref<Space> | undefined = undefined

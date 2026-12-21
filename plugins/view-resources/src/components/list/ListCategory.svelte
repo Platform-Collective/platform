@@ -167,45 +167,53 @@
     loading = next !== undefined
     if (next === undefined) return
 
-    void limiter.add(async () => {
-      if (generation !== rowGeneration) return
-      docsQuery.query(
-        next.clazz,
-        next.query,
-        (res) => {
-          if (generation !== rowGeneration) return
-          items = res
-          confirmedRows = true
-          readFailed = false
-          loading = false
-          if (
-            dragHiddenId !== undefined &&
-            dragSourceId === undefined &&
-            !res.some((it) => it._id === dragHiddenId)
-          ) {
-            dragHiddenId = undefined
+    void limiter
+      .add(async () => {
+        if (generation !== rowGeneration) return
+        docsQuery.query(
+          next.clazz,
+          next.query,
+          (res) => {
+            if (generation !== rowGeneration) return
+            items = res
+            confirmedRows = true
+            readFailed = false
+            loading = false
+            if (
+              dragHiddenId !== undefined &&
+              dragSourceId === undefined &&
+              !res.some((it) => it._id === dragHiddenId)
+            ) {
+              dragHiddenId = undefined
+            }
+            const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
+            if (focusDoc !== undefined) handleRowFocused(focusDoc)
+          },
+          next.options,
+          () => {
+            if (generation !== rowGeneration) return
+            loading = false
+            readFailed = true
           }
-          const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
-          if (focusDoc !== undefined) handleRowFocused(focusDoc)
-        },
-        next.options,
-        () => {
-          if (generation !== rowGeneration) return
-          loading = false
-          readFailed = true
-        }
-      )
-    }).catch((error: unknown) => {
-      if (generation !== rowGeneration) return
-      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
-      loading = false
-      readFailed = true
-    })
+        )
+      })
+      .catch((error: unknown) => {
+        if (generation !== rowGeneration) return
+        Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+        loading = false
+        readFailed = true
+      })
   }
 
-  $: readRows(lastLevel
-    ? { clazz: _class, query: { ...finalResultQuery, ...docKeys }, options: { ...resultOptions, limit: limit ?? 200 } }
-    : undefined)
+  $: readRows(
+    lastLevel
+      ? {
+          clazz: _class,
+          query: { ...finalResultQuery, ...docKeys },
+          options: { ...resultOptions, limit: limit ?? 200 }
+        }
+      : undefined
+  )
 
   function retryRows(): void {
     void docsQuery.retry()

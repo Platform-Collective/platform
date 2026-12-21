@@ -131,7 +131,9 @@
     {#await modeValuePromise then mode}
       {#if mode?.label}
         <span>
-          {#if filter.excludeDateRange === true && canExcludeIssueDueMode(filter.mode)}<Label label={view.string.ExcludedDateRange} />{/if}
+          {#if filter.excludeDateRange === true && canExcludeIssueDueMode(filter.mode)}<Label
+              label={view.string.ExcludedDateRange}
+            />{/if}
           <Label label={mode.selectedLabel ?? mode.label} params={{ value: filter.value.length }} />
         </span>
       {/if}

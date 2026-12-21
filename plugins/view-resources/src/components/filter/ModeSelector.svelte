@@ -28,9 +28,10 @@
 
   let modes: FilterMode[] = []
 
-  const choices = filter.excludeDateRange === true && canExcludeIssueDueMode(filter.mode)
-    ? filter.modes.filter(canExcludeIssueDueMode)
-    : filter.modes
+  const choices =
+    filter.excludeDateRange === true && canExcludeIssueDueMode(filter.mode)
+      ? filter.modes.filter(canExcludeIssueDueMode)
+      : filter.modes
   client.findAll(view.class.FilterMode, { _id: { $in: choices } }).then((res) => {
     modes = res
   })

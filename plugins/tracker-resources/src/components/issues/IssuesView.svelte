@@ -122,7 +122,9 @@
     ? mergeQueries(query, { status: { $in: unfinishedStatuses } })
     : query
   $: baseQuery =
-    selectedDueDate === undefined ? query : { ...scopedDueQuery, ...dueDateFilterQuery(selectedDueDate, now, weekStart) }
+    selectedDueDate === undefined
+      ? query
+      : { ...scopedDueQuery, ...dueDateFilterQuery(selectedDueDate, now, weekStart) }
   $: searchQuery = searchEncoded === '' ? { ...baseQuery } : { ...baseQuery, $search: searchEncoded }
   let resultQuery: DocumentQuery<Issue> = { ...query }
   let settledSource: DocumentQuery<Issue> | undefined

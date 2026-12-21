@@ -13,8 +13,4 @@
   }
 </script>
 
-<button
-  data-settle
-  data-status={JSON.stringify(query.status)}
-  on:click={settle}
->Settle</button>
+<button data-settle data-status={JSON.stringify(query.status)} on:click={settle}>Settle</button>

@@ -35,11 +35,20 @@ it('reports a failed refresh and recovers even when the confirmed results are un
   const query = { $issueDueCalendar: [{ dayEnd: 800, timeEnd: 1200 }] }
   const callback = jest.fn()
   const onError = jest.fn()
-  const release = Reflect.apply(live.query, live, [core.class.Space, query, callback, { total: true }, onError]) as () => void
+  const release = Reflect.apply(live.query, live, [
+    core.class.Space,
+    query,
+    callback,
+    { total: true },
+    onError
+  ]) as () => void
   try {
     await live.queryFind(core.class.Space, query, { total: true })
     const changed = new TxFactory(core.account.System).createTxUpdateDoc(
-      core.class.Space, core.space.Space, 'space' as Ref<Space>, { name: 'changed' }
+      core.class.Space,
+      core.space.Space,
+      'space' as Ref<Space>,
+      { name: 'changed' }
     )
     const error = new Error('read unavailable')
     fetch.mockRejectedValueOnce(error)
