@@ -46,7 +46,8 @@
     isLinkPreviewEnabled,
     uploadFile,
     LinkPreviewAttachmentMetadata,
-    generateFileId
+    generateFileId,
+    type FileUploadContext
   } from '@hcengineering/presentation'
   import { EmptyMarkup, isEmptyMarkup, jsonToMarkup, MarkupNodeType } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
@@ -129,6 +130,7 @@
   let submitting = false
   const savedDuringEdit = new Set<Ref<Attachment>>()
   const knownInlineFiles = new Set<Ref<PlatformBlob>>()
+  const uploadContexts = new Map<Ref<PlatformBlob>, FileUploadContext>()
 
   let loadingLinks = false
 
@@ -367,11 +369,19 @@
 
   async function createAttachment(file: File, meta?: AttachmentMetadata): Promise<Ref<Attachment> | undefined> {
     try {
-      const { uuid, metadata } = await uploadFile(file)
+      const context = getFileUploadContext()
+      const { uuid, metadata } = await uploadFile(file, undefined, context)
+      uploadContexts.set(uuid, context)
       return await _createAttachment(uuid, file.name, file, meta ?? metadata)
     } catch (err: any) {
       void setPlatformStatus(unknownError(err))
     }
+  }
+
+  async function deleteUploadedFile(file: Ref<PlatformBlob>): Promise<void> {
+    const context = uploadContexts.get(file)
+    await deleteFile(file, context?.workspace, context?.token)
+    uploadContexts.delete(file)
   }
 
   async function insertInlineImage(
@@ -383,7 +393,7 @@
     try {
       const _id = await _createAttachment(uuid, file.name, file, { ...metadata, inlineImage: true })
       if (_id === undefined) {
-        await deleteFile(uuid)
+        await deleteUploadedFile(uuid)
         return
       }
       if (disposed) return
@@ -502,7 +512,7 @@
         'attachments'
       )
     } else {
-      await deleteFile(attachment.file)
+      await deleteUploadedFile(attachment.file)
     }
     return true
   }
@@ -536,7 +546,7 @@
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
         if (attachment !== undefined) {
-          void deleteFile(attachment.file)
+          void deleteUploadedFile(attachment.file).catch(reportAttachmentError)
         }
       })
     }
@@ -739,10 +749,13 @@
         const width = inline ? await getImageWidth(file) : undefined
         if (disposed || objectId !== target || getCurrentWorkspaceUuid() !== workspace) {
           await deleteFile(uploaded.uuid, workspace, context.token).catch(reportAttachmentError)
-        } else if (inline) {
-          await insertInlineImage(uploaded.uuid, file, uploaded.metadata, width)
         } else {
-          await _createAttachment(uploaded.uuid, file.name, file, uploaded.metadata)
+          uploadContexts.set(uploaded.uuid, context)
+          if (inline) {
+            await insertInlineImage(uploaded.uuid, file, uploaded.metadata, width)
+          } else {
+            await _createAttachment(uploaded.uuid, file.name, file, uploaded.metadata)
+          }
         }
       }
     } finally {
@@ -775,8 +788,12 @@
     return false
   }
 
-  async function onFileUploaded({ uuid, name, file, metadata }: FileUploadCallbackParams): Promise<void> {
+  async function onFileUploaded(
+    { uuid, name, file, metadata }: FileUploadCallbackParams,
+    context: FileUploadContext
+  ): Promise<void> {
     try {
+      uploadContexts.set(uuid, context)
       await updateAttachments(objectId)
       await _createAttachment(uuid, name, file, metadata)
     } catch (err: any) {
@@ -785,9 +802,13 @@
   }
 
   async function uploadWith(uploader: UploadHandlerDefinition): Promise<void> {
+    const context = getFileUploadContext()
     const upload = await getResource(uploader.handler)
     const target = { objectId: docId ?? objectId, objectClass: docClass ?? _class }
-    await upload({ onFileUploaded, target })
+    await upload({
+      onFileUploaded: async (params) => await onFileUploaded(params, context),
+      target
+    })
   }
 
   let uploadActionIndex = 1000
