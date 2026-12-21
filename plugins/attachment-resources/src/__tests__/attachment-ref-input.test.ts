@@ -451,6 +451,30 @@ describe('comment composer file handling', () => {
     expect(message.mock.calls[0][0].detail.attachments).toBe(1)
   })
 
+  it('does not release the parent loading lock after dispatch', async () => {
+    composer.$set({ inlineImages: false })
+    paste([new File(['file'], 'file.txt', { type: 'text/plain' })])
+    await settle()
+    const edit = deferred<void>()
+    const message = jest.fn(() => {
+      composer.$set({ loading: true })
+      void edit.promise.then(() => composer.$set({ loading: false }))
+    })
+    composer.$on('message', message)
+
+    sendButton().click()
+    await settle()
+    const disabled = sendButton().disabled
+    sendButton().click()
+    await settle()
+
+    expect(disabled).toBe(true)
+    expect(message).toHaveBeenCalledTimes(1)
+    edit.resolve(undefined)
+    await settle()
+    expect(sendButton().disabled).toBe(false)
+  })
+
   it('keeps the unsaved attachment after a live refresh during a partial save', async () => {
     const message = jest.fn()
     composer.$on('message', message)
