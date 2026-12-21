@@ -524,6 +524,29 @@ describe('comment composer file handling', () => {
     expect(mockRemoveCollection.mock.calls.filter((call) => call[2] === created._id)).toHaveLength(0)
   })
 
+  it('retries only failed attachment removals', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    composer.$set({ skipAttachmentsPreload: false, objectId: 'retry-issue' as Ref<Doc> })
+    await settle()
+    const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
+    if (refresh === undefined) throw new Error('Missing attachment subscription')
+    const first = storedInline('retry-issue')
+    const second = {
+      ...storedInline('retry-issue'),
+      _id: 'stored-second' as Ref<Attachment>,
+      file: 'stored-second-file' as Attachment['file']
+    }
+    refresh([first, second])
+    await settle()
+    mockRemoveCollection.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Delete failed'))
+
+    await composer.createAttachments()
+    await composer.createAttachments()
+
+    expect(mockRemoveCollection.mock.calls.filter((call) => call[2] === first._id)).toHaveLength(1)
+    expect(mockRemoveCollection.mock.calls.filter((call) => call[2] === second._id)).toHaveLength(2)
+  })
+
   it('cleans up a newly saved inline attachment when destroyed during removal cleanup', async () => {
     composer.$set({ skipAttachmentsPreload: false, objectId: 'disposed-issue' as Ref<Doc> })
     await settle()
