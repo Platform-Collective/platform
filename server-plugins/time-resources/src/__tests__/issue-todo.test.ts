@@ -85,7 +85,10 @@ function makeControl (
   const apply = jest.fn(async () => {})
   const control = {
     ctx: {
-      contextData: { account: { uuid: 'account', primarySocialId: 'author' }, broadcast: { txes: [] } },
+      contextData: {
+        account: { uuid: 'account', primarySocialId: 'author' },
+        broadcast: { txes: [], targets: {} }
+      },
       error: jest.fn(),
       with: async (_name: string, _params: unknown, fn: () => Promise<unknown>) => await fn()
     },
