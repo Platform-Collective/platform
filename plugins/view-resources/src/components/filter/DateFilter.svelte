@@ -103,19 +103,15 @@
         }
       )
     } else {
-      showPopup(
-        SimpleDatePopup,
-        { currentDate: readIssueDueDay(filter.value[0]) ?? null },
-        undefined,
-        (res) => {
-          if (res) {
-            filter.value = issueDue && filter.mode === view.filter.FilterDateCustom ? [formatIssueDueDay(res)] : [res]
-            filter.excludeDateRange = issueDue && filter.mode === view.filter.FilterDateCustom && exclude ? true : undefined
-            onChange(filter)
-            dispatch('close')
-          }
+      showPopup(SimpleDatePopup, { currentDate: readIssueDueDay(filter.value[0]) ?? null }, undefined, (res) => {
+        if (res) {
+          filter.value = issueDue && filter.mode === view.filter.FilterDateCustom ? [formatIssueDueDay(res)] : [res]
+          filter.excludeDateRange =
+            issueDue && filter.mode === view.filter.FilterDateCustom && exclude ? true : undefined
+          onChange(filter)
+          dispatch('close')
         }
-      )
+      })
     }
   }
 
@@ -155,7 +151,9 @@
       if (evt.detail) {
         filter.mode = evt.detail
         filter.excludeDateRange =
-          issueDue && exclude && (filter.mode === view.filter.FilterDateBetween || filter.mode === view.filter.FilterDateCustom)
+          issueDue &&
+          exclude &&
+          (filter.mode === view.filter.FilterDateBetween || filter.mode === view.filter.FilterDateCustom)
             ? true
             : undefined
         if (pickerFilters.includes(filter.mode)) {

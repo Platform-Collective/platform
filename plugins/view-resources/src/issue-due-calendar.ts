@@ -66,10 +66,7 @@ export function formatIssueDueDay (day: Date): string {
   return `${year}-${month}-${date}`
 }
 
-export function issueDueCustomRange (
-  values: unknown[],
-  exclude?: true
-): IssueDueCalendarRange[] {
+export function issueDueCustomRange (values: unknown[], exclude?: true): IssueDueCalendarRange[] {
   const first = readIssueDueDay(values[0])
   const last = readIssueDueDay(values[1] ?? values[0])
   if (first === undefined || last === undefined || values.length > 2) return []

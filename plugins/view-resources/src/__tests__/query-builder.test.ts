@@ -54,7 +54,7 @@ describe('makeFilterQuery', () => {
       filter.key._class = 'tracker:class:Issue' as Ref<Class<Doc>>
       return filter
     })
-    const resolve: ResourceResolver = async <T>(): Promise<T> =>
+    const resolve: ResourceResolver = async <T> (): Promise<T> =>
       (async (filter: Filter) => ({ $issueDueCalendar: filter.value })) as T
 
     const combined = await makeFilterQuery({}, filters, async () => mockMode, resolve)

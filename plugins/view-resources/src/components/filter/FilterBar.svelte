@@ -47,7 +47,10 @@
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher<{ change: DocumentQuery<Doc>, settled: { query: DocumentQuery<Doc>, source: DocumentQuery<Doc>, filters: Filter[] } }>()
+  const dispatch = createEventDispatcher<{
+    change: DocumentQuery<Doc>
+    settled: { query: DocumentQuery<Doc>, source: DocumentQuery<Doc>, filters: Filter[] }
+  }>()
   let requested = 0
 
   const account = getCurrentAccount()

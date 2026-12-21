@@ -136,12 +136,13 @@
     settledFilters = next.filters
   }
 
-  $: locationFilters = space === undefined
-    ? {
-        issueDueRange: $resolvedLocationStore.query?.issueDueRange ?? undefined,
-        issueDueThisWeek: $resolvedLocationStore.query?.issueDueThisWeek ?? undefined
-      }
-    : {}
+  $: locationFilters =
+    space === undefined
+      ? {
+          issueDueRange: $resolvedLocationStore.query?.issueDueRange ?? undefined,
+          issueDueThisWeek: $resolvedLocationStore.query?.issueDueThisWeek ?? undefined
+        }
+      : {}
 
   $: currentFilters = settledSource === searchQuery && settledFilters === $filterStore
   $: currentIssueCount = currentFilters ? $resultIssueCountStore : -1

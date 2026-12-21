@@ -247,7 +247,8 @@ export async function dateNotSpecified (filter: Filter): Promise<ObjQueryType<an
 export async function dateCustom (filter: Filter): Promise<ObjQueryType<any>> {
   if (
     filter.key.key === 'dueDate' &&
-    (filter.key._class === ISSUE_LIST_CLASS || getClient().getHierarchy().isDerived(filter.key._class, ISSUE_LIST_CLASS))
+    (filter.key._class === ISSUE_LIST_CLASS ||
+      getClient().getHierarchy().isDerived(filter.key._class, ISSUE_LIST_CLASS))
   ) {
     return { $issueDueCalendar: issueDueCustomRange(filter.value, filter.excludeDateRange) }
   }
