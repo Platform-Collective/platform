@@ -194,7 +194,7 @@ class Connection implements ClientConnection {
       clearTimeout(this.visibilityProbe)
       this.visibilityProbe = undefined
       if (this.closed || document.visibilityState !== 'visible' || this.upgrading) return
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
 
       const now = platformNow()
       const hiddenFor = this.hiddenAt === undefined ? 0 : now - this.hiddenAt
