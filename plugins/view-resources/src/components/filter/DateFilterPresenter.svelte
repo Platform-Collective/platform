@@ -27,8 +27,9 @@
   $: calendarRange =
     filter.key.key === 'dueDate' &&
     (filter.mode === view.filter.FilterDateBetween || filter.mode === view.filter.FilterDateCustom) &&
-    (filter.key._class === ISSUE_LIST_CLASS || getClient().getHierarchy().isDerived(filter.key._class, ISSUE_LIST_CLASS))
-  $: values = value.map((date) => calendarRange ? readIssueDueDay(date) : new Date(date)).filter(isDate)
+    (filter.key._class === ISSUE_LIST_CLASS ||
+      getClient().getHierarchy().isDerived(filter.key._class, ISSUE_LIST_CLASS))
+  $: values = value.map((date) => (calendarRange ? readIssueDueDay(date) : new Date(date))).filter(isDate)
 
   function isDate(date: Date | undefined): date is Date {
     return date !== undefined && Number.isFinite(date.getTime())
@@ -39,7 +40,11 @@
   function checkValues(mode: Ref<FilterMode>, dateRange: boolean): void {
     if (mode !== view.filter.FilterDateBetween && filter.value.length !== 1) {
       showPicker()
-    } else if (mode === view.filter.FilterDateBetween && filter.value.length !== 2 && !(dateRange && filter.value.length === 1)) {
+    } else if (
+      mode === view.filter.FilterDateBetween &&
+      filter.value.length !== 2 &&
+      !(dateRange && filter.value.length === 1)
+    ) {
       showPicker()
     }
   }
