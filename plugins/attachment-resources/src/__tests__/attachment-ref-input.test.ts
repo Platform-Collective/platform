@@ -15,6 +15,8 @@ jest.mock('@hcengineering/text', () => ({
   ...jest.requireActual('@hcengineering/text'),
   ...jest.requireActual('../../../../foundations/core/packages/text/src/kit')
 }))
+const mockAddCollection = jest.fn(async () => {})
+
 jest.mock('../../../../packages/presentation/src/filetypes', () => ({ getFileMetadata: async () => ({}) }))
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
@@ -26,7 +28,7 @@ jest.mock('@hcengineering/presentation', () => ({
     remove (): void {}
   },
   draftsStore: jest.requireActual('svelte/store').writable({}),
-  getClient: () => ({ addCollection: jest.fn(async () => {}) }),
+  getClient: () => ({ addCollection: mockAddCollection }),
   createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
   isLinkPreviewEnabled: () => false
 }))
@@ -75,6 +77,7 @@ describe('comment composer file handling', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     uploadFile.mockImplementation(async () => {})
+    mockAddCollection.mockReset().mockResolvedValue(undefined)
     inserted.length = 0
     jest.spyOn(console, 'warn').mockImplementation(() => {})
     jest.spyOn(console, 'trace').mockImplementation(() => {})
@@ -332,6 +335,49 @@ describe('comment composer file handling', () => {
     sendButton().click()
     await settle()
     expect(message.mock.calls[0]?.[0].detail.attachments).toBe(2)
+  })
+
+  it('deletes both unreconciled uploads when an edit is cancelled during reversed upload completion', async () => {
+    const releases: Array<() => void> = []
+    uploadFile.mockImplementation(async () => {
+      await new Promise<void>((resolve) => releases.push(resolve))
+    })
+    paste(['first', 'second'].map((name) => new File(['image'], `${name}.webp`, { type: 'image/webp' })))
+    await settle()
+    expect(releases).toHaveLength(2)
+
+    releases[1]()
+    await settle()
+    composer.$destroy()
+    releases[0]()
+    await settle()
+
+    expect(inserted).toEqual([])
+    expect(storage.deleteFile).toHaveBeenCalledTimes(2)
+    for (const [, , id] of uploadFile.mock.calls) {
+      expect(storage.deleteFile).toHaveBeenCalledWith(expect.any(String), 'workspace', id)
+    }
+  })
+
+  it('retains the markup after an attachment fails to save and retries only that attachment', async () => {
+    const message = jest.fn()
+    composer.$on('message', message)
+    paste(['first', 'second'].map((name) => new File(['image'], `${name}.webp`, { type: 'image/webp' })))
+    await settle()
+    mockAddCollection.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Save failed'))
+    sendButton().click()
+    await settle()
+
+    expect(mockAddCollection).toHaveBeenCalledTimes(2)
+    expect(message).not.toHaveBeenCalled()
+    expect(composer.isEmptyDraft()).toBe(false)
+    expect(sendButton().disabled).toBe(false)
+
+    sendButton().click()
+    await settle()
+    expect(mockAddCollection).toHaveBeenCalledTimes(3)
+    expect(message).toHaveBeenCalledTimes(1)
+    expect(message.mock.calls[0][0].detail.attachments).toBe(2)
   })
 
   it.each(['image/webp', 'image/png'])(
