@@ -44,6 +44,7 @@ import core, {
   Space,
   Tx,
   TxCreateDoc,
+  type TxCUD,
   TxMixin,
   TxProcessor,
   TxRemoveDoc,
@@ -276,7 +277,7 @@ export class LiveQuery implements WithTx, Client {
     }
 
     // Perform one document queries if applicable.
-    const d = this.refs.findFromDocs(_class, query, opt)
+    const d = query.$issueDueCalendar === undefined ? this.refs.findFromDocs(_class, query, opt) : null
     if (d !== null) {
       return d
     }
@@ -342,7 +343,7 @@ export class LiveQuery implements WithTx, Client {
 
     options = { ...options, limit: 1 }
 
-    const d = this.refs.findFromDocs(_class, query, options)
+    const d = query.$issueDueCalendar === undefined ? this.refs.findFromDocs(_class, query, options) : null
     if (d !== null) {
       return d[0]
     }
@@ -455,7 +456,7 @@ export class LiveQuery implements WithTx, Client {
     options?: FindOptions<T>
   ): Query {
     const _query: DocumentQuery<T> = clone(query)
-    const localResult = this.refs.findFromDocs(_class, query, options)
+    const localResult = query.$issueDueCalendar === undefined ? this.refs.findFromDocs(_class, query, options) : null
     const result = localResult != null ? Promise.resolve(localResult) : this.client.findAll(_class, query, options)
     const q: Query = {
       id: ++this.queryCounter,
@@ -725,6 +726,7 @@ export class LiveQuery implements WithTx, Client {
       const isTx = hierarchy.isDerived(queries[0], core.class.Tx)
 
       for (const q of queries[1].values()) {
+        if (q.query.$issueDueCalendar !== undefined) continue
         if (isTx) {
           // handle add since Txes are immutable
           if (this.match(q, tx, q.options?.lookup !== undefined)) {
@@ -783,6 +785,7 @@ export class LiveQuery implements WithTx, Client {
     for (const queries of this.queries.entries()) {
       const isTx = this.client.getHierarchy().isDerived(queries[0], core.class.Tx)
       for (const q of queries[1].values()) {
+        if (q.query.$issueDueCalendar !== undefined) continue
         if (isTx) {
           // handle add since Txes are immutable
           // await this.handleDocAdd(q, tx, true, docCache)
@@ -1164,6 +1167,7 @@ export class LiveQuery implements WithTx, Client {
     for (const queries of this.queries.entries()) {
       const doc = this.client.getHierarchy().isDerived(queries[0], core.class.Tx) ? tx : docTx
       for (const q of queries[1].values()) {
+        if (q.query.$issueDueCalendar !== undefined) continue
         if (this.match(q, doc, q.options?.lookup !== undefined)) {
           await this.handleDocAdd(q, doc, true, docCache)
         }
@@ -1403,6 +1407,7 @@ export class LiveQuery implements WithTx, Client {
     for (const queries of this.queries.entries()) {
       const isTx = this.client.getHierarchy().isDerived(queries[0], core.class.Tx)
       for (const q of queries[1].values()) {
+        if (q.query.$issueDueCalendar !== undefined) continue
         if (isTx) {
           // handle add since Txes are immutable
           // await this.handleDocAdd(q, tx, true, docCache)
@@ -1557,6 +1562,24 @@ export class LiveQuery implements WithTx, Client {
         await this.changePrivateHandler(evt)
       }
       result.push(await this._tx(tx, docCache))
+    }
+
+    const hierarchy = this.client.getHierarchy()
+    const changed = txes.filter((tx): tx is TxCUD<Doc> => TxProcessor.isExtendsCUD(tx._class))
+    if (changed.length > 0) {
+      for (const queries of this.queries.values()) {
+        for (const query of queries.values()) {
+          if (
+            query.query.$issueDueCalendar !== undefined &&
+            changed.some((tx) =>
+              hierarchy.isDerived(tx.objectClass, query._class) ||
+              (query.options?.lookup !== undefined && this.getLookupWays(query.options.lookup, tx.objectClass).length > 0)
+            )
+          ) {
+            await this.refresh(query)
+          }
+        }
+      }
     }
 
     if (this.queriesToUpdate.size > 0) {

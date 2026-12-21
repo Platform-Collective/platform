@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import type { IssueDueCalendarRange } from './issue-list-query'
 import type { Asset, Resource } from '@hcengineering/platform'
 
 import type { Association, AttachedDoc, Class, Doc, Domain, Ref, Space } from './classes'
@@ -66,6 +67,7 @@ export type DocumentQuery<T extends Doc> = {
   [P in keyof T]?: ObjQueryType<T[P]>
 } & {
   $search?: string
+  $issueDueCalendar?: IssueDueCalendarRange[]
   // support nested queries e.g. 'user.friends.name'
   // this will mark all unrecognized properties as any (including nested queries)
   [key: string]: any
