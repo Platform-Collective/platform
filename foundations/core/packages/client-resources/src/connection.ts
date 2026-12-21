@@ -139,7 +139,9 @@ class Connection implements ClientConnection {
   private account: Account | undefined
 
   private visibilityHandler?: () => void
+  private resumeHandler?: () => void
   private visibilityProbe?: ReturnType<typeof setTimeout>
+  private hiddenAt: number | undefined
   private lastReconnectAt: number = 0
   private lastVisibilityLogAt: number = 0
 
@@ -188,14 +190,33 @@ class Connection implements ClientConnection {
 
   private installVisibilityHandler (): void {
     if (typeof document === 'undefined') return
-    this.visibilityHandler = () => {
+    this.resumeHandler = () => {
       clearTimeout(this.visibilityProbe)
       this.visibilityProbe = undefined
-      if (this.closed || document.visibilityState !== 'visible' || !this.isConnected() || this.upgrading) return
-      const sinceLastPong = platformNow() - this.pingResponse
-      const pendingCount = this.requests.size
-      const readyState = this.websocket?.readyState
+      if (this.closed || document.visibilityState !== 'visible' || this.upgrading) return
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return
+
       const now = platformNow()
+      const hiddenFor = this.hiddenAt === undefined ? 0 : now - this.hiddenAt
+      this.hiddenAt = undefined
+      if (this.websocket === null) {
+        if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
+        return
+      }
+      const readyState = this.websocket.readyState
+      if (readyState === ClientSocketReadyState.CLOSING || readyState === ClientSocketReadyState.CLOSED) {
+        if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
+        return
+      }
+      // Let an in-flight handshake finish on its own.
+      if (!this.isConnected()) return
+      if (hiddenFor >= pingTimeout || now - this.pingResponse >= pingTimeout) {
+        if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
+        return
+      }
+
+      const sinceLastPong = now - this.pingResponse
+      const pendingCount = this.requests.size
       if (now - this.lastVisibilityLogAt > diagLogThrottleMs) {
         this.lastVisibilityLogAt = now
         console.log('[conn] visibility=visible', {
@@ -206,8 +227,8 @@ class Connection implements ClientConnection {
           workspace: this.workspace
         })
       }
-      // Let the pending dial finish on its own and give an open socket a full heartbeat interval.
-      const probeStart = platformNow()
+      // Give a healthy open socket a full heartbeat interval to answer the probe.
+      const probeStart = now
       const probeSocket = this.websocket
       void this.sendRequest({ method: pingConst, params: [], once: true }).catch(() => {})
       this.visibilityProbe = setTimeout(() => {
@@ -224,7 +245,20 @@ class Connection implements ClientConnection {
         }
       }, pingTimeout)
     }
+    this.visibilityHandler = () => {
+      if (document.visibilityState === 'hidden') {
+        this.hiddenAt = platformNow()
+        clearTimeout(this.visibilityProbe)
+        this.visibilityProbe = undefined
+        return
+      }
+      this.resumeHandler?.()
+    }
     document.addEventListener('visibilitychange', this.visibilityHandler)
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', this.resumeHandler)
+      window.addEventListener('online', this.resumeHandler)
+    }
   }
 
   pushHandler (handler: TxHandler): void {
@@ -305,6 +339,11 @@ class Connection implements ClientConnection {
       document.removeEventListener('visibilitychange', this.visibilityHandler)
       this.visibilityHandler = undefined
     }
+    if (this.resumeHandler !== undefined && typeof window !== 'undefined') {
+      window.removeEventListener('focus', this.resumeHandler)
+      window.removeEventListener('online', this.resumeHandler)
+    }
+    this.resumeHandler = undefined
     for (const handler of this.onConnectHandlers) {
       handler.reject(new Error('Connection closed'))
     }
@@ -349,10 +388,9 @@ class Connection implements ClientConnection {
       clearTimeout(this.visibilityProbe)
       this.visibilityProbe = undefined
       ctx.withSync('close-ws', {}, () => {
-        if (this.websocket !== null) {
-          this.websocket.close()
-          this.websocket = null
-        }
+        const websocket = this.websocket
+        this.websocket = null
+        websocket?.close()
       })
       clearTimeout(this.openAction)
       this.openAction = undefined
