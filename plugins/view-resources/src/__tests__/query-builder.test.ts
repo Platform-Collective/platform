@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { DocumentQuery, Doc } from '@hcengineering/core'
+import type { Class, DocumentQuery, Doc, Ref } from '@hcengineering/core'
 import type { Filter, FilterMode } from '@hcengineering/view'
-import { makeFilterQuery } from '../filter/query-builder'
+import { makeFilterQuery, type ResourceResolver } from '../filter/query-builder'
 
 const mockResult = async (filter: Filter): Promise<{ $in: unknown }> => ({ $in: filter.value })
 const mockResolveResource = jest.fn(async () => mockResult)
@@ -25,6 +25,23 @@ describe('makeFilterQuery', () => {
     const out = await makeFilterQuery(base, [], async () => mockMode, mockResolveResource as any)
     expect(out).toEqual({ space: 'foo' })
     expect(mockResolveResource).not.toHaveBeenCalled()
+  })
+
+  it('unites adjacent due ranges and retains the exclusion', async () => {
+    const overdue = { dayEnd: 100, timeEnd: 200 }
+    const today = { dayStart: 100, dayEnd: 200, timeStart: 200, timeEnd: 300 }
+    const excluded = { dayStart: 200, dayEnd: 300, timeStart: 300, timeEnd: 400, exclude: true }
+    const filters = [overdue, today, excluded].map((range, index) => {
+      const filter = mockFilter('dueDate', [range], index + 1)
+      filter.key._class = 'tracker:class:Issue' as Ref<Class<Doc>>
+      return filter
+    })
+    const resolve: ResourceResolver = async <T>(): Promise<T> =>
+      (async (filter: Filter) => ({ $issueDueCalendar: filter.value })) as T
+
+    expect(await makeFilterQuery({}, filters, async () => mockMode, resolve)).toEqual({
+      $issueDueCalendar: [{ dayEnd: 200, timeEnd: 300 }, excluded]
+    })
   })
 
   it('resolves the resource then AND-combines a single $in filter', async () => {
