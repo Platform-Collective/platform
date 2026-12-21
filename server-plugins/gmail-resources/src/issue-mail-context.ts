@@ -34,7 +34,8 @@ export async function buildIssueMailContext (
 ): Promise<IssueMailContext | undefined> {
   if (!control.hierarchy.isDerived(doc._class, tracker.class.Issue)) return
   const issue = doc as Issue
-  if (message.attachedTo !== issue._id || message.attachedToClass !== issue._class || message.space !== issue.space) return
+  if (message.attachedTo !== issue._id || message.attachedToClass !== issue._class || message.space !== issue.space)
+    {return}
   const identifier = cleanMailLine(issue.identifier)
   const title = cleanMailLine(issue.title)
   if (identifier === undefined || title === undefined) return
@@ -50,7 +51,10 @@ export async function buildIssueMailContext (
     title,
     actor: cleanMailLine(actor) ?? '',
     issueUrl: await getNotificationLink(control, issue, message._id),
-    event: await translate(isComment ? notification.string.MailIssueCommented : notification.string.MailIssueUpdated, {}),
+    event: await translate(
+      isComment ? notification.string.MailIssueCommented : notification.string.MailIssueUpdated,
+      {}
+    ),
     earlier: []
   }
 
@@ -60,9 +64,10 @@ export async function buildIssueMailContext (
   } else if (update?.objectId === issue._id && update.action === 'update') {
     const attributes = update.attributeUpdates
     if (attributes !== undefined && attributes.isMixin !== true) {
-      const field = attributes.attrKey === 'status'
-        ? notification.string.MailStatus
-        : control.hierarchy.findAttribute(issue._class, attributes.attrKey)?.label
+      const field =
+        attributes.attrKey === 'status'
+          ? notification.string.MailStatus
+          : control.hierarchy.findAttribute(issue._class, attributes.attrKey)?.label
       if (field !== undefined) {
         const label = await translate(field, {})
         current.change = { label, ...(await projectIssueChange(control, issue, attributes)) }
@@ -114,16 +119,24 @@ async function readEarlierComments (
   const seen = new Set([message._id])
   for (const comment of messages) {
     if (
-      seen.has(comment._id) || comment._class !== chunter.class.ChatMessage || comment.space !== issue.space ||
-      comment.attachedTo !== issue._id || comment.attachedToClass !== issue._class ||
-      eventTime(comment) >= before || comment.modifiedOn > before
-    ) continue
+      seen.has(comment._id) ||
+      comment._class !== chunter.class.ChatMessage ||
+      comment.space !== issue.space ||
+      comment.attachedTo !== issue._id ||
+      comment.attachedToClass !== issue._class ||
+      eventTime(comment) >= before ||
+      comment.modifiedOn > before
+    )
+      {continue}
     if (!Number.isFinite(eventTime(comment))) continue
     seen.add(comment._id)
     const excerpt = commentExcerpt(comment)
     if (excerpt === undefined) continue
     const author = await getPerson(control, comment.createdBy ?? comment.modifiedBy)
-    const name = typeof author?.name === 'string' ? cleanMailLine(formatName(author.name, control.branding?.lastNameFirst)) : undefined
+    const name =
+      typeof author?.name === 'string'
+        ? cleanMailLine(formatName(author.name, control.branding?.lastNameFirst))
+        : undefined
     const entry: MailComment = { excerpt, timestamp: eventTime(comment), author: name }
     earlier.push(entry)
     if (earlier.length === HISTORY_LIMIT) break

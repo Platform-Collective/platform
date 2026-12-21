@@ -36,7 +36,12 @@ export async function projectIssueChange (
     switch (key) {
       case 'status': {
         if (typeof value !== 'string' || value === '') return
-        const [status] = await control.findAll(control.ctx, core.class.Status, { _id: value as Ref<Status>, ofAttribute: tracker.attribute.IssueStatus }, { limit: 1 })
+        const [status] = await control.findAll(
+          control.ctx,
+          core.class.Status,
+          { _id: value as Ref<Status>, ofAttribute: tracker.attribute.IssueStatus },
+          { limit: 1 }
+        )
         return cleanMailLine(status?.name)
       }
       case 'priority': {
@@ -46,16 +51,34 @@ export async function projectIssueChange (
       case 'assignee': {
         // The current assignee belongs to the event. An old account reference may no longer be visible.
         if (value !== next || typeof value !== 'string' || value === '') return
-        const [person] = await control.findAll(control.ctx, contact.class.Person, { _id: value as Ref<Person> }, { limit: 1 })
-        return typeof person?.name === 'string' ? cleanMailLine(formatName(person.name, control.branding?.lastNameFirst)) : undefined
+        const [person] = await control.findAll(
+          control.ctx,
+          contact.class.Person,
+          { _id: value as Ref<Person> },
+          { limit: 1 }
+        )
+        return typeof person?.name === 'string'
+          ? cleanMailLine(formatName(person.name, control.branding?.lastNameFirst))
+          : undefined
       }
       case 'component':
       case 'milestone': {
         if (typeof value !== 'string' || value === '') return
         const options = { limit: 1 }
-        const [record] = key === 'component'
-          ? await control.findAll(control.ctx, tracker.class.Component, { _id: value as Ref<Component>, space: issue.space }, options)
-          : await control.findAll(control.ctx, tracker.class.Milestone, { _id: value as Ref<Milestone>, space: issue.space }, options)
+        const [record] =
+          key === 'component'
+            ? await control.findAll(
+                control.ctx,
+                tracker.class.Component,
+                { _id: value as Ref<Component>, space: issue.space },
+                options
+              )
+            : await control.findAll(
+                control.ctx,
+                tracker.class.Milestone,
+                { _id: value as Ref<Milestone>, space: issue.space },
+                options
+              )
         return cleanMailLine(record?.label)
       }
       case 'dueDate':
