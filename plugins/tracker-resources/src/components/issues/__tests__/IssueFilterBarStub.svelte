@@ -5,10 +5,13 @@
 
   export let query: DocumentQuery<Doc>
   const dispatch = createEventDispatcher()
+  function settle(event: MouseEvent): void {
+    dispatch('settled', { query, source: query, filters: (event as unknown as CustomEvent).detail })
+  }
 </script>
 
 <button
   data-settle
   data-status={JSON.stringify(query.status)}
-  on:click={(event) => dispatch('settled', { query, source: query, filters: (event as unknown as CustomEvent).detail })}
+  on:click={settle}
 >Settle</button>
