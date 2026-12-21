@@ -10,7 +10,7 @@
   {#each items as item (item.label)}
     <button
       data-row={_id}
-      on:click={(event): void => {
+      on:click={(event) => {
         void item.action(_id, event)
       }}>{item.label}</button
     >
