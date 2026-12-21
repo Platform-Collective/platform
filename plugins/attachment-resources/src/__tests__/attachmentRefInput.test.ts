@@ -261,6 +261,7 @@ async function composer (
     queryResults: []
   }
   const fetchStored = jest.fn(stored)
+  jest.requireMock<{ deleteFile: jest.Mock }>('@hcengineering/presentation').deleteFile.mockClear()
   const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch')
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetchStored })
   const target = document.createElement('div')
