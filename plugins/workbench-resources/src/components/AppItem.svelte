@@ -13,7 +13,6 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte'
   import type { Asset, IntlString } from '@hcengineering/platform'
   import type { AnySvelteComponent } from '@hcengineering/ui'
   import { Icon, Loading, tooltip } from '@hcengineering/ui'
@@ -29,19 +28,15 @@
   export let navigator: boolean = false
   export let dataId: string | undefined = undefined
 
-  const dispatch = createEventDispatcher<{ click: MouseEvent }>()
-
   function clickHandler (event: MouseEvent): void {
     if (loading || disabled) {
       event.preventDefault()
-      event.stopPropagation()
+      event.stopImmediatePropagation()
       return
     }
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      event.stopPropagation()
-      return
+      event.stopImmediatePropagation()
     }
-    dispatch('click', event)
   }
 </script>
 
@@ -54,7 +49,8 @@
   data-id={dataId}
   disabled={loading || disabled}
   use:tooltip={{ label }}
-  on:click={clickHandler}
+  on:click|capture={clickHandler}
+  on:click
 >
   {#if loading}
     <Loading />

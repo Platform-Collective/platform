@@ -3,8 +3,15 @@ import type { Asset, IntlString } from '@hcengineering/platform'
 import type { Location } from '@hcengineering/ui'
 import { writable } from 'svelte/store'
 
-import NavLink from '../../../view-resources/src/components/navigator/NavLink.svelte'
 import AppItem from '../components/AppItem.svelte'
+
+type NavLinkConstructor = new (options: {
+  target: HTMLElement
+  props: { app: string }
+}) => { $destroy: () => void }
+const NavLink = jest.requireActual<{ default: NavLinkConstructor }>(
+  '../../../view-resources/src/components/navigator/NavLink.svelte'
+).default
 
 const route: Location = { path: ['workbench', 'workspace', 'tracker'] }
 const mockLocation = writable(route)
@@ -25,7 +32,7 @@ interface RenderedItem {
   anchor: HTMLAnchorElement
   appItem: AppItem
   button: HTMLButtonElement
-  navLink: NavLink
+  navLink: InstanceType<typeof NavLink>
 }
 
 const rendered: RenderedItem[] = []
