@@ -73,11 +73,10 @@ import {
 import { generateToken } from '@hcengineering/server-token'
 import { createStorageDataAdapter } from './blobStorage'
 import { CommunicationMiddleware, type CommunicationApiFactory } from './communication'
+import { ProjectFoldersMiddleware } from './project-folders'
 
 import { GifMiddleware } from '@hcengineering/server-gif'
 import { RatingMiddleware } from '@hcengineering/server-rating'
-
-import { ProjectFoldersMiddleware } from './project-folders'
 
 /**
  * @public
@@ -148,8 +147,8 @@ export function createServerPipeline (
       LookupMiddleware.create,
       NormalizeTxMiddleware.create,
       IdentityMiddleware.create,
-      ProjectFoldersMiddleware.create,
       ModifiedMiddleware.create,
+      ProjectFoldersMiddleware.create,
       RankMiddleware.create,
       FindSecurityMiddleware.create,
       PluginConfigurationMiddleware.create,

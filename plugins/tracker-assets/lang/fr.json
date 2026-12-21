@@ -199,7 +199,7 @@
     "CreateSharedProjectFolder": "Créer un dossier",
     "EditSharedProjectFolder": "Modifier le dossier",
     "DeleteSharedProjectFolder": "Supprimer le dossier",
-    "DeleteSharedProjectFolderConfirm": "Supprimer ce dossier ? Son contenu remontera d’un niveau.",
+    "DeleteSharedProjectFolderConfirm": "Supprimer ce dossier ? Les sous-dossiers et les emplacements principaux des projets remonteront d’un niveau. Les raccourcis d’un dossier de premier niveau seront supprimés.",
     "ProjectFolderName": "Nom du dossier",
     "ParentProjectFolder": "Dossier parent",
     "WorkspaceFolderRoot": "Racine de l’espace de travail",

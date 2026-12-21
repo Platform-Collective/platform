@@ -206,7 +206,7 @@
     "CreateSharedProjectFolder": "创建文件夹",
     "EditSharedProjectFolder": "编辑文件夹",
     "DeleteSharedProjectFolder": "删除文件夹",
-    "DeleteSharedProjectFolderConfirm": "要删除此文件夹吗？其内容将移至上一级。",
+    "DeleteSharedProjectFolderConfirm": "删除此文件夹？子文件夹和项目的主要位置将上移一级。顶级文件夹中的快捷方式将被移除。",
     "ProjectFolderName": "文件夹名称",
     "ParentProjectFolder": "父文件夹",
     "WorkspaceFolderRoot": "工作区根目录",

@@ -199,7 +199,7 @@
     "CreateSharedProjectFolder": "Criar pasta",
     "EditSharedProjectFolder": "Editar pasta",
     "DeleteSharedProjectFolder": "Eliminar pasta",
-    "DeleteSharedProjectFolderConfirm": "Eliminar esta pasta? O conteúdo será movido um nível acima.",
+    "DeleteSharedProjectFolderConfirm": "Eliminar esta pasta? As subpastas e as localizações principais dos projetos sobem um nível. Os atalhos de uma pasta de nível superior são removidos.",
     "ProjectFolderName": "Nome da pasta",
     "ParentProjectFolder": "Pasta principal",
     "WorkspaceFolderRoot": "Raiz do espaço de trabalho",

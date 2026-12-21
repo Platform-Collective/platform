@@ -239,7 +239,7 @@
     "CreateSharedProjectFolder": "Ordner anlegen",
     "EditSharedProjectFolder": "Ordner bearbeiten",
     "DeleteSharedProjectFolder": "Ordner löschen",
-    "DeleteSharedProjectFolderConfirm": "Möchten Sie diesen Ordner löschen? Der Inhalt wird eine Ebene höher verschoben.",
+    "DeleteSharedProjectFolderConfirm": "Diesen Ordner löschen? Unterordner und Projektzuordnungen werden eine Ebene nach oben verschoben. Verknüpfungen in einem Ordner auf oberster Ebene werden entfernt.",
     "ProjectFolderName": "Ordnername",
     "ParentProjectFolder": "Übergeordneter Ordner",
     "WorkspaceFolderRoot": "Oberste Ebene",

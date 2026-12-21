@@ -196,7 +196,7 @@
     "CreateSharedProjectFolder": "Vytvořit složku",
     "EditSharedProjectFolder": "Upravit složku",
     "DeleteSharedProjectFolder": "Smazat složku",
-    "DeleteSharedProjectFolderConfirm": "Smazat tuto složku? Její obsah se přesune o úroveň výš.",
+    "DeleteSharedProjectFolderConfirm": "Smazat tuto složku? Podsložky a umístění projektů se přesunou o úroveň výš. Zástupci ve složce nejvyšší úrovně se odeberou.",
     "ProjectFolderName": "Název složky",
     "ParentProjectFolder": "Nadřazená složka",
     "WorkspaceFolderRoot": "Kořen pracovního prostoru",

@@ -225,7 +225,7 @@
     "CreateSharedProjectFolder": "Создать папку",
     "EditSharedProjectFolder": "Изменить папку",
     "DeleteSharedProjectFolder": "Удалить папку",
-    "DeleteSharedProjectFolderConfirm": "Удалить эту папку? Её содержимое будет перемещено на уровень выше.",
+    "DeleteSharedProjectFolderConfirm": "Удалить эту папку? Подпапки и основные расположения проектов переместятся на уровень выше. Ярлыки в папке верхнего уровня будут удалены.",
     "ProjectFolderName": "Название папки",
     "ParentProjectFolder": "Родительская папка",
     "WorkspaceFolderRoot": "Корень рабочего пространства",

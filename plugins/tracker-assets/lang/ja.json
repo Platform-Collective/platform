@@ -199,7 +199,7 @@
     "CreateSharedProjectFolder": "フォルダーを作成",
     "EditSharedProjectFolder": "フォルダーを編集",
     "DeleteSharedProjectFolder": "フォルダーを削除",
-    "DeleteSharedProjectFolderConfirm": "このフォルダーを削除しますか？内容は一つ上の階層に移動します。",
+    "DeleteSharedProjectFolderConfirm": "このフォルダーを削除しますか？サブフォルダーとプロジェクトの配置先は1階層上に移動します。最上位フォルダー内のショートカットは削除されます。",
     "ProjectFolderName": "フォルダー名",
     "ParentProjectFolder": "親フォルダー",
     "WorkspaceFolderRoot": "ワークスペースの最上位",

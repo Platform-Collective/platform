@@ -1,7 +1,5 @@
 {
   "string": {
-    "SharedProjectFolders": "Cartelle dei progetti",
-    "UnassignedProjects": "Non assegnati",
     "More": "Di più...",
     "Delete": "Elimina",
     "ShowMenu": "Mostra il menu",
@@ -35,6 +33,8 @@
     "Widget": "Widget",
     "WidgetPreferences": "Preferenze del widget",
     "OpenInSidebar": "Apri nella barra laterale",
+    "SharedProjectFolders": "Cartelle dei progetti",
+    "UnassignedProjects": "Non assegnati",
     "OpenInSidebarNewTab": "Apri in una nuova scheda della barra laterale",
     "ConfigureWidgets": "Configura widget",
     "Tab": "Scheda",

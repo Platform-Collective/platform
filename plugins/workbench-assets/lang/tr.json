@@ -1,7 +1,5 @@
 {
   "string": {
-    "SharedProjectFolders": "Proje klasörleri",
-    "UnassignedProjects": "Atanmamış",
     "More": "Daha fazla...",
     "Delete": "Sil",
     "ShowMenu": "Menüyü göster",
@@ -35,6 +33,8 @@
     "Widget": "Widget",
     "WidgetPreferences": "Widget tercihleri",
     "OpenInSidebar": "Kenar çubuğunda aç",
+    "SharedProjectFolders": "Proje klasörleri",
+    "UnassignedProjects": "Atanmamış",
     "OpenInSidebarNewTab": "Kenar çubuğunda yeni sekmede aç",
     "ConfigureWidgets": "Widget'ları yapılandır",
     "Tab": "Sekme",

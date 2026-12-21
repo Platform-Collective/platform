@@ -1,7 +1,5 @@
 {
   "string": {
-    "SharedProjectFolders": "Projektordner",
-    "UnassignedProjects": "Unzugeordnet",
     "More": "Mehr...",
     "Delete": "Löschen",
     "ShowMenu": "Menü anzeigen",
@@ -35,6 +33,8 @@
     "Widget": "Widget",
     "WidgetPreferences": "Widget-Einstellungen",
     "OpenInSidebar": "In Seitenleiste öffnen",
+    "SharedProjectFolders": "Projektordner",
+    "UnassignedProjects": "Unzugeordnet",
     "OpenInSidebarNewTab": "In neuer Seitenleiste öffnen",
     "ConfigureWidgets": "Widgets konfigurieren",
     "Tab": "Tab",

@@ -218,7 +218,7 @@
     "CreateSharedProjectFolder": "Klasör oluştur",
     "EditSharedProjectFolder": "Klasörü düzenle",
     "DeleteSharedProjectFolder": "Klasörü sil",
-    "DeleteSharedProjectFolderConfirm": "Bu klasör silinsin mi? İçeriği bir üst düzeye taşınacak.",
+    "DeleteSharedProjectFolderConfirm": "Bu klasör silinsin mi? Alt klasörler ve projelerin ana konumları bir üst düzeye taşınır. Üst düzey klasördeki kısayollar kaldırılır.",
     "ProjectFolderName": "Klasör adı",
     "ParentProjectFolder": "Üst klasör",
     "WorkspaceFolderRoot": "Çalışma alanı kökü",

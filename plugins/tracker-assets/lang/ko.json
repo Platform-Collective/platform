@@ -199,7 +199,7 @@
     "CreateSharedProjectFolder": "폴더 만들기",
     "EditSharedProjectFolder": "폴더 편집",
     "DeleteSharedProjectFolder": "폴더 삭제",
-    "DeleteSharedProjectFolderConfirm": "이 폴더를 삭제하시겠습니까? 내용은 한 단계 위로 이동합니다.",
+    "DeleteSharedProjectFolderConfirm": "이 폴더를 삭제할까요? 하위 폴더와 프로젝트의 기본 위치는 한 단계 위로 이동합니다. 최상위 폴더의 바로 가기는 삭제됩니다.",
     "ProjectFolderName": "폴더 이름",
     "ParentProjectFolder": "상위 폴더",
     "WorkspaceFolderRoot": "워크스페이스 최상위",

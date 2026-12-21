@@ -225,7 +225,7 @@
     "CreateSharedProjectFolder": "Create folder",
     "EditSharedProjectFolder": "Edit folder",
     "DeleteSharedProjectFolder": "Delete folder",
-    "DeleteSharedProjectFolderConfirm": "Delete this folder? Its contents will move up one level.",
+    "DeleteSharedProjectFolderConfirm": "Delete this folder? Subfolders and project homes move up one level. Shortcuts in a top-level folder are removed.",
     "ProjectFolderName": "Folder name",
     "ParentProjectFolder": "Parent folder",
     "WorkspaceFolderRoot": "Workspace root",

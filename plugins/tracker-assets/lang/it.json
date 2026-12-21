@@ -199,7 +199,7 @@
     "CreateSharedProjectFolder": "Crea cartella",
     "EditSharedProjectFolder": "Modifica cartella",
     "DeleteSharedProjectFolder": "Elimina cartella",
-    "DeleteSharedProjectFolderConfirm": "Eliminare questa cartella? Il contenuto verrà spostato al livello superiore.",
+    "DeleteSharedProjectFolderConfirm": "Eliminare questa cartella? Le sottocartelle e le posizioni principali dei progetti saliranno di un livello. I collegamenti in una cartella di primo livello verranno rimossi.",
     "ProjectFolderName": "Nome cartella",
     "ParentProjectFolder": "Cartella superiore",
     "WorkspaceFolderRoot": "Radice dello spazio di lavoro",

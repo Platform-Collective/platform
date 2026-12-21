@@ -203,7 +203,7 @@
     "CreateSharedProjectFolder": "Utwórz folder",
     "EditSharedProjectFolder": "Edytuj folder",
     "DeleteSharedProjectFolder": "Usuń folder",
-    "DeleteSharedProjectFolderConfirm": "Usunąć ten folder? Jego zawartość zostanie przeniesiona o poziom wyżej.",
+    "DeleteSharedProjectFolderConfirm": "Usunąć ten folder? Podfoldery i główne lokalizacje projektów zostaną przeniesione o poziom wyżej. Skróty w folderze najwyższego poziomu zostaną usunięte.",
     "ProjectFolderName": "Nazwa folderu",
     "ParentProjectFolder": "Folder nadrzędny",
     "WorkspaceFolderRoot": "Główny poziom obszaru roboczego",

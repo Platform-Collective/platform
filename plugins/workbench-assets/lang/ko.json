@@ -1,7 +1,5 @@
 {
     "string": {
-    "SharedProjectFolders": "프로젝트 폴더",
-    "UnassignedProjects": "미분류",
         "More": "더 보기...",
         "Delete": "삭제",
         "ShowMenu": "메뉴 표시",
@@ -35,6 +33,8 @@
         "Widget": "위젯",
         "WidgetPreferences": "위젯 환경설정",
         "OpenInSidebar": "사이드바에서 열기",
+        "SharedProjectFolders": "프로젝트 폴더",
+        "UnassignedProjects": "미분류",
         "OpenInSidebarNewTab": "사이드바 새 탭에서 열기",
         "ConfigureWidgets": "위젯 구성",
         "Tab": "탭",

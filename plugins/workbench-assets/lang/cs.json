@@ -1,7 +1,5 @@
 {
   "string": {
-    "SharedProjectFolders": "Složky projektů",
-    "UnassignedProjects": "Nezařazeno",
     "More": "Více...",
     "Delete": "Smazat",
     "ShowMenu": "Zobrazit menu",
@@ -35,6 +33,8 @@
     "Widget": "Widget",
     "WidgetPreferences": "Předvolby widgetu",
     "OpenInSidebar": "Otevřít v postranním panelu",
+    "SharedProjectFolders": "Složky projektů",
+    "UnassignedProjects": "Nezařazeno",
     "OpenInSidebarNewTab": "Otevřít v postranním panelu na nové kartě",
     "ConfigureWidgets": "Nastavit widgety",
     "Tab": "Karta",
