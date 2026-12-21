@@ -153,7 +153,11 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       return { domain, value: canReadProjectFolders(account.role) ? await this.readTree(ctx, workspace.uuid) : null }
     }
     if (!canManageProjectFolders(account.role)) return forbidden()
-    return { domain, value: await this.writes.exec(async () => await this.mutate(ctx, workspace.uuid, params)) }
+    const value = await this.writes.exec(async () => {
+      if (this.context.modelDb.findObject(PROJECT_FOLDERS_CONFIGURATION)?.enabled !== true) return forbidden()
+      return await this.mutate(ctx, workspace.uuid, params)
+    })
+    return { domain, value }
   }
 
   override async findAll<T extends Doc> (
@@ -292,6 +296,10 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         ? factory.createTxCreateDoc(workbench.class.ProjectFolder, space, { ...fields, workspace, parent, rank }, id)
         : factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, id, { ...fields, parent, rank })
       await adapter.tx(ctx, ...peers, tx)
+      const [saved] = await adapter.findAll(ctx, workbench.class.ProjectFolder, { _id: id, workspace })
+      if (saved === undefined || folderRevision(saved) !== folderRevision({ ...fields, parent, rank })) {
+        throw new Error('Project folder could not be saved')
+      }
       return id
     }
 
@@ -317,18 +325,23 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         )
         : factory.createTxUpdateDoc(workbench.class.FolderProjectPlacement, space, id, { homeFolder: folderId })
       await adapter.tx(ctx, tx)
+      const [saved] = await adapter.findAll(ctx, workbench.class.FolderProjectPlacement, { _id: id, workspace })
+      if (saved === undefined || saved.homeFolder !== folderId) throw new Error('Project home could not be saved')
       return projectId
     }
     if ((params.op === 'addReference' || params.op === 'removeReference') && folderId !== null) {
       const id = referenceId(projectId, folderId)
       const [existing] = await adapter.findAll(ctx, workbench.class.FolderProjectReference, { _id: id, workspace })
-      if (params.op === 'addReference' && existing === undefined) {
-        await adapter.tx(ctx, factory.createTxCreateDoc(
+      const add = params.op === 'addReference'
+      if (add === (existing !== undefined)) return projectId
+      const tx = add
+        ? factory.createTxCreateDoc(
           workbench.class.FolderProjectReference, space, { workspace, folderId, projectId }, id
-        ))
-      } else if (params.op === 'removeReference' && existing !== undefined) {
-        await adapter.tx(ctx, factory.createTxRemoveDoc(workbench.class.FolderProjectReference, space, id))
-      }
+        )
+        : factory.createTxRemoveDoc(workbench.class.FolderProjectReference, space, id)
+      await adapter.tx(ctx, tx)
+      const [saved] = await adapter.findAll(ctx, workbench.class.FolderProjectReference, { _id: id, workspace })
+      if (add !== (saved !== undefined)) throw new Error('Project shortcut could not be saved')
       return projectId
     }
     return forbidden()

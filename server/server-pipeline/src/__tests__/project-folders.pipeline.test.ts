@@ -295,7 +295,11 @@ describe('project folders', () => {
     })
     expect((await current().domainRequest(member, PROJECT_FOLDER_OPERATION, { findTree: true })).value).toMatchObject({
       folders: []
+    })  await request(owner, { op: 'deleteFolder', folderId: root })
+    expect(await request(owner, { findTree: true })).toMatchObject({
+      folders: [{ _id: child, parent: null, private: true }]
     })
+    expect(await request(member, { findTree: true })).toMatchObject({ folders: [] })
   })
 
   it('preserves a privacy change when a stale editor tries to rename the folder', async () => {
