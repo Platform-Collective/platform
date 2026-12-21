@@ -15,6 +15,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import contact, { Employee, Person } from '@hcengineering/contact'
+import gmail from '@hcengineering/gmail'
 
 import core, {
   AttachedData,
@@ -51,6 +52,8 @@ import task, { makeRank } from '@hcengineering/task'
 import { jsonToMarkup, nodeDoc, nodeParagraph, nodeText } from '@hcengineering/text-core'
 import time, { ProjectToDo, ToDo, ToDoPriority, TodoAutomationHelper, WorkSlot } from '@hcengineering/time'
 import tracker, { Issue, IssueStatus, Project, TimeSpendReport } from '@hcengineering/tracker'
+
+const AUTOMATIC_ISSUE_UPDATE_TODO = 'time:automatic-issue-update-todo:'
 
 /**
  * @public
@@ -301,6 +304,11 @@ export async function OnToDoCreate (txes: TxCUD<Doc>[], control: TriggerControl)
     const senderInfo: SenderInfo = await getSenderInfo(control.ctx, tx.modifiedBy, control)
     const notificationControl = await getNotificationProviderControl(control.ctx, control)
     const notifyResult = await isShouldNotifyTx(control, createTx, todo, receiverInfo, true, false, notificationControl)
+    if (control.contextCache.has(AUTOMATIC_ISSUE_UPDATE_TODO + createTx._id)) {
+      notifyResult.coveredProviders = [
+        ...new Set([...(notifyResult.coveredProviders ?? []), gmail.providers.EmailNotificationProvider])
+      ]
+    }
     const content = await getNotificationContent(tx, employee._id, senderInfo, todo, control)
     const data: Partial<Data<CommonInboxNotification>> = {
       ...content,
@@ -634,7 +642,12 @@ async function getIssueToDoData (
   return data
 }
 
-async function getCreateToDoTx (issue: Issue, user: Ref<Person>, control: TriggerControl): Promise<Tx | undefined> {
+async function getCreateToDoTx (
+  issue: Issue,
+  user: Ref<Person>,
+  control: TriggerControl,
+  fromIssueUpdate = false
+): Promise<Tx | undefined> {
   const data = await getIssueToDoData(issue, user, control)
   if (data === undefined) return
   const innerTx = control.txFactory.createTxCreateDoc(
@@ -642,6 +655,9 @@ async function getCreateToDoTx (issue: Issue, user: Ref<Person>, control: Trigge
     time.space.ToDos,
     data as Data<ProjectToDo>
   )
+  if (fromIssueUpdate) {
+    control.contextCache.set(AUTOMATIC_ISSUE_UPDATE_TODO + innerTx._id, true)
+  }
   innerTx.space = core.space.Tx
   const outerTx = control.txFactory.createTxCollectionCUD(issue._class, issue._id, time.space.ToDos, 'todos', innerTx)
   outerTx.space = core.space.Tx
@@ -667,7 +683,7 @@ async function changeIssueAssigneeHandler (
         if (todo.doneOn != null) continue
         res.push(control.txFactory.createTxUpdateDoc(todo._class, todo.space, todo._id, { doneOn: now }))
       }
-      const tx = await getCreateToDoTx(issue, newAssignee, control)
+      const tx = await getCreateToDoTx(issue, newAssignee, control, true)
       if (tx !== undefined) {
         res.push(tx)
       }
@@ -752,6 +768,7 @@ async function changeIssueStatusHandler (
   const status = (await control.modelDb.findAll(core.class.Status, { _id: newStatus }))[0]
   if (status === undefined) return []
   if (status.category === task.statusCategory.Active || status.category === task.statusCategory.ToDo) {
+    if (updateTx.operations.assignee != null) return []
     const issue = (await control.findAll(control.ctx, tracker.class.Issue, { _id: issueId }))[0]
     if (issue?.assignee != null) {
       const todos = await control.findAll(control.ctx, time.class.ToDo, {
@@ -759,7 +776,7 @@ async function changeIssueStatusHandler (
         user: issue.assignee as Ref<Employee>
       })
       if (todos.length === 0) {
-        const tx = await getCreateToDoTx(issue, issue.assignee, control)
+        const tx = await getCreateToDoTx(issue, issue.assignee, control, true)
         if (tx !== undefined) {
           await control.apply(control.ctx, [tx])
         }
