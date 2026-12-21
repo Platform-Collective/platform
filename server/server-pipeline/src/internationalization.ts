@@ -59,6 +59,7 @@ import hrEn from '@hcengineering/hr-assets/lang/en.json'
 import inventoryEn from '@hcengineering/inventory-assets/lang/en.json'
 import leadEn from '@hcengineering/lead-assets/lang/en.json'
 import loveEn from '@hcengineering/love-assets/lang/en.json'
+import notificationDe from '@hcengineering/notification-assets/lang/de.json'
 import notificationEn from '@hcengineering/notification-assets/lang/en.json'
 import onboardEn from '@hcengineering/onboard-assets/lang/en.json'
 import preferenceEn from '@hcengineering/preference-assets/lang/en.json'
@@ -104,7 +105,7 @@ export function registerStringLoaders (): void {
   addStringsLoader(workbenchId, async (lang: string) => workbenchEn)
   addStringsLoader(inventoryId, async (lang: string) => inventoryEn)
   addStringsLoader(templatesId, async (lang: string) => templatesEn)
-  addStringsLoader(notificationId, async (lang: string) => notificationEn)
+  addStringsLoader(notificationId, async (lang: string) => (lang === 'de' ? notificationDe : notificationEn))
   addStringsLoader(tagsId, async (lang: string) => tagsEn)
   addStringsLoader(calendarId, async (lang: string) => calendarEn)
   addStringsLoader(trackerId, async (lang: string) => trackerEn)

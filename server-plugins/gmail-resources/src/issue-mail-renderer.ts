@@ -17,7 +17,7 @@ function issueLink (href: string): string | undefined {
   }
 }
 
-export async function renderIssueMail (context: IssueMailContext, subject: string): Promise<Content> {
+export async function renderIssueMail (context: IssueMailContext, subject: string, locale?: string): Promise<Content> {
   const heading = `${context.identifier} · ${context.title}`
   const event = context.actor === '' ? context.event : `${context.event} · ${context.actor}`
   const text = [heading, event]
@@ -25,7 +25,7 @@ export async function renderIssueMail (context: IssueMailContext, subject: strin
   const { change, comment } = context
   if (change !== undefined) {
     const { label, from, to } = change
-    const modified = await translate(notification.string.MailChangeModified, {})
+    const modified = await translate(notification.string.MailChangeModified, {}, locale)
     const value = to === undefined ? modified : from === undefined || from === to ? to : `${from} → ${to}`
     const entry = `${label}: ${value}`
     text.push(entry)
@@ -36,10 +36,10 @@ export async function renderIssueMail (context: IssueMailContext, subject: strin
     html.push(mailParagraph(comment.excerpt))
   }
   if (context.earlier.length !== 0) {
-    const earlier = await translate(notification.string.MailEarlierActivity, {})
+    const earlier = await translate(notification.string.MailEarlierActivity, {}, locale)
     text.push('', MAIL_TEXT_RULE, earlier)
     html.push(`<hr /><h2 style="color:#59636e">${escapeMailHtml(earlier)}</h2>`)
-    const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+    const date = new Intl.DateTimeFormat(locale ?? 'en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
     for (const { excerpt, timestamp, author } of context.earlier) {
       const parts = [author, date.format(timestamp) + ' (UTC)'].filter((value) => value !== undefined)
       const caption = parts.join(' · ')
@@ -49,9 +49,13 @@ export async function renderIssueMail (context: IssueMailContext, subject: strin
   }
   const link = issueLink(context.issueUrl)
   if (link !== undefined) {
-    const open = await translate(notification.string.MailOpenIssue, {})
+    const open = await translate(notification.string.MailOpenIssue, {}, locale)
     text.push('', `${open}: ${link}`)
     html.push(`<p><a href="${escapeMailHtml(link)}">${escapeMailHtml(open)}</a></p>`)
   }
-  return { subject, html: html.join('\n'), text: text.join('\n') }
+  return {
+    subject: locale === undefined ? subject : `${heading} · ${context.event}`,
+    html: html.join('\n'),
+    text: text.join('\n')
+  }
 }

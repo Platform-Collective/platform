@@ -290,8 +290,7 @@ describe('NotificationsHandler', () => {
       const resources = await gmailResources()
       const notify: (
         notifications: Array<TxCreateDoc<InboxNotification>>,
-        control: TriggerControl,
-        locales?: ReadonlyMap<AccountUuid, string>
+        control: TriggerControl & { recipientMailLocales?: ReadonlyMap<AccountUuid, string> }
       ) => Promise<unknown> = resources.trigger.NotificationsHandler
       if (recipientLocales === true) {
         const second = makeNotification('second-status-notification', type)
@@ -301,15 +300,20 @@ describe('NotificationsHandler', () => {
           { account: RECIPIENT, socialIds: ['recipient-social'] },
           { account: SECOND_RECIPIENT, socialIds: ['second-social'] }
         ])
-        mockGetEmployeeByAcc.mockImplementation(async (_control: TriggerControl, recipient: AccountUuid) => ({ _id: recipient }))
+        mockGetEmployeeByAcc.mockImplementation(async (_control: TriggerControl, recipient: AccountUuid) => ({
+          _id: recipient
+        }))
         control.lowLevel.rawFindAll = jest.fn().mockImplementation(async (_domain, query) => [
           { value: query.attachedTo === RECIPIENT ? EMAIL : SECOND_EMAIL }
         ])
 
-        await notify([tx, second], control, new Map([
-          [RECIPIENT, 'DE-de'],
-          [SECOND_RECIPIENT, 'en']
-        ]))
+        await notify([tx, second], {
+          ...control,
+          recipientMailLocales: new Map([
+            [RECIPIENT, 'DE-de'],
+            [SECOND_RECIPIENT, 'en']
+          ])
+        })
 
         expect(fetchMock).toHaveBeenCalledTimes(2)
         const [german, english] = fetchMock.mock.calls.map(([, request]) => JSON.parse(request.body as string))
@@ -337,7 +341,7 @@ describe('NotificationsHandler', () => {
           new Map<AccountUuid, string>()
         ]) {
           fetchMock.mockClear()
-          await notify([tx], control, locales)
+          await notify([tx], { ...control, recipientMailLocales: locales })
           expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
             subject: type,
             text: expect.stringContaining('Open issue: https://app.example.test')

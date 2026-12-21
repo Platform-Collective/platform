@@ -25,7 +25,8 @@ export async function projectIssueChange (
   control: TriggerControl,
   issue: Issue,
   message: DocUpdateMessage,
-  canReadHistory: () => Promise<boolean>
+  canReadHistory: () => Promise<boolean>,
+  locale = 'en'
 ): Promise<{ from?: string, to?: string }> {
   const update = message.attributeUpdates
   if (update === undefined || update.isMixin || !Array.isArray(update.set) || update.set.length !== 1) return {}
@@ -33,7 +34,6 @@ export async function projectIssueChange (
   let previous: unknown = update.prevValue
   let recovered = false
   const key = update.attrKey
-  const locale = 'en'
   // Safe event values describe the triggering change even if the issue has since advanced.
   // Other fields must still match the value on the issue.
   const current: unknown = Object.getOwnPropertyDescriptor(issue, key)?.value

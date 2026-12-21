@@ -29,7 +29,8 @@ export async function buildIssueMailContext (
   doc: Doc,
   message: ActivityMessage,
   actor: string,
-  recipient: AccountUuid
+  recipient: AccountUuid,
+  locale?: string
 ): Promise<IssueMailContext | undefined> {
   if (!control.hierarchy.isDerived(doc._class, tracker.class.Issue)) return
   const issue = doc as Issue
@@ -53,7 +54,8 @@ export async function buildIssueMailContext (
     issueUrl: await getNotificationLink(control, issue, message._id),
     event: await translate(
       isComment ? notification.string.MailIssueCommented : notification.string.MailIssueUpdated,
-      {}
+      {},
+      locale
     ),
     earlier: []
   }
@@ -74,12 +76,12 @@ export async function buildIssueMailContext (
           ? notification.string.MailStatus
           : control.hierarchy.findAttribute(issue._class, attributes.attrKey)?.label
       if (field !== undefined) {
-        const label = await translate(field, {})
-        current.change = { label, ...(await projectIssueChange(control, issue, update, canReadHistory)) }
+        const label = await translate(field, {}, locale)
+        current.change = { label, ...(await projectIssueChange(control, issue, update, canReadHistory, locale)) }
       }
     }
   } else if (update?.objectId === issue._id && update.action === 'create') {
-    current.event = await translate(notification.string.MailIssueCreated, {})
+    current.event = await translate(notification.string.MailIssueCreated, {}, locale)
   }
 
   try {

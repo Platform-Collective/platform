@@ -15,6 +15,7 @@
 import contact, { Channel, formatName, Person, SocialIdentity } from '@hcengineering/contact'
 import core, {
   PersonId,
+  type AccountUuid,
   Class,
   concatLink,
   Doc,
@@ -46,6 +47,7 @@ import {
   AvailableProvidersCache,
   AvailableProvidersCacheKey,
   getContentByTemplate,
+  mailTranslationLanguage,
   getNotificationProviderControl,
   getReceiversInfo,
   getAllowedProviders,
@@ -56,6 +58,11 @@ import activity, { ActivityMessage } from '@hcengineering/activity'
 import { getEmployeeByAcc, getPerson } from '@hcengineering/server-contact'
 import { buildIssueMailContext } from './issue-mail-context'
 import { renderIssueMail } from './issue-mail-renderer'
+
+/** Optional, caller-supplied locale preferences for email rendering. */
+export interface NotificationMailControl extends TriggerControl {
+  recipientMailLocales?: ReadonlyMap<AccountUuid, string>
+}
 
 /**
  * @public
@@ -156,7 +163,7 @@ export async function sendEmailNotification (
 }
 
 async function notifyByEmail (
-  control: TriggerControl,
+  control: NotificationMailControl,
   type: Ref<NotificationType>,
   doc: Doc,
   sender: Person | undefined,
@@ -169,11 +176,12 @@ async function notifyByEmail (
   if (senderName === '' && senderSocialId === core.account.System) {
     senderName = 'System'
   }
-  let content = await getContentByTemplate(doc, senderName, type, control, '', data, message)
+  const language = mailTranslationLanguage(control.recipientMailLocales?.get(data.user))
+  let content = await getContentByTemplate(doc, senderName, type, control, '', data, message, language)
   if (content !== undefined && message !== undefined && data._class === notification.class.ActivityInboxNotification) {
     try {
-      const context = await buildIssueMailContext(control, doc, message, senderName, data.user)
-      if (context !== undefined) content = await renderIssueMail(context, content.subject)
+      const context = await buildIssueMailContext(control, doc, message, senderName, data.user, language)
+      if (context !== undefined) content = await renderIssueMail(context, content.subject, language)
     } catch (err) {
       control.ctx.warn('Could not render issue mail context', { err })
     }
@@ -305,7 +313,7 @@ function hasEmailProvider (n: InboxNotification, availableProviders: AvailablePr
   return providers?.find((p) => p === gmail.providers.EmailNotificationProvider) !== undefined
 }
 
-async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], control: TriggerControl): Promise<Tx[]> {
+async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], control: NotificationMailControl): Promise<Tx[]> {
   control.ctx.info('NotificationsHandler: received InboxNotification txes', {
     count: txes.length,
     workspace: control.workspace?.url,

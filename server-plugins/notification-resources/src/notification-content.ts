@@ -15,59 +15,59 @@ import { stripTags } from '@hcengineering/text-core'
 import { getTextPresenter } from './utils'
 
 async function activityInboxNotificationToText (
-  doc: Data<ActivityInboxNotification>
+  doc: Data<ActivityInboxNotification>,
+  language?: string
 ): Promise<{ title: string, body: string, [key: string]: string }> {
   let title: string = ''
   let body: string = ''
 
-  const params = doc.intlParams ?? {}
+  const params = { ...doc.intlParams }
   if (doc.intlParamsNotLocalized != null && Object.keys(doc.intlParamsNotLocalized).length > 0) {
     for (const key in doc.intlParamsNotLocalized) {
       const val = doc.intlParamsNotLocalized[key]
-      params[key] = await translate(val, params)
+      params[key] = await translate(val, params, language)
     }
   }
   if (doc.title != null) {
-    title = await translate(doc.title, params)
+    title = await translate(doc.title, params, language)
   }
   if (doc.body != null) {
-    body = await translate(doc.body, params)
+    body = await translate(doc.body, params, language)
   }
 
   return { ...params, title, body }
 }
 
 async function commonInboxNotificationToText (
-  doc: Data<CommonInboxNotification>
+  doc: Data<CommonInboxNotification>,
+  language?: string
 ): Promise<{ title: string, body: string, [key: string]: string }> {
   let title: string = ''
   let body: string = ''
 
-  let params = doc.intlParams ?? {}
-  if (doc.props != null) {
-    params = { ...params, ...doc.props }
-  }
+  const params = { ...doc.intlParams, ...doc.props }
   if (doc.intlParamsNotLocalized != null && Object.keys(doc.intlParamsNotLocalized).length > 0) {
     for (const key in doc.intlParamsNotLocalized) {
       const val = doc.intlParamsNotLocalized[key]
-      params[key] = await translate(val, params)
+      params[key] = await translate(val, params, language)
     }
   }
   if (doc.header != null) {
-    title = await translate(doc.header, params)
+    title = await translate(doc.header, params, language)
   }
   if (doc.messageHtml != null) {
     body = stripTags(doc.messageHtml, NOTIFICATION_BODY_SIZE)
   }
   if (doc.message != null) {
-    body = await translate(doc.message, params)
+    body = await translate(doc.message, params, language)
   }
   return { ...params, title, body }
 }
 
 async function mentionInboxNotificationToText (
   doc: Data<MentionInboxNotification>,
-  control: TriggerControl
+  control: TriggerControl,
+  language?: string
 ): Promise<{ title: string, body: string, [key: string]: string }> {
   let obj = (await control.findAll(control.ctx, doc.mentionedInClass, { _id: doc.mentionedIn }, { limit: 1 }))[0]
   if (obj !== undefined) {
@@ -86,27 +86,25 @@ async function mentionInboxNotificationToText (
       if (textPresenter !== undefined) {
         const textPresenterFunc = await getResource(textPresenter.presenter)
         const title = await textPresenterFunc(obj, control)
-        doc.intlParams = {
-          ...doc.intlParams,
-          title
-        }
+        return await commonInboxNotificationToText({ ...doc, intlParams: { ...doc.intlParams, title } }, language)
       }
     }
   }
-  return await commonInboxNotificationToText(doc)
+  return await commonInboxNotificationToText(doc, language)
 }
 
 export async function getTranslatedNotificationContent (
   data: Data<InboxNotification>,
   _class: Ref<Class<InboxNotification>>,
-  control: TriggerControl
+  control: TriggerControl,
+  language?: string
 ): Promise<{ title: string, body: string, [key: string]: string }> {
   if (control.hierarchy.isDerived(_class, notification.class.ActivityInboxNotification)) {
-    return await activityInboxNotificationToText(data as Data<ActivityInboxNotification>)
+    return await activityInboxNotificationToText(data as Data<ActivityInboxNotification>, language)
   } else if (control.hierarchy.isDerived(_class, notification.class.MentionInboxNotification)) {
-    return await mentionInboxNotificationToText(data as Data<MentionInboxNotification>, control)
+    return await mentionInboxNotificationToText(data as Data<MentionInboxNotification>, control, language)
   } else if (control.hierarchy.isDerived(_class, notification.class.CommonInboxNotification)) {
-    return await commonInboxNotificationToText(data)
+    return await commonInboxNotificationToText(data, language)
   }
 
   return { title: '', body: '' }

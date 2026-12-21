@@ -83,6 +83,7 @@ import {
   replaceAll,
   updateNotifyContextsSpace
 } from './utils'
+import { mailTranslationLanguage } from './mail-language'
 import { getTranslatedNotificationContent } from './notification-content'
 import { notificationMailMarkupToText } from './notification-mail-markup'
 
@@ -174,15 +175,17 @@ export async function getContentByTemplate (
   control: TriggerControl,
   data: string,
   notificationData?: InboxNotification,
-  message?: ActivityMessage
+  message?: ActivityMessage,
+  locale?: string
 ): Promise<Content | undefined> {
   if (doc === undefined) return
   const notificationType = control.modelDb.getObject(type)
   if (notificationType.templates === undefined) return
 
+  const language = mailTranslationLanguage(locale)
   const params: Record<string, string> =
     notificationData !== undefined
-      ? await getTranslatedNotificationContent(notificationData, notificationData._class, control)
+      ? await getTranslatedNotificationContent(notificationData, notificationData._class, control, language)
       : {}
 
   let textPart = await getTextPart(doc, control)
@@ -215,7 +218,7 @@ export async function getContentByTemplate (
 
   const link = await getNotificationLink(control, doc, message?._id)
   const app = control.branding?.title ?? 'Huly'
-  const linkText = await translate(notification.string.ViewIn, { app })
+  const linkText = await translate(notification.string.ViewIn, { app }, language)
 
   params.link = link
   const text = fillTemplate(notificationType.templates.textTemplate, sender, textPart, data, params)
@@ -1557,6 +1560,7 @@ async function OnDocRemove (txes: TxCUD<Doc>[], control: TriggerControl): Promis
 
 export { getTranslatedNotificationContent } from './notification-content'
 export { notificationMailMarkupToText } from './notification-mail-markup'
+export { mailTranslationLanguage } from './mail-language'
 export * from './push'
 export * from './types'
 export * from './utils'
