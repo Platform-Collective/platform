@@ -5,7 +5,7 @@ import type { Ref, Space, TxOperations } from '@hcengineering/core'
 import tags from '@hcengineering/tags'
 import type { BitrixClient } from '../client'
 import bitrix from '../index'
-import { performSynchronization, type SyncOptions } from '../sync'
+import { performSynchronization, syncDocument, type SyncOptions } from '../sync'
 import { BitrixEntityType, type BitrixEntityMapping, type BitrixSyncDoc } from '../types'
 import { convert, type ConvertResult } from '../utils'
 
@@ -47,7 +47,7 @@ interface SyncFixture {
   setReference: jest.Mock
 }
 
-function setup (): SyncFixture {
+function setup (existingDocs: BitrixSyncDoc[] = [], memberContacts = ['previous-contact']): SyncFixture {
   const companyMapping = mapping(BitrixEntityType.Company)
   const contactMapping = mapping(BitrixEntityType.Contact)
   const remove = jest.fn()
@@ -102,11 +102,12 @@ function setup (): SyncFixture {
       return result
     })
   const client = {
-    getHierarchy: () => ({ hasMixin: () => false }),
-    findAll: jest.fn(async (_class: string) => {
+    getHierarchy: () => ({ hasMixin: () => false, as: (doc: BitrixSyncDoc) => doc }),
+    findAll: jest.fn(async (_class: string, query: Record<string, { $in?: string[] }>) => {
       if (_class === bitrix.class.EntityMapping) return [companyMapping, contactMapping]
-      if (_class === contact.class.Member) return [{ contact: 'previous-contact' }]
-      return []
+      if (_class === contact.class.Member) return memberContacts.map((contact) => ({ contact }))
+      const ids = query[bitrix.mixin.BitrixSyncDoc + '.bitrixId']?.$in
+      return existingDocs.filter((doc) => doc._class === _class && ids?.includes(doc.bitrixId) === true)
     }),
     apply: () => ({
       createDoc: async (_class: string, _space: string, _data: object, id: string) => id,
@@ -159,7 +160,7 @@ it('counts a nested page failure and preserves existing organization members', a
   call.mockImplementation(async (method: string, query: { start?: number }) => {
     if (method === 'crm.company.list') return page(['company'])
     if (method === 'crm.contact.list') {
-      if (query.start === 0) return page(['contact'], 50, 2)
+      if (query.start === 0) return page(['contact'], 1, 2)
       throw new Error('Second source page unavailable')
     }
     return page([])
@@ -190,6 +191,7 @@ it('preserves organization members when the contact limit cuts into the final pa
 
 it('starts reconciliation at the first page even when the parent starts later', async () => {
   const { ops, call, remove } = setup()
+  call.mockImplementation(async (method: string) => (method === 'crm.company.list' ? page(['company'], undefined, 51) : page([])))
 
   await performSynchronization({ ...ops, skip: 50 })
 
@@ -239,4 +241,126 @@ it('preserves existing organization members if a contact write fails on an exhau
   expect(remove).not.toHaveBeenCalled()
   expect(addCollection).toHaveBeenCalledTimes(1)
   expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 1 })
+})
+
+it('preserves members and adds confirmed contacts when the total drops between pages', async () => {
+  const { ops, call, remove, report, addCollection } = setup([], ['huly-C'])
+  call.mockImplementation(async (method: string, query: { start?: number }) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') {
+      // A leaves between pages. In the new list [B, C], offset 2 is already past C.
+      return query.start === 0 ? page(['A', 'B'], 2, 3) : page([], undefined, 2)
+    }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(remove).not.toHaveBeenCalled()
+  expect(addCollection.mock.calls.map((args) => args[5])).toEqual([{ contact: 'huly-A' }, { contact: 'huly-B' }])
+  expect(report).toHaveBeenCalledWith({ synchronized: 3, failed: 1 })
+})
+
+it('removes only unmatched members after a stable contiguous multi-page scan', async () => {
+  const { ops, call, remove, report, addCollection } = setup([], ['huly-C', 'previous-contact'])
+  call.mockImplementation(async (method: string, query: { start?: number }) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') {
+      return query.start === 0 ? page(['A', 'B'], 2, 3) : page(['C'], undefined, 3)
+    }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(call).toHaveBeenCalledWith('crm.contact.list', expect.objectContaining({ start: 2 }))
+  expect(remove.mock.calls).toEqual([[{ contact: 'previous-contact' }]])
+  expect(addCollection).toHaveBeenCalledTimes(2)
+  expect(report).toHaveBeenCalledWith({ synchronized: 4, failed: 0 })
+})
+
+it.each([
+  { name: 'a gap in the reported offset', first: page(['A'], 2, 3), second: page(['C'], undefined, 3), calls: 1 },
+  { name: 'an empty continuation', first: page(['A'], 1, 4), second: page([], 2, 4), calls: 2 },
+  { name: 'a terminal shortfall', first: page(['A'], 1, 3), second: page([], undefined, 3), calls: 2 }
+])('reports $name and preserves existing members', async ({ first, second, calls }) => {
+  const { ops, call, remove, report, addCollection } = setup()
+  let contactCalls = 0
+  call.mockImplementation(async (method: string) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') {
+      contactCalls++
+      if (contactCalls === 1) return first
+      if (contactCalls === 2) return second
+      throw new Error('Unexpected extra page')
+    }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(contactCalls).toBe(calls)
+  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 1 })
+  expect(remove).not.toHaveBeenCalled()
+  expect(addCollection).toHaveBeenCalledTimes(1)
+})
+
+it('reports a terminal shortfall even when it consumes the entire write budget', async () => {
+  const { ops, call, commit, report } = setup()
+  call.mockImplementation(async (method: string) =>
+    method === 'crm.company.list' ? page(['company'], undefined, 2) : page([])
+  )
+
+  await performSynchronization({ ...ops, limit: 1 })
+
+  expect(report).toHaveBeenCalledWith({ synchronized: 1, failed: 1 })
+  expect(commit).toHaveBeenCalledTimes(1)
+})
+
+it('reports progress for a fresh mapped document and reuses its ID when it becomes stale', async () => {
+  const mapped: BitrixSyncDoc = {
+    _id: 'existing-id' as Ref<BitrixSyncDoc>,
+    _class: contact.class.Organization,
+    space,
+    modifiedOn: 1,
+    modifiedBy: 'test-user' as BitrixSyncDoc['modifiedBy'],
+    bitrixId: 'company',
+    type: BitrixEntityType.Company,
+    syncTime: Date.now()
+  }
+  const { ops, commit, monitor, report } = setup([mapped])
+
+  expect(await performSynchronization(ops)).toEqual([])
+  expect(monitor).toHaveBeenCalledWith(1)
+  expect(report).toHaveBeenLastCalledWith({ synchronized: 0, failed: 0 })
+  expect(commit).not.toHaveBeenCalled()
+
+  mapped.syncTime = 0
+  const records = await performSynchronization(ops)
+
+  expect(records.map(({ _id }) => _id)).toEqual([mapped._id])
+  expect(commit).toHaveBeenCalledTimes(1)
+  expect(report).toHaveBeenLastCalledWith({ synchronized: 1, failed: 0 })
+})
+
+it('uses the single available attempt when the first row write is rejected', async () => {
+  const { ops, call, commit, report } = setup()
+  call.mockImplementation(async (method: string) =>
+    method === 'crm.company.list' ? page(['first', 'second']) : page([])
+  )
+  commit.mockResolvedValueOnce({ result: false, time: 1, serverTime: 1 })
+
+  expect(await performSynchronization({ ...ops, limit: 1 })).toEqual([])
+  expect(commit).toHaveBeenCalledTimes(1)
+  expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1 })
+})
+
+it('resolves the public document sync without a value and reports a confirmed write', async () => {
+  const { ops, monitor } = setup()
+  const converted = await convert(ops.client, ops.mapping, space, [], { ID: 'direct' }, new Map(), undefined, [], [])
+
+  await expect(
+    syncDocument(ops.client, undefined, converted, ops.loginInfo, ops.frontUrl, ops, new Map(), monitor)
+  ).resolves.toBeUndefined()
+  expect(monitor).toHaveBeenCalledWith(converted)
 })
