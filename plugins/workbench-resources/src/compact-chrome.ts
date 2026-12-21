@@ -48,6 +48,10 @@ export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome 
     return value
   }
 
+  function reversedScrollStart (target: Element): number {
+    return target.clientHeight - target.scrollHeight
+  }
+
   return {
     onScroll: (target, direction) => {
       const top = target.scrollTop
@@ -67,8 +71,9 @@ export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome 
       if (delta === 0) return
       // Layout changes can clamp the position against the current gesture.
       if (direction !== undefined && Math.sign(delta) !== direction) return
-      // Scrolling back to the start of a top-anchored list always shows the chrome.
-      if (!isReversed(target) && top <= startZone) {
+      // A reverse gesture at a chat's upper limit can run out of travel before the threshold.
+      const reachedStart = isReversed(target) ? delta < 0 && top <= reversedScrollStart(target) : top <= startZone
+      if (reachedStart) {
         set(false)
         return
       }
@@ -78,10 +83,8 @@ export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome 
     },
     onReverseIntent: (target) => {
       if (!hidden || lastTarget === undefined || !lastTarget.contains(target)) return
-      if (
-        lastTarget.scrollHeight <= lastTarget.clientHeight ||
-        (!isReversed(lastTarget) && lastTarget.scrollTop <= 0)
-      ) {
+      const start = isReversed(lastTarget) ? reversedScrollStart(lastTarget) : 0
+      if (lastTarget.scrollHeight <= lastTarget.clientHeight || lastTarget.scrollTop <= start) {
         set(false)
       }
     },
