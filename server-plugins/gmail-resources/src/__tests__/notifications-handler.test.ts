@@ -74,6 +74,8 @@ import gmailResources from '../index'
 
 const RECIPIENT = 'recipient' as AccountUuid
 const EMAIL = 'recipient@example.test'
+const SECOND_RECIPIENT = 'second-recipient' as AccountUuid
+const SECOND_EMAIL = 'second@example.test'
 const PROJECT = 'project' as Ref<Space>
 const COMMENT_AUTHOR = 'comment-author'
 const ISSUE_CLASS = 'tracker:class:Issue' as Ref<Class<Doc>>
@@ -100,19 +102,16 @@ function makeNotification (id: string, type: string): TxCreateDoc<InboxNotificat
   )
 }
 
-addStringsLoader(notificationId, async () => ({
-  string: {
-    MailStatus: 'Status',
-    MailPriorityMedium: 'Medium',
-    MailPriorityHigh: 'High',
-    MailIssueUpdated: 'Issue updated',
-    MailIssueCommented: 'New issue comment',
-    MailChangeModified: 'Changed',
-    MailEarlierActivity: 'Earlier activity',
-    MailOpenIssue: 'Open issue',
-    CommonNotificationChangedProperty: 'Priority'
-  }
-}))
+addStringsLoader(notificationId, async (language) =>
+  language === 'de' || language === 'de-DE'
+    ? await import('../../../../plugins/notification-assets/lang/de.json')
+    : {
+        string: {
+          ...(await import('../../../../plugins/notification-assets/lang/en.json')).string,
+          CommonNotificationChangedProperty: 'Priority'
+        }
+      }
+)
 
 describe('NotificationsHandler', () => {
   const originalFetch = globalThis.fetch
@@ -177,6 +176,13 @@ describe('NotificationsHandler', () => {
       expected: 'Priority: Medium → High'
     },
     {
+      previous: 'todo',
+      history: false,
+      member: true,
+      recipientLocales: true,
+      expected: 'Status: Todo → In progress'
+    },
+    {
       previous: undefined,
       history: true,
       member: true,
@@ -186,7 +192,7 @@ describe('NotificationsHandler', () => {
     }
   ])(
     'leads issue mail with the status transition before earlier comments ($expected, history $history, member $member, later status $laterStatus)',
-    async ({ previous, history, member, expected, commentEvent, laterStatus, longComment, priorityEvent }) => {
+    async ({ previous, history, member, expected, commentEvent, laterStatus, longComment, priorityEvent, recipientLocales }) => {
       const type = 'tracker:notification:Issue_status'
       const message = {
         _id: 'status-change',
@@ -282,7 +288,65 @@ describe('NotificationsHandler', () => {
       } as unknown as TriggerControl
 
       const resources = await gmailResources()
-      await resources.trigger.NotificationsHandler([tx], control)
+      const notify: (
+        notifications: Array<TxCreateDoc<InboxNotification>>,
+        control: TriggerControl,
+        locales?: ReadonlyMap<AccountUuid, string>
+      ) => Promise<unknown> = resources.trigger.NotificationsHandler
+      if (recipientLocales === true) {
+        const second = makeNotification('second-status-notification', type)
+        second.objectClass = tx.objectClass
+        second.attributes = { ...tx.attributes, user: SECOND_RECIPIENT }
+        mockGetReceiversInfo.mockResolvedValue([
+          { account: RECIPIENT, socialIds: ['recipient-social'] },
+          { account: SECOND_RECIPIENT, socialIds: ['second-social'] }
+        ])
+        mockGetEmployeeByAcc.mockImplementation(async (recipient: AccountUuid) => ({ _id: recipient }))
+        control.lowLevel.rawFindAll = jest.fn().mockImplementation(async (_domain, query) => [
+          { value: query.attachedTo === RECIPIENT ? EMAIL : SECOND_EMAIL }
+        ])
+
+        await notify([tx, second], control, new Map([
+          [RECIPIENT, 'DE-de'],
+          [SECOND_RECIPIENT, 'en']
+        ]))
+
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+        const [german, english] = fetchMock.mock.calls.map(([, request]) => JSON.parse(request.body as string))
+        expect(german).toMatchObject({
+          to: [EMAIL],
+          subject: expect.stringContaining('Vorgang aktualisiert'),
+          text: expect.stringContaining('Vorgang öffnen: https://app.example.test'),
+          html: expect.stringContaining('Vorgang aktualisiert')
+        })
+        expect(german.text).toContain('Vorgang aktualisiert')
+        expect(german.html).toContain('Vorgang öffnen</a>')
+        expect(english).toMatchObject({
+          to: [SECOND_EMAIL],
+          subject: expect.stringContaining('Issue updated'),
+          text: expect.stringContaining('Open issue: https://app.example.test'),
+          html: expect.stringContaining('Issue updated')
+        })
+        expect(english.text).toContain('Issue updated')
+        expect(english.html).toContain('Open issue</a>')
+
+        for (const locales of [
+          new Map([[RECIPIENT, '']]),
+          new Map([[RECIPIENT, 'xx-XX']]),
+          // An unavailable preference is omitted by the caller.
+          new Map<AccountUuid, string>()
+        ]) {
+          fetchMock.mockClear()
+          await notify([tx], control, locales)
+          expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
+            subject: type,
+            text: expect.stringContaining('Open issue: https://app.example.test')
+          })
+        }
+        return
+      }
+
+      await notify([tx], control)
 
       expect(fetchMock).toHaveBeenCalledTimes(1)
       const mail = JSON.parse(fetchMock.mock.calls[0][1].body as string)
