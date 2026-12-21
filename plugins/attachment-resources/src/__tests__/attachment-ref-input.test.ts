@@ -74,11 +74,11 @@ async function settle (): Promise<void> {
 }
 
 function deferred<T> (): { promise: Promise<T>, resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {}
-  const promise = new Promise<T>((res) => {
-    resolve = res
+  let settle: (value: T) => void = () => {}
+  const promise = new Promise<T>((resolve) => {
+    settle = resolve
   })
-  return { promise, resolve }
+  return { promise, resolve: settle }
 }
 
 describe('comment composer file handling', () => {
@@ -429,7 +429,7 @@ describe('comment composer file handling', () => {
     composer.$on('message', message)
     paste([new File(['image'], 'first.webp', { type: 'image/webp' })])
     await settle()
-    const save = deferred<void>()
+    const save = deferred<undefined>()
     mockAddCollection.mockImplementationOnce(async () => await save.promise)
     sendButton().click()
     await settle()
@@ -460,7 +460,7 @@ describe('comment composer file handling', () => {
     composer.$set({ inlineImages: false })
     paste([new File(['file'], 'file.txt', { type: 'text/plain' })])
     await settle()
-    const edit = deferred<void>()
+    const edit = deferred<undefined>()
     const message = jest.fn(() => {
       composer.$set({ loading: true })
       void edit.promise.then(() => composer.$set({ loading: false }))
@@ -568,7 +568,7 @@ describe('comment composer file handling', () => {
     refresh([stored])
     paste([new File(['image'], 'new.webp', { type: 'image/webp' })])
     await settle()
-    const removal = deferred<void>()
+    const removal = deferred<undefined>()
     mockRemoveCollection.mockImplementationOnce(async () => await removal.promise)
     const message = jest.fn()
     composer.$on('message', message)
@@ -690,7 +690,7 @@ describe('comment composer file handling', () => {
   })
 
   it('pins an upload context across an asynchronous upload guard', async () => {
-    const guard = deferred<void>()
+    const guard = deferred<undefined>()
     setUploadGuard(async () => await guard.promise)
     paste([new File(['file'], 'file.txt', { type: 'text/plain' })])
     await settle()
