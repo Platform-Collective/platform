@@ -7,6 +7,7 @@ import tracker from '@hcengineering/tracker'
 import type * as ui from '@hcengineering/ui'
 import { closeTooltip, tooltipstore } from '@hcengineering/ui'
 import { get } from 'svelte/store'
+import type * as svelteStore from 'svelte/store'
 
 import ActionRequestInput from '../components/ActionRequestInput.svelte'
 import Frame from './PopupFrame.svelte'
@@ -20,7 +21,7 @@ jest.mock('@hcengineering/ui', () => ({
   ...jest.requireActual<Pick<typeof ui, 'tooltip' | 'tooltipstore' | 'closeTooltip'>>(
     '../../../../packages/ui/src/tooltips'
   ),
-  deviceOptionsStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').writable({ minWidth: false }),
+  deviceOptionsStore: jest.requireActual<typeof svelteStore>('svelte/store').writable({ minWidth: false }),
   get IconInfo () {
     return Frame
   },
