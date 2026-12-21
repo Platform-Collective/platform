@@ -294,28 +294,6 @@ export function createModel (builder: Builder): void {
     actionRequestModel.ids.ResponseGiven
   )
 
-  builder.createDoc(
-    notification.class.NotificationType,
-    core.space.Model,
-    {
-      hidden: false,
-      objectClass: actionRequest.class.ActionRequest,
-      txClasses: [],
-      generated: false,
-      group: actionRequestModel.ids.ActionRequestNotificationGroup,
-      label: actionRequest.string.ResponseReminder,
-      allowedForAuthor: true,
-      defaultEnabled: true,
-      templates: {
-        textTemplate: 'Response still requested on {doc}',
-        htmlTemplate: '<p>Response still requested on <b>{doc}</b></p>',
-        subjectTemplate: 'Reminder: {doc}'
-      }
-    },
-    actionRequestModel.ids.ResponseReminder
-  )
-
-
   builder.createDoc(core.class.DomainIndexConfiguration, core.space.Model, {
     domain: DOMAIN_ACTION_REQUEST,
     indexes: [
