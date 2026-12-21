@@ -3,7 +3,7 @@
   import type { Ref } from '@hcengineering/core'
   import { Card, getClient, MessageBox } from '@hcengineering/presentation'
   import { Button, EditBox, Label, Loading, showPopup } from '@hcengineering/ui'
-  import workbench, {
+  import {
     indexProjectFolders,
     projectFolderPath,
     type ProjectFolder,

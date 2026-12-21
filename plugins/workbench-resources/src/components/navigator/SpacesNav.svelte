@@ -35,7 +35,8 @@
     type ProjectFolderTree,
     type SpacesNavModel
   } from '@hcengineering/workbench'
-  import { createEventDispatcher, onMount } from 'svelte'
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte'
+  import { writable } from 'svelte/store'
   import { InboxNotificationsClientImpl } from '@hcengineering/notification-resources'
   import { DocNotifyContext, InboxNotification } from '@hcengineering/notification'
 
@@ -55,7 +56,7 @@
   export let separate: boolean = false
 
   const client = getClient()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ open: undefined }>()
 
   const addSpace = (addSpaceLabel: IntlString, createComponent: AnyComponent): Action => ({
     label: addSpaceLabel,
@@ -183,35 +184,38 @@
     return result
   }
 
-  let visibleIf: ((space: Space) => Promise<boolean>) | undefined
+  const filteredSpaces = writable<Space[]>([])
+  let filterGeneration = 0
 
-  $: if (model.visibleIf) {
-    getResource(model.visibleIf).then((r) => {
-      visibleIf = r
-    })
-  }
+  onDestroy(() => {
+    filterGeneration++
+  })
 
-  let filteredSpaces: Space[] = []
-
-  async function updateSpaces(spaces: Space[], visibleIf: (space: Space) => Promise<boolean>): Promise<void> {
-    const result: Space[] = []
-    for (const s of spaces) {
-      if (await visibleIf(s)) {
-        result.push(s)
-      }
+  async function updateSpaces(spaces: Space[], rule: SpacesNavModel['visibleIf']): Promise<void> {
+    const generation = ++filterGeneration
+    if (rule === undefined) {
+      filteredSpaces.set(spaces)
+      return
     }
-    filteredSpaces = result
+
+    try {
+      const visibleIf = await getResource(rule)
+      const result: Space[] = []
+      for (const space of spaces) {
+        if (generation !== filterGeneration) return
+        if (await visibleIf(space)) result.push(space)
+      }
+      if (generation === filterGeneration) filteredSpaces.set(result)
+    } catch {
+      if (generation === filterGeneration) filteredSpaces.set([])
+    }
   }
 
-  $: if (visibleIf) {
-    updateSpaces(spaces, visibleIf)
-  } else {
-    filteredSpaces = spaces
-  }
-  $: visibleSpace = filteredSpaces.find((fs) => fs._id === currentSpace)
+  $: void updateSpaces(spaces, model.visibleIf)
+  $: visibleSpace = $filteredSpaces.find((fs) => fs._id === currentSpace)
   $: folderChildren = indexProjectFolders(projectFolders?.folders ?? [])
-  $: folderProjects = projectFolders === null ? new Map() : placeVisibleProjects(projectFolders, filteredSpaces)
-  $: empty = filteredSpaces.length === 0 && (projectFolders?.folders.length ?? 0) === 0
+  $: folderProjects = projectFolders === null ? new Map() : placeVisibleProjects(projectFolders, $filteredSpaces)
+  $: empty = $filteredSpaces.length === 0 && (projectFolders?.folders.length ?? 0) === 0
   $: visible =
     visibleSpace !== undefined &&
     (currentSpecial !== undefined || currentFragment !== undefined || currentFragment !== '') &&
@@ -251,7 +255,7 @@
       />
     </ProjectFolderBranch>
   {:else}
-    {#each filteredSpaces as space, i (space._id)}
+    {#each $filteredSpaces as space, i (space._id)}
       {#if separate && model.specials && i !== 0}<TreeSeparator line />{/if}
       <SpacesNavItem
         {model}
