@@ -75,6 +75,7 @@ import { createStorageDataAdapter } from './blobStorage'
 import { CommunicationMiddleware, type CommunicationApiFactory } from './communication'
 
 import { GifMiddleware } from '@hcengineering/server-gif'
+import { ActionRequestGuardMiddleware } from '@hcengineering/server-action-request-resources'
 import { RatingMiddleware } from '@hcengineering/server-rating'
 
 /**
@@ -155,6 +156,7 @@ export function createServerPipeline (
         SpaceSecurityMiddleware.create(opt.adapterSecurity ?? false, ctx, context, next),
       SpacePermissionsMiddleware.create,
       GuestPermissionsMiddleware.create,
+      ActionRequestGuardMiddleware.create,
       ConfigurationMiddleware.create,
       ContextNameMiddleware.create,
       MarkDerivedEntryMiddleware.create,
