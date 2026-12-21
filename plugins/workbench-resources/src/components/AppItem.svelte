@@ -51,7 +51,7 @@
   disabled={loading}
   aria-disabled={loading || disabled}
   aria-describedby={descriptionId}
-  use:tooltip={{ label: tooltipLabel ?? label, aria: disabledReason === undefined, focus: true }}
+  use:tooltip={{ label: tooltipLabel ?? label }}
   on:click={clickHandler}
   on:click
 >
