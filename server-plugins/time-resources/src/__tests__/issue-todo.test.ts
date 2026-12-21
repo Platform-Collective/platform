@@ -4,13 +4,20 @@ import contact from '@hcengineering/contact'
 import type { Person } from '@hcengineering/contact'
 import core, { TxFactory, TxProcessor } from '@hcengineering/core'
 import type { Class, Data, Doc, Ref, StatusCategory, Tx, TxCreateDoc, TxCUD } from '@hcengineering/core'
+import gmail from '@hcengineering/gmail'
 import notification, {
-  NOTIFICATION_PROVIDER_SUPPRESSIONS,
   type InboxNotification,
-  type NotificationProvider
+  type NotificationType,
+  type NotificationTypeSetting
 } from '@hcengineering/notification'
 import type { TriggerControl } from '@hcengineering/server-core'
-import { AvailableProvidersCacheKey, type NotifyResult } from '@hcengineering/server-notification-resources'
+import gmailResources from '@hcengineering/server-gmail-resources'
+import type { ReceiverInfo, SenderInfo } from '@hcengineering/server-notification'
+import {
+  getCommonNotificationTxes,
+  isShouldNotifyTx,
+  NotificationProviderControl
+} from '@hcengineering/server-notification-resources'
 import task from '@hcengineering/task'
 import time from '@hcengineering/time'
 import type { ToDo, WorkSlot } from '@hcengineering/time'
@@ -19,15 +26,26 @@ import type { Issue, IssueStatus } from '@hcengineering/tracker'
 
 import { IssueToDoFactory, OnToDoCreate } from '../index'
 
-const EMAIL_PROVIDER = 'gmail:providers:EmailNotificationProvider' as Ref<NotificationProvider>
-const mockIsShouldNotifyTx = jest.fn()
+const EMAIL_PROVIDER = gmail.providers.EmailNotificationProvider
+const ISSUE_STATUS_TYPE = 'notification:class:NotificationType_tracker:class:Issue_status' as Ref<NotificationType>
+const RECIPIENT_EMAIL = 'recipient@example.test'
+const mockGetContentByTemplate = jest.fn()
+const mockGetNotificationProviderControl = jest.fn()
+const mockGetReceiversInfo = jest.fn()
+let providerControl: NotificationProviderControl
+
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  getMetadata: () => 'http://mail.test'
+}))
 
 jest.mock('@hcengineering/server-notification-resources', () => ({
   ...jest.requireActual('@hcengineering/server-notification-resources'),
+  getContentByTemplate: (...args: unknown[]) => mockGetContentByTemplate(...args),
   getNotificationContent: async () => ({}),
-  getNotificationProviderControl: async () => ({}),
-  getSenderInfo: async () => ({ socialId: 'author' }),
-  isShouldNotifyTx: (...args: unknown[]) => mockIsShouldNotifyTx(...args)
+  getNotificationProviderControl: (...args: unknown[]) => mockGetNotificationProviderControl(...args),
+  getReceiversInfo: (...args: unknown[]) => mockGetReceiversInfo(...args),
+  getSenderInfo: async () => ({ socialId: 'author' })
 }))
 
 function makeTodo (id: string, overrides: Partial<ToDo> = {}): ToDo {
@@ -58,14 +76,59 @@ function matches (doc: Record<string, unknown>, query: Record<string, unknown>):
 function makeControl (
   todos: ToDo[] = [],
   classic = true,
-  workslots: WorkSlot[] = []
+  workslots: WorkSlot[] = [],
+  issueEmailEnabled = true
 ): {
   control: TriggerControl
   issue: Issue
   changeStatus: (category: Ref<StatusCategory>, assignee?: Ref<Person> | null) => Promise<Tx[]>
+  changeAssignee: (assignee: Ref<Person>) => Promise<Tx[]>
   apply: jest.Mock
 } {
   const factory = new TxFactory(core.account.System)
+  const issueTypes: NotificationType[] = [
+    {
+      _id: tracker.ids.AssigneeNotification,
+      _class: notification.class.NotificationType,
+      space: core.space.Model,
+      field: 'assignee',
+      txClasses: [core.class.TxCreateDoc, core.class.TxUpdateDoc],
+      objectClass: tracker.class.Issue,
+      onlyOwn: true,
+      defaultEnabled: true
+    },
+    {
+      _id: ISSUE_STATUS_TYPE,
+      _class: notification.class.NotificationType,
+      space: core.space.Model,
+      field: 'status',
+      txClasses: [core.class.TxUpdateDoc],
+      objectClass: tracker.class.Issue,
+      defaultEnabled: true
+    }
+  ] as unknown as NotificationType[]
+  const todoType = {
+    _id: time.ids.ToDoCreated,
+    _class: notification.class.NotificationType,
+    space: core.space.Model,
+    txClasses: [core.class.TxCreateDoc],
+    objectClass: time.class.ProjectToDo,
+    onlyOwn: true,
+    defaultEnabled: false
+  } as unknown as NotificationType
+  const types = [...issueTypes, todoType]
+  providerControl = new NotificationProviderControl(
+    [],
+    [tracker.ids.AssigneeNotification, ISSUE_STATUS_TYPE].map((type) => ({
+      _id: `${type}-setting`,
+      _class: notification.class.NotificationTypeSetting,
+      space: core.space.Workspace,
+      attachedTo: EMAIL_PROVIDER,
+      type,
+      createdBy: 'recipient-social',
+      enabled: issueEmailEnabled
+    })) as unknown as NotificationTypeSetting[]
+  )
   const issue = {
     _id: 'issue' as Ref<Issue>,
     _class: tracker.class.Issue,
@@ -90,15 +153,20 @@ function makeControl (
         broadcast: { txes: [], targets: {} }
       },
       error: jest.fn(),
+      info: jest.fn(),
+      warn: jest.fn(),
       with: async (_name: string, _params: unknown, fn: () => Promise<unknown>) => await fn()
     },
     cache: new Map(),
     contextCache: new Map(),
     removedMap: new Map(),
     txes: [],
+    lowLevel: { rawFindAll: jest.fn(async () => [{ value: RECIPIENT_EMAIL }]) },
     hierarchy: {
       isDerived: (actual: string, expected: string) =>
-        actual === expected || (actual === time.class.ProjectToDo && expected === time.class.ToDo)
+        actual === expected || (actual === time.class.ProjectToDo && expected === time.class.ToDo),
+      getBaseClass: (actual: string) => actual,
+      hasMixin: () => false
     },
     txFactory: factory,
     modelDb: {
@@ -106,7 +174,27 @@ function makeControl (
         if (_class === task.class.ProjectType) return [{ classic }]
         if (_class === core.class.Status) return [{ category }]
         return []
-      })
+      }),
+      findAllSync: jest.fn((_class: Ref<Class<Doc>>) => {
+        if (_class === notification.class.NotificationProvider) {
+          return [
+            { _id: notification.providers.InboxNotificationProvider, defaultEnabled: true },
+            { _id: EMAIL_PROVIDER, defaultEnabled: true }
+          ]
+        }
+        if (_class === notification.class.NotificationType) return types
+        if (_class === notification.class.NotificationProviderDefaults) {
+          return [
+            {
+              provider: notification.providers.InboxNotificationProvider,
+              ignoredTypes: [],
+              enabledTypes: [time.ids.ToDoCreated]
+            }
+          ]
+        }
+        return []
+      }),
+      getObject: jest.fn((id: Ref<NotificationType>) => types.find((type) => type._id === id))
     },
     findAll: jest.fn(async (_ctx: unknown, _class: Ref<Class<Doc>>, query: Record<string, unknown>) => {
       if (_class === task.class.Project) return [{ _id: issue.space, type: 'project-type' }]
@@ -115,6 +203,7 @@ function makeControl (
         return [{ _id: issue.assignee, personUuid: 'recipient-account', role: 'USER' }]
       }
       if (_class === contact.class.PersonSpace) return [{ _id: 'person-space' }]
+      if (_class === contact.class.SocialIdentity) return [{ _id: 'recipient-social' }]
       if (_class === core.class.Space) {
         return [{ _id: issue.space, _class: core.class.Space, members: ['account'] }]
       }
@@ -149,20 +238,112 @@ function makeControl (
       }
       const tx = factory.createTxUpdateDoc(issue._class, issue.space, issue._id, operations)
       history.push(tx)
+      control.txes.push(tx)
+      return await IssueToDoFactory(tx, control)
+    },
+    changeAssignee: async (assignee) => {
+      const tx = factory.createTxUpdateDoc(issue._class, issue.space, issue._id, { assignee })
+      issue.assignee = assignee
+      history.push(tx)
+      control.txes.push(tx)
       return await IssueToDoFactory(tx, control)
     }
   }
 }
 
-describe('issue todo status automation', () => {
-  beforeEach(() => {
-    const type = { _id: 'time:notification:ToDoNotification' }
-    mockIsShouldNotifyTx.mockReset().mockResolvedValue(
-      new Map([
-        [notification.providers.InboxNotificationProvider, [type]],
-        [EMAIL_PROVIDER, [type]]
-      ]) as NotifyResult
+function getReceiverInfo (issue: Issue): ReceiverInfo {
+  return {
+    account: 'recipient-account',
+    socialIds: ['recipient-social'],
+    space: 'person-space',
+    employee: issue.assignee,
+    role: 'USER'
+  } as unknown as ReceiverInfo
+}
+
+async function createIssueNotification (
+  control: TriggerControl,
+  issue: Issue,
+  originTx: TxCUD<Issue>
+): Promise<TxCreateDoc<InboxNotification>> {
+  const receiver = getReceiverInfo(issue)
+  const notifyResult = await isShouldNotifyTx(control, originTx, issue, receiver, true, false, providerControl)
+  const txes = await getCommonNotificationTxes(
+    control.ctx,
+    control,
+    issue,
+    {},
+    receiver,
+    { socialId: 'author' } as SenderInfo,
+    issue._id,
+    issue._class,
+    issue.space,
+    originTx.modifiedOn,
+    notifyResult,
+    notification.class.CommonInboxNotification,
+    originTx
+  )
+  const notificationTx = txes.find(
+    (tx): tx is TxCreateDoc<InboxNotification> =>
+      tx._class === core.class.TxCreateDoc &&
+      (tx as TxCreateDoc<Doc>).objectClass === notification.class.CommonInboxNotification
+  )
+  if (notificationTx === undefined) throw new Error('Issue inbox notification was not created')
+  return notificationTx
+}
+
+function createManualTodo (control: TriggerControl, automaticTodo: TxCreateDoc<Doc>): TxCreateDoc<Doc> {
+  return control.txFactory.createTxCreateDoc(
+    automaticTodo.objectClass,
+    automaticTodo.objectSpace,
+    { ...automaticTodo.attributes, title: 'Manual Planner item' },
+    'manual-todo' as Ref<Doc>
+  )
+}
+
+function getPlannerNotifications (apply: jest.Mock): Array<TxCreateDoc<InboxNotification>> {
+  return apply.mock.calls
+    .flatMap((call) => call[1] as Tx[])
+    .filter(
+      (tx): tx is TxCreateDoc<InboxNotification> =>
+        tx._class === core.class.TxCreateDoc &&
+        (tx as TxCreateDoc<Doc>).objectClass === notification.class.CommonInboxNotification
     )
+}
+
+interface Delivery {
+  subject: string
+  to: string[]
+}
+
+async function deliver (
+  control: TriggerControl,
+  notifications: Array<TxCreateDoc<InboxNotification>>
+): Promise<Delivery[]> {
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+  globalThis.fetch = fetchMock
+  const resources = await gmailResources()
+  await resources.trigger.NotificationsHandler(notifications, control)
+  return fetchMock.mock.calls.map((call) => JSON.parse(call[1].body as string) as Delivery)
+}
+
+describe('issue todo status automation', () => {
+  const originalFetch = globalThis.fetch
+
+  beforeEach(() => {
+    mockGetContentByTemplate.mockReset().mockImplementation(async (_doc: unknown, _sender: unknown, type: string) => ({
+      text: `email for ${type}`,
+      html: `<p>email for ${type}</p>`,
+      subject: type
+    }))
+    mockGetNotificationProviderControl.mockReset().mockImplementation(async () => providerControl)
+    mockGetReceiversInfo.mockReset().mockResolvedValue([
+      { account: 'recipient-account', socialIds: ['recipient-social'] }
+    ])
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
   })
 
   it.each([task.statusCategory.ToDo, task.statusCategory.Active])(
@@ -248,26 +429,51 @@ describe('issue todo status automation', () => {
     expect(creates).toHaveLength(1)
   })
 
-  it('suppresses email for a Planner item generated by an issue update', async () => {
-    const { control, changeStatus, apply } = makeControl()
+  it.each([
+    {
+      issueEmailEnabled: true,
+      expectedReasons: [tracker.ids.AssigneeNotification, time.ids.ToDoCreated]
+    },
+    {
+      issueEmailEnabled: false,
+      expectedReasons: [time.ids.ToDoCreated, time.ids.ToDoCreated]
+    }
+  ])(
+    'routes reassignment mail correctly when issue email is $issueEmailEnabled',
+    async ({ issueEmailEnabled, expectedReasons }) => {
+      const { control, issue, changeAssignee } = makeControl([], true, [], issueEmailEnabled)
+      const txes = await changeAssignee('other-employee' as Ref<Person>)
+      const automaticTodo = txes.find(
+        (tx): tx is TxCreateDoc<Doc> =>
+          tx._class === core.class.TxCreateDoc && (tx as TxCreateDoc<Doc>).objectClass === time.class.ProjectToDo
+      )
+      if (automaticTodo === undefined) throw new Error('Automatic Planner item was not created')
+      const manualTodo = createManualTodo(control, automaticTodo)
+
+      await OnToDoCreate([automaticTodo, manualTodo], control)
+      const issueNotification = await createIssueNotification(control, issue, control.txes[0] as TxCUD<Issue>)
+      const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(control.apply as jest.Mock)])
+
+      expect(deliveries.map((delivery) => delivery.subject)).toEqual(expectedReasons)
+      expect(deliveries.map((delivery) => delivery.to)).toEqual(expectedReasons.map(() => [RECIPIENT_EMAIL]))
+    }
+  )
+
+  it('suppresses the Planner copy for a status update with an eligible issue email', async () => {
+    const { control, issue, changeStatus, apply } = makeControl()
     await changeStatus(task.statusCategory.Active)
     const automaticTodo = (apply.mock.calls[0] as unknown as [unknown, TxCreateDoc<Doc>[]])[1][0]
     apply.mockClear()
 
     await OnToDoCreate([automaticTodo], control)
+    const issueNotification = await createIssueNotification(control, issue, control.txes[0] as TxCUD<Issue>)
+    const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(apply)])
 
-    const notificationCall = apply.mock.calls[apply.mock.calls.length - 1] as unknown as [
-      unknown,
-      Array<TxCreateDoc<InboxNotification>>
-    ]
-    const notificationTx = notificationCall[1][0]
-    expect(notificationTx.objectClass).toBe(notification.class.CommonInboxNotification)
-    expect(control.contextCache.get(NOTIFICATION_PROVIDER_SUPPRESSIONS)?.get(notificationTx.objectId)).toEqual([
-      EMAIL_PROVIDER
-    ])
+    expect(deliveries.map((delivery) => delivery.subject)).toEqual([ISSUE_STATUS_TYPE])
+    expect(deliveries.map((delivery) => delivery.to)).toEqual([[RECIPIENT_EMAIL]])
   })
 
-  it('preserves email provider precedence for a Planner item created with an issue', async () => {
+  it('keeps existing email eligibility for Planner items created with an issue', async () => {
     const { control, issue, apply } = makeControl()
     const createTx = control.txFactory.createTxCreateDoc(
       tracker.class.Issue,
@@ -275,19 +481,26 @@ describe('issue todo status automation', () => {
       { title: issue.title, status: 'status', assignee: issue.assignee } as unknown as Data<Issue>,
       issue._id
     )
+    control.txes.push(createTx)
     await IssueToDoFactory(createTx, control)
     const automaticTodo = (apply.mock.calls[0] as unknown as [unknown, TxCreateDoc<Doc>[]])[1][0]
+    const manualTodo = createManualTodo(control, automaticTodo)
     apply.mockClear()
 
-    await OnToDoCreate([automaticTodo], control)
+    await OnToDoCreate([automaticTodo, manualTodo], control)
+    const issueNotification = await createIssueNotification(control, issue, createTx)
+    const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(apply)])
 
-    const notificationCall = apply.mock.calls[apply.mock.calls.length - 1] as unknown as [
-      unknown,
-      Array<TxCreateDoc<InboxNotification>>
-    ]
-    const notificationTx = notificationCall[1][0]
-    expect(control.contextCache.get(NOTIFICATION_PROVIDER_SUPPRESSIONS)?.get(notificationTx.objectId)).toBeUndefined()
-    expect(control.contextCache.get(AvailableProvidersCacheKey)?.get(notificationTx.objectId)).toContain(EMAIL_PROVIDER)
+    expect(deliveries.map((delivery) => delivery.subject)).toEqual([
+      tracker.ids.AssigneeNotification,
+      time.ids.ToDoCreated,
+      time.ids.ToDoCreated
+    ])
+    expect(deliveries.map((delivery) => delivery.to)).toEqual([
+      [RECIPIENT_EMAIL],
+      [RECIPIENT_EMAIL],
+      [RECIPIENT_EMAIL]
+    ])
   })
 
   it('does nothing when backlog has no pending todos', async () => {
