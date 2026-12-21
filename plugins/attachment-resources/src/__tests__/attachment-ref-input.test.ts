@@ -24,7 +24,10 @@ const mockQuery = jest.fn<
   undefined,
   [Ref<Class<Attachment>>, { attachedTo: Ref<Doc>, _id?: unknown }, (docs: Attachment[]) => void]
 >()
-const mockRemoveCollection = jest.fn(async () => {})
+const mockRemoveCollection = jest.fn<
+  Promise<void>,
+  [Ref<Class<Attachment>>, Ref<Space>, Ref<Attachment>, Ref<Doc>, Ref<Class<Doc>>, string]
+>(async () => {})
 
 jest.mock('../../../../packages/presentation/src/filetypes', () => ({ getFileMetadata: async () => ({}) }))
 jest.mock('@hcengineering/presentation', () => ({
