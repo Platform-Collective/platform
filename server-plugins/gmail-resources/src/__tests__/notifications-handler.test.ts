@@ -301,7 +301,7 @@ describe('NotificationsHandler', () => {
           { account: RECIPIENT, socialIds: ['recipient-social'] },
           { account: SECOND_RECIPIENT, socialIds: ['second-social'] }
         ])
-        mockGetEmployeeByAcc.mockImplementation(async (recipient: AccountUuid) => ({ _id: recipient }))
+        mockGetEmployeeByAcc.mockImplementation(async (_control: TriggerControl, recipient: AccountUuid) => ({ _id: recipient }))
         control.lowLevel.rawFindAll = jest.fn().mockImplementation(async (_domain, query) => [
           { value: query.attachedTo === RECIPIENT ? EMAIL : SECOND_EMAIL }
         ])
@@ -313,8 +313,9 @@ describe('NotificationsHandler', () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(2)
         const [german, english] = fetchMock.mock.calls.map(([, request]) => JSON.parse(request.body as string))
+        expect(german.to).toEqual([EMAIL])
+        expect(english.to).toEqual([SECOND_EMAIL])
         expect(german).toMatchObject({
-          to: [EMAIL],
           subject: expect.stringContaining('Vorgang aktualisiert'),
           text: expect.stringContaining('Vorgang öffnen: https://app.example.test'),
           html: expect.stringContaining('Vorgang aktualisiert')
@@ -322,7 +323,6 @@ describe('NotificationsHandler', () => {
         expect(german.text).toContain('Vorgang aktualisiert')
         expect(german.html).toContain('Vorgang öffnen</a>')
         expect(english).toMatchObject({
-          to: [SECOND_EMAIL],
           subject: expect.stringContaining('Issue updated'),
           text: expect.stringContaining('Open issue: https://app.example.test'),
           html: expect.stringContaining('Issue updated')
