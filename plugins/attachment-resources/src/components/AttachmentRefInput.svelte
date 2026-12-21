@@ -458,6 +458,7 @@
     } else {
       await client.addCollection(attachment.class.Attachment, space, objectId, _class, 'attachments', doc, doc._id)
     }
+    uploadContexts.delete(doc.file)
     newAttachments.delete(doc._id)
     return true
   }
@@ -511,6 +512,7 @@
         attachment.attachedToClass,
         'attachments'
       )
+      uploadContexts.delete(attachment.file)
     } else {
       await deleteUploadedFile(attachment.file)
     }
@@ -790,10 +792,18 @@
 
   async function onFileUploaded(
     { uuid, name, file, metadata }: FileUploadCallbackParams,
-    context: FileUploadContext
+    context: FileUploadContext,
+    targetObjectId: Ref<Doc>
   ): Promise<void> {
     try {
-      if (loading || submitting || persisting) {
+      if (
+        disposed ||
+        loading ||
+        submitting ||
+        persisting ||
+        objectId !== targetObjectId ||
+        getCurrentWorkspaceUuid() !== context.workspace
+      ) {
         await deleteFile(uuid, context.workspace, context.token).catch(reportAttachmentError)
         return
       }
@@ -808,10 +818,11 @@
   async function uploadWith(uploader: UploadHandlerDefinition): Promise<void> {
     if (loading || submitting) return
     const context = getFileUploadContext()
+    const attachmentObjectId = objectId
     const upload = await getResource(uploader.handler)
     const target = { objectId: docId ?? objectId, objectClass: docClass ?? _class }
     await upload({
-      onFileUploaded: async (params) => await onFileUploaded(params, context),
+      onFileUploaded: async (params) => await onFileUploaded(params, context, attachmentObjectId),
       target
     })
   }
