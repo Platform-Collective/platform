@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { type Class, type Doc, type Ref, type Space, type WorkspaceUuid } from '@hcengineering/core'
+import type { Attachment } from '@hcengineering/attachment'
+import type { Class, Doc, Ref, Space, WorkspaceUuid } from '@hcengineering/core'
 import { EmptyMarkup } from '@hcengineering/text'
 import { setMetadata } from '@hcengineering/platform'
 import presentation, { type getFileStorage, setUploadGuard } from '@hcengineering/presentation'
@@ -15,7 +16,14 @@ jest.mock('@hcengineering/text', () => ({
   ...jest.requireActual('@hcengineering/text'),
   ...jest.requireActual('../../../../foundations/core/packages/text/src/kit')
 }))
-const mockAddCollection = jest.fn(async () => {})
+const mockAddCollection = jest.fn<
+Promise<void>,
+[Ref<Class<Attachment>>, Ref<Space>, Ref<Doc>, Ref<Class<Doc>>, string, Attachment, Ref<Attachment>]
+>()
+const mockQuery = jest.fn<
+void,
+[Ref<Class<Attachment>>, { attachedTo: Ref<Doc>, _id?: unknown }, (docs: Attachment[]) => void]
+>()
 
 jest.mock('../../../../packages/presentation/src/filetypes', () => ({ getFileMetadata: async () => ({}) }))
 jest.mock('@hcengineering/presentation', () => ({
@@ -29,7 +37,7 @@ jest.mock('@hcengineering/presentation', () => ({
   },
   draftsStore: jest.requireActual('svelte/store').writable({}),
   getClient: () => ({ addCollection: mockAddCollection }),
-  createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
+  createQuery: () => ({ query: mockQuery, unsubscribe: jest.fn() }),
   isLinkPreviewEnabled: () => false
 }))
 jest.mock('@hcengineering/text-editor-resources', () => ({
@@ -378,6 +386,36 @@ describe('comment composer file handling', () => {
     expect(mockAddCollection).toHaveBeenCalledTimes(3)
     expect(message).toHaveBeenCalledTimes(1)
     expect(message.mock.calls[0][0].detail.attachments).toBe(2)
+  })
+
+  it('keeps the unsaved attachment after a live refresh during a partial save', async () => {
+    const message = jest.fn()
+    composer.$on('message', message)
+    composer.$set({ skipAttachmentsPreload: false })
+    await settle()
+    const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
+    if (refresh === undefined) throw new Error('Missing attachment subscription')
+    refresh([])
+    await settle()
+
+    paste(['first', 'second'].map((name) => new File(['image'], name + '.webp', { type: 'image/webp' })))
+    await settle()
+    mockAddCollection.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Save failed'))
+    sendButton().click()
+    await settle()
+    expect(mockAddCollection).toHaveBeenCalledTimes(2)
+    expect(message).not.toHaveBeenCalled()
+
+    const first = mockAddCollection.mock.calls[0][5]
+    const second = mockAddCollection.mock.calls[1][5]
+    refresh([first])
+    await settle()
+    sendButton().click()
+    await settle()
+
+    expect(mockAddCollection).toHaveBeenCalledTimes(3)
+    expect(mockAddCollection.mock.calls[2][6]).toBe(second._id)
+    expect(message.mock.calls[0]?.[0].detail.attachments).toBe(2)
   })
 
   it.each(['image/webp', 'image/png'])(
