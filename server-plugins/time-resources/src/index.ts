@@ -304,10 +304,26 @@ export async function OnToDoCreate (txes: TxCUD<Doc>[], control: TriggerControl)
     const senderInfo: SenderInfo = await getSenderInfo(control.ctx, tx.modifiedBy, control)
     const notificationControl = await getNotificationProviderControl(control.ctx, control)
     const notifyResult = await isShouldNotifyTx(control, createTx, todo, receiverInfo, true, false, notificationControl)
-    if (control.contextCache.has(AUTOMATIC_ISSUE_UPDATE_TODO + createTx._id)) {
-      notifyResult.coveredProviders = [
-        ...new Set([...(notifyResult.coveredProviders ?? []), gmail.providers.EmailNotificationProvider])
-      ]
+    const issueUpdateId = control.contextCache.get(AUTOMATIC_ISSUE_UPDATE_TODO + createTx._id) as Ref<Tx> | undefined
+    const issueUpdate = control.txes.find((tx) => tx._id === issueUpdateId) as TxUpdateDoc<Issue> | undefined
+    if (issueUpdate !== undefined) {
+      const issueNotifyResult = await isShouldNotifyTx(
+        control,
+        issueUpdate,
+        object,
+        receiverInfo,
+        true,
+        false,
+        notificationControl
+      )
+      if (
+        issueNotifyResult.has(notification.providers.InboxNotificationProvider) &&
+        issueNotifyResult.has(gmail.providers.EmailNotificationProvider)
+      ) {
+        notifyResult.coveredProviders = [
+          ...new Set([...(notifyResult.coveredProviders ?? []), gmail.providers.EmailNotificationProvider])
+        ]
+      }
     }
     const content = await getNotificationContent(tx, employee._id, senderInfo, todo, control)
     const data: Partial<Data<CommonInboxNotification>> = {
@@ -646,7 +662,7 @@ async function getCreateToDoTx (
   issue: Issue,
   user: Ref<Person>,
   control: TriggerControl,
-  fromIssueUpdate = false
+  updateTx?: TxUpdateDoc<Issue>
 ): Promise<Tx | undefined> {
   const data = await getIssueToDoData(issue, user, control)
   if (data === undefined) return
@@ -655,8 +671,8 @@ async function getCreateToDoTx (
     time.space.ToDos,
     data as Data<ProjectToDo>
   )
-  if (fromIssueUpdate) {
-    control.contextCache.set(AUTOMATIC_ISSUE_UPDATE_TODO + innerTx._id, true)
+  if (updateTx !== undefined) {
+    control.contextCache.set(AUTOMATIC_ISSUE_UPDATE_TODO + innerTx._id, updateTx._id)
   }
   innerTx.space = core.space.Tx
   const outerTx = control.txFactory.createTxCollectionCUD(issue._class, issue._id, time.space.ToDos, 'todos', innerTx)
@@ -667,7 +683,8 @@ async function getCreateToDoTx (
 async function changeIssueAssigneeHandler (
   control: TriggerControl,
   newAssignee: Ref<Person>,
-  issueId: Ref<Issue>
+  issueId: Ref<Issue>,
+  updateTx: TxUpdateDoc<Issue>
 ): Promise<Tx[]> {
   const issue = (await control.findAll(control.ctx, tracker.class.Issue, { _id: issueId }))[0]
   if (issue !== undefined) {
@@ -683,7 +700,7 @@ async function changeIssueAssigneeHandler (
         if (todo.doneOn != null) continue
         res.push(control.txFactory.createTxUpdateDoc(todo._class, todo.space, todo._id, { doneOn: now }))
       }
-      const tx = await getCreateToDoTx(issue, newAssignee, control, true)
+      const tx = await getCreateToDoTx(issue, newAssignee, control, updateTx)
       if (tx !== undefined) {
         res.push(tx)
       }
@@ -776,7 +793,7 @@ async function changeIssueStatusHandler (
         user: issue.assignee as Ref<Employee>
       })
       if (todos.length === 0) {
-        const tx = await getCreateToDoTx(issue, issue.assignee, control, true)
+        const tx = await getCreateToDoTx(issue, issue.assignee, control, updateTx)
         if (tx !== undefined) {
           await control.apply(control.ctx, [tx])
         }
@@ -848,7 +865,7 @@ async function updateIssueHandler (tx: TxUpdateDoc<Issue>, control: TriggerContr
   if (!type?.classic) return []
   const newAssignee = tx.operations.assignee
   if (newAssignee != null) {
-    res.push(...(await changeIssueAssigneeHandler(control, newAssignee, tx.objectId)))
+    res.push(...(await changeIssueAssigneeHandler(control, newAssignee, tx.objectId, tx)))
   }
   const newStatus = tx.operations.status
   if (newStatus !== undefined) {
