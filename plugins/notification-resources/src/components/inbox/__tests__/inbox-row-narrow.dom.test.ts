@@ -322,6 +322,8 @@ describe.each(narrowViewports)('full-screen inbox row at %i px', (width) => {
     expect(header.alignItems).toBe('center')
     expect(right.alignItems).toBe('center')
     expect(header.minWidth).toBe('0')
+    expect(header.overflow).toBe('hidden')
+    expect(styles(child(row().root, '.sender')).minWidth).toBe('0')
     expect(right.flexShrink).toBe('0')
   })
 
@@ -365,6 +367,7 @@ describe.each(desktopViewports)('desktop inbox preview at %i px', (width) => {
     expect(styles(excerpt).whiteSpace).toBe('nowrap')
     expect(styles(excerpt).getPropertyValue('-webkit-line-clamp')).toBe('')
     expect(styles(header).minHeight).toBe('')
+    expect(styles(header).overflow).toBe('')
     expect(styles(right).minHeight).toBe('')
     expect(separatorDisplay(mounted.row)).not.toBe('none')
   })
