@@ -15,7 +15,6 @@ import { createQuery, getClient, type LiveQuery } from '@hcengineering/presentat
 import {
   deviceOptionsStore as deviceInfo,
   getCurrentResolvedLocation,
-  locationToUrl,
   resolvedLocationStore,
   type AnyComponent,
   type Location
