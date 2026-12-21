@@ -27,7 +27,7 @@ import buildModel from '@hcengineering/model-all'
 import { createMongoAdapter, createMongoTxAdapter, shutdownMongo } from '@hcengineering/mongo'
 import { createPostgresAdapter, createPostgresTxAdapter } from '@hcengineering/postgres'
 import { shutdownPostgres } from '@hcengineering/postgres-base'
-import tracker, { type Project } from '@hcengineering/tracker'
+import tracker, { TimeReportDayType, type Project } from '@hcengineering/tracker'
 import platform, { PlatformError } from '@hcengineering/platform'
 import {
   createInMemoryAdapter,
@@ -240,6 +240,10 @@ describe('project folders', () => {
       modifiedOn: 1,
       modifiedBy: otherSocial,
       name: 'Workspace project',
+      identifier: 'WORK',
+      sequence: 0,
+      defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
+      type: tracker.ids.ClassingProjectType,
       description: '',
       private: false,
       archived: false,
@@ -379,6 +383,10 @@ describe('project folders', () => {
       modifiedOn: 1,
       modifiedBy: otherSocial,
       name: 'Shortcut project',
+      identifier: 'LINK',
+      sequence: 0,
+      defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
+      type: tracker.ids.ClassingProjectType,
       description: '',
       private: false,
       archived: false,
