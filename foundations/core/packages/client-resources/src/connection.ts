@@ -214,7 +214,7 @@ class Connection implements ClientConnection {
       }
       const staleFor = now - this.pingResponse
       const suspended = wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout
-      const missedHeartbeats = !wasHidden && staleFor >= pingTimeout * 2
+      const missedHeartbeats = !wasHidden && this.helloReceived && staleFor >= pingTimeout * 2
       if (suspended || missedHeartbeats) {
         if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
         return
