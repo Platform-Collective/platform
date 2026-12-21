@@ -505,11 +505,7 @@ describe('project folders', () => {
       return { ancestor, target, ancestorRevision: await revision(owner, ancestor) }
     }
 
-    async function makePublic (
-      owner: MeasureContext<SessionData>,
-      folderId: unknown,
-      revision: string
-    ): Promise<void> {
+    async function makePublic (owner: MeasureContext<SessionData>, folderId: unknown, revision: string): Promise<void> {
       await request(owner, { op: 'saveFolder', folderId, revision, name: 'Planning', parent: null, private: false })
     }
 

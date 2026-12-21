@@ -7,7 +7,10 @@ import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const presentation = resolve(__dirname, '..')
 
-function mountMessageBox (action: () => Promise<void>, retryOnError: boolean): {
+function mountMessageBox (
+  action: () => Promise<void>,
+  retryOnError: boolean
+): {
   close: jest.Mock
   submit: () => void
   button: HTMLButtonElement

@@ -112,7 +112,9 @@ function publicFolderIds (
 }
 
 function folderPath (folders: ReadonlyMap<Ref<ProjectFolder>, ProjectFolder>, id: Ref<ProjectFolder>): string {
-  return projectFolderPath(folders, id).map(({ name }) => name).join(' / ')
+  return projectFolderPath(folders, id)
+    .map(({ name }) => name)
+    .join(' / ')
 }
 
 function destinationConflict (
@@ -269,7 +271,9 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         parent: folder.parent,
         rank: folder.rank,
         private: folder.private === true,
-        ...(canManage ? { revision: folderRevision(folder, publicIds.has(folder._id)), isPublic: publicIds.has(folder._id) } : {})
+        ...(canManage
+          ? { revision: folderRevision(folder, publicIds.has(folder._id)), isPublic: publicIds.has(folder._id) }
+          : {})
       })),
       placements: placements.map(({ projectId, homeFolder }) => ({
         projectId,
@@ -390,7 +394,12 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         return { conflict: 'home', currentHome, path: currentHome === null ? null : folderPath(folders, currentHome) }
       }
       validateFolderParent(folders, folderId)
-      const conflict = destinationConflict(folders, folderId, params.expectedDestinationPublic, publicFolderIds(folders))
+      const conflict = destinationConflict(
+        folders,
+        folderId,
+        params.expectedDestinationPublic,
+        publicFolderIds(folders)
+      )
       if (conflict !== undefined) return conflict
       const tx =
         existing === undefined

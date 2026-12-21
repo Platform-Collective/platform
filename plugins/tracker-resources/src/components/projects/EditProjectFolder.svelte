@@ -74,7 +74,9 @@
     if (deleteRevision === undefined) return
     showPopup(MessageBox, {
       label: tracker.string.DeleteSharedProjectFolder,
-      labelStr: projectFolderPath(deleteById, id).map(({ name }) => name).join(' / '),
+      labelStr: projectFolderPath(deleteById, id)
+        .map(({ name }) => name)
+        .join(' / '),
       message: tracker.string.DeleteSharedProjectFolderConfirm,
       dangerous: true,
       retryOnError: false,
@@ -104,7 +106,11 @@
         expectedDestinationPublic
       })
     } catch (err) {
-      if (err instanceof ProjectFolderConflictError && err.conflict.conflict === 'destination' && parent === destination) {
+      if (
+        err instanceof ProjectFolderConflictError &&
+        err.conflict.conflict === 'destination' &&
+        parent === destination
+      ) {
         expectedDestinationPublic = err.conflict.isPublic
       }
       throw err

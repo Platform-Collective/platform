@@ -8,7 +8,11 @@
   import { watchProjectFolders } from '@hcengineering/workbench-resources'
   import { onMount } from 'svelte'
   import tracker from '../../plugin'
-  import { changeProjectFolder, projectFolderDestinationPublic, ProjectFolderConflictError } from './project-folder-actions'
+  import {
+    changeProjectFolder,
+    projectFolderDestinationPublic,
+    ProjectFolderConflictError
+  } from './project-folder-actions'
   import ProjectFolderPicker from './ProjectFolderPicker.svelte'
 
   export let project: Project

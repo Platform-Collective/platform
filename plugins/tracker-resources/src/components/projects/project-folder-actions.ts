@@ -2,7 +2,12 @@
 
 import type { Client, DomainParams, Ref } from '@hcengineering/core'
 import { PlatformError, Severity, Status } from '@hcengineering/platform'
-import { PROJECT_FOLDER_OPERATION, type ProjectFolder, type ProjectFolderConflict, type ProjectFolderTree } from '@hcengineering/workbench'
+import {
+  PROJECT_FOLDER_OPERATION,
+  type ProjectFolder,
+  type ProjectFolderConflict,
+  type ProjectFolderTree
+} from '@hcengineering/workbench'
 import { refreshProjectFolders } from '@hcengineering/workbench-resources'
 import tracker from '../../plugin'
 
@@ -16,9 +21,14 @@ export function projectFolderDestinationPublic (
 export class ProjectFolderConflictError extends PlatformError<{ folder?: string }> {
   constructor (readonly conflict: ProjectFolderConflict) {
     const { path } = conflict
-    const code = conflict.conflict === 'home'
-      ? path === null ? tracker.string.ProjectFolderHomeUnassigned : tracker.string.ProjectFolderHomeChanged
-      : conflict.isPublic ? tracker.string.ProjectFolderDestinationNowPublic : tracker.string.ProjectFolderDestinationNowPrivate
+    const code =
+      conflict.conflict === 'home'
+        ? path === null
+          ? tracker.string.ProjectFolderHomeUnassigned
+          : tracker.string.ProjectFolderHomeChanged
+        : conflict.isPublic
+          ? tracker.string.ProjectFolderDestinationNowPublic
+          : tracker.string.ProjectFolderDestinationNowPrivate
     super(new Status(Severity.ERROR, code, path === null ? {} : { folder: path }))
   }
 }
