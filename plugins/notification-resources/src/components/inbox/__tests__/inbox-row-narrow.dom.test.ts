@@ -321,10 +321,15 @@ describe.each(narrowViewports)('full-screen inbox row at %i px', (width) => {
     expect(right.minHeight).toBe(firstLineHeight)
     expect(header.alignItems).toBe('center')
     expect(right.alignItems).toBe('center')
+  })
+
+  it('keeps a long sender out of the timestamp area', () => {
+    const header = styles(row().header)
+
     expect(header.minWidth).toBe('0')
-    expect(header.overflow).toBe('hidden')
     expect(styles(child(row().root, '.sender')).minWidth).toBe('0')
-    expect(right.flexShrink).toBe('0')
+    expect(header.overflow).toBe('hidden')
+    expect(styles(row().right).flexShrink).toBe('0')
   })
 
   it('lets the additional content use the available width', () => {
