@@ -1,7 +1,7 @@
 import type { Class, DocumentQuery, Doc, Ref } from '@hcengineering/core'
 import type { Filter, FilterMode } from '@hcengineering/view'
 import { makeFilterQuery, type ResourceResolver } from '../filter/query-builder'
-import { issueDueCalendar, issueDueCustomRange } from '../issue-due-calendar'
+import { formatIssueDueDay, issueDueCalendar, issueDueCustomRange, readIssueDueDay } from '../issue-due-calendar'
 
 const mockResult = async (filter: Filter): Promise<{ $in: unknown }> => ({ $in: filter.value })
 const mockResolveResource = jest.fn(async () => mockResult)
@@ -69,6 +69,13 @@ describe('makeFilterQuery', () => {
       },
       excluded
     ])
+  })
+
+  it('renders and re-encodes a saved date chip as the selected local day', () => {
+    const day = readIssueDueDay('2026-01-02')
+    expect(day).toEqual(new Date(2026, 0, 2))
+    if (day === undefined) throw new Error('Expected the saved calendar day')
+    expect(formatIssueDueDay(day)).toBe('2026-01-02')
   })
 
   it('resolves the resource then AND-combines a single $in filter', async () => {

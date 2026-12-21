@@ -47,7 +47,7 @@
       : getDueDateIconModifier(isOverdue, daysDifference, shouldIgnoreOverdue)
   $: formattedDate = getFormattedDate(dueDate?.getTime() ?? null)
 
-  const handleDueDateChanged = async (event: CustomEvent<Timestamp>) => {
+  const handleDueDateChanged = async (event: CustomEvent<Timestamp | null | undefined>) => {
     const newDate = event.detail
 
     if (newDate === undefined || value === newDate || !editable) {

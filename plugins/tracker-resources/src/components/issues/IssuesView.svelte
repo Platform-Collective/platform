@@ -11,6 +11,7 @@
     navigate,
     resolvedLocationStore,
     IconAdd,
+    IconClose,
     IModeSelector,
     ModeSelector,
     SearchInputAdvanced,
@@ -39,9 +40,10 @@
   import { deepEqual } from 'fast-equals'
   import { onDestroy, onMount, setContext } from 'svelte'
   import { writable } from 'svelte/store'
-  import { dueDateFilterQuery, filtersOverdueIssues, type DueDateFilter } from '../../issue-due-filter'
+  import { dueDateFilterQuery, type DueDateFilter } from '../../issue-due-filter'
   import { readIssueDueSelection, writeIssueDueSelection } from '../../issueModes'
   import DueDateFilterButton from './DueDateFilterButton.svelte'
+  import { dueDateFilterLabel } from './due-date-filter-labels'
   import tracker from '../../plugin'
   import CreateIssue from '../CreateIssue.svelte'
   import GanttToolbarBar from '../gantt/GanttToolbarBar.svelte'
@@ -106,7 +108,7 @@
 
   const dueHighlight = writable(false)
   setContext('tracker:highlight-due-date', dueHighlight)
-  $: dueHighlight.set(filtersOverdueIssues(selectedDueDate))
+  $: dueHighlight.set(selectedDueDate !== undefined)
 
   let now = new Date()
   onMount(() => watchIssueDueDay((date) => (now = date)))
@@ -333,6 +335,20 @@
   on:settled={acceptFilteredQuery}
 />
 <slot name="afterHeader" />
+{#if selectedDueDate !== undefined}
+  <div class="due-filter-selection">
+    <Button
+      dataId={locationFilters.issueDueThisWeek === '1' ? 'remove-due-this-week' : 'remove-due-date-filter'}
+      kind="regular"
+      size="small"
+      shape="round"
+      iconRight={IconClose}
+      label={dueDateFilterLabel(selectedDueDate)}
+      showTooltip={{ label: tracker.string.FilterDueClear }}
+      on:click={() => setDueSelection(undefined)}
+    />
+  </div>
+{/if}
 {#if !isGanttMode}
   <!-- List / Kanban modes: render the chip strip below the SpaceHeader.
        Gantt has its own inline placement inside the search slot above.
@@ -398,6 +414,10 @@
 {/if}
 
 <style lang="scss">
+  .due-filter-selection {
+    padding: 0.25rem 0.75rem;
+  }
+
   .below-header-filters {
     display: flex;
     align-items: center;
