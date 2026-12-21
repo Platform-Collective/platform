@@ -79,10 +79,10 @@ jest.mock('@hcengineering/view-resources', () => {
     shouldShowSearchEmptyState: () => false,
     statusStore: readable({
       array: [
-        { _id: mockStatusIds[0], category: 'open' },
-        { _id: mockStatusIds[1], category: task.statusCategory.Won },
-        { _id: mockStatusIds[2], category: task.statusCategory.Lost },
-        { _id: mockStatusIds[3], category: 'open' }
+        { _id: 'open', category: 'open' },
+        { _id: 'won', category: task.statusCategory.Won },
+        { _id: 'lost', category: task.statusCategory.Lost },
+        { _id: 'other', category: 'open' }
       ]
     }),
     viewOptionStore: readable({}),
@@ -121,6 +121,7 @@ it.each(['overdue', 'overdueAndToday'])('retains the selected status scope and d
   })
   try {
     await tick()
+    await tick()
     ;(resultIssueCountStore as Store.Writable<number>).set(1)
     await tick()
     expect(mockQueries.at(-1)?.status).toEqual({ $in: [mockStatusIds[0]] })
@@ -134,8 +135,10 @@ it('counts a settled target without a viewlet reply, cancels superseded targets 
   const instance = new IssuesView({ target: document.createElement('div'), props: { query: { marker: 'old' } } })
   try {
     await tick()
+    await tick()
     jest.advanceTimersByTime(1000)
     instance.$set({ query: { marker: 'new' } })
+    await tick()
     await tick()
     jest.advanceTimersByTime(500)
     await tick()
