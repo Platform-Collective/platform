@@ -17,8 +17,10 @@ import {
   BaseMiddleware,
   badPageRequest,
   findPage,
+  getDatabaseReadControl,
   type Middleware,
-  type PipelineContext
+  type PipelineContext,
+  withDatabaseReadControl
 } from '@hcengineering/server-core'
 import tracker, {
   type Issue,
@@ -30,6 +32,8 @@ import tracker, {
   issueFieldHistoryFields,
   type Project
 } from '@hcengineering/tracker'
+
+const HISTORY_READ_TIMEOUT_MS = 30_000
 
 function hasOwn (value: unknown, field: string): boolean {
   return value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, field)
@@ -104,7 +108,28 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
     params: DomainParams
   ): Promise<DomainResult> {
     if (domain !== issueFieldHistoryDomain) return await this.provideDomainRequest(ctx, domain, params)
-    return { domain, value: await this.readHistory(ctx as MeasureContext<SessionData>, params) }
+    const readHistory = async (): Promise<IssueFieldHistoryResult> =>
+      await this.readHistory(ctx as MeasureContext<SessionData>, params)
+    if (getDatabaseReadControl() !== undefined) return { domain, value: await readHistory() }
+
+    const deadline = performance.now() + HISTORY_READ_TIMEOUT_MS
+    const signal = AbortSignal.timeout(HISTORY_READ_TIMEOUT_MS)
+    const timeout = (): never => {
+      throw new Error('Issue field history read timed out')
+    }
+    const value = await withDatabaseReadControl(
+      {
+        signal,
+        takeAttempt: () => {
+          const remaining = Math.floor(deadline - performance.now())
+          return signal.aborted || remaining < 1 ? timeout() : remaining
+        },
+        timeout
+      },
+      readHistory
+    )
+    if (signal.aborted) timeout()
+    return { domain, value }
   }
 
   private async readIssue (
@@ -124,7 +149,9 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
   ): Promise<boolean> {
     let creates = 0
     let cursor: string | undefined
+    const read = getDatabaseReadControl()
     do {
+      if (read?.signal.aborted === true) read.timeout()
       // Scan by transaction ID. Marker detection does not depend on chronological order.
       const markerProjection = { _id: 1, _class: 1, operations: 1 } as const
       const page = await findPage(
