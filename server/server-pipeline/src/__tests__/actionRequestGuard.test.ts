@@ -321,7 +321,6 @@ async function setup (withTriggers = false): Promise<Harness> {
       broadcast: { txes: [], targets: {}, queue: [], sessions: {} },
       contextCache: new Map(),
       removedMap: new Map(),
-      beforeDocs: new Map(),
       service: 'test',
       sessionId: 'test',
       workspace: context.workspace,
