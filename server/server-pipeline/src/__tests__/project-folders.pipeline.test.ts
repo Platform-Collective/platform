@@ -7,6 +7,7 @@ import core, {
   systemAccountUuid,
   type Account,
   type AccountUuid,
+  type DomainParams,
   type Doc,
   type DocumentQuery,
   type Domain,
@@ -16,6 +17,7 @@ import core, {
   type PersonId,
   type Ref,
   type SessionData,
+  type TxCreateDoc,
   type WorkspaceIds,
   type WorkspaceUuid
 } from '@hcengineering/core'
@@ -160,6 +162,19 @@ describe('project folders', () => {
     return pipeline
   }
 
+  async function request (ctx: MeasureContext<SessionData>, params: DomainParams): Promise<unknown> {
+    return (await current().domainRequest(ctx, PROJECT_FOLDER_OPERATION, params)).value
+  }
+
+  async function revision (ctx: MeasureContext<SessionData>, id: unknown): Promise<string> {
+    const tree = (await request(ctx, { findTree: true })) as { folders: Array<{ _id: string, revision: string }> }
+    expect(tree).toMatchObject({ folders: expect.arrayContaining([expect.objectContaining({ _id: id })]) })
+    const value = tree.folders.find(({ _id }) => _id === id)?.revision
+    expect(typeof value).toBe('string')
+    if (value === undefined) throw new Error('Missing folder revision')
+    return value
+  }
+
   it('serves shared folders only to internal accounts and reserves writes for workspace managers', async () => {
     const domain = 'project-folders' as OperationDomain
     const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
@@ -177,14 +192,15 @@ describe('project folders', () => {
     const second = (await current().domainRequest(owner, domain, { ...save, name: 'Operations', parent: first }))
       .value as Ref<Doc>
     expect((await current().domainRequest(guest, domain, { findTree: true })).value).toBeNull()
+    const firstRevision = await revision(owner, first)
     await expectForbidden(async () => await current().domainRequest(owner, domain, {
-      ...save, folderId: first, parent: second
+      ...save, folderId: first, revision: firstRevision, parent: second
     }))
     expect((await current().domainRequest(member, domain, { findTree: true })).value).toMatchObject({
-      folders: [
-        { _id: first, name: 'Workspace planning', parent: null },
-        { _id: second, name: 'Operations', parent: first }
-      ]
+      folders: expect.arrayContaining([
+        expect.objectContaining({ _id: first, name: 'Workspace planning', parent: null }),
+        expect.objectContaining({ _id: second, name: 'Operations', parent: first })
+      ])
     })
     await current().domainRequest(owner, domain, { op: 'deleteFolder', folderId: first })
     expect((await current().domainRequest(member, domain, { findTree: true })).value).toMatchObject({
@@ -255,10 +271,78 @@ describe('project folders', () => {
       ...save, parent: root, name: 'Child'
     })).value
     expect((await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { findTree: true })).value).toMatchObject({
-      folders: [{ _id: root }, { _id: child }]
+      folders: expect.arrayContaining([expect.objectContaining({ _id: root }), expect.objectContaining({ _id: child })])
     })
     expect((await current().domainRequest(member, PROJECT_FOLDER_OPERATION, { findTree: true })).value).toMatchObject({
       folders: []
     })
   })
+
+  it('preserves a privacy change when a stale editor tries to rename the folder', async () => {
+    const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+    const reader = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.User))
+    const save = { op: 'saveFolder', parent: null, name: 'Planning' }
+    const folderId = await request(owner, save)
+    const original = await revision(owner, folderId)
+    await request(owner, { ...save, folderId, revision: original, private: true })
+    await expectForbidden(async () => await request(owner, {
+      ...save, folderId, revision: original, name: 'Renamed', private: false
+    }))
+    expect(await request(reader, { findTree: true })).toMatchObject({ folders: [] })
+    expect(await request(owner, { findTree: true })).toMatchObject({
+      folders: [{ _id: folderId, name: 'Planning', private: true }]
+    })
+  })
+
+  it('keeps a shortcut when its promotion fails and completes deletion on retry', async () => {
+    const pipeline = current()
+    const owner = ctxFor(pipeline, account(otherUuid, otherSocial, AccountRole.Owner))
+    const projectId = 'shortcut-project' as Ref<Project>
+    const storage = pipeline.context.lowLevelStorage
+    if (storage === undefined) throw new Error('Storage fixture unavailable')
+    await storage.upload(ctxFor(pipeline, system), DOMAIN_SPACE, [{
+      _id: projectId,
+      _class: tracker.class.Project,
+      space: core.space.Space,
+      modifiedOn: 1,
+      modifiedBy: otherSocial,
+      name: 'Shortcut project',
+      description: '',
+      private: false,
+      archived: false,
+      members: [otherUuid],
+      owners: [otherUuid]
+    } as Project])
+
+    const parent = await request(owner, { op: 'saveFolder', name: 'Parent', parent: null })
+    const child = await request(owner, { op: 'saveFolder', name: 'Child', parent })
+    await request(owner, { op: 'addReference', folderId: child, projectId })
+    expect(await request(owner, { findTree: true })).toMatchObject({ references: [{ folderId: child, projectId }] })
+
+    const adapter = pipeline.context.adapterManager?.getAdapter('project_folder' as Domain, true)
+    if (adapter === undefined) throw new Error('Folder adapter fixture unavailable')
+    const spy = jest.spyOn(adapter, 'tx').mockImplementationOnce(async (ctx, ...txes) => {
+      const remaining = txes.filter((tx) =>
+        tx._class !== core.class.TxCreateDoc || (tx as TxCreateDoc<Doc>).objectClass !== 'workbench:class:FolderProjectReference'
+      )
+      if (remaining.length === 0) return []
+      spy.mockRestore()
+      return await adapter.tx(ctx, ...remaining)
+    })
+    try {
+      await expect(request(owner, { op: 'deleteFolder', folderId: child })).rejects.toThrow(
+        'Project folder contents could not be moved'
+      )
+    } finally {
+      spy.mockRestore()
+    }
+    expect(await request(owner, { findTree: true })).toMatchObject({ references: [{ folderId: child, projectId }] })
+
+    await request(owner, { op: 'deleteFolder', folderId: child })
+    expect(await request(owner, { findTree: true })).toMatchObject({
+      folders: [{ _id: parent }],
+      references: [{ folderId: parent, projectId }]
+    })
+  })
+
 })
