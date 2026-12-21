@@ -103,6 +103,7 @@
     refInput.submit()
   }
   export function appendMarkup(markup: Markup): void {
+    if (loading || submitting) return
     refInput.appendMarkup(markup)
   }
   export let placeholder: IntlString | undefined = undefined
@@ -989,9 +990,9 @@
                 <AttachmentPresenter
                   value={attachment}
                   showPreview
-                  removable
-                  on:remove={(result) => {
-                    if (result !== undefined) void removeAttachment(attachment)
+                  removable={!loading && !submitting}
+                  on:remove={() => {
+                    if (!loading && !submitting) void removeAttachment(attachment)
                   }}
                 />
               </div>

@@ -150,6 +150,7 @@
   }
 
   export function appendMarkup(markup: Markup): void {
+    if (readonly) return
     editor?.getEditor()?.chain().focus('end').insertContent(markupToJSON(markup)).run()
   }
 

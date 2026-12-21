@@ -119,7 +119,8 @@
   }
 
   function onMessageCreated(result: ChatMessage[]): void {
-    if (result.length === 0 || _id === chatMessage?._id) return
+    // The local send clears the draft after confirmation and hands off its attachments first.
+    if (loading || result[0]?._id !== _id || _id === chatMessage?._id) return
     // Ouch we have got comment with same id created already.
     if (keepsUnsentDraft(shownMessage(), loadedMessage, loadedMessage)) {
       // Changed here: compare with the sent message and its files, keep what was not sent.
@@ -233,58 +234,47 @@
     currentMessage.attachments = attachments
   }
 
-  async function handleCreate(event: CustomEvent, _id: Ref<ChatMessage>): Promise<void> {
-    try {
-      const res = await createMessage(event, _id, `chunter.create.${_class} ${object._class}`)
-
-      console.log(`create.${_class} measure`, res.serverTime, res.time)
-      const objectId = await getObjectId(object, client.getHierarchy())
-      Analytics.handleEvent(ChunterEvents.MessageCreated, { ok: res.result, objectId, objectClass: object._class })
-    } catch (err: any) {
-      const objectId = await getObjectId(object, client.getHierarchy())
-      Analytics.handleEvent(ChunterEvents.MessageCreated, { ok: false, objectId, objectClass: object._class })
-      Analytics.handleError(err)
-    }
-  }
-
-  async function handleEdit(data: ChatMessageInputData): Promise<boolean> {
-    if (chatMessage === undefined) return false
+  async function confirmMessage(data: ChatMessageInputData): Promise<boolean> {
+    const edited = chatMessage
+    const event = edited === undefined ? ChunterEvents.MessageCreated : ChunterEvents.MessageEdited
+    let accepted = false
     loading = true
     try {
-      await getClientWithTxErrors().update(chatMessage, getChatMessageEditData(data, Date.now()))
-    } catch (err) {
-      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-      const objectId = await getObjectId(object, client.getHierarchy())
-      Analytics.handleEvent(ChunterEvents.MessageEdited, { ok: false, objectId, objectClass: object._class })
-      throw err
+      if (edited === undefined) {
+        const result = await createMessage(data, _id, `chunter.create.${_class} ${object._class}`)
+        if (!result.result) throw new Error('Message creation was not committed')
+      } else {
+        await getClientWithTxErrors().update(edited, getChatMessageEditData(data, Date.now()))
+      }
+      accepted = true
+      return true
+    } catch (error) {
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+      throw error
     } finally {
-      loading = false
+      // Keep local query callbacks from clearing the draft before AttachmentRefInput transfers ownership.
+      if (!accepted) loading = false
+      void getObjectId(object, client.getHierarchy())
+        .then((objectId) => {
+          Analytics.handleEvent(event, { ok: accepted, objectId, objectClass: object._class })
+        })
+        .catch((error) => {
+          Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+        })
     }
-    void getObjectId(object, client.getHierarchy())
-      .then((objectId) => {
-        Analytics.handleEvent(ChunterEvents.MessageEdited, { ok: true, objectId, objectClass: object._class })
-      })
-      .catch((err) => {
-        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-      })
-    return true
   }
 
-  function onMessage(event: CustomEvent<ChatMessageInputData>): void {
+  function onMessage(): void {
     draftController.remove()
-
-    if (chatMessage === undefined) {
-      void handleCreate(event, _id)
-      void deleteTypingInfo()
-    }
-
     clear()
+    loading = false
+    if (chatMessage === undefined) void deleteTypingInfo()
     dispatch('submit', false)
   }
 
-  async function createMessage(event: CustomEvent, _id: Ref<ChatMessage>, msg: string): Promise<CommitResult> {
-    const { message, attachments } = event.detail
-    const operations = client.apply(undefined, msg)
+  async function createMessage(data: ChatMessageInputData, _id: Ref<ChatMessage>, msg: string): Promise<CommitResult> {
+    const { message, attachments } = data
+    const operations = getClientWithTxErrors().apply(undefined, msg)
 
     if (_class === chunter.class.ThreadMessage) {
       const parentMessage = object as ActivityMessage
@@ -355,7 +345,7 @@
   {boundary}
   {autofocus}
   emojiAction={allowGifs ? gifEmojiAction : undefined}
-  confirmMessage={chatMessage !== undefined ? handleEdit : undefined}
+  {confirmMessage}
   on:message={onMessage}
   on:update={onUpdate}
   on:focus
