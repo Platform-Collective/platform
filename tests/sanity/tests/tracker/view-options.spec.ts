@@ -21,9 +21,10 @@ test('keeps localized view option controls inside a narrow menu', async ({ page 
   const menu = page.locator('.view-options-scroll')
   await expect(menu).toBeVisible()
 
+  const orderDirection = '.ordering button[data-id="orderDirection"]'
   const controlSelectors = [
     '.grouping > div > button',
-    '.ordering button',
+    '.ordering button:not([data-id="orderDirection"])',
     '.viewoption-other > div > button',
     '.viewoption-other .toggle-switch'
   ]
@@ -46,7 +47,7 @@ test('keeps localized view option controls inside a narrow menu', async ({ page 
     .poll(async () => await menu.evaluate((element) => element.scrollWidth <= element.clientWidth + 1))
     .toBe(true)
 
-  const controls = menu.locator(controlSelectors.join(', '))
+  const controls = menu.locator([...controlSelectors, orderDirection].join(', '))
   for (const control of await controls.all()) {
     await expect(control).toBeVisible()
     await expect(control).toBeInViewport({ ratio: 1 })
