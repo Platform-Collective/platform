@@ -79,16 +79,6 @@
     }
   }
 
-  const starSpace: Action = {
-    label: preference.string.Star,
-    icon: preference.icon.Star,
-    action: async (_id: Ref<Space>): Promise<void> => {
-      await client.createDoc(preference.class.SpacePreference, core.space.Workspace, {
-        attachedTo: _id
-      })
-    }
-  }
-
   let projectFolders: ProjectFolderTree | null = null
 
   const configurationQuery = createQuery()
@@ -134,6 +124,15 @@
   }
 
   function spaceActions(space: Space, tree: ProjectFolderTree | null): Action[] {
+    const starSpace: Action = {
+      label: preference.string.Star,
+      icon: preference.icon.Star,
+      action: async () => {
+        await client.createDoc(preference.class.SpacePreference, core.space.Workspace, {
+          attachedTo: space._id
+        })
+      }
+    }
     const config = model.projectFolders
     if (config === undefined || tree?.canManage !== true || tree.folders.length === 0) return [starSpace]
     return [
