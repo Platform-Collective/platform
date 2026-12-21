@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DocumentQuery, Ref, Space, WithLookup, mergeQueries, type Status } from '@hcengineering/core'
+  import { type Doc, DocumentQuery, Ref, Space, WithLookup, mergeQueries, type Status } from '@hcengineering/core'
   import { Asset, IntlString, translateCB } from '@hcengineering/platform'
   import { ComponentExtensions } from '@hcengineering/presentation'
   import task from '@hcengineering/task'
@@ -130,11 +130,13 @@
     }>
   ): void {
     const next = event.detail
-    if (!deepEqual(resultQuery, next.query)) {
+    if (next.source !== searchQuery) return
+    const issueQuery = next.query as DocumentQuery<Issue>
+    if (!deepEqual(resultQuery, issueQuery)) {
       resetResultCount()
-      resultQuery = next.query
+      resultQuery = issueQuery
     }
-    settledSource = next.source
+    settledSource = searchQuery
     settledFilters = next.filters
   }
 

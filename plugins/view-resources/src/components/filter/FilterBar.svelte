@@ -47,8 +47,9 @@
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
+  // Legacy consumers assign the change detail to their own document query type.
   const dispatch = createEventDispatcher<{
-    change: DocumentQuery<Doc>
+    change: any
     settled: { query: DocumentQuery<Doc>, source: DocumentQuery<Doc>, filters: Filter[] }
   }>()
   let requested = 0
