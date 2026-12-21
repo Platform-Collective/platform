@@ -402,9 +402,9 @@ describe('NotificationsHandler', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const mail = JSON.parse(fetchMock.mock.calls[0][1].body as string)
-    const transition = prior === undefined ? 'In progress' : `${}prior} → In progress`
-    expect(mail.text.split('\n')).toContain(`Status: ${}transition}`)
-    expect(mail.html).toContain(`<strong>Status</strong>: ${}transition}`)
+    const transition = prior === undefined ? 'In progress' : `${prior} → In progress`
+    expect(mail.text.split('\n')).toContain(`Status: ${transition}`)
+    expect(mail.html).toContain(`<strong>Status</strong>: ${transition}`)
     if (scenario === 'nonmember') {
       expect(rawFindAll.mock.calls.some(([domain]) => domain === DOMAIN_TX)).toBe(false)
     }
