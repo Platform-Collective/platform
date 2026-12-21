@@ -46,6 +46,7 @@ import tracker, { type Issue } from '@hcengineering/tracker'
 import { hasWorkspaceProjectAccess } from './guard'
 import { cancelActionRequestReminders, onReminderScheduleChanged, reminderScheduleFields } from './reminder-queue'
 
+export { deliverActionRequestReminder } from './deliver-reminder'
 export { ActionRequestGuardMiddleware, clearWorkspaceRoleCache } from './guard'
 
 type NotificationTargets = Map<string, AccountUuid>
