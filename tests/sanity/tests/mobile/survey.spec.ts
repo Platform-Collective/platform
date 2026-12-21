@@ -33,7 +33,7 @@ async function openProject (page: Page, survey: MobileSurvey): Promise<void> {
   survey.phase('open navigator')
   await openNavigator(page)
   const navigation = new TrackerNavigationMenuPage(page)
-  const project = navigation.buttonProjectsParent().filter({ hasText: survey.project.name })
+  const project = navigation.projectButton(survey.project.name)
   const issues = navigation.issuesLinkForProject(survey.project.name)
   survey.phase('find fixture project in navigator')
   await expect(project).toHaveCount(1)

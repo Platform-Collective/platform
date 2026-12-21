@@ -29,6 +29,8 @@
   import { isElementFromSidebar } from '@hcengineering/workbench-resources'
 
   import { getChannelSpace } from '../../utils'
+  import { isGifAllowedForClass } from '@hcengineering/gif'
+  import { gifEmojiAction } from '../../gif-action'
   import { getChatMessageEditData, type ChatMessageInputData } from '../../chat-message-utils'
   import { registerQuoteInput } from '../../quote-action'
   import ChannelTypingInfo from '../ChannelTypingInfo.svelte'
@@ -56,6 +58,13 @@
     ? chunter.class.ThreadMessage
     : chunter.class.ChatMessage
   const createdMessageQuery = createQuery()
+  // Decided here, not by the caller: the editing paths render this input directly, so a flag passed only
+  // through the activity extension would not reach them.
+  // A reply's object is its parent message, so the class the parent is attached to decides as well.
+  $: allowGifs =
+    isGifAllowedForClass(hierarchy, object._class) &&
+    (!hierarchy.isDerived(object._class, activity.class.ActivityMessage) ||
+      isGifAllowedForClass(hierarchy, (object as ActivityMessage).attachedToClass))
 
   const draftKey = `${object._id}_${_class}`
   const draftController = new DraftController<MessageDraft>(draftKey)
@@ -325,6 +334,7 @@
 </script>
 
 <AttachmentRefInput
+  focusable
   {focusIndex}
   bind:this={inputRef}
   bind:attachments={inputAttachments}
@@ -338,6 +348,7 @@
   {shouldSaveDraft}
   {boundary}
   {autofocus}
+  emojiAction={allowGifs ? gifEmojiAction : undefined}
   on:message={onMessage}
   on:update={onUpdate}
   on:focus

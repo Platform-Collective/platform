@@ -330,6 +330,10 @@ export default mergeIds(trackerId, tracker, {
     PreviousWorkDay: '' as IntlString,
     TimeReportDayTypeLabel: '' as IntlString,
     DefaultAssignee: '' as IntlString,
+    RequireAssignee: '' as IntlString,
+    AssigneeRequired: '' as IntlString,
+    AssigneeRequiredForIssue: '' as IntlString,
+    MoveIssuesFailed: '' as IntlString,
 
     SevenHoursLength: '' as IntlString,
     EightHoursLength: '' as IntlString,

@@ -23,7 +23,7 @@ import core, {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { LookupMiddleware, SpaceSecurityMiddleware } from '@hcengineering/middleware'
-import type { IntlString } from '@hcengineering/platform'
+import { setMetadata, type IntlString } from '@hcengineering/platform'
 import { SlidingWindowRateLimitter } from '@hcengineering/rpc'
 import { TSessionManager } from '@hcengineering/server'
 import {
@@ -36,7 +36,7 @@ import {
   type PipelineContext,
   type Session
 } from '@hcengineering/server-core'
-import { decodeToken, generateToken } from '@hcengineering/server-token'
+import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
 import express from 'express'
 import { request, type Server } from 'http'
 import type { AddressInfo } from 'net'
@@ -50,7 +50,8 @@ const ACCOUNT = '9eb16892-828a-4db4-a0f1-9e8e6422347d' as AccountUuid
 const VISIBLE = 'visible' as Ref<Space>
 const HIDDEN = 'hidden' as Ref<Space>
 const LONG_ID = 'x'.repeat(256) as Ref<Space>
-const token = generateToken(ACCOUNT, WORKSPACE)
+const TEST_SECRET = 'test-secret'
+const token = generateToken(ACCOUNT, WORKSPACE, undefined, TEST_SECRET)
 
 function makeRequest (target: string = VISIBLE): BatchRequest {
   return {
@@ -104,6 +105,7 @@ describe('read batch wire contract', () => {
   let clientCtx: ClientSessionCtx
 
   beforeAll(async () => {
+    setMetadata(serverToken.metadata.Secret, TEST_SECRET)
     const ctx = new MeasureMetricsContext('batch-test', {})
     const workspace = { uuid: WORKSPACE, url: 'workspace' }
     const hierarchy = new Hierarchy()
@@ -163,7 +165,7 @@ describe('read batch wire contract', () => {
         role: AccountRole.User
       }
     }
-    session = manager.createSession(decodeToken(token), workspace, {
+    session = manager.createSession(decodeToken(token, true, TEST_SECRET), workspace, {
       account: ACCOUNT,
       workspaces,
       socialIds: [
@@ -463,6 +465,24 @@ describe('read batch wire contract', () => {
     } finally {
       clock.mockRestore()
     }
+  })
+
+  it('advertises the installed read profile in the ordinary session ping', async () => {
+    const response = await fetch(`${url}/ping/${WORKSPACE}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      pong: true,
+      batch: {
+        version: 1,
+        operations: [
+          { name: 'core.findOne', modes: ['bestEffort'], classProfile: 'scalarProjection' },
+          { name: 'core.findAll', modes: ['bestEffort'], classProfile: 'scalarProjection' }
+        ],
+        limits: BATCH_LIMITS
+      }
+    })
   })
 
   it('uses the same last-slot rule as a single RPC', async () => {

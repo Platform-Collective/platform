@@ -308,6 +308,10 @@
     "PreviousWorkDay": "Предыдущий Рабочий День",
     "TimeReportDayTypeLabel": "Выберите тип дня для временного отчета",
     "DefaultAssignee": "Исполнитель задачи по умолчанию",
+    "RequireAssignee": "Требовать исполнителя",
+    "AssigneeRequired": "Необходимо указать исполнителя.",
+    "AssigneeRequiredForIssue": "Назначьте исполнителя для {issue}.",
+    "MoveIssuesFailed": "Не удалось переместить задачи. Настройки проекта могли измениться; повторите попытку.",
 
     "SevenHoursLength": "Семь Часов",
     "EightHoursLength": "Восемь Часов",
