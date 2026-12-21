@@ -19,7 +19,8 @@ export function savedLocationFiltersChanged (location: Location, selected: Saved
 }
 
 export function updateSavedLocationFilters (location: Location, selected: SavedLocationFilters): Location {
-  const preserved = Object.entries(location.query ?? {}).filter(([key]) => !Object.hasOwn(selected, key))
+  const selectedKeys = new Set(Object.keys(selected))
+  const preserved = Object.entries(location.query ?? {}).filter(([key]) => !selectedKeys.has(key))
   const updated = Object.entries(selected).filter((entry): entry is [string, string] => entry[1] !== undefined)
   const query = Object.fromEntries([...preserved, ...updated])
   return { ...location, query }
