@@ -391,7 +391,7 @@ describe('comment composer file handling', () => {
   it('keeps the unsaved attachment after a live refresh during a partial save', async () => {
     const message = jest.fn()
     composer.$on('message', message)
-    composer.$set({ skipAttachmentsPreload: false })
+    composer.$set({ skipAttachmentsPreload: false, objectId: 'live-issue' as Ref<Doc> })
     await settle()
     const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
     if (refresh === undefined) throw new Error('Missing attachment subscription')
