@@ -345,7 +345,7 @@ async function composer (
       await (component as unknown as { createAttachments: () => Promise<void> }).createAttachments()
     },
     resolveExisting: async (docs: PreviewDocument[]) => {
-      component.$set({ attachments: new Map(mockState.initial) })
+      component.$set({ attachments: new Map(mockState.initial.map((doc) => [doc._id, doc])) })
       await tick()
       const callback = mockState.callbacks[mockState.callbacks.length - 1]
       if (callback === undefined) throw new Error('Missing existing attachment query')
