@@ -29,7 +29,9 @@ export class ProjectFolderConflictError extends PlatformError<{ folder?: string 
         : conflict.isPublic
           ? tracker.string.ProjectFolderDestinationNowPublic
           : tracker.string.ProjectFolderDestinationNowPrivate
-    super(new Status(Severity.ERROR, code, path === null ? {} : { folder: path }))
+    super(new Status(Severity.ERROR, code, {}))
+    // Card reports the error message and stack. The private path is only for the status label.
+    if (path !== null) this.status.params.folder = path
   }
 }
 
