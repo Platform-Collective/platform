@@ -194,9 +194,8 @@ export async function uploadFile (
 }
 
 /** @public */
-export async function deleteFile (file: string): Promise<void> {
+export async function deleteFile (file: string, workspace: WorkspaceUuid = getCurrentWorkspaceUuid()): Promise<void> {
   const token = getToken()
-  const workspace = getCurrentWorkspaceUuid()
 
   const storage = getFileStorage()
   await storage.deleteFile(token, workspace, file)

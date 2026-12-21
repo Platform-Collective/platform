@@ -87,7 +87,7 @@ describe('inline attachment reconciliation on send', () => {
   })
 
   function reconcile (message: string): void {
-    reconcileInlineAttachments(message, attachments, removedAttachments, newAttachments, knownInlineFiles)
+    reconcileInlineAttachments(message, attachments, removedAttachments, knownInlineFiles)
   }
 
   function add (item: Attachment, pending = true): void {
@@ -113,7 +113,7 @@ describe('inline attachment reconciliation on send', () => {
     add(document)
     reconcile('')
     expect([...attachments.values()]).toEqual([document])
-    expect([...newAttachments]).toEqual([document._id])
+    expect([...newAttachments]).toEqual([inline._id, document._id])
     expect([...removedAttachments]).toEqual([inline])
   })
 
@@ -122,7 +122,7 @@ describe('inline attachment reconciliation on send', () => {
     add(restored)
     reconcile('')
     expect(attachments.size).toBe(0)
-    expect(newAttachments.size).toBe(0)
+    expect(newAttachments.size).toBe(1)
     expect([...removedAttachments]).toEqual([restored])
   })
 

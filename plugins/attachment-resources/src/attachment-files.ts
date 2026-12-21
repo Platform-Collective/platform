@@ -33,7 +33,6 @@ export function reconcileInlineAttachments (
   message: Markup,
   attachments: IdMap<Attachment>,
   removedAttachments: Set<Attachment>,
-  newAttachments: Set<Ref<Attachment>>,
   knownInlineFiles: Set<Ref<Blob>>
 ): void {
   const files = getInlineImageFiles(message)
@@ -47,7 +46,6 @@ export function reconcileInlineAttachments (
     if ((item.metadata?.inlineImage === true || knownInlineFiles.has(item.file)) && !files.has(item.file)) {
       removedAttachments.add(item)
       attachments.delete(item._id)
-      newAttachments.delete(item._id)
     }
   }
 }

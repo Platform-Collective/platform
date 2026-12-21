@@ -489,13 +489,13 @@
     persisting = true
     try {
       if (inlineImages) {
-        reconcileInlineAttachments(message, attachments, removedAttachments, newAttachments, knownInlineFiles)
+        reconcileInlineAttachments(message, attachments, removedAttachments, knownInlineFiles)
         attachments = attachments
       }
       // Save new attachments one by one in input order: the server assigns createdOn on arrival,
       // and attachments are displayed sorted by createdOn.
       for (const [id, attachment] of attachments) {
-        if (disposed) return false
+        if (inlineImages && disposed) return false
         if (newAttachments.has(id)) {
           try {
             await saveAttachment(attachment)
@@ -510,12 +510,13 @@
         }
       }
 
-      if (disposed) return false
+      if (inlineImages && disposed) return false
       const limiter = new RateLimiter(10)
       removedAttachments.forEach((attachment) => {
         void limiter.add(() => deleteAttachment(attachment))
       })
       await limiter.waitProcessing()
+      if (inlineImages && disposed) return false
       newAttachments.clear()
       savedDuringEdit.clear()
       urlSet.clear()
@@ -656,9 +657,8 @@
         if (uploaded === undefined) continue
         const inline = inlineImages && isInlineImageType(file.type)
         const width = inline ? await getImageWidth(file) : undefined
-        if (getCurrentWorkspaceUuid() !== workspace) continue
-        if (disposed || objectId !== target) {
-          await deleteFile(uploaded.uuid).catch(reportAttachmentError)
+        if (disposed || objectId !== target || getCurrentWorkspaceUuid() !== workspace) {
+          await deleteFile(uploaded.uuid, workspace).catch(reportAttachmentError)
         } else if (inline) {
           await insertInlineImage(uploaded.uuid, file, uploaded.metadata, width)
         } else {
