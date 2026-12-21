@@ -5,20 +5,21 @@
   import type { Project } from '@hcengineering/tracker'
   import { Button, Icon, IconCheck, Label, showPopup } from '@hcengineering/ui'
   import view from '@hcengineering/view'
-  import { getActions, invokeAction } from '@hcengineering/view-resources'
+  import { filterAvailableActions, invokeAction } from '@hcengineering/view-resources'
   import tracker from '../../plugin'
 
   export let object: Project
 
   const client = getClient()
   const account = getCurrentAccount().uuid
+  const joinActions = client.getModel().findAllSync(view.class.Action, { _id: view.action.Join })
   let joining = false
 
   $: member = (object.members ?? []).includes(account)
   $: joinAction = member
     ? Promise.resolve(undefined)
-    : getActions(client, object)
-      .then((actions) => actions.find((action) => action._id === view.action.Join))
+    : filterAvailableActions(joinActions, client, object)
+      .then(([action]) => action)
       .catch(() => undefined)
 </script>
 

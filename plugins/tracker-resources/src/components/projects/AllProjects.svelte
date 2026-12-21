@@ -314,7 +314,7 @@
   }
 
   function openContextMenu(event: MouseEvent, project: Project): void {
-    showMenu(event, { object: project, baseMenuClass: tracker.class.Project })
+    showMenu(event, { object: project })
   }
 
   function groupLabel(group: ProjectGroup): IntlString {
