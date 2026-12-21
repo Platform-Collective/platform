@@ -73,6 +73,7 @@
   let isEmpty = true
 
   $: setContent(content)
+  $: editor?.setEditable(!loading)
   $: devSize = $deviceInfo.size
   $: shrinkButtons = checkAdaptiveMatching(devSize, 'sm')
 
