@@ -194,9 +194,13 @@ class Connection implements ClientConnection {
       clearTimeout(this.visibilityProbe)
       this.visibilityProbe = undefined
       if (this.closed || document.visibilityState !== 'visible' || this.upgrading) return
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+      if (typeof navigator !== 'undefined') {
+        const browserNavigator: Partial<Navigator> = navigator
+        if (browserNavigator.onLine === false) return
+      }
 
       const now = platformNow()
+      const wasHidden = this.hiddenAt !== undefined
       const hiddenFor = this.hiddenAt === undefined ? 0 : now - this.hiddenAt
       this.hiddenAt = undefined
       if (this.websocket === null) {
@@ -210,7 +214,10 @@ class Connection implements ClientConnection {
       }
       // Let an in-flight handshake finish on its own.
       if (!this.isConnected()) return
-      if (hiddenFor >= pingTimeout || now - this.pingResponse >= pingTimeout) {
+      const staleFor = now - this.pingResponse
+      const suspended = wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout
+      const missedHeartbeats = !wasHidden && staleFor >= pingTimeout * 2
+      if (suspended || missedHeartbeats) {
         if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
         return
       }

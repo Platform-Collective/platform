@@ -40,7 +40,7 @@ class TestSocket implements ClientSocket {
     this.onerror?.(new Event('error'))
   }
 
-  close (code?: number): void {
+  close (_code?: number): void {
     if (this.readyState === ClientSocketReadyState.CLOSED) return
     this.readyState = ClientSocketReadyState.CLOSED
     this.onclose?.(new Event('close') as CloseEvent)
@@ -105,7 +105,14 @@ describe('connection resume lifecycle', () => {
     Object.defineProperty(tab, 'visibilityState', { get: () => visibilityState })
     Object.defineProperty(globalThis, 'document', { value: tab, configurable: true })
     Object.defineProperty(globalThis, 'window', { value: browserWindow, configurable: true })
-    Object.defineProperty(globalThis, 'navigator', { value: { get onLine () { return online } }, configurable: true })
+    Object.defineProperty(globalThis, 'navigator', {
+      value: {
+        get onLine () {
+          return online
+        }
+      },
+      configurable: true
+    })
     sockets = []
     clients = []
   })
