@@ -33,8 +33,9 @@ import core, {
 } from '@hcengineering/core'
 import gmail from '@hcengineering/gmail'
 import notification, { notificationId, type InboxNotification } from '@hcengineering/notification'
-import { addStringsLoader } from '@hcengineering/platform'
+import { addLocation, addStringsLoader, type Plugin } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
+import serverNotification from '@hcengineering/server-notification'
 import { pushDocUpdateMessages } from '@hcengineering/server-activity-resources'
 import tracker, { IssuePriority, type Issue, type IssueStatus } from '@hcengineering/tracker'
 
@@ -84,6 +85,11 @@ const DUE_DATE_TYPE = 'tracker:notification:Issue_dueDate'
 const SUMMARY_TYPE = 'tracker:ids:DependencyShiftedNotification'
 const CACHE_KEY = 'AvailableNotificationProviders'
 const SUPPRESSED_KEY = 'notification:provider-suppressions'
+const MAIL_FIXTURE = 'mail-fixture' as Plugin
+
+addLocation(MAIL_FIXTURE, async () => ({
+  default: async () => ({ function: { TextPresenter: async () => 'Synthetic issue' } })
+}))
 
 function makeNotification (id: string, type: string): TxCreateDoc<InboxNotification> {
   return new TxFactory(core.account.System).createTxCreateDoc(
@@ -336,7 +342,8 @@ describe('NotificationsHandler', () => {
 
         for (const locales of [
           new Map([[RECIPIENT, '']]),
-          new Map([[RECIPIENT, 'xx-XX']]),
+          new Map([[RECIPIENT, 'fr']]),
+          new Map([[RECIPIENT, 'de_DE']]),
           // An unavailable preference is omitted by the caller.
           new Map<AccountUuid, string>()
         ]) {
@@ -357,6 +364,42 @@ describe('NotificationsHandler', () => {
       expect(mail.text.split('\n').slice(0, 4)).toContain(expected)
       if (longComment === true) {
         expect(mail.html).toBe('<p>email for tracker:notification:Issue_status</p>')
+        fetchMock.mockClear()
+        mockGetContentByTemplate.mockImplementationOnce(
+          jest.requireActual<typeof import('@hcengineering/server-notification-resources')>(
+            '@hcengineering/server-notification-resources'
+          ).getContentByTemplate
+        )
+        Object.assign(tx.attributes, {
+          title: notification.string.MailIssueUpdated,
+          body: notification.string.MailIssueCommented
+        })
+        await notify([tx], {
+          ...control,
+          workspace: { ...control.workspace, url: 'workspace' },
+          branding: { ...control.branding, front: 'https://app.example.test' } as TriggerControl['branding'],
+          hierarchy: {
+            ...control.hierarchy,
+            classHierarchyMixin: (_class, mixin) =>
+              mixin === serverNotification.mixin.TextPresenter
+                ? { presenter: `${MAIL_FIXTURE}:function:TextPresenter` }
+                : undefined
+          } as TriggerControl['hierarchy'],
+          modelDb: {
+            getObject: () => ({
+              templates: { subjectTemplate: '{title}', textTemplate: '{body}', htmlTemplate: '{body} {link}' }
+            }),
+            findAllSync: () => []
+          } as unknown as TriggerControl['modelDb'],
+          recipientMailLocales: new Map([[RECIPIENT, 'de']])
+        })
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
+          to: [EMAIL],
+          subject: 'Vorgang aktualisiert',
+          text: 'Neuer Kommentar zum Vorgang',
+          html: expect.stringContaining('Ansehen in Huly</a>')
+        })
         return
       }
       const lead = commentEvent === true ? '&lt;Current comment&gt;' : priorityEvent === true ? 'High' : 'In progress'
