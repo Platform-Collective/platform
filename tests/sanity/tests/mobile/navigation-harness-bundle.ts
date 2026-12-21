@@ -259,9 +259,9 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
       "key==='Routes'?",
       "key==='Enabled'?location.search.includes('communication'):key==='ExcludedApplicationsForAnonymous'?['excluded']:key==='Routes'?"
     )
-    modules.utils += `import {workspaceId} from '${ui}/location';export const locationWorkspaceStore=workspaceId;`
+    modules.utils += `import {workspaceId} from '${ui}/location';export const locationWorkspaceStore=workspaceId;export const currentWorkspaceHasInboxUnread=writable(false);`
     modules.utils = modules.utils.replace('isAllowedToRole=()=>true', "isAllowedToRole=role=>role!=='admin'")
-    modules.workbench += `export const WorkbenchEvents={};export const WidgetType={Fixed:'fixed',Flexible:'flexible',Configurable:'configurable '};`
+    modules.workbench += `export const watchTabDocuments=()=>()=>{};export const WorkbenchEvents={};export const WidgetType={Fixed:'fixed',Flexible:'flexible',Configurable:'configurable '};`
     modules.state += `export const widgetPreferences=writable([]);`
     modules.presentation = modules.presentation
       .replace('import {client}', 'import {widgetPreferences,client}')
@@ -340,7 +340,7 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
       export const lkIsConnecting=writable(false);export const lkSessionConnected=writable(true);`
     modules['meeting-utils'] =
       `export const getRoomName=async()=> 'Meetings';export const createMeetingWidget=()=>{};export const liveKitClient={};`
-    modules['meeting-api'] = `export const isOffice=()=>false;`
+    modules['meeting-api'] = `export const isOffice=()=>false;export const getMeetingRoomId=meeting=>meeting?.attachedTo;`
     modules['meeting-plugin'] = `export default {ids:{MeetingWidget:'meeting',Reception:'reception'}};`
     modules['meeting-state'] = `export const currentMeeting=undefined;export const leaveMeeting=async()=>{};`
     modules.core += `export const toIdMap=items=>new Map(items.map(item=>[item._id,item]));`
