@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import actionRequest, { ActionRequestStatus, type ActionRequest } from '@hcengineering/action-request'
+import actionRequest, { ActionRequestStatus, type ActionRequest, type ActionRequestReminderMessage } from '@hcengineering/action-request'
 import chunter, { type ChatMessage, type ThreadMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person, type SocialIdentity } from '@hcengineering/contact'
 import core, {
@@ -8,6 +8,7 @@ import core, {
   DOMAIN_SPACE,
   MeasureMetricsContext,
   TxFactory,
+  TxOperations,
   TxProcessor,
   matchQuery,
   systemAccountUuid,
@@ -15,6 +16,7 @@ import core, {
   type Account,
   type AccountUuid,
   type Class,
+  type Client,
   type Data,
   type Doc,
   type Domain,
@@ -51,6 +53,7 @@ import {
   type PlatformQueue,
   QueueTopic
 } from '@hcengineering/server-core'
+import { deliverActionRequestReminder } from '@hcengineering/server-action-request-resources'
 import task from '@hcengineering/task'
 import tracker, { type Issue, type IssueStatus, type Project } from '@hcengineering/tracker'
 import { createEmptyBroadcastOps, createServerPipeline } from '../pipeline'
@@ -227,7 +230,11 @@ const adapterFactory: DbAdapterFactory = async (_ctx, hierarchy, url) =>
 
 describe('action request notifications through the production pipeline', () => {
   let pipeline: Pipeline | undefined
-  const sendTimers = jest.fn(async () => {})
+  const sendTimers = jest.fn(async (
+    _ctx: MeasureContext,
+    _workspace: WorkspaceUuid,
+    _messages: Array<{ type: string, data?: ActionRequestReminderMessage }>
+  ) => {})
   let cleanup: (() => Promise<void>) | undefined
 
   beforeEach(async () => {
@@ -603,7 +610,19 @@ describe('action request notifications through the production pipeline', () => {
     expect(notifications.filter((entry) => entry.user === guestAccount)).toHaveLength(0)
   })
 
-  it('records a workspace schedule and cancels pending reminders after it is disabled', async () => {
+  function operationsFor (actor: Account): TxOperations {
+    const p = current()
+    const adapter: Pick<Client, 'getHierarchy' | 'getModel' | 'findOne' | 'findAll' | 'tx'> = {
+      getHierarchy: () => p.context.hierarchy,
+      getModel: () => p.context.modelDb,
+      findOne: async (cls, query, options) => (await p.findAll(ctxFor(actor), cls, query, { ...options, limit: 1 }))[0],
+      findAll: async (cls, query, options) => await p.findAll(ctxFor(actor), cls, query, options),
+      tx: async (tx) => await p.tx(ctxFor(actor), [tx])
+    }
+    return new TxOperations(cast<Client>(adapter), actor.primarySocialId)
+  }
+
+  it('delivers one scheduled inbox reminder across redelivery and cancels the next slot when disabled', async () => {
     const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
     const factory = new TxFactory(core.account.System)
     await current().tx(system, [
@@ -633,6 +652,26 @@ describe('action request notifications through the production pipeline', () => {
       expect.objectContaining({ data: expect.objectContaining({ kind: 'actionRequestReminder', sequence: 2 }) })
     ])
 
+    const timers = sendTimers.mock.lastCall?.[2]
+    const first = timers?.[1]?.data
+    const next = timers?.[2]?.data
+    if (first === undefined || next === undefined) throw new Error('Expected two scheduled reminders')
+    const deliver = async (message: ActionRequestReminderMessage): Promise<void> => {
+      await deliverActionRequestReminder(
+        {
+          client: operationsFor(account(systemAccountUuid, AccountRole.Owner)),
+          accountFor: async (identity) => identity === social(assigneeAccount) ? assigneeAccount : undefined,
+          recipientFor: async () => operationsFor(account(assigneeAccount, AccountRole.User))
+        },
+        message,
+        async () => {}
+      )
+    }
+    await deliver(first)
+    await deliver(first)
+    expect((await inbox()).filter(({ types }) => types?.includes(actionRequest.ids.ResponseReminder) === true))
+      .toHaveLength(1)
+
     await current().tx(actor, [
       new TxFactory(social(requesterAccount)).createTxUpdateDoc(
         actionRequest.class.ActionRequest, projectId, requestId, { reminderEnabled: false }
@@ -642,6 +681,9 @@ describe('action request notifications through the production pipeline', () => {
     expect(sendTimers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), [
       expect.objectContaining({ type: 'cancel' })
     ])
+    await deliver(next)
+    expect((await inbox()).filter(({ types }) => types?.includes(actionRequest.ids.ResponseReminder) === true))
+      .toHaveLength(1)
   })
 
   it('notifies the requester exactly once when the recipient answers in the thread', async () => {
