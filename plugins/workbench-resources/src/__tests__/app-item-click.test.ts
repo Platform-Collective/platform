@@ -97,10 +97,12 @@ describe.each([
     expect(mockNavigate).toHaveBeenNthCalledWith(2, route)
     expect(mouseClick.defaultPrevented).toBe(true)
     expect(keyboardClick.defaultPrevented).toBe(true)
+    expect(action.mock.calls[0][0]).toBe(mouseClick)
+    expect(action.mock.calls[1][0]).toBe(keyboardClick)
   })
 
-  test.each([{ ctrlKey: true }, { metaKey: true }])(
-    'preserves native modifier clicks: $ctrlKey $metaKey',
+  test.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }])(
+    'preserves native modifier clicks: $ctrlKey $metaKey $shiftKey $altKey',
     (modifier) => {
       const { anchor, button, appItem } = render({ size })
       const action = jest.fn()

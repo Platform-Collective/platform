@@ -43,6 +43,7 @@
 <button
   class="app {size} {kind}"
   class:loading
+  class:disabled
   class:selected
   class:navigator
   id={'app-' + label}
@@ -73,8 +74,9 @@
     cursor: pointer;
     outline: none;
 
-    &.loading {
-      pointer-events: none;
+    &.loading,
+    &.disabled {
+      cursor: default;
     }
 
     &.large {
