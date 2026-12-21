@@ -101,6 +101,43 @@ describe.each([
     }
   )
 
+  it.each([48, 1280])('uses proportional height for a markup image with width %i', async (width) => {
+    viewer = new Viewer({
+      target,
+      props: { ...options, message: message({ src: DATA_SRC, width }) }
+    })
+    await tick()
+
+    const image = target.querySelector('img')
+    expect(image?.getAttribute('width')).toBe(String(width))
+    expect(image?.classList.contains('auto-height')).toBe(Viewer !== LiteMessageViewer)
+    expect(image?.style.getPropertyValue('aspect-ratio')).toBe(Viewer === LiteMessageViewer ? '' : `${width} / 180`)
+  })
+
+  it('preserves the specified size of a height-only markup image', async () => {
+    viewer = new Viewer({
+      target,
+      props: { ...options, message: message({ src: DATA_SRC, width: null, height: 40 }) }
+    })
+    await tick()
+
+    const image = target.querySelector('img')
+    expect(image?.hasAttribute('width')).toBe(false)
+    expect(image?.getAttribute('height')).toBe('40')
+    expect(image?.classList.contains('auto-height')).toBe(false)
+    expect(image?.style.getPropertyValue('aspect-ratio')).toBe('')
+  })
+
+  it('uses the natural aspect ratio when there is no valid saved height', async () => {
+    viewer = new Viewer({
+      target,
+      props: { ...options, message: message({ src: DATA_SRC, width: 80, height: 'invalid' }) }
+    })
+    await tick()
+
+    expect(target.querySelector('img')?.style.getPropertyValue('aspect-ratio')).toBe('')
+  })
+
   it('resolves a legacy src-only platform URL after loading a stored comment', async () => {
     viewer = new Viewer({ target, props: { ...options, message: message({ 'file-id': null, src: PLATFORM_SRC }) } })
     await tick()
