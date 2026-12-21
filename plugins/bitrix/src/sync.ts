@@ -101,6 +101,7 @@ async function updateMixin (
 }
 
 /**
+ * Writes one Bitrix record and returns whether the workspace confirmed the commit.
  * @public
  */
 export async function syncDocument (
@@ -112,11 +113,9 @@ export async function syncDocument (
   ops: SyncOptions,
   extraDocs: Map<Ref<Class<Doc>>, Doc[]>,
   monitor?: (doc: ConvertResult) => void
-): Promise<void> {
-  const st = Date.now()
-  const hierarchy = client.getHierarchy()
-
+): Promise<boolean> {
   try {
+    const hierarchy = client.getHierarchy()
     if (existing !== undefined) {
       // We need update document id.
       resultDoc.document._id = existing._id as Ref<BitrixSyncDoc>
@@ -264,14 +263,14 @@ export async function syncDocument (
         }
       }
     }
-    console.log('Syncronized before commit', resultDoc.document._class, resultDoc.document.bitrixId, Date.now() - st)
-    await applyOp.commit()
-    const ed = Date.now()
-    console.log('Syncronized', resultDoc.document._class, resultDoc.document.bitrixId, ed - st)
-  } catch (err: any) {
+    const committed = await applyOp.commit()
+    if (committed?.result !== true) return false
+  } catch (err) {
     console.error(err)
+    return false
   }
   monitor?.(resultDoc)
+  return true
 
   async function syncClass (
     applyOp: ApplyOperations,
@@ -472,6 +471,14 @@ export function processComment (comment: string): string {
  */
 export const defaultSyncPeriod = 1000 * 60 * 60 * 24
 
+/** Outcome of a synchronization run, including records from nested runs. @public */
+export interface BitrixSyncReport {
+  /** Records whose write the workspace confirmed. */
+  synchronized: number
+  /** Failed or unconfirmed writes and errors outside individual records. */
+  failed: number
+}
+
 /**
  * @public
  */
@@ -495,68 +502,87 @@ export interface SyncOptions {
   syncEmails?: boolean
   syncAttachments?: boolean
   syncVacancy?: boolean
+  /** Receives the final counts, including partial results when a run fails. */
+  report?: (report: BitrixSyncReport) => void
 }
 
 interface SyncOptionsExtra {
   ownerTypeValues: BitrixOwnerType[]
   commentFieldKeys: string[]
   allMappings: FindResult<BitrixEntityMapping>
-  allEmployee: FindResult<any>
   userList: Map<string, PersonId>
+  outcome: BitrixSyncReport
+  activeRecords: Set<string>
+}
+
+interface EntitySyncResult {
+  documents: BitrixSyncDoc[]
+  sourceComplete: boolean
+  recordsRead: number
 }
 
 /**
  * @public
  */
 export async function performSynchronization (ops: SyncOptions): Promise<BitrixSyncDoc[]> {
-  const commentFields = await ops.bitrixClient.call(BitrixEntityType.Comment + '.fields', {})
+  const outcome: BitrixSyncReport = { synchronized: 0, failed: 0 }
+  try {
+    const commentFields = await ops.bitrixClient.call(BitrixEntityType.Comment + '.fields', {})
 
-  const ownerTypes = await ops.bitrixClient.call('crm.enum.ownertype', {})
+    const ownerTypes = await ops.bitrixClient.call('crm.enum.ownertype', {})
 
-  const ownerTypeValues = ownerTypes.result as BitrixOwnerType[]
+    const ownerTypeValues = ownerTypes.result as BitrixOwnerType[]
 
-  const commentFieldKeys = Object.keys(commentFields.result)
+    const commentFieldKeys = Object.keys(commentFields.result)
 
-  const allEmployee: any = []
-  // const allEmployee = await ops.client.findAll(contact.class.PersonAccount, {})
+    const allEmployee: any = []
+    // const allEmployee = await ops.client.findAll(contact.class.PersonAccount, {})
 
-  const allMappings = await ops.client.findAll<BitrixEntityMapping>(
-    bitrix.class.EntityMapping,
-    {},
-    {
-      lookup: {
-        _id: {
-          fields: bitrix.class.FieldMapping
+    const allMappings = await ops.client.findAll<BitrixEntityMapping>(
+      bitrix.class.EntityMapping,
+      {},
+      {
+        lookup: {
+          _id: {
+            fields: bitrix.class.FieldMapping
+          }
         }
       }
-    }
-  )
+    )
 
-  const userList = new Map<string, PersonId>()
+    const userList = new Map<string, PersonId>()
 
-  // Fill all users and create new ones, if required.
-  await synchronizeUsers(userList, ops, allEmployee)
+    // Fill all users and create new ones, if required.
+    await synchronizeUsers(userList, ops, allEmployee)
 
-  return await doPerformSync({
-    ...ops,
-    ownerTypeValues,
-    commentFieldKeys,
-    allMappings,
-    allEmployee,
-    userList
-  })
+    const result = await doPerformSync({
+      ...ops,
+      ownerTypeValues,
+      commentFieldKeys,
+      allMappings,
+      userList,
+      outcome,
+      activeRecords: new Set()
+    })
+    return result.documents
+  } catch (err) {
+    outcome.failed++
+    throw err
+  } finally {
+    ops.report?.(outcome)
+  }
 }
 
-async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<BitrixSyncDoc[]> {
-  const resultDocs: BitrixSyncDoc[] = []
+async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<EntitySyncResult> {
+  const run: EntitySyncResult = { documents: [], sourceComplete: false, recordsRead: 0 }
 
   try {
     if (ops.space === undefined || ops.mapping.$lookup?.fields === undefined) {
-      return []
+      return run
     }
     let processed = ops.skip ?? 0
-
-    let added = 0
+    const limit = Math.floor(ops.limit)
+    const seenIds = new Set<string>()
 
     const sel = ['*', 'UF_*', 'EMAIL', 'IM', 'WEB']
 
@@ -567,7 +593,7 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Bitr
     extraDocs.set(recruit.class.Vacancy, await ops.client.findAll(recruit.class.Vacancy, {}))
     extraDocs.set(recruit.class.Applicant, await ops.client.findAll(recruit.class.Applicant, {}))
 
-    while (added < ops.limit) {
+    while (run.recordsRead < limit) {
       const q: Record<string, any> = {
         select: sel,
         order: { ID: ops.direction },
@@ -582,37 +608,36 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Bitr
 
       const toProcess = result.result as any[]
       const syncTime = Date.now()
+      const remaining = limit - run.recordsRead
+      const records = toProcess.slice(0, remaining)
 
       const existingDocuments = await ops.client.findAll<Doc>(ops.mapping.ofClass, {
-        [bitrix.mixin.BitrixSyncDoc + '.bitrixId']: { $in: toProcess.map((it) => `${it.ID as string}`) },
+        [bitrix.mixin.BitrixSyncDoc + '.bitrixId']: { $in: records.map((it) => `${it.ID as string}`) },
         [bitrix.mixin.BitrixSyncDoc + '.type']: ops.mapping.type
       })
       const defaultCategories = await ops.client.findAll(tags.class.TagCategory, {
         default: true
       })
-      let synchronized = 0
-      while (toProcess.length > 0) {
-        console.log('LOAD:', synchronized, added)
-        synchronized++
-        const [r] = toProcess.slice(0, 1)
-
+      for (const r of records) {
+        const id = String(r.ID)
+        if (seenIds.has(id)) throw new Error('Bitrix returned a duplicate record while paging')
+        seenIds.add(id)
+        run.recordsRead++
         const existingDoc = existingDocuments.find(
-          (it) => ops.client.getHierarchy().as(it, bitrix.mixin.BitrixSyncDoc).bitrixId === r.ID
+          (it) => ops.client.getHierarchy().as(it, bitrix.mixin.BitrixSyncDoc).bitrixId === id
         )
         if (existingDoc !== undefined) {
           const bd = ops.client.getHierarchy().as(existingDoc, bitrix.mixin.BitrixSyncDoc)
           if (bd.syncTime !== undefined && bd.syncTime + (ops.syncPeriod ?? defaultSyncPeriod) > syncTime) {
-            // No need to sync, same sync time is not yet arrived.
-            toProcess.splice(0, 1)
-            added++
-            ops.monitor?.(result.total)
-            if (added >= ops.limit) {
-              break
-            }
             continue
           }
         }
-        // Convert documents.
+        const recordKey = JSON.stringify([ops.mapping.type, id])
+        if (ops.activeRecords.has(recordKey)) {
+          ops.outcome.failed++
+          continue
+        }
+        ops.activeRecords.add(recordKey)
         try {
           const res = await convert(
             ops.client,
@@ -631,21 +656,20 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Bitr
             await downloadComments(res, ops, ops.commentFieldKeys, ops.userList, ops.ownerTypeValues)
           }
 
-          added++
-          const total = result.total
-
           if (res.syncRequests.length > 0) {
             for (const r of res.syncRequests) {
               const m = ops.allMappings.find((it) => (it.type ?? null) === (r.type ?? null))
               if (m !== undefined) {
-                const [d] = await doPerformSync({
+                const nested = await doPerformSync({
                   ...ops,
                   mapping: m,
+                  skip: 0,
                   extraFilter: { ID: r.bitrixId },
                   monitor: (total) => {
                     console.log('total', total)
                   }
                 })
+                const d = nested.documents.find((doc) => doc.bitrixId === r.bitrixId)
                 if (d !== undefined) {
                   r.update(d._id)
                 }
@@ -653,28 +677,29 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Bitr
             }
           }
 
-          await syncDocument(
+          const confirmed = await syncDocument(
             ops.client,
             existingDoc,
             res,
             ops.loginInfo,
             ops.frontUrl,
             { ...ops, syncAttachments: ops.mapping.attachments && (ops.syncAttachments ?? true) },
-            extraDocs,
-            () => {
-              ops.monitor?.(total)
-            }
+            extraDocs
           )
-          if (existingDoc !== undefined) {
-            res.document._id = existingDoc._id as Ref<BitrixSyncDoc>
+          if (!confirmed) {
+            ops.outcome.failed++
+            continue
           }
-          resultDocs.push(res.document)
+          ops.outcome.synchronized++
+          run.documents.push(res.document)
           for (const d of res.extraDocs) {
             // update tags if required
             if (d._class === tags.class.TagElement) {
               allTagElements.push(d as TagElement)
             }
           }
+
+          ops.monitor?.(result.total)
 
           if (ops.mapping.type === BitrixEntityType.Company) {
             // We need to perform contact mapping if they are defined.
@@ -692,30 +717,35 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Bitr
               )
             }
           }
-
-          if (added >= ops.limit) {
-            break
-          }
-        } catch (err: any) {
-          console.log('failed to obtain data for', r, err)
+        } catch (err) {
+          ops.outcome.failed++
+          console.error('Failed to synchronize Bitrix record', id, err)
           await new Promise((resolve) => {
             // Sleep for a while
             setTimeout(resolve, 1000)
           })
+        } finally {
+          ops.activeRecords.delete(recordKey)
         }
-        toProcess.splice(0, 1)
       }
 
-      processed = result.next
-      if (processed === undefined) {
-        // No more elements
+      if (result.next === undefined) {
+        run.sourceComplete =
+          (ops.skip ?? 0) === 0 &&
+          toProcess.length <= remaining &&
+          result.total === run.recordsRead
         break
       }
+      if (!Number.isSafeInteger(result.next) || result.next <= processed) {
+        throw new Error('Bitrix returned an invalid pagination offset')
+      }
+      processed = result.next
     }
-  } catch (err: any) {
+  } catch (err) {
+    ops.outcome.failed++
     console.error(err)
   }
-  return resultDocs
+  return run
 }
 
 async function performOrganizationContactSynchronization (
@@ -726,6 +756,7 @@ async function performOrganizationContactSynchronization (
 ): Promise<void> {
   const contacts = await doPerformSync({
     ...ops,
+    skip: 0,
     extraFilter: { COMPANY_ID: extra.res.document.bitrixId },
     monitor: (total) => {
       console.log('total', total)
@@ -734,7 +765,7 @@ async function performOrganizationContactSynchronization (
   const existingMembers = await ops.client.findAll(contact.class.Member, {
     attachedTo: extra.res.document._id
   })
-  for (const c of contacts) {
+  for (const c of contacts.documents) {
     const ex = existingMembers.findIndex((e) => e.contact === (c._id as unknown as Ref<Contact>))
     if (ex === -1) {
       await ops.client.addCollection(
@@ -752,12 +783,12 @@ async function performOrganizationContactSynchronization (
       existingMembers.splice(ex, 1)
     }
   }
-  // Remove not expected members
-  for (const ex of existingMembers) {
-    await ops.client.remove(ex)
+  // Every source contact must have a confirmed local ID before removing unmatched members.
+  if (contacts.sourceComplete && contacts.documents.length === contacts.recordsRead) {
+    for (const ex of existingMembers) {
+      await ops.client.remove(ex)
+    }
   }
-
-  // We need to create Member's for organization contacts.
 }
 
 async function downloadComments (
