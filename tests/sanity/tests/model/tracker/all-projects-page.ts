@@ -2,7 +2,7 @@ import { expect, type Locator } from '@playwright/test'
 import { CommonTrackerPage } from './common-tracker-page'
 
 export class AllProjectsPage extends CommonTrackerPage {
-  projectTitleCells = (): Locator => this.page.locator('.antiTable-body__row .antiTable-cells__firstCell')
+  projectTitleCells = (): Locator => this.page.getByTestId('project-overview-name')
 
   async checkProjectExistInTable (projectName: string): Promise<void> {
     await expect(this.projectTitleCells().filter({ hasText: projectName })).toBeVisible()
@@ -12,15 +12,26 @@ export class AllProjectsPage extends CommonTrackerPage {
     await expect(this.projectTitleCells().filter({ hasText: projectName })).toBeHidden()
   }
 
+  private projectRow (title: string): Locator {
+    return this.page.getByTestId('project-overview-row').filter({
+      has: this.projectTitleCells().filter({ hasText: title })
+    })
+  }
+
+  async showArchivedProjects (): Promise<void> {
+    await this.page.locator('[data-id="project-filter-archived"]').click()
+  }
+
+  async showActiveProjects (): Promise<void> {
+    await this.page.locator('[data-id="project-filter-all"]').click()
+  }
+
   async joinProject (title: string): Promise<void> {
-    const projectRow = this.page.locator('.antiTable-body__row', { has: this.page.locator(`td:has-text("${title}")`) })
-    const joinButton = projectRow.locator('button:has-text("Join")')
-    await joinButton.click()
+    await this.projectRow(title).getByRole('button', { name: 'Join', exact: true }).click()
   }
 
   async unarchiveProject (title: string): Promise<void> {
-    const projectRow = this.page.locator('.antiTable-body__row', { has: this.page.locator(`td:has-text("${title}")`) })
-    await projectRow.click({ button: 'right' })
+    await this.projectRow(title).click({ button: 'right' })
     await this.page.locator('.popup button:has-text("Unarchive")').click()
     await this.page.locator('.popup button:has-text("Ok")').click()
   }

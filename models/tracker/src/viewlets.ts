@@ -977,31 +977,57 @@ export function defineViewlets (builder: Builder): void {
     tracker.viewlet.ComponentList
   )
 
-  const hideArchivedOption: ViewOptionModel = {
-    key: 'hideArchived',
-    type: 'toggle',
-    defaultValue: false,
-    actionTarget: 'options',
-    action: view.function.HideArchived,
-    label: view.string.HideArchived
-  }
-
-  const tableOptions: ViewOptionsModel = {
-    groupBy: [],
-    orderBy: [],
-    other: [hideArchivedOption]
-  }
-
   const projectListOptions: ViewOptionsModel = {
-    groupBy: ['createdBy', 'modifiedBy'],
+    groupBy: [],
     orderBy: [
       ['name', SortingOrder.Ascending],
       ['identifier', SortingOrder.Ascending],
-      ['modifiedOn', SortingOrder.Descending],
-      ['createdOn', SortingOrder.Descending]
+      ['members.length', SortingOrder.Descending],
+      ['owners.length', SortingOrder.Descending],
+      ['createdOn', SortingOrder.Descending],
+      ['modifiedOn', SortingOrder.Descending]
     ],
-    other: [hideArchivedOption]
+    other: []
   }
+
+  const allProjectsConfig: BuildModelKey[] = [
+    {
+      key: '',
+      label: tracker.string.Project,
+      presenter: tracker.component.AllProjectsProjectPresenter,
+      sortingKey: 'name',
+      displayProps: { key: 'project', columnWidth: 0 }
+    },
+    {
+      key: 'members',
+      label: core.string.Members,
+      presenter: tracker.component.AllProjectsMembersPresenter,
+      sortingKey: 'members.length',
+      displayProps: { columnWidth: 144 }
+    },
+    {
+      key: 'owners',
+      label: tracker.string.ProjectResponsible,
+      presenter: tracker.component.AllProjectsOwnerPresenter,
+      sortingKey: 'owners.length',
+      displayProps: { columnWidth: 200 }
+    },
+    {
+      key: 'defaultAssignee',
+      props: { kind: 'list' },
+      displayProps: { columnWidth: 176 }
+    },
+    {
+      key: 'createdBy',
+      displayProps: { columnWidth: 176 }
+    },
+    {
+      key: '',
+      label: tracker.string.ProjectMembership,
+      presenter: tracker.component.AllProjectsMembershipPresenter,
+      displayProps: { key: 'membership', columnWidth: 120 }
+    }
+  ]
 
   builder.createDoc(
     view.class.Viewlet,
@@ -1009,33 +1035,10 @@ export function defineViewlets (builder: Builder): void {
     {
       attachTo: tracker.class.Project,
       descriptor: view.viewlet.Table,
-      viewOptions: tableOptions,
-      configOptions: {
-        hiddenKeys: ['identifier', 'name', 'description'],
-        sortable: true
-      },
-      config: [
-        {
-          key: '',
-          presenter: tracker.component.ProjectPresenter,
-          props: {
-            openIssues: true
-          }
-        },
-        'members',
-        {
-          key: 'defaultAssignee',
-          props: { kind: 'list' }
-        },
-        {
-          key: 'modifiedOn',
-          presenter: tracker.component.ModificationDatePresenter,
-          displayProps: { fixed: 'right', dividerBefore: true }
-        }
-      ],
-      options: {
-        showArchived: true
-      }
+      viewOptions: projectListOptions,
+      configOptions: { sortable: true },
+      config: allProjectsConfig,
+      options: { showArchived: true }
     },
     tracker.viewlet.ProjectList
   )
@@ -1047,32 +1050,9 @@ export function defineViewlets (builder: Builder): void {
       attachTo: tracker.class.Project,
       descriptor: view.viewlet.List,
       viewOptions: projectListOptions,
-      configOptions: {
-        hiddenKeys: ['identifier', 'name', 'description']
-      },
-      config: [
-        {
-          key: '',
-          presenter: tracker.component.ProjectPresenter,
-          props: {
-            openIssues: true,
-            shouldUseMargin: true
-          }
-        },
-        'members',
-        {
-          key: 'defaultAssignee',
-          props: { kind: 'list' }
-        },
-        {
-          key: 'modifiedOn',
-          presenter: tracker.component.ModificationDatePresenter,
-          displayProps: { fixed: 'right', dividerBefore: true }
-        }
-      ],
-      options: {
-        showArchived: true
-      }
+      configOptions: { sortable: true },
+      config: allProjectsConfig,
+      options: { showArchived: true }
     },
     tracker.viewlet.ProjectListGrouped
   )

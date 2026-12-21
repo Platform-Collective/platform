@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import { SortingOrder, type AccountUuid } from '@hcengineering/core'
+import type { Project } from '@hcengineering/tracker'
+
+import {
+  filterProjects,
+  groupProjects,
+  normalizeProjectColumns,
+  projectFilterCounts,
+  projectMatchesSearch,
+  sortProjects
+} from '../all-projects'
+
+const ME = 'me' as AccountUuid
+
+function project (id: string, values: Partial<Project> = {}): Project {
+  const value = {
+    _id: id,
+    name: id,
+    identifier: id.toUpperCase(),
+    description: '',
+    members: [],
+    owners: [],
+    private: false,
+    archived: false,
+    ...values
+  }
+  return value as unknown as Project
+}
+
+const mine = project('mine', { members: [ME] })
+const other = project('other')
+const favorite = project('favorite', { members: [ME] })
+const archived = project('archived', { archived: true, members: [ME] })
+const projects = [mine, other, favorite, archived]
+
+describe('all projects filtering', () => {
+  it('counts filters and hides archived projects by default', () => {
+    expect(projectFilterCounts(projects, ME)).toEqual({ all: 3, mine: 2, 'not-joined': 1, archived: 1 })
+    expect(filterProjects(projects, 'all', '', ME)).toEqual([mine, other, favorite])
+    expect(filterProjects(projects, 'mine', '', ME)).toEqual([mine, favorite])
+    expect(filterProjects(projects, 'not-joined', '', ME)).toEqual([other])
+    expect(filterProjects(projects, 'archived', '', ME)).toEqual([archived])
+  })
+
+  it('searches name, identifier and description without case sensitivity', () => {
+    const value = project('Alpha', { identifier: 'XYZ', description: 'Bürogebäude' })
+    expect(projectMatchesSearch(value, 'alpha')).toBe(true)
+    expect(projectMatchesSearch(value, 'xy')).toBe(true)
+    expect(projectMatchesSearch(value, 'BÜRO')).toBe(true)
+    expect(projectMatchesSearch(value, 'missing')).toBe(false)
+    expect(filterProjects(projects, 'all', 'OTHER', ME)).toEqual([other])
+  })
+})
+
+describe('all projects sorting and grouping', () => {
+  it('sorts strings, numbers, dates, arrays and empty values deterministically', () => {
+    expect(sortProjects([other, mine], 'name', SortingOrder.Ascending).map((p) => p._id)).toEqual(['mine', 'other'])
+    expect(sortProjects([mine, other], 'name', SortingOrder.Descending).map((p) => p._id)).toEqual(['other', 'mine'])
+    expect(sortProjects([other, mine], 'members.length', SortingOrder.Descending).map((p) => p._id)).toEqual([
+      'mine',
+      'other'
+    ])
+    expect(
+      sortProjects(
+        [project('old', { modifiedOn: 10 }), project('new', { modifiedOn: 20 })],
+        'modifiedOn',
+        SortingOrder.Descending
+      ).map((p) => p._id)
+    ).toEqual(['new', 'old'])
+  })
+
+  it('places favorites first and does not duplicate membership groups', () => {
+    const grouped = groupProjects([...projects], ME, new Set([favorite._id, other._id]))
+    expect(grouped.map((group) => [group.id, group.projects.map((p) => p._id)])).toEqual([
+      ['favorites', [other._id, favorite._id]],
+      ['mine', [mine._id]],
+      ['archived', [archived._id]]
+    ])
+  })
+})
+
+describe('project column preference migration', () => {
+  it('upgrades legacy columns once and preserves custom fields and order', () => {
+    const defaults = [
+      { key: '', displayProps: { key: 'project' } },
+      { key: 'members' },
+      { key: '', displayProps: { key: 'membership' } }
+    ]
+    const legacy = [{ key: 'customField' }, { key: '' }, { key: 'modifiedOn' }]
+    const migrated = normalizeProjectColumns(legacy, defaults)
+    expect(migrated).toEqual([{ key: 'customField' }, defaults[0], { key: 'modifiedOn' }])
+    expect(normalizeProjectColumns(migrated, defaults)).toBe(migrated)
+  })
+})

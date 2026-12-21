@@ -177,6 +177,11 @@ import IssueStatistics from './components/milestones/IssueStatistics.svelte'
 import MilestoneFilter from './components/milestones/MilestoneFilter.svelte'
 import MilestoneRefPresenter from './components/milestones/MilestoneRefPresenter.svelte'
 import CreateProject from './components/projects/CreateProject.svelte'
+import AllProjects from './components/projects/AllProjects.svelte'
+import AllProjectsProjectPresenter from './components/projects/AllProjectsProjectPresenter.svelte'
+import AllProjectsMembersPresenter from './components/projects/AllProjectsMembersPresenter.svelte'
+import AllProjectsOwnerPresenter from './components/projects/AllProjectsOwnerPresenter.svelte'
+import AllProjectsMembershipPresenter from './components/projects/AllProjectsMembershipPresenter.svelte'
 import ProjectPresenter from './components/projects/ProjectPresenter.svelte'
 import ProjectSpacePresenter from './components/projects/ProjectSpacePresenter.svelte'
 
@@ -502,6 +507,11 @@ export default async (): Promise<Resources> => ({
     TemplateEstimationEditor,
     CreateProject,
     ProjectPresenter,
+    AllProjects,
+    AllProjectsProjectPresenter,
+    AllProjectsMembersPresenter,
+    AllProjectsOwnerPresenter,
+    AllProjectsMembershipPresenter,
     ProjectSpacePresenter,
     IssueStatistics,
     StatusRefPresenter,

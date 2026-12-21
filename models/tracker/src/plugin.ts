@@ -40,7 +40,6 @@ export default mergeIds(trackerId, tracker, {
     CreatedDate: '' as IntlString,
     ChangeStatus: '' as IntlString,
     ConfigDescription: '' as IntlString,
-    AllProjects: '' as IntlString,
     MapRelatedIssues: '' as IntlString,
     Extensions: '' as IntlString,
     AllowCreatingIssues: '' as IntlString

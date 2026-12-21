@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import {
+  getObjectValue,
+  SortingOrder,
+  type AccountUuid,
+  type Ref
+} from '@hcengineering/core'
+import type { Project } from '@hcengineering/tracker'
+import type { BuildModelKey } from '@hcengineering/view'
+
+export type ProjectColumn = string | BuildModelKey
+
+export function projectColumnId (column: ProjectColumn): string {
+  return typeof column === 'string'
+    ? (column === '' ? 'project' : column)
+    : (column.displayProps?.key ?? (column.key === '' ? 'project' : column.key))
+}
+
+/** Upgrade the legacy project presenter while preserving column selection and order. */
+export function normalizeProjectColumns (config: ProjectColumn[], defaults: ProjectColumn[]): ProjectColumn[] {
+  if (!config.some((entry) => entry === '' || (typeof entry !== 'string' && entry.key === '' && entry.displayProps?.key === undefined))) return config
+  const defaultById = new Map(defaults.map((entry) => [projectColumnId(entry), entry]))
+  return config.map((entry) => {
+    const replacement = defaultById.get(projectColumnId(entry))
+    return replacement ?? entry
+  })
+}
+
+export type ProjectFilter = 'all' | 'mine' | 'not-joined' | 'archived'
+export type ProjectGroup = 'favorites' | 'mine' | 'other' | 'archived'
+
+export interface ProjectFilterCounts extends Record<ProjectFilter, number> {}
+
+export interface ProjectSection {
+  id: ProjectGroup
+  projects: Project[]
+}
+
+export function isProjectMember (project: Project, account: AccountUuid): boolean {
+  return (project.members ?? []).includes(account) || (project.owners ?? []).includes(account)
+}
+
+export function projectFilterCounts (projects: Project[], account: AccountUuid): ProjectFilterCounts {
+  return {
+    all: projects.filter((project) => !project.archived).length,
+    mine: projects.filter((project) => !project.archived && isProjectMember(project, account)).length,
+    'not-joined': projects.filter((project) => !project.archived && !isProjectMember(project, account)).length,
+    archived: projects.filter((project) => project.archived).length
+  }
+}
+
+export function projectMatchesSearch (project: Project, search: string): boolean {
+  const query = search.normalize('NFKC').toLocaleLowerCase().trim()
+  if (query === '') return true
+  return [project.name, project.identifier, project.description].some((value) =>
+    (value ?? '').normalize('NFKC').toLocaleLowerCase().includes(query)
+  )
+}
+
+export function filterProjects (
+  projects: Project[],
+  filter: ProjectFilter,
+  search: string,
+  account: AccountUuid
+): Project[] {
+  return projects.filter((project) => {
+    if (filter === 'archived' ? !project.archived : project.archived) return false
+    if (filter === 'mine' && !isProjectMember(project, account)) return false
+    if (filter === 'not-joined' && isProjectMember(project, account)) return false
+    return projectMatchesSearch(project, search)
+  })
+}
+
+function compareValues (left: unknown, right: unknown): number {
+  if (left == null && right == null) return 0
+  if (left == null) return 1
+  if (right == null) return -1
+  if (typeof left === 'number' && typeof right === 'number') return left - right
+  if (typeof left === 'boolean' && typeof right === 'boolean') return Number(left) - Number(right)
+  if (Array.isArray(left) && Array.isArray(right)) return left.length - right.length
+  if (typeof left === 'object' && left !== null && 'name' in left) {
+    left = (left as { name?: unknown }).name
+  }
+  if (typeof right === 'object' && right !== null && 'name' in right) {
+    right = (right as { name?: unknown }).name
+  }
+  return String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: 'base' })
+}
+
+export function sortProjects (projects: Project[], key: string, order: SortingOrder): Project[] {
+  const direction = order === SortingOrder.Descending ? -1 : 1
+  const valueKey = key.endsWith('.length') ? key.slice(0, -7) : key
+  return [...projects].sort((left, right) => {
+    const a = getObjectValue(valueKey, left)
+    const b = getObjectValue(valueKey, right)
+    return direction * compareValues(a, b) || left.name.localeCompare(right.name)
+  })
+}
+
+export function groupProjects (
+  projects: Project[],
+  account: AccountUuid,
+  favorites: Set<Ref<Project>>
+): ProjectSection[] {
+  const groups: Record<ProjectGroup, Project[]> = { favorites: [], mine: [], other: [], archived: [] }
+  for (const project of projects) {
+    const group: ProjectGroup = project.archived
+      ? 'archived'
+      : favorites.has(project._id)
+        ? 'favorites'
+        : isProjectMember(project, account)
+          ? 'mine'
+          : 'other'
+    groups[group].push(project)
+  }
+  return (['favorites', 'mine', 'other', 'archived'] as ProjectGroup[])
+    .map((id) => ({ id, projects: groups[id] }))
+    .filter((section) => section.projects.length > 0)
+}
