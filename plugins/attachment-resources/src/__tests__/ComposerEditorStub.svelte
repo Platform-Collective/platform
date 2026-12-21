@@ -36,9 +36,11 @@
 </script>
 
 <!-- Leave descendant drop handling observable, like ProseMirror's own handlers. -->
-<div on:paste={(event) => {
-  if (editable) onPaste({}, event)
-}}>
+<div
+  on:paste={(event) => {
+    if (editable) onPaste({}, event)
+  }}
+>
   <textarea
     value={content}
     disabled={!editable}
