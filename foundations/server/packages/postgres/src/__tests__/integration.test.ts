@@ -21,7 +21,10 @@
  */
 
 import core, {
+  type Class,
+  ClassifierKind,
   type Client,
+  type Domain,
   createClient,
   Hierarchy,
   MeasureMetricsContext,
@@ -33,6 +36,7 @@ import core, {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { ConnectionMgr, createDBClient } from '@hcengineering/postgres-base'
+import type { IntlString } from '@hcengineering/platform'
 import { type DbAdapter, withDatabaseReadControl, wrapAdapterToClient } from '@hcengineering/server-core'
 import { runSharedIntegrationTests } from '@hcengineering/server-core/src/__tests__/shared-integration'
 import postgres from 'postgres'
@@ -43,12 +47,25 @@ import {
   shutdownPostgres,
   type PostgresClientReference
 } from '..'
-import { genMinModel } from './minmodel'
+import { createClass, genMinModel } from './minmodel'
 import { createTaskModel, TaskReproduce, TaskStatus, type Task, type TaskComment, taskPlugin } from './tasks'
 import { withDatabase } from './utils'
 
 const txes = genMinModel()
 createTaskModel(txes)
+
+interface DueIssue extends Task {
+  dueDate?: number | null
+}
+
+const issueClass = 'tracker:class:Issue' as Ref<Class<DueIssue>>
+txes.push(
+  createClass(issueClass, {
+    kind: ClassifierKind.CLASS,
+    label: 'Issue' as IntlString,
+    domain: 'test-task' as Domain
+  })
+)
 
 const contextVars: Record<string, any> = {}
 
@@ -174,6 +191,32 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
 
     operations = new TxOperations(client, core.account.System)
   }
+
+  it('matches inclusive calendar days and exclusions before counting and limiting', async () => {
+    const day = Date.UTC(2026, 10, 29)
+    const nextDay = Date.UTC(2026, 10, 30)
+    const time = day + 5 * 3600000
+    const nextTime = nextDay + 5 * 3600000
+    for (const [name, dueDate] of [
+      ['day', day + 12 * 3600000],
+      ['timed', time],
+      ['last', nextTime - 1],
+      ['next', nextTime],
+      ['undated', null]
+    ] as const) {
+      await operations.createDoc(issueClass, '' as Ref<Space>, { name, description: '', dueDate })
+    }
+    const range = { dayStart: day, dayEnd: nextDay, timeStart: time, timeEnd: nextTime }
+    const ctx = new MeasureMetricsContext('issue-due-filter', {})
+    const inside = await serverStorage.findAll(ctx, issueClass, { $issueDueCalendar: [range] }, { limit: 1, total: true })
+    expect(inside.total).toBe(3)
+    expect(inside).toHaveLength(1)
+
+    const outside = await serverStorage.findAll(ctx, issueClass, {
+      $issueDueCalendar: [{ ...range, exclude: true }]
+    })
+    expect(outside.map(({ name }) => name).sort()).toEqual(['next', 'undated'])
+  })
 
   it('charges bounded batch adapter reads including security grouping', async () => {
     const ctx = new MeasureMetricsContext('bounded-read', {})
