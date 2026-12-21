@@ -47,8 +47,10 @@ function mount (
   const dependencies: Record<string, unknown> = {
     '@hcengineering/activity': { default: { class: { ActivityMessage: 'activity' } } },
     '@hcengineering/analytics': { Analytics: { handleError: errors, handleEvent: jest.fn() } },
+    '@hcengineering/attachment': { default: { class: { Attachment: 'attachment' } } },
     '@hcengineering/chunter': { default: plugin, ChunterEvents: { MessageCreated: 'created' } },
     '@hcengineering/core': { generateId: () => 'new-message', getCurrentAccount: () => ({ primarySocialId: 'me' }) },
+    '@hcengineering/gif': { isGifAllowedForClass: () => false },
     '@hcengineering/text': { EmptyMarkup: '', isEmptyMarkup: (value: string) => value === '' },
     '@hcengineering/view-resources': {
       getObjectId: async () => {
@@ -69,6 +71,8 @@ function mount (
     '@hcengineering/presence-resources': { clearTyping: async () => {}, setTyping: async () => {} },
     '../../utils': { getChannelSpace: () => 'space' },
     '../../quote-action': { registerQuoteInput: () => () => {} },
+    '../../gif-action': { gifEmojiAction: undefined },
+    './draftSync': { keepsUnsentDraft: () => false, renewSharedDraft: jest.fn() },
     '../../chat-message-utils': { getChatMessageEditData: () => ({}) },
     '../ChannelTypingInfo.svelte': {}
   }
@@ -133,7 +137,7 @@ function mount (
   const input = component(
     `<script>
     import { createEventDispatcher } from 'svelte'
-    export let content, objectId, loading
+    export let content, objectId, loading, attachments = new Map()
     export function removeDraft() {}
     const dispatch = createEventDispatcher()
   </script><button on:click={() => dispatch('message', { message: 'hello', attachments: 0 })}>Send</button>`,
