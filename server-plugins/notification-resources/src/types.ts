@@ -33,7 +33,7 @@ export interface Content {
  * @public
  */
 export interface NotifyResult extends Map<Ref<NotificationProvider>, NotificationType[]> {
-  /** Request-local decisions for providers intentionally covered by another notification. */
+  /** Request-local decisions for providers covered by a summary. */
   coveredProviders?: Ref<NotificationProvider>[]
 }
 

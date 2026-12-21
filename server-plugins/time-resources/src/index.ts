@@ -15,7 +15,6 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import contact, { Employee, Person } from '@hcengineering/contact'
-import { EMAIL_NOTIFICATION_FALLBACKS, type EmailNotificationFallbacks } from '@hcengineering/gmail'
 
 import core, {
   AttachedData,
@@ -35,6 +34,7 @@ import core, {
   toIdMap,
   Space
 } from '@hcengineering/core'
+import { EMAIL_NOTIFICATION_FALLBACKS, type EmailNotificationFallbacks } from '@hcengineering/gmail'
 import notification, { CommonInboxNotification } from '@hcengineering/notification'
 import { getResource } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
@@ -331,10 +331,10 @@ export async function OnToDoCreate (txes: TxCUD<Doc>[], control: TriggerControl)
     )
 
     const updateId: Ref<Tx> | undefined = control.contextCache.get(AUTOMATIC_ISSUE_UPDATE_TODO + createTx._id)
-    const notificationTx = txes[0] as TxCreateDoc<CommonInboxNotification> | undefined
-    if (updateId !== undefined && notificationTx !== undefined) {
-      const fallbacks: EmailNotificationFallbacks = control.contextCache.get(EMAIL_NOTIFICATION_FALLBACKS)
-      fallbacks.updateByNotification.set(notificationTx.objectId, updateId)
+    if (updateId !== undefined) {
+      const notificationTx = txes[0] as TxCreateDoc<CommonInboxNotification> | undefined
+      const fallbacks: EmailNotificationFallbacks | undefined = control.contextCache.get(EMAIL_NOTIFICATION_FALLBACKS)
+      if (notificationTx !== undefined) fallbacks?.updateByNotification.set(notificationTx.objectId, updateId)
     }
 
     await control.apply(control.ctx, txes)
@@ -648,7 +648,7 @@ async function getCreateToDoTx (
   issue: Issue,
   user: Ref<Person>,
   control: TriggerControl,
-  updateTx?: TxUpdateDoc<Issue>
+  updateId?: Ref<Tx>
 ): Promise<Tx | undefined> {
   const data = await getIssueToDoData(issue, user, control)
   if (data === undefined) return
@@ -657,16 +657,16 @@ async function getCreateToDoTx (
     time.space.ToDos,
     data as Data<ProjectToDo>
   )
-  if (updateTx !== undefined) {
+  if (updateId !== undefined) {
     const fallbacks: EmailNotificationFallbacks = control.contextCache.get(EMAIL_NOTIFICATION_FALLBACKS) ?? {
       recipientsByUpdate: new Map(),
       updateByNotification: new Map()
     }
-    if (!fallbacks.recipientsByUpdate.has(updateTx._id)) {
-      fallbacks.recipientsByUpdate.set(updateTx._id, new Set())
+    if (!fallbacks.recipientsByUpdate.has(updateId)) {
+      fallbacks.recipientsByUpdate.set(updateId, new Set())
     }
     control.contextCache.set(EMAIL_NOTIFICATION_FALLBACKS, fallbacks)
-    control.contextCache.set(AUTOMATIC_ISSUE_UPDATE_TODO + innerTx._id, updateTx._id)
+    control.contextCache.set(AUTOMATIC_ISSUE_UPDATE_TODO + innerTx._id, updateId)
   }
   innerTx.space = core.space.Tx
   const outerTx = control.txFactory.createTxCollectionCUD(issue._class, issue._id, time.space.ToDos, 'todos', innerTx)
@@ -678,7 +678,7 @@ async function changeIssueAssigneeHandler (
   control: TriggerControl,
   newAssignee: Ref<Person>,
   issueId: Ref<Issue>,
-  updateTx: TxUpdateDoc<Issue>
+  updateId: Ref<Tx>
 ): Promise<Tx[]> {
   const issue = (await control.findAll(control.ctx, tracker.class.Issue, { _id: issueId }))[0]
   if (issue !== undefined) {
@@ -694,7 +694,7 @@ async function changeIssueAssigneeHandler (
         if (todo.doneOn != null) continue
         res.push(control.txFactory.createTxUpdateDoc(todo._class, todo.space, todo._id, { doneOn: now }))
       }
-      const tx = await getCreateToDoTx(issue, newAssignee, control, updateTx)
+      const tx = await getCreateToDoTx(issue, newAssignee, control, updateId)
       if (tx !== undefined) {
         res.push(tx)
       }
@@ -787,7 +787,7 @@ async function changeIssueStatusHandler (
         user: issue.assignee as Ref<Employee>
       })
       if (todos.length === 0) {
-        const tx = await getCreateToDoTx(issue, issue.assignee, control, updateTx)
+        const tx = await getCreateToDoTx(issue, issue.assignee, control, updateTx._id)
         if (tx !== undefined) {
           await control.apply(control.ctx, [tx])
         }
@@ -859,7 +859,7 @@ async function updateIssueHandler (tx: TxUpdateDoc<Issue>, control: TriggerContr
   if (!type?.classic) return []
   const newAssignee = tx.operations.assignee
   if (newAssignee != null) {
-    res.push(...(await changeIssueAssigneeHandler(control, newAssignee, tx.objectId, tx)))
+    res.push(...(await changeIssueAssigneeHandler(control, newAssignee, tx.objectId, tx._id)))
   }
   const newStatus = tx.operations.status
   if (newStatus !== undefined) {

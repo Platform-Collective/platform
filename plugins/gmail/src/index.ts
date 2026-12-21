@@ -14,17 +14,7 @@
 //
 
 import { ChannelItem } from '@hcengineering/contact'
-import type {
-  AccountUuid,
-  PersonId,
-  AttachedDoc,
-  Class,
-  Doc,
-  Ref,
-  Timestamp,
-  IntegrationKind,
-  Tx
-} from '@hcengineering/core'
+import type { AccountUuid, PersonId, AttachedDoc, Class, Doc, Ref, Timestamp, IntegrationKind, Tx } from '@hcengineering/core'
 import { type InboxNotification, NotificationProvider, NotificationType } from '@hcengineering/notification'
 import type { IntlString, Metadata, Plugin } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
