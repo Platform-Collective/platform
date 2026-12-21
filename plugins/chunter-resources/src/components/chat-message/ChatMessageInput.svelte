@@ -228,7 +228,7 @@
   }
 
   const messageCreatedHandlers = new Set<ChatMessageCreatedHandler>()
-  const onMessageCreated: RegisterChatMessageCreatedHandler = (handler) => {
+  const registerMessageCreatedHandler: RegisterChatMessageCreatedHandler = (handler) => {
     messageCreatedHandlers.add(handler)
     return () => messageCreatedHandlers.delete(handler)
   }
@@ -402,7 +402,7 @@
 
 <ComponentExtensions
   extension={chunter.extensions.ChatMessageInput}
-  props={{ object, content: inputContent, chatMessage, withTypingInfo, onMessageCreated }}
+  props={{ object, content: inputContent, chatMessage, withTypingInfo, onMessageCreated: registerMessageCreatedHandler }}
 />
 
 {#if withTypingInfo}
