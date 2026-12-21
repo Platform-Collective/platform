@@ -127,6 +127,13 @@ export interface HiddenApplication extends Preference {
 
 /** @public */
 export interface SpacesNavModel {
+  projectFolders?: {
+    editor: AnyComponent
+    placement: AnyComponent
+    createLabel: IntlString
+    editLabel: IntlString
+    placementLabel: IntlString
+  }
   id: string // Id could be used for extending of navigation model
   label?: IntlString
   spaceClass: Ref<Class<Space>>

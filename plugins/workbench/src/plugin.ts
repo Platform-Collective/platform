@@ -14,6 +14,7 @@
 // limitations under the License.
 //
 
+import type { FolderProjectPlacement, FolderProjectReference, ProjectFolder } from './project-folders'
 import type { Class, Doc, Mixin, Ref, Space } from '@hcengineering/core'
 import type { Asset, IntlString, Metadata, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
@@ -37,6 +38,9 @@ export const workbenchId = 'workbench' as Plugin
 /** @public */
 export const workbenchPlugin = plugin(workbenchId, {
   class: {
+    ProjectFolder: '' as Ref<Class<ProjectFolder>>,
+    FolderProjectPlacement: '' as Ref<Class<FolderProjectPlacement>>,
+    FolderProjectReference: '' as Ref<Class<FolderProjectReference>>,
     Application: '' as Ref<Class<Application>>,
     ApplicationNavModel: '' as Ref<Class<ApplicationNavModel>>,
     HiddenApplication: '' as Ref<Class<HiddenApplication>>,
@@ -57,6 +61,8 @@ export const workbenchPlugin = plugin(workbenchId, {
     SpecialView: '' as AnyComponent
   },
   string: {
+    SharedProjectFolders: '' as IntlString,
+    UnassignedProjects: '' as IntlString,
     Archive: '' as IntlString,
     View: '' as IntlString,
     ServerUnderMaintenance: '' as IntlString,

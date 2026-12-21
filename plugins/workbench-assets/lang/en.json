@@ -1,5 +1,7 @@
 {
   "string": {
+    "SharedProjectFolders": "Project folders",
+    "UnassignedProjects": "Unassigned",
     "More": "More...",
     "Delete": "Delete",
     "ShowMenu": "Show menu",

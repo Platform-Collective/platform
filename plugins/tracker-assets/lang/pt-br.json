@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "Criar pasta",
+    "EditSharedProjectFolder": "Editar pasta",
+    "DeleteSharedProjectFolder": "Excluir pasta",
+    "DeleteSharedProjectFolderConfirm": "Excluir esta pasta? O conteúdo será movido um nível acima.",
+    "ProjectFolderName": "Nome da pasta",
+    "ParentProjectFolder": "Pasta superior",
+    "WorkspaceFolderRoot": "Raiz do espaço de trabalho",
+    "ProjectFolderPosition": "Posição",
+    "MoveProjectToFolder": "Mover projeto para pasta",
+    "AddProjectFolderShortcut": "Adicionar atalho",
+    "RemoveProjectFolderShortcut": "Remover atalho de {folder}",
+    "ProjectActionFailed": "Não foi possível concluir a ação do projeto. Tente novamente.",
+    "PrivateProjectFolder": "Pasta privada",
     "Calendar": "Calendário",
     "ProjectsApplication": "Projetos",
     "GotoProjectsApplication": "Alternar para Projetos",

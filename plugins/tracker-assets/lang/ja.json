@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "フォルダーを作成",
+    "EditSharedProjectFolder": "フォルダーを編集",
+    "DeleteSharedProjectFolder": "フォルダーを削除",
+    "DeleteSharedProjectFolderConfirm": "このフォルダーを削除しますか？内容は一つ上の階層に移動します。",
+    "ProjectFolderName": "フォルダー名",
+    "ParentProjectFolder": "親フォルダー",
+    "WorkspaceFolderRoot": "ワークスペースの最上位",
+    "ProjectFolderPosition": "位置",
+    "MoveProjectToFolder": "プロジェクトをフォルダーに移動",
+    "AddProjectFolderShortcut": "ショートカットを追加",
+    "RemoveProjectFolderShortcut": "{folder} からショートカットを削除",
+    "ProjectActionFailed": "プロジェクト操作を完了できませんでした。もう一度お試しください。",
+    "PrivateProjectFolder": "非公開フォルダー",
     "Calendar": "カレンダー",
     "ProjectsApplication": "プロジェクト",
     "GotoProjectsApplication": "プロジェクトに切り替え",

@@ -36,6 +36,7 @@ import { type AnyComponent } from '@hcengineering/ui/src/types'
 import presentation from '@hcengineering/model-presentation'
 
 import workbench from './plugin'
+import { TFolderProjectPlacement, TFolderProjectReference, TProjectFolder } from './project-folders'
 
 export { workbenchId } from '@hcengineering/workbench'
 export { workbenchOperation } from './migration'
@@ -107,6 +108,9 @@ export class TWorkbenchTab extends TPreference implements WorkbenchTab {
 
 export function createModel (builder: Builder): void {
   builder.createModel(
+    TProjectFolder,
+    TFolderProjectPlacement,
+    TFolderProjectReference,
     TApplication,
     TSpaceView,
     THiddenApplication,

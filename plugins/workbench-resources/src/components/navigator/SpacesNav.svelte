@@ -28,12 +28,19 @@
     showPopup
   } from '@hcengineering/ui'
   import { TreeNode } from '@hcengineering/view-resources'
-  import { SpacesNavModel } from '@hcengineering/workbench'
-  import { createEventDispatcher } from 'svelte'
+  import workbench, {
+    indexProjectFolders,
+    type ProjectFolder,
+    type ProjectFolderTree,
+    type SpacesNavModel
+  } from '@hcengineering/workbench'
+  import { createEventDispatcher, onMount } from 'svelte'
   import { InboxNotificationsClientImpl } from '@hcengineering/notification-resources'
   import { DocNotifyContext, InboxNotification } from '@hcengineering/notification'
 
   import plugin from '../../plugin'
+  import { placeVisibleProjects, watchProjectFolders } from '../../project-folders'
+  import ProjectFolderBranch from './ProjectFolderBranch.svelte'
   import TreeSeparator from './TreeSeparator.svelte'
   import SpacesNavItem from './SpacesNavItem.svelte'
 
@@ -80,6 +87,50 @@
     }
   }
 
+  let projectFolders: ProjectFolderTree | null = null
+
+  onMount(() => {
+    if (model.projectFolders === undefined || !hasAccountRole(getCurrentAccount(), AccountRole.User)) return
+    return watchProjectFolders(client, (tree) => { projectFolders = tree })
+  })
+
+  function getFolderActions(id: Ref<ProjectFolder>): Promise<Action[]> {
+    const config = model.projectFolders
+    if (config === undefined || projectFolders?.canManage !== true) return Promise.resolve([])
+    return Promise.resolve([
+      {
+        label: config.createLabel,
+        icon: IconAdd,
+        action: async () => {
+          dispatch('open')
+          showPopup(config.editor, { initialParent: id }, 'top')
+        }
+      },
+      {
+        label: config.editLabel,
+        action: async () => {
+          dispatch('open')
+          showPopup(config.editor, { folderId: id }, 'top')
+        }
+      }
+    ])
+  }
+
+  function spaceActions(space: Space, tree: ProjectFolderTree | null): Action[] {
+    const config = model.projectFolders
+    if (config === undefined || tree?.canManage !== true || tree.folders.length === 0) return [starSpace]
+    return [
+      starSpace,
+      {
+        label: config.placementLabel,
+        action: async () => {
+          dispatch('open')
+          showPopup(config.placement, { project: space }, 'top')
+        }
+      }
+    ]
+  }
+
   const inboxClient = InboxNotificationsClientImpl.getClient()
   const notifyContextByDocStore = inboxClient.contextByDoc
   const inboxNotificationsByContextStore = inboxClient.inboxNotificationsByContext
@@ -100,7 +151,7 @@
     return inboxNotifications.filter(({ isViewed }) => !isViewed).length > 0
   }
 
-  function getParentActions(): Action[] {
+  function getParentActions(tree: ProjectFolderTree | null): Action[] {
     const result = hasSpaceBrowser ? [browseSpaces] : []
     if (
       hasAccountRole(getCurrentAccount(), AccountRole.User) &&
@@ -108,6 +159,10 @@
       model.createComponent !== undefined
     ) {
       result.push(addSpace(model.addSpaceLabel, model.createComponent))
+    }
+    const folderConfig = model.projectFolders
+    if (tree?.canManage === true && folderConfig !== undefined) {
+      result.push(addSpace(folderConfig.createLabel, folderConfig.editor))
     }
     return result
   }
@@ -138,7 +193,9 @@
     filteredSpaces = spaces
   }
   $: visibleSpace = filteredSpaces.find((fs) => fs._id === currentSpace)
-  $: empty = filteredSpaces.length === 0 || filteredSpaces === undefined
+  $: folderChildren = indexProjectFolders(projectFolders?.folders ?? [])
+  $: folderProjects = projectFolders === null ? new Map() : placeVisibleProjects(projectFolders, filteredSpaces)
+  $: empty = filteredSpaces.length === 0 && (projectFolders?.folders.length ?? 0) === 0
   $: visible =
     visibleSpace !== undefined &&
     (currentSpecial !== undefined || currentFragment !== undefined || currentFragment !== '') &&
@@ -149,25 +206,48 @@
 <TreeNode
   _id={'tree-' + model.id}
   label={model.label}
-  actions={async () => getParentActions()}
+  actions={async () => getParentActions(projectFolders)}
   highlighted={visible}
   isFold={!empty}
   {empty}
   {visible}
 >
-  {#each filteredSpaces as space, i (space._id)}
-    {#if separate && model.specials && i !== 0}<TreeSeparator line />{/if}
-    <SpacesNavItem
-      {model}
-      {space}
-      {currentSpace}
-      {currentSpecial}
-      {currentFragment}
-      {deselect}
-      isChanged={isChanged(space, $notifyContextByDocStore, $inboxNotificationsByContextStore)}
-      spaceActions={[starSpace]}
-    />
-  {/each}
+  {#if projectFolders !== null && projectFolders.folders.length > 0}
+    <ProjectFolderBranch
+      children={folderChildren}
+      projects={folderProjects}
+      unassigned={projectFolders.unassigned}
+      unassignedLabel={workbench.string.UnassignedProjects}
+      canManage={projectFolders.canManage}
+      actions={getFolderActions}
+      let:entry
+    >
+      <SpacesNavItem
+        {model}
+        space={entry.space}
+        {currentSpace}
+        {currentSpecial}
+        {currentFragment}
+        {deselect}
+        isChanged={isChanged(entry.space, $notifyContextByDocStore, $inboxNotificationsByContextStore)}
+        spaceActions={spaceActions(entry.space, projectFolders)}
+      />
+    </ProjectFolderBranch>
+  {:else}
+    {#each filteredSpaces as space, i (space._id)}
+      {#if separate && model.specials && i !== 0}<TreeSeparator line />{/if}
+      <SpacesNavItem
+        {model}
+        {space}
+        {currentSpace}
+        {currentSpecial}
+        {currentFragment}
+        {deselect}
+        isChanged={isChanged(space, $notifyContextByDocStore, $inboxNotificationsByContextStore)}
+        spaceActions={spaceActions(space, projectFolders)}
+      />
+    {/each}
+  {/if}
 
   <svelte:fragment slot="visible">
     {#if visibleSpace}
@@ -179,7 +259,7 @@
         {currentFragment}
         {deselect}
         isChanged={isChanged(visibleSpace, $notifyContextByDocStore, $inboxNotificationsByContextStore)}
-        spaceActions={[starSpace]}
+        spaceActions={spaceActions(visibleSpace, projectFolders)}
         forciblyCollapsed
       />
     {/if}

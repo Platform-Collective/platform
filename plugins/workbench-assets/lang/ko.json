@@ -1,5 +1,7 @@
 {
     "string": {
+    "SharedProjectFolders": "프로젝트 폴더",
+    "UnassignedProjects": "미분류",
         "More": "더 보기...",
         "Delete": "삭제",
         "ShowMenu": "메뉴 표시",

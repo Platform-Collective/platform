@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "Vytvořit složku",
+    "EditSharedProjectFolder": "Upravit složku",
+    "DeleteSharedProjectFolder": "Smazat složku",
+    "DeleteSharedProjectFolderConfirm": "Smazat tuto složku? Její obsah se přesune o úroveň výš.",
+    "ProjectFolderName": "Název složky",
+    "ParentProjectFolder": "Nadřazená složka",
+    "WorkspaceFolderRoot": "Kořen pracovního prostoru",
+    "ProjectFolderPosition": "Pozice",
+    "MoveProjectToFolder": "Přesunout projekt do složky",
+    "AddProjectFolderShortcut": "Přidat zástupce",
+    "RemoveProjectFolderShortcut": "Odebrat zástupce ze složky {folder}",
+    "ProjectActionFailed": "Akci projektu se nepodařilo dokončit. Zkuste to znovu.",
+    "PrivateProjectFolder": "Soukromá složka",
     "Calendar": "Kalendář",
     "ProjectsApplication": "Projekty",
     "GotoProjectsApplication": "Přejít na projekty",

@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "Créer un dossier",
+    "EditSharedProjectFolder": "Modifier le dossier",
+    "DeleteSharedProjectFolder": "Supprimer le dossier",
+    "DeleteSharedProjectFolderConfirm": "Supprimer ce dossier ? Son contenu remontera d’un niveau.",
+    "ProjectFolderName": "Nom du dossier",
+    "ParentProjectFolder": "Dossier parent",
+    "WorkspaceFolderRoot": "Racine de l’espace de travail",
+    "ProjectFolderPosition": "Position",
+    "MoveProjectToFolder": "Déplacer le projet dans un dossier",
+    "AddProjectFolderShortcut": "Ajouter un raccourci",
+    "RemoveProjectFolderShortcut": "Retirer le raccourci de {folder}",
+    "ProjectActionFailed": "L’action sur le projet a échoué. Veuillez réessayer.",
+    "PrivateProjectFolder": "Dossier privé",
     "Calendar": "Calendrier",
     "ProjectsApplication": "Projets",
     "GotoProjectsApplication": "Passer aux projets",

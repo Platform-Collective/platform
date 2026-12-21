@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "创建文件夹",
+    "EditSharedProjectFolder": "编辑文件夹",
+    "DeleteSharedProjectFolder": "删除文件夹",
+    "DeleteSharedProjectFolderConfirm": "要删除此文件夹吗？其内容将移至上一级。",
+    "ProjectFolderName": "文件夹名称",
+    "ParentProjectFolder": "父文件夹",
+    "WorkspaceFolderRoot": "工作区根目录",
+    "ProjectFolderPosition": "位置",
+    "MoveProjectToFolder": "将项目移至文件夹",
+    "AddProjectFolderShortcut": "添加快捷方式",
+    "RemoveProjectFolderShortcut": "移除 {folder} 中的快捷方式",
+    "ProjectActionFailed": "无法完成项目操作，请重试。",
+    "PrivateProjectFolder": "私有文件夹",
     "Calendar": "日历",
     "ProjectsApplication": "项目",
     "GotoProjectsApplication": "切换到项目",

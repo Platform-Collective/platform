@@ -22,3 +22,5 @@ export * from './utils'
 export { workbenchId }
 
 export default workbenchPlugin
+
+export * from './project-folders'

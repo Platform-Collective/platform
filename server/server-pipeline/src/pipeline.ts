@@ -77,6 +77,8 @@ import { CommunicationMiddleware, type CommunicationApiFactory } from './communi
 import { GifMiddleware } from '@hcengineering/server-gif'
 import { RatingMiddleware } from '@hcengineering/server-rating'
 
+import { ProjectFoldersMiddleware } from './project-folders'
+
 /**
  * @public
  */
@@ -146,6 +148,7 @@ export function createServerPipeline (
       LookupMiddleware.create,
       NormalizeTxMiddleware.create,
       IdentityMiddleware.create,
+      ProjectFoldersMiddleware.create,
       ModifiedMiddleware.create,
       RankMiddleware.create,
       FindSecurityMiddleware.create,

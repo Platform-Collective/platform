@@ -1,5 +1,7 @@
 {
   "string": {
+    "SharedProjectFolders": "项目文件夹",
+    "UnassignedProjects": "未归类",
     "More": "更多...",
     "Delete": "删除",
     "ShowMenu": "显示菜单",

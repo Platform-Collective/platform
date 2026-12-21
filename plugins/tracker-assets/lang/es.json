@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "Crear carpeta",
+    "EditSharedProjectFolder": "Editar carpeta",
+    "DeleteSharedProjectFolder": "Eliminar carpeta",
+    "DeleteSharedProjectFolderConfirm": "¿Eliminar esta carpeta? Su contenido subirá un nivel.",
+    "ProjectFolderName": "Nombre de la carpeta",
+    "ParentProjectFolder": "Carpeta superior",
+    "WorkspaceFolderRoot": "Raíz del espacio de trabajo",
+    "ProjectFolderPosition": "Posición",
+    "MoveProjectToFolder": "Mover proyecto a una carpeta",
+    "AddProjectFolderShortcut": "Añadir acceso directo",
+    "RemoveProjectFolderShortcut": "Quitar acceso directo de {folder}",
+    "ProjectActionFailed": "No se pudo completar la acción del proyecto. Inténtalo de nuevo.",
+    "PrivateProjectFolder": "Carpeta privada",
     "Calendar": "Calendario",
     "ProjectsApplication": "Proyectos",
     "GotoProjectsApplication": "Cambiar a Proyectos",

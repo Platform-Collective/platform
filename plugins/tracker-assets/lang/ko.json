@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "폴더 만들기",
+    "EditSharedProjectFolder": "폴더 편집",
+    "DeleteSharedProjectFolder": "폴더 삭제",
+    "DeleteSharedProjectFolderConfirm": "이 폴더를 삭제하시겠습니까? 내용은 한 단계 위로 이동합니다.",
+    "ProjectFolderName": "폴더 이름",
+    "ParentProjectFolder": "상위 폴더",
+    "WorkspaceFolderRoot": "워크스페이스 최상위",
+    "ProjectFolderPosition": "위치",
+    "MoveProjectToFolder": "프로젝트를 폴더로 이동",
+    "AddProjectFolderShortcut": "바로가기 추가",
+    "RemoveProjectFolderShortcut": "{folder}에서 바로가기 제거",
+    "ProjectActionFailed": "프로젝트 작업을 완료하지 못했습니다. 다시 시도하세요.",
+    "PrivateProjectFolder": "비공개 폴더",
     "Calendar": "캘린더",
     "ProjectsApplication": "프로젝트",
     "GotoProjectsApplication": "프로젝트로 전환",

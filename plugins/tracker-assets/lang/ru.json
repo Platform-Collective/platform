@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "Создать папку",
+    "EditSharedProjectFolder": "Изменить папку",
+    "DeleteSharedProjectFolder": "Удалить папку",
+    "DeleteSharedProjectFolderConfirm": "Удалить эту папку? Её содержимое будет перемещено на уровень выше.",
+    "ProjectFolderName": "Название папки",
+    "ParentProjectFolder": "Родительская папка",
+    "WorkspaceFolderRoot": "Корень рабочего пространства",
+    "ProjectFolderPosition": "Позиция",
+    "MoveProjectToFolder": "Переместить проект в папку",
+    "AddProjectFolderShortcut": "Добавить ярлык",
+    "RemoveProjectFolderShortcut": "Удалить ярлык из папки {folder}",
+    "ProjectActionFailed": "Не удалось выполнить действие с проектом. Повторите попытку.",
+    "PrivateProjectFolder": "Закрытая папка",
     "Calendar": "Календарь",
     "ProjectsApplication": "Проекты",
     "GotoProjectsApplication": "Перейти к проектам",

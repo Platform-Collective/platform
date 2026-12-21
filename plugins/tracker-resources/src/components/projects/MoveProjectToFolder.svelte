@@ -1,0 +1,78 @@
+<!-- SPDX-License-Identifier: EPL-2.0 -->
+<script lang="ts">
+  import type { Ref } from '@hcengineering/core'
+  import { Card, getClient } from '@hcengineering/presentation'
+  import type { Project } from '@hcengineering/tracker'
+  import { Button, Label, Loading } from '@hcengineering/ui'
+  import workbench, { type ProjectFolder, type ProjectFolderTree } from '@hcengineering/workbench'
+  import { watchProjectFolders } from '@hcengineering/workbench-resources'
+  import { onMount } from 'svelte'
+  import tracker from '../../plugin'
+  import { changeProjectFolder } from './project-folder-actions'
+  import ProjectFolderPicker from './ProjectFolderPicker.svelte'
+
+  export let project: Project
+
+  const client = getClient()
+  let tree: ProjectFolderTree | null | undefined
+  let folderId: Ref<ProjectFolder> | null = null
+  let error = false
+  let pending = false
+
+  onMount(() => watchProjectFolders(client, (value) => {
+    if (tree === undefined) folderId = value?.placements.find(({ projectId }) => projectId === project._id)?.homeFolder ?? null
+    tree = value
+  }))
+
+  $: links = tree?.references.filter(({ projectId }) => projectId === project._id) ?? []
+
+  async function submit(op: 'addReference' | 'removeReference', id: Ref<ProjectFolder> | null): Promise<void> {
+    pending = true
+    error = false
+    try {
+      await changeProjectFolder(client, { op, projectId: project._id, folderId: id })
+    } catch {
+      error = true
+    } finally {
+      pending = false
+    }
+  }
+</script>
+
+<Card
+  label={tracker.string.MoveProjectToFolder}
+  okLabel={tracker.string.Save}
+  canSave={tree?.canManage === true && !pending}
+  okAction={async () => {
+    await changeProjectFolder(client, { op: 'setHome', projectId: project._id, folderId })
+  }}
+  width="medium"
+  on:close
+>
+  {#if tree === undefined}
+    <Loading />
+  {:else if tree?.canManage !== true}
+    <p role="status"><Label label={tracker.string.ProjectActionFailed} /></p>
+  {:else}
+    <ProjectFolderPicker folders={tree.folders} bind:value={folderId} label={workbench.string.SharedProjectFolders} />
+    <Button
+      label={tracker.string.AddProjectFolderShortcut}
+      disabled={folderId === null || pending || links.some((link) => link.folderId === folderId)}
+      on:click={() => { void submit('addReference', folderId) }}
+    />
+    {#each links as link (link.folderId)}
+      {@const folder = tree.folders.find(({ _id }) => _id === link.folderId)}
+      {#if folder !== undefined}
+        <Button
+          label={tracker.string.RemoveProjectFolderShortcut}
+          labelParams={{ folder: folder.name }}
+          disabled={pending}
+          on:click={() => { void submit('removeReference', link.folderId) }}
+        />
+      {/if}
+    {/each}
+    {#if error}
+      <p role="alert"><Label label={tracker.string.ProjectActionFailed} /></p>
+    {/if}
+  {/if}
+</Card>

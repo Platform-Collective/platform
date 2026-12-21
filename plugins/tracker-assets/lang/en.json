@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "Create folder",
+    "EditSharedProjectFolder": "Edit folder",
+    "DeleteSharedProjectFolder": "Delete folder",
+    "DeleteSharedProjectFolderConfirm": "Delete this folder? Its contents will move up one level.",
+    "ProjectFolderName": "Folder name",
+    "ParentProjectFolder": "Parent folder",
+    "WorkspaceFolderRoot": "Workspace root",
+    "ProjectFolderPosition": "Position",
+    "MoveProjectToFolder": "Move project to folder",
+    "AddProjectFolderShortcut": "Add shortcut",
+    "RemoveProjectFolderShortcut": "Remove shortcut from {folder}",
+    "ProjectActionFailed": "The project action could not be completed. Please try again.",
+    "PrivateProjectFolder": "Private folder",
     "Calendar": "Calendar",
     "ProjectsApplication": "Projects",
     "GotoProjectsApplication": "Switch to Projects",

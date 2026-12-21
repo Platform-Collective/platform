@@ -1,5 +1,18 @@
 {
   "string": {
+    "CreateSharedProjectFolder": "Ordner anlegen",
+    "EditSharedProjectFolder": "Ordner bearbeiten",
+    "DeleteSharedProjectFolder": "Ordner löschen",
+    "DeleteSharedProjectFolderConfirm": "Möchten Sie diesen Ordner löschen? Der Inhalt wird eine Ebene höher verschoben.",
+    "ProjectFolderName": "Ordnername",
+    "ParentProjectFolder": "Übergeordneter Ordner",
+    "WorkspaceFolderRoot": "Oberste Ebene",
+    "ProjectFolderPosition": "Position",
+    "MoveProjectToFolder": "Projekt in Ordner verschieben",
+    "AddProjectFolderShortcut": "Verweis hinzufügen",
+    "RemoveProjectFolderShortcut": "Verweis aus „{folder}“ entfernen",
+    "ProjectActionFailed": "Die Projektaktion konnte nicht ausgeführt werden. Bitte erneut versuchen.",
+    "PrivateProjectFolder": "Privater Ordner",
     "Calendar": "Kalender",
     "ProjectsApplication": "Projekte",
     "GotoProjectsApplication": "Zu Projekten wechseln",

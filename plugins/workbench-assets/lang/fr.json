@@ -1,5 +1,7 @@
 {
   "string": {
+    "SharedProjectFolders": "Dossiers de projets",
+    "UnassignedProjects": "Non classé",
     "More": "Plus...",
     "Delete": "Supprimer",
     "ShowMenu": "Afficher le menu",

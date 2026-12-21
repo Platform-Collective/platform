@@ -1,5 +1,7 @@
 {
   "string": {
+    "SharedProjectFolders": "Složky projektů",
+    "UnassignedProjects": "Nezařazeno",
     "More": "Více...",
     "Delete": "Smazat",
     "ShowMenu": "Zobrazit menu",

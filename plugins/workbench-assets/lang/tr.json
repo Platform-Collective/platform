@@ -1,5 +1,7 @@
 {
   "string": {
+    "SharedProjectFolders": "Proje klasörleri",
+    "UnassignedProjects": "Atanmamış",
     "More": "Daha fazla...",
     "Delete": "Sil",
     "ShowMenu": "Menüyü göster",
