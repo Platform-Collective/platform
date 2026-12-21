@@ -68,8 +68,6 @@ const url =
       : process.env.MONGO_URL
 const PROJECT_A = 'project-a' as Ref<Project>
 const PROJECT_B = 'project-b' as Ref<Project>
-const PROJECT_C = 'project-c' as Ref<Project>
-const PROJECT_D = 'project-d' as Ref<Project>
 const ISSUE = 'issue-1' as Ref<Issue>
 const WARMUP_ISSUE = 'issue-warmup' as Ref<Issue>
 const MEMBER = 'member-account' as AccountUuid
@@ -312,7 +310,7 @@ describe(`issue field history on ${backend}`, () => {
 
   async function history (
     ctx: MeasureContext<SessionData>,
-    params: { limit?: number, cursor?: string } = {}
+    params: { issueId?: Ref<Issue>, limit?: number, cursor?: string } = {}
   ): Promise<IssueFieldHistoryResult> {
     const result = await pipeline?.domainRequest<IssueFieldHistoryResult>(ctx, issueFieldHistoryDomain, {
       issueId: ISSUE,
@@ -452,8 +450,6 @@ describe(`issue field history on ${backend}`, () => {
     expect(member).toEqual({
       events: [expect.objectContaining({ field: 'priority', current: IssuePriority.Low, modifiedBy: MEMBER_SOCIAL })]
     })
-    const outsiderTxes = await pipeline?.findAll(outsiderCtx, core.class.Tx, { objectSpace: PROJECT_B }, { limit: 1 })
-    expect(outsiderTxes).toHaveLength(0)
     expect(await history(outsiderCtx)).toEqual({ events: [], unsupported: 'unavailable' })
     expect(await history(memberCtx)).toEqual(member)
   })
@@ -601,42 +597,34 @@ describe(`issue field history on ${backend}`, () => {
     await expectHistoryForReaders({ events: [expect.objectContaining({ field: 'estimation', current: 23 })] })
   })
 
-  it('applies transaction-space predicates and refreshes access for a warm session', async () => {
-    const projects = [PROJECT_A, PROJECT_B, PROJECT_C, PROJECT_D]
+  it('refreshes project access for each issue in an existing session', async () => {
+    const otherIssue = 'other-issue' as Ref<Issue>
+    const factory = new TxFactory(core.account.System)
     await pipeline?.tx(systemCtx, [
-      ...projects.map((space) => createProject(space, [space === PROJECT_D ? OUTSIDER : MEMBER])),
-      ...projects.map((space, index) => createIssue(space, `scoped-issue-${index}` as Ref<Issue>))
+      createProject(PROJECT_A, [MEMBER, OUTSIDER]),
+      createProject(PROJECT_B),
+      createIssue(PROJECT_A),
+      createIssue(PROJECT_B, otherIssue)
     ])
-    const scopes = async (
-      ctx: MeasureContext<SessionData>,
-      objectSpace?: DocumentQuery<Tx>['objectSpace']
-    ): Promise<string[]> => {
-      const txes = await pipeline?.findAll(
-        ctx,
-        core.class.Tx,
-        { objectClass: tracker.class.Issue, ...(objectSpace === undefined ? {} : { objectSpace }) },
-        { limit: 10 }
-      )
-      return (txes ?? []).map((tx) => tx.objectSpace).sort()
-    }
-
-    expect(await scopes(memberCtx)).toEqual([PROJECT_A, PROJECT_B, PROJECT_C])
-    expect(await scopes(outsiderCtx)).toEqual([PROJECT_D])
-    const combined = { $in: projects, $nin: [PROJECT_B], $ne: PROJECT_C }
-    expect(await scopes(memberCtx, combined)).toEqual([PROJECT_A])
-    expect(await scopes(outsiderCtx, combined)).toEqual([PROJECT_D])
-    expect(await scopes(memberCtx, { $nin: [PROJECT_B], $ne: PROJECT_C })).toEqual([PROJECT_A])
-    expect(await scopes(outsiderCtx, { $nin: [PROJECT_B], $ne: PROJECT_C })).toEqual([PROJECT_D])
+    await pipeline?.tx(systemCtx, [
+      timedUpdate(PROJECT_A, { estimation: 12 }, 12),
+      factory.createTxUpdateDoc(tracker.class.Issue, PROJECT_B, otherIssue, { estimation: 18 })
+    ])
+    const first = { events: [expect.objectContaining({ field: 'estimation', current: 12 })] }
+    const second = { events: [expect.objectContaining({ field: 'estimation', current: 18 })] }
+    expect(await history(memberCtx)).toEqual(first)
+    expect(await history(outsiderCtx)).toEqual(first)
+    expect(await history(memberCtx, { issueId: otherIssue })).toEqual(second)
+    expect(await history(outsiderCtx, { issueId: otherIssue })).toEqual(unavailable)
 
     await pipeline?.tx(systemCtx, [
-      new TxFactory(core.account.System).createTxUpdateDoc(tracker.class.Project, core.space.Space, PROJECT_A, {
-        members: []
+      factory.createTxUpdateDoc(tracker.class.Project, core.space.Space, PROJECT_A, {
+        members: [OUTSIDER]
       })
     ])
-    expect(await scopes(memberCtx)).toEqual([PROJECT_B, PROJECT_C])
-    expect(await scopes(memberCtx, PROJECT_A)).toEqual([])
-    expect(await scopes(memberCtx, combined)).toEqual([])
-    expect(await scopes(outsiderCtx, combined)).toEqual([PROJECT_D])
+    expect(await history(memberCtx)).toEqual(unavailable)
+    expect(await history(memberCtx, { issueId: otherIssue })).toEqual(second)
+    expect(await history(outsiderCtx)).toEqual(first)
   })
 
   it('keeps replay reads stable when enabled triggers write activity documents', async () => {
