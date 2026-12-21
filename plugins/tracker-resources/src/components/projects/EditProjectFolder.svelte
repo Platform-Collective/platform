@@ -56,7 +56,7 @@
       message: tracker.string.DeleteSharedProjectFolderConfirm,
       dangerous: true,
       action: async () => {
-        await changeProjectFolder(client, { op: 'deleteFolder', folderId: id })
+        await changeProjectFolder(client, { op: 'deleteFolder', folderId: id, revision })
         dispatch('close')
       }
     })

@@ -109,9 +109,12 @@ function publicFolderIds (
   return new Set([...resolved].filter(([, visible]) => visible).map(([id]) => id))
 }
 
-function folderRevision (folder: Pick<ProjectFolder, 'name' | 'parent' | 'rank' | 'private'>): string {
+function folderRevision (
+  folder: Pick<ProjectFolder, 'name' | 'parent' | 'rank' | 'private'>,
+  isPublic: boolean
+): string {
   return createHash('sha256')
-    .update(JSON.stringify([folder.name, folder.parent, folder.rank, folder.private === true]))
+    .update(JSON.stringify([folder.name, folder.parent, folder.rank, folder.private === true, isPublic]))
     .digest('hex')
 }
 
@@ -223,8 +226,8 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     const structure = await adapter.rawFindAll<Doc>(DOMAIN_PROJECT_FOLDER, { workspace })
     const allFolders = structure.filter((doc): doc is ProjectFolder => doc._class === workbench.class.ProjectFolder)
     const canManage = canManageProjectFolders(ctx.contextData.account.role)
-    const publicIds = canManage ? undefined : publicFolderIds(new Map(allFolders.map((folder) => [folder._id, folder])))
-    const folders = publicIds === undefined ? allFolders : allFolders.filter(({ _id }) => publicIds.has(_id))
+    const publicIds = publicFolderIds(new Map(allFolders.map((folder) => [folder._id, folder])))
+    const folders = canManage ? allFolders : allFolders.filter(({ _id }) => publicIds.has(_id))
     const references = structure.filter(
       (doc): doc is FolderProjectReference =>
         doc._class === workbench.class.FolderProjectReference && visibleIds.has((doc as FolderProjectReference).projectId)
@@ -241,7 +244,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         parent: folder.parent,
         rank: folder.rank,
         private: folder.private === true,
-        ...(canManage ? { revision: folderRevision(folder) } : {})
+        ...(canManage ? { revision: folderRevision(folder, publicIds.has(folder._id)) } : {})
       })),
       placements: placements.map(({ projectId, homeFolder }) => ({
         projectId, homeFolder: homeFolder !== null && folderIds.has(homeFolder) ? homeFolder : null
@@ -266,7 +269,9 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       const parent = requestParent(params.parent)
       const id = params.folderId === undefined ? generateId<ProjectFolder>() : requestId<ProjectFolder>(params.folderId)
       const folder = folders.get(id)
-      if (params.folderId !== undefined && (folder === undefined || params.revision !== folderRevision(folder))) {
+      const publicIds = publicFolderIds(folders)
+      if (params.folderId !== undefined && (folder === undefined ||
+        params.revision !== folderRevision(folder, publicIds.has(id)))) {
         return forbidden()
       }
       validateFolderParent(folders, parent, id)
@@ -277,7 +282,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       let rank = typeof params.rank === 'string' && /^[a-z0-9]{1,32}$/.test(params.rank)
         ? params.rank
         : folder?.rank ?? Date.now().toString(36)
-      const peers: Tx[] = []
+      const peerRanks = new Map<Ref<ProjectFolder>, string>()
       const position: unknown = params.position
       if (position !== undefined) {
         const siblings = (indexProjectFolders([...folders.values()]).get(parent) ?? []).filter(({ _id }) => _id !== id)
@@ -288,16 +293,25 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         for (const [index, sibling] of siblings.entries()) {
           const siblingRank = String(index + (index + 1 < position ? 1 : 2)).padStart(10, '0')
           if (sibling.rank !== siblingRank) {
-            peers.push(factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, sibling._id, { rank: siblingRank }))
+            peerRanks.set(sibling._id, siblingRank)
           }
         }
       }
       const tx = folder === undefined
         ? factory.createTxCreateDoc(workbench.class.ProjectFolder, space, { ...fields, workspace, parent, rank }, id)
         : factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, id, { ...fields, parent, rank })
+      const peers = [...peerRanks].map(([peerId, peerRank]) =>
+        factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, peerId, { rank: peerRank })
+      )
       await adapter.tx(ctx, ...peers, tx)
-      const [saved] = await adapter.findAll(ctx, workbench.class.ProjectFolder, { _id: id, workspace })
-      if (saved === undefined || folderRevision(saved) !== folderRevision({ ...fields, parent, rank })) {
+      const saved = await adapter.findAll(ctx, workbench.class.ProjectFolder, {
+        _id: { $in: [id, ...peerRanks.keys()] },
+        workspace
+      })
+      const savedById = new Map(saved.map((entry) => [entry._id, entry]))
+      const edited = savedById.get(id)
+      if (edited === undefined || folderRevision(edited, false) !== folderRevision({ ...fields, parent, rank }, false) ||
+        [...peerRanks].some(([peerId, peerRank]) => savedById.get(peerId)?.rank !== peerRank)) {
         throw new Error('Project folder could not be saved')
       }
       return id
@@ -307,9 +321,11 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     if (folderId !== null && !folders.has(folderId)) return forbidden()
     if (params.op === 'deleteFolder' && folderId !== null) {
       const deleted = folders.get(folderId)
-      const parent = deleted?.parent ?? null
+      if (deleted === undefined ||
+        params.revision !== folderRevision(deleted, publicFolderIds(folders).has(folderId))) return forbidden()
+      const parent = deleted.parent
       validateFolderParent(folders, parent, folderId)
-      await this.deleteFolder(ctx, workspace, folderId, parent, deleted?.private === true, folders, factory)
+      await this.deleteFolder(ctx, workspace, folderId, parent, deleted.private === true, folders, factory)
       return folderId
     }
 
