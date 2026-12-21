@@ -115,16 +115,16 @@ afterEach(() => jest.useRealTimers())
 
 it.each(['overdue', 'overdueAndToday'])('retains the selected status scope and drops completed records for %s', async (kind) => {
   resolvedLocationStore.set({ path: [], query: { issueDueRange: kind } })
+  const target = document.createElement('div')
   const instance = new IssuesView({
-    target: document.createElement('div'),
+    target,
     props: { query: { status: { $in: mockStatusIds.slice(0, 3) } } }
   })
   try {
     await tick()
-    await tick()
-    ;(resultIssueCountStore as Store.Writable<number>).set(1)
-    await tick()
-    expect(mockQueries.at(-1)?.status).toEqual({ $in: [mockStatusIds[0]] })
+    expect(target.querySelector('[data-settle]')?.getAttribute('data-status')).toBe(
+      JSON.stringify({ $in: [mockStatusIds[0]] })
+    )
   } finally {
     instance.$destroy()
   }
@@ -132,14 +132,20 @@ it.each(['overdue', 'overdueAndToday'])('retains the selected status scope and d
 
 it('counts a settled target without a viewlet reply, cancels superseded targets and preserves recovery', async () => {
   resolvedLocationStore.set({ path: [], query: { issueDueRange: 'today' } })
-  const instance = new IssuesView({ target: document.createElement('div'), props: { query: { marker: 'old' } } })
+  const target = document.createElement('div')
+  const instance = new IssuesView({ target, props: { query: { marker: 'old' } } })
+  const settle = async (): Promise<void> => {
+    await tick()
+    const button = target.querySelector<HTMLButtonElement>('[data-settle]')
+    if (button === null) throw new Error('Expected the mounted filter bar')
+    button.click()
+    await tick()
+  }
   try {
-    await tick()
-    await tick()
+    await settle()
     jest.advanceTimersByTime(1000)
     instance.$set({ query: { marker: 'new' } })
-    await tick()
-    await tick()
+    await settle()
     jest.advanceTimersByTime(500)
     await tick()
     expect(mockQueries).toHaveLength(0)
