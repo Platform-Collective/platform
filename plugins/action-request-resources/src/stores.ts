@@ -5,7 +5,7 @@ import actionRequest from '@hcengineering/action-request'
 import type { Person } from '@hcengineering/contact'
 import { getCurrentAccount, type Ref } from '@hcengineering/core'
 import { createQuery, onClient } from '@hcengineering/presentation'
-import { rootBarIdentity, workspaceId } from '@hcengineering/ui'
+import { workspaceId } from '@hcengineering/ui'
 import { get, writable } from 'svelte/store'
 import { buildMyOpenActionRequestsQueries, mergeMyOpenActionRequests } from './queries'
 import { getCurrentPersonRef } from './utils'
@@ -24,22 +24,20 @@ function clearRequests (): void {
   myOpenActionRequestsStore.set([])
 }
 
-rootBarIdentity.subscribe(() => {
+workspaceId.subscribe(() => {
   requestGeneration++
   clearRequests()
   currentPersonRefStore.set(undefined)
 })
 
 onClient((client, account) => {
-  const identity = get(rootBarIdentity)
+  const workspace = get(workspaceId)
   const generation = ++requestGeneration
   const isCurrent = (): boolean =>
-    identity !== undefined &&
-    get(rootBarIdentity) === identity &&
+    workspace !== undefined &&
     generation === requestGeneration &&
-    identity.account === account.uuid &&
-    getCurrentAccount()?.uuid === identity.account &&
-    get(workspaceId) === identity.workspace
+    getCurrentAccount()?.uuid === account.uuid &&
+    get(workspaceId) === workspace
 
   if (!isCurrent()) return
   clearRequests()

@@ -5,7 +5,7 @@ import actionRequest from '@hcengineering/action-request'
 import core, { type Doc, type Ref } from '@hcengineering/core'
 import tracker from '@hcengineering/tracker'
 import type * as ui from '@hcengineering/ui'
-import { viewportStore } from '@hcengineering/ui'
+import { deviceOptionsStore } from '@hcengineering/ui'
 import type { Writable } from 'svelte/store'
 import { tick } from 'svelte'
 
@@ -22,7 +22,7 @@ jest.mock('@hcengineering/ui', () => ({
   ...jest.requireActual<Pick<typeof ui, 'tooltip' | 'tooltipstore' | 'closeTooltip'>>(
     '../../../../packages/ui/src/tooltips'
   ),
-  viewportStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').writable({ compact: false }),
+  deviceOptionsStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').writable({ minWidth: false }),
   get Toggle () {
     return jest.requireActual<{ default: typeof ui.Toggle }>('../../../../packages/ui/src/components/Toggle.svelte')
       .default
@@ -38,7 +38,7 @@ jest.mock('@hcengineering/ui', () => ({
   }
 }))
 
-const compact = viewportStore as unknown as Writable<{ compact: boolean }>
+const compact = deviceOptionsStore as unknown as Writable<{ minWidth: boolean }>
 
 function mount (): { target: HTMLElement, destroy: () => void } {
   const target = document.createElement('div')
@@ -65,11 +65,11 @@ function mount (): { target: HTMLElement, destroy: () => void } {
 
 describe('response required explanation', () => {
   afterEach(() => {
-    compact.set({ compact: false })
+    compact.set({ minWidth: false })
   })
 
   it('adds no extra control on desktop, where the tooltip explains the switch', () => {
-    compact.set({ compact: false })
+    compact.set({ minWidth: false })
     const { target, destroy } = mount()
     try {
       expect(target.querySelector('input[type="checkbox"]')).not.toBeNull()
@@ -80,7 +80,7 @@ describe('response required explanation', () => {
   })
 
   it('offers a named info button on phones that opens and closes the explanation', async () => {
-    compact.set({ compact: true })
+    compact.set({ minWidth: true })
     const { target, destroy } = mount()
     try {
       const button = target.querySelector('button')!

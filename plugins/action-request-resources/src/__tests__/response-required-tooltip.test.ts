@@ -20,7 +20,7 @@ jest.mock('@hcengineering/ui', () => ({
   ...jest.requireActual<Pick<typeof ui, 'tooltip' | 'tooltipstore' | 'closeTooltip'>>(
     '../../../../packages/ui/src/tooltips'
   ),
-  viewportStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').writable({ compact: false }),
+  deviceOptionsStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').writable({ minWidth: false }),
   get IconInfo () {
     return Frame
   },

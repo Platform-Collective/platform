@@ -6,7 +6,7 @@
   import { generateId, type Doc, type Markup, type Ref, type Timestamp } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import tracker from '@hcengineering/tracker'
-  import { DatePresenter, IconInfo, Label, Toggle, tooltip, viewportStore } from '@hcengineering/ui'
+  import { DatePresenter, IconInfo, Label, Toggle, tooltip, deviceOptionsStore } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
   import { consumeResponseRequest, retryResponseRequest } from '../input-state'
   import { showActionRequestError } from '../errors'
@@ -88,12 +88,12 @@
 {#if visible}
   <div class="action-request-input">
     <div class="response-row">
-      <div class="response-required" use:tooltip={{ label: actionRequest.string.ResponseRequiredTooltip, focus: true }}>
+      <div class="response-required" use:tooltip={{ label: actionRequest.string.ResponseRequiredTooltip }}>
         <span id={labelId}><Label label={actionRequest.string.ResponseRequired} /></span>
         <span id={hintId} hidden><Label label={actionRequest.string.ResponseRequiredTooltip} /></span>
         <Toggle inputLabelledBy={labelId} inputDescribedBy={hintId} bind:on={required} />
       </div>
-      {#if $viewportStore.compact}
+      {#if $deviceOptionsStore.minWidth}
         <button
           type="button"
           class="info-button"
@@ -106,7 +106,7 @@
         </button>
       {/if}
     </div>
-    {#if $viewportStore.compact && infoOpen}
+    {#if $deviceOptionsStore.minWidth && infoOpen}
       <div id={infoId} class="info-note" role="note">
         <Label label={actionRequest.string.ResponseRequiredTooltip} />
       </div>

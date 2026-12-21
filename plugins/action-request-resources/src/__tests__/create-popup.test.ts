@@ -54,7 +54,6 @@ jest.mock('@hcengineering/ui', () => ({
   DatePresenter: Control,
   Label: Frame,
   Status: Frame,
-  viewportStore: writable({ compact: false }),
   deviceOptionsStore: writable({ isMobile: false }),
   resizeObserver: () => ({ destroy: () => {} }),
   onEditorSubmit: () => ({ destroy: () => {} }),

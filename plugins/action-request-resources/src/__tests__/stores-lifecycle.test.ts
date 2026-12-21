@@ -3,7 +3,7 @@
 import { getCurrentAccount } from '@hcengineering/core'
 import { translate } from '@hcengineering/platform'
 import { createQuery, onClient } from '@hcengineering/presentation'
-import { addNotification, rootBarIdentity, workspaceId } from '@hcengineering/ui'
+import { addNotification, workspaceId } from '@hcengineering/ui'
 import { get, type Writable } from 'svelte/store'
 import type * as svelteStore from 'svelte/store'
 import type * as errorsModule from '../errors'
@@ -19,7 +19,6 @@ jest.mock('@hcengineering/core', () => ({ getCurrentAccount: jest.fn() }))
 jest.mock('@hcengineering/ui', () => {
   const { writable } = jest.requireActual<typeof svelteStore>('svelte/store')
   return {
-    rootBarIdentity: writable(undefined),
     workspaceId: writable('workspace-a'),
     addNotification: jest.fn(),
     NotificationSeverity: { Error: 'error' }
@@ -48,12 +47,6 @@ interface QueryMock {
   unsubscribe: jest.Mock
 }
 
-interface TestIdentity {
-  client: object
-  workspace: string
-  account: string
-}
-
 type RequestCallback = (rows: Array<{ _id: string }>) => void
 
 const getCurrentAccountMock = getCurrentAccount as jest.Mock
@@ -62,8 +55,7 @@ const onClientMock = onClient as jest.Mock
 const showActionRequestErrorMock = showActionRequestError as jest.Mock
 const addNotificationMock = addNotification as jest.Mock
 const translateMock = translate as jest.Mock
-const identityStore = rootBarIdentity as unknown as Writable<TestIdentity | undefined>
-const workspaceStore = workspaceId as Writable<string>
+const workspaceStore = workspaceId as Writable<string | undefined>
 
 function deferred<T> (): Deferred<T> {
   let resolve!: Deferred<T>['resolve']
@@ -103,8 +95,6 @@ test('only the confirmed current installation can publish action-request state',
     client: { lookup: Promise<string | undefined> },
     account: { uuid: string }
   ) => void
-  const identityA = { client: {}, workspace: 'workspace-a', account: accountA.uuid }
-  identityStore.set(identityA)
   notifyClient({ lookup: Promise.resolve('person-a') }, accountA)
   await settle()
   expect(get(stores.currentPersonRefStore)).toBe('person-a')
@@ -137,13 +127,11 @@ test('only the confirmed current installation can publish action-request state',
   const oldFailure = deferred<string>()
   notifyClient({ lookup: oldSuccess.promise }, accountA)
   notifyClient({ lookup: oldFailure.promise }, accountA)
-  identityStore.set(undefined)
+  workspaceStore.set(undefined)
   expect(get(stores.currentPersonRefStore)).toBeUndefined()
   expect(get(stores.myOpenActionRequestsStore)).toEqual([])
   account = accountB
   workspaceStore.set('workspace-b')
-  const identityB = { client: {}, workspace: 'workspace-b', account: accountB.uuid }
-  identityStore.set(identityB)
   notifyClient({ lookup: Promise.resolve('person-b') }, accountB)
   await settle()
   const [assigneeB, requesterB] = callbacks.map((current) => current())
@@ -174,7 +162,7 @@ test('only the confirmed current installation can publish action-request state',
   notifyClient({ lookup: Promise.reject(new Error('retired during translation')) }, accountB)
   await settle()
   expect(translateMock).toHaveBeenLastCalledWith('Title', {})
-  identityStore.set(undefined)
+  workspaceStore.set(undefined)
   translation.resolve('title')
   await showActionRequestErrorMock.mock.results.at(-1)?.value
   expect(addNotificationMock).toHaveBeenCalledTimes(1)
