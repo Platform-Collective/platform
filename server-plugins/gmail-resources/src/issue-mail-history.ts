@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { DocUpdateMessage } from '@hcengineering/activity'
-import core, { DOMAIN_TX, SortingOrder, type AccountUuid, type Doc, type Ref, type Status, type TxCUD } from '@hcengineering/core'
+import core, { DOMAIN_TX, SortingOrder, type Doc, type Ref, type TxCUD } from '@hcengineering/core'
 import type { TriggerControl } from '@hcengineering/server-core'
-import tracker, { type Issue } from '@hcengineering/tracker'
-import { cleanMailLine } from './mail-layout'
+import type { Issue } from '@hcengineering/tracker'
 
 const HISTORY_LIMIT = 65
 
@@ -37,7 +35,7 @@ function fieldWrite (operations: unknown, field: string): FieldWrite | 'unchange
   return result
 }
 
-async function previousIssueStatus (
+export async function previousIssueStatus (
   control: TriggerControl,
   issue: Issue,
   id: Ref<TxCUD<Doc>>,
@@ -95,47 +93,5 @@ async function previousIssueStatus (
   } catch {
     // Older, inaccessible, or incomplete history leaves the new-status summary available.
     return undefined
-  }
-}
-
-export async function recoverPreviousStatus (
-  control: TriggerControl,
-  issue: Issue,
-  message: DocUpdateMessage,
-  recipient: AccountUuid
-): Promise<string | undefined> {
-  const update = message.attributeUpdates
-  if (
-    update?.attrKey !== 'status' || update.isMixin || update.prevValue !== undefined ||
-    update.set.length !== 1 || typeof update.set[0] !== 'string' ||
-    typeof message.txId !== 'string' || message.txId === ''
-  ) return
-
-  try {
-    // Trigger reads aren't scoped to the recipient. Use the same explicit project membership
-    // restriction as earlier comments before consulting any transaction history.
-    const [project] = await control.findAll(
-      control.ctx,
-      tracker.class.Project,
-      { _id: issue.space, archived: false },
-      { limit: 1 }
-    )
-    if (project?.members?.includes(recipient) !== true || project.archived) return
-
-    const next = update.set[0]
-    const previous = await previousIssueStatus(control, issue, message.txId, next)
-    if (previous === undefined || previous === next) return
-
-    const [status] = await control.findAll(
-      control.ctx,
-      core.class.Status,
-      { _id: previous as Ref<Status>, ofAttribute: tracker.attribute.IssueStatus },
-      { limit: 1 }
-    )
-    if (status?.space === issue.space || status?.space === core.space.Model || status?.space === core.space.Workspace) {
-      return cleanMailLine(status.name)
-    }
-  } catch {
-    // An unavailable previous value must not suppress the current notification.
   }
 }

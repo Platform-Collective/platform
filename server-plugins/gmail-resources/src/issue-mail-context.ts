@@ -10,7 +10,6 @@ import type { TriggerControl } from '@hcengineering/server-core'
 import { getNotificationLink, notificationMailMarkupToText } from '@hcengineering/server-notification-resources'
 import tracker, { type Issue } from '@hcengineering/tracker'
 import { projectIssueChange } from './issue-mail-changes'
-import { recoverPreviousStatus } from './issue-mail-history'
 import { cleanMailLine, mailExcerpt } from './mail-layout'
 import type { IssueMailContext, MailComment } from './mail-content-types'
 
@@ -59,6 +58,10 @@ export async function buildIssueMailContext (
     earlier: []
   }
 
+  let historyAccess: Promise<boolean> | undefined
+  const canReadHistory = async (): Promise<boolean> =>
+    await (historyAccess ??= canReadProjectHistory(control, issue, recipient))
+
   if (isComment) {
     const excerpt = commentExcerpt(message as ChatMessage)
     if (excerpt === undefined) return
@@ -72,7 +75,7 @@ export async function buildIssueMailContext (
           : control.hierarchy.findAttribute(issue._class, attributes.attrKey)?.label
       if (field !== undefined) {
         const label = await translate(field, {})
-        current.change = { label, ...(await projectIssueChange(control, issue, attributes)) }
+        current.change = { label, ...(await projectIssueChange(control, issue, update, canReadHistory)) }
       }
     }
   } else if (update?.objectId === issue._id && update.action === 'create') {
@@ -80,33 +83,41 @@ export async function buildIssueMailContext (
   }
 
   try {
-    current.earlier = await readEarlierComments(control, issue, message, recipient)
+    if (await canReadHistory()) current.earlier = await readEarlierComments(control, issue, message)
   } catch (err) {
     control.ctx.warn('Could not read earlier issue mail activity', { err })
   }
-  const change = current.change
-  if (change?.to !== undefined && change.from === undefined && update !== undefined) {
-    change.from = await recoverPreviousStatus(control, issue, update, recipient)
-  }
   return current
+}
+
+async function canReadProjectHistory (
+  control: TriggerControl,
+  issue: Issue,
+  recipient: AccountUuid
+): Promise<boolean> {
+  // Trigger reads aren't scoped to the recipient. Additional history requires explicit
+  // membership in the issue's current project.
+  try {
+    const [project] = await control.findAll(
+      control.ctx,
+      tracker.class.Project,
+      { _id: issue.space, archived: false },
+      { limit: 1 }
+    )
+    return project?.members?.includes(recipient) === true && !project.archived
+  } catch (err) {
+    control.ctx.warn('Could not check issue mail history access', { err })
+    return false
+  }
 }
 
 async function readEarlierComments (
   control: TriggerControl,
   issue: Issue,
-  message: ActivityMessage,
-  recipient: AccountUuid
+  message: ActivityMessage
 ): Promise<MailComment[]> {
-  // Trigger reads aren't scoped to the recipient. Restrict additional content to direct
-  // comments in the issue's current project, and require explicit project membership.
-  const [project] = await control.findAll(
-    control.ctx,
-    tracker.class.Project,
-    { _id: issue.space, archived: false },
-    { limit: 1 }
-  )
   const before = eventTime(message)
-  if (!project?.members?.includes(recipient) || project.archived || !Number.isFinite(before)) return []
+  if (!Number.isFinite(before)) return []
 
   const messages = await control.findAll(
     control.ctx,
