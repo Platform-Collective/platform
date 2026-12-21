@@ -56,7 +56,7 @@
 
   type MessageDraft = Pick<ChatMessage, '_id' | 'message' | 'attachments'>
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ submit: boolean }>()
 
   const client = getClient()
   const hierarchy = client.getHierarchy()

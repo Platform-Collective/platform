@@ -24,7 +24,7 @@
   export let inputDescribedBy: string | undefined = undefined
   export let showTooltip: LabelAndProps | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ change: boolean }>()
 </script>
 
 <label {id} class="toggle" use:tooltip={showTooltip} class:disabled {...$$restProps}>
