@@ -64,11 +64,11 @@ it('retries the first failed read without publishing an empty result', async () 
   const onError = jest.fn()
   const release = live.query(core.class.Space, query, callback, { total: true }, onError)
   try {
-    await new Promise<void>((resolve) => setImmediate(resolve))
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     expect(onError).toHaveBeenCalledWith(error)
     expect(callback).not.toHaveBeenCalled()
     await release.retry()
-    await new Promise<void>((resolve) => setImmediate(resolve))
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(callback.mock.lastCall?.[0].total).toBe(1)
   } finally {
