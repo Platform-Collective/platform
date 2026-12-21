@@ -44,6 +44,7 @@ import {
 } from '@hcengineering/text-core'
 import tracker, { type Issue } from '@hcengineering/tracker'
 import { hasWorkspaceProjectAccess } from './guard'
+import { cancelActionRequestReminders, onReminderScheduleChanged, reminderScheduleFields } from './reminder-queue'
 
 export { ActionRequestGuardMiddleware, clearWorkspaceRoleCache } from './guard'
 
@@ -108,6 +109,7 @@ async function cancellationTxes (
   excluded: Set<Ref<ActionRequest>>
 ): Promise<Tx[]> {
   excluded.add(request._id)
+  await cancelActionRequestReminders(control, request._id)
   return [
     cancellation(request, reason, modifiedOn),
     await openCounterUpdate(control, request, excluded),
@@ -363,6 +365,7 @@ async function onCreate (
       targets
     ))
   )
+  result.push(systemUpdate(canonical, await reminderScheduleFields(control, canonical, tx._id, tx.modifiedOn)))
   return result
 }
 
@@ -387,6 +390,7 @@ async function onReply (
   for (const request of requests) {
     const target = await issueAndSpace(control, request)
     if (target === undefined) continue
+    await cancelActionRequestReminders(control, request._id)
 
     result.push(
       systemUpdate(request, {
@@ -561,7 +565,7 @@ async function onRequestUpdate (
   control: TriggerControl,
   excluded: Set<Ref<ActionRequest>>
 ): Promise<Tx[]> {
-  if (tx.modifiedBy === core.account.System || tx.operations.status === undefined) return []
+  if (tx.modifiedBy === core.account.System) return []
 
   const request = (
     await control.findAll<ActionRequest>(
@@ -572,6 +576,9 @@ async function onRequestUpdate (
     )
   )[0]
   if (request === undefined) return []
+  if (tx.operations.status === undefined) {
+    return [systemUpdate(request, await reminderScheduleFields(control, request, tx._id, tx.modifiedOn))]
+  }
 
   const operations: DocumentUpdate<ActionRequest> = {}
   switch (request.status) {
@@ -590,12 +597,18 @@ async function onRequestUpdate (
       break
     case ActionRequestStatus.Pending:
       operations.resolvedOn = null
+      operations.reminderAttempts = 0
+      operations.lastReminderAttemptOn = null
+      operations.remindersSent = 0
+      operations.lastReminderOn = null
+      operations.reminderRequestedOn = null
       operations.$unset = { cancelReason: true }
       break
   }
   const { $unset, ...fields } = operations
+  const schedule = await reminderScheduleFields(control, { ...request, ...fields }, tx._id, tx.modifiedOn)
   return [
-    systemUpdate(request, fields),
+    systemUpdate(request, { ...fields, ...schedule }),
     ...($unset !== undefined ? [systemUpdate(request, { $unset })] : []),
     await openCounterUpdate(control, request, excluded)
   ]
@@ -606,6 +619,7 @@ async function onRequestRemove (
   control: TriggerControl,
   excluded: Set<Ref<ActionRequest>>
 ): Promise<Tx[]> {
+  await cancelActionRequestReminders(control, tx.objectId)
   const request = control.removedMap.get(tx.objectId) as unknown as ActionRequest | undefined
   if (request === undefined || control.removedMap.has(request.attachedTo)) return []
   excluded.add(request._id)
@@ -678,6 +692,7 @@ export default async () => ({
     SuppressGenericNotification: suppressGenericNotification
   },
   trigger: {
-    OnActionRequest
+    OnActionRequest,
+    OnReminderScheduleChanged: onReminderScheduleChanged
   }
 })

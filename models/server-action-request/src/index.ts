@@ -39,6 +39,15 @@ export function createModel (builder: Builder): void {
     })
   }
 
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverActionRequest.trigger.OnReminderScheduleChanged,
+    isAsync: true,
+    txMatch: {
+      objectClass: actionRequest.class.ActionRequest,
+      _class: { $in: [core.class.TxCreateDoc, core.class.TxUpdateDoc] }
+    }
+  })
+
   for (const type of [actionRequest.ids.ResponseRequested, actionRequest.ids.ResponseGiven]) {
     builder.mixin(type, notification.class.NotificationType, serverNotification.mixin.TypeMatch, {
       func: serverActionRequest.function.SuppressGenericNotification

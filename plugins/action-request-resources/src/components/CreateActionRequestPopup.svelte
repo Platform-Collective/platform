@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import actionRequest, { ActionRequestStatus } from '@hcengineering/action-request'
+  import actionRequest, {
+    ActionRequestStatus,
+    DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS,
+    resolveActionRequestReminderSettings,
+    type ActionRequestReminderUnit
+  } from '@hcengineering/action-request'
   import type { ChatMessage } from '@hcengineering/chunter'
   import contact, { type Employee, type Person } from '@hcengineering/contact'
   import type { DocumentQuery, Ref, Timestamp } from '@hcengineering/core'
@@ -13,6 +18,7 @@
   import { hasProjectAccess } from '../recipients'
   import { showActionRequestError } from '../errors'
   import { createActionRequests, getCurrentPersonRef, getMentionedPersons } from '../utils'
+  import ReminderSettingsEditor from './ReminderSettingsEditor.svelte'
 
   export let message: ChatMessage
 
@@ -22,8 +28,12 @@
   let requester: Ref<Person> | undefined
   let recipients: Array<Ref<Person>> = []
   let mentioned: Array<Ref<Person>> = []
-  let docQuery: DocumentQuery<Employee> = { active: true, _id: { $in: [] } }
+  let docQuery: DocumentQuery<Person> = { _id: { $in: [] } }
   let dueDate: Timestamp | null = null
+  let reminderEnabled = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderEnabled
+  let reminderInterval = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderInterval
+  let reminderIntervalUnit: ActionRequestReminderUnit = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderIntervalUnit
+  let reminderLimit = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderLimit
   let droppedRecipients = 0
   let alreadyRequested = 0
   let ready = false
@@ -43,27 +53,32 @@
         )
         const project = await client.findOne(tracker.class.Project, { _id: issue.space })
         if (project !== undefined && requester !== undefined) {
-          const [employees, openRequests] = await Promise.all([
+          const [employees, openRequests, workspaceSettings] = await Promise.all([
             client.findAll(contact.mixin.Employee, { active: true }),
             client.findAll(actionRequest.class.ActionRequest, {
               message: message._id,
               status: { $in: [ActionRequestStatus.Pending, ActionRequestStatus.Responded] }
+            }),
+            client.findOne(actionRequest.class.WorkspaceActionRequestSettings, {
+              _id: actionRequest.ids.WorkspaceActionRequestSettings
             })
           ])
+          const settings = resolveActionRequestReminderSettings({}, workspaceSettings)
+          reminderEnabled = settings.reminderEnabled
+          reminderInterval = settings.reminderInterval
+          reminderIntervalUnit = settings.reminderIntervalUnit
+          reminderLimit = settings.reminderLimit
           const accessible = employees.filter(
             (employee) => employee._id !== requester && hasProjectAccess(project, employee)
           )
-          const accessibleIds = new Set<string>(accessible.map(({ _id }) => _id))
+          const accessibleIds = new Set<Ref<Person>>(accessible.map(({ _id }) => _id))
           const accessibleMentions = rawMentions.filter((person) => accessibleIds.has(person))
           mentioned = withoutOpenActionRequests(accessibleMentions, openRequests)
           droppedRecipients = rawMentions.length - accessibleMentions.length
           alreadyRequested = accessibleMentions.length - mentioned.length
           recipients = [...mentioned]
-          const available = withoutOpenActionRequests(
-            accessible.map(({ _id }) => _id),
-            openRequests
-          )
-          docQuery = { active: true, _id: { $in: available } }
+          const available = withoutOpenActionRequests([...accessibleIds], openRequests)
+          docQuery = { _id: { $in: available } }
         }
       }
     } catch (error: unknown) {
@@ -77,7 +92,21 @@
   async function create(): Promise<void> {
     if (submissionFailed || issue === undefined || requester === undefined) return
     try {
-      await createActionRequests(client, issue, message._id, requester, recipients, mentioned, dueDate)
+      await createActionRequests(
+        client,
+        issue,
+        message._id,
+        requester,
+        recipients,
+        mentioned,
+        dueDate,
+        {
+          reminderEnabled,
+          reminderInterval,
+          reminderIntervalUnit,
+          reminderLimit
+        }
+      )
     } catch (error) {
       submissionFailed = true
       await showActionRequestError(actionRequest.string.CreateFailed, error)
@@ -128,6 +157,12 @@
       labelNull={actionRequest.string.DueDateOptional}
       kind="regular"
       size="large"
+    />
+    <ReminderSettingsEditor
+      bind:enabled={reminderEnabled}
+      bind:interval={reminderInterval}
+      bind:unit={reminderIntervalUnit}
+      bind:limit={reminderLimit}
     />
   {/if}
 </Card>

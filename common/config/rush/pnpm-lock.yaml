@@ -5763,6 +5763,9 @@ importers:
       '@hcengineering/platform':
         specifier: workspace:^0.7.20
         version: link:../../foundations/core/packages/platform
+      '@hcengineering/setting':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/setting
       '@hcengineering/tracker':
         specifier: workspace:^0.7.0
         version: link:../../plugins/tracker
@@ -41041,6 +41044,9 @@ importers:
       '@hcengineering/account-client':
         specifier: workspace:^0.7.25
         version: link:../../../foundations/core/packages/account-client
+      '@hcengineering/action-request':
+        specifier: workspace:^0.7.0
+        version: link:../../../plugins/action-request
       '@hcengineering/analytics':
         specifier: workspace:^0.7.19
         version: link:../../../foundations/core/packages/analytics
@@ -41053,6 +41059,9 @@ importers:
       '@hcengineering/calendar':
         specifier: workspace:^0.7.0
         version: link:../../../plugins/calendar
+      '@hcengineering/chunter':
+        specifier: workspace:^0.7.0
+        version: link:../../../plugins/chunter
       '@hcengineering/contact':
         specifier: workspace:^0.7.0
         version: link:../../../plugins/contact
@@ -41068,6 +41077,9 @@ importers:
       '@hcengineering/platform':
         specifier: workspace:^0.7.20
         version: link:../../../foundations/core/packages/platform
+      '@hcengineering/tracker':
+        specifier: workspace:^0.7.0
+        version: link:../../../plugins/tracker
       '@hcengineering/server-client':
         specifier: workspace:^0.7.16
         version: link:../../../foundations/server/packages/client

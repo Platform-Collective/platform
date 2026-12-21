@@ -133,6 +133,10 @@ export class MigrateClientImpl implements MigrationClient {
     return helper !== undefined ? await helper.exists(domain) : true
   }
 
+  async sendQueueMessages<T> (topic: string, messages: T[]): Promise<void> {
+    await this.queue.getQueue().getProducer<T>(this.ctx, topic).send(this.ctx, this.wsIds.uuid, messages)
+  }
+
   async fullReindex (): Promise<void> {
     await this.queue.send(this.ctx, this.wsIds.uuid, [workspaceEvents.fullReindex()])
   }

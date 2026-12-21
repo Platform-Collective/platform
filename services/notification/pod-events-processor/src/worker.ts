@@ -30,6 +30,7 @@ import type { ConsumerControl } from '@hcengineering/server-core'
 import notification, { type CommonInboxNotification, type DocNotifyContext } from '@hcengineering/notification'
 import { jsonToMarkup, nodeDoc, nodeParagraph, nodeText } from '@hcengineering/text-core'
 import time, { type ToDo } from '@hcengineering/time'
+import { handleActionRequestReminder } from './action-request-worker'
 import { getClient, type ClientBundle } from './client'
 import type { ScheduledNotificationMessage } from './types'
 
@@ -59,6 +60,10 @@ export async function handleScheduledNotification (
   msg: ScheduledNotificationMessage,
   control: ConsumerControl
 ): Promise<void> {
+  if (msg.kind === 'actionRequestReminder') {
+    await handleActionRequestReminder(workspaceUuid, msg, async () => await control.heartbeat())
+    return
+  }
   if (msg.kind !== 'eventReminder') return
 
   await control.heartbeat()

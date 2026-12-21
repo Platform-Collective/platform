@@ -9,7 +9,8 @@ export const serverActionRequestId = 'server-action-request' as Plugin
 
 export default plugin(serverActionRequestId, {
   trigger: {
-    OnActionRequest: '' as Resource<TriggerFunc>
+    OnActionRequest: '' as Resource<TriggerFunc>,
+    OnReminderScheduleChanged: '' as Resource<TriggerFunc>
   },
   function: {
     SuppressGenericNotification: '' as TypeMatchFunc

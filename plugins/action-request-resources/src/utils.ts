@@ -3,6 +3,7 @@
 import actionRequest, {
   ActionRequestStatus,
   type ActionRequest,
+  type ActionRequestReminderSettings,
   type ActionRequestTarget
 } from '@hcengineering/action-request'
 import contact, { type Person } from '@hcengineering/contact'
@@ -49,7 +50,8 @@ export async function createActionRequests (
   requester: Ref<Person>,
   assignees: Array<Ref<Person>>,
   mentioned: Array<Ref<Person>>,
-  dueDate: Timestamp | null
+  dueDate: Timestamp | null,
+  reminderSettings: ActionRequestReminderSettings = {}
 ): Promise<Array<Ref<ActionRequest>>> {
   const recipients = assignees.filter(
     (assignee, index) => assignee !== requester && assignees.indexOf(assignee) === index
@@ -74,7 +76,8 @@ export async function createActionRequests (
         status: ActionRequestStatus.Pending,
         message,
         viaMention: mentioned.includes(assignee),
-        dueDate
+        dueDate,
+        ...reminderSettings
       },
       id
     )

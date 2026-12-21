@@ -6,7 +6,9 @@ import actionRequest, {
   type ActionRequest,
   type ActionRequestCancelReason,
   type ActionRequestKind,
-  type ActionRequestTarget
+  type ActionRequestReminderUnit,
+  type ActionRequestTarget,
+  type WorkspaceActionRequestSettings
 } from '@hcengineering/action-request'
 import contact, { type Person } from '@hcengineering/contact'
 import core, { AccountRole, DateRangeMode, IndexKind, type Domain, type Ref, type Timestamp } from '@hcengineering/core'
@@ -24,7 +26,8 @@ import {
   UX,
   type Builder
 } from '@hcengineering/model'
-import { TAttachedDoc } from '@hcengineering/model-core'
+import { TAttachedDoc, TConfiguration } from '@hcengineering/model-core'
+import setting, { DOMAIN_SETTING } from '@hcengineering/setting'
 import tracker, { TIssue } from '@hcengineering/model-tracker'
 import view, { createAction } from '@hcengineering/model-view'
 import chunter from '@hcengineering/chunter'
@@ -77,6 +80,52 @@ export class TActionRequest extends TAttachedDoc implements ActionRequest {
 
   @Prop(TypeDate(DateRangeMode.DATE), actionRequest.string.DueDate)
   dueDate?: Timestamp | null
+
+  @Prop(TypeBoolean(), actionRequest.string.ReminderEnabled)
+  reminderEnabled?: boolean
+
+  @Prop(TypeNumber(), actionRequest.string.ReminderInterval)
+  reminderInterval?: number
+
+  @Prop(TypeString(), actionRequest.string.ReminderFrequency)
+  reminderIntervalUnit?: ActionRequestReminderUnit
+
+  @Prop(TypeNumber(), actionRequest.string.ReminderLimit)
+  reminderLimit?: number
+
+  reminderAttempts?: number
+
+  reminderScheduleId?: string
+
+  lastReminderAttemptOn?: Timestamp | null
+
+  @Prop(TypeNumber(), actionRequest.string.Reminders)
+  remindersSent?: number
+
+  @Prop(TypeDate(DateRangeMode.DATETIME), actionRequest.string.LastReminder)
+  lastReminderOn?: Timestamp | null
+
+  @Prop(TypeDate(DateRangeMode.DATETIME), actionRequest.string.Reminders)
+  nextReminderOn?: Timestamp | null
+
+  @Prop(TypeDate(DateRangeMode.DATETIME), actionRequest.string.RemindNow)
+  reminderRequestedOn?: Timestamp | null
+}
+
+@Model(actionRequest.class.WorkspaceActionRequestSettings, core.class.Configuration, DOMAIN_SETTING)
+@UX(actionRequest.string.WorkspaceReminderSettings, actionRequest.icon.ActionRequests)
+export class TWorkspaceActionRequestSettings extends TConfiguration implements WorkspaceActionRequestSettings {
+  @Prop(TypeBoolean(), actionRequest.string.ReminderEnabled)
+  reminderEnabled?: boolean
+
+  @Prop(TypeNumber(), actionRequest.string.ReminderInterval)
+  reminderInterval?: number
+
+  @Prop(TypeString(), actionRequest.string.ReminderFrequency)
+  reminderIntervalUnit?: ActionRequestReminderUnit
+
+  @Prop(TypeNumber(), actionRequest.string.ReminderLimit)
+  reminderLimit?: number
 }
 
 @Mixin(actionRequest.mixin.ActionRequestTarget, tracker.class.Issue)
@@ -90,7 +139,17 @@ export class TActionRequestTarget extends TIssue implements ActionRequestTarget 
 }
 
 export function createModel (builder: Builder): void {
-  builder.createModel(TActionRequest, TActionRequestTarget)
+  builder.createModel(TActionRequest, TActionRequestTarget, TWorkspaceActionRequestSettings)
+
+  builder.createDoc(setting.class.WorkspaceSettingCategory, core.space.Model, {
+    name: 'actionRequestReminders',
+    label: actionRequest.string.WorkspaceReminderSettings,
+    icon: actionRequest.icon.ActionRequests,
+    component: actionRequest.component.WorkspaceActionRequestSettings,
+    group: 'settings-editor',
+    role: AccountRole.Maintainer,
+    order: 4055
+  })
 
   createAction(
     builder,
@@ -234,6 +293,28 @@ export function createModel (builder: Builder): void {
     },
     actionRequestModel.ids.ResponseGiven
   )
+
+  builder.createDoc(
+    notification.class.NotificationType,
+    core.space.Model,
+    {
+      hidden: false,
+      objectClass: actionRequest.class.ActionRequest,
+      txClasses: [],
+      generated: false,
+      group: actionRequestModel.ids.ActionRequestNotificationGroup,
+      label: actionRequest.string.ResponseReminder,
+      allowedForAuthor: true,
+      defaultEnabled: true,
+      templates: {
+        textTemplate: 'Response still requested on {doc}',
+        htmlTemplate: '<p>Response still requested on <b>{doc}</b></p>',
+        subjectTemplate: 'Reminder: {doc}'
+      }
+    },
+    actionRequestModel.ids.ResponseReminder
+  )
+
 
   builder.createDoc(core.class.DomainIndexConfiguration, core.space.Model, {
     domain: DOMAIN_ACTION_REQUEST,

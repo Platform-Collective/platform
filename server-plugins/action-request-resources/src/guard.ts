@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import actionRequest, { ActionRequestStatus, type ActionRequest } from '@hcengineering/action-request'
+import actionRequest, { ActionRequestStatus, type ActionRequest, type ActionRequestReminderSettings } from '@hcengineering/action-request'
 import { getClient } from '@hcengineering/account-client'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person } from '@hcengineering/contact'
 import core, {
   AccountRole,
   roleOrder,
+  hasAccountRole,
   systemAccountUuid,
   TxProcessor,
   type AccountUuid,
@@ -35,9 +36,35 @@ import {
 import { generateToken } from '@hcengineering/server-token'
 import tracker, { type Issue } from '@hcengineering/tracker'
 
-const createFields = new Set(['kind', 'requester', 'assignee', 'status', 'message', 'viaMention', 'dueDate'])
+const reminderFields = ['reminderEnabled', 'reminderInterval', 'reminderIntervalUnit', 'reminderLimit'] as const
+const createFields = new Set([
+  'kind',
+  'requester',
+  'assignee',
+  'status',
+  'message',
+  'viaMention',
+  'dueDate',
+  ...reminderFields
+])
 const counterFields = new Set(['actionRequests', 'openActionRequests'])
 const counterMixin = actionRequest.mixin.ActionRequestTarget as string
+
+function validReminderSettings (request: ActionRequestReminderSettings & Pick<ActionRequest, 'reminderRequestedOn'>): boolean {
+  return (
+    (request.reminderEnabled === undefined || typeof request.reminderEnabled === 'boolean') &&
+    (request.reminderInterval === undefined ||
+      (Number.isSafeInteger(request.reminderInterval) &&
+        request.reminderInterval > 0 &&
+        request.reminderInterval <= 10000)) &&
+    (request.reminderIntervalUnit === undefined || ['hours', 'days'].includes(request.reminderIntervalUnit)) &&
+    (request.reminderLimit === undefined ||
+      (Number.isSafeInteger(request.reminderLimit) && request.reminderLimit >= 0 && request.reminderLimit <= 100)) &&
+    (request.reminderRequestedOn === undefined ||
+      request.reminderRequestedOn === null ||
+      Number.isFinite(request.reminderRequestedOn))
+  )
+}
 
 function isCounterKey (key: string): boolean {
   return (
@@ -160,7 +187,12 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
 
     const transactions = this.flatten(txes)
     for (const tx of transactions) {
-      if (TxProcessor.isExtendsCUD(tx._class)) this.validateCounterAccess(ctx, tx as TxCUD<Doc>)
+      if (!TxProcessor.isExtendsCUD(tx._class)) continue
+      const change = tx as TxCUD<Doc>
+      if (change.objectClass === actionRequest.class.WorkspaceActionRequestSettings) {
+        this.validateWorkspaceDefaults(ctx, change)
+      }
+      this.validateCounterAccess(ctx, change)
     }
     const requests = transactions.filter(
       (tx): tx is TxCUD<Doc> =>
@@ -178,6 +210,25 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
       return await this.provideTx(ctx, txes)
     } finally {
       locks.release()
+    }
+  }
+
+  private validateWorkspaceDefaults (ctx: MeasureContext<SessionData>, tx: TxCUD<Doc>): void {
+    if (!hasAccountRole(ctx.contextData.account, AccountRole.Maintainer) ||
+        tx.objectId !== actionRequest.ids.WorkspaceActionRequestSettings ||
+        tx.objectSpace !== core.space.Workspace) {
+      this.forbidden(ctx, 'Only workspace maintainers can set action request defaults')
+    }
+    const settings = tx._class === core.class.TxCreateDoc
+      ? (tx as TxCreateDoc<Doc>).attributes
+      : tx._class === core.class.TxUpdateDoc
+        ? (tx as TxUpdateDoc<Doc>).operations
+        : undefined
+    const fields = new Set<string>(['enabled', ...reminderFields])
+    if (settings === undefined ||
+        Object.keys(settings).some((key) => !fields.has(key)) ||
+        !validReminderSettings(settings as ActionRequestReminderSettings)) {
+      this.forbidden(ctx, 'Invalid workspace action request defaults')
     }
   }
 
@@ -299,8 +350,9 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
       request.attachedToClass !== actionRequest.mixin.ActionRequestTarget ||
       request.collection !== 'actionRequests' ||
       request.assignee === request.requester ||
-      (request.dueDate !== undefined && request.dueDate !== null && typeof request.dueDate !== 'number') ||
-      typeof request.viaMention !== 'boolean'
+      (request.dueDate !== undefined && request.dueDate !== null && !Number.isFinite(request.dueDate)) ||
+      typeof request.viaMention !== 'boolean' ||
+      !validReminderSettings(request)
     ) {
       this.forbidden(ctx, 'Invalid initial action request state')
     }
@@ -359,10 +411,11 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
     const unset = (operations.$unset as Record<string, unknown> | undefined) ?? {}
     const plainKeys = keys.filter((key) => !key.startsWith('$'))
     const touched = [...plainKeys, ...Object.keys(unset)]
+    const editable = new Set(['status', 'dueDate', 'reminderRequestedOn', ...reminderFields])
     if (
       keys.some((key) => key.startsWith('$') && key !== '$unset') ||
-      touched.some((key) => key !== 'status' && key !== 'dueDate') ||
-      Object.keys(unset).some((key) => key !== 'dueDate')
+      touched.some((key) => !editable.has(key)) ||
+      Object.keys(unset).some((key) => key === 'status')
     ) {
       this.forbidden(ctx, 'Only status and dueDate can be changed')
     }
@@ -375,10 +428,10 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
       this.forbidden(ctx, 'The actor has no access to the issue project')
     }
     const isRequester = actor._id === request.requester
-    if (touched.includes('dueDate') && !isRequester) {
-      this.forbidden(ctx, 'Only the requester can change the due date')
+    if (touched.some((key) => key !== 'status') && !isRequester) {
+      this.forbidden(ctx, 'Only the requester can change the due date or reminder settings')
     }
-    if (operations.dueDate !== undefined && operations.dueDate !== null && typeof operations.dueDate !== 'number') {
+    if (operations.dueDate !== undefined && operations.dueDate !== null && !Number.isFinite(operations.dueDate)) {
       this.forbidden(ctx, 'Invalid action request due date')
     }
     if (plainKeys.includes('status')) {
@@ -393,6 +446,7 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
 
     const updated = { ...request }
     TxProcessor.updateDoc2Doc(updated, tx)
+    if (!validReminderSettings(updated)) this.forbidden(ctx, 'Invalid action request reminder settings')
     current.set(request._id, updated)
   }
 

@@ -8,6 +8,7 @@ import ActionRequestInput from './components/ActionRequestInput.svelte'
 import ActionRequestsPopup from './components/ActionRequestsPopup.svelte'
 import IssueActionRequests from './components/IssueActionRequests.svelte'
 import ActionRequestsNavigator from './components/ActionRequestsNavigator.svelte'
+import WorkspaceActionRequestSettings from './components/WorkspaceActionRequestSettings.svelte'
 import { canRequestResponse, requestResponse } from './actions'
 
 export default async (): Promise<Resources> => ({
@@ -18,7 +19,8 @@ export default async (): Promise<Resources> => ({
     ActionRequestInput,
     ActionRequestsPopup,
     IssueActionRequests,
-    ActionRequestsNavigator
+    ActionRequestsNavigator,
+    WorkspaceActionRequestSettings
   },
   actionImpl: {
     RequestResponse: requestResponse

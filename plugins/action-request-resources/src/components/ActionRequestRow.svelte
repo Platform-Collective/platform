@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import actionRequest, { ActionRequestStatus, type ActionRequest } from '@hcengineering/action-request'
+  import actionRequest, {
+    ActionRequestStatus,
+    DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS,
+    type ActionRequest,
+    type ActionRequestReminderUnit
+  } from '@hcengineering/action-request'
   import type { Person } from '@hcengineering/contact'
   import { PersonRefPresenter } from '@hcengineering/contact-resources'
   import { getClient } from '@hcengineering/presentation'
@@ -12,6 +17,7 @@
   import { showActionRequestError } from '../errors'
   import { navigateToRequestComment, replyToRequestComment } from '../request-navigation'
   import { getActionRequestStatusDetails, getActionRequestStatusLabel } from '../status-details'
+  import ReminderSettingsEditor from './ReminderSettingsEditor.svelte'
 
   export let request: ActionRequest
   export let issue: Issue
@@ -20,10 +26,24 @@
 
   const client = getClient()
   const dispatch = createEventDispatcher<{ navigate: undefined }>()
+  let reminderEnabled = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderEnabled
+  let reminderInterval = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderInterval
+  let reminderIntervalUnit: ActionRequestReminderUnit = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderIntervalUnit
+  let reminderLimit = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderLimit
   $: actions = getActionRequestActions(request, currentPerson)
   $: canJump = canNavigateToRequestComment(request)
   $: cancelReasonLabel = getCancelReasonLabel(request.cancelReason)
   $: statusDetails = getActionRequestStatusDetails(request)
+  $: canManageReminders = actions.canEditDueDate && request.status === ActionRequestStatus.Pending
+  $: remindersRemaining = Math.max(
+    0,
+    (request.reminderLimit ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderLimit) - (request.remindersSent ?? 0)
+  )
+  $: reminderEnabled = request.reminderEnabled ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderEnabled
+  $: reminderInterval = request.reminderInterval ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderInterval
+  $: reminderIntervalUnit =
+    request.reminderIntervalUnit ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderIntervalUnit
+  $: reminderLimit = request.reminderLimit ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderLimit
 
   async function jump(): Promise<void> {
     if (!canJump || request.message === undefined) return
@@ -51,6 +71,32 @@
     } catch (error) {
       await showActionRequestError(actionRequest.string.StatusChangeFailed, error)
     }
+  }
+
+  async function updateReminders(): Promise<void> {
+    try {
+      await client.update(request, {
+        reminderEnabled,
+        reminderInterval,
+        reminderIntervalUnit,
+        reminderLimit
+      })
+    } catch (error) {
+      await showActionRequestError(actionRequest.string.StatusChangeFailed, error)
+    }
+  }
+
+  async function remindNow(): Promise<void> {
+    try {
+      await client.update(request, { reminderRequestedOn: Date.now() })
+    } catch (error) {
+      await showActionRequestError(actionRequest.string.StatusChangeFailed, error)
+    }
+  }
+
+  async function disableReminders(): Promise<void> {
+    reminderEnabled = false
+    await updateReminders()
   }
 </script>
 
@@ -100,10 +146,41 @@
       size="small"
       on:change={({ detail }) => void updateDueDate(detail ?? null)}
     />
+    {#if request.lastReminderOn !== undefined && request.lastReminderOn !== null}
+      <span class="status-detail">
+        <Label label={actionRequest.string.LastReminder} />
+        <DatePresenter value={request.lastReminderOn} kind="link-bordered" size="small" />
+      </span>
+    {/if}
+    {#if reminderEnabled && request.status === ActionRequestStatus.Pending}
+      <span class="status-detail">
+        <Label label={actionRequest.string.RemindersRemaining} params={{ count: remindersRemaining }} />
+      </span>
+    {:else}
+      <span class="status-detail"><Label label={actionRequest.string.ReminderDisabled} /></span>
+    {/if}
   </div>
+  {#if canManageReminders}
+    <ReminderSettingsEditor
+      bind:enabled={reminderEnabled}
+      bind:interval={reminderInterval}
+      bind:unit={reminderIntervalUnit}
+      bind:limit={reminderLimit}
+      on:change={() => void updateReminders()}
+    />
+  {/if}
   <div class="request-actions">
     {#if canJump}
       <Button label={actionRequest.string.GoToComment} kind="secondary" size="small" on:click={jump} />
+    {/if}
+    {#if canManageReminders && reminderEnabled && remindersRemaining > 0}
+      <Button label={actionRequest.string.RemindNow} kind="secondary" size="small" on:click={() => void remindNow()} />
+      <Button
+        label={actionRequest.string.DisableReminders}
+        kind="secondary"
+        size="small"
+        on:click={() => void disableReminders()}
+      />
     {/if}
     {#if actions.canReply}
       <Button label={actionRequest.string.Reply} kind="primary" size="small" on:click={() => void reply()} />
