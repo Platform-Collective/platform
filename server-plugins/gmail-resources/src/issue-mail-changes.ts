@@ -119,9 +119,10 @@ export async function projectIssueChange (
 
   const to = await readValue(next)
   if (to === undefined) return {}
+  // BSON can store an absent activity value as null.
   if (
     key === 'status' &&
-    previous === undefined &&
+    previous == null &&
     typeof next === 'string' &&
     typeof message.txId === 'string' &&
     message.txId !== '' &&
