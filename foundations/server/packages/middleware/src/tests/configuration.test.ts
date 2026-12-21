@@ -19,7 +19,6 @@ import core, {
   TxFactory,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import platform from '@hcengineering/platform'
 import type { Middleware, PipelineContext } from '@hcengineering/server-core'
 import { ConfigurationMiddleware } from '../configuration'
 
@@ -78,9 +77,10 @@ describe('workspace theme authorization', () => {
     const account = makeAccount(role)
     const middleware = await makeMiddleware()
     for (const tx of themeTransactions()) {
-      await expect(middleware.tx(makeContext(account), [tx])).rejects.toMatchObject({
-        status: { code: platform.status.Forbidden }
-      })
+      await expect(middleware.tx(makeContext(account), [tx])).rejects.toHaveProperty(
+        'status.code',
+        'platform:status:Forbidden'
+      )
     }
   })
 
