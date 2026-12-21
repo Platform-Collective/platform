@@ -720,6 +720,48 @@ describe('action request notifications through the production pipeline', () => {
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(1)
   })
 
+  it('delivers the second reminder after project access returns', async () => {
+    const actor = ctxFor(account(requesterAccount, AccountRole.User))
+    await current().tx(actor, [createRequest(assignee)])
+    await drain(actor)
+
+    const first = sendTimers.mock.lastCall?.[2][1]?.data
+    const second = sendTimers.mock.lastCall?.[2][2]?.data
+    if (first === undefined || second === undefined) throw new Error('Expected two reminder slots')
+
+    const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
+    const factory = new TxFactory(core.account.System)
+    const setMembers = async (members: AccountUuid[]): Promise<void> => {
+      await current().tx(system, [
+        factory.createTxUpdateDoc(tracker.class.Project, core.space.Space, projectId, { members })
+      ])
+      await drain(system)
+    }
+    const deliver = async (message: ActionRequestReminderMessage): Promise<void> => {
+      await deliverActionRequestReminder(
+        {
+          client: operationsFor(account(systemAccountUuid, AccountRole.Owner)),
+          accountFor: async (identity) => (identity === social(assigneeAccount) ? assigneeAccount : undefined),
+          recipientFor: async () => operationsFor(account(assigneeAccount, AccountRole.User))
+        },
+        message,
+        async () => {}
+      )
+    }
+    const reminders = async (): Promise<InboxNotification[]> =>
+      (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
+
+    await setMembers([requesterAccount])
+    await deliver(first)
+    expect(await reminders()).toHaveLength(0)
+    await setMembers([requesterAccount, assigneeAccount])
+    await deliver(second)
+    await deliver(second)
+    expect((await reminders()).map(({ _id }) => _id)).toEqual([`actionRequestReminderInbox:${second.id}`])
+    const [request] = await current().findAll(system, actionRequest.class.ActionRequest, {})
+    expect(request).toMatchObject({ reminderAttempts: 2, remindersSent: 1 })
+  })
+
   it('notifies the requester exactly once when the recipient answers in the thread', async () => {
     const actor = ctxFor(account(requesterAccount, AccountRole.User))
     await current().tx(actor, [createRequest(assignee)])

@@ -33,6 +33,7 @@
     "run-local": "cross-env QUEUE_CONFIG='localhost:19092' REGION='cockroach' ts-node src/index.ts"
   },
   "devDependencies": {
+    "@hcengineering/action-request": "workspace:^0.7.0",
     "eslint-config-love": "^157.0.0",
     "eslint-plugin-svelte": "^3.23.0",
     "@tsconfig/node16": "^1.0.4",
