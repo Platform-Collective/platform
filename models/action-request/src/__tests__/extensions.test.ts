@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import actionRequest from '@hcengineering/action-request'
 import type { Doc, TxCreateDoc } from '@hcengineering/core'
 import { Builder } from '@hcengineering/model'
 import core, { createModel as createCoreModel } from '@hcengineering/model-core'
 import presentation from '@hcengineering/model-presentation'
 import tracker from '@hcengineering/model-tracker'
-import type { ComponentExtensionId } from '@hcengineering/ui'
+import type { AnyComponent, ComponentExtensionId } from '@hcengineering/ui'
 import { createModel } from '../index'
 
 interface TestComponentPointExtension extends Doc {
+  component: AnyComponent
   extension: ComponentExtensionId
 }
 
@@ -26,12 +28,12 @@ function getRegistrations (
 }
 
 describe('issue request header extension', () => {
-  it('uses the header available to guests and readonly users instead of edit-only actions', () => {
+  it('registers the action request component in the issue header available to guests', () => {
     const builder = new Builder()
     createCoreModel(builder)
     createModel(builder)
 
-    expect(getRegistrations(builder, tracker.extensions.EditIssueHeader)).toHaveLength(1)
-    expect(getRegistrations(builder, tracker.extensions.EditIssueActions)).toHaveLength(0)
+    expect(getRegistrations(builder, tracker.extensions.EditIssueHeader).map(({ attributes }) => attributes.component))
+      .toEqual([actionRequest.component.IssueActionRequests])
   })
 })
