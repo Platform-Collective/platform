@@ -34,8 +34,7 @@ function mountMessageBox (
     Status: stub.default,
     createFocusManager: () => undefined
   })
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  runtime.modules.set('@hcengineering/platform', require('@hcengineering/platform'))
+  runtime.modules.set('@hcengineering/platform', jest.requireActual('@hcengineering/platform'))
   runtime.modules.set(presentation, { default: { string: { Ok: 'OK', Cancel: 'Cancel' } }, HTMLViewer: stub.default })
   const component = runtime.load(resolve(presentation, 'components/MessageBox.svelte'))
   const MessageBox = component.default as ComponentConstructor
@@ -48,7 +47,9 @@ function mountMessageBox (
   const submitButton = document.querySelector('button') as HTMLButtonElement
   return {
     close,
-    submit: () => submitButton.click(),
+    submit: () => {
+      submitButton.click()
+    },
     button: submitButton,
     destroy: () => {
       box.$destroy()

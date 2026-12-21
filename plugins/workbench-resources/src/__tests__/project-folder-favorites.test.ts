@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, { setCurrentAccount, systemAccount, type Rank, type Ref, type Space } from '@hcengineering/core'
+import core, { setCurrentAccount, systemAccount, type Ref, type Space } from '@hcengineering/core'
 import type { IntlString } from '@hcengineering/platform'
 import preference from '@hcengineering/preference'
 import type { AnyComponent } from '@hcengineering/ui'
@@ -25,8 +25,8 @@ const homeFolder = 'home' as Ref<ProjectFolder>
 const shortcutFolder = 'shortcut' as Ref<ProjectFolder>
 const tree: ProjectFolderTree = {
   folders: [
-    { _id: homeFolder, name: 'Home', parent: null, rank: 'a' as Rank },
-    { _id: shortcutFolder, name: 'Shortcut', parent: null, rank: 'b' as Rank }
+    { _id: homeFolder, name: 'Home', parent: null, rank: 'a' },
+    { _id: shortcutFolder, name: 'Shortcut', parent: null, rank: 'b' }
   ],
   placements: [{ projectId: project._id, homeFolder }],
   references: [{ projectId: project._id, folderId: shortcutFolder }],
@@ -60,8 +60,8 @@ jest.mock('@hcengineering/view-resources', () => ({
   NavLink: jest.requireActual('./SlotStub.svelte').default,
   TreeNode: jest.requireActual('./SlotStub.svelte').default,
   TreeItem: jest.requireActual('./SpacesNavItemStub.svelte').default,
-  getActions: () => Promise.resolve([]),
-  getSpacePresenter: () => Promise.resolve(undefined),
+  getActions: async () => [],
+  getSpacePresenter: async () => undefined,
   classIcon: () => 'project'
 }))
 
@@ -71,7 +71,7 @@ jest.mock('@hcengineering/notification-resources', () => ({
   }
 }))
 jest.mock('../utils', () => ({
-  getSpaceName: (_client: unknown, space: Space) => Promise.resolve(space.name)
+  getSpaceName: async (_client: unknown, space: Space) => space.name
 }))
 jest.mock('../project-folders', () => ({
   ...jest.requireActual<Record<string, unknown>>('../project-folders'),

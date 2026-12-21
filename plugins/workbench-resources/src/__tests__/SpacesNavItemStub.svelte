@@ -7,7 +7,12 @@
 </script>
 
 {#await actions() then items}
-  {#each items as item}
-    <button data-row={_id} on:click={(event) => item.action(_id, event)}>{item.label}</button>
+  {#each items as item (item.label)}
+    <button
+      data-row={_id}
+      on:click={(event): void => {
+        void item.action(_id, event)
+      }}>{item.label}</button
+    >
   {/each}
 {/await}

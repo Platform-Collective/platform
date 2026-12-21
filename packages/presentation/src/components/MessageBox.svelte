@@ -30,7 +30,7 @@
   export let action: (() => Promise<void>) | undefined = undefined
   export let retryOnError = true
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: boolean }>()
   let processing = false
   let actionError: ActionStatus | undefined
 
@@ -90,7 +90,7 @@
       focus={!dangerous}
       focusIndex={1}
       label={okLabel ?? presentation.string.Ok}
-      size={'large'}
+      size="large"
       kind={dangerous ? 'dangerous' : 'primary'}
       loading={processing}
       disabled={!retryOnError && actionError !== undefined}
@@ -100,7 +100,7 @@
       <Button
         focusIndex={2}
         label={presentation.string.Cancel}
-        size={'large'}
+        size="large"
         on:click={() => {
           dispatch('close', false)
         }}
