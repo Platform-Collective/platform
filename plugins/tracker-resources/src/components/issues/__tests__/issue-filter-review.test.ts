@@ -41,7 +41,7 @@ jest.mock('@hcengineering/presentation', () => {
     ComponentExtensions: component,
     reduceCalls: jest.requireActual<typeof Core>('@hcengineering/core').reduceCalls,
     getClient: () => ({
-      getHierarchy: () => ({ isDerived: () => false }),
+      getHierarchy: () => ({ isDerived: () => false, findAttribute: () => undefined }),
       findAll: async (_class: string, query: DocumentQuery<Doc>) => {
         mockModeReads.push(query)
         return []
