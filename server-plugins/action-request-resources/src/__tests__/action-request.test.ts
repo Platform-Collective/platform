@@ -715,7 +715,10 @@ describe('action request counters and update bookkeeping', () => {
     const changes = await applyPostedUpdate(control, factory, request, { dueDate: 123 }, requesterSocial)
     expect(changes).toEqual([
       expect.objectContaining({
-        operations: expect.objectContaining({ nextReminderOn: expect.any(Number), reminderScheduleId: expect.any(String) })
+        operations: expect.objectContaining({
+          nextReminderOn: expect.any(Number),
+          reminderScheduleId: expect.any(String)
+        })
       })
     ])
     expect(
