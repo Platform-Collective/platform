@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import {
+import core, {
   AccountRole,
   type Doc,
   DOMAIN_CONFIGURATION,
