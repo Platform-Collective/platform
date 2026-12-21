@@ -455,7 +455,9 @@ describe('comment composer file handling', () => {
 
   it('allows typing while a pre-submit upload is pending', async () => {
     const upload = deferred<undefined>()
-    uploadFile.mockImplementationOnce(async () => { await upload.promise; })
+    uploadFile.mockImplementationOnce(async () => {
+      await upload.promise
+    })
     paste([new File(['image'], 'image.webp', { type: 'image/webp' })])
     await settle()
     const editor = target.querySelector('textarea')
@@ -484,7 +486,9 @@ describe('comment composer file handling', () => {
     paste([new File(['image'], 'first.webp', { type: 'image/webp' })])
     await settle()
     const save = deferred<undefined>()
-    mockAddCollection.mockImplementationOnce(async () => { await save.promise; })
+    mockAddCollection.mockImplementationOnce(async () => {
+      await save.promise
+    })
     sendButton().click()
     await settle()
     const editor = target.querySelector('textarea')
@@ -519,7 +523,9 @@ describe('comment composer file handling', () => {
     paste([new File(['image'], 'first.webp', { type: 'image/webp' })])
     await settle()
     const save = deferred<undefined>()
-    mockAddCollection.mockImplementationOnce(async () => { await save.promise; })
+    mockAddCollection.mockImplementationOnce(async () => {
+      await save.promise
+    })
     sendButton().click()
     await settle()
     const second = new File(['image'], 'second.webp', { type: 'image/webp' })
@@ -547,11 +553,15 @@ describe('comment composer file handling', () => {
     paste([new File(['image'], 'first.webp', { type: 'image/webp' })])
     await settle()
     const upload = deferred<undefined>()
-    uploadFile.mockImplementationOnce(async () => { await upload.promise; })
+    uploadFile.mockImplementationOnce(async () => {
+      await upload.promise
+    })
     paste([new File(['image'], 'second.webp', { type: 'image/webp' })])
     await settle()
     const save = deferred<undefined>()
-    mockAddCollection.mockImplementationOnce(async () => { await save.promise; })
+    mockAddCollection.mockImplementationOnce(async () => {
+      await save.promise
+    })
 
     const saving = composer.createAttachments()
     await settle()
@@ -571,7 +581,9 @@ describe('comment composer file handling', () => {
     const edit = deferred<undefined>()
     const message = jest.fn(() => {
       composer.$set({ loading: true })
-      void edit.promise.then(() => { composer.$set({ loading: false }); })
+      void edit.promise.then(() => {
+        composer.$set({ loading: false })
+      })
     })
     composer.$on('message', message)
 
@@ -677,7 +689,9 @@ describe('comment composer file handling', () => {
     paste([new File(['image'], 'new.webp', { type: 'image/webp' })])
     await settle()
     const removal = deferred<undefined>()
-    mockRemoveCollection.mockImplementationOnce(async () => { await removal.promise; })
+    mockRemoveCollection.mockImplementationOnce(async () => {
+      await removal.promise
+    })
     const message = jest.fn()
     composer.$on('message', message)
 
@@ -844,7 +858,9 @@ describe('comment composer file handling', () => {
     releases.shift()?.()
     await settle()
     expect(uploadFile).toHaveBeenCalledTimes(11)
-    releases.splice(0).forEach((release) => { release(); })
+    releases.splice(0).forEach((release) => {
+      release()
+    })
     for (let i = 0; i < 5 && (storage.deleteFile as jest.Mock).mock.calls.length < 11; i++) {
       await settle()
     }
@@ -860,7 +876,9 @@ describe('comment composer file handling', () => {
 
   it('pins an upload context across an asynchronous upload guard', async () => {
     const guard = deferred<undefined>()
-    setUploadGuard(async () => { await guard.promise; })
+    setUploadGuard(async () => {
+      await guard.promise
+    })
     paste([new File(['file'], 'file.txt', { type: 'text/plain' })])
     await settle()
     expect(uploadFile).not.toHaveBeenCalled()
