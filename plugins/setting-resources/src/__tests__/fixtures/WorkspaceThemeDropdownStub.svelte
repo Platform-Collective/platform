@@ -5,6 +5,10 @@
   export let items: Array<{ id: string, label: string }> = []
   export let selected: string | undefined = undefined
   export let disabled = false
+  export let label: string | undefined = undefined
+  export let autoSelect = false
+  export let kind: string | undefined = undefined
+  export let size: string | undefined = undefined
 
   const dispatch = createEventDispatcher<{ selected: string }>()
 </script>
