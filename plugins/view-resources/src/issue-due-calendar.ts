@@ -54,7 +54,9 @@ export function readIssueDueDay (value: unknown): Date | undefined {
       : value instanceof Date || typeof value === 'number'
         ? new Date(value)
         : undefined
-  if (date !== undefined && Number.isFinite(date.getTime())) return date
+  if (date === undefined || !Number.isFinite(date.getTime())) return
+  if (typeof value === 'string' && storedDayPattern.test(value) && formatIssueDueDay(date) !== value) return
+  return date
 }
 
 export function formatIssueDueDay (day: Date): string {
@@ -74,8 +76,8 @@ export function issueDueCustomRange (
   first.setHours(0, 0, 0, 0)
   last.setHours(0, 0, 0, 0)
   if (last < first) return []
-  const dayStart = Date.UTC(first.getFullYear(), first.getMonth(), first.getDate())
-  const dayEnd = Date.UTC(last.getFullYear(), last.getMonth(), last.getDate() + 1)
+  const dayStart = new Date(0).setUTCFullYear(first.getFullYear(), first.getMonth(), first.getDate())
+  const dayEnd = new Date(0).setUTCFullYear(last.getFullYear(), last.getMonth(), last.getDate() + 1)
   last.setDate(last.getDate() + 1)
   last.setHours(0, 0, 0, 0)
   return [{ dayStart, dayEnd, timeStart: first.getTime(), timeEnd: last.getTime(), exclude }]
