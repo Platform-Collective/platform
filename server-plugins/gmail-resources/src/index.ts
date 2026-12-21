@@ -55,6 +55,8 @@ import {
 import { getMetadata } from '@hcengineering/platform'
 import activity, { ActivityMessage } from '@hcengineering/activity'
 import { getEmployeeByAcc, getPerson } from '@hcengineering/server-contact'
+import { buildIssueMailContext } from './issue-mail-context'
+import { renderIssueMail } from './issue-mail-renderer'
 
 /**
  * @public
@@ -168,7 +170,15 @@ async function notifyByEmail (
   if (senderName === '' && senderSocialId === core.account.System) {
     senderName = 'System'
   }
-  const content = await getContentByTemplate(doc, senderName, type, control, '', data, message)
+  let content = await getContentByTemplate(doc, senderName, type, control, '', data, message)
+  if (content !== undefined && message !== undefined && data._class === notification.class.ActivityInboxNotification) {
+    try {
+      const context = await buildIssueMailContext(control, doc, message, senderName, data.user)
+      if (context !== undefined) content = await renderIssueMail(context, content.subject)
+    } catch (err) {
+      control.ctx.warn('Could not render issue mail context', { err })
+    }
+  }
 
   if (content !== undefined) {
     await sendEmailNotification(control.ctx, content.text, content.html, content.subject, email)

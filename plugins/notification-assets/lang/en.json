@@ -1,5 +1,17 @@
 {
   "string": {
+    "MailStatus": "Status",
+    "MailIssueCreated": "Issue created",
+    "MailIssueUpdated": "Issue updated",
+    "MailIssueCommented": "New issue comment",
+    "MailChangeModified": "Changed",
+    "MailEarlierActivity": "Earlier activity",
+    "MailOpenIssue": "Open issue",
+    "MailPriorityNoPriority": "No priority",
+    "MailPriorityUrgent": "Urgent",
+    "MailPriorityHigh": "High",
+    "MailPriorityMedium": "Medium",
+    "MailPriorityLow": "Low",
     "Notification": "Notification",
     "Notifications": "Notifications",
     "NoNotifications": "No notifications",

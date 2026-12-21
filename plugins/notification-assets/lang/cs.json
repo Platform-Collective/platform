@@ -1,5 +1,17 @@
 {
   "string": {
+    "MailStatus": "Stav",
+    "MailIssueCreated": "Vytvořen úkol",
+    "MailIssueUpdated": "Úkol aktualizován",
+    "MailIssueCommented": "Nový komentář k úkolu",
+    "MailChangeModified": "Změněno",
+    "MailEarlierActivity": "Dřívější aktivita",
+    "MailOpenIssue": "Otevřít úkol",
+    "MailPriorityNoPriority": "Bez priority",
+    "MailPriorityUrgent": "Naléhavé",
+    "MailPriorityHigh": "Vysoká",
+    "MailPriorityMedium": "Střední",
+    "MailPriorityLow": "Nízká",
     "Notification": "Oznámení",
     "Notifications": "Oznámení",
     "NoNotifications": "Žádná oznámení",

@@ -16,6 +16,7 @@
 //
 
 import activity from '@hcengineering/activity'
+import chunter from '@hcengineering/chunter'
 import core, {
   type AccountUuid,
   type Class,
@@ -27,7 +28,8 @@ import core, {
   TxFactory
 } from '@hcengineering/core'
 import gmail from '@hcengineering/gmail'
-import notification, { type InboxNotification } from '@hcengineering/notification'
+import notification, { notificationId, type InboxNotification } from '@hcengineering/notification'
+import { addStringsLoader } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
 
 const mockGetAllowedProviders = jest.fn()
@@ -50,6 +52,7 @@ jest.mock('@hcengineering/server-contact', () => ({
 jest.mock('@hcengineering/server-notification-resources', () => ({
   ...jest.requireActual('@hcengineering/server-notification-resources'),
   getAllowedProviders: (...args: unknown[]) => mockGetAllowedProviders(...args),
+  getNotificationLink: async () => 'https://app.example.test/issue/MAIL-22?tab=history&message=test',
   getContentByTemplate: (...args: unknown[]) => mockGetContentByTemplate(...args),
   getNotificationProviderControl: (...args: unknown[]) => mockGetNotificationProviderControl(...args),
   getReceiversInfo: (...args: unknown[]) => mockGetReceiversInfo(...args)
@@ -59,6 +62,7 @@ import gmailResources from '../index'
 
 const RECIPIENT = 'recipient' as AccountUuid
 const EMAIL = 'recipient@example.test'
+const PROJECT = 'project' as Ref<Space>
 const ISSUE_CLASS = 'tracker:class:Issue' as Ref<Class<Doc>>
 const ISSUE = 'issue' as Ref<Doc>
 const DUE_DATE_TYPE = 'tracker:notification:Issue_dueDate'
@@ -82,6 +86,17 @@ function makeNotification (id: string, type: string): TxCreateDoc<InboxNotificat
     id as Ref<InboxNotification>
   )
 }
+
+addStringsLoader(notificationId, async () => ({
+  string: {
+    MailStatus: 'Status',
+    MailIssueUpdated: 'Issue updated',
+    MailIssueCommented: 'New issue comment',
+    MailChangeModified: 'Changed',
+    MailEarlierActivity: 'Earlier activity',
+    MailOpenIssue: 'Open issue'
+  }
+}))
 
 describe('NotificationsHandler', () => {
   const originalFetch = globalThis.fetch
@@ -132,17 +147,23 @@ describe('NotificationsHandler', () => {
     expect(mockGetAllowedProviders).toHaveBeenCalledTimes(1)
   })
 
-  it('leads issue mail with the status transition before earlier comments', async () => {
+  it.each([
+    { previous: 'todo', history: true, member: true, expected: 'Status: Todo → In progress' },
+    { previous: undefined, history: false, member: true, expected: 'Status: In progress' },
+    { previous: undefined, history: true, member: false, expected: 'Status: In progress' }
+  ])('leads issue mail with the status transition before earlier comments ($expected, history $history, member $member)',
+  async ({ previous, history, member, expected }) => {
     const type = 'tracker:notification:Issue_status'
     const message = {
       _id: 'status-change',
       _class: activity.class.DocUpdateMessage,
       attachedTo: ISSUE,
+      space: PROJECT,
       attachedToClass: ISSUE_CLASS,
       objectId: ISSUE,
       objectClass: ISSUE_CLASS,
       action: 'update',
-      attributeUpdates: { attrKey: 'status', set: ['doing'], prevValue: 'todo' },
+      attributeUpdates: { attrKey: 'status', set: ['doing'], prevValue: previous },
       modifiedBy: core.account.System,
       modifiedOn: 50
     }
@@ -155,7 +176,22 @@ describe('NotificationsHandler', () => {
       [CACHE_KEY, new Map([[tx.objectId, [gmail.providers.EmailNotificationProvider]]])]
     ])
     const findAll = jest.fn(async (_ctx, clazz: string, query: Record<string, unknown>) => {
-      if (clazz === ISSUE_CLASS) return [{ _id: ISSUE, _class: ISSUE_CLASS, identifier: 'MAIL-22', status: 'doing' }]
+      if (clazz === ISSUE_CLASS) {
+        return [{ _id: ISSUE, _class: ISSUE_CLASS, space: PROJECT, identifier: 'MAIL-22', title: '<Topic>', status: 'doing' }]
+      }
+      if (clazz === 'tracker:class:Project') return member ? [{ _id: PROJECT, members: [RECIPIENT], archived: false }] : []
+      if (clazz === chunter.class.ChatMessage) {
+        return history ? [60, 40, 30, 30].map((time) => ({
+          _id: 'comment-' + time,
+          _class: chunter.class.ChatMessage,
+          space: PROJECT,
+          attachedTo: ISSUE,
+          attachedToClass: ISSUE_CLASS,
+          createdOn: time,
+          modifiedOn: time,
+          message: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: `<Comment ${time}>` }] }] })
+        })) : []
+      }
       if (clazz === activity.class.ActivityMessage) return [message]
       if (clazz === core.class.Status) {
         return [{ _id: query._id, name: query._id === 'todo' ? 'Todo' : 'In progress' }]
@@ -176,8 +212,22 @@ describe('NotificationsHandler', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const mail = JSON.parse(fetchMock.mock.calls[0][1].body as string)
-    expect(mail.text.split('\n').slice(0, 4)).toContain('Status: Todo → In progress')
+    expect(mail.text.split('\n').slice(0, 4)).toContain(expected)
     expect(mail.html).toContain('In progress')
+    expect(mail.html).toContain('&lt;Topic&gt;')
+    expect(mail.html).toContain('tab=history&amp;message=test')
+    expect(mail.text).toContain('MAIL-22 · <Topic>')
+    expect(mail.text).not.toContain('Comment 60')
+    expect(mail.html).not.toContain('Comment 60')
+    if (history && member) {
+      expect(mail.text).toMatch(/In progress[\s\S]+Earlier activity[\s\S]+<Comment 40>[\s\S]+<Comment 30>/)
+      expect(mail.html).toMatch(/In progress[\s\S]+Earlier activity[\s\S]+&lt;Comment 40&gt;[\s\S]+&lt;Comment 30&gt;/)
+      expect(mail.text.match(/Comment 30/g)).toHaveLength(1)
+      expect(mail.html.match(/Comment 30/g)).toHaveLength(1)
+    } else {
+      expect(mail.text).not.toContain('Earlier activity')
+      expect(mail.html).not.toContain('Earlier activity')
+    }
   })
 
   it('sends no email for a suppressed notification even when the settings fallback would enable it', async () => {

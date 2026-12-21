@@ -1,5 +1,17 @@
 {
   "string": {
+    "MailStatus": "Statut",
+    "MailIssueCreated": "Ticket créé",
+    "MailIssueUpdated": "Ticket mis à jour",
+    "MailIssueCommented": "Nouveau commentaire sur le ticket",
+    "MailChangeModified": "Modifié",
+    "MailEarlierActivity": "Activité précédente",
+    "MailOpenIssue": "Ouvrir le ticket",
+    "MailPriorityNoPriority": "Aucune priorité",
+    "MailPriorityUrgent": "Urgent",
+    "MailPriorityHigh": "Haute",
+    "MailPriorityMedium": "Moyenne",
+    "MailPriorityLow": "Basse",
     "Notification": "Notification",
     "Notifications": "Notifications",
     "NoNotifications": "Aucune notification",

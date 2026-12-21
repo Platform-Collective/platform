@@ -1,5 +1,17 @@
 {
   "string": {
+    "MailStatus": "Статус",
+    "MailIssueCreated": "Задача создана",
+    "MailIssueUpdated": "Задача обновлена",
+    "MailIssueCommented": "Новый комментарий к задаче",
+    "MailChangeModified": "Изменено",
+    "MailEarlierActivity": "Предыдущие действия",
+    "MailOpenIssue": "Открыть задачу",
+    "MailPriorityNoPriority": "Нет приоритета",
+    "MailPriorityUrgent": "Наивысший",
+    "MailPriorityHigh": "Высокий",
+    "MailPriorityMedium": "Средний",
+    "MailPriorityLow": "Низкий",
     "Notification": "Уведомление",
     "Notifications": "Уведомления",
     "NoNotifications": "Нет уведомлений",

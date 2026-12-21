@@ -1654,6 +1654,7 @@ async function OnDocRemove (txes: TxCUD<Doc>[], control: TriggerControl): Promis
   return res
 }
 
+export { notificationMailMarkupToText } from './notification-mail-markup'
 export * from './push'
 export * from './types'
 export * from './utils'
