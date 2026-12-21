@@ -59,6 +59,8 @@ import tracker, {
 import { workbenchId } from '@hcengineering/workbench'
 import { buildParentInfo, parentInfoEquals } from './utils'
 
+export * from './issue-field-history'
+
 /**
  * Re-syncs the denormalised `parents` info of the given issues and of all
  * their descendants with the current state of storage.

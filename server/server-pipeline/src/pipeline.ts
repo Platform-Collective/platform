@@ -53,6 +53,7 @@ import {
   TransientMiddleware
 } from '@hcengineering/middleware'
 import { WorkspaceNotificationDefaultsMiddleware } from '@hcengineering/server-notification-resources'
+import { IssueFieldHistoryMiddleware } from '@hcengineering/server-tracker-resources'
 import {
   createBenchmarkAdapter,
   createInMemoryAdapter,
@@ -144,6 +145,7 @@ export function createServerPipeline (
 
     const middlewares: MiddlewareCreator[] = [
       LookupMiddleware.create,
+      IssueFieldHistoryMiddleware.create,
       NormalizeTxMiddleware.create,
       IdentityMiddleware.create,
       ModifiedMiddleware.create,
