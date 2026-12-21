@@ -241,34 +241,39 @@
     }
   }
 
-  async function handleEdit(event: CustomEvent): Promise<void> {
+  async function handleEdit(data: ChatMessageInputData): Promise<boolean> {
+    if (chatMessage === undefined) return false
+    loading = true
     try {
-      await editMessage(event)
-      const objectId = await getObjectId(object, client.getHierarchy())
-      Analytics.handleEvent(ChunterEvents.MessageEdited, { ok: true, objectId, objectClass: object._class })
-    } catch (err: any) {
+      await client.update(chatMessage, getChatMessageEditData(data, Date.now()))
+    } catch (err) {
+      Analytics.handleError(err)
       const objectId = await getObjectId(object, client.getHierarchy())
       Analytics.handleEvent(ChunterEvents.MessageEdited, { ok: false, objectId, objectClass: object._class })
-      Analytics.handleError(err)
+      throw err
+    } finally {
+      loading = false
     }
+    void getObjectId(object, client.getHierarchy())
+      .then((objectId) => {
+        Analytics.handleEvent(ChunterEvents.MessageEdited, { ok: true, objectId, objectClass: object._class })
+      })
+      .catch((err) => {
+        Analytics.handleError(err)
+      })
+    return true
   }
 
-  async function onMessage(event: CustomEvent): Promise<void> {
+  function onMessage(event: CustomEvent<ChatMessageInputData>): void {
     draftController.remove()
-    inputRef.removeDraft(false)
 
-    if (chatMessage !== undefined) {
-      loading = true
-      await handleEdit(event)
-    } else {
+    if (chatMessage === undefined) {
       void handleCreate(event, _id)
       void deleteTypingInfo()
     }
 
-    // Remove draft from Local Storage
     clear()
     dispatch('submit', false)
-    loading = false
   }
 
   async function createMessage(event: CustomEvent, _id: Ref<ChatMessage>, msg: string): Promise<CommitResult> {
@@ -306,12 +311,6 @@
     return await operations.commit()
   }
 
-  async function editMessage(event: CustomEvent<ChatMessageInputData>): Promise<void> {
-    if (chatMessage === undefined) {
-      return
-    }
-    await client.update(chatMessage, getChatMessageEditData(event.detail, Date.now()))
-  }
   export function submit(): void {
     inputRef.submit()
   }
@@ -350,6 +349,7 @@
   {boundary}
   {autofocus}
   emojiAction={allowGifs ? gifEmojiAction : undefined}
+  confirmMessage={chatMessage !== undefined ? handleEdit : undefined}
   on:message={onMessage}
   on:update={onUpdate}
   on:focus

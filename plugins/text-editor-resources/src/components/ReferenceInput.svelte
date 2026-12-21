@@ -87,34 +87,34 @@
 
   const editorHandler: TextEditorHandler = {
     insertText: (text) => {
-      editor?.insertText(text)
+      if (!readonly) editor?.insertText(text)
     },
     insertGif: (attrs: { 'file-id'?: Ref<Blob>, src?: string, width?: number, height?: number, alt?: string }) => {
-      editor?.insertGif(attrs)
+      if (!readonly) editor?.insertGif(attrs)
     },
     insertEmoji: (text: string, image?: Ref<Blob>) => {
-      editor?.insertEmoji(text, image)
+      if (!readonly) editor?.insertEmoji(text, image)
     },
     insertMarkup: (markup) => {
-      editor?.insertMarkup(markup)
+      if (!readonly) editor?.insertMarkup(markup)
     },
     insertTemplate: (name, markup) => {
-      editor?.insertMarkup(markup)
+      if (!readonly) editor?.insertMarkup(markup)
     },
     insertTable(options: { rows?: number, cols?: number, withHeaderRow?: boolean }) {
-      editor?.insertTable(options)
+      if (!readonly) editor?.insertTable(options)
     },
     insertCodeBlock: () => {
-      editor?.insertCodeBlock()
+      if (!readonly) editor?.insertCodeBlock()
     },
     insertSeparatorLine: () => {
-      editor?.insertSeparatorLine()
+      if (!readonly) editor?.insertSeparatorLine()
     },
     insertContent: (content) => {
-      editor?.insertContent(content)
+      if (!readonly) editor?.insertContent(content)
     },
     focus: () => {
-      editor?.focus()
+      if (!readonly) editor?.focus()
     }
   }
 
@@ -146,6 +146,7 @@
   }
 
   function handleAction(a: RefAction, evt?: Event): void {
+    if (readonly) return
     a.action(evt?.target as HTMLElement, editorHandler)
   }
 
@@ -232,7 +233,7 @@
               <div class="buttons-divider" />
             {/if}
             <Button
-              disabled={a.disabled}
+              disabled={readonly || a.disabled}
               icon={a.icon}
               iconProps={{ size: buttonSize }}
               kind="ghost"

@@ -12,6 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 -->
+<script context="module" lang="ts">
+  import type { Attachment as AttachmentDoc } from '@hcengineering/attachment'
+  import type { Ref as DocRef } from '@hcengineering/core'
+  import type { getClient as getPresentationClient } from '@hcengineering/presentation'
+
+  interface AttachmentRemoval {
+    id: DocRef<AttachmentDoc>
+    remove: () => Promise<void>
+    running?: boolean
+  }
+
+  // Composers for the same parent can retry cleanup even after an edit closes.
+  type RemovalQueue = Map<DocRef<AttachmentDoc>, AttachmentRemoval>
+  const removalQueues = new WeakMap<ReturnType<typeof getPresentationClient>, Map<string, RemovalQueue>>()
+</script>
+
 <script lang="ts">
   import { Attachment, AttachmentMetadata } from '@hcengineering/attachment'
   import {
@@ -77,6 +93,8 @@
   export let focusable = false
   export let shouldSaveDraft: boolean = false
   export let attachments: IdMap<Attachment> = new Map()
+  export let confirmMessage: ((data: { message: Markup, attachments: number }) => Promise<boolean>) | undefined =
+    undefined
   export let loading = false
   export let inlineImages = false
   export let focusIndex: number = -1
@@ -105,6 +123,7 @@
   }>()
 
   const client = getClient()
+  const localRemovals: RemovalQueue = new Map()
   const query = createQuery()
 
   $: draftKey = `${objectId}_attachments`
@@ -126,7 +145,6 @@
 
   let fileUploads = 0
   let disposed = false
-  let persisting = false
   let submitting = false
   const savedDuringEdit = new Set<Ref<Attachment>>()
   const knownInlineFiles = new Set<Ref<PlatformBlob>>()
@@ -293,6 +311,7 @@
     unresolvedDraftAttachments.clear()
     if (previewObjectId !== objectId) {
       previewObjectId = objectId
+      saved = false
       previewRestores.clear()
       previewTextKnown = false
       previewUrls.clear()
@@ -500,23 +519,25 @@
 
   async function deleteAttachment(attachment: Attachment): Promise<boolean> {
     if (!(await resolveDraftAttachment(attachment._id))) return false
-    if (attachment.type === 'application/link-preview') {
-      urlSet.delete(getUrlKey(attachment.name))
-    }
-    if (originalAttachments.has(attachment._id)) {
-      await client.removeCollection(
-        attachment._class,
-        attachment.space,
-        attachment._id,
-        attachment.attachedTo,
-        attachment.attachedToClass,
-        'attachments'
-      )
-      uploadContexts.delete(attachment.file)
-    } else {
-      await deleteUploadedFile(attachment.file)
-    }
+    await captureRemoval(attachment).remove()
     return true
+  }
+
+  function captureRemoval(doc: Attachment): AttachmentRemoval {
+    const { _id, _class, space, attachedTo, attachedToClass, file } = doc
+    const stored = originalAttachments.has(_id)
+    const context = stored ? undefined : (uploadContexts.get(file) ?? getFileUploadContext())
+    return {
+      id: _id,
+      remove: async () => {
+        if (stored) {
+          await client.removeCollection(_class, space, _id, attachedTo, attachedToClass, 'attachments')
+        } else {
+          await deleteFile(file, context?.workspace, context?.token)
+        }
+        uploadContexts.delete(file)
+      }
+    }
   }
 
   function discardUnsavedEdit(): void {
@@ -539,7 +560,7 @@
   onDestroy(() => {
     disposed = true
     finishExistingAttachmentsQuery?.()
-    if (!persisting) discardUnsavedEdit()
+    if (!submitting) discardUnsavedEdit()
   })
 
   export function removeDraft(removeFiles: boolean): void {
@@ -558,85 +579,135 @@
     return visibleAttachments.length === 0 && isEmptyMarkup(content)
   }
 
-  async function commitRemovedAttachments(): Promise<void> {
-    const pending = Array.from(removedAttachments)
+  async function captureRemovedAttachments(): Promise<AttachmentRemoval[] | undefined> {
+    const removals: AttachmentRemoval[] = []
+    for (const doc of removedAttachments) {
+      if (!(await resolveDraftAttachment(doc._id))) return undefined
+      removals.push(captureRemoval(doc))
+    }
+    return removals
+  }
+
+  async function commitRemovedAttachments(removals: AttachmentRemoval[]): Promise<boolean> {
+    let queue = localRemovals
+    const key = docId !== undefined ? `${space}/${docId}` : undefined
+    if (key !== undefined) {
+      let queues = removalQueues.get(client)
+      if (queues === undefined) {
+        queues = new Map()
+        removalQueues.set(client, queues)
+      }
+      queue = queues.get(key) ?? new Map()
+      if (queue.size > 0 || removals.length > 0) queues.set(key, queue)
+    }
+    for (const removal of removals) {
+      if (!queue.has(removal.id)) queue.set(removal.id, removal)
+    }
+    removedAttachments.clear()
+
     const limiter = new RateLimiter(10)
     await Promise.all(
-      pending.map(async (attachment) => {
+      Array.from(queue.values(), async (removal) => {
+        if (removal.running === true) return
+        removal.running = true
         try {
-          const deleted = await limiter.exec(async () => await deleteAttachment(attachment))
-          if (deleted) removedAttachments.delete(attachment)
+          await limiter.exec(removal.remove)
+          queue.delete(removal.id)
         } catch (error) {
           reportAttachmentError(error)
+        } finally {
+          removal.running = false
         }
       })
     )
+    if (key !== undefined && queue.size === 0) {
+      const queues = removalQueues.get(client)
+      if (queues?.get(key) === queue) queues.delete(key)
+    }
+    return queue.size === 0
   }
 
-  async function persistAttachments(message: Markup, commitRemovals = true): Promise<boolean> {
-    if (saved) {
-      if (commitRemovals) await commitRemovedAttachments()
-      return true
+  function finishSaving(): void {
+    newAttachments.clear()
+    savedDuringEdit.clear()
+    urlSet.clear()
+    previewUrls.clear()
+    previewRequests.clear()
+    saved = true
+    saveDraft()
+  }
+
+  async function persistAttachments(message: Markup): Promise<boolean> {
+    if (saved) return true
+    if (disposed) return false
+    if (inlineImages) {
+      reconcileInlineAttachments(message, attachments, removedAttachments, knownInlineFiles)
+      attachments = attachments
     }
-    if (persisting || disposed) return false
-    persisting = true
-    try {
-      if (inlineImages) {
-        reconcileInlineAttachments(message, attachments, removedAttachments, knownInlineFiles)
-        attachments = attachments
-      }
-      // Save new attachments one by one in input order: the server assigns createdOn on arrival,
-      // and attachments are displayed sorted by createdOn.
-      for (const [id, attachment] of attachments) {
-        if (inlineImages && disposed) return false
-        if (newAttachments.has(id)) {
-          try {
-            if (!(await saveAttachment(attachment))) return false
-            if (inlineImages) {
-              originalAttachments.add(id)
-              savedDuringEdit.add(id)
-            }
-          } catch (error) {
-            reportAttachmentError(error)
-            if (inlineImages) return false
+    // Save new attachments one by one in input order: the server assigns createdOn on arrival,
+    // and attachments are displayed sorted by createdOn.
+    for (const [id, attachment] of attachments) {
+      if (inlineImages && disposed) return false
+      if (newAttachments.has(id)) {
+        try {
+          if (!(await saveAttachment(attachment))) return false
+          if (inlineImages) {
+            originalAttachments.add(id)
+            savedDuringEdit.add(id)
           }
+        } catch (error) {
+          reportAttachmentError(error)
+          if (inlineImages) return false
         }
       }
-
-      if (inlineImages && disposed) return false
-      if (commitRemovals) {
-        await commitRemovedAttachments()
-      }
-      if (inlineImages && disposed) return false
-      newAttachments.clear()
-      savedDuringEdit.clear()
-      urlSet.clear()
-      previewUrls.clear()
-      previewRequests.clear()
-      saved = true
-      saveDraft()
-      return true
-    } finally {
-      persisting = false
-      if (disposed) discardUnsavedEdit()
     }
+
+    if (inlineImages && disposed) return false
+    return true
   }
 
-  export async function createAttachments(message: Markup = content): Promise<void> {
-    await persistAttachments(message)
+  export async function createAttachments(message: Markup = content): Promise<boolean> {
+    if (submitting) return false
+    submitting = true
+    try {
+      if (!(await persistAttachments(message))) return false
+      const removals = await captureRemovedAttachments()
+      if (removals === undefined) return false
+      const cleaned = await commitRemovedAttachments(removals)
+      if (inlineImages && disposed) return false
+      finishSaving()
+      return cleaned
+    } catch (error) {
+      reportAttachmentError(error)
+      return false
+    } finally {
+      submitting = false
+      if (disposed) discardUnsavedEdit()
+    }
   }
 
   async function onMessage(event: CustomEvent<Markup>): Promise<void> {
     if (loading || submitting) return
     submitting = true
     try {
-      if (!(await persistAttachments(event.detail, false)) || disposed) return
+      if (!(await persistAttachments(event.detail)) || disposed) return
+      const removals = await captureRemovedAttachments()
+      if (removals === undefined || disposed) return
       // Counters track persisted attachments, including inline images.
-      dispatch('message', { message: event.detail, attachments: attachments.size })
-      if (inlineImages) content = EmptyMarkup
-      await commitRemovedAttachments()
+      const data = { message: event.detail, attachments: attachments.size }
+      if (confirmMessage !== undefined && !(await confirmMessage(data))) return
+      finishSaving()
+      const cleanup = commitRemovedAttachments(removals)
+      if (!disposed) {
+        dispatch('message', data)
+        if (inlineImages) content = EmptyMarkup
+      }
+      await cleanup
+    } catch (error) {
+      reportAttachmentError(error)
     } finally {
       submitting = false
+      if (disposed) discardUnsavedEdit()
     }
   }
 
@@ -753,7 +824,6 @@
           disposed ||
           loading ||
           submitting ||
-          persisting ||
           objectId !== target ||
           getCurrentWorkspaceUuid() !== workspace
         ) {
@@ -807,7 +877,6 @@
         disposed ||
         loading ||
         submitting ||
-        persisting ||
         objectId !== targetObjectId ||
         getCurrentWorkspaceUuid() !== context.workspace
       ) {
