@@ -45,6 +45,7 @@ interface MockState {
   upload: jest.MockedFunction<UploadFn>
   updateCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
   addCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
+  removeCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
   saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
   queryOptions: unknown[]
 }
@@ -93,6 +94,9 @@ jest.mock('@hcengineering/presentation', () => ({
     },
     addCollection: async (...args: unknown[]): Promise<void> => {
       await mockState.addCollection(...args)
+    },
+    removeCollection: async (...args: unknown[]): Promise<void> => {
+      await mockState.removeCollection(...args)
     }
   }),
   getFileUrl: (file: string) => '/files/' + file,
@@ -207,6 +211,8 @@ interface Composer {
   fetchStored: jest.MockedFunction<StoredFetch>
   updateCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
   addCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
+  removeCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
+  deleteFile: jest.Mock
   queryOptions: () => unknown[]
   names: () => Array<string | null>
   selectFiles: (files: File[]) => void
@@ -233,6 +239,7 @@ async function composer (
   }))
   const updateCollection = jest.fn(async (..._args: unknown[]) => {})
   const addCollection = jest.fn(async (..._args: unknown[]) => {})
+  const removeCollection = jest.fn(async (..._args: unknown[]) => {})
   const saveDraft = jest.fn((_draft: Record<string, PreviewDocument>) => {})
   mockState = {
     sequence: 0,
@@ -243,6 +250,7 @@ async function composer (
     upload,
     updateCollection,
     addCollection,
+    removeCollection,
     saveDraft,
     queryOptions: []
   }
@@ -317,6 +325,7 @@ async function composer (
     input.dispatchEvent(new Event('change'))
   }
   const platform = jest.requireMock<{ setPlatformStatus: jest.Mock }>('@hcengineering/platform')
+  const deleteFile = jest.requireMock<{ deleteFile: jest.Mock }>('@hcengineering/presentation').deleteFile
   return {
     state,
     update,
@@ -326,6 +335,8 @@ async function composer (
     fetchStored,
     updateCollection,
     addCollection,
+    removeCollection,
+    deleteFile,
     queryOptions: () => mockState.queryOptions,
     names,
     selectFiles,
@@ -350,6 +361,17 @@ function preview (source = url): PreviewDocument {
     name: 'opaque-file-id',
     file: 'saved-blob',
     metadata: { url: source }
+  }
+}
+
+function fileAttachment (id: string): PreviewDocument {
+  return {
+    ...preview(),
+    _id: id,
+    type: 'image/webp',
+    name: `${id}.webp`,
+    file: `${id}-blob`,
+    metadata: undefined
   }
 }
 
@@ -625,5 +647,42 @@ describe('AttachmentRefInput file order', () => {
     const savedNames = c.addCollection.mock.calls.map((call) => (call[5] as { name: string }).name)
     expect(savedNames).toEqual(['first.txt', 'second.txt', 'third.txt'])
     expect(c.platform.setPlatformStatus).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('AttachmentRefInput restored draft ownership', () => {
+  it('resolves restored IDs before retrying a partial save', async () => {
+    const first = fileAttachment('first')
+    const second = fileAttachment('second')
+    const c = await composer([first, second], true)
+    await tick()
+
+    const saving = c.createAttachments()
+    await c.settle()
+    mockState.callbacks[mockState.callbacks.length - 1]([first])
+    await saving
+
+    expect(c.addCollection.mock.calls.map((call) => call[6])).toEqual([second._id])
+  })
+
+  it('removes a restored stored record instead of deleting only its blob', async () => {
+    const stored = fileAttachment('stored')
+    const c = await composer([stored], true)
+    await tick()
+    mockState.callbacks[mockState.callbacks.length - 1]([stored])
+    await c.settle()
+
+    await c.state().removeAttachment(stored)
+    await c.createAttachments()
+
+    expect(c.removeCollection).toHaveBeenCalledWith(
+      stored._class,
+      stored.space,
+      stored._id,
+      stored.attachedTo,
+      stored.attachedToClass,
+      'attachments'
+    )
+    expect(c.deleteFile).not.toHaveBeenCalledWith(stored.file)
   })
 })
