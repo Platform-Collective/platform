@@ -5,6 +5,7 @@ import { tick } from 'svelte'
 import { writable } from 'svelte/store'
 
 import AppItem from '../components/AppItem.svelte'
+import { createInboxClickHandler } from '../inbox-click'
 
 type NavLinkConstructor = new (options: { target: HTMLElement, props: { app: string } }) => { $destroy: () => void }
 const NavLink = jest.requireActual<{ default: NavLinkConstructor }>(
@@ -43,10 +44,10 @@ function render (props: {
   loading?: boolean
   size: 'large' | 'small'
   tooltipLabel?: IntlString
-}): RenderedItem {
+}, app: string = 'tracker'): RenderedItem {
   const target = document.createElement('div')
   document.body.appendChild(target)
-  const navLink = new NavLink({ target, props: { app: 'tracker' } })
+  const navLink = new NavLink({ target, props: { app } })
   const anchor = target.querySelector('a')
   if (anchor === null) throw new Error('Expected a navigation anchor')
   const appItem = new AppItem({
@@ -202,6 +203,56 @@ describe.each([
       expect(mockNavigate).not.toHaveBeenCalled()
       expect(buttonClick.defaultPrevented).toBe(true)
       expect(anchorClick.defaultPrevented).toBe(true)
+    }
+  )
+
+  test.each([
+    { name: 'Ctrl', init: { ctrlKey: true }, type: 'click' },
+    { name: 'Cmd', init: { metaKey: true }, type: 'click' },
+    { name: 'Shift', init: { shiftKey: true }, type: 'click' },
+    { name: 'Alt', init: { altKey: true }, type: 'click' },
+    { name: 'middle-button click', init: { button: 1 }, type: 'click' },
+    { name: 'middle-button auxclick', init: { button: 1 }, type: 'auxclick' }
+  ])('keeps the Inbox return location after a $name activation', ({ init, type }) => {
+    mockLocation.set(destination)
+    const { button, appItem } = render({ size }, 'inbox')
+    let currentLocation = destination
+    const toggleNav = jest.fn(async () => {})
+    const onInboxClick = createInboxClickHandler(
+      () => ({
+        isInbox: currentLocation === route,
+        navigatorCollapsed: false,
+        location: currentLocation
+      }),
+      toggleNav
+    )
+    appItem.$on('click', onInboxClick)
+
+    click(button)
+    expect(mockNavigate).toHaveBeenLastCalledWith(route)
+    currentLocation = route
+    mockLocation.set(route)
+    mockNavigate.mockClear()
+
+    const event = click(button, init, type)
+    expect(mockNavigate).not.toHaveBeenCalled()
+    expect(toggleNav).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+
+    click(button)
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith(destination)
+  })
+
+  test.each([{ disabled: true }, { loading: true }])(
+    'cancels a middle click on an inactive navigation anchor: $disabled $loading',
+    (props) => {
+      const { anchor } = render({ ...props, size })
+
+      const event = click(anchor, { button: 1 }, 'auxclick')
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(mockNavigate).not.toHaveBeenCalled()
     }
   )
 

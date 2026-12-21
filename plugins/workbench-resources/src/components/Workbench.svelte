@@ -108,6 +108,7 @@
   } from '@hcengineering/workbench'
   import communication from '@hcengineering/communication'
   import { getContext, onDestroy, onMount, tick } from 'svelte'
+  import { createInboxClickHandler } from '../inbox-click'
   import { subscribeMobile } from '../mobile'
   import workbench from '../plugin'
   import {
@@ -909,27 +910,23 @@
   $: checkInbox($popupstore)
 
   let inboxPopup: PopupResult | undefined = undefined
-  let lastLoc: Location | undefined = undefined
 
   $: activeInboxId = isCommunicationEnabled ? inboxId : notificationId
+
+  const handleInboxClick = createInboxClickHandler(
+    () => ({
+      isInbox: currentAppAlias === activeInboxId,
+      navigatorCollapsed: !$deviceInfo.navigator.visible && $deviceInfo.navigator.float,
+      location: $location
+    }),
+    toggleNav
+  )
 
   $: inboxProps = {
     selected: currentAppAlias === activeInboxId || inboxPopup !== undefined,
     navigator: (currentAppAlias === activeInboxId || inboxPopup !== undefined) && $deviceInfo.navigator.visible,
     notify: isCommunicationEnabled ? hasInboxNotifications || hasNewInboxNotifications : hasInboxNotifications,
-    onClick: (e: MouseEvent) => {
-      if (e.metaKey || e.ctrlKey) return
-      if (!$deviceInfo.navigator.visible && $deviceInfo.navigator.float && currentAppAlias === activeInboxId) {
-        toggleNav()
-      } else if (currentAppAlias === activeInboxId && lastLoc !== undefined) {
-        e.preventDefault()
-        e.stopPropagation()
-        navigate(lastLoc)
-        lastLoc = undefined
-      } else {
-        lastLoc = $location
-      }
-    }
+    onClick: handleInboxClick
   }
 
   $: customAppProps = new Map([
