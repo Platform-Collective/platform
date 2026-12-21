@@ -59,6 +59,8 @@ jest.mock('../../../text-editor-resources/src/components/TextEditor.svelte', () 
 )
 jest.mock('../../../text-editor-resources/src/components/editor/actions', () => ({
   defaultRefActions: [],
+  mentionRefAction: { order: 100, action: () => {} },
+  emojiRefAction: { order: 200, action: () => {} },
   getModelRefActions: async () => []
 }))
 jest.mock('@hcengineering/ui', () => ({
