@@ -91,13 +91,11 @@ describe('inline attachment visibility', () => {
 describe('inline attachment reconciliation on send', () => {
   let attachments: IdMap<Attachment>
   let removedAttachments: Set<Attachment>
-  let newAttachments: Set<Ref<Attachment>>
   let knownInlineFiles: Set<Ref<Blob>>
 
   beforeEach(() => {
     attachments = new Map()
     removedAttachments = new Set()
-    newAttachments = new Set()
     knownInlineFiles = new Set()
   })
 
@@ -105,9 +103,8 @@ describe('inline attachment reconciliation on send', () => {
     reconcileInlineAttachments(message, attachments, removedAttachments, knownInlineFiles)
   }
 
-  function add (item: Attachment, pending = true): void {
+  function add (item: Attachment): void {
     attachments.set(item._id, item)
-    if (pending) newAttachments.add(item._id)
   }
 
   test('keeps referenced inline uploads and ordinary files for saving', () => {
@@ -117,7 +114,6 @@ describe('inline attachment reconciliation on send', () => {
     add(document)
     reconcile(withImages('inline'))
     expect([...attachments.values()]).toEqual([inline, document])
-    expect([...newAttachments]).toEqual([inline._id, document._id])
     expect(removedAttachments.size).toBe(0)
   })
 
@@ -128,7 +124,6 @@ describe('inline attachment reconciliation on send', () => {
     add(document)
     reconcile('')
     expect([...attachments.values()]).toEqual([document])
-    expect([...newAttachments]).toEqual([inline._id, document._id])
     expect([...removedAttachments]).toEqual([inline])
   })
 
@@ -137,13 +132,12 @@ describe('inline attachment reconciliation on send', () => {
     add(restored)
     reconcile('')
     expect(attachments.size).toBe(0)
-    expect(newAttachments.size).toBe(1)
     expect([...removedAttachments]).toEqual([restored])
   })
 
   test('queues an existing legacy attachment when its previously seen inline node is removed', () => {
     const legacy = attachment('legacy')
-    add(legacy, false)
+    add(legacy)
     knownInlineFiles.add(legacy.file)
     reconcile('')
     expect(attachments.size).toBe(0)
@@ -152,21 +146,18 @@ describe('inline attachment reconciliation on send', () => {
 
   test('retains an existing legacy attachment still referenced in the submitted message', () => {
     const legacy = attachment('legacy')
-    add(legacy, false)
+    add(legacy)
     knownInlineFiles.add(legacy.file)
     reconcile(withImages('legacy'))
     expect([...attachments.values()]).toEqual([legacy])
-    expect(newAttachments.size).toBe(0)
     expect(removedAttachments.size).toBe(0)
   })
 
   test('restores a removed chip if its blob is referenced inline before sending', () => {
     const removed = attachment('removed')
     removedAttachments.add(removed)
-    newAttachments.add(removed._id)
     reconcile(withImages('removed'))
     expect([...attachments.values()]).toEqual([removed])
-    expect([...newAttachments]).toEqual([removed._id])
     expect(removedAttachments.size).toBe(0)
   })
 
@@ -183,7 +174,6 @@ describe('inline attachment reconciliation on send', () => {
     add(document)
     reconcile(JSON.stringify({ type: 'image', attrs: { src: 'https://example.com/image.png' } }))
     expect([...attachments.values()]).toEqual([document])
-    expect([...newAttachments]).toEqual([document._id])
     expect(removedAttachments.size).toBe(0)
   })
 })

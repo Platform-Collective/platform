@@ -213,7 +213,8 @@ describe('comment composer file handling', () => {
     editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await settle()
     expect(message.mock.calls[0]?.[0].detail).toEqual({ message: text, attachments: 0 })
-    expect(storage.deleteFile).toHaveBeenCalledTimes(1)
+    expect(mockAddCollection).not.toHaveBeenCalled()
+    expect(storage.deleteFile).toHaveBeenCalledWith('token', 'workspace', uploadFile.mock.calls[0][2])
   })
 
   it.each([false, true])('uploads ordinary files ten at a time (inlineImages=%s)', async (inlineImages) => {
@@ -374,6 +375,7 @@ describe('comment composer file handling', () => {
     sendButton().click()
     await settle()
     expect(message.mock.calls[0]?.[0].detail.attachments).toBe(2)
+    expect(mockAddCollection.mock.calls.map((call) => call[5].file)).toEqual(uploadFile.mock.calls.map((call) => call[2]))
   })
 
   it('deletes both unreconciled uploads when an edit is cancelled during reversed upload completion', async () => {
