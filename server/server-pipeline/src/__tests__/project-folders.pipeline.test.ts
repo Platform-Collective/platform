@@ -589,6 +589,59 @@ describe('project folders', () => {
         placements: [{ projectId, homeFolder: target }]
       })
     })
+
+    it('requires renewed confirmation to add a shortcut after an ancestor makes the destination public', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const reader = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.User))
+      const { ancestor, target, ancestorRevision } = await preparePrivateDestination(owner, manager)
+      const projectId = 'shortcut-with-changed-destination' as Ref<Project>
+      await createProject(current(), projectId, 'Shortcut project', 'SHORTCUT')
+      const add = { op: 'addReference', projectId, folderId: target }
+
+      expect(await request(manager, { findTree: true })).toMatchObject({
+        folders: expect.arrayContaining([expect.objectContaining({ _id: target, isPublic: false })])
+      })
+      await makePublic(owner, ancestor, ancestorRevision)
+      await expect(request(manager, { ...add, expectedDestinationPublic: false })).resolves.toEqual({
+        conflict: 'destination',
+        isPublic: true,
+        path: 'Planning / Target'
+      })
+      expect(await request(reader, { findTree: true })).toMatchObject({ references: [] })
+
+      await expect(request(manager, { ...add, expectedDestinationPublic: true })).resolves.toBe(projectId)
+      expect(await request(reader, { findTree: true })).toMatchObject({ references: [{ folderId: target, projectId }] })
+
+      const adapter = current().context.adapterManager?.getAdapter('project_folder' as Domain, true)
+      if (adapter === undefined) throw new Error('Folder adapter fixture unavailable')
+      const writes = jest.spyOn(adapter, 'tx')
+      try {
+        await expect(request(owner, { ...add, expectedDestinationPublic: false })).resolves.toBe(projectId)
+        await expect(request(owner, add)).resolves.toBe(projectId)
+        expect(writes).not.toHaveBeenCalled()
+      } finally {
+        writes.mockRestore()
+      }
+
+      const remove = { ...add, op: 'removeReference' }
+      await expect(request(owner, remove)).resolves.toBe(projectId)
+      await expect(request(manager, remove)).resolves.toBe(projectId)
+      expect(await request(reader, { findTree: true })).toMatchObject({ references: [] })
+    })
+
+    it('requires a boolean visibility expectation for a new shortcut', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const { target } = await preparePrivateDestination(owner, manager)
+      const projectId = 'shortcut-without-visibility' as Ref<Project>
+      await createProject(current(), projectId, 'Shortcut project', 'SHORTCUT')
+      const add = { op: 'addReference', projectId, folderId: target }
+
+      await expectForbidden(async () => await request(manager, add))
+      await expectForbidden(async () => await request(manager, { ...add, expectedDestinationPublic: 'false' }))
+      expect(await request(manager, { findTree: true })).toMatchObject({ references: [] })
+    })
   })
 
   it('reports a partial reorder and accepts a retry with the current folder revision', async () => {
