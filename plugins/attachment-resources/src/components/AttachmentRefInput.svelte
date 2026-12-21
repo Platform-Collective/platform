@@ -485,16 +485,25 @@
   }
 
   async function commitRemovedAttachments(): Promise<void> {
+    const pending = Array.from(removedAttachments)
     const limiter = new RateLimiter(10)
-    removedAttachments.forEach((attachment) => {
-      void limiter.add(() => deleteAttachment(attachment))
-    })
-    await limiter.waitProcessing()
-    removedAttachments.clear()
+    await Promise.all(
+      pending.map(async (attachment) => {
+        try {
+          await limiter.exec(async () => await deleteAttachment(attachment))
+          removedAttachments.delete(attachment)
+        } catch (error) {
+          reportAttachmentError(error)
+        }
+      })
+    )
   }
 
   async function persistAttachments(message: Markup, commitRemovals = true): Promise<boolean> {
-    if (saved) return true
+    if (saved) {
+      if (commitRemovals) await commitRemovedAttachments()
+      return true
+    }
     if (persisting || disposed) return false
     persisting = true
     try {
