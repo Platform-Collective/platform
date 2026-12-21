@@ -114,8 +114,8 @@ export async function syncDocument (
   extraDocs: Map<Ref<Class<Doc>>, Doc[]>,
   monitor?: (doc: ConvertResult) => void
 ): Promise<boolean> {
+  const hierarchy = client.getHierarchy()
   try {
-    const hierarchy = client.getHierarchy()
     if (existing !== undefined) {
       // We need update document id.
       resultDoc.document._id = existing._id as Ref<BitrixSyncDoc>
