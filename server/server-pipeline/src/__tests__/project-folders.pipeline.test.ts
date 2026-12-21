@@ -50,6 +50,8 @@ const configurationId = 'plugin-configuration-project-folders' as Ref<PluginConf
 
 const guestUuid = '00000000-0000-4000-8000-00000000000c' as AccountUuid
 const otherUuid = '00000000-0000-4000-8000-00000000000a' as AccountUuid
+const managerUuid = '00000000-0000-4000-8000-00000000000b' as AccountUuid
+const managerSocial = 'sidebar-test:social-manager' as PersonId
 const guestSocial = 'sidebar-test:social-guest' as PersonId
 const otherSocial = 'sidebar-test:social-other' as PersonId
 const workspaceUuid = '00000000-0000-4000-8000-000000000001' as WorkspaceUuid
@@ -86,6 +88,7 @@ function ctxFor (pipeline: Pipeline, current: Account): MeasureContext<SessionDa
   const ctx = new MeasureMetricsContext('project-sidebar-guest', {}) as MeasureContext<SessionData>
   const users = new Map<PersonId, { accontUuid: AccountUuid, role: AccountRole }>([
     [guestSocial, { accontUuid: guestUuid, role: AccountRole.Guest }],
+    [managerSocial, { accontUuid: managerUuid, role: AccountRole.Owner }],
     [otherSocial, { accontUuid: otherUuid, role: AccountRole.User }]
   ])
   ctx.contextData = new SessionDataImpl(
@@ -409,6 +412,166 @@ describe('project folders', () => {
         })
     )
     expect(await request(reader, { findTree: true })).toMatchObject({ folders: [] })
+  })
+
+  it('rejects a stale project move and accepts a retry to the already saved home', async () => {
+    const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+    const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+    const projectId = 'project-with-stale-home' as Ref<Project>
+    await createProject(current(), projectId, 'Movable project', 'MOVE')
+    const save = { op: 'saveFolder', parent: null }
+    const original = await request(owner, { ...save, name: 'Original' })
+    const home = await request(owner, { ...save, name: 'Current home' })
+    const other = await request(owner, { ...save, name: 'Other destination' })
+    const move = { op: 'setHome', projectId, expectedDestinationPublic: true }
+    await request(owner, { ...move, folderId: original, expectedHome: null })
+    expect(await request(manager, { findTree: true })).toMatchObject({
+      placements: [{ projectId, homeFolder: original }]
+    })
+
+    await request(owner, { ...move, folderId: home, expectedHome: original })
+    await expect(request(manager, { ...move, folderId: other, expectedHome: original })).resolves.toEqual({
+      conflict: 'home',
+      currentHome: home,
+      path: 'Current home'
+    })
+    expect(await request(manager, { findTree: true })).toMatchObject({
+      placements: [{ projectId, homeFolder: home }]
+    })
+    await expect(request(manager, { ...move, folderId: home, expectedHome: original })).resolves.toBe(projectId)
+  })
+
+  it('rejects a stale project move when the project was unassigned at selection time', async () => {
+    const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+    const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+    const projectId = 'project-with-unassigned-home' as Ref<Project>
+    await createProject(current(), projectId, 'Unassigned project', 'UNASSIGNED')
+    const save = { op: 'saveFolder', parent: null }
+    const home = await request(owner, { ...save, name: 'Current home' })
+    const other = await request(owner, { ...save, name: 'Other destination' })
+    const move = { op: 'setHome', projectId, expectedHome: null, expectedDestinationPublic: true }
+    expect(await request(manager, { findTree: true })).toMatchObject({ placements: [] })
+
+    await request(owner, { ...move, folderId: home })
+    await expect(request(manager, { ...move, folderId: other })).resolves.toEqual({
+      conflict: 'home',
+      currentHome: home,
+      path: 'Current home'
+    })
+    expect(await request(manager, { findTree: true })).toMatchObject({
+      placements: [{ projectId, homeFolder: home }]
+    })
+  })
+
+  describe('destination visibility', () => {
+    async function preparePrivateDestination (
+      owner: MeasureContext<SessionData>,
+      manager: MeasureContext<SessionData>
+    ): Promise<{ ancestor: unknown, target: unknown, ancestorRevision: string }> {
+      const ancestor = await request(owner, { op: 'saveFolder', name: 'Planning', parent: null, private: true })
+      const target = await request(owner, {
+        op: 'saveFolder',
+        name: 'Target',
+        parent: ancestor,
+        expectedDestinationPublic: false
+      })
+      expect(await request(manager, { findTree: true })).toMatchObject({
+        folders: expect.arrayContaining([
+          expect.objectContaining({ _id: ancestor, private: true }),
+          expect.objectContaining({ _id: target, parent: ancestor, private: false })
+        ])
+      })
+      return { ancestor, target, ancestorRevision: await revision(owner, ancestor) }
+    }
+
+    async function makePublic (
+      owner: MeasureContext<SessionData>,
+      folderId: unknown,
+      revision: string
+    ): Promise<void> {
+      await request(owner, { op: 'saveFolder', folderId, revision, name: 'Planning', parent: null, private: false })
+    }
+
+    it('requires renewed confirmation to create after an ancestor makes the destination public', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const reader = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.User))
+      const { ancestor, target, ancestorRevision } = await preparePrivateDestination(owner, manager)
+      const save = { op: 'saveFolder', name: 'New folder', parent: target, expectedDestinationPublic: false }
+
+      await makePublic(owner, ancestor, ancestorRevision)
+      await expect(request(manager, save)).resolves.toEqual({
+        conflict: 'destination',
+        isPublic: true,
+        path: 'Planning / Target'
+      })
+      expect(await request(reader, { findTree: true })).toMatchObject({
+        folders: expect.not.arrayContaining([expect.objectContaining({ name: 'New folder' })])
+      })
+
+      await request(manager, { ...save, expectedDestinationPublic: true })
+      expect(await request(reader, { findTree: true })).toMatchObject({
+        folders: expect.arrayContaining([expect.objectContaining({ name: 'New folder', parent: target })])
+      })
+    })
+
+    it('requires renewed confirmation to reparent after an ancestor makes the destination public', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const { ancestor, target, ancestorRevision } = await preparePrivateDestination(owner, manager)
+      const folderId = await request(owner, { op: 'saveFolder', name: 'Move me', parent: null })
+      const save = {
+        op: 'saveFolder',
+        name: 'Move me',
+        folderId,
+        revision: await revision(manager, folderId),
+        parent: target,
+        expectedDestinationPublic: false
+      }
+
+      await makePublic(owner, ancestor, ancestorRevision)
+      await expect(request(manager, save)).resolves.toEqual({
+        conflict: 'destination',
+        isPublic: true,
+        path: 'Planning / Target'
+      })
+      expect(await request(manager, { findTree: true })).toMatchObject({
+        folders: expect.arrayContaining([expect.objectContaining({ _id: folderId, parent: null })])
+      })
+
+      await request(manager, { ...save, expectedDestinationPublic: true })
+      expect(await request(manager, { findTree: true })).toMatchObject({
+        folders: expect.arrayContaining([expect.objectContaining({ _id: folderId, parent: target })])
+      })
+    })
+
+    it('requires renewed confirmation to move a project home into a destination that became public', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const { ancestor, target, ancestorRevision } = await preparePrivateDestination(owner, manager)
+      const projectId = 'project-with-changed-destination' as Ref<Project>
+      await createProject(current(), projectId, 'Movable project', 'MOVE')
+      const move = {
+        op: 'setHome',
+        projectId,
+        folderId: target,
+        expectedHome: null,
+        expectedDestinationPublic: false
+      }
+
+      await makePublic(owner, ancestor, ancestorRevision)
+      await expect(request(manager, move)).resolves.toEqual({
+        conflict: 'destination',
+        isPublic: true,
+        path: 'Planning / Target'
+      })
+      expect(await request(manager, { findTree: true })).toMatchObject({ placements: [] })
+
+      await request(manager, { ...move, expectedDestinationPublic: true })
+      expect(await request(manager, { findTree: true })).toMatchObject({
+        placements: [{ projectId, homeFolder: target }]
+      })
+    })
   })
 
   it('reports a partial reorder and accepts a retry with the current folder revision', async () => {
