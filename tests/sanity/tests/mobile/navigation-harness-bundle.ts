@@ -162,9 +162,7 @@ export async function buildNavigationHarnessBundle (shell = false): Promise<stri
         :global(.hulyComponent-content__container){display:flex;min-height:200px}</style>`
   }
   if (shell) {
-    components.button = components.button
-      .replace('<script>import Label', "<script>import {getEmbeddedLabel} from '@hcengineering/platform';import Label")
-      .replace("label='Toggle folders'", "label=getEmbeddedLabel('Action')")
+    components.button = components.button.replace("label='Toggle folders'", "label=getEmbeddedLabel('Action')")
     modules.state += `export const panelstore=writable({});`
     modules.utils += `export const rootBarIdentity=writable({client:{id:'A'},workspace:'workspace',account:'account'});export const rootBarExtensions=writable([['left',{id:'calls',component:'calls',order:20}],['left',{id:'tabs',component:'WorkbenchTabs',order:30}],['right',{id:'search',component:'SearchSelector',order:40}]]);`
     modules.ui = modules.ui.replace(
