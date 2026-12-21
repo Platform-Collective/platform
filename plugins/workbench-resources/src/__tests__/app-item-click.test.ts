@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: EPL-2.0
 import type { Asset, IntlString } from '@hcengineering/platform'
 import type { Location } from '@hcengineering/ui'
+import { tick } from 'svelte'
 import { writable } from 'svelte/store'
 
 import AppItem from '../components/AppItem.svelte'
 
-type NavLinkConstructor = new (options: { target: HTMLElement; props: { app: string } }) => { $destroy: () => void }
+type NavLinkConstructor = new (options: { target: HTMLElement, props: { app: string } }) => { $destroy: () => void }
 const NavLink = jest.requireActual<{ default: NavLinkConstructor }>(
   '../../../view-resources/src/components/navigator/NavLink.svelte'
 ).default
 
-const route: Location = { path: ['workbench', 'workspace', 'tracker'] }
+const route: Location = { path: ['workbench', 'workspace', 'inbox'] }
+const destination: Location = { path: ['workbench', 'workspace', 'tracker'] }
 const mockLocation = writable(route)
 const mockNavigate = jest.fn()
 
 jest.mock('@hcengineering/ui', () => ({
   Icon: jest.requireActual('./SlotStub.svelte').default,
+  Label: jest.requireActual('./LabelStub.svelte').default,
   Loading: jest.requireActual('./SlotStub.svelte').default,
-  get location() {
+  get location () {
     return mockLocation
   },
   locationToUrl: (location: Location) => `/${location.path.join('/')}`,
@@ -33,8 +36,14 @@ interface RenderedItem {
 }
 
 const rendered: RenderedItem[] = []
+const standaloneItems: AppItem[] = []
 
-function render(props: { disabled?: boolean; loading?: boolean; size: 'large' | 'small' }): RenderedItem {
+function render (props: {
+  disabled?: boolean
+  loading?: boolean
+  size: 'large' | 'small'
+  tooltipLabel?: IntlString
+}): RenderedItem {
   const target = document.createElement('div')
   document.body.appendChild(target)
   const navLink = new NavLink({ target, props: { app: 'tracker' } })
@@ -56,9 +65,35 @@ function render(props: { disabled?: boolean; loading?: boolean; size: 'large' | 
   return result
 }
 
-function click(button: HTMLButtonElement, init: MouseEventInit = {}): MouseEvent {
-  const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init })
-  button.dispatchEvent(event)
+function renderStandalone (): { appItem: AppItem, button: HTMLButtonElement } {
+  const target = document.createElement('div')
+  document.body.appendChild(target)
+  const appItem = new AppItem({
+    target,
+    props: {
+      label: 'Customize' as IntlString,
+      icon: 'customize-icon' as Asset,
+      dataId: 'workbench-app-customize'
+    }
+  })
+  const button = target.querySelector('button')
+  if (button === null) throw new Error('Expected the Customize button')
+  standaloneItems.push(appItem)
+  return { appItem, button }
+}
+
+function click (element: HTMLElement, init: MouseEventInit = {}, type: string = 'click'): MouseEvent {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init })
+  element.dispatchEvent(event)
+  return event
+}
+
+function activateWithEnter (element: HTMLElement): MouseEvent {
+  element.focus()
+  const keydown = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  element.dispatchEvent(keydown)
+  const event = click(element, { detail: 0 })
+  if (keydown.defaultPrevented) expect(event.defaultPrevented).toBe(true)
   return event
 }
 
@@ -72,7 +107,30 @@ afterEach(() => {
     appItem.$destroy()
     navLink.$destroy()
   }
+  for (const appItem of standaloneItems.splice(0)) {
+    appItem.$destroy()
+  }
   document.body.replaceChildren()
+})
+
+describe('standalone app actions', () => {
+  test.each([{ ctrlKey: true }, { metaKey: true }])(
+    'forwards one original Customize modifier click to the active listener: $ctrlKey $metaKey',
+    (modifier) => {
+      const { appItem, button } = renderStandalone()
+      const action = jest.fn((event: MouseEvent) => {
+        event.preventDefault()
+      })
+      appItem.$on('click', action)
+
+      const event = click(button, modifier)
+
+      expect(action).toHaveBeenCalledTimes(1)
+      expect(action.mock.calls[0][0]).toBe(event)
+      expect(event.defaultPrevented).toBe(true)
+      expect(mockNavigate).not.toHaveBeenCalled()
+    }
+  )
 })
 
 describe.each([
@@ -83,18 +141,18 @@ describe.each([
     window.innerWidth = width
   })
 
-  test('ordinary clicking and keyboard activation follow the app route', () => {
+  test('ordinary mouse and keyboard activation follow the app route', () => {
     const { button, appItem } = render({ size })
     const action = jest.fn()
     appItem.$on('click', action)
 
     const mouseClick = click(button)
-    const keyboardClick = click(button, { detail: 0 })
+    const keyboardClick = activateWithEnter(button)
 
     expect(action).toHaveBeenCalledTimes(2)
     expect(mockNavigate).toHaveBeenCalledTimes(2)
-    expect(mockNavigate).toHaveBeenNthCalledWith(1, route)
-    expect(mockNavigate).toHaveBeenNthCalledWith(2, route)
+    expect(mockNavigate).toHaveBeenNthCalledWith(1, destination)
+    expect(mockNavigate).toHaveBeenNthCalledWith(2, destination)
     expect(mouseClick.defaultPrevented).toBe(true)
     expect(keyboardClick.defaultPrevented).toBe(true)
     expect(action.mock.calls[0][0]).toBe(mouseClick)
@@ -102,7 +160,7 @@ describe.each([
   })
 
   test.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }])(
-    'preserves native modifier clicks: $ctrlKey $metaKey $shiftKey $altKey',
+    'preserves native modifier clicks and forwards them once: $ctrlKey $metaKey $shiftKey $altKey',
     (modifier) => {
       const { anchor, button, appItem } = render({ size })
       const action = jest.fn()
@@ -111,7 +169,8 @@ describe.each([
       const event = click(button, modifier)
 
       expect(anchor.href).toBe('http://localhost/workbench/workspace/tracker')
-      expect(action).not.toHaveBeenCalled()
+      expect(action).toHaveBeenCalledTimes(1)
+      expect(action.mock.calls[0][0]).toBe(event)
       expect(mockNavigate).not.toHaveBeenCalled()
       expect(event.defaultPrevented).toBe(false)
     }
@@ -122,23 +181,59 @@ describe.each([
     const action = jest.fn()
     appItem.$on('click', action)
 
-    const event = click(button, { button: 1 })
+    const event = click(button, { button: 1 }, 'auxclick')
 
     expect(action).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(false)
   })
 
-  test.each([{ disabled: true }, { loading: true }])('keeps disabled actions inactive: $disabled $loading', (props) => {
-    const { button, appItem } = render({ ...props, size })
+  test.each([{ disabled: true }, { loading: true }])(
+    'suppresses button clicks and direct Enter activation of the anchor while inactive: $disabled $loading',
+    (props) => {
+      const { anchor, button, appItem } = render({ ...props, size })
+      const action = jest.fn()
+      appItem.$on('click', action)
+
+      const buttonClick = click(button)
+      const anchorClick = activateWithEnter(anchor)
+
+      expect(action).not.toHaveBeenCalled()
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(buttonClick.defaultPrevented).toBe(true)
+      expect(anchorClick.defaultPrevented).toBe(true)
+    }
+  )
+
+  test('keeps a disabled action focusable and exposes its optional reason', async () => {
+    const tooltipLabel = 'workbench:string:InboxMenuDisabled' as IntlString
+    const { appItem, button } = render({ disabled: true, size, tooltipLabel })
     const action = jest.fn()
     appItem.$on('click', action)
 
-    const event = click(button)
+    expect(button.disabled).toBe(false)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(button.tabIndex).toBe(0)
+    button.focus()
+    expect(document.activeElement).toBe(button)
 
-    expect(button.disabled).toBe(true)
+    const descriptionId = button.getAttribute('aria-describedby')
+    expect(descriptionId).not.toBeNull()
+    const description = document.getElementById(descriptionId ?? '')
+    expect(description?.textContent).toBe(tooltipLabel)
+    expect(description?.parentElement).toBe(button.parentElement)
+
+    click(button)
     expect(action).not.toHaveBeenCalled()
-    expect(mockNavigate).not.toHaveBeenCalled()
-    expect(event.defaultPrevented).toBe(true)
+
+    appItem.$set({ disabled: false, tooltipLabel: undefined })
+    await tick()
+    expect(button.disabled).toBe(false)
+    expect(button.getAttribute('aria-disabled')).toBe('false')
+    expect(button.getAttribute('aria-describedby')).toBeNull()
+    expect(document.getElementById(descriptionId ?? '')).toBeNull()
+
+    click(button)
+    expect(action).toHaveBeenCalledTimes(1)
   })
 })
