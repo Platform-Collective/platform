@@ -61,7 +61,9 @@ export async function handleScheduledNotification (
   control: ConsumerControl
 ): Promise<void> {
   if (msg.kind === 'actionRequestReminder') {
-    await handleActionRequestReminder(workspaceUuid, msg, async () => await control.heartbeat())
+    await handleActionRequestReminder(workspaceUuid, msg, async () => {
+      await control.heartbeat()
+    })
     return
   }
   if (msg.kind !== 'eventReminder') return

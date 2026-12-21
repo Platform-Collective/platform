@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact from '@hcengineering/contact'
-import type { MeasureContext, WorkspaceUuid } from '@hcengineering/core'
+import { MeasureMetricsContext, type WorkspaceUuid } from '@hcengineering/core'
 import notification from '@hcengineering/notification'
 import type { ConsumerControl } from '@hcengineering/server-core'
 import { getClient } from '../client'
@@ -71,7 +71,7 @@ it('commits one in-app event for the same action request slot across redelivery'
     accountClient: { findPersonBySocialId: async () => 'receiver' }
   } as unknown as Awaited<ReturnType<typeof getClient>>)
 
-  const ctx = {} as MeasureContext
+  const ctx = new MeasureMetricsContext('action-request-reminder', {})
   const control = { heartbeat: jest.fn(async () => {}) } as unknown as ConsumerControl
   const message = {
     kind: 'actionRequestReminder',
