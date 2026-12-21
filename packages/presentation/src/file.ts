@@ -31,6 +31,17 @@ function getToken (): string {
   return getMetadata(plugin.metadata.Token) ?? ''
 }
 
+/** Storage credentials captured when file work is scheduled. @public */
+export interface FileUploadContext {
+  token: string
+  workspace: WorkspaceUuid
+}
+
+/** @public */
+export function getFileUploadContext (): FileUploadContext {
+  return { token: getToken(), workspace: getCurrentWorkspaceUuid() }
+}
+
 /** @public */
 export function generateFileId (): string {
   return uuid()
@@ -169,16 +180,16 @@ export function getContentType (name: string, type: string): string {
 
 export async function uploadFile (
   file: File,
-  uuid?: Ref<PlatformBlob>
+  uuid?: Ref<PlatformBlob>,
+  context?: FileUploadContext
 ): Promise<{ uuid: Ref<PlatformBlob>, metadata: Record<string, any> }> {
+  const { token, workspace } = context ?? getFileUploadContext()
+
   if (uploadGuard !== undefined) {
     await uploadGuard(file)
   }
 
   uuid ??= generateFileId() as Ref<PlatformBlob>
-
-  const token = getToken()
-  const workspace = getCurrentWorkspaceUuid()
 
   const contentType = getContentType(file.name, file.type)
   if (contentType !== file.type) {
@@ -194,9 +205,11 @@ export async function uploadFile (
 }
 
 /** @public */
-export async function deleteFile (file: string, workspace: WorkspaceUuid = getCurrentWorkspaceUuid()): Promise<void> {
-  const token = getToken()
-
+export async function deleteFile (
+  file: string,
+  workspace: WorkspaceUuid = getCurrentWorkspaceUuid(),
+  token: string = getToken()
+): Promise<void> {
   const storage = getFileStorage()
   await storage.deleteFile(token, workspace, file)
 }

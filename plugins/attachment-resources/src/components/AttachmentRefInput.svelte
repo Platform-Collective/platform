@@ -40,6 +40,7 @@
     getClient,
     getCurrentWorkspaceUuid,
     getFileUrl,
+    getFileUploadContext,
     getImageWidth,
     isInlineImageType,
     isLinkPreviewEnabled,
@@ -640,13 +641,14 @@
   async function loadFiles(files: File[]): Promise<void> {
     if (files.length === 0) return
     const target = objectId
-    const workspace = getCurrentWorkspaceUuid()
+    const context = getFileUploadContext()
+    const workspace = context.workspace
     fileUploads++
     try {
       const limiter = new RateLimiter(10)
       const uploads = files.map(async (file) => {
         try {
-          return await limiter.exec(async () => await uploadFile(file))
+          return await limiter.exec(async () => await uploadFile(file, undefined, context))
         } catch (err: any) {
           void setPlatformStatus(unknownError(err))
           return undefined
@@ -658,7 +660,7 @@
         const inline = inlineImages && isInlineImageType(file.type)
         const width = inline ? await getImageWidth(file) : undefined
         if (disposed || objectId !== target || getCurrentWorkspaceUuid() !== workspace) {
-          await deleteFile(uploaded.uuid, workspace).catch(reportAttachmentError)
+          await deleteFile(uploaded.uuid, workspace, context.token).catch(reportAttachmentError)
         } else if (inline) {
           await insertInlineImage(uploaded.uuid, file, uploaded.metadata, width)
         } else {
