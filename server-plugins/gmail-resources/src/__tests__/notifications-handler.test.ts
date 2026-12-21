@@ -51,8 +51,10 @@ jest.mock('@hcengineering/server-contact', () => ({
 
 jest.mock('@hcengineering/server-notification-resources', () => ({
   AvailableProvidersCacheKey: 'AvailableNotificationProviders',
-  notificationMailMarkupToText: jest.requireActual('../../../notification-resources/src/notification-mail-markup')
-    .notificationMailMarkupToText,
+  notificationMailMarkupToText: (markup: string) =>
+    jest.requireActual<typeof import('@hcengineering/server-notification-resources')>(
+      '@hcengineering/server-notification-resources'
+    ).notificationMailMarkupToText(markup),
   getAllowedProviders: (...args: unknown[]) => mockGetAllowedProviders(...args),
   getNotificationLink: async () => 'https://app.example.test/issue/MAIL-22?tab=history&message=test',
   getContentByTemplate: (...args: unknown[]) => mockGetContentByTemplate(...args),
@@ -193,7 +195,7 @@ describe('NotificationsHandler', () => {
           ]
         }
         if (clazz === 'tracker:class:Project') {
-          return member ? [{ _id: PROJECT, members: [RECIPIENT], archived: false }] : []
+          return [{ _id: PROJECT, members: member ? [RECIPIENT] : [], archived: false }]
         }
         if (clazz === chunter.class.ChatMessage) {
           return history

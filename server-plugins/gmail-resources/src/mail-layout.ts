@@ -7,7 +7,10 @@ export function escapeMailHtml (text: string): string {
 }
 
 export function mailExcerpt (value: string, limit: number): string | undefined {
-  const clean = value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/gu, '').trim()
+  const clean = Array.from(value, (character) => {
+    const code = character.charCodeAt(0)
+    return code === 9 || code === 10 || (code >= 32 && code !== 127) ? character : ''
+  }).join('').trim()
   if (clean === '') return
   const chars = Array.from(clean.slice(0, (limit + 1) * 2))
   if (chars.length > limit) {

@@ -23,7 +23,7 @@ export async function projectIssueChange (
   issue: Issue,
   update: DocAttributeUpdates
 ): Promise<{ from?: string, to?: string }> {
-  if (update.isMixin === true || !Array.isArray(update.set) || update.set.length !== 1) return {}
+  if (update.isMixin || !Array.isArray(update.set) || update.set.length !== 1) return {}
   const [next] = update.set
   const previous: unknown = update.prevValue
   const key = update.attrKey
@@ -45,7 +45,7 @@ export async function projectIssueChange (
         return cleanMailLine(status?.name)
       }
       case 'priority': {
-        const label = typeof value === 'number' ? priorityLabels[value as IssuePriority] : undefined
+        const label = typeof value === 'number' ? priorityLabels[value] : undefined
         return label === undefined ? undefined : await translate(label, {}, locale)
       }
       case 'assignee': {

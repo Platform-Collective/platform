@@ -64,7 +64,7 @@ export async function buildIssueMailContext (
     if (excerpt !== undefined) current.comment = { excerpt, timestamp: eventTime(message) }
   } else if (update?.objectId === issue._id && update.action === 'update') {
     const attributes = update.attributeUpdates
-    if (attributes !== undefined && attributes.isMixin !== true) {
+    if (attributes !== undefined && !attributes.isMixin) {
       const field =
         attributes.attrKey === 'status'
           ? notification.string.MailStatus
@@ -97,11 +97,11 @@ async function readEarlierComments (
   const [project] = await control.findAll(
     control.ctx,
     tracker.class.Project,
-    { _id: issue.space, members: recipient, archived: false },
-    { limit: 1 }
+    { _id: issue.space, archived: false },
+    { limit: 1, projection: { members: 1, archived: 1 } }
   )
   const before = eventTime(message)
-  if (project?.members.includes(recipient) !== true || project.archived || !Number.isFinite(before)) return []
+  if (!project?.members?.includes(recipient) || project.archived || !Number.isFinite(before)) return []
 
   const messages = await control.findAll(
     control.ctx,
