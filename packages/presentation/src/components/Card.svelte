@@ -14,8 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { setPlatformStatus, type IntlString, type Status as ActionStatus } from '@hcengineering/platform'
-  import { executeCardAction } from '../card-error'
+  import type { IntlString, Status as ActionStatus } from '@hcengineering/platform'
   import {
     Button,
     IconClose,
@@ -29,6 +28,7 @@
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation from '..'
+  import { executeCardAction } from '../card-error'
   import IconForward from './icons/Forward.svelte'
 
   export let label: IntlString
@@ -86,10 +86,7 @@
     executeCardAction(okAction, {
       onProcessing: (processing) => (okProcessing = processing),
       onClose: () => dispatch('close'),
-      onError: (status) => {
-        actionError = status
-        void setPlatformStatus(status)
-      }
+      onError: (status) => (actionError = status)
     })
   }
 
