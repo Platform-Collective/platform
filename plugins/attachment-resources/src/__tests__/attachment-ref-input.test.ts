@@ -17,12 +17,12 @@ jest.mock('@hcengineering/text', () => ({
   ...jest.requireActual('../../../../foundations/core/packages/text/src/kit')
 }))
 const mockAddCollection = jest.fn<
-Promise<void>,
-[Ref<Class<Attachment>>, Ref<Space>, Ref<Doc>, Ref<Class<Doc>>, string, Attachment, Ref<Attachment>]
+  Promise<void>,
+  [Ref<Class<Attachment>>, Ref<Space>, Ref<Doc>, Ref<Class<Doc>>, string, Attachment, Ref<Attachment>]
 >()
 const mockQuery = jest.fn<
-undefined,
-[Ref<Class<Attachment>>, { attachedTo: Ref<Doc>, _id?: unknown }, (docs: Attachment[]) => void]
+  undefined,
+  [Ref<Class<Attachment>>, { attachedTo: Ref<Doc>, _id?: unknown }, (docs: Attachment[]) => void]
 >()
 const mockRemoveCollection = jest.fn(async () => {})
 
