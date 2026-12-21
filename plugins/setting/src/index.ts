@@ -170,6 +170,7 @@ export interface WorkspaceSetting extends Doc {
   identificationColor?: string | null
   syncWorkspaceLogo?: boolean
   identificationColorEnabled?: boolean
+  theme?: string | null
 }
 
 export enum IntegrationError {
