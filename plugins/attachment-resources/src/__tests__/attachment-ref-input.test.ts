@@ -77,9 +77,7 @@ jest.mock('@hcengineering/ui', () => ({
 jest.mock('@hcengineering/uploader', () => ({
   getUploadHandlers: () => [{ order: 1, label: 'external', icon: {}, handler: 'external' }]
 }))
-jest.mock('../components/AttachmentPresenter.svelte', () =>
-  jest.requireActual('./AttachmentPresenterStub.svelte')
-)
+jest.mock('../components/AttachmentPresenter.svelte', () => jest.requireActual('./AttachmentPresenterStub.svelte'))
 
 async function settle (): Promise<void> {
   for (let i = 0; i < 40; i++) await tick()

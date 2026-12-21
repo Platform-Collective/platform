@@ -221,50 +221,54 @@ it('keeps editing when the transaction rejects', async () => {
   component.$destroy()
 })
 
-
 describe.each([
   ['new message', channel, chunter.class.ChatMessage, 'comments'],
   ['thread reply', threadParent, chunter.class.ThreadMessage, 'replies']
 ])('saving a %s', (_name, object, messageClass, collection) => {
-  it.each(['rejection', 'result=false'])('keeps the draft after %s and submits only after retry commits', async (failure) => {
-    let finish: (result: CommitResult) => void = () => {}
-    let reject: (error: Error) => void = () => {}
-    mockCommit.mockReturnValueOnce(new Promise<CommitResult>((resolve, fail) => {
-      finish = resolve
-      reject = fail
-    }))
-    const component = new ChatMessageInput({ target: document.createElement('div'), props: { object } })
-    const submitted = jest.fn()
-    component.$on('submit', submitted)
-    const settle = async (): Promise<void> => {
-      for (let i = 0; i < 10; i++) await tick()
-    }
-    await settle()
-    component.submit()
-    await settle()
-    const beforeCommit = [submitted.mock.calls.length, mockRemoveDraft.mock.calls.length]
-    if (failure === 'rejection') reject(new Error('Creation refused'))
-    else finish({ result: false, serverTime: 0, time: 0 })
-    await settle()
-    const afterFailure = [submitted.mock.calls.length, mockRemoveDraft.mock.calls.length]
-    component.submit()
-    await settle()
+  it.each(['rejection', 'result=false'])(
+    'keeps the draft after %s and submits only after retry commits',
+    async (failure) => {
+      let finish: (result: CommitResult) => void = () => {}
+      let reject: (error: Error) => void = () => {}
+      mockCommit.mockReturnValueOnce(
+        new Promise<CommitResult>((resolve, fail) => {
+          finish = resolve
+          reject = fail
+        })
+      )
+      const component = new ChatMessageInput({ target: document.createElement('div'), props: { object } })
+      const submitted = jest.fn()
+      component.$on('submit', submitted)
+      const settle = async (): Promise<void> => {
+        for (let i = 0; i < 10; i++) await tick()
+      }
+      await settle()
+      component.submit()
+      await settle()
+      const beforeCommit = [submitted.mock.calls.length, mockRemoveDraft.mock.calls.length]
+      if (failure === 'rejection') reject(new Error('Creation refused'))
+      else finish({ result: false, serverTime: 0, time: 0 })
+      await settle()
+      const afterFailure = [submitted.mock.calls.length, mockRemoveDraft.mock.calls.length]
+      component.submit()
+      await settle()
 
-    expect({ beforeCommit, afterFailure }).toEqual({ beforeCommit: [0, 0], afterFailure: [0, 0] })
-    expect(mockAddCollection).toHaveBeenCalledTimes(2)
-    const draftId = mockAddCollection.mock.calls[0][6]
-    expect(draftId).toBeDefined()
-    for (const [type, , parentId, , name, data, id] of mockAddCollection.mock.calls) {
-      expect({ type, parentId, name, data, id }).toEqual({
-        type: messageClass,
-        parentId: object._id,
-        name: collection,
-        data: expect.objectContaining({ message: 'edited', attachments: 1 }),
-        id: draftId
-      })
+      expect({ beforeCommit, afterFailure }).toEqual({ beforeCommit: [0, 0], afterFailure: [0, 0] })
+      expect(mockAddCollection).toHaveBeenCalledTimes(2)
+      const draftId = mockAddCollection.mock.calls[0][6]
+      expect(draftId).toBeDefined()
+      for (const [type, , parentId, , name, data, id] of mockAddCollection.mock.calls) {
+        expect({ type, parentId, name, data, id }).toEqual({
+          type: messageClass,
+          parentId: object._id,
+          name: collection,
+          data: expect.objectContaining({ message: 'edited', attachments: 1 }),
+          id: draftId
+        })
+      }
+      expect(submitted).toHaveBeenCalledTimes(1)
+      expect(mockRemoveDraft).toHaveBeenCalledTimes(1)
+      component.$destroy()
     }
-    expect(submitted).toHaveBeenCalledTimes(1)
-    expect(mockRemoveDraft).toHaveBeenCalledTimes(1)
-    component.$destroy()
-  })
+  )
 })
