@@ -15,12 +15,19 @@
 
   const client = getClient()
   let tree: ProjectFolderTree | null | undefined
-  let folderId: Ref<ProjectFolder> | null = null
+  let homeFolder: Ref<ProjectFolder> | null = null
+  let initialHome: Ref<ProjectFolder> | null = null
+  let shortcutFolder: Ref<ProjectFolder> | null = null
+  let initialized = false
   let error = false
   let pending = false
 
   onMount(() => watchProjectFolders(client, (value) => {
-    if (tree === undefined) folderId = value?.placements.find(({ projectId }) => projectId === project._id)?.homeFolder ?? null
+    if (!initialized && value?.canManage === true) {
+      homeFolder = value.placements.find(({ projectId }) => projectId === project._id)?.homeFolder ?? null
+      initialHome = homeFolder
+      initialized = true
+    }
     tree = value
   }))
 
@@ -44,7 +51,8 @@
   okLabel={tracker.string.Save}
   canSave={tree?.canManage === true && !pending}
   okAction={async () => {
-    await changeProjectFolder(client, { op: 'setHome', projectId: project._id, folderId })
+    if (homeFolder === initialHome) return
+    await changeProjectFolder(client, { op: 'setHome', projectId: project._id, folderId: homeFolder })
   }}
   width="medium"
   on:close
@@ -54,11 +62,16 @@
   {:else if tree?.canManage !== true}
     <p role="status"><Label label={tracker.string.ProjectActionFailed} /></p>
   {:else}
-    <ProjectFolderPicker folders={tree.folders} bind:value={folderId} label={workbench.string.SharedProjectFolders} />
+    <ProjectFolderPicker folders={tree.folders} bind:value={homeFolder} label={workbench.string.SharedProjectFolders} />
+    <ProjectFolderPicker
+      folders={tree.folders}
+      bind:value={shortcutFolder}
+      label={tracker.string.AddProjectFolderShortcut}
+    />
     <Button
       label={tracker.string.AddProjectFolderShortcut}
-      disabled={folderId === null || pending || links.some((link) => link.folderId === folderId)}
-      on:click={() => { void submit('addReference', folderId) }}
+      disabled={shortcutFolder === null || shortcutFolder === homeFolder || pending || links.some((link) => link.folderId === shortcutFolder)}
+      on:click={() => { void submit('addReference', shortcutFolder) }}
     />
     {#each links as link (link.folderId)}
       {@const folder = tree.folders.find(({ _id }) => _id === link.folderId)}
