@@ -642,6 +642,37 @@ describe('comment composer file handling', () => {
     )
   })
 
+  it.each(['destroy', 'removeDraft'] as const)('keeps the upload context for %s after insertion', async (action) => {
+    paste([new File(['file'], 'file.txt', { type: 'text/plain' })])
+    await settle()
+    const uuid = uploadFile.mock.calls[0][2]
+    setMetadata(presentation.metadata.WorkspaceUuid, 'other-workspace' as WorkspaceUuid)
+    setMetadata(presentation.metadata.Token, 'other-token')
+
+    if (action === 'destroy') composer.$destroy()
+    else composer.removeDraft(true)
+    await settle()
+
+    expect(storage.deleteFile).toHaveBeenCalledWith('token', 'workspace', uuid)
+  })
+
+  it('keeps the upload context when an inserted inline image is removed', async () => {
+    paste([new File(['image'], 'image.webp', { type: 'image/webp' })])
+    await settle()
+    const editor = target.querySelector('textarea')
+    if (editor === null) throw new Error('Missing editor')
+    editor.value = EmptyMarkup
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    const uuid = uploadFile.mock.calls[0][2]
+    setMetadata(presentation.metadata.WorkspaceUuid, 'other-workspace' as WorkspaceUuid)
+    setMetadata(presentation.metadata.Token, 'other-token')
+
+    await composer.createAttachments()
+
+    expect(storage.deleteFile).toHaveBeenCalledWith('token', 'workspace', uuid)
+  })
+
   it('deletes an upload in its original workspace after a workspace switch', async () => {
     let finishUpload: (() => void) | undefined
     uploadFile.mockImplementation(async () => {
