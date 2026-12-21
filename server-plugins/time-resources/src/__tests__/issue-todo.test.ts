@@ -85,13 +85,14 @@ function makeControl (
   const apply = jest.fn(async () => {})
   const control = {
     ctx: {
-      contextData: { account: { uuid: 'account', primarySocialId: 'author' } },
+      contextData: { account: { uuid: 'account', primarySocialId: 'author' }, broadcast: { txes: [] } },
       error: jest.fn(),
       with: async (_name: string, _params: unknown, fn: () => Promise<unknown>) => await fn()
     },
     cache: new Map(),
     contextCache: new Map(),
     removedMap: new Map(),
+    txes: [],
     hierarchy: {
       isDerived: (actual: string, expected: string) =>
         actual === expected || (actual === time.class.ProjectToDo && expected === time.class.ToDo)
