@@ -1,11 +1,6 @@
-module.exports = {
+const node = {
   preset: 'ts-jest',
   testEnvironment: 'node',
-  transform: {
-    '^.+\\.ts$': 'ts-jest',
-    '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'
-  },
-  transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)'],
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
   moduleNameMapper: {
     // Map @hcengineering/ui to the pure-TS colors/types sub-module so that
@@ -14,4 +9,23 @@ module.exports = {
     // Tests that need richer UI stubs override this via their own jest.mock().
     '^@hcengineering/ui$': '<rootDir>/node_modules/@hcengineering/ui/src/colors.ts'
   }
+}
+
+module.exports = {
+  projects: [
+    {
+      ...node,
+      testPathIgnorePatterns: ['/calendar-count\\.test\\.ts$']
+    },
+    {
+      ...node,
+      testEnvironment: 'jsdom',
+      testMatch: ['**/calendar-count.test.ts'],
+      transform: {
+        '^.+\\.ts$': 'ts-jest',
+        '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'
+      },
+      transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
+    }
+  ]
 }

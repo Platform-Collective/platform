@@ -83,6 +83,7 @@ it('publishes the matching total after the current calendar reads settle', async
     expect(setResultCount).toHaveBeenLastCalledWith(expect.anything(), 4)
 
     const count = mockReads.length
+    jest.mocked(setResultCount).mockClear()
     view.$set({ query: { $search: 'new' } })
     await tick()
     expect(mockReads).toHaveLength(count)
