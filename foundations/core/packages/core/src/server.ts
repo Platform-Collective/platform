@@ -124,6 +124,12 @@ export interface Iterator<T extends Doc> {
   close: () => Promise<void>
 }
 
+export interface BrandingTheme {
+  id: string
+  name: string
+  url: string
+}
+
 export interface Branding {
   key?: string
   front?: string
@@ -132,6 +138,7 @@ export interface Branding {
   initWorkspace?: string
   lastNameFirst?: string
   protocol?: string
+  themes?: BrandingTheme[]
 }
 
 export type BrandingMap = Record<string, Branding>

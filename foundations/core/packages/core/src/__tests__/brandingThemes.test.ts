@@ -19,6 +19,7 @@ describe('resolveBrandingTheme', () => {
   it('uses the default appearance when no theme is selected', () => {
     expect(resolveBrandingTheme(themes, undefined)).toBeUndefined()
     expect(resolveBrandingTheme(themes, null)).toBeUndefined()
+    expect(resolveBrandingTheme(themes, '')).toBeUndefined()
   })
 
   it('uses the default appearance when the selected theme is no longer configured', () => {
