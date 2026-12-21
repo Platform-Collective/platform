@@ -37,7 +37,7 @@ import { addLocation, addStringsLoader, type Plugin } from '@hcengineering/platf
 import type { TriggerControl } from '@hcengineering/server-core'
 import serverNotification from '@hcengineering/server-notification'
 import { pushDocUpdateMessages } from '@hcengineering/server-activity-resources'
-import tracker, { IssuePriority, type Issue, type IssueStatus } from '@hcengineering/tracker'
+import tracker, { IssuePriority, trackerId, type Issue, type IssueStatus } from '@hcengineering/tracker'
 
 const mockGetAllowedProviders = jest.fn()
 const mockGetContentByTemplate = jest.fn()
@@ -109,14 +109,14 @@ function makeNotification (id: string, type: string): TxCreateDoc<InboxNotificat
 }
 
 addStringsLoader(notificationId, async (language) =>
-  language === 'de' || language === 'de-DE'
+  language === 'de'
     ? await import('../../../../plugins/notification-assets/lang/de.json')
-    : {
-        string: {
-          ...(await import('../../../../plugins/notification-assets/lang/en.json')).string,
-          CommonNotificationChangedProperty: 'Priority'
-        }
-      }
+    : await import('../../../../plugins/notification-assets/lang/en.json')
+)
+addStringsLoader(trackerId, async (language) =>
+  language === 'de'
+    ? await import('../../../../plugins/tracker-assets/lang/de.json')
+    : await import('../../../../plugins/tracker-assets/lang/en.json')
 )
 
 describe('NotificationsHandler', () => {
@@ -288,7 +288,7 @@ describe('NotificationsHandler', () => {
         findAll,
         hierarchy: {
           isDerived: (clazz: unknown, parent: unknown) => clazz === parent,
-          findAttribute: () => ({ label: notification.string.CommonNotificationChangedProperty })
+          findAttribute: () => ({ label: tracker.string.BarLabelPriority })
         },
         modelDb: { getObject: jest.fn() }
       } as unknown as TriggerControl

@@ -69,9 +69,11 @@ import requestEn from '@hcengineering/request-assets/lang/en.json'
 import settingEn from '@hcengineering/setting-assets/lang/en.json'
 import supportEn from '@hcengineering/support-assets/lang/en.json'
 import tagsEn from '@hcengineering/tags-assets/lang/en.json'
+import taskDe from '@hcengineering/task-assets/lang/de.json'
 import taskEn from '@hcengineering/task-assets/lang/en.json'
 import telegramEn from '@hcengineering/telegram-assets/lang/en.json'
 import templatesEn from '@hcengineering/templates-assets/lang/en.json'
+import trackerDe from '@hcengineering/tracker-assets/lang/de.json'
 import trackerEn from '@hcengineering/tracker-assets/lang/en.json'
 import trainingEn from '@hcengineering/training-assets/lang/en.json'
 import viewEn from '@hcengineering/view-assets/lang/en.json'
@@ -90,7 +92,7 @@ export function registerStringLoaders (): void {
   addStringsLoader(onboardId, async (lang: string) => onboardEn)
   addStringsLoader(platformId, async (lang: string) => platformEng)
 
-  addStringsLoader(taskId, async (lang: string) => taskEn)
+  addStringsLoader(taskId, async (lang: string) => (lang === 'de' ? taskDe : taskEn))
   addStringsLoader(viewId, async (lang: string) => viewEn)
   addStringsLoader(chunterId, async (lang: string) => chunterEn)
   addStringsLoader(attachmentId, async (lang: string) => attachmentEn)
@@ -108,7 +110,7 @@ export function registerStringLoaders (): void {
   addStringsLoader(notificationId, async (lang: string) => (lang === 'de' ? notificationDe : notificationEn))
   addStringsLoader(tagsId, async (lang: string) => tagsEn)
   addStringsLoader(calendarId, async (lang: string) => calendarEn)
-  addStringsLoader(trackerId, async (lang: string) => trackerEn)
+  addStringsLoader(trackerId, async (lang: string) => (lang === 'de' ? trackerDe : trackerEn))
   addStringsLoader(boardId, async (lang: string) => boardEn)
   addStringsLoader(preferenceId, async (lang: string) => preferenceEn)
   addStringsLoader(hrId, async (lang: string) => hrEn)
