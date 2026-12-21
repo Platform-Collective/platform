@@ -40,7 +40,7 @@
   import { deepEqual } from 'fast-equals'
   import { onDestroy, onMount, setContext } from 'svelte'
   import { writable } from 'svelte/store'
-  import { dueDateFilterQuery, type DueDateFilter } from '../../issue-due-filter'
+  import { dueDateFilterQuery, filtersOverdueIssues, type DueDateFilter } from '../../issue-due-filter'
   import { readIssueDueSelection, writeIssueDueSelection } from '../../issueModes'
   import DueDateFilterButton from './DueDateFilterButton.svelte'
   import { dueDateFilterLabel } from './due-date-filter-labels'
@@ -115,8 +115,14 @@
 
   $: selectedDueDate = space === undefined ? readIssueDueSelection($resolvedLocationStore.query) : undefined
   $: weekStart = $deviceOptionsStore.firstDayOfWeek
+  $: unfinishedStatuses = $statusStore.array
+    .filter(({ category }) => category !== task.statusCategory.Won && category !== task.statusCategory.Lost)
+    .map(({ _id }) => _id)
+  $: scopedDueQuery = filtersOverdueIssues(selectedDueDate)
+    ? mergeQueries(query, { status: { $in: unfinishedStatuses } })
+    : query
   $: baseQuery =
-    selectedDueDate === undefined ? query : { ...query, ...dueDateFilterQuery(selectedDueDate, now, weekStart) }
+    selectedDueDate === undefined ? query : { ...scopedDueQuery, ...dueDateFilterQuery(selectedDueDate, now, weekStart) }
   $: searchQuery = searchEncoded === '' ? { ...baseQuery } : { ...baseQuery, $search: searchEncoded }
   let resultQuery: DocumentQuery<Issue> = { ...query }
   let settledSource: DocumentQuery<Issue> | undefined
@@ -160,12 +166,9 @@
     result: DocumentQuery<Issue>,
     selection: DueDateFilter | undefined,
     date: Date,
-    statuses: Status[]
+    unfinished: Array<Ref<Status>>
   ): DocumentQuery<Issue> {
     if (selection !== undefined || result.$issueDueCalendar?.length === 0) return result
-    const unfinished = statuses
-      .filter(({ category }) => category !== task.statusCategory.Won && category !== task.statusCategory.Lost)
-      .map(({ _id }) => _id)
     const overdue = dueDateFilterQuery({ kind: 'overdue' }, date, 1)
     return {
       ...mergeQueries(result, { status: { $in: unfinished } }),
@@ -173,10 +176,40 @@
     }
   }
 
-  $: dueCountQuery =
-    space === undefined && currentFilters && currentIssueCount >= 0
-      ? countTarget(resultQuery, selectedDueDate, now, $statusStore.array)
+  const DUE_COUNT_DELAY_MS = 1500
+  let dueCountQuery: DocumentQuery<Issue> | undefined
+  let pendingDueCount: DocumentQuery<Issue> | undefined
+  let dueCountTimer: ReturnType<typeof setTimeout> | undefined
+
+  function cancelDueCountTimer(): void {
+    if (dueCountTimer !== undefined) clearTimeout(dueCountTimer)
+    dueCountTimer = undefined
+  }
+  onDestroy(cancelDueCountTimer)
+
+  function updateDueCount(target: DocumentQuery<Issue> | undefined, viewletReady: boolean): void {
+    if (!deepEqual(target, pendingDueCount)) {
+      cancelDueCountTimer()
+      pendingDueCount = target
+      dueCountQuery = undefined
+    }
+    if (target === undefined || dueCountQuery !== undefined) return
+    if (viewletReady) {
+      cancelDueCountTimer()
+      dueCountQuery = target
+    } else if (dueCountTimer === undefined) {
+      dueCountTimer = setTimeout(() => {
+        dueCountTimer = undefined
+        dueCountQuery = target
+      }, DUE_COUNT_DELAY_MS)
+    }
+  }
+
+  $: dueCountTarget =
+    space === undefined && currentFilters
+      ? countTarget(resultQuery, selectedDueDate, now, unfinishedStatuses)
       : undefined
+  $: updateDueCount(dueCountTarget, currentIssueCount >= 0)
 
   $: if (title) {
     translateCB(title, {}, $themeStore.language, (res) => {

@@ -1,5 +1,8 @@
 {
   "string": {
+    "ListLoadFailed": "Liste yüklenemedi.",
+    "ListMayBeOutdated": "Liste güncel olmayabilir.",
+    "RetryListGroup": "Öğeleri yeniden yüklemeyi dene",
     "DueTomorrow": "Yarın",
     "DueNextThreeDays": "Sonraki 3 gün",
     "ExcludeDateRange": "Tarih aralığını hariç tut",

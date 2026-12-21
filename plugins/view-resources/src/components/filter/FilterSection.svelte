@@ -29,6 +29,7 @@
   import { Filter, FilterMode } from '@hcengineering/view'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import view from '../../plugin'
+  import { canExcludeIssueDueMode } from '../../issue-due-calendar'
   import ModeSelector from './ModeSelector.svelte'
 
   export let filter: Filter
@@ -101,6 +102,10 @@
     const curr = nested && filter.nested ? filter.nested : filter
     showPopup(ModeSelector, { filter: curr }, eventToHTMLElement(e), (res) => {
       if (res) {
+        if (curr.excludeDateRange === true && !canExcludeIssueDueMode(res)) {
+          if (canExcludeIssueDueMode(curr.mode)) return
+          curr.excludeDateRange = undefined
+        }
         if (nested && filter.nested) {
           filter.nested.mode = res
         } else {
@@ -126,7 +131,7 @@
     {#await modeValuePromise then mode}
       {#if mode?.label}
         <span>
-          {#if filter.excludeDateRange === true}<Label label={view.string.ExcludedDateRange} />{/if}
+          {#if filter.excludeDateRange === true && canExcludeIssueDueMode(filter.mode)}<Label label={view.string.ExcludedDateRange} />{/if}
           <Label label={mode.selectedLabel ?? mode.label} params={{ value: filter.value.length }} />
         </span>
       {/if}
@@ -145,7 +150,12 @@
       {#if nestedModeValuePromise}
         {#await nestedModeValuePromise then mode}
           {#if mode?.label}
-            <span><Label label={mode.selectedLabel ?? mode.label} params={{ value: filter.value.length }} /></span>
+            <span>
+              {#if filter.nested.excludeDateRange === true && canExcludeIssueDueMode(filter.nested.mode)}
+                <Label label={view.string.ExcludedDateRange} />
+              {/if}
+              <Label label={mode.selectedLabel ?? mode.label} params={{ value: filter.value.length }} />
+            </span>
           {/if}
         {/await}
       {/if}

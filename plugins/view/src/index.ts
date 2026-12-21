@@ -204,6 +204,9 @@ const view = plugin(viewId, {
     IconWithEmoji: '' as Asset
   },
   string: {
+    ListLoadFailed: '' as IntlString,
+    ListMayBeOutdated: '' as IntlString,
+    RetryListGroup: '' as IntlString,
     DueTomorrow: '' as IntlString,
     DueNextThreeDays: '' as IntlString,
     ExcludeDateRange: '' as IntlString,

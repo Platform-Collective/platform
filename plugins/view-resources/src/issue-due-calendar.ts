@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { IssueDueCalendarRange } from '@hcengineering/core'
+import type { IssueDueCalendarRange, Ref } from '@hcengineering/core'
+import type { FilterMode } from '@hcengineering/view'
 import view from './plugin'
 
 export const issueDueChoices = ['overdue', 'today', 'tomorrow', 'nextThreeDays', 'thisWeek', 'nextWeek'] as const
@@ -14,6 +15,14 @@ export const issueDueModes = {
   thisWeek: [view.filter.FilterIssueDueThisWeek, view.string.ThisWeek],
   nextWeek: [view.filter.FilterIssueDueNextWeek, view.string.NextWeek]
 } as const
+
+export function canExcludeIssueDueMode (mode: Ref<FilterMode>): boolean {
+  return (
+    mode === view.filter.FilterDateBetween ||
+    mode === view.filter.FilterDateCustom ||
+    issueDueChoices.some((choice) => issueDueModes[choice][0] === mode)
+  )
+}
 
 export function issueDueCalendar (choice: IssueDueChoice, now: Date, firstDayOfWeek: number): IssueDueCalendarRange {
   const day = new Date(now)

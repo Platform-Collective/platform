@@ -18,16 +18,20 @@
   import { Filter, FilterMode } from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
   import view from '../../plugin'
+  import { canExcludeIssueDueMode } from '../../issue-due-calendar'
 
   export let filter: Filter
 
   const client = getClient()
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: FilterMode['_id'] | undefined }>()
 
   let modes: FilterMode[] = []
 
-  client.findAll(view.class.FilterMode, { _id: { $in: filter.modes } }).then((res) => {
+  const choices = filter.excludeDateRange === true && canExcludeIssueDueMode(filter.mode)
+    ? filter.modes.filter(canExcludeIssueDueMode)
+    : filter.modes
+  client.findAll(view.class.FilterMode, { _id: { $in: choices } }).then((res) => {
     modes = res
   })
 </script>

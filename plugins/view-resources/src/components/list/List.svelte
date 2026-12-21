@@ -26,9 +26,10 @@
   import { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
   import task from '@hcengineering/task'
-  import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
+  import { AnyComponent, AnySvelteComponent, Button, Label } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher, onDestroy } from 'svelte'
+  import view from '../../plugin'
   import { SelectionFocusProvider } from '../../selection'
   import { claimResultCountOwner, releaseResultCountOwner, setResultCount } from '../../stores'
   import { statusStore } from '../../status'
@@ -96,9 +97,17 @@
   const resultCountOwner = reportResultCount ? claimResultCountOwner() : undefined
   let queryReady = false
   let slowReady = false
+  let fastFailed = false
+  let slowFailed = false
+  let confirmedDocs: Doc[] | undefined
   $: needsSlowProjection = fastDocs.length === 1000 && queryNoLookup.$search == null
-  $: if (queryReady && (!needsSlowProjection || slowReady) && resultCountOwner !== undefined) {
-    setResultCount(resultCountOwner, docs.length)
+  $: complete = queryReady && (!needsSlowProjection || slowReady) && !fastFailed && !slowFailed
+  $: if (complete) {
+    confirmedDocs = [...fastDocs, ...slowDocs.filter((it) => !fastQueryIds.has(it._id))]
+  }
+  $: if (resultCountOwner !== undefined) {
+    if (complete) setResultCount(resultCountOwner, docs.length)
+    else if (fastFailed || slowFailed) setResultCount(resultCountOwner, -1)
   }
   onDestroy(() => {
     if (resultCountOwner !== undefined) releaseResultCountOwner(resultCountOwner)
@@ -178,13 +187,20 @@
       (res) => {
         fastDocs = res
         fastQueryIds = new Set(res.map((it) => it._id))
+        fastFailed = false
         queryReady = true
       },
-      { ...categoryQueryOptions, limit: 1000 }
+      { ...categoryQueryOptions, limit: 1000 },
+      () => (fastFailed = true)
     )
   ) {
     queryReady = false
     slowReady = false
+    fastFailed = false
+    slowFailed = false
+    confirmedDocs = undefined
+    fastDocs = []
+    fastQueryIds = new Set()
     slowDocs = []
     docsQuerySlow.unsubscribe()
     if (resultCountOwner !== undefined) setResultCount(resultCountOwner, -1)
@@ -197,20 +213,29 @@
         queryNoLookup,
         (res) => {
           slowDocs = res
+          slowFailed = false
           slowReady = true
         },
-        categoryQueryOptions
+        categoryQueryOptions,
+        () => (slowFailed = true)
       )
     ) {
       slowReady = false
+      slowFailed = false
     }
   } else {
     docsQuerySlow.unsubscribe()
     slowReady = false
+    slowFailed = false
     slowDocs = []
   }
 
-  $: docs = [...fastDocs, ...slowDocs.filter((it) => !fastQueryIds.has(it._id))]
+  $: docs = confirmedDocs ?? []
+
+  function retryProjection(): void {
+    if (fastFailed) void docsQuery.retry()
+    if (slowFailed) void docsQuerySlow.retry()
+  }
 
   function getProjection(fields: string[], query: DocumentQuery<Doc>, _class: Ref<Class<Doc>>): Record<string, number> {
     const res: Record<string, number> = {}
@@ -272,6 +297,12 @@
 </script>
 
 <div class="list-container" bind:this={listDiv}>
+  {#if fastFailed || slowFailed}
+    <div class="p-1" role="alert">
+      <Label label={confirmedDocs === undefined ? view.string.ListLoadFailed : view.string.ListMayBeOutdated} />
+      <Button label={view.string.RetryListGroup} on:click={retryProjection} />
+    </div>
+  {/if}
   <ListCategories
     bind:this={listCategories}
     newObjectProps={() => (space != null ? { space } : {})}

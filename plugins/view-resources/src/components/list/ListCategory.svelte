@@ -34,6 +34,7 @@
     AnyComponent,
     AnySvelteComponent,
     ExpandCollapse,
+    Button,
     mouseAttractor,
     Loading,
     Label,
@@ -43,6 +44,7 @@
   import { Analytics } from '@hcengineering/analytics'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import { fade } from 'svelte/transition'
+  import view from '../../plugin'
   import { showMenu } from '../../actions'
   import { FocusSelection, SelectionFocusProvider, focusStore } from '../../selection'
   import {
@@ -111,6 +113,8 @@
   const defaultLimit = 20
 
   let loading = false
+  let readFailed = false
+  let confirmedRows = false
   $: initialLimit = !lastLevel ? undefined : singleCat ? singleCategoryLimit : defaultLimit
   $: limit = initialLimit
 
@@ -146,11 +150,13 @@
   $: if (lastLevel) {
     void limiter.add(async () => {
       try {
-        loading = docsQuery.query(
+        const started = docsQuery.query(
           _class,
           { ...finalResultQuery, ...docKeys },
           (res) => {
             items = res
+            confirmedRows = true
+            readFailed = false
             if (
               dragHiddenId !== undefined &&
               dragSourceId === undefined &&
@@ -164,15 +170,34 @@
               handleRowFocused(focusDoc)
             }
           },
-          { ...resultOptions, limit: limit ?? 200 }
+          { ...resultOptions, limit: limit ?? 200 },
+          () => {
+            loading = false
+            readFailed = true
+          }
         )
+        if (started) {
+          loading = true
+          readFailed = false
+          confirmedRows = false
+          items = []
+        }
       } catch (e) {
-        console.error(e)
+        Analytics.handleError(e)
         loading = false
+        readFailed = true
       }
     })
   } else {
     docsQuery.unsubscribe()
+    loading = false
+    readFailed = false
+    confirmedRows = false
+    items = []
+  }
+
+  function retryRows(): void {
+    void docsQuery.retry()
   }
 
   $: categoryCollapseKey = `list_collapsing_${location.pathname}_${groupPersistKey}`
@@ -573,6 +598,12 @@
   {/if}
   <Scroller horizontal shrink noFade={false} showOverflowArrows>
     <ExpandCollapse isExpanded={!collapsed || dragItemIndex !== undefined}>
+      {#if readFailed}
+        <div class="p-1" role="alert">
+          <Label label={confirmedRows ? view.string.ListMayBeOutdated : view.string.ListLoadFailed} />
+          <Button label={view.string.RetryListGroup} on:click={retryRows} />
+        </div>
+      {/if}
       {#if lastLevel && itemProj.length === 0 && items.length === 0}
         <div class="empty-drop-area" />
       {/if}

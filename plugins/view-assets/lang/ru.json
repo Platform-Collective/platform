@@ -1,5 +1,8 @@
 {
   "string": {
+    "ListLoadFailed": "Не удалось загрузить список.",
+    "ListMayBeOutdated": "Список может быть неактуальным.",
+    "RetryListGroup": "Повторить загрузку элементов",
     "DueTomorrow": "Завтра",
     "DueNextThreeDays": "Следующие 3 дня",
     "ExcludeDateRange": "Исключить диапазон дат",

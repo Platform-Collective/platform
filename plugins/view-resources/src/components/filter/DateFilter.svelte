@@ -19,7 +19,7 @@
   import { Filter, FilterMode } from '@hcengineering/view'
   import { createEventDispatcher, onMount } from 'svelte'
   import view from '../../plugin'
-  import { formatIssueDueDay, issueDueChoices, issueDueModes, readIssueDueDay } from '../../issue-due-calendar'
+  import { canExcludeIssueDueMode, formatIssueDueDay, issueDueChoices, issueDueModes, readIssueDueDay } from '../../issue-due-calendar'
 
   // export let _class: Ref<Class<Doc>>
   // export let space: Ref<Space> | undefined = undefined
@@ -146,7 +146,7 @@
     </div>
   {/if}
   <SelectPopup
-    value={modes.map((it) => ({ ...it, id: it._id }))}
+    value={modes.filter((it) => !exclude || canExcludeIssueDueMode(it._id)).map((it) => ({ ...it, id: it._id }))}
     on:close={(evt) => {
       if (evt.detail) {
         filter.mode = evt.detail

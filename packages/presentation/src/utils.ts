@@ -502,10 +502,12 @@ interface QueryRequest {
   query: DocumentQuery<Doc>
   callback: (result: FindResult<any>) => void | Promise<void>
   options: FindOptions<Doc> | undefined
+  onError?: (error: unknown) => void
 }
 
 interface ActiveQuery {
   request: QueryRequest
+  retry?: () => Promise<void>
   release: () => void
 }
 
@@ -539,7 +541,8 @@ export class LiveQuery {
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
     callback: (result: FindResult<T>) => void | Promise<void>,
-    options?: FindOptions<T>
+    options?: FindOptions<T>,
+    onError?: (error: unknown) => void
   ): boolean {
     // Components may query from async code that finishes after destroy; such a subscription would never be released.
     if (this.closed) {
@@ -548,7 +551,7 @@ export class LiveQuery {
     if (!this.needUpdate(_class, query, callback, options)) {
       return false
     }
-    this.pending = { _class, query, callback, options } satisfies QueryRequest
+    this.pending = { _class, query, callback, options, onError } satisfies QueryRequest
     if (this.noDestroy) {
       globalQueries.add(this)
     }
@@ -587,12 +590,18 @@ export class LiveQuery {
       request._class,
       request.query,
       (result) => {
-        if (this.active === active) {
+        if (this.active === active && this.pending === undefined) {
           void request.callback(result)
         }
       },
-      request.options
+      request.options,
+      request.onError === undefined
+        ? undefined
+        : (error) => {
+            if (this.active === active && this.pending === undefined) request.onError?.(error)
+          }
     )
+    active.retry = unsub.retry
     active.release = () => {
       unsub()
       void pipelineQuery.then((res) => {
@@ -600,6 +609,10 @@ export class LiveQuery {
       })
     }
     this.active = active
+  }
+
+  async retry (): Promise<void> {
+    if (!this.closed && this.pending === undefined) await this.active?.retry?.()
   }
 
   refreshClient (): void {

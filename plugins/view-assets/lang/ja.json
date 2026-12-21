@@ -1,5 +1,8 @@
 {
   "string": {
+    "ListLoadFailed": "リストを読み込めませんでした。",
+    "ListMayBeOutdated": "リストは最新ではない可能性があります。",
+    "RetryListGroup": "項目の読み込みを再試行",
     "DueTomorrow": "明日",
     "DueNextThreeDays": "今後3日間",
     "ExcludeDateRange": "日付範囲を除外",

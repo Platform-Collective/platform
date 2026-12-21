@@ -1,5 +1,8 @@
 {
   "string": {
+    "ListLoadFailed": "Impossibile caricare l’elenco.",
+    "ListMayBeOutdated": "L’elenco potrebbe non essere aggiornato.",
+    "RetryListGroup": "Riprova a caricare gli elementi",
     "DueTomorrow": "Domani",
     "DueNextThreeDays": "Prossimi 3 giorni",
     "ExcludeDateRange": "Escludi intervallo di date",
