@@ -12,12 +12,18 @@
   export let unassignedLabel = workbench.string.UnassignedProjects
 
   let unassignedText = ''
-  $: translateCB(unassignedLabel, {}, $themeStore.language, (text) => { unassignedText = text })
+  $: translateCB(unassignedLabel, {}, $themeStore.language, (text) => {
+    unassignedText = text
+  })
   $: byId = new Map(folders.map((folder) => [folder._id, folder]))
   $: choices = folders
-    .map(({ _id }) => ({ id: _id, title: projectFolderPath(byId, _id).map(({ name }) => name).join(' / ') }))
+    .map(({ _id }) => ({
+      id: _id,
+      title: projectFolderPath(byId, _id)
+        .map(({ name }) => name)
+        .join(' / ')
+    }))
     .sort((a, b) => a.title.localeCompare(b.title))
-
 </script>
 
 <label class="folder-picker">

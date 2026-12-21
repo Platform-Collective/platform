@@ -121,8 +121,10 @@ describe('project folders', () => {
     }
     const dbUrl = process.env.PROJECT_FOLDER_TEST_DB_URL
     const mongo = dbUrl?.startsWith('mongodb:') === true
-    const mainFactory = dbUrl === undefined ? createMemoryMainAdapter : mongo ? createMongoAdapter : createPostgresAdapter
-    const txFactory = dbUrl === undefined ? createMemoryTxAdapter : mongo ? createMongoTxAdapter : createPostgresTxAdapter
+    const mainFactory =
+      dbUrl === undefined ? createMemoryMainAdapter : mongo ? createMongoAdapter : createPostgresAdapter
+    const txFactory =
+      dbUrl === undefined ? createMemoryTxAdapter : mongo ? createMongoTxAdapter : createPostgresTxAdapter
     pipeline = await createServerPipeline(
       ctx,
       dbUrl ?? 'memory://project-sidebar-guest',
@@ -171,9 +173,9 @@ describe('project folders', () => {
   async function setEnabled (pipeline: Pipeline, enabled: boolean): Promise<void> {
     const owner = ctxFor(pipeline, account(otherUuid, otherSocial, AccountRole.Owner))
     const factory = new TxFactory(otherSocial)
-    await pipeline.tx(owner, [factory.createTxUpdateDoc(
-      core.class.PluginConfiguration, core.space.Model, configurationId, { enabled }
-    )])
+    await pipeline.tx(owner, [
+      factory.createTxUpdateDoc(core.class.PluginConfiguration, core.space.Model, configurationId, { enabled })
+    ])
   }
 
   async function request (ctx: MeasureContext<SessionData>, params: DomainParams): Promise<unknown> {
@@ -203,7 +205,8 @@ describe('project folders', () => {
     const save = { op: 'saveFolder', name: 'Workspace planning', parent: null, defaultMembers: [], defaultRoles: {} }
 
     expect((await current().domainRequest(member, domain, { findTree: true })).value).toMatchObject({
-      canManage: false, folders: []
+      canManage: false,
+      folders: []
     })
     await expectForbidden(async () => await current().domainRequest(member, domain, save))
     await expectForbidden(async () => await current().domainRequest(guest, domain, save))
@@ -213,9 +216,15 @@ describe('project folders', () => {
       .value as Ref<Doc>
     expect((await current().domainRequest(guest, domain, { findTree: true })).value).toBeNull()
     const firstRevision = await revision(owner, first)
-    await expectForbidden(async () => await current().domainRequest(owner, domain, {
-      ...save, folderId: first, revision: firstRevision, parent: second
-    }))
+    await expectForbidden(
+      async () =>
+        await current().domainRequest(owner, domain, {
+          ...save,
+          folderId: first,
+          revision: firstRevision,
+          parent: second
+        })
+    )
     expect((await current().domainRequest(member, domain, { findTree: true })).value).toMatchObject({
       folders: expect.arrayContaining([
         expect.objectContaining({ _id: first, name: 'Workspace planning', parent: null }),
@@ -233,43 +242,57 @@ describe('project folders', () => {
     const projectId = 'project-folder-project' as Ref<Project>
     const storage = current().context.lowLevelStorage
     if (storage === undefined) throw new Error('Storage fixture unavailable')
-    await storage.upload(ctxFor(current(), system), DOMAIN_SPACE, [{
-      _id: projectId,
-      _class: tracker.class.Project,
-      space: core.space.Space,
-      modifiedOn: 1,
-      modifiedBy: otherSocial,
-      name: 'Workspace project',
-      identifier: 'WORK',
-      sequence: 0,
-      defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
-      type: tracker.ids.ClassingProjectType,
-      description: '',
-      private: false,
-      archived: false,
-      members: [otherUuid],
-      owners: [otherUuid]
-    } as Project])
+    await storage.upload(ctxFor(current(), system), DOMAIN_SPACE, [
+      {
+        _id: projectId,
+        _class: tracker.class.Project,
+        space: core.space.Space,
+        modifiedOn: 1,
+        modifiedBy: otherSocial,
+        name: 'Workspace project',
+        identifier: 'WORK',
+        sequence: 0,
+        defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
+        type: tracker.ids.ClassingProjectType,
+        description: '',
+        private: false,
+        archived: false,
+        members: [otherUuid],
+        owners: [otherUuid]
+      } as Project
+    ])
 
     const save = { op: 'saveFolder', name: 'Parent', parent: null, defaultMembers: [], defaultRoles: {} }
     const parent = (await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, save)).value as string
-    const child = (await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
-      ...save, name: 'Child', parent
-    })).value as string
+    const child = (
+      await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
+        ...save,
+        name: 'Child',
+        parent
+      })
+    ).value as string
     await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { op: 'setHome', projectId, folderId: child })
     await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { op: 'addReference', projectId, folderId: parent })
-    const before = (await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
-      findTree: true
-    })).value
+    const before = (
+      await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
+        findTree: true
+      })
+    ).value
     expect(before).toMatchObject({
       placements: [{ projectId, homeFolder: child }],
       references: [{ projectId, folderId: parent }]
     })
 
-    await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { op: 'deleteFolder', folderId: child, revision: await revision(owner, child) })
-    const after = (await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
-      findTree: true
-    })).value
+    await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
+      op: 'deleteFolder',
+      folderId: child,
+      revision: await revision(owner, child)
+    })
+    const after = (
+      await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
+        findTree: true
+      })
+    ).value
     expect(after).toMatchObject({ placements: [{ projectId, homeFolder: parent }] })
     const [persisted] = await storage.load(owner, DOMAIN_SPACE, [projectId])
     expect(persisted).toMatchObject({ _id: projectId, private: false, members: [otherUuid], owners: [otherUuid] })
@@ -278,22 +301,41 @@ describe('project folders', () => {
   it('rejects a foreign workspace context', async () => {
     const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
     owner.contextData = new SessionDataImpl(
-      owner.contextData.account, '', false, undefined, { uuid: randomUUID() as WorkspaceUuid, url: 'foreign' },
-      false, undefined, undefined, current().context.modelDb, new Map(), 'test'
+      owner.contextData.account,
+      '',
+      false,
+      undefined,
+      { uuid: randomUUID() as WorkspaceUuid, url: 'foreign' },
+      false,
+      undefined,
+      undefined,
+      current().context.modelDb,
+      new Map(),
+      'test'
     )
-    await expectForbidden(async () => await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { findTree: true }))
+    await expectForbidden(
+      async () => await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { findTree: true })
+    )
   })
 
   it('hides private branches and their descendants from ordinary members', async () => {
     const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
     const member = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.User))
     const save = { op: 'saveFolder', parent: null }
-    const root = (await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
-      ...save, private: true, name: 'Private'
-    })).value
-    const child = (await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
-      ...save, parent: root, name: 'Child'
-    })).value
+    const root = (
+      await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
+        ...save,
+        private: true,
+        name: 'Private'
+      })
+    ).value
+    const child = (
+      await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
+        ...save,
+        parent: root,
+        name: 'Child'
+      })
+    ).value
     expect((await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { findTree: true })).value).toMatchObject({
       folders: expect.arrayContaining([expect.objectContaining({ _id: root }), expect.objectContaining({ _id: child })])
     })
@@ -314,9 +356,16 @@ describe('project folders', () => {
     const folderId = await request(owner, save)
     const original = await revision(owner, folderId)
     await request(owner, { ...save, folderId, revision: original, private: true })
-    await expectForbidden(async () => await request(owner, {
-      ...save, folderId, revision: original, name: 'Renamed', private: false
-    }))
+    await expectForbidden(
+      async () =>
+        await request(owner, {
+          ...save,
+          folderId,
+          revision: original,
+          name: 'Renamed',
+          private: false
+        })
+    )
     expect(await request(reader, { findTree: true })).toMatchObject({ folders: [] })
     expect(await request(owner, { findTree: true })).toMatchObject({
       folders: [{ _id: folderId, name: 'Planning', private: true }]
@@ -331,12 +380,23 @@ describe('project folders', () => {
     const child = await request(owner, { ...save, name: 'Child', parent })
     const childRevision = await revision(owner, child)
     await request(owner, { ...save, folderId: parent, revision: await revision(owner, parent), private: true })
-    await expectForbidden(async () => await request(owner, {
-      ...save, folderId: child, revision: childRevision, private: false
-    }))
-    await expectForbidden(async () => await request(owner, {
-      op: 'deleteFolder', folderId: child, revision: childRevision
-    }))
+    await expectForbidden(
+      async () =>
+        await request(owner, {
+          ...save,
+          folderId: child,
+          revision: childRevision,
+          private: false
+        })
+    )
+    await expectForbidden(
+      async () =>
+        await request(owner, {
+          op: 'deleteFolder',
+          folderId: child,
+          revision: childRevision
+        })
+    )
     expect(await request(reader, { findTree: true })).toMatchObject({ folders: [] })
   })
 
@@ -376,23 +436,25 @@ describe('project folders', () => {
     const projectId = 'shortcut-project' as Ref<Project>
     const storage = pipeline.context.lowLevelStorage
     if (storage === undefined) throw new Error('Storage fixture unavailable')
-    await storage.upload(ctxFor(pipeline, system), DOMAIN_SPACE, [{
-      _id: projectId,
-      _class: tracker.class.Project,
-      space: core.space.Space,
-      modifiedOn: 1,
-      modifiedBy: otherSocial,
-      name: 'Shortcut project',
-      identifier: 'LINK',
-      sequence: 0,
-      defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
-      type: tracker.ids.ClassingProjectType,
-      description: '',
-      private: false,
-      archived: false,
-      members: [otherUuid],
-      owners: [otherUuid]
-    } as Project])
+    await storage.upload(ctxFor(pipeline, system), DOMAIN_SPACE, [
+      {
+        _id: projectId,
+        _class: tracker.class.Project,
+        space: core.space.Space,
+        modifiedOn: 1,
+        modifiedBy: otherSocial,
+        name: 'Shortcut project',
+        identifier: 'LINK',
+        sequence: 0,
+        defaultTimeReportDay: TimeReportDayType.PreviousWorkDay,
+        type: tracker.ids.ClassingProjectType,
+        description: '',
+        private: false,
+        archived: false,
+        members: [otherUuid],
+        owners: [otherUuid]
+      } as Project
+    ])
 
     const parent = await request(owner, { op: 'saveFolder', name: 'Parent', parent: null })
     const child = await request(owner, { op: 'saveFolder', name: 'Child', parent })
@@ -403,8 +465,10 @@ describe('project folders', () => {
     if (adapter === undefined) throw new Error('Folder adapter fixture unavailable')
     const childRevision = await revision(owner, child)
     const spy = jest.spyOn(adapter, 'tx').mockImplementationOnce(async (ctx, ...txes) => {
-      const remaining = txes.filter((tx) =>
-        tx._class !== core.class.TxCreateDoc || (tx as TxCreateDoc<Doc>).objectClass !== 'workbench:class:FolderProjectReference'
+      const remaining = txes.filter(
+        (tx) =>
+          tx._class !== core.class.TxCreateDoc ||
+          (tx as TxCreateDoc<Doc>).objectClass !== 'workbench:class:FolderProjectReference'
       )
       if (remaining.length === 0) return []
       spy.mockRestore()
@@ -425,5 +489,4 @@ describe('project folders', () => {
       references: [{ folderId: parent, projectId }]
     })
   })
-
 })

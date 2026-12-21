@@ -28,25 +28,28 @@
   let isPrivate = false
   let position = 1
 
-  onMount(() => watchProjectFolders(client, (value) => {
-    if (!initialized && value?.canManage === true) {
-      const current = value.folders.find(({ _id }) => _id === folderId)
-      revision = current?.revision
-      name = current?.name ?? ''
-      parent = current?.parent ?? initialParent
-      isPrivate = current?.private === true
-      const siblings = indexProjectFolders(value.folders).get(parent) ?? []
-      position = current === undefined ? siblings.length + 1 : siblings.findIndex(({ _id }) => _id === folderId) + 1
-      initialized = true
-    }
-    tree = value
-  }))
+  onMount(() =>
+    watchProjectFolders(client, (value) => {
+      if (!initialized && value?.canManage === true) {
+        const current = value.folders.find(({ _id }) => _id === folderId)
+        revision = current?.revision
+        name = current?.name ?? ''
+        parent = current?.parent ?? initialParent
+        isPrivate = current?.private === true
+        const siblings = indexProjectFolders(value.folders).get(parent) ?? []
+        position = current === undefined ? siblings.length + 1 : siblings.findIndex(({ _id }) => _id === folderId) + 1
+        initialized = true
+      }
+      tree = value
+    })
+  )
 
   $: folders = tree?.folders ?? []
   $: byId = new Map(folders.map((folder) => [folder._id, folder]))
-  $: parents = folderId === undefined
-    ? folders
-    : folders.filter((folder) => !projectFolderPath(byId, folder._id).some(({ _id }) => _id === folderId))
+  $: parents =
+    folderId === undefined
+      ? folders
+      : folders.filter((folder) => !projectFolderPath(byId, folder._id).some(({ _id }) => _id === folderId))
   $: maxPosition = 1 + parents.filter((folder) => folder.parent === parent).length
   $: canEdit = tree?.canManage === true && (folderId === undefined || byId.has(folderId))
 
@@ -88,7 +91,11 @@
   {:else if !canEdit}
     <p role="status"><Label label={tracker.string.ProjectActionFailed} /></p>
   {:else}
-    <EditBox bind:value={name} label={tracker.string.ProjectFolderName} placeholder={tracker.string.ProjectFolderName} />
+    <EditBox
+      bind:value={name}
+      label={tracker.string.ProjectFolderName}
+      placeholder={tracker.string.ProjectFolderName}
+    />
     <ProjectFolderPicker
       folders={parents}
       bind:value={parent}

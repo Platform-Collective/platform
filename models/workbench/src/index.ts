@@ -122,13 +122,18 @@ export function createModel (builder: Builder): void {
     TWorkbenchTab
   )
 
-  builder.createDoc(core.class.PluginConfiguration, core.space.Model, {
-    pluginId: 'project-folders' as Plugin,
-    transactions: [],
-    label: workbench.string.SharedProjectFolders,
-    enabled: false,
-    beta: false
-  }, PROJECT_FOLDERS_CONFIGURATION)
+  builder.createDoc(
+    core.class.PluginConfiguration,
+    core.space.Model,
+    {
+      pluginId: 'project-folders' as Plugin,
+      transactions: [],
+      label: workbench.string.SharedProjectFolders,
+      enabled: false,
+      beta: false
+    },
+    PROJECT_FOLDERS_CONFIGURATION
+  )
 
   builder.mixin(workbench.class.WorkbenchTab, core.class.Class, core.mixin.TxAccessLevel, {
     createAccessLevel: AccountRole.Guest,

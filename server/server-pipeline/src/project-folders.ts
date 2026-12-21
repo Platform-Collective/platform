@@ -123,7 +123,9 @@ function placementId (projectId: Ref<Space>): Ref<FolderProjectPlacement> {
 }
 
 function referenceId (projectId: Ref<Space>, folderId: Ref<ProjectFolder>): Ref<FolderProjectReference> {
-  const hash = createHash('sha256').update(JSON.stringify([projectId, folderId])).digest('hex')
+  const hash = createHash('sha256')
+    .update(JSON.stringify([projectId, folderId]))
+    .digest('hex')
   return `reference:${hash}` as Ref<FolderProjectReference>
 }
 
@@ -131,11 +133,7 @@ function referenceId (projectId: Ref<Space>, folderId: Ref<ProjectFolder>): Ref<
 export class ProjectFoldersMiddleware extends BaseMiddleware {
   private readonly writes = new RateLimiter(1)
 
-  static async create (
-    _ctx: MeasureContext,
-    context: PipelineContext,
-    next?: Middleware
-  ): Promise<Middleware> {
+  static async create (_ctx: MeasureContext, context: PipelineContext, next?: Middleware): Promise<Middleware> {
     return new ProjectFoldersMiddleware(context, next)
   }
 
@@ -186,9 +184,13 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
   override async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
     for (const tx of txes) {
       const operations = tx._class === core.class.TxApplyIf ? (tx as TxApplyIf).txes : [tx]
-      if (operations.some((operation) =>
-        TxProcessor.isExtendsCUD(operation._class) && this.isFolderClass((operation as TxCUD<Doc>).objectClass)
-      )) return forbidden()
+      if (
+        operations.some(
+          (operation) =>
+            TxProcessor.isExtendsCUD(operation._class) && this.isFolderClass((operation as TxCUD<Doc>).objectClass)
+        )
+      )
+        {return forbidden()}
     }
     return await this.provideTx(ctx, txes)
   }
@@ -230,11 +232,13 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     const folders = canManage ? allFolders : allFolders.filter(({ _id }) => publicIds.has(_id))
     const references = structure.filter(
       (doc): doc is FolderProjectReference =>
-        doc._class === workbench.class.FolderProjectReference && visibleIds.has((doc as FolderProjectReference).projectId)
+        doc._class === workbench.class.FolderProjectReference &&
+        visibleIds.has((doc as FolderProjectReference).projectId)
     )
     const placements = structure.filter(
       (doc): doc is FolderProjectPlacement =>
-        doc._class === workbench.class.FolderProjectPlacement && visibleIds.has((doc as FolderProjectPlacement).projectId)
+        doc._class === workbench.class.FolderProjectPlacement &&
+        visibleIds.has((doc as FolderProjectPlacement).projectId)
     )
     const folderIds = new Set(folders.map((folder) => folder._id))
     return {
@@ -247,7 +251,8 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         ...(canManage ? { revision: folderRevision(folder, publicIds.has(folder._id)) } : {})
       })),
       placements: placements.map(({ projectId, homeFolder }) => ({
-        projectId, homeFolder: homeFolder !== null && folderIds.has(homeFolder) ? homeFolder : null
+        projectId,
+        homeFolder: homeFolder !== null && folderIds.has(homeFolder) ? homeFolder : null
       })),
       references: references
         .filter(({ folderId }) => folderIds.has(folderId))
@@ -257,7 +262,11 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     }
   }
 
-  private async mutate (ctx: MeasureContext<SessionData>, workspace: WorkspaceUuid, params: DomainParams): Promise<string> {
+  private async mutate (
+    ctx: MeasureContext<SessionData>,
+    workspace: WorkspaceUuid,
+    params: DomainParams
+  ): Promise<string> {
     const adapter = this.adapter()
     const folders = new Map(
       (await adapter.findAll(ctx, workbench.class.ProjectFolder, { workspace })).map((folder) => [folder._id, folder])
@@ -270,8 +279,10 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       const id = params.folderId === undefined ? generateId<ProjectFolder>() : requestId<ProjectFolder>(params.folderId)
       const folder = folders.get(id)
       const publicIds = publicFolderIds(folders)
-      if (params.folderId !== undefined && (folder === undefined ||
-        params.revision !== folderRevision(folder, publicIds.has(id)))) {
+      if (
+        params.folderId !== undefined &&
+        (folder === undefined || params.revision !== folderRevision(folder, publicIds.has(id)))
+      ) {
         return forbidden()
       }
       validateFolderParent(folders, parent, id)
@@ -279,14 +290,20 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       if (name.length === 0 || name.length > 160) return forbidden()
       if (params.private !== undefined && typeof params.private !== 'boolean') return forbidden()
       const fields = { name, private: params.private === undefined ? folder?.private === true : params.private }
-      let rank = typeof params.rank === 'string' && /^[a-z0-9]{1,32}$/.test(params.rank)
-        ? params.rank
-        : folder?.rank ?? Date.now().toString(36)
+      let rank =
+        typeof params.rank === 'string' && /^[a-z0-9]{1,32}$/.test(params.rank)
+          ? params.rank
+          : (folder?.rank ?? Date.now().toString(36))
       const peerRanks = new Map<Ref<ProjectFolder>, string>()
       const position: unknown = params.position
       if (position !== undefined) {
         const siblings = (indexProjectFolders([...folders.values()]).get(parent) ?? []).filter(({ _id }) => _id !== id)
-        if (typeof position !== 'number' || !Number.isInteger(position) || position < 1 || position > siblings.length + 1) {
+        if (
+          typeof position !== 'number' ||
+          !Number.isInteger(position) ||
+          position < 1 ||
+          position > siblings.length + 1
+        ) {
           return forbidden()
         }
         rank = String(position).padStart(10, '0')
@@ -297,9 +314,10 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
           }
         }
       }
-      const tx = folder === undefined
-        ? factory.createTxCreateDoc(workbench.class.ProjectFolder, space, { ...fields, workspace, parent, rank }, id)
-        : factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, id, { ...fields, parent, rank })
+      const tx =
+        folder === undefined
+          ? factory.createTxCreateDoc(workbench.class.ProjectFolder, space, { ...fields, workspace, parent, rank }, id)
+          : factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, id, { ...fields, parent, rank })
       const peers = [...peerRanks].map(([peerId, peerRank]) =>
         factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, peerId, { rank: peerRank })
       )
@@ -310,8 +328,11 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       })
       const savedById = new Map(saved.map((entry) => [entry._id, entry]))
       const edited = savedById.get(id)
-      if (edited === undefined || folderRevision(edited, false) !== folderRevision({ ...fields, parent, rank }, false) ||
-        [...peerRanks].some(([peerId, peerRank]) => savedById.get(peerId)?.rank !== peerRank)) {
+      if (
+        edited === undefined ||
+        folderRevision(edited, false) !== folderRevision({ ...fields, parent, rank }, false) ||
+        [...peerRanks].some(([peerId, peerRank]) => savedById.get(peerId)?.rank !== peerRank)
+      ) {
         throw new Error('Project folder could not be saved')
       }
       return id
@@ -321,8 +342,8 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     if (folderId !== null && !folders.has(folderId)) return forbidden()
     if (params.op === 'deleteFolder' && folderId !== null) {
       const deleted = folders.get(folderId)
-      if (deleted === undefined ||
-        params.revision !== folderRevision(deleted, publicFolderIds(folders).has(folderId))) return forbidden()
+      if (deleted === undefined || params.revision !== folderRevision(deleted, publicFolderIds(folders).has(folderId)))
+        {return forbidden()}
       const parent = deleted.parent
       validateFolderParent(folders, parent, folderId)
       await this.deleteFolder(ctx, workspace, folderId, parent, deleted.private === true, folders, factory)
@@ -335,11 +356,15 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     if (params.op === 'setHome') {
       const id = placementId(projectId)
       const [existing] = await adapter.findAll(ctx, workbench.class.FolderProjectPlacement, { _id: id, workspace })
-      const tx = existing === undefined
-        ? factory.createTxCreateDoc(
-          workbench.class.FolderProjectPlacement, space, { workspace, projectId, homeFolder: folderId }, id
-        )
-        : factory.createTxUpdateDoc(workbench.class.FolderProjectPlacement, space, id, { homeFolder: folderId })
+      const tx =
+        existing === undefined
+          ? factory.createTxCreateDoc(
+              workbench.class.FolderProjectPlacement,
+              space,
+              { workspace, projectId, homeFolder: folderId },
+              id
+            )
+          : factory.createTxUpdateDoc(workbench.class.FolderProjectPlacement, space, id, { homeFolder: folderId })
       await adapter.tx(ctx, tx)
       const [saved] = await adapter.findAll(ctx, workbench.class.FolderProjectPlacement, { _id: id, workspace })
       if (saved === undefined || saved.homeFolder !== folderId) throw new Error('Project home could not be saved')
@@ -352,8 +377,11 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       if (add === (existing !== undefined)) return projectId
       const tx = add
         ? factory.createTxCreateDoc(
-          workbench.class.FolderProjectReference, space, { workspace, folderId, projectId }, id
-        )
+            workbench.class.FolderProjectReference,
+            space,
+            { workspace, folderId, projectId },
+            id
+          )
         : factory.createTxRemoveDoc(workbench.class.FolderProjectReference, space, id)
       await adapter.tx(ctx, tx)
       const [saved] = await adapter.findAll(ctx, workbench.class.FolderProjectReference, { _id: id, workspace })
@@ -375,13 +403,18 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     const adapter = this.adapter()
     const space = core.space.Workspace
     const children = [...folders.values()].filter((folder) => folder.parent === folderId)
-    const homes = await adapter.findAll(ctx, workbench.class.FolderProjectPlacement, { workspace, homeFolder: folderId })
+    const homes = await adapter.findAll(ctx, workbench.class.FolderProjectPlacement, {
+      workspace,
+      homeFolder: folderId
+    })
     const links = await adapter.findAll(ctx, workbench.class.FolderProjectReference, { workspace, folderId })
     const promotions: Tx[] = [
-      ...children.map(({ _id }) => factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, _id, {
-        parent,
-        ...(isPrivate ? { private: true } : {})
-      })),
+      ...children.map(({ _id }) =>
+        factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, _id, {
+          parent,
+          ...(isPrivate ? { private: true } : {})
+        })
+      ),
       ...homes.map(({ _id }) =>
         factory.createTxUpdateDoc(workbench.class.FolderProjectPlacement, space, _id, { homeFolder: parent })
       )
@@ -396,9 +429,14 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       for (const { projectId } of links) {
         const id = referenceId(projectId, parent)
         if (!existingIds.has(id)) {
-          promotions.push(factory.createTxCreateDoc(
-            workbench.class.FolderProjectReference, space, { workspace, projectId, folderId: parent }, id
-          ))
+          promotions.push(
+            factory.createTxCreateDoc(
+              workbench.class.FolderProjectReference,
+              space,
+              { workspace, projectId, folderId: parent },
+              id
+            )
+          )
         }
       }
     }
@@ -416,11 +454,15 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       throw new Error('Project folder contents could not be moved')
     }
     if (links.length > 0) {
-      await adapter.tx(ctx, ...links.map(({ _id }) =>
-        factory.createTxRemoveDoc(workbench.class.FolderProjectReference, space, _id)
-      ))
+      await adapter.tx(
+        ctx,
+        ...links.map(({ _id }) => factory.createTxRemoveDoc(workbench.class.FolderProjectReference, space, _id))
+      )
       const remainingLinks = await adapter.findAll(
-        ctx, workbench.class.FolderProjectReference, { workspace, folderId }, { limit: 1 }
+        ctx,
+        workbench.class.FolderProjectReference,
+        { workspace, folderId },
+        { limit: 1 }
       )
       if (remainingLinks.length !== 0) throw new Error('Project folder shortcuts could not be removed')
     }
@@ -429,5 +471,4 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     const [remaining] = await adapter.findAll(ctx, workbench.class.ProjectFolder, { workspace, _id: folderId })
     if (remaining !== undefined) throw new Error('Project folder could not be removed')
   }
-
 }

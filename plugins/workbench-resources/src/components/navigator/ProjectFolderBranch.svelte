@@ -29,7 +29,16 @@
     actions={() => actions(folder._id)}
     showMenu={canManage}
   >
-    <svelte:self parent={folder._id} {children} {projects} {unassigned} {unassignedLabel} {actions} {canManage} let:entry>
+    <svelte:self
+      parent={folder._id}
+      {children}
+      {projects}
+      {unassigned}
+      {unassignedLabel}
+      {actions}
+      {canManage}
+      let:entry
+    >
       <slot {entry} />
     </svelte:self>
   </TreeNode>
@@ -40,13 +49,7 @@
     <slot {entry} />
   {/each}
 {:else if projects.has(unassigned)}
-  <TreeNode
-    _id={'project-folder-' + unassigned}
-    label={unassignedLabel}
-    folderIcon
-    type="nested"
-    isFold
-  >
+  <TreeNode _id={'project-folder-' + unassigned} label={unassignedLabel} folderIcon type="nested" isFold>
     {#each projects.get(unassigned) ?? [] as entry (entry.space._id)}
       <slot {entry} />
     {/each}

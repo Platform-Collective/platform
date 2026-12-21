@@ -96,14 +96,18 @@
     let stop: (() => void) | undefined
     configurationQuery.query(core.class.PluginConfiguration, { _id: PROJECT_FOLDERS_CONFIGURATION }, ([config]) => {
       if (config?.enabled === true) {
-        stop ??= watchProjectFolders(client, (tree) => { projectFolders = tree })
+        stop ??= watchProjectFolders(client, (tree) => {
+          projectFolders = tree
+        })
       } else {
         stop?.()
         stop = undefined
         projectFolders = null
       }
     })
-    return () => { stop?.() }
+    return () => {
+      stop?.()
+    }
   })
 
   function getFolderActions(id: Ref<ProjectFolder>): Promise<Action[]> {

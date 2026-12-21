@@ -14,17 +14,16 @@ interface FolderSubscription {
 
 const subscriptions = new WeakMap<Client, FolderSubscription>()
 
-export function watchProjectFolders (
-  client: Client,
-  update: (tree: ProjectFolderTree | null) => void
-): () => void {
+export function watchProjectFolders (client: Client, update: (tree: ProjectFolderTree | null) => void): () => void {
   const account = getCurrentAccount()
   const context = JSON.stringify([getCurrentWorkspaceUuid(), account?.uuid, account?.role])
   let subscription = subscriptions.get(client)
   if (subscription?.context !== context) {
     if (subscription !== undefined) {
       subscription.stop()
-      subscription.observers.forEach((observer) => { observer(null) })
+      subscription.observers.forEach((observer) => {
+        observer(null)
+      })
     }
     subscription = subscribe(client, context)
     subscriptions.set(client, subscription)
@@ -55,15 +54,21 @@ function subscribe (client: Client, context: string): FolderSubscription {
   const deliver = (tree: ProjectFolderTree | null): void => {
     if (JSON.stringify(active.current) === JSON.stringify(tree)) return
     active.current = tree
-    active.observers.forEach((observer) => { observer(tree) })
+    active.observers.forEach((observer) => {
+      observer(tree)
+    })
   }
   const refresh = (): void => {
     const current = ++generation
     clearTimeout(timer)
     clearTimeout(expiry)
     const currentAccount = getCurrentAccount()
-    if (document.hidden || getCurrentWorkspaceUuid() !== workspace ||
-      currentAccount?.uuid !== account?.uuid || currentAccount?.role !== account?.role) {
+    if (
+      document.hidden ||
+      getCurrentWorkspaceUuid() !== workspace ||
+      currentAccount?.uuid !== account?.uuid ||
+      currentAccount?.role !== account?.role
+    ) {
       deliver(null)
       return
     }
@@ -73,12 +78,17 @@ function subscribe (client: Client, context: string): FolderSubscription {
     }, 10_000)
     timer = setTimeout(refresh, 30_000)
     void Promise.resolve()
-      .then(async () => await client.domainRequest<ProjectFolderTree | null>(PROJECT_FOLDER_OPERATION, { findTree: true }))
+      .then(
+        async () => await client.domainRequest<ProjectFolderTree | null>(PROJECT_FOLDER_OPERATION, { findTree: true })
+      )
       .then(({ value }) => {
         if (current !== generation || Date.now() >= deadline) return
         const confirmedAccount = getCurrentAccount()
-        if (getCurrentWorkspaceUuid() !== workspace ||
-          confirmedAccount?.uuid !== account?.uuid || confirmedAccount?.role !== account?.role) {
+        if (
+          getCurrentWorkspaceUuid() !== workspace ||
+          confirmedAccount?.uuid !== account?.uuid ||
+          confirmedAccount?.role !== account?.role
+        ) {
           deliver(null)
           return
         }

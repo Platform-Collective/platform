@@ -22,14 +22,16 @@
   let error = false
   let pending = false
 
-  onMount(() => watchProjectFolders(client, (value) => {
-    if (!initialized && value?.canManage === true) {
-      homeFolder = value.placements.find(({ projectId }) => projectId === project._id)?.homeFolder ?? null
-      initialHome = homeFolder
-      initialized = true
-    }
-    tree = value
-  }))
+  onMount(() =>
+    watchProjectFolders(client, (value) => {
+      if (!initialized && value?.canManage === true) {
+        homeFolder = value.placements.find(({ projectId }) => projectId === project._id)?.homeFolder ?? null
+        initialHome = homeFolder
+        initialized = true
+      }
+      tree = value
+    })
+  )
 
   $: links = tree?.references.filter(({ projectId }) => projectId === project._id) ?? []
 
@@ -70,8 +72,13 @@
     />
     <Button
       label={tracker.string.AddProjectFolderShortcut}
-      disabled={shortcutFolder === null || shortcutFolder === homeFolder || pending || links.some((link) => link.folderId === shortcutFolder)}
-      on:click={() => { void submit('addReference', shortcutFolder) }}
+      disabled={shortcutFolder === null ||
+        shortcutFolder === homeFolder ||
+        pending ||
+        links.some((link) => link.folderId === shortcutFolder)}
+      on:click={() => {
+        void submit('addReference', shortcutFolder)
+      }}
     />
     {#each links as link (link.folderId)}
       {@const folder = tree.folders.find(({ _id }) => _id === link.folderId)}
@@ -80,7 +87,9 @@
           label={tracker.string.RemoveProjectFolderShortcut}
           labelParams={{ folder: folder.name }}
           disabled={pending}
-          on:click={() => { void submit('removeReference', link.folderId) }}
+          on:click={() => {
+            void submit('removeReference', link.folderId)
+          }}
         />
       {/if}
     {/each}
