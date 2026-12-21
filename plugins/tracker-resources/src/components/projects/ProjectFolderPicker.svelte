@@ -4,6 +4,7 @@
   import { translateCB, type IntlString } from '@hcengineering/platform'
   import { Label, themeStore } from '@hcengineering/ui'
   import workbench, { projectFolderPath, type ProjectFolder, type ProjectFolderTree } from '@hcengineering/workbench'
+  import { createEventDispatcher } from 'svelte'
 
   export let folders: ProjectFolderTree['folders']
   export let value: Ref<ProjectFolder> | null = null
@@ -11,6 +12,7 @@
   export let allowUnassigned = true
   export let unassignedLabel = workbench.string.UnassignedProjects
 
+  const dispatch = createEventDispatcher<{ change: Ref<ProjectFolder> | null }>()
   let unassignedText = ''
   $: translateCB(unassignedLabel, {}, $themeStore.language, (text) => {
     unassignedText = text
@@ -28,7 +30,7 @@
 
 <label class="folder-picker">
   <Label {label} />
-  <select bind:value>
+  <select bind:value on:change={() => dispatch('change', value)}>
     {#if allowUnassigned}
       <option value={null}>{unassignedText}</option>
     {/if}

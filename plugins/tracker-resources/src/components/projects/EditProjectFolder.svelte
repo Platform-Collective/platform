@@ -12,7 +12,12 @@
   import { watchProjectFolders } from '@hcengineering/workbench-resources'
   import { createEventDispatcher, onMount } from 'svelte'
   import tracker from '../../plugin'
-  import { changeProjectFolder } from './project-folder-actions'
+  import {
+    changeProjectFolder,
+    projectFolderDestinationPublic,
+    ProjectFolderConflictError,
+    readProjectFolderTree
+  } from './project-folder-actions'
   import ProjectFolderPicker from './ProjectFolderPicker.svelte'
 
   export let folderId: Ref<ProjectFolder> | undefined = undefined
@@ -25,6 +30,8 @@
   let revision: string | undefined
   let name = ''
   let parent = initialParent
+  let expectedDestinationPublic: boolean | undefined
+  let deleteTree: ProjectFolderTree | null | undefined
   let isPrivate = false
   let position = 1
 
@@ -34,13 +41,15 @@
         const current = value.folders.find(({ _id }) => _id === folderId)
         revision = current?.revision
         name = current?.name ?? ''
-        parent = current?.parent ?? initialParent
+        parent = current === undefined ? initialParent : current.parent
+        expectedDestinationPublic = projectFolderDestinationPublic(value, parent)
         isPrivate = current?.private === true
         const siblings = indexProjectFolders(value.folders).get(parent) ?? []
         position = current === undefined ? siblings.length + 1 : siblings.findIndex(({ _id }) => _id === folderId) + 1
         initialized = true
       }
       tree = value
+      if (deleteTree === null && value?.canManage === true) deleteTree = value
     })
   )
 
@@ -53,35 +62,65 @@
   $: maxPosition = 1 + parents.filter((folder) => folder.parent === parent).length
   $: canEdit = tree?.canManage === true && (folderId === undefined || byId.has(folderId))
 
+  function selectParent(id: Ref<ProjectFolder> | null): void {
+    parent = id
+    expectedDestinationPublic = projectFolderDestinationPublic(tree, id)
+  }
+
   function confirmDelete(id: Ref<ProjectFolder>): void {
+    const deleteFolders = deleteTree?.folders ?? folders
+    const deleteById = new Map(deleteFolders.map((folder) => [folder._id, folder]))
+    const deleteRevision = deleteTree === undefined ? revision : deleteById.get(id)?.revision
+    if (deleteRevision === undefined) return
     showPopup(MessageBox, {
       label: tracker.string.DeleteSharedProjectFolder,
+      labelStr: projectFolderPath(deleteById, id).map(({ name }) => name).join(' / '),
       message: tracker.string.DeleteSharedProjectFolderConfirm,
       dangerous: true,
+      retryOnError: false,
       action: async () => {
-        await changeProjectFolder(client, { op: 'deleteFolder', folderId: id, revision })
+        try {
+          await changeProjectFolder(client, { op: 'deleteFolder', folderId: id, revision: deleteRevision })
+        } catch (err) {
+          deleteTree = await readProjectFolderTree(client).catch(() => null)
+          throw err
+        }
         dispatch('close')
       }
     })
   }
 
   async function save(): Promise<void> {
-    await changeProjectFolder(client, {
-      op: 'saveFolder',
-      folderId,
-      revision,
-      name,
-      parent,
-      private: isPrivate,
-      position: Math.min(position, maxPosition)
-    })
+    const destination = parent
+    try {
+      await changeProjectFolder(client, {
+        op: 'saveFolder',
+        folderId,
+        revision,
+        name,
+        parent: destination,
+        private: isPrivate,
+        position: Math.min(position, maxPosition),
+        expectedDestinationPublic
+      })
+    } catch (err) {
+      if (err instanceof ProjectFolderConflictError && err.conflict.conflict === 'destination' && parent === destination) {
+        expectedDestinationPublic = err.conflict.isPublic
+      }
+      throw err
+    }
   }
 </script>
 
 <Card
   label={folderId === undefined ? tracker.string.CreateSharedProjectFolder : tracker.string.EditSharedProjectFolder}
   okLabel={tracker.string.Save}
-  canSave={canEdit && name.trim() !== '' && name.trim().length <= 160 && Number.isInteger(position) && position > 0}
+  canSave={canEdit &&
+    expectedDestinationPublic !== undefined &&
+    name.trim() !== '' &&
+    name.trim().length <= 160 &&
+    Number.isInteger(position) &&
+    position > 0}
   okAction={save}
   width="medium"
   on:close
@@ -98,7 +137,8 @@
     />
     <ProjectFolderPicker
       folders={parents}
-      bind:value={parent}
+      value={parent}
+      on:change={({ detail }) => selectParent(detail)}
       label={tracker.string.ParentProjectFolder}
       unassignedLabel={tracker.string.WorkspaceFolderRoot}
     />
@@ -111,7 +151,11 @@
       <Label label={tracker.string.PrivateProjectFolder} />
     </label>
     {#if folderId !== undefined}
-      <Button label={tracker.string.DeleteSharedProjectFolder} on:click={() => folderId && confirmDelete(folderId)} />
+      <Button
+        label={tracker.string.DeleteSharedProjectFolder}
+        disabled={deleteTree === null}
+        on:click={() => folderId && confirmDelete(folderId)}
+      />
     {/if}
   {/if}
 </Card>

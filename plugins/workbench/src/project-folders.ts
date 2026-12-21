@@ -42,12 +42,19 @@ export const PROJECT_FOLDER_OPERATION = 'project-folders' as OperationDomain
 export const PROJECT_FOLDERS_CONFIGURATION = 'plugin-configuration-project-folders' as Ref<PluginConfiguration>
 
 export interface ProjectFolderTree {
-  folders: Array<Pick<ProjectFolder, '_id' | 'name' | 'parent' | 'rank' | 'private'> & { revision?: string }>
+  folders: Array<
+    Pick<ProjectFolder, '_id' | 'name' | 'parent' | 'rank' | 'private'> & { revision?: string, isPublic?: boolean }
+  >
   placements: Array<Pick<FolderProjectPlacement, 'projectId' | 'homeFolder'>>
   references: Array<Pick<FolderProjectReference, 'folderId' | 'projectId'>>
   unassigned: Ref<ProjectFolder>
   canManage: boolean
 }
+
+/** A rejected mutation and the current state the manager can review before retrying. */
+export type ProjectFolderConflict =
+  | { conflict: 'home', currentHome: Ref<ProjectFolder> | null, path: string | null }
+  | { conflict: 'destination', isPublic: boolean, path: string }
 
 /** Return the visible ancestors and folder in navigation order. */
 export function projectFolderPath<T extends Pick<ProjectFolder, '_id' | 'parent'>> (

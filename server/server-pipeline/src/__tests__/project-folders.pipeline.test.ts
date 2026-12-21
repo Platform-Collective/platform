@@ -243,8 +243,14 @@ describe('project folders', () => {
     await expectForbidden(async () => await current().domainRequest(guest, domain, save))
 
     const first = (await current().domainRequest(owner, domain, save)).value as Ref<Doc>
-    const second = (await current().domainRequest(owner, domain, { ...save, name: 'Operations', parent: first }))
-      .value as Ref<Doc>
+    const second = (
+      await current().domainRequest(owner, domain, {
+        ...save,
+        name: 'Operations',
+        parent: first,
+        expectedDestinationPublic: true
+      })
+    ).value as Ref<Doc>
     expect((await current().domainRequest(guest, domain, { findTree: true })).value).toBeNull()
     const firstRevision = await revision(owner, first)
     await expectForbidden(
@@ -253,7 +259,8 @@ describe('project folders', () => {
           ...save,
           folderId: first,
           revision: firstRevision,
-          parent: second
+          parent: second,
+          expectedDestinationPublic: true
         })
     )
     expect((await current().domainRequest(member, domain, { findTree: true })).value).toMatchObject({
@@ -282,10 +289,17 @@ describe('project folders', () => {
       await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
         ...save,
         name: 'Child',
-        parent
+        parent,
+        expectedDestinationPublic: true
       })
     ).value as string
-    await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { op: 'setHome', projectId, folderId: child })
+    await request(owner, {
+      op: 'setHome',
+      projectId,
+      folderId: child,
+      expectedHome: null,
+      expectedDestinationPublic: true
+    })
     await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { op: 'addReference', projectId, folderId: parent })
     const before = (
       await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
@@ -347,7 +361,8 @@ describe('project folders', () => {
       await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, {
         ...save,
         parent: root,
-        name: 'Child'
+        name: 'Child',
+        expectedDestinationPublic: false
       })
     ).value
     expect((await current().domainRequest(owner, PROJECT_FOLDER_OPERATION, { findTree: true })).value).toMatchObject({
@@ -391,12 +406,13 @@ describe('project folders', () => {
     const reader = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.User))
     const save = { op: 'saveFolder', parent: null, name: 'Planning' }
     const parent = await request(owner, save)
-    const child = await request(owner, { ...save, name: 'Child', parent })
-    const childRevision = await revision(owner, child)
+    const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+    const child = await request(owner, { ...save, name: 'Child', parent, expectedDestinationPublic: true })
+    const childRevision = await revision(manager, child)
     await request(owner, { ...save, folderId: parent, revision: await revision(owner, parent), private: true })
     await expectForbidden(
       async () =>
-        await request(owner, {
+        await request(manager, {
           ...save,
           folderId: child,
           revision: childRevision,
@@ -405,13 +421,18 @@ describe('project folders', () => {
     )
     await expectForbidden(
       async () =>
-        await request(owner, {
+        await request(manager, {
           op: 'deleteFolder',
           folderId: child,
           revision: childRevision
         })
     )
     expect(await request(reader, { findTree: true })).toMatchObject({ folders: [] })
+    expect(await request(manager, { findTree: true })).toMatchObject({
+      folders: expect.arrayContaining([expect.objectContaining({ _id: child, parent })])
+    })
+    await request(manager, { op: 'deleteFolder', folderId: child, revision: await revision(manager, child) })
+    expect(await request(manager, { findTree: true })).toMatchObject({ folders: [{ _id: parent, private: true }] })
   })
 
   it('rejects a stale project move and accepts a retry to the already saved home', async () => {
@@ -612,7 +633,7 @@ describe('project folders', () => {
     expect(await pipeline.findAll(owner, tracker.class.Project, {})).toHaveLength(1)
 
     const parent = await request(owner, { op: 'saveFolder', name: 'Parent', parent: null })
-    const child = await request(owner, { op: 'saveFolder', name: 'Child', parent })
+    const child = await request(owner, { op: 'saveFolder', name: 'Child', parent, expectedDestinationPublic: true })
     await request(owner, { op: 'addReference', folderId: child, projectId })
     expect(await request(owner, { findTree: true })).toMatchObject({ references: [{ folderId: child, projectId }] })
 

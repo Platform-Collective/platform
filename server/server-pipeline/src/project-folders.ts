@@ -38,9 +38,11 @@ import workbench, {
   PROJECT_FOLDER_OPERATION,
   PROJECT_FOLDERS_CONFIGURATION,
   indexProjectFolders,
+  projectFolderPath,
   type FolderProjectPlacement,
   type FolderProjectReference,
   type ProjectFolder,
+  type ProjectFolderConflict,
   type ProjectFolderTree
 } from '@hcengineering/workbench'
 import { createHash } from 'node:crypto'
@@ -107,6 +109,24 @@ function publicFolderIds (
     resolved.set(id, visible)
   }
   return new Set([...resolved].filter(([, visible]) => visible).map(([id]) => id))
+}
+
+function folderPath (folders: ReadonlyMap<Ref<ProjectFolder>, ProjectFolder>, id: Ref<ProjectFolder>): string {
+  return projectFolderPath(folders, id).map(({ name }) => name).join(' / ')
+}
+
+function destinationConflict (
+  folders: ReadonlyMap<Ref<ProjectFolder>, ProjectFolder>,
+  destination: Ref<ProjectFolder> | null,
+  expected: unknown,
+  publicIds: ReadonlySet<Ref<ProjectFolder>>
+): ProjectFolderConflict | undefined {
+  if (destination === null) return
+  if (typeof expected !== 'boolean') return forbidden()
+  const isPublic = publicIds.has(destination)
+  if (expected !== isPublic) {
+    return { conflict: 'destination', isPublic, path: folderPath(folders, destination) }
+  }
 }
 
 function folderRevision (
@@ -249,7 +269,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         parent: folder.parent,
         rank: folder.rank,
         private: folder.private === true,
-        ...(canManage ? { revision: folderRevision(folder, publicIds.has(folder._id)) } : {})
+        ...(canManage ? { revision: folderRevision(folder, publicIds.has(folder._id)), isPublic: publicIds.has(folder._id) } : {})
       })),
       placements: placements.map(({ projectId, homeFolder }) => ({
         projectId,
@@ -267,7 +287,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     ctx: MeasureContext<SessionData>,
     workspace: WorkspaceUuid,
     params: DomainParams
-  ): Promise<string> {
+  ): Promise<string | ProjectFolderConflict> {
     const adapter = this.adapter()
     const folders = new Map(
       (await adapter.findAll(ctx, workbench.class.ProjectFolder, { workspace })).map((folder) => [folder._id, folder])
@@ -287,6 +307,8 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         return forbidden()
       }
       validateFolderParent(folders, parent, id)
+      const conflict = destinationConflict(folders, parent, params.expectedDestinationPublic, publicIds)
+      if (conflict !== undefined) return conflict
       const name = typeof params.name === 'string' ? params.name.trim() : ''
       if (name.length === 0 || name.length > 160) return forbidden()
       if (params.private !== undefined && typeof params.private !== 'boolean') return forbidden()
@@ -360,7 +382,16 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     if (projects?.length !== 1) return forbidden()
     if (params.op === 'setHome') {
       const id = placementId(projectId)
+      const expectedHome = requestParent(params.expectedHome)
       const [existing] = await adapter.findAll(ctx, workbench.class.FolderProjectPlacement, { _id: id, workspace })
+      const currentHome = existing?.homeFolder ?? null
+      if (currentHome === folderId) return projectId
+      if (currentHome !== expectedHome) {
+        return { conflict: 'home', currentHome, path: currentHome === null ? null : folderPath(folders, currentHome) }
+      }
+      validateFolderParent(folders, folderId)
+      const conflict = destinationConflict(folders, folderId, params.expectedDestinationPublic, publicFolderIds(folders))
+      if (conflict !== undefined) return conflict
       const tx =
         existing === undefined
           ? factory.createTxCreateDoc(
