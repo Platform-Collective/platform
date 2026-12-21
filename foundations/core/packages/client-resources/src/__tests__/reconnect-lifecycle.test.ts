@@ -30,10 +30,14 @@ class TestSocket implements ClientSocket {
     if (data === pingConst && this.respondToPing) this.receive(pongConst)
   }
 
-  receive (data: string): void {
+  receive (data: string | Blob): void {
     if (this.readyState === ClientSocketReadyState.OPEN) {
       this.onmessage?.(new MessageEvent('message', { data }))
     }
+  }
+
+  receiveLate (data: string): void {
+    this.onmessage?.(new MessageEvent('message', { data }))
   }
 
   fail (): void {
@@ -169,6 +173,17 @@ describe('connection resume lifecycle', () => {
     expect(client.isConnected()).toBe(true)
   })
 
+  it.each(['connecting', 'awaiting hello'])('replaces a %s socket after a long suspension', async (state) => {
+    createClient()
+    if (state === 'awaiting hello') sockets[0].open()
+
+    setVisibility('hidden')
+    await jest.advanceTimersByTimeAsync(20_000)
+    setVisibility('visible')
+
+    expect(sockets).toHaveLength(2)
+  })
+
   it('resends an outstanding request on the replacement socket', async () => {
     const client = createClient()
     connectSocket(sockets[0])
@@ -186,6 +201,48 @@ describe('connection resume lifecycle', () => {
     expect(sockets[1].requestCount('findAll')).toBe(1)
     sockets[1].receive(JSON.stringify({ id: requestId, result: [] }))
     await expect(request).resolves.toEqual([])
+  })
+
+  it('ignores a replaced socket response whose Blob read finishes late', async () => {
+    const client = createClient()
+    connectSocket(sockets[0])
+    const request = client.findAll(core.class.Space, {})
+    let requestSettled = false
+    void request.then(
+      () => {
+        requestSettled = true
+      },
+      () => {
+        requestSettled = true
+      }
+    )
+    await jest.advanceTimersByTimeAsync(0)
+    const requestId = sockets[0].requestId('findAll')
+    let finishRead!: (value: ArrayBuffer) => void
+    const pendingRead = new Promise<ArrayBuffer>((resolve) => {
+      finishRead = resolve
+    })
+    const oldResponse = new Blob([JSON.stringify({ id: requestId, result: [{ _id: 'old-socket' }] })])
+    jest.spyOn(oldResponse, 'arrayBuffer').mockReturnValue(pendingRead)
+    sockets[0].receive(oldResponse)
+    expect(oldResponse.arrayBuffer).toHaveBeenCalledTimes(1)
+
+    freezeSocket(sockets[0])
+    await jest.advanceTimersByTimeAsync(60_000)
+    setVisibility('visible')
+    connectSocket(sockets[1])
+    await jest.advanceTimersByTimeAsync(400)
+    expect(sockets[1].requestCount('findAll')).toBe(1)
+
+    sockets[0].receiveLate(JSON.stringify({ id: requestId, result: [{ _id: 'late-string' }] }))
+    const encoded = new TextEncoder().encode(JSON.stringify({ id: requestId, result: [{ _id: 'old-blob' }] }))
+    finishRead(encoded.buffer)
+    await jest.advanceTimersByTimeAsync(0)
+    expect(requestSettled).toBe(false)
+
+    sockets[1].receive(JSON.stringify({ id: requestId, result: [] }))
+    await expect(request).resolves.toEqual([])
+    expect(client.isConnected()).toBe(true)
   })
 
   it('waits for the online event before replacing a suspended socket', async () => {
