@@ -72,6 +72,20 @@ export async function buildIssueMailContext (
     current.event = await translate(notification.string.MailIssueCreated, {})
   }
 
+  try {
+    current.earlier = await readEarlierComments(control, issue, message, recipient)
+  } catch (err) {
+    control.ctx.warn('Could not read earlier issue mail activity', { err })
+  }
+  return current
+}
+
+async function readEarlierComments (
+  control: TriggerControl,
+  issue: Issue,
+  message: ActivityMessage,
+  recipient: AccountUuid
+): Promise<MailComment[]> {
   // Trigger reads aren't scoped to the recipient. Restrict additional content to direct
   // comments in the issue's current project, and require explicit project membership.
   const [project] = await control.findAll(
@@ -81,7 +95,7 @@ export async function buildIssueMailContext (
     { limit: 1 }
   )
   const before = eventTime(message)
-  if (project?.members.includes(recipient) !== true || project.archived || !Number.isFinite(before)) return current
+  if (project?.members.includes(recipient) !== true || project.archived || !Number.isFinite(before)) return []
 
   const messages = await control.findAll(
     control.ctx,
@@ -91,10 +105,12 @@ export async function buildIssueMailContext (
       attachedTo: issue._id,
       attachedToClass: issue._class,
       space: issue.space,
-      createdOn: { $lt: before }
+      createdOn: { $lt: before },
+      modifiedOn: { $lte: before }
     },
     { limit: HISTORY_LIMIT + 1, sort: { createdOn: SortingOrder.Descending, _id: SortingOrder.Descending } }
   )
+  const earlier: MailComment[] = []
   const seen = new Set([message._id])
   for (const comment of messages) {
     if (
@@ -109,8 +125,8 @@ export async function buildIssueMailContext (
     const author = await getPerson(control, comment.createdBy ?? comment.modifiedBy)
     const name = typeof author?.name === 'string' ? cleanMailLine(formatName(author.name, control.branding?.lastNameFirst)) : undefined
     const entry: MailComment = { excerpt, timestamp: eventTime(comment), author: name }
-    current.earlier.push(entry)
-    if (current.earlier.length === HISTORY_LIMIT) break
+    earlier.push(entry)
+    if (earlier.length === HISTORY_LIMIT) break
   }
-  return current
+  return earlier
 }

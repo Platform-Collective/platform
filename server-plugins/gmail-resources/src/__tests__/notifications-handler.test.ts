@@ -152,13 +152,14 @@ describe('NotificationsHandler', () => {
   it.each([
     { previous: 'todo', history: true, member: true, expected: 'Status: Todo → In progress' },
     { previous: undefined, history: false, member: true, expected: 'Status: In progress' },
-    { previous: undefined, history: true, member: false, expected: 'Status: In progress' }
+    { previous: undefined, history: true, member: false, expected: 'Status: In progress' },
+    { previous: undefined, history: true, member: true, commentEvent: true, expected: '<Current comment>' }
   ])('leads issue mail with the status transition before earlier comments ($expected, history $history, member $member)',
-  async ({ previous, history, member, expected }) => {
+  async ({ previous, history, member, expected, commentEvent }) => {
     const type = 'tracker:notification:Issue_status'
     const message = {
       _id: 'status-change',
-      _class: activity.class.DocUpdateMessage,
+      _class: commentEvent === true ? chunter.class.ChatMessage : activity.class.DocUpdateMessage,
       attachedTo: ISSUE,
       space: PROJECT,
       attachedToClass: ISSUE_CLASS,
@@ -166,6 +167,7 @@ describe('NotificationsHandler', () => {
       objectClass: ISSUE_CLASS,
       action: 'update',
       attributeUpdates: { attrKey: 'status', set: ['doing'], prevValue: previous },
+      message: '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"<Current comment>"}]}]}',
       modifiedBy: core.account.System,
       modifiedOn: 50
     }
@@ -215,15 +217,19 @@ describe('NotificationsHandler', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const mail = JSON.parse(fetchMock.mock.calls[0][1].body as string)
     expect(mail.text.split('\n').slice(0, 4)).toContain(expected)
-    expect(mail.html).toContain('In progress')
+    expect(mail.html).toContain(commentEvent === true ? '&lt;Current comment&gt;' : 'In progress')
     expect(mail.html).toContain('&lt;Topic&gt;')
     expect(mail.html).toContain('tab=history&amp;message=test')
     expect(mail.text).toContain('MAIL-22 · <Topic>')
     expect(mail.text).not.toContain('Comment 60')
     expect(mail.html).not.toContain('Comment 60')
     if (history && member) {
-      expect(mail.text).toMatch(/In progress[\s\S]+Earlier activity[\s\S]+<Comment 40>[\s\S]+<Comment 30>/)
-      expect(mail.html).toMatch(/In progress[\s\S]+Earlier activity[\s\S]+&lt;Comment 40&gt;[\s\S]+&lt;Comment 30&gt;/)
+      expect(mail.text.indexOf(expected)).toBeLessThan(mail.text.indexOf('Earlier activity'))
+      expect(mail.html.indexOf(commentEvent === true ? '&lt;Current comment&gt;' : 'In progress')).toBeLessThan(
+        mail.html.indexOf('Earlier activity')
+      )
+      expect(mail.text).toMatch(/Earlier activity[\s\S]+<Comment 40>[\s\S]+<Comment 30>/)
+      expect(mail.html).toMatch(/Earlier activity[\s\S]+&lt;Comment 40&gt;[\s\S]+&lt;Comment 30&gt;/)
       expect(mail.text.match(/Comment 30/g)).toHaveLength(1)
       expect(mail.html.match(/Comment 30/g)).toHaveLength(1)
     } else {
