@@ -656,6 +656,7 @@ describe('AttachmentRefInput restored draft ownership', () => {
     const second = fileAttachment('second')
     const c = await composer([first, second], true)
     await tick()
+    await tick()
 
     const saving = c.createAttachments()
     await c.settle()
@@ -668,6 +669,7 @@ describe('AttachmentRefInput restored draft ownership', () => {
   it('removes a restored stored record instead of deleting only its blob', async () => {
     const stored = fileAttachment('stored')
     const c = await composer([stored], true)
+    await tick()
     await tick()
     mockState.callbacks[mockState.callbacks.length - 1]([stored])
     await c.settle()
