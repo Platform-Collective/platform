@@ -38,6 +38,9 @@
   let spanningIssues: Issue[] = []
   let issues: Issue[] = []
   let withoutDueDate = 0
+  let windowIssuesLoaded = false
+  let spanningIssuesLoaded = false
+  let totalIssueCount: number | undefined
   let editable = new Map<Ref<Issue>, boolean>()
   let permissionGeneration = 0
   let draggedIssue: Ref<Issue> | undefined
@@ -56,22 +59,33 @@
   $: baseQuery = mergeQueries(query, space === undefined ? {} : { space })
   $: showArchived = viewOptions?.hideArchived === false
   $: calendarWindow = getCalendarQueryWindow(currentDate)
-  $: issueQuery.query(
-    tracker.class.Issue,
-    mergeQueries(baseQuery, { dueDate: { $gte: calendarWindow.start, $lt: calendarWindow.end } }),
-    (result) => {
-      windowIssues = result
-    },
-    { showArchived, sort: { dueDate: SortingOrder.Ascending, rank: SortingOrder.Ascending } }
-  )
-  $: spanningQuery.query(
-    tracker.class.Issue,
-    mergeQueries(baseQuery, { dueDate: { $gte: calendarWindow.end }, startDate: { $lt: calendarWindow.end } }),
-    (result) => {
-      spanningIssues = result
-    },
-    { showArchived, sort: { dueDate: SortingOrder.Ascending, rank: SortingOrder.Ascending } }
-  )
+  // Equivalent requests keep their active subscription and may never produce another callback.
+  $: if (
+    issueQuery.query(
+      tracker.class.Issue,
+      mergeQueries(baseQuery, { dueDate: { $gte: calendarWindow.start, $lt: calendarWindow.end } }),
+      (result) => {
+        windowIssues = result
+        windowIssuesLoaded = true
+      },
+      { showArchived, sort: { dueDate: SortingOrder.Ascending, rank: SortingOrder.Ascending } }
+    )
+  ) {
+    windowIssuesLoaded = false
+  }
+  $: if (
+    spanningQuery.query(
+      tracker.class.Issue,
+      mergeQueries(baseQuery, { dueDate: { $gte: calendarWindow.end }, startDate: { $lt: calendarWindow.end } }),
+      (result) => {
+        spanningIssues = result
+        spanningIssuesLoaded = true
+      },
+      { showArchived, sort: { dueDate: SortingOrder.Ascending, rank: SortingOrder.Ascending } }
+    )
+  ) {
+    spanningIssuesLoaded = false
+  }
   $: withoutDueDateQuery.query(
     tracker.class.Issue,
     mergeQueries(baseQuery, { dueDate: null }),
@@ -80,19 +94,26 @@
     },
     { showArchived, limit: 1, total: true }
   )
-  // The search empty state must reflect every matching issue, not only those in the visible grid: a match
-  // in another month or without a due date is still a result, and the grid itself always renders.
-  $: totalQuery.query(
-    tracker.class.Issue,
-    baseQuery,
-    (result) => {
-      // Report on every answer, not via a reactive copy: a second search with no hits keeps the total at 0,
-      // and the view resets the count to "not measured" on each search change. Until the first answer the
-      // count stays unmeasured, so the empty state cannot flash while loading.
-      setResultCount(resultCountOwner, result.total)
-    },
-    { showArchived, limit: 1, total: true }
-  )
+  // The total includes matches outside the visible grid. Wait for both grid queries before publishing it.
+  $: if (
+    totalQuery.query(
+      tracker.class.Issue,
+      baseQuery,
+      (result) => {
+        totalIssueCount = result.total
+      },
+      { showArchived, limit: 1, total: true }
+    )
+  ) {
+    totalIssueCount = undefined
+  }
+  $: {
+    // Restore the ready count if the parent rebuilt an equivalent filter and reset its count.
+    void baseQuery
+    if (windowIssuesLoaded && spanningIssuesLoaded && totalIssueCount !== undefined) {
+      setResultCount(resultCountOwner, totalIssueCount)
+    }
+  }
   $: issues = [...windowIssues, ...spanningIssues]
   $: issuesByDay = groupIssuesByCalendarDay(issues, calendarWindow)
   $: void updatePermissions(issues)
