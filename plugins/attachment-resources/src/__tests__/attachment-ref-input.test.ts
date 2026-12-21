@@ -33,7 +33,7 @@ const mockGetResource = jest.fn()
 
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getResource: mockGetResource
+  getResource: (...args: unknown[]) => mockGetResource(...args)
 }))
 
 jest.mock('../../../../packages/presentation/src/filetypes', () => ({ getFileMetadata: async () => ({}) }))
