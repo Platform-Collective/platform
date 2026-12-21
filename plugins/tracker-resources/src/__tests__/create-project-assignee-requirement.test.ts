@@ -10,6 +10,7 @@ import { compile, preprocess } from 'svelte/compiler'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import { runInNewContext } from 'vm'
 import { isIssueFieldRequired } from '../issue-field-requirements'
+import { findSimilarProjects, HIGH_PROJECT_SIMILARITY } from '../project-similarity'
 
 interface CardProps {
   okAction: () => Promise<void>
@@ -146,7 +147,7 @@ function renderCreateProject (project?: Project): CreateProjectHarness {
         }
       })
     },
-    svelte: { createEventDispatcher: () => jest.fn() },
+    svelte: { createEventDispatcher: () => jest.fn(), onMount: jest.fn() },
     '@hcengineering/analytics': { Analytics: { handleEvent: jest.fn() } },
     '@hcengineering/contact-resources': {
       AccountArrayEditor: 'AccountArrayEditor',
@@ -220,6 +221,7 @@ function renderCreateProject (project?: Project): CreateProjectHarness {
     '@hcengineering/view-resources': { IconPicker: 'IconPicker' },
     'fast-equals': { deepEqual: (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right) },
     '../../issue-field-requirements': { isIssueFieldRequired },
+    '../../project-similarity': { findSimilarProjects, HIGH_PROJECT_SIMILARITY },
     '../../plugin': {
       class: { Issue: 'Issue', Project: 'Project' },
       descriptors: { ProjectType: 'ProjectType' },
@@ -254,6 +256,7 @@ function renderCreateProject (project?: Project): CreateProjectHarness {
       normalizeHoursPerDay: (value: unknown) => value
     },
     '../issues/StatusSelector.svelte': 'StatusSelector',
+    './SimilarProjects.svelte': 'SimilarProjects',
     './WorkingDaysEditor.svelte': 'WorkingDaysEditor'
   }
   const exports = {
