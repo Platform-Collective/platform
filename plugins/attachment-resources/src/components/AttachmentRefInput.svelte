@@ -38,6 +38,7 @@
     draftsStore,
     fetchLinkPreviewDetails,
     getClient,
+    getCurrentWorkspaceUuid,
     getFileUrl,
     getImageWidth,
     isInlineImageType,
@@ -122,6 +123,9 @@
   let previewObjectId: Ref<Doc> | undefined
 
   let fileUploads = 0
+  let disposed = false
+  let persisting = false
+  const savedDuringEdit = new Set<Ref<Attachment>>()
   const knownInlineFiles = new Set<Ref<PlatformBlob>>()
 
   let loadingLinks = false
@@ -298,12 +302,19 @@
     }
   }
 
-  async function insertInlineImage(uuid: Ref<PlatformBlob>, file: File, metadata?: BlobMetadata): Promise<void> {
+  async function insertInlineImage(
+    uuid: Ref<PlatformBlob>,
+    file: File,
+    metadata: BlobMetadata | undefined,
+    width: number | undefined
+  ): Promise<void> {
     try {
-      // Register ownership before sizing/insertion; failed or removed nodes are cleaned up on send/destroy.
       const _id = await _createAttachment(uuid, file.name, file, { ...metadata, inlineImage: true })
-      if (_id === undefined) return
-      const width = await getImageWidth(file)
+      if (_id === undefined) {
+        await deleteFile(uuid)
+        return
+      }
+      if (disposed) return
       refInput.insertMarkup(
         jsonToMarkup({
           type: MarkupNodeType.image,
@@ -418,15 +429,26 @@
     }
   }
 
-  onDestroy(() => {
-    if (!saved && !shouldSaveDraft) {
-      newAttachments.forEach((p) => {
-        const attachment = attachments.get(p)
-        if (attachment !== undefined) {
-          void deleteAttachment(attachment)
-        }
-      })
+  function discardUnsavedEdit(): void {
+    if (saved || shouldSaveDraft) return
+    for (const id of new Set([...newAttachments, ...savedDuringEdit])) {
+      const attachment = attachments.get(id)
+      if (attachment !== undefined) void deleteAttachment(attachment).catch(reportAttachmentError)
     }
+    for (const attachment of removedAttachments) {
+      if (savedDuringEdit.has(attachment._id) || !originalAttachments.has(attachment._id)) {
+        void deleteAttachment(attachment).catch(reportAttachmentError)
+      }
+    }
+  }
+
+  function reportAttachmentError(error: unknown): void {
+    void setPlatformStatus(unknownError(error))
+  }
+
+  onDestroy(() => {
+    disposed = true
+    if (!persisting) discardUnsavedEdit()
   })
 
   export function removeDraft(removeFiles: boolean): void {
@@ -445,45 +467,69 @@
     return visibleAttachments.length === 0 && isEmptyMarkup(content)
   }
 
-  export async function createAttachments(message: Markup = content): Promise<void> {
-    if (saved) {
-      return
-    }
-    if (inlineImages) {
-      reconcileInlineAttachments(message, attachments, removedAttachments, newAttachments, knownInlineFiles)
-      attachments = attachments
-    }
-    saved = true
-    // Save new attachments one by one in input order: the server assigns createdOn on arrival,
-    // and attachments are displayed sorted by createdOn.
-    for (const [id, attachment] of attachments) {
-      if (newAttachments.has(id)) {
-        try {
-          await saveAttachment(attachment)
-        } catch (err: any) {
-          void setPlatformStatus(unknownError(err))
+  async function persistAttachments(message: Markup): Promise<boolean> {
+    if (saved) return true
+    if (persisting || disposed) return false
+    persisting = true
+    try {
+      if (inlineImages) {
+        reconcileInlineAttachments(message, attachments, removedAttachments, newAttachments, knownInlineFiles)
+        attachments = attachments
+      }
+      // Save new attachments one by one in input order: the server assigns createdOn on arrival,
+      // and attachments are displayed sorted by createdOn.
+      for (const [id, attachment] of attachments) {
+        if (disposed) return false
+        if (newAttachments.has(id)) {
+          try {
+            await saveAttachment(attachment)
+            if (inlineImages) {
+              originalAttachments.add(id)
+              savedDuringEdit.add(id)
+            }
+          } catch (error) {
+            reportAttachmentError(error)
+            if (inlineImages) return false
+          }
         }
       }
+
+      if (disposed) return false
+      const limiter = new RateLimiter(10)
+      removedAttachments.forEach((attachment) => {
+        void limiter.add(() => deleteAttachment(attachment))
+      })
+      await limiter.waitProcessing()
+      newAttachments.clear()
+      savedDuringEdit.clear()
+      urlSet.clear()
+      previewUrls.clear()
+      previewRequests.clear()
+      removedAttachments.clear()
+      saved = true
+      saveDraft()
+      return true
+    } finally {
+      persisting = false
+      if (disposed) discardUnsavedEdit()
     }
-    const limiter = new RateLimiter(10)
-    removedAttachments.forEach((p) => {
-      void limiter.add(() => deleteAttachment(p))
-    })
-    await limiter.waitProcessing()
-    newAttachments.clear()
-    urlSet.clear()
-    previewUrls.clear()
-    previewRequests.clear()
-    removedAttachments.clear()
-    saveDraft()
   }
 
-  async function onMessage(event: CustomEvent): Promise<void> {
+  export async function createAttachments(message: Markup = content): Promise<void> {
+    await persistAttachments(message)
+  }
+
+  async function onMessage(event: CustomEvent<Markup>): Promise<void> {
+    if (loading) return
     loading = true
-    await createAttachments(event.detail)
-    loading = false
-    // Counters track stored records, including inline images, after orphan cleanup.
-    dispatch('message', { message: event.detail, attachments: attachments.size })
+    try {
+      if (!(await persistAttachments(event.detail)) || disposed) return
+      // Counters track persisted attachments, including inline images.
+      dispatch('message', { message: event.detail, attachments: attachments.size })
+      if (inlineImages) content = EmptyMarkup
+    } finally {
+      loading = false
+    }
   }
 
   function updateLinkPreview(): void {
@@ -576,6 +622,8 @@
    */
   async function loadFiles(files: File[]): Promise<void> {
     if (files.length === 0) return
+    const target = objectId
+    const workspace = getCurrentWorkspaceUuid()
     fileUploads++
     try {
       const limiter = new RateLimiter(10)
@@ -587,12 +635,16 @@
           return undefined
         }
       })
-      for (let index = 0; index < files.length; index++) {
+      for (const [index, file] of files.entries()) {
         const uploaded = await uploads[index]
         if (uploaded === undefined) continue
-        const file = files[index]
-        if (inlineImages && isInlineImageType(file.type)) {
-          await insertInlineImage(uploaded.uuid, file, uploaded.metadata)
+        const inline = inlineImages && isInlineImageType(file.type)
+        const width = inline ? await getImageWidth(file) : undefined
+        if (getCurrentWorkspaceUuid() !== workspace) continue
+        if (disposed || objectId !== target) {
+          await deleteFile(uploaded.uuid).catch(reportAttachmentError)
+        } else if (inline) {
+          await insertInlineImage(uploaded.uuid, file, uploaded.metadata, width)
         } else {
           await _createAttachment(uploaded.uuid, file.name, file, uploaded.metadata)
         }
@@ -708,6 +760,7 @@
       ]}
       showHeader={visibleAttachments.length > 0 || fileUploads > 0}
       haveAttachment={visibleAttachments.length > 0}
+      clearOnSubmit={!inlineImages}
       on:focus
       on:blur
       on:message={onMessage}

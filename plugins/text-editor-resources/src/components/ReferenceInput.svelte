@@ -48,6 +48,7 @@
   export let kindSend: ButtonKind = 'ghost'
   export let kindCancel: ButtonKind = 'ghost'
   export let haveAttachment = false
+  export let clearOnSubmit = true
   export let placeholder: IntlString | undefined = undefined
   export let extraActions: RefAction[] = []
   // Lets a consumer swap the emoji button for another picker (the chat input uses the emoji/GIF picker)
@@ -182,8 +183,10 @@
       on:content={(ev) => {
         if (canSubmit) {
           dispatch('message', ev.detail)
-          content = EmptyMarkup
-          editor?.clear?.()
+          if (clearOnSubmit) {
+            content = EmptyMarkup
+            editor?.clear?.()
+          }
         }
       }}
       on:blur={() => {
