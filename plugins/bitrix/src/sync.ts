@@ -101,7 +101,7 @@ async function updateMixin (
 }
 
 /**
- * Writes one Bitrix record and returns whether the workspace confirmed the commit.
+ * Writes one Bitrix record and calls the monitor after a confirmed commit.
  * @public
  */
 export async function syncDocument (
@@ -113,6 +113,20 @@ export async function syncDocument (
   ops: SyncOptions,
   extraDocs: Map<Ref<Class<Doc>>, Doc[]>,
   monitor?: (doc: ConvertResult) => void
+): Promise<void> {
+  if (await syncDocumentConfirmed(client, existing, resultDoc, info, frontUrl, ops, extraDocs)) {
+    monitor?.(resultDoc)
+  }
+}
+
+async function syncDocumentConfirmed (
+  client: TxOperations,
+  existing: Doc | undefined,
+  resultDoc: ConvertResult,
+  info: LoginInfo,
+  frontUrl: string,
+  ops: SyncOptions,
+  extraDocs: Map<Ref<Class<Doc>>, Doc[]>
 ): Promise<boolean> {
   const hierarchy = client.getHierarchy()
   try {
@@ -270,7 +284,6 @@ export async function syncDocument (
     console.error(err)
     return false
   }
-  monitor?.(resultDoc)
   return true
 
   async function syncClass (
@@ -581,7 +594,9 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
     if (ops.space === undefined || ops.mapping.$lookup?.fields === undefined) {
       return run
     }
-    let processed = ops.skip ?? 0
+    const initialOffset = ops.skip ?? 0
+    let processed = initialOffset
+    let sourceTotal: number | undefined
     const limit = Math.floor(ops.limit)
     const seenIds = new Set<string>()
 
@@ -630,6 +645,7 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
         if (existingDoc !== undefined) {
           const bd = ops.client.getHierarchy().as(existingDoc, bitrix.mixin.BitrixSyncDoc)
           if (bd.syncTime !== undefined && bd.syncTime + (ops.syncPeriod ?? defaultSyncPeriod) > syncTime) {
+            ops.monitor?.(result.total)
             continue
           }
         }
@@ -678,7 +694,7 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
             }
           }
 
-          const confirmed = await syncDocument(
+          const confirmed = await syncDocumentConfirmed(
             ops.client,
             existingDoc,
             res,
@@ -730,11 +746,28 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
         }
       }
 
+      // Keep confirmed writes from this page even if its pagination metadata prevents cleanup.
+      if (
+        !Number.isSafeInteger(result.total) ||
+        result.total < 0 ||
+        (sourceTotal !== undefined && result.total !== sourceTotal)
+      ) {
+        throw new Error('Bitrix returned an inconsistent pagination total')
+      }
+      sourceTotal = result.total
+      const pageEnd = processed + toProcess.length
       if (result.next === undefined) {
-        run.sourceComplete = (ops.skip ?? 0) === 0 && toProcess.length <= remaining && result.total === run.recordsRead
+        const startedPastEnd = processed === initialOffset && toProcess.length === 0 && processed > sourceTotal
+        if (pageEnd !== sourceTotal && !startedPastEnd) {
+          throw new Error('Bitrix returned a terminal page that does not match the pagination total')
+        }
+        run.sourceComplete = initialOffset === 0 && toProcess.length <= remaining
         break
       }
-      if (!Number.isSafeInteger(result.next) || result.next <= processed) {
+      if (toProcess.length === 0) {
+        throw new Error('Bitrix returned an empty page with a continuation offset')
+      }
+      if (!Number.isSafeInteger(result.next) || result.next !== pageEnd || result.next >= sourceTotal) {
         throw new Error('Bitrix returned an invalid pagination offset')
       }
       processed = result.next
