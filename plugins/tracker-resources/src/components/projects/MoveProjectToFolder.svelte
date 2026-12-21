@@ -139,6 +139,9 @@
         void submit('addReference', shortcutFolder)
       }}
     />
+    {#if shortcutConflict !== undefined}
+      <div role="alert"><Status status={shortcutConflict.status} overflow={false} /></div>
+    {/if}
     {#each links as link (link.folderId)}
       {@const folder = tree.folders.find(({ _id }) => _id === link.folderId)}
       {#if folder !== undefined}
@@ -152,9 +155,7 @@
         />
       {/if}
     {/each}
-    {#if shortcutConflict !== undefined}
-      <div role="alert"><Status status={shortcutConflict.status} overflow={false} /></div>
-    {:else if error}
+    {#if error}
       <p role="alert"><Label label={tracker.string.ProjectActionFailed} /></p>
     {/if}
   {/if}
