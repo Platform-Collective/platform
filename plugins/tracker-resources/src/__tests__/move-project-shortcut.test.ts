@@ -69,7 +69,7 @@ it('keeps the shortcut visibility selected before refresh and uses the conflict 
     }))
     await tick()
 
-    const add = [...target.querySelectorAll('button')].find(
+    const add = Array.from(target.querySelectorAll('button')).find(
       (button) => button.closest('label') === null && button.textContent === tracker.string.AddProjectFolderShortcut
     )
     expect(add).toBeDefined()
