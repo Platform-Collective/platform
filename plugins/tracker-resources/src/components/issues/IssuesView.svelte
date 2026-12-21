@@ -124,8 +124,8 @@
 
   function acceptFilteredQuery(
     event: CustomEvent<{
-      query: DocumentQuery<Issue>
-      source: DocumentQuery<Issue>
+      query: DocumentQuery<Doc>
+      source: DocumentQuery<Doc>
       filters: Filter[]
     }>
   ): void {
