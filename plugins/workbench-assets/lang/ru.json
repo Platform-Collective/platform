@@ -1,7 +1,5 @@
 {
   "string": {
-    "SharedProjectFolders": "Папки проектов",
-    "UnassignedProjects": "Без папки",
     "More": "Еще...",
     "Delete": "Удалить",
     "ShowMenu": "Показать меню",
@@ -35,6 +33,8 @@
     "Widget": "Виджет",
     "WidgetPreferences": "Настройки виджета",
     "OpenInSidebar": "Открыть в боковой панели",
+    "SharedProjectFolders": "Папки проектов",
+    "UnassignedProjects": "Без папки",
     "OpenInSidebarNewTab": "Открыть в новой вкладке боковой панели",
     "ConfigureWidgets": "Настроить виджеты",
     "Tab": "Вкладка",

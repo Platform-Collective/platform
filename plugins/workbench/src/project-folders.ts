@@ -39,7 +39,7 @@ export interface FolderProjectPlacement extends Doc {
 export const PROJECT_FOLDER_OPERATION = 'project-folders' as OperationDomain
 
 export interface ProjectFolderTree {
-  folders: Array<Pick<ProjectFolder, '_id' | 'name' | 'parent' | 'rank' | 'private'>>
+  folders: Array<Pick<ProjectFolder, '_id' | 'name' | 'parent' | 'rank' | 'private'> & { revision?: string }>
   placements: Array<Pick<FolderProjectPlacement, 'projectId' | 'homeFolder'>>
   references: Array<Pick<FolderProjectReference, 'folderId' | 'projectId'>>
   unassigned: Ref<ProjectFolder>

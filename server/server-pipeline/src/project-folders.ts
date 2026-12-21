@@ -108,6 +108,12 @@ function publicFolderIds (
   return new Set([...resolved].filter(([, visible]) => visible).map(([id]) => id))
 }
 
+function folderRevision (folder: Pick<ProjectFolder, 'name' | 'parent' | 'rank' | 'private'>): string {
+  return createHash('sha256')
+    .update(JSON.stringify([folder.name, folder.parent, folder.rank, folder.private === true]))
+    .digest('hex')
+}
+
 function placementId (projectId: Ref<Space>): Ref<FolderProjectPlacement> {
   return `home:${projectId}` as Ref<FolderProjectPlacement>
 }
@@ -219,8 +225,13 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     )
     const folderIds = new Set(folders.map((folder) => folder._id))
     return {
-      folders: folders.map(({ _id, name, parent, rank, private: isPrivate }) => ({
-        _id, name, parent, rank, private: isPrivate === true
+      folders: folders.map((folder) => ({
+        _id: folder._id,
+        name: folder.name,
+        parent: folder.parent,
+        rank: folder.rank,
+        private: folder.private === true,
+        ...(canManage ? { revision: folderRevision(folder) } : {})
       })),
       placements: placements.map(({ projectId, homeFolder }) => ({
         projectId, homeFolder: homeFolder !== null && folderIds.has(homeFolder) ? homeFolder : null
@@ -245,7 +256,9 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       const parent = requestParent(params.parent)
       const id = params.folderId === undefined ? generateId<ProjectFolder>() : requestId<ProjectFolder>(params.folderId)
       const folder = folders.get(id)
-      if (params.folderId !== undefined && folder === undefined) return forbidden()
+      if (params.folderId !== undefined && (folder === undefined || params.revision !== folderRevision(folder))) {
+        return forbidden()
+      }
       validateFolderParent(folders, parent, id)
       const name = typeof params.name === 'string' ? params.name.trim() : ''
       if (name.length === 0 || name.length > 160) return forbidden()
@@ -282,33 +295,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       const deleted = folders.get(folderId)
       const parent = deleted?.parent ?? null
       validateFolderParent(folders, parent, folderId)
-      const homes = await adapter.findAll(ctx, workbench.class.FolderProjectPlacement, { workspace, homeFolder: folderId })
-      const links = await adapter.findAll(ctx, workbench.class.FolderProjectReference, { workspace, folderId })
-      const txes: Tx[] = []
-      for (const folder of folders.values()) {
-        if (folder.parent === folderId) {
-          txes.push(factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, folder._id, {
-            parent,
-            ...(deleted?.private === true ? { private: true } : {})
-          }))
-        }
-      }
-      for (const home of homes) {
-        txes.push(factory.createTxUpdateDoc(workbench.class.FolderProjectPlacement, space, home._id, { homeFolder: parent }))
-      }
-      for (const link of links) {
-        if (parent !== null) {
-          const id = referenceId(link.projectId, parent)
-          const [existing] = await adapter.findAll(ctx, workbench.class.FolderProjectReference, { _id: id, workspace })
-          if (existing === undefined) {
-            txes.push(factory.createTxCreateDoc(
-              workbench.class.FolderProjectReference, space, { workspace, projectId: link.projectId, folderId: parent }, id
-            ))
-          }
-        }
-        txes.push(factory.createTxRemoveDoc(workbench.class.FolderProjectReference, space, link._id))
-      }
-      await adapter.tx(ctx, ...txes, factory.createTxRemoveDoc(workbench.class.ProjectFolder, space, folderId))
+      await this.deleteFolder(ctx, workspace, folderId, parent, deleted?.private === true, folders, factory)
       return folderId
     }
 
@@ -340,4 +327,72 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     }
     return forbidden()
   }
+
+  private async deleteFolder (
+    ctx: MeasureContext<SessionData>,
+    workspace: WorkspaceUuid,
+    folderId: Ref<ProjectFolder>,
+    parent: Ref<ProjectFolder> | null,
+    isPrivate: boolean,
+    folders: ReadonlyMap<Ref<ProjectFolder>, ProjectFolder>,
+    factory: TxFactory
+  ): Promise<void> {
+    const adapter = this.adapter()
+    const space = core.space.Workspace
+    const children = [...folders.values()].filter((folder) => folder.parent === folderId)
+    const homes = await adapter.findAll(ctx, workbench.class.FolderProjectPlacement, { workspace, homeFolder: folderId })
+    const links = await adapter.findAll(ctx, workbench.class.FolderProjectReference, { workspace, folderId })
+    const promotions: Tx[] = [
+      ...children.map(({ _id }) => factory.createTxUpdateDoc(workbench.class.ProjectFolder, space, _id, {
+        parent,
+        ...(isPrivate ? { private: true } : {})
+      })),
+      ...homes.map(({ _id }) =>
+        factory.createTxUpdateDoc(workbench.class.FolderProjectPlacement, space, _id, { homeFolder: parent })
+      )
+    ]
+    const promotedIds = parent === null ? [] : links.map(({ projectId }) => referenceId(projectId, parent))
+    if (parent !== null && promotedIds.length > 0) {
+      const existing = await adapter.findAll(ctx, workbench.class.FolderProjectReference, {
+        workspace,
+        _id: { $in: promotedIds }
+      })
+      const existingIds = new Set(existing.map(({ _id }) => _id))
+      for (const { projectId } of links) {
+        const id = referenceId(projectId, parent)
+        if (!existingIds.has(id)) {
+          promotions.push(factory.createTxCreateDoc(
+            workbench.class.FolderProjectReference, space, { workspace, projectId, folderId: parent }, id
+          ))
+        }
+      }
+    }
+    if (promotions.length > 0) await adapter.tx(ctx, ...promotions)
+
+    // Adapter batches may partially succeed. Keep the source folder and shortcuts until their destinations exist.
+    const [remainingChildren, remainingHomes, promotedLinks] = await Promise.all([
+      adapter.findAll(ctx, workbench.class.ProjectFolder, { workspace, parent: folderId }, { limit: 1 }),
+      adapter.findAll(ctx, workbench.class.FolderProjectPlacement, { workspace, homeFolder: folderId }, { limit: 1 }),
+      promotedIds.length === 0
+        ? []
+        : adapter.findAll(ctx, workbench.class.FolderProjectReference, { workspace, _id: { $in: promotedIds } })
+    ])
+    if (remainingChildren.length !== 0 || remainingHomes.length !== 0 || promotedLinks.length !== promotedIds.length) {
+      throw new Error('Project folder contents could not be moved')
+    }
+    if (links.length > 0) {
+      await adapter.tx(ctx, ...links.map(({ _id }) =>
+        factory.createTxRemoveDoc(workbench.class.FolderProjectReference, space, _id)
+      ))
+      const remainingLinks = await adapter.findAll(
+        ctx, workbench.class.FolderProjectReference, { workspace, folderId }, { limit: 1 }
+      )
+      if (remainingLinks.length !== 0) throw new Error('Project folder shortcuts could not be removed')
+    }
+
+    await adapter.tx(ctx, factory.createTxRemoveDoc(workbench.class.ProjectFolder, space, folderId))
+    const [remaining] = await adapter.findAll(ctx, workbench.class.ProjectFolder, { workspace, _id: folderId })
+    if (remaining !== undefined) throw new Error('Project folder could not be removed')
+  }
+
 }

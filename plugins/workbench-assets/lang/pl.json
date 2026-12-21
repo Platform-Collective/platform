@@ -1,7 +1,5 @@
 {
   "string": {
-    "SharedProjectFolders": "Foldery projektów",
-    "UnassignedProjects": "Nieprzypisane",
     "More": "Więcej...",
     "Delete": "Usuń",
     "ShowMenu": "Pokaż menu",
@@ -35,6 +33,8 @@
     "Widget": "Widżet",
     "WidgetPreferences": "Ustawienia widżetu",
     "OpenInSidebar": "Otwórz w pasku bocznym",
+    "SharedProjectFolders": "Foldery projektów",
+    "UnassignedProjects": "Nieprzypisane",
     "OpenInSidebarNewTab": "Otwórz w nowej karcie na pasku bocznym",
     "ConfigureWidgets": "Konfiguruj widżety",
     "Tab": "Karta",

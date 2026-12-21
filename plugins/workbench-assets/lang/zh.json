@@ -1,7 +1,5 @@
 {
   "string": {
-    "SharedProjectFolders": "项目文件夹",
-    "UnassignedProjects": "未归类",
     "More": "更多...",
     "Delete": "删除",
     "ShowMenu": "显示菜单",
@@ -35,6 +33,8 @@
     "Widget": "小部件",
     "WidgetPreferences": "小部件首选项",
     "OpenInSidebar": "在侧边栏中打开",
+    "SharedProjectFolders": "项目文件夹",
+    "UnassignedProjects": "未归类",
     "OpenInSidebarNewTab": "在侧边栏新标签页中打开",
     "ConfigureWidgets": "配置小部件",
     "Tab": "选项卡",

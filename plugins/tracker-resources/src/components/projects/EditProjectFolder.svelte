@@ -22,6 +22,7 @@
   const client = getClient()
   let tree: ProjectFolderTree | null | undefined
   let initialized = false
+  let revision: string | undefined
   let name = ''
   let parent = initialParent
   let isPrivate = false
@@ -30,6 +31,7 @@
   onMount(() => watchProjectFolders(client, (value) => {
     if (!initialized && value?.canManage === true) {
       const current = value.folders.find(({ _id }) => _id === folderId)
+      revision = current?.revision
       name = current?.name ?? ''
       parent = current?.parent ?? initialParent
       isPrivate = current?.private === true
@@ -64,6 +66,7 @@
     await changeProjectFolder(client, {
       op: 'saveFolder',
       folderId,
+      revision,
       name,
       parent,
       private: isPrivate,
