@@ -181,13 +181,21 @@ describe('ChatMessageInput on a class that switched GIFs off', () => {
 
 it('keeps editing when the transaction rejects', async () => {
   mockUpdate.mockRejectedValueOnce(new Error('Edit refused'))
+  const chatMessage: ChatMessage = {
+    _id: 'msg-1' as ChatMessage['_id'],
+    _class: chunter.class.ChatMessage,
+    space: channel.space,
+    attachedTo: channel._id,
+    attachedToClass: channel._class,
+    collection: 'comments',
+    modifiedBy: '' as ChatMessage['modifiedBy'],
+    modifiedOn: 0,
+    message: '{}',
+    attachments: 0
+  }
   const component = new ChatMessageInput({
     target: document.createElement('div'),
-    props: {
-      object: channel,
-      chatMessage: { _id: 'msg-1', message: '{}', attachments: 0 } as ChatMessage,
-      shouldSaveDraft: false
-    }
+    props: { object: channel, chatMessage, shouldSaveDraft: false }
   })
   const submitted = jest.fn()
   component.$on('submit', submitted)
