@@ -157,10 +157,12 @@ describe('NotificationsHandler', () => {
     { previous: 'todo', history: true, member: true, expected: 'Status: Todo → In progress' },
     { previous: undefined, history: false, member: true, expected: 'Status: In progress' },
     { previous: undefined, history: true, member: false, expected: 'Status: In progress' },
-    { previous: undefined, history: true, member: true, commentEvent: true, expected: '<Current comment>' }
+    { previous: undefined, history: true, member: true, commentEvent: true, expected: '<Current comment>' },
+    { previous: 'todo', history: true, member: true, laterStatus: 'done', expected: 'Status: Todo → In progress' },
+    { previous: undefined, history: true, member: true, commentEvent: true, longComment: true, expected: 'email for tracker:notification:Issue_status' }
   ])(
-    'leads issue mail with the status transition before earlier comments ($expected, history $history, member $member)',
-    async ({ previous, history, member, expected, commentEvent }) => {
+    'leads issue mail with the status transition before earlier comments ($expected, history $history, member $member, later status $laterStatus)',
+    async ({ previous, history, member, expected, commentEvent, laterStatus, longComment }) => {
       const type = 'tracker:notification:Issue_status'
       const message = {
         _id: 'status-change',
@@ -172,8 +174,10 @@ describe('NotificationsHandler', () => {
         objectClass: ISSUE_CLASS,
         action: 'update',
         attributeUpdates: { attrKey: 'status', set: ['doing'], prevValue: previous },
-        message:
-          '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"<Current comment>"}]}]}',
+        message: JSON.stringify({
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: longComment === true ? 'a'.repeat(25000) : '<Current comment>' }] }]
+        }),
         modifiedBy: core.account.System,
         modifiedOn: 50
       }
@@ -192,7 +196,7 @@ describe('NotificationsHandler', () => {
               space: PROJECT,
               identifier: 'MAIL-22',
               title: '<Topic>',
-              status: 'doing'
+              status: laterStatus ?? 'doing'
             }
           ]
         }
@@ -237,6 +241,10 @@ describe('NotificationsHandler', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1)
       const mail = JSON.parse(fetchMock.mock.calls[0][1].body as string)
       expect(mail.text.split('\n').slice(0, 4)).toContain(expected)
+      if (longComment === true) {
+        expect(mail.html).toBe('<p>email for tracker:notification:Issue_status</p>')
+        return
+      }
       expect(mail.html).toContain(commentEvent === true ? '&lt;Current comment&gt;' : 'In progress')
       expect(mail.html).toContain('&lt;Topic&gt;')
       expect(mail.html).toContain('tab=history&amp;message=test')

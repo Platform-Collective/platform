@@ -4,13 +4,13 @@ import type { DocAttributeUpdates } from '@hcengineering/activity'
 import contact, { formatName, type Person } from '@hcengineering/contact'
 import core, { type Ref, type Status } from '@hcengineering/core'
 import notification from '@hcengineering/notification'
-import { translate } from '@hcengineering/platform'
+import { translate, type IntlString } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
 import { notificationMailMarkupToText } from '@hcengineering/server-notification-resources'
 import tracker, { IssuePriority, type Component, type Issue, type Milestone } from '@hcengineering/tracker'
 import { cleanMailLine, mailExcerpt } from './mail-layout'
 
-const priorityLabels = {
+const priorityLabels: Partial<Record<number, IntlString>> = {
   [IssuePriority.NoPriority]: notification.string.MailPriorityNoPriority,
   [IssuePriority.Urgent]: notification.string.MailPriorityUrgent,
   [IssuePriority.High]: notification.string.MailPriorityHigh,
@@ -28,9 +28,10 @@ export async function projectIssueChange (
   const previous: unknown = update.prevValue
   const key = update.attrKey
   const locale = 'en'
-  // Changing the issue again before mail is rendered must not substitute a different value.
+  // Resolve status references from the event even if the issue has since advanced.
+  // Other values need a current issue field or the markup recorded by the activity.
   const current: unknown = Object.getOwnPropertyDescriptor(issue, key)?.value
-  if (next !== current && key !== 'description') return {}
+  if (next !== current && key !== 'description' && key !== 'status') return {}
 
   const readValue = async (value: unknown): Promise<string | undefined> => {
     switch (key) {

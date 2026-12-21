@@ -2,12 +2,11 @@
 
 import activity, { type ActivityMessage, type DocUpdateMessage } from '@hcengineering/activity'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
-import { formatName } from '@hcengineering/contact'
-import { SortingOrder, type AccountUuid, type Doc } from '@hcengineering/core'
+import contact, { formatName, type SocialIdentityRef } from '@hcengineering/contact'
+import core, { SortingOrder, type AccountUuid, type Doc, type PersonId } from '@hcengineering/core'
 import notification from '@hcengineering/notification'
 import { translate } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
-import { getPerson } from '@hcengineering/server-contact'
 import { getNotificationLink, notificationMailMarkupToText } from '@hcengineering/server-notification-resources'
 import tracker, { type Issue } from '@hcengineering/tracker'
 import { projectIssueChange } from './issue-mail-changes'
@@ -61,7 +60,8 @@ export async function buildIssueMailContext (
 
   if (isComment) {
     const excerpt = commentExcerpt(message as ChatMessage)
-    if (excerpt !== undefined) current.comment = { excerpt, timestamp: eventTime(message) }
+    if (excerpt === undefined) return
+    current.comment = { excerpt, timestamp: eventTime(message) }
   } else if (update?.objectId === issue._id && update.action === 'update') {
     const attributes = update.attributeUpdates
     if (attributes !== undefined && !attributes.isMixin) {
@@ -116,7 +116,7 @@ async function readEarlierComments (
     },
     { limit: HISTORY_LIMIT + 1, sort: { createdOn: SortingOrder.Descending, _id: SortingOrder.Descending } }
   )
-  const earlier: MailComment[] = []
+  const earlier: Array<{ comment: MailComment, author: PersonId }> = []
   const seen = new Set([message._id])
   for (const comment of messages) {
     if (
@@ -134,14 +134,25 @@ async function readEarlierComments (
     seen.add(comment._id)
     const excerpt = commentExcerpt(comment)
     if (excerpt === undefined) continue
-    const author = await getPerson(control, comment.createdBy ?? comment.modifiedBy)
-    const name =
-      typeof author?.name === 'string'
-        ? cleanMailLine(formatName(author.name, control.branding?.lastNameFirst))
-        : undefined
-    const entry: MailComment = { excerpt, timestamp: eventTime(comment), author: name }
-    earlier.push(entry)
+    earlier.push({ comment: { excerpt, timestamp: eventTime(comment) }, author: comment.createdBy ?? comment.modifiedBy })
     if (earlier.length === HISTORY_LIMIT) break
   }
-  return earlier
+  const authors = [...new Set(earlier.map(({ author }) => author).filter(
+    (author) => typeof author === 'string' && author !== core.account.System
+  ))]
+  if (authors.length === 0) return earlier.map(({ comment }) => comment)
+
+  const identities = await control.findAll(control.ctx, contact.class.SocialIdentity, {
+    _id: { $in: authors as SocialIdentityRef[] }
+  }, { limit: authors.length })
+  if (identities.length === 0) return earlier.map(({ comment }) => comment)
+  const authorToPerson = new Map(identities.map(({ _id, attachedTo }) => [_id, attachedTo]))
+  const people = await control.findAll(control.ctx, contact.class.Person, {
+    _id: { $in: [...new Set(authorToPerson.values())] }
+  }, { limit: authors.length })
+  const names = new Map(people.map(({ _id, name }) => [_id, cleanMailLine(formatName(name, control.branding?.lastNameFirst))]))
+  return earlier.map(({ comment, author }) => {
+    const person = authorToPerson.get(author as SocialIdentityRef)
+    return { ...comment, author: person === undefined ? undefined : names.get(person) }
+  })
 }
