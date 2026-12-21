@@ -25,7 +25,10 @@ jest.mock('@hcengineering/core', () => {
   const actual = jest.requireActual('@hcengineering/core')
   return { ...actual, getCurrentAccount: () => mockAccount }
 })
-jest.mock('@hcengineering/platform', () => ({ getMetadata: () => mockCatalog }))
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  getMetadata: () => mockCatalog
+}))
 jest.mock('@hcengineering/setting', () => ({
   __esModule: true,
   default: {
