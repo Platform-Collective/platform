@@ -8,9 +8,6 @@ import core, {
   type Doc,
   type DocumentQuery,
   type DocumentUpdate,
-  type Domain,
-  DOMAIN_TX,
-  type FindOptions,
   type FindResult,
   Hierarchy,
   type MeasureContext,
@@ -74,7 +71,7 @@ class HistoryStorage extends BaseMiddleware {
   issueSpace = PROJECT_A
   issueSequence: Array<Ref<Project>> = []
   readable = true
-  readonly calls: Array<{ _class: Ref<Class<Doc>>, limit?: number }> = []
+  readonly pageLimits: Array<number | undefined> = []
 
   static create (context: PipelineContext): HistoryStorage {
     return new HistoryStorage(context)
@@ -86,18 +83,30 @@ class HistoryStorage extends BaseMiddleware {
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
-    this.calls.push({ _class, limit: options?.limit })
     if (_class === tracker.class.Issue) {
       if (this.issueSequence.length > 0) this.issueSpace = this.issueSequence.shift() as Ref<Project>
       const visible = this.readable && query._id === this.issueId
       return toFindResult(
-        (visible ? [{ _id: this.issueId, _class: tracker.class.Issue, space: this.issueSpace }] : []) as unknown as T[]
+        (visible
+          ? [{ _id: this.issueId, _class: tracker.class.Issue, space: this.issueSpace, createdOn: 1 }]
+          : []) as unknown as T[]
       )
     }
     if (_class === tracker.class.Project) {
       const visible = this.readable && [PROJECT_A, PROJECT_B].includes(query._id as Ref<Project>)
       return toFindResult((visible ? [{ _id: query._id, _class: tracker.class.Project }] : []) as unknown as T[])
     }
+    if (query._class === core.class.TxCreateDoc) {
+      expect(query).toEqual({
+        _class: core.class.TxCreateDoc,
+        objectId: this.issueId,
+        objectClass: tracker.class.Issue
+      })
+      expect(options).toEqual({ limit: 2, projection: { _id: 1 } })
+      return toFindResult(this.creates.slice(0, options?.limit) as unknown as T[])
+    }
+    this.pageLimits.push(options?.limit)
+    expect(query).toMatchObject({ modifiedOn: { $gt: 1 } })
     let result = this.txes.filter((raw) => {
       const tx = raw as TxUpdateDoc<Issue>
       return (
@@ -128,27 +137,6 @@ async function setup (): Promise<{
     contextVars: {}
   }
   const storage = HistoryStorage.create(context)
-  context.lowLevelStorage = {
-    find: jest.fn(),
-    load: jest.fn(),
-    upload: jest.fn(),
-    clean: jest.fn(),
-    groupBy: jest.fn(),
-    rawUpdate: jest.fn(),
-    rawDeleteMany: jest.fn(),
-    traverse: jest.fn(),
-    getDomainHash: jest.fn(),
-    async rawFindAll<T extends Doc> (domain: Domain, query: DocumentQuery<T>, options?: FindOptions<T>): Promise<T[]> {
-      expect(domain).toBe(DOMAIN_TX)
-      expect(query).toEqual({
-        _class: core.class.TxCreateDoc,
-        objectId: storage.issueId,
-        objectClass: tracker.class.Issue
-      })
-      expect(options).toEqual({ limit: 2, projection: { _id: 1 } })
-      return storage.creates.slice(0, options?.limit) as unknown as T[]
-    }
-  }
   const middleware = await IssueFieldHistoryMiddleware.create(new MeasureMetricsContext('test', {}), context, storage)
   const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
   ctx.contextData = {
@@ -221,9 +209,7 @@ describe('issue field history domain read', () => {
     expect(second.events.map((event) => event.tx)).toEqual(['tx-000'])
     expect(second.nextCursor).toBeUndefined()
     expect(new Set([...first.events, ...second.events].map((event) => event.tx)).size).toBe(101)
-    expect(storage.calls.filter((call) => call._class === core.class.Tx).map((call) => call.limit)).toEqual([
-      101, 101, 101
-    ])
+    expect(storage.pageLimits).toEqual([101, 101, 101])
   })
 
   it('validates limits and cursors and keeps empty filtered pages bounded', async () => {
@@ -234,14 +220,14 @@ describe('issue field history domain read', () => {
     expect(first.nextCursor).toBeDefined()
     const second = await read({ issueId: ISSUE, limit: 1, cursor: first.nextCursor })
     expect(second).toEqual({ events: [] })
-    expect(storage.calls.filter((call) => call._class === core.class.Tx).map((call) => call.limit)).toEqual([2, 2])
+    expect(storage.pageLimits).toEqual([2, 2])
     await expect(read({ issueId: ISSUE, limit: 101 })).rejects.toThrow()
     await expect(read({ issueId: ISSUE, cursor: 'not-a-cursor' })).rejects.toThrow()
     storage.issueId = OTHER_ISSUE
     await expect(read({ issueId: OTHER_ISSUE, cursor: first.nextCursor })).rejects.toThrow()
     storage.issueId = ISSUE
     await read({ issueId: ISSUE })
-    expect(storage.calls.filter((call) => call._class === core.class.Tx).at(-1)?.limit).toBe(101)
+    expect(storage.pageLimits.at(-1)).toBe(101)
   })
 
   it('uses only the current project and rejects ambiguous or moved histories', async () => {

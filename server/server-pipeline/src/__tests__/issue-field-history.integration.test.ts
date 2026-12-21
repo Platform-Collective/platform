@@ -10,6 +10,7 @@ import core, {
   type Data,
   type Doc,
   type Domain,
+  DOMAIN_TX,
   type DocumentQuery,
   type FindOptions,
   type FindResult,
@@ -161,7 +162,7 @@ function createProject (id: Ref<Project>, members: AccountUuid[] = [MEMBER]): Tx
   )
 }
 
-function createIssue (space: Ref<Project>, id = ISSUE): TxCreateDoc<Issue> {
+function createIssue (space: Ref<Project>, id = ISSUE, modifiedOn = 1): TxCreateDoc<Issue> {
   return new TxFactory(core.account.System).createTxCreateDoc(
     tracker.class.Issue,
     space,
@@ -185,7 +186,7 @@ function createIssue (space: Ref<Project>, id = ISSUE): TxCreateDoc<Issue> {
       childInfo: []
     } as unknown as Data<Issue>,
     id,
-    1
+    modifiedOn
   )
 }
 
@@ -225,6 +226,10 @@ class MemoryAdapter extends DummyDbAdapter {
     options?: FindOptions<T>
   ): Promise<T[]> {
     return await this.db.findAll<T>(core.class.Doc, query, options)
+  }
+
+  override async rawDeleteMany<T extends Doc> (_domain: Domain, query: DocumentQuery<T>): Promise<void> {
+    for (const doc of await this.db.findAll<T>(core.class.Doc, query)) this.db.delDoc(doc._id)
   }
 
   async getModel (_ctx: MeasureContext): Promise<Tx[]> {
@@ -409,22 +414,59 @@ describe(`issue field history on ${backend}`, () => {
   it.each([true, false])(
     'does not return edits from a removed lifetime that started in a different project (origin visible: %s)',
     async (originVisible) => {
+      const origin = createIssue(PROJECT_A)
       await pipeline?.tx(systemCtx, [
         createProject(PROJECT_A, originVisible ? [MEMBER] : [OUTSIDER]),
         createProject(PROJECT_B),
-        createIssue(PROJECT_A)
+        origin
       ])
       await pipeline?.tx(systemCtx, [update(PROJECT_A, { space: PROJECT_B })])
-      await pipeline?.tx(memberCtx, [update(PROJECT_B, { dueDate: 123 })])
+      await pipeline?.tx(systemCtx, [{ ...update(PROJECT_B, { dueDate: 123 }), modifiedOn: 20 }])
       expect((await history(memberCtx)).events).toEqual([expect.objectContaining({ field: 'dueDate', current: 123 })])
 
       await pipeline?.tx(systemCtx, [
-        new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_B, ISSUE)
+        {
+          ...new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_B, ISSUE),
+          modifiedOn: 20
+        }
       ])
-      await pipeline?.tx(systemCtx, [createIssue(PROJECT_B)])
-      expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'multiple-creates' })
+      await pipeline?.tx(systemCtx, [createIssue(PROJECT_B, ISSUE, 20)])
+      if (originVisible) {
+        expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'multiple-creates' })
+        return
+      }
+
+      await pipeline?.tx(systemCtx, [
+        { ...update(PROJECT_B, { estimation: 21 }), modifiedOn: 21 },
+        { ...update(PROJECT_B, { estimation: 22 }), modifiedOn: 22 }
+      ])
+      const withHidden = await history(memberCtx, { limit: 1 })
+      const withHiddenContinuation =
+        withHidden.nextCursor === undefined
+          ? undefined
+          : await history(memberCtx, { limit: 1, cursor: withHidden.nextCursor })
+
+      // Vary only the hidden create marker. The current issue and its visible transaction history stay identical.
+      const storage = pipeline?.context.lowLevelStorage
+      expect(storage).toBeDefined()
+      await storage?.rawDeleteMany<Tx>(DOMAIN_TX, { _id: origin._id })
+      const withoutHidden = await history(memberCtx, { limit: 1 })
+      expect(withHidden).toEqual(withoutHidden)
+      expect(withoutHidden.events).toEqual([expect.objectContaining({ field: 'estimation', current: 22 })])
+      expect(withoutHidden.nextCursor).toBeDefined()
+      const withoutHiddenContinuation = await history(memberCtx, { limit: 1, cursor: withoutHidden.nextCursor })
+      expect(withHiddenContinuation).toEqual(withoutHiddenContinuation)
+      expect(withoutHiddenContinuation).toEqual({
+        events: [expect.objectContaining({ field: 'estimation', current: 21 })]
+      })
     }
   )
+
+  it('keeps tracker history unavailable to document guests', async () => {
+    await pipeline?.tx(systemCtx, [createProject(PROJECT_A), createIssue(PROJECT_A)])
+    const guest = session({ ...account(OUTSIDER, OUTSIDER_SOCIAL), role: AccountRole.DocGuest }, workspace)
+    expect(await history(guest)).toEqual({ events: [], unsupported: 'unavailable' })
+  })
 
   it('applies transaction-space predicates and refreshes access for a warm session', async () => {
     const projects = [PROJECT_A, PROJECT_B, PROJECT_C, PROJECT_D]

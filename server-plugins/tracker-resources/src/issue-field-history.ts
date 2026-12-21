@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import core, {
+  AccountRole,
   type DocumentQuery,
   type DomainParams,
   type DomainResult,
-  DOMAIN_TX,
   type MeasureContext,
   type OperationDomain,
   type Ref,
   type SessionData,
   SortingOrder,
   type Tx,
-  type TxCreateDoc,
   type TxUpdateDoc
 } from '@hcengineering/core'
 import {
@@ -117,13 +116,19 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
     ) {
       throw badPageRequest()
     }
+    if (ctx.contextData.account.role === AccountRole.DocGuest) return unsupported('unavailable')
     const before = await this.readIssue(ctx, issueId as Ref<Issue>)
-    if (before === undefined) return unsupported('unavailable')
+    const createdOn = before?.issue.createdOn
+    if (before === undefined || createdOn === undefined || !Number.isFinite(createdOn)) {
+      return unsupported('unavailable')
+    }
 
     const query: DocumentQuery<Tx> = {
       objectId: issueId,
       objectClass: tracker.class.Issue,
-      objectSpace: before.project._id
+      objectSpace: before.project._id,
+      // Exclude the creation timestamp because earlier transactions can share it.
+      modifiedOn: { $gt: createdOn }
     }
     const page = await findPage(
       core.class.Tx,
@@ -133,15 +138,15 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
         await this.provideFindAll(ctx, core.class.Tx, query, { pagination, sort, projection, limit: fetchLimit })
     )
 
-    // A previous lifetime can start in a different project, including one the caller cannot read.
-    // Use only the number of create markers to reject ambiguous history. Event reads stay project-scoped.
-    const creates = await this.context.lowLevelStorage?.rawFindAll<TxCreateDoc<Issue>>(
-      DOMAIN_TX,
-      { _class: core.class.TxCreateDoc, objectId: issueId as Ref<Issue>, objectClass: tracker.class.Issue },
+    // The public ambiguity status depends only on create markers visible to the caller.
+    const creates = await this.provideFindAll(
+      ctx,
+      core.class.Tx,
+      { _class: core.class.TxCreateDoc, objectId: issueId, objectClass: tracker.class.Issue },
       { limit: 2, projection: { _id: 1 } }
     )
     const after = await this.readIssue(ctx, issueId as Ref<Issue>)
-    if (after === undefined || creates === undefined) return unsupported('unavailable')
+    if (after === undefined) return unsupported('unavailable')
     if (
       after.project._id !== before.project._id ||
       after.issue.createdOn !== before.issue.createdOn ||
