@@ -217,6 +217,7 @@ interface Composer {
   names: () => Array<string | null>
   selectFiles: (files: File[]) => void
   createAttachments: () => Promise<void>
+  resolveExisting: (docs: PreviewDocument[]) => Promise<void>
   saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
   switchObject: (next: Ref<Doc>) => Promise<void>
   platform: { setPlatformStatus: jest.Mock }
@@ -342,6 +343,13 @@ async function composer (
     selectFiles,
     createAttachments: async () => {
       await (component as unknown as { createAttachments: () => Promise<void> }).createAttachments()
+    },
+    resolveExisting: async (docs: PreviewDocument[]) => {
+      component.$set({ attachments: new Map(mockState.initial) })
+      await tick()
+      const callback = mockState.callbacks[mockState.callbacks.length - 1]
+      if (callback === undefined) throw new Error('Missing existing attachment query')
+      callback(docs)
     },
     saveDraft,
     switchObject,
@@ -655,12 +663,10 @@ describe('AttachmentRefInput restored draft ownership', () => {
     const first = fileAttachment('first')
     const second = fileAttachment('second')
     const c = await composer([first, second], true)
-    await tick()
-    await tick()
 
     const saving = c.createAttachments()
     await c.settle()
-    mockState.callbacks[mockState.callbacks.length - 1]([first])
+    await c.resolveExisting([first])
     await saving
 
     expect(c.addCollection.mock.calls.map((call) => call[6])).toEqual([second._id])
@@ -669,9 +675,7 @@ describe('AttachmentRefInput restored draft ownership', () => {
   it('removes a restored stored record instead of deleting only its blob', async () => {
     const stored = fileAttachment('stored')
     const c = await composer([stored], true)
-    await tick()
-    await tick()
-    mockState.callbacks[mockState.callbacks.length - 1]([stored])
+    await c.resolveExisting([stored])
     await c.settle()
 
     await c.state().removeAttachment(stored)
