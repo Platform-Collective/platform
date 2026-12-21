@@ -300,12 +300,17 @@ async function createIssueNotification (
 }
 
 function createManualTodo (control: TriggerControl, automaticTodo: TxCreateDoc<Doc>): TxCreateDoc<Doc> {
-  return control.txFactory.createTxCreateDoc(
+  const manualTodo = control.txFactory.createTxCreateDoc(
     automaticTodo.objectClass,
     automaticTodo.objectSpace,
     { ...automaticTodo.attributes, title: 'Manual Planner item' },
     'manual-todo' as Ref<Doc>
   )
+  return Object.assign(manualTodo, {
+    attachedTo: automaticTodo.attachedTo,
+    attachedToClass: automaticTodo.attachedToClass,
+    collection: automaticTodo.collection
+  })
 }
 
 function getPlannerNotifications (apply: jest.Mock): Array<TxCreateDoc<InboxNotification>> {
