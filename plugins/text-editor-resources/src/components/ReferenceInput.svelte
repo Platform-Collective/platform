@@ -64,7 +64,7 @@
   export let kitOptions: Partial<EditorKitOptions> = {}
   export let onKeyDown: ((view: EditorView, event: KeyboardEvent) => boolean) | undefined = undefined
 
-  const dispatch = createEventDispatcher<{ message: Markup; blur: void; focus: void }>()
+  const dispatch = createEventDispatcher<{ message: Markup, blur: void, focus: void }>()
   const buttonSize = 'medium'
 
   let editor: TextEditor | undefined = undefined
@@ -86,7 +86,7 @@
     insertText: (text) => {
       editor?.insertText(text)
     },
-    insertGif: (attrs: { 'file-id'?: Ref<Blob>; src?: string; width?: number; height?: number; alt?: string }) => {
+    insertGif: (attrs: { 'file-id'?: Ref<Blob>, src?: string, width?: number, height?: number, alt?: string }) => {
       editor?.insertGif(attrs)
     },
     insertEmoji: (text: string, image?: Ref<Blob>) => {
@@ -98,7 +98,7 @@
     insertTemplate: (name, markup) => {
       editor?.insertMarkup(markup)
     },
-    insertTable(options: { rows?: number; cols?: number; withHeaderRow?: boolean }) {
+    insertTable(options: { rows?: number, cols?: number, withHeaderRow?: boolean }) {
       editor?.insertTable(options)
     },
     insertCodeBlock: () => {
