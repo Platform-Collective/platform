@@ -126,6 +126,7 @@
   let fileUploads = 0
   let disposed = false
   let persisting = false
+  let submitting = false
   const savedDuringEdit = new Set<Ref<Attachment>>()
   const knownInlineFiles = new Set<Ref<PlatformBlob>>()
 
@@ -602,8 +603,8 @@
   }
 
   async function onMessage(event: CustomEvent<Markup>): Promise<void> {
-    if (loading) return
-    loading = true
+    if (loading || submitting) return
+    submitting = true
     try {
       if (!(await persistAttachments(event.detail, false)) || disposed) return
       // Counters track persisted attachments, including inline images.
@@ -611,7 +612,7 @@
       if (inlineImages) content = EmptyMarkup
       await commitRemovedAttachments()
     } finally {
-      loading = false
+      submitting = false
     }
   }
 
@@ -823,7 +824,7 @@
       {showActions}
       {focusable}
       autofocus={autofocus ? 'end' : false}
-      loading={loading || fileUploads > 0 || loadingLinks}
+      loading={loading || submitting || fileUploads > 0 || loadingLinks}
       {boundary}
       {docClass}
       objectSpace={space}
