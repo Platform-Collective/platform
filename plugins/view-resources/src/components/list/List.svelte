@@ -247,7 +247,7 @@
     return newQuery
   }
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ content: Doc[], check: { docs: Doc[], value: boolean } }>()
 
   $: dispatch('content', docs)
 

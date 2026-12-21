@@ -274,7 +274,6 @@ export interface DomainResult<T = any> {
 /**
  * @public
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface TxResult {}
 
 /**

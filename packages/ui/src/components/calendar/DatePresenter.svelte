@@ -43,7 +43,7 @@
   export let label = ui.string.DueDate
   export let detail = ui.string.NeedsToBeCompletedByThisDate
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ change: number | null | undefined, resize: number | undefined }>()
 
   const today: Date = new Date(Date.now())
   let currentDate: Date | null = null
@@ -120,7 +120,7 @@
     <div class="btn-icon {iconModifier}" class:buttonIconNoLabel={!shouldShowLabel}>
       <Icon
         icon={icon ?? (iconModifier === 'overdue' && !shouldIgnoreOverdue ? DPCalendarOver : DPCalendar)}
-        size={'full'}
+        size="full"
       />
     </div>
   {/if}

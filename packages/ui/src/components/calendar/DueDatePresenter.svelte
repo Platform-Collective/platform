@@ -32,6 +32,7 @@
   export let size: ButtonSize = 'medium'
   export let width: string | undefined = 'auto'
 
+  let iconModifier: ReturnType<typeof getDueDateIconModifier> | 'today'
   const mountedDay = localDayStart()
   $: dayClock = shouldRender && value !== null && !shouldIgnoreOverdue ? localDay : undefined
   $: today = new Date($dayClock ?? mountedDay)

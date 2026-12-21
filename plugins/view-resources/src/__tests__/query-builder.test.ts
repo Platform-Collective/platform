@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Class, DocumentQuery, Doc, Ref } from '@hcengineering/core'
 import type { Filter, FilterMode } from '@hcengineering/view'
 import { makeFilterQuery, type ResourceResolver } from '../filter/query-builder'

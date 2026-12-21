@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { DocumentQuery, Ref, Space, WithLookup } from '@hcengineering/core'
+  import { DocumentQuery, Ref, Space, WithLookup, mergeQueries, type Status } from '@hcengineering/core'
   import { Asset, IntlString, translateCB } from '@hcengineering/platform'
   import { ComponentExtensions } from '@hcengineering/presentation'
+  import task from '@hcengineering/task'
   import { Issue, TrackerEvents } from '@hcengineering/tracker'
   import {
     Button,
@@ -31,6 +32,7 @@
     resetResultCount,
     searchHighlightEnabledStore,
     shouldShowSearchEmptyState,
+    statusStore,
     viewOptionStore,
     watchIssueDueDay
   } from '@hcengineering/view-resources'
@@ -152,19 +154,23 @@
   function countTarget(
     result: DocumentQuery<Issue>,
     selection: DueDateFilter | undefined,
-    date: Date
+    date: Date,
+    statuses: Status[]
   ): DocumentQuery<Issue> {
     if (selection !== undefined || result.$issueDueCalendar?.length === 0) return result
+    const unfinished = statuses
+      .filter(({ category }) => category !== task.statusCategory.Won && category !== task.statusCategory.Lost)
+      .map(({ _id }) => _id)
     const overdue = dueDateFilterQuery({ kind: 'overdue' }, date, 1)
     return {
-      ...result,
+      ...mergeQueries(result, { status: { $in: unfinished } }),
       $issueDueCalendar: [...(result.$issueDueCalendar ?? []), ...(overdue.$issueDueCalendar ?? [])]
     }
   }
 
   $: dueCountQuery =
     space === undefined && currentFilters && currentIssueCount >= 0
-      ? countTarget(resultQuery, selectedDueDate, now)
+      ? countTarget(resultQuery, selectedDueDate, now, $statusStore.array)
       : undefined
 
   $: if (title) {
@@ -253,7 +259,7 @@
       <GanttToolbarBar section="settings" />
       <FilterButton _class={tracker.class.Issue} {space} />
       {#if modeSelectorProps !== undefined && (viewOptions?.showQuickModeSelector ?? true) !== false}
-        <ModeSelector kind={'subtle'} props={modeSelectorProps} />
+        <ModeSelector kind="subtle" props={modeSelectorProps} />
       {/if}
       <SearchInputAdvanced
         value={searchRaw}

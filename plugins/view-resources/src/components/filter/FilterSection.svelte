@@ -48,8 +48,8 @@
     }
   }
   const targetClass = getTargetClass()
-  $: isState = targetClass === core.class.Status
-  const dispatch = createEventDispatcher()
+  const isState = targetClass === core.class.Status
+  const dispatch = createEventDispatcher<{ change: void, remove: void }>()
 
   async function getCountStates(ids: Array<Ref<Doc>>): Promise<number> {
     if (targetClass === undefined) {
@@ -186,7 +186,7 @@
       dispatch('remove')
     }}
   >
-    <div class="btn-icon"><Icon icon={IconClose} size={'small'} /></div>
+    <div class="btn-icon"><Icon icon={IconClose} size="small" /></div>
   </button>
 </div>
 

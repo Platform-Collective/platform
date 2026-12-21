@@ -71,7 +71,7 @@
   }
   filter.mode = filter.mode === undefined ? filter.modes[0] : filter.mode
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: void }>()
 
   let modes: FilterMode[] = []
 

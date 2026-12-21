@@ -47,7 +47,7 @@
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ change: DocumentQuery<Doc>, settled: { query: DocumentQuery<Doc>, source: DocumentQuery<Doc>, filters: Filter[] } }>()
   let requested = 0
 
   const account = getCurrentAccount()
@@ -189,7 +189,7 @@
 {#if showChipRow}
   <div class="filterbar-container">
     <div class="filters">
-      {#each $filterStore as filter, i}
+      {#each $filterStore as filter, i (filter.index)}
         <FilterSection
           {space}
           {filter}
@@ -203,7 +203,7 @@
         />
       {/each}
       <div class="add-filter">
-        <Button size={'small'} icon={IconAdd} kind={'ghost'} on:click={add} />
+        <Button size="small" icon={IconAdd} kind="ghost" on:click={add} />
       </div>
       <!-- Clear-all affordance for the legacy (non-Tracker) consumers that
            render their chips here. The Tracker path sets hideChips=true so
@@ -212,10 +212,10 @@
            FilterButton toggle (IconClose + view.string.ClearFilters). -->
       <div class="clear-filters">
         <Button
-          size={'small'}
+          size="small"
           icon={IconClose}
           label={view.string.ClearFilters}
-          kind={'ghost'}
+          kind="ghost"
           on:click={() => {
             setFilters([])
           }}
@@ -228,7 +228,7 @@
         <Button
           icon={view.icon.Views}
           label={view.string.SaveAs}
-          width={'fit-content'}
+          width="fit-content"
           on:click={async () => {
             await saveFilteredView()
           }}
@@ -237,7 +237,7 @@
           <Button
             icon={view.icon.Views}
             label={view.string.Save}
-            width={'fit-content'}
+            width="fit-content"
             on:click={async () => {
               await saveCurrentFilteredView($selectedFilterStore)
             }}
@@ -254,7 +254,7 @@
       <Button
         icon={view.icon.Views}
         label={view.string.SaveAs}
-        width={'fit-content'}
+        width="fit-content"
         on:click={async () => {
           await saveFilteredView()
         }}
@@ -263,7 +263,7 @@
         <Button
           icon={view.icon.Views}
           label={view.string.Save}
-          width={'fit-content'}
+          width="fit-content"
           on:click={async () => {
             await saveCurrentFilteredView($selectedFilterStore)
           }}
