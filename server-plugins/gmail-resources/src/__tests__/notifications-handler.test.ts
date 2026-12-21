@@ -38,6 +38,10 @@ import type { TriggerControl } from '@hcengineering/server-core'
 import serverNotification from '@hcengineering/server-notification'
 import { pushDocUpdateMessages } from '@hcengineering/server-activity-resources'
 import tracker, { IssuePriority, trackerId, type Issue, type IssueStatus } from '@hcengineering/tracker'
+import notificationDe from '../../../../plugins/notification-assets/lang/de.json'
+import notificationEn from '../../../../plugins/notification-assets/lang/en.json'
+import trackerDe from '../../../../plugins/tracker-assets/lang/de.json'
+import trackerEn from '../../../../plugins/tracker-assets/lang/en.json'
 
 const mockGetAllowedProviders = jest.fn()
 const mockGetContentByTemplate = jest.fn()
@@ -108,16 +112,8 @@ function makeNotification (id: string, type: string): TxCreateDoc<InboxNotificat
   )
 }
 
-addStringsLoader(notificationId, async (language) =>
-  language === 'de'
-    ? await import('../../../../plugins/notification-assets/lang/de.json')
-    : await import('../../../../plugins/notification-assets/lang/en.json')
-)
-addStringsLoader(trackerId, async (language) =>
-  language === 'de'
-    ? await import('../../../../plugins/tracker-assets/lang/de.json')
-    : await import('../../../../plugins/tracker-assets/lang/en.json')
-)
+addStringsLoader(notificationId, async (language) => (language === 'de' ? notificationDe : notificationEn))
+addStringsLoader(trackerId, async (language) => (language === 'de' ? trackerDe : trackerEn))
 
 describe('NotificationsHandler', () => {
   const originalFetch = globalThis.fetch
