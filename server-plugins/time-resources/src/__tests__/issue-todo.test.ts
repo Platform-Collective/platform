@@ -461,8 +461,11 @@ describe('issue todo status automation', () => {
       const manualTodo = createManualTodo(control, automaticTodo)
 
       await OnToDoCreate([automaticTodo, manualTodo], control)
+      const plannerNotifications = getPlannerNotifications(control.apply as jest.Mock)
+      expect(plannerNotifications).toHaveLength(2)
+      expect(new Set(plannerNotifications.map((tx) => tx.objectId)).size).toBe(2)
       const issueNotification = await createIssueNotification(control, issue, control.txes[0] as TxCUD<Issue>)
-      const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(control.apply as jest.Mock)])
+      const deliveries = await deliver(control, [issueNotification, ...plannerNotifications])
 
       expect(deliveries).toEqual(
         expectedReasons.map((subject) => ({ subject, to: [RECIPIENT_EMAIL] }))
@@ -498,8 +501,11 @@ describe('issue todo status automation', () => {
     apply.mockClear()
 
     await OnToDoCreate([automaticTodo, manualTodo], control)
+    const plannerNotifications = getPlannerNotifications(apply)
+    expect(plannerNotifications).toHaveLength(2)
+    expect(new Set(plannerNotifications.map((tx) => tx.objectId)).size).toBe(2)
     const issueNotification = await createIssueNotification(control, issue, createTx)
-    const deliveries = await deliver(control, [issueNotification, ...getPlannerNotifications(apply)])
+    const deliveries = await deliver(control, [issueNotification, ...plannerNotifications])
 
     expect(deliveries).toEqual([
       { subject: ISSUE_ASSIGNEE_TYPE, to: [RECIPIENT_EMAIL] },
