@@ -6,6 +6,7 @@ import type { Class, Doc, Ref, Space, WorkspaceUuid } from '@hcengineering/core'
 import { EmptyMarkup } from '@hcengineering/text'
 import { setMetadata } from '@hcengineering/platform'
 import presentation, { type getFileStorage, setUploadGuard } from '@hcengineering/presentation'
+import type { FileUploadCallbackParams } from '@hcengineering/uploader'
 import { tick } from 'svelte'
 import AttachmentRefInput from '../components/AttachmentRefInput.svelte'
 import { inserted } from './inline-image-fixture'
@@ -28,6 +29,12 @@ const mockRemoveCollection = jest.fn<
   Promise<void>,
   [Ref<Class<Attachment>>, Ref<Space>, Ref<Attachment>, Ref<Doc>, Ref<Class<Doc>>, string]
 >(async () => {})
+const mockGetResource = jest.fn()
+
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  getResource: mockGetResource
+}))
 
 jest.mock('../../../../packages/presentation/src/filetypes', () => ({ getFileMetadata: async () => ({}) }))
 jest.mock('@hcengineering/presentation', () => ({
@@ -64,7 +71,9 @@ jest.mock('@hcengineering/ui', () => ({
     callback(value, event)
   }
 }))
-jest.mock('@hcengineering/uploader', () => ({ getUploadHandlers: () => [] }))
+jest.mock('@hcengineering/uploader', () => ({
+  getUploadHandlers: () => [{ order: 1, label: 'external', icon: {}, handler: 'external' }]
+}))
 jest.mock('../components/AttachmentPresenter.svelte', () =>
   jest.requireActual('../../../../packages/presentation/src/__tests__/EmptyNode.svelte')
 )
@@ -96,6 +105,7 @@ describe('comment composer file handling', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    mockGetResource.mockReset()
     uploadFile.mockImplementation(async () => {})
     mockAddCollection.mockReset().mockResolvedValue(undefined)
     mockRemoveCollection.mockReset().mockResolvedValue(undefined)
@@ -171,6 +181,21 @@ describe('comment composer file handling', () => {
       lastModified: 1,
       metadata: { inlineImage: true }
     }
+  }
+
+  async function startExternalUpload (): Promise<(params: FileUploadCallbackParams) => Promise<void>> {
+    let completion: ((params: FileUploadCallbackParams) => Promise<void>) | undefined
+    mockGetResource.mockImplementation(async () => async (options: { onFileUploaded: typeof completion }) => {
+      completion = options.onFileUploaded
+    })
+    composer.$set({ showActions: true })
+    await settle()
+    const action = target.querySelector('button')
+    if (action === null) throw new Error('Missing external upload action')
+    action.click()
+    await settle()
+    if (completion === undefined) throw new Error('Missing external upload callback')
+    return completion
   }
 
   it('disables send and Enter and empties the draft after removing the only inline image', async () => {
@@ -745,6 +770,29 @@ describe('comment composer file handling', () => {
 
     expect(storage.deleteFile).toHaveBeenCalledWith('token', 'workspace', uuid)
   })
+
+  it.each(['destroy', 'object change', 'workspace change'] as const)(
+    'cleans up an external upload after %s',
+    async (scenario) => {
+      const complete = await startExternalUpload()
+      const update = jest.fn()
+      composer.$on('update', update)
+      const uuid = `external-${scenario}` as Attachment['file']
+      if (scenario === 'destroy') {
+        composer.$destroy()
+      } else if (scenario === 'object change') {
+        composer.$set({ objectId: 'other-issue' as Ref<Doc> })
+      } else {
+        setMetadata(presentation.metadata.WorkspaceUuid, 'other-workspace' as WorkspaceUuid)
+        setMetadata(presentation.metadata.Token, 'other-token')
+      }
+
+      await complete({ uuid, name: 'external.txt', file: new File(['file'], 'external.txt'), metadata: {} })
+
+      expect(storage.deleteFile).toHaveBeenCalledWith('token', 'workspace', uuid)
+      expect(update).not.toHaveBeenCalled()
+    }
+  )
 
   it('deletes an upload in its original workspace after a workspace switch', async () => {
     let finishUpload: (() => void) | undefined
