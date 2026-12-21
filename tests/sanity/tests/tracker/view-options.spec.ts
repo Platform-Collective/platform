@@ -23,7 +23,9 @@ test('keeps localized view option controls inside a narrow menu', async ({ page 
     .locator('.viewoption-other > .overflow-label')
     .filter({ hasText: 'Summe der Schätzungen in Gruppen anzeigen' })
   await expect(longLabel).toBeVisible()
-  await expect.poll(async () => await longLabel.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(20)
+  await expect
+    .poll(async () => await longLabel.evaluate((element) => element.getBoundingClientRect().height))
+    .toBeGreaterThan(20)
 
   const menuBox = await menu.boundingBox()
   expect(menuBox).not.toBeNull()

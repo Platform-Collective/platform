@@ -1,10 +1,11 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { compile, preprocess } from 'svelte/compiler'
 import sveltePreprocess from 'svelte-preprocess'
+
+const { readFileSync } = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('node:fs')
+const { resolve } = jest.requireActual<{ resolve: (...paths: string[]) => string }>('node:path')
 
 const viewOptionsFilename = resolve('src/components/ViewOptions.svelte')
 
