@@ -35,7 +35,12 @@
     "@types/jest": "^30.0.0",
     "eslint-plugin-svelte": "^3.23.0",
     "eslint-config-love": "^157.0.0",
+    "@hcengineering/account-client": "workspace:^0.7.25",
     "@hcengineering/mongo": "workspace:^0.7.16",
+    "@hcengineering/model": "workspace:^0.7.17",
+    "@hcengineering/model-all": "workspace:^0.7.0",
+    "@hcengineering/model-server-tracker": "workspace:^0.7.0",
+    "@hcengineering/model-server-activity": "workspace:^0.7.0",
     "@hcengineering/postgres": "workspace:^0.7.23",
     "@hcengineering/postgres-base": "workspace:^0.7.18"
   },
