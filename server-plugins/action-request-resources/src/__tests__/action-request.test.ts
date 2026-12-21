@@ -666,7 +666,7 @@ describe('action request counters and update bookkeeping', () => {
     expect(txes[0]).toEqual(
       expect.objectContaining({
         modifiedBy: core.account.System,
-        operations: { resolvedOn: expect.any(Number) }
+        operations: expect.objectContaining({ resolvedOn: expect.any(Number), nextReminderOn: null })
       })
     )
     expect(txes[1]).toEqual(
@@ -709,10 +709,15 @@ describe('action request counters and update bookkeeping', () => {
     expect(counterValues(txes)).toEqual([1])
   })
 
-  it('does not emit follow-up transactions for dueDate-only or System updates', async () => {
+  it('reschedules a new due date while leaving System updates alone', async () => {
     const request = makeRequest('request')
     const { control, factory } = makeWorkspace({ requests: [request] })
-    expect(await applyPostedUpdate(control, factory, request, { dueDate: 123 }, requesterSocial)).toEqual([])
+    const changes = await applyPostedUpdate(control, factory, request, { dueDate: 123 }, requesterSocial)
+    expect(changes).toEqual([
+      expect.objectContaining({
+        operations: expect.objectContaining({ nextReminderOn: expect.any(Number), reminderScheduleId: expect.any(String) })
+      })
+    ])
     expect(
       await applyPostedUpdate(control, factory, request, { status: ActionRequestStatus.Completed }, core.account.System)
     ).toEqual([])
