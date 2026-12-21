@@ -15,10 +15,13 @@
 // SPDX-License-Identifier: EPL-2.0
 //
 
-import activity from '@hcengineering/activity'
+import activity, { type DocUpdateMessage } from '@hcengineering/activity'
 import chunter from '@hcengineering/chunter'
 import contact from '@hcengineering/contact'
 import core, {
+  DOMAIN_TX,
+  MeasureMetricsContext,
+  TxProcessor,
   type AccountUuid,
   type Class,
   type Data,
@@ -32,7 +35,8 @@ import gmail from '@hcengineering/gmail'
 import notification, { notificationId, type InboxNotification } from '@hcengineering/notification'
 import { addStringsLoader } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
-import { IssuePriority } from '@hcengineering/tracker'
+import { pushDocUpdateMessages } from '@hcengineering/server-activity-resources'
+import tracker, { IssuePriority, type Issue, type IssueStatus } from '@hcengineering/tracker'
 
 const mockGetAllowedProviders = jest.fn()
 const mockGetContentByTemplate = jest.fn()
@@ -310,6 +314,101 @@ describe('NotificationsHandler', () => {
       }
     }
   )
+
+  it.each([
+    { scenario: 'creation', prior: 'Todo' },
+    { scenario: 'earlier update', prior: 'Review' },
+    { scenario: 'same timestamp' },
+    { scenario: 'missing trigger' },
+    { scenario: 'nonmember' },
+    { scenario: 'other project status' },
+    { scenario: 'different issue transaction' }
+  ])('renders the previous status from a real status-only edit: $scenario', async ({ scenario, prior }) => {
+    const type = 'tracker:notification:Issue_status'
+    const factory = new TxFactory(core.account.System)
+    const issueId = ISSUE as Ref<Issue>
+    const todo = 'todo' as Ref<IssueStatus>
+    const review = 'review' as Ref<IssueStatus>
+    const doing = 'doing' as Ref<IssueStatus>
+    const done = 'done' as Ref<IssueStatus>
+    const otherProject = 'other-project' as Ref<Space>
+    const created = factory.createTxCreateDoc(
+      tracker.class.Issue, PROJECT, { title: 'Topic', status: todo } as Data<Issue>, issueId, 10
+    )
+    const earlier = factory.createTxUpdateDoc(tracker.class.Issue, PROJECT, issueId, { status: review },
+      undefined, scenario === 'same timestamp' ? 50 : 40)
+    const edit = factory.createTxUpdateDoc(tracker.class.Issue, PROJECT, issueId, { status: doing }, undefined, 50)
+    const subsequent = factory.createTxUpdateDoc(tracker.class.Issue, PROJECT, issueId, { status: done }, undefined, 60)
+    const issue = { ...TxProcessor.createDoc2Doc(created), identifier: 'MAIL-22', status: done }
+    const hierarchy = {
+      isDerived: (clazz: unknown, parent: unknown) => clazz === parent,
+      classHierarchyMixin: () => ({}),
+      getClass: jest.fn(),
+      getAllAttributes: () => new Map(),
+      findAttribute: () => ({ type: { to: tracker.class.IssueStatus } })
+    }
+    const ctx = new MeasureMetricsContext('issue-mail', {})
+    const producer = { txFactory: factory, hierarchy, ctx } as unknown as Parameters<typeof pushDocUpdateMessages>[1]
+    const [activityTx] = await pushDocUpdateMessages(ctx, producer, [], issue, edit)
+    expect(activityTx._class).toBe(core.class.TxCreateDoc)
+    const message = TxProcessor.createDoc2Doc(activityTx as TxCreateDoc<DocUpdateMessage>)
+    expect(message.txId).toBe(edit._id)
+    expect(message.attributeUpdates?.set).toEqual([doing])
+    expect(message.attributeUpdates?.prevValue).toBeUndefined()
+
+    const transactions = [
+      subsequent,
+      ...(scenario === 'missing trigger' ? [] : [{
+        ...edit,
+        objectId: scenario === 'different issue transaction' ? 'different-issue' as Ref<Issue> : edit.objectId
+      }]),
+      ...(scenario === 'earlier update' || scenario === 'same timestamp' ? [earlier] : []),
+      created
+    ]
+    const statuses = [
+      { _id: todo, name: 'Todo', space: scenario === 'other project status' ? otherProject : core.space.Model },
+      { _id: review, name: 'Review', space: core.space.Model },
+      { _id: doing, name: 'In progress', space: core.space.Model }
+    ].map((status) => ({ ...status, _class: core.class.Status, ofAttribute: tracker.attribute.IssueStatus }))
+    const project = {
+      _id: PROJECT, _class: tracker.class.Project, members: scenario === 'nonmember' ? [] : [RECIPIENT],
+      archived: false, private: true
+    }
+    const findAll = async (_ctx: unknown, clazz: string, query: Record<string, unknown>): Promise<unknown[]> => {
+      if (clazz === ISSUE_CLASS) return [issue]
+      if (clazz === activity.class.ActivityMessage) return [message]
+      if (clazz === tracker.class.Project) return [project]
+      if (clazz === core.class.Status) return statuses.filter(({ _id }) => _id === query._id)
+      return []
+    }
+    const rawFindAll = jest.fn(async (domain: string, query: Record<string, unknown>) => {
+      if (domain !== DOMAIN_TX) return [{ value: EMAIL }]
+      if (typeof query._id === 'string') return transactions.filter(({ _id }) => _id === query._id)
+      const before = query.modifiedOn as { $lte: number }
+      return transactions.filter(({ objectId, modifiedOn }) => objectId === query.objectId && modifiedOn <= before.$lte)
+    })
+    const tx = makeNotification('status-history', type)
+    Object.assign(tx.attributes, { attachedTo: message._id, objectClass: ISSUE_CLASS })
+    tx.objectClass = notification.class.ActivityInboxNotification
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+    const contextCache = new Map([[CACHE_KEY, new Map([[tx.objectId, [gmail.providers.EmailNotificationProvider]]])]])
+    const control = {
+      ctx, contextCache, lowLevel: { rawFindAll }, findAll, hierarchy, modelDb: { getObject: jest.fn() }
+    } as unknown as TriggerControl
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler([tx], control)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const mail = JSON.parse(fetchMock.mock.calls[0][1].body as string)
+    const transition = prior === undefined ? 'In progress' : `${}prior} → In progress`
+    expect(mail.text.split('\n')).toContain(`Status: ${}transition}`)
+    expect(mail.html).toContain(`<strong>Status</strong>: ${}transition}`)
+    if (scenario === 'nonmember') {
+      expect(rawFindAll.mock.calls.some(([domain]) => domain === DOMAIN_TX)).toBe(false)
+    }
+  })
 
   it('sends no email for a suppressed notification even when the settings fallback would enable it', async () => {
     const tx = makeNotification('suppressed-only', DUE_DATE_TYPE)
