@@ -373,9 +373,14 @@ export interface IssueFieldHistoryEvent {
 }
 
 /** @public */
-export type IssueFieldHistoryUnsupported = 'unavailable' | 'multiple-creates' | 'changed'
+export type IssueFieldHistoryUnsupported = 'unavailable' | 'changed'
 
-/** Events are restricted to the issue's project at read time; an empty page can still have a next cursor. @public */
+/**
+ * Events are restricted to the issue's project at read time. History is unavailable when this project's
+ * transactions contain a removal, a move out of the project, or multiple creates for the issue.
+ * An empty page can still have a next cursor.
+ * @public
+ */
 export interface IssueFieldHistoryResult {
   events: IssueFieldHistoryEvent[]
   nextCursor?: string

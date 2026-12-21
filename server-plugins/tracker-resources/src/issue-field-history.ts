@@ -72,6 +72,19 @@ export function extractIssueFieldEvents (tx: Tx): IssueFieldHistoryEvent[] {
   return events
 }
 
+function leavesSpace (tx: Tx, objectSpace: Ref<Project>): boolean {
+  if (tx._class === core.class.TxRemoveDoc) return true
+  if (tx._class !== core.class.TxUpdateDoc) return false
+  const operations = (tx as TxUpdateDoc<Issue>).operations as Record<string, unknown>
+  return (
+    (hasOwn(operations, 'space') && operations.space !== objectSpace) ||
+    Object.entries(operations).some(
+      ([operator, value]) =>
+        operator.startsWith('$') && hasOwn(value, 'space') && (value as Record<string, unknown>).space !== objectSpace
+    )
+  )
+}
+
 function unsupported (reason: IssueFieldHistoryUnsupported): IssueFieldHistoryResult {
   return { events: [], unsupported: reason }
 }
@@ -104,6 +117,32 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
     return project === undefined ? undefined : { issue, project }
   }
 
+  private async hasAmbiguousHistory (
+    ctx: MeasureContext<SessionData>,
+    query: DocumentQuery<Tx>,
+    objectSpace: Ref<Project>
+  ): Promise<boolean> {
+    let creates = 0
+    let cursor: string | undefined
+    do {
+      // Scan by transaction ID. Marker detection does not depend on chronological order.
+      const markerProjection = { _class: 1, operations: 1 } as const
+      const page = await findPage(
+        core.class.Tx,
+        query,
+        { limit: 100, cursor, projection: markerProjection },
+        async (pagination, sort, projection, limit) =>
+          await this.provideFindAll(ctx, core.class.Tx, query, { pagination, sort, projection, limit })
+      )
+      for (const tx of page.docs) {
+        if (leavesSpace(tx, objectSpace)) return true
+        if (tx._class === core.class.TxCreateDoc && ++creates > 1) return true
+      }
+      cursor = page.nextCursor
+    } while (cursor !== undefined)
+    return false
+  }
+
   private async readHistory (ctx: MeasureContext<SessionData>, params: DomainParams): Promise<IssueFieldHistoryResult> {
     const { issueId, limit = 100, cursor } = params
     if (
@@ -118,10 +157,7 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
     }
     if (ctx.contextData.account.role === AccountRole.DocGuest) return unsupported('unavailable')
     const before = await this.readIssue(ctx, issueId as Ref<Issue>)
-    const createdOn = before?.issue.createdOn
-    if (before === undefined || createdOn === undefined || !Number.isFinite(createdOn)) {
-      return unsupported('unavailable')
-    }
+    if (before === undefined) return unsupported('unavailable')
 
     const query: DocumentQuery<Tx> = {
       objectId: issueId,
@@ -136,29 +172,17 @@ export class IssueFieldHistoryMiddleware extends BaseMiddleware implements Middl
         await this.provideFindAll(ctx, core.class.Tx, query, { pagination, sort, projection, limit: fetchLimit })
     )
 
-    // The public ambiguity status depends only on lifecycle markers visible to the caller.
-    const creates = await this.provideFindAll(
-      ctx,
-      core.class.Tx,
-      { _class: core.class.TxCreateDoc, objectId: issueId, objectClass: tracker.class.Issue },
-      { limit: 2, projection: { _id: 1 } }
-    )
-    const removes = await this.provideFindAll(
-      ctx,
-      core.class.Tx,
-      { _class: core.class.TxRemoveDoc, objectId: issueId, objectClass: tracker.class.Issue },
-      { limit: 1, projection: { _id: 1 } }
-    )
+    const ambiguous = await this.hasAmbiguousHistory(ctx, query, before.project._id)
     const after = await this.readIssue(ctx, issueId as Ref<Issue>)
     if (after === undefined) return unsupported('unavailable')
     if (
       after.project._id !== before.project._id ||
-      after.issue.createdOn !== before.issue.createdOn ||
+      !Object.is(after.issue.createdOn, before.issue.createdOn) ||
       after.issue.createdBy !== before.issue.createdBy
     ) {
       return unsupported('changed')
     }
-    if (creates.length > 1 || removes.length > 0) return unsupported('unavailable')
+    if (ambiguous) return unsupported('unavailable')
     return {
       events: page.docs.flatMap((tx) => extractIssueFieldEvents(tx)),
       ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {})

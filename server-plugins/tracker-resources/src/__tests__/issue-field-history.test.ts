@@ -23,7 +23,7 @@ import core, {
   type TxUpdateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { BaseMiddleware, type PipelineContext, type ServerFindOptions } from '@hcengineering/server-core'
+import { BaseMiddleware, isAfterCursor, type PipelineContext, type ServerFindOptions } from '@hcengineering/server-core'
 import tracker, {
   type Issue,
   type IssueFieldHistoryResult,
@@ -66,8 +66,6 @@ function creates (count: number, objectSpace: Ref<Project> = PROJECT_A): Array<T
 
 class HistoryStorage extends BaseMiddleware {
   readonly txes: Tx[] = []
-  creates = creates(1)
-  removes: Tx[] = []
   issueId = ISSUE
   issueSpace = PROJECT_A
   issueSequence: Array<Ref<Project>> = []
@@ -97,37 +95,22 @@ class HistoryStorage extends BaseMiddleware {
       const visible = this.readable && [PROJECT_A, PROJECT_B].includes(query._id as Ref<Project>)
       return toFindResult((visible ? [{ _id: query._id, _class: tracker.class.Project }] : []) as unknown as T[])
     }
-    if (query._class === core.class.TxCreateDoc) {
-      expect(query).toEqual({
-        _class: core.class.TxCreateDoc,
-        objectId: this.issueId,
-        objectClass: tracker.class.Issue
-      })
-      expect(options).toEqual({ limit: 2, projection: { _id: 1 } })
-      return toFindResult(this.creates.slice(0, options?.limit) as unknown as T[])
-    }
-    if (query._class === core.class.TxRemoveDoc) {
-      expect(query).toEqual({
-        _class: core.class.TxRemoveDoc,
-        objectId: this.issueId,
-        objectClass: tracker.class.Issue
-      })
-      expect(options).toEqual({ limit: 1, projection: { _id: 1 } })
-      return toFindResult(this.removes.slice(0, options?.limit) as unknown as T[])
-    }
-    this.pageLimits.push(options?.limit)
+    expect(query).toEqual({ objectId: this.issueId, objectClass: tracker.class.Issue, objectSpace: this.issueSpace })
+    if (options?.projection === undefined) this.pageLimits.push(options?.limit)
     let result = this.txes.filter((raw) => {
       const tx = raw as TxUpdateDoc<Issue>
       return (
         tx.objectId === query.objectId && tx.objectClass === query.objectClass && tx.objectSpace === query.objectSpace
       )
     })
-    result.sort((left, right) => right.modifiedOn - left.modifiedOn || right._id.localeCompare(left._id))
-    const values = options?.pagination?.values
-    if (values !== undefined) {
-      result = result.filter(
-        (tx) => tx.modifiedOn < (values[0] as number) || (tx.modifiedOn === values[0] && tx._id < (values[1] as string))
+    const pagination = options?.pagination
+    if (pagination !== undefined) {
+      result.sort((left, right) =>
+        options?.sort?.modifiedOn === undefined
+          ? left._id.localeCompare(right._id)
+          : right.modifiedOn - left.modifiedOn || right._id.localeCompare(left._id)
       )
+      result = result.filter((tx) => isAfterCursor(tx, pagination))
     }
     return toFindResult(result.slice(0, options?.limit) as unknown as T[])
   }
@@ -250,13 +233,25 @@ describe('issue field history domain read', () => {
 
     storage.issueSequence = [PROJECT_A, PROJECT_B]
     expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'changed' })
-    storage.creates = creates(2, PROJECT_B)
     storage.issueSpace = PROJECT_B
+    storage.txes.push(...creates(2, PROJECT_B))
     expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'unavailable' })
-    storage.creates = creates(1, PROJECT_B)
-    storage.removes = [factory.createTxRemoveDoc(tracker.class.Issue, PROJECT_B, ISSUE)]
+    storage.txes.pop()
+    storage.txes.push(factory.createTxRemoveDoc(tracker.class.Issue, PROJECT_B, ISSUE))
     expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'unavailable' })
     storage.readable = false
     expect(await read({ issueId: ISSUE })).toEqual({ events: [], unsupported: 'unavailable' })
+  })
+
+  it('detects an operator move-out beyond the first batch of markers', async () => {
+    const { storage, read } = await setup()
+    for (let index = 0; index < 101; index++) {
+      storage.txes.push(update(`tx-${index.toString().padStart(3, '0')}`, { estimation: index }))
+    }
+    storage.txes.push(update('tx-z', { $set: { space: PROJECT_A } } as unknown as DocumentUpdate<Issue>))
+    const first = await read({ issueId: ISSUE, limit: 1 })
+    expect(first.nextCursor).toBeDefined()
+    storage.txes.push(update('tx-zz', { $set: { space: PROJECT_B } } as unknown as DocumentUpdate<Issue>))
+    expect(await read({ issueId: ISSUE, limit: 1 })).toEqual({ events: [], unsupported: 'unavailable' })
   })
 })
