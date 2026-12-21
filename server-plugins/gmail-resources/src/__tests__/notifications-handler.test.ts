@@ -69,9 +69,11 @@ jest.mock('@hcengineering/server-notification-resources', () => ({
       >('@hcengineering/server-notification-resources')
       .notificationMailMarkupToText(markup),
   mailTranslationLanguage: (locale?: string): string | undefined =>
-    jest.requireActual<{ mailTranslationLanguage: (locale?: string) => string | undefined }>(
-      '@hcengineering/server-notification-resources'
-    ).mailTranslationLanguage(locale),
+    jest
+      .requireActual<{
+        mailTranslationLanguage: (locale?: string) => string | undefined
+      }>('@hcengineering/server-notification-resources')
+      .mailTranslationLanguage(locale),
   getAllowedProviders: (...args: unknown[]) => mockGetAllowedProviders(...args),
   getNotificationLink: async () => 'https://app.example.test/issue/MAIL-22?tab=history&message=test',
   getContentByTemplate: (...args: unknown[]) => mockGetContentByTemplate(...args),
