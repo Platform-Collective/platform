@@ -402,7 +402,13 @@
 
 <ComponentExtensions
   extension={chunter.extensions.ChatMessageInput}
-  props={{ object, content: inputContent, chatMessage, withTypingInfo, onMessageCreated: registerMessageCreatedHandler }}
+  props={{
+    object,
+    content: inputContent,
+    chatMessage,
+    withTypingInfo,
+    onMessageCreated: registerMessageCreatedHandler
+  }}
 />
 
 {#if withTypingInfo}
