@@ -63,6 +63,9 @@
     </div>
     {#if notify}<div class="marker" />{/if}
   {/if}
+  {#if disabledReason !== undefined}
+    <span class="app-label"><Label {label} /></span>
+  {/if}
 </button>
 {#if disabledReason !== undefined}
   <span id={descriptionId} class="app-description"><Label label={disabledReason} /></span>
@@ -152,6 +155,7 @@
     }
   }
 
+  .app-label,
   .app-description {
     position: absolute;
     width: 1px;
