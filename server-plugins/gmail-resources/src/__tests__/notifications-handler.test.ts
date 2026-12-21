@@ -15,8 +15,10 @@
 // SPDX-License-Identifier: EPL-2.0
 //
 
+import activity from '@hcengineering/activity'
 import core, {
   type AccountUuid,
+  type Class,
   type Data,
   type Doc,
   type Ref,
@@ -57,6 +59,7 @@ import gmailResources from '../index'
 
 const RECIPIENT = 'recipient' as AccountUuid
 const EMAIL = 'recipient@example.test'
+const ISSUE_CLASS = 'tracker:class:Issue' as Ref<Class<Doc>>
 const ISSUE = 'issue' as Ref<Doc>
 const DUE_DATE_TYPE = 'tracker:notification:Issue_dueDate'
 const SUMMARY_TYPE = 'tracker:ids:DependencyShiftedNotification'
@@ -127,6 +130,54 @@ describe('NotificationsHandler', () => {
       to: [EMAIL]
     })
     expect(mockGetAllowedProviders).toHaveBeenCalledTimes(1)
+  })
+
+  it('leads issue mail with the status transition before earlier comments', async () => {
+    const type = 'tracker:notification:Issue_status'
+    const message = {
+      _id: 'status-change',
+      _class: activity.class.DocUpdateMessage,
+      attachedTo: ISSUE,
+      attachedToClass: ISSUE_CLASS,
+      objectId: ISSUE,
+      objectClass: ISSUE_CLASS,
+      action: 'update',
+      attributeUpdates: { attrKey: 'status', set: ['doing'], prevValue: 'todo' },
+      modifiedBy: core.account.System,
+      modifiedOn: 50
+    }
+    const tx = makeNotification('status-notification', type)
+    Object.assign(tx.attributes, { attachedTo: message._id, objectClass: ISSUE_CLASS })
+    tx.objectClass = notification.class.ActivityInboxNotification
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+    const contextCache = new Map([
+      [CACHE_KEY, new Map([[tx.objectId, [gmail.providers.EmailNotificationProvider]]])]
+    ])
+    const findAll = jest.fn(async (_ctx, clazz: string, query: Record<string, unknown>) => {
+      if (clazz === ISSUE_CLASS) return [{ _id: ISSUE, _class: ISSUE_CLASS, identifier: 'MAIL-22', status: 'doing' }]
+      if (clazz === activity.class.ActivityMessage) return [message]
+      if (clazz === core.class.Status) {
+        return [{ _id: query._id, name: query._id === 'todo' ? 'Todo' : 'In progress' }]
+      }
+      return []
+    })
+    const control = {
+      ctx: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
+      contextCache,
+      lowLevel: { rawFindAll: jest.fn().mockResolvedValue([{ value: EMAIL }]) },
+      findAll,
+      hierarchy: { isDerived: (clazz: unknown, parent: unknown) => clazz === parent },
+      modelDb: { getObject: jest.fn() }
+    } as unknown as TriggerControl
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler([tx], control)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const mail = JSON.parse(fetchMock.mock.calls[0][1].body as string)
+    expect(mail.text.split('\n').slice(0, 4)).toContain('Status: Todo → In progress')
+    expect(mail.html).toContain('In progress')
   })
 
   it('sends no email for a suppressed notification even when the settings fallback would enable it', async () => {
