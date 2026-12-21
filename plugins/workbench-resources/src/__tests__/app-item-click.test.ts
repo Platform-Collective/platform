@@ -214,6 +214,7 @@ describe.each([
     expect(button.disabled).toBe(false)
     expect(button.getAttribute('aria-disabled')).toBe('true')
     expect(button.tabIndex).toBe(0)
+    expect(button.querySelector('.app-label')?.textContent).toBe('Application')
     button.focus()
     expect(document.activeElement).toBe(button)
 
