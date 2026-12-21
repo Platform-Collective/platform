@@ -15,7 +15,7 @@
 <script lang="ts">
   import type { Asset, IntlString } from '@hcengineering/platform'
   import type { AnySvelteComponent } from '@hcengineering/ui'
-  import { Icon, Loading, tooltip } from '@hcengineering/ui'
+  import { Icon, Label, Loading, tooltip } from '@hcengineering/ui'
 
   export let label: IntlString
   export let icon: Asset | AnySvelteComponent
@@ -27,14 +27,14 @@
   export let notify: boolean = false
   export let navigator: boolean = false
   export let dataId: string | undefined = undefined
+  export let tooltipLabel: IntlString | undefined = undefined
+
+  $: disabledReason = disabled ? tooltipLabel : undefined
+  $: descriptionId = disabledReason === undefined ? undefined : `app-${label}-description`
 
   function clickHandler(event: MouseEvent): void {
     if (loading || disabled) {
       event.preventDefault()
-      event.stopImmediatePropagation()
-      return
-    }
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       event.stopImmediatePropagation()
     }
   }
@@ -48,9 +48,11 @@
   class:navigator
   id={'app-' + label}
   data-id={dataId}
-  disabled={loading || disabled}
-  use:tooltip={{ label }}
-  on:click|capture={clickHandler}
+  disabled={loading}
+  aria-disabled={loading || disabled}
+  aria-describedby={descriptionId}
+  use:tooltip={{ label: tooltipLabel ?? label, aria: disabledReason === undefined, focus: true }}
+  on:click={clickHandler}
   on:click
 >
   {#if loading}
@@ -62,6 +64,9 @@
     {#if notify}<div class="marker" />{/if}
   {/if}
 </button>
+{#if disabledReason !== undefined}
+  <span id={descriptionId} class="app-description"><Label label={disabledReason} /></span>
+{/if}
 
 <style lang="scss">
   .app {
@@ -74,9 +79,10 @@
     cursor: pointer;
     outline: none;
 
-    &.loading,
-    &.disabled {
+    &:disabled,
+    &[aria-disabled='true'] {
       cursor: default;
+      opacity: 0.5;
     }
 
     &.large {
@@ -144,6 +150,15 @@
     &.accented .icon-container {
       color: var(--primary-button-color);
     }
+  }
+
+  .app-description {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
   }
 
   .marker {
