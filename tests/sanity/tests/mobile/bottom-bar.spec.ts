@@ -89,7 +89,7 @@ test('compact chrome stays hidden through scroll-end changes and returns on reve
   await expect(navigation).toBeVisible()
 
   await page.setViewportSize({ width: 1440, height: 900 })
-  const shell = page.locator('.workbench-container')
+  const shell = page.locator('.workbench-container:not(.inner)')
   await expect(shell).not.toHaveClass(/compact-shell/)
   await list.hover()
   const beforeDesktopScroll = await list.evaluate((element) => element.scrollTop)
