@@ -1,26 +1,38 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
+import type * as Core from '@hcengineering/core'
 import type { Doc, DocumentQuery, Ref, Status } from '@hcengineering/core'
 import type { Issue } from '@hcengineering/tracker'
 import { resolvedLocationStore } from '@hcengineering/ui'
-import { resultIssueCountStore } from '@hcengineering/view-resources'
+import { filterStore, resultIssueCountStore } from '@hcengineering/view-resources'
 import type { Filter } from '@hcengineering/view'
 import view from '@hcengineering/view'
 import { tick } from 'svelte'
+import { get } from 'svelte/store'
 import type * as Store from 'svelte/store'
 
 import ModeSelector from '../../../../../view-resources/src/components/filter/ModeSelector.svelte'
+import List from '../../../../../view-resources/src/components/list/List.svelte'
 import IssuesView from '../IssuesView.svelte'
 
+let mockFilterSnapshot: Filter[] | undefined
 const mockQueries: DocumentQuery<Issue>[] = []
 const mockModeReads: DocumentQuery<Doc>[] = []
+interface ProjectionRead {
+  marker: string
+  ready: (docs: Doc[]) => void
+  failed: (error: Error) => void
+}
+const mockProjectionReads: ProjectionRead[] = []
 const mockStatusIds = ['open', 'won', 'lost', 'other'] as Ref<Status>[]
 jest.mock('@hcengineering/presentation', () => {
   const component = jest.requireActual<{ default: unknown }>('./CalendarCountStub.svelte').default
   return {
     ComponentExtensions: component,
+    reduceCalls: jest.requireActual<typeof Core>('@hcengineering/core').reduceCalls,
     getClient: () => ({
+      getHierarchy: () => ({ isDerived: () => false }),
       findAll: async (_class: string, query: DocumentQuery<Doc>) => {
         mockModeReads.push(query)
         return []
@@ -29,11 +41,21 @@ jest.mock('@hcengineering/presentation', () => {
     createQuery: () => {
       let last: string | undefined
       return {
-        query: (_class: string, query: DocumentQuery<Issue>) => {
+        query: (
+          _class: string,
+          query: DocumentQuery<Issue>,
+          ready: (docs: Doc[]) => void,
+          _options: object,
+          failed?: (error: Error) => void
+        ) => {
           const key = JSON.stringify(query)
           if (key === last) return false
           last = key
-          mockQueries.push(query)
+          if (typeof query.marker === 'string' && query.marker.startsWith('projection-')) {
+            mockProjectionReads.push({ marker: query.marker, ready, failed: (error) => failed?.(error) })
+          } else {
+            mockQueries.push(query)
+          }
           return true
         },
         unsubscribe: () => {
@@ -71,7 +93,7 @@ jest.mock('@hcengineering/view-resources', () => {
     InlineFilterChips: component,
     ViewletContentView: component,
     ViewletSettingButton: component,
-    filterStore: writable([]),
+    filterStore: writable((mockFilterSnapshot ??= [])),
     rawSearchTextStore: writable(''),
     resultIssueCountStore: count,
     resetResultCount: () => count.set(-1),
@@ -89,6 +111,17 @@ jest.mock('@hcengineering/view-resources', () => {
     watchIssueDueDay: () => () => {}
   }
 })
+jest.mock('../../../../../view-resources/src/components/list/ListCategories.svelte', () =>
+  jest.requireActual('./ProjectionRowsStub.svelte')
+)
+jest.mock('../../../../../view-resources/src/utils', () => ({ buildConfigLookup: () => ({}) }))
+jest.mock('../../../../../view-resources/src/viewOptions', () => ({
+  getResultOptions: async () => ({}),
+  getResultQuery: async () => ({})
+}))
+jest.mock('../../../../../view-resources/src/status', () => ({
+  statusStore: jest.requireActual<typeof Store>('svelte/store').readable({ array: [] })
+}))
 jest.mock('../../CreateIssue.svelte', () => ({}))
 jest.mock('../../gantt/GanttToolbarBar.svelte', () => ({}))
 jest.mock('../../SearchEmptyState.svelte', () => ({}))
@@ -108,6 +141,7 @@ beforeEach(() => {
   jest.useFakeTimers()
   mockQueries.length = 0
   mockModeReads.length = 0
+  mockProjectionReads.length = 0
   resolvedLocationStore.set({ path: [], query: {} })
 })
 
@@ -138,7 +172,7 @@ it('counts a settled target without a viewlet reply, cancels superseded targets 
     await tick()
     const button = target.querySelector<HTMLButtonElement>('[data-settle]')
     if (button === null) throw new Error('Expected the mounted filter bar')
-    button.click()
+    button.dispatchEvent(new CustomEvent('click', { detail: get(filterStore) }))
     await tick()
   }
   try {
@@ -171,6 +205,46 @@ it('offers only invertible modes when editing a reloaded due-date exclusion', as
   try {
     await tick()
     expect(mockModeReads.at(-1)?._id).toEqual({ $in: [view.filter.FilterIssueDueToday] })
+  } finally {
+    instance.$destroy()
+  }
+})
+
+it('retains rows after a refresh failure and clears them for a failed replacement', async () => {
+  const target = document.createElement('div')
+  const instance = new List({
+    target,
+    props: { _class: 'tracker:class:Issue', config: [], viewOptions: { groupBy: [] }, query: { marker: 'projection-old' } }
+  })
+  const rows = (): string[] =>
+    Array.from(target.querySelectorAll('[data-projected-row]'), (row) => row.textContent ?? '')
+  const last = (marker: string): ProjectionRead => {
+    const read = mockProjectionReads.filter((candidate) => candidate.marker === marker).at(-1)
+    if (read === undefined) throw new Error(`Expected the ${marker} read`)
+    return read
+  }
+  try {
+    await tick()
+    last('projection-old').ready([{ _id: 'old-row' } as Doc])
+    await tick()
+    expect(rows()).toEqual(['old-row'])
+    last('projection-old').failed(new Error('refresh failed'))
+    await tick()
+    expect(rows()).toEqual(['old-row'])
+    expect(target.querySelector('[role="alert"]')).not.toBeNull()
+
+    instance.$set({ query: { marker: 'projection-new' } })
+    await tick()
+    await tick()
+    last('projection-new').failed(new Error('replacement failed'))
+    await tick()
+    expect(rows()).toEqual([])
+    expect(target.querySelector('[role="alert"]')).not.toBeNull()
+
+    last('projection-new').ready([{ _id: 'new-row' } as Doc])
+    await tick()
+    expect(rows()).toEqual(['new-row'])
+    expect(target.querySelector('[role="alert"]')).toBeNull()
   } finally {
     instance.$destroy()
   }
