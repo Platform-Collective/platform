@@ -41,7 +41,7 @@ import {
   SpacePermissionsMiddleware,
   SpaceSecurityMiddleware
 } from '@hcengineering/middleware'
-import platform, { PlatformError, Severity, Status, type IntlString } from '@hcengineering/platform'
+import platform, { PlatformError, Severity, setMetadata, Status, type IntlString } from '@hcengineering/platform'
 import type { RateLimitInfo } from '@hcengineering/rpc'
 import {
   BaseMiddleware,
@@ -55,7 +55,7 @@ import {
   type SessionManager,
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
-import { generateToken } from '@hcengineering/server-token'
+import serverToken, { generateToken } from '@hcengineering/server-token'
 import express from 'express'
 import type { Server } from 'http'
 import { registerRPC } from '../rpc'
@@ -82,6 +82,7 @@ const PROTECTED_CLASS = 'test.class.Configuration' as Ref<Class<Doc>>
 const INTERFACE = 'test.interface.BulkInterface' as Ref<Interface<Doc>>
 const UNKNOWN_CLASS = 'test.class.Unknown' as Ref<Class<Doc>>
 const DOCUMENT = { class: EXAMPLE, attributes: {} }
+const TEST_SECRET = 'test-secret'
 
 interface StorageHooks {
   // Space reads by ID beyond this count reject; a request reads the space of a group before submission.
@@ -169,11 +170,12 @@ describe('bulk write HTTP', () => {
   let head: Middleware
   let operation: MeasureContext<SessionData>
   let spaces: TxFactory
-  const token = generateToken(USER, WORKSPACE)
-  const secondToken = generateToken(SECOND_USER, WORKSPACE)
-  const secondWorkspaceToken = generateToken(USER, SECOND_WORKSPACE)
+  const token = generateToken(USER, WORKSPACE, undefined, TEST_SECRET)
+  const secondToken = generateToken(SECOND_USER, WORKSPACE, undefined, TEST_SECRET)
+  const secondWorkspaceToken = generateToken(USER, SECOND_WORKSPACE, undefined, TEST_SECRET)
 
   beforeEach(async () => {
+    setMetadata(serverToken.metadata.Secret, TEST_SECRET)
     rateLimit = undefined
     hooks = {
       rejectSpaceLookupsAfter: Number.POSITIVE_INFINITY,

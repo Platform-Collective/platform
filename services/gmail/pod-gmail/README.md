@@ -34,7 +34,7 @@ Below is an example `.env` file for running the service locally:
 ```env
 PORT=8093
 ACCOUNTS_URL="http://127.0.0.1:3000"
-SECRET="secret"
+SECRET="replace-with-a-unique-token-secret"
 WATCH_TOPIC_NAME="test"
 Credentials={"web":{"client_id":"get_from_your_gmail_account","client_secret":"get_from_your_gmail_account","redirect_uris":["http://localhost:8088/signin/code"]}}
 MINIO_ENDPOINT="localhost"
