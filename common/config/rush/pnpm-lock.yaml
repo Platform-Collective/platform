@@ -35582,6 +35582,9 @@ importers:
         specifier: workspace:^0.7.0
         version: link:../../plugins/tracker
     devDependencies:
+      '@hcengineering/activity':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/activity
       '@hcengineering/platform-rig':
         specifier: workspace:^0.7.21
         version: link:../../foundations/utils/packages/platform-rig
