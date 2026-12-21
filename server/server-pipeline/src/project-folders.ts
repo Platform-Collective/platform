@@ -32,7 +32,7 @@ import {
   type ServerFindOptions,
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
-import tracker from '@hcengineering/tracker'
+import tracker, { type Project } from '@hcengineering/tracker'
 import workbench, {
   DOMAIN_PROJECT_FOLDER,
   PROJECT_FOLDER_OPERATION,
@@ -177,7 +177,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       if (typeof value === 'string' && this.isFolderClass(value as Ref<Class<Doc>>)) return forbidden()
       if (value !== null && typeof value === 'object' && !seen.has(value)) {
         seen.add(value)
-        pending.push(...Object.values(value))
+        for (const entry of Object.values(value)) pending.push(entry)
       }
     }
     return await this.provideFindAll(ctx, objectClass, query, options)
@@ -194,7 +194,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
   }
 
   override async groupBy<T, P extends Doc> (
-    ctx: MeasureContext,
+    ctx: MeasureContext<SessionData>,
     domain: Domain,
     field: string,
     query?: DocumentQuery<P>
@@ -329,7 +329,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       return folderId
     }
 
-    const projectId = requestId<Space>(params.projectId)
+    const projectId = requestId<Project>(params.projectId)
     const projects = await this.context.head?.findAll(ctx, tracker.class.Project, { _id: projectId })
     if (projects?.length !== 1) return forbidden()
     if (params.op === 'setHome') {
