@@ -119,6 +119,10 @@
 {/if}
 
 <style lang="scss">
+  img {
+    max-width: 100%;
+  }
+
   img.auto-height {
     height: auto;
   }
