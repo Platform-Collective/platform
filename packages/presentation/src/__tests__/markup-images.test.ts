@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { compileString } from 'sass'
 import { type WorkspaceUuid } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import { type FileStorage } from '@hcengineering/storage-client'
@@ -139,6 +142,13 @@ describe.each([
   })
 
   it('keeps rendered images within the text width', async () => {
+    const component = readFileSync(join(__dirname, '../components/markup/ImageNode.svelte'), 'utf8')
+    const scss = /<style[^>]*>([\s\S]*?)<\/style>/.exec(component)?.[1]
+    if (scss === undefined) throw new Error('Missing image styles')
+    const style = document.createElement('style')
+    // The Jest Svelte transformer strips component CSS, so compile the production SCSS explicitly.
+    style.textContent = compileString(scss).css
+    target.append(style)
     viewer = new Viewer({ target, props: { ...options, message: message({ src: DATA_SRC }) } })
     await tick()
 
