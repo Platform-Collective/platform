@@ -5,10 +5,7 @@ import { writable } from 'svelte/store'
 
 import AppItem from '../components/AppItem.svelte'
 
-type NavLinkConstructor = new (options: {
-  target: HTMLElement
-  props: { app: string }
-}) => { $destroy: () => void }
+type NavLinkConstructor = new (options: { target: HTMLElement; props: { app: string } }) => { $destroy: () => void }
 const NavLink = jest.requireActual<{ default: NavLinkConstructor }>(
   '../../../view-resources/src/components/navigator/NavLink.svelte'
 ).default
@@ -20,7 +17,7 @@ const mockNavigate = jest.fn()
 jest.mock('@hcengineering/ui', () => ({
   Icon: jest.requireActual('./SlotStub.svelte').default,
   Loading: jest.requireActual('./SlotStub.svelte').default,
-  get location () {
+  get location() {
     return mockLocation
   },
   locationToUrl: (location: Location) => `/${location.path.join('/')}`,
@@ -37,7 +34,7 @@ interface RenderedItem {
 
 const rendered: RenderedItem[] = []
 
-function render (props: { disabled?: boolean, loading?: boolean, size: 'large' | 'small' }): RenderedItem {
+function render(props: { disabled?: boolean; loading?: boolean; size: 'large' | 'small' }): RenderedItem {
   const target = document.createElement('div')
   document.body.appendChild(target)
   const navLink = new NavLink({ target, props: { app: 'tracker' } })
@@ -59,7 +56,7 @@ function render (props: { disabled?: boolean, loading?: boolean, size: 'large' |
   return result
 }
 
-function click (button: HTMLButtonElement, init: MouseEventInit = {}): MouseEvent {
+function click(button: HTMLButtonElement, init: MouseEventInit = {}): MouseEvent {
   const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init })
   button.dispatchEvent(event)
   return event
@@ -102,18 +99,21 @@ describe.each([
     expect(keyboardClick.defaultPrevented).toBe(true)
   })
 
-  test.each([{ ctrlKey: true }, { metaKey: true }])('preserves native modifier clicks: $ctrlKey $metaKey', (modifier) => {
-    const { anchor, button, appItem } = render({ size })
-    const action = jest.fn()
-    appItem.$on('click', action)
+  test.each([{ ctrlKey: true }, { metaKey: true }])(
+    'preserves native modifier clicks: $ctrlKey $metaKey',
+    (modifier) => {
+      const { anchor, button, appItem } = render({ size })
+      const action = jest.fn()
+      appItem.$on('click', action)
 
-    const event = click(button, modifier)
+      const event = click(button, modifier)
 
-    expect(anchor.href).toBe('http://localhost/workbench/workspace/tracker')
-    expect(action).not.toHaveBeenCalled()
-    expect(mockNavigate).not.toHaveBeenCalled()
-    expect(event.defaultPrevented).toBe(false)
-  })
+      expect(anchor.href).toBe('http://localhost/workbench/workspace/tracker')
+      expect(action).not.toHaveBeenCalled()
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(false)
+    }
+  )
 
   test('preserves native middle clicks', () => {
     const { button, appItem } = render({ size })

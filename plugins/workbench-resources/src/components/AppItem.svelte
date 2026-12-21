@@ -28,7 +28,7 @@
   export let navigator: boolean = false
   export let dataId: string | undefined = undefined
 
-  function clickHandler (event: MouseEvent): void {
+  function clickHandler(event: MouseEvent): void {
     if (loading || disabled) {
       event.preventDefault()
       event.stopImmediatePropagation()
