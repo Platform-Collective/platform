@@ -5,7 +5,7 @@ module.exports = {
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
   transform: {
     '^.+\\.ts$': 'ts-jest',
-    '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/config/jest/svelte-transformer.cjs'
+    '^.+\\.(svelte|js)$': '<rootDir>/config/jest/svelte-transformer.cjs'
   },
   moduleNameMapper: {
     '^@hcengineering/text$': '<rootDir>/../../foundations/core/packages/text-core/src/index.ts'
