@@ -28,6 +28,7 @@
   let alreadyRequested = 0
   let ready = false
   let loadFailed = false
+  let submissionFailed = false
 
   onMount(async () => {
     try {
@@ -74,10 +75,11 @@
   })
 
   async function create(): Promise<void> {
-    if (issue === undefined || requester === undefined) return
+    if (submissionFailed || issue === undefined || requester === undefined) return
     try {
       await createActionRequests(client, issue, message._id, requester, recipients, mentioned, dueDate)
     } catch (error) {
+      submissionFailed = true
       await showActionRequestError(actionRequest.string.CreateFailed, error)
       throw error
     }
@@ -88,7 +90,7 @@
   label={actionRequest.string.RequestResponse}
   okAction={create}
   okLabel={actionRequest.string.RequestResponse}
-  canSave={ready && issue !== undefined && requester !== undefined && recipients.length > 0}
+  canSave={ready && !submissionFailed && issue !== undefined && requester !== undefined && recipients.length > 0}
   width="medium"
   on:close
 >
