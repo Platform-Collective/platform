@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, { AccountRole, type Rank, type Ref, type Space } from '@hcengineering/core'
+import core, { setCurrentAccount, systemAccount, type Rank, type Ref, type Space } from '@hcengineering/core'
 import type { IntlString } from '@hcengineering/platform'
 import preference from '@hcengineering/preference'
 import type { AnyComponent } from '@hcengineering/ui'
@@ -46,12 +46,6 @@ const model: SpacesNavModel = {
 }
 const createDoc = jest.fn().mockResolvedValue(undefined)
 
-jest.mock('@hcengineering/core', () => ({
-  ...jest.requireActual<Record<string, unknown>>('@hcengineering/core'),
-  __esModule: true,
-  getCurrentAccount: () => ({ role: AccountRole.User })
-}))
-
 jest.mock('@hcengineering/presentation', () => ({
   getClient: () => ({ createDoc }),
   createQuery: () => ({
@@ -88,6 +82,7 @@ jest.mock('../project-folders', () => ({
 }))
 
 test('the project home and shortcut both star the same project', async () => {
+  setCurrentAccount(systemAccount)
   const target = document.createElement('div')
   const component = new SpacesNav({
     target,
