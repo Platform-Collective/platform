@@ -70,6 +70,14 @@ async function settle (): Promise<void> {
   for (let i = 0; i < 40; i++) await tick()
 }
 
+function deferred<T> (): { promise: Promise<T>, resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
 describe('comment composer file handling', () => {
   const revokeObjectURL = jest.fn()
   const uploadFile = jest.fn<Promise<void>, Parameters<ReturnType<typeof getFileStorage>['uploadFile']>>(async () => {})
@@ -92,6 +100,7 @@ describe('comment composer file handling', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {})
     jest.spyOn(console, 'trace').mockImplementation(() => {})
     setMetadata(presentation.metadata.WorkspaceUuid, 'workspace' as WorkspaceUuid)
+    setMetadata(presentation.metadata.Token, 'token')
     setMetadata(presentation.metadata.FileStorage, storage)
     URL.createObjectURL = jest.fn(() => 'blob:clipboard')
     URL.revokeObjectURL = revokeObjectURL
@@ -126,6 +135,7 @@ describe('comment composer file handling', () => {
     jest.restoreAllMocks()
     setUploadGuard(undefined)
     setMetadata(presentation.metadata.WorkspaceUuid, undefined)
+    setMetadata(presentation.metadata.Token, undefined)
     setMetadata(presentation.metadata.FileStorage, undefined)
   })
 
@@ -538,6 +548,49 @@ describe('comment composer file handling', () => {
 
     expect(storage.deleteFile).toHaveBeenCalledWith(expect.any(String), 'workspace', uploadFile.mock.calls[0][2])
     expect(inserted).toEqual([])
+  })
+
+  it('pins a queued upload and its cleanup to the selection workspace and token', async () => {
+    const releases: Array<() => void> = []
+    uploadFile.mockImplementation(async () => {
+      await new Promise<void>((resolve) => releases.push(resolve))
+    })
+    paste(Array.from({ length: 11 }, (_, i) => new File(['file'], `${i}.txt`, { type: 'text/plain' })))
+    await settle()
+    expect(uploadFile).toHaveBeenCalledTimes(10)
+
+    composer.$set({ objectId: 'other-issue' as Ref<Doc> })
+    setMetadata(presentation.metadata.WorkspaceUuid, 'other-workspace' as WorkspaceUuid)
+    setMetadata(presentation.metadata.Token, 'other-token')
+    releases.shift()?.()
+    await settle()
+    expect(uploadFile).toHaveBeenCalledTimes(11)
+    releases.splice(0).forEach((release) => release())
+    await settle()
+
+    for (const call of uploadFile.mock.calls) {
+      expect(call.slice(0, 2)).toEqual(['token', 'workspace'])
+    }
+    expect(storage.deleteFile).toHaveBeenCalledTimes(11)
+    for (const call of (storage.deleteFile as jest.Mock).mock.calls) {
+      expect(call.slice(0, 2)).toEqual(['token', 'workspace'])
+    }
+  })
+
+  it('pins an upload context across an asynchronous upload guard', async () => {
+    const guard = deferred<void>()
+    setUploadGuard(async () => await guard.promise)
+    paste([new File(['file'], 'file.txt', { type: 'text/plain' })])
+    await settle()
+    expect(uploadFile).not.toHaveBeenCalled()
+
+    setMetadata(presentation.metadata.WorkspaceUuid, 'other-workspace' as WorkspaceUuid)
+    setMetadata(presentation.metadata.Token, 'other-token')
+    guard.resolve(undefined)
+    await settle()
+
+    expect(uploadFile).toHaveBeenCalledWith('token', 'workspace', expect.any(String), expect.any(File))
+    expect(storage.deleteFile).toHaveBeenCalledWith('token', 'workspace', uploadFile.mock.calls[0][2])
   })
 
   it('saves an unsaved inline image restored after a failed save', async () => {
