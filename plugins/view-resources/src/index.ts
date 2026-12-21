@@ -135,6 +135,7 @@ import {
   dateToday,
   dateWeek,
   dateYesterday,
+  issueDueResult,
   nestedDontMatchResult,
   nestedMatchResult,
   objectInResult,
@@ -194,6 +195,7 @@ export { default as StatusPresenter } from './components/status/StatusPresenter.
 export { default as StatusRefPresenter } from './components/status/StatusRefPresenter.svelte'
 export { canArchiveSpace, canDeleteObject, canDeleteSpace, canEditSpace } from './visibilityTester'
 
+export { watchIssueDueDay } from './issue-due-calendar'
 export * from './filter'
 export { makeFilterQuery } from './filter/query-builder'
 export {
@@ -381,6 +383,7 @@ export default async (): Promise<Resources> => ({
     FilterNestedDontMatchResult: nestedDontMatchResult,
     HideArchived: hideArchived,
     ShowEmptyGroups: showEmptyGroups,
+    FilterIssueDue: issueDueResult,
     FilterDateOutdated: dateOutdated,
     FilterDateToday: dateToday,
     FilterDateYesterday: dateYesterday,

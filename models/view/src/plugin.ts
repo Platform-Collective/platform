@@ -136,6 +136,7 @@ export default mergeIds(viewId, view, {
     FilterContainsResult: '' as FilterFunction,
     FilterNestedMatchResult: '' as FilterFunction,
     FilterNestedDontMatchResult: '' as FilterFunction,
+    FilterIssueDue: '' as FilterFunction,
     FilterDateOutdated: '' as FilterFunction,
     FilterDateToday: '' as FilterFunction,
     FilterDateYesterday: '' as FilterFunction,

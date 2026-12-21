@@ -1,5 +1,9 @@
 {
   "string": {
+    "DueTomorrow": "Yarın",
+    "DueNextThreeDays": "Sonraki 3 gün",
+    "ExcludeDateRange": "Tarih aralığını hariç tut",
+    "ExcludedDateRange": "Aralık dışında:",
     "Contains": "içeriyor",
     "NotContains": "içermiyor",
     "MoveClass": "{class} taşı",

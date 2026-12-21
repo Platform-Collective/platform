@@ -204,6 +204,10 @@ const view = plugin(viewId, {
     IconWithEmoji: '' as Asset
   },
   string: {
+    DueTomorrow: '' as IntlString,
+    DueNextThreeDays: '' as IntlString,
+    ExcludeDateRange: '' as IntlString,
+    ExcludedDateRange: '' as IntlString,
     CustomizeView: '' as IntlString,
     ConfigureColumns: '' as IntlString,
     LabelNA: '' as IntlString,
@@ -352,6 +356,12 @@ const view = plugin(viewId, {
     FilterContains: '' as Ref<FilterMode>,
     FilterNestedMatch: '' as Ref<FilterMode>,
     FilterNestedDontMatch: '' as Ref<FilterMode>,
+    FilterIssueDueOverdue: '' as Ref<FilterMode>,
+    FilterIssueDueToday: '' as Ref<FilterMode>,
+    FilterIssueDueTomorrow: '' as Ref<FilterMode>,
+    FilterIssueDueNextThreeDays: '' as Ref<FilterMode>,
+    FilterIssueDueThisWeek: '' as Ref<FilterMode>,
+    FilterIssueDueNextWeek: '' as Ref<FilterMode>,
     FilterDateOutdated: '' as Ref<FilterMode>,
     FilterDateToday: '' as Ref<FilterMode>,
     FilterDateYesterday: '' as Ref<FilterMode>,

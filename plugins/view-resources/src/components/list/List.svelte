@@ -95,7 +95,11 @@
   // after a successful search produced new results.
   const resultCountOwner = reportResultCount ? claimResultCountOwner() : undefined
   let queryReady = false
-  $: if (queryReady && resultCountOwner !== undefined) setResultCount(resultCountOwner, docs.length)
+  let slowReady = false
+  $: needsSlowProjection = fastDocs.length === 1000 && queryNoLookup.$search == null
+  $: if (queryReady && (!needsSlowProjection || slowReady) && resultCountOwner !== undefined) {
+    setResultCount(resultCountOwner, docs.length)
+  }
   onDestroy(() => {
     if (resultCountOwner !== undefined) releaseResultCountOwner(resultCountOwner)
   })
@@ -154,23 +158,6 @@
   $: void update(query, viewOptions)
 
   $: queryNoLookup = noLookup(resultQuery)
-  // Re-arm queryReady whenever the underlying query mutates so the result
-  // count stops claiming the previous query's outcome (see comment above).
-  //
-  // Re-arm only when the query CONTENT changes, not on every new object
-  // identity. `queryNoLookup` is rebuilt as a fresh object on each cycle, but
-  // createQuery() skips the callback for a deep-equal query — so resetting
-  // queryReady on identity alone would strand it at `false` (callback never
-  // re-fires) and the count/SearchEmptyState would stay stale forever.
-  let lastQuerySig: string | undefined
-  $: {
-    const sig = JSON.stringify(queryNoLookup)
-    if (sig !== lastQuerySig) {
-      lastQuerySig = sig
-      queryReady = false
-    }
-  }
-
   let fastQueryIds = new Set<Ref<Doc>>()
 
   let categoryQueryOptions: Partial<FindOptions<Doc>>
@@ -184,27 +171,42 @@
     }
   }
 
-  $: docsQuery.query(
-    _class,
-    queryNoLookup,
-    (res) => {
-      fastDocs = res
-      fastQueryIds = new Set(res.map((it) => it._id))
-      queryReady = true
-    },
-    { ...categoryQueryOptions, limit: 1000 }
-  )
-
-  $: if (fastDocs.length === 1000 && queryNoLookup.$search == null) {
-    docsQuerySlow.query(
+  $: if (
+    docsQuery.query(
       _class,
       queryNoLookup,
       (res) => {
-        slowDocs = res
+        fastDocs = res
+        fastQueryIds = new Set(res.map((it) => it._id))
+        queryReady = true
       },
-      categoryQueryOptions
+      { ...categoryQueryOptions, limit: 1000 }
     )
+  ) {
+    queryReady = false
+    slowReady = false
+    slowDocs = []
+    docsQuerySlow.unsubscribe()
+    if (resultCountOwner !== undefined) setResultCount(resultCountOwner, -1)
+  }
+
+  $: if (queryReady && needsSlowProjection) {
+    if (
+      docsQuerySlow.query(
+        _class,
+        queryNoLookup,
+        (res) => {
+          slowDocs = res
+          slowReady = true
+        },
+        categoryQueryOptions
+      )
+    ) {
+      slowReady = false
+    }
   } else {
+    docsQuerySlow.unsubscribe()
+    slowReady = false
     slowDocs = []
   }
 

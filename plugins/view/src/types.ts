@@ -96,6 +96,7 @@ export type FilterFunction = Resource<(filter: Filter, onUpdate: () => void) => 
  */
 export interface Filter {
   key: KeyFilter
+  excludeDateRange?: true
   nested?: Filter
   mode: Ref<FilterMode>
   modes: Ref<FilterMode>[]

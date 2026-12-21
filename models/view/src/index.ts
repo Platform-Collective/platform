@@ -1224,6 +1224,21 @@ export function createModel (builder: Builder): void {
     view.filter.FilterNestedDontMatch
   )
 
+  const issueDueModes: Array<[Ref<FilterMode>, IntlString]> = [
+    [view.filter.FilterIssueDueOverdue, view.string.Overdue],
+    [view.filter.FilterIssueDueToday, view.string.Today],
+    [view.filter.FilterIssueDueTomorrow, view.string.DueTomorrow],
+    [view.filter.FilterIssueDueNextThreeDays, view.string.DueNextThreeDays],
+    [view.filter.FilterIssueDueThisWeek, view.string.ThisWeek],
+    [view.filter.FilterIssueDueNextWeek, view.string.NextWeek]
+  ]
+  for (const [mode, label] of issueDueModes) {
+    builder.createDoc(
+      view.class.FilterMode, core.space.Model, { label, result: view.function.FilterIssueDue, disableValueSelector: true },
+      mode
+    )
+  }
+
   builder.createDoc(
     view.class.FilterMode,
     core.space.Model,

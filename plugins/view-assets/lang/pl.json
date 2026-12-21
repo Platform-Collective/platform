@@ -1,5 +1,9 @@
 {
   "string": {
+    "DueTomorrow": "Jutro",
+    "DueNextThreeDays": "Następne 3 dni",
+    "ExcludeDateRange": "Wyklucz zakres dat",
+    "ExcludedDateRange": "Poza zakresem:",
     "AddFilter": "Dodaj filtr",
     "ConfigureColumns": "Konfiguruj kolumny",
     "FilterOverflowBadge": "+{count}",

@@ -125,7 +125,10 @@
   >
     {#await modeValuePromise then mode}
       {#if mode?.label}
-        <span><Label label={mode.selectedLabel ?? mode.label} params={{ value: filter.value.length }} /></span>
+        <span>
+          {#if filter.excludeDateRange === true}<Label label={view.string.ExcludedDateRange} />{/if}
+          <Label label={mode.selectedLabel ?? mode.label} params={{ value: filter.value.length }} />
+        </span>
       {/if}
     {/await}
   </button>

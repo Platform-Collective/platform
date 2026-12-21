@@ -1,5 +1,9 @@
 {
   "string": {
+    "DueTomorrow": "Zítra",
+    "DueNextThreeDays": "Příští 3 dny",
+    "ExcludeDateRange": "Vyloučit rozsah dat",
+    "ExcludedDateRange": "Mimo rozsah:",
     "Contains": "Obsahuje",
     "NotContains": "Neobsahuje",
     "MoveClass": "Přesunout {class}",

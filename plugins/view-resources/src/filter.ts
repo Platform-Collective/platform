@@ -12,10 +12,11 @@ import core, {
 } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import { createQuery, getClient, type LiveQuery } from '@hcengineering/presentation'
-import { getCurrentResolvedLocation, resolvedLocationStore, type AnyComponent, type Location } from '@hcengineering/ui'
+import { deviceOptionsStore, getCurrentResolvedLocation, resolvedLocationStore, type AnyComponent, type Location } from '@hcengineering/ui'
 import { type Filter, type FilterMode, type FilteredView, type KeyFilter } from '@hcengineering/view'
 import { get, writable } from 'svelte/store'
 import view from './plugin'
+import { issueDueCalendar, issueDueChoices, issueDueModes } from './issue-due-calendar'
 import { makeFilterStorageKey } from './filter-persistence'
 
 /**
@@ -171,6 +172,14 @@ export async function nestedDontMatchResult (filter: Filter, onUpdate: () => voi
   if (filter.nested === undefined) return {}
   const result = await getRefs(filter.nested, onUpdate)
   return { $nin: result }
+}
+
+export async function issueDueResult (filter: Filter): Promise<ObjQueryType<unknown>> {
+  const choice = issueDueChoices.find((key) => issueDueModes[key][0] === filter.mode)
+  if (choice === undefined) return { $issueDueCalendar: [] }
+  const range = issueDueCalendar(choice, new Date(), get(deviceOptionsStore).firstDayOfWeek)
+  if (filter.excludeDateRange === true) range.exclude = true
+  return { $issueDueCalendar: [range] }
 }
 
 export async function dateOutdated (filter: Filter): Promise<ObjQueryType<any>> {

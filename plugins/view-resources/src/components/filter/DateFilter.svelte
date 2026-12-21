@@ -13,17 +13,22 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import core from '@hcengineering/core'
+  import core, { ISSUE_LIST_CLASS } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
-  import { RangeDatePopup, SelectPopup, SimpleDatePopup, showPopup } from '@hcengineering/ui'
+  import { Label, ModernCheckbox, RangeDatePopup, SelectPopup, SimpleDatePopup, showPopup } from '@hcengineering/ui'
   import { Filter, FilterMode } from '@hcengineering/view'
   import { createEventDispatcher, onMount } from 'svelte'
   import view from '../../plugin'
+  import { issueDueChoices, issueDueModes } from '../../issue-due-calendar'
 
   // export let _class: Ref<Class<Doc>>
   // export let space: Ref<Space> | undefined = undefined
   export let filter: Filter
   export let onChange: (e: Filter) => void
+
+  const client = getClient()
+  const issueDue = filter.key.key === 'dueDate' && client.getHierarchy().isDerived(filter.key._class, ISSUE_LIST_CLASS)
+  let exclude = filter.excludeDateRange === true
 
   const isDate = filter.key.attribute.type._class === core.class.TypeDate
 
@@ -52,16 +57,15 @@
         view.filter.FilterAfter,
         view.filter.FilterDateBetween
       ]
+  if (issueDue) filter.modes = [...issueDueChoices.map((choice) => issueDueModes[choice][0]), ...filter.modes]
   filter.mode = filter.mode === undefined ? filter.modes[0] : filter.mode
-
-  const client = getClient()
 
   const dispatch = createEventDispatcher()
 
   let modes: FilterMode[] = []
 
   client.findAll(view.class.FilterMode, { _id: { $in: filter.modes } }).then((res) => {
-    modes = res
+    modes = res.filter((mode) => !issueDue || !issueDueChoices.some((choice) => issueDueModes[choice][0] === mode._id))
   })
 
   function showPicker() {
@@ -108,6 +112,11 @@
     }
   })
 
+  function chooseQuick(mode: FilterMode['_id']): void {
+    onChange({ ...filter, mode, value: [], excludeDateRange: exclude ? true : undefined })
+    dispatch('close')
+  }
+
   const pickerFilters = [
     view.filter.FilterDateCustom,
     view.filter.FilterBefore,
@@ -117,11 +126,22 @@
 </script>
 
 {#if !pickerFilters.includes(filter.mode)}
+  {#if issueDue}
+    <div class="due-choices">
+      <ModernCheckbox labelIntl={view.string.ExcludeDateRange} bind:checked={exclude} />
+      {#each issueDueChoices as choice (choice)}
+        <button type="button" on:click={() => chooseQuick(issueDueModes[choice][0])}>
+          <Label label={issueDueModes[choice][1]} />
+        </button>
+      {/each}
+    </div>
+  {/if}
   <SelectPopup
     value={modes.map((it) => ({ ...it, id: it._id }))}
     on:close={(evt) => {
       if (evt.detail) {
         filter.mode = evt.detail
+        filter.excludeDateRange = undefined
         if (pickerFilters.includes(filter.mode)) {
           showPicker()
         } else {
@@ -132,3 +152,22 @@
     }}
   />
 {/if}
+
+<style>
+  .due-choices {
+    display: grid;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .due-choices button {
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+    color: inherit;
+    text-align: start;
+  }
+
+  .due-choices button:hover,
+  .due-choices button:focus-visible {
+    background: var(--theme-button-hovered);
+  }
+</style>

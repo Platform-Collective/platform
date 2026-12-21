@@ -17,10 +17,11 @@
   import { getClient, reduceCalls } from '@hcengineering/presentation'
   import { Button, IconAdd, IconClose, eventToHTMLElement, getCurrentLocation, showPopup } from '@hcengineering/ui'
   import { Filter, FilterMode, FilteredView, ViewOptions, Viewlet } from '@hcengineering/view'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount } from 'svelte'
   import { filterStore, removeFilter, selectedFilterStore, setFilters, updateFilter } from '../../filter'
   import { makeFilterQuery } from '../../filter/query-builder'
   import view from '../../plugin'
+  import { issueDueChoices, issueDueModes, watchIssueDueDay } from '../../issue-due-calendar'
   import { activeViewlet, getActiveViewletId, makeViewletKey } from '../../utils'
   import { getViewOptions, viewOptionStore } from '../../viewOptions'
   import FilterSave from './FilterSave.svelte'
@@ -41,6 +42,7 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
   const dispatch = createEventDispatcher()
+  let requested = 0
 
   const account = getCurrentAccount()
   const canSaveFilteredView = account.role !== AccountRole.ReadOnlyGuest && account.role !== AccountRole.DocGuest
@@ -88,7 +90,8 @@
   const resolveMode = async (id: Ref<FilterMode>): Promise<FilterMode | undefined> =>
     await client.findOne(view.class.FilterMode, { _id: id })
 
-  const makeQuery = reduceCalls(async (query: DocumentQuery<Doc>, filters: Filter[]): Promise<void> => {
+  const makeQuery = reduceCalls(async (base: DocumentQuery<Doc>, filters: Filter[], generation: number): Promise<void> => {
+    if (generation !== requested) return
     // Pass a real refresh callback (6th arg) instead of the no-op default in
     // makeFilterQuery. A filter's async result-fn invokes refresh when its
     // underlying data resolves/changes (e.g. lookup filters that load their
@@ -96,13 +99,25 @@
     // This restores develop's behaviour, where the inline makeQuery passed
     // `() => makeQuery(query, filters)` to each filter's result(). reduceCalls
     // coalesces the re-entrant call, so this cannot spin into an infinite loop.
-    const next = await makeFilterQuery(query, filters, resolveMode, undefined, hierarchy, () => {
-      void makeQuery(query, filters)
+    const next = await makeFilterQuery(base, filters, resolveMode, undefined, hierarchy, () => {
+      if (generation === requested) void makeQuery(base, filters, generation)
     })
+    if (generation !== requested || base !== query || filters !== $filterStore) return
     dispatch('change', next)
+    dispatch('settled', { query: next, source: base, filters })
   })
 
-  $: makeQuery(query, $filterStore)
+  function requestQuery(base: DocumentQuery<Doc>, filters: Filter[]): void {
+    void makeQuery(base, filters, ++requested)
+  }
+
+  $: requestQuery(query, $filterStore)
+
+  onMount(() => watchIssueDueDay(() => {
+    if ($filterStore.some((filter) => issueDueChoices.some((choice) => issueDueModes[choice][0] === filter.mode))) {
+      requestQuery(query, $filterStore)
+    }
+  }))
 
   let visible: boolean = false
   $: if (_class) {
@@ -163,7 +178,7 @@
           {space}
           {filter}
           on:change={() => {
-            makeQuery(query, $filterStore)
+            requestQuery(query, $filterStore)
             updateFilter(filter)
           }}
           on:remove={() => {

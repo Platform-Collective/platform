@@ -1,5 +1,9 @@
 {
   "string": {
+    "DueTomorrow": "Amanhã",
+    "DueNextThreeDays": "Próximos 3 dias",
+    "ExcludeDateRange": "Excluir intervalo de datas",
+    "ExcludedDateRange": "Fora de:",
     "Contains": "Contém",
     "NotContains": "Não contém",
     "MoveClass": "Mover {class}",

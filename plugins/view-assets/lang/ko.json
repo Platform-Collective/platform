@@ -1,5 +1,9 @@
 {
     "string": {
+    "DueTomorrow": "내일",
+    "DueNextThreeDays": "다음 3일",
+    "ExcludeDateRange": "날짜 범위 제외",
+    "ExcludedDateRange": "범위 밖:",
         "Contains": "포함",
         "NotContains": "포함하지 않음",
         "MoveClass": "{class} 이동",
