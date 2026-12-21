@@ -136,6 +136,7 @@ describe('phone chrome that gives way to scrolling content', () => {
     chrome.onScroll(list, 1)
     expect(chrome.isHidden()).toBe(true)
 
+    chrome.onScroll(scroller(), 0)
     chrome.onReverseIntent(list)
     expect(chrome.isHidden()).toBe(false)
   })

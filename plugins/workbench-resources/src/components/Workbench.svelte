@@ -280,13 +280,14 @@
   onMount(() => {
     let userScrollAt = -Infinity
     let userScrollDirection: -1 | 1 | undefined
+    let userScrollTarget: Element | undefined
     let touchY: number | undefined
     const intents = ['touchstart', 'touchmove', 'wheel', 'keydown'] as const
 
     function onUserScroll(event: Event): void {
       if (!mobileAdaptive) return
       const target = event.target
-      if (!(target instanceof Element) || !contentPanel?.contains(target)) return
+      if (!(target instanceof Element) || !contentPanel?.contains(target) || target.closest('.popup') !== null) return
       if (event instanceof WheelEvent) {
         if (event.deltaY === 0) return
         userScrollDirection = event.deltaY > 0 ? 1 : -1
@@ -309,6 +310,7 @@
       } else {
         return
       }
+      userScrollTarget = target
       userScrollAt = performance.now()
       if (userScrollDirection === -1) scrollChrome.onReverseIntent(target)
     }
@@ -317,7 +319,9 @@
       if (!mobileAdaptive) return
       const target = event.target
       if (!(target instanceof Element) || !contentPanel?.contains(target) || target.closest('.popup') !== null) return
-      const direction = performance.now() - userScrollAt <= 1000 ? userScrollDirection : 0
+      const activeGesture =
+        userScrollTarget !== undefined && target.contains(userScrollTarget) && performance.now() - userScrollAt <= 1000
+      const direction = activeGesture ? userScrollDirection : 0
       scrollChrome.onScroll(target, direction)
     }
 
@@ -327,6 +331,7 @@
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     const unsubscribe = location.subscribe(() => {
       userScrollAt = -Infinity
+      userScrollTarget = undefined
       scrollChrome.reset()
     })
     return () => {

@@ -53,13 +53,13 @@ export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome 
       const top = target.scrollTop
       const previous = positions.get(target)
       positions.set(target, top)
+      if (direction === 0) {
+        if (target === lastTarget) travel = 0
+        return
+      }
       if (target !== lastTarget) {
         lastTarget = target
         travel = 0
-      }
-      if (direction === 0) {
-        travel = 0
-        return
       }
       if (previous === undefined) return
       const delta = top - previous
