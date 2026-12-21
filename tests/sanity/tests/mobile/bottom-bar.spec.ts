@@ -70,7 +70,8 @@ test('compact chrome stays hidden through scroll-end changes and returns on reve
   await items.evaluate((element) => {
     element.style.height = '1800px'
   })
-  await page.mouse.wheel(0, 500)
+  await list.hover()
+  await page.mouse.wheel(0, 1000)
   await expect
     .poll(async () => await list.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop))
     .toBeLessThan(2)
@@ -82,6 +83,7 @@ test('compact chrome stays hidden through scroll-end changes and returns on reve
   })
   await expect.poll(async () => await list.evaluate((element) => element.scrollTop)).toBeLessThan(beforeClamp - 24)
   await expect(navigation).toHaveCount(0)
+  await list.hover()
   await page.mouse.wheel(0, -150)
   await expect(navigation).toBeVisible()
 
