@@ -498,6 +498,32 @@ describe('comment composer file handling', () => {
     expect(mockAddCollection).toHaveBeenCalledTimes(2)
   })
 
+  it('dispatches an edit before awaiting a stored attachment removal', async () => {
+    composer.$set({ skipAttachmentsPreload: false, objectId: 'dispatched-issue' as Ref<Doc> })
+    await settle()
+    const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
+    if (refresh === undefined) throw new Error('Missing attachment subscription')
+    const stored = storedInline('dispatched-issue')
+    refresh([stored])
+    paste([new File(['image'], 'new.webp', { type: 'image/webp' })])
+    await settle()
+    const removal = deferred<void>()
+    mockRemoveCollection.mockImplementationOnce(async () => await removal.promise)
+    const message = jest.fn()
+    composer.$on('message', message)
+
+    sendButton().click()
+    await settle()
+
+    expect(message).toHaveBeenCalledTimes(1)
+    expect(mockRemoveCollection).toHaveBeenCalledTimes(1)
+    const created = mockAddCollection.mock.calls[0][5]
+    composer.$destroy()
+    removal.resolve(undefined)
+    await settle()
+    expect(mockRemoveCollection.mock.calls.filter((call) => call[2] === created._id)).toHaveLength(0)
+  })
+
   it('cleans up a newly saved inline attachment when destroyed during removal cleanup', async () => {
     composer.$set({ skipAttachmentsPreload: false, objectId: 'disposed-issue' as Ref<Doc> })
     await settle()
