@@ -74,6 +74,8 @@ const ISSUE = 'issue-1' as Ref<Issue>
 const WARMUP_ISSUE = 'issue-warmup' as Ref<Issue>
 const MEMBER = 'member-account' as AccountUuid
 const MEMBER_SOCIAL = 'member-social' as PersonId
+const BOTH = 'both-projects-account' as AccountUuid
+const BOTH_SOCIAL = 'both-projects-social' as PersonId
 const OUTSIDER = 'outsider-account' as AccountUuid
 const OUTSIDER_SOCIAL = 'outsider-social' as PersonId
 const TEST_PLUGIN = 'test-issue-history' as Plugin
@@ -271,6 +273,7 @@ describe(`issue field history on ${backend}`, () => {
   let databaseUrl: string
   let pipeline: Pipeline | undefined
   let memberCtx: MeasureContext<SessionData>
+  let bothCtx: MeasureContext<SessionData>
   let outsiderCtx: MeasureContext<SessionData>
   let systemCtx: MeasureContext<SessionData>
   const broadcast: BroadcastOps = { broadcast: jest.fn(), broadcastSessions: jest.fn() }
@@ -318,6 +321,68 @@ describe(`issue field history on ${backend}`, () => {
     return result?.value as IssueFieldHistoryResult
   }
 
+  const unavailable: IssueFieldHistoryResult = { events: [], unsupported: 'unavailable' }
+
+  async function createHistoryProjects (): Promise<void> {
+    await pipeline?.tx(systemCtx, [
+      createProject(PROJECT_A, [BOTH, OUTSIDER]),
+      createProject(PROJECT_B, [MEMBER, BOTH])
+    ])
+  }
+
+  async function expectHistoryForReaders (
+    expected: IssueFieldHistoryResult,
+    params: { limit?: number, cursor?: string } = {}
+  ): Promise<void> {
+    const member = await history(memberCtx, params)
+    const both = await history(bothCtx, params)
+    const system = await history(systemCtx, params)
+    expect(await history(outsiderCtx, params)).toEqual(unavailable)
+    expect([member, both, system]).toEqual([expected, expected, expected])
+  }
+
+  function timedUpdate (
+    space: Ref<Project>,
+    operations: TxUpdateDoc<Issue>['operations'],
+    modifiedOn: number,
+    id?: string
+  ): TxUpdateDoc<Issue> {
+    return { ...update(space, operations, id), modifiedOn }
+  }
+
+  function estimationUpdates (count: number, includeEarlier = true): Array<TxUpdateDoc<Issue>> {
+    return Array.from({ length: count }, (_, index) =>
+      timedUpdate(
+        PROJECT_B,
+        { estimation: index },
+        index === 0 && includeEarlier ? 9 : index === 1 ? 10 : 11,
+        `update-${index.toString().padStart(3, '0')}`
+      )
+    )
+  }
+
+  async function createIssueInB (): Promise<void> {
+    const create = createIssue(PROJECT_B, ISSUE, 10)
+    create._id = 'create-b' as Ref<TxCreateDoc<Issue>>
+    await pipeline?.tx(systemCtx, [create])
+  }
+
+  async function expectPaginatedHistory (): Promise<IssueFieldHistoryResult[]> {
+    const first = await history(memberCtx)
+    const second = await history(memberCtx, { cursor: first.nextCursor })
+    expect(first.nextCursor).toBeDefined()
+    // Compare all roles before mutating any hidden transactions.
+    await expectHistoryForReaders(first)
+    await expectHistoryForReaders(second, { cursor: first.nextCursor })
+    expect(first.events).toHaveLength(100)
+    expect(second.events).toHaveLength(1)
+    expect(second.nextCursor).toBeUndefined()
+    const ids = [...first.events, ...second.events].map((event) => event.tx)
+    expect(new Set(ids)).toEqual(new Set(estimationUpdates(101).map((tx) => tx._id)))
+    expect(ids).toHaveLength(101)
+    return [first, second]
+  }
+
   beforeAll(() => {
     registerServerPlugins()
     registerStringLoaders()
@@ -342,6 +407,7 @@ describe(`issue field history on ${backend}`, () => {
     if (admin !== undefined) await (await admin.getClient()).unsafe(`CREATE DATABASE "${uuid}"`)
     await openPipeline()
     memberCtx = session(account(MEMBER, MEMBER_SOCIAL), workspace)
+    bothCtx = session(account(BOTH, BOTH_SOCIAL), workspace)
     outsiderCtx = session(account(OUTSIDER, OUTSIDER_SOCIAL), workspace)
     systemCtx = session(systemAccount, workspace)
   })
@@ -392,86 +458,147 @@ describe(`issue field history on ${backend}`, () => {
     expect(await history(memberCtx)).toEqual(member)
   })
 
-  it('returns only current-project events and marks delete/recreate as unsupported', async () => {
-    await pipeline?.tx(systemCtx, [createProject(PROJECT_A), createProject(PROJECT_B), createIssue(PROJECT_A)])
-    await pipeline?.tx(memberCtx, [update(PROJECT_A, { priority: IssuePriority.High })])
-    await pipeline?.tx(memberCtx, [update(PROJECT_A, { space: PROJECT_B })])
-    await pipeline?.tx(memberCtx, [update(PROJECT_B, { dueDate: 123 })])
-    expect((await history(memberCtx)).events).toEqual([expect.objectContaining({ field: 'dueDate', current: 123 })])
-
-    await pipeline?.tx(memberCtx, [update(PROJECT_B, { space: PROJECT_A })])
-    expect((await history(memberCtx)).events).toEqual([
-      expect.objectContaining({ field: 'priority', current: IssuePriority.High })
-    ])
-    await pipeline?.tx(systemCtx, [
-      new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_A, ISSUE)
-    ])
-    expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'unavailable' })
-    await pipeline?.tx(systemCtx, [createIssue(PROJECT_A)])
-    expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'unavailable' })
+  it('T1 returns updates even at or before the creation timestamp', async () => {
+    await createHistoryProjects()
+    await createIssueInB()
+    await pipeline?.tx(systemCtx, estimationUpdates(3))
+    await expectHistoryForReaders({
+      events: [2, 1, 0].map((current) => expect.objectContaining({ field: 'estimation', current }))
+    })
   })
 
-  it('marks a direct same-project recreate with skewed timestamps as unavailable', async () => {
-    await pipeline?.tx(systemCtx, [createProject(PROJECT_A), createIssue(PROJECT_A)])
-    await pipeline?.tx(systemCtx, [{ ...update(PROJECT_A, { estimation: 23 }), modifiedOn: 23 }])
-    await pipeline?.tx(systemCtx, [
-      {
-        ...new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_A, ISSUE),
-        modifiedOn: 20
-      }
-    ])
-    await pipeline?.tx(systemCtx, [createIssue(PROJECT_A, ISSUE, 20)])
-    await pipeline?.tx(systemCtx, [{ ...update(PROJECT_A, { estimation: 19 }), modifiedOn: 19 }])
+  it('T2 paginates 101 updates including updates at and before creation', async () => {
+    await createHistoryProjects()
+    await createIssueInB()
+    await pipeline?.tx(systemCtx, estimationUpdates(101))
+    const [first] = await expectPaginatedHistory()
 
-    expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'unavailable' })
+    if (backend !== 'memory') {
+      await pipeline?.close()
+      await openPipeline()
+      await expectHistoryForReaders(first)
+    }
   })
 
-  it.each([true, false])(
-    'marks a removed lifetime with skewed timestamps as unavailable (origin visible: %s)',
-    async (originVisible) => {
-      const origin = createIssue(PROJECT_A)
-      await pipeline?.tx(systemCtx, [
-        createProject(PROJECT_A, originVisible ? [MEMBER] : [OUTSIDER]),
-        createProject(PROJECT_B),
-        origin
-      ])
-      await pipeline?.tx(systemCtx, [update(PROJECT_A, { space: PROJECT_B })])
-      await pipeline?.tx(systemCtx, [{ ...update(PROJECT_B, { dueDate: 123 }), modifiedOn: 23 }])
-      expect((await history(memberCtx)).events).toEqual([expect.objectContaining({ field: 'dueDate', current: 123 })])
-
-      await pipeline?.tx(systemCtx, [
-        {
-          ...new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_B, ISSUE),
-          modifiedOn: 20
-        }
-      ])
-      await pipeline?.tx(systemCtx, [createIssue(PROJECT_B, ISSUE, 20)])
-      if (originVisible) {
-        expect(await history(memberCtx)).toEqual({ events: [], unsupported: 'unavailable' })
-        return
-      }
-
-      await pipeline?.tx(systemCtx, [
-        { ...update(PROJECT_B, { estimation: 22 }), modifiedOn: 22 },
-        { ...update(PROJECT_B, { estimation: 19 }), modifiedOn: 19 }
-      ])
-      const withHidden = await history(memberCtx)
-
-      // Vary only the hidden create marker. The current issue and its visible transaction history stay identical.
-      const storage = pipeline?.context.lowLevelStorage
-      expect(storage).toBeDefined()
-      await storage?.rawDeleteMany<Tx>(DOMAIN_TX, { _id: origin._id })
-      const withoutHidden = await history(memberCtx)
-      expect(withHidden).toEqual(withoutHidden)
-      expect(withoutHidden).toEqual({ events: [], unsupported: 'unavailable' })
-      expect(await history(systemCtx)).toEqual({ events: [], unsupported: 'unavailable' })
+  it.each([false, true])(
+    'T3 paginates exactly 100 updates plus a create (edit before creation: %s)',
+    async (includeEarlier) => {
+      await createHistoryProjects()
+      await createIssueInB()
+      await pipeline?.tx(systemCtx, estimationUpdates(100, includeEarlier))
+      const first = await history(memberCtx)
+      expect(first.events).toHaveLength(includeEarlier ? 99 : 100)
+      expect(first.nextCursor).toBeDefined()
+      await expectHistoryForReaders(first)
+      await expectHistoryForReaders(
+        { events: includeEarlier ? [expect.objectContaining({ field: 'estimation', current: 0 })] : [] },
+        { cursor: first.nextCursor }
+      )
     }
   )
 
-  it('keeps tracker history unavailable to document guests', async () => {
-    await pipeline?.tx(systemCtx, [createProject(PROJECT_A), createIssue(PROJECT_A)])
-    const guest = session({ ...account(OUTSIDER, OUTSIDER_SOCIAL), role: AccountRole.DocGuest }, workspace)
-    expect(await history(guest)).toEqual({ events: [], unsupported: 'unavailable' })
+  it.each([false, true])('T4 rejects an earlier stay in B before recreation (skewed: %s)', async (skewed) => {
+    await createHistoryProjects()
+    await pipeline?.tx(systemCtx, [createIssue(PROJECT_A, ISSUE, 10)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_A, { space: PROJECT_B }, 11)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { estimation: 42 }, skewed ? 99 : 12)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { space: PROJECT_A }, skewed ? 5 : 13)])
+    const remove = new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_A, ISSUE)
+    await pipeline?.tx(systemCtx, [{ ...remove, modifiedOn: 14 }])
+    await pipeline?.tx(systemCtx, [createIssue(PROJECT_B, ISSUE, 15)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { estimation: 17 }, skewed ? 9 : 16)])
+    await expectHistoryForReaders(unavailable)
+  })
+
+  it.each([false, true])('T5 paginates after a move from A (earlier lifetime in A: %s)', async (earlierLifetime) => {
+    await createHistoryProjects()
+    const origin = createIssue(PROJECT_A)
+    const remove = new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_A, ISSUE)
+    if (earlierLifetime) {
+      await pipeline?.tx(systemCtx, [origin])
+      await pipeline?.tx(systemCtx, [remove])
+    }
+    await pipeline?.tx(systemCtx, [createIssue(PROJECT_A)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_A, { space: PROJECT_B }, 11)])
+    await pipeline?.tx(systemCtx, estimationUpdates(101))
+    const before = await expectPaginatedHistory()
+
+    if (earlierLifetime) {
+      const storage = pipeline?.context.lowLevelStorage
+      expect(storage).toBeDefined()
+      await storage?.rawDeleteMany<Tx>(DOMAIN_TX, { _id: origin._id })
+      expect(await expectPaginatedHistory()).toEqual(before)
+      await storage?.rawDeleteMany<Tx>(DOMAIN_TX, { _id: remove._id })
+      expect(await expectPaginatedHistory()).toEqual(before)
+    }
+  })
+
+  it('T6 rejects same-project delete and recreation with skewed timestamps', async () => {
+    await createHistoryProjects()
+    await createIssueInB()
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { estimation: 23 }, 23)])
+    const remove = new TxFactory(core.account.System).createTxRemoveDoc(tracker.class.Issue, PROJECT_B, ISSUE)
+    await pipeline?.tx(systemCtx, [{ ...remove, modifiedOn: 20 }])
+    await pipeline?.tx(systemCtx, [createIssue(PROJECT_B, ISSUE, 20)])
+    await expectHistoryForReaders(unavailable)
+  })
+
+  it('T6 rejects a move out of B and back even within one lifetime', async () => {
+    await createHistoryProjects()
+    await createIssueInB()
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { estimation: 23 }, 23)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { space: PROJECT_A }, 24)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_A, { space: PROJECT_B }, 25)])
+    await expectHistoryForReaders(unavailable)
+  })
+
+  it('T7 rejects a continuation issued before a move out of B and back', async () => {
+    await createHistoryProjects()
+    await createIssueInB()
+    await pipeline?.tx(systemCtx, estimationUpdates(101))
+    const first = await history(memberCtx)
+    expect(first.events).toHaveLength(100)
+    expect(first.nextCursor).toBeDefined()
+    await expectHistoryForReaders(first)
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { space: PROJECT_A }, 24)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_A, { space: PROJECT_B }, 25)])
+    await expectHistoryForReaders(unavailable, { cursor: first.nextCursor })
+  })
+
+  it('T8 returns only B edits after a move from A', async () => {
+    await createHistoryProjects()
+    await pipeline?.tx(systemCtx, [createIssue(PROJECT_A)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_A, { priority: IssuePriority.High }, 2)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_A, { space: PROJECT_B }, 3)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { dueDate: 123 }, 4)])
+    await expectHistoryForReaders({ events: [expect.objectContaining({ field: 'dueDate', current: 123 })] })
+  })
+
+  it('T9 denies document guests and members whose access was revoked', async () => {
+    await createHistoryProjects()
+    await createIssueInB()
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { estimation: 23 }, 23)])
+    const before = await history(memberCtx)
+    expect(before.events).toHaveLength(1)
+    await expectHistoryForReaders(before)
+    const guest = session({ ...account(MEMBER, MEMBER_SOCIAL), role: AccountRole.DocGuest }, workspace)
+    expect(await history(guest)).toEqual(unavailable)
+    await pipeline?.tx(systemCtx, [
+      new TxFactory(core.account.System).createTxUpdateDoc(tracker.class.Project, core.space.Space, PROJECT_B, {
+        members: [BOTH]
+      })
+    ])
+    expect(await history(memberCtx)).toEqual(unavailable)
+    expect(await history(bothCtx)).toEqual(before)
+    expect(await history(systemCtx)).toEqual(before)
+  })
+
+  it('T10 allows a space update that keeps the issue in B', async () => {
+    await createHistoryProjects()
+    await createIssueInB()
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { space: PROJECT_B }, 11)])
+    await pipeline?.tx(systemCtx, [timedUpdate(PROJECT_B, { estimation: 23 }, 23)])
+    await expectHistoryForReaders({ events: [expect.objectContaining({ field: 'estimation', current: 23 })] })
   })
 
   it('applies transaction-space predicates and refreshes access for a warm session', async () => {
@@ -510,29 +637,6 @@ describe(`issue field history on ${backend}`, () => {
     expect(await scopes(memberCtx, PROJECT_A)).toEqual([])
     expect(await scopes(memberCtx, combined)).toEqual([])
     expect(await scopes(outsiderCtx, combined)).toEqual([PROJECT_D])
-  })
-
-  it('paginates 101 rows and preserves results after reopen', async () => {
-    await pipeline?.tx(systemCtx, [createProject(PROJECT_A), createIssue(PROJECT_A)])
-    const updates = Array.from({ length: 101 }, (_, index) =>
-      update(PROJECT_A, { estimation: index }, `update-${index.toString().padStart(3, '0')}`)
-    )
-    await pipeline?.tx(memberCtx, updates)
-    const first = await history(memberCtx, { limit: 100 })
-    expect(first.events).toHaveLength(100)
-    expect(first.nextCursor).toBeDefined()
-    const second = await history(memberCtx, { limit: 100, cursor: first.nextCursor })
-    expect(second.events).toHaveLength(1)
-    expect(second.nextCursor).toBeUndefined()
-    expect(new Set([...first.events, ...second.events].map((event) => event.tx)).size).toBe(101)
-
-    if (backend === 'memory') {
-      expect(await history(memberCtx, { limit: 100 })).toEqual(first)
-    } else {
-      await pipeline?.close()
-      await openPipeline()
-      expect(await history(memberCtx, { limit: 100 })).toEqual(first)
-    }
   })
 
   it('keeps replay reads stable when enabled triggers write activity documents', async () => {
