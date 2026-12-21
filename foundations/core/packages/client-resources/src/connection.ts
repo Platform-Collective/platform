@@ -212,8 +212,6 @@ class Connection implements ClientConnection {
         if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
         return
       }
-      // Let an in-flight handshake finish on its own.
-      if (!this.isConnected()) return
       const staleFor = now - this.pingResponse
       const suspended = wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout
       const missedHeartbeats = !wasHidden && staleFor >= pingTimeout * 2
@@ -221,6 +219,8 @@ class Connection implements ClientConnection {
         if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
         return
       }
+      // Let a short-backgrounded in-flight handshake finish on its own.
+      if (!this.isConnected()) return
 
       const sinceLastPong = now - this.pingResponse
       const pendingCount = this.requests.size
@@ -753,6 +753,7 @@ class Connection implements ClientConnection {
         void event.data
           .arrayBuffer()
           .then((data) => {
+            if (this.closed || this.websocket !== wsocket || socketId !== this.sockets) return
             if (this.checkArrayBufferPing(data, wsocket)) {
               // Support ping/pong
               return
