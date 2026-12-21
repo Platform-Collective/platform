@@ -34,8 +34,9 @@ export async function buildIssueMailContext (
 ): Promise<IssueMailContext | undefined> {
   if (!control.hierarchy.isDerived(doc._class, tracker.class.Issue)) return
   const issue = doc as Issue
-  if (message.attachedTo !== issue._id || message.attachedToClass !== issue._class || message.space !== issue.space)
-    {return}
+  if (message.attachedTo !== issue._id || message.attachedToClass !== issue._class || message.space !== issue.space) {
+    return
+  }
   const identifier = cleanMailLine(issue.identifier)
   const title = cleanMailLine(issue.title)
   if (identifier === undefined || title === undefined) return
@@ -126,8 +127,9 @@ async function readEarlierComments (
       comment.attachedToClass !== issue._class ||
       eventTime(comment) >= before ||
       comment.modifiedOn > before
-    )
-      {continue}
+    ) {
+      continue
+    }
     if (!Number.isFinite(eventTime(comment))) continue
     seen.add(comment._id)
     const excerpt = commentExcerpt(comment)

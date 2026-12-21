@@ -10,13 +10,14 @@ export function mailExcerpt (value: string, limit: number): string | undefined {
   const clean = value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/gu, '').trim()
   if (clean === '') return
   const chars = Array.from(clean.slice(0, (limit + 1) * 2))
-  if (chars.length > limit)
-    {return (
+  if (chars.length > limit) {
+    return (
       chars
         .slice(0, limit - 1)
         .join('')
         .trimEnd() + '…'
-    )}
+    )
+  }
   return clean
 }
 

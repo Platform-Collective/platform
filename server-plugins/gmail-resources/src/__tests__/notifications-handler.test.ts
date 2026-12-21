@@ -192,8 +192,9 @@ describe('NotificationsHandler', () => {
             }
           ]
         }
-        if (clazz === 'tracker:class:Project')
-          {return member ? [{ _id: PROJECT, members: [RECIPIENT], archived: false }] : []}
+        if (clazz === 'tracker:class:Project') {
+          return member ? [{ _id: PROJECT, members: [RECIPIENT], archived: false }] : []
+        }
         if (clazz === chunter.class.ChatMessage) {
           return history
             ? [60, 40, 30, 30].map((time) => ({
