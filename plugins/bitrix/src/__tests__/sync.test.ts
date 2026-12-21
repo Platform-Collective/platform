@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact from '@hcengineering/contact'
-import type { Ref, Space, TxOperations } from '@hcengineering/core'
+import type { Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import tags from '@hcengineering/tags'
 import type { BitrixClient } from '../client'
 import bitrix from '../index'
@@ -35,7 +35,7 @@ function page (ids: string[], next?: number, total = ids.length): object {
   return { result: ids.map((ID) => ({ ID })), total, next }
 }
 
-function setup (entity: BitrixEntityType = BitrixEntityType.Company) {
+function setup () {
   const companyMapping = mapping(BitrixEntityType.Company)
   const contactMapping = mapping(BitrixEntityType.Contact)
   const remove = jest.fn()
@@ -59,7 +59,8 @@ function setup (entity: BitrixEntityType = BitrixEntityType.Company) {
     }
   })
   const companyTag = { _id: 'company-tag' as Ref<BitrixSyncDoc>, _class: tags.class.TagElement, space }
-  const knownTags: Array<string[]> = []
+  const knownTags: string[][] = []
+  const setReference = jest.fn<void, [Ref<Doc>]>()
   jest.mocked(convert).mockImplementation(async (_client, entity, _space, _fields, raw, _users, _existing, _categories, tags) => {
     knownTags.push(tags.map((tag) => tag._id))
     const document: BitrixSyncDoc = {
@@ -78,7 +79,9 @@ function setup (entity: BitrixEntityType = BitrixEntityType.Company) {
       extraSync: [],
       gmailDocuments: [],
       blobs: [],
-      syncRequests: [],
+      syncRequests: raw.ID === 'reference-owner'
+        ? [{ type: BitrixEntityType.Contact, bitrixId: 'target', update: setReference }]
+        : [],
       postOperations: []
     }
     return result
@@ -102,7 +105,7 @@ function setup (entity: BitrixEntityType = BitrixEntityType.Company) {
     client: client as unknown as TxOperations,
     bitrixClient: { call } as unknown as BitrixClient,
     space,
-    mapping: entity === BitrixEntityType.Company ? companyMapping : contactMapping,
+    mapping: companyMapping,
     limit: 10,
     direction: 'ASC',
     frontUrl: '',
@@ -110,7 +113,7 @@ function setup (entity: BitrixEntityType = BitrixEntityType.Company) {
     monitor,
     report
   }
-  return { ops, call, commit, monitor, report, remove, addCollection, knownTags }
+  return { ops, call, commit, monitor, report, remove, addCollection, knownTags, setReference }
 }
 
 beforeEach(() => {
@@ -183,6 +186,42 @@ it('reports when setup aborts before reading records', async () => {
   const { ops, call, report } = setup()
   call.mockRejectedValueOnce(new Error('Source unavailable'))
 
-  expect(await performSynchronization(ops)).toEqual([])
+  await expect(performSynchronization(ops)).rejects.toThrow('Source unavailable')
   expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1 })
+})
+
+it('sets a nested reference only after the referenced write is confirmed', async () => {
+  const { ops, call, commit, setReference, report } = setup()
+  call.mockImplementation(async (method: string, query: { filter?: { ID?: string } }) => {
+    if (method === 'crm.company.list') return page(['reference-owner'])
+    if (method === 'crm.contact.list') return page(query.filter?.ID === 'target' ? ['target'] : [])
+    return page([])
+  })
+  commit.mockRejectedValueOnce(new Error('Workspace unavailable'))
+
+  await performSynchronization(ops)
+
+  expect(setReference).not.toHaveBeenCalled()
+  expect(report).toHaveBeenLastCalledWith({ synchronized: 1, failed: 1 })
+
+  await performSynchronization(ops)
+
+  expect(setReference).toHaveBeenCalledWith('huly-target')
+  expect(report).toHaveBeenLastCalledWith({ synchronized: 2, failed: 0 })
+})
+
+it('preserves existing organization members if a contact write fails on an exhausted source', async () => {
+  const { ops, call, commit, remove, addCollection, report } = setup()
+  call.mockImplementation(async (method: string) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') return page(['failed', 'confirmed'])
+    return page([])
+  })
+  commit.mockResolvedValueOnce({ result: true }).mockResolvedValueOnce({ result: false })
+
+  await performSynchronization(ops)
+
+  expect(remove).not.toHaveBeenCalled()
+  expect(addCollection).toHaveBeenCalledTimes(1)
+  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 1 })
 })
