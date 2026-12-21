@@ -268,9 +268,24 @@
         },
         (res) => {
           if (previewObjectId !== objectId) return
-          originalAttachments = new Set(res.map((p) => p._id))
-          attachments = toIdMap(res)
-          restoreLinkPreviewUrls(res)
+          const refreshed = toIdMap(res)
+          originalAttachments = new Set(res.map((item) => item._id))
+          if (inlineImages) {
+            for (const item of attachments.values()) {
+              if (item.attachedTo !== objectId) continue
+              if (newAttachments.has(item._id) || (savedDuringEdit.has(item._id) && !refreshed.has(item._id))) {
+                refreshed.set(item._id, item)
+              }
+              if (savedDuringEdit.has(item._id)) originalAttachments.add(item._id)
+            }
+            for (const item of removedAttachments) {
+              if (item.attachedTo !== objectId) continue
+              if (savedDuringEdit.has(item._id) || item.modifiedOn !== 0) originalAttachments.add(item._id)
+              refreshed.delete(item._id)
+            }
+          }
+          attachments = refreshed
+          restoreLinkPreviewUrls(attachments.values())
         },
         { sort: { createdOn: SortingOrder.Ascending, _id: SortingOrder.Ascending } }
       )
