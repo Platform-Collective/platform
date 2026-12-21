@@ -170,7 +170,12 @@ describe('project folders', () => {
     return pipeline
   }
 
-  async function createProject (pipeline: Pipeline, projectId: Ref<Project>, name: string, identifier: string): Promise<void> {
+  async function createProject (
+    pipeline: Pipeline,
+    projectId: Ref<Project>,
+    name: string,
+    identifier: string
+  ): Promise<void> {
     const factory = new TxFactory(core.account.System)
     await pipeline.tx(ctxFor(pipeline, system), [
       factory.createTxCreateDoc(
