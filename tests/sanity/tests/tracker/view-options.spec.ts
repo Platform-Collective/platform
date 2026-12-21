@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: EPL-2.0
+
 import { expect, test } from '@playwright/test'
 import { IssuesPage } from '../model/tracker/issues-page'
 import { PlatformSetting } from '../utils'
@@ -19,6 +21,16 @@ test('keeps localized view option controls inside a narrow menu', async ({ page 
   const menu = page.locator('.view-options-scroll')
   await expect(menu).toBeVisible()
 
+  const controlSelectors = [
+    '.grouping > div > button',
+    '.ordering button',
+    '.viewoption-other > div > button',
+    '.viewoption-other .toggle-switch'
+  ]
+  for (const selector of controlSelectors) {
+    await expect(menu.locator(selector).first()).toBeVisible()
+  }
+
   const longLabel = menu
     .locator('.viewoption-other > .overflow-label')
     .filter({ hasText: 'Summe der Schätzungen in Gruppen anzeigen' })
@@ -34,10 +46,7 @@ test('keeps localized view option controls inside a narrow menu', async ({ page 
     .poll(async () => await menu.evaluate((element) => element.scrollWidth <= element.clientWidth + 1))
     .toBe(true)
 
-  const controls = menu.locator(
-    '.grouping > div > button, .ordering button, .viewoption-other > div > button, .viewoption-other .toggle-switch'
-  )
-  expect(await controls.count()).toBeGreaterThanOrEqual(5)
+  const controls = menu.locator(controlSelectors.join(', '))
   for (const control of await controls.all()) {
     await expect(control).toBeVisible()
     await expect(control).toBeInViewport({ ratio: 1 })

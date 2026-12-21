@@ -50,6 +50,11 @@ it('keeps controls inside a narrow menu and wraps long option labels', async () 
 
   try {
     const root = child(target, '.view-options-scroll')
+    const label = getComputedStyle(child(root, '.viewoption-other > .overflow-label'))
+    expect(label.wordBreak).toBe('normal')
+    expect(label.overflowWrap).toBe('anywhere')
+    expect(label.whiteSpace).toBe('normal')
+
     const controls = [
       child(root, '.grouping > .dropdown-control'),
       child(root, '.ordering > .flex-row-center'),
@@ -58,10 +63,6 @@ it('keeps controls inside a narrow menu and wraps long option labels', async () 
     expect(controls.map((control) => getComputedStyle(control).flexShrink)).toEqual(['0', '0', '0'])
     expect(getComputedStyle(root).overflowY).toBe('auto')
     expect(getComputedStyle(root).maxWidth).toBe('calc(100dvw - 2rem)')
-
-    const label = child(root, '.viewoption-other > .overflow-label')
-    expect(getComputedStyle(label).whiteSpace).toBe('normal')
-    expect(getComputedStyle(label).overflowWrap).toBe('anywhere')
   } finally {
     target.remove()
     style.remove()
