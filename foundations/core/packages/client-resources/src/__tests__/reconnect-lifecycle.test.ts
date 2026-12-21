@@ -32,7 +32,7 @@ class TestSocket implements ClientSocket {
 
   receive (data: string): void {
     if (this.readyState === ClientSocketReadyState.OPEN) {
-      this.onmessage?.({ data } as MessageEvent)
+      this.onmessage?.(new MessageEvent('message', { data }))
     }
   }
 
@@ -43,7 +43,7 @@ class TestSocket implements ClientSocket {
   close (code?: number): void {
     if (this.readyState === ClientSocketReadyState.CLOSED) return
     this.readyState = ClientSocketReadyState.CLOSED
-    this.onclose?.({ code: code ?? 1000 } as CloseEvent)
+    this.onclose?.(new Event('close') as CloseEvent)
   }
 
   requestId (method: string): number {
@@ -130,6 +130,22 @@ describe('connection resume lifecycle', () => {
 
     expect(sockets).toHaveLength(1)
     expect(client.isConnected()).toBe(true)
+  })
+
+  it('allows a late pong after short backgrounding near the heartbeat deadline', async () => {
+    createClient()
+    connectSocket(sockets[0])
+    sockets[0].respondToPing = false
+    await jest.advanceTimersByTimeAsync(9_000)
+
+    setVisibility('hidden')
+    await jest.advanceTimersByTimeAsync(1_100)
+    sockets[0].respondToPing = true
+    setVisibility('visible')
+
+    expect(sockets).toHaveLength(1)
+    await jest.advanceTimersByTimeAsync(10_000)
+    expect(sockets).toHaveLength(1)
   })
 
   it('replaces a stale socket as soon as a suspended tab becomes visible', async () => {
