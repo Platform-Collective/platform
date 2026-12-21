@@ -455,7 +455,6 @@ describe(`issue field history on ${backend}`, () => {
         { ...update(PROJECT_B, { estimation: 22 }), modifiedOn: 22 },
         { ...update(PROJECT_B, { estimation: 19 }), modifiedOn: 19 }
       ])
-      expect(await history(systemCtx)).toEqual({ events: [], unsupported: 'unavailable' })
       const withHidden = await history(memberCtx)
 
       // Vary only the hidden create marker. The current issue and its visible transaction history stay identical.
@@ -465,6 +464,7 @@ describe(`issue field history on ${backend}`, () => {
       const withoutHidden = await history(memberCtx)
       expect(withHidden).toEqual(withoutHidden)
       expect(withoutHidden).toEqual({ events: [], unsupported: 'unavailable' })
+      expect(await history(systemCtx)).toEqual({ events: [], unsupported: 'unavailable' })
     }
   )
 
