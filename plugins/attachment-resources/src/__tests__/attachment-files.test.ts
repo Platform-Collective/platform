@@ -38,7 +38,22 @@ test.each(['', null, undefined, 42, false])('ignores an invalid inline image fil
 })
 
 function attachment (id: string, metadata?: Attachment['metadata']): Attachment {
-  return { _id: id as Ref<Attachment>, file: id as Ref<Blob>, metadata } as Attachment
+  return {
+    _id: id as Ref<Attachment>,
+    _class: 'attachment' as Attachment['_class'],
+    collection: 'attachments',
+    modifiedOn: 0,
+    modifiedBy: '' as Attachment['modifiedBy'],
+    space: 'space' as Attachment['space'],
+    attachedTo: 'object' as Attachment['attachedTo'],
+    attachedToClass: 'class' as Attachment['attachedToClass'],
+    name: id,
+    file: id as Ref<Blob>,
+    type: 'image/webp',
+    size: 0,
+    lastModified: 0,
+    metadata
+  }
 }
 
 function withImages (...files: string[]): string {
