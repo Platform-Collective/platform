@@ -707,7 +707,52 @@ describe('comment composer file handling', () => {
     expect(mockRemoveCollection.mock.calls.filter((call) => call[2] === created._id)).toHaveLength(0)
   })
 
-  it('retries only failed attachment removals', async () => {
+  it.each([false, true])('waits for edit confirmation before removal (accepted=%s)', async (accepted) => {
+    const confirmation = deferred<boolean>()
+    const props = { confirmMessage: async () => await confirmation.promise, skipAttachmentsPreload: false }
+    composer.$set({ ...props, objectId: 'edit-issue' as Ref<Doc> })
+    await settle()
+    const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
+    if (refresh === undefined) throw new Error('Missing attachment subscription')
+    refresh([storedInline('edit-issue')])
+    paste([new File(['image'], 'new.webp', { type: 'image/webp' })])
+    await settle()
+    const submitted = jest.fn()
+    composer.$on('message', submitted)
+
+    sendButton().click()
+    await settle()
+    const deletesBeforeConfirmation = mockRemoveCollection.mock.calls.length
+    confirmation.resolve(accepted)
+    await settle()
+
+    expect(deletesBeforeConfirmation).toBe(0)
+    expect(mockRemoveCollection).toHaveBeenCalledTimes(accepted ? 1 : 0)
+    expect(submitted).toHaveBeenCalledTimes(accepted ? 1 : 0)
+    if (!accepted) expect(sendButton().disabled).toBe(false)
+  })
+
+  it('uses the original record ownership after the sender switches draft IDs', async () => {
+    composer.$set({ skipAttachmentsPreload: false, objectId: 'create-issue' as Ref<Doc> })
+    await settle()
+    const refresh = mockQuery.mock.calls.find(([, filter]) => filter._id === undefined)?.[2]
+    if (refresh === undefined) throw new Error('Missing attachment subscription')
+    const stored = storedInline('create-issue')
+    refresh([stored])
+    paste([new File(['image'], 'new.webp', { type: 'image/webp' })])
+    await settle()
+    composer.$on('message', () => {
+      composer.$set({ skipAttachmentsPreload: true, objectId: 'next-issue' as Ref<Doc> })
+    })
+
+    sendButton().click()
+    await settle()
+
+    expect(mockRemoveCollection.mock.calls.map((call) => call[2])).toEqual([stored._id])
+    expect(storage.deleteFile).not.toHaveBeenCalled()
+  })
+
+  it('retries only failed attachment removals after the draft ID resets', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     composer.$set({ skipAttachmentsPreload: false, objectId: 'retry-issue' as Ref<Doc> })
     await settle()
@@ -715,7 +760,7 @@ describe('comment composer file handling', () => {
     if (refresh === undefined) throw new Error('Missing attachment subscription')
     const first = storedInline('retry-issue')
     const second = {
-      ...storedInline('retry-issue'),
+      ...first,
       _id: 'stored-second' as Ref<Attachment>,
       file: 'stored-second-file' as Attachment['file']
     }
@@ -724,6 +769,8 @@ describe('comment composer file handling', () => {
     mockRemoveCollection.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Delete failed'))
 
     await composer.createAttachments()
+    composer.$set({ skipAttachmentsPreload: true, objectId: 'next-issue' as Ref<Doc> })
+    await settle()
     await composer.createAttachments()
 
     expect(mockRemoveCollection.mock.calls.filter((call) => call[2] === first._id)).toHaveLength(1)

@@ -159,6 +159,26 @@ describe('ReferenceInput emoji button', () => {
 })
 
 describe('ReferenceInput persistence state', () => {
+  it('blocks toolbar actions and pending picker selections during readonly', async () => {
+    const target = document.createElement('div')
+    const input = new ReferenceInput({ target })
+    await tick()
+    emojiButton(target).click()
+    const selectEmoji = showPopupMock.mock.calls[0][3]
+
+    input.$set({ readonly: true })
+    await tick()
+    emojiButton(target).click()
+    buttons(target)[0].click()
+    selectEmoji({ text: ':party:' })
+
+    expect(showPopupMock).toHaveBeenCalledTimes(1)
+    expect(editorSpy.insertText).not.toHaveBeenCalled()
+    expect(editorSpy.insertEmoji).not.toHaveBeenCalled()
+    expect(editorSpy.focus).not.toHaveBeenCalled()
+    input.$destroy()
+  })
+
   it('keeps send loading editable and applies readonly independently', async () => {
     const target = document.createElement('div')
     const input = new ReferenceInput({ target, props: { loading: true, readonly: false } })
