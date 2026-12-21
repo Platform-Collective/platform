@@ -16,7 +16,6 @@ import ModeSelector from '../../../../../view-resources/src/components/filter/Mo
 import List from '../../../../../view-resources/src/components/list/List.svelte'
 import IssuesView from '../IssuesView.svelte'
 
-let mockFilterSnapshot: Filter[] | undefined
 const mockQueries: DocumentQuery<Issue>[] = []
 const mockModeReads: DocumentQuery<Doc>[] = []
 interface ProjectionRead {
@@ -93,7 +92,7 @@ jest.mock('@hcengineering/view-resources', () => {
     InlineFilterChips: component,
     ViewletContentView: component,
     ViewletSettingButton: component,
-    filterStore: writable((mockFilterSnapshot ??= [])),
+    filterStore: writable([]),
     rawSearchTextStore: writable(''),
     resultIssueCountStore: count,
     resetResultCount: () => count.set(-1),
