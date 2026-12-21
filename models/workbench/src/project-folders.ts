@@ -25,7 +25,6 @@ export class TProjectFolder extends TDoc implements ProjectFolder {
   rank!: Rank
 
   private?: boolean
-
 }
 
 @Model(workbench.class.FolderProjectPlacement, core.class.Doc, DOMAIN_PROJECT_FOLDER)

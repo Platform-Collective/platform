@@ -336,6 +336,36 @@ describe('project folders', () => {
     expect(await request(reader, { findTree: true })).toMatchObject({ folders: [] })
   })
 
+  it('reports a partial reorder and accepts a retry with the current folder revision', async () => {
+    const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+    const save = { op: 'saveFolder', parent: null }
+    const first = await request(owner, { ...save, name: 'First', position: 1 })
+    const second = await request(owner, { ...save, name: 'Second', position: 2 })
+    expect(typeof first).toBe('string')
+    expect(typeof second).toBe('string')
+    const adapter = current().context.adapterManager?.getAdapter('project_folder' as Domain, true)
+    if (adapter === undefined) throw new Error('Folder adapter fixture unavailable')
+    const write = adapter.tx.bind(adapter)
+    const spy = jest.spyOn(adapter, 'tx').mockImplementationOnce(async (ctx, ...txes) => {
+      return await write(ctx, ...txes.slice(-1))
+    })
+    const move = { ...save, name: 'Second', folderId: second, position: 1 }
+    try {
+      await expect(request(owner, { ...move, revision: await revision(owner, second) })).rejects.toThrow(
+        'Project folder could not be saved'
+      )
+    } finally {
+      spy.mockRestore()
+    }
+    await request(owner, { ...move, revision: await revision(owner, second) })
+    expect(await request(owner, { findTree: true })).toMatchObject({
+      folders: expect.arrayContaining([
+        expect.objectContaining({ _id: first, rank: '0000000002' }),
+        expect.objectContaining({ _id: second, rank: '0000000001' })
+      ])
+    })
+  })
+
   it('keeps a shortcut when its promotion fails and completes deletion on retry', async () => {
     const pipeline = current()
     const owner = ctxFor(pipeline, account(otherUuid, otherSocial, AccountRole.Owner))

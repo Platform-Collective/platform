@@ -3,7 +3,7 @@
   import type { Ref } from '@hcengineering/core'
   import { translateCB, type IntlString } from '@hcengineering/platform'
   import { Label, themeStore } from '@hcengineering/ui'
-  import workbench, { type ProjectFolder, type ProjectFolderTree } from '@hcengineering/workbench'
+  import workbench, { projectFolderPath, type ProjectFolder, type ProjectFolderTree } from '@hcengineering/workbench'
 
   export let folders: ProjectFolderTree['folders']
   export let value: Ref<ProjectFolder> | null = null
@@ -15,25 +15,9 @@
   $: translateCB(unassignedLabel, {}, $themeStore.language, (text) => { unassignedText = text })
   $: byId = new Map(folders.map((folder) => [folder._id, folder]))
   $: choices = folders
-    .map((folder) => ({ id: folder._id, title: getPath(folder, byId) }))
+    .map(({ _id }) => ({ id: _id, title: projectFolderPath(byId, _id).map(({ name }) => name).join(' / ') }))
     .sort((a, b) => a.title.localeCompare(b.title))
 
-  function getPath(
-    folder: ProjectFolderTree['folders'][number],
-    byId: ReadonlyMap<Ref<ProjectFolder>, ProjectFolderTree['folders'][number]>
-  ): string {
-    const names = [folder.name]
-    const seen = new Set([folder._id])
-    let parent = folder.parent
-    while (parent !== null && !seen.has(parent)) {
-      seen.add(parent)
-      const next = byId.get(parent)
-      if (next === undefined) break
-      names.push(next.name)
-      parent = next.parent
-    }
-    return names.reverse().join(' / ')
-  }
 </script>
 
 <label class="folder-picker">
