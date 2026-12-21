@@ -123,6 +123,23 @@ describe('phone chrome that gives way to scrolling content', () => {
     expect(chrome.isHidden()).toBe(false)
   })
 
+  it('restores on reverse intent when contraction leaves nothing to scroll', () => {
+    const chrome = createScrollChrome({ onChange: () => {} })
+    const list = scroller()
+    scrollTo(list, 100)
+    chrome.onScroll(list, 1)
+    scrollTo(list, 200)
+    chrome.onScroll(list, 1)
+    expect(chrome.isHidden()).toBe(true)
+
+    scrollTo(list, 0)
+    chrome.onScroll(list, 1)
+    expect(chrome.isHidden()).toBe(true)
+
+    chrome.onReverseIntent(list)
+    expect(chrome.isHidden()).toBe(false)
+  })
+
   it('shows the chrome again after navigation', () => {
     const changes: boolean[] = []
     const chrome = createScrollChrome({ onChange: (hidden) => changes.push(hidden) })

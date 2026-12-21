@@ -16,6 +16,8 @@ export interface ScrollChromeOptions {
 export interface ScrollChrome {
   /** Feed a scroll event and the direction of the current gesture. Pass zero for passive movement. */
   onScroll: (target: Element, direction?: -1 | 0 | 1) => void
+  /** Restore the bars on a reverse gesture if a clamp already reached the start. */
+  onReverseIntent: (target: Element) => void
   /** Show the chrome again, e.g. after navigation. */
   reset: () => void
   isHidden: () => boolean
@@ -73,6 +75,12 @@ export function createScrollChrome (options: ScrollChromeOptions): ScrollChrome 
       travel = Math.sign(travel) === Math.sign(delta) ? travel + delta : delta
       if (travel >= threshold) set(true)
       else if (travel <= -threshold) set(false)
+    },
+    onReverseIntent: (target) => {
+      if (!hidden || lastTarget === undefined || !lastTarget.contains(target)) return
+      if (lastTarget.scrollHeight <= lastTarget.clientHeight || (!isReversed(lastTarget) && lastTarget.scrollTop <= 0)) {
+        set(false)
+      }
     },
     reset: () => {
       positions = new WeakMap<Element, number>()

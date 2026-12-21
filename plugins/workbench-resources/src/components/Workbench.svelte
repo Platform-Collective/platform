@@ -310,6 +310,7 @@
         return
       }
       userScrollAt = performance.now()
+      if (userScrollDirection === -1) scrollChrome.onReverseIntent(target)
     }
 
     function onScroll(event: Event): void {
