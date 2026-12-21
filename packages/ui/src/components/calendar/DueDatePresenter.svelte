@@ -13,11 +13,12 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Timestamp } from '@hcengineering/core'
+  import { calendarDay, type Timestamp } from '@hcengineering/core'
   import DueDatePopup from './DueDatePopup.svelte'
   import { tooltip } from '../../tooltips'
   import ui from '../../plugin'
   import DatePresenter from './DatePresenter.svelte'
+  import { localDay, localDayStart } from './internal/local-day'
   import { getDaysDifference, getDueDateIconModifier, getFormattedDate } from './internal/DateUtils'
   import { ButtonKind, ButtonSize } from '../../types'
 
@@ -27,16 +28,23 @@
   export let kind: ButtonKind = 'link'
   export let editable: boolean = true
   export let shouldIgnoreOverdue: boolean = false
+  export let highlightDueDate = false
   export let size: ButtonSize = 'medium'
   export let width: string | undefined = 'auto'
 
-  const today = new Date(new Date(Date.now()).setHours(0, 0, 0, 0))
-  $: isOverdue = value !== null && value < today.getTime()
-  $: dueDate = value === null ? null : new Date(value)
+  const mountedDay = localDayStart()
+  $: dayClock = shouldRender && value !== null && !shouldIgnoreOverdue ? localDay : undefined
+  $: today = new Date($dayClock ?? mountedDay)
+  $: dueDate = value === null ? null : calendarDay(value)
+  $: isOverdue = dueDate !== null && dueDate < today
   $: daysDifference = dueDate === null ? null : getDaysDifference(today, dueDate)
-  $: iconModifier = getDueDateIconModifier(isOverdue, daysDifference, shouldIgnoreOverdue)
-  let formattedDate = getFormattedDate(value)
-  $: formattedDate = getFormattedDate(value)
+  $: iconModifier =
+    highlightDueDate && !shouldIgnoreOverdue && !isOverdue
+      ? daysDifference === 0
+        ? 'today'
+        : 'normal'
+      : getDueDateIconModifier(isOverdue, daysDifference, shouldIgnoreOverdue)
+  $: formattedDate = getFormattedDate(dueDate?.getTime() ?? null)
 
   const handleDueDateChanged = async (event: CustomEvent<Timestamp>) => {
     const newDate = event.detail

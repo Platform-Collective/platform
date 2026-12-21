@@ -35,8 +35,9 @@
     watchIssueDueDay
   } from '@hcengineering/view-resources'
   import { deepEqual } from 'fast-equals'
-  import { onDestroy, onMount } from 'svelte'
-  import { dueDateFilterQuery, type DueDateFilter } from '../../issue-due-filter'
+  import { onDestroy, onMount, setContext } from 'svelte'
+  import { writable } from 'svelte/store'
+  import { dueDateFilterQuery, filtersOverdueIssues, type DueDateFilter } from '../../issue-due-filter'
   import { readIssueDueSelection, writeIssueDueSelection } from '../../issueModes'
   import DueDateFilterButton from './DueDateFilterButton.svelte'
   import tracker from '../../plugin'
@@ -100,6 +101,10 @@
   onDestroy(() => {
     rawSearchTextStore.set('')
   })
+
+  const dueHighlight = writable(false)
+  setContext('tracker:highlight-due-date', dueHighlight)
+  $: dueHighlight.set(filtersOverdueIssues(selectedDueDate))
 
   let now = new Date()
   onMount(() => watchIssueDueDay((date) => (now = date)))

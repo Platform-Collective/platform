@@ -1567,16 +1567,22 @@ export class LiveQuery implements WithTx, Client {
     const hierarchy = this.client.getHierarchy()
     const changed = txes.filter((tx): tx is TxCUD<Doc> => TxProcessor.isExtendsCUD(tx._class))
     if (changed.length > 0) {
+      const affected = (query: Query): boolean =>
+        query.query.$issueDueCalendar !== undefined &&
+        changed.some((tx) =>
+          hierarchy.isDerived(tx.objectClass, query._class) ||
+          (query.options?.lookup !== undefined && this.getLookupWays(query.options.lookup, tx.objectClass).length > 0)
+        )
+
+      for (const [id, query] of this.queue) {
+        if (affected(query)) this.queue.delete(id)
+      }
       for (const queries of this.queries.values()) {
         for (const query of queries.values()) {
-          if (
-            query.query.$issueDueCalendar !== undefined &&
-            changed.some((tx) =>
-              hierarchy.isDerived(tx.objectClass, query._class) ||
-              (query.options?.lookup !== undefined && this.getLookupWays(query.options.lookup, tx.objectClass).length > 0)
-            )
-          ) {
-            await this.refresh(query)
+          if (affected(query)) {
+            await this.refresh(query).catch((error: unknown) => {
+              console.error('Unable to refresh the issue due date query', error)
+            })
           }
         }
       }

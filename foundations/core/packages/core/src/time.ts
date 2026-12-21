@@ -42,7 +42,10 @@ export function isDayValue (time: Timestamp): boolean {
 export function calendarDay (time: Timestamp): Date {
   const date = new Date(time)
   if (!isDayValue(time)) return date
-  return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  const local = new Date(0)
+  local.setHours(0, 0, 0, 0)
+  local.setFullYear(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  return local
 }
 
 /**
