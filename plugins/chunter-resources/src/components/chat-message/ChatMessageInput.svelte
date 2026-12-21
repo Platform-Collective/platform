@@ -19,7 +19,7 @@
   import { AttachmentRefInput } from '@hcengineering/attachment-resources'
   import chunter, { ChatMessage, ChunterEvents, ThreadMessage } from '@hcengineering/chunter'
   import { Class, Doc, generateId, getCurrentAccount, Ref, type CommitResult } from '@hcengineering/core'
-  import { createQuery, DraftController, draftsStore, getClient } from '@hcengineering/presentation'
+  import { createQuery, DraftController, draftsStore, getClient, getClientWithTxErrors } from '@hcengineering/presentation'
   import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
   import { createEventDispatcher, onMount } from 'svelte'
   import { getObjectId } from '@hcengineering/view-resources'
@@ -245,7 +245,7 @@
     if (chatMessage === undefined) return false
     loading = true
     try {
-      await client.update(chatMessage, getChatMessageEditData(data, Date.now()))
+      await getClientWithTxErrors().update(chatMessage, getChatMessageEditData(data, Date.now()))
     } catch (err) {
       Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       const objectId = await getObjectId(object, client.getHierarchy())

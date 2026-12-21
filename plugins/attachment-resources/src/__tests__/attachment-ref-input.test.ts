@@ -48,6 +48,7 @@ jest.mock('@hcengineering/presentation', () => ({
   },
   draftsStore: jest.requireActual('svelte/store').writable({}),
   getClient: () => ({ addCollection: mockAddCollection, removeCollection: mockRemoveCollection }),
+  getClientWithTxErrors: () => ({ addCollection: mockAddCollection, removeCollection: mockRemoveCollection }),
   createQuery: () => ({ query: mockQuery, unsubscribe: jest.fn() }),
   isLinkPreviewEnabled: () => false
 }))

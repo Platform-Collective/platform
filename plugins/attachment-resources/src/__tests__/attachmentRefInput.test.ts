@@ -80,7 +80,9 @@ jest.mock('@hcengineering/presentation', () => ({
   getClient: () => ({
     updateCollection: async (...args: unknown[]): Promise<void> => {
       await mockState.updateCollection(...args)
-    },
+    }
+  }),
+  getClientWithTxErrors: () => ({
     addCollection: async (...args: unknown[]): Promise<void> => {
       await mockState.addCollection(...args)
     },

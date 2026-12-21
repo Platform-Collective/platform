@@ -15,7 +15,6 @@
 <script context="module" lang="ts">
   import type { Attachment as AttachmentDoc } from '@hcengineering/attachment'
   import type { Ref as DocRef } from '@hcengineering/core'
-  import type { getClient as getPresentationClient } from '@hcengineering/presentation'
 
   interface AttachmentRemoval {
     id: DocRef<AttachmentDoc>
@@ -25,7 +24,7 @@
 
   // Composers for the same parent can retry cleanup even after an edit closes.
   type RemovalQueue = Map<DocRef<AttachmentDoc>, AttachmentRemoval>
-  const removalQueues = new WeakMap<ReturnType<typeof getPresentationClient>, Map<string, RemovalQueue>>()
+  const removalQueues = new Map<string, RemovalQueue>()
 </script>
 
 <script lang="ts">
@@ -54,6 +53,7 @@
     draftsStore,
     fetchLinkPreviewDetails,
     getClient,
+    getClientWithTxErrors,
     getCurrentWorkspaceUuid,
     getFileUrl,
     getFileUploadContext,
@@ -123,6 +123,7 @@
   }>()
 
   const client = getClient()
+  const writeClient = getClientWithTxErrors()
   const localRemovals: RemovalQueue = new Map()
   const query = createQuery()
 
@@ -475,7 +476,7 @@
     if (existingAttachments.includes(doc._id)) {
       originalAttachments.add(doc._id)
     } else {
-      await client.addCollection(attachment.class.Attachment, space, objectId, _class, 'attachments', doc, doc._id)
+      await writeClient.addCollection(attachment.class.Attachment, space, objectId, _class, 'attachments', doc, doc._id)
     }
     uploadContexts.delete(doc.file)
     newAttachments.delete(doc._id)
@@ -531,7 +532,7 @@
       id: _id,
       remove: async () => {
         if (stored) {
-          await client.removeCollection(_class, space, _id, attachedTo, attachedToClass, 'attachments')
+          await writeClient.removeCollection(_class, space, _id, attachedTo, attachedToClass, 'attachments')
         } else {
           await deleteFile(file, context?.workspace, context?.token)
         }
@@ -588,18 +589,13 @@
     return removals
   }
 
-  async function commitRemovedAttachments(removals: AttachmentRemoval[]): Promise<boolean> {
-    let queue = localRemovals
-    const key = docId !== undefined ? `${space}/${docId}` : undefined
-    if (key !== undefined) {
-      let queues = removalQueues.get(client)
-      if (queues === undefined) {
-        queues = new Map()
-        removalQueues.set(client, queues)
-      }
-      queue = queues.get(key) ?? new Map()
-      if (queue.size > 0 || removals.length > 0) queues.set(key, queue)
-    }
+  async function commitRemovedAttachments(
+    removals: AttachmentRemoval[],
+    workspace: ReturnType<typeof getCurrentWorkspaceUuid>
+  ): Promise<boolean> {
+    const key = docId !== undefined ? `${workspace}/${space}/${docId}` : undefined
+    const queue: RemovalQueue = key === undefined ? localRemovals : (removalQueues.get(key) ?? new Map())
+    if (key !== undefined && removals.length > 0) removalQueues.set(key, queue)
     for (const removal of removals) {
       if (!queue.has(removal.id)) queue.set(removal.id, removal)
     }
@@ -611,8 +607,11 @@
         if (removal.running === true) return
         removal.running = true
         try {
-          await limiter.exec(removal.remove)
-          queue.delete(removal.id)
+          await limiter.exec(async () => {
+            if (getCurrentWorkspaceUuid() !== workspace) return
+            await removal.remove()
+            queue.delete(removal.id)
+          })
         } catch (error) {
           reportAttachmentError(error)
         } finally {
@@ -620,10 +619,7 @@
         }
       })
     )
-    if (key !== undefined && queue.size === 0) {
-      const queues = removalQueues.get(client)
-      if (queues?.get(key) === queue) queues.delete(key)
-    }
+    if (key !== undefined && queue.size === 0 && removalQueues.get(key) === queue) removalQueues.delete(key)
     return queue.size === 0
   }
 
@@ -673,7 +669,7 @@
       if (!(await persistAttachments(message))) return false
       const removals = await captureRemovedAttachments()
       if (removals === undefined) return false
-      const cleaned = await commitRemovedAttachments(removals)
+      const cleaned = await commitRemovedAttachments(removals, getCurrentWorkspaceUuid())
       if (inlineImages && disposed) return false
       finishSaving()
       return cleaned
@@ -694,10 +690,11 @@
       const removals = await captureRemovedAttachments()
       if (removals === undefined || disposed) return
       // Counters track persisted attachments, including inline images.
+      const workspace = getCurrentWorkspaceUuid()
       const data = { message: event.detail, attachments: attachments.size }
       if (confirmMessage !== undefined && !(await confirmMessage(data))) return
       finishSaving()
-      const cleanup = commitRemovedAttachments(removals)
+      const cleanup = commitRemovedAttachments(removals, workspace)
       if (!disposed) {
         dispatch('message', data)
         if (inlineImages) content = EmptyMarkup
