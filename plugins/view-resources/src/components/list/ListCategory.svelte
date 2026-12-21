@@ -117,7 +117,12 @@
   let readFailed = false
   let confirmedRows = false
   $: initialLimit = !lastLevel ? undefined : singleCat ? singleCategoryLimit : defaultLimit
-  $: limit = initialLimit
+  let limit: number | undefined
+  function resetLimit(next: number | undefined): void {
+    limit = next
+  }
+
+  $: resetLimit(initialLimit)
 
   $: selection = $focusStore.provider?.selection
 
@@ -167,42 +172,48 @@
     loading = next !== undefined
     if (next === undefined) return
 
+    function failRowRead(error: unknown): void {
+      if (generation !== rowGeneration) return
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+      loading = false
+      readFailed = true
+    }
+
     void limiter
-      .add(async () => {
-        if (generation !== rowGeneration) return
-        docsQuery.query(
-          next.clazz,
-          next.query,
-          (res) => {
-            if (generation !== rowGeneration) return
-            items = res
-            confirmedRows = true
-            readFailed = false
-            loading = false
-            if (
-              dragHiddenId !== undefined &&
-              dragSourceId === undefined &&
-              !res.some((it) => it._id === dragHiddenId)
-            ) {
-              dragHiddenId = undefined
+      .add(
+        async () => {
+          if (generation !== rowGeneration) return
+          docsQuery.query(
+            next.clazz,
+            next.query,
+            (res) => {
+              if (generation !== rowGeneration) return
+              items = res
+              confirmedRows = true
+              readFailed = false
+              loading = false
+              if (
+                dragHiddenId !== undefined &&
+                dragSourceId === undefined &&
+                !res.some((it) => it._id === dragHiddenId)
+              ) {
+                dragHiddenId = undefined
+              }
+              const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
+              if (focusDoc !== undefined) handleRowFocused(focusDoc)
+            },
+            next.options,
+            () => {
+              if (generation !== rowGeneration) return
+              loading = false
+              readFailed = true
             }
-            const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
-            if (focusDoc !== undefined) handleRowFocused(focusDoc)
-          },
-          next.options,
-          () => {
-            if (generation !== rowGeneration) return
-            loading = false
-            readFailed = true
-          }
-        )
-      })
-      .catch((error: unknown) => {
-        if (generation !== rowGeneration) return
-        Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
-        loading = false
-        readFailed = true
-      })
+          )
+        },
+        undefined,
+        failRowRead
+      )
+      .catch(failRowRead)
   }
 
   $: readRows(
@@ -222,7 +233,12 @@
   $: categoryCollapseKey = `list_collapsing_${location.pathname}_${groupPersistKey}`
   $: storedCollapseState = localStorage.getItem(categoryCollapseKey)
 
-  $: collapsed = storedCollapseState === 'true' || storedCollapseState === null
+  let collapsed = true
+  function restoreCollapseState(stored: string | null): void {
+    collapsed = stored === 'true' || stored === null
+  }
+
+  $: restoreCollapseState(storedCollapseState)
   let wasLoaded = false
 
   const dispatch = createEventDispatcher<Record<string, any>>()
@@ -264,16 +280,23 @@
     showMenu(event, { object: items, baseMenuClass })
   }
 
-  $: _newObjectProps = (doc: Doc | undefined): Record<string, any> | undefined => {
-    const groupValue =
-      typeof category === 'object' ? category.values.find((it) => it.space === doc?.space)?._id : category
+  function groupObjectProps(
+    group: typeof category,
+    key: typeof groupByKey,
+    getProps: typeof newObjectProps
+  ): typeof newObjectProps {
+    return (doc) => {
+      const groupValue = typeof group === 'object' ? group.values.find((it) => it.space === doc?.space)?._id : group
 
-    return {
-      ...newObjectProps(doc),
-      ...(doc ? { space: doc.space } : {}),
-      ...(groupValue !== undefined ? { [groupByKey]: groupValue } : {})
+      return {
+        ...getProps(doc),
+        ...(doc ? { space: doc.space } : {}),
+        ...(groupValue !== undefined ? { [key]: groupValue } : {})
+      }
     }
   }
+
+  $: _newObjectProps = groupObjectProps(category, groupByKey, newObjectProps)
 
   function isSelected(doc: Doc, focusStore: FocusSelection): boolean {
     return focusStore.focus?._id === doc._id

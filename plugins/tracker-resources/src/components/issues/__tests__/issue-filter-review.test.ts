@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type * as Core from '@hcengineering/core'
+import core from '@hcengineering/core'
 import type { Doc, DocumentQuery, Ref, Status } from '@hcengineering/core'
 import type { Issue } from '@hcengineering/tracker'
 import { resolvedLocationStore } from '@hcengineering/ui'
@@ -16,15 +17,25 @@ import ModeSelector from '../../../../../view-resources/src/components/filter/Mo
 import List from '../../../../../view-resources/src/components/list/List.svelte'
 import IssuesView from '../IssuesView.svelte'
 
-const mockQueries: DocumentQuery<Issue>[] = []
-const mockModeReads: DocumentQuery<Doc>[] = []
+function projectionRow (id: string): Doc {
+  return {
+    _id: id as Ref<Doc>,
+    _class: core.class.Doc,
+    space: core.space.Space,
+    modifiedBy: core.account.System,
+    modifiedOn: 0
+  }
+}
+
+const mockQueries: Array<DocumentQuery<Issue>> = []
+const mockModeReads: Array<DocumentQuery<Doc>> = []
 interface ProjectionRead {
   marker: string
   ready: (docs: Doc[]) => void
   failed: (error: Error) => void
 }
 const mockProjectionReads: ProjectionRead[] = []
-const mockStatusIds = ['open', 'won', 'lost', 'other'] as Ref<Status>[]
+const mockStatusIds = ['open', 'won', 'lost', 'other'] as Array<Ref<Status>>
 jest.mock('@hcengineering/presentation', () => {
   const component = jest.requireActual<{ default: unknown }>('./CalendarCountStub.svelte').default
   return {
@@ -95,7 +106,9 @@ jest.mock('@hcengineering/view-resources', () => {
     filterStore: writable([]),
     rawSearchTextStore: writable(''),
     resultIssueCountStore: count,
-    resetResultCount: () => count.set(-1),
+    resetResultCount: () => {
+      count.set(-1)
+    },
     searchHighlightEnabledStore: writable(true),
     shouldShowSearchEmptyState: () => false,
     statusStore: readable({
@@ -239,7 +252,7 @@ it('retains rows after a refresh failure and clears them for a failed replacemen
   }
   try {
     await flushProjection()
-    last('projection-old').ready([{ _id: 'old-row' } as Doc])
+    last('projection-old').ready([projectionRow('old-row')])
     await tick()
     expect(rows()).toEqual(['old-row'])
     last('projection-old').failed(new Error('refresh failed'))
@@ -254,7 +267,7 @@ it('retains rows after a refresh failure and clears them for a failed replacemen
     expect(rows()).toEqual([])
     expect(target.querySelector('[role="alert"]')).not.toBeNull()
 
-    last('projection-new').ready([{ _id: 'new-row' } as Doc])
+    last('projection-new').ready([projectionRow('new-row')])
     await tick()
     expect(rows()).toEqual(['new-row'])
     expect(target.querySelector('[role="alert"]')).toBeNull()

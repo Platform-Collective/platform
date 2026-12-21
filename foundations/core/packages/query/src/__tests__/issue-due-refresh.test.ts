@@ -35,13 +35,7 @@ it('reports a failed refresh and recovers even when the confirmed results are un
   const query = { $issueDueCalendar: [{ dayEnd: 800, timeEnd: 1200 }] }
   const callback = jest.fn()
   const onError = jest.fn()
-  const release = Reflect.apply(live.query, live, [
-    core.class.Space,
-    query,
-    callback,
-    { total: true },
-    onError
-  ]) as () => void
+  const release = live.query(core.class.Space, query, callback, { total: true }, onError)
   try {
     await live.queryFind(core.class.Space, query, { total: true })
     const changed = new TxFactory(core.account.System).createTxUpdateDoc(
