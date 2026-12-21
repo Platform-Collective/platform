@@ -566,7 +566,9 @@ describe('comment composer file handling', () => {
     await settle()
     expect(uploadFile).toHaveBeenCalledTimes(11)
     releases.splice(0).forEach((release) => release())
-    await settle()
+    for (let i = 0; i < 5 && (storage.deleteFile as jest.Mock).mock.calls.length < 11; i++) {
+      await settle()
+    }
 
     for (const call of uploadFile.mock.calls) {
       expect(call.slice(0, 2)).toEqual(['token', 'workspace'])
