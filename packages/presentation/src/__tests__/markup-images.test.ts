@@ -138,6 +138,15 @@ describe.each([
     expect(target.querySelector('img')?.style.getPropertyValue('aspect-ratio')).toBe('')
   })
 
+  it('keeps rendered images within the text width', async () => {
+    viewer = new Viewer({ target, props: { ...options, message: message({ src: DATA_SRC }) } })
+    await tick()
+
+    const image = target.querySelector('img')
+    if (image === null) throw new Error('Missing rendered image')
+    expect(getComputedStyle(image).maxWidth).toBe('100%')
+  })
+
   it('resolves a legacy src-only platform URL after loading a stored comment', async () => {
     viewer = new Viewer({ target, props: { ...options, message: message({ 'file-id': null, src: PLATFORM_SRC }) } })
     await tick()
