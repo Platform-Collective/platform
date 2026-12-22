@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 import type { Asset, IntlString } from '@hcengineering/platform'
 import type { Location } from '@hcengineering/ui'
-import { tick } from 'svelte'
 import { writable } from 'svelte/store'
 
 import AppItem from '../components/AppItem.svelte'
@@ -41,10 +40,8 @@ const standaloneItems: AppItem[] = []
 
 function render (
   props: {
-    disabled?: boolean
     loading?: boolean
     size: 'large' | 'small'
-    tooltipLabel?: IntlString
   },
   app: string = 'tracker'
 ): RenderedItem {
@@ -192,22 +189,19 @@ describe.each([
     expect(event.defaultPrevented).toBe(false)
   })
 
-  test.each([{ disabled: true }, { loading: true }])(
-    'suppresses button clicks and direct Enter activation of the anchor while inactive: $disabled $loading',
-    (props) => {
-      const { anchor, button, appItem } = render({ ...props, size })
-      const action = jest.fn()
-      appItem.$on('click', action)
+  test('suppresses button clicks and direct Enter activation of the anchor while loading', () => {
+    const { anchor, button, appItem } = render({ loading: true, size })
+    const action = jest.fn()
+    appItem.$on('click', action)
 
-      const buttonClick = click(button)
-      const anchorClick = activateWithEnter(anchor)
+    const buttonClick = click(button)
+    const anchorClick = activateWithEnter(anchor)
 
-      expect(action).not.toHaveBeenCalled()
-      expect(mockNavigate).not.toHaveBeenCalled()
-      expect(buttonClick.defaultPrevented).toBe(true)
-      expect(anchorClick.defaultPrevented).toBe(true)
-    }
-  )
+    expect(action).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
+    expect(buttonClick.defaultPrevented).toBe(true)
+    expect(anchorClick.defaultPrevented).toBe(true)
+  })
 
   test.each([
     { name: 'Ctrl', init: { ctrlKey: true }, type: 'click' },
@@ -247,48 +241,12 @@ describe.each([
     expect(mockNavigate).toHaveBeenCalledWith(destination)
   })
 
-  test.each([{ disabled: true }, { loading: true }])(
-    'cancels a middle click on an inactive navigation anchor: $disabled $loading',
-    (props) => {
-      const { anchor } = render({ ...props, size })
+  test('cancels a middle click on a loading navigation anchor', () => {
+    const { anchor } = render({ loading: true, size })
 
-      const event = click(anchor, { button: 1 }, 'auxclick')
+    const event = click(anchor, { button: 1 }, 'auxclick')
 
-      expect(event.defaultPrevented).toBe(true)
-      expect(mockNavigate).not.toHaveBeenCalled()
-    }
-  )
-
-  test('keeps a disabled action focusable and exposes its optional reason', async () => {
-    const tooltipLabel = 'workbench:string:InboxMenuDisabled' as IntlString
-    const { appItem, button } = render({ disabled: true, size, tooltipLabel })
-    const action = jest.fn()
-    appItem.$on('click', action)
-
-    expect(button.disabled).toBe(false)
-    expect(button.getAttribute('aria-disabled')).toBe('true')
-    expect(button.tabIndex).toBe(0)
-    expect(button.querySelector('.app-label')?.textContent).toBe('Application')
-    button.focus()
-    expect(document.activeElement).toBe(button)
-
-    const descriptionId = button.getAttribute('aria-describedby')
-    expect(descriptionId).not.toBeNull()
-    const description = document.getElementById(descriptionId ?? '')
-    expect(description?.textContent).toBe(tooltipLabel)
-    expect(description?.parentElement).toBe(button.parentElement)
-
-    click(button)
-    expect(action).not.toHaveBeenCalled()
-
-    appItem.$set({ disabled: false, tooltipLabel: undefined })
-    await tick()
-    expect(button.disabled).toBe(false)
-    expect(button.getAttribute('aria-disabled')).toBe('false')
-    expect(button.getAttribute('aria-describedby')).toBeNull()
-    expect(document.getElementById(descriptionId ?? '')).toBeNull()
-
-    click(button)
-    expect(action).toHaveBeenCalledTimes(1)
+    expect(event.defaultPrevented).toBe(true)
+    expect(mockNavigate).not.toHaveBeenCalled()
   })
 })

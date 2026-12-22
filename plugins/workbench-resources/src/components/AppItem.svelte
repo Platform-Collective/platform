@@ -15,7 +15,7 @@
 <script lang="ts">
   import type { Asset, IntlString } from '@hcengineering/platform'
   import type { AnySvelteComponent } from '@hcengineering/ui'
-  import { Icon, Label, Loading, tooltip } from '@hcengineering/ui'
+  import { Icon, Loading, tooltip } from '@hcengineering/ui'
 
   export let label: IntlString
   export let icon: Asset | AnySvelteComponent
@@ -23,17 +23,12 @@
   export let size: 'small' | 'medium' | 'large' = 'large'
   export let kind: 'default' | 'positive' | 'negative' | 'warning' | 'accented' = 'default'
   export let loading: boolean = false
-  export let disabled: boolean = false
   export let notify: boolean = false
   export let navigator: boolean = false
   export let dataId: string | undefined = undefined
-  export let tooltipLabel: IntlString | undefined = undefined
-
-  $: disabledReason = disabled ? tooltipLabel : undefined
-  $: descriptionId = disabledReason === undefined ? undefined : `app-${label}-description`
 
   function clickHandler(event: MouseEvent): void {
-    if (loading || disabled) {
+    if (loading) {
       event.preventDefault()
       event.stopImmediatePropagation()
     }
@@ -43,15 +38,13 @@
 <button
   class="app {size} {kind}"
   class:loading
-  class:disabled
   class:selected
   class:navigator
   id={'app-' + label}
   data-id={dataId}
   disabled={loading}
-  aria-disabled={loading || disabled}
-  aria-describedby={descriptionId}
-  use:tooltip={{ label: tooltipLabel ?? label }}
+  aria-disabled={loading}
+  use:tooltip={{ label }}
   on:click={clickHandler}
   on:click
 >
@@ -63,13 +56,7 @@
     </div>
     {#if notify}<div class="marker" />{/if}
   {/if}
-  {#if disabledReason !== undefined}
-    <span class="app-label"><Label {label} /></span>
-  {/if}
 </button>
-{#if disabledReason !== undefined}
-  <span id={descriptionId} class="app-description"><Label label={disabledReason} /></span>
-{/if}
 
 <style lang="scss">
   .app {
@@ -153,16 +140,6 @@
     &.accented .icon-container {
       color: var(--primary-button-color);
     }
-  }
-
-  .app-label,
-  .app-description {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
   }
 
   .marker {
