@@ -257,18 +257,21 @@ describe('grouped Inbox cached senders', () => {
     }
   })
 
-  it.each(['Saved Carol', undefined])('discards the previous name while an uncached sender loads (%s)', async (saved) => {
-    const { target, component, settle } = mountPreview(true, 900, 'Saved Alice', cachedPeople)
-    try {
-      await settle()
-      component.$set({ value: row('carol', saved) })
-      await settle()
-      expect(target.textContent).toContain(saved ?? 'Unknown sender')
-      expect(target.textContent).not.toContain('Current Alice')
-    } finally {
-      component.$destroy()
+  it.each(['Saved Carol', undefined])(
+    'discards the previous name while an uncached sender loads (%s)',
+    async (saved) => {
+      const { target, component, settle } = mountPreview(true, 900, 'Saved Alice', cachedPeople)
+      try {
+        await settle()
+        component.$set({ value: row('carol', saved) })
+        await settle()
+        expect(target.textContent).toContain(saved ?? 'Unknown sender')
+        expect(target.textContent).not.toContain('Current Alice')
+      } finally {
+        component.$destroy()
+      }
     }
-  })
+  )
 
   it('ignores a late result after switching to a cached sender', async () => {
     const { target, component, settle, respond } = mountPreview(true, 900, 'Saved Alice', { bob: cachedPeople.bob })
