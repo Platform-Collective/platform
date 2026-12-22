@@ -154,7 +154,7 @@
 
   async function updateModels(
     selectedViewlet: NonNullable<typeof viewlet>,
-    config: Array<string | BuildModelKey>,
+    config: ProjectColumn[],
     currentLookup: Parameters<typeof buildModel>[0]['lookup']
   ): Promise<void> {
     const generation = ++modelGeneration

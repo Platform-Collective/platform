@@ -25,7 +25,7 @@ export function applyColumnSettings<T extends ColumnSetting> (result: T[], confi
     const index = config.findIndex((column) =>
       id === undefined ? deepEqual(column, value) : getColumnId?.(column) === id
     )
-    if (index !== -1) key.value = config[index]
+    if (getColumnId !== undefined && index !== -1) key.value = config[index]
     key.enabled = index !== -1
     key.order = index !== -1 ? index : undefined
   }
