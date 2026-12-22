@@ -157,7 +157,7 @@ function fixture (width: number) {
 }
 
 function buttonWithText (text: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === text)
+  return Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === text)
 }
 
 test('the compact assignee trigger and open picker keep their state when the viewport widens', async () => {
