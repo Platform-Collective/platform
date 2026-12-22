@@ -514,6 +514,38 @@ describe('connection resume lifecycle', () => {
     expect(sockets).toHaveLength(3)
   })
 
+  it.each(['hidden', 'frozen'])('accelerates the retry when a %s tab returned offline', async (state) => {
+    const client = createClient()
+    connectSocket(sockets[0])
+    freezeSocket(sockets[0])
+    if (state === 'frozen') tab.dispatchEvent(new Event('freeze'))
+    await jest.advanceTimersByTimeAsync(60_000)
+    online = false
+
+    setVisibility('visible')
+    await jest.advanceTimersByTimeAsync(10_000)
+    sockets[1].fail()
+    sockets[1].close()
+    await jest.advanceTimersByTimeAsync(1_000)
+    sockets[2].fail()
+    sockets[2].close()
+    jest.spyOn(Math, 'random').mockReturnValue(0.5)
+
+    online = true
+    browserWindow.dispatchEvent(new Event('online'))
+    await jest.advanceTimersByTimeAsync(124)
+    expect(sockets).toHaveLength(3)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(sockets).toHaveLength(4)
+
+    connectSocket(sockets[3])
+    sockets[3].respondToPing = true
+    browserWindow.dispatchEvent(new Event('focus'))
+    await jest.advanceTimersByTimeAsync(30_000)
+    expect(sockets).toHaveLength(4)
+    expect(client.isConnected()).toBe(true)
+  })
+
   it('coalesces repeated visibility, focus and online callbacks', async () => {
     createClient()
     connectSocket(sockets[0])

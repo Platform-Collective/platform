@@ -307,6 +307,10 @@ class Connection implements ClientConnection {
           clearTimeout(this.openAction)
           this.openAction = undefined
           this.scheduleOpen(this.ctx, false, Math.floor(Math.random() * reconnectReturnJitterMs))
+          // This dial completes the recovery, so a forced reconnect must not push it back to the full backoff.
+          this.hiddenAt = undefined
+          if (this.recovery === 'pending') this.recovery = 'started'
+          return
         }
         this.resumeHandler?.()
       }
