@@ -90,7 +90,13 @@ export async function buildIssueMailContext (
 
   try {
     if (await canReadHistory()) {
-      current.earlier = await (cache.earlierComments ??= readEarlierComments(control, issue, message))
+      const earlierComments = (cache.earlierComments ??= readEarlierComments(control, issue, message))
+      try {
+        current.earlier = await earlierComments
+      } catch (err) {
+        if (cache.earlierComments === earlierComments) delete cache.earlierComments
+        throw err
+      }
     }
   } catch (err) {
     control.ctx.warn('Could not read earlier issue mail activity', { err })
@@ -106,19 +112,20 @@ async function canReadProjectHistory (
 ): Promise<boolean> {
   // Trigger reads aren't scoped to the recipient. Additional history requires explicit
   // membership in the issue's current project.
-  cache.project ??= control.findAll(
+  const projectRead = (cache.project ??= control.findAll(
     control.ctx,
     tracker.class.Project,
     { _id: issue.space, archived: false },
     { limit: 1 }
-  )
-    .then(([project]) => project)
-    .catch((err) => {
-      control.ctx.warn('Could not check issue mail history access', { err })
-      return undefined
-    })
-  const project = await cache.project
-  return project !== undefined && !project.archived && (project.members?.includes(recipient) ?? false)
+  ).then(([project]) => project))
+  try {
+    const project = await projectRead
+    return project !== undefined && !project.archived && (project.members?.includes(recipient) ?? false)
+  } catch (err) {
+    if (cache.project === projectRead) delete cache.project
+    control.ctx.warn('Could not check issue mail history access', { err })
+    return false
+  }
 }
 
 async function readEarlierComments (
