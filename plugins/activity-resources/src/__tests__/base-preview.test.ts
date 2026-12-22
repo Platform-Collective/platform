@@ -19,7 +19,8 @@ jest.mock(
   () => ({
     Avatar: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
     SystemAvatar: jest.requireActual('./fixtures/BasePreviewStub.svelte').default,
-    getPersonByPersonIdCb: (_account: PersonId, onPerson: (person: { name: string }) => void) => {
+    getPersonByPersonIdCb: (account: PersonId, onPerson: (person: { name: string }) => void) => {
+      if (account === 'pending') return
       onPerson({ name: 'A very long activity sender name that cannot fit in a narrow preview' })
     }
   }),
@@ -133,4 +134,15 @@ it('keeps the single-line layout in a wide rendered preview', async () => {
   expect(getComputedStyle(text).overflow).toBe('hidden')
   expect(getComputedStyle(text).maxHeight).toBe('1.25rem')
   expect(getComputedStyle(child(root, '.right')).flexShrink).toBe('')
+})
+
+it('clears the previous sender while the next account is loading', async () => {
+  const root = await mountPreview(300)
+  expect(root.textContent).toContain(longSenderName)
+
+  component?.$set({ account: 'pending' as PersonId })
+  await tick()
+
+  expect(root.textContent).not.toContain(longSenderName)
+  expect(root.textContent).toContain('System')
 })

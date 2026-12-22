@@ -37,7 +37,8 @@ function row (sender: string, stored?: string): Record<string, unknown> {
 function mountPreview (
   grouped: boolean,
   width: number,
-  stored?: string
+  stored?: string,
+  cachedPeople: Record<string, PersonFixture> = {}
 ): {
   target: HTMLElement
   component: MountedPreview
@@ -75,7 +76,7 @@ function mountPreview (
     Avatar: empty,
     SystemAvatar: empty,
     PersonPreviewProvider: stub('provider', '<script>export let value, inline</script><slot />'),
-    employeeByPersonIdStore: writable(new Map()),
+    employeeByPersonIdStore: writable(new Map(Object.entries(cachedPeople))),
     getPersonByPersonId: lookup,
     getPersonByPersonIdCb: (id: string, callback: (person: PersonFixture | null) => void) => {
       void lookup(id).then(callback, () => {
@@ -224,6 +225,61 @@ describe.each([
       await settle()
       expect(target.textContent).toContain('Current Bob')
       expect(target.textContent).not.toContain('Current Alice')
+    } finally {
+      component.$destroy()
+    }
+  })
+})
+
+describe('grouped Inbox cached senders', () => {
+  const cachedPeople = { alice: { name: 'Current Alice' }, bob: { name: 'Current Bob' } }
+
+  it('shows a cached sender on the first render', async () => {
+    const { target, component, settle } = mountPreview(true, 900, 'Saved Alice', cachedPeople)
+    try {
+      await settle()
+      expect(target.textContent).toContain('Current Alice')
+    } finally {
+      component.$destroy()
+    }
+  })
+
+  it('switches directly between cached sender names', async () => {
+    const { target, component, settle } = mountPreview(true, 900, 'Saved Alice', cachedPeople)
+    try {
+      await settle()
+      component.$set({ value: row('bob', 'Saved Bob') })
+      await settle()
+      expect(target.textContent).toContain('Current Bob')
+      expect(target.textContent).not.toContain('Current Alice')
+    } finally {
+      component.$destroy()
+    }
+  })
+
+  it.each(['Saved Carol', undefined])('discards the previous name while an uncached sender loads (%s)', async (saved) => {
+    const { target, component, settle } = mountPreview(true, 900, 'Saved Alice', cachedPeople)
+    try {
+      await settle()
+      component.$set({ value: row('carol', saved) })
+      await settle()
+      expect(target.textContent).toContain(saved ?? 'Unknown sender')
+      expect(target.textContent).not.toContain('Current Alice')
+    } finally {
+      component.$destroy()
+    }
+  })
+
+  it('ignores a late result after switching to a cached sender', async () => {
+    const { target, component, settle, respond } = mountPreview(true, 900, 'Saved Alice', { bob: cachedPeople.bob })
+    try {
+      await settle()
+      component.$set({ value: row('bob', 'Saved Bob') })
+      await settle()
+      respond('alice', { name: 'Late Alice' })
+      await settle()
+      expect(target.textContent).toContain('Current Bob')
+      expect(target.textContent).not.toContain('Late Alice')
     } finally {
       component.$destroy()
     }
