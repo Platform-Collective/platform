@@ -462,10 +462,13 @@ class Connection implements ClientConnection {
         if (this.delay === 0 && openDelay === undefined) {
           this.openConnection(ctx, socketId)
         } else {
-          this.openAction = setTimeout(() => {
-            this.openAction = undefined
-            this.openConnection(ctx, socketId)
-          }, openDelay ?? this.delay * 1000)
+          this.openAction = setTimeout(
+            () => {
+              this.openAction = undefined
+              this.openConnection(ctx, socketId)
+            },
+            openDelay ?? this.delay * 1000
+          )
         }
       }
     }
