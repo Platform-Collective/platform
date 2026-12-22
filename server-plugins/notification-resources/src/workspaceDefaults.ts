@@ -17,14 +17,21 @@ import {
   hasAccountRole,
   AccountRole,
   type Doc,
+  type DomainParams,
+  type DomainResult,
   type MeasureContext,
+  type OperationDomain,
   type SessionData,
   type Tx,
   type TxCUD,
   TxProcessor,
   systemAccountUuid
 } from '@hcengineering/core'
-import { DOMAIN_WORKSPACE_NOTIFICATION } from '@hcengineering/notification'
+import {
+  DOMAIN_WORKSPACE_NOTIFICATION,
+  NOTIFICATION_CONFIG_DOMAIN,
+  type NotificationServerConfig
+} from '@hcengineering/notification'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import {
   BaseMiddleware,
@@ -32,9 +39,11 @@ import {
   type PipelineContext,
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
+import { isMailServiceConfigured } from './utils'
 
 /**
  * Workspace-wide notification defaults may only be created, changed or removed by workspace owners.
+ * Also tells clients which server configuration the defaults depend on.
  * @public
  */
 export class WorkspaceNotificationDefaultsMiddleware extends BaseMiddleware implements Middleware {
@@ -44,6 +53,12 @@ export class WorkspaceNotificationDefaultsMiddleware extends BaseMiddleware impl
     next?: Middleware
   ): Promise<WorkspaceNotificationDefaultsMiddleware> {
     return new WorkspaceNotificationDefaultsMiddleware(context, next)
+  }
+
+  async domainRequest (ctx: MeasureContext, domain: OperationDomain, params: DomainParams): Promise<DomainResult> {
+    if (domain !== NOTIFICATION_CONFIG_DOMAIN) return await this.provideDomainRequest(ctx, domain, params)
+    const value: NotificationServerConfig = { mailConfigured: isMailServiceConfigured() }
+    return { domain, value }
   }
 
   async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {

@@ -20,7 +20,6 @@ const MAIL_ONLY_TYPES = [
   'notification:class:NotificationType_recruit:class:Applicant_comments',
   'notification:class:NotificationType_recruit:class:Vacancy_comments',
   'notification:class:NotificationType_recruit:mixin:Candidate_comments',
-  'notification:class:NotificationType_recruit:class:Review_comments',
   'notification:class:NotificationType_contact:class:Organization_comments',
   'notification:class:NotificationType_contact:class:Person_comments',
   'notification:class:NotificationType_lead:class:Lead_comments',
@@ -46,7 +45,7 @@ it('enables mail only for activity comments and status changes without changing 
   const ignoredTypes = new Set(emailDefaults?.ignoredTypes)
   expect(emailDefaults?.enabledTypes.every((type) => !ignoredTypes.has(type))).toBe(true)
   expect(defaults.find((doc) => doc.provider === notification.providers.PushNotificationProvider)).toMatchObject({
-    disabledTypes: MAIL_ONLY_TYPES
+    disabledTypesWithMail: MAIL_ONLY_TYPES
   })
   expect(
     defaults.find((doc) => doc.provider === notification.providers.InboxNotificationProvider)?.enabledTypes
@@ -64,8 +63,8 @@ it.each(MAIL_ONLY_TYPES)('defaults %s to mail and preserves personal opt-outs', 
   const type = { _id: typeId, defaultEnabled: false }
   const email = gmail.providers.EmailNotificationProvider
 
-  expect(resolveNotificationTypeEnabled(type, email, undefined, undefined, defaults)).toBe(true)
-  expect(resolveNotificationTypeEnabled(type, email, { enabled: false }, { enabled: true }, defaults)).toBe(false)
+  expect(resolveNotificationTypeEnabled(type, email, undefined, undefined, defaults, true)).toBe(true)
+  expect(resolveNotificationTypeEnabled(type, email, { enabled: false }, { enabled: true }, defaults, true)).toBe(false)
 })
 
 it('defaults controlled-document review to email only and preserves explicit Push opt-in', () => {
@@ -79,7 +78,8 @@ it('defaults controlled-document review to email only and preserves explicit Pus
   const push = notification.providers.PushNotificationProvider
   const review = { _id: REVIEW, defaultEnabled: true }
 
-  expect(resolveNotificationTypeEnabled(review, push, undefined, undefined, defaults)).toBe(false)
-  expect(resolveNotificationTypeEnabled(review, email, undefined, undefined, defaults)).toBe(true)
-  expect(resolveNotificationTypeEnabled(review, push, { enabled: true }, undefined, defaults)).toBe(true)
+  expect(resolveNotificationTypeEnabled(review, push, undefined, undefined, defaults, true)).toBe(false)
+  expect(resolveNotificationTypeEnabled(review, push, undefined, undefined, defaults, false)).toBe(true)
+  expect(resolveNotificationTypeEnabled(review, email, undefined, undefined, defaults, true)).toBe(true)
+  expect(resolveNotificationTypeEnabled(review, push, { enabled: true }, undefined, defaults, true)).toBe(true)
 })

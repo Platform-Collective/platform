@@ -54,7 +54,7 @@ import notification, {
   type ReactionInboxNotification
 } from '@hcengineering/notification'
 import { getMetadata, getResource } from '@hcengineering/platform'
-import { createQuery, getClient, MessageBox } from '@hcengineering/presentation'
+import { createQuery, getClient, MessageBox, onClient } from '@hcengineering/presentation'
 import {
   getCurrentLocation,
   getLocation,
@@ -73,6 +73,7 @@ import { get, writable } from 'svelte/store'
 import { isBravePushRegistrationFailure } from './brave-push'
 import { isDesktopClient } from './desktop'
 import { InboxNotificationsClientImpl } from './inboxNotificationsClient'
+import { loadMailServiceState, mailServiceConfigured } from './mail-service'
 import { type InboxData, type InboxNotificationsFilter } from './types'
 
 export const providersSettings = writable<NotificationProviderSetting[]>([])
@@ -102,6 +103,7 @@ export function loadNotificationSettings (): void {
 }
 
 loadNotificationSettings()
+onClient(loadMailServiceState)
 
 export async function hasDocNotifyContextPinAction (docNotifyContext: DocNotifyContext): Promise<boolean> {
   return !docNotifyContext.isPinned
@@ -971,7 +973,14 @@ export function isNotificationAllowed (type: NotificationType, providerId: Ref<N
   const setting = get(typesSettings).find((it) => it.attachedTo === provider._id && it.type === type._id)
   const workspaceSetting = findWorkspaceNotificationTypeSetting(get(workspaceTypesSettings), provider._id, type._id)
 
-  return resolveNotificationTypeEnabled(type, provider._id, setting, workspaceSetting, providerDefaults)
+  return resolveNotificationTypeEnabled(
+    type,
+    provider._id,
+    setting,
+    workspaceSetting,
+    providerDefaults,
+    get(mailServiceConfigured)
+  )
 }
 
 export async function locationDataResolver (loc: Location): Promise<LocationData> {

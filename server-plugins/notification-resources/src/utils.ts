@@ -157,6 +157,12 @@ function escapeRegExp (str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** Whether this server can deliver notification emails. */
+export function isMailServiceConfigured (): boolean {
+  const mailUrl = getMetadata(serverNotification.metadata.MailUrl)
+  return mailUrl !== undefined && mailUrl !== ''
+}
+
 export function getAllowedProviders (
   control: TriggerControl,
   socialIds: PersonId[],
@@ -211,7 +217,14 @@ export function isAllowed (
     type._id
   )
 
-  return resolveNotificationTypeEnabled(type, provider._id, setting, workspaceSetting, providerDefaults)
+  return resolveNotificationTypeEnabled(
+    type,
+    provider._id,
+    setting,
+    workspaceSetting,
+    providerDefaults,
+    isMailServiceConfigured()
+  )
 }
 
 /** Cache routing and explicit coverage separately so legacy provider fallbacks remain valid. */
