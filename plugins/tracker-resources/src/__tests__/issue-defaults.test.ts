@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import attachment from '@hcengineering/attachment'
+import type { Attachment } from '@hcengineering/attachment'
 import core, { ClassifierKind, fillDefaults, Hierarchy, TxFactory } from '@hcengineering/core'
 import type { AnyAttribute, Doc, DocData, Mixin, Ref } from '@hcengineering/core'
 import type { IntlString } from '@hcengineering/platform'
@@ -32,7 +34,11 @@ const optionalProject = {
 } as unknown as Project
 
 /** Compile the real component and bind its public methods without rendering its child components. */
-async function loadSubIssues (client: object, project: Project = optionalProject): Promise<SubIssuesMethods> {
+async function loadSubIssues (
+  client: object,
+  project: Project = optionalProject,
+  draftsStore: Record<string, unknown> = {}
+): Promise<SubIssuesMethods> {
   const filename = join(__dirname, '../components/SubIssues.svelte')
   const source = await preprocess(
     readFileSync(filename, 'utf8'),
@@ -68,11 +74,11 @@ async function loadSubIssues (client: object, project: Project = optionalProject
     },
     svelte: { onDestroy: () => {} },
     '@hcengineering/core': jest.requireActual('@hcengineering/core'),
-    '@hcengineering/attachment': {},
+    '@hcengineering/attachment': { __esModule: true, default: attachment },
     '@hcengineering/platform': jest.requireActual('@hcengineering/platform'),
     '@hcengineering/presentation': {
       getClient: () => client,
-      draftsStore: {},
+      draftsStore,
       DraftController: { remove: jest.fn() }
     },
     '@hcengineering/tags': {},
@@ -165,10 +171,12 @@ function createDraft (): IssueDraft {
 describe('issue creation defaults', () => {
   it('rejects an unassigned draft sub-issue before any child writes', async () => {
     const operations = {
+      notMatch: jest.fn().mockReturnThis(),
       addCollection: jest.fn().mockResolvedValue(undefined),
       commit: jest.fn().mockResolvedValue({ result: true })
     }
     const client = {
+      findAll: jest.fn().mockResolvedValue([]),
       getHierarchy: () => createHierarchy(),
       updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
       apply: jest.fn(() => operations)
@@ -200,10 +208,12 @@ describe('issue creation defaults', () => {
     ['false', false]
   ])('allows unassigned template children when the requirement is %s', async (_setting, assigneeRequirement) => {
     const operations = {
+      notMatch: jest.fn().mockReturnThis(),
       addCollection: jest.fn().mockResolvedValue(undefined),
       commit: jest.fn().mockResolvedValue({ result: true })
     }
     const client = {
+      findAll: jest.fn().mockResolvedValue([]),
       getHierarchy: () => createHierarchy(),
       updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
       apply: jest.fn(() => operations)
@@ -230,6 +240,59 @@ describe('issue creation defaults', () => {
     expect(operations.commit).toHaveBeenCalledTimes(1)
   })
 
+  it('waits for child files and does not add an already saved file on retry', async () => {
+    const parent = { ...createDraft(), _id: 'parent' as Ref<Issue> }
+    const child = { ...createDraft(), _id: 'child' as Ref<Issue> }
+    const parents = [{ parentId: parent._id, parentTitle: parent.title, space: optionalProject._id, identifier: 'TEST-1' }]
+    const file = {
+      _id: 'attachment' as Ref<Attachment>,
+      attachedTo: child._id,
+      attachedToClass: tracker.class.Issue,
+      file: 'blob' as Attachment['file'],
+      space: optionalProject._id
+    }
+    let releaseFile: () => void = () => {}
+    let fileStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => { fileStarted = resolve })
+    const held = new Promise<void>((resolve) => { releaseFile = resolve })
+    const saveFile = jest.fn(async () => {
+      fileStarted()
+      await held
+      return { result: true }
+    })
+    const childOperations = { notMatch: jest.fn().mockReturnThis(), addCollection: jest.fn(), commit: jest.fn() }
+    const fileOperations = { notMatch: jest.fn().mockReturnThis(), addCollection: jest.fn(), commit: saveFile }
+    const client = {
+      user: 'member',
+      getHierarchy: () => createHierarchy(),
+      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
+      findAll: jest.fn(async (cls: unknown) =>
+        cls === tracker.class.Issue
+          ? [{ _id: child._id, attachedTo: parent._id, space: optionalProject._id, createdBy: 'member' }]
+          : saveFile.mock.calls.length > 0 ? [file] : []
+      ),
+      addCollection: saveFile,
+      apply: jest.fn((_id, name) => name === 'tracker.saveSubIssueAttachments' ? fileOperations : {
+        ...childOperations,
+        commit: jest.fn().mockResolvedValue({ result: true })
+      })
+    }
+    const component = await loadSubIssues(client, optionalProject, { [`${child._id}_attachments`]: { [file._id]: file } })
+    component.load([child])
+    const finished = jest.fn()
+    const saving = component.save(parents, parent._id).then(finished)
+    await started
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    const completedBeforeFile = finished.mock.calls.length
+    releaseFile()
+    await saving
+
+    expect(completedBeforeFile).toBe(0)
+    await component.save(parents, parent._id)
+    expect(saveFile).toHaveBeenCalledTimes(1)
+    expect(fileOperations.addCollection).toHaveBeenCalledTimes(1)
+  })
+
   it('persists defaults and explicit custom values for sub-issues created in the same dialog', async () => {
     const hierarchy = createHierarchy()
     addAttribute(hierarchy, 'customEnum')
@@ -242,10 +305,12 @@ describe('issue creation defaults', () => {
     const parent = { ...createDraft(), subIssues }
     const reloadedParent: IssueDraft = JSON.parse(JSON.stringify(parent))
     const operations = {
+      notMatch: jest.fn().mockReturnThis(),
       addCollection: jest.fn().mockResolvedValue(undefined),
       commit: jest.fn().mockResolvedValue({ result: true })
     }
     const client = {
+      findAll: jest.fn().mockResolvedValue([]),
       getHierarchy: () => hierarchy,
       updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
       apply: jest.fn(() => operations)
