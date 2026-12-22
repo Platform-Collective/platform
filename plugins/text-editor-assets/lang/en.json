@@ -9,6 +9,7 @@
     "Italic": "Italic",
     "Strikethrough": "Strikethrough",
     "Link": "Link",
+    "OpenLink": "Open link (Ctrl/Cmd+click)",
     "Save": "Save",
     "OrderedList": "Ordered list",
     "BulletedList": "Bulleted list",

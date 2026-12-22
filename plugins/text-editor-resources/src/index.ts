@@ -37,7 +37,9 @@ import {
   shouldShowConvertToEmbedPreviewAction,
   shouldShowConvertToLinkPreviewAction,
   shouldShowCopyPreviewLinkAction,
-  copyPreviewLinkAction
+  copyPreviewLinkAction,
+  openLinkAction,
+  shouldShowOpenLinkAction
 } from './components/extension/embed/embed'
 import { isMathBlockActive, isMathInlineActive } from './components/extension/mathematics'
 import { formatLink, isEditable, isHeadingVisible } from './utils'
@@ -140,6 +142,9 @@ export default async (): Promise<Resources> => ({
 
     ShouldShowCopyPreviewLinkAction: shouldShowCopyPreviewLinkAction,
     CopyPreviewLinkAction: copyPreviewLinkAction,
+
+    ShouldShowOpenLinkAction: shouldShowOpenLinkAction,
+    OpenLinkAction: openLinkAction,
 
     SetBackgroundColor: openBackgroundColorOptions,
     SetTextColor: openTextColorOptions,

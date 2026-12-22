@@ -7,7 +7,8 @@ import { EditorView } from '@tiptap/pm/view'
 import { LinkClickHandlerPlugin } from '../linkKeymap'
 
 jest.mock('@hcengineering/ui', () => ({ showPopup: jest.fn() }))
-jest.mock('../../toolbar/toolbar', () => ({ hideTextEditorToolbar: jest.fn() }))
+jest.mock('../../toolbar/toolbar', () => ({ hideTextEditorToolbar: jest.fn(), registerToolbarProvider: jest.fn() }))
+jest.mock('../../embed/embed', () => ({ resolveLinkCursor: jest.fn() }))
 jest.mock('../../../LinkPopup.svelte', () => ({}))
 
 const schema = new Schema({

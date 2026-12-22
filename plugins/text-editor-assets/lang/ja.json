@@ -9,6 +9,7 @@
     "Italic": "斜体",
     "Strikethrough": "取り消し線",
     "Link": "リンク",
+    "OpenLink": "リンクを開く (Ctrl/Cmd+クリック)",
     "Save": "保存",
     "OrderedList": "番号付きリスト",
     "BulletedList": "箇条書きリスト",
