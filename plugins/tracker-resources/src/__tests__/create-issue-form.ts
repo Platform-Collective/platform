@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import type { Attachment } from '@hcengineering/attachment'
+import type { PersonId, Ref } from '@hcengineering/core'
+import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
+import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { ScriptTarget, transpileModule } from 'typescript'
+import { normalizeIssueTitle } from '../issue-title'
+
+const issueClass = 'tracker:class:Issue'
+const attachmentClass = 'attachment:class:Attachment'
+const person = 'account:member' as PersonId
+const space = 'project' as Ref<Project>
+const missingAcknowledgement = new Error('Missing acknowledgement')
+
+type SaveOutcome = 'acknowledged' | 'lost' | 'failed' | 'duplicate' | 'forbidden'
+
+export type IssueCreate = Pick<Issue, '_id' | 'space' | 'createdBy' | 'title' | 'identifier' | 'parents'>
+type AttachmentCreate = Pick<Attachment, '_id' | 'attachedTo' | 'file'>
+
+export interface IssueWorkspace {
+  issues: IssueCreate[]
+  attachments: AttachmentCreate[]
+  outcomes: SaveOutcome[]
+  writes: number
+  beforeCommit?: (issue: IssueCreate) => void
+}
+
+export function createWorkspace (): IssueWorkspace {
+  return { issues: [], attachments: [], outcomes: [], writes: 0 }
+}
+
+export function loadCreateIssueForm (workspace: IssueWorkspace): {
+  save: () => Promise<void>
+  object: IssueDraft
+  attachments: Map<Ref<Attachment>, Attachment>
+  closeId: () => Ref<Issue> | undefined
+  saveChildren: jest.Mock
+} {
+  const component = readFileSync(join(__dirname, '../components/CreateIssue.svelte'), 'utf8')
+  // Use the form's save functions with synthetic clients and UI callbacks, as in the retry fixture.
+  const start = component.indexOf('  async function findCreatedIssue(')
+  const create = component.indexOf('  async function createIssue(')
+  const end = component.indexOf('  async function setParentIssue(', create)
+  const source = component.slice(start === -1 ? create : start, end)
+  const { outputText } = transpileModule(source, { compilerOptions: { target: ScriptTarget.ES2022 } })
+
+  let nextId = 0
+  const generateId = (): string => `generated-${++nextId}`
+  const object = {
+    _id: 'draft-id',
+    title: 'Keep this title',
+    description: '',
+    space,
+    status: 'status',
+    assignee: null,
+    labels: [],
+    subIssues: []
+  } as unknown as IssueDraft
+  const project = { _id: space, identifier: 'TEST' }
+  const attachments = new Map<Ref<Attachment>, Attachment>()
+  const saveChildren = jest.fn()
+  const denied = new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+
+  const client = {
+    findOne: async (cls: string, query: { _id: string }) =>
+      cls === issueClass ? workspace.issues.find((issue) => issue._id === query._id) : project,
+    findAll: async (_cls: string, query: { attachedTo: string }) =>
+      workspace.attachments.filter((file) => file.attachedTo === query.attachedTo),
+    updateDoc: async () => ({ object: { sequence: workspace.writes + 1 } }),
+    apply: () => {
+      let issue: IssueCreate
+      const files: AttachmentCreate[] = []
+      const txes: Array<{ objectClass: string, objectId: string }> = []
+      const operations = {
+        txes,
+        notMatch: () => operations,
+        getModel: () => ({ findObject: () => undefined }),
+        addCollection: async (
+          cls: string,
+          space: Ref<Project>,
+          attachedTo: Ref<Issue>,
+          _parentClass: string,
+          _collection: string,
+          value: IssueCreate | AttachmentCreate,
+          id = generateId()
+        ) => {
+          txes.push({ objectClass: cls, objectId: id })
+          if (cls === issueClass && 'title' in value) {
+            issue = { ...value, _id: id as Ref<Issue>, space, createdBy: person }
+          }
+          if (cls === attachmentClass && 'file' in value) {
+            files.push({ ...value, _id: id as Ref<Attachment>, attachedTo })
+          }
+        },
+        commit: async () => {
+          workspace.writes++
+          workspace.beforeCommit?.(issue)
+          const outcome = workspace.outcomes.shift()
+          if (outcome === 'failed') throw missingAcknowledgement
+          if (outcome === 'forbidden') throw denied
+          if (outcome === 'duplicate' || workspace.issues.some(({ _id }) => _id === issue._id)) {
+            return { result: false }
+          }
+          workspace.issues.push(issue)
+          workspace.attachments.push(...files)
+          if (outcome === 'lost') throw missingAcknowledgement
+          return { result: true }
+        }
+      }
+      return operations
+    }
+  }
+
+  const context = {
+    object,
+    attachments,
+    generateId,
+    canSave: true,
+    _space: space,
+    kind: 'kind',
+    currentProject: project,
+    client,
+    me: { primarySocialId: person },
+    sourceMessageAttachments: [],
+    messageAttachments: [],
+    copyMessageAttachments: async () => ({ attachments: [], description: object.description }),
+    validateIssueDraftAssignees: jest.fn(),
+    core: { space: { Space: 'space' } },
+    tracker: {
+      class: { Issue: issueClass, Project: 'tracker:class:Project' },
+      ids: { NoParent: 'no-parent' },
+      string: { IssueCreated: 'created', CreatedOne: 'created-one', IssueCreationUnconfirmed: 'creation unconfirmed' }
+    },
+    attachment: { class: { Attachment: attachmentClass } },
+    ui: { string: { UnableToSaveChanges: 'unable to save' } },
+    getDuplicateIssueCustomFields: () => ({ attributes: {}, mixins: new Map() }),
+    fillIssueDefaults: jest.fn(),
+    fillDefaults: jest.fn(),
+    createIssueTypeMixinDefaults: jest.fn(),
+    docCreateManager: { commit: jest.fn(), getAnalyticsProps: jest.fn() },
+    hierarchy: {},
+    duplicateSource: undefined,
+    parentIssue: undefined,
+    relatedTo: undefined,
+    isEmptyMarkup: (value: string) => value === '',
+    makeCollabId: jest.fn(),
+    createMarkup: async () => 'markup',
+    descriptionBox: {
+      createAttachments: async (id: Ref<Issue>, op: ReturnType<typeof client.apply>) => {
+        for (const [fileId, file] of attachments) {
+          await op.addCollection(attachmentClass, space, id, issueClass, 'attachments', file, fileId)
+        }
+      },
+      removeDraft: jest.fn()
+    },
+    subIssuesComponent: { save: saveChildren },
+    addNotification: jest.fn(),
+    translate: async (label: string) => label,
+    $themeStore: { language: 'en' },
+    IssueNotification: {},
+    generateIssueShortLink: jest.fn(),
+    normalizeIssueTitle,
+    draftController: { save: jest.fn(), remove: jest.fn() },
+    empty: {},
+    shouldSaveDraft: true,
+    Analytics: { handleEvent: jest.fn(), handleError: jest.fn() },
+    TrackerEvents: { IssueCreated: 'created' },
+    deleteFile: jest.fn(),
+    resetObject: jest.fn(),
+    setPlatformStatus: jest.fn(),
+    unknownError: jest.fn(),
+    PlatformError,
+    platform
+  }
+
+  const makeForm = new Function(
+    ...Object.keys(context),
+    `let createdIssueId, copyingAttachments, isAssigneeTouched;
+    ${outputText}
+    return { save: createIssue, closeId: () => createdIssueId };`
+  ) as (...values: unknown[]) => { save: () => Promise<void>, closeId: () => Ref<Issue> | undefined }
+  return { ...makeForm(...Object.values(context)), object, attachments, saveChildren }
+}
