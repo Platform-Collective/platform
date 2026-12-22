@@ -1,8 +1,10 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { tick } from 'svelte'
+import { type Metadata, setMetadata } from '@hcengineering/platform'
 import type { Issue } from '@hcengineering/tracker'
+import { tick } from 'svelte'
+import { writable } from 'svelte/store'
 import SubIssueSelector from '../SubIssueSelector.svelte'
 
 interface TestIssue {
@@ -33,12 +35,14 @@ const issues = new Map<string, TestIssue>()
 const queryRegistrations = new Set<QueryRegistration>()
 let deferParentQueries = false
 const mockNavigate = jest.fn()
+const mockRestrictions = writable({ disableNavigation: false })
 const mockIssueLinkFragmentProvider = jest.fn()
 const mockFindOne = jest.fn()
 
 jest.mock(
   '@hcengineering/presentation',
   () => ({
+    NavLink: jest.requireActual('@hcengineering/presentation/src/components/NavLink.svelte').default,
     createQuery: () => {
       let registration: QueryRegistration | undefined
       return {
@@ -87,14 +91,18 @@ jest.mock(
 jest.mock(
   '@hcengineering/ui',
   () => ({
+    __esModule: true,
+    default: { metadata: { Routes: 'routes' } },
     Icon: jest.requireActual('./Empty.svelte').default,
     IconDetails: 'IconDetails',
     IconForward: 'IconForward',
     SelectPopup: jest.requireActual('./Empty.svelte').default,
     Spinner: jest.requireActual('./Empty.svelte').default,
+    closePopup: jest.fn(),
     closeTooltip: jest.fn(),
     getPlatformColorDef: jest.fn(),
     navigate: (...args: unknown[]) => mockNavigate(...args),
+    parseLocation: (url: URL) => ({ path: url.pathname.split('/').slice(1) }),
     themeStore: {
       subscribe: (publish: (value: { dark: boolean }) => void) => {
         publish({ dark: false })
@@ -127,6 +135,9 @@ jest.mock(
 jest.mock(
   '@hcengineering/view-resources',
   () => ({
+    get restrictionStore () {
+      return mockRestrictions
+    },
     statusStore: {
       subscribe: (publish: (value: { byId: Map<string, never> }) => void) => {
         publish({ byId: new Map<string, never>() })
@@ -138,6 +149,7 @@ jest.mock(
 )
 
 jest.mock('../../../../issues', () => ({
+  generateIssueShortLink: (identifier: string) => `http://localhost/workbench/ws/tracker/${identifier}`,
   issueLinkFragmentProvider: (...args: unknown[]) => mockIssueLinkFragmentProvider(...args)
 }))
 
@@ -208,6 +220,8 @@ function parentTexts (target: HTMLElement): string[] {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  setMetadata('routes' as Metadata<Map<string, string>>, new Map([['workbench', 'workbench']]))
+  mockRestrictions.set({ disableNavigation: false })
   mockFindOne.mockReset()
   queryRegistrations.clear()
   deferParentQueries = false
@@ -228,13 +242,11 @@ test('opens the direct parent and keeps every ancestor reachable from a three-le
 
   findParent(target, 'ISSUE-B').click()
   await settle()
-  expect(mockIssueLinkFragmentProvider).toHaveBeenLastCalledWith(issues.get('b'))
-  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['b'] })
+  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['workbench', 'ws', 'tracker', 'ISSUE-B'] })
 
   findParent(target, 'ISSUE-A').click()
   await settle()
-  expect(mockIssueLinkFragmentProvider).toHaveBeenLastCalledWith(issues.get('a'))
-  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['a'] })
+  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['workbench', 'ws', 'tracker', 'ISSUE-A'] })
 
   selector.$destroy()
 })
@@ -251,8 +263,7 @@ test('keeps only the direct parent when ancestor navigation is disabled', async 
 
   findParent(target, 'ISSUE-B').click()
   await settle()
-  expect(mockIssueLinkFragmentProvider).toHaveBeenLastCalledWith(issues.get('b'))
-  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['b'] })
+  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['workbench', 'ws', 'tracker', 'ISSUE-B'] })
   const parentLinks = Array.from(target.querySelectorAll('.parent-issue'))
   expect(parentLinks).toHaveLength(1)
   expect(parentLinks[0].textContent).toContain('ISSUE-B')
@@ -300,7 +311,7 @@ test('updates the links when an ancestor is renamed or the parent is moved', asy
 
   findParent(target, 'ISSUE-B').click()
   await settle()
-  expect(mockIssueLinkFragmentProvider).toHaveBeenLastCalledWith(issues.get('b'))
+  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['workbench', 'ws', 'tracker', 'ISSUE-B'] })
 
   selector.$destroy()
 })
@@ -315,6 +326,92 @@ test('leaves out an ancestor the user cannot read', async () => {
 
   expect(parentTexts(target)).toEqual(['ISSUE-B Issue B'])
   expect(target.querySelector('.sub-issues')?.textContent).toContain('1')
+
+  selector.$destroy()
+})
+
+test('offers every ancestor as a focusable link and leaves modified clicks to the browser', async () => {
+  const target = document.body.appendChild(document.createElement('div'))
+  const child = issues.get('c')
+  if (child === undefined) throw new Error('Missing child fixture')
+  const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
+  await settle()
+
+  const links = Array.from(target.querySelectorAll('a'))
+  expect(links.map((link) => link.href)).toEqual([
+    'http://localhost/workbench/ws/tracker/ISSUE-A',
+    'http://localhost/workbench/ws/tracker/ISSUE-B'
+  ])
+  for (const link of links) {
+    link.focus()
+    expect(document.activeElement).toBe(link)
+
+    for (const modifier of ['ctrlKey', 'metaKey']) {
+      const event = new MouseEvent('click', { cancelable: true, detail: 1, [modifier]: true })
+      let prevented = true
+      // Runs after the handler of the link and keeps jsdom from following it.
+      link.addEventListener(
+        'click',
+        () => {
+          prevented = event.defaultPrevented
+          event.preventDefault()
+        },
+        { once: true }
+      )
+      link.dispatchEvent(event)
+      expect(prevented).toBe(false)
+    }
+  }
+  expect(mockNavigate).not.toHaveBeenCalled()
+
+  selector.$destroy()
+  target.remove()
+})
+
+test('shows the ancestors without links when navigation is disabled', async () => {
+  mockRestrictions.set({ disableNavigation: true })
+  const target = document.createElement('div')
+  const child = issues.get('c')
+  if (child === undefined) throw new Error('Missing child fixture')
+  const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
+  await settle()
+
+  expect(parentTexts(target)).toEqual(['ISSUE-A Issue A', 'ISSUE-B Issue B'])
+  expect(target.querySelector('a')).toBeNull()
+  findParent(target, 'ISSUE-B').click()
+  await settle()
+  expect(mockNavigate).not.toHaveBeenCalled()
+
+  selector.$destroy()
+})
+
+test('stays hidden while the direct parent is missing', async () => {
+  issues.delete('b')
+  const target = document.createElement('div')
+  const child = issues.get('c')
+  if (child === undefined) throw new Error('Missing child fixture')
+  const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
+  await settle()
+
+  expect(parentTexts(target)).toEqual([])
+  expect(target.querySelector('.sub-issues')).toBeNull()
+
+  selector.$destroy()
+})
+
+test('hides the links when the direct parent is deleted', async () => {
+  const target = document.createElement('div')
+  const child = issues.get('c')
+  if (child === undefined) throw new Error('Missing child fixture')
+  const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
+  await settle()
+  expect(parentTexts(target)).toEqual(['ISSUE-A Issue A', 'ISSUE-B Issue B'])
+
+  issues.delete('b')
+  emitLiveQueries()
+  await settle()
+  expect(parentTexts(target)).toEqual([])
+  expect(target.querySelector('.sub-issues')).toBeNull()
 
   selector.$destroy()
 })

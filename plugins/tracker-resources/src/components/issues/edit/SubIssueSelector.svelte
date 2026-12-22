@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import core, { IdMap, Ref, SortingOrder, StatusCategory, WithLookup, toIdMap } from '@hcengineering/core'
-  import { createQuery, getClient } from '@hcengineering/presentation'
+  import { NavLink, createQuery, getClient } from '@hcengineering/presentation'
   import task from '@hcengineering/task'
   import { Issue, IssueStatus } from '@hcengineering/tracker'
   import {
@@ -23,14 +23,13 @@
     IconForward,
     SelectPopup,
     Spinner,
-    closeTooltip,
     getPlatformColorDef,
     navigate,
     themeStore,
     tooltip
   } from '@hcengineering/ui'
-  import { statusStore } from '@hcengineering/view-resources'
-  import { issueLinkFragmentProvider } from '../../../issues'
+  import { restrictionStore, statusStore } from '@hcengineering/view-resources'
+  import { generateIssueShortLink, issueLinkFragmentProvider } from '../../../issues'
   import tracker from '../../../plugin'
   import { listIssueStatusOrder } from '../../../utils'
   import IssueStatusIcon from '../IssueStatusIcon.svelte'
@@ -63,11 +62,6 @@
     if (subIssue !== undefined) {
       void openIssue(subIssue)
     }
-  }
-
-  function openParentIssue(target: Issue): void {
-    closeTooltip()
-    void openIssue(target)
   }
 
   // Nearest parent first, as in `Issue.parents`.
@@ -158,22 +152,24 @@
 {#if parentIssue}
   <div class="flex root">
     {#each parentIssues as parent (parent._id)}
-      <div class="item parent">
-        <!-- svelte-ignore a11y-click-events-have-key-events -->
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div
-          class="flex-center parent-issue cursor-pointer"
-          use:tooltip={{ label: tracker.string.OpenParent, direction: 'bottom' }}
-          on:click={() => openParentIssue(parent)}
+      <div class="item parent" use:tooltip={{ label: tracker.string.OpenParent, direction: 'bottom' }}>
+        <NavLink
+          href={generateIssueShortLink(parent.identifier)}
+          disabled={$restrictionStore.disableNavigation}
+          inline
+          noUnderline
+          colorInherit
         >
-          {#if parent._id === parentIssue._id && parentStatus}
-            <div class="pr-2">
-              <IssueStatusIcon space={parent.space} taskType={parent.kind} value={parentStatus} size="small" />
-            </div>
-          {/if}
-          <span class="overflow-label flex-no-shrink mr-2">{parent.identifier}</span>
-          <span class="overflow-label issue-title">{parent.title}</span>
-        </div>
+          <span class="flex-center parent-issue">
+            {#if parent._id === parentIssue._id && parentStatus}
+              <div class="pr-2">
+                <IssueStatusIcon space={parent.space} taskType={parent.kind} value={parentStatus} size="small" />
+              </div>
+            {/if}
+            <span class="overflow-label flex-no-shrink mr-2">{parent.identifier}</span>
+            <span class="overflow-label issue-title">{parent.title}</span>
+          </span>
+        </NavLink>
       </div>
     {/each}
 
@@ -242,6 +238,12 @@
       flex: 1 1 9rem;
       min-width: 0;
       max-width: max-content;
+
+      // The row clips an outline that is drawn outside the link.
+      :global(a:focus-visible) {
+        outline: 2px solid var(--global-focus-BorderColor);
+        outline-offset: -2px;
+      }
     }
   }
 
