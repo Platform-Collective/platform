@@ -53,6 +53,7 @@
 
   const linkProviders = client.getModel().findAllSync(view.mixin.LinkIdProvider, {})
 
+  let loadRequest = 0
   let selectedData: { id: string, _class: Ref<Class<Doc>> } | undefined = undefined
 
   let currentSpecial: SpecialNavModel | undefined
@@ -68,8 +69,14 @@
     unsubcribe()
   })
 
-  let loadRequest = 0
   $: void loadObject(selectedData?.id, selectedData?._class)
+
+  // Drops the open conversation at once, so that neither its composer nor a late result outlives the switch.
+  function replaceObject(next: Doc | undefined): void {
+    loadRequest++
+    objectQuery.unsubscribe()
+    object = next
+  }
 
   async function loadObject(id?: string, _class?: Ref<Class<Doc>>): Promise<void> {
     const request = ++loadRequest
@@ -127,6 +134,9 @@
       object = undefined
     } else {
       const [id, _class] = decodeObjectURI(loc.path[3])
+      if (id !== selectedData?.id || _class !== selectedData?._class) {
+        replaceObject(undefined)
+      }
       selectedData = { id, _class }
     }
 
@@ -152,7 +162,7 @@
     selectedData = { id, _class }
 
     if (_id !== object?._id) {
-      object = detail.object
+      replaceObject(detail.object)
     }
 
     openChannel(selectedData.id, selectedData._class, undefined, true)
