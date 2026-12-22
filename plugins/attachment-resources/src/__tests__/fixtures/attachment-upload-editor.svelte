@@ -9,7 +9,16 @@
     complete(attachFile?.(file) ?? Promise.resolve())
   }
 
+  function receiveAttachment(node: HTMLElement): { destroy: () => void } {
+    node.addEventListener('fixture-attach', attach)
+    return {
+      destroy: () => {
+        node.removeEventListener('fixture-attach', attach)
+      }
+    }
+  }
+
   export function removeAttachment(): void {}
 </script>
 
-<div data-testid="attachment-editor" on:fixture-attach={attach}>{content}<slot name="actions" /></div>
+<div data-testid="attachment-editor" use:receiveAttachment>{content}<slot name="actions" /></div>

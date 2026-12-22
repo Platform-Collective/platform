@@ -295,8 +295,8 @@ test('discards only the uploads that missed a deferred submission when the paren
 function inlineUpload (file: File): Promise<unknown> {
   const editors = document.querySelectorAll('[data-testid="attachment-editor"]')
   const editor = editors[editors.length - 1]
-  return new Promise((complete) => {
-    editor.dispatchEvent(new CustomEvent('fixture-attach', { detail: { file, complete } }))
+  return new Promise((resolve) => {
+    editor.dispatchEvent(new CustomEvent('fixture-attach', { detail: { file, complete: resolve } }))
   })
 }
 
