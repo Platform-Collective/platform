@@ -194,14 +194,21 @@ async function OnAttributeRemove (ctx: TxRemoveDoc<AnyAttribute>[], control: Tri
     const res: Tx[] = []
     const viewlets = control.modelDb.findAllSync(view.class.Viewlet, {})
     for (const viewlet of viewlets) {
-      const filteredConfig = viewlet.config.filter((p) => {
-        const key = typeof p === 'string' ? p : (p as any).key
-        return !forbidden.has(key)
-      })
-      if (filteredConfig.length !== viewlet.config.length) {
+      // Store only the removals, for the same reason as the insertion in OnAttribute.
+      const removed = viewlet.config.filter((p) => forbidden.has(getViewletConfigKey(p)))
+      const names = removed.filter((p): p is string => typeof p === 'string')
+      if (names.length > 0) {
         res.push(
           control.txFactory.createTxUpdateDoc(viewlet._class, viewlet.space, viewlet._id, {
-            config: filteredConfig
+            $pull: { config: { $in: names } }
+          })
+        )
+      }
+      const keys = new Set(removed.filter((p): p is BuildModelKey => typeof p !== 'string').map((p) => p.key))
+      for (const key of keys) {
+        res.push(
+          control.txFactory.createTxUpdateDoc(viewlet._class, viewlet.space, viewlet._id, {
+            $pull: { config: { key } }
           })
         )
       }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 import card from '@hcengineering/card'
-import core, { MeasureMetricsContext, TxFactory, TxProcessor } from '@hcengineering/core'
-import type { AnyAttribute, Ref, Tx, TxCUD } from '@hcengineering/core'
+import core, { generateId, MeasureMetricsContext, TxFactory, TxProcessor } from '@hcengineering/core'
+import type { AnyAttribute, Ref, Tx, TxCUD, TxRemoveDoc } from '@hcengineering/core'
 import type { TriggerControl } from '@hcengineering/server-core'
 import view, { type Viewlet, type ViewletDescriptor } from '@hcengineering/view'
 import resources from '../index'
@@ -23,12 +23,13 @@ function createViewlet (descriptor: Ref<ViewletDescriptor>, config: Viewlet['con
   }
 }
 
-function createControl (viewlet: Viewlet): TriggerControl {
+function createControl (viewlet: Viewlet, removed?: AnyAttribute): TriggerControl {
   const control = {
     ctx: new MeasureMetricsContext('viewlet-columns', {}),
     hierarchy: { isDerived: () => true, getDescendants: () => [type] },
     modelDb: { findAllSync: () => [viewlet] },
     txFactory: new TxFactory(core.account.System, true),
+    removedMap: new Map(removed !== undefined ? [[removed._id, removed]] : []),
     findAll: jest.fn().mockResolvedValue([])
   }
   return control as unknown as TriggerControl
@@ -39,6 +40,12 @@ const attributeData = { attributeOf: type, name: 'custom' } as unknown as AnyAtt
 async function addField (viewlet: Viewlet): Promise<Tx[]> {
   const tx = factory.createTxCreateDoc(core.class.Attribute, core.space.Model, attributeData)
   return await (await resources()).trigger.OnAttribute([tx], createControl(viewlet))
+}
+
+async function removeField (viewlet: Viewlet): Promise<Tx[]> {
+  const attribute: AnyAttribute = { ...attributeData, _id: generateId() }
+  const tx: TxRemoveDoc<AnyAttribute> = factory.createTxRemoveDoc(core.class.Attribute, core.space.Model, attribute._id)
+  return await (await resources()).trigger.OnAttributeRemove([tx], createControl(viewlet, attribute))
 }
 
 /** The config the stored txes give on top of a model, which may be of a later release. */
@@ -84,5 +91,15 @@ describe('columns of card viewlets follow the fields of a type', () => {
     const viewlet = createViewlet(view.viewlet.Table, ['_class', { key: 'custom' }])
 
     expect(await addField(viewlet)).toEqual([])
+  })
+
+  it('removes the columns of a deleted field and keeps the columns of a later release', async () => {
+    const config = ['_class', 'custom', { key: 'custom', props: { shrink: true } }, `${type}.custom`, 'modifiedOn']
+    const viewlet = createViewlet(view.viewlet.Table, config)
+
+    const txes = await removeField(viewlet)
+
+    expect(replay(viewlet, config, txes)).toEqual(['_class', 'modifiedOn'])
+    expect(replay(viewlet, [...config, 'added'], txes)).toEqual(['_class', 'modifiedOn', 'added'])
   })
 })
