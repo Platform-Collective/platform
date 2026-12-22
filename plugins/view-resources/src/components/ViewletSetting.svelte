@@ -18,7 +18,6 @@
     Association,
     AssociationQuery,
     Class,
-    Client,
     Doc,
     Ref,
     TxOperations,
@@ -40,7 +39,9 @@
   export let columnPreferencePolicy: ColumnPreferencePolicy | undefined = undefined
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ changeContent: undefined }>()
+  const client = getClient()
+  const hierarchy = client.getHierarchy()
 
   let preferences: ViewletPreference[] = []
   const preferenceQuery = createQuery()
@@ -48,21 +49,25 @@
   let selected = viewlet._id
 
   let viewlets: Viewlet[] = []
+  let loading = true
 
-  $: client
-    .findAll(view.class.Viewlet, {
-      attachTo: {
-        $in: client
-          .getHierarchy()
-          .getDescendants(viewlet.attachTo)
-          .filter((it) => !client.getHierarchy().isMixin(it) || it === viewlet.attachTo)
-      },
-      variant: viewlet.variant ? viewlet.variant : { $exists: false },
-      descriptor: viewlet.descriptor
-    })
-    .then((res) => {
-      viewlets = res
-    })
+  $: void loadViewlets(viewlet)
+
+  async function loadViewlets(selectedViewlet: Viewlet): Promise<void> {
+    try {
+      const result = await client.findAll(view.class.Viewlet, {
+        attachTo: {
+          $in: hierarchy.getDescendants(selectedViewlet.attachTo)
+            .filter((it) => !hierarchy.isMixin(it) || it === selectedViewlet.attachTo)
+        },
+        variant: selectedViewlet.variant ? selectedViewlet.variant : { $exists: false },
+        descriptor: selectedViewlet.descriptor
+      })
+      if (viewlet._id === selectedViewlet._id) viewlets = result
+    } catch {
+      if (viewlet._id === selectedViewlet._id) loading = false
+    }
+  }
 
   $: if (viewlet && viewlets.length > 0) {
     preferenceQuery.query(
@@ -79,10 +84,6 @@
   } else {
     preferenceQuery.unsubscribe()
   }
-
-  const client = getClient()
-  const hierarchy = client.getHierarchy()
-  let loading = true
 
   interface Config {
     value: string | BuildModelKey | undefined
@@ -562,13 +563,13 @@
         {#if viewlets.length > 1}
           <div class="p-1">
             <DropdownLabelsIntl
-              kind={'ghost'}
+              kind="ghost"
               items={viewlets.map((it) => ({ id: it._id, label: hierarchy.getClass(it.attachTo).label }))}
               {selected}
               on:selected={(evt) => {
                 selected = evt.detail
               }}
-              width={'100%'}
+              width="100%"
             />
           </div>
         {/if}

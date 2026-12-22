@@ -98,10 +98,10 @@
       icon={view.icon.Configure}
       disabled={disabled || disableConfigureColumns}
       {kind}
-      size={'small'}
+      size="small"
       {pressed}
       tooltip={{ label: view.string.ConfigureColumns, direction: 'bottom' }}
-      dataId={'btn-viewSetting'}
+      dataId="btn-viewSetting"
       bind:element={btn}
       on:click={clickHandler}
     />
