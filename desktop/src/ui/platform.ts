@@ -14,7 +14,6 @@
 //
 
 import {
-  Plugin,
   addEventListener,
   addLocation,
   addStringsLoader,
@@ -533,7 +532,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
 
   setMetadata(client.metadata.FilterModel, 'ui')
   setMetadata(client.metadata.ExtraFilter, disabledFeatures)
-  setMetadata(client.metadata.ExtraPlugins, ['preference' as Plugin, pulseId as Plugin])
+  setMetadata(client.metadata.ExtraPlugins, [preferenceId, pulseId])
 
   // Use binary response transfer for faster performance and small transfer sizes.
   setMetadata(client.metadata.UseBinaryProtocol, true)
