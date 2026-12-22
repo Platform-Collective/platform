@@ -40,7 +40,13 @@
   import cardPlugin from '@hcengineering/card'
 
   import InboxNavigation from './InboxNavigation.svelte'
-  import { closeDoc, getDocInfoFromLocation, getMessageInfoFromLocation, navigateToDoc } from '../location'
+  import {
+    closeDoc,
+    getDocInfoFromLocation,
+    getMessageInfoFromLocation,
+    hasActivityTarget,
+    navigateToDoc
+  } from '../location'
   import InboxHeader from './InboxHeader.svelte'
   import { NavigationItem } from '../type'
   import { shouldLookupLegacyContext } from './inbox-navigation'
@@ -152,7 +158,9 @@
       doc?._id === navItem._id &&
       legacyContext?._id === navItem.context._id &&
       loc.path[2] === inboxId &&
-      selectedNotificationId === notificationId
+      selectedNotificationId === notificationId &&
+      // Selecting the notification of a message again asks for that message to be brought back into view.
+      !hasActivityTarget(notification as InboxNotification | undefined)
     ) {
       return
     }

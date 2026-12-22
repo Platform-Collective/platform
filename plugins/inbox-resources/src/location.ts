@@ -35,7 +35,11 @@ import { getResource } from '@hcengineering/platform'
 import chunter, { type ThreadMessage } from '@hcengineering/chunter'
 import { isActivityMessageClass, messageInFocus } from '@hcengineering/activity-resources'
 import { getClient } from '@hcengineering/presentation'
-import { isMentionNotification, isReactionNotification } from '@hcengineering/notification-resources'
+import {
+  isActivityNotification,
+  isMentionNotification,
+  isReactionNotification
+} from '@hcengineering/notification-resources'
 import { type NavigationItem } from './type'
 
 // Url: /inbox/{_class}&{_id}/{thread}?message={messageId}
@@ -73,6 +77,15 @@ export function getMessageInfoFromLocation (loc: Location):
     id: id as any,
     date: date != null ? new Date(date) : undefined
   }
+}
+
+/** Checks whether the notification points to one message in the activity of its document. */
+export function hasActivityTarget (notification?: InboxNotification): boolean {
+  return (
+    isActivityNotification(notification) ||
+    isReactionNotification(notification) ||
+    (isMentionNotification(notification) && isActivityMessageClass(notification.mentionedInClass))
+  )
 }
 
 export function navigateToDoc (
