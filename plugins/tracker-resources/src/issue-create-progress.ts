@@ -5,20 +5,30 @@ import type { AttachedData, Markup, Ref } from '@hcengineering/core'
 import type { TaskType } from '@hcengineering/task'
 import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
 
-export interface IssueSentContent {
+interface IssueSentIdentity {
   id: Ref<Issue>
   project: Ref<Project>
   title: string
   identifier: string
   description: Issue['description']
   kind: Ref<TaskType>
-  values: string
-  attachments: Attachment[]
   sourceAttachments: Array<Attachment['file']>
   copiedAttachments: Array<AttachedData<Attachment>>
+}
+
+export interface LegacyIssueSentContent extends IssueSentIdentity {
+  version?: undefined
+  values: string
+  attachments: Attachment[]
   copiedDescription: Markup
 }
 
+export interface IssueSentContent extends IssueSentIdentity {
+  version: 1
+  fingerprint: string
+  attachmentIds: Array<Ref<Attachment>>
+}
+
 export interface IssueCreationDraft extends IssueDraft {
-  sent?: IssueSentContent[]
+  sent?: Array<IssueSentContent | LegacyIssueSentContent>
 }

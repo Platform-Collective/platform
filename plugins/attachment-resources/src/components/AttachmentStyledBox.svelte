@@ -339,6 +339,17 @@
     if (!deferAttachmentCompletion) completeAttachments()
   }
 
+  /** Replace the staged files with independent copies for a new submission. */
+  export function replaceDraftAttachments(files: Attachment[]): void {
+    attachments = toIdMap(files)
+    originalAttachments.clear()
+    removedAttachments.clear()
+    newAttachments.clear()
+    for (const file of files) newAttachments.add(file._id)
+    saved = false
+    void saveDraft()
+  }
+
   /** Release the draft after its attachment records are confirmed. */
   export function completeAttachments(): void {
     saved = true

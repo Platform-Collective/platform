@@ -4,7 +4,7 @@ import type { Attachment } from '@hcengineering/attachment'
 import type { PersonId, Ref } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
-import { webcrypto } from 'crypto'
+import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { ScriptTarget, transpileModule } from 'typescript'
@@ -144,7 +144,7 @@ export function loadCreateIssueForm (
 
   const context = {
     object,
-    crypto: webcrypto,
+    SHA256: (value: string) => createHash('sha256').update(value).digest('hex'),
     TextEncoder,
     attachments,
     generateId,

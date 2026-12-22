@@ -90,6 +90,7 @@
   } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { ObjectBox } from '@hcengineering/view-resources'
+  import SHA256 from 'crypto-js/sha256'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
   import { fillIssueDefaults } from '../issue-defaults'
@@ -116,7 +117,7 @@
   import EstimationEditor from './issues/timereport/EstimationEditor.svelte'
   import MilestoneSelector from './milestones/MilestoneSelector.svelte'
   import ProjectPresenter from './projects/ProjectPresenter.svelte'
-  import type { IssueCreationDraft, IssueSentContent } from '../issue-create-progress'
+  import type { IssueCreationDraft, IssueSentContent, LegacyIssueSentContent } from '../issue-create-progress'
 
   export let space: Ref<Project> | undefined
   export let status: Ref<IssueStatus> | undefined = undefined
@@ -140,6 +141,7 @@
   // to the showPopup callback. Stays undefined on cancel → existing callers
   // see no behavior change.
   let createdIssueId: Ref<Issue> | undefined
+  let confirmedIssue: Issue | undefined
   let copyingAttachments: { current: number, total: number } | undefined
   const id: Ref<Issue> = generateId()
   const draftController = new DraftController<IssueCreationDraft>(
@@ -521,12 +523,12 @@
     )
     if (sent === undefined) return false
 
-    if (sent.attachments.length > 0 || sent.copiedAttachments.length > 0) {
+    if (sent.attachmentIds.length > 0 || sent.copiedAttachments.length > 0) {
       const saved = await client.findAll(attachment.class.Attachment, { attachedTo: sent.id })
       const ids = new Set(saved.map((file) => file._id))
       const blobs = new Set(saved.map((file) => file.file))
       if (
-        sent.attachments.some((file) => !ids.has(file._id)) ||
+        sent.attachmentIds.some((id) => !ids.has(id)) ||
         sent.copiedAttachments.some((file) => !blobs.has(file.file))
       ) {
         return false
@@ -547,23 +549,92 @@
     return left.length === ids.size && left.every((id) => ids.has(id))
   }
 
+  function compactAttempt(attempt: IssueSentContent | LegacyIssueSentContent): IssueSentContent {
+    if (attempt.version === 1) return attempt
+    return {
+      version: 1,
+      id: attempt.id,
+      project: attempt.project,
+      title: attempt.title,
+      identifier: attempt.identifier,
+      description: attempt.description,
+      kind: attempt.kind,
+      fingerprint: SHA256(attempt.values).toString(),
+      attachmentIds: attempt.attachments.map((file) => file._id),
+      sourceAttachments: attempt.sourceAttachments,
+      copiedAttachments: attempt.copiedAttachments
+    }
+  }
+
+  function matchesAttempt(
+    sent: IssueSentContent,
+    digest: string,
+    sourceAttachments: Array<Attachment['file']>,
+    stagedFiles: Attachment[]
+  ): boolean {
+    return (
+      sent.project === _space &&
+      sent.fingerprint === digest &&
+      sameIds(sent.sourceAttachments, sourceAttachments) &&
+      sameIds(sent.attachmentIds, stagedFiles.map((file) => file._id))
+    )
+  }
+
   async function requireMatchingDraft(saved: Issue, sent: IssueSentContent): Promise<Issue> {
-    const staged = descriptionBox?.getAttachments() ?? []
     if (
-      sent.project !== _space ||
-      sent.values !== formValues() ||
-      !sameIds(
-        sent.sourceAttachments,
-        messageAttachments.map((file) => file.file)
-      ) ||
-      !sameIds(
-        sent.attachments.map((file) => file._id),
-        staged.map((file) => file._id)
+      !matchesAttempt(
+        sent,
+        SHA256(formValues()).toString(),
+        messageAttachments.map((file) => file.file),
+        descriptionBox?.getAttachments() ?? []
       )
     ) {
-      throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
+      confirmedIssue = saved
+      throw new Error(await translate(tracker.string.IssueSavedDraftChanged, {}, $themeStore.language))
     }
     return saved
+  }
+
+  function keepDraft(): void {
+    if (shouldSaveDraft) draftController.save(object)
+  }
+
+  async function forkConfirmedIssue(): Promise<void> {
+    const attempts = (object.sent ?? []).map(compactAttempt)
+    const previous = attempts.at(-1)
+    const saved = previous === undefined ? undefined : await findCreatedIssue(previous.id, attempts)
+    if (!saved) {
+      confirmedIssue = undefined
+      throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
+    }
+    const box = descriptionBox
+    const files = box?.getAttachments() ?? []
+    const description = object.description
+    const copied = await copyMessageAttachments(
+      files.map((attachment) => ({ attachment })),
+      files,
+      description,
+      undefined,
+      true
+    )
+    if (
+      box !== descriptionBox ||
+      description !== object.description ||
+      !sameIds(files.map((file) => file._id), (box?.getAttachments() ?? []).map((file) => file._id))
+    ) {
+      await Promise.allSettled(copied.attachments.map((file) => deleteFile(file.file)))
+      throw new Error(await translate(tracker.string.IssueSavedDraftChanged, {}, $themeStore.language))
+    }
+    const copies = files.map((file, index): Attachment => ({
+      ...file,
+      ...copied.attachments[index],
+      _id: generateId<Attachment>()
+    }))
+    box?.replaceDraftAttachments(copies)
+    object = { ...object, description: copied.description, sent: undefined }
+    box?.setContent(copied.description)
+    confirmedIssue = undefined
+    keepDraft()
   }
 
   async function finishCreatedIssue(
@@ -612,6 +683,11 @@
     createdIssueId = _id
   }
 
+  async function submitIssue(): Promise<void> {
+    if (confirmedIssue !== undefined) await forkConfirmedIssue()
+    await createIssue()
+  }
+
   async function createIssue(): Promise<void> {
     let copiedAttachments: AttachedData<Attachment>[] = []
     let submitted = false
@@ -629,7 +705,7 @@
     // TODO: We need a measure client and mark all operations with it as measure under one root,
     // to prevent other operations to infer our measurement.
     try {
-      const attempts = object.sent ?? []
+      const attempts = (object.sent ?? []).map(compactAttempt)
       const previous = attempts.at(-1)
       const _id: Ref<Issue> = previous?.id ?? generateId()
       if (previous !== undefined) {
@@ -647,16 +723,21 @@
       }
 
       const values = formValues()
-      const sourceAttachments = messageAttachments.map((file) => file.file)
+      const digest = SHA256(values).toString()
+      const selectedAttachments = messageAttachments
+      const sourceAttachments = selectedAttachments.map((file) => file.file)
       const targetAssignee = object.assignee
       validateIssueDraftAssignees(currentProject, object)
-      const reuseCopies =
-        previous !== undefined && previous.values === values && sameIds(previous.sourceAttachments, sourceAttachments)
+      const stagedFiles = descriptionBox?.getAttachments() ?? []
+      const reuseCopies = previous !== undefined && matchesAttempt(previous, digest, sourceAttachments, stagedFiles)
+      if (!reuseCopies && attempts.length >= 5) {
+        throw new Error(await translate(tracker.string.IssuePendingAttemptLimit, {}, $themeStore.language))
+      }
       const copied = reuseCopies
-        ? { attachments: previous.copiedAttachments, description: previous.copiedDescription }
+        ? { attachments: previous.copiedAttachments, description: object.description }
         : await copyMessageAttachments(
             sourceMessageAttachments,
-            messageAttachments,
+            selectedAttachments,
             object.description,
             (current, total) => {
               copyingAttachments = { current, total }
@@ -667,19 +748,15 @@
       if (!reuseCopies) copiedAttachments = copied.attachments
       const operations = client.apply(_id, 'tracker.createIssue').notMatch(tracker.class.Issue, { _id })
 
-      const incResult = await client.updateDoc(
-        tracker.class.Project,
-        core.space.Space,
-        _space,
-        {
-          $inc: { sequence: 1 }
-        },
-        true
-      )
+      const incResult = reuseCopies
+        ? undefined
+        : await client.updateDoc(tracker.class.Project, core.space.Space, _space, { $inc: { sequence: 1 } }, true)
 
-      const number = (incResult as any).object.sequence
+      const number = reuseCopies
+        ? Number(previous.identifier.split('-').at(-1))
+        : (incResult as { object: Project }).object.sequence
 
-      const identifier = `${currentProject?.identifier}-${number}`
+      const identifier = reuseCopies ? previous.identifier : `${currentProject?.identifier}-${number}`
       const customFields = getDuplicateIssueCustomFields(hierarchy, duplicateSource, kind)
 
       const value: DocData<Issue> = {
@@ -771,8 +848,6 @@
         }
       }
 
-      const stagedFiles = descriptionBox?.getAttachments() ?? []
-      await descriptionBox?.createAttachments(_id, operations)
       for (const file of copied.attachments) {
         await operations.addCollection(
           attachment.class.Attachment,
@@ -790,15 +865,29 @@
         identifier: value.identifier,
         description: value.description,
         kind,
-        values,
-        attachments: stagedFiles,
+        version: 1,
+        fingerprint: digest,
+        attachmentIds: stagedFiles.map((file) => file._id),
         sourceAttachments,
-        copiedAttachments: copied.attachments,
-        copiedDescription: copied.description
+        copiedAttachments: copied.attachments
       }
       // A late response can leave several sent attempts unresolved. Keep their expectations until one is confirmed.
-      object.sent = [...attempts, sent]
-      if (shouldSaveDraft) draftController.save(object)
+      if (!reuseCopies) {
+        const history = [...attempts, sent]
+        if (new TextEncoder().encode(JSON.stringify(history)).byteLength > 32 * 1024) {
+          throw new Error(await translate(tracker.string.IssuePendingAttemptLimit, {}, $themeStore.language))
+        }
+      }
+      if (
+        values !== formValues() ||
+        !sameIds(sourceAttachments, messageAttachments.map((file) => file.file)) ||
+        !sameIds(sent.attachmentIds, (descriptionBox?.getAttachments() ?? []).map((file) => file._id))
+      ) {
+        throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
+      }
+      await descriptionBox?.createAttachments(_id, operations)
+      object.sent = reuseCopies ? attempts : [...attempts, sent]
+      keepDraft()
       let saved: Issue | undefined
       let result: CommitResult | undefined
       let denied: Error | undefined
@@ -1016,9 +1105,9 @@
 
 <Card
   label={tracker.string.NewIssue}
-  okAction={createIssue}
+  okAction={submitIssue}
   {canSave}
-  okLabel={tracker.string.SaveIssue}
+  okLabel={confirmedIssue === undefined ? tracker.string.SaveIssue : tracker.string.CreateAsNewIssue}
   on:close={() => dispatch('close', createdIssueId)}
   onCancel={showConfirmationDialog}
   hideAttachments={attachments.size === 0 && messageAttachments.length === 0}
@@ -1119,6 +1208,14 @@
       fullSize
     />
   </div>
+  {#if confirmedIssue !== undefined}
+    <div class="flex-row-center gap-2">
+      <Label label={tracker.string.IssueSavedDraftChanged} />
+      <a href={generateIssueShortLink(confirmedIssue.identifier)} target="_blank" rel="noopener" on:click={keepDraft}>
+        <Label label={tracker.string.OpenSavedIssue} params={{ id: confirmedIssue.identifier }} />
+      </a>
+    </div>
+  {/if}
   <div id="issue-description">
     {#key [objectId, appliedTemplateId]}
       <AttachmentStyledBox

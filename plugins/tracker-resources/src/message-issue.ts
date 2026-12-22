@@ -226,7 +226,8 @@ export async function copyMessageAttachments (
   sourceAttachments: readonly MessageAttachment[],
   selectedAttachments: ReadonlyArray<AttachedData<Attachment>>,
   description: Markup,
-  onProgress?: (copied: number, total: number) => void
+  onProgress?: (copied: number, total: number) => void,
+  requireAll = false
 ): Promise<MessageAttachmentCopy> {
   if (sourceAttachments.length === 0) return { attachments: [], description, sizeOmissions: [] }
 
@@ -251,6 +252,7 @@ export async function copyMessageAttachments (
     for (const attachment of files) {
       const url = getMessageAttachmentUrl(attachment)
       if (url === undefined) {
+        if (requireAll) throw new Error('Missing attachment URL')
         decisions.set(attachment.file, { attachment, omission: 'invalid-url' })
         continue
       }
@@ -260,8 +262,9 @@ export async function copyMessageAttachments (
           headers: authorizationHeaders(getMetadata(presentation.metadata.Token))
         })
         if (!response.ok) throw new Error(`Failed to copy message attachment: ${response.status}`)
-        blob = await readMessageAttachment(response)
+        blob = requireAll ? await response.blob() : await readMessageAttachment(response)
       } catch (err: unknown) {
+        if (requireAll) throw err
         // A deleted or unreachable source file must not prevent the issue from being created.
         console.warn('Skipping message attachment that could not be downloaded', attachment.file, err)
         decisions.set(attachment.file, { attachment, omission: 'copy-failed' })
@@ -310,7 +313,13 @@ export async function copyMessageAttachments (
       )
     }
     return {
-      attachments,
+      attachments: requireAll
+        ? selectedAttachments.map((file) => {
+          const copy = decisions.get(file.file)?.copy
+          if (copy === undefined) throw new Error('Missing attachment copy')
+          return { ...file, file: copy.file, size: copy.size }
+        })
+        : attachments,
       description: jsonToMarkup(doc),
       sizeOmissions
     }

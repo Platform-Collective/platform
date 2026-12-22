@@ -58,6 +58,10 @@ export default mergeIds(trackerId, tracker, {
   string: {
     CreateIssueFromMessage: '' as IntlString,
     IssueCreationUnconfirmed: '' as IntlString,
+    IssueSavedDraftChanged: '' as IntlString,
+    OpenSavedIssue: '' as IntlString,
+    CreateAsNewIssue: '' as IntlString,
+    IssuePendingAttemptLimit: '' as IntlString,
     SourceMessage: '' as IntlString,
     CopyingAttachments: '' as IntlString,
     MessageAttachmentsTooLarge: '' as IntlString,
