@@ -22,7 +22,7 @@ import { metricsAggregate, type Branding, type BrandingMap, type MeasureContext 
 import { getPlatformQueue } from '@hcengineering/kafka'
 import { type ConsumerHandle, type PlatformQueue } from '@hcengineering/server-core'
 import platform, { Severity, Status, addStringsLoader, setMetadata, unknownStatus } from '@hcengineering/platform'
-import serverToken, { decodeToken, TokenError } from '@hcengineering/server-token'
+import serverToken, { decodeToken, requireTokenSecret, TokenError } from '@hcengineering/server-token'
 import cors from '@koa/cors'
 import type Cookies from 'cookies'
 import { type IncomingHttpHeaders } from 'http'
@@ -100,11 +100,7 @@ export async function serveAccount (
     process.exit(1)
   }
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.log('Please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   addStringsLoader(accountId, async (lang: string) => {
     switch (lang) {

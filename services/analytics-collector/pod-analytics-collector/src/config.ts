@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 export interface Config {
   Port: number
   Secret: string
@@ -32,7 +34,7 @@ const parseNumber = (str: string | undefined): number | undefined => (str !== un
 const config: Config = (() => {
   const params: Partial<Config> = {
     Port: parseNumber(process.env.PORT) ?? 4007,
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     ServiceID: process.env.SERVICE_ID ?? 'analytics-collector-service',
     AccountsUrl: process.env.ACCOUNTS_URL,
     PostHogHost: process.env.POSTHOG_HOST,
