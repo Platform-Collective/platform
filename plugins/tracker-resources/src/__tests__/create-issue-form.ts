@@ -181,7 +181,9 @@ export function loadCreateIssueForm (
           await op.addCollection(attachmentClass, space, id, issueClass, 'attachments', file, fileId)
         }
       },
-      completeAttachments: () => attachments.clear(),
+      completeAttachments: () => {
+        attachments.clear()
+      },
       removeDraft: jest.fn()
     },
     subIssuesComponent: { save: saveChildren },

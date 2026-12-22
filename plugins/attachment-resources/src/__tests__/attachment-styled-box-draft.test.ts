@@ -5,7 +5,7 @@ import type { Attachment } from '@hcengineering/attachment'
 import type { Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import { deleteFile, DraftController } from '@hcengineering/presentation'
 import { tick } from 'svelte'
-import EditorHostComponent from '../../test/styled-box-host.svelte'
+import EditorHostComponent from './fixtures/styled-box-host.svelte'
 
 const draftId = 'issue-draft' as Ref<Doc>
 const issueId = 'issue' as Ref<Doc>

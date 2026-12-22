@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script>
-  import AttachmentStyledBox from '../src/components/AttachmentStyledBox.svelte'
+  import AttachmentStyledBox from '../../components/AttachmentStyledBox.svelte'
 
   export let objectId
   export let space
