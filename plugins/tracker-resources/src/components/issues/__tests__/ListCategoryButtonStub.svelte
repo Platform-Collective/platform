@@ -3,7 +3,7 @@
   import { createEventDispatcher } from 'svelte'
 
   export let label: string
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ click: void }>()
 </script>
 
 <button data-retry on:click={() => dispatch('click')}>{label}</button>

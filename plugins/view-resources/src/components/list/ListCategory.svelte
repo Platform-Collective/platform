@@ -163,11 +163,22 @@
 
   function readRows(next: RowRead | undefined): void {
     if (deepEqual(currentRead, next)) return
+    const preserveConfirmedRows =
+      currentRead !== undefined &&
+      next !== undefined &&
+      currentRead.options.limit !== undefined &&
+      next.options.limit !== undefined &&
+      next.options.limit > currentRead.options.limit &&
+      currentRead.clazz === next.clazz &&
+      deepEqual(currentRead.query, next.query) &&
+      deepEqual({ ...currentRead.options, limit: undefined }, { ...next.options, limit: undefined })
     const generation = ++rowGeneration
     currentRead = next
     docsQuery.unsubscribe()
-    items = []
-    confirmedRows = false
+    if (!preserveConfirmedRows) {
+      items = []
+      confirmedRows = false
+    }
     readFailed = false
     loading = next !== undefined
     if (next === undefined) return
