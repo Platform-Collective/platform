@@ -59,7 +59,6 @@
   $: senderFallback =
     headerObject === undefined && $previewSender?.messageId === message?._id ? $previewSender?.label : undefined
   $: hasSenderFallback = senderFallback !== undefined
-  $: visiblePerson = !hasSenderFallback || (person?.name.trim() ?? '') !== '' ? person : undefined
 
   $: isCompact = width < limit
   $: updatePerson(type === 'full' ? account : undefined, hasSenderFallback)
@@ -70,7 +69,8 @@
     if (account === undefined) return
 
     const report = (result: Readonly<Person> | null): void => {
-      if (version === lookupVersion) person = result ?? undefined
+      if (version !== lookupVersion) return
+      person = result != null && (!hasSenderFallback || result.name.trim() !== '') ? result : undefined
     }
     if (hasSenderFallback) {
       void getPersonByPersonId(account).then(report, () => report(null))
@@ -90,8 +90,8 @@
 
   $: if (headerObject !== undefined) {
     tooltipLabel = header ?? client.getHierarchy().getClass(headerObject._class).label
-  } else if (visiblePerson !== undefined) {
-    tooltipLabel = getEmbeddedLabel(visiblePerson.name)
+  } else if (person !== undefined) {
+    tooltipLabel = getEmbeddedLabel(person.name)
   } else if (senderFallback !== undefined) {
     tooltipLabel = senderFallback
   } else {
@@ -132,8 +132,8 @@
         <span class="icon" use:tooltip={{ label: tooltipLabel }}>
           {#if headerObject}
             <Icon icon={headerIcon ?? classIcon(client, headerObject._class) ?? activity.icon.Activity} size="small" />
-          {:else if visiblePerson}
-            <Avatar size="card" person={visiblePerson} name={visiblePerson.name} />
+          {:else if person}
+            <Avatar size="card" {person} name={person.name} />
           {:else}
             <SystemAvatar size="card" />
           {/if}
@@ -149,20 +149,17 @@
             </DocNavLink>
           {:else if hasSenderFallback}
             <span class="overflow-label">
-              {#if visiblePerson}
+              {#if person}
                 <ComponentExtensions
                   extension={activity.extension.ActivityEmployeePresenter}
-                  props={{ person: visiblePerson }}
+                  props={{ person }}
                 />
               {:else if senderFallback !== undefined}
                 <Label label={senderFallback} />
               {/if}
             </span>
-          {:else if visiblePerson}
-            <ComponentExtensions
-              extension={activity.extension.ActivityEmployeePresenter}
-              props={{ person: visiblePerson }}
-            />
+          {:else if person}
+            <ComponentExtensions extension={activity.extension.ActivityEmployeePresenter} props={{ person }} />
           {:else}
             <Label label={core.string.System} />
           {/if}
