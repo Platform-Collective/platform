@@ -1,0 +1,340 @@
+/** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
+
+import { type Contact, type Employee, setCurrentEmployee } from '@hcengineering/contact'
+import { type Ref } from '@hcengineering/core'
+import { resolve } from 'node:path'
+
+interface MountedComponent {
+  $destroy: () => void
+  $on: (event: string, callback: (event: CustomEvent) => void) => void
+}
+
+interface ComponentRuntime {
+  modules: Map<string, unknown>
+  load: (filename: string) => Record<string, unknown>
+  evaluate: (source: string, filename: string) => Record<string, unknown>
+  tick: () => Promise<void>
+}
+
+const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
+  '../../../../packages/ui/src/__test__/svelte-component'
+)
+const ui = resolve(__dirname, '../../../../packages/ui/src')
+
+type Person = Pick<Contact, '_id' | 'name'>
+type Refs = Array<Ref<Contact>>
+interface Category {
+  label: string
+  func: (refs: Refs) => Promise<Refs>
+}
+
+const person = (id: string, name: string): Person => ({ _id: id as Ref<Contact>, name })
+const anna = person('anna', 'Smith,Anna')
+const bob = person('bob', 'Smith,Bob')
+const carl = person('carl', 'Smith,Carl')
+const dora = person('dora', 'Smith,Dora')
+const everyone = [anna, bob, carl, dora]
+
+/** A suggestion group whose answers are given by the test, one per call. */
+function controlledGroup (label: string): Category & {
+  calls: Array<{ refs: Refs, resolve: (refs: Refs) => void, reject: (error: Error) => void }>
+} {
+  const calls: Array<{ refs: Refs, resolve: (refs: Refs) => void, reject: (error: Error) => void }> = []
+  return {
+    label,
+    calls,
+    func: async (refs) =>
+      await new Promise<Refs>((resolve, reject) => {
+        calls.push({ refs, resolve, reject })
+      })
+  }
+}
+
+const instantGroup = (label: string, refs: Refs): Category => ({ label, func: async () => refs })
+
+interface Popup {
+  close: jest.Mock
+  handleError: jest.Mock
+  type: (search: string) => Promise<void>
+  answer: (people: Person[]) => Promise<void>
+  press: (code: string) => Promise<void>
+  settle: () => Promise<void>
+  /** Group headers prefixed with "#" and person ids in display order. */
+  rows: () => string[]
+  highlighted: () => string | undefined
+  loading: () => boolean
+}
+
+let mounted: MountedComponent | undefined
+
+async function open (props: { selected?: Ref<Contact>, categories?: Category[] }): Promise<Popup> {
+  const { modules, load, evaluate, tick } = componentRuntime()
+  const stub = (name: string, source: string): unknown =>
+    evaluate(source, resolve(__dirname, `test-${name}.svelte`)).default
+  const empty = stub('empty', '')
+  const action = (): { destroy: () => void } => ({ destroy: () => {} })
+  const handleError = jest.fn()
+  const query = jest.fn((..._args: unknown[]) => true)
+
+  modules.set(ui, { mouseAttractor: (handler: () => void) => handler, resizeObserver: action })
+  modules.set(resolve(ui, 'components/Lazy.svelte'), { default: empty })
+  modules.set('@hcengineering/analytics', { Analytics: { handleError } })
+  modules.set('@hcengineering/contact', jest.requireActual('@hcengineering/contact'))
+  modules.set('@hcengineering/core', jest.requireActual('@hcengineering/core'))
+  modules.set('@hcengineering/platform', {})
+  modules.set('@hcengineering/presentation', {
+    default: { string: {} },
+    createQuery: () => ({ query }),
+    getClient: () => ({ getHierarchy: () => ({ isDerived: () => true }) })
+  })
+  modules.set('@hcengineering/ui', {
+    EditWithIcon: stub(
+      'search',
+      '<script>export let value; export let loading</script><input bind:value aria-busy={loading} />'
+    ),
+    FocusHandler: empty,
+    Icon: empty,
+    IconCheck: {},
+    IconSearch: {},
+    Label: stub('label', '<script>export let label</script><span data-row={"#" + label} />'),
+    ListView: load(resolve(ui, 'components/ListView.svelte')).default,
+    Spinner: empty,
+    createFocusManager: () => ({}),
+    deviceOptionsStore: {
+      subscribe: (run: (value: unknown) => void) => {
+        run({ isMobile: false })
+        return () => {}
+      }
+    },
+    resizeObserver: action,
+    tooltip: action
+  })
+  modules.set(resolve(__dirname, '../plugin'), {
+    default: {
+      mixin: { Employee: 'employee' },
+      string: { CategoryCurrentUser: 'me', Assigned: 'assigned', CategoryOther: 'other' }
+    }
+  })
+  modules.set(resolve(__dirname, 'UserInfo.svelte'), {
+    default: stub('user', '<script>export let value</script><span data-row={value._id} />')
+  })
+
+  const AssigneePopup = load(resolve(__dirname, 'AssigneePopup.svelte')).default as new (options: {
+    target: HTMLElement
+    props: Record<string, unknown>
+  }) => MountedComponent
+  const popup = new AssigneePopup({
+    target: document.body,
+    props: { selected: undefined, titleDeselect: undefined, ...props }
+  })
+  mounted = popup
+  const close = jest.fn()
+  popup.$on('close', (event) => close(event.detail?._id ?? event.detail))
+
+  const settle = async (): Promise<void> => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await tick()
+  }
+  const input = (): HTMLInputElement => document.querySelector('input') as HTMLInputElement
+  const rowsOf = (selector: string): string[] =>
+    Array.from(document.querySelectorAll<HTMLElement>(selector), (it) => it.dataset.row ?? '')
+  await settle()
+  return {
+    close,
+    handleError,
+    settle,
+    type: async (search) => {
+      input().value = search
+      input().dispatchEvent(new Event('input', { bubbles: true }))
+      await settle()
+    },
+    answer: async (people) => {
+      const callback = query.mock.calls.at(-1)?.[2] as (result: Person[]) => void
+      callback(people)
+      await settle()
+    },
+    press: async (code) => {
+      input().dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }))
+      await settle()
+    },
+    rows: () => rowsOf('[data-row]'),
+    highlighted: () => rowsOf('.list-item.selection [data-row]')[0],
+    loading: () => input().getAttribute('aria-busy') === 'true'
+  }
+}
+
+/** Open the popup with everyone listed and all suggestions of the empty search loaded. */
+async function openLoaded (group: ReturnType<typeof controlledGroup>, selected?: Ref<Contact>): Promise<Popup> {
+  const popup = await open({ selected, categories: [group] })
+  await popup.answer(everyone)
+  for (const call of group.calls.splice(0)) {
+    call.resolve([])
+    await popup.settle()
+  }
+  // A run that was waiting for an earlier call may ask only now
+  for (const call of group.calls.splice(0)) call.resolve([])
+  await popup.settle()
+  return popup
+}
+
+beforeEach(() => {
+  setCurrentEmployee('nobody' as Ref<Employee>)
+  Element.prototype.scrollIntoView = jest.fn()
+})
+
+afterEach(() => {
+  mounted?.$destroy()
+  mounted = undefined
+  document.body.innerHTML = ''
+})
+
+describe('AssigneePopup search', () => {
+  it('assigns a person of the current search when Enter is pressed before the suggestions are loaded', async () => {
+    const group = controlledGroup('members')
+    const popup = await openLoaded(group)
+    await popup.type('bob')
+    await popup.answer([bob])
+
+    await popup.press('Enter')
+
+    expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+
+  it.each(['bob', 'bob smith'])('picks a match for "%s" before the query has answered', async (search) => {
+    const popup = await openLoaded(controlledGroup('members'))
+    await popup.type(search)
+
+    await popup.press('Enter')
+
+    expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+
+  it('does nothing on Enter while the current search has no match yet', async () => {
+    const popup = await openLoaded(controlledGroup('members'))
+    await popup.type('zoe')
+
+    await popup.press('Enter')
+    expect(popup.close).not.toHaveBeenCalled()
+
+    await popup.answer([person('zoe', 'Smith,Zoe')])
+    await popup.press('Enter')
+    expect(popup.close.mock.calls).toEqual([['zoe']])
+  })
+
+  it('still closes without a choice when the finished search found nobody', async () => {
+    const popup = await open({ categories: [instantGroup('members', [])] })
+    await popup.type('zoe')
+    await popup.answer([])
+
+    await popup.press('Enter')
+
+    expect(popup.close).toHaveBeenCalledTimes(1)
+    expect(popup.close.mock.calls[0][0] ?? undefined).toBeUndefined()
+  })
+
+  it('keeps the newest list when the suggestions of older searches arrive last', async () => {
+    const group = controlledGroup('members')
+    const popup = await openLoaded(group)
+    for (const it of [anna, bob, carl]) {
+      await popup.type(it._id)
+      await popup.answer([it])
+    }
+    const [newest, ...older] = group.calls.reverse()
+
+    newest.resolve([carl._id])
+    await popup.settle()
+    for (const call of older) call.resolve(call.refs)
+    await popup.settle()
+
+    expect(popup.rows()).toEqual(['#members', 'carl'])
+    expect(popup.loading()).toBe(false)
+    await popup.press('Enter')
+    expect(popup.close.mock.calls).toEqual([['carl']])
+  })
+
+  it('does not keep a person in the suggestion group of an earlier search', async () => {
+    const group = controlledGroup('members')
+    const popup = await openLoaded(group)
+    await popup.type('anna')
+    await popup.answer([anna])
+    for (const call of group.calls.splice(0)) call.resolve([anna._id])
+    await popup.settle()
+    expect(popup.rows()).toEqual(['#members', 'anna'])
+
+    await popup.type('smith')
+    await popup.answer(everyone)
+    for (const call of group.calls.splice(0)) call.resolve([bob._id])
+    await popup.settle()
+
+    expect(popup.rows()).toEqual(['#members', 'bob', '#other', 'anna', 'carl', 'dora'])
+  })
+})
+
+describe('AssigneePopup groups', () => {
+  it('shows people at once and keeps the highlighted person when the suggestions follow', async () => {
+    const group = controlledGroup('members')
+    const popup = await open({ categories: [group] })
+    await popup.answer(everyone)
+    expect(popup.rows()).toEqual(['#other', 'anna', 'bob', 'carl', 'dora'])
+    await new Promise((resolve) => setTimeout(resolve, 30)) // the list ignores faster highlight changes
+    await popup.press('ArrowDown')
+    expect(popup.highlighted()).toBe('bob')
+
+    group.calls.at(-1)?.resolve([dora._id])
+    await popup.settle()
+
+    expect(popup.rows()).toEqual(['#members', 'dora', '#other', 'anna', 'bob', 'carl'])
+    expect(popup.highlighted()).toBe('bob')
+    await popup.press('Enter')
+    expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+
+  it('reports a failed group, treats it as empty and stops the spinner', async () => {
+    const group = controlledGroup('members')
+    const popup = await open({ categories: [group, instantGroup('leads', [carl._id])] })
+    await popup.answer(everyone)
+    expect(popup.loading()).toBe(true)
+    const error = new Error('Not available')
+    group.calls.at(-1)?.reject(error)
+    await popup.settle()
+
+    expect(popup.handleError.mock.calls).toEqual([[error]])
+    expect(popup.rows()).toEqual(['#leads', 'carl', '#other', 'anna', 'bob', 'dora'])
+    expect(popup.loading()).toBe(false)
+  })
+
+  it('lists the current user and the assigned person first', async () => {
+    setCurrentEmployee('dora' as Ref<Employee>)
+    const popup = await open({ selected: carl._id, categories: [instantGroup('members', [bob._id, carl._id])] })
+    await popup.answer(everyone)
+
+    expect(popup.rows()).toEqual(['#me', 'dora', '#assigned', 'carl', '#members', 'bob', '#other', 'anna'])
+  })
+
+  it('leaves out an assigned person the search does not find', async () => {
+    const popup = await openLoaded(controlledGroup('members'), carl._id)
+    await popup.type('bob')
+    await popup.answer([bob])
+
+    expect(popup.rows()).toEqual(['#other', 'bob'])
+  })
+
+  it('clears the assignee when the assigned person is picked again', async () => {
+    const popup = await open({ selected: carl._id, categories: [instantGroup('members', [])] })
+    await popup.answer(everyone)
+    expect(popup.highlighted()).toBe('carl')
+
+    await popup.press('Enter')
+
+    expect(popup.close.mock.calls).toEqual([[null]])
+  })
+
+  it('lists people without headers when there are no suggestion groups', async () => {
+    const popup = await open({})
+    await popup.answer(everyone)
+
+    expect(popup.rows()).toEqual(['anna', 'bob', 'carl', 'dora'])
+    expect(popup.loading()).toBe(false)
+  })
+})
