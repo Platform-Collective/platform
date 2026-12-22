@@ -95,6 +95,7 @@
     "OpenParent": "打开父问题",
     "SubIssues": "子问题",
     "SubIssuesList": "子问题 ({subIssues})",
+    "SubIssuesListProgress": "子问题 ({completed}/{total})",
     "OpenSubIssues": "打开子问题",
     "AddSubIssues": "添加子问题",
     "BlockedBy": "被阻塞",
