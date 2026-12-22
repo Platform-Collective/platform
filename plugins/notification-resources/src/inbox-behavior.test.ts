@@ -173,12 +173,8 @@ function fixture (
     default: { string: {}, class: { ActivityInboxNotification: activityClass, CommonInboxNotification: 'common' } }
   })
   const groupedList = widget('grouped-list', '<script>export let data</script><div data-visible-count={data.size} />')
-  for (const [file, component] of [
-    ['InboxGroupedListView', groupedList],
-    ['SettingsButton', settings]
-  ]) {
-    modules.set(resolve(__dirname, 'components/inbox/' + file + '.svelte'), { default: component })
-  }
+  modules.set(resolve(__dirname, 'components/inbox/InboxGroupedListView.svelte'), { default: groupedList })
+  modules.set(resolve(__dirname, 'components/inbox/SettingsButton.svelte'), { default: settings })
   const activityUtils = load(resolve(__dirname, '../../activity-resources/src/activityMessagesUtils.ts'))
   modules.set('@hcengineering/activity-resources', {
     ...activityUtils,
