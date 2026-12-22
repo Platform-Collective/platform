@@ -226,9 +226,9 @@
         const available = new Set(
           docs.length > 0
             ? getContextActionsSync(client, docs, {
-              mode: isInputTag(targetTagName) ? 'input' : (mode as ViewContextType),
-              application
-            }).map((it) => it._id)
+                mode: isInputTag(targetTagName) ? 'input' : (mode as ViewContextType),
+                application
+              }).map((it) => it._id)
             : []
         )
         for (const a of actions) {
