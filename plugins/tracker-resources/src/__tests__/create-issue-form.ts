@@ -33,7 +33,10 @@ export function createWorkspace (): IssueWorkspace {
   return { issues: [], attachments: [], outcomes: [], writes: 0 }
 }
 
-export function loadCreateIssueForm (workspace: IssueWorkspace, restored?: IssueDraft): {
+export function loadCreateIssueForm (
+  workspace: IssueWorkspace,
+  restored?: IssueDraft
+): {
   save: () => Promise<void>
   object: IssueDraft
   attachments: Map<Ref<Attachment>, Attachment>
@@ -50,17 +53,19 @@ export function loadCreateIssueForm (workspace: IssueWorkspace, restored?: Issue
 
   let nextId = 0
   const generateId = (): string => `generated-${++nextId}`
-  const object = restored ?? ({
-    _id: 'draft-id',
-    title: 'Keep this title',
-    description: '',
-    space,
-    status: 'status',
-    assignee: null,
-    parentIssue: undefined,
-    labels: [],
-    subIssues: []
-  } as unknown as IssueDraft)
+  const object =
+    restored ??
+    ({
+      _id: 'draft-id',
+      title: 'Keep this title',
+      description: '',
+      space,
+      status: 'status',
+      assignee: null,
+      parentIssue: undefined,
+      labels: [],
+      subIssues: []
+    } as unknown as IssueDraft)
   const project = { _id: space, identifier: 'TEST' }
   const attachments = new Map<Ref<Attachment>, Attachment>()
   const saveChildren = jest.fn()

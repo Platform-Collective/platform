@@ -547,11 +547,7 @@
     return left.length === ids.size && left.every((id) => ids.has(id))
   }
 
-  async function requireMatchingDraft(
-    saved: Issue,
-    sent: IssueSentContent,
-    staged: Attachment[]
-  ): Promise<Issue> {
+  async function requireMatchingDraft(saved: Issue, sent: IssueSentContent, staged: Attachment[]): Promise<Issue> {
     if (
       sent.project !== _space ||
       sent.values !== formValues() ||
@@ -836,7 +832,11 @@
       try {
         result = await operations.commit()
       } catch (err: unknown) {
-        if (previous === undefined || !(err instanceof PlatformError) || err.status.code !== platform.status.Forbidden) {
+        if (
+          previous === undefined ||
+          !(err instanceof PlatformError) ||
+          err.status.code !== platform.status.Forbidden
+        ) {
           throw err
         }
         denied = err
