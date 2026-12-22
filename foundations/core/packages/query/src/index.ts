@@ -245,6 +245,17 @@ export class LiveQuery implements WithTx, Client {
     return true
   }
 
+  private async refreshEmptyQuery (q: Query): Promise<void> {
+    const qid = ++q.refreshId
+    const current = q.result instanceof Promise ? await q.result : q.result
+    if (q.refreshId === qid && (current.length !== 0 || q.total !== 0)) {
+      q.result = new ResultArray([], this.getHierarchy())
+      q.refsRegistered = false
+      q.total = 0
+      await this.callback(q)
+    }
+  }
+
   private createDumpQuery<T extends Doc> (
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
@@ -478,7 +489,7 @@ export class LiveQuery implements WithTx, Client {
       total: 0,
       options,
       callbacks: new Map(),
-      refresh: reduceCalls(() => this.doRefresh(q)),
+      refresh: reduceCalls(() => (normalized.empty ? this.refreshEmptyQuery(q) : this.doRefresh(q))),
       refreshId: 0,
       refsRegistered: false
     }
@@ -1005,14 +1016,11 @@ export class LiveQuery implements WithTx, Client {
 
   private async doRefresh (q: Query): Promise<void> {
     const qid = ++q.refreshId
-    const normalized = normalizeIdQuery(q.query)
-    const res = normalized.empty
-      ? toFindResult([], 0)
-      : await this.client.findAll(q._class, normalized.query, q.options)
+    const res = await this.client.findAll(q._class, q.query, q.options)
     const current = q.result instanceof Promise ? await q.result : q.result
     if (
       q.refreshId === qid &&
-      (!deepEqual(res, current.getDocs()) || (res.total !== q.total && (normalized.empty || q.options?.total === true)))
+      (!deepEqual(res, current.getDocs()) || (res.total !== q.total && q.options?.total === true))
     ) {
       q.result = new ResultArray(res, this.getHierarchy())
       q.refsRegistered = false
