@@ -413,6 +413,43 @@ describe('the scroll position of the activity feed', () => {
     expect(isHighlighted('comment-3')).toBe(true)
     expect(isHighlighted(TARGET)).toBe(false)
   })
+
+  it('scrolls only once for a repeated selection when the feed updates and grows', async () => {
+    jest.useFakeTimers()
+    const element = openFeed()
+    let height = 400
+    Object.defineProperty(element, 'clientHeight', { configurable: true, get: () => height })
+    const grow = (): void => {
+      height += 200
+      feed?.onContainerResized(element)
+    }
+    publishComments()
+    messageInFocus.set(TARGET)
+    mockLocation.set(route({ message: TARGET }))
+    await settle()
+    const target = document.getElementById(TARGET)
+    expect(mockScrolledIntoView).toEqual([target])
+
+    // The feed grows shortly before the reader scrolls away and selects the message again.
+    grow()
+    element.dispatchEvent(new Event('wheel'))
+    messageInFocus.set(TARGET)
+    mockLocation.set(route({ message: TARGET }))
+    await settle()
+    jest.advanceTimersByTime(300)
+    expect(mockScrolledIntoView).toEqual([target, target])
+
+    publishComments(25)
+    await settle()
+    element.dispatchEvent(new Event('wheel'))
+    grow()
+    publishComments(30)
+    await settle()
+    jest.advanceTimersByTime(300)
+
+    expect(mockScrolledIntoView).toEqual([target, target])
+    expect(isHighlighted(TARGET)).toBe(true)
+  })
 })
 
 function openMobilePanel (): HTMLElement {
@@ -430,6 +467,21 @@ function openIssue (issue: string, message?: Ref<ActivityMessage>): void {
   const path = ['workbench', 'workspace', 'tracker', issue]
   window.history.replaceState(null, '', '/' + path.join('/') + (message === undefined ? '' : `?message=${message}`))
   mockLocation.set({ path, query: message === undefined ? undefined : { message } })
+}
+
+async function openInboxTarget (): Promise<{ scroller: HTMLElement, target: Element | null }> {
+  openIssue('WS-7')
+  const scroller = openMobilePanel()
+  await settle()
+  publishComments()
+  messageInFocus.set(TARGET)
+  openIssue('WS-7', TARGET)
+  await settle()
+
+  const target = scroller.querySelector(`#${TARGET}`)
+  expect(target).toBe(document.activeElement)
+  expect(mockScrolledIntoView).toEqual([target])
+  return { scroller, target }
 }
 
 describe('the activity feed in the mobile panel', () => {
@@ -466,6 +518,66 @@ describe('the activity feed in the mobile panel', () => {
 
     expect(mockScrolledIntoView).toEqual([target])
     expect(scroller.scrollTop).toBe(240)
+  })
+
+  it('returns to the message when the reader selects the same Inbox item again', async () => {
+    jest.useFakeTimers()
+    const { scroller, target } = await openInboxTarget()
+    scroller.scrollTop = 240
+    scroller.dispatchEvent(new Event('wheel'))
+
+    messageInFocus.set(TARGET)
+    openIssue('WS-7', TARGET)
+    await settle()
+    jest.advanceTimersByTime(300)
+
+    expect(mockScrolledIntoView).toEqual([target, target])
+    expect(target).toBe(document.activeElement)
+    expect(isHighlighted(TARGET)).toBe(true)
+    expect(get(messageInFocus)).toBeUndefined()
+  })
+
+  it('keeps the reading position when only the route or its alias repeats the message', async () => {
+    jest.useFakeTimers()
+    const { scroller, target } = await openInboxTarget()
+    scroller.scrollTop = 240
+    scroller.dispatchEvent(new Event('wheel'))
+
+    openIssue('WS-7', TARGET)
+    await settle()
+    openIssue('issue', TARGET)
+    await settle()
+    jest.advanceTimersByTime(300)
+
+    expect(mockScrolledIntoView).toEqual([target])
+    expect(scroller.scrollTop).toBe(240)
+    expect(isHighlighted(TARGET)).toBe(true)
+  })
+
+  it('scrolls once when the same Inbox item is selected again before its row arrives', async () => {
+    jest.useFakeTimers()
+    openIssue('WS-7')
+    const scroller = openMobilePanel()
+    await settle()
+    publishComments(2)
+    await settle()
+
+    messageInFocus.set(TARGET)
+    openIssue('WS-7', TARGET)
+    await settle()
+    messageInFocus.set(TARGET)
+    openIssue('WS-7', TARGET)
+    await settle()
+    expect(mockScrolledIntoView).toHaveLength(0)
+
+    publishComments()
+    await settle()
+    jest.advanceTimersByTime(300)
+    await settle()
+
+    const target = scroller.querySelector(`#${TARGET}`)
+    expect(mockScrolledIntoView).toEqual([target])
+    expect(target).toBe(document.activeElement)
   })
 
   it('focuses the latest Inbox item and restores the previous target on back navigation', async () => {

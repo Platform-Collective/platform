@@ -92,7 +92,14 @@
 
   const unsubscribe = messageInFocus.subscribe((id) => {
     if (id !== undefined) {
-      requestFocus(id)
+      if (id === selectedMessageId && pendingFocus === undefined) {
+        // Selecting the current message again asks for it to be brought back into view.
+        clearTimeout(timer)
+        pendingFocus = id
+        void observePendingFocus(boundary == null ? undefined : activityBox, id, filteredMessages)
+      } else {
+        requestFocus(id)
+      }
       messageInFocus.set(undefined)
     }
   })
