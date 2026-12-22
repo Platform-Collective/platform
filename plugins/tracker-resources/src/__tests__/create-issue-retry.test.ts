@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import platform from '@hcengineering/platform'
+import platform, { type Status } from '@hcengineering/platform'
 import type { IssueDraft } from '@hcengineering/tracker'
-import { executeCardAction } from '../../../../packages/presentation/src/card-error'
 import type { IssueCreationDraft } from '../issue-create-progress'
 import { createWorkspace, loadCreateIssueForm, type IssueCreate } from './create-issue-form'
+
+const { executeCardAction } = jest.requireActual<{
+  executeCardAction: (
+    action: () => Promise<void>,
+    callbacks: { onClose: () => void, onError: (status: Status) => void, onProcessing: (processing: boolean) => void }
+  ) => void
+}>('../../../../packages/presentation/src/card-error')
 
 describe('create issue after an unconfirmed save', () => {
   beforeEach(() => {
