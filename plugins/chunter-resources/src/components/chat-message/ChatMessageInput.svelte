@@ -334,6 +334,7 @@
 </script>
 
 <AttachmentRefInput
+  focusable
   {focusIndex}
   bind:this={inputRef}
   bind:attachments={inputAttachments}
