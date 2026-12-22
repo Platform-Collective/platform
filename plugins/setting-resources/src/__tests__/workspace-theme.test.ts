@@ -31,6 +31,7 @@ jest.mock('@hcengineering/platform', () => {
 })
 jest.mock('@hcengineering/setting', () => ({
   __esModule: true,
+  settingId: 'setting',
   default: {
     class: { WorkspaceSetting: 'setting:class:WorkspaceSetting' },
     ids: { WorkspaceSetting: 'setting:ids:WorkspaceSetting' },
@@ -112,12 +113,15 @@ function mockClosePopup (): void {
 
 beforeAll(() => {
   addStringsLoader('setting' as Plugin, async () => ({
-    WorkspaceTheme: 'Workspace theme',
-    WorkspaceThemeDescription: 'Choose a stylesheet.',
-    WorkspaceThemeDefault: 'Default',
-    ColorSaveFailed: 'Could not save'
+    string: {
+      AppliesToWorkspace: 'Applies to workspace',
+      WorkspaceTheme: 'Workspace theme',
+      WorkspaceThemeDescription: 'Choose a stylesheet.',
+      WorkspaceThemeDefault: 'Default',
+      ColorSaveFailed: 'Could not save'
+    }
   }))
-  addStringsLoader('ui' as Plugin, async () => ({ Search: 'Search', SearchDots: 'Search…' }))
+  addStringsLoader('ui' as Plugin, async () => ({ string: { Search: 'Search', SearchDots: 'Search…' } }))
 })
 
 beforeEach(() => {
