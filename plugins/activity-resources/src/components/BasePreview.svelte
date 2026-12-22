@@ -53,7 +53,8 @@
   let lookupVersion = 0
 
   const previewSender =
-    getContext<Readable<ActivityPreviewSenderFallback | undefined>>(activityPreviewSenderFallback) ?? readable(undefined)
+    getContext<Readable<ActivityPreviewSenderFallback | undefined>>(activityPreviewSenderFallback) ??
+    readable(undefined)
 
   $: senderFallback =
     headerObject === undefined && $previewSender?.messageId === message?._id ? $previewSender?.label : undefined

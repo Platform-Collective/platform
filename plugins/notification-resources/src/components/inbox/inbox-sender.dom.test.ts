@@ -34,7 +34,11 @@ function row (sender: string, stored?: string): Record<string, unknown> {
   return { ...message, attachedTo: message._id, combinedMessages: [message], intlParams: { senderName: stored } }
 }
 
-function mountPreview (grouped: boolean, width: number, stored?: string): {
+function mountPreview (
+  grouped: boolean,
+  width: number,
+  stored?: string
+): {
   target: HTMLElement
   component: MountedPreview
   settle: () => Promise<void>
@@ -55,7 +59,8 @@ function mountPreview (grouped: boolean, width: number, stored?: string): {
   const { writable } = evaluate("export { writable } from 'svelte/store'", resolve(__dirname, 'store.ts')) as {
     writable: (value: unknown) => unknown
   }
-  const stub = (name: string, source = ''): unknown => evaluate(source, resolve(__dirname, `test-${name}.svelte`)).default
+  const stub = (name: string, source = ''): unknown =>
+    evaluate(source, resolve(__dirname, `test-${name}.svelte`)).default
   const label = stub('label', '<script>export let label</script>{label}')
   const empty = stub('empty')
   const dynamic = stub(
@@ -122,7 +127,8 @@ function mountPreview (grouped: boolean, width: number, stored?: string): {
   ).default
   modules.set('@hcengineering/activity-resources', {
     ...load(resolve(activity, 'types.ts')),
-    ActivityMessagePreview: load(resolve(activity, 'components/activity-message/ActivityMessagePreview.svelte')).default,
+    ActivityMessagePreview: load(resolve(activity, 'components/activity-message/ActivityMessagePreview.svelte'))
+      .default,
     combineActivityMessages: (messages: unknown[]) => messages,
     sortActivityMessages: (messages: unknown[]) => messages
   })
@@ -160,24 +166,23 @@ describe.each([
     { width: 900, stored: undefined, outcome: new Error('Lookup failed') },
     { width: 284, stored: 'Saved sender', outcome: new Error('Lookup failed') },
     { width: 284, stored: undefined, outcome: null }
-  ])('shows a label while loading and after an incomplete lookup at row width $width', async ({
-    width,
-    stored,
-    outcome
-  }) => {
-    const { target, component, settle, respond } = mountPreview(grouped, width, stored)
-    try {
-      await settle()
-      const label = stored ?? 'Unknown sender'
-      expect(target.textContent).toContain(label)
-      respond('alice', outcome)
-      await settle()
-      expect(target.textContent).toContain(label)
-      expect(target.querySelector('time')?.textContent).toBe(String(timestamp))
-    } finally {
-      component.$destroy()
+  ])(
+    'shows a label while loading and after an incomplete lookup at row width $width',
+    async ({ width, stored, outcome }) => {
+      const { target, component, settle, respond } = mountPreview(grouped, width, stored)
+      try {
+        await settle()
+        const label = stored ?? 'Unknown sender'
+        expect(target.textContent).toContain(label)
+        respond('alice', outcome)
+        await settle()
+        expect(target.textContent).toContain(label)
+        expect(target.querySelector('time')?.textContent).toBe(String(timestamp))
+      } finally {
+        component.$destroy()
+      }
     }
-  })
+  )
 
   it.each(['Saved sender', undefined])('refreshes the label when the person resolves (%s)', async (stored) => {
     const { target, component, settle, respond } = mountPreview(grouped, 900, stored)

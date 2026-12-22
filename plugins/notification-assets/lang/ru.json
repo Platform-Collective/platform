@@ -55,7 +55,7 @@
     "PushNotificationsDescription": "Получайте персональные уведомления на рабочий стол.",
     "Sound": "Звук",
     "SoundNotificationsDescription": "Получайте звуковые уведомления о событиях.",
-    "CommonNotificationCollectionAdded":  "{senderName} добавил {collection}",
+    "CommonNotificationCollectionAdded": "{senderName} добавил {collection}",
     "CommonNotificationCollectionRemoved": "{senderName} удалил {collection}",
     "NoAccessToObject": "У вас больше нет доступа к этому объекту",
     "ViewIn": "Посмотреть в {app}",
