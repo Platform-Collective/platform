@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "세부 정보",
+    "PanelSectionPlanning": "계획",
+    "PanelSectionDates": "날짜",
+    "PanelSectionAttributes": "속성",
     "Calendar": "캘린더",
     "ProjectsApplication": "프로젝트",
     "GotoProjectsApplication": "프로젝트로 전환",
@@ -232,6 +236,7 @@
     "TimeSpendReportDate": "날짜",
     "TimeSpendReportValue": "사용 시간",
     "TimeSpendReportValueTooltip": "사용 시간(시간 단위)",
+    "TimeSpendReportValuePlaceholder": "예: 1h 30m",
     "TimeSpendReportDescription": "설명",
     "TimeSpendDays": "{value}일",
     "HoursPerDay": "근무일당 시간",
@@ -358,11 +363,7 @@
     "CopyingAttachments": "첨부 파일 복사 중… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다.",
     "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}.",
-    "TimeSpendReportValuePlaceholder": "예: 1h 30m",
-    "PanelSectionDetails": "세부 정보",
-    "PanelSectionPlanning": "계획",
-    "PanelSectionDates": "날짜",
-    "PanelSectionAttributes": "속성"
+    "SubIssuesListProgress": "하위 이슈 ({completed}/{total})"
   },
   "status": {}
 }

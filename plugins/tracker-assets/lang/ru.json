@@ -99,6 +99,7 @@
     "OpenParent": "Открыть родительскую задачу",
     "SubIssues": "Подзадачи",
     "SubIssuesList": "Подзадачи ({subIssues})",
+    "SubIssuesListProgress": "Подзадачи ({completed}/{total})",
     "OpenSubIssues": "Открыть подзадачи",
     "AddSubIssues": "Добавить подзадачу",
     "BlockedBy": "Блокируется",

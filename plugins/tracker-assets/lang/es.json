@@ -97,6 +97,7 @@
     "OpenParent": "Abrir tarea principal",
     "SubIssues": "Subtareas",
     "SubIssuesList": "Subtareas ({subIssues})",
+    "SubIssuesListProgress": "Subtareas ({completed}/{total})",
     "OpenSubIssues": "Abrir subtareas",
     "AddSubIssues": "Añadir subtarea",
     "BlockedBy": "Bloqueado por",
