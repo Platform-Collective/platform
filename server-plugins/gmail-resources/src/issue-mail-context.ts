@@ -8,12 +8,17 @@ import notification from '@hcengineering/notification'
 import { translate } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
 import { getNotificationLink, notificationMailMarkupToText } from '@hcengineering/server-notification-resources'
-import tracker, { type Issue } from '@hcengineering/tracker'
+import tracker, { type Issue, type Project } from '@hcengineering/tracker'
 import { projectIssueChange } from './issue-mail-changes'
 import { cleanMailLine, mailExcerpt } from './mail-layout'
 import type { IssueMailContext, MailComment } from './mail-content-types'
 
 const HISTORY_LIMIT = 4
+
+export interface IssueMailEventCache {
+  project?: Promise<Project | undefined>
+  earlierComments?: Promise<MailComment[]>
+}
 
 function eventTime (message: ActivityMessage): number {
   return message.createdOn ?? message.modifiedOn
@@ -29,7 +34,8 @@ export async function buildIssueMailContext (
   doc: Doc,
   message: ActivityMessage,
   actor: string,
-  recipient: AccountUuid
+  recipient: AccountUuid,
+  cache: IssueMailEventCache = {}
 ): Promise<IssueMailContext | undefined> {
   if (!control.hierarchy.isDerived(doc._class, tracker.class.Issue)) return
   const issue = doc as Issue
@@ -60,7 +66,7 @@ export async function buildIssueMailContext (
 
   let historyAccess: Promise<boolean> | undefined
   const canReadHistory = async (): Promise<boolean> =>
-    await (historyAccess ??= canReadProjectHistory(control, issue, recipient))
+    await (historyAccess ??= canReadProjectHistory(control, issue, recipient, cache))
 
   if (isComment) {
     const excerpt = commentExcerpt(message as ChatMessage)
@@ -83,28 +89,36 @@ export async function buildIssueMailContext (
   }
 
   try {
-    if (await canReadHistory()) current.earlier = await readEarlierComments(control, issue, message)
+    if (await canReadHistory()) {
+      current.earlier = await (cache.earlierComments ??= readEarlierComments(control, issue, message))
+    }
   } catch (err) {
     control.ctx.warn('Could not read earlier issue mail activity', { err })
   }
   return current
 }
 
-async function canReadProjectHistory (control: TriggerControl, issue: Issue, recipient: AccountUuid): Promise<boolean> {
+async function canReadProjectHistory (
+  control: TriggerControl,
+  issue: Issue,
+  recipient: AccountUuid,
+  cache: IssueMailEventCache
+): Promise<boolean> {
   // Trigger reads aren't scoped to the recipient. Additional history requires explicit
   // membership in the issue's current project.
-  try {
-    const [project] = await control.findAll(
-      control.ctx,
-      tracker.class.Project,
-      { _id: issue.space, archived: false },
-      { limit: 1 }
-    )
-    return project !== undefined && !project.archived && (project.members?.includes(recipient) ?? false)
-  } catch (err) {
-    control.ctx.warn('Could not check issue mail history access', { err })
-    return false
-  }
+  cache.project ??= control.findAll(
+    control.ctx,
+    tracker.class.Project,
+    { _id: issue.space, archived: false },
+    { limit: 1 }
+  )
+    .then(([project]) => project)
+    .catch((err) => {
+      control.ctx.warn('Could not check issue mail history access', { err })
+      return undefined
+    })
+  const project = await cache.project
+  return project !== undefined && !project.archived && (project.members?.includes(recipient) ?? false)
 }
 
 async function readEarlierComments (
