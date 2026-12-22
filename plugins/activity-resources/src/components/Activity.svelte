@@ -27,13 +27,7 @@
 
   import { editingMessageStore, messageInFocus } from '../activity'
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
-  import {
-    canGroupMessages,
-    getActivityNewestFirst,
-    getMessageFromLoc,
-    getSpace,
-    isClearedMessageTarget
-  } from '../utils'
+  import { canGroupMessages, getActivityNewestFirst, getMessageFromLoc, getSpace, isClearedMessageTarget } from '../utils'
   import ActivityMessagePresenter from './activity-message/ActivityMessagePresenter.svelte'
   import ActivityExtensionComponent from './ActivityExtension.svelte'
   import ActivityFilter from './ActivityFilter.svelte'
@@ -149,7 +143,8 @@
     visibleMessages: DisplayActivityMessage[]
   ): Promise<void> {
     stopObservingRow()
-    if (box == null || id === undefined || !visibleMessages.some((message) => message._id === id)) return
+    if (box == null || id === undefined || pendingFocus !== id) return
+    if (!visibleMessages.some((message) => message._id === id)) return
 
     function reveal(): boolean {
       if (pendingFocus !== id || !scrollToMessage(id)) return false
@@ -286,7 +281,7 @@
   }
 
   $: isLoading = isMessagesLoading || isRefsLoading
-  $: void observePendingFocus(boundary == null ? undefined : activityBox, pendingFocus, filteredMessages)
+  $: void observePendingFocus(boundary == null ? undefined : activityBox, selectedMessageId, filteredMessages)
 
   $: updateActivityMessages(object._id, isNewestFirst ? SortingOrder.Descending : SortingOrder.Ascending)
 
