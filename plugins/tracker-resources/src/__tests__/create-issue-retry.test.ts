@@ -4,11 +4,14 @@
 import type { Attachment } from '@hcengineering/attachment'
 import type { Doc, Ref } from '@hcengineering/core'
 import platform from '@hcengineering/platform'
+import type { TagReference } from '@hcengineering/tags'
 import { IssuePriority } from '@hcengineering/tracker'
 import type { Issue } from '@hcengineering/tracker'
+import SHA256 from 'crypto-js/sha256'
 import {
   childDraft,
   type CreateIssueForm,
+  draftLabel,
   drafts,
   issueDraft,
   IssueWorkspace,
@@ -16,7 +19,7 @@ import {
   resetForms,
   saveIssueDraft
 } from './create-issue-form'
-import type { LegacyIssueSentContent } from '../issue-create-progress'
+import type { LegacyIssueSentContent, StoredIssueSentContent } from '../issue-create-progress'
 
 const childId = 'child' as Ref<Issue>
 const childFileId = 'child-file' as Ref<Attachment>
@@ -81,44 +84,97 @@ describe('create issue after an unconfirmed save', () => {
     expect(drafts()).not.toHaveProperty('child_attachments')
   })
 
-  it.each([false, true])(
-    'reads an unversioned restored retry entry and does not assume its sub-issues were saved: %s',
-    async (withChild) => {
-      const form = await openDraft(withChild)
+  it.each([
+    ['unversioned', false],
+    ['unversioned', true],
+    ['preview', false],
+    ['preview', true]
+  ])('reads a restored %s retry entry and does not assume its sub-issues were saved: %s', async (format, withChild) => {
+    const form = await openDraft(withChild)
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    form.destroy()
+    const [saved] = workspace.issues
+    const { sent, subIssues, _id, ...draft } = issueDraft() ?? {}
+    const fields = Object.entries(draft)
+      .filter(([key, value]) => value !== undefined && key !== 'attachments')
+      .sort(([left], [right]) => (left > right ? 1 : -1))
+    const values = JSON.stringify([saved.kind, fields])
+    const common = {
+      id: saved._id,
+      project: saved.space,
+      title: saved.title,
+      identifier: saved.identifier,
+      kind: saved.kind,
+      description: saved.description,
+      sourceAttachments: [],
+      copiedAttachments: []
+    }
+    const unversioned: LegacyIssueSentContent = { ...common, values, attachments: [], copiedDescription: '' }
+    const preview: StoredIssueSentContent = {
+      ...common,
+      version: 1,
+      fingerprint: SHA256(values).toString(),
+      attachmentIds: []
+    }
+    saveIssueDraft({ ...draft, _id, subIssues, sent: [format === 'preview' ? preview : unversioned] })
+
+    const reopened = await openForm(workspace)
+    if (withChild) {
+      await expect(reopened.save()).rejects.toThrow('IssueSavedDraftChanged')
+      expect(reopened.savedIssueLink()).toContain(saved.identifier)
+    } else {
+      await reopened.save()
+      expect(reopened.closedWith()).toBe(saved._id)
+    }
+    expect(workspace.writes).toBe(1)
+  })
+
+  describe('with labels', () => {
+    async function openLabeledDraft (): Promise<CreateIssueForm> {
+      saveIssueDraft({
+        labels: [draftLabel('parent-label')],
+        subIssues: [{ ...childDraft(childId), labels: [draftLabel('child-label')] }]
+      })
+      return await openForm(workspace)
+    }
+
+    it('confirms an unchanged retry once every label is stored', async () => {
+      const form = await openLabeledDraft()
       workspace.outcomes.push('lost')
       await expect(form.save()).rejects.toThrow('Missing acknowledgement')
-      form.destroy()
-      const [saved] = workspace.issues
-      const { sent, subIssues, _id, ...draft } = issueDraft() ?? {}
-      const values = Object.entries(draft)
-        .filter(([key, value]) => value !== undefined && key !== 'attachments')
-        .sort(([left], [right]) => (left > right ? 1 : -1))
-      const legacy: LegacyIssueSentContent = {
-        id: saved._id,
-        project: saved.space,
-        title: saved.title,
-        identifier: saved.identifier,
-        kind: saved.kind,
-        description: saved.description,
-        values: JSON.stringify([saved.kind, values]),
-        attachments: [],
-        sourceAttachments: [],
-        copiedAttachments: [],
-        copiedDescription: ''
-      }
-      saveIssueDraft({ ...draft, _id, subIssues, sent: [legacy] })
 
-      const reopened = await openForm(workspace)
-      if (withChild) {
-        await expect(reopened.save()).rejects.toThrow('IssueSavedDraftChanged')
-        expect(reopened.savedIssueLink()).toContain(saved.identifier)
-      } else {
-        await reopened.save()
-        expect(reopened.closedWith()).toBe(saved._id)
-      }
+      await form.save()
+
+      expect(workspace.labels()).toEqual([
+        [workspace.issues[0]._id, 'parent-label'],
+        [childId, 'child-label']
+      ])
+      expect(form.closedWith()).toBe(workspace.issues[0]._id)
       expect(workspace.writes).toBe(1)
-    }
-  )
+    })
+
+    it.each(['parent-label', 'child-label'])(
+      'keeps the draft and links the saved issue when its %s was not stored',
+      async (lost) => {
+        const form = await openLabeledDraft()
+        workspace.outcomes.push('lost')
+        workspace.lose = (doc) => (doc as TagReference).tag === lost
+        await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+        expect(workspace.labels()).toHaveLength(1)
+
+        await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
+
+        expect(form.savedIssueLink()).toContain(workspace.issues[0].identifier)
+        expect(form.closedWith()).toBeUndefined()
+        expect(issueDraft()?.labels).toHaveLength(1)
+        expect(issueDraft()?.subIssues[0].labels).toHaveLength(1)
+        expect(workspace.issues).toHaveLength(1)
+        expect(workspace.children(workspace.issues[0]._id)).toHaveLength(1)
+        expect(workspace.writes).toBe(1)
+      }
+    )
+  })
 
   it('recognizes the original save after a second lost acknowledgement', async () => {
     const form = await openDraft()

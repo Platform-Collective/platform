@@ -31,6 +31,10 @@ export interface IssueSentContent extends IssueSentIdentity {
   attachmentIds: Array<Ref<Attachment>>
 }
 
+/** Version 1 entries of earlier previews do not list their sub-issues. */
+export type StoredIssueSentContent = Omit<IssueSentContent, 'subIssueIds'> &
+  Partial<Pick<IssueSentContent, 'subIssueIds'>>
+
 export interface IssueCreationDraft extends IssueDraft {
-  sent?: Array<IssueSentContent | LegacyIssueSentContent>
+  sent?: Array<StoredIssueSentContent | LegacyIssueSentContent>
 }

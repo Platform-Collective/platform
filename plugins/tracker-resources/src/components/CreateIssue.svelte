@@ -117,7 +117,12 @@
   import EstimationEditor from './issues/timereport/EstimationEditor.svelte'
   import MilestoneSelector from './milestones/MilestoneSelector.svelte'
   import ProjectPresenter from './projects/ProjectPresenter.svelte'
-  import type { IssueCreationDraft, IssueSentContent, LegacyIssueSentContent } from '../issue-create-progress'
+  import type {
+    IssueCreationDraft,
+    IssueSentContent,
+    LegacyIssueSentContent,
+    StoredIssueSentContent
+  } from '../issue-create-progress'
 
   export let space: Ref<Project> | undefined
   export let status: Ref<IssueStatus> | undefined = undefined
@@ -572,8 +577,8 @@
     return left.length === ids.size && left.every((id) => ids.has(id))
   }
 
-  function compactAttempt(attempt: IssueSentContent | LegacyIssueSentContent): IssueSentContent {
-    if (attempt.version === 1) return attempt
+  function compactAttempt(attempt: StoredIssueSentContent | LegacyIssueSentContent): IssueSentContent {
+    if (attempt.version === 1) return { ...attempt, subIssueIds: attempt.subIssueIds ?? [] }
     return {
       version: 1,
       id: attempt.id,
@@ -607,9 +612,23 @@
     )
   }
 
+  async function hasDraftLabels(id: Ref<Issue>): Promise<boolean> {
+    const expected = [{ _id: id, labels: object.labels }, ...object.subIssues].flatMap(({ _id, labels }) =>
+      (labels ?? []).map(({ tag }) => ({ attachedTo: _id, tag }))
+    )
+    if (expected.length === 0) return true
+    const saved = await client.findAll(tags.class.TagReference, {
+      attachedTo: { $in: expected.map(({ attachedTo }) => attachedTo) }
+    })
+    return expected.every((label) => saved.some((it) => it.attachedTo === label.attachedTo && it.tag === label.tag))
+  }
+
   async function requireMatchingDraft({ issue, sent }: { issue: Issue, sent?: IssueSentContent }): Promise<Issue> {
+    // Compare the draft last, it can change while the labels are read.
+    const labelsSaved = sent !== undefined && (await hasDraftLabels(issue._id))
     if (
       sent === undefined ||
+      !labelsSaved ||
       !matchesAttempt(
         sent,
         SHA256(formValues()).toString(),

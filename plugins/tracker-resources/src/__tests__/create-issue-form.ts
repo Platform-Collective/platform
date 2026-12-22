@@ -5,6 +5,7 @@ import type { Attachment } from '@hcengineering/attachment'
 import * as core from '@hcengineering/core'
 import type { Class, Client, Doc, PersonId, Ref, Tx, TxApplyIf, TxCreateDoc, TxResult } from '@hcengineering/core'
 import * as platform from '@hcengineering/platform'
+import type { TagReference } from '@hcengineering/tags'
 import type { TaskType } from '@hcengineering/task'
 import trackerModel, { IssuePriority } from '@hcengineering/tracker'
 import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
@@ -40,6 +41,7 @@ const componentsPath = resolve(__dirname, '../components')
 export const person = 'account:member' as PersonId
 const projectId = 'project' as Ref<Project>
 const project = { _id: projectId, identifier: 'TEST', defaultIssueStatus: 'status', members: ['member'] }
+const labelClass = 'tags:class:TagReference'
 const missingAcknowledgement = new Error('Missing acknowledgement')
 
 type SaveOutcome = 'acknowledged' | 'lost' | 'failed' | 'duplicate' | 'forbidden'
@@ -52,6 +54,8 @@ export class IssueWorkspace {
   sequence = 0
   /** Fail every guarded transaction that contains a matching document. */
   reject: ((doc: Doc) => boolean) | undefined
+  /** Drop matching documents although the rest of their transaction is stored. */
+  lose: ((doc: Doc) => boolean) | undefined
   beforeCommit: ((docs: Doc[]) => void) | undefined
   waitForCopy: (() => Promise<void>) | undefined
   deletedFiles: string[] = []
@@ -66,6 +70,12 @@ export class IssueWorkspace {
     return this.docs.filter(
       (doc) => doc._class === tracker.class.Issue && (doc as Issue).attachedTo === parent
     ) as Issue[]
+  }
+
+  labels (): Array<[owner: Ref<Doc>, tag: string]> {
+    return this.docs
+      .filter((doc) => doc._class === labelClass)
+      .map((doc) => [(doc as TagReference).attachedTo, (doc as TagReference).tag])
   }
 
   files (issue?: Ref<Issue>): Attachment[] {
@@ -110,7 +120,7 @@ export class IssueWorkspace {
     if (outcome === 'duplicate' || conflict) {
       return { success: false, serverTime: 0 }
     }
-    this.docs.push(...docs)
+    this.docs.push(...docs.filter((doc) => this.lose?.(doc) !== true))
     if (outcome === 'lost') throw missingAcknowledgement
     return { success: true, serverTime: 0 }
   }
@@ -214,7 +224,7 @@ function loadComponent (): FormConstructor {
   modules.set(resolve(__dirname, '../plugin'), { default: tracker })
   modules.set('@hcengineering/task', { getTaskTypeStates: () => [] })
   modules.set('@hcengineering/text', { EmptyMarkup: '', isEmptyMarkup: (value: string) => value === '' })
-  modules.set('@hcengineering/tags', { default: { class: {}, component: {} } })
+  modules.set('@hcengineering/tags', { default: { class: { TagReference: labelClass }, component: {} } })
   for (const id of ['activity', 'contact', 'preference', 'text-editor', 'view']) {
     modules.set(`@hcengineering/${id}`, { default: { class: {}, component: {}, string: {} } })
   }
@@ -385,6 +395,17 @@ export function saveIssueDraft (draft: Partial<IssueCreationDraft>): void {
     ...draft
   })
   controller.destroy()
+}
+
+export function draftLabel (tag: string): TagReference {
+  return {
+    _class: labelClass,
+    _id: `${tag}-draft`,
+    space: 'workspace',
+    title: tag,
+    tag,
+    color: 1
+  } as unknown as TagReference
 }
 
 /** Stage a sub-issue draft with one file, as the sub-issue editor does. */
