@@ -129,8 +129,7 @@ jest.mock(
   '@hcengineering/view-resources',
   () => ({
     DocNavLink: jest.requireActual('./mocks/EmptyMock.svelte').default,
-    ParentsNavigator: jest.requireActual('../../../../../../view-resources/src/components/ParentsNavigator.svelte')
-      .default,
+    ParentsNavigator: jest.requireActual('./mocks/ParentsNavigatorMock.svelte').default,
     RelationsEditor: jest.requireActual('./mocks/EmptyMock.svelte').default,
     UpDownNavigator: jest.requireActual('./mocks/EmptyMock.svelte').default,
     accessDeniedStore: writable(false),
@@ -139,14 +138,6 @@ jest.mock(
   }),
   { virtual: true }
 )
-
-jest.mock('../../../../../../view-resources/src/utils', () => ({
-  isAttachedDoc: (doc: Doc) => 'attachedTo' in doc
-}))
-
-jest.mock('../../../../../../view-resources/src/components/DocsNavigator.svelte', () => ({
-  default: jest.requireActual('./mocks/DocsNavigatorMock.svelte').default
-}))
 
 jest.mock('@hcengineering/workbench', () => ({ workbenchId: 'workbench' }), { virtual: true })
 
@@ -386,10 +377,7 @@ describe('the parent of a sub-issue in the issue view', () => {
     expect(titleBox.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
   })
 
-  it.each([
-    { width: 1200, ancestors: [GRANDPARENT.identifier, PARENT.identifier] },
-    { width: 390, ancestors: [] }
-  ])('shows the expected ancestor navigation at $width px', async ({ width, ancestors }) => {
+  it.each([1200, 390])('shows only the opened issue in the header at %i px', async (width) => {
     jest.replaceProperty(window, 'innerWidth', width)
     const parent = mockIssues.find((row) => row._id === PARENT._id)
     if (parent === undefined) throw new Error('Missing parent fixture')
@@ -397,10 +385,7 @@ describe('the parent of a sub-issue in the issue view', () => {
 
     const view = await openView(CHILD.identifier)
 
-    expect(Array.from(view.target.querySelectorAll('.parentsNavigator a'), (link) => link.textContent)).toEqual(
-      ancestors
-    )
-    expect(header(view)).toContain(CHILD.identifier)
+    expect(header(view)?.replace(/\s+/g, ' ').trim()).toBe(`› ${CHILD.identifier}`)
     expect(parentLink(view)?.textContent).toContain(PARENT.identifier)
   })
 
