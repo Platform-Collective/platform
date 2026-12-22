@@ -35,6 +35,7 @@
   export let milestone: Ref<Milestone> | null = null
   export let component: Ref<Component> | null = null
   export let subIssues: IssueDraft[] = []
+  export let preserveDraftAttachments = false
   let lastProject = project
   let isCollapsed = false
   async function handleIssueSwap(ev: CustomEvent<{ fromIndex: number, toIndex: number }>) {
@@ -59,10 +60,13 @@
   }
   const client = getClient()
   // TODO: move to utils
-  export async function save(parents: IssueParentInfo[], _id: Ref<Doc>) {
-    if (project === undefined) return
-    if (isIssueFieldRequired(project, 'assignee')) {
-      const unassigned = findUnassignedDraftChild(subIssues)
+  export async function save(parents: IssueParentInfo[], _id: Ref<Doc>, expectedProject = projectId): Promise<void> {
+    const children = subIssues
+    if (children.length === 0) return
+    const target = project
+    if (target?._id !== expectedProject) throw new Error('The sub-issue project changed during save')
+    if (isIssueFieldRequired(target, 'assignee')) {
+      const unassigned = findUnassignedDraftChild(children)
       if (unassigned !== undefined) {
         throw new PlatformError(
           new Status(Severity.ERROR, tracker.string.AssigneeRequiredForIssue, { issue: unassigned.title })
@@ -70,38 +74,51 @@
       }
     }
     saved = true
-    const statuses = subIssues.length > 0 ? getTaskTypeStates(subIssues[0].kind, $taskTypeStore, $statusStore.byId) : []
-    await saveSubIssues(client, project, subIssues, parents, _id, statuses)
-    for (const subIssue of subIssues) {
-      saveAttachments(subIssue._id)
+    const statuses = getTaskTypeStates(children[0].kind, $taskTypeStore, $statusStore.byId)
+    await saveSubIssues(client, target, children, parents, _id, statuses)
+    for (const child of children) {
+      await saveAttachments(child._id, target._id)
     }
   }
-  async function saveAttachments(issue: Ref<Issue>) {
-    const draftAttachments = $draftsStore[`${issue}_attachments`]
-    if (draftAttachments) {
-      for (const key in draftAttachments) {
-        await saveAttachment(draftAttachments[key as Ref<Attachment>], issue)
+
+  async function saveAttachments(issue: Ref<Issue>, space: Ref<Project>): Promise<void> {
+    const draftAttachments = $draftsStore[`${issue}_attachments`] as Record<Ref<Attachment>, Attachment> | undefined
+    const files = Object.values(draftAttachments ?? {})
+    if (files.length > 0) {
+      const expected = new Map(files.map((file) => [file._id, file.file]))
+      const existing = await client.findAll(attachment.class.Attachment, { _id: { $in: [...expected.keys()] } })
+      if (
+        existing.some((file) =>
+          file.attachedTo !== issue || file.attachedToClass !== tracker.class.Issue || file.space !== space ||
+          expected.get(file._id) !== file.file
+        )
+      ) {
+        throw new Error('A draft attachment ID belongs to another file')
+      }
+      const savedIds = new Set(existing.map(({ _id }) => _id))
+      const pending = files.filter(({ _id }) => !savedIds.has(_id))
+      if (pending.length > 0) {
+        const operations = client.apply(issue, 'tracker.saveSubIssueAttachments').notMatch(attachment.class.Attachment, {
+          _id: { $in: pending.map(({ _id }) => _id) }
+        })
+        for (const file of pending) {
+          await operations.addCollection(
+            attachment.class.Attachment, space, issue, tracker.class.Issue, 'attachments', file, file._id
+          )
+        }
+        const result = await operations.commit()
+        if (!result.result) throw new Error('Failed to save sub-issue attachments')
       }
     }
-    removeDraft(issue)
+    await removeDraft(issue)
   }
-  async function saveAttachment(doc: Attachment, issue: Ref<Issue>): Promise<void> {
-    await client.addCollection(
-      attachment.class.Attachment,
-      projectId,
-      issue,
-      tracker.class.Issue,
-      'attachments',
-      doc,
-      doc._id
-    )
-  }
+
   export function load(value: IssueDraft[]) {
     subIssues = value
   }
   let saved = false
   onDestroy(() => {
-    if (!saved) {
+    if (!saved && !preserveDraftAttachments) {
       subIssues.forEach((st) => {
         removeDraft(st._id, true)
       })

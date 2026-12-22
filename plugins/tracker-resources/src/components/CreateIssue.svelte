@@ -616,6 +616,7 @@
       confirmedIssue = undefined
       throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
     }
+    const projectId = _space
     const box = descriptionBox
     const files = box?.getAttachments() ?? []
     const description = object.description
@@ -630,6 +631,9 @@
       throw new Error(await translate(tracker.string.MessageAttachmentsNotCopied, { names }, $themeStore.language))
     })
     if (
+      !canSave ||
+      currentProject?._id !== projectId ||
+      _space !== projectId ||
       box !== descriptionBox ||
       description !== object.description ||
       !sameIds(
@@ -669,7 +673,7 @@
       },
       ...value.parents
     ]
-    await subIssuesComponent.save(parents, _id)
+    await subIssuesComponent.save(parents, _id, project._id)
     addNotification(
       await translate(tracker.string.IssueCreated, {}, $themeStore.language),
       value.title,
@@ -681,8 +685,6 @@
       }
     )
 
-    draftController.remove()
-    isAssigneeTouched = false
     const d1 = Date.now()
     const analyticsProps = await docCreateManager.getAnalyticsProps(project, value)
     Analytics.handleEvent(TrackerEvents.IssueCreated, {
@@ -697,6 +699,9 @@
     // attachedTo to this newly-created issue's _id). The Card's
     // okAction-success path will dispatch 'close' shortly; our on:close
     // handler reads this variable as the close payload.
+    descriptionBox?.completeAttachments()
+    draftController.remove()
+    isAssigneeTouched = false
     createdIssueId = _id
   }
 
@@ -717,7 +722,6 @@
   async function createIssue(): Promise<void> {
     let copiedAttachments: AttachedData<Attachment>[] = []
     let submitted = false
-    let committed = false
     if (
       !canSave ||
       object.status === undefined ||
@@ -725,7 +729,7 @@
       kind === undefined ||
       currentProject === undefined
     ) {
-      return
+      throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
     }
 
     // TODO: We need a measure client and mark all operations with it as measure under one root,
@@ -741,8 +745,6 @@
         }
         if (saved !== undefined) {
           const confirmed = await requireMatchingDraft(saved.issue, saved.sent)
-          committed = true
-          descriptionBox?.completeAttachments()
           await finishCreatedIssue(_id, confirmed, currentProject)
           return
         }
@@ -954,24 +956,14 @@
         }
         saved = await requireMatchingDraft(found.issue, found.sent)
       }
-      committed = true
-      descriptionBox?.completeAttachments()
-
       await finishCreatedIssue(_id, saved ?? value, currentProject, result)
     } catch (err: any) {
-      if (!submitted && !committed) {
+      if (!submitted) {
         await Promise.allSettled(copiedAttachments.map((attachment) => deleteFile(attachment.file)))
       }
       console.error(err)
       Analytics.handleEvent(TrackerEvents.IssueCreated, { ok: false, project: currentProject.identifier })
       Analytics.handleError(err)
-      if (committed) {
-        // The issue exists already, so the form is no longer needed.
-        resetObject()
-        draftController.remove()
-        descriptionBox?.removeDraft(false)
-        return
-      }
       await setPlatformStatus(unknownError(err))
       // Keep the form and any draft untouched and let the dialog stay open with the user's input.
       throw err
@@ -1304,6 +1296,7 @@
       project={currentProject}
       milestone={object.milestone}
       component={object.component}
+      preserveDraftAttachments={shouldSaveDraft && object.sent !== undefined}
       bind:subIssues={object.subIssues}
     />
   {/if}
