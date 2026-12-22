@@ -132,6 +132,7 @@ export type AttachmentDataWithOptionalId<P extends AttachmentParams = Attachment
 }
 
 const COMMUNICATION = 'communication' as OperationDomain
+const NOT_SENT: EventResult = {}
 
 class Client {
   txHandler: TxListener
@@ -236,6 +237,7 @@ class Client {
     await this.sendEvent(event)
   }
 
+  /** Resolves to true once the server has processed the change, and to false if nothing was sent. */
   async attachmentPatch<P extends AttachmentParams> (
     cardId: CardID,
     messageId: MessageID,
@@ -245,7 +247,7 @@ class Client {
       set?: Array<AttachmentDataWithOptionalId<P>>
       update?: Array<AttachmentUpdateData<P>>
     }
-  ): Promise<void> {
+  ): Promise<boolean> {
     const operations: Array<
       AddAttachmentsOperation | RemoveAttachmentsOperation | SetAttachmentsOperation | UpdateAttachmentsOperation
     > = []
@@ -284,7 +286,7 @@ class Client {
       })
     }
 
-    if (operations.length === 0) return
+    if (operations.length === 0) return false
 
     const event: AttachmentPatchEvent = {
       type: MessageEventType.AttachmentPatch,
@@ -293,7 +295,7 @@ class Client {
       operations,
       socialId: this.getSocialId()
     }
-    await this.sendEvent(event)
+    return (await this.sendEvent(event)) !== NOT_SENT
   }
 
   async addCollaborators (cardId: CardID, cardType: CardType, collaborators: AccountUuid[]): Promise<void> {
@@ -437,7 +439,7 @@ class Client {
         NotificationSeverity.Info,
         'readOnlyNotification'
       )
-      return {}
+      return NOT_SENT
     }
 
     const ev: Event = { ...event, _id: generateId() }

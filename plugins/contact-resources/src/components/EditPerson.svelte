@@ -22,6 +22,7 @@
   import setting, { IntegrationType } from '@hcengineering/setting'
   import { Component, EditBox, FocusHandler, Scroller, createFocusManager } from '@hcengineering/ui'
   import { createEventDispatcher, onMount } from 'svelte'
+  import { replaceAvatar } from '../avatar'
   import contact from '../plugin'
   import Avatar from './Avatar.svelte'
   import ChannelsDropdown from './ChannelsDropdown.svelte'
@@ -78,11 +79,7 @@
   onMount(sendOpen)
 
   async function onAvatarDone(): Promise<void> {
-    if (object.avatar != null) {
-      await avatarEditor.removeAvatar(object.avatar)
-    }
-    const avatar = await avatarEditor.createAvatar()
-    await client.diffUpdate(object, avatar)
+    await replaceAvatar(client, object, avatarEditor)
   }
 
   const manager = createFocusManager()

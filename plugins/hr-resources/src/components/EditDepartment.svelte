@@ -16,7 +16,7 @@
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { createFocusManager, EditBox, FocusHandler } from '@hcengineering/ui'
 
-  import { ChannelsEditor, EditableAvatar } from '@hcengineering/contact-resources'
+  import { ChannelsEditor, EditableAvatar, replaceAvatar } from '@hcengineering/contact-resources'
   import core, { getCurrentAccount, Ref } from '@hcengineering/core'
   import { Department } from '@hcengineering/hr'
   import setting, { IntegrationType } from '@hcengineering/setting'
@@ -35,11 +35,7 @@
   async function onAvatarDone() {
     if (object === undefined) return
 
-    if (object.avatar != null) {
-      await avatarEditor.removeAvatar(object.avatar)
-    }
-    const avatar = await avatarEditor.createAvatar()
-    await client.diffUpdate(object, avatar)
+    await replaceAvatar(client, object, avatarEditor)
   }
 
   async function nameChange(): Promise<void> {

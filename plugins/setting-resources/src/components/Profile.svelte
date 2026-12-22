@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import contact, { combineName, getFirstName, getLastName } from '@hcengineering/contact'
-  import { ChannelsEditor, EditableAvatar, myEmployeeStore } from '@hcengineering/contact-resources'
+  import { ChannelsEditor, EditableAvatar, myEmployeeStore, replaceAvatar } from '@hcengineering/contact-resources'
   import { AccountRole, getCurrentAccount, SocialIdType } from '@hcengineering/core'
   import login, { loginId } from '@hcengineering/login'
   import platform, { getResource, PlatformError } from '@hcengineering/platform'
@@ -67,11 +67,7 @@
   async function onAvatarDone(): Promise<void> {
     if ($myEmployeeStore === undefined) return
 
-    if ($myEmployeeStore.avatar != null) {
-      await avatarEditor.removeAvatar($myEmployeeStore.avatar)
-    }
-    const avatar = await avatarEditor.createAvatar()
-    await client.diffUpdate($myEmployeeStore, avatar)
+    await replaceAvatar(client, $myEmployeeStore, avatarEditor)
   }
 
   const manager = createFocusManager()
