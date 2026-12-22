@@ -163,8 +163,8 @@ it('links both issues, records activity, cancels the duplicate and unions subscr
     { collaborator: 'bob' }
   )
   expect(ops.addCollection).toHaveBeenCalledTimes(3)
-  expect(ops.match).toHaveBeenCalledWith(tracker.class.Issue, { _id: duplicate._id, modifiedOn: 1 })
-  expect(ops.match).toHaveBeenCalledWith(tracker.class.Issue, { _id: original._id, modifiedOn: 1 })
+  expect(ops.match).toHaveBeenCalledWith(tracker.class.Issue, { _id: duplicate._id, status: 'open', modifiedOn: 1 })
+  expect(ops.match).toHaveBeenCalledWith(tracker.class.Issue, { _id: original._id, status: 'open', modifiedOn: 1 })
   expect(ops.commit).toHaveBeenCalledTimes(1)
 })
 
@@ -211,6 +211,62 @@ it('does not add existing related links again', async () => {
 it('reports a rejected batch instead of claiming success', async () => {
   ops.commit.mockResolvedValue({ result: false })
   await expect(markIssueDuplicate(duplicate._id, original._id)).rejects.toThrow('Refresh and try again')
+})
+
+it('rejects the opposite action that starts while the first one has not written yet', async () => {
+  // Like the server: applies with the same scope run one after another, applies with different scopes do not wait.
+  const queues = new Map<string, Promise<unknown>>()
+  let commits = 0
+  let reach = (): void => {}
+  const reached = new Promise<void>((resolve) => {
+    reach = resolve
+  })
+  let resume = (): void => {}
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  client.apply.mockImplementation((scope: string) => {
+    const matches: Array<Record<string, unknown>> = []
+    const updates: Array<[Issue, Partial<Issue>]> = []
+    const run = async (first: boolean): Promise<{ result: boolean }> => {
+      const result = matches.every((query) => {
+        const issue = documents.get(query._id as string) as Record<string, unknown>
+        return Object.entries(query).every(([key, value]) => issue[key] === value)
+      })
+      if (first) {
+        reach()
+        await paused
+      }
+      if (result) {
+        for (const [issue, update] of updates) documents.set(issue._id, { ...issue, ...update, modifiedOn: 2 })
+      }
+      return { result }
+    }
+    return {
+      match: (_class: string, query: Record<string, unknown>) => matches.push(query),
+      update: async (issue: Issue, update: Partial<Issue>) => updates.push([issue, update]),
+      addCollection: jest.fn(),
+      commit: async () => {
+        const first = commits++ === 0
+        const result = (queues.get(scope) ?? Promise.resolve()).then(async () => await run(first))
+        queues.set(scope, result)
+        return await result
+      }
+    }
+  })
+
+  const first = markIssueDuplicate(duplicate._id, original._id)
+  await reached
+  const second = markIssueDuplicate(original._id, duplicate._id)
+  // The second action has read open issues and gets as far as it can.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(commits).toBe(2)
+  resume()
+
+  const results = await Promise.allSettled([first, second])
+  expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected'])
+  expect(documents.get(duplicate._id)).toMatchObject({ status: 'canceled' })
+  expect(documents.get(original._id)).toMatchObject({ status: 'open' })
 })
 
 it('rejects self-selection or an issue removed while the picker was open', async () => {

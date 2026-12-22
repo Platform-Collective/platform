@@ -85,10 +85,11 @@ export async function markIssueDuplicate (duplicateId: Ref<Issue>, originalId: R
   if (canceled === undefined) {
     throw new Error(await translate(tracker.string.DuplicateNoCanceledStatus, {}))
   }
-  const ops = client.apply(duplicateId)
-  // The apply is scoped to the duplicate; the matches protect both issues against concurrent edits.
+  // The server runs applies with the same scope one after another. Every action depends on two issues, so all of them
+  // share one scope. The matches then see what the previous action wrote and reject an outdated one.
+  const ops = client.apply('tracker:mark-duplicate')
   for (const issue of [duplicate, original]) {
-    ops.match(tracker.class.Issue, { _id: issue._id, modifiedOn: issue.modifiedOn })
+    ops.match(tracker.class.Issue, { _id: issue._id, status: issue.status, modifiedOn: issue.modifiedOn })
   }
   if (!(duplicate.relations ?? []).some((relation) => relation._id === originalId)) {
     await updateIssueRelation(ops, duplicate, original, 'relations', '$push')
