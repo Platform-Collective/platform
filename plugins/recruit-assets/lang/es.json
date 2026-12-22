@@ -128,7 +128,7 @@
   "status": {
     "ApplicationExists": "La solicitud ya existe",
     "TalentRequired": "Seleccione un talento",
-    "TalentUnconfirmed": "No se pudo confirmar que el talento guardado coincida con este borrador. El borrador sigue abierto.",
+    "TalentAlreadySaved": "Ya se guardó un talento a partir de este borrador. Abra el talento y revíselo; después, descarte el borrador.",
     "VacancyRequired": "Seleccione una vacante"
   }
 }

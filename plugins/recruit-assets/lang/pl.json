@@ -131,7 +131,7 @@
   "status": {
     "ApplicationExists": "Aplikacja już istnieje",
     "TalentRequired": "Wybierz talent",
-    "TalentUnconfirmed": "Nie udało się potwierdzić, że zapisany talent odpowiada temu szkicowi. Szkic pozostaje otwarty.",
+    "TalentAlreadySaved": "Z tego szkicu zapisano już talent. Otwórz talent i sprawdź go, a następnie odrzuć szkic.",
     "VacancyRequired": "Wybierz wolne stanowisko"
   }
 }

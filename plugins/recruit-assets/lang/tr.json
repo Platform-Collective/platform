@@ -128,7 +128,7 @@
   "status": {
     "ApplicationExists": "Başvuru zaten mevcut",
     "TalentRequired": "Lütfen yetenek seçin",
-    "TalentUnconfirmed": "Kaydedilen yeteneğin bu taslakla eşleştiği doğrulanamadı. Taslak hâlâ açık.",
+    "TalentAlreadySaved": "Bu taslaktan zaten bir yetenek kaydedildi. Yeteneği açıp kontrol edin, ardından taslağı silin.",
     "VacancyRequired": "Lütfen ilan seçin"
   }
 }

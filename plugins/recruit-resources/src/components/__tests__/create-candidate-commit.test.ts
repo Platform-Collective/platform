@@ -10,13 +10,10 @@ const source = readFileSync(join(__dirname, '..', 'CreateCandidate.svelte'), 'ut
 const script = source.match(/<script lang="ts">([\s\S]*?)<\/script>/)?.[1]
 if (script === undefined) throw new Error('Candidate form script not found')
 const ast = ts.createSourceFile('candidate.ts', script, ts.ScriptTarget.Latest, true)
-const names = ['createCandidate', 'saveCandidate', 'finishCandidate', 'setSubmitted', 'formValues', 'isStored']
-names.push('requireMatchingDraft')
-const create = ast.statements.filter((node) => ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? ''))
-if (create.length !== names.length) throw new Error('Candidate creation functions not found')
+const create = ast.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'createCandidate')
+if (create === undefined) throw new Error('Candidate creation function not found')
 // Execute the complete production action, with the persistence boundary controlled by the test.
-const functions = create.map((node) => node.getText(ast)).join('\n')
-const code = ts.transpileModule(`${functions}\nmodule.exports = createCandidate`, {
+const code = ts.transpileModule(`${create.getText(ast)}\nmodule.exports = createCandidate`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
 }).outputText
 
@@ -36,12 +33,10 @@ function createForm (commit: jest.Mock): {
   const module = { exports: {} }
   runInNewContext(code, {
     module,
-    saving: 'no',
-    keepResume: false,
-    shouldSaveDraft: false,
     PlatformError,
     Severity,
     Status,
+    draftComparer: () => () => true,
     getClientWithTxErrors: () => ({ apply: () => ops }),
     combineName: () => 'Doe,Jane',
     formatName: () => 'Jane Doe',
@@ -49,11 +44,11 @@ function createForm (commit: jest.Mock): {
     avatarEditor: { createAvatar: async () => ({ avatarType: 'color' }) },
     AvatarType: { COLOR: 'color' },
     hierarchy: { findAttribute: () => undefined },
-    client: { findAll: async () => [], findAllPage: async () => ({ docs: [] }) },
+    client: { findAll: async () => [] },
     contact: { class: { Person: 'person' }, space: { Contacts: 'contacts' } },
     recruit: {
       mixin: { Candidate: 'candidate' },
-      status: { TalentUnconfirmed: 'unconfirmed' },
+      status: { TalentAlreadySaved: 'already saved' },
       string: { TalentCreated: 'Talent created' }
     },
     tags: { class: { TagCategory: 'category', TagElement: 'tag' } },
@@ -65,7 +60,7 @@ function createForm (commit: jest.Mock): {
     translate: async (text: string) => text,
     $themeStore: { language: 'en' },
     CandidateCreatedNotification: 'notification-component',
-    draftController: { remove: removeDraft },
+    draftController: { get: jest.fn(), remove: removeDraft },
     dispatch,
     resetObject: reset
   })
@@ -75,7 +70,7 @@ function createForm (commit: jest.Mock): {
 describe('CreateCandidate commit result', () => {
   it('keeps the draft and form open without a success notification when the batch is rejected', async () => {
     const { save, notify, removeDraft, dispatch, reset } = createForm(jest.fn().mockResolvedValue({ result: false }))
-    await expect(save()).rejects.toThrow('unconfirmed')
+    await expect(save()).rejects.toThrow('already saved')
     expect(notify).not.toHaveBeenCalled()
     expect(removeDraft).not.toHaveBeenCalled()
     expect(dispatch).not.toHaveBeenCalled()

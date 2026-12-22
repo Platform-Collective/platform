@@ -53,7 +53,6 @@
   import presentation, {
     Card,
     createQuery,
-    deleteFile,
     DraftController,
     FilePreviewPopup,
     getClient,
@@ -118,11 +117,8 @@
 
   let draft = shouldSaveDraft ? draftController.get() : undefined
   let object = draft ?? getEmptyCandidate(id)
-  // The resume may be in use once this draft was submitted, was opened from storage or was changed by another window.
-  let keepResume = draft !== undefined
   onDestroy(
     draftController.subscribe((val) => {
-      if (draft !== undefined && (val === undefined || val.submitted !== undefined)) keepResume = true
       draft = shouldSaveDraft ? val : undefined
     })
   )
@@ -143,11 +139,8 @@
     lastModified: number
   }
 
-  /** The draft must not change while a candidate is prepared. Once it is sent, only the resume must not be replaced. */
-  let saving: 'no' | 'preparing' | 'sent' = 'no'
-
   export function canClose(): boolean {
-    return saving !== 'preparing'
+    return true
   }
 
   let avatarEditor: EditableAvatar
@@ -209,58 +202,19 @@
     )
   })
 
-  function formValues(): string {
-    // Saving may replace the tag of a skill
-    const ignored = new Set(['_id', 'submitted', 'avatar', 'skills'])
-    const values = Object.entries(object).filter(([key, value]) => value !== undefined && !ignored.has(key))
-    values.sort(([left], [right]) => (left > right ? 1 : -1))
-    return JSON.stringify([values, object.skills.map(({ title, weight }) => [title, weight])])
+  /** Tells whether the draft still equals its current state. Saving itself may replace the tag of a skill. */
+  function draftComparer(): (value: CandidateDraft | undefined) => boolean {
+    const toText = (value: CandidateDraft | undefined): string | undefined =>
+      JSON.stringify(value, (key, val) => (key === 'tag' ? undefined : val))
+    const text = toText(object)
+    const { avatar } = object
+    return (value) => toText(value) === text && value?.avatar === avatar
   }
 
-  function setSubmitted(_id: Ref<Person>, submitted: string[]): void {
-    // The draft can be discarded before the answer arrives
-    if (object._id !== _id) return
-    object.submitted = submitted
-    if (shouldSaveDraft) draftController.save(object, empty)
-  }
-
-  /** Reads from the server without the live query cache, and throws if that fails. */
-  async function isStored(_id: Ref<Person>): Promise<boolean> {
-    const { docs } = await client.findAllPage(contact.class.Person, { _id }, { limit: 1 })
-    return docs.length > 0
-  }
-
-  /** Accepts a stored candidate only if every attempt that may have created it equals the current form. */
-  function requireMatchingDraft(attempts: string[]): void {
-    const values = formValues()
-    if (attempts.length === 0 || attempts.some((it) => it !== values)) {
-      throw new PlatformError(new Status(Severity.ERROR, recruit.status.TalentUnconfirmed, {}))
-    }
-  }
-
-  async function finishCandidate(_id: Ref<Person>, name: string): Promise<void> {
-    addNotification(
-      await translate(recruit.string.TalentCreated, {}, $themeStore.language),
-      formatName(name),
-      CandidateCreatedNotification,
-      { candidateId: _id }
-    )
-    draftController.remove()
-    dispatch('close', _id)
-    resetObject()
-  }
-
-  async function saveCandidate(): Promise<void> {
-    // The same id for every attempt, so that a retry cannot create a second candidate
+  async function createCandidate(): Promise<void> {
+    // The server creates only one candidate for a draft, whichever window or attempt sends it first
     const _id: Ref<Person> = object._id
-    const previous = object.submitted ?? []
-    const values = formValues()
-    if (previous.length > 0 && (await isStored(_id))) {
-      requireMatchingDraft(previous)
-      await finishCandidate(_id, combineName(object.firstName ?? '', object.lastName ?? ''))
-      return
-    }
-
+    const isUnchanged = draftComparer()
     const candidate: Data<Person> = {
       name: combineName(object.firstName ?? '', object.lastName ?? ''),
       city: object.city,
@@ -365,28 +319,24 @@
       })
     }
 
-    keepResume = true
-    setSubmitted(_id, previous.includes(values) ? previous : [...previous, values])
-    saving = 'sent'
     const { result } = await applyOps.commit()
-    if (!result) {
-      // This attempt stored nothing, so its values must not count as submitted
-      setSubmitted(_id, previous)
-      // The client answers a denied change without a result
-      if (result !== false) throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-      // A candidate with this id already exists
-      requireMatchingDraft(previous)
-    }
-    await finishCandidate(_id, candidate.name)
-  }
-
-  async function createCandidate(): Promise<void> {
-    saving = 'preparing'
-    try {
-      await saveCandidate()
-    } finally {
-      saving = 'no'
-    }
+    const alreadySaved = new PlatformError(new Status(Severity.WARNING, recruit.status.TalentAlreadySaved, {}))
+    if (result === false) throw alreadySaved
+    // The client answers a denied change without a result
+    if (!result) throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    addNotification(
+      await translate(recruit.string.TalentCreated, {}, $themeStore.language),
+      formatName(candidate.name),
+      CandidateCreatedNotification,
+      { candidateId: _id }
+    )
+    // The draft may have been changed here, or after it was opened again, while the answer was pending
+    const removeDraft = isUnchanged(draftController.get())
+    if (removeDraft) draftController.remove()
+    if (!isUnchanged(object)) throw alreadySaved
+    dispatch('close', _id)
+    // Saving the empty form would remove a draft that has to stay
+    if (removeDraft) resetObject()
   }
 
   function isUndef(value?: string): boolean {
@@ -548,26 +498,7 @@
     }
   }
 
-  async function discardDraft(): Promise<void> {
-    if (saving === 'preparing') return
-    const resumeUuid = keepResume ? undefined : object.resumeUuid
-    resetObject()
-    draftController.remove()
-    if (resumeUuid !== undefined) {
-      try {
-        await deleteFile(resumeUuid)
-      } catch (err: any) {
-        Analytics.handleError(err)
-      }
-    }
-  }
-
-  function avatarChanged(): void {
-    object.avatarChanges = (object.avatarChanges ?? 0) + 1
-  }
-
   async function createAttachment(file: File) {
-    if (saving !== 'no') return
     loading = true
     try {
       const uploadFile = await getResource(attachment.helper.UploadFile)
@@ -648,7 +579,6 @@
   }
 
   async function showConfirmationDialog(): Promise<void> {
-    if (saving === 'preparing') return
     draftController.save(object, empty)
     const isFormEmpty = draft === undefined
 
@@ -660,7 +590,11 @@
         {
           label: recruit.string.CreateTalentDialogClose,
           message: recruit.string.CreateTalentDialogCloseNote,
-          action: discardDraft
+          action: async () => {
+            // The uploaded resume is kept, another window may have saved it with a candidate
+            resetObject()
+            draftController.remove()
+          }
         },
         'top',
         (result?: boolean) => {
@@ -740,7 +674,6 @@
         }}
         size={'large'}
         name={combineName(object?.firstName?.trim() ?? '', object?.lastName?.trim() ?? '')}
-        on:done={avatarChanged}
       />
       <ActionIcon
         icon={IconShuffle}
