@@ -13,25 +13,29 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import type { Ref } from '@hcengineering/core'
+  import type { DocNotifyContext } from '@hcengineering/notification'
   import view from '@hcengineering/view'
   import { ButtonMenu, IconMoreV } from '@hcengineering/ui'
 
   import notification from '../../plugin'
   import { archiveAll, readAll, unreadAll } from '../../utils'
 
+  export let filteredContexts: readonly Ref<DocNotifyContext>[] | undefined = undefined
+
   async function onSelect(id?: 'archive' | 'read' | 'unread'): Promise<void> {
-    if (id == null) return
+    if (id == null || filteredContexts?.length === 0) return
 
     if (id === 'archive') {
-      void archiveAll()
+      await archiveAll(filteredContexts)
     }
 
     if (id === 'read') {
-      void readAll()
+      await readAll(filteredContexts)
     }
 
     if (id === 'unread') {
-      void unreadAll()
+      await unreadAll(filteredContexts)
     }
   }
 </script>

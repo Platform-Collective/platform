@@ -319,8 +319,10 @@ export async function unpinDocNotifyContext (object: DocNotifyContext): Promise<
   })
 }
 
-export async function archiveAll (): Promise<void> {
+export async function archiveAll (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
+
+  if (scope?.length === 0) return
 
   showPopup(
     MessageBox,
@@ -328,23 +330,23 @@ export async function archiveAll (): Promise<void> {
       label: notification.string.ArchiveAllConfirmationTitle,
       message: notification.string.ArchiveAllConfirmationMessage,
       action: async () => {
-        await client.archiveAllNotifications()
+        await client.archiveAllNotifications(scope)
       }
     },
     'top'
   )
 }
 
-export async function readAll (): Promise<void> {
+export async function readAll (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
 
-  await client.readAllNotifications()
+  await client.readAllNotifications(scope)
 }
 
-export async function unreadAll (): Promise<void> {
+export async function unreadAll (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
 
-  await client.unreadAllNotifications()
+  await client.unreadAllNotifications(scope)
 }
 
 export function isActivityNotification (doc?: InboxNotification): doc is ActivityInboxNotification {
@@ -413,6 +415,7 @@ export function getDisplayInboxNotifications (
 
       const displayNotification = {
         ...activityNotification,
+        isViewed: combined.every(({ isViewed }) => isViewed),
         combinedIds: combined.map(({ _id }) => _id),
         combinedMessages: combined
           .map((a) => a.$lookup?.attachedTo)

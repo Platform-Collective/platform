@@ -288,7 +288,16 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
     }
   }
 
-  async archiveAllNotifications (): Promise<void> {
+  private getBulkContexts (scope?: readonly Ref<DocNotifyContext>[]): DocNotifyContext[] {
+    const contexts = get(this.contexts)
+    if (scope === undefined) return contexts
+    const ids = new Set(scope)
+    return contexts.filter(({ _id }) => ids.has(_id))
+  }
+
+  async archiveAllNotifications (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+    if (scope?.length === 0) return
+
     const ops = getClient().apply(undefined, 'archiveAllNotifications', true)
 
     try {
@@ -296,11 +305,12 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
         notification.class.InboxNotification,
         {
           user: getCurrentAccount().uuid,
-          archived: false
+          archived: false,
+          ...(scope === undefined ? {} : { docNotifyContext: { $in: [...scope] } })
         },
         { projection: { _id: 1, _class: 1, space: 1 } }
       )
-      const contexts = get(this.contexts) ?? []
+      const contexts = this.getBulkContexts(scope)
       for (const notification of inboxNotifications) {
         await ops.updateDoc(notification._class, notification.space, notification._id, {
           archived: true,
@@ -316,7 +326,9 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
     }
   }
 
-  async readAllNotifications (): Promise<void> {
+  async readAllNotifications (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+    if (scope?.length === 0) return
+
     const ops = getClient().apply(undefined, 'readAllNotifications', true)
 
     try {
@@ -325,11 +337,12 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
         {
           user: getCurrentAccount().uuid,
           isViewed: false,
-          archived: false
+          archived: false,
+          ...(scope === undefined ? {} : { docNotifyContext: { $in: [...scope] } })
         },
         { projection: { _id: 1, _class: 1, space: 1 } }
       )
-      const contexts = get(this.contexts) ?? []
+      const contexts = this.getBulkContexts(scope)
       for (const notification of inboxNotifications) {
         await ops.updateDoc(notification._class, notification.space, notification._id, { isViewed: true })
       }
@@ -341,7 +354,9 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
     }
   }
 
-  async unreadAllNotifications (): Promise<void> {
+  async unreadAllNotifications (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+    if (scope?.length === 0) return
+
     const ops = getClient().apply(undefined, 'unreadAllNotifications', true)
 
     try {
@@ -350,14 +365,15 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
         {
           user: getCurrentAccount().uuid,
           isViewed: true,
-          archived: false
+          archived: false,
+          ...(scope === undefined ? {} : { docNotifyContext: { $in: [...scope] } })
         },
         {
-          projection: { _id: 1, _class: 1, space: 1, docNotifyContext: 1 },
+          projection: { _id: 1, _class: 1, space: 1, docNotifyContext: 1, createdOn: 1, modifiedOn: 1 },
           sort: { createdOn: SortingOrder.Ascending }
         }
       )
-      const contexts = get(this.contexts) ?? []
+      const contexts = this.getBulkContexts(scope)
 
       for (const notification of inboxNotifications) {
         await ops.updateDoc(notification._class, notification.space, notification._id, { isViewed: false })
