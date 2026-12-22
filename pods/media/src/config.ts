@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenvConfig } from 'dotenv'
 
 dotenvConfig()
@@ -26,7 +27,7 @@ export interface Config {
 const config: Config = (() => {
   const params: Partial<Config> = {
     AccountsUrl: process.env.ACCOUNTS_URL,
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     ServiceID: process.env.SERVICE_ID ?? 'media',
     Partitions: parseNumber(process.env.PARTITIONS) ?? 1
   }

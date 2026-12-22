@@ -29,6 +29,7 @@
   } from '@hcengineering/tracker'
   import { Button, Component, EditBox } from '@hcengineering/ui'
   import { createEventDispatcher, onDestroy } from 'svelte'
+  import { hasIssueAssignee } from '../../issue-field-requirements'
   import tracker from '../../plugin'
   import AssigneeEditor from '../issues/AssigneeEditor.svelte'
   import PriorityEditor from '../issues/PriorityEditor.svelte'
@@ -40,6 +41,7 @@
   export let milestone: Ref<Milestone> | null = null
   export let component: Ref<ComponentType> | null = null
   export let childIssue: IssueDraft | undefined = undefined
+  export let assigneeRequired = false
   export let showBorder = false
   export let shouldSaveDraft: boolean = false
 
@@ -150,7 +152,7 @@
   }
 
   $: thisRef && thisRef.scrollIntoView({ behavior: 'smooth' })
-  $: canSave = getTitle(object.title ?? '').length > 0
+  $: canSave = getTitle(object.title ?? '').length > 0 && (!assigneeRequired || hasIssueAssignee(object.assignee))
 
   $: objectId = object._id
 </script>
@@ -221,6 +223,7 @@
       <div id="sub-issue-assignee-editor">
         {#key object.assignee}
           <AssigneeEditor
+            required={assigneeRequired}
             {object}
             size="small"
             kind="no-border"
