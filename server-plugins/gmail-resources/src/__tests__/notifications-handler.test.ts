@@ -190,6 +190,7 @@ describe('NotificationsHandler', () => {
     const secondMessage = {
       ...firstMessage,
       _id: 'second-comment',
+      message: firstMessage.message.replace('First event', 'Second event'),
       createdOn: 70,
       modifiedOn: 70
     }
