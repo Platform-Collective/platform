@@ -97,7 +97,7 @@ describe('line breaks in plain text', () => {
     const breaks = jsonToMarkup(
       nodeDoc(nodeParagraph(lineBreak, nodeText('first'), lineBreak, lineBreak, nodeText('second'), lineBreak))
     )
-    expect(stripTags(breaks).trim()).toBe('first second')
+    expect(stripTags(breaks)).toBe('first second')
     expect(markupToText(breaks)).toBe('first\n\nsecond')
   })
 })
