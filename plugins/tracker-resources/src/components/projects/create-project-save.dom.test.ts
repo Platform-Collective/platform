@@ -20,10 +20,14 @@ const { componentRuntime } = require('../../../../../packages/ui/src/__test__/sv
   }
 }
 
+type Editor = 'Members' | 'Owners' | 'role'
+
 interface Form {
   target: HTMLElement
   operations: { createDoc: jest.Mock, commit: jest.Mock, notMatch: jest.Mock }
   createMixin: jest.Mock
+  findAllPage: jest.Mock
+  assign: (editor: Editor, accounts: string[]) => Promise<void>
   showPopup: jest.Mock
   closed: jest.Mock
   input: (id: string) => HTMLInputElement
@@ -79,16 +83,42 @@ function openForm (): Form {
     '<script>export let id = ""; export let value</script><input {id} bind:value on:input />'
   )
 
+  const Toggle = stub(
+    'Toggle',
+    '<script>export let id = ""; export let on = false</script><input type="checkbox" {id} bind:checked={on} />'
+  )
+  const editors = new Map<string, (accounts: string[]) => void>()
+  runtime.modules.set('account-editors', { editors })
+  const AccountArrayEditor = stub(
+    'AccountArrayEditor',
+    `<script>
+      import { editors } from 'account-editors'
+      export let label
+      export let onChange
+      export let includeItems = undefined
+      $: editors.set(includeItems === undefined ? label : 'role', onChange)
+    </script>`
+  )
+
   const operations = {
     createDoc: jest.fn().mockResolvedValue(undefined),
     commit: jest.fn().mockResolvedValue({ result: true }),
     notMatch: jest.fn().mockReturnThis()
   }
   const createMixin = jest.fn().mockResolvedValue(undefined)
+  // By default the server returns what was written.
+  const findAllPage = jest.fn(async () => {
+    const [_id, , , mixin, attributes] = createMixin.mock.calls[0]
+    return { docs: [{ _id, [mixin]: attributes }] }
+  })
   const client = {
     apply: () => operations,
     createMixin,
-    getHierarchy: () => ({ clone: (value: unknown) => (Array.isArray(value) ? [...value] : value) })
+    findAllPage,
+    getHierarchy: () => ({
+      as: (doc: Record<string, unknown>, mixin: string) => doc[mixin] ?? {},
+      clone: (value: unknown) => (Array.isArray(value) ? [...value] : value)
+    })
   }
   const showPopup = jest.fn()
   const presentation = ids()
@@ -106,7 +136,7 @@ function openForm (): Form {
     Label,
     Scroller: Slot,
     Status,
-    Toggle: Empty,
+    Toggle,
     deviceOptionsStore: store({ isMobile: false }),
     getColorNumberByText: () => 0,
     getFocusManager: () => undefined,
@@ -127,7 +157,8 @@ function openForm (): Form {
     MessageBox: 'MessageBox',
     createQuery: () => ({
       query: (_class: string, query: { private?: boolean }, publish: (result: object[]) => void) => {
-        publish(query.private === false ? [existing] : [])
+        if (_class === 'Role') publish([{ _id: 'lead', name: 'Lead' }])
+        else publish(query.private === false ? [existing] : [])
       },
       unsubscribe: () => {}
     }),
@@ -143,7 +174,7 @@ function openForm (): Form {
     setWorkspaceGuestAutoJoinRoles: (roles: string[]) => roles
   })
   runtime.modules.set('@hcengineering/contact-resources', {
-    AccountArrayEditor: Empty,
+    AccountArrayEditor,
     AssigneeBox: Empty,
     employeeRefByAccountUuidStore: store(new Map()),
     getAnonymousRefs: () => []
@@ -159,7 +190,9 @@ function openForm (): Form {
   })
   runtime.modules.set('@hcengineering/view', { default: ids() })
   runtime.modules.set('@hcengineering/view-resources', { IconPicker: 'IconPicker' })
-  runtime.modules.set('fast-equals', { deepEqual: Object.is })
+  runtime.modules.set('fast-equals', {
+    deepEqual: (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
+  })
   runtime.modules.set('../../plugin', { default: ids() })
   runtime.modules.set('../../issue-field-requirements', { isIssueFieldRequired: () => false })
   runtime.modules.set('../../project-similarity', { findSimilarProjects, getProjectMatchKeys, HIGH_PROJECT_SIMILARITY })
@@ -189,6 +222,13 @@ function openForm (): Form {
     target,
     operations,
     createMixin,
+    findAllPage,
+    assign: async (editor, accounts) => {
+      const change = editors.get(editor)
+      if (change === undefined) throw new Error(`Editor ${editor} was not rendered`)
+      change(accounts)
+      await settle()
+    },
     showPopup,
     closed,
     input,
@@ -280,4 +320,103 @@ it.each([false, undefined])('writes nothing when the confirmation is closed with
   await form.save()
   await form.answer(true)
   expect(form.operations.commit).toHaveBeenCalledTimes(1)
+})
+
+describe('role assignments of a new project', () => {
+  async function formWithRole (): Promise<Form> {
+    const form = openForm()
+    await form.type('project-title', 'Website')
+    await form.assign('Members', ['account', 'colleague'])
+    await form.assign('role', ['colleague', 'account'])
+    return form
+  }
+
+  function expectRolesReported (form: Form): void {
+    expect(form.closed).toHaveBeenCalledTimes(1)
+    expect(form.showPopup).toHaveBeenCalledTimes(1)
+    expect(form.showPopup).toHaveBeenLastCalledWith(
+      'MessageBox',
+      expect.objectContaining({ message: 'ProjectRolesNotSavedDescription' })
+    )
+    expect(form.createMixin).toHaveBeenCalledTimes(1)
+    expect(form.operations.commit).toHaveBeenCalledTimes(1)
+  }
+
+  it('closes without a message when the server returns the selected roles in any order', async () => {
+    const form = await formWithRole()
+    form.findAllPage.mockResolvedValueOnce({
+      docs: [{ _id: 'project-1', 'target-class': { lead: ['account', 'colleague'] } }]
+    })
+    await form.save()
+    expect(form.createMixin.mock.calls[0].slice(3)).toEqual(['target-class', { lead: ['colleague', 'account'] }])
+    expect(form.findAllPage.mock.calls).toEqual([['Project', { _id: 'project-1' }, { limit: 1 }]])
+    expect(form.closed).toHaveBeenCalledTimes(1)
+    expect(form.showPopup).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the project has no roles', [{ _id: 'project-1' }]],
+    ['a member is missing', [{ _id: 'project-1', 'target-class': { lead: ['account'] } }]],
+    ['the project is not returned', []]
+  ])('reports roles that were accepted but not stored: %s', async (_, docs) => {
+    const form = await formWithRole()
+    form.findAllPage.mockResolvedValueOnce({ docs })
+    await form.save()
+    expectRolesReported(form)
+  })
+
+  it('reports roles that could not be read back', async () => {
+    const form = await formWithRole()
+    form.findAllPage.mockRejectedValueOnce(new Error('connection lost'))
+    await form.save()
+    expectRolesReported(form)
+  })
+
+  it('writes the roles and members chosen at the time of saving', async () => {
+    const form = await formWithRole()
+    let finish: (value: { result: boolean }) => void = () => {}
+    form.operations.commit.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    await form.save()
+    await form.assign('Members', ['account'])
+    finish({ result: true })
+    await settle()
+
+    expect(form.operations.createDoc.mock.calls[0][2].members).toEqual(['account', 'colleague'])
+    expect(form.createMixin.mock.calls[0][4]).toEqual({ lead: ['colleague', 'account'] })
+    expect(form.showPopup).not.toHaveBeenCalled()
+  })
+
+  it('closes without a message when the creator cannot see the private project', async () => {
+    const form = openForm()
+    await form.type('project-title', 'Website')
+    await form.assign('Owners', ['colleague'])
+    await form.assign('Members', ['colleague'])
+    await form.assign('role', ['colleague'])
+    form.input('project-private').click()
+    await settle()
+    await form.save()
+
+    expect(form.operations.createDoc.mock.calls[0][2]).toMatchObject({
+      private: true,
+      members: ['colleague'],
+      owners: ['colleague']
+    })
+    expect(form.createMixin.mock.calls[0][4]).toEqual({ lead: ['colleague'] })
+    expect(form.findAllPage).not.toHaveBeenCalled()
+    expect(form.closed).toHaveBeenCalledTimes(1)
+    expect(form.showPopup).not.toHaveBeenCalled()
+  })
+
+  it('does not read the project back when no role was selected', async () => {
+    const form = openForm()
+    await form.type('project-title', 'Website')
+    await form.save()
+    expect(form.closed).toHaveBeenCalledTimes(1)
+    expect(form.findAllPage).not.toHaveBeenCalled()
+    expect(form.showPopup).not.toHaveBeenCalled()
+  })
 })

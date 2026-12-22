@@ -392,10 +392,41 @@
     defaultStatus = sts?.[0]
   }
 
+  /** Copy of the assignments: the editors replace its values while the project is being saved. */
+  function selectedRoles(): RolesAssignment {
+    const result: RolesAssignment = {}
+    for (const [role, assigned] of Object.entries(rolesAssignment ?? {})) {
+      if (assigned != null) result[role as Ref<Role>] = [...assigned]
+    }
+    return result
+  }
+
+  async function areRolesStored(
+    projectId: Ref<Project>,
+    projectData: Pick<Project, 'private' | 'members'>,
+    targetClass: ProjectType['targetClass'],
+    assignment: RolesAssignment
+  ): Promise<boolean> {
+    const selected = Object.entries(assignment).filter(([, assigned]) => (assigned?.length ?? 0) > 0)
+    if (selected.length === 0) return true
+    // A private project is not visible to a creator who is no member, so there is nothing to compare with.
+    if (projectData.private && !projectData.members.includes(getCurrentAccount().uuid)) return true
+    // Pages are read from the server, findOne could answer from the local query cache.
+    const { docs } = await client.findAllPage(tracker.class.Project, { _id: projectId }, { limit: 1 })
+    if (docs.length === 0) return false
+    const stored: RolesAssignment = hierarchy.as(docs[0], targetClass) as any
+    return selected.every(([role, assigned]) =>
+      deepEqual([...(stored[role as Ref<Role>] ?? [])].sort(), [...(assigned ?? [])].sort())
+    )
+  }
+
   async function createProject(): Promise<void> {
     const projectId = generateId<Project>()
+    // The form stays editable while saving, so everything that is written is taken at the same moment.
     const projectData = getProjectData()
+    const assignment = selectedRoles()
     if (typeId !== undefined && typeType !== undefined) {
+      const targetClass = typeType.targetClass
       const ops = client
         .apply('create-project')
         .notMatch(tracker.class.Project, { identifier: projectData.identifier.toUpperCase() })
@@ -416,18 +447,12 @@
       })
       if (!created) return
 
-      let rolesSaved = true
+      let rolesSaved = false
       try {
         // Add space type's mixin with roles assignments
-        await client.createMixin(
-          projectId,
-          tracker.class.Project,
-          core.space.Space,
-          typeType.targetClass,
-          rolesAssignment ?? {}
-        )
+        await client.createMixin(projectId, tracker.class.Project, core.space.Space, targetClass, assignment)
+        rolesSaved = await areRolesStored(projectId, projectData, targetClass, assignment)
       } catch (err: any) {
-        rolesSaved = false
         Analytics.handleError(err)
       }
 
