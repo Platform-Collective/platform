@@ -587,21 +587,19 @@ test('long assignee names use wrapping only in compact mode', async () => {
   }
 })
 
-test('a rejected action commit allows the same choice to be retried', async () => {
+test.each(['rejection', 'false result'])('an action allows the same choice after %s', async (failure) => {
   const f = fixture(390)
   try {
-    f.commit.mockRejectedValueOnce(new Error('Save failed'))
-    f.openAction([issue])
+    if (failure === 'rejection') f.commit.mockRejectedValueOnce(new Error('Save failed'))
+    else f.commit.mockResolvedValueOnce({ result: false })
+    f.openAction([issue, { ...issue, _id: 'issue-b' }])
     await f.flush()
     buttonWithText('First person')!.click()
     await f.flush()
     expect(buttonWithText('First person')?.getAttribute('aria-pressed')).toBe('false')
     buttonWithText('First person')!.click()
     await f.flush()
-    expect(f.update.mock.calls).toEqual([
-      [issue, { assignee: 'one' }],
-      [issue, { assignee: 'one' }]
-    ])
+    expect(f.update.mock.calls.map((call) => call[1])).toEqual(Array(4).fill({ assignee: 'one' }))
     expect(f.commit).toHaveBeenCalledTimes(2)
     expect(document.querySelector('.popup')).toBeNull()
   } finally {
