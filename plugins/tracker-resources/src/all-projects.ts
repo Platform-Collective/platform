@@ -38,6 +38,14 @@ export function normalizeProjectColumns (config: ProjectColumn[], defaults: Proj
   })
 }
 
+export function resizeProjectColumn (config: ProjectColumn[], id: string, width: number): ProjectColumn[] {
+  return config.map((entry) => {
+    if (projectColumnId(entry) !== id) return entry
+    const value: BuildModelKey = typeof entry === 'string' ? { key: entry } : entry
+    return { ...value, displayProps: { ...value.displayProps, columnWidth: Math.max(80, Math.round(width)) } }
+  })
+}
+
 export type ProjectFilter = 'all' | 'mine' | 'not-joined' | 'archived'
 export type ProjectGroup = 'favorites' | 'mine' | 'other' | 'archived'
 

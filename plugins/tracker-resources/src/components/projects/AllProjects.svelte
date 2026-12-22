@@ -32,7 +32,6 @@
   } from '@hcengineering/ui'
   import view, {
     type AttributeModel,
-    type BuildModelKey,
     type ViewOptions,
     type Viewlet,
     type ViewletPreference
@@ -55,6 +54,7 @@
     normalizeProjectColumns,
     projectColumnId,
     projectFilterCounts,
+    resizeProjectColumn,
     sortProjects,
     type ProjectColumn,
     type ProjectFilter,
@@ -280,13 +280,7 @@
   function saveColumnWidth(attribute: AttributeModel, width: number): void {
     if (viewlet === undefined) return
     const id = columnId(attribute)
-    updateColumnPreference(viewlet, (config) =>
-      config.map((entry) => {
-        if (projectColumnId(entry) !== id) return entry
-        const value: BuildModelKey = typeof entry === 'string' ? { key: entry } : entry
-        return { ...value, displayProps: { ...value.displayProps, columnWidth: Math.max(80, Math.round(width)) } }
-      })
-    )
+    updateColumnPreference(viewlet, (config) => resizeProjectColumn(config, id, width))
   }
 
   let stopResize: (() => void) | undefined

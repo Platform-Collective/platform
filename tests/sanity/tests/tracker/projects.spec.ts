@@ -51,6 +51,10 @@ test.describe('Tracker Projects tests', () => {
       await allProjectsPage.checkProjectExistInTable(newProjectData.title)
     })
 
+    await test.step('Column settings keep the resized project column after reload', async () => {
+      await allProjectsPage.checkColumnWidthAfterReload()
+    })
+
     await test.step('User can find the project in the compact overview', async () => {
       const viewport = page.viewportSize()
       try {

@@ -30,6 +30,33 @@ export class AllProjectsPage extends CommonTrackerPage {
     await expect(this.page.locator('[data-id="btn-viewOptions"]')).toBeVisible()
   }
 
+  async checkColumnWidthAfterReload (): Promise<void> {
+    const project = this.page.locator('[role="columnheader"][data-column-key="project"]')
+    const createdBy = this.page.locator('[role="columnheader"][data-column-key="createdBy"]')
+    const settings = this.page.locator('.viewlet-settings')
+    const configButton = this.page.getByTestId('btn-viewSetting')
+    const createdByToggle = settings
+      .locator('.menu-item')
+      .filter({ has: this.page.getByText('Created by', { exact: true }) })
+      .locator('label.toggle')
+    const width = await project.evaluate((element) => Math.round(element.getBoundingClientRect().width) + 16)
+
+    try {
+      await project.getByRole('separator').press('ArrowRight')
+      await expect(project).toHaveCSS('flex-basis', `${width}px`)
+      await configButton.click()
+      await createdByToggle.click()
+      await expect(createdBy).toBeHidden()
+      await this.page.reload()
+      await expect(project).toHaveCSS('flex-basis', `${width}px`)
+      await expect(createdBy).toBeHidden()
+    } finally {
+      if (!(await settings.isVisible())) await configButton.click()
+      await settings.getByRole('button', { name: 'Restore defaults' }).click()
+      await this.page.keyboard.press('Escape')
+    }
+  }
+
   async showArchivedProjects (): Promise<void> {
     await this.page.locator('[data-id="project-filter-archived"]').click()
   }

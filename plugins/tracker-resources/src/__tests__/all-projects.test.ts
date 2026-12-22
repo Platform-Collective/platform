@@ -11,6 +11,7 @@ import {
   projectColumnId,
   projectFilterCounts,
   projectMatchesSearch,
+  resizeProjectColumn,
   sortProjects,
   type ProjectColumn
 } from '../all-projects'
@@ -114,10 +115,10 @@ describe('saving project column settings', () => {
   const defaults = [projectColumn, 'createdBy', membershipColumn]
 
   it.each([
-    { name: 'resized', savedProject: { key: '', displayProps: { key: 'project', columnWidth: 280 } } },
-    { name: 'legacy', savedProject: { key: '', displayProps: { columnWidth: 280 } } }
+    { name: 'current', savedProject: projectColumn },
+    { name: 'legacy', savedProject: { key: '' } }
   ])('keeps the $name project column after toggling Created by and reopening settings', ({ savedProject }) => {
-    const saved = [membershipColumn, savedProject, 'createdBy']
+    const saved = resizeProjectColumn([membershipColumn, savedProject, 'createdBy'], 'project', 280)
     const open = (config: ProjectColumn[]): ColumnSetting[] =>
       applyColumnSettings(
         defaults.map((value) => ({ type: 'attribute', value, enabled: true })),
@@ -131,7 +132,7 @@ describe('saving project column settings', () => {
     expect(createdBy).toBeDefined()
     if (createdBy !== undefined) createdBy.enabled = false
 
-    const reloaded = open(serializeColumnSettings(settings))
+    const reloaded = open(JSON.parse(JSON.stringify(serializeColumnSettings(settings))) as ProjectColumn[])
     expect(serializeColumnSettings(reloaded)).toEqual([
       membershipColumn,
       { key: '', displayProps: { key: 'project', columnWidth: 280 } }
