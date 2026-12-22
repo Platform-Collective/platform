@@ -15,16 +15,21 @@
 <script lang="ts">
   import core, { IdMap, Ref, SortingOrder, StatusCategory, WithLookup, toIdMap } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import task, { getStates } from '@hcengineering/task'
-  import { typeStore } from '@hcengineering/task-resources'
+  import task from '@hcengineering/task'
   import { Issue, Project } from '@hcengineering/tracker'
   import { Button, ButtonKind, ButtonSize, ProgressCircle, SelectPopup, showPanel } from '@hcengineering/ui'
   import { statusStore } from '@hcengineering/view-resources'
   import tracker from '../../../plugin'
+  import { countCompletedSubIssues } from '../../../sub-issue-progress'
   import { listIssueStatusOrder } from '../../../utils'
   import IssueStatusIcon from '../IssueStatusIcon.svelte'
 
   export let value: WithLookup<Issue>
+
+  /**
+   * @deprecated The count reads the category from the status of each sub-issue and needs no project. Callers that
+   *   still pass the project of the issue are supported; the prop has no effect.
+   */
   export let currentProject: Project | undefined = undefined
 
   export let kind: ButtonKind = 'link-bordered'
@@ -35,26 +40,9 @@
 
   let btn: HTMLElement
 
-  $: project = currentProject
-
   let subIssues: Issue[] = []
   let _subIssues: Issue[] = []
-  let countComplete: number = 0
 
-  const projectQuery = createQuery()
-  $: if (currentProject === undefined) {
-    projectQuery.query(
-      tracker.class.Project,
-      {
-        _id: value.space
-      },
-      (res) => {
-        ;[project] = res
-      }
-    )
-  } else {
-    projectQuery.unsubscribe()
-  }
   const query = createQuery()
 
   $: update(value)
@@ -79,6 +67,8 @@
           subIssues = res
         },
         {
+          // Read the sub-issues of an archived project as well, like the lookup of the kanban does.
+          showArchived: true,
           sort: { rank: SortingOrder.Ascending }
         }
       )
@@ -88,12 +78,7 @@
     }
   }
 
-  $: if (subIssues != null) {
-    const doneStatuses = getStates(project, $typeStore, $statusStore.byId)
-      .filter((s) => s?.category === task.statusCategory.Won || s?.category === task.statusCategory.Lost)
-      .map((p) => p._id)
-    countComplete = subIssues.filter((si) => doneStatuses.includes(si.status)).length
-  }
+  $: countComplete = countCompletedSubIssues(subIssues, $statusStore.byId)
   $: hasSubIssues = (subIssues?.length ?? 0) > 0
 
   function openIssue(target: Ref<Issue>): void {
@@ -161,7 +146,7 @@
           <div class="flex-row-center content-color text-sm pointer-events-none">
             {#if !compactMode}
               <div class="mr-1-5">
-                <ProgressCircle bind:value={countComplete} bind:max={subIssues.length} size={'small'} primary />
+                <ProgressCircle value={countComplete} bind:max={subIssues.length} size={'small'} primary />
               </div>
             {/if}
             {countComplete}/{subIssues.length}
