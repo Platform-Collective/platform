@@ -330,6 +330,8 @@ function defineDocument (builder: Builder): void {
       action: document.actionImpl.DeleteDocument,
       label: workbench.string.Delete,
       icon: view.icon.Delete,
+      keyBinding: ['Meta + Backspace'],
+      checkedShortcut: true,
       input: 'any',
       category: document.category.Document,
       target: document.class.Document,

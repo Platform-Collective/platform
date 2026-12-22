@@ -20,7 +20,7 @@
   import { AnyComponent, Component } from '@hcengineering/ui'
   import { Action, ViewContextType } from '@hcengineering/view'
   import { fly } from 'svelte/transition'
-  import { getContextActionsSync, getSelection } from '../actions'
+  import { getContextActionsSync, getSelection, normalizeActionContext } from '../actions'
   import { withCurrentSpace } from '../actionSpace'
   import { isButtonActivationKey, isInputTag } from '../keyboard'
   import { ListSelectionProvider, SelectionStore, focusStore, previewDocument, selectionStore } from '../selection'
@@ -134,7 +134,15 @@
 
   $: disableActions = $restrictionStore.disableActions
 
+  let keyPress = 0
+
+  function needsCheck(action: Action): boolean {
+    return action.visibilityTester != null
+  }
+
   function handleKeys(evt: KeyboardEvent): void {
+    // A new key press cancels a shortcut that still waits for its check.
+    if (!evt.repeat) keyPress++
     // For none we ignore all actions.
     if (disableActions || ctx?.mode === 'none') return
     const targetTagName = (evt.target as HTMLElement | null)?.tagName
@@ -178,9 +186,9 @@
 
     clearTimeout(timer)
 
-    async function activateAction(a: Action): Promise<void> {
+    async function activateAction(a: Action, isCurrent: () => boolean = () => true): Promise<void> {
       const action = await getResource(a.action)
-      if (action === undefined) return
+      if (action === undefined || !isCurrent()) return
 
       lastKey = undefined
       delayedAction = undefined
@@ -195,13 +203,64 @@
       await action(selectionDocs, evt, actionProps)
     }
 
+    /** Runs the first action its visibility tester allows, unless the user has moved on in the meantime. */
+    async function activateChecked(actions: Action[]): Promise<void> {
+      if (evt.repeat) return
+      const docs = getSelection($focusStore, $selectionStore)
+      const press = keyPress
+      const context = $contextStore.getLastContext()
+      const activeElement = document.activeElement
+      const isCurrent = (): boolean => {
+        const current = getSelection($focusStore, $selectionStore)
+        return (
+          press === keyPress &&
+          $restrictionStore.disableActions !== true &&
+          $contextStore.getLastContext() === context &&
+          document.activeElement === activeElement &&
+          current.length === docs.length &&
+          current.every((doc, i) => doc === docs[i])
+        )
+      }
+      try {
+        // The focused object can differ from the selection the action receives.
+        const available = new Set(
+          docs.length > 0
+            ? getContextActionsSync(client, docs, {
+              mode: isInputTag(targetTagName) ? 'input' : (mode as ViewContextType),
+              application
+            }).map((it) => it._id)
+            : []
+        )
+        for (const a of actions) {
+          if (a.visibilityTester != null) {
+            if (!available.has(a._id)) continue
+            const isAllowed = await getResource(a.visibilityTester)
+            if (!(await isAllowed(normalizeActionContext(docs)))) continue
+          }
+          if (isCurrent()) await activateAction(a, isCurrent)
+          return
+        }
+      } catch (err) {
+        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+      }
+    }
+
+    function activate(actions: Action[]): void {
+      if (needsCheck(actions[0])) {
+        void activateChecked(actions)
+      } else {
+        void activateAction(actions[0])
+      }
+    }
+
     // 3 cases for keyBinding
     //  matches the sequence - immediately action
     //  start sequence - postpone other action
     //  matches the key - execute if there is no start sequence actions
 
     let postpone = false
-    let nonSequenceAction: Action | undefined
+    // Candidates in order, up to the first one that needs no check.
+    const keyActions: Action[] = []
 
     const checkIsAllowedContentMode = (mode?: 'always' | 'noSelection'): boolean => {
       if (!isContentEditable) return true
@@ -220,15 +279,15 @@
       const t = lastKey
       if (t !== undefined && a.keyBinding.some((it) => matchKeySequence(evt, it, t))) {
         evt.preventDefault()
-        activateAction(a)
+        activate([a])
         return
       }
       if (!postpone && a.keyBinding.some((p) => findKeySequence(p, evt))) {
         postpone = true
         continue
       }
-      if (nonSequenceAction === undefined && a.keyBinding.some((it) => matchKey(evt, it))) {
-        nonSequenceAction = a
+      if (keyActions.every(needsCheck) && a.keyBinding.some((it) => matchKey(evt, it))) {
+        keyActions.push(a)
       }
     }
 
@@ -237,16 +296,15 @@
       delayedAction = undefined
     }
 
-    const t = nonSequenceAction
-    if (t !== undefined) {
+    if (keyActions.length > 0) {
       if (!postpone) {
         evt.preventDefault()
-        activateAction(t)
+        activate(keyActions)
         return
       }
 
       delayedAction = async () => {
-        activateAction(t)
+        activate(keyActions)
       }
     }
 
