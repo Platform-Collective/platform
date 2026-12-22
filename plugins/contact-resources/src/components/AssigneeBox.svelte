@@ -17,7 +17,7 @@
   import { Class, DocumentQuery, FindOptions, Ref } from '@hcengineering/core'
   import { IntlString, getEmbeddedLabel, translateCB } from '@hcengineering/platform'
   import presentation, { getClient, reduceCalls } from '@hcengineering/presentation'
-  import {
+  import ui, {
     ActionIcon,
     Button,
     ButtonKind,
@@ -26,6 +26,7 @@
     IconSize,
     Label,
     LabelAndProps,
+    dismissTriggerTooltip,
     getEventPositionElement,
     getFocusManager,
     registerFocus,
@@ -42,6 +43,7 @@
   import EmployeePresenter from './EmployeePresenter.svelte'
   import UserInfo from './UserInfo.svelte'
   import IconPerson from './icons/Person.svelte'
+  import { getPersonLabelTooltip } from './person/labelTooltip'
 
   export let _class: Ref<Class<Employee>> = contact.mixin.Employee
   export let excluded: Ref<Contact>[] | undefined = undefined
@@ -81,9 +83,14 @@
   let selected: Person | undefined
   let container: HTMLElement
   let avatarTrigger: HTMLButtonElement
-  let triggerLabel = ''
+  let fieldName = ''
   $: translateCB(label, {}, $themeStore.language, (text) => {
-    triggerLabel = text
+    fieldName = text
+  })
+  $: tooltipLabels = showTooltip as PersonLabelTooltip | undefined
+  let emptyName = ''
+  $: translateCB(tooltipLabels?.placeholderLabel ?? ui.string.NotSelected, {}, $themeStore.language, (text) => {
+    emptyName = text
   })
 
   const { idx, focusManager } = registerFocus(shouldShowName ? -1 : focusIndex, {
@@ -109,6 +116,10 @@
 
   $: void updateSelected(value, $personByRefStore)
 
+  $: selectedName =
+    selected !== undefined ? getName(client.getHierarchy(), selected) : value == null ? emptyName : undefined
+  $: triggerLabel = selectedName !== undefined ? `${fieldName}: ${selectedName}` : fieldName
+
   const mgr = getFocusManager()
   let popup: ReturnType<typeof showPopup> | undefined
   let destroyed = false
@@ -126,6 +137,7 @@
       const openedIdentity = identity
       const anchor = container
       const initialRect = anchor.getBoundingClientRect()
+      if (trigger !== undefined) dismissTriggerTooltip(trigger)
       popup = showPopup(
         AssigneePopup,
         {
@@ -193,17 +205,25 @@
     <button
       type="button"
       class="avatar-trigger"
+      class:w-full={width === '100%'}
+      class:h-full={height === '100%'}
+      class:cursor-default={readonly}
       bind:this={avatarTrigger}
       aria-label={triggerLabel}
       aria-haspopup="dialog"
-      disabled={readonly}
+      aria-disabled={readonly}
+      tabindex={readonly ? -1 : 0}
+      use:tooltip={getPersonLabelTooltip(client, tooltipLabels, selected)}
       on:focus={() => focusManager?.setFocus(idx)}
-      on:click={_click}
+      on:click={(ev) => {
+        // A disabled button would not show its tooltip.
+        if (readonly) ev.stopPropagation()
+        else _click(ev)
+      }}
     >
       <EmployeePresenter
         value={selected}
         {avatarSize}
-        tooltipLabels={showTooltip}
         showPopup={false}
         disabled
         shouldShowName={false}

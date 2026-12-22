@@ -4,6 +4,7 @@ import type { ComponentType } from 'svelte'
 import type { Writable } from 'svelte/store'
 
 import type * as PopupModule from '../popups'
+import type * as TooltipModule from '../tooltips'
 import { componentRuntime } from './svelte-component'
 import type { ComponentConstructor, MountedComponent } from './svelte-component'
 
@@ -43,6 +44,7 @@ interface PickerFixture {
   mountTrigger: () => MountedComponent
   flush: () => Promise<void>
   resize: (width: number) => void
+  tooltipText: () => { label?: string, props?: Record<string, unknown> }
   destroy: () => void
 }
 
@@ -216,7 +218,9 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     resizeObserver: () => ({}),
     tooltip: () => ({})
   }
-  modules.set(resolve(ui, 'tooltips'), { dismissTriggerTooltip: jest.fn() })
+  const tooltips = load(resolve(ui, 'tooltips.ts')) as typeof TooltipModule
+  modules.set(resolve(ui, 'tooltips'), tooltips)
+  Object.assign(uiExports, { tooltip: tooltips.tooltip, closeTooltip: tooltips.closeTooltip })
   const popups = load(resolve(ui, 'popups.ts')) as typeof PopupModule
   // jsdom cannot lay out the popup or parse the resulting zero-width calc expression.
   modules.set(resolve(ui, 'popups'), { ...popups, fitPopupElement: () => ({ props: {} }) })
@@ -341,6 +345,13 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     publishLiveResult: (rows: OptionResult) => publishLiveResult?.(rows),
     mountPicker,
     mountTrigger,
+    tooltipText: () => {
+      let current: ReturnType<PickerFixture['tooltipText']> = {}
+      tooltips.tooltipstore.subscribe(({ label, props }) => {
+        current = { label, props }
+      })()
+      return current
+    },
     flush,
     resize: (width: number) => {
       deviceOptionsStore.set(device(width))
@@ -360,7 +371,7 @@ test('the compact assignee trigger and open picker keep their state when the vie
   const f = fixture(390)
   try {
     f.mountTrigger()
-    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="Assignee"]')
+    const trigger = document.querySelector<HTMLButtonElement>('.avatar-trigger')
     expect(trigger).not.toBeNull()
     trigger?.focus()
     trigger?.click()
@@ -448,6 +459,38 @@ test('counted assignee searches distinguish populated and empty success from fai
   }
 })
 
+test.each([
+  ['assigned', 'one', 'AssignedTo', { value: 'First person' }, 'Assignee: First person'],
+  ['unassigned', null, 'Unassigned', undefined, 'Assignee: Unassigned']
+])('the %s avatar explains itself on hover and to screen readers', async (_state, assignee, label, props, name) => {
+  const f = fixture(1440)
+  try {
+    const editor = f.mountEditor({ object: { ...issue, assignee } })
+    await f.flush()
+    const trigger = document.querySelector<HTMLButtonElement>('.avatar-trigger')!
+    expect(trigger.getAttribute('aria-label')).toBe(name)
+
+    editor.$set({ readonly: true })
+    await f.flush()
+    trigger.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(f.tooltipText()).toMatchObject({ label, props })
+
+    trigger.click()
+    await f.flush()
+    expect(document.querySelector('.popup')).toBeNull()
+
+    editor.$set({ readonly: false })
+    await f.flush()
+    trigger.click()
+    await f.flush()
+    expect(document.querySelector('.popup')).not.toBeNull()
+    expect(f.tooltipText().label).toBeUndefined()
+  } finally {
+    f.destroy()
+  }
+})
+
 test('the assigned board avatar has one focus stop and opens only the picker', async () => {
   const f = fixture(390)
   try {
@@ -470,7 +513,7 @@ test.each(['replacement', 'readonly', 'disableEdit', 'disableUnset'] as const)(
     const f = fixture(390)
     try {
       const editor = f.mountEditor({ object: { ...issue, assignee: change === 'disableUnset' ? 'one' : null } })
-      const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="Assignee"]')!
+      const trigger = document.querySelector<HTMLButtonElement>('.avatar-trigger')!
       trigger.click()
       await f.flush()
       const option = buttonWithText('First person')
@@ -495,7 +538,7 @@ test('an unchanged editor accepts a selection for its original issue', async () 
   const f = fixture(390)
   try {
     f.mountEditor({})
-    document.querySelector<HTMLButtonElement>('button[aria-label="Assignee"]')?.click()
+    document.querySelector<HTMLButtonElement>('.avatar-trigger')?.click()
     await f.flush()
     buttonWithText('First person')?.click()
     await f.flush()
