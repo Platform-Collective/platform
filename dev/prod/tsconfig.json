@@ -13,11 +13,6 @@
     "declarationDir": "./types",
     "verbatimModuleSyntax": true,
     "allowSyntheticDefaultImports": true,
-    "lib": [
-      "es2023",
-      "dom",
-      "ES2021.String",
-      "ESNext.Array"
-    ]
+    "lib": ["es2023", "dom", "ES2021.String", "ESNext.Array"]
   }
 }
