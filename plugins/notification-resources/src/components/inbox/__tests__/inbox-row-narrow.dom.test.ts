@@ -55,7 +55,10 @@ const inboxComponents = resolve(__dirname, '..')
 const themeStyles = resolve(repository, 'packages/theme/styles')
 const previewStyles = resolve(activityComponents, 'BasePreview.svelte')
 const part = resolve(__dirname, 'InboxRowPart.svelte')
-const chatPreview = resolve(repository, 'plugins/chunter-resources/src/components/chat-message/ChatMessagePreview.svelte')
+const chatPreview = resolve(
+  repository,
+  'plugins/chunter-resources/src/components/chat-message/ChatMessagePreview.svelte'
+)
 
 const { componentRuntime } = jest.requireActual<ComponentRuntimeModule>(resolve(runtimeHelpers, 'svelte-component'))
 const { componentStyles, installStyles } = jest.requireActual<StyleModule>(resolve(runtimeHelpers, 'svelte-styles'))
