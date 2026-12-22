@@ -18,12 +18,12 @@ import core, {
   type Ref,
   type Space,
   type TxApplyResult,
+  type TxCreateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { TxPreWriteError } from '@hcengineering/middleware'
 import { collectCreateWrites, type ClientSessionCtx, type Session } from '@hcengineering/server-core'
 import { createHash } from 'crypto'
-import { isDeepStrictEqual } from 'util'
 
 export const BULK_BODY_LIMIT = 256 * 1024
 const MAX_GROUPS = 32
@@ -262,30 +262,24 @@ async function checkSuppliedIds (
 }
 
 /**
- * Verifies each adapter-confirmed create against its storage domain using the normalized document.
+ * Checks that the documents the adapter confirmed are in storage. The confirmation ties each document to its
+ * create transaction, so their content is not compared: a trigger may have changed a document since, and a
+ * database may return a value in another form.
  */
-async function storedCompletely (ctx: ClientSessionCtx, written: Doc[]): Promise<boolean> {
+async function allStored (ctx: ClientSessionCtx, items: Array<TxCreateDoc<Doc>>): Promise<boolean> {
   const storage = ctx.pipeline.context.lowLevelStorage
   if (storage === undefined) return false
   const hierarchy = ctx.pipeline.context.hierarchy
-  const byDomain = groupByArray(written, (doc) => hierarchy.findDomain(doc._class))
+  const byDomain = groupByArray(items, (tx) => hierarchy.findDomain(tx.objectClass))
   for (const [domain, creates] of byDomain) {
     if (domain === undefined) return false
     const stored = await storage.load(
       ctx.ctx,
       domain,
-      creates.map((doc) => doc._id)
+      creates.map((tx) => tx.objectId)
     )
-    if (stored.length !== creates.length) return false
-    const documents = new Map(stored.map((doc) => [doc._id, doc]))
-    for (const expected of creates) {
-      const doc = documents.get(expected._id)
-      if (doc === undefined) return false
-      const matches = Object.entries(expected).every(([key, value]) =>
-        isDeepStrictEqual((doc as unknown as Record<string, unknown>)[key], value)
-      )
-      if (!matches) return false
-    }
+    const ids = new Set(stored.map((doc) => doc._id))
+    if (!creates.every((tx) => ids.has(tx.objectId))) return false
   }
   return true
 }
@@ -319,6 +313,25 @@ export class BulkWrite {
       return await operation()
     } finally {
       release()
+    }
+  }
+
+  /** Completed receipts of the account, the oldest first. */
+  private completedReceipts (actor: string): Array<[string, Receipt]> {
+    return [...this.receipts]
+      .filter(([, entry]) => entry.actor === actor && entry.results !== undefined)
+      .sort(([, a], [, b]) => a.expires - b.expires)
+  }
+
+  /**
+   * Makes room for the receipt that the account just completed. This happens only after a write, so requests
+   * that wrote nothing cost no receipt. Running requests keep theirs, because it blocks a concurrent repeat.
+   */
+  private dropOldReceipts (actor: string): void {
+    const completed = this.completedReceipts(actor)
+    while (completed.length > 1 && (completed.length > MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size > MAX_RECEIPTS)) {
+      const oldest = completed.shift()
+      if (oldest !== undefined) this.receipts.delete(oldest[0])
     }
   }
 
@@ -358,7 +371,7 @@ export class BulkWrite {
             throw err
           }
         })
-        const { outcome, written } = submission
+        const { outcome, confirmed } = submission
         if (outcome instanceof TxPreWriteError) {
           return { result: { status: outcome.reason }, attempted: false }
         }
@@ -369,7 +382,7 @@ export class BulkWrite {
         }
         const applyResult = (Array.isArray(result) ? result[0] : result) as TxApplyResult | undefined
         if (applyResult?.success !== true) return { result: unknown, attempted: true }
-        if (written.length !== ids.length || !(await storedCompletely(ctx, written))) {
+        if (!confirmed || !(await allStored(ctx, txes))) {
           return { result: unknown, attempted: true }
         }
         return { result: { status: 'acknowledged', ids }, attempted: true }
@@ -416,9 +429,11 @@ export class BulkWrite {
     for (const [id, entry] of this.receipts) {
       if (entry.expires <= now && entry.results !== undefined) this.receipts.delete(id)
     }
-    const accountReceipts = [...this.receipts.values()].filter((entry) => entry.actor === actor)
-    if (accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size >= MAX_RECEIPTS) {
-      const limited = accountReceipts.length >= MAX_RECEIPTS_PER_ACCOUNT ? accountReceipts : [...this.receipts.values()]
+    const running = [...this.receipts.values()].filter((entry) => entry.actor === actor && entry.results === undefined)
+    // A completed receipt makes room for a new one, so only running requests and other accounts can use up the space.
+    const full = this.receipts.size >= MAX_RECEIPTS && this.completedReceipts(actor).length === 0
+    if (running.length >= MAX_RECEIPTS_PER_ACCOUNT || full) {
+      const limited = full ? [...this.receipts.values()] : running
       const retryAfterMs = capacityRetryAfter(
         limited.map((entry) => entry.expires),
         now
@@ -455,6 +470,7 @@ export class BulkWrite {
     if (retainReceipt) {
       receipt.results = results
       receipt.expires = performance.now() + RETENTION_MS
+      this.dropOldReceipts(actor)
     } else {
       this.receipts.delete(receiptKey)
     }
