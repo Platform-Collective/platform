@@ -15,7 +15,7 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { getMetadata, translate, type IntlString } from '@hcengineering/platform'
-  import { Button, Html, IconClose, IconError, Label, themeStore } from '@hcengineering/ui'
+  import { Button, desktopPlatform, Html, IconClose, IconError, Label, themeStore } from '@hcengineering/ui'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import calendar from '../plugin'
   import { concatLink } from '@hcengineering/core'
@@ -31,6 +31,8 @@
 
   let connecting = false
   let error: IntlString | undefined
+  let browserOpened = false
+  let connected = false
   let authWindow: Window | null = null
   let popupCheck: ReturnType<typeof setInterval> | undefined
   const calendarUrl = getMetadata(calendar.metadata.CalendarServiceURL) ?? ''
@@ -58,12 +60,12 @@
 
     stopWaiting()
     if (result.error === null) {
-      dispatch('close')
+      connected = true
     } else {
       error =
         result.error === calendar.string.NotAllPermissions
           ? calendar.string.NotAllPermissions
-          : calendar.string.FailedToConnect
+          : calendar.string.IntegrationFailed
     }
   }
 
@@ -72,6 +74,7 @@
   async function sendRequest(): Promise<void> {
     connecting = true
     error = undefined
+    browserOpened = false
     authWindow?.close()
     authWindow = null
     try {
@@ -83,12 +86,16 @@
       if (!connecting) return
       if (authWindow === null) {
         stopWaiting()
-        dispatch('close')
+        if (desktopPlatform) {
+          browserOpened = true
+        } else {
+          error = calendar.string.FailedToConnect
+        }
         return
       }
       popupCheck = setInterval(() => {
         if (authWindow?.closed === true) {
-          error = calendar.string.FailedToConnect
+          error = calendar.string.ConnectionCanceled
           stopWaiting()
         }
       }, 500)
@@ -121,6 +128,9 @@
   </div>
   <div class="content">
     <div>
+      {#if desktopPlatform}
+        <div><Label label={calendar.string.ContinueInBrowser} /></div>
+      {/if}
       <Label label={calendar.string.RedirectGoogle} />
     </div>
     <div class="mt-2">
@@ -132,12 +142,20 @@
         <IconError size="medium" />
         <Label label={error} />
       </div>
+    {:else if connected || browserOpened}
+      <div class="mt-2" role="status">
+        <Label label={connected ? calendar.string.ConnectionSucceeded : calendar.string.FinishInBrowser} />
+      </div>
     {/if}
 
     <img class="image" src={getMetadata(calendar.image.Permissions)} alt="" />
   </div>
   <div class="footer">
-    <Button label={calendar.string.Connect} kind="primary" disabled={connecting} on:click={sendRequest} />
+    {#if connected}
+      <Button label={presentation.string.Close} kind="primary" on:click={close} />
+    {:else}
+      <Button label={calendar.string.Connect} kind="primary" disabled={connecting} on:click={sendRequest} />
+    {/if}
   </div>
 </div>
 

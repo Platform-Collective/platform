@@ -16,23 +16,25 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { getMetadata, translate } from '@hcengineering/platform'
-  import { Button, Html, IconClose, Label, themeStore, IconError } from '@hcengineering/ui'
+  import { Button, desktopPlatform, Html, IconClose, IconError, Label, themeStore } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import gmail from '../plugin'
   import { concatLink } from '@hcengineering/core'
   import presentation from '@hcengineering/presentation'
   import { getGmailAuthUrl } from '../connect'
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: void }>()
 
   let connecting = false
   const gmailUrl = getMetadata(gmail.metadata.GmailURL) ?? ''
   let error = false
+  let browserOpened = false
 
   async function sendRequest(): Promise<void> {
     try {
       connecting = true
       error = false
+      browserOpened = false
       const link = concatLink(gmailUrl, '/signin')
       const url = new URL(link)
       url.search = new URLSearchParams({
@@ -40,10 +42,16 @@
       }).toString()
 
       const redirectTo = await getGmailAuthUrl(url.toString(), getMetadata(presentation.metadata.Token))
-      window.open(redirectTo)
-      dispatch('close')
-    } catch (e: any) {
-      Analytics.handleError(e)
+      const authWindow = window.open(redirectTo)
+      if (desktopPlatform) {
+        browserOpened = true
+      } else if (authWindow === null) {
+        error = true
+      } else {
+        dispatch('close')
+      }
+    } catch (err) {
+      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       error = true
     } finally {
       connecting = false
@@ -54,7 +62,7 @@
 
   $: translate(gmail.string.GooglePrivacy, {}, $themeStore.language).then((res) => {
     label = res
-  })
+  }).catch(Analytics.handleError)
 </script>
 
 <div class="card">
@@ -72,16 +80,21 @@
     </div>
   </div>
   <div class="content">
+    {#if desktopPlatform}
+      <div><Label label={gmail.string.ContinueInBrowser} /></div>
+    {/if}
     <Label label={gmail.string.RedirectGoogle} />
     <div class="mt-2">
       <Html value={label} />
     </div>
 
     {#if error}
-      <div class="flex-row-center gap-2 pt-2">
+      <div class="flex-row-center gap-2 pt-2" role="alert">
         <IconError size={'medium'} />
-        <Label label={gmail.string.FailedToConnect} />
+        <Label label={gmail.string.ConnectFailed} />
       </div>
+    {:else if browserOpened}
+      <div class="mt-2" role="status"><Label label={gmail.string.FinishInBrowser} /></div>
     {/if}
 
     <div class="footer">
