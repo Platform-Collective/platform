@@ -105,8 +105,10 @@ describe('empty $in and $nin (real database)', () => {
     ['JSON array', 'labels'],
     ['mixin value', `${itemMixin}.custom`]
   ])('matches nothing for $in and everything for $nin on a %s', async (_name, key) => {
-    const find = async (condition: Record<string, unknown>): Promise<number> =>
-      (await adapter.findAll(ctx, itemClass, { [key]: condition } as DocumentQuery<Item>)).length
+    const find = async (condition: Record<string, unknown>): Promise<number> => {
+      const query: DocumentQuery<Item> = { [key]: condition }
+      return (await adapter.findAll(ctx, itemClass, query)).length
+    }
 
     await expect(find({ $in: [] })).resolves.toBe(0)
     await expect(find({ $nin: [] })).resolves.toBe(2)
