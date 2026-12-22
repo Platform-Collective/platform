@@ -98,6 +98,8 @@
     "Unassigned": "Не назначен",
     "CategoryCurrentUser": "Текущий пользователь",
     "CategoryOther": "Прочие",
+    "AssigneeLoadFailed": "Не удалось загрузить список исполнителей.",
+    "RetryAssigneeLoad": "Повторить попытку",
     "Position": "Должность",
     "ConfigLabel": "Контакты",
     "ConfigDescription": "Расширение по работе с сотрудниками и другими контактами.",

@@ -97,6 +97,8 @@
     "Unassigned": "未割り当て",
     "CategoryCurrentUser": "現在のユーザー",
     "CategoryOther": "その他",
+    "AssigneeLoadFailed": "担当者の一覧を読み込めませんでした。",
+    "RetryAssigneeLoad": "再試行",
     "NumberMembers": "{count, plural, =0 {メンバーなし} =1 {1人のメンバー} other {#人のメンバー}}",
     "Position": "役職",
     "ConfigLabel": "連絡先",

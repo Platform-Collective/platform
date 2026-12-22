@@ -15,7 +15,7 @@
 <script lang="ts">
   import contact, { Contact, Employee, Person, getName } from '@hcengineering/contact'
   import { Class, DocumentQuery, FindOptions, Ref } from '@hcengineering/core'
-  import { IntlString, getEmbeddedLabel } from '@hcengineering/platform'
+  import { IntlString, getEmbeddedLabel, translateCB } from '@hcengineering/platform'
   import presentation, { getClient, reduceCalls } from '@hcengineering/presentation'
   import {
     ActionIcon,
@@ -28,9 +28,11 @@
     LabelAndProps,
     getEventPositionElement,
     getFocusManager,
+    registerFocus,
     showPopup,
     tooltip
   } from '@hcengineering/ui'
+  import { themeStore } from '@hcengineering/theme'
   import view from '@hcengineering/view'
   import { openDoc } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
@@ -75,6 +77,21 @@
 
   let selected: Person | undefined
   let container: HTMLElement
+  let avatarTrigger: HTMLButtonElement
+  let triggerLabel = ''
+  $: translateCB(label, {}, $themeStore.language, (text) => {
+    triggerLabel = text
+  })
+
+  const { idx, focusManager } = registerFocus(shouldShowName ? -1 : focusIndex, {
+    focus: () => {
+      if (avatarTrigger === undefined || readonly) return false
+      avatarTrigger.focus()
+      return true
+    },
+    isFocus: () => document.activeElement === avatarTrigger
+  })
+  $: focusManager?.updateFocus(idx, focusIndex)
 
   const client = getClient()
 
@@ -96,6 +113,7 @@
       ev.preventDefault()
       ev.stopPropagation()
 
+      const trigger = ev.currentTarget instanceof HTMLButtonElement ? ev.currentTarget : undefined
       showPopup(
         AssigneePopup,
         {
@@ -110,7 +128,7 @@
           allowDeselect,
           titleDeselect
         },
-        !$$slots.content ? container : getEventPositionElement(ev),
+        !$$slots.content ? { getBoundingClientRect: () => container.getBoundingClientRect() } : getEventPositionElement(ev),
         (result) => {
           if (result === null) {
             value = null
@@ -120,7 +138,9 @@
             value = result._id
             dispatch('change', value)
           }
-          if (result !== undefined) {
+          if (trigger?.isConnected === true) {
+            trigger.focus()
+          } else if (result !== undefined) {
             mgr?.setFocusPos(focusIndex)
           }
         }
@@ -152,16 +172,26 @@
       <slot name="content" />
     </div>
   {:else if !shouldShowName}
-    <EmployeePresenter
-      value={selected}
-      {avatarSize}
-      tooltipLabels={showTooltip}
-      showPopup={false}
-      shouldShowName={false}
-      shouldShowPlaceholder
-      onEmployeeEdit={_click}
-      {showStatus}
-    />
+    <button
+      type="button"
+      class="avatar-trigger"
+      bind:this={avatarTrigger}
+      aria-label={triggerLabel}
+      aria-haspopup="dialog"
+      disabled={readonly}
+      on:focus={() => focusManager?.setFocus(idx)}
+      on:click={_click}
+    >
+      <EmployeePresenter
+        value={selected}
+        {avatarSize}
+        tooltipLabels={showTooltip}
+        showPopup={false}
+        shouldShowName={false}
+        shouldShowPlaceholder
+        {showStatus}
+      />
+    </button>
   {:else}
     <Button
       {focusIndex}
@@ -222,3 +252,25 @@
     </Button>
   {/if}
 </div>
+
+<style lang="scss">
+  .avatar-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+    border-radius: 0.25rem;
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+
+    @media (max-width: 767px) {
+      min-height: 44px;
+      width: 100%;
+    }
+  }
+</style>

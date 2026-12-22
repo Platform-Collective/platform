@@ -97,6 +97,8 @@
     "Unassigned": "Não atribuído",
     "CategoryCurrentUser": "Utilizador atual",
     "CategoryOther": "Outro",
+    "AssigneeLoadFailed": "Não foi possível carregar a lista de responsáveis.",
+    "RetryAssigneeLoad": "Tentar novamente",
     "NumberMembers": "{count, plural, =0 {sem membros} =1 {1 membro} other {# membros}}",
     "Position": "Posição",
     "ConfigLabel": "Contactos",

@@ -171,7 +171,9 @@
         const result = evt.detail
         if (result === null) {
           handleAssigneeChanged(null)
-        } else if (result !== undefined && result._id !== value) {
+        } else if (result === undefined) {
+          dispatch('close')
+        } else if (result._id !== value) {
           value = result._id
           handleAssigneeChanged(result._id)
         }
