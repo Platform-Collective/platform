@@ -220,7 +220,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
   }
   const tooltips = load(resolve(ui, 'tooltips.ts')) as typeof TooltipModule
   modules.set(resolve(ui, 'tooltips'), tooltips)
-  Object.assign(uiExports, { tooltip: tooltips.tooltip, closeTooltip: tooltips.closeTooltip })
+  Object.assign(uiExports, tooltips)
   const popups = load(resolve(ui, 'popups.ts')) as typeof PopupModule
   // jsdom cannot lay out the popup or parse the resulting zero-width calc expression.
   modules.set(resolve(ui, 'popups'), { ...popups, fitPopupElement: () => ({ props: {} }) })
