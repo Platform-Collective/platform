@@ -196,11 +196,11 @@ describe('createTables - index creation', () => {
   })
 
   it('declares a (workspaceId, docNotifyContext) index on notification', async () => {
-    const { client, queries } = createMockClient()
+    const { client, txQueries } = createMockClient()
     await createTables(createCtx(), client, 'postgresql://test/real-notification-data-index', ['notification'])
 
     expect(getDataIndexes('notification')).toEqual(['docNotifyContext'])
-    expect(indexQueries(queries)).toContain(
+    expect(indexQueries(txQueries)).toContain(
       'CREATE INDEX IF NOT EXISTS notification_workspaceid_docnotifycontext_idx ON notification ("workspaceId", (data#>>\'{docNotifyContext}\'))'
     )
   })
