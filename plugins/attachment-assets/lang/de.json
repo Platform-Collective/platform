@@ -54,6 +54,8 @@
     "RemovedAttachment": "Anhang entfernt",
     "ContentType": "Inhaltstyp",
     "OpenInWindow": "In Fenster öffnen",
-    "Embeddings": "Einbettungen"
+    "Embeddings": "Einbettungen",
+    "FileAlreadyAttached": "Diese Datei ist hier bereits angehängt",
+    "AttachAnyway": "Trotzdem anhängen"
   }
 }

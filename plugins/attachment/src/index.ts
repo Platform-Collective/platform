@@ -127,6 +127,8 @@ export default plugin(attachmentId, {
     Attachments: '' as IntlString,
     FileBrowser: '' as IntlString,
     OpenInWindow: '' as IntlString,
-    Embeddings: '' as IntlString
+    Embeddings: '' as IntlString,
+    FileAlreadyAttached: '' as IntlString,
+    AttachAnyway: '' as IntlString
   }
 })
