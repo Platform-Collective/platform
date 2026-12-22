@@ -15,8 +15,13 @@
 
 import { type FileUploadOptions, type FileUploadPopupOptions, toFileWithPath } from '@hcengineering/uploader'
 import { type Ref, type Blob, RateLimiter } from '@hcengineering/core'
-import { getMetadata } from '@hcengineering/platform'
-import presentation, { generateFileId, getFileMetadata, getFileStorage } from '@hcengineering/presentation'
+import { getMetadata, setPlatformStatus, unknownError } from '@hcengineering/platform'
+import presentation, {
+  calculateContentSha256,
+  generateFileId,
+  getFileMetadata,
+  getFileStorage
+} from '@hcengineering/presentation'
 import { type FileUpload, type FileUploadInfo, type Upload, trackUpload, untrackUpload } from './store'
 
 const DEFAULT_MAX_PARALLEL_UPLOADS = 10
@@ -85,9 +90,6 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
     const type = item.type
     const path = item.relativePath ?? item.webkitRelativePath
 
-    // Storage backend expects file name to be unique hence renaming it here
-    const file = new File([item], uuid, { type })
-
     // Add file to upload tracking immediately
     const fileUpload: FileUpload = {
       uuid,
@@ -97,7 +99,7 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
     }
     upload.files.set(uuid, fileUpload)
 
-    fileInfos.push({ file, name, uuid, type, path })
+    fileInfos.push({ file: item, name, uuid, type, path })
   }
 
   // Track the upload batch from the start (after all files are added)
@@ -111,6 +113,10 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
   }
 
   await limiter.waitProcessing()
+  finishUpload(upload)
+}
+
+function finishUpload (upload: Upload): void {
 
   // Check if all files were cancelled
   if (upload.files.size === 0) {
@@ -131,7 +137,9 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
       untrackUpload(upload)
     }, UPLOAD_SUCCESS_DISPLAY_DURATION)
   }
-} /**
+}
+
+/**
  * Uploads a single file with progress tracking, cancel/retry support
  */
 async function uploadFile (info: FileUploadInfo, upload: Upload, options: FileUploadOptions): Promise<void> {
@@ -167,12 +175,17 @@ async function uploadFile (info: FileUploadInfo, upload: Upload, options: FileUp
   }
 
   fileUpload.retry = async () => {
-    // Just call uploadFile again with the same parameters
-    // The function will detect it's a retry and reset the state
-    await uploadFile(info, upload, options)
+    if (fileUpload.error === undefined || !upload.files.has(uuid)) return
+    const retryId = generateFileId()
+    upload.files.delete(uuid)
+    fileUpload.uuid = retryId
+    upload.files.set(retryId, fileUpload)
+    await uploadFile({ ...info, uuid: retryId }, upload, options)
+    finishUpload(upload)
   }
 
   fileUpload.cancel = () => {
+    if (!upload.files.has(uuid) || fileUpload.finished) return
     controller.abort()
 
     upload.progress -= fileUpload.progress
@@ -188,11 +201,16 @@ async function uploadFile (info: FileUploadInfo, upload: Upload, options: FileUp
 
   trackUpload(upload)
 
+  let provisional = false
+  let failed = false
+  let failure: unknown
   try {
-    // Upload file using storage backend with progress tracking
-    await storage.uploadFile(token, workspace, uuid, file, {
+    // The storage name is unique to this attempt. Hash the original file so its cached digest can be reused.
+    const storedFile = new File([file], uuid, { type })
+    await storage.uploadFile(token, workspace, uuid, storedFile, {
       signal: controller.signal,
       onProgress: (progress) => {
+        if (controller.signal.aborted) return
         const prev = fileUpload.progress
         fileUpload.progress = progress.percentage
         // Update overall progress (sum of all file percentages)
@@ -201,40 +219,52 @@ async function uploadFile (info: FileUploadInfo, upload: Upload, options: FileUp
       }
     })
 
-    const metadata = (await getFileMetadata(file, uuid as Ref<Blob>)) ?? {}
+    provisional = true
+    if (controller.signal.aborted) return
 
-    // Mark as finished and ensure progress is at 100%
-    fileUpload.finished = true
-    const prev = fileUpload.progress
-    fileUpload.progress = 100
-    upload.progress += fileUpload.progress - prev
-    trackUpload(upload)
+    const metadata = { ...((await getFileMetadata(storedFile, uuid as Ref<Blob>)) ?? {}) }
+    const sha256 = await calculateContentSha256(file, controller.signal)
+    if (sha256 !== undefined) metadata.sha256 = sha256
+    if (controller.signal.aborted) return
 
-    // Call the upload callback if provided
-    const { onFileUploaded } = options
-    if (onFileUploaded !== undefined) {
-      try {
-        await callbackLimiter.exec(async () => {
-          await onFileUploaded({
-            uuid: uuid as Ref<Blob>,
-            file,
-            name,
-            type,
-            path,
-            metadata
-          })
-        })
-      } catch (error) {
-        fileUpload.error = error instanceof Error ? error.message : String(error)
-        trackUpload(upload)
+    const { confirmFileUploaded, onFileUploaded } = options
+    await callbackLimiter.exec(async () => {
+      if (controller.signal.aborted) return
+      const params = { uuid: uuid as Ref<Blob>, file: storedFile, name, type, path, metadata }
+      if (confirmFileUploaded !== undefined) {
+        provisional = !(await confirmFileUploaded(params, controller.signal))
+      } else {
+        // A legacy callback may publish the file before its promise settles.
+        provisional = false
+        await onFileUploaded?.(params)
       }
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message === 'Upload aborted') {
+    })
+
+    if (controller.signal.aborted) return
+    if (provisional) {
+      fileUpload.cancel?.()
       return
     }
 
-    fileUpload.error = error instanceof Error ? error.message : String(error)
+    fileUpload.finished = true
+    upload.progress += 100 - fileUpload.progress
+    fileUpload.progress = 100
+    trackUpload(upload)
+  } catch (error) {
+    failed = true
+    failure = error
+  } finally {
+    if (provisional) {
+      try {
+        await storage.deleteFile(token, workspace, uuid)
+      } catch (error) {
+        await setPlatformStatus(unknownError(error)).catch(() => {})
+      }
+    }
+  }
+
+  if (failed && !controller.signal.aborted && !(failure instanceof Error && failure.message === 'Upload aborted')) {
+    fileUpload.error = failure instanceof Error ? failure.message : String(failure)
     trackUpload(upload)
   }
 }

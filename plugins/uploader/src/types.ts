@@ -65,6 +65,13 @@ export interface FileUploadOptions {
   onFileUploaded?: FileUploadCallback
 
   /**
+   * Confirm ownership of a provisional file instead of calling onFileUploaded.
+   * Return true once the file belongs to the caller, even if cancellation has since been requested.
+   * Return false or reject only if the caller has not retained the file.
+   */
+  confirmFileUploaded?: (params: FileUploadCallbackParams, signal: AbortSignal) => Promise<boolean>
+
+  /**
    * Whether to show progress for uploading files.
    */
   showProgress?: FileUploadProgressOptions
