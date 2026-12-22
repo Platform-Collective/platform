@@ -90,7 +90,8 @@ export function importTool (): void {
       const unauthAccountClient = getAccountClient()
       const loginInfo = await unauthAccountClient.login(auth.user, auth.password)
       if (loginInfo.token === undefined || loginInfo.account === undefined || loginInfo.socialId === undefined) {
-        console.log('Login failed for user: ', auth.user)
+        console.error('Login failed for user: ', auth.user)
+        process.exitCode = 1
         return
       }
       token = loginInfo.token
@@ -108,7 +109,8 @@ export function importTool (): void {
     const allWorkspaces = await accountClient.getUserWorkspaces()
     const workspaces = allWorkspaces.filter((ws) => ws.url === workspaceUrl)
     if (workspaces.length < 1) {
-      console.log('Workspace not found: ', workspaceUrl)
+      console.error('Workspace not found: ', workspaceUrl)
+      process.exitCode = 1
       return
     }
     console.log('Workspace found')
@@ -132,8 +134,11 @@ export function importTool (): void {
       })
     } catch (err: any) {
       console.error(err)
+      // Let the process end on its own, so that the connection closes and the output is written.
+      process.exitCode = 1
+    } finally {
+      await connection.close()
     }
-    await connection.close()
   }
 
   // import-notion-with-teamspaces /home/anna/work/notion/pages/exported --workspace ws1 --user user1 --password 1234

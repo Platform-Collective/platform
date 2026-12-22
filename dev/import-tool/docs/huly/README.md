@@ -206,6 +206,8 @@ Instead of `--user` and `--password` you can authenticate with an API token, whi
 
 Add `--bulk` to create the documents of teamspaces in batches of up to 128 instead of one by one. The server must support the [bulk write endpoint](../../../../pods/server/README.md#bulk-write). The other documents are created as before.
 
+The command ends with exit code 1 when the import fails. What was imported until then stays in the workspace, so a repeated import creates a second teamspace.
+
 ### Limitations
 * All users must exist in the system before import
 * Assignees are mapped by full name
