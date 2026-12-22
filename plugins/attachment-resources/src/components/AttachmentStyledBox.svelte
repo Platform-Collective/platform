@@ -113,6 +113,7 @@
   let originalAttachments: Set<Ref<Attachment>> = new Set<Ref<Attachment>>()
   const newAttachments: Set<Ref<Attachment>> = new Set<Ref<Attachment>>()
   const removedAttachments: Set<Attachment> = new Set<Attachment>()
+  const submittedAttachments = new Set<Ref<Attachment>>()
   const lifetime = new AbortController()
   const uploading = new Map<File, number>()
   const cleanedUpUploads = new Set<Ref<Blob>>()
@@ -135,9 +136,9 @@
       Object.entries(draftAttachments).map((file) => {
         return attachments.set(file[0] as Ref<Attachment>, file[1])
       })
-      Object.entries(draftAttachments).map((file) => {
-        return newAttachments.add(file[0] as Ref<Attachment>)
-      })
+      for (const id of Object.keys(draftAttachments) as Array<Ref<Attachment>>) {
+        if (!submittedAttachments.has(id)) newAttachments.add(id)
+      }
       originalAttachments.clear()
       removedAttachments.clear()
       attachments = attachments
@@ -294,6 +295,7 @@
   async function saveAttachment(doc: Attachment, objectId: Ref<Doc> | undefined, op?: TxOperations): Promise<void> {
     if (space === undefined || objectId === undefined || _class === undefined) return
     newAttachments.delete(doc._id)
+    submittedAttachments.add(doc._id)
     await (op ?? client).addCollection(
       attachment.class.Attachment,
       space,

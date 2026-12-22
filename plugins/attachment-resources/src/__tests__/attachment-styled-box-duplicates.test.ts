@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Blob as PlatformBlob, Class, Doc, Ref, Space } from '@hcengineering/core'
+import { draftsStore } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 
@@ -54,15 +55,24 @@ jest.mock('@hcengineering/platform', () => ({
   setPlatformStatus: jest.fn(async () => {}),
   unknownError: jest.fn()
 }))
-jest.mock('@hcengineering/presentation', () => ({
-  calculateContentSha256: mockDigest,
-  getClient: () => ({ addCollection: mockAddCollection }),
-  createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
-  deleteFile: (id: string) => mockDeleteFile(id),
-  draftsStore: jest.requireActual('svelte/store').writable({}),
-  DraftController: { save: (key: string, attachments: unknown) => mockSaveDraft(key, attachments), remove: jest.fn() },
-  MessageBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
-}))
+jest.mock('@hcengineering/presentation', () => {
+  const store = jest.requireActual<typeof import('svelte/store')>('svelte/store').writable<Record<string, unknown>>({})
+  return {
+    calculateContentSha256: mockDigest,
+    getClient: () => ({ addCollection: mockAddCollection }),
+    createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
+    deleteFile: (id: string) => mockDeleteFile(id),
+    draftsStore: store,
+    DraftController: {
+      save: (key: string, attachments: unknown) => {
+        mockSaveDraft(key, attachments)
+        store.set({ [key]: attachments })
+      },
+      remove: () => store.set({})
+    },
+    MessageBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
+  }
+})
 jest.mock('@hcengineering/analytics', () => ({}))
 jest.mock('@hcengineering/view', () => ({}))
 jest.mock('@hcengineering/workbench', () => ({}))
@@ -125,6 +135,7 @@ async function waitForChoice (): Promise<Choice> {
 }
 
 beforeEach(() => {
+  draftsStore.set({})
   jest.clearAllMocks()
   mockChoices.length = 0
 })
