@@ -20,6 +20,11 @@ Changelog.
   port are explicitly allowed. Inline `data:` and `blob:` images remain supported.
 - File preview availability checkers must resolve to `true`; `undefined`, `false`, missing resources, and failures
   make that viewer unavailable and allow the next matching viewer to be selected.
+- Notification defaults: activity comments and status changes of issues, applicants, leads and controlled documents
+  are now sent by email by default. When the transactor has a mail service (`MAIL_URL`), card messages and controlled
+  document reviews are sent by email only and no longer as push notifications by default. Without a mail service, the
+  push defaults stay as they were. This also applies to existing users who have not changed these settings. Personal
+  and workspace settings keep priority, so users can turn push on or email off in their notification settings.
 
 ## [0.7.423] - 2026-05-10
 
