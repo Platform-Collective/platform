@@ -22,7 +22,8 @@ describe('hardware Enter on Android Chromium', () => {
     editor = new Editor({
       element: document.createElement('div'),
       content: '<p>Draft</p>',
-      extensions: [StarterKit, HandleSubmitExtension.configure({ submit })]
+      // The editor kit replaces the starter hard break, which would claim Mod+Enter.
+      extensions: [StarterKit.configure({ hardBreak: false }), HandleSubmitExtension.configure({ submit })]
     })
   }
 
