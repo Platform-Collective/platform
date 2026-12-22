@@ -29,7 +29,7 @@
     combineActivityMessages,
     sortActivityMessages
   } from '@hcengineering/activity-resources'
-  import activity, { ActivityMessage, DisplayActivityMessage, DocUpdateMessage } from '@hcengineering/activity'
+  import activity, { DisplayActivityMessage, DocUpdateMessage } from '@hcengineering/activity'
   import { Action, Component } from '@hcengineering/ui'
   import { getActions } from '@hcengineering/view-resources'
   import { getResource } from '@hcengineering/platform'
@@ -45,23 +45,16 @@
   const senderFallback = writable<ActivityPreviewSenderFallback | undefined>()
   setContext(activityPreviewSenderFallback, senderFallback)
 
+  let viewlet: ActivityNotificationViewlet | undefined = undefined
+  let displayMessage: DisplayActivityMessage | undefined = undefined
+  let actions: Action[] = []
+
+  $: displayMessage = combineActivityMessages(sortActivityMessages(value.combinedMessages))[0]
   $: senderFallback.set(
     displayMessage === undefined
       ? undefined
       : { messageId: displayMessage._id, label: inboxSenderFallback(value, displayMessage) }
   )
-
-  let viewlet: ActivityNotificationViewlet | undefined = undefined
-  let displayMessage: DisplayActivityMessage | undefined = undefined
-  let actions: Action[] = []
-
-  $: void updateDisplayMessage(value.combinedMessages)
-
-  async function updateDisplayMessage(messages: ActivityMessage[]): Promise<void> {
-    const combinedMessages = combineActivityMessages(sortActivityMessages(messages))
-
-    displayMessage = combinedMessages[0]
-  }
 
   $: void getAllActions(value).then((res) => {
     actions = res
