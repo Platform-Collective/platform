@@ -27,7 +27,13 @@
 
   import { editingMessageStore, messageInFocus } from '../activity'
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
-  import { canGroupMessages, getActivityNewestFirst, getMessageFromLoc, getSpace, isClearedMessageTarget } from '../utils'
+  import {
+    canGroupMessages,
+    getActivityNewestFirst,
+    getMessageFromLoc,
+    getSpace,
+    isClearedMessageTarget
+  } from '../utils'
   import ActivityMessagePresenter from './activity-message/ActivityMessagePresenter.svelte'
   import ActivityExtensionComponent from './ActivityExtension.svelte'
   import ActivityFilter from './ActivityFilter.svelte'
