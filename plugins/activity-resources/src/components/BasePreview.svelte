@@ -150,10 +150,7 @@
           {:else if hasSenderFallback}
             <span class="overflow-label">
               {#if person}
-                <ComponentExtensions
-                  extension={activity.extension.ActivityEmployeePresenter}
-                  props={{ person }}
-                />
+                <ComponentExtensions extension={activity.extension.ActivityEmployeePresenter} props={{ person }} />
               {:else if senderFallback !== undefined}
                 <Label label={senderFallback} />
               {/if}
