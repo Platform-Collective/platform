@@ -9,6 +9,7 @@ import {
   listColumns,
   mergeColumnContent,
   mergeColumnModels,
+  splitColumns,
   type ListColumnLayout
 } from '../components/list/list-columns'
 
@@ -30,7 +31,9 @@ const layout: ListColumnLayout = {
   compactWidths: { summary: 80, identifier: 80 },
   flexibleKey: 'summary',
   defaults: { summary: 144, identifier: 96 },
-  widths: { identifier: 128 }
+  widths: { identifier: 128 },
+  importance: ['summary', 'identifier', 'due', 'component'],
+  required: 2
 }
 
 describe('list column layout', () => {
@@ -41,8 +44,8 @@ describe('list column layout', () => {
   const model = [identifier, title, spacer, component]
 
   it('uses the configured presenter keys and excludes the category column and layout spacer', () => {
-    expect(listColumns(model, 'status', layout).map(columnKey)).toEqual(['identifier', 'summary', 'component'])
-    expect(listColumns(model, 'component', layout).map(columnKey)).toEqual(['identifier', 'summary'])
+    expect(listColumns(model, 'status').map(columnKey)).toEqual(['identifier', 'summary', 'component'])
+    expect(listColumns(model, 'component').map(columnKey)).toEqual(['identifier', 'summary'])
     expect(columnWidth(columnKey(identifier), layout)).toBe(128)
     expect(columnFlex(columnKey(title), layout)).toBe(true)
   })
@@ -60,7 +63,7 @@ describe('list column layout', () => {
 
   it('shows a column as soon as one row has content for it, and always shows the title', () => {
     const shown = (filled?: ReadonlySet<string>): string[] =>
-      listColumns(model, 'status', layout)
+      listColumns(model, 'status')
         .map(columnKey)
         .filter((key) => hasColumnContent(key, { ...layout, filled }))
     expect(shown()).toEqual(['identifier', 'summary', 'component'])
@@ -73,10 +76,35 @@ describe('list column layout', () => {
     ])
   })
 
-  it('fits essential columns on narrow panels without overwriting the desktop widths', () => {
+  it('moves the least important columns out of the row until the title has enough room', () => {
+    const columns = [identifier, field('due'), title, field('other'), component]
+    const split = (available: number | undefined, extra: Partial<ListColumnLayout> = {}): string[][] => {
+      const { shown, overflow } = splitColumns(columns, { ...layout, available, ...extra })
+      return [shown.map(columnKey), overflow.map(columnKey)]
+    }
+    const all = ['identifier', 'due', 'summary', 'other', 'component']
+    // Controls and padding 56, columns 128 + 88 + 144 + 88 + 88, gaps 5 * 8.
+    expect(split(632)).toEqual([all, []])
+    expect(split(undefined)).toEqual([all, []])
+    expect(split(631)).toEqual([['identifier', 'due', 'summary', 'component'], ['other']])
+    expect(split(480)).toEqual([
+      ['identifier', 'due', 'summary'],
+      ['other', 'component']
+    ])
+    expect(split(100)).toEqual([
+      ['identifier', 'summary'],
+      ['due', 'other', 'component']
+    ])
+    // Columns without content need no room.
+    expect(split(480, { filled: new Set(['identifier', 'component']) })).toEqual([
+      ['identifier', 'summary', 'component'],
+      []
+    ])
+  })
+
+  it('uses fixed widths on narrow panels without overwriting the desktop widths', () => {
     const resized = { ...layout, widths: { ...layout.widths, summary: 250 } }
     const compact = { ...resized, compact: true }
-    expect(listColumns(model, 'status', compact).map(columnKey)).toEqual(['identifier', 'summary'])
     expect(columnWidth(columnKey(title), compact)).toBe(80)
     expect(columnWidth(columnKey(title), resized)).toBe(250)
     expect(columnFlex(columnKey(title), compact)).toBe(true)

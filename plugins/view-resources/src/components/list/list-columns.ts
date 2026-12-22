@@ -5,8 +5,15 @@ import type { Readable } from 'svelte/store'
 
 /** @public */
 export interface ListColumnLayout {
+  /** Narrow panel: fixed widths without resize handles. */
   compact: boolean
   compactWidths: Readonly<Record<string, number>>
+  /** Width of the list in pixels. Columns that do not fit move to the "Show more" panel. */
+  available?: number
+  /** Column keys, the most important first. Unknown columns come last. */
+  importance: readonly string[]
+  /** How many of the first columns in `importance` always stay in the row. */
+  required: number
   flexibleKey: string
   defaults: Readonly<Record<string, number>>
   widths: Readonly<Record<string, number>>
@@ -30,23 +37,50 @@ export function columnKey (field: string | BuildModelKey): string {
   return typeof field === 'string' ? field : (field.displayProps?.key ?? (field.key || field.label || ''))
 }
 
-export function listColumns (
-  model: AttributeModel[],
-  groupByKey: string | undefined,
-  layout: ListColumnLayout
-): AttributeModel[] {
-  return model.filter((field) => {
-    const key = columnKey(field)
-    return (
+export function listColumns (model: AttributeModel[], groupByKey: string | undefined): AttributeModel[] {
+  return model.filter(
+    (field) =>
       field.displayProps?.grow !== true &&
-      (groupByKey === undefined || field.displayProps?.excludeByKey !== groupByKey) &&
-      (!layout.compact || Object.hasOwn(layout.compactWidths, key))
-    )
-  })
+      (groupByKey === undefined || field.displayProps?.excludeByKey !== groupByKey)
+  )
 }
 
 export function hasColumnContent (key: string, layout: ListColumnLayout): boolean {
-  return layout.compact || layout.filled === undefined || key === layout.flexibleKey || layout.filled.has(key)
+  return layout.filled === undefined || key === layout.flexibleKey || layout.filled.has(key)
+}
+
+const CONTROLS_WIDTH = 32
+const COLUMN_GAP = 8
+const ROW_PADDING = 24
+const MORE_BUTTON_WIDTH = 28
+
+/**
+ * Splits the columns with content into those that fit next to the title and those for the "Show more" panel.
+ * The title takes the rest of the row, so without this it would shrink or the row would scroll.
+ */
+export function splitColumns (
+  columns: AttributeModel[],
+  layout: ListColumnLayout
+): { shown: AttributeModel[], overflow: AttributeModel[] } {
+  const filled = columns.filter((field) => hasColumnContent(columnKey(field), layout))
+  if (layout.available === undefined) return { shown: filled, overflow: [] }
+
+  const rank = (field: AttributeModel): number => {
+    const index = layout.importance.indexOf(columnKey(field))
+    return index === -1 ? layout.importance.length : index
+  }
+  let width = CONTROLS_WIDTH + ROW_PADDING
+  for (const field of filled) width += columnWidth(columnKey(field), layout) + COLUMN_GAP
+  if (width <= layout.available) return { shown: filled, overflow: [] }
+
+  width += MORE_BUTTON_WIDTH
+  const removed = new Set<AttributeModel>()
+  for (const field of [...filled].reverse().sort((a, b) => rank(b) - rank(a))) {
+    if (width <= layout.available || rank(field) < layout.required) break
+    removed.add(field)
+    width -= columnWidth(columnKey(field), layout) + COLUMN_GAP
+  }
+  return { shown: filled.filter((it) => !removed.has(it)), overflow: filled.filter((it) => removed.has(it)) }
 }
 
 /** @public */
@@ -113,9 +147,9 @@ export function columnFlex (key: string, layout: ListColumnLayout): boolean {
   return key === layout.flexibleKey && (layout.compact || layout.widths[key] === undefined)
 }
 
-export function minimumRowWidth (columns: AttributeModel[], layout: ListColumnLayout): string {
+export function minimumRowWidth (columns: AttributeModel[], layout: ListColumnLayout, overflow: boolean): string {
   const widths = columns.reduce((sum, field) => sum + columnWidth(columnKey(field), layout), 0)
-  return `calc(${widths + 32}px + ${(layout.compact ? 3.25 : 1.5) + columns.length * 0.5}rem + 2px)`
+  return `calc(${widths + CONTROLS_WIDTH}px + ${(overflow ? 3.25 : 1.5) + columns.length * 0.5}rem + 2px)`
 }
 
 /** @public */

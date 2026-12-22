@@ -44,30 +44,49 @@
   export let createItemDialogProps: Record<string, any> | undefined = undefined
 
   export let adjustableColumns = false
+  export let listWidth: number | undefined = undefined
 
   const columnLayout = writable<ListColumnLayout | undefined>(undefined)
   setContext(listColumnLayoutKey, columnLayout)
 
-  const compactWidths = { subissue: 80, substatus: 52, subtitle: 80 }
   // Most cells show an icon or a short value, so the title keeps as much room as possible.
   const defaultWidths = {
     priority: 52,
-    subissue: 80,
+    subissue: 72,
     substatus: 48,
     subkind: 48,
-    subtitle: 200,
+    subtitle: 240,
     [tracker.string.SubIssues]: 64,
     subcomments: 48,
     subattachments: 48,
-    labels: 88,
+    labels: 80,
     submilestone: 88,
     subcomponent: 88,
     subdueDate: 72,
     subpredecessors: 104,
     subestimation: 64,
     submodified: 64,
-    assignee: 48
+    assignee: 56
   }
+  const compactWidths = { ...defaultWidths, subissue: 64, subtitle: 120 }
+  const importance = [
+    'subtitle',
+    'subissue',
+    'substatus',
+    'priority',
+    'assignee',
+    'subdueDate',
+    'labels',
+    'subestimation',
+    tracker.string.SubIssues,
+    'subcomments',
+    'submilestone',
+    'subcomponent',
+    'subkind',
+    'submodified',
+    'subattachments',
+    'subpredecessors'
+  ]
   const rowContent = new Map<HTMLElement, ReadonlySet<string>>()
   let filled: ReadonlySet<string> = new Set()
   let contentTimer: number | undefined
@@ -103,6 +122,9 @@
     ? {
         compact: compactMode,
         compactWidths,
+        available: listWidth,
+        importance,
+        required: 3,
         flexibleKey: 'subtitle',
         defaults: defaultWidths,
         widths: { ...savedWidths, ...previewWidth },

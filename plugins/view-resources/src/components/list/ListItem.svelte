@@ -34,12 +34,11 @@
     columnFlex,
     columnKey,
     columnWidth,
-    hasColumnContent,
     listColumnLayoutKey,
     listColumns,
     minimumRowWidth,
+    splitColumns,
     trackColumnContent,
-    type ListColumnLayout,
     type ListColumnLayoutStore
   } from './list-columns'
 
@@ -90,20 +89,12 @@
   }
 
   const columnLayout = getContext<ListColumnLayoutStore | undefined>(listColumnLayoutKey) ?? readable(undefined)
-  $: columns = $columnLayout === undefined ? [] : listColumns(columnModel ?? model, groupByKey, $columnLayout)
-  $: layout = $columnLayout
-  $: shownColumns =
-    layout === undefined
-      ? []
-      : columns.filter((field) => hasColumnContent(columnKey(field), layout as ListColumnLayout))
+  $: columns = $columnLayout === undefined ? [] : listColumns(columnModel ?? model, groupByKey)
+  $: split = $columnLayout === undefined ? undefined : splitColumns(columns, $columnLayout)
+  $: shownColumns = new Set(split?.shown)
   $: columnFields = columnModel === undefined ? undefined : new Map(model.map((field) => [columnKey(field), field]))
   let showOverflow = false
-  $: overflowFields =
-    $columnLayout?.compact === true
-      ? listColumns(model, groupByKey, { ...$columnLayout, compact: false }).filter(
-          (field) => !columns.some((column) => columnKey(column) === columnKey(field))
-        )
-      : []
+  $: overflowFields = (split?.overflow ?? []).map((field) => columnFields?.get(columnKey(field)) ?? field)
 
   $: mobile = $deviceInfo.isMobile
   $: needCompact =
@@ -126,12 +117,14 @@
   class="listGrid antiList__row row flex-gap-2 flex-grow"
   class:compactMode
   class:column-layout={$columnLayout !== undefined}
-  class:compact-columns={$columnLayout?.compact === true}
+  class:compact-columns={overflowFields.length > 0}
   class:checking={checked}
   class:mListGridSelected={selected}
   class:last
   class:lastCat
-  style:min-width={$columnLayout === undefined ? undefined : minimumRowWidth(shownColumns, $columnLayout)}
+  style:min-width={$columnLayout === undefined
+    ? undefined
+    : minimumRowWidth(split?.shown ?? [], $columnLayout, overflowFields.length > 0)}
   style:visibility={dragHidden ? 'hidden' : undefined}
   draggable={true}
   on:contextmenu
@@ -177,7 +170,7 @@
       <div
         class="column-cell"
         class:flexible={columnFlex(key, $columnLayout)}
-        class:empty={!hasColumnContent(key, $columnLayout)}
+        class:empty={!shownColumns.has(column)}
         data-column-key={key}
         style:min-width={columnWidth(key, $columnLayout) + 'px'}
       >
@@ -211,7 +204,7 @@
       </button>
       <div class="hidden-panel compact-panel" class:shown={showOverflow} hidden={!showOverflow}>
         <div class="scroll-box gap-2">
-          {#each overflowFields as attributeModel (attributeModel)}
+          {#each showOverflow ? overflowFields : [] as attributeModel (attributeModel)}
             <ListPresenter
               {docObject}
               {attributeModel}
@@ -406,7 +399,7 @@
     &.flexible {
       flex-grow: 1;
     }
-    // Still rendered, so that the column appears as soon as a cell gets content.
+    // Still rendered, so that the column appears as soon as a cell gets content or there is room for it.
     &.empty {
       position: absolute;
       width: 0;

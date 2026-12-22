@@ -1,18 +1,21 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
   import { generateId } from '@hcengineering/core'
+  import type { IntlString } from '@hcengineering/platform'
+  import { getClient } from '@hcengineering/presentation'
   import { Label, tooltip } from '@hcengineering/ui'
   import type { AttributeModel } from '@hcengineering/view'
+  import { getKeyLabel } from '../../utils'
   import ColumnResizeHandle from '../ColumnResizeHandle.svelte'
   import {
     columnFlex,
     columnKey,
     columnWidth,
-    hasColumnContent,
     listColumns,
     MAX_COLUMN_WIDTH,
     minimumRowWidth,
     MIN_COLUMN_WIDTH,
+    splitColumns,
     type ListColumnLayout
   } from './list-columns'
 
@@ -21,20 +24,29 @@
   export let layout: ListColumnLayout
 
   const id = generateId()
-  $: columns = listColumns(model, groupByKey, layout).filter((field) => hasColumnContent(columnKey(field), layout))
+  const client = getClient()
+  $: split = splitColumns(listColumns(model, groupByKey), layout)
+  $: columns = split.shown
+  $: hasOverflow = split.overflow.length > 0
+
+  // A column with its own presenter can come without a label.
+  function columnLabel(field: AttributeModel): IntlString {
+    return field.label ?? getKeyLabel(client, field._class, field.key, undefined)
+  }
 </script>
 
 <div
   class="listGrid row flex-gap-2 column-header"
-  class:compact-columns={layout.compact}
-  style:min-width={minimumRowWidth(columns, layout)}
+  class:compact-columns={hasOverflow}
+  style:min-width={minimumRowWidth(columns, layout, hasOverflow)}
 >
   <div class="controls" />
   {#each columns as field, index (field)}
     {@const key = columnKey(field)}
     {@const width = columnWidth(key, layout)}
     <div class="heading" class:flexible={columnFlex(key, layout)} data-column-key={key} style:min-width={`${width}px`}>
-      <span id={`${id}-${index}`} use:tooltip={{ label: field.label }}><Label label={field.label} /></span>
+      <span id={`${id}-${index}`} use:tooltip={{ label: columnLabel(field) }}><Label label={columnLabel(field)} /></span
+      >
       {#if key !== '' && !layout.compact && layout.resize !== undefined}
         <ColumnResizeHandle
           {width}

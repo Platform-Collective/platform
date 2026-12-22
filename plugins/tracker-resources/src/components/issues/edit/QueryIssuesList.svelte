@@ -189,6 +189,7 @@
           {viewOptions}
           {query}
           {adjustableColumns}
+          {listWidth}
           compactMode={listWidth <= 600}
           on:docs
         />
