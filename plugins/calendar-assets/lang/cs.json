@@ -50,7 +50,7 @@
     "FinishInBrowser": "Dokončete připojení v prohlížeči.",
     "ConnectionSucceeded": "Kalendář Google je připojen.",
     "ConnectionCanceled": "Připojení bylo zrušeno. Zvolte Připojit a zkuste to znovu.",
-    "ReturnToHuly": "Zavřete tuto kartu a vraťte se do Huly.",
+    "ReturnToHuly": "Zavřete tuto kartu a vraťte se do {title}.",
     "ConnectCalendar": "Připojit účet Google Kalendáře",
     "FailedToConnect": "Nepodařilo se připojit ke Kalendáři Google. Zkuste to prosím později.",
     "EditRecEvent": "Upravit opakující se událost",

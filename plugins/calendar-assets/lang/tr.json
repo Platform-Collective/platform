@@ -50,7 +50,7 @@
     "FinishInBrowser": "Bağlantıyı tarayıcınızda tamamlayın.",
     "ConnectionSucceeded": "Google Takvim bağlandı.",
     "ConnectionCanceled": "Bağlantı iptal edildi. Tekrar denemek için Bağlan’ı seçin.",
-    "ReturnToHuly": "Bu sekmeyi kapatıp Huly’ye dönün.",
+    "ReturnToHuly": "Bu sekmeyi kapatıp {title}’ye dönün.",
     "ConnectCalendar": "Google Takvim hesabını bağla",
     "FailedToConnect": "Google Takvim’e bağlanılamadı. Lütfen daha sonra tekrar deneyin.",
     "EditRecEvent": "Tekrarlanan etkinliği düzenle",

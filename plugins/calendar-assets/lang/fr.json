@@ -50,7 +50,7 @@
     "FinishInBrowser": "Terminez la connexion dans votre navigateur.",
     "ConnectionSucceeded": "Google Agenda est connecté.",
     "ConnectionCanceled": "Connexion annulée. Sélectionnez « Connecter » pour réessayer.",
-    "ReturnToHuly": "Fermez cet onglet et revenez à Huly.",
+    "ReturnToHuly": "Fermez cet onglet et revenez à {title}.",
     "ConnectCalendar": "Connecter le compte Google Calendar",
     "FailedToConnect": "Impossible de se connecter à Google Agenda. Veuillez réessayer plus tard.",
     "EditRecEvent": "Modifier l'événement récurrent",

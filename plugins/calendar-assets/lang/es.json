@@ -50,7 +50,7 @@
     "FinishInBrowser": "Termina de conectar en tu navegador.",
     "ConnectionSucceeded": "Google Calendar está conectado.",
     "ConnectionCanceled": "Se ha cancelado la conexión. Selecciona Conectar para volver a intentarlo.",
-    "ReturnToHuly": "Cierra esta pestaña y vuelve a Huly.",
+    "ReturnToHuly": "Cierra esta pestaña y vuelve a {title}.",
     "ConnectCalendar": "Conectar cuenta de Google Calendar",
     "FailedToConnect": "No se pudo conectar con Google Calendar. Inténtalo de nuevo más tarde.",
     "EditRecEvent": "Editar evento recurrente",

@@ -4,8 +4,9 @@
 //
 -->
 <script lang="ts">
+  import { getMetadata } from '@hcengineering/platform'
   import presentation from '@hcengineering/presentation'
-  import { Button, Label } from '@hcengineering/ui'
+  import ui, { Button, Label } from '@hcengineering/ui'
   import { onMount } from 'svelte'
   import calendar from '../plugin'
 
@@ -38,7 +39,7 @@
     {:else}
       <p role="status"><Label label={calendar.string.ConnectionSucceeded} /></p>
     {/if}
-    <p><Label label={calendar.string.ReturnToHuly} /></p>
+    <p><Label label={calendar.string.ReturnToHuly} params={{ title: getMetadata(ui.metadata.PlatformTitle) }} /></p>
     {#if hasOpener}
       <Button label={presentation.string.Close} kind="primary" on:click={() => window.close()} />
     {/if}

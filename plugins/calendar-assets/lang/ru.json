@@ -50,7 +50,7 @@
     "FinishInBrowser": "Завершите подключение в браузере.",
     "ConnectionSucceeded": "Google Календарь подключён.",
     "ConnectionCanceled": "Подключение отменено. Выберите «Подключить», чтобы попробовать снова.",
-    "ReturnToHuly": "Закройте эту вкладку и вернитесь в Huly.",
+    "ReturnToHuly": "Закройте эту вкладку и вернитесь в {title}.",
     "ConnectCalendar": "Подключить Google Календарь",
     "FailedToConnect": "Не удалось подключиться к Google Календарю. Попробуйте позже.",
     "EditRecEvent": "Изменение повторяющегося события",
