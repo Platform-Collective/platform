@@ -273,6 +273,7 @@ client.onConnectionEvent((event) => {
 
 - Subscribing sends nothing to the server.
 - Transactions contain user data. Do not log them.
+- A listener that throws or rejects does not affect the others. The client logs only that a listener failed, without the error, so handle errors inside the listener if you need the details.
 - After `close()` no listener is called.
 
 ### Documents API

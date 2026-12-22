@@ -51,11 +51,11 @@ export interface SubscriptionOperations {
 }
 
 /**
- * Listeners isolated from each other: one that throws does not stop the others.
+ * Listeners isolated from each other: one that throws or rejects does not stop the others.
  * @internal
  */
 export class ListenerSet<T> {
-  private readonly listeners = new Set<(value: T) => void>()
+  private readonly listeners = new Set<(value: T) => unknown>()
   private closed = false
 
   constructor (
@@ -64,7 +64,7 @@ export class ListenerSet<T> {
     private readonly copy: (value: T) => T = (value) => value
   ) {}
 
-  add (listener: (value: T) => void): Unsubscribe {
+  add (listener: (value: T) => unknown): Unsubscribe {
     if (typeof listener !== 'function') {
       throw new TypeError(`${this.name} listener must be a function`)
     }
@@ -72,9 +72,8 @@ export class ListenerSet<T> {
       return () => {}
     }
     // Wrap, so the same function can be added twice.
-    const entry = (value: T): void => {
-      listener(value)
-    }
+    // Return the result: an async listener is assignable here, and its promise must be observed.
+    const entry = (value: T): unknown => listener(value)
     this.listeners.add(entry)
     return () => {
       this.listeners.delete(entry)
@@ -87,12 +86,19 @@ export class ListenerSet<T> {
     for (const listener of Array.from(this.listeners)) {
       if (!this.listeners.has(listener)) continue
       try {
-        listener(this.copy(value))
-      } catch (err: any) {
-        // Log the error only, not the value.
-        console.error(`api-client: ${this.name} listener failed`, err)
+        // Not awaited, so a slow listener does not delay the others.
+        Promise.resolve(listener(this.copy(value))).catch(() => {
+          this.reportFailure()
+        })
+      } catch {
+        this.reportFailure()
       }
     }
+  }
+
+  private reportFailure (): void {
+    // Do not log the error: it may contain the emitted value, which carries user data.
+    console.error(`api-client: ${this.name} listener failed`)
   }
 
   /** Drops all listeners; later calls do nothing. */

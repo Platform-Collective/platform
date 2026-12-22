@@ -131,16 +131,38 @@ describe('ListenerSet', () => {
     expect(b).toHaveBeenCalledWith(1)
   })
 
-  it('does not log the emitted value when a listener fails', () => {
-    const set = new ListenerSet<{ secret: string }>('test')
-    set.add(() => {
+  it('observes a rejected async listener without delaying the others', async () => {
+    const set = new ListenerSet<number>('test')
+    const b = jest.fn()
+    set.add(async () => {
       throw new Error('boom')
+    })
+    set.add(b)
+
+    set.emit(1)
+
+    // Still synchronous: nothing is awaited before the second listener.
+    expect(b).toHaveBeenCalledWith(1)
+
+    // Jest fails the test if the rejection is left unhandled.
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(errorSpy.mock.calls).toEqual([['api-client: test listener failed']])
+  })
+
+  it('logs only the listener category when a listener fails', async () => {
+    const set = new ListenerSet<{ secret: string }>('test')
+    set.add((value) => {
+      throw new Error(value.secret)
+    })
+    set.add(async (value) => {
+      throw new Error(value.secret)
     })
 
     set.emit({ secret: 'private message text' })
+    await new Promise((resolve) => setImmediate(resolve))
 
-    expect(errorSpy).toHaveBeenCalledTimes(1)
-    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('private message text')
+    // Exact arguments: JSON.stringify would omit the message of an Error.
+    expect(errorSpy.mock.calls).toEqual([['api-client: test listener failed'], ['api-client: test listener failed']])
   })
 
   it('does not call a listener removed by an earlier listener in the same emit', () => {
