@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Attachment } from '@hcengineering/attachment'
-import type { AttachedData, Blob, Markup, Ref } from '@hcengineering/core'
+import type { AttachedData, Blob, Markup, Ref, Timestamp } from '@hcengineering/core'
 import { getMetadata, setPlatformStatus, Severity, Status } from '@hcengineering/platform'
 import presentation, {
   authorizationHeaders,
@@ -91,13 +91,34 @@ function updateAttachmentReferences (
   return node
 }
 
+export interface MessageIssueQuote {
+  message: Markup
+  author: string
+  createdOn?: Timestamp
+}
+
+function quoteMessage ({ message, author, createdOn }: MessageIssueQuote): MarkupNode {
+  const date = createdOn !== undefined ? new Date(createdOn).toLocaleString() : ''
+  const heading = [author, date].filter(Boolean).join(' • ')
+  return {
+    type: MarkupNodeType.blockquote,
+    content: [
+      ...(heading !== ''
+        ? [{ type: MarkupNodeType.paragraph, content: [{ type: MarkupNodeType.text, text: heading }] }]
+        : []),
+      ...(markupToJSON(message).content?.flatMap(referencesToText) ?? [])
+    ]
+  }
+}
+
 /** Prepare an issue from message markup, preserving its content and a link to the source. */
 export function getMessageIssueData (
   message: Markup,
   sourceUrl: string,
   sourceLabel: string,
   fallbackTitle: string,
-  attachments: Array<AttachedData<Attachment>> = []
+  attachments: Array<AttachedData<Attachment>> = [],
+  quotes: MessageIssueQuote[] = []
 ): MessageIssueData {
   const parsed = markupToJSON(message)
   const doc = { ...parsed, content: parsed.content?.flatMap(referencesToText) }
@@ -107,7 +128,6 @@ export function getMessageIssueData (
       omission !== undefined ? [file] : []
     )
   )
-  updateAttachmentReferences(doc, new Map<Ref<Blob>, Ref<Blob>>(), omittedFiles)
   const firstLine =
     messageText(doc)
       .split(/\r?\n/)
@@ -119,13 +139,17 @@ export function getMessageIssueData (
       ? characters.slice(0, MESSAGE_ISSUE_TITLE_LIMIT - 1).join('') + '…'
       : firstLine
 
+  const content = quotes.length > 0 ? quotes.map(quoteMessage) : (doc.content ?? [])
+  const description: MarkupNode = { ...doc, content }
+  updateAttachmentReferences(description, new Map<Ref<Blob>, Ref<Blob>>(), omittedFiles)
+
   return {
     title,
     sourceAttachments,
     description: jsonToMarkup({
-      ...doc,
+      ...description,
       content: [
-        ...(doc.content ?? []),
+        ...(description.content ?? []),
         {
           type: MarkupNodeType.paragraph,
           content: [

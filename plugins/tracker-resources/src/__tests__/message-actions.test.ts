@@ -56,8 +56,7 @@ jest.mock('@hcengineering/ui', () => ({
   showPopup: jest.fn()
 }))
 jest.mock('@hcengineering/contact-resources', () => ({
-  getPersonByPersonId: jest.fn(async () => null),
-  getSocialIdByPersonId: jest.fn(async () => null)
+  getPersonsByPersonIds: jest.fn(async () => new Map())
 }))
 jest.mock('@hcengineering/chunter-resources', () => ({ getMessageLink: jest.fn() }))
 
@@ -150,7 +149,7 @@ describe('create issue message actions', () => {
     jest.mocked(getCurrentResolvedLocation).mockReturnValue({ path: ['workbench', 'workspace', 'tracker'] })
     jest.mocked(locationToUrl).mockReturnValue('/workbench/workspace/inbox/card-id?message=source')
     jest.mocked(getClient).mockReturnValue(client as ReturnType<typeof getClient>)
-    findAll.mockResolvedValue([])
+    findAll.mockImplementation(async () => [])
     jest
       .mocked(createMessagesQuery)
       .mockReturnValue(communicationQuery as unknown as ReturnType<typeof createMessagesQuery>)
@@ -168,7 +167,7 @@ describe('create issue message actions', () => {
 
   it('opens the standard dialog for chat and activity comments without writing to the source', async () => {
     const file = { name: 'file.txt', file: 'blob-id', type: 'text/plain', size: 10, lastModified: 0 }
-    findAll.mockResolvedValue([{ ...file, _id: 'attachment-id', attachedTo: legacyMessage._id }])
+    findAll.mockResolvedValueOnce([]).mockResolvedValue([{ ...file, _id: 'attachment-id', attachedTo: legacyMessage._id }])
 
     await createIssueFromMessage(legacyMessage)
 
@@ -184,7 +183,7 @@ describe('create issue message actions', () => {
       },
       'top'
     )
-    expect(findAll).toHaveBeenCalledWith(expect.anything(), { attachedTo: legacyMessage._id })
+    expect(findAll).toHaveBeenCalledWith(expect.anything(), { attachedTo: { $in: [legacyMessage._id] } })
   })
 
   it('prefills communication text and blob attachments, excluding link previews and applets', async () => {
@@ -285,6 +284,11 @@ describe('create issue message actions', () => {
     expect(content.slice(0, -1)).toHaveLength(3)
     expect(content[1]?.content?.[1]?.content?.[0]?.text).toBe('First page reply')
     expect(content[2]?.content?.[1]?.content?.[0]?.text).toBe('Second page reply')
+    expect(content[3]?.content?.[0]?.marks?.[0]?.attrs?.href).toBe(
+      'https://huly.example/workbench/workspace/inbox/card-id?message=source'
+    )
+    expect(loadNextPage).toHaveBeenCalledTimes(1)
+    expect(communicationQuery.unsubscribe).toHaveBeenCalledTimes(1)
   })
 
   describe.each(['chat', 'communication'])('saving from %s', (kind) => {
@@ -348,7 +352,7 @@ describe('create issue message actions', () => {
         )
       })
       if (kind === 'chat') {
-        findAll.mockResolvedValue(source)
+        findAll.mockResolvedValueOnce([]).mockResolvedValue(source)
         const inlineMessage: ChatMessage = {
           ...legacyMessage,
           message: JSON.stringify({
