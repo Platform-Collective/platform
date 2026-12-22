@@ -1,4 +1,4 @@
-import { hashAttrs, isEmptyMarkup, jsonToMarkup, stripHash } from '../utils'
+import { hashAttrs, isEmptyMarkup, jsonToMarkup, markupToText, stripHash, stripTags } from '../utils'
 import { MarkupNodeType } from '../model'
 import { nodeDoc, nodeGif, nodeParagraph, nodeText } from '../dsl'
 
@@ -75,5 +75,29 @@ describe('isEmptyMarkup with a gif node', () => {
   it('should report undefined and the empty string as empty', () => {
     expect(isEmptyMarkup(undefined)).toBe(true)
     expect(isEmptyMarkup('')).toBe(true)
+  })
+})
+
+describe('line breaks in plain text', () => {
+  const lineBreak = { type: MarkupNodeType.hard_break }
+  const markup = jsonToMarkup(
+    nodeDoc(nodeParagraph(nodeText('first'), lineBreak, nodeText('second')), nodeParagraph(nodeText('third')))
+  )
+
+  it('keeps lines apart in markupToText', () => {
+    expect(markupToText(markup)).toBe('first\nsecond\n\nthird')
+  })
+
+  it('separates lines with one space in stripTags', () => {
+    expect(stripTags(markup)).toBe('first second third')
+    expect(stripTags(markup, 8)).toBe('first se…')
+  })
+
+  it('adds no extra space around repeated, leading and trailing breaks', () => {
+    const breaks = jsonToMarkup(
+      nodeDoc(nodeParagraph(lineBreak, nodeText('first'), lineBreak, lineBreak, nodeText('second'), lineBreak))
+    )
+    expect(stripTags(breaks).trim()).toBe('first second')
+    expect(markupToText(breaks)).toBe('first\n\nsecond')
   })
 })

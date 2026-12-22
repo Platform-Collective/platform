@@ -180,7 +180,8 @@ export function stripTags (markup: Markup, textLimit = 0): string {
       node.type === MarkupNodeType.table ||
       node.type === MarkupNodeType.doc ||
       node.type === MarkupNodeType.blockquote ||
-      node.type === MarkupNodeType.callout
+      node.type === MarkupNodeType.callout ||
+      node.type === MarkupNodeType.hard_break
     ) {
       if (textParts.length > 0 && textParts[textParts.length - 1] !== WHITESPACE) {
         textParts.push(WHITESPACE)
@@ -209,6 +210,8 @@ export function markupToText (markup: Markup): string {
       }
     } else if (node.type === MarkupNodeType.paragraph) {
       fragments.push('\n\n')
+    } else if (node.type === MarkupNodeType.hard_break) {
+      fragments.push('\n')
     }
     return true
   })
