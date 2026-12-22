@@ -158,7 +158,7 @@
 {#if parentIssue}
   <div class="flex root">
     {#each parentIssues as parent (parent._id)}
-      <div class="item clear-mins">
+      <div class="item parent">
         <!-- svelte-ignore a11y-click-events-have-key-events -->
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div
@@ -216,7 +216,11 @@
   $border: 1px solid var(--button-border-color);
 
   .root {
+    flex-wrap: wrap;
+    min-width: 0;
     max-width: fit-content;
+    // Hides the separator of the first link on a wrapped line.
+    overflow: hidden;
     line-height: 150%;
     border: $border;
     border-radius: 0.25rem;
@@ -229,8 +233,15 @@
         position: absolute;
         content: '';
         border-left: $border;
-        inset: 0.375rem auto;
+        inset: 0.375rem auto 0.375rem -1px;
       }
+    }
+
+    // Long titles are shortened first. The links wrap once a line has no room for this width.
+    .parent {
+      flex: 1 1 9rem;
+      min-width: 0;
+      max-width: max-content;
     }
   }
 
@@ -240,6 +251,7 @@
   }
 
   .parent-issue {
+    min-width: 0;
     padding: $padding;
 
     .issue-title {
