@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { ActivityMessage } from '@hcengineering/activity'
-import attachment from '@hcengineering/attachment'
+import attachment, { type Attachment } from '@hcengineering/attachment'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import communication, {
   type MessageActionFunction,
@@ -150,7 +150,7 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
             )
             if (signal.aborted) return undefined
             const uniqueReplies = [...new Map(result.slice(0, REPLY_LIMIT).map((reply) => [reply._id, reply])).values()]
-            const replyFiles =
+            const replyFiles: Attachment[] =
               uniqueReplies.length > 0
                 ? await client.findAll(
                     attachment.class.Attachment,
