@@ -118,6 +118,9 @@ export class TSessionManager implements SessionManager {
 
   sessions = new Map<string, { session: Session, socket: ConnectionSocket, tickHash: number }>()
   reconnectIds = new Set<string>()
+  // Users disconnected by doCloseAll(), whose online status is still to be reset. An entry is kept until
+  // a loaded instance of the workspace has checked whether the user came back.
+  private readonly pendingOffline = new Map<WorkspaceUuid, Map<AccountUuid, Session>>()
 
   maintenanceTimer: any
   timeMinutes = 0
@@ -174,6 +177,9 @@ export class TSessionManager implements SessionManager {
         ) {
           // Handle workspace messages
           this.workspaceInfoCache.delete(msg.workspace)
+        }
+        if (m.type === QueueWorkspaceEvent.Deleted) {
+          this.pendingOffline.delete(msg.workspace)
         }
       }
     )
@@ -1119,8 +1125,46 @@ export class TSessionManager implements SessionManager {
     )
     workspace.maintenance = upgrade
     this.workspaces.set(token.workspace, workspace)
+    if (!upgrade) {
+      this.schedulePendingOffline(workspace)
+    }
 
     return workspace
+  }
+
+  /**
+   * Users disconnected by doCloseAll() get `reconnectTimeout` after the workspace is loaded again to
+   * come back; then their status is set to offline, as close() does for an ordinary disconnect.
+   */
+  private schedulePendingOffline (workspace: Workspace): void {
+    const workspaceId = workspace.wsId.uuid
+    for (const [user, session] of this.pendingOffline.get(workspaceId) ?? []) {
+      workspace.tickHandlers.set(session.sessionId, {
+        ticks: this.timeouts.reconnectTimeout * ticksPerSecond,
+        operation: () => {
+          if (workspace.maintenance || workspace.closing !== undefined || this.maintenanceWorkspaces.has(workspaceId)) {
+            // The workspace is going away again: leave the entry to its next instance.
+            return
+          }
+          const pending = this.pendingOffline.get(workspaceId)
+          pending?.delete(user)
+          if (pending?.size === 0) {
+            this.pendingOffline.delete(workspaceId)
+          }
+          if (this.countUserSessions(workspace, user) > 0) {
+            return
+          }
+          void workspace
+            .with(async (pipeline) => {
+              await this.trySetStatus(workspace.context.newChild('status', {}), pipeline, session, false, workspaceId)
+            })
+            .catch((err) => {
+              Analytics.handleError(err)
+              this.ctx.error('failed to set user offline', { workspaceId, user, error: err })
+            })
+        }
+      })
+    }
   }
 
   private async trySetStatus (
@@ -1329,6 +1373,11 @@ export class TSessionManager implements SessionManager {
         this.sessions.delete(webSocket.id)
         const user = s.getUser()
         if (reason !== 'shutdown' && user !== systemAccountUuid && user !== guestAccount) {
+          if (this.doHandleTick) {
+            const pending = this.pendingOffline.get(workspace.wsId.uuid) ?? new Map<AccountUuid, Session>()
+            pending.set(user, s)
+            this.pendingOffline.set(workspace.wsId.uuid, pending)
+          }
           // Only the ignored socket (the caller of a forceClose request) survives doCloseAll.
           const remaining = sessions.filter(
             (it) => it[1].socket.id === ignoreSocket?.id && it[1].session.getUser() === user
