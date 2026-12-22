@@ -166,7 +166,8 @@ function fixture (
     onlyChanged: () => target.querySelector<HTMLInputElement>('input[aria-label="OnlyChangedNotifications"]')?.click(),
     hasText: (key) => target.textContent?.includes(key) ?? false,
     button: (key, channel) => {
-      const scope = channel === undefined ? target : target.querySelector(`input[aria-label="${channel}"]`)?.closest('.toggle')
+      const scope =
+        channel === undefined ? target : target.querySelector(`input[aria-label="${channel}"]`)?.closest('.toggle')
       return Array.from(scope?.querySelectorAll('button') ?? []).find((element) => element.textContent === key)
     },
     confirm: async () => {
