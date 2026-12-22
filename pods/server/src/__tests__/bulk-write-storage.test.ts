@@ -428,7 +428,8 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
   run('keeps a document whose parent was created in another teamspace after the check', async () => {
     const [parent, child] = [generateId(), generateId()]
     const spy = beforeNextGroup(async () => {
-      const other = await post('competing-parent', [{ space: otherTeamspace, documents: [page(parent, ROOT)] }], urls[1])
+      const group = { space: otherTeamspace, documents: [page(parent, ROOT)] }
+      const other = await post('competing-parent', [group], urls[1])
       expect(other[0].status).toBe('acknowledged')
     })
     try {

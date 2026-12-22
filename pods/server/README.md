@@ -46,7 +46,9 @@ The opt-in can restrict where documents are created. A subclass with its own opt
 - `spaceClass`: the space of the group must be of this class.
 - `parent`: names the attribute that refers to the parent, the class of the parent and the ID of the root. The
   attribute is required then. It must contain the root, a stored document of the same space, or a document that
-  the same group lists before the child with an `_id`. The server checks this right before the submission.
+  the same group lists before the child with an `_id`. The server checks this right before the submission. The
+  check does not lock the parent: if somebody moves it at the same moment, the document can end up below a parent
+  in another space.
 
 `document.class.Document` accepts only teamspaces and parents of the same teamspace. A group that breaks such a
 rule is `invalid`.
@@ -102,8 +104,9 @@ The server retains a receipt if any group is acknowledged or if a submitted grou
 outcome. A hidden ID collision on its own leaves no receipt. The process keeps at most 16 completed receipts of
 an account, counted over all of its workspaces, and has 1,024 places for the receipts of all accounts. When the account has 16 receipts or no place is free, a further completed write drops the oldest
 receipt of the same account. It never drops more than one, and requests of other accounts never drop a receipt.
-An account that writes a lot therefore has less than five minutes to replay a result. Requests that wrote
-nothing do not drop a receipt.
+An account that writes a lot therefore has less than five minutes to replay a result. Requests that were
+rejected before a write was submitted do not drop a receipt. A submitted group that ends as `unknown` keeps one
+and can drop another, even if none of its documents was stored.
 
 **A repeat without a receipt is executed as a new request.** Only the document IDs protect against duplicates
 then. Supply `_id` for every document of a request that you may repeat: the group then answers `exists` and

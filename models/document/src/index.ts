@@ -275,7 +275,7 @@ function defineDocument (builder: Builder): void {
   builder.mixin(document.class.Document, core.class.Class, core.mixin.BulkCreate, {
     enabled: true,
     spaceClass: document.class.Teamspace,
-    // Removing a document removes its children by their parent only, so a tree must not cross teamspaces.
+    // The navigator shows a document only below a parent of the same teamspace.
     parent: { attribute: 'parent', class: document.class.Document, root: document.ids.NoParent }
   })
 
