@@ -86,10 +86,16 @@ const loadWithProgress: (
 it('sorts the newest project first and finishes exact totals for all 32 projects', async () => {
   const { rows, findAll, client } = skewedProjects()
   const snapshots: Array<Map<Ref<Project>, ProjectIssueSummary>> = []
-  const result = await loadWithProgress(client, rows.map((row) => row._id), () => true, 2000, (summary) => {
-    expect(findAll).toHaveBeenCalledTimes(31)
-    snapshots.push(summary)
-  })
+  const result = await loadWithProgress(
+    client,
+    rows.map((row) => row._id),
+    () => true,
+    2000,
+    (summary) => {
+      expect(findAll).toHaveBeenCalledTimes(31)
+      snapshots.push(summary)
+    }
+  )
 
   expect(sortProjects(rows, 'lastActivity', SortingOrder.Descending, result)[0]).toBe(rows[31])
   expect(snapshots).toHaveLength(1)
@@ -109,7 +115,13 @@ it('stops pending batches when the visible project generation changes between ro
       current = false
     }, 0)
   })
-  await loadWithProgress(client, rows.map((row) => row._id), () => current, 2000, onProgress)
+  await loadWithProgress(
+    client,
+    rows.map((row) => row._id),
+    () => current,
+    2000,
+    onProgress
+  )
   expect(onProgress).toHaveBeenCalledTimes(1)
   expect(findAll).toHaveBeenCalledTimes(31)
   expect(current).toBe(false)
