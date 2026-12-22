@@ -1,8 +1,8 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import type { Class, Doc, Ref, Space } from '@hcengineering/core'
-import type { FileUploadOptions } from '@hcengineering/uploader'
+import type { Blob as PlatformBlob, Class, Doc, Ref, Space } from '@hcengineering/core'
+import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 
 interface Choice {
@@ -12,17 +12,22 @@ interface Choice {
 
 const mockChoices: Choice[] = []
 const mockDeleteFile = jest.fn(async () => {})
-const mockSaveDraft = jest.fn()
+const mockSaveDraft = jest.fn<void, [string, unknown]>()
 const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions) => {
   for (const file of files) {
-    await options.onFileUploaded?.({
-      uuid: ('blob-' + ++mockId) as Parameters<NonNullable<FileUploadOptions['onFileUploaded']>>[0]['uuid'],
+    const params: FileUploadCallbackParams = {
+      uuid: ('blob-' + ++mockId) as Ref<PlatformBlob>,
       name: file.name,
       type: file.type,
       file,
       path: undefined,
       metadata: { sha256: await mockDigest(file) }
-    })
+    }
+    if (options.confirmFileUploaded !== undefined) {
+      await options.confirmFileUploaded(params, new AbortController().signal)
+    } else {
+      await options.onFileUploaded?.(params)
+    }
   }
 })
 let mockId = 0
@@ -54,9 +59,16 @@ jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
   deleteFile: (...args: []) => mockDeleteFile(...args),
   draftsStore: jest.requireActual('svelte/store').writable({}),
-  DraftController: { save: (...args: []) => mockSaveDraft(...args) },
+  DraftController: { save: (key: string, attachments: unknown) => mockSaveDraft(key, attachments) },
   MessageBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
 }))
+jest.mock('@hcengineering/analytics', () => ({}))
+jest.mock('@hcengineering/view', () => ({}))
+jest.mock('@hcengineering/workbench', () => ({}))
+jest.mock('../image', () => ({}))
+jest.mock('../components/AttachmentPreviewPopup.svelte', () =>
+  jest.requireActual('./fixtures/attachment-upload-editor.svelte')
+)
 jest.mock('@hcengineering/text', () => ({ EmptyMarkup: '' }))
 jest.mock('@hcengineering/text-editor', () => ({ __esModule: true, default: { string: { Attach: 'Attach' } } }))
 jest.mock('@hcengineering/text-editor-resources', () => ({
