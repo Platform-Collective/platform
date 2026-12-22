@@ -69,9 +69,13 @@ describe('create issue after an unconfirmed save', () => {
     const form = loadCreateIssueForm(workspace)
     const file = 'staged' as Ref<Attachment>
     form.attachments.set(file, { _id: file, file: 'blob' } as Attachment)
-    workspace.outcomes.push('failed')
+    workspace.outcomes.push('failed', 'forbidden')
 
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    expect(workspace.issues).toEqual([])
+    expect(form.closeId()).toBeUndefined()
+
+    await expect(form.save()).rejects.toMatchObject({ status: { code: platform.status.Forbidden } })
     expect(workspace.issues).toEqual([])
     expect(form.closeId()).toBeUndefined()
 
@@ -140,14 +144,4 @@ describe('create issue after an unconfirmed save', () => {
       expect(form.closeId()).toBeUndefined()
     }
   )
-
-  it('propagates a forbidden response when no issue exists', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
-    workspace.outcomes.push('failed', 'forbidden')
-    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
-    await expect(form.save()).rejects.toMatchObject({ status: { code: platform.status.Forbidden } })
-    expect(workspace.issues).toEqual([])
-    expect(form.closeId()).toBeUndefined()
-  })
 })
