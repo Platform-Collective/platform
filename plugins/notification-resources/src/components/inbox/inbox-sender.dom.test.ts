@@ -147,7 +147,9 @@ function mountPreview (
     component,
     target,
     settle: async () => {
-      await tick()
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0)
+      })
       await tick()
     },
     respond: (sender, answer) => {
