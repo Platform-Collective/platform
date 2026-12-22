@@ -22,15 +22,18 @@ class TestWorker {
     if (!runWorker) return
     const workerSource = resolveObjectURL(this.url)
     if (workerSource === undefined) throw new Error('Missing worker source')
-    void workerSource.text().then((source) => {
-      const self = {
-        onmessage: (_event: { data: { file: Blob } }): void => {},
-        postMessage: (data: unknown): void => this.onmessage?.({ data }),
-        close: (): void => {}
-      }
-      runInNewContext(source, { self })
-      self.onmessage({ data })
-    }).catch((error: unknown) => this.onerror?.({ message: String(error) }))
+    void workerSource
+      .text()
+      .then((source) => {
+        const self = {
+          onmessage: (_event: { data: { file: Blob } }): void => {},
+          postMessage: (data: unknown): void => this.onmessage?.({ data }),
+          close: (): void => {}
+        }
+        runInNewContext(source, { self })
+        self.onmessage({ data })
+      })
+      .catch((error: unknown) => this.onerror?.({ message: String(error) }))
   }
 
   terminate (): void {

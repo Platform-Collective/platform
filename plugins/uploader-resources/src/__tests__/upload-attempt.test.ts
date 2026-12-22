@@ -98,7 +98,11 @@ test('keeps a file claimed by a confirmation that was pending during cancellatio
 
 test.each([false, true])('discards a failed or rejected confirmation (retry: %s)', async (retry) => {
   jest.useFakeTimers()
-  jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('file-id').mockReturnValueOnce('retry-id')
+  jest
+    .mocked(generateFileId)
+    .mockReturnValueOnce('batch')
+    .mockReturnValueOnce('file-id')
+    .mockReturnValueOnce('retry-id')
   const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
   const deleteFile = jest.fn(async () => {})
   jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)

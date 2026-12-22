@@ -93,7 +93,9 @@ jest.mock('../plugin', () => ({
     string: { Attachments: 'Attachments', FileAlreadyAttached: 'FileAlreadyAttached', AttachAnyway: 'AttachAnyway' }
   }
 }))
-jest.mock('../components/AttachmentsGrid.svelte', () => jest.requireActual('./fixtures/attachment-upload-editor.svelte'))
+jest.mock('../components/AttachmentsGrid.svelte', () =>
+  jest.requireActual('./fixtures/attachment-upload-editor.svelte')
+)
 
 function mountBox (shouldSaveDraft = false): AttachmentStyledBox {
   return new AttachmentStyledBox({

@@ -173,7 +173,10 @@
       uploading.set(file, (uploading.get(file) ?? 0) + 1)
       return true
     })
-    decisions = decision.then(() => {}, () => {})
+    decisions = decision.then(
+      () => {},
+      () => {}
+    )
     return decision
   }
 
@@ -237,7 +240,8 @@
       await uploadFiles(accepted, {
         confirmFileUploaded: async ({ uuid, name, file, metadata }: FileUploadCallbackParams, signal) => {
           await savingAttachments?.catch(() => {})
-          if (signal.aborted || !canKeep() || space === undefined || objectId === undefined || _class === undefined) return false
+          if (signal.aborted || !canKeep() || space === undefined || objectId === undefined || _class === undefined)
+            return false
           createAttachment(uuid, name, file, metadata)
           return true
         }
@@ -249,12 +253,7 @@
     }
   }
 
-  function createAttachment(
-    uuid: Ref<Blob>,
-    name: string,
-    file: FileOrBlob,
-    metadata: BlobMetadata | undefined
-  ): void {
+  function createAttachment(uuid: Ref<Blob>, name: string, file: FileOrBlob, metadata: BlobMetadata | undefined): void {
     if (space === undefined || objectId === undefined || _class === undefined) return
     try {
       const _id: Ref<Attachment> = generateId()

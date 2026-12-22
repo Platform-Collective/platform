@@ -107,7 +107,9 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
   trackUpload(upload)
 
   const limiter = new RateLimiter(options.maxParallelUploads ?? DEFAULT_MAX_PARALLEL_UPLOADS)
-  await Promise.all(fileInfos.map(async (info) => await limiter.exec(async () => await uploadFile(info, upload, options))))
+  await Promise.all(
+    fileInfos.map(async (info) => await limiter.exec(async () => await uploadFile(info, upload, options)))
+  )
   finishUpload(upload)
 }
 
