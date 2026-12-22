@@ -620,7 +620,10 @@
       description,
       undefined,
       true
-    )
+    ).catch(async () => {
+      const names = files.map(({ name }) => name).join(', ')
+      throw new Error(await translate(tracker.string.MessageAttachmentsNotCopied, { names }, $themeStore.language))
+    })
     if (
       box !== descriptionBox ||
       description !== object.description ||
