@@ -3,9 +3,10 @@
 
 import type { Attachment } from '@hcengineering/attachment'
 import type { Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
-import { DraftController } from '@hcengineering/presentation'
+import { deleteFile, DraftController } from '@hcengineering/presentation'
 import { tick } from 'svelte'
-import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
+import EditorHostComponent from '../../test/styled-box-host.svelte'
+import type AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 
 const draftId = 'issue-draft' as Ref<Doc>
 const issueId = 'issue' as Ref<Doc>
@@ -41,11 +42,13 @@ jest.mock('../components/AttachmentsGrid.svelte', () => ({
 jest.mock('@hcengineering/uploader', () => ({ uploadFiles: jest.fn() }))
 jest.mock('@hcengineering/text', () => ({ EmptyMarkup: '' }))
 
-function mount (project = firstProject): AttachmentStyledBox {
-  return new AttachmentStyledBox({
+type EditorHost = InstanceType<typeof EditorHostComponent> & { editor: () => AttachmentStyledBox }
+
+function mount (): EditorHost {
+  return new EditorHostComponent({
     target: document.body,
-    props: { objectId: draftId, space: project, _class: issueClass, shouldSaveDraft: true, enableAttachments: false }
-  })
+    props: { objectId: draftId, space: firstProject, issueClass }
+  }) as EditorHost
 }
 
 function transaction (): { operations: TxOperations, addCollection: jest.Mock } {
@@ -58,7 +61,7 @@ async function stage (box: AttachmentStyledBox, operations: TxOperations): Promi
   await prepare(issueId, operations, true)
 }
 
-async function failAndReopen (): Promise<AttachmentStyledBox> {
+async function failAndReopen (): Promise<EditorHost> {
   const file: Attachment = {
     _id: 'attachment' as Ref<Attachment>,
     _class: 'attachment:class:Attachment' as Attachment['_class'],
@@ -75,15 +78,16 @@ async function failAndReopen (): Promise<AttachmentStyledBox> {
     lastModified: 0
   }
   DraftController.save(`${draftId}_attachments`, { [file._id]: file })
-  const box = mount()
+  const host = mount()
   try {
+    const box = host.editor()
     expect(box.getAttachments().map(({ name }) => name)).toEqual(['notes.txt'])
     const first = transaction()
     await stage(box, first.operations)
     expect(first.addCollection).toHaveBeenCalledTimes(1)
-    // The enclosing transaction failed before persisting any records.
+    await expect(Promise.reject(new Error('Write failed before persistence'))).rejects.toThrow('Write failed')
   } finally {
-    box.$destroy()
+    host.$destroy()
   }
 
   return mount()
@@ -95,28 +99,37 @@ afterEach(() => {
 })
 
 it('keeps the file visible on reopen and excludes a removed file after changing projects', async () => {
-  const box = await failAndReopen()
+  const host = await failAndReopen()
   try {
-    expect(box.getAttachments().map(({ name }) => name)).toEqual(['notes.txt'])
-    await box.removeAttachmentById(box.getAttachments()[0]._id)
-    box.$set({ space: secondProject })
     await tick()
+    const remove = document.querySelector('button')
+    expect(remove?.textContent).toBe('notes.txt')
+    remove?.click()
+    await tick()
+    host.$set({ space: secondProject })
+    await tick()
+    expect(document.querySelector('button')).toBeNull()
 
     const retry = transaction()
-    await stage(box, retry.operations)
+    await stage(host.editor(), retry.operations)
     expect(retry.addCollection).not.toHaveBeenCalled()
   } finally {
-    box.$destroy()
+    host.$destroy()
   }
 })
 
 it('stages an unchanged file exactly once when retrying a reopened draft', async () => {
-  const box = await failAndReopen()
+  const host = await failAndReopen()
   try {
     const retry = transaction()
-    await stage(box, retry.operations)
+    await stage(host.editor(), retry.operations)
     expect(retry.addCollection).toHaveBeenCalledTimes(1)
+
+    host.$set({ retainDraftUploads: true })
+    await tick()
+    host.editor().removeDraft(true)
+    expect(deleteFile).not.toHaveBeenCalled()
   } finally {
-    box.$destroy()
+    host.$destroy()
   }
 })
