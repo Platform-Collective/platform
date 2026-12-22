@@ -542,3 +542,18 @@ it('bounds advancing user pagination', async () => {
   expect(calls).toBe(200)
   expect(report).toHaveBeenCalledTimes(1)
 })
+
+it('checks at most 100 membership candidates across the entire import', async () => {
+  const members = Array.from({ length: 60 }, (_, index) => existingContact(String(index + 1)))
+  const { ops, call, remove } = setup(members, members.map((member) => member._id))
+  call.mockImplementation(async (method: string) => {
+    if (method === 'crm.company.list') return page(['101', '102'])
+    if (method === 'crm.contact.company.items.get') return { result: [{ COMPANY_ID: 101 }, { COMPANY_ID: 102 }] }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(call.mock.calls.filter(([method]) => method === 'crm.contact.company.items.get')).toHaveLength(100)
+  expect(remove).not.toHaveBeenCalled()
+})

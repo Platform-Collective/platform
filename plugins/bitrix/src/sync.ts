@@ -529,8 +529,9 @@ const MAX_MEMBERSHIP_CHECKS = 100
 const MAX_USER_PAGES = 200
 
 function isBitrixId (id: unknown): id is string | number {
-  return (typeof id === 'string' || typeof id === 'number') && /^[1-9]\d*$/.test(String(id)) &&
-    Number.isSafeInteger(Number(id))
+  return (
+    (typeof id === 'string' || typeof id === 'number') && /^[1-9]\d*$/.test(String(id)) && Number.isSafeInteger(Number(id))
+  )
 }
 
 type PendingMemberships = Map<Ref<Doc>, (doc: BitrixSyncDoc) => Promise<void>>
@@ -890,8 +891,9 @@ async function performOrganizationContactSynchronization (
   const hierarchy = ops.client.getHierarchy()
   const byId = new Map(localContacts.map((doc) => [doc._id, hierarchy.as(doc, bitrix.mixin.BitrixSyncDoc)]))
   for (const member of candidates) {
-    const id = byId.get(member.contact)?.bitrixId
-    if (!isBitrixId(id)) continue
+    const mappedContact = byId.get(member.contact)
+    const id = mappedContact?.bitrixId
+    if (mappedContact?.type !== BitrixEntityType.Contact || !isBitrixId(id)) continue
     ops.membershipChecks.remaining--
     if (await isConfirmedFormerMember(ops.bitrixClient, String(id), organization.bitrixId)) {
       await ops.client.remove(member)
@@ -915,8 +917,7 @@ async function isConfirmedFormerMember (
       (response.total === undefined || response.total === response.result.length) &&
       response.result.every((binding) => isBitrixId(binding?.COMPANY_ID) && String(binding.COMPANY_ID) !== companyId)
     )
-  } catch (err) {
-    console.error('Failed to confirm Bitrix company membership', err)
+  } catch {
     return false
   }
 }
