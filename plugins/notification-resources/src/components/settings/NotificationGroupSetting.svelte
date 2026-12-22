@@ -60,7 +60,7 @@
     workspaceMode: boolean,
     type: Ref<NotificationType>,
     provider: Ref<NotificationProvider>,
-    mailConfigured: boolean
+    mailConfigured: boolean | undefined
   ): boolean {
     const prov = providersMap.get(provider)
     if (prov === undefined) return false

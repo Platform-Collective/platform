@@ -107,6 +107,7 @@ export function defineNotifications (builder: Builder): void {
       love.ids.InviteNotification,
       love.ids.KnockNotification
     ],
-    enabledTypes: mailOnlyNotificationTypes
+    enabledTypes: [],
+    enabledTypesWithMail: mailOnlyNotificationTypes
   })
 }

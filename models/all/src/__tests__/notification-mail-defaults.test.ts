@@ -22,7 +22,8 @@ describe('notification types that default to email instead of push', () => {
   it.each(typeIds)('%s exists in the full model and no other default overrides it', (typeId) => {
     expect(model.findAllSync(notification.class.NotificationType, { _id: typeId })).toHaveLength(1)
     expect(push.some((it) => it.enabledTypes.includes(typeId))).toBe(false)
-    expect(email.some((it) => it.enabledTypes.includes(typeId))).toBe(true)
+    expect(email.some((it) => it.enabledTypes.includes(typeId))).toBe(false)
+    expect(email.some((it) => it.enabledTypesWithMail?.includes(typeId))).toBe(true)
     expect(email.some((it) => it.ignoredTypes.includes(typeId))).toBe(false)
   })
 })

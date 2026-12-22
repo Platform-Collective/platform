@@ -13,28 +13,34 @@ import { isAllowed, type NotificationProviderControl } from '../utils'
 import { WorkspaceNotificationDefaultsMiddleware } from '../workspaceDefaults'
 
 const push = notification.providers.PushNotificationProvider
+const email = 'gmail:providers:EmailNotificationProvider' as Ref<NotificationProvider>
 const receiver = 'test:receiver' as PersonId
-const type = { _id: 'test:type:Comment' as Ref<NotificationType>, defaultEnabled: true } as unknown as NotificationType
-const provider = { _id: push, defaultEnabled: true } as unknown as NotificationProvider
+const pushType = { _id: 'test:type:Message', defaultEnabled: true } as unknown as NotificationType
+const mailType = { _id: 'test:type:Comment', defaultEnabled: false } as unknown as NotificationType
+const typeIds = [pushType._id, mailType._id]
 
 const control = {
   modelDb: {
     findAllSync: (_class: Ref<Class<Doc>>) =>
       _class === notification.class.NotificationProviderDefaults
-        ? [{ provider: push, ignoredTypes: [], enabledTypes: [], disabledTypesWithMail: [type._id] }]
+        ? [
+            { provider: push, ignoredTypes: [], enabledTypes: [], disabledTypesWithMail: typeIds },
+            { provider: email, ignoredTypes: [], enabledTypes: [], enabledTypesWithMail: typeIds }
+          ]
         : []
   }
 } as unknown as TriggerControl
 
-function pushAllowed (userChoice?: boolean): boolean {
+function allowed (provider: Ref<NotificationProvider>, type: NotificationType, userChoice?: boolean): boolean {
   const settings =
-    userChoice === undefined ? [] : [{ type: type._id, attachedTo: push, enabled: userChoice, createdBy: receiver }]
+    userChoice === undefined ? [] : [{ type: type._id, attachedTo: provider, enabled: userChoice, createdBy: receiver }]
   const notificationControl = {
     byProvider: new Map(),
-    settingsByProvider: new Map([[push, settings]]),
+    settingsByProvider: new Map([[provider, settings]]),
     workspaceSettingsByProvider: new Map()
   } as unknown as NotificationProviderControl
-  return isAllowed(control, [receiver], type, provider, notificationControl)
+  const providerDoc = { _id: provider, defaultEnabled: true } as unknown as NotificationProvider
+  return isAllowed(control, [receiver], type, providerDoc, notificationControl)
 }
 
 async function getConfig (): Promise<unknown> {
@@ -53,17 +59,25 @@ describe('notification defaults that depend on the mail service', () => {
     setMetadata(serverNotification.metadata.MailUrl, undefined as unknown as string)
   })
 
-  it.each([undefined, ''])('keeps push on when the mail service URL is %p', async (url) => {
+  it.each([undefined, ''])('keeps the previous defaults when the mail service URL is %p', async (url) => {
     setMetadata(serverNotification.metadata.MailUrl, url as string)
-    expect(pushAllowed()).toBe(true)
-    expect(pushAllowed(false)).toBe(false)
+    expect(allowed(push, pushType)).toBe(true)
+    expect(allowed(push, mailType)).toBe(false)
+    expect(allowed(email, mailType)).toBe(false)
+    // Personal choices stay as they are
+    expect(allowed(push, pushType, false)).toBe(false)
+    expect(allowed(email, mailType, true)).toBe(true)
     expect(await getConfig()).toEqual({ mailConfigured: false })
   })
 
-  it('turns push off by default when a mail service is configured', async () => {
+  it('prefers email over push by default when a mail service is configured', async () => {
     setMetadata(serverNotification.metadata.MailUrl, 'http://mail.example.test')
-    expect(pushAllowed()).toBe(false)
-    expect(pushAllowed(true)).toBe(true)
+    for (const type of [pushType, mailType]) {
+      expect(allowed(push, type)).toBe(false)
+      expect(allowed(email, type)).toBe(true)
+      expect(allowed(push, type, true)).toBe(true)
+      expect(allowed(email, type, false)).toBe(false)
+    }
     expect(await getConfig()).toEqual({ mailConfigured: true })
   })
 })

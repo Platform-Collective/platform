@@ -2,7 +2,7 @@
 
 import { NOTIFICATION_CONFIG_DOMAIN } from '@hcengineering/notification'
 import { get } from 'svelte/store'
-import { loadMailServiceState, mailServiceConfigured } from './mail-service'
+import { loadMailServiceState, mailServiceConfigured, refreshMailServiceState } from './mail-service'
 
 jest.mock('svelte/store', () => ({
   writable: (value: unknown) => ({
@@ -26,18 +26,24 @@ describe('mail service state', () => {
     expect(get(mailServiceConfigured)).toBe(false)
   })
 
-  it.each([null, undefined])('treats the answer %p of an older server as no mail service', async (value) => {
+  it.each([null, undefined])('keeps the state unknown when an older server answers %p', async (value) => {
     mailServiceConfigured.set(true)
     await loadMailServiceState({ domainRequest: jest.fn().mockResolvedValue({ value }) })
-    expect(get(mailServiceConfigured)).toBe(false)
+    expect(get(mailServiceConfigured)).toBeUndefined()
   })
 
-  it('falls back to no mail service and reports a failed request', async () => {
+  it('does not mistake a failed request for a server without a mail service', async () => {
     mailServiceConfigured.set(true)
     const report = jest.spyOn(console, 'error').mockImplementation(() => {})
     await loadMailServiceState({ domainRequest: jest.fn().mockRejectedValue(new Error('Connection closed')) })
-    expect(get(mailServiceConfigured)).toBe(false)
+    expect(get(mailServiceConfigured)).toBeUndefined()
     expect(report).toHaveBeenCalled()
+
+    // Opening the settings page asks again
+    await refreshMailServiceState({ domainRequest: jest.fn().mockResolvedValue({ value: { mailConfigured: true } }) })
+    expect(get(mailServiceConfigured)).toBe(true)
+    await refreshMailServiceState({ domainRequest: jest.fn().mockRejectedValue(new Error('Connection closed')) })
+    expect(get(mailServiceConfigured)).toBe(true)
     report.mockRestore()
   })
 

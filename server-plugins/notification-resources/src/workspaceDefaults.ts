@@ -39,7 +39,7 @@ import {
   type PipelineContext,
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
-import { isMailServiceConfigured } from './utils'
+import { isMailServiceConfigured } from '@hcengineering/server-notification'
 
 /**
  * Workspace-wide notification defaults may only be created, changed or removed by workspace owners.

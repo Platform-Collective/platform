@@ -41,9 +41,10 @@ it('enables mail only for activity comments and status changes without changing 
     (doc) => doc._class === notification.class.NotificationProviderDefaults
   ) as NotificationProviderDefaults[]
   const emailDefaults = defaults.find((doc) => doc.provider === gmail.providers.EmailNotificationProvider)
-  expect(emailDefaults?.enabledTypes).toEqual(MAIL_ONLY_TYPES)
+  expect(emailDefaults?.enabledTypes).toEqual([])
+  expect(emailDefaults?.enabledTypesWithMail).toEqual(MAIL_ONLY_TYPES)
   const ignoredTypes = new Set(emailDefaults?.ignoredTypes)
-  expect(emailDefaults?.enabledTypes.every((type) => !ignoredTypes.has(type))).toBe(true)
+  expect(emailDefaults?.enabledTypesWithMail?.every((type) => !ignoredTypes.has(type))).toBe(true)
   expect(defaults.find((doc) => doc.provider === notification.providers.PushNotificationProvider)).toMatchObject({
     disabledTypesWithMail: MAIL_ONLY_TYPES
   })
@@ -64,6 +65,8 @@ it.each(MAIL_ONLY_TYPES)('defaults %s to mail and preserves personal opt-outs', 
   const email = gmail.providers.EmailNotificationProvider
 
   expect(resolveNotificationTypeEnabled(type, email, undefined, undefined, defaults, true)).toBe(true)
+  expect(resolveNotificationTypeEnabled(type, email, undefined, undefined, defaults, false)).toBe(false)
+  expect(resolveNotificationTypeEnabled(type, email, { enabled: true }, undefined, defaults, false)).toBe(true)
   expect(resolveNotificationTypeEnabled(type, email, { enabled: false }, { enabled: true }, defaults, true)).toBe(false)
 })
 

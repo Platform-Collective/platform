@@ -67,6 +67,7 @@ import { getPersonSpaces } from '@hcengineering/server-contact'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 import serverNotification, {
   HTMLPresenter,
+  isMailServiceConfigured,
   NotificationPresenter,
   ReceiverInfo,
   SenderInfo,
@@ -155,12 +156,6 @@ export function replaceAll (str: string, find: string, replace: string): string 
 
 function escapeRegExp (str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-/** Whether this server can deliver notification emails. */
-export function isMailServiceConfigured (): boolean {
-  const mailUrl = getMetadata(serverNotification.metadata.MailUrl)
-  return mailUrl !== undefined && mailUrl !== ''
 }
 
 export function getAllowedProviders (
