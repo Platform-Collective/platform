@@ -3,6 +3,7 @@
   import actionRequest, {
     ActionRequestStatus,
     DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS,
+    getActionRequestReminderAttemptCount,
     type ActionRequest,
     type ActionRequestReminderUnit
   } from '@hcengineering/action-request'
@@ -37,7 +38,8 @@
   $: canManageReminders = actions.canEditDueDate && request.status === ActionRequestStatus.Pending
   $: remindersRemaining = Math.max(
     0,
-    (request.reminderLimit ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderLimit) - (request.remindersSent ?? 0)
+    (request.reminderLimit ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderLimit) -
+      getActionRequestReminderAttemptCount(request)
   )
   $: reminderEnabled = request.reminderEnabled ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderEnabled
   $: reminderInterval = request.reminderInterval ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderInterval

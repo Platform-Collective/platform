@@ -91,6 +91,12 @@ export function resolveActionRequestReminderSettings (
   }
 }
 
+export function getActionRequestReminderAttemptCount (
+  request: Pick<ActionRequest, 'reminderAttempts' | 'remindersSent'>
+): number {
+  return Math.max(0, request.reminderAttempts ?? 0, request.remindersSent ?? 0)
+}
+
 export function getActionRequestReminderSchedule (
   request: ActionRequest,
   workspace: ActionRequestReminderSettings | undefined,
@@ -100,7 +106,7 @@ export function getActionRequestReminderSchedule (
   const settings = resolveActionRequestReminderSettings(request, workspace)
   if (!settings.reminderEnabled || settings.reminderInterval <= 0 || settings.reminderLimit <= 0) return []
 
-  const attempts = Math.max(0, request.remindersSent ?? 0, request.reminderAttempts ?? 0)
+  const attempts = getActionRequestReminderAttemptCount(request)
   if (attempts >= settings.reminderLimit) return []
   const interval = actionRequestReminderInterval(settings)
   const createdOn = request.createdOn ?? request.modifiedOn
