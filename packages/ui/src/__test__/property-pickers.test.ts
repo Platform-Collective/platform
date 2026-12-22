@@ -555,7 +555,7 @@ test('late categories cannot restore a stale option after a new search', async (
     const pending = new Promise<string[]>((resolve) => {
       finish = resolve
     })
-    const func = jest.fn(async () => []).mockReturnValueOnce(pending)
+    const func = jest.fn(async (): Promise<string[]> => []).mockReturnValueOnce(pending)
     f.mountPicker({ categories: [{ label: 'Members', func }] })
     await f.flush()
     expect(func).toHaveBeenCalledTimes(1)
