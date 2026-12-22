@@ -70,6 +70,7 @@ import tracker, {
 } from '@hcengineering/tracker'
 import view from '@hcengineering/view'
 import { type Props, type UnifiedUpdate, type UnifiedDoc, type UnifiedFile, type UnifiedMixin } from '../types'
+import { describeImportError } from './failures'
 import { type Logger } from './logger'
 import { type MarkdownPreprocessor, NoopMarkdownPreprocessor } from './preprocessor'
 import { type FileUploader } from './uploader'
@@ -282,7 +283,8 @@ export class WorkspaceImporter {
     private readonly preprocessor: MarkdownPreprocessor = new NoopMarkdownPreprocessor()
   ) {}
 
-  public async performImport (): Promise<void> {
+  /** Imports the data and returns the titles of the attachments that could not be imported. */
+  public async performImport (): Promise<string[]> {
     if (this.workspaceData.unifiedDocs !== undefined) {
       await this.importUnifiedDocs()
       await this.importUnifiedMixins()
@@ -294,12 +296,7 @@ export class WorkspaceImporter {
     await this.importSpaces()
     await this.importAttachments()
 
-    // Attachment failures do not stop the import, but they must not end silently.
-    if (this.attachmentFailures.length > 0) {
-      throw new Error(
-        `Import finished with ${this.attachmentFailures.length} failed attachment(s): ${this.attachmentFailures.join(', ')}`
-      )
-    }
+    return this.attachmentFailures
   }
 
   private async importProjectTypes (): Promise<void> {
@@ -944,13 +941,12 @@ export class WorkspaceImporter {
     try {
       blob = await attachment.blobProvider()
     } catch (error) {
-      this.logger.error('Failed to read attachment file: ', attachment.title)
+      this.logger.error(`Failed to read attachment file: ${attachment.title}`, describeImportError(error))
       this.attachmentFailures.push(attachment.title)
       return
     }
     if (blob === null) {
-      const message = 'Failed to read attachment file: ' + attachment.title
-      this.logger.error(message)
+      this.logger.error('Failed to read attachment file: ' + attachment.title)
       this.attachmentFailures.push(attachment.title)
       return
     }
@@ -973,7 +969,7 @@ export class WorkspaceImporter {
         }
       }
     } catch (error) {
-      this.logger.error('Failed to upload attachment file: ', attachment.title)
+      this.logger.error(`Failed to upload attachment file: ${attachment.title}`, describeImportError(error))
       this.attachmentFailures.push(attachment.title)
     }
   }
@@ -988,7 +984,7 @@ export class WorkspaceImporter {
   ): Promise<Ref<PlatformBlob>> {
     const uploadResult = await this.fileUploader.uploadFile(id, file)
     if (!uploadResult.success) {
-      throw new Error('Failed to upload attachment file: ' + file.name)
+      throw new Error(uploadResult.error)
     }
     await this.client.addCollection(
       attachment.class.Attachment,

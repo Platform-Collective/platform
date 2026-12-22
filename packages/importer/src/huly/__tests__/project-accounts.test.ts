@@ -34,6 +34,8 @@ interface RunImportOptions {
   defaultProjectMixin?: boolean
   withIssue?: boolean
   failAttachmentUpload?: boolean
+  failOnAttachmentErrors?: boolean
+  reportError?: jest.Mock
   transactions?: Tx[]
 }
 
@@ -132,7 +134,13 @@ async function runImport (identities: Identity[], options: RunImportOptions = {}
     uploadCollaborativeDoc: jest.fn().mockResolvedValue({ success: true, id: 'markup' as Ref<Blob> }),
     getFileUrl: jest.fn((id: string) => id)
   }
-  const importer = new HulyFormatImporter(client, uploader, { log: jest.fn(), error: jest.fn() })
+  const importer = new HulyFormatImporter(
+    client,
+    uploader,
+    { log: jest.fn(), error: options.reportError ?? jest.fn() },
+    undefined,
+    { failOnAttachmentErrors: options.failOnAttachmentErrors }
+  )
   const folder = mkdtempSync(join(tmpdir(), 'huly-import-test-'))
   try {
     if (options.projectType !== undefined && options.declareProjectType !== false) {
@@ -460,10 +468,17 @@ test('fails before creating a project when its classic project type does not exi
   ).toBe(false)
 })
 
-test('reports an attachment upload failure through the real folder import', async () => {
-  await expect(runImport([verified], { failAttachmentUpload: true })).rejects.toThrow(
+test('rejects after an attachment upload failure when the caller asks for it', async () => {
+  await expect(runImport([verified], { failAttachmentUpload: true, failOnAttachmentErrors: true })).rejects.toThrow(
     '1 failed attachment(s): attachment.txt'
   )
+})
+
+test('only logs an attachment upload failure by default', async () => {
+  const reportError = jest.fn()
+  const { docs } = await runImport([verified], { failAttachmentUpload: true, reportError })
+  expect(docs.some((doc) => doc._class === tracker.class.Issue)).toBe(true)
+  expect(reportError).toHaveBeenCalledWith('Failed to upload attachment file: attachment.txt', 'Upload failed')
 })
 
 test.each([

@@ -54,6 +54,7 @@ import {
   type ImportWorkspace,
   WorkspaceImporter
 } from '../importer/importer'
+import { assertNoAttachmentFailures, type ImportOptions } from '../importer/failures'
 import { type Logger } from '../importer/logger'
 import { type FileUploader } from '../importer/uploader'
 import { CardsProcessor } from './cards'
@@ -220,7 +221,8 @@ export class HulyFormatImporter {
     private readonly client: TxOperations,
     private readonly fileUploader: FileUploader,
     private readonly logger: Logger,
-    variables?: Record<string, any>
+    variables?: Record<string, any>,
+    private readonly options: ImportOptions = {}
   ) {
     this.parser = new UnifiedFormatParser(variables ?? {})
     this.cardsProcessor = new CardsProcessor(this.metadataRegistry, this.parser, this.logger)
@@ -250,7 +252,7 @@ export class HulyFormatImporter {
       this.fileMetaByPath,
       this.personsByName
     )
-    await new WorkspaceImporter(
+    const failures = await new WorkspaceImporter(
       this.client,
       this.logger,
       this.fileUploader,
@@ -265,7 +267,10 @@ export class HulyFormatImporter {
         .filter((attachMeta) => attachMeta.parentId !== undefined)
         .map(async (attachMeta: AttachmentMetadata) => await this.processAttachment(attachMeta))
     )
-    await new WorkspaceImporter(this.client, this.logger, this.fileUploader, { attachments }).performImport()
+    failures.push(
+      ...(await new WorkspaceImporter(this.client, this.logger, this.fileUploader, { attachments }).performImport())
+    )
+    assertNoAttachmentFailures(failures, this.options)
 
     this.logger.log('========================================')
     this.logger.log('IMPORT SUCCESS')

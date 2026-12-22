@@ -25,6 +25,7 @@ import {
   type ImportProject,
   type ImportProjectType
 } from '../importer/importer'
+import { assertNoAttachmentFailures, type ImportOptions } from '../importer/failures'
 import { type Logger } from '../importer/logger'
 import { BaseMarkdownPreprocessor } from '../importer/preprocessor'
 import { type FileUploader } from '../importer/uploader'
@@ -87,7 +88,8 @@ class ClickupImporter {
   constructor (
     private readonly client: TxOperations,
     private readonly fileUploader: FileUploader,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    private readonly options: ImportOptions = {}
   ) {}
 
   async importClickUpTasks (file: string): Promise<void> {
@@ -107,7 +109,14 @@ class ClickupImporter {
     this.logger.log('IMPORT DATA STRUCTURE: ', JSON.stringify(importData, null, 4))
     this.logger.log('========================================')
     const postprocessor = new ClickupMarkdownPreprocessor(this.personsByName)
-    await new WorkspaceImporter(this.client, this.logger, this.fileUploader, importData, postprocessor).performImport()
+    const failures = await new WorkspaceImporter(
+      this.client,
+      this.logger,
+      this.fileUploader,
+      importData,
+      postprocessor
+    ).performImport()
+    assertNoAttachmentFailures(failures, this.options)
     this.logger.log('========================================')
     this.logger.log('IMPORT SUCCESS ')
   }

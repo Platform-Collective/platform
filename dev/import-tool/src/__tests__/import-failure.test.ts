@@ -45,6 +45,9 @@ test('the executable reports a failed asynchronous import and closes the connect
     await import('../__start')
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(importFolder).toHaveBeenCalledWith('input')
+    expect(jest.requireMock('@hcengineering/importer').HulyFormatImporter.mock.calls[0][4]).toEqual({
+      failOnAttachmentErrors: true
+    })
     expect(close).toHaveBeenCalledTimes(1)
     expect(report).toHaveBeenCalledWith('Invalid issue status')
     expect(process.exitCode).toBe(1)

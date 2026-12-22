@@ -5,7 +5,7 @@ import tracker from '@hcengineering/tracker'
 import { WorkspaceImporter } from '../importer'
 import type { FileUploader } from '../uploader'
 
-test('finishes the import but reports an error when an attachment cannot be read', async () => {
+test('finishes the import and returns an attachment that has no data', async () => {
   const logger = { log: jest.fn(), error: jest.fn() }
   const client = {}
   const importer = new WorkspaceImporter(client as TxOperations, logger, {} as unknown as FileUploader, {
@@ -20,7 +20,7 @@ test('finishes the import but reports an error when an attachment cannot be read
     ]
   })
 
-  await expect(importer.performImport()).rejects.toThrow('1 failed attachment(s): missing.txt')
+  await expect(importer.performImport()).resolves.toEqual(['missing.txt'])
   expect(logger.error).toHaveBeenCalledWith('Failed to read attachment file: missing.txt')
 })
 
@@ -36,7 +36,7 @@ test('collects a rejected read and still uploads and attaches the following file
       {
         title: 'unreadable.txt',
         blobProvider: async () => {
-          throw new Error('Read failed')
+          throw new Error('ENOENT: no such file or directory')
         },
         parentId: 'issue' as Ref<Doc>,
         parentClass: tracker.class.Issue,
@@ -52,7 +52,11 @@ test('collects a rejected read and still uploads and attaches the following file
     ]
   })
 
-  await expect(importer.performImport()).rejects.toThrow('1 failed attachment(s): unreadable.txt')
+  await expect(importer.performImport()).resolves.toEqual(['unreadable.txt'])
+  expect(logger.error).toHaveBeenCalledWith(
+    'Failed to read attachment file: unreadable.txt',
+    'ENOENT: no such file or directory'
+  )
   expect(followingBlobProvider).toHaveBeenCalledTimes(1)
   expect(uploadFile).toHaveBeenCalledTimes(1)
   expect(uploadFile.mock.calls[0][1]).toMatchObject({ name: 'available.txt' })
@@ -66,4 +70,45 @@ test('collects a rejected read and still uploads and attaches the following file
     expect.objectContaining({ file: 'uploaded-blob', name: 'available.txt' }),
     expect.anything()
   )
+})
+
+test('logs why an upload failed without URL credentials or tokens', async () => {
+  const logger = { log: jest.fn(), error: jest.fn() }
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJhY2NvdW50IjoieCJ9.c2lnbmF0dXJl'
+  const uploadFile = jest
+    .fn()
+    .mockResolvedValueOnce({ success: false, error: 'Payload Too Large' })
+    .mockResolvedValueOnce({ success: false, error: '' })
+    .mockRejectedValueOnce(new Error('fetch failed', { cause: { code: 'ECONNREFUSED' } }))
+    .mockRejectedValueOnce(
+      new Error(`PUT https://user:pass@files.example.test/a?token=abc&part=1 rejected "Bearer opaque-value" ${jwt}`)
+    )
+  const importer = new WorkspaceImporter(
+    {} as unknown as TxOperations,
+    logger,
+    { uploadFile } as unknown as FileUploader,
+    {
+      attachments: ['a.txt', 'b.txt', 'c.txt', 'd.txt'].map((title) => ({
+        title,
+        blobProvider: async () => new Blob(['content']),
+        parentId: 'issue' as Ref<Doc>,
+        parentClass: tracker.class.Issue,
+        spaceId: 'project' as Ref<Space>
+      }))
+    }
+  )
+
+  await expect(importer.performImport()).resolves.toEqual(['a.txt', 'b.txt', 'c.txt', 'd.txt'])
+  const messages = logger.error.mock.calls
+  expect(messages.slice(0, 3)).toEqual([
+    ['Failed to upload attachment file: a.txt', 'Payload Too Large'],
+    ['Failed to upload attachment file: b.txt', 'Unknown error'],
+    ['Failed to upload attachment file: c.txt', 'fetch failed (ECONNREFUSED)']
+  ])
+  expect(messages[3][0]).toBe('Failed to upload attachment file: d.txt')
+  expect(messages[3][1]).toContain('files.example.test/a')
+  expect(messages[3][1]).toContain('part=1')
+  for (const secret of ['user', 'pass', 'abc', 'opaque-value', jwt]) {
+    expect(messages[3][1]).not.toContain(secret)
+  }
 })

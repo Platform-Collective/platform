@@ -161,7 +161,7 @@ export async function importTool (): Promise<void> {
     .action(async (file: string, cmd) => {
       const { workspace, user, password, token } = cmd
       await authorize({ user, password, token }, workspace, async (client, uploader) => {
-        const importer = new ClickupImporter(client, uploader, new ConsoleLogger())
+        const importer = new ClickupImporter(client, uploader, new ConsoleLogger(), { failOnAttachmentErrors: true })
         await importer.importClickUpTasks(file)
       })
     })
@@ -177,7 +177,9 @@ export async function importTool (): Promise<void> {
     .action(async (dir: string, cmd) => {
       const { workspace, user, password, token } = cmd
       await authorize({ user, password, token }, workspace, async (client, uploader) => {
-        const importer = new HulyFormatImporter(client, uploader, new ConsoleLogger())
+        const importer = new HulyFormatImporter(client, uploader, new ConsoleLogger(), undefined, {
+          failOnAttachmentErrors: true
+        })
         await importer.importFolder(dir)
       })
     })
