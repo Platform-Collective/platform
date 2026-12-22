@@ -61,7 +61,8 @@ it('preserves query failures as unknown counts and skips work for superseded req
 function skewedProjects (): { rows: Project[], findAll: jest.Mock, client: Pick<Client, 'findAll'> } {
   const rows = Array.from({ length: 32 }, (_, index) => {
     const name = String(index).padStart(2, '0')
-    return { _id: name, name } as Project
+    const row = { _id: name, name }
+    return row as unknown as Project
   })
   const issues = [
     issue(rows[31]._id, 100),
