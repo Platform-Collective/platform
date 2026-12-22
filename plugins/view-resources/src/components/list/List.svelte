@@ -26,9 +26,10 @@
   import { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
   import task from '@hcengineering/task'
-  import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
+  import { AnyComponent, AnySvelteComponent, Button, Label } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher, onDestroy } from 'svelte'
+  import view from '../../plugin'
   import { SelectionFocusProvider } from '../../selection'
   import { claimResultCountOwner, releaseResultCountOwner, setResultCount } from '../../stores'
   import { statusStore } from '../../status'
@@ -95,7 +96,19 @@
   // after a successful search produced new results.
   const resultCountOwner = reportResultCount ? claimResultCountOwner() : undefined
   let queryReady = false
-  $: if (queryReady && resultCountOwner !== undefined) setResultCount(resultCountOwner, docs.length)
+  let slowReady = false
+  let fastFailed = false
+  let slowFailed = false
+  let confirmedDocs: Doc[] | undefined
+  $: needsSlowProjection = fastDocs.length === 1000 && queryNoLookup.$search == null
+  $: complete = queryReady && (!needsSlowProjection || slowReady) && !fastFailed && !slowFailed
+  $: if (complete) {
+    confirmedDocs = [...fastDocs, ...slowDocs.filter((it) => !fastQueryIds.has(it._id))]
+  }
+  $: if (resultCountOwner !== undefined) {
+    if (complete) setResultCount(resultCountOwner, docs.length)
+    else if (fastFailed || slowFailed) setResultCount(resultCountOwner, -1)
+  }
   onDestroy(() => {
     if (resultCountOwner !== undefined) releaseResultCountOwner(resultCountOwner)
   })
@@ -154,23 +167,6 @@
   $: void update(query, viewOptions)
 
   $: queryNoLookup = noLookup(resultQuery)
-  // Re-arm queryReady whenever the underlying query mutates so the result
-  // count stops claiming the previous query's outcome (see comment above).
-  //
-  // Re-arm only when the query CONTENT changes, not on every new object
-  // identity. `queryNoLookup` is rebuilt as a fresh object on each cycle, but
-  // createQuery() skips the callback for a deep-equal query — so resetting
-  // queryReady on identity alone would strand it at `false` (callback never
-  // re-fires) and the count/SearchEmptyState would stay stale forever.
-  let lastQuerySig: string | undefined
-  $: {
-    const sig = JSON.stringify(queryNoLookup)
-    if (sig !== lastQuerySig) {
-      lastQuerySig = sig
-      queryReady = false
-    }
-  }
-
   let fastQueryIds = new Set<Ref<Doc>>()
 
   let categoryQueryOptions: Partial<FindOptions<Doc>>
@@ -184,31 +180,62 @@
     }
   }
 
-  $: docsQuery.query(
-    _class,
-    queryNoLookup,
-    (res) => {
-      fastDocs = res
-      fastQueryIds = new Set(res.map((it) => it._id))
-      queryReady = true
-    },
-    { ...categoryQueryOptions, limit: 1000 }
-  )
-
-  $: if (fastDocs.length === 1000 && queryNoLookup.$search == null) {
-    docsQuerySlow.query(
+  $: if (
+    docsQuery.query(
       _class,
       queryNoLookup,
       (res) => {
-        slowDocs = res
+        fastDocs = res
+        fastQueryIds = new Set(res.map((it) => it._id))
+        fastFailed = false
+        queryReady = true
       },
-      categoryQueryOptions
+      { ...categoryQueryOptions, limit: 1000 },
+      () => (fastFailed = true)
     )
+  ) {
+    queryReady = false
+    slowReady = false
+    fastFailed = false
+    slowFailed = false
+    confirmedDocs = undefined
+    fastDocs = []
+    fastQueryIds = new Set()
+    slowDocs = []
+    docsQuerySlow.unsubscribe()
+    if (resultCountOwner !== undefined) setResultCount(resultCountOwner, -1)
+  }
+
+  $: if (queryReady && needsSlowProjection) {
+    if (
+      docsQuerySlow.query(
+        _class,
+        queryNoLookup,
+        (res) => {
+          slowDocs = res
+          slowFailed = false
+          slowReady = true
+        },
+        categoryQueryOptions,
+        () => (slowFailed = true)
+      )
+    ) {
+      slowReady = false
+      slowFailed = false
+    }
   } else {
+    docsQuerySlow.unsubscribe()
+    slowReady = false
+    slowFailed = false
     slowDocs = []
   }
 
-  $: docs = [...fastDocs, ...slowDocs.filter((it) => !fastQueryIds.has(it._id))]
+  $: docs = confirmedDocs ?? []
+
+  function retryProjection(): void {
+    if (fastFailed) void docsQuery.retry()
+    if (slowFailed) void docsQuerySlow.retry()
+  }
 
   function getProjection(fields: string[], query: DocumentQuery<Doc>, _class: Ref<Class<Doc>>): Record<string, number> {
     const res: Record<string, number> = {}
@@ -245,7 +272,8 @@
     return newQuery
   }
 
-  const dispatch = createEventDispatcher()
+  // Class references do not retain the document subtype carried by the list's content.
+  const dispatch = createEventDispatcher<{ content: any[], check: { docs: Doc[], value: boolean } }>()
 
   $: dispatch('content', docs)
 
@@ -270,6 +298,12 @@
 </script>
 
 <div class="list-container" bind:this={listDiv}>
+  {#if fastFailed || slowFailed}
+    <div class="p-1" role="alert">
+      <Label label={confirmedDocs === undefined ? view.string.ListLoadFailed : view.string.ListMayBeOutdated} />
+      <Button label={view.string.RetryListGroup} on:click={retryProjection} />
+    </div>
+  {/if}
   <ListCategories
     bind:this={listCategories}
     newObjectProps={() => (space != null ? { space } : {})}
@@ -288,7 +322,7 @@
     {limiter}
     {listProvider}
     level={0}
-    groupPersistKey={''}
+    groupPersistKey=""
     {createItemDialog}
     {createItemDialogProps}
     {createItemLabel}

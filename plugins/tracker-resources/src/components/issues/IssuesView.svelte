@@ -1,18 +1,24 @@
 <script lang="ts">
-  import { DocumentQuery, Ref, Space, WithLookup } from '@hcengineering/core'
+  import { type Doc, DocumentQuery, Ref, Space, WithLookup, mergeQueries, type Status } from '@hcengineering/core'
   import { Asset, IntlString, translateCB } from '@hcengineering/platform'
   import { ComponentExtensions } from '@hcengineering/presentation'
+  import task from '@hcengineering/task'
   import { Issue, TrackerEvents } from '@hcengineering/tracker'
   import {
     Button,
+    deviceOptionsStore,
+    getCurrentLocation,
+    navigate,
+    resolvedLocationStore,
     IconAdd,
+    IconClose,
     IModeSelector,
     ModeSelector,
     SearchInputAdvanced,
     showPopup,
     themeStore
   } from '@hcengineering/ui'
-  import { ViewOptions, Viewlet } from '@hcengineering/view'
+  import { type Filter, ViewOptions, Viewlet } from '@hcengineering/view'
   import {
     FilterBar,
     FilterButton,
@@ -27,9 +33,17 @@
     resetResultCount,
     searchHighlightEnabledStore,
     shouldShowSearchEmptyState,
-    viewOptionStore
+    statusStore,
+    viewOptionStore,
+    watchIssueDueDay
   } from '@hcengineering/view-resources'
-  import { onDestroy } from 'svelte'
+  import { deepEqual } from 'fast-equals'
+  import { onDestroy, onMount, setContext } from 'svelte'
+  import { writable } from 'svelte/store'
+  import { dueDateFilterQuery, filtersOverdueIssues, type DueDateFilter } from '../../issue-due-filter'
+  import { readIssueDueSelection, writeIssueDueSelection } from '../../issueModes'
+  import DueDateFilterButton from './DueDateFilterButton.svelte'
+  import { dueDateFilterLabel } from './due-date-filter-labels'
   import tracker from '../../plugin'
   import CreateIssue from '../CreateIssue.svelte'
   import GanttToolbarBar from '../gantt/GanttToolbarBar.svelte'
@@ -92,12 +106,112 @@
     rawSearchTextStore.set('')
   })
 
-  let searchQuery: DocumentQuery<Issue> = { ...query }
-  function updateSearchQuery(eff: string): void {
-    searchQuery = eff === '' ? { ...query } : { ...query, $search: eff }
+  const dueHighlight = writable(false)
+  setContext('tracker:highlight-due-date', dueHighlight)
+  $: dueHighlight.set(selectedDueDate !== undefined)
+
+  let now = new Date()
+  onMount(() => watchIssueDueDay((date) => (now = date)))
+
+  $: selectedDueDate = space === undefined ? readIssueDueSelection($resolvedLocationStore.query) : undefined
+  $: weekStart = $deviceOptionsStore.firstDayOfWeek
+  $: unfinishedStatuses = $statusStore.array
+    .filter(({ category }) => category !== task.statusCategory.Won && category !== task.statusCategory.Lost)
+    .map(({ _id }) => _id)
+  $: scopedDueQuery = filtersOverdueIssues(selectedDueDate)
+    ? mergeQueries(query, { status: { $in: unfinishedStatuses } })
+    : query
+  $: baseQuery =
+    selectedDueDate === undefined
+      ? query
+      : { ...scopedDueQuery, ...dueDateFilterQuery(selectedDueDate, now, weekStart) }
+  $: searchQuery = searchEncoded === '' ? { ...baseQuery } : { ...baseQuery, $search: searchEncoded }
+  let resultQuery: DocumentQuery<Issue> = { ...query }
+  let settledSource: DocumentQuery<Issue> | undefined
+  let settledFilters: Filter[] | undefined
+
+  function acceptFilteredQuery(
+    event: CustomEvent<{
+      query: DocumentQuery<Doc>
+      source: DocumentQuery<Doc>
+      filters: Filter[]
+    }>
+  ): void {
+    const next = event.detail
+    if (next.source !== searchQuery) return
+    const issueQuery = next.query as DocumentQuery<Issue>
+    if (!deepEqual(resultQuery, issueQuery)) {
+      resetResultCount()
+      resultQuery = issueQuery
+    }
+    settledSource = searchQuery
+    settledFilters = next.filters
   }
-  $: if (query !== undefined) updateSearchQuery(searchEncoded)
-  let resultQuery: DocumentQuery<Issue> = { ...searchQuery }
+
+  $: locationFilters =
+    space === undefined
+      ? {
+          issueDueRange: $resolvedLocationStore.query?.issueDueRange ?? undefined,
+          issueDueThisWeek: $resolvedLocationStore.query?.issueDueThisWeek ?? undefined
+        }
+      : {}
+
+  $: currentFilters = settledSource === searchQuery && settledFilters === $filterStore
+  $: currentIssueCount = currentFilters ? $resultIssueCountStore : -1
+
+  function setDueSelection(selection: DueDateFilter | undefined): void {
+    const location = getCurrentLocation()
+    navigate({ ...location, query: writeIssueDueSelection(location.query, selection) })
+  }
+
+  function countTarget(
+    result: DocumentQuery<Issue>,
+    selection: DueDateFilter | undefined,
+    date: Date,
+    unfinished: Array<Ref<Status>>
+  ): DocumentQuery<Issue> {
+    if (selection !== undefined || result.$issueDueCalendar?.length === 0) return result
+    const overdue = dueDateFilterQuery({ kind: 'overdue' }, date, 1)
+    return {
+      ...mergeQueries(result, { status: { $in: unfinished } }),
+      $issueDueCalendar: [...(result.$issueDueCalendar ?? []), ...(overdue.$issueDueCalendar ?? [])]
+    }
+  }
+
+  const DUE_COUNT_DELAY_MS = 1500
+  let dueCountQuery: DocumentQuery<Issue> | undefined
+  let pendingDueCount: DocumentQuery<Issue> | undefined
+  let dueCountTimer: ReturnType<typeof setTimeout> | undefined
+
+  function cancelDueCountTimer(): void {
+    if (dueCountTimer !== undefined) clearTimeout(dueCountTimer)
+    dueCountTimer = undefined
+  }
+  onDestroy(cancelDueCountTimer)
+
+  function updateDueCount(target: DocumentQuery<Issue> | undefined, viewletReady: boolean): void {
+    if (!deepEqual(target, pendingDueCount)) {
+      cancelDueCountTimer()
+      pendingDueCount = target
+      dueCountQuery = undefined
+    }
+    if (target === undefined || dueCountQuery !== undefined) return
+    if (viewletReady) {
+      cancelDueCountTimer()
+      dueCountQuery = target
+    } else if (dueCountTimer === undefined) {
+      dueCountTimer = setTimeout(() => {
+        dueCountTimer = undefined
+        dueCountQuery = target
+      }, DUE_COUNT_DELAY_MS)
+    }
+  }
+
+  $: dueCountTarget =
+    space === undefined && currentFilters
+      ? countTarget(resultQuery, selectedDueDate, now, unfinishedStatuses)
+      : undefined
+  $: updateDueCount(dueCountTarget, currentIssueCount >= 0)
 
   $: if (title) {
     translateCB(title, {}, $themeStore.language, (res) => {
@@ -111,22 +225,6 @@
   // mount so the toggle's default-on behaviour is honoured.
   $: searchHighlightEnabledStore.set((viewOptions?.searchHighlight ?? true) !== false)
 
-  // Reset the result-count store to -1 on every search or filter change.
-  // Without this reset, a stale 0 from a previous query would leave the
-  // empty-state card stuck after the user retyped — the new query is
-  // already in flight but the card reads the old 0 until the viewlet's
-  // LiveQuery callback delivers the new count. The reset re-arms the
-  // sentinel so the card disappears immediately on input change and only
-  // re-appears when the new query confirms zero hits.
-  $: {
-    void searchEncoded
-    void $filterStore
-    // Reset to the pending sentinel without surrendering the viewlet's
-    // ownership — the mounted viewlet stays authoritative and re-populates the
-    // count once its new query resolves.
-    resetResultCount()
-  }
-
   // Empty-state is shown only when the user has typed something AND the
   // viewlet returned zero results. Until the viewlet writes a real count
   // (List.svelte / KanbanView.svelte / GanttView.svelte) the store stays
@@ -139,7 +237,7 @@
   // visible (its explicit choice wins).
   $: showSearchEmptyState = shouldShowSearchEmptyState(
     $rawSearchTextStore,
-    $resultIssueCountStore,
+    currentIssueCount,
     viewOptions?.shouldShowAll as boolean | undefined
   )
 </script>
@@ -160,6 +258,14 @@
   shrinkSearch={isGanttMode}
 >
   <svelte:fragment slot="header-tools">
+    {#if space === undefined}
+      <DueDateFilterButton
+        selected={selectedDueDate}
+        countQuery={dueCountQuery}
+        showArchived={viewOptions?.hideArchived === false}
+        onChange={setDueSelection}
+      />
+    {/if}
     <ViewletSettingButton
       bind:viewOptions
       bind:viewlet
@@ -193,7 +299,7 @@
       <GanttToolbarBar section="settings" />
       <FilterButton _class={tracker.class.Issue} {space} />
       {#if modeSelectorProps !== undefined && (viewOptions?.showQuickModeSelector ?? true) !== false}
-        <ModeSelector kind={'subtle'} props={modeSelectorProps} />
+        <ModeSelector kind="subtle" props={modeSelectorProps} />
       {/if}
       <SearchInputAdvanced
         value={searchRaw}
@@ -262,9 +368,24 @@
   query={searchQuery}
   {viewOptions}
   hideChips={true}
-  on:change={(e) => (resultQuery = e.detail)}
+  {locationFilters}
+  on:settled={acceptFilteredQuery}
 />
 <slot name="afterHeader" />
+{#if selectedDueDate !== undefined}
+  <div class="due-filter-selection">
+    <Button
+      dataId={locationFilters.issueDueThisWeek === '1' ? 'remove-due-this-week' : 'remove-due-date-filter'}
+      kind="regular"
+      size="small"
+      shape="round"
+      iconRight={IconClose}
+      label={dueDateFilterLabel(selectedDueDate)}
+      showTooltip={{ label: tracker.string.FilterDueClear }}
+      on:click={() => setDueSelection(undefined)}
+    />
+  </div>
+{/if}
 {#if !isGanttMode}
   <!-- List / Kanban modes: render the chip strip below the SpaceHeader.
        Gantt has its own inline placement inside the search slot above.
@@ -330,6 +451,10 @@
 {/if}
 
 <style lang="scss">
+  .due-filter-selection {
+    padding: 0.25rem 0.75rem;
+  }
+
   .below-header-filters {
     display: flex;
     align-items: center;

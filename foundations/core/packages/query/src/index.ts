@@ -44,6 +44,7 @@ import core, {
   Space,
   Tx,
   TxCreateDoc,
+  type TxCUD,
   TxMixin,
   TxProcessor,
   TxRemoveDoc,
@@ -73,7 +74,9 @@ import core, {
 import { deepEqual } from 'fast-equals'
 import { Refs } from './refs'
 import { ResultArray } from './results'
-import { Callback, Query, type QueryId } from './types'
+import { Callback, Query, type QueryId, type QuerySubscription } from './types'
+
+export type { QuerySubscription } from './types'
 
 const CACHE_SIZE = 125
 
@@ -276,7 +279,7 @@ export class LiveQuery implements WithTx, Client {
     }
 
     // Perform one document queries if applicable.
-    const d = this.refs.findFromDocs(_class, query, opt)
+    const d = query.$issueDueCalendar === undefined ? this.refs.findFromDocs(_class, query, opt) : null
     if (d !== null) {
       return d
     }
@@ -342,7 +345,7 @@ export class LiveQuery implements WithTx, Client {
 
     options = { ...options, limit: 1 }
 
-    const d = this.refs.findFromDocs(_class, query, options)
+    const d = query.$issueDueCalendar === undefined ? this.refs.findFromDocs(_class, query, options) : null
     if (d !== null) {
       return d[0]
     }
@@ -410,13 +413,25 @@ export class LiveQuery implements WithTx, Client {
     }
   ): void {
     q.callbacks.set(callback.callbackId, callback.callback)
-    // A microtask delivers the cached result before the next render; setTimeout costs >= 1ms.
+    const previousError = q.readError
+    // Deliver a cached result only while the subscription is current.
     queueMicrotask(() => {
       void (async () => {
-        if (q.result instanceof Promise) {
-          q.result = await q.result
+        let docs: ResultArray
+        try {
+          docs = await q.result
+        } catch {
+          // The originating read reports its failure to each subscriber.
+          if (previousError !== undefined && q.readError === previousError) {
+            q.errorCallbacks?.get(callback.callbackId)?.(previousError.cause)
+          }
+          return
         }
-        callback.callback(toFindResult(q.result.getResult(callback.callbackId), q.total))
+        if (!q.callbacks.has(callback.callbackId)) return
+        callback.callback(toFindResult(docs.getResult(callback.callbackId), q.total))
+        if (previousError !== undefined && q.readError === previousError) {
+          q.errorCallbacks?.get(callback.callbackId)?.(previousError.cause)
+        }
       })()
     })
   }
@@ -455,7 +470,7 @@ export class LiveQuery implements WithTx, Client {
     options?: FindOptions<T>
   ): Query {
     const _query: DocumentQuery<T> = clone(query)
-    const localResult = this.refs.findFromDocs(_class, query, options)
+    const localResult = query.$issueDueCalendar === undefined ? this.refs.findFromDocs(_class, query, options) : null
     const result = localResult != null ? Promise.resolve(localResult) : this.client.findAll(_class, query, options)
     const q: Query = {
       id: ++this.queryCounter,
@@ -472,6 +487,12 @@ export class LiveQuery implements WithTx, Client {
     if (callback !== undefined) {
       q.callbacks.set(callback.callbackId, callback.callback as unknown as Callback)
     }
+    // The result is also awaited by queryFind, so preserve the rejection on that path.
+    if (q.result instanceof Promise) void q.result.catch(() => {})
+    void result.catch((error: unknown) => {
+      this.reportReadError(q, error)
+      if (q.callbacks.size === 0) this.removeQueue(q)
+    })
     this.getQueueMap(_class).set(q.id, q)
     result
       .then(async (result) => {
@@ -518,8 +539,9 @@ export class LiveQuery implements WithTx, Client {
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
     callback: (result: FindResult<T>) => void,
-    options?: FindOptions<T>
-  ): () => void {
+    options?: FindOptions<T>,
+    onError?: (error: unknown) => void
+  ): QuerySubscription {
     if (options?.projection !== undefined) {
       // Copy: callers compare options with their previous call; a mutated object never matches.
       options = {
@@ -537,9 +559,18 @@ export class LiveQuery implements WithTx, Client {
       this.getQuery(_class, query, { callback: callback as (result: Doc[]) => void, callbackId }, options) ??
       this.createQuery(_class, query, { callback, callbackId }, options)
 
-    return () => {
+    if (onError !== undefined) {
+      q.errorCallbacks ??= new Map()
+      q.errorCallbacks.set(callbackId, onError)
+    }
+    const unsubscribe = (): void => {
       q.callbacks.delete(callbackId)
+      q.errorCallbacks?.delete(callbackId)
       if (q.callbacks.size === 0) {
+        if (q.readError !== undefined) {
+          this.removeQueue(q)
+          return
+        }
         if (!(q.result instanceof Promise)) {
           q.result.clean()
         }
@@ -550,6 +581,11 @@ export class LiveQuery implements WithTx, Client {
         }
       }
     }
+    return Object.assign(unsubscribe, {
+      retry: async () => {
+        if (q.callbacks.has(callbackId)) await this.refresh(q)
+      }
+    })
   }
 
   async queryFind<T extends Doc> (
@@ -725,6 +761,7 @@ export class LiveQuery implements WithTx, Client {
       const isTx = hierarchy.isDerived(queries[0], core.class.Tx)
 
       for (const q of queries[1].values()) {
+        if (q.query.$issueDueCalendar !== undefined) continue
         if (isTx) {
           // handle add since Txes are immutable
           if (this.match(q, tx, q.options?.lookup !== undefined)) {
@@ -783,6 +820,7 @@ export class LiveQuery implements WithTx, Client {
     for (const queries of this.queries.entries()) {
       const isTx = this.client.getHierarchy().isDerived(queries[0], core.class.Tx)
       for (const q of queries[1].values()) {
+        if (q.query.$issueDueCalendar !== undefined) continue
         if (isTx) {
           // handle add since Txes are immutable
           // await this.handleDocAdd(q, tx, true, docCache)
@@ -990,13 +1028,35 @@ export class LiveQuery implements WithTx, Client {
     await q.refresh()
   }
 
+  private reportReadError (query: Query, error: unknown): void {
+    query.readError = { cause: error }
+    for (const listener of query.errorCallbacks?.values() ?? []) {
+      try {
+        listener(error)
+      } catch (listenerError) {
+        Analytics.handleError(listenerError instanceof Error ? listenerError : new Error(String(listenerError)))
+      }
+    }
+  }
+
   private async doRefresh (q: Query): Promise<void> {
     const qid = ++q.refreshId
-    const res = await this.client.findAll(q._class, q.query, q.options)
-    const current = q.result instanceof Promise ? await q.result : q.result
+    let res: FindResult<Doc>
+    try {
+      res = await this.client.findAll(q._class, q.query, q.options)
+    } catch (error) {
+      if (q.refreshId === qid) this.reportReadError(q, error)
+      throw error
+    }
+    const current = q.result instanceof Promise ? await q.result.catch(() => undefined) : q.result
+    if (q.refreshId !== qid) return
+    const recovering = q.readError !== undefined
+    q.readError = undefined
     if (
-      q.refreshId === qid &&
-      (!deepEqual(res, current.getDocs()) || (res.total !== q.total && q.options?.total === true))
+      recovering ||
+      current === undefined ||
+      !deepEqual(res, current.getDocs()) ||
+      (res.total !== q.total && q.options?.total === true)
     ) {
       q.result = new ResultArray(res, this.getHierarchy())
       q.refsRegistered = false
@@ -1164,6 +1224,7 @@ export class LiveQuery implements WithTx, Client {
     for (const queries of this.queries.entries()) {
       const doc = this.client.getHierarchy().isDerived(queries[0], core.class.Tx) ? tx : docTx
       for (const q of queries[1].values()) {
+        if (q.query.$issueDueCalendar !== undefined) continue
         if (this.match(q, doc, q.options?.lookup !== undefined)) {
           await this.handleDocAdd(q, doc, true, docCache)
         }
@@ -1403,6 +1464,7 @@ export class LiveQuery implements WithTx, Client {
     for (const queries of this.queries.entries()) {
       const isTx = this.client.getHierarchy().isDerived(queries[0], core.class.Tx)
       for (const q of queries[1].values()) {
+        if (q.query.$issueDueCalendar !== undefined) continue
         if (isTx) {
           // handle add since Txes are immutable
           // await this.handleDocAdd(q, tx, true, docCache)
@@ -1557,6 +1619,31 @@ export class LiveQuery implements WithTx, Client {
         await this.changePrivateHandler(evt)
       }
       result.push(await this._tx(tx, docCache))
+    }
+
+    const hierarchy = this.client.getHierarchy()
+    const changed = txes.filter((tx): tx is TxCUD<Doc> => TxProcessor.isExtendsCUD(tx._class))
+    if (changed.length > 0) {
+      const affected = (query: Query): boolean =>
+        query.query.$issueDueCalendar !== undefined &&
+        changed.some(
+          (tx) =>
+            hierarchy.isDerived(tx.objectClass, query._class) ||
+            (query.options?.lookup !== undefined && this.getLookupWays(query.options.lookup, tx.objectClass).length > 0)
+        )
+
+      for (const [id, query] of this.queue) {
+        if (affected(query)) this.queue.delete(id)
+      }
+      for (const queries of this.queries.values()) {
+        for (const query of queries.values()) {
+          if (affected(query)) {
+            await this.refresh(query).catch((error: unknown) => {
+              console.error('Unable to refresh the issue due date query', error)
+            })
+          }
+        }
+      }
     }
 
     if (this.queriesToUpdate.size > 0) {

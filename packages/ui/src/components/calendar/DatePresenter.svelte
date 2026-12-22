@@ -16,7 +16,7 @@
   import type { IntlString, Asset } from '@hcengineering/platform'
   import { createEventDispatcher, ComponentType, afterUpdate } from 'svelte'
 
-  import { DateRangeMode } from '@hcengineering/core'
+  import { DateRangeMode, calendarDay } from '@hcengineering/core'
   import ui from '../../plugin'
   import { showPopup } from '../../popups'
   import { ButtonKind, ButtonSize, AnySvelteComponent } from '../../types'
@@ -32,7 +32,7 @@
   export let mode: DateRangeMode = DateRangeMode.DATE
   export let editable: boolean = false
   export let icon: Asset | AnySvelteComponent | ComponentType | undefined = undefined
-  export let iconModifier: 'normal' | 'warning' | 'critical' | 'overdue' = 'normal'
+  export let iconModifier: 'normal' | 'warning' | 'critical' | 'overdue' | 'today' = 'normal'
   export let shouldIgnoreOverdue: boolean = false
   export let labelNull: IntlString = ui.string.NoDate
   export let showIcon = true
@@ -43,11 +43,12 @@
   export let label = ui.string.DueDate
   export let detail = ui.string.NeedsToBeCompletedByThisDate
 
-  const dispatch = createEventDispatcher()
+  // Keep the existing event compatible with pickers that only accept a selected date.
+  const dispatch = createEventDispatcher<{ change: any, resize: number | undefined }>()
 
   const today: Date = new Date(Date.now())
   let currentDate: Date | null = null
-  if (value != null) currentDate = new Date(value)
+  $: currentDate = value == null ? null : withTime ? new Date(value) : calendarDay(value)
   let opened: boolean = false
   let input: HTMLButtonElement | undefined = undefined
 
@@ -120,14 +121,17 @@
     <div class="btn-icon {iconModifier}" class:buttonIconNoLabel={!shouldShowLabel}>
       <Icon
         icon={icon ?? (iconModifier === 'overdue' && !shouldIgnoreOverdue ? DPCalendarOver : DPCalendar)}
-        size={'full'}
+        size="full"
       />
     </div>
   {/if}
   {#if value !== null && value !== undefined}
     {#if shouldShowLabel}
       {#if mode !== DateRangeMode.TIMEONLY}
-        {formatDate(new Date(value), new Date(value).getFullYear() !== today.getFullYear())}
+        {formatDate(
+          currentDate ?? new Date(value),
+          (currentDate ?? new Date(value)).getFullYear() !== today.getFullYear()
+        )}
       {/if}
       {#if withTime}
         {#if mode !== DateRangeMode.TIMEONLY}
@@ -197,6 +201,9 @@
       }
       &.normal {
         color: var(--theme-content-color);
+      }
+      &.today {
+        color: var(--theme-state-positive-color);
       }
       &.warning {
         color: var(--theme-warning-color);
@@ -271,14 +278,14 @@
         padding: 0 0.25rem;
       }
 
-      .btn-icon:not(.warning, .critical, .overdue) {
+      .btn-icon:not(.warning, .critical, .overdue, .today) {
         color: var(--theme-darker-color);
       }
       &:hover {
         color: var(--theme-content-color);
         background-color: var(--theme-bg-color);
         border-color: var(--theme-divider-color);
-        .btn-icon:not(.warning, .critical, .overdue) {
+        .btn-icon:not(.warning, .critical, .overdue, .today) {
           color: var(--theme-content-color);
         }
       }
@@ -298,8 +305,8 @@
         background-color: var(--theme-list-button-hover);
         border-color: var(--theme-divider-color);
       }
-      .btn-icon:not(.warning, .critical, .overdue),
-      &:hover .btn-icon:not(.warning, .critical, .overdue) {
+      .btn-icon:not(.warning, .critical, .overdue, .today),
+      &:hover .btn-icon:not(.warning, .critical, .overdue, .today) {
         color: var(--theme-halfcontent-color) !important;
       }
       &.medium {
@@ -316,7 +323,7 @@
         color: var(--theme-caption-color);
         background-color: var(--theme-link-button-hover);
         border-color: var(--theme-list-divider-color);
-        .btn-icon:not(.warning, .critical, .overdue) {
+        .btn-icon:not(.warning, .critical, .overdue, .today) {
           color: var(--theme-caption-color);
         }
       }
@@ -336,13 +343,13 @@
       &:not(.withIcon) {
         padding: 0 0.75rem;
       }
-      .btn-icon:not(.warning, .critical, .overdue) {
+      .btn-icon:not(.warning, .critical, .overdue, .today) {
         color: var(--theme-content-color);
       }
       &:hover {
         background-color: var(--theme-button-hovered);
         border-color: var(--theme-divider-color);
-        .btn-icon:not(.warning, .critical, .overdue) {
+        .btn-icon:not(.warning, .critical, .overdue, .today) {
           color: var(--theme-content-color);
         }
       }
@@ -366,10 +373,10 @@
       }
     }
 
-    &.noDate .btn-icon:not(.warning, .critical, .overdue) {
+    &.noDate .btn-icon:not(.warning, .critical, .overdue, .today) {
       color: var(--theme-dark-color);
     }
-    &.noDate:hover .btn-icon:not(.warning, .critical, .overdue) {
+    &.noDate:hover .btn-icon:not(.warning, .critical, .overdue, .today) {
       color: var(--theme-content-color);
     }
 

@@ -1,5 +1,12 @@
 {
   "string": {
+    "ListLoadFailed": "Die Liste konnte nicht geladen werden.",
+    "ListMayBeOutdated": "Die Liste ist möglicherweise nicht aktuell.",
+    "RetryListGroup": "Elemente erneut laden",
+    "DueTomorrow": "Morgen",
+    "DueNextThreeDays": "Nächste 3 Tage",
+    "ExcludeDateRange": "Zeitraum ausschließen",
+    "ExcludedDateRange": "Außerhalb:",
     "Contains": "enthält",
     "NotContains": "enthält nicht",
     "MoveClass": "{class} verschieben",

@@ -2,7 +2,15 @@
 // Copyright © 2026 Hardcore Engineering Inc.
 // SPDX-License-Identifier: EPL-2.0
 //
-import type { Doc, DocumentQuery, Hierarchy, Ref } from '@hcengineering/core'
+import {
+  ISSUE_DUE_CALENDAR,
+  ISSUE_LIST_CLASS,
+  type Doc,
+  type DocumentQuery,
+  type Hierarchy,
+  type IssueDueCalendarRange,
+  type Ref
+} from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import type { Resource } from '@hcengineering/platform'
 import type { Filter, FilterMode } from '@hcengineering/view'
@@ -77,6 +85,54 @@ function cloneQuery (base: DocumentQuery<Doc>, hierarchy?: Hierarchy): DocumentQ
   return JSON.parse(JSON.stringify(base))
 }
 
+function uniteIssueDueRanges (filters: IssueDueCalendarRange[][]): IssueDueCalendarRange[] {
+  const ranges = filters.flat().sort((left, right) => (left.dayStart ?? -Infinity) - (right.dayStart ?? -Infinity))
+  const first = ranges[0]
+  if (first === undefined) return []
+
+  let dayEnd = first.dayEnd
+  let timeEnd = first.timeEnd
+  const gaps: IssueDueCalendarRange[] = []
+  for (const range of ranges.slice(1)) {
+    if (
+      range.dayStart !== undefined &&
+      range.timeStart !== undefined &&
+      range.dayStart > dayEnd &&
+      range.timeStart > timeEnd
+    ) {
+      gaps.push({
+        dayStart: dayEnd,
+        dayEnd: range.dayStart,
+        timeStart: timeEnd,
+        timeEnd: range.timeStart,
+        exclude: true
+      })
+    }
+    if (range.dayEnd > dayEnd) dayEnd = range.dayEnd
+    if (range.timeEnd > timeEnd) timeEnd = range.timeEnd
+  }
+  return [{ dayStart: first.dayStart, dayEnd, timeStart: first.timeStart, timeEnd }, ...gaps]
+}
+
+function combineIssueDueRanges (
+  base: IssueDueCalendarRange[] | undefined,
+  filters: IssueDueCalendarRange[][]
+): IssueDueCalendarRange[] {
+  if (base?.length === 0) return []
+  if (filters.length === 1) {
+    return filters[0].length > 0 ? [...(base ?? []), ...filters[0]] : []
+  }
+
+  if (filters.some((ranges) => ranges.length === 0)) return []
+
+  // Positive choices are alternatives, while every exclusion remains an additional AND condition.
+  const included = filters.flat().filter((range) => range.exclude !== true)
+  const excluded = filters.flat().filter((range) => range.exclude === true)
+  const ranges = included.length > 0 ? uniteIssueDueRanges([included]) : []
+  ranges.push(...excluded)
+  return ranges.length > 0 ? [...(base ?? []), ...ranges] : []
+}
+
 export async function makeFilterQuery (
   base: DocumentQuery<Doc>,
   filters: Filter[],
@@ -86,12 +142,24 @@ export async function makeFilterQuery (
   refresh: () => void = () => {}
 ): Promise<DocumentQuery<Doc>> {
   const out: DocumentQuery<Doc> = cloneQuery(base, hierarchy)
+  const issueDueFilters: IssueDueCalendarRange[][] = []
   for (let i = 0; i < filters.length; i++) {
     const filter = filters[i]
     const mode = await resolveMode(filter.mode)
     if (mode === undefined) continue
     const resultFn = await resolveResource<ResultFn>(mode.result)
     const result: any = await resultFn(filter, refresh)
+
+    if (
+      filter.key.key === 'dueDate' &&
+      (filter.key._class === ISSUE_LIST_CLASS || hierarchy?.isDerived(filter.key._class, ISSUE_LIST_CLASS) === true) &&
+      isPlainObject(result) &&
+      Object.prototype.hasOwnProperty.call(result, ISSUE_DUE_CALENDAR)
+    ) {
+      const ranges = result[ISSUE_DUE_CALENDAR]
+      issueDueFilters.push(Array.isArray(ranges) ? ranges : [])
+      continue
+    }
 
     let filterKey = filter.key.key
     if (hierarchy !== undefined) {
@@ -150,6 +218,9 @@ export async function makeFilterQuery (
           existing[key] = next
       }
     }
+  }
+  if (issueDueFilters.length > 0) {
+    out.$issueDueCalendar = combineIssueDueRanges(out.$issueDueCalendar, issueDueFilters)
   }
   return out
 }

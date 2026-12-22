@@ -86,3 +86,21 @@ describe('moving into a daylight saving gap', () => {
     expect(error).toBe('The calendar move cannot preserve the date and time')
   })
 })
+
+describe('stored calendar dates east of UTC+12', () => {
+  it('loads the last visible stored day and groups it on its civil date', () => {
+    const result = runInZone(
+      'Pacific/Auckland',
+      `const window = m.getCalendarQueryWindow(new Date(2026, 11, 12))
+      const last = new Date(window.end - 1)
+      const dueDate = Date.UTC(last.getFullYear(), last.getMonth(), last.getDate(), 12)
+      const range = m.getDueDateLoadRange(window)
+      const groups = m.groupIssuesByCalendarDay([{ dueDate }], window)
+      return {
+        covered: dueDate >= range.start && dueDate < range.end,
+        count: groups.get(m.getCalendarDayKey(last))?.length
+      }`
+    )
+    expect(result).toEqual({ covered: true, count: 1 })
+  })
+})

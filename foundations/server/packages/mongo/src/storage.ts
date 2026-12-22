@@ -25,6 +25,8 @@ import core, {
   escapeLikeForRegexp,
   groupByArray,
   isOperator,
+  ISSUE_DUE_CALENDAR,
+  ISSUE_LIST_CLASS,
   matchQuery,
   platformNow,
   toFindResult,
@@ -90,6 +92,7 @@ import {
   type WithId
 } from 'mongodb'
 import { readBoundedCursor } from './bounded-read'
+import { issueDueExpression } from './issue-list-query'
 import { DBCollectionHelper, getMongoClient, getWorkspaceMongoDB, type MongoClientReference } from './utils'
 
 function translateDoc (doc: Doc, hash: string): Doc {
@@ -303,6 +306,15 @@ abstract class MongoAdapterBase implements DbAdapter {
 
     const mixins = new Set<Ref<Class<Doc>>>()
     for (const key in query) {
+      if (key === '$expr' && query.$issueDueCalendar !== undefined) continue
+      if (key === ISSUE_DUE_CALENDAR) {
+        if (query.$issueDueCalendar !== undefined) {
+          translatedBase.$expr = this.hierarchy.isDerived(clazz, ISSUE_LIST_CLASS)
+            ? issueDueExpression(query.$issueDueCalendar)
+            : false
+        }
+        continue
+      }
       const value = (query as any)[key]
 
       const tkey = this.translateKey(key, clazz, mixins)
@@ -1010,7 +1022,7 @@ abstract class MongoAdapterBase implements DbAdapter {
 
             let doc: WithId<Document> | null
 
-            if (typeof fQuery._id === 'string') {
+            if (typeof fQuery._id === 'string' && query.$issueDueCalendar === undefined) {
               doc = await coll.findOne({ _id: fQuery._id }, findOptions)
               if (doc != null && matchQuery([doc as unknown as Doc], query, _class, this.hierarchy).length === 0) {
                 doc = null

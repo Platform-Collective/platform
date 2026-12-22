@@ -17,12 +17,17 @@
   import { getClient } from '@hcengineering/presentation'
   import { Issue } from '@hcengineering/tracker'
   import { DueDatePresenter } from '@hcengineering/ui'
+  import { getContext } from 'svelte'
+  import type { Readable } from 'svelte/store'
   import { statusStore } from '@hcengineering/view-resources'
   import { shouldIgnoreIssueOverdue } from './due-date'
 
   export let value: WithLookup<Issue>
   export let width: string | undefined = undefined
   export let editable: boolean = true
+  export let highlightDueDate = false
+
+  const dueHighlight = getContext<Readable<boolean> | undefined>('tracker:highlight-due-date')
 
   const client = getClient()
   $: shouldIgnoreOverdue = shouldIgnoreIssueOverdue(value, $statusStore.byId)
@@ -46,11 +51,12 @@
 
 {#if value}
   <DueDatePresenter
-    kind={'link'}
+    kind="link"
     value={value.dueDate}
     {width}
     {editable}
     onChange={(e) => handleDueDateChanged(e)}
     {shouldIgnoreOverdue}
+    highlightDueDate={highlightDueDate || $dueHighlight === true}
   />
 {/if}

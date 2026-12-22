@@ -14,20 +14,48 @@
 //
 import type { Timestamp } from './classes'
 
+const DAY = 86400000
+const NOON = DAY / 2
+
 export function getDay (time: Timestamp): Timestamp {
   const date: Date = new Date(time)
   return convertToDay(date).getTime()
 }
 
 export function convertToDay (date: Date): Date {
-  const originalDay: number = date.getDate()
   const convertedDate: Date = new Date(date)
-  // Set 12 AM UTC time, since it will be the same day in most timezones
+  // Store the selected civil day at UTC noon.
+  convertedDate.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
   convertedDate.setUTCHours(12, 0, 0, 0)
-  if (convertedDate.getDate() !== originalDay) {
-    convertedDate.setDate(originalDay)
-  }
   return convertedDate
+}
+
+/** Whether a timestamp is a date without time as the date picker stores it: a calendar day at 12:00 UTC. */
+export function isDayValue (time: Timestamp): boolean {
+  return (time - NOON) % DAY === 0
+}
+
+/**
+ * Calendar day of a date without time, as a local date at midnight. A stored day is this day in every time zone;
+ * from UTC+12 on, the stored instant is already a later local day. Other timestamps keep their local day.
+ */
+export function calendarDay (time: Timestamp): Date {
+  const date = new Date(time)
+  if (!isDayValue(time)) return date
+  const local = new Date(0)
+  local.setHours(0, 0, 0, 0)
+  local.setFullYear(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  return local
+}
+
+/**
+ * Inclusive end of the local day of `time` for queries on dates: its last local instant or, from UTC+12 on, the
+ * later stored day of this calendar day. Other timestamps keep their local day.
+ */
+export function getDayEnd (time: Timestamp): Timestamp {
+  const date = new Date(time)
+  date.setHours(23, 59, 59, 999)
+  return Math.max(date.getTime(), convertToDay(new Date(time)).getTime())
 }
 
 export function getHour (time: Timestamp): Timestamp {

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import { calendarDay, convertToDay, getDayEnd, isDayValue } from '@hcengineering/core'
+
 export interface IssueCalendarDates {
   startDate?: number | null
   dueDate?: number | null
@@ -26,8 +28,8 @@ function startOfDay (value: number): number {
 /** Inclusive local-day range, matching the shared due-date editor and month grid. */
 export function getIssueCalendarRange (issue: IssueCalendarDates): IssueCalendarRange | undefined {
   if (!isValidDate(issue.dueDate)) return undefined
-  const end = startOfDay(issue.dueDate)
-  const start = isValidDate(issue.startDate) ? Math.min(startOfDay(issue.startDate), end) : end
+  const end = calendarDay(issue.dueDate).setHours(0, 0, 0, 0)
+  const start = isValidDate(issue.startDate) ? Math.min(calendarDay(issue.startDate).setHours(0, 0, 0, 0), end) : end
   return { start, end }
 }
 
@@ -45,6 +47,11 @@ function dayNumber (date: Date): number {
 }
 
 function shiftDate (value: number, days: number): number {
+  if (isDayValue(value)) {
+    const date = calendarDay(value)
+    date.setDate(date.getDate() + days)
+    return convertToDay(date).getTime()
+  }
   const original = new Date(value)
   const shifted = new Date(value)
   shifted.setDate(shifted.getDate() + days)
@@ -61,7 +68,7 @@ function shiftDate (value: number, days: number): number {
 /** Move the due date to a local day, preserving both local times and the number of calendar days between them. */
 export function moveIssueToCalendarDay (issue: IssueCalendarDates, date: Date): IssueCalendarDateUpdate | undefined {
   if (!isValidDate(issue.dueDate) || !Number.isFinite(date.getTime())) return undefined
-  const days = dayNumber(date) - dayNumber(new Date(issue.dueDate))
+  const days = dayNumber(date) - dayNumber(calendarDay(issue.dueDate))
   if (days === 0) return undefined
   const dueDate = shiftDate(issue.dueDate, days)
   const startDate = isValidDate(issue.startDate) ? shiftDate(issue.startDate, days) : undefined
@@ -78,6 +85,14 @@ export function getCalendarQueryWindow (date: Date): IssueCalendarRange {
   const year = date.getFullYear()
   const month = date.getMonth()
   return { start: new Date(year, month, 1 - 7).getTime(), end: new Date(year, month, 1 + 42).getTime() }
+}
+
+/** Include stored date-only values that lie past the grid's last local midnight. */
+export function getDueDateLoadRange (window: IssueCalendarRange): IssueCalendarRange {
+  return {
+    start: Math.min(window.start, convertToDay(new Date(window.start)).getTime()),
+    end: getDayEnd(window.end - 1) + 1
+  }
 }
 
 /** Key of the local day that contains `date`, as used by {@link groupIssuesByCalendarDay}. */

@@ -1,5 +1,12 @@
 {
   "string": {
+    "ListLoadFailed": "Seznam se nepodařilo načíst.",
+    "ListMayBeOutdated": "Seznam nemusí být aktuální.",
+    "RetryListGroup": "Zkusit znovu načíst položky",
+    "DueTomorrow": "Zítra",
+    "DueNextThreeDays": "Příští 3 dny",
+    "ExcludeDateRange": "Vyloučit rozsah dat",
+    "ExcludedDateRange": "Mimo rozsah:",
     "Contains": "Obsahuje",
     "NotContains": "Neobsahuje",
     "MoveClass": "Přesunout {class}",

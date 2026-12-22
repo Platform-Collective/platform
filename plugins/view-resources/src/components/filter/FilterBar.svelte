@@ -17,10 +17,16 @@
   import { getClient, reduceCalls } from '@hcengineering/presentation'
   import { Button, IconAdd, IconClose, eventToHTMLElement, getCurrentLocation, showPopup } from '@hcengineering/ui'
   import { Filter, FilterMode, FilteredView, ViewOptions, Viewlet } from '@hcengineering/view'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount } from 'svelte'
   import { filterStore, removeFilter, selectedFilterStore, setFilters, updateFilter } from '../../filter'
   import { makeFilterQuery } from '../../filter/query-builder'
+  import {
+    savedLocationFiltersChanged,
+    updateSavedLocationFilters,
+    type SavedLocationFilters
+  } from '../../filter-persistence'
   import view from '../../plugin'
+  import { issueDueChoices, issueDueModes, watchIssueDueDay } from '../../issue-due-calendar'
   import { activeViewlet, getActiveViewletId, makeViewletKey } from '../../utils'
   import { getViewOptions, viewOptionStore } from '../../viewOptions'
   import FilterSave from './FilterSave.svelte'
@@ -32,6 +38,7 @@
   export let query: DocumentQuery<Doc>
   export let viewOptions: ViewOptions | undefined = undefined
   export let hideSaveButtons: boolean = false
+  export let locationFilters: SavedLocationFilters = {}
   // Tracker IssuesView renders its own inline chip strip via <InlineFilterChips>
   // and sets hideChips=true so this component shrinks to just the SaveAs row.
   // Every other consumer keeps the legacy chip rendering — the redesign only
@@ -40,7 +47,12 @@
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher()
+  // Legacy consumers assign the change detail to their own document query type.
+  const dispatch = createEventDispatcher<{
+    change: any
+    settled: { query: DocumentQuery<Doc>, source: DocumentQuery<Doc>, filters: Filter[] }
+  }>()
+  let requested = 0
 
   const account = getCurrentAccount()
   const canSaveFilteredView = account.role !== AccountRole.ReadOnlyGuest && account.role !== AccountRole.DocGuest
@@ -71,38 +83,55 @@
   async function saveCurrentFilteredView(filter: FilteredView | undefined): Promise<void> {
     if (filter !== undefined) {
       const filters = JSON.stringify($filterStore)
-      await client.update(filter, {
+      const location = savedLocationFiltersChanged(filter.location, locationFilters)
+        ? updateSavedLocationFilters(filter.location, locationFilters)
+        : undefined
+      const update = {
+        ...(location === undefined ? {} : { location }),
         filters,
         viewOptions,
         viewletId: getActiveViewletId()
-      })
-      selectedFilterStore.set({
-        ...filter,
-        filters,
-        viewOptions,
-        viewletId: getActiveViewletId()
-      })
+      }
+      await client.update(filter, update)
+      selectedFilterStore.set({ ...filter, ...update })
     }
   }
 
   const resolveMode = async (id: Ref<FilterMode>): Promise<FilterMode | undefined> =>
     await client.findOne(view.class.FilterMode, { _id: id })
 
-  const makeQuery = reduceCalls(async (query: DocumentQuery<Doc>, filters: Filter[]): Promise<void> => {
-    // Pass a real refresh callback (6th arg) instead of the no-op default in
-    // makeFilterQuery. A filter's async result-fn invokes refresh when its
-    // underlying data resolves/changes (e.g. lookup filters that load their
-    // value set asynchronously) so the query must be rebuilt and re-dispatched.
-    // This restores develop's behaviour, where the inline makeQuery passed
-    // `() => makeQuery(query, filters)` to each filter's result(). reduceCalls
-    // coalesces the re-entrant call, so this cannot spin into an infinite loop.
-    const next = await makeFilterQuery(query, filters, resolveMode, undefined, hierarchy, () => {
-      void makeQuery(query, filters)
-    })
-    dispatch('change', next)
-  })
+  const makeQuery = reduceCalls(
+    async (base: DocumentQuery<Doc>, filters: Filter[], generation: number): Promise<void> => {
+      if (generation !== requested) return
+      // Pass a real refresh callback (6th arg) instead of the no-op default in
+      // makeFilterQuery. A filter's async result-fn invokes refresh when its
+      // underlying data resolves/changes (e.g. lookup filters that load their
+      // value set asynchronously) so the query must be rebuilt and re-dispatched.
+      // This restores develop's behaviour, where the inline makeQuery passed
+      // `() => makeQuery(query, filters)` to each filter's result(). reduceCalls
+      // coalesces the re-entrant call, so this cannot spin into an infinite loop.
+      const next = await makeFilterQuery(base, filters, resolveMode, undefined, hierarchy, () => {
+        if (generation === requested) void makeQuery(base, filters, generation)
+      })
+      if (generation !== requested || base !== query || filters !== $filterStore) return
+      dispatch('change', next)
+      dispatch('settled', { query: next, source: base, filters })
+    }
+  )
 
-  $: makeQuery(query, $filterStore)
+  function requestQuery(base: DocumentQuery<Doc>, filters: Filter[]): void {
+    void makeQuery(base, filters, ++requested)
+  }
+
+  $: requestQuery(query, $filterStore)
+
+  onMount(() =>
+    watchIssueDueDay(() => {
+      if ($filterStore.some((filter) => issueDueChoices.some((choice) => issueDueModes[choice][0] === filter.mode))) {
+        requestQuery(query, $filterStore)
+      }
+    })
+  )
 
   let visible: boolean = false
   $: if (_class) {
@@ -115,13 +144,15 @@
     selectedFilter: FilteredView | undefined,
     filters: Filter[],
     activeViewlet: Record<string, Ref<Viewlet> | null>,
-    viewOptionStore: Map<string, ViewOptions>
+    viewOptionStore: Map<string, ViewOptions>,
+    locationFilters: SavedLocationFilters
   ): boolean {
     if (selectedFilter === undefined) return false
     const loc = getCurrentLocation()
     const key = makeViewletKey(loc)
     if (selectedFilter.viewletId !== activeViewlet[key]) return true
     if (selectedFilter.filters !== JSON.stringify(filters)) return true
+    if (savedLocationFiltersChanged(selectedFilter.location, locationFilters)) return true
     if (selectedFilter.viewletId !== null) {
       const viewOptions = getViewOptions({ _id: selectedFilter.viewletId } as unknown as Viewlet, viewOptionStore)
       if (JSON.stringify(selectedFilter.viewOptions) !== JSON.stringify(viewOptions)) return true
@@ -134,36 +165,40 @@
     selectedFilter: FilteredView | undefined,
     filters: Filter[],
     activeViewlet: Record<string, Ref<Viewlet> | null>,
-    viewOptionStore: Map<string, ViewOptions>
+    viewOptionStore: Map<string, ViewOptions>,
+    locationFilters: SavedLocationFilters
   ): boolean {
     if (selectedFilter === undefined) return false
     if (!getCurrentAccount().socialIds.includes(selectedFilter.createdBy)) return false
-    return selectedFilterModified(selectedFilter, filters, activeViewlet, viewOptionStore)
+    return selectedFilterModified(selectedFilter, filters, activeViewlet, viewOptionStore, locationFilters)
   }
 
   $: hasFilters = $filterStore !== undefined && $filterStore.length > 0
   // The SaveAs row takes a full-width band of its own, so it is shown only
   // when there is something to save: one-off filters (no saved view open) or
   // a saved view that has been changed. An unchanged saved view gets no row.
+  $: hasLocationFilters = Object.entries(locationFilters).some(
+    ([key, value]) => value !== undefined || $selectedFilterStore?.location.query?.[key] != null
+  )
   $: showSaveRow =
     visible &&
-    hasFilters &&
+    (hasFilters || hasLocationFilters) &&
     !hideSaveButtons &&
     canSaveFilteredView &&
     ($selectedFilterStore === undefined ||
-      selectedFilterModified($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore))
+      selectedFilterModified($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore, locationFilters))
   $: showChipRow = visible && hasFilters && !hideChips
 </script>
 
 {#if showChipRow}
   <div class="filterbar-container">
     <div class="filters">
-      {#each $filterStore as filter, i}
+      {#each $filterStore as filter, i (filter.index)}
         <FilterSection
           {space}
           {filter}
           on:change={() => {
-            makeQuery(query, $filterStore)
+            requestQuery(query, $filterStore)
             updateFilter(filter)
           }}
           on:remove={() => {
@@ -172,7 +207,7 @@
         />
       {/each}
       <div class="add-filter">
-        <Button size={'small'} icon={IconAdd} kind={'ghost'} on:click={add} />
+        <Button size="small" icon={IconAdd} kind="ghost" on:click={add} />
       </div>
       <!-- Clear-all affordance for the legacy (non-Tracker) consumers that
            render their chips here. The Tracker path sets hideChips=true so
@@ -181,10 +216,10 @@
            FilterButton toggle (IconClose + view.string.ClearFilters). -->
       <div class="clear-filters">
         <Button
-          size={'small'}
+          size="small"
           icon={IconClose}
           label={view.string.ClearFilters}
-          kind={'ghost'}
+          kind="ghost"
           on:click={() => {
             setFilters([])
           }}
@@ -197,16 +232,16 @@
         <Button
           icon={view.icon.Views}
           label={view.string.SaveAs}
-          width={'fit-content'}
+          width="fit-content"
           on:click={async () => {
             await saveFilteredView()
           }}
         />
-        {#if selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore)}
+        {#if selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore, locationFilters)}
           <Button
             icon={view.icon.Views}
             label={view.string.Save}
-            width={'fit-content'}
+            width="fit-content"
             on:click={async () => {
               await saveCurrentFilteredView($selectedFilterStore)
             }}
@@ -223,16 +258,16 @@
       <Button
         icon={view.icon.Views}
         label={view.string.SaveAs}
-        width={'fit-content'}
+        width="fit-content"
         on:click={async () => {
           await saveFilteredView()
         }}
       />
-      {#if selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore)}
+      {#if selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore, locationFilters)}
         <Button
           icon={view.icon.Views}
           label={view.string.Save}
-          width={'fit-content'}
+          width="fit-content"
           on:click={async () => {
             await saveCurrentFilteredView($selectedFilterStore)
           }}

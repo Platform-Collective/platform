@@ -22,7 +22,7 @@
   export let formattedDate: string = ''
   export let daysDifference: number = 0
   export let isOverdue: boolean = false
-  export let iconModifier: 'warning' | 'critical' | 'overdue' | 'normal' = 'normal'
+  export let iconModifier: 'warning' | 'critical' | 'overdue' | 'normal' | 'today' = 'normal'
   export let shouldIgnoreOverdue: boolean = false
 </script>
 
@@ -30,10 +30,11 @@
   <div class="root">
     <div
       class="iconContainer"
+      class:mIconContainerToday={iconModifier === 'today'}
       class:mIconContainerWarning={iconModifier === 'warning'}
       class:mIconContainerCritical={iconModifier === 'critical' || iconModifier === 'overdue'}
     >
-      <Icon icon={isOverdue && !shouldIgnoreOverdue ? DPCalendarOver : DPCalendar} size={'small'} />
+      <Icon icon={isOverdue && !shouldIgnoreOverdue ? DPCalendarOver : DPCalendar} size="small" />
     </div>
     <div class="messageContainer">
       <div class="title">
@@ -65,6 +66,10 @@
     margin-top: 0.125rem;
     margin-right: 0.5rem;
     color: var(--theme-caption-color);
+
+    &.mIconContainerToday {
+      color: var(--theme-state-positive-color);
+    }
 
     &.mIconContainerWarning {
       color: var(--theme-warning-color);

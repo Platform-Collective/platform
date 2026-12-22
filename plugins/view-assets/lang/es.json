@@ -1,5 +1,12 @@
 {
   "string": {
+    "ListLoadFailed": "No se pudo cargar la lista.",
+    "ListMayBeOutdated": "Es posible que la lista no esté actualizada.",
+    "RetryListGroup": "Volver a cargar los elementos",
+    "DueTomorrow": "Mañana",
+    "DueNextThreeDays": "Próximos 3 días",
+    "ExcludeDateRange": "Excluir intervalo de fechas",
+    "ExcludedDateRange": "Fuera de:",
     "Contains": "Contiene",
     "NotContains": "No contiene",
     "MoveClass": "Mover {class}",

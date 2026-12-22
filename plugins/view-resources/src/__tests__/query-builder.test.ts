@@ -1,7 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { DocumentQuery, Doc } from '@hcengineering/core'
+import type { Class, DocumentQuery, Doc, Ref } from '@hcengineering/core'
 import type { Filter, FilterMode } from '@hcengineering/view'
-import { makeFilterQuery } from '../filter/query-builder'
+import { makeFilterQuery, type ResourceResolver } from '../filter/query-builder'
+import { formatIssueDueDay, issueDueCalendar, issueDueCustomRange, readIssueDueDay } from '../issue-due-calendar'
 
 const mockResult = async (filter: Filter): Promise<{ $in: unknown }> => ({ $in: filter.value })
 const mockResolveResource = jest.fn(async () => mockResult)
@@ -25,6 +25,57 @@ describe('makeFilterQuery', () => {
     const out = await makeFilterQuery(base, [], async () => mockMode, mockResolveResource as any)
     expect(out).toEqual({ space: 'foo' })
     expect(mockResolveResource).not.toHaveBeenCalled()
+  })
+
+  it('unites adjacent due ranges and retains the exclusion', async () => {
+    const overdue = { dayEnd: 100, timeEnd: 200 }
+    const today = { dayStart: 100, dayEnd: 200, timeStart: 200, timeEnd: 300 }
+    const excluded = { dayStart: 200, dayEnd: 300, timeStart: 300, timeEnd: 400, exclude: true }
+    const filters = [overdue, today, excluded].map((range, index) => {
+      const filter = mockFilter('dueDate', [range], index + 1)
+      filter.key._class = 'tracker:class:Issue' as Ref<Class<Doc>>
+      return filter
+    })
+    const resolve: ResourceResolver = async <T> (): Promise<T> =>
+      (async (filter: Filter) => ({ $issueDueCalendar: filter.value })) as T
+
+    expect(await makeFilterQuery({}, filters, async () => mockMode, resolve)).toEqual({
+      $issueDueCalendar: [{ dayEnd: 200, timeEnd: 300 }, excluded]
+    })
+  })
+
+  it('combines a saved absolute range and today as alternatives, then subtracts the selected exclusion', async () => {
+    const now = new Date(2026, 10, 29, 13)
+    const today = issueDueCalendar('today', now, 1)
+    const later = issueDueCustomRange(['2026-12-03', '2026-12-05'])[0]
+    const excluded = issueDueCustomRange(['2026-12-04', '2026-12-04'], true)[0]
+    const filters = [today, later, excluded].map((range, index) => {
+      const filter = mockFilter('dueDate', [range], index + 1)
+      filter.key._class = 'tracker:class:Issue' as Ref<Class<Doc>>
+      return filter
+    })
+    const resolve: ResourceResolver = async <T> (): Promise<T> =>
+      (async (filter: Filter) => ({ $issueDueCalendar: filter.value })) as T
+
+    const combined = await makeFilterQuery({}, filters, async () => mockMode, resolve)
+    expect(combined.$issueDueCalendar).toEqual([
+      { dayStart: today.dayStart, dayEnd: later.dayEnd, timeStart: today.timeStart, timeEnd: later.timeEnd },
+      {
+        dayStart: today.dayEnd,
+        dayEnd: later.dayStart,
+        timeStart: today.timeEnd,
+        timeEnd: later.timeStart,
+        exclude: true
+      },
+      excluded
+    ])
+  })
+
+  it('renders and re-encodes a saved date chip as the selected local day', () => {
+    const day = readIssueDueDay('2026-01-02')
+    expect(day).toEqual(new Date(2026, 0, 2))
+    if (day === undefined) throw new Error('Expected the saved calendar day')
+    expect(formatIssueDueDay(day)).toBe('2026-01-02')
   })
 
   it('resolves the resource then AND-combines a single $in filter', async () => {

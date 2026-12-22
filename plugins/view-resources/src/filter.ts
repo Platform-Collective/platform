@@ -6,16 +6,24 @@ import core, {
   type Doc,
   type FindResult,
   type Hierarchy,
+  ISSUE_LIST_CLASS,
   type ObjQueryType,
   type Ref,
   type RefTo
 } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import { createQuery, getClient, type LiveQuery } from '@hcengineering/presentation'
-import { getCurrentResolvedLocation, resolvedLocationStore, type AnyComponent, type Location } from '@hcengineering/ui'
+import {
+  deviceOptionsStore,
+  getCurrentResolvedLocation,
+  resolvedLocationStore,
+  type AnyComponent,
+  type Location
+} from '@hcengineering/ui'
 import { type Filter, type FilterMode, type FilteredView, type KeyFilter } from '@hcengineering/view'
 import { get, writable } from 'svelte/store'
 import view from './plugin'
+import { issueDueCalendar, issueDueChoices, issueDueCustomRange, issueDueModes } from './issue-due-calendar'
 import { makeFilterStorageKey } from './filter-persistence'
 
 /**
@@ -173,6 +181,14 @@ export async function nestedDontMatchResult (filter: Filter, onUpdate: () => voi
   return { $nin: result }
 }
 
+export async function issueDueResult (filter: Filter): Promise<ObjQueryType<unknown>> {
+  const choice = issueDueChoices.find((key) => issueDueModes[key][0] === filter.mode)
+  if (choice === undefined) return { $issueDueCalendar: [] }
+  const range = issueDueCalendar(choice, new Date(), get(deviceOptionsStore).firstDayOfWeek)
+  if (filter.excludeDateRange === true) range.exclude = true
+  return { $issueDueCalendar: [range] }
+}
+
 export async function dateOutdated (filter: Filter): Promise<ObjQueryType<any>> {
   return { $lt: Date.now() }
 }
@@ -229,6 +245,13 @@ export async function dateNotSpecified (filter: Filter): Promise<ObjQueryType<an
 }
 
 export async function dateCustom (filter: Filter): Promise<ObjQueryType<any>> {
+  if (
+    filter.key.key === 'dueDate' &&
+    (filter.key._class === ISSUE_LIST_CLASS ||
+      getClient().getHierarchy().isDerived(filter.key._class, ISSUE_LIST_CLASS))
+  ) {
+    return { $issueDueCalendar: issueDueCustomRange(filter.value, filter.excludeDateRange) }
+  }
   if (filter.value.length === 1) {
     const todayStart = new Date(filter.value[0]).setHours(0, 0, 0, 0)
     const todayEnd = new Date(filter.value[0]).setHours(23, 59, 59, 999)

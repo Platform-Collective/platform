@@ -38,6 +38,8 @@ import core, {
   groupByArray,
   type Hierarchy,
   isOperator,
+  ISSUE_DUE_CALENDAR,
+  ISSUE_LIST_CLASS,
   type Iterator,
   type Lookup,
   type MeasureContext,
@@ -94,6 +96,7 @@ import {
   type SchemaAndFields,
   translateDomain
 } from './schemas'
+import { issueDuePredicate } from './issue-list-query'
 import { type ValueType } from './types'
 import { buildSortingRules } from './sorting'
 import {
@@ -1258,6 +1261,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
       }
       const value = query[_key]
       if (value === undefined) continue
+      if (_key === ISSUE_DUE_CALENDAR) {
+        res.push(
+          this.hierarchy.isDerived(_class, ISSUE_LIST_CLASS)
+            ? issueDuePredicate(value, baseDomain, (bound, cast) => vars.add(bound, cast))
+            : 'FALSE'
+        )
+        continue
+      }
       const key = escape(_key)
       const valueType = this.getValueType(_class, key)
       const tkey = this.getKey(_class, baseDomain, key, joins, valueType === 'dataArray')

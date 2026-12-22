@@ -34,15 +34,18 @@
     AnyComponent,
     AnySvelteComponent,
     ExpandCollapse,
+    Button,
     mouseAttractor,
     Loading,
     Label,
     Scroller
   } from '@hcengineering/ui'
   import { AttributeModel, BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
+  import { deepEqual } from 'fast-equals'
   import { Analytics } from '@hcengineering/analytics'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import { fade } from 'svelte/transition'
+  import view from '../../plugin'
   import { showMenu } from '../../actions'
   import { FocusSelection, SelectionFocusProvider, focusStore } from '../../selection'
   import {
@@ -111,8 +114,15 @@
   const defaultLimit = 20
 
   let loading = false
+  let readFailed = false
+  let confirmedRows = false
   $: initialLimit = !lastLevel ? undefined : singleCat ? singleCategoryLimit : defaultLimit
-  $: limit = initialLimit
+  let limit: number | undefined
+  function resetLimit(next: number | undefined): void {
+    limit = next
+  }
+
+  $: resetLimit(initialLimit)
 
   $: selection = $focusStore.provider?.selection
 
@@ -143,45 +153,106 @@
         })
       : resultQuery
 
-  $: if (lastLevel) {
-    void limiter.add(async () => {
-      try {
-        loading = docsQuery.query(
-          _class,
-          { ...finalResultQuery, ...docKeys },
-          (res) => {
-            items = res
-            if (
-              dragHiddenId !== undefined &&
-              dragSourceId === undefined &&
-              !res.some((it) => it._id === dragHiddenId)
-            ) {
-              dragHiddenId = undefined
-            }
-            loading = false
-            const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
-            if (focusDoc) {
-              handleRowFocused(focusDoc)
-            }
-          },
-          { ...resultOptions, limit: limit ?? 200 }
-        )
-      } catch (e) {
-        console.error(e)
-        loading = false
-      }
-    })
-  } else {
+  interface RowRead {
+    clazz: Ref<Class<Doc>>
+    query: DocumentQuery<Doc>
+    options: FindOptions<Doc>
+  }
+  let currentRead: RowRead | undefined
+  let rowGeneration = 0
+
+  function readRows(next: RowRead | undefined): void {
+    if (deepEqual(currentRead, next)) return
+    const preserveConfirmedRows =
+      currentRead !== undefined &&
+      next !== undefined &&
+      currentRead.options.limit !== undefined &&
+      next.options.limit !== undefined &&
+      next.options.limit > currentRead.options.limit &&
+      currentRead.clazz === next.clazz &&
+      deepEqual(currentRead.query, next.query) &&
+      deepEqual({ ...currentRead.options, limit: undefined }, { ...next.options, limit: undefined })
+    const generation = ++rowGeneration
+    currentRead = next
     docsQuery.unsubscribe()
+    if (!preserveConfirmedRows) {
+      items = []
+      confirmedRows = false
+    }
+    readFailed = false
+    loading = next !== undefined
+    if (next === undefined) return
+
+    function failRowRead(error: unknown): void {
+      if (generation !== rowGeneration) return
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+      loading = false
+      readFailed = true
+    }
+
+    void limiter
+      .add(
+        async () => {
+          if (generation !== rowGeneration) return
+          docsQuery.query(
+            next.clazz,
+            next.query,
+            (res) => {
+              if (generation !== rowGeneration) return
+              items = res
+              confirmedRows = true
+              readFailed = false
+              loading = false
+              if (
+                dragHiddenId !== undefined &&
+                dragSourceId === undefined &&
+                !res.some((it) => it._id === dragHiddenId)
+              ) {
+                dragHiddenId = undefined
+              }
+              const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
+              if (focusDoc !== undefined) handleRowFocused(focusDoc)
+            },
+            next.options,
+            () => {
+              if (generation !== rowGeneration) return
+              loading = false
+              readFailed = true
+            }
+          )
+        },
+        undefined,
+        failRowRead
+      )
+      .catch(failRowRead)
+  }
+
+  $: readRows(
+    lastLevel
+      ? {
+          clazz: _class,
+          query: { ...finalResultQuery, ...docKeys },
+          options: { ...resultOptions, limit: limit ?? 200 }
+        }
+      : undefined
+  )
+
+  function retryRows(): void {
+    void docsQuery.retry()
   }
 
   $: categoryCollapseKey = `list_collapsing_${location.pathname}_${groupPersistKey}`
   $: storedCollapseState = localStorage.getItem(categoryCollapseKey)
 
-  $: collapsed = storedCollapseState === 'true' || storedCollapseState === null
+  let collapsed = true
+  function restoreCollapseState(stored: string | null): void {
+    collapsed = stored === 'true' || stored === null
+  }
+
+  $: restoreCollapseState(storedCollapseState)
   let wasLoaded = false
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<Record<string, any>>()
 
   function limitGroup(items: Doc[], limit: number | undefined): Doc[] {
     const res = limit !== undefined ? items.slice(0, limit) : items
@@ -220,16 +291,23 @@
     showMenu(event, { object: items, baseMenuClass })
   }
 
-  $: _newObjectProps = (doc: Doc | undefined): Record<string, any> | undefined => {
-    const groupValue =
-      typeof category === 'object' ? category.values.find((it) => it.space === doc?.space)?._id : category
+  function groupObjectProps(
+    group: typeof category,
+    key: typeof groupByKey,
+    getProps: typeof newObjectProps
+  ): typeof newObjectProps {
+    return (doc) => {
+      const groupValue = typeof group === 'object' ? group.values.find((it) => it.space === doc?.space)?._id : group
 
-    return {
-      ...newObjectProps(doc),
-      ...(doc ? { space: doc.space } : {}),
-      ...(groupValue !== undefined ? { [groupByKey]: groupValue } : {})
+      return {
+        ...getProps(doc),
+        ...(doc ? { space: doc.space } : {}),
+        ...(groupValue !== undefined ? { [key]: groupValue } : {})
+      }
     }
   }
+
+  $: _newObjectProps = groupObjectProps(category, groupByKey, newObjectProps)
 
   function isSelected(doc: Doc, focusStore: FocusSelection): boolean {
     return focusStore.focus?._id === doc._id
@@ -573,6 +651,12 @@
   {/if}
   <Scroller horizontal shrink noFade={false} showOverflowArrows>
     <ExpandCollapse isExpanded={!collapsed || dragItemIndex !== undefined}>
+      {#if readFailed}
+        <div class="p-1" role="alert">
+          <Label label={confirmedRows ? view.string.ListMayBeOutdated : view.string.ListLoadFailed} />
+          <Button label={view.string.RetryListGroup} on:click={retryRows} />
+        </div>
+      {/if}
       {#if lastLevel && itemProj.length === 0 && items.length === 0}
         <div class="empty-drop-area" />
       {/if}
@@ -664,7 +748,7 @@
                 <span class="caption-color"><Label label={ui.string.ShowMore} /></span>
                 {#if loading}
                   <div class="p-1">
-                    <Loading shrink size={'small'} />
+                    <Loading shrink size="small" />
                   </div>
                 {:else}
                   <span class="content-halfcontent-color ml-0-5">({HLimited} / {itemProj.length})</span>

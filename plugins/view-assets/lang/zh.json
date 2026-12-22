@@ -1,5 +1,12 @@
 {
   "string": {
+    "ListLoadFailed": "无法加载列表。",
+    "ListMayBeOutdated": "列表可能不是最新的。",
+    "RetryListGroup": "重试加载项目",
+    "DueTomorrow": "明天",
+    "DueNextThreeDays": "未来 3 天",
+    "ExcludeDateRange": "排除日期范围",
+    "ExcludedDateRange": "范围之外：",
     "Contains": "包含",
     "NotContains": "不包含",
     "MoveClass": "移动 {class}",
