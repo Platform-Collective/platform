@@ -28,6 +28,9 @@ type OptionResult = typeof people & { total: number }
 interface PickerFixture {
   findAll: jest.Mock
   liveResult: jest.Mock
+  commit: jest.Mock
+  openAction: (object: unknown) => void
+  removePopup: () => void
   update: jest.Mock
   navigate: jest.Mock
   rules: EditRules
@@ -62,7 +65,6 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     'input',
     '<script>export let value="";let field;export function focus(){field.focus()}</script><input bind:this={field} bind:value on:change/>'
   )
-  const user = component('user', '<script>export let value;</script>{value.name}')
   const strings = new Proxy({}, { get: (_, key) => String(key) })
   const plugin = {
     default: {
@@ -83,6 +85,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
   )
   const liveResult = jest.fn(result)
   const update = jest.fn()
+  const commit = jest.fn(async () => ({ result: true }))
   const navigate = jest.fn()
   const rules: EditRules = { fieldQuery: {}, disableEdit: false, disableUnset: false }
   let publishLiveResult: ((rows: OptionResult) => void) | undefined
@@ -91,7 +94,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     getHierarchy: () => hierarchy,
     client: { findAll },
     findAll: async () => [],
-    apply: () => ({ update, commit: jest.fn() })
+    apply: () => ({ update, commit })
   }
   const mounted = new Set<MountedComponent>()
   const mount = (Component: ComponentConstructor, props: Record<string, unknown> = {}): MountedComponent => {
@@ -173,7 +176,6 @@ function fixture (width: number, useCountContract = false): PickerFixture {
   modules.set(resolve(tracker, '../issue-field-requirements'), { hasIssueAssignee: () => true })
   modules.set('@hcengineering/tracker', { TrackerEvents: {} })
   modules.set(resolve(contacts, 'icons/Person.svelte'), { default: empty })
-  modules.set(resolve(contacts, 'UserInfo.svelte'), { default: user })
   modules.set(resolve(ui, 'components/Lazy.svelte'), { default: component('lazy', '<slot/>') })
 
   const uiExports = {
@@ -201,24 +203,29 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     getFocusManager: () => undefined,
     registerFocus: () => ({ idx: -1 }),
     createFocusManager: () => ({ next: jest.fn() }),
-    showPopup: (
-      Component: ComponentConstructor,
-      props: Record<string, unknown>,
-      _anchor: unknown,
-      onClose: (value: unknown) => void
-    ) => {
-      const instance = mount(Component, props)
-      instance.$on('close', (event) => {
-        onClose(event.detail)
-        mounted.delete(instance)
-        instance.$destroy()
-      })
-    },
     mouseAttractor: (fn: unknown) => fn,
     resizeObserver: () => ({}),
     tooltip: () => ({})
   }
+  modules.set(resolve(ui, 'tooltips'), { dismissTriggerTooltip: jest.fn() })
+  const popups = load(resolve(ui, 'popups.ts')) as typeof import('../popups')
+  Object.assign(uiExports, popups)
   modules.set(ui, uiExports)
+  const host = component(
+    'picker-host',
+    `<script>
+      import { popupstore } from './popups'
+      import PopupInstance from './components/PopupInstance.svelte'
+    </script>
+    {#each $popupstore as popup (popup.id)}
+      <PopupInstance {popup} {...popup} top overlay zIndex={10000}/>
+    {/each}`
+  )
+  mount(host as ComponentConstructor)
+  let popup: { close: () => void } | undefined
+  const unsubscribe = popups.popupstore.subscribe((items) => {
+    popup = items[items.length - 1]
+  })
   const exports = Object.assign(uiExports, {
     FocusHandler: load(resolve(ui, 'components/FocusHandler.svelte')).default,
     ListView: load(resolve(ui, 'components/ListView.svelte')).default
@@ -259,6 +266,12 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     findAll,
     liveResult,
     update,
+    commit,
+    openAction: (object) => {
+      const editor = load(resolve(tracker, 'issues/AssigneeEditor.svelte')).default
+      popups.showPopup(editor as import('svelte').ComponentType, { object, isAction: true }, 'top')
+    },
+    removePopup: () => popup?.close(),
     navigate,
     rules,
     mountEditor: (props) =>
@@ -276,6 +289,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
       deviceOptionsStore.set(device(width))
     },
     destroy: () => {
+      unsubscribe()
       for (const instance of mounted) instance.$destroy()
     }
   }
@@ -447,6 +461,184 @@ test('the assignee action ignores a selection after its issue changes', async ()
     option?.click()
     await f.flush()
     expect(f.update).not.toHaveBeenCalled()
+  } finally {
+    f.destroy()
+  }
+})
+
+describe.each(['avatar', 'bulk'])('%s assignee picker', (entry) => {
+  const assigned = { ...issue, assignee: 'one' }
+  const docs = [assigned, { ...assigned, _id: 'issue-b' }]
+
+  async function open (f: PickerFixture): Promise<HTMLButtonElement> {
+    let trigger: HTMLButtonElement
+    if (entry === 'avatar') {
+      f.mountEditor({ object: assigned })
+      await f.flush()
+      trigger = document.querySelector<HTMLButtonElement>('.avatar-trigger')!
+      trigger.focus()
+      trigger.click()
+    } else {
+      trigger = document.body.appendChild(document.createElement('button'))
+      trigger.focus()
+      f.openAction(docs)
+    }
+    await f.flush()
+    expect(buttonWithText('First person')?.getAttribute('aria-pressed')).toBe('true')
+    document.querySelector('input')!.focus()
+    return trigger
+  }
+
+  test.each(['Cancel', 'Escape', 'backdrop', 'Back', 'destroy'])('%s dismisses without writing', async (path) => {
+    const f = fixture(390)
+    try {
+      const trigger = await open(f)
+      if (path === 'Cancel') (buttonWithText('Cancel') ?? buttonWithText('Done'))!.click()
+      if (path === 'Escape') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      if (path === 'backdrop') document.querySelector<HTMLElement>('.modal-overlay')!.click()
+      if (path === 'Back') window.dispatchEvent(new PopStateEvent('popstate'))
+      if (path === 'destroy') f.removePopup()
+      await f.flush()
+      expect(f.update).not.toHaveBeenCalled()
+      expect(f.commit).not.toHaveBeenCalled()
+      expect(document.querySelector('.popup')).toBeNull()
+      expect(document.activeElement).toBe(trigger)
+    } finally {
+      f.destroy()
+      document.body.replaceChildren()
+    }
+  })
+
+  test('explicit deselection still clears the selected issues', async () => {
+    const f = fixture(390)
+    try {
+      await open(f)
+      buttonWithText('First person')!.click()
+      await f.flush()
+      const targets = entry === 'avatar' ? [assigned] : docs
+      expect(f.update.mock.calls).toEqual(targets.map((doc) => [doc, { assignee: null }]))
+      expect(f.commit).toHaveBeenCalledTimes(1)
+      expect(document.querySelector('.popup')).toBeNull()
+    } finally {
+      f.destroy()
+      document.body.replaceChildren()
+    }
+  })
+})
+
+test('Enter during IME composition does not select an assignee', async () => {
+  const f = fixture(390)
+  try {
+    f.openAction([issue])
+    await f.flush()
+    const search = document.querySelector('input')!
+    for (const options of [{ isComposing: true }, { keyCode: 229 }]) {
+      search.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'Enter', ...options }))
+      await f.flush()
+      expect(f.update).not.toHaveBeenCalled()
+      expect(search.isConnected).toBe(true)
+    }
+    search.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'Enter' }))
+    await f.flush()
+    expect(f.commit).toHaveBeenCalledTimes(1)
+  } finally {
+    f.destroy()
+  }
+})
+
+test('late categories cannot restore a stale option after a new search', async () => {
+  const f = fixture(390)
+  try {
+    let finish!: (refs: string[]) => void
+    const pending = new Promise<string[]>((resolve) => {
+      finish = resolve
+    })
+    const func = jest.fn(async () => []).mockReturnValueOnce(pending)
+    f.mountPicker({ categories: [{ label: 'Members', func }] })
+    await f.flush()
+    expect(func).toHaveBeenCalledTimes(1)
+    const search = document.querySelector('input')!
+    search.value = 'No match'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await f.flush()
+    expect(func).toHaveBeenCalledTimes(2)
+    finish(['one'])
+    await f.flush()
+    expect(buttonWithText('First person')).toBeUndefined()
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  } finally {
+    f.destroy()
+  }
+})
+
+test('long assignee names use wrapping only in compact mode', async () => {
+  const f = fixture(390)
+  try {
+    const name = 'LongName'.repeat(20)
+    f.liveResult.mockReturnValueOnce(Object.assign([{ ...people[0], name }], { total: 1 }))
+    f.mountPicker()
+    await f.flush()
+    expect(buttonWithText(name)!.querySelector('.label.wrap')).not.toBeNull()
+    f.resize(1440)
+    await f.flush()
+    expect(buttonWithText(name)!.querySelector('.label.overflow-label')).not.toBeNull()
+  } finally {
+    f.destroy()
+  }
+})
+
+test('a rejected action commit allows the same choice to be retried', async () => {
+  const f = fixture(390)
+  try {
+    f.commit.mockRejectedValueOnce(new Error('Save failed'))
+    f.openAction([issue])
+    await f.flush()
+    buttonWithText('First person')!.click()
+    await f.flush()
+    expect(buttonWithText('First person')?.getAttribute('aria-pressed')).toBe('false')
+    buttonWithText('First person')!.click()
+    await f.flush()
+    expect(f.update.mock.calls).toEqual([
+      [issue, { assignee: 'one' }],
+      [issue, { assignee: 'one' }]
+    ])
+    expect(f.commit).toHaveBeenCalledTimes(2)
+    expect(document.querySelector('.popup')).toBeNull()
+  } finally {
+    f.destroy()
+  }
+})
+
+test('destroying the avatar owner also removes its detached picker', async () => {
+  const f = fixture(390)
+  try {
+    const owner = f.mountEditor({ object: { ...issue, assignee: 'one' } })
+    document.querySelector<HTMLButtonElement>('.avatar-trigger')!.click()
+    await f.flush()
+    expect(document.querySelector('input')).not.toBeNull()
+    owner.$destroy()
+    await f.flush()
+    expect(document.querySelector('.popup')).toBeNull()
+    expect(f.update).not.toHaveBeenCalled()
+    expect(f.commit).not.toHaveBeenCalled()
+  } finally {
+    f.destroy()
+  }
+})
+
+test('the avatar can retry the same choice after a rejected save', async () => {
+  const f = fixture(390)
+  try {
+    f.commit.mockRejectedValueOnce(new Error('Save failed'))
+    f.mountEditor({})
+    for (let attempt = 0; attempt < 2; attempt++) {
+      document.querySelector<HTMLButtonElement>('.avatar-trigger')!.click()
+      await f.flush()
+      expect(buttonWithText('First person')?.getAttribute('aria-pressed')).toBe('false')
+      buttonWithText('First person')!.click()
+      await f.flush()
+    }
+    expect(f.commit).toHaveBeenCalledTimes(2)
   } finally {
     f.destroy()
   }
