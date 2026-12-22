@@ -616,10 +616,7 @@
     "MessageRepliesUnavailable": "Replies could not be included because access could not be verified or the replies could not be loaded.",
     "MessageRepliesIncomplete": "Some replies were left out. A maximum of 50 messages is read across up to 10 threads.",
     "MessageIssueFilesOmitted": "Some source attachments could not be included.",
-    "MessageIssueAudienceChanged": "The source or project audience changed. Review the copy settings before saving.",
-    "MessageIssueAudienceWarning": "People who could not read the source may be able to read this issue.",
-    "ConfirmMessageIssueAudience": "Allow this project to receive the selected message and its attachments",
-    "ConfirmMessageReplyAudience": "Also allow this project to receive the replies and their attachments",
+    "MessageIssueReplyVisibility": "Anyone who can read the selected project will be able to read the copied replies and attachments.",
     "MessageAttachmentsNotCopied": "Some attachments could not be copied and were not included: {names}."
   },
   "status": {}

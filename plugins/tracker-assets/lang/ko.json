@@ -362,10 +362,7 @@
     "MessageRepliesUnavailable": "접근 권한을 확인할 수 없거나 답글을 불러오지 못해 답글이 포함되지 않았습니다.",
     "MessageRepliesIncomplete": "일부 답글이 제외되었습니다. 최대 10개의 스레드에서 메시지를 총 50개까지 읽습니다.",
     "MessageIssueFilesOmitted": "원본의 일부 첨부 파일을 포함할 수 없었습니다.",
-    "MessageIssueAudienceChanged": "원본 또는 프로젝트를 읽을 수 있는 사용자가 변경되었습니다. 저장하기 전에 복사 설정을 확인하세요.",
-    "MessageIssueAudienceWarning": "원본을 읽을 수 없던 사용자도 이 이슈를 읽을 수 있습니다.",
-    "ConfirmMessageIssueAudience": "선택한 메시지와 첨부 파일을 이 프로젝트에 공유",
-    "ConfirmMessageReplyAudience": "답글과 해당 첨부 파일도 이 프로젝트에 공유",
+    "MessageIssueReplyVisibility": "선택한 프로젝트를 읽을 수 있는 모든 사용자가 복사된 답글과 첨부 파일을 볼 수 있습니다.",
     "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}."
   },
   "status": {}

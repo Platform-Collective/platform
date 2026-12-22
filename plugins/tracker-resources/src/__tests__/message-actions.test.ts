@@ -22,7 +22,6 @@ import core, {
   type Blob,
   type PersonId,
   type Ref,
-  type Space,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import {
@@ -46,6 +45,7 @@ import { getCurrentResolvedLocation, locationToUrl, showPopup } from '@hcenginee
 
 import { messageIssueResources } from '../message-actions'
 import {
+  appendMessageIssueReplies,
   copyMessageAttachments,
   getCopyableMessageAttachments,
   type MessageIssueData,
@@ -134,7 +134,6 @@ function createMessageWindow (
 describe('create issue message actions', () => {
   const findAll = jest.fn()
   const findOne = jest.fn()
-  const sourceSpace = { _id: card.space, private: true, members: [account.uuid] } satisfies Partial<Space>
   const communicationQuery = { query: jest.fn(), unsubscribe: jest.fn() }
   const hierarchy = new Hierarchy()
   const client: Pick<ReturnType<typeof getClient>, 'findAll' | 'findOne' | 'getHierarchy'> = {
@@ -173,7 +172,6 @@ describe('create issue message actions', () => {
     findAll.mockResolvedValue([])
     findOne.mockImplementation(async (objectClass, { _id }) => {
       if (objectClass === chunter.class.ChatMessage) return legacyMessage
-      if (objectClass === core.class.Space) return sourceSpace
       if (_id === card._id) return card
       return { ...card, _id, parentInfo: [{ _id: card._id, _class: card._class, title: card.title }] }
     })
@@ -515,13 +513,14 @@ describe('create issue message actions', () => {
       const fetchFile = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('abc'))
       if (kind === 'chat') {
         findAll.mockResolvedValue([file])
-        await createIssueFromMessage({
+        const inlineMessage: ChatMessage = {
           ...legacyMessage,
           message: JSON.stringify({
             type: 'doc',
             content: [{ type: 'paragraph', content: [{ type: 'image', attrs: { 'file-id': file.file } }] }]
           })
-        })
+        }
+        await createIssueFromMessage(inlineMessage)
       } else {
         await createIssueFromCommunicationMessage({
           ...message,
@@ -536,6 +535,74 @@ describe('create issue message actions', () => {
         }, card)
       }
       const { sourceAttachments, description }: MessageIssueData = jest.mocked(showPopup).mock.calls[0][1].initialData
+      expect(getCopyableMessageAttachments(sourceAttachments)).toHaveLength(1)
+      expect(description).toContain(file.file)
+
+      const saved: Awaited<ReturnType<typeof copyMessageAttachments>> = await Reflect.apply(
+        copyMessageAttachments,
+        undefined,
+        [sourceAttachments, [], description, undefined, new Set([file.file])]
+      )
+      expect(fetchFile).not.toHaveBeenCalled()
+      expect(upload).not.toHaveBeenCalled()
+      expect(saved.attachments).toEqual([])
+      expect(saved.description).not.toContain('file-id')
+    })
+
+    it('does not copy an explicitly removed inline image from a reply', async () => {
+      const fetchFile = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('abc'))
+      if (kind === 'chat') {
+        const reply: ThreadMessage = {
+          ...legacyMessage,
+          _id: 'reply-id' as Ref<ThreadMessage>,
+          _class: chunter.class.ThreadMessage,
+          attachedTo: legacyMessage._id,
+          attachedToClass: chunter.class.ChatMessage,
+          objectId: legacyMessage.attachedTo,
+          objectClass: legacyMessage.attachedToClass,
+          message: JSON.stringify({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'image', attrs: { 'file-id': file.file } }] }]
+          })
+        }
+        findAll.mockResolvedValueOnce([]).mockResolvedValueOnce(Object.assign([reply], { total: 1 }))
+          .mockResolvedValueOnce([{ ...file, attachedTo: reply._id }])
+        await createIssueFromMessage(legacyMessage)
+      } else {
+        const threadId = 'thread-id' as Message['cardId']
+        const reply: Message = {
+          ...message,
+          cardId: threadId,
+          content: `![File](image://old/?file=${file.file})`,
+          attachments: [{
+            id: 'image' as AttachmentID,
+            mimeType: file.type,
+            creator: account.primarySocialId,
+            created: message.created,
+            params: { blobId: file.file, fileName: file.name, size: file.size }
+          }]
+        }
+        communicationQuery.query.mockImplementation((_params: unknown, callback: (result: Window<Message>) => void) => {
+          callback(createMessageWindow([reply]))
+        })
+        await createIssueFromCommunicationMessage({
+          ...message,
+          threads: [{
+            cardId: message.cardId,
+            messageId: message.id,
+            threadId,
+            threadType: 'card:type:Thread' as Message['threads'][number]['threadType'],
+            repliesCount: 1,
+            lastReplyDate: message.created,
+            repliedPersons: {}
+          }]
+        }, card)
+      }
+      const { initialData, messageSource }: { initialData: MessageIssueData, messageSource: MessageIssueSource } =
+        jest.mocked(showPopup).mock.calls[0][1]
+      const replies = await messageSource.loadReplies('en', new AbortController().signal)
+      const description = appendMessageIssueReplies(initialData.description, replies)
+      const sourceAttachments = replies?.sourceAttachments ?? []
       expect(getCopyableMessageAttachments(sourceAttachments)).toHaveLength(1)
       expect(description).toContain(file.file)
 
@@ -650,7 +717,7 @@ describe('create issue message actions', () => {
     })
   })
 
-  it('does not fetch Activity replies when the source audience is unknown or the request is cancelled', async () => {
+  it('does not fetch Activity replies when the source cannot be read or the request is cancelled', async () => {
     await createIssueFromMessage(legacyMessage)
     const { messageSource }: { messageSource: MessageIssueSource } = jest.mocked(showPopup).mock.calls[0][1]
     findOne.mockResolvedValueOnce(undefined)

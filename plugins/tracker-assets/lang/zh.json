@@ -379,10 +379,7 @@
     "MessageRepliesUnavailable": "无法验证访问权限或加载回复，未能复制回复。",
     "MessageRepliesIncomplete": "部分回复已省略。最多从 10 个讨论串读取共 50 条消息。",
     "MessageIssueFilesOmitted": "部分源附件未能复制。",
-    "MessageIssueAudienceChanged": "来源或项目的可见范围已更改。请在保存前检查复制设置。",
-    "MessageIssueAudienceWarning": "无法查看来源的人员可能可以查看此事项。",
-    "ConfirmMessageIssueAudience": "允许将选定消息及其附件复制到此项目",
-    "ConfirmMessageReplyAudience": "同时允许将回复及其附件复制到此项目",
+    "MessageIssueReplyVisibility": "所有可以查看所选项目的人都可以查看复制的回复和附件。",
     "MessageAttachmentsNotCopied": "部分附件无法复制，未包含：{names}。"
   },
   "status": {}

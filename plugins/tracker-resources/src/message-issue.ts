@@ -12,7 +12,6 @@ import presentation, {
 } from '@hcengineering/presentation'
 import { jsonToMarkup, markupToJSON, type MarkupNode, MarkupMarkType, MarkupNodeType } from '@hcengineering/text'
 
-import type { MessageCopyAudience } from './message-audience'
 import tracker from './plugin'
 
 const MESSAGE_ISSUE_TITLE_LIMIT = 100
@@ -44,7 +43,6 @@ export interface MessageIssueReplies {
 
 export interface MessageIssueSource {
   omittedFiles?: boolean
-  getAudience: () => Promise<MessageCopyAudience | undefined>
   loadReplies: (language: string, signal: AbortSignal) => Promise<MessageIssueReplies | undefined>
 }
 
@@ -105,6 +103,13 @@ function updateAttachmentReferences (
     ?.map((child) => updateAttachmentReferences(child, copies, omittedFiles))
     .filter((child): child is MarkupNode => child !== undefined)
   return node
+}
+
+export function removeMessageAttachmentReferences (description: Markup, excludedFiles: ReadonlySet<Ref<Blob>>): Markup {
+  if (excludedFiles.size === 0) return description
+  const doc = markupToJSON(description)
+  updateAttachmentReferences(doc, new Map(), excludedFiles)
+  return jsonToMarkup(doc)
 }
 
 export interface MessageIssueQuote {
@@ -307,9 +312,12 @@ export async function copyMessageAttachments (
   sourceAttachments: readonly MessageAttachment[],
   selectedAttachments: ReadonlyArray<AttachedData<Attachment>>,
   description: Markup,
-  onProgress?: (copied: number, total: number) => void
+  onProgress?: (copied: number, total: number) => void,
+  excludedFiles: ReadonlySet<Ref<Blob>> = new Set()
 ): Promise<MessageAttachmentCopy> {
-  if (sourceAttachments.length === 0) return { attachments: [], description, sizeOmissions: [] }
+  if (sourceAttachments.length === 0) {
+    return { attachments: [], description: removeMessageAttachmentReferences(description, excludedFiles), sizeOmissions: [] }
+  }
 
   const doc = markupToJSON(description)
   const selected = new Set(selectedAttachments.map(({ file }) => file))
@@ -323,7 +331,7 @@ export async function copyMessageAttachments (
   const decisions = messageAttachmentsByFile(sourceAttachments)
   const files = Array.from(selected).flatMap((file) => {
     const decision = decisions.get(file)
-    return decision !== undefined && decision.omission === undefined ? [decision.attachment] : []
+    return decision !== undefined && decision.omission === undefined && !excludedFiles.has(file) ? [decision.attachment] : []
   })
 
   if (files.length > 0) onProgress?.(0, files.length)
@@ -365,7 +373,7 @@ export async function copyMessageAttachments (
     const attachments: Array<AttachedData<Attachment>> = []
     const sizeOmissions: MessageAttachmentSizeOmission[] = []
     const copiedIds = new Map<Ref<Blob>, Ref<Blob>>()
-    const omittedFiles = new Set<Ref<Blob>>()
+    const omittedFiles = new Set(excludedFiles)
     const failedNames: string[] = []
     for (const [file, { attachment, copy, omission }] of decisions) {
       if (copy !== undefined) {

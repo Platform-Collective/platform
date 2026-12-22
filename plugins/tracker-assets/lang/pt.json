@@ -362,10 +362,7 @@
     "MessageRepliesUnavailable": "Não foi possível incluir as respostas porque não foi possível verificar o acesso ou carregá-las.",
     "MessageRepliesIncomplete": "Algumas respostas foram omitidas. São lidas até 50 mensagens de, no máximo, 10 conversas.",
     "MessageIssueFilesOmitted": "Não foi possível incluir alguns anexos da origem.",
-    "MessageIssueAudienceChanged": "O público da origem ou do projeto mudou. Reveja as opções de cópia antes de guardar.",
-    "MessageIssueAudienceWarning": "Pessoas sem acesso à origem poderão ler esta tarefa.",
-    "ConfirmMessageIssueAudience": "Permitir que este projeto receba a mensagem selecionada e os respetivos anexos",
-    "ConfirmMessageReplyAudience": "Permitir que este projeto receba também as respostas e os respetivos anexos",
+    "MessageIssueReplyVisibility": "Qualquer pessoa com acesso de leitura ao projeto selecionado poderá ver as respostas e os anexos copiados.",
     "MessageAttachmentsNotCopied": "Alguns anexos não puderam ser copiados e não foram incluídos: {names}."
   },
   "status": {}

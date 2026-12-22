@@ -362,10 +362,7 @@
     "MessageRepliesUnavailable": "Les réponses ont été écartées car leur accès n’a pas pu être vérifié ou leur chargement a échoué.",
     "MessageRepliesIncomplete": "Certaines réponses ont été écartées. Au maximum 50 messages sont lus dans 10 fils de discussion.",
     "MessageIssueFilesOmitted": "Certaines pièces jointes de la source n’ont pas pu être incluses.",
-    "MessageIssueAudienceChanged": "Le public de la source ou du projet a changé. Vérifiez les paramètres de copie avant d’enregistrer.",
-    "MessageIssueAudienceWarning": "Des personnes qui ne pouvaient pas lire la source peuvent avoir accès à cette demande.",
-    "ConfirmMessageIssueAudience": "Autoriser ce projet à recevoir le message sélectionné et ses pièces jointes",
-    "ConfirmMessageReplyAudience": "Autoriser aussi ce projet à recevoir les réponses et leurs pièces jointes",
+    "MessageIssueReplyVisibility": "Toute personne pouvant consulter le projet sélectionné pourra voir les réponses et les pièces jointes copiées.",
     "MessageAttachmentsNotCopied": "Certaines pièces jointes n’ont pas pu être copiées et n’ont pas été incluses : {names}."
   },
   "status": {}

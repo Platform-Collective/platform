@@ -599,10 +599,7 @@
     "MessageRepliesUnavailable": "Erişim doğrulanamadığı veya yanıtlar yüklenemediği için yanıtlar dahil edilemedi.",
     "MessageRepliesIncomplete": "Bazı yanıtlar atlandı. En fazla 10 konuşma dizisinden toplam 50 mesaj okunur.",
     "MessageIssueFilesOmitted": "Kaynaktaki bazı ekler dahil edilemedi.",
-    "MessageIssueAudienceChanged": "Kaynağı veya projeyi okuyabilen kişiler değişti. Kaydetmeden önce kopyalama ayarlarını inceleyin.",
-    "MessageIssueAudienceWarning": "Kaynağı okuyamayan kişiler bu işi okuyabilir.",
-    "ConfirmMessageIssueAudience": "Bu projenin seçili mesajı ve eklerini almasına izin ver",
-    "ConfirmMessageReplyAudience": "Bu projenin yanıtları ve eklerini de almasına izin ver",
+    "MessageIssueReplyVisibility": "Seçili projeyi okuyabilen herkes kopyalanan yanıtları ve ekleri görebilir.",
     "MessageAttachmentsNotCopied": "Bazı ekler kopyalanamadı ve dahil edilmedi: {names}."
   },
   "status": {}

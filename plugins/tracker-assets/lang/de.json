@@ -616,10 +616,7 @@
     "MessageRepliesUnavailable": "Antworten konnten nicht übernommen werden, weil der Zugriff nicht geprüft werden konnte oder das Laden fehlgeschlagen ist.",
     "MessageRepliesIncomplete": "Einige Antworten wurden ausgelassen. Es werden höchstens 50 Nachrichten aus bis zu 10 Diskussionen gelesen.",
     "MessageIssueFilesOmitted": "Einige Anhänge der Quelle konnten nicht übernommen werden.",
-    "MessageIssueAudienceChanged": "Der Leserkreis der Quelle oder des Projekts hat sich geändert. Prüfen Sie vor dem Speichern die Kopiereinstellungen.",
-    "MessageIssueAudienceWarning": "Personen ohne Zugriff auf die Quelle können diesen Vorgang möglicherweise lesen.",
-    "ConfirmMessageIssueAudience": "Diesem Projekt die ausgewählte Nachricht samt Anhängen zugänglich machen",
-    "ConfirmMessageReplyAudience": "Diesem Projekt auch die Antworten samt Anhängen zugänglich machen",
+    "MessageIssueReplyVisibility": "Alle, die das ausgewählte Projekt lesen können, können auch die kopierten Antworten und Anhänge sehen.",
     "MessageAttachmentsNotCopied": "Einige Anhänge konnten nicht kopiert werden und wurden nicht übernommen: {names}."
   },
   "status": {}

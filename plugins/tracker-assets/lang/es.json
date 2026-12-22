@@ -362,10 +362,7 @@
     "MessageRepliesUnavailable": "No se pudieron incluir las respuestas porque no se pudo verificar el acceso o cargarlas.",
     "MessageRepliesIncomplete": "Se omitieron algunas respuestas. Se leen hasta 50 mensajes de un máximo de 10 hilos.",
     "MessageIssueFilesOmitted": "No se pudieron incluir algunos archivos adjuntos del origen.",
-    "MessageIssueAudienceChanged": "Cambió quién puede leer el origen o el proyecto. Revisa las opciones de copia antes de guardar.",
-    "MessageIssueAudienceWarning": "Es posible que personas sin acceso al origen puedan leer esta incidencia.",
-    "ConfirmMessageIssueAudience": "Permitir que este proyecto reciba el mensaje seleccionado y sus archivos adjuntos",
-    "ConfirmMessageReplyAudience": "Permitir que este proyecto reciba también las respuestas y sus archivos adjuntos",
+    "MessageIssueReplyVisibility": "Cualquier persona con acceso de lectura al proyecto seleccionado podrá ver las respuestas y los archivos adjuntos copiados.",
     "MessageAttachmentsNotCopied": "Algunos archivos adjuntos no se pudieron copiar y no se incluyeron: {names}."
   },
   "status": {}

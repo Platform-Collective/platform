@@ -3,30 +3,18 @@
 import type { ActivityMessage } from '@hcengineering/activity'
 import attachment, { type Attachment } from '@hcengineering/attachment'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
-import communication, {
-  type MessageActionFunction,
-  type MessageActionVisibilityTester
-} from '@hcengineering/communication'
+import type { MessageActionFunction, MessageActionVisibilityTester } from '@hcengineering/communication'
 import type { Message, Window } from '@hcengineering/communication-types'
 import { getName } from '@hcengineering/contact'
 import { getPersonsByPersonIds } from '@hcengineering/contact-resources'
 import contact from '@hcengineering/contact-resources/src/plugin'
-import core, {
-  AccountRole,
-  getCurrentAccount,
-  hasAccountRole,
-  SortingOrder,
-  type PersonId,
-  type Ref,
-  type Space
-} from '@hcengineering/core'
+import { AccountRole, getCurrentAccount, hasAccountRole, SortingOrder, type PersonId } from '@hcengineering/core'
 import { getMetadata, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
 import presentation, { createMessagesQuery, getClient } from '@hcengineering/presentation'
 import { jsonToMarkup } from '@hcengineering/text'
 import { getCurrentResolvedLocation, locationToUrl, showPopup } from '@hcengineering/ui'
 import { encodeObjectURI } from '@hcengineering/view'
 
-import { getMessageCopyAudience, type MessageCopyAudience } from './message-audience'
 import {
   getMessageAttachmentData,
   getMessageIssueData,
@@ -56,13 +44,6 @@ async function canCreateIssueFromMessage (doc?: ActivityMessage | ActivityMessag
 
 const canCreateIssueFromCommunicationMessage: MessageActionVisibilityTester = (message) => {
   return canCreateIssue() && message.type === 'text'
-}
-
-async function getSourceAudience (spaceId: Ref<Space>): Promise<MessageCopyAudience | undefined> {
-  const space = await getClient().findOne(core.class.Space, { _id: spaceId })
-  const audience = getMessageCopyAudience(space)
-  if (audience?.private === true && !audience.members.includes(getCurrentAccount().uuid)) return undefined
-  return audience
 }
 
 interface ThreadEntry extends Omit<MessageIssueQuote, 'author'> {
@@ -119,10 +100,9 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
       translate(tracker.string.NewIssue, {}),
       client.findAll(attachment.class.Attachment, { attachedTo: { $in: [message._id] } })
     ])
-    const getAudience = async (): Promise<MessageCopyAudience | undefined> => {
+    const canReadSource = async (): Promise<boolean> => {
       const current = await client.findOne(chunter.class.ChatMessage, { _id: message._id })
-      if (current?.space !== message.space || current === undefined) return undefined
-      return await getSourceAudience(current.space)
+      return current !== undefined && current.space === message.space
     }
     showPopup(
       tracker.component.CreateIssue,
@@ -136,9 +116,9 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
           attachments.map(getMessageAttachmentData)
         ),
         messageSource: {
-          getAudience,
           loadReplies: async (language, signal) => {
-            if ((await getAudience()) === undefined || signal.aborted) return undefined
+            if (signal.aborted) return undefined
+            if (!(await canReadSource()) || signal.aborted) return undefined
             const result = await client.findAll(
               chunter.class.ThreadMessage,
               { attachedTo: message._id, space: message.space },
@@ -150,14 +130,15 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
             )
             if (signal.aborted) return undefined
             const uniqueReplies = [...new Map(result.slice(0, REPLY_LIMIT).map((reply) => [reply._id, reply])).values()]
-            const replyFiles: Attachment[] =
+            const replyFiles =
               uniqueReplies.length > 0
                 ? await client.findAll(
                     attachment.class.Attachment,
                     { attachedTo: { $in: uniqueReplies.map(({ _id }) => _id) }, space: message.space },
                     { limit: REPLY_ATTACHMENT_LIMIT, total: true }
                   )
-                : []
+                : undefined
+            const files: Attachment[] = replyFiles ?? []
             const quotes = await quoteThread(
               uniqueReplies.map((entry) => ({
                 message: entry.message,
@@ -166,16 +147,19 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
               })),
               language
             )
-            return getMessageIssueReplies(
-              quotes,
-              replyFiles.slice(0, REPLY_ATTACHMENT_LIMIT).map(getMessageAttachmentData),
-              language,
-              result.total > uniqueReplies.length || (result.total < 0 && result.length >= REPLY_LIMIT),
-              uniqueReplies.some(
-                (reply) =>
-                  (reply.attachments ?? 0) > replyFiles.filter(({ attachedTo }) => attachedTo === reply._id).length
-              )
-            )
+            return {
+              ...getMessageIssueReplies(
+                quotes,
+                files.slice(0, REPLY_ATTACHMENT_LIMIT).map(getMessageAttachmentData),
+                language,
+                result.total > uniqueReplies.length || (result.total < 0 && result.length >= REPLY_LIMIT),
+                (replyFiles?.total ?? 0) > files.length ||
+                  uniqueReplies.some(
+                    (reply) => (reply.attachments ?? 0) > files.filter(({ attachedTo }) => attachedTo === reply._id).length
+                  )
+              ),
+              verifyAccess: canReadSource
+            }
           }
         } satisfies MessageIssueSource
       },
@@ -216,20 +200,6 @@ const createIssueFromCommunicationMessage: MessageActionFunction = async (messag
         metadata: file.params.metadata,
         lastModified: (file.modified ?? file.created).getTime()
       }))
-    const getAudience = async (): Promise<MessageCopyAudience | undefined> => {
-      const current = await client.findOne<typeof card>(card._class, { _id: card._id })
-      if (
-        current === undefined ||
-        current.space !== card.space ||
-        client.getHierarchy().isDerived(current._class, communication.type.Direct) ||
-        (current.parentInfo ?? []).some(({ _class }) =>
-          client.getHierarchy().isDerived(_class, communication.type.Direct)
-        )
-      ) {
-        return undefined
-      }
-      return await getSourceAudience(current.space)
-    }
     const canReadThread = async ({
       threadId,
       threadType
@@ -239,11 +209,7 @@ const createIssueFromCommunicationMessage: MessageActionFunction = async (messag
       return (
         thread !== undefined &&
         thread.space === card.space &&
-        !client.getHierarchy().isDerived(thread._class, communication.type.Direct) &&
-        (thread.parentInfo ?? []).some(({ _id }) => _id === card._id) &&
-        !(thread.parentInfo ?? []).some(({ _class }) =>
-          client.getHierarchy().isDerived(_class, communication.type.Direct)
-        )
+        (thread.parentInfo ?? []).some(({ _id }) => _id === card._id)
       )
     }
     const rootAttachments = getAttachments(message)
@@ -254,9 +220,10 @@ const createIssueFromCommunicationMessage: MessageActionFunction = async (messag
         initialData: getMessageIssueData(toMarkup(message), sourceUrl, sourceLabel, fallbackTitle, rootAttachments),
         messageSource: {
           omittedFiles: rootAttachments.length !== message.attachments.length,
-          getAudience,
           loadReplies: async (language, signal) => {
-            if ((await getAudience()) === undefined || signal.aborted) return undefined
+            if (signal.aborted) return undefined
+            const current = await client.findOne<typeof card>(card._class, { _id: card._id })
+            if (current === undefined || current.space !== card.space || signal.aborted) return undefined
             const threads = message.threads ?? []
             const seenThreads = new Set<Message['cardId']>()
             const replies = new Map<Message['id'], Message>()
