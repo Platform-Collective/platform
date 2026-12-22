@@ -73,7 +73,7 @@
 
   const icon = IconPerson
 
-  const dispatch = createEventDispatcher<{ change: Ref<Person> | null | undefined }>()
+  const dispatch = createEventDispatcher<{ change: Ref<Person> | null }>()
 
   let selected: Person | undefined
   let container: HTMLElement
@@ -140,7 +140,7 @@
             dispatch('change', null)
           } else if (result !== undefined && result._id !== value) {
             value = result._id
-            dispatch('change', value)
+            dispatch('change', result._id as Ref<Person>)
           }
           if (trigger?.isConnected === true) {
             trigger.focus()

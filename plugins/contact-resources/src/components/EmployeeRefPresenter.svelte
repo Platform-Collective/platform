@@ -8,7 +8,7 @@
   export let value: Ref<Employee> | Ref<Employee>[] | null | undefined
   export let kind: ButtonKind = 'link'
   export let tooltipLabels: PersonLabelTooltip | undefined = undefined
-  export let onChange: ((value: Ref<Employee>) => void) | undefined = undefined
+  export let onChange: ((value: Ref<Employee> | null) => void) | undefined = undefined
   export let colorInherit: boolean = false
   export let accent: boolean = false
   export let inline: boolean = false
