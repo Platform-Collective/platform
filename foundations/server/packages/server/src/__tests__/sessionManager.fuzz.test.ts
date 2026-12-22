@@ -174,7 +174,7 @@ async function drainAndCheck (h: Harness, c: Checker): Promise<void> {
 
 async function runScenario (seed: number, h: Harness): Promise<{ checker: Checker, log: string[] }> {
   const r = prng(seed)
-  const pick = <T>(arr: T[]): T => arr[Math.floor(r() * arr.length)]
+  const pick = <T> (arr: T[]): T => arr[Math.floor(r() * arr.length)]
   const c = new Checker()
   const log: string[] = []
   const open = (): Client[] => h.clients.filter((cl) => cl.socket !== undefined && !cl.socket.closed)
