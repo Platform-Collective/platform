@@ -67,6 +67,10 @@ jest.mock('@hcengineering/workbench-resources', () => ({
   refreshProjectFolders: jest.fn()
 }))
 
+async function settle (): Promise<void> {
+  for (let i = 0; i < 20; i++) await tick()
+}
+
 it('keeps the shortcut visibility selected before refresh and uses the conflict value only on a second click', async () => {
   domainRequest
     .mockResolvedValueOnce({ value: { conflict: 'destination', isPublic: true, path: 'Planning / Target' } })
@@ -91,8 +95,7 @@ it('keeps the shortcut visibility selected before refresh and uses the conflict 
     )
     expect(add).toBeDefined()
     add?.click()
-    await tick()
-    await tick()
+    await settle()
     const params = { op: 'addReference', projectId, folderId: targetFolder }
     expect(domainRequest).toHaveBeenNthCalledWith(1, PROJECT_FOLDER_OPERATION, {
       ...params,
@@ -105,8 +108,7 @@ it('keeps the shortcut visibility selected before refresh and uses the conflict 
     expect(domainRequest).toHaveBeenCalledTimes(1)
 
     add?.click()
-    await tick()
-    await tick()
+    await settle()
     expect(domainRequest).toHaveBeenNthCalledWith(2, PROJECT_FOLDER_OPERATION, {
       ...params,
       expectedDestinationPublic: true

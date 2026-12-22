@@ -255,6 +255,18 @@ describe('reloading', () => {
     expect(update.mock.calls).toEqual([[treeOf('Between')], [treeOf('Delivery')]])
   })
 
+  it('continues after a request that never gets an answer', async () => {
+    hold()
+    notifyFolderChange()
+    await advance(1000)
+    notifyFolderChange()
+    await advance(1000)
+    expect(domainRequest).toHaveBeenCalledTimes(1)
+    answer(treeOf('Delivery'))
+    await advance(30_000)
+    expect(update.mock.calls).toEqual([[treeOf('Delivery')]])
+  })
+
   it('sends at most one request per second for continued changes', async () => {
     domainRequest.mockResolvedValue({ value: treeOf('Planning') })
     for (let i = 0; i < 100; i++) {

@@ -20,6 +20,8 @@ const EVENT_SPREAD = 800
 /** Shortest time between two requests caused by events. */
 const EVENT_INTERVAL = 1000
 const RETRY_DELAY = 30_000
+/** A request without an answer no longer holds back later ones after this time. */
+const REQUEST_TIMEOUT = 30_000
 
 type FolderObserver = (tree: ProjectFolderTree | null) => void
 
@@ -156,16 +158,19 @@ function subscribe (client: Client, context: string): FolderSubscription {
     }
   }
   const start = (): Promise<void> => {
-    let release = (): void => {}
-    const done = new Promise<void>((resolve) => {
-      release = resolve
+    let resolve = (): void => {}
+    const done = new Promise<void>((_resolve) => {
+      resolve = _resolve
     })
+    const release = (): void => {
+      clearTimeout(timeout)
+      if (running === request) running = undefined
+      resolve()
+    }
+    const timeout = setTimeout(release, REQUEST_TIMEOUT)
     const request = { done, release }
     running = request
-    void load().finally(() => {
-      if (running === request) running = undefined
-      release()
-    })
+    void load().finally(release)
     return done
   }
   /** At most one request runs, and at most one more waits for it. */
