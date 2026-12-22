@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { type Class, type Doc, type Ref } from '@hcengineering/core'
+import { type Metadata, setMetadata } from '@hcengineering/platform'
 import type { Issue } from '@hcengineering/tracker'
 import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
@@ -65,6 +66,7 @@ jest.mock(
   () => ({
     __esModule: true,
     ActionContext: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    NavLink: jest.requireActual('@hcengineering/presentation/src/components/NavLink.svelte').default,
     ComponentExtensions: jest.requireActual('./mocks/EmptyMock.svelte').default,
     contextStore: readable({ getLastContext: () => undefined }),
     createQuery: () => new MockQuery(),
@@ -129,24 +131,16 @@ jest.mock(
   '@hcengineering/view-resources',
   () => ({
     DocNavLink: jest.requireActual('./mocks/EmptyMock.svelte').default,
-    ParentsNavigator: jest.requireActual('../../../../../../view-resources/src/components/ParentsNavigator.svelte')
-      .default,
+    ParentsNavigator: jest.requireActual('./mocks/ParentsNavigatorMock.svelte').default,
     RelationsEditor: jest.requireActual('./mocks/EmptyMock.svelte').default,
     UpDownNavigator: jest.requireActual('./mocks/EmptyMock.svelte').default,
     accessDeniedStore: writable(false),
+    restrictionStore: writable({ disableNavigation: false }),
     showMenu: () => {},
     statusStore: readable({ byId: new Map() })
   }),
   { virtual: true }
 )
-
-jest.mock('../../../../../../view-resources/src/utils', () => ({
-  isAttachedDoc: (doc: Doc) => 'attachedTo' in doc
-}))
-
-jest.mock('../../../../../../view-resources/src/components/DocsNavigator.svelte', () => ({
-  default: jest.requireActual('./mocks/DocsNavigatorMock.svelte').default
-}))
 
 jest.mock('@hcengineering/workbench', () => ({ workbenchId: 'workbench' }), { virtual: true })
 
@@ -169,6 +163,8 @@ jest.mock(
 jest.mock(
   '@hcengineering/ui',
   () => ({
+    __esModule: true,
+    default: { metadata: { Routes: 'routes' } },
     Button: jest.requireActual('./mocks/EmptyMock.svelte').default,
     Component: jest.requireActual('./mocks/EmptyMock.svelte').default,
     EditBox: jest.requireActual('./mocks/EditBoxMock.svelte').default,
@@ -180,6 +176,7 @@ jest.mock(
     IconForward: 'icon-forward',
     IconMixin: 'icon-mixin',
     IconMoreH: 'icon-more-h',
+    closePopup: () => {},
     closeTooltip: () => {},
     createFocusManager: () => ({}),
     getCurrentResolvedLocation: () => {
@@ -188,6 +185,7 @@ jest.mock(
     },
     getPanelURI: () => '',
     getPlatformColorDef: () => ({ icon: 'color' }),
+    parseLocation: (url: URL): Location => ({ path: url.pathname.split('/').slice(1) }),
     navigate: (location: Location) => {
       mockNavigations.push(location)
       mockLocation.set(location)
@@ -292,6 +290,7 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  setMetadata('routes' as Metadata<Map<string, string>>, new Map([['workbench', 'workbench']]))
   mockRequests.length = 0
   mockNavigations.length = 0
   jest.replaceProperty(window, 'innerWidth', 390)
@@ -314,8 +313,12 @@ async function settle (): Promise<void> {
   }
 }
 
+// A view may ask for one document or for a list that contains it.
 function matches (request: MockRequest, query: Record<string, unknown>): boolean {
-  return Object.entries(query).every(([key, value]) => request.query[key] === value)
+  return Object.entries(query).every(([key, value]) => {
+    const requested = request.query[key] as { $in?: unknown[] } | string | undefined
+    return typeof requested === 'object' ? requested.$in?.includes(value) === true : requested === value
+  })
 }
 
 // Waits for the view to ask for the data of a query and answers that request, ignoring earlier requests.
@@ -386,10 +389,7 @@ describe('the parent of a sub-issue in the issue view', () => {
     expect(titleBox.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
   })
 
-  it.each([
-    { width: 1200, ancestors: [GRANDPARENT.identifier, PARENT.identifier] },
-    { width: 390, ancestors: [] }
-  ])('shows the expected ancestor navigation at $width px', async ({ width, ancestors }) => {
+  it.each([1200, 390])('shows only the opened issue in the header at %i px', async (width) => {
     jest.replaceProperty(window, 'innerWidth', width)
     const parent = mockIssues.find((row) => row._id === PARENT._id)
     if (parent === undefined) throw new Error('Missing parent fixture')
@@ -397,10 +397,7 @@ describe('the parent of a sub-issue in the issue view', () => {
 
     const view = await openView(CHILD.identifier)
 
-    expect(Array.from(view.target.querySelectorAll('.parentsNavigator a'), (link) => link.textContent)).toEqual(
-      ancestors
-    )
-    expect(header(view)).toContain(CHILD.identifier)
+    expect(header(view)?.replace(/\s+/g, ' ').trim()).toBe(`› ${CHILD.identifier}`)
     expect(parentLink(view)?.textContent).toContain(PARENT.identifier)
   })
 

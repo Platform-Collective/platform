@@ -44,13 +44,7 @@
   import HierarchyAddPopup from '../HierarchyAddPopup.svelte'
   import { makeRank } from '@hcengineering/task'
   import view from '@hcengineering/view'
-  import {
-    DocNavLink,
-    ParentsNavigator,
-    showMenu,
-    RelationsEditor,
-    UpDownNavigator
-  } from '@hcengineering/view-resources'
+  import { DocNavLink, showMenu, RelationsEditor, UpDownNavigator } from '@hcengineering/view-resources'
   import ProjectPresenter from '../../projects/ProjectPresenter.svelte'
   import { InboxNotificationsClientImpl } from '@hcengineering/notification-resources'
   import { Analytics } from '@hcengineering/analytics'
@@ -287,9 +281,6 @@
       {#if !embedded && issue.space}
         <ProjectPresenter value={issue.space} openIssues={true} />
         <span class="breadcrumb-separator">›</span>
-      {/if}
-      {#if !embedded && innerWidth >= 600 && issue.attachedTo !== tracker.ids.NoParent}
-        <ParentsNavigator element={issue} />
       {/if}
       {#if embedded}
         <DocNavLink noUnderline object={issue}>
