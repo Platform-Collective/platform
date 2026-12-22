@@ -25,7 +25,7 @@ test.describe('Tracker Projects tests', () => {
     await (await page.goto(`${PlatformURI}/workbench/sanity-ws`))?.finished()
   })
 
-  test('User can create project', async () => {
+  test('User can create project', async ({ page }) => {
     const projectId = generateProjectId()
     const newProjectData: NewProject = {
       title: `NewProject-${projectId}`,
@@ -49,6 +49,22 @@ test.describe('Tracker Projects tests', () => {
     await test.step('User see project in all projects table', async () => {
       await trackerNavigationMenuPage.openAllProjects()
       await allProjectsPage.checkProjectExistInTable(newProjectData.title)
+    })
+
+    await test.step('Column settings keep the resized project column after reload', async () => {
+      await allProjectsPage.checkColumnWidthAfterReload()
+    })
+
+    await test.step('User can find the project in the compact overview', async () => {
+      const viewport = page.viewportSize()
+      try {
+        await page.setViewportSize({ width: 390, height: 844 })
+        await allProjectsPage.searchForProject(projectId)
+        await allProjectsPage.checkCompactProjectCard(newProjectData.title)
+        await allProjectsPage.searchForProject('')
+      } finally {
+        if (viewport !== null) await page.setViewportSize(viewport)
+      }
     })
 
     await test.step('User can open created project', async () => {
@@ -118,14 +134,17 @@ test.describe('Tracker Projects tests', () => {
       await trackerNavigationMenuPage.makeActionWithStarredProject(archiveProjectData.title, 'Archive')
       await trackerNavigationMenuPage.pressYesForPopup(page)
       await trackerNavigationMenuPage.openAllProjects()
-      await allProjectsPage.checkProjectExistInTable(`${archiveProjectData.title} (archived)`)
+      await allProjectsPage.checkProjectNotExistInTable(archiveProjectData.title)
+      await allProjectsPage.showArchivedProjects()
+      await allProjectsPage.checkProjectExistInTable(archiveProjectData.title)
       await trackerNavigationMenuPage.checkProjectWillBeRemovedFromStarred(archiveProjectData.title)
       await trackerNavigationMenuPage.checkProjectNotExist(archiveProjectData.title)
     })
 
     await test.step('User unarchive project', async () => {
       await allProjectsPage.unarchiveProject(archiveProjectData.title)
-      await allProjectsPage.checkProjecInTableIsNotArchived(`${archiveProjectData.title}`)
+      await allProjectsPage.showActiveProjects()
+      await allProjectsPage.checkProjecInTableIsNotArchived(archiveProjectData.title)
       await trackerNavigationMenuPage.checkProjectStarred(archiveProjectData.title)
       await trackerNavigationMenuPage.makeActionWithStarredProject(archiveProjectData.title, 'Unstar')
       await trackerNavigationMenuPage.checkProjectExist(archiveProjectData.title)

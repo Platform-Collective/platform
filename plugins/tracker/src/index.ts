@@ -144,6 +144,15 @@ export interface ProjectTargetPreference extends Preference {
   props?: { key: string, value: any }[]
 }
 
+/**
+ * Per-account tracker navigator settings (stored as a private preference, so it follows the user across devices).
+ * @public
+ */
+export interface ProjectNavigatorPreference extends Preference {
+  // Show the project owners next to the project in the tracker navigator. Missing means shown.
+  showProjectOwners: boolean
+}
+
 export type RelatedIssueKind = 'classRule' | 'spaceRule'
 
 export interface RelatedClassRule {
@@ -620,6 +629,7 @@ const pluginState = plugin(trackerId, {
     TypeRemainingTime: '' as Ref<Class<Type<number>>>,
     RelatedIssueTarget: '' as Ref<Class<RelatedIssueTarget>>,
     ProjectTargetPreference: '' as Ref<Class<ProjectTargetPreference>>,
+    ProjectNavigatorPreference: '' as Ref<Class<ProjectNavigatorPreference>>,
     DependencyShiftedNotification: '' as Ref<Class<DependencyShiftedNotification>>,
     DependencyShiftRequest: '' as Ref<Class<DependencyShiftRequest>>
   },
@@ -655,6 +665,13 @@ const pluginState = plugin(trackerId, {
     EditIssue: '' as AnyComponent,
     CreateIssue: '' as AnyComponent,
     ProjectPresenter: '' as AnyComponent,
+    AllProjects: '' as AnyComponent,
+    AllProjectsProjectPresenter: '' as AnyComponent,
+    AllProjectsMembersPresenter: '' as AnyComponent,
+    AllProjectsOwnerPresenter: '' as AnyComponent,
+    AllProjectsMembershipPresenter: '' as AnyComponent,
+    AllProjectsTotalIssuesPresenter: '' as AnyComponent,
+    AllProjectsActivityPresenter: '' as AnyComponent,
     CreateIssueTemplate: '' as AnyComponent,
     CreateProject: '' as AnyComponent,
     IssueStatusPresenter: '' as AnyComponent,
@@ -769,6 +786,34 @@ const pluginState = plugin(trackerId, {
     IssueNotificationMessage: '' as IntlString,
     IssueAssignedToYou: '' as IntlString,
     Project: '' as IntlString,
+    AllProjects: '' as IntlString,
+    LastActivity: '' as IntlString,
+    TotalIssues: '' as IntlString,
+    TotalIssuesExactTooltip: '' as IntlString,
+    ProjectIssuesNotVisible: '' as IntlString,
+    IssueSummaryFailed: '' as IntlString,
+    NoIssues: '' as IntlString,
+    NoProjectsFound: '' as IntlString,
+    ProjectResponsible: '' as IntlString,
+    ProjectMembership: '' as IntlString,
+    ProjectMember: '' as IntlString,
+    PrivateProject: '' as IntlString,
+    NoProjectMembers: '' as IntlString,
+    ProjectActionFailed: '' as IntlString,
+    SearchProjects: '' as IntlString,
+    AllProjectsFilterAll: '' as IntlString,
+    AllProjectsFilterMine: '' as IntlString,
+    AllProjectsFilterNotJoined: '' as IntlString,
+    AllProjectsFilterArchived: '' as IntlString,
+    FavoriteProjects: '' as IntlString,
+    MyProjects: '' as IntlString,
+    OtherProjects: '' as IntlString,
+    ArchivedProjects: '' as IntlString,
+    ProjectFooterCount: '' as IntlString,
+    ProjectFooterMembers: '' as IntlString,
+    ProjectFooterArchived: '' as IntlString,
+    ProjectFooterLimited: '' as IntlString,
+    ResizeProjectColumn: '' as IntlString,
     RelatedIssues: '' as IntlString,
     Issue: '' as IntlString,
     IssueStartDate: '' as IntlString,

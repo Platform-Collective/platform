@@ -2,7 +2,7 @@ import { expect, type Locator } from '@playwright/test'
 import { CommonTrackerPage } from './common-tracker-page'
 
 export class AllProjectsPage extends CommonTrackerPage {
-  projectTitleCells = (): Locator => this.page.locator('.antiTable-body__row .antiTable-cells__firstCell')
+  projectTitleCells = (): Locator => this.page.getByTestId('project-overview-name')
 
   async checkProjectExistInTable (projectName: string): Promise<void> {
     await expect(this.projectTitleCells().filter({ hasText: projectName })).toBeVisible()
@@ -12,15 +12,65 @@ export class AllProjectsPage extends CommonTrackerPage {
     await expect(this.projectTitleCells().filter({ hasText: projectName })).toBeHidden()
   }
 
+  private projectRow (title: string): Locator {
+    return this.page.getByTestId('project-overview-row').filter({
+      has: this.projectTitleCells().filter({ hasText: title })
+    })
+  }
+
+  async searchForProject (search: string): Promise<void> {
+    const input = this.page.getByPlaceholder('Search projects …')
+    await input.fill(search)
+    await input.press('Enter')
+  }
+
+  async checkCompactProjectCard (title: string): Promise<void> {
+    await expect(this.projectRow(title)).toBeVisible()
+    await expect(this.page.getByRole('table', { name: 'All projects' })).toBeHidden()
+    await expect(this.page.locator('[data-id="btn-viewOptions"]')).toBeVisible()
+  }
+
+  async checkColumnWidthAfterReload (): Promise<void> {
+    const project = this.page.locator('[role="columnheader"][data-column-key="project"]')
+    const createdBy = this.page.locator('[role="columnheader"][data-column-key="createdBy"]')
+    const settings = this.page.locator('.viewlet-settings')
+    const configButton = this.page.getByTestId('btn-viewSetting')
+    const createdByToggle = settings
+      .locator('.menu-item')
+      .filter({ has: this.page.getByText('Created by', { exact: true }) })
+      .locator('label.toggle')
+    const width = await project.evaluate((element) => Math.round(element.getBoundingClientRect().width) + 16)
+
+    try {
+      await project.getByRole('separator').press('ArrowRight')
+      await expect(project).toHaveCSS('flex-basis', `${width}px`)
+      await configButton.click()
+      await createdByToggle.click()
+      await expect(createdBy).toBeHidden()
+      await this.page.reload()
+      await expect(project).toHaveCSS('flex-basis', `${width}px`)
+      await expect(createdBy).toBeHidden()
+    } finally {
+      if (!(await settings.isVisible())) await configButton.click()
+      await settings.getByRole('button', { name: 'Restore defaults' }).click()
+      await this.page.keyboard.press('Escape')
+    }
+  }
+
+  async showArchivedProjects (): Promise<void> {
+    await this.page.locator('[data-id="project-filter-archived"]').click()
+  }
+
+  async showActiveProjects (): Promise<void> {
+    await this.page.locator('[data-id="project-filter-all"]').click()
+  }
+
   async joinProject (title: string): Promise<void> {
-    const projectRow = this.page.locator('.antiTable-body__row', { has: this.page.locator(`td:has-text("${title}")`) })
-    const joinButton = projectRow.locator('button:has-text("Join")')
-    await joinButton.click()
+    await this.projectRow(title).getByRole('button', { name: 'Join', exact: true }).click()
   }
 
   async unarchiveProject (title: string): Promise<void> {
-    const projectRow = this.page.locator('.antiTable-body__row', { has: this.page.locator(`td:has-text("${title}")`) })
-    await projectRow.click({ button: 'right' })
+    await this.projectRow(title).click({ button: 'right' })
     await this.page.locator('.popup button:has-text("Unarchive")').click()
     await this.page.locator('.popup button:has-text("Ok")').click()
   }

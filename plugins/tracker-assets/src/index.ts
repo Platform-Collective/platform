@@ -16,7 +16,7 @@
 import { loadMetadata } from '@hcengineering/platform'
 import tracker from '@hcengineering/tracker'
 
-const icons = require('../assets/icons.svg') as string // eslint-disable-line
+const icons = require('../assets/icons.svg') as string
 loadMetadata(tracker.icon, {
   TrackerApplication: `${icons}#tracker`,
   Component: `${icons}#component`,

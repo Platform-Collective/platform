@@ -15,6 +15,7 @@
 <script lang="ts">
   import { ButtonIcon, showPopup, closeTooltip } from '@hcengineering/ui'
   import { ViewOptionModel, ViewOptions, Viewlet, BuildModelKey } from '@hcengineering/view'
+  import type { ColumnPreferencePolicy } from '../column-settings'
   import view from '../plugin'
   import { getDefaultViewOptions, getViewOptions, viewOptionStore } from '../viewOptions'
   import ViewOptionsButton from './ViewOptionsButton.svelte'
@@ -27,6 +28,7 @@
   export let disabled: boolean = false
   export let viewOptionsConfig: ViewOptionModel[] | undefined = undefined
   export let defaultViewOptions: ViewOptions | undefined = undefined
+  export let columnPreferencePolicy: ColumnPreferencePolicy | undefined = undefined
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
   /**
    * When false, the ViewOptionsButton (filter / group-by / sort) is hidden
@@ -61,6 +63,7 @@
    * ViewOptions and the standard column config has no effect there.
    */
   export let showConfigureColumns: boolean = true
+  export let disableConfigureColumns: boolean = false
 
   let btn: HTMLButtonElement
   let pressed: boolean = false
@@ -68,7 +71,7 @@
   function clickHandler() {
     pressed = true
     closeTooltip()
-    showPopup(ViewletSetting, { viewlet, defaultConfig }, btn, () => {
+    showPopup(ViewletSetting, { viewlet, defaultConfig, columnPreferencePolicy }, btn, () => {
       pressed = false
     })
   }
@@ -93,12 +96,12 @@
        from the sibling ViewOptionsButton (which keeps "Customize view"). -->
     <ButtonIcon
       icon={view.icon.Configure}
-      {disabled}
+      disabled={disabled || disableConfigureColumns}
       {kind}
-      size={'small'}
+      size="small"
       {pressed}
       tooltip={{ label: view.string.ConfigureColumns, direction: 'bottom' }}
-      dataId={'btn-viewSetting'}
+      dataId="btn-viewSetting"
       bind:element={btn}
       on:click={clickHandler}
     />
