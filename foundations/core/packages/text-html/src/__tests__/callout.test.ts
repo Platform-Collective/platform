@@ -127,6 +127,14 @@ describe('callout HTML conversion', () => {
     expect(doc.content?.map((node) => node.content?.[0]?.text)).toEqual(['<div><p>Raw</p></div>', 'After'])
   })
 
+  it.each(['<aside>A</aside>', '<aside><span>A</span></aside>', '<custom-tag />'])(
+    'preserves unknown HTML and the paragraph after it: %s',
+    (html) => {
+      const doc = htmlToMarkup(`${html}<p>After</p>`)
+      expect(doc.content?.map((node) => node.content?.[0]?.text)).toEqual([html, 'After'])
+    }
+  )
+
   it('keeps a plain div inside a callout and preserves following paragraphs', () => {
     const doc = htmlToMarkup('<div data-type="callout"><div><p>x</p></div><p>after</p></div><p>outside</p>')
     expect(doc.content?.map((node) => node.type)).toEqual([MarkupNodeType.callout, MarkupNodeType.paragraph])
