@@ -100,6 +100,11 @@ function mountPreview (grouped: boolean, width: number, stored?: string): {
     isViewSettingEnabled: () => false,
     viewSettingsStore: writable([])
   })
+  modules.set('@hcengineering/notification-resources', {
+    get inboxSenderFallback () {
+      return load(resolve(__dirname, '../../inbox-sender.ts')).inboxSenderFallback
+    }
+  })
   modules.set('@hcengineering/communication-resources', {
     PreviewTemplate: load(resolve(communication, 'components/preview/PreviewTemplate.svelte')).default
   })
