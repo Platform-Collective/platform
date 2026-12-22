@@ -4,6 +4,7 @@ import type { Attachment } from '@hcengineering/attachment'
 import type { PersonId, Ref } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
+import { webcrypto } from 'crypto'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { ScriptTarget, transpileModule } from 'typescript'
@@ -42,6 +43,7 @@ export function loadCreateIssueForm (
   object: IssueDraft
   addAttachment: (id: string) => Ref<Attachment>
   closeId: () => Ref<Issue> | undefined
+  savedIdentifier: () => string | undefined
   saveChildren: jest.Mock
 } {
   const component = readFileSync(join(__dirname, '../components/CreateIssue.svelte'), 'utf8')
@@ -142,6 +144,8 @@ export function loadCreateIssueForm (
 
   const context = {
     object,
+    crypto: webcrypto,
+    TextEncoder,
     attachments,
     generateId,
     canSave: true,
@@ -209,9 +213,10 @@ export function loadCreateIssueForm (
 
   const form = runInNewContext(
     `let createdIssueId, copyingAttachments, isAssigneeTouched;
+    let confirmedIssue;
     ${outputText}
-    ({ save: createIssue, closeId: () => createdIssueId });`,
+    ({ save: createIssue, closeId: () => createdIssueId, savedIdentifier: () => confirmedIssue?.identifier });`,
     context
-  ) as { save: () => Promise<void>, closeId: () => Ref<Issue> | undefined }
+  ) as { save: () => Promise<void>, closeId: () => Ref<Issue> | undefined, savedIdentifier: () => string | undefined }
   return { ...form, object, addAttachment, saveChildren }
 }

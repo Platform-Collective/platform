@@ -135,6 +135,34 @@ describe('create issue after an unconfirmed save', () => {
       await expect(form.save()).rejects.toThrow()
       expect(workspace.issues).toHaveLength(1)
       expect(form.closeId()).toBeUndefined()
+      expect(form.savedIdentifier()).toBe(workspace.issues[0].identifier)
     }
   )
+
+  it('stores no copy of a submitted description in the retry history', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    form.object.description = 'Distinct description content'
+    workspace.outcomes.push('failed')
+
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+
+    const { sent } = form.object as IssueDraft & { sent?: unknown[] }
+    expect(sent).toHaveLength(1)
+    expect(JSON.stringify(sent)).not.toContain(form.object.description)
+  })
+
+  it('stops sending changed drafts once five attempts are unresolved', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    workspace.outcomes.push(...Array<'failed'>(6).fill('failed'))
+
+    for (let i = 0; i < 5; i++) {
+      form.object.title = `Attempt ${i}`
+      await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    }
+    form.object.title = 'Another changed attempt'
+    await expect(form.save()).rejects.toThrow()
+    expect(workspace.writes).toBe(5)
+  })
 })
