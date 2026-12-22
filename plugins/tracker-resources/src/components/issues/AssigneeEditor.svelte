@@ -52,7 +52,7 @@
   $: cdocs = docs.filter((d) => '_class' in d) as Doc[]
 
   const client = getClient()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ change: Ref<Person> | null, close: void }>()
   let progress = false
 
   const handleAssigneeChanged = async (newAssignee: Ref<Person> | undefined | null) => {
