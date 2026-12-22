@@ -1,10 +1,11 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { Editor } from '@tiptap/core'
+import { Editor, Extension } from '@tiptap/core'
 import Link from '@tiptap/extension-link'
+import { Plugin } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
-import { HandleSubmitExtension, requestEditorSubmit } from '../handleSubmit'
+import { HandleSubmitExtension, requestEditorSubmit, SendOnEnterExtension } from '../handleSubmit'
 import { HardBreakExtension } from '../../hardBreak'
 
 jest.mock('@hcengineering/ui', () => jest.requireActual('@hcengineering/ui/src/keyboard-input'))
@@ -203,5 +204,82 @@ describe('multiline editor Enter keys', () => {
     editor.view.dom.addEventListener('editor-submit', owner)
     expect(requestEditorSubmit(editor)).toBe(true)
     expect(owner).toHaveBeenCalledTimes(1)
+  })
+
+  describe('message composer', () => {
+    let listOpen = false
+    // Mention and emoji lists are plugins that claim Enter while they are open.
+    const OpenList = Extension.create({
+      name: 'openList',
+      addProseMirrorPlugins () {
+        return [new Plugin({ props: { handleKeyDown: (_view, event) => listOpen && event.key === 'Enter' } })]
+      }
+    })
+
+    function compose (content = '<p>one</p>', position = 4): void {
+      listOpen = false
+      editor = new Editor({
+        element: document.createElement('div'),
+        extensions: [
+          // Match production order: suggestion lists are installed after the send shortcut.
+          HandleSubmitExtension.configure({ submit }),
+          SendOnEnterExtension.configure({ send: submit }),
+          StarterKit.configure({ hardBreak: false }),
+          HardBreakExtension.configure({ sendOnEnter: true }),
+          OpenList
+        ],
+        content
+      })
+      editor.commands.setTextSelection(position)
+    }
+
+    it.each([{}, { ctrlKey: true }])('sends once and leaves the draft unchanged with %o', (modifiers) => {
+      compose()
+      press(modifiers)
+      expect(submit).toHaveBeenCalledTimes(1)
+      expect(editor.getHTML()).toBe('<p>one</p>')
+    })
+
+    it('starts a new line with Shift+Enter and a hard break with Alt+Enter', () => {
+      compose()
+      press({ shiftKey: true })
+      expect(editor.getHTML()).toBe('<p>one</p><p></p>')
+      compose()
+      press({ altKey: true })
+      expect(editor.getHTML()).toBe('<p>one<br></p>')
+      expect(submit).not.toHaveBeenCalled()
+    })
+
+    it('starts a new list item with Shift+Enter', () => {
+      compose('<ul><li><p>one</p></li></ul>', 6)
+      press({ shiftKey: true })
+      expect(editor.getHTML()).toBe('<ul><li><p>one</p></li><li><p></p></li></ul>')
+      expect(submit).not.toHaveBeenCalled()
+    })
+
+    it('starts a new code line with Shift+Enter', () => {
+      compose('<pre><code>one</code></pre>')
+      press({ shiftKey: true })
+      expect(editor.getText()).toBe('one\n')
+      expect(submit).not.toHaveBeenCalled()
+    })
+
+    it.each([{}, { ctrlKey: true }])('leaves %o Enter to an open mention or emoji list', (modifiers) => {
+      compose()
+      listOpen = true
+      press(modifiers)
+      expect(submit).not.toHaveBeenCalled()
+      listOpen = false
+      press(modifiers)
+      expect(submit).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not send while an input method is composing', () => {
+      compose()
+      editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      press({ isComposing: true })
+      expect(submit).not.toHaveBeenCalled()
+      expect(editor.getHTML()).toBe('<p>one</p>')
+    })
   })
 })

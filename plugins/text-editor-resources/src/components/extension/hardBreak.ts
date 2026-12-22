@@ -1,11 +1,16 @@
 import { isMobileInput } from '@hcengineering/ui'
-import HardBreak from '@tiptap/extension-hard-break'
+import HardBreak, { type HardBreakOptions as HardBreakOptionsBase } from '@tiptap/extension-hard-break'
 import { Plugin } from '@tiptap/pm/state'
 
-// Keep line breaks identical in compact composers and full document editors.
+export interface HardBreakOptions extends HardBreakOptionsBase {
+  /** Enter and Shift+Enter belong to the message composer, so only Alt+Enter inserts a hard break. */
+  sendOnEnter?: boolean
+}
+
 // Mod+Enter belongs to the submit/save owner, including editors with submit disabled.
-export const HardBreakExtension = HardBreak.extend({
+export const HardBreakExtension = HardBreak.extend<HardBreakOptions>({
   addProseMirrorPlugins () {
+    if (this.options.sendOnEnter === true) return []
     return [
       new Plugin({
         props: {
@@ -45,7 +50,7 @@ export const HardBreakExtension = HardBreak.extend({
   },
   addKeyboardShortcuts () {
     return {
-      'Shift-Enter': () => this.editor.commands.setHardBreak()
+      [this.options.sendOnEnter === true ? 'Alt-Enter' : 'Shift-Enter']: () => this.editor.commands.setHardBreak()
     }
   }
 })

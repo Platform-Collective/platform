@@ -20,8 +20,8 @@ function submitEditor (editor: Editor, submit: (() => void) | undefined): boolea
 
 export const HandleSubmitExtension = Extension.create<HandleSubmitExtensionOptions>({
   name: 'handleSubmit',
-  // Mod+Enter must win over code-block/base exitCode; plain Enter stays with the editor.
-  priority: 101,
+  // Keep the default priority. It wins over the base exitCode shortcut, while open mention and emoji lists
+  // still see the key first.
   addProseMirrorPlugins () {
     return [
       new Plugin({
@@ -54,5 +54,35 @@ export const HandleSubmitExtension = Extension.create<HandleSubmitExtensionOptio
     }
 
     return shortcuts
+  }
+})
+
+export interface SendOnEnterExtensionOptions {
+  send?: () => void
+}
+
+/** Enter sends and Shift+Enter starts a new line in chat, reply and comment composers. */
+export const SendOnEnterExtension = Extension.create<SendOnEnterExtensionOptions>({
+  name: 'sendOnEnter',
+  // Keep the default priority, see handleSubmit.
+  addKeyboardShortcuts () {
+    return {
+      Enter: () => {
+        if (this.options.send === undefined) return false
+        this.options.send()
+        return true
+      },
+      'Shift-Enter': () => {
+        if (!this.editor.commands.splitListItem('listItem')) {
+          this.editor.commands.first(({ commands }) => [
+            () => commands.newlineInCode(),
+            () => commands.createParagraphNear(),
+            () => commands.liftEmptyBlock(),
+            () => commands.splitBlock()
+          ])
+        }
+        return true
+      }
+    }
   }
 })

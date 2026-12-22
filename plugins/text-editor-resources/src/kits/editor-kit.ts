@@ -65,7 +65,7 @@ import { IndentExtension, indentExtensionOptions } from '../components/extension
 import { LinkKeymapExtension } from '../components/extension/shortcuts/linkKeymap'
 import { SmartPasteExtension } from '../components/extension/shortcuts/smartPaste'
 import { TableMetadataPasteExtension } from '../components/extension/shortcuts/tablePaste'
-import { HandleSubmitExtension } from '../components/extension/shortcuts/handleSubmit'
+import { HandleSubmitExtension, SendOnEnterExtension } from '../components/extension/shortcuts/handleSubmit'
 import { Table, TableCell, TableRow } from '../components/extension/table'
 import { ToCExtension } from '../components/extension/toc'
 import { TodoItemExtension, TodoListExtension } from '../components/extension/todo/todo'
@@ -106,6 +106,7 @@ const StaticEditorKit = extensionKit(
       tables: e(subKits.tables),
       lists: e(subKits.lists, context),
       submit: e(HandleSubmitExtension),
+      sendOnEnter: e(SendOnEnterExtension, false),
       codeSnippets: e(subKits.codeSnippets),
       textColorStyling: e(TextColorStylingKit, context.mode === 'full'),
       hardBreak: e(HardBreakExtension),

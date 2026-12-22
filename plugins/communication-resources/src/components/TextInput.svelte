@@ -139,6 +139,7 @@
     <TextEditor
       bind:content
       bind:this={editor}
+      sendOnEnter
       {autofocus}
       {boundary}
       {placeholder}

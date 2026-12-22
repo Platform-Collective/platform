@@ -33,6 +33,8 @@
   export let placeholder: IntlString = textEditor.string.EditorPlaceholder
   export let placeholderParams: Record<string, any> = {}
   export let supportSubmit = true
+  // Message composers send on Enter. Form fields keep Enter for a new paragraph.
+  export let sendOnEnter = false
   export let editorAttributes: Record<string, string> = {}
   export let spellcheck: boolean = true
   export let boundary: HTMLElement | undefined = undefined
@@ -161,7 +163,8 @@
           placeholderIntlParams: placeholderParams,
           themeStore
         },
-        submit: supportSubmit ? { submit } : false
+        submit: supportSubmit ? { submit } : false,
+        ...(supportSubmit && sendOnEnter ? { sendOnEnter: { send: submit }, hardBreak: { sendOnEnter } } : {})
       },
       kitOptions
     )
