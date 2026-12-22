@@ -2,6 +2,9 @@
 
 name: Docker base image
 
+permissions:
+  contents: read
+
 concurrency:
   group: 'service-base'
   cancel-in-progress: true
@@ -35,6 +38,7 @@ jobs:
         with:
           fetch-depth: 1
           filter: tree:0
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
