@@ -22,6 +22,7 @@ export interface CompAndProps {
   is: AnySvelteComponent | ComponentType
   props: any
   element?: PopupAlignment
+  trigger?: HTMLElement
   onClose?: (result: any) => void
   onUpdate?: (result: any) => void
   close: () => void
@@ -35,7 +36,6 @@ export interface CompAndProps {
   dock?: boolean
 
   // Internal
-  trigger?: HTMLElement
   closing?: boolean
 }
 

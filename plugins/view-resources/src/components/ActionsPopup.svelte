@@ -170,6 +170,12 @@
 
   let activeAction: Action | undefined
 
+  async function closeAction(): Promise<void> {
+    activeAction = undefined
+    await tick()
+    textHTML?.focus()
+  }
+
   async function handleSelection(evt: Event, selection: number): Promise<void> {
     const item = items[selection]
     if (item == null) {
@@ -353,9 +359,7 @@
             label={ui.string.Back}
             kind={'ghost'}
             size={'small'}
-            on:click={() => {
-              activeAction = undefined
-            }}
+            on:click={closeAction}
             width={'fit-content'}
           />
         </div>
@@ -372,11 +376,7 @@
         size: 'medium',
         embedded: true
       }}
-      on:close={async () => {
-        activeAction = undefined
-        await tick()
-        textHTML?.focus()
-      }}
+      on:close={closeAction}
     />
   {:else}
     <div class="header actionsHeader">

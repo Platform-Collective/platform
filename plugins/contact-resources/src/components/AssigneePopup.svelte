@@ -74,6 +74,7 @@
   let queryResult: FindResult<Contact> | undefined
   let activeRequest: { filter: DocumentQuery<Contact>, options: FindOptions<Contact> } | undefined
   let popupElement: HTMLDivElement
+  let cancelFooter: HTMLDivElement
   let searchInput: EditWithIcon
   let selection = 0
   let list: ListView
@@ -82,6 +83,9 @@
   const client = getClient()
   const query = createQuery()
   $: compact = checkAdaptiveMatching($deviceOptionsStore.size, 'sm')
+  $: if (!compact && cancelFooter?.contains(document.activeElement) === true) {
+    searchInput.focus()
+  }
   $: nameSearch = getFieldSearch(client.getHierarchy(), contact.mixin.Employee, searchField, search)
   $: watchContacts(
     {
@@ -330,7 +334,7 @@
     </div>
   {/if}
   {#if compact}
-    <div class="footer">
+    <div class="footer" bind:this={cancelFooter}>
       <Button label={ui.string.Cancel} disabled={loading} on:click={() => dispatch('dismiss')} />
     </div>
   {:else}
