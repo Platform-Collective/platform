@@ -20,6 +20,6 @@ export interface IssueSentContent {
 }
 
 export interface IssueCreationDraft extends IssueDraft {
-  sent?: IssueSentContent
+  sent?: IssueSentContent[]
   removedStagedAttachments?: Array<Ref<Attachment>>
 }

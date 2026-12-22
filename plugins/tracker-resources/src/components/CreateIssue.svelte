@@ -172,7 +172,7 @@
   let template: IssueTemplate | undefined = undefined
   const templateQuery = createQuery()
 
-  kind = draft?.sent?.kind ?? kind
+  kind = draft?.sent?.at(-1)?.kind ?? kind
 
   function objectChange(object: IssueDraft, empty: any): void {
     if (shouldSaveDraft) {
@@ -504,19 +504,22 @@
     void updateCurrentProjectPref(_space)
   }
 
-  async function findCreatedIssue(sent: IssueSentContent): Promise<Issue | false | undefined> {
-    const stored = await client.findOne(tracker.class.Issue, { _id: sent.id })
+  async function findCreatedIssue(
+    id: Ref<Issue>,
+    attempts: readonly IssueSentContent[]
+  ): Promise<{ issue: Issue, sent: IssueSentContent } | false | undefined> {
+    const stored = await client.findOne(tracker.class.Issue, { _id: id })
     if (stored === undefined) return undefined
-    if (
-      stored._id !== sent.id ||
-      stored.createdBy !== me.primarySocialId ||
-      stored.space !== sent.project ||
-      stored.title !== sent.title ||
-      stored.identifier !== sent.identifier ||
-      stored.description !== sent.description
-    ) {
-      return false
-    }
+    if (stored._id !== id || stored.createdBy !== me.primarySocialId) return false
+
+    const sent = attempts.find(
+      (attempt) =>
+        stored.space === attempt.project &&
+        stored.title === attempt.title &&
+        stored.identifier === attempt.identifier &&
+        stored.description === attempt.description
+    )
+    if (sent === undefined) return false
 
     if (sent.attachments.length > 0 || sent.copiedAttachments.length > 0) {
       const saved = await client.findAll(attachment.class.Attachment, { attachedTo: sent.id })
@@ -529,13 +532,13 @@
         return false
       }
     }
-    return stored
+    return { issue: stored, sent }
   }
 
   function formValues(): string {
     const ignored = new Set(['_id', 'sent', 'removedStagedAttachments', 'attachments', 'subIssues'])
-    const values = Object.entries(object).filter(([key]) => !ignored.has(key))
-    values.sort(([left], [right]) => left.localeCompare(right))
+    const values = Object.entries(object).filter(([key, value]) => value !== undefined && !ignored.has(key))
+    values.sort(([left], [right]) => (left > right ? 1 : -1))
     return JSON.stringify([kind, values])
   }
 
@@ -545,12 +548,11 @@
   }
 
   async function requireMatchingDraft(
-    saved: Issue | false,
+    saved: Issue,
     sent: IssueSentContent,
     staged: Attachment[]
   ): Promise<Issue> {
     if (
-      saved === false ||
       sent.project !== _space ||
       sent.values !== formValues() ||
       !sameIds(
@@ -631,7 +633,8 @@
     // TODO: We need a measure client and mark all operations with it as measure under one root,
     // to prevent other operations to infer our measurement.
     try {
-      const previous = object.sent
+      const attempts = object.sent ?? []
+      const previous = attempts.at(-1)
       const _id: Ref<Issue> = previous?.id ?? generateId()
       // The attachment editor consumes its staging queue when it builds the transaction.
       // Keep those records with the sent attempt so a failed write can stage them again.
@@ -644,9 +647,12 @@
       const stagedFiles = Array.from(staged.values())
 
       if (previous !== undefined) {
-        const saved = await findCreatedIssue(previous)
+        const saved = await findCreatedIssue(_id, attempts)
+        if (saved === false) {
+          throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
+        }
         if (saved !== undefined) {
-          const confirmed = await requireMatchingDraft(saved, previous, stagedFiles)
+          const confirmed = await requireMatchingDraft(saved.issue, saved.sent, stagedFiles)
           committed = true
           await finishCreatedIssue(_id, confirmed, currentProject)
           return
@@ -727,7 +733,9 @@
       }
       fillIssueDefaults(hierarchy, object, value)
 
-      if (!isEmptyMarkup(object.description)) {
+      if (reuseCopies) {
+        value.description = previous.description
+      } else if (!isEmptyMarkup(object.description)) {
         const collabId = makeCollabId(tracker.class.Issue, _id, 'description')
         value.description = await createMarkup(collabId, copied.description)
       }
@@ -818,35 +826,27 @@
         copiedAttachments: copied.attachments,
         copiedDescription: copied.description
       }
-      object.sent = sent
+      // A late response can leave several sent attempts unresolved. Keep their expectations until one is confirmed.
+      object.sent = [...attempts, sent]
       if (shouldSaveDraft) draftController.save(object)
       let saved: Issue | undefined
       let result: CommitResult | undefined
+      let denied: PlatformError | undefined
       submitted = true
       try {
         result = await operations.commit()
       } catch (err: unknown) {
-        if (
-          previous === undefined ||
-          !(err instanceof PlatformError) ||
-          err.status.code !== platform.status.Forbidden
-        ) {
+        if (previous === undefined || !(err instanceof PlatformError) || err.status.code !== platform.status.Forbidden) {
           throw err
         }
-        const found = await findCreatedIssue(previous)
-        if (found === undefined || found === false) throw err
-        object.sent = previous
-        if (shouldSaveDraft) draftController.save(object)
-        saved = await requireMatchingDraft(found, previous, stagedFiles)
+        denied = err
       }
-      if (saved === undefined && result?.result !== true) {
-        const found = previous === undefined ? undefined : await findCreatedIssue(previous)
-        if (previous === undefined || found === undefined) {
-          throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
+      if (result?.result !== true) {
+        const found = previous === undefined ? undefined : await findCreatedIssue(_id, attempts)
+        if (found === undefined || found === false) {
+          throw denied ?? new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
         }
-        object.sent = previous
-        if (shouldSaveDraft) draftController.save(object)
-        saved = await requireMatchingDraft(found, previous, stagedFiles)
+        saved = await requireMatchingDraft(found.issue, found.sent, stagedFiles)
       }
       committed = true
 
@@ -1174,7 +1174,7 @@
           }
         }}
         on:detached={({ detail }) => {
-          if (object.sent?.attachments.some((file) => file._id === detail) === true) {
+          if (object.sent?.at(-1)?.attachments.some((file) => file._id === detail) === true) {
             object.removedStagedAttachments = [...(object.removedStagedAttachments ?? []), detail]
           }
         }}
