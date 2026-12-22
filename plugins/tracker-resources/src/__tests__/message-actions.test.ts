@@ -620,6 +620,76 @@ describe('create issue message actions', () => {
     expect(findAll.mock.calls.map(([objectClass]) => objectClass)).not.toContain(chunter.class.ThreadMessage)
   })
 
+  it.each(['bounded reads', 'reply blob', 'omission feedback', 'platform locale'])(
+    'applies %s to Communication reply copies',
+    async (behavior) => {
+      const threadId = 'thread-id' as Message['cardId']
+      const reply: Message = {
+        ...message,
+        id: 'reply-id' as Message['id'],
+        cardId: threadId,
+        attachments: [
+          {
+            id: 'blob-attachment' as AttachmentID,
+            mimeType: 'image/png',
+            creator: account.primarySocialId,
+            created: message.created,
+            params: { blobId: 'reply-image' as Ref<Blob>, fileName: 'reply.png', size: 12 }
+          },
+          { id: 'link' as AttachmentID, mimeType: 'application/vnd.huly.link-preview', params: { url: 'https://example.com' } }
+        ] as Message['attachments']
+      }
+      const root: Message = {
+        ...message,
+        threads: [
+          {
+            cardId: message.cardId,
+            messageId: message.id,
+            threadId,
+            threadType: 'card:type:Thread' as Message['threads'][number]['threadType'],
+            repliesCount: 2,
+            lastReplyDate: message.created,
+            repliedPersons: {}
+          }
+        ]
+      }
+      let publish: ((result: Window<Message>) => void) | undefined
+      const next = jest.fn(async () => {
+        publish?.(createMessageWindow([reply]))
+      })
+      communicationQuery.query.mockImplementation((_params: unknown, callback: (result: Window<Message>) => void) => {
+        publish = callback
+        callback(createMessageWindow([reply], true, next))
+      })
+
+      await createIssueFromCommunicationMessage(root, card)
+      const { initialData, messageSource }: { initialData: MessageIssueData, messageSource?: MessageIssueSource } =
+        jest.mocked(showPopup).mock.calls[0][1]
+      const replies = await messageSource?.loadReplies('de', new AbortController().signal)
+      const quoteMarkup = replies?.markup ?? initialData.description
+      const files = replies?.sourceAttachments ?? initialData.sourceAttachments
+
+      switch (behavior) {
+        case 'bounded reads':
+          expect(next).not.toHaveBeenCalled()
+          break
+        case 'reply blob':
+          expect(files.map(({ attachment }) => attachment.file)).toEqual(['reply-image'])
+          break
+        case 'omission feedback':
+          expect(replies?.omittedFiles ?? false).toBe(true)
+          break
+        case 'platform locale': {
+          const expected = new Intl.DateTimeFormat('de', { dateStyle: 'short', timeStyle: 'medium' }).format(reply.created)
+          expect(quoteMarkup).toContain(expected)
+          break
+        }
+        default:
+          throw new Error('Unrecognized test case')
+      }
+    }
+  )
+
   it('uses a stable, bounded Activity reply query and fetches files only for retained replies', async () => {
     const reply = {
       ...legacyMessage,
