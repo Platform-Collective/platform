@@ -142,6 +142,7 @@
   // see no behavior change.
   let createdIssueId: Ref<Issue> | undefined
   let confirmedIssue: Issue | undefined
+  let createAsNewRequested = false
   let copyingAttachments: { current: number, total: number } | undefined
   const id: Ref<Issue> = generateId()
   const draftController = new DraftController<IssueCreationDraft>(
@@ -699,8 +700,17 @@
     createdIssueId = _id
   }
 
+  function requestNewIssue(submit: () => void): void {
+    createAsNewRequested = true
+    try {
+      submit()
+    } finally {
+      createAsNewRequested = false
+    }
+  }
+
   async function submitIssue(): Promise<void> {
-    if (confirmedIssue !== undefined) await forkConfirmedIssue()
+    if (createAsNewRequested && confirmedIssue !== undefined) await forkConfirmedIssue()
     await createIssue()
   }
 
@@ -1140,7 +1150,7 @@
   label={tracker.string.NewIssue}
   okAction={submitIssue}
   {canSave}
-  okLabel={confirmedIssue === undefined ? tracker.string.SaveIssue : tracker.string.CreateAsNewIssue}
+  okLabel={tracker.string.SaveIssue}
   on:close={() => dispatch('close', createdIssueId)}
   onCancel={showConfirmationDialog}
   hideAttachments={attachments.size === 0 && messageAttachments.length === 0}
@@ -1458,29 +1468,41 @@
     <DocCreateExtComponent manager={docCreateManager} kind={'buttons'} space={currentProject} props={extraProps} />
   </svelte:fragment>
   <svelte:fragment slot="after-buttons" let:handleOkClick let:okProcessing let:focusIndex let:canSave let:okLabel>
-    <DocCreateExtComponent
-      manager={docCreateManager}
-      kind={'createButton'}
-      space={currentProject}
-      props={{
-        ...extraProps,
-        handleOkClick,
-        okProcessing,
-        focusIndex,
-        canSave,
-        okLabel
-      }}
-    >
+    {#if confirmedIssue !== undefined}
       <Button
         loading={okProcessing}
-        focusIndex={10001}
-        disabled={canSave !== true}
-        label={copyingAttachments !== undefined ? tracker.string.CopyingAttachments : okLabel}
-        labelParams={copyingAttachments ?? {}}
+        {focusIndex}
+        disabled={canSave !== true || okProcessing}
+        label={tracker.string.CreateAsNewIssue}
         kind={'primary'}
         size={'large'}
-        on:click={handleOkClick}
+        on:click={() => requestNewIssue(handleOkClick)}
       />
-    </DocCreateExtComponent>
+    {:else}
+      <DocCreateExtComponent
+        manager={docCreateManager}
+        kind={'createButton'}
+        space={currentProject}
+        props={{
+          ...extraProps,
+          handleOkClick,
+          okProcessing,
+          focusIndex,
+          canSave,
+          okLabel
+        }}
+      >
+        <Button
+          loading={okProcessing}
+          focusIndex={10001}
+          disabled={canSave !== true}
+          label={copyingAttachments !== undefined ? tracker.string.CopyingAttachments : okLabel}
+          labelParams={copyingAttachments ?? {}}
+          kind={'primary'}
+          size={'large'}
+          on:click={handleOkClick}
+        />
+      </DocCreateExtComponent>
+    {/if}
   </svelte:fragment>
 </Card>

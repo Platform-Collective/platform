@@ -231,11 +231,16 @@ export function loadCreateIssueForm (
 
   const form = runInNewContext(
     `let createdIssueId, copyingAttachments, isAssigneeTouched;
-    let confirmedIssue;
+    let confirmedIssue, createAsNewRequested = false;
     ${outputText}
     ({
-      save: createIssue,
-      createAsNew: typeof submitIssue === 'function' ? submitIssue : createIssue,
+      save: typeof submitIssue === 'function' ? submitIssue : createIssue,
+      createAsNew: () => {
+        if (typeof requestNewIssue !== 'function') return createIssue()
+        let result
+        requestNewIssue(() => { result = submitIssue() })
+        return result
+      },
       values: formValues,
       kind,
       closeId: () => createdIssueId,

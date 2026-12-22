@@ -195,6 +195,7 @@ describe('create issue after an unconfirmed save', () => {
 
     form.object.title = 'Edited title'
     await expect(form.save()).rejects.toThrow()
+    await expect(form.save()).rejects.toThrow()
     expect(workspace.writes).toBe(1)
     await form.createAsNew().catch(() => {})
 
