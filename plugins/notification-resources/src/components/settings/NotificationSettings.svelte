@@ -66,18 +66,19 @@
   $: isGeneralPreferences = currentPreferenceGroup?.presenter === notification.component.GeneralPreferencesGroup
 
   function confirmReset(all: boolean): void {
+    const overrides = all ? allOverrides : $providersSettings
     const label = all ? notification.string.ResetAllNotificationSettings : notification.string.ResetNotificationGroup
     showPopup(MessageBox, {
       label,
       message: all
         ? notification.string.ResetAllNotificationSettingsConfirmation
         : notification.string.ResetNotificationGroupConfirmation,
-      params: { count: all ? allOverrides.length : $providersSettings.length },
+      params: { count: overrides.length },
       action: async () => {
         if (resetting || workspaceMode || (!all && !isGeneralPreferences)) return
         resetting = true
         try {
-          await resetNotificationOverrides(client, all ? allOverrides : $providersSettings)
+          await resetNotificationOverrides(client, overrides)
         } finally {
           resetting = false
         }

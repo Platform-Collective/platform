@@ -29,6 +29,7 @@ const inbox = { _id: 'inbox', label: 'Inbox', defaultEnabled: true, order: 0 }
 const push = { _id: 'push', label: 'Push', defaultEnabled: true, order: 1, isAvailableFn: 'pushAvailable' }
 const event = { _id: 'new-issue', label: 'New issue', defaultEnabled: true }
 const override: Setting = { _id: 'chosen', type: event._id, attachedTo: inbox._id, enabled: false }
+const pushOverride: Setting = { ...override, _id: 'push-choice', attachedTo: push._id, enabled: true }
 const otherGroup: Setting = { _id: 'other', type: 'other-event', attachedTo: inbox._id, enabled: false }
 
 function byType (rows: Setting[]): Map<string, Setting[]> {
@@ -38,7 +39,8 @@ function byType (rows: Setting[]): Map<string, Setting[]> {
 }
 
 function fixture (width: number, stored: Setting[] = [], enabled = true): {
-  cellToggle: () => HTMLInputElement | null
+  cellToggle: (channel?: string) => HTMLInputElement | null
+  onlyChanged: () => void
   hasText: (key: string) => boolean
   button: (key: string) => HTMLButtonElement | undefined
   confirm: () => Promise<void>
@@ -105,14 +107,13 @@ function fixture (width: number, stored: Setting[] = [], enabled = true): {
     resolveNotificationTypeEnabled: (type: typeof event, _provider: string, user?: Setting, workspace?: Setting) =>
       user?.enabled ?? workspace?.enabled ?? type.defaultEnabled
   })
-  modules.set('@hcengineering/platform', { getResource: async () => () => false })
-  modules.set('@hcengineering/presentation', { getClient: () => client })
+  modules.set('@hcengineering/platform', { getResource: async () => () => true })
+  modules.set('@hcengineering/presentation', { getClient: () => client, MessageBox: label })
   modules.set('@hcengineering/ui', {
     Grid: grid,
     Label: label,
     ModernToggle: toggle,
     Button: button,
-    MessageBox: label,
     showPopup: (_box: unknown, props: Popup) => { popup = props }
   })
   modules.set(resolve(settingsDir, '../../plugin'), { default: { class: strings, string: strings } })
@@ -139,7 +140,8 @@ function fixture (width: number, stored: Setting[] = [], enabled = true): {
   Object.defineProperty(window, 'Notification', { configurable: true, value: { permission: 'default', requestPermission } })
   mount()
   return {
-    cellToggle: () => target.querySelector('input[aria-label="Inbox"]'),
+    cellToggle: (channel = 'Inbox') => target.querySelector(`input[aria-label="${channel}"]`),
+    onlyChanged: () => target.querySelector<HTMLInputElement>('input[aria-label="OnlyChangedNotifications"]')?.click(),
     hasText: (key) => target.textContent?.includes(key) === true,
     button: (key) => Array.from(target.querySelectorAll('button')).find((element) => element.textContent === key),
     confirm: async () => {
@@ -181,6 +183,7 @@ it.each([390, 1440])('shows and updates inherited values without personal overri
     await page.settle()
     expect(page.cellToggle()?.checked).toBe(false)
     expect(page.hasText('WorkspaceDefault')).toBe(true)
+    expect(page.cellToggle('Push')).not.toBeNull()
     expect(page.requestPermission).not.toHaveBeenCalled()
   } finally {
     page.destroy()
@@ -204,6 +207,7 @@ it('removes a differing personal override and follows the current default after 
     await page.settle()
     expect(page.cellToggle()?.checked).toBe(false)
     expect(page.hasText('WorkspaceDefault')).toBe(true)
+    expect(page.cellToggle('Push')).not.toBeNull()
     expect(page.requestPermission).not.toHaveBeenCalled()
   } finally {
     page.destroy()
@@ -211,20 +215,24 @@ it('removes a differing personal override and follows the current default after 
 })
 
 it('keeps grouped reset available for a stored choice equal to the current workspace default', async () => {
-  const page = fixture(390, [override, otherGroup], false)
+  const page = fixture(390, [override, pushOverride, otherGroup], false)
   try {
     await page.settle()
     expect(page.hasText('WorkspaceDefault')).toBe(true)
     expect(page.hasText('Personal')).toBe(false)
     expect(page.button('ResetToWorkspaceDefault')).toBeUndefined()
+    page.onlyChanged()
+    await page.settle()
+    expect(page.cellToggle()).toBeNull()
     const reset = page.button('ResetNotificationGroup')
     expect(reset).toBeDefined()
     reset?.click()
-    expect(page.rows()).toEqual([override, otherGroup])
+    expect(page.rows()).toEqual([override, pushOverride, otherGroup])
     await page.confirm()
     await page.settle()
     expect(page.rows()).toEqual([otherGroup])
     expect(page.button('ResetNotificationGroup')).toBeUndefined()
+    page.onlyChanged()
     page.setDefaults(true)
     await page.settle()
     expect(page.cellToggle()?.checked).toBe(true)

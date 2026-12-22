@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Doc, TxOperations } from '@hcengineering/core'
-import { setPlatformStatus, unknownError } from '@hcengineering/platform'
+import platform, { setPlatformStatus, Severity, Status, unknownError } from '@hcengineering/platform'
 
 export async function resetNotificationOverrides (
   client: Pick<TxOperations, 'apply'>,
@@ -11,7 +11,9 @@ export async function resetNotificationOverrides (
   try {
     const operations = client.apply()
     for (const override of overrides) await operations.remove(override)
-    if (!(await operations.commit()).result) throw new Error('Could not reset notification preferences')
+    if (!(await operations.commit()).result) {
+      await setPlatformStatus(new Status(Severity.ERROR, platform.status.InternalServerError, {}))
+    }
   } catch (error) {
     await setPlatformStatus(unknownError(error))
   }
