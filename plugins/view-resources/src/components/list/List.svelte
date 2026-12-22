@@ -272,7 +272,8 @@
     return newQuery
   }
 
-  const dispatch = createEventDispatcher<{ content: Doc[], check: { docs: Doc[], value: boolean } }>()
+  // Class references do not retain the document subtype carried by the list's content.
+  const dispatch = createEventDispatcher<{ content: any[], check: { docs: Doc[], value: boolean } }>()
 
   $: dispatch('content', docs)
 
