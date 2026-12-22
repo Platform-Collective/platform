@@ -1050,7 +1050,7 @@ export function defineViewlets (builder: Builder): void {
       attachTo: tracker.class.Project,
       descriptor: view.viewlet.List,
       viewOptions: projectListOptions,
-      configOptions: { sortable: true },
+      configOptions: { sortable: true, hiddenKeys: ['identifier', 'name', 'description'] },
       config: allProjectsConfig,
       options: { showArchived: true }
     },

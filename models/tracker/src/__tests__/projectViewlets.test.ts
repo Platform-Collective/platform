@@ -22,9 +22,6 @@ describe('All projects column selection', () => {
       expect(viewlet.attachTo).toBe(tracker.class.Project)
       expect(viewlet.configOptions?.strict).not.toBe(true)
       for (const field of [
-        'identifier',
-        'name',
-        'description',
         'members',
         'owners',
         'defaultAssignee',
@@ -47,6 +44,9 @@ describe('All projects column selection', () => {
     expect(table.descriptor).toBe('view:viewlet:Table')
     expect(grouped.descriptor).toBe('view:viewlet:List')
     expect(table.configOptions?.sortable).toBe(true)
+    for (const field of ['identifier', 'name', 'description']) {
+      expect(table.configOptions?.hiddenKeys ?? []).not.toContain(field)
+    }
     expect(
       table.config.map((entry) => (typeof entry === 'string' ? entry : (entry.displayProps?.key ?? entry.key)))
     ).toEqual(['project', 'members', 'owners', 'defaultAssignee', 'createdBy', 'membership'])
