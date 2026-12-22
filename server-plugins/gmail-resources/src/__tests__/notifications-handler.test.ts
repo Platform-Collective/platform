@@ -73,6 +73,8 @@ jest.mock('@hcengineering/server-notification-resources', () => ({
 import gmailResources from '../index'
 
 const RECIPIENT = 'recipient' as AccountUuid
+const SECOND_RECIPIENT = 'second-recipient' as AccountUuid
+const THIRD_RECIPIENT = 'third-recipient' as AccountUuid
 const EMAIL = 'recipient@example.test'
 const PROJECT = 'project' as Ref<Space>
 const COMMENT_AUTHOR = 'comment-author'
@@ -161,6 +163,141 @@ describe('NotificationsHandler', () => {
       to: [EMAIL]
     })
     expect(mockGetAllowedProviders).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads shared issue mail data once per event without sharing history permissions', async () => {
+    const recipients = [RECIPIENT, SECOND_RECIPIENT, THIRD_RECIPIENT]
+    mockGetReceiversInfo.mockResolvedValue(
+      recipients.map((account) => ({ account, socialIds: [`${account}-social`] }))
+    )
+    mockGetEmployeeByAcc.mockImplementation(async (_control: unknown, account: AccountUuid) => ({
+      _id: `employee-${account}`
+    }))
+    const firstMessage = {
+      _id: 'first-comment',
+      _class: chunter.class.ChatMessage,
+      attachedTo: ISSUE,
+      space: PROJECT,
+      attachedToClass: ISSUE_CLASS,
+      message: JSON.stringify({
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'First event' }] }]
+      }),
+      modifiedBy: core.account.System,
+      createdOn: 50,
+      modifiedOn: 50
+    }
+    const secondMessage = {
+      ...firstMessage,
+      _id: 'second-comment',
+      createdOn: 70,
+      modifiedOn: 70
+    }
+    const txs = [
+      [RECIPIENT, firstMessage._id],
+      [SECOND_RECIPIENT, firstMessage._id],
+      [THIRD_RECIPIENT, firstMessage._id],
+      [RECIPIENT, secondMessage._id]
+    ].map(([user, event], index) => {
+      const tx = makeNotification(`event-notification-${index}`, 'tracker:notification:Issue_comment')
+      Object.assign(tx.attributes, { attachedTo: event, objectClass: ISSUE_CLASS, user })
+      tx.objectClass = notification.class.ActivityInboxNotification
+      return tx
+    })
+    const contextCache = new Map([
+      [CACHE_KEY, new Map(txs.map((tx) => [tx.objectId, [gmail.providers.EmailNotificationProvider]]))]
+    ])
+    const readClasses: string[] = []
+    const findAll = jest.fn(async (_ctx, clazz: string, query: Record<string, unknown>) => {
+      if (clazz === ISSUE_CLASS) {
+        return [
+          {
+            _id: ISSUE,
+            _class: ISSUE_CLASS,
+            space: PROJECT,
+            identifier: 'MAIL-22',
+            title: 'Topic',
+            status: 'doing'
+          }
+        ]
+      }
+      if (clazz === activity.class.ActivityMessage) return [firstMessage, secondMessage]
+      if (clazz === tracker.class.Project) {
+        readClasses.push(clazz)
+        return [{ _id: PROJECT, members: [RECIPIENT, SECOND_RECIPIENT], archived: false }]
+      }
+      if (clazz === chunter.class.ChatMessage) {
+        readClasses.push(clazz)
+        const before = (query.createdOn as { $lt: number }).$lt
+        const time = before === 50 ? 40 : 60
+        return [
+          {
+            _id: `earlier-${before}`,
+            _class: chunter.class.ChatMessage,
+            space: PROJECT,
+            attachedTo: ISSUE,
+            attachedToClass: ISSUE_CLASS,
+            createdOn: time,
+            modifiedOn: time,
+            modifiedBy: COMMENT_AUTHOR,
+            message: JSON.stringify({
+              type: 'doc',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: before === 50 ? 'Before first' : 'Before second' }]
+                }
+              ]
+            })
+          }
+        ]
+      }
+      if (clazz === contact.class.SocialIdentity) {
+        readClasses.push(clazz)
+        return [{ _id: COMMENT_AUTHOR, _class: contact.class.SocialIdentity, attachedTo: 'comment-person' }]
+      }
+      if (clazz === contact.class.Person) {
+        readClasses.push(clazz)
+        return [{ _id: 'comment-person', _class: contact.class.Person, name: 'Author,Example' }]
+      }
+      return []
+    })
+    const rawFindAll = jest.fn(async (_domain: string, query: Record<string, unknown>) => [
+      { value: `${String(query.attachedTo).replace('employee-', '')}@example.test` }
+    ])
+    const control = {
+      ctx: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
+      contextCache,
+      lowLevel: { rawFindAll },
+      findAll,
+      hierarchy: { isDerived: (clazz: unknown, parent: unknown) => clazz === parent },
+      modelDb: { getObject: jest.fn() }
+    } as unknown as TriggerControl
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler(txs, control)
+
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    const mails: Array<{ to: string[], text: string }> = fetchMock.mock.calls.map((call) =>
+      JSON.parse(call[1].body as string)
+    )
+    const mailTo = (email: string, event: string): { to: string[], text: string } | undefined =>
+      mails.find((mail) => mail.to[0] === email && mail.text.includes(event))
+    expect(mailTo('recipient@example.test', 'First event')?.text).toContain('Before first')
+    expect(mailTo('second-recipient@example.test', 'First event')?.text).toContain('Before first')
+    expect(mailTo('third-recipient@example.test', 'First event')?.text).not.toContain('Earlier activity')
+    expect(mailTo('recipient@example.test', 'Second event')?.text).toContain('Before second')
+    expect(mailTo('recipient@example.test', 'Second event')?.text).not.toContain('Before first')
+    for (const clazz of [
+      tracker.class.Project,
+      chunter.class.ChatMessage,
+      contact.class.SocialIdentity,
+      contact.class.Person
+    ]) {
+      expect(readClasses.filter((read) => read === clazz)).toHaveLength(2)
+    }
   })
 
   it.each([
