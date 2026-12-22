@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { type Class, type Doc, type Ref } from '@hcengineering/core'
+import { type Metadata, setMetadata } from '@hcengineering/platform'
 import type { Issue } from '@hcengineering/tracker'
 import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
@@ -65,6 +66,7 @@ jest.mock(
   () => ({
     __esModule: true,
     ActionContext: jest.requireActual('./mocks/EmptyMock.svelte').default,
+    NavLink: jest.requireActual('@hcengineering/presentation/src/components/NavLink.svelte').default,
     ComponentExtensions: jest.requireActual('./mocks/EmptyMock.svelte').default,
     contextStore: readable({ getLastContext: () => undefined }),
     createQuery: () => new MockQuery(),
@@ -133,6 +135,7 @@ jest.mock(
     RelationsEditor: jest.requireActual('./mocks/EmptyMock.svelte').default,
     UpDownNavigator: jest.requireActual('./mocks/EmptyMock.svelte').default,
     accessDeniedStore: writable(false),
+    restrictionStore: writable({ disableNavigation: false }),
     showMenu: () => {},
     statusStore: readable({ byId: new Map() })
   }),
@@ -160,6 +163,8 @@ jest.mock(
 jest.mock(
   '@hcengineering/ui',
   () => ({
+    __esModule: true,
+    default: { metadata: { Routes: 'routes' } },
     Button: jest.requireActual('./mocks/EmptyMock.svelte').default,
     Component: jest.requireActual('./mocks/EmptyMock.svelte').default,
     EditBox: jest.requireActual('./mocks/EditBoxMock.svelte').default,
@@ -171,6 +176,7 @@ jest.mock(
     IconForward: 'icon-forward',
     IconMixin: 'icon-mixin',
     IconMoreH: 'icon-more-h',
+    closePopup: () => {},
     closeTooltip: () => {},
     createFocusManager: () => ({}),
     getCurrentResolvedLocation: () => {
@@ -179,6 +185,7 @@ jest.mock(
     },
     getPanelURI: () => '',
     getPlatformColorDef: () => ({ icon: 'color' }),
+    parseLocation: (url: URL): Location => ({ path: url.pathname.split('/').slice(1) }),
     navigate: (location: Location) => {
       mockNavigations.push(location)
       mockLocation.set(location)
@@ -283,6 +290,7 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  setMetadata('routes' as Metadata<Map<string, string>>, new Map([['workbench', 'workbench']]))
   mockRequests.length = 0
   mockNavigations.length = 0
   jest.replaceProperty(window, 'innerWidth', 390)
