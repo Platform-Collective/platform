@@ -511,6 +511,45 @@ describe('create issue message actions', () => {
       Reflect.deleteProperty(globalThis, 'XMLHttpRequest')
     })
 
+    it('does not copy an explicitly removed inline image', async () => {
+      const fetchFile = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('abc'))
+      if (kind === 'chat') {
+        findAll.mockResolvedValue([file])
+        await createIssueFromMessage({
+          ...legacyMessage,
+          message: JSON.stringify({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'image', attrs: { 'file-id': file.file } }] }]
+          })
+        })
+      } else {
+        await createIssueFromCommunicationMessage({
+          ...message,
+          content: `![File](image://old/?file=${file.file})`,
+          attachments: [{
+            id: 'image' as AttachmentID,
+            mimeType: file.type,
+            creator: account.primarySocialId,
+            created: message.created,
+            params: { blobId: file.file, fileName: file.name, size: file.size }
+          }]
+        }, card)
+      }
+      const { sourceAttachments, description }: MessageIssueData = jest.mocked(showPopup).mock.calls[0][1].initialData
+      expect(getCopyableMessageAttachments(sourceAttachments)).toHaveLength(1)
+      expect(description).toContain(file.file)
+
+      const saved: Awaited<ReturnType<typeof copyMessageAttachments>> = await Reflect.apply(
+        copyMessageAttachments,
+        undefined,
+        [sourceAttachments, [], description, undefined, new Set([file.file])]
+      )
+      expect(fetchFile).not.toHaveBeenCalled()
+      expect(upload).not.toHaveBeenCalled()
+      expect(saved.attachments).toEqual([])
+      expect(saved.description).not.toContain('file-id')
+    })
+
     it.each([
       { name: 'declared oversized', source: [declared], oversized: [declared.file] },
       { name: 'invalid and declared oversized', source: [invalid], oversized: [invalid.file] },
