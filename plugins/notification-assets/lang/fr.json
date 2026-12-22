@@ -42,6 +42,8 @@
     "MarkUnreadAll": "Tout marquer comme non lu",
     "ArchiveAllConfirmationTitle": "Archiver toutes les notifications ?",
     "ArchiveAllConfirmationMessage": "Êtes-vous sûr de vouloir archiver toutes les notifications ? Cette opération est irréversible.",
+    "ArchiveFilteredConfirmationTitle": "Archiver {count, plural, one {# conversation} other {# conversations}} ?",
+    "ArchiveFilteredConfirmationMessage": "Toutes les notifications des conversations affichées par le filtre actuel seront archivées, y compris celles déjà lues. Les autres conversations ne seront pas modifiées. Cette opération est irréversible.",
     "StarDocument": "Document étoilé",
     "UnstarDocument": "Retirer l'étoile du document",
     "Unsubscribe": "Se désabonner",

@@ -42,6 +42,8 @@
     "MarkUnreadAll": "Oznacz wszystkie jako nieprzeczytane",
     "ArchiveAllConfirmationTitle": "Zarchiwizować wszystkie powiadomienia?",
     "ArchiveAllConfirmationMessage": "Czy na pewno chcesz zarchiwizować wszystkie powiadomienia? Tej operacji nie można cofnąć.",
+    "ArchiveFilteredConfirmationTitle": "Zarchiwizować {count, plural, one {# rozmowę} few {# rozmowy} many {# rozmów} other {# rozmowy}}?",
+    "ArchiveFilteredConfirmationMessage": "Wszystkie powiadomienia w rozmowach widocznych w bieżącym filtrze zostaną zarchiwizowane, także przeczytane. Pozostałe rozmowy nie zmienią się. Tej operacji nie można cofnąć.",
     "StarDocument": "Polub dokument",
     "UnstarDocument": "Usuń dokument z ulubionych",
     "Unsubscribe": "Przestań obserwować",

@@ -42,6 +42,7 @@ function fixture (
   records: Delivery[]
   update: jest.Mock
   apply: jest.Mock
+  confirmations: Array<Record<string, unknown>>
   mount: () => { target: HTMLElement, destroy: () => void, tick: () => Promise<void> }
 } {
   const { modules, load, evaluate, tick } = componentRuntime()
@@ -56,6 +57,7 @@ function fixture (
   }))
   if (archivedRow) records.push({ ...records[0], _id: 'archived-delivery', _class: 'common', archived: true })
   const update = jest.fn()
+  const confirmations: Array<Record<string, unknown>> = []
   const hierarchy = { isDerived: () => false, getClass: () => ({}) }
   const apply = jest.fn(() => ({
     findAll: jest.fn(
@@ -165,12 +167,23 @@ function fixture (
     getCurrentLocation: () => route,
     navigate: jest.fn(),
     restoreLocation: jest.fn(),
-    showPopup: (_component: unknown, props: { action: () => Promise<void> }) => props.action()
+    showPopup: (_component: unknown, { action, ...text }: { action: () => Promise<void> }) => {
+      confirmations.push(text)
+      return action()
+    }
   })
   modules.set('@hcengineering/view', { default: { icon: {}, mixin: {}, string: {} }, decodeObjectURI: () => [] })
   modules.set('@hcengineering/view-resources', {})
   modules.set(resolve(__dirname, 'plugin'), {
-    default: { string: {}, class: { ActivityInboxNotification: activityClass, CommonInboxNotification: 'common' } }
+    default: {
+      string: {
+        ArchiveAllConfirmationTitle: 'all-title',
+        ArchiveAllConfirmationMessage: 'all-message',
+        ArchiveFilteredConfirmationTitle: 'filtered-title',
+        ArchiveFilteredConfirmationMessage: 'filtered-message'
+      },
+      class: { ActivityInboxNotification: activityClass, CommonInboxNotification: 'common' }
+    }
   })
   const groupedList = widget('grouped-list', '<script>export let data</script><div data-visible-count={data.size} />')
   modules.set(resolve(__dirname, 'components/inbox/InboxGroupedListView.svelte'), { default: groupedList })
@@ -213,7 +226,7 @@ function fixture (
       }
     }
   }
-  return { utils, client, records, update, apply, mount }
+  return { utils, client, records, update, apply, confirmations, mount }
 }
 
 afterEach(() => {
@@ -356,6 +369,55 @@ test('archiving from Unread leaves a read conversation in the active Inbox', asy
     expect(records[1]).toMatchObject({ isViewed: true, archived: false })
     expect(update).toHaveBeenCalledTimes(1)
     expect(update).toHaveBeenCalledWith(visible, { lastViewedTimestamp: expect.any(Number) })
+  } finally {
+    destroy()
+  }
+})
+
+test.each([
+  ['the type filter', '[data-type]', 1],
+  ['the unread filter', '[data-setting="unread"]', 2]
+])('the archive confirmation names the conversations shown by %s', async (_label, selector, count) => {
+  const { mount, confirmations } = fixture()
+  const { target, destroy, tick } = mount()
+  try {
+    target.querySelector<HTMLButtonElement>(selector)?.click()
+    await tick()
+    target.querySelector<HTMLButtonElement>('[data-action="archive"]')?.click()
+    await tick()
+
+    expect(confirmations).toEqual([{ label: 'filtered-title', labelProps: { count }, message: 'filtered-message' }])
+  } finally {
+    destroy()
+  }
+})
+
+test('the archive confirmation keeps its text in the unfiltered Inbox', async () => {
+  const { mount, confirmations } = fixture()
+  const { target, destroy, tick } = mount()
+  try {
+    target.querySelector<HTMLButtonElement>('[data-action="archive"]')?.click()
+    await tick()
+
+    expect(confirmations).toEqual([{ label: 'all-title', message: 'all-message' }])
+  } finally {
+    destroy()
+  }
+})
+
+test('archiving from Unread takes the read notifications of a mixed conversation', async () => {
+  const { mount, records, confirmations } = fixture()
+  records.push({ ...records[0], _id: 'read-delivery', isViewed: true })
+  records[1].isViewed = true
+  const { target, destroy, tick } = mount()
+  try {
+    target.querySelector<HTMLButtonElement>('[data-setting="unread"]')?.click()
+    await tick()
+    target.querySelector<HTMLButtonElement>('[data-action="archive"]')?.click()
+    await tick()
+
+    expect(confirmations).toEqual([expect.objectContaining({ labelProps: { count: 1 } })])
+    expect(records.map(({ archived }) => archived)).toEqual([true, false, true])
   } finally {
     destroy()
   }

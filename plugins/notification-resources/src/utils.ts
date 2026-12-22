@@ -327,8 +327,16 @@ export async function archiveAll (scope?: readonly Ref<DocNotifyContext>[]): Pro
   showPopup(
     MessageBox,
     {
-      label: notification.string.ArchiveAllConfirmationTitle,
-      message: notification.string.ArchiveAllConfirmationMessage,
+      ...(scope === undefined
+        ? {
+            label: notification.string.ArchiveAllConfirmationTitle,
+            message: notification.string.ArchiveAllConfirmationMessage
+          }
+        : {
+            label: notification.string.ArchiveFilteredConfirmationTitle,
+            labelProps: { count: scope.length },
+            message: notification.string.ArchiveFilteredConfirmationMessage
+          }),
       action: async () => {
         await client.archiveAllNotifications(scope)
       }

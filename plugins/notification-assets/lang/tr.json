@@ -42,6 +42,8 @@
     "MarkUnreadAll": "Tümünü okunmadı olarak işaretle",
     "ArchiveAllConfirmationTitle": "Tüm bildirimleri arşivle?",
     "ArchiveAllConfirmationMessage": "Tüm bildirimleri arşivlemek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+    "ArchiveFilteredConfirmationTitle": "{count, plural, one {# sohbet} other {# sohbet}} arşivlensin mi?",
+    "ArchiveFilteredConfirmationMessage": "Geçerli filtrede gösterilen sohbetlerdeki tüm bildirimler, okunmuş olanlar da dahil, arşivlenecek. Diğer sohbetler değişmeyecek. Bu işlem geri alınamaz.",
     "StarDocument": "Dokümanı yıldızla",
     "UnstarDocument": "Doküman yıldızını kaldır",
     "Unsubscribe": "Abonelikten çık",
