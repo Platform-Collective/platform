@@ -1,0 +1,232 @@
+# Performance scenarios (ws-tests/perf).
+#
+# - nightly on develop: runs the suite and, if it succeeds, appends results to
+#   the history (kept in the Actions cache). Comparison uses the newest earlier nightly;
+# - on a PR labeled `perf`: runs the suite and compares with the latest nightly
+#   in the job summary. The separate `report` job posts a sticky PR comment;
+#   it needs write access, so it is skipped for fork PRs.
+# - manually via workflow_dispatch; manual runs never update the baseline.
+#
+# Latency alerts never fail the job, but setup or scenario errors do,
+# so keep this check optional in branch protection.
+
+name: Perf
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # Only PR runs are superseded. Manual runs have their own pending slot.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, synchronize, labeled]
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: 'Samples per scenario (PERF_ITERATIONS)'
+        required: false
+        default: '300'
+      filter:
+        description: 'Regexp to select scenarios (PERF_FILTER)'
+        required: false
+        default: ''
+
+env:
+  PERF_HISTORY_DIR: perf-history
+  PERF_RESULTS_DIR: ws-tests/perf/perf-results
+  IS_HISTORY_RUN: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/develop' }}
+
+jobs:
+  perf:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'perf')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: tree:0
+          submodules: recursive
+      - name: Free space
+        uses: ./.github/actions/free-disk-space
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+      - name: Cache node modules
+        uses: actions/cache@v6
+        env:
+          cache-name: cache-node-platform
+        with:
+          path: |
+            common/temp
+          key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+
+      - name: Installing...
+        run: node common/scripts/install-run-rush.js install
+
+      - name: Build perf suite
+        run: node common/scripts/install-run-rush.js build -t @hcengineering/perf-tests
+
+      - name: Login to Docker Hub
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        uses: docker/login-action@v4.8.0
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_ACCESS_TOKEN }}
+      - name: Docker Build
+        run: node common/scripts/install-run-rush.js docker
+        env:
+          DOCKER_CLI_HINTS: false
+          DOCKER_BUILDKIT: 1
+      - name: Configure /etc/hosts
+        run: |
+          sudo echo "127.0.0.1 huly.local" | sudo tee -a /etc/hosts
+      - name: Prepare server
+        run: |
+          cd ./ws-tests
+          export DO_CLEAN=true
+          ./prepare.sh
+          ./tool.sh create-workspace perf-write email:user1
+          ./tool.sh assign-workspace user1 perf-write
+
+      - name: Run perf scenarios
+        env:
+          PERF_ITERATIONS: ${{ inputs.iterations || '300' }}
+          PERF_FILTER: ${{ inputs.filter || '' }}
+          PERF_OUTPUT_DIR: perf-results
+        run: |
+          cd ./ws-tests/perf
+          node ../../common/scripts/install-run-rushx.js perf
+
+      - name: Restore perf history
+        id: restore-history
+        if: always()
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.PERF_HISTORY_DIR }}
+          key: perf-history-v2-${{ github.run_id }}
+          restore-keys: |
+            perf-history-v2-
+
+      # Scheduled runs use the newest earlier nightly, so a late retry is not compared with
+      # a newer one. PR and manual runs use the newest nightly in the restored history.
+      - name: Compare with nightly baseline
+        if: always() && hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
+        run: |
+          cd ./ws-tests/perf
+          args=(--run-id "$GITHUB_RUN_ID")
+          if [ "$IS_HISTORY_RUN" = 'true' ]; then
+            args+=(--run-number "$GITHUB_RUN_NUMBER")
+          fi
+          node lib/compare.js \
+            --current perf-results/benchmark.json \
+            --history "$GITHUB_WORKSPACE/$PERF_HISTORY_DIR/history.json" \
+            --out perf-results/comparison.md "${args[@]}"
+
+      - name: Append to perf history
+        id: append-history
+        if: >-
+          success() && env.IS_HISTORY_RUN == 'true' &&
+          steps.restore-history.outputs.cache-hit != 'true' &&
+          hashFiles('ws-tests/perf/perf-results/benchmark.json') != ''
+        run: |
+          cd ./ws-tests/perf
+          node lib/compare.js \
+            --current perf-results/benchmark.json \
+            --history "$GITHUB_WORKSPACE/$PERF_HISTORY_DIR/history.json" \
+            --save --run-id "$GITHUB_RUN_ID" --run-number "$GITHUB_RUN_NUMBER" --sha "$GITHUB_SHA"
+
+      - name: Save perf history
+        if: success() && steps.append-history.outputs.appended == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.PERF_HISTORY_DIR }}
+          key: perf-history-v2-${{ github.run_id }}
+
+      - name: Write job summary
+        if: always() && hashFiles('ws-tests/perf/perf-results/summary.md') != ''
+        run: |
+          {
+            echo '## Perf results'
+            echo
+            cat ${{ env.PERF_RESULTS_DIR }}/summary.md
+            echo
+            cat ${{ env.PERF_RESULTS_DIR }}/comparison.md 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare PR comment
+        if: always() && github.event_name == 'pull_request' && hashFiles('ws-tests/perf/perf-results/summary.md') != ''
+        run: |
+          {
+            echo '### Perf results'
+            echo
+            echo "PR head ${{ github.event.pull_request.head.sha }}, tested merge ${{ github.sha }}. Shared CI runner: treat differences under ~30% as noise."
+            echo "See the [job summary](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for results and, when a nightly baseline is available, the comparison."
+            echo
+            cat ${{ env.PERF_RESULTS_DIR }}/summary.md
+            echo
+            cat ${{ env.PERF_RESULTS_DIR }}/comparison.md 2>/dev/null || true
+          } > perf-comment.md
+      - name: Upload PR comment
+        if: always() && hashFiles('perf-comment.md') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: perf-comment
+          path: perf-comment.md
+
+      - name: Upload perf results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: perf-results
+          path: |
+            ${{ env.PERF_RESULTS_DIR }}
+            ${{ env.PERF_HISTORY_DIR }}
+      - name: Store docker logs
+        if: failure()
+        run: |
+          mkdir -p ./ws-tests/perf/logs
+          cd ./ws-tests/perf/logs
+          docker ps -a --format '{{.Names}}' | xargs -I {} sh -c 'docker logs {} > {}_logs.log 2>&1'
+      - name: Upload docker logs
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: docker-logs-perf
+          path: ./ws-tests/perf/logs
+
+  report:
+    needs: [perf]
+    # Fork PRs get a read-only token; their results stay in the perf job summary and artifacts.
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      contains(github.event.pull_request.labels.*.name, 'perf') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download PR comment
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: perf-comment
+      - name: Post PR comment
+        if: steps.download.outcome == 'success'
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: perf
+          path: perf-comment.md

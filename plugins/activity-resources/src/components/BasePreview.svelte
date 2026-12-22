@@ -88,6 +88,7 @@
 <div
   class="root"
   class:readonly
+  class:compact={isCompact}
   class:contentOnly={type === 'content-only'}
   class:actionsOpened={isActionsOpened}
   use:resizeObserver={(element) => {
@@ -183,6 +184,26 @@
     &.contentOnly {
       padding: 0;
       height: auto;
+    }
+
+    &.compact {
+      height: auto;
+      align-items: flex-start;
+
+      .left {
+        height: auto;
+        flex-wrap: wrap;
+      }
+
+      .right {
+        flex-shrink: 0;
+      }
+
+      .textContent {
+        max-height: none;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
     }
 
     &.readonly {

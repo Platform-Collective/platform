@@ -24,6 +24,8 @@
     "OpenInNewTab": "Open in a new tab",
     "NewVersionAvailable": "New version is available",
     "PleaseUpdate": "Please update",
+    "SessionExpiryWarning": "Session expiring soon",
+    "SessionExpiryWarningDescription": "Your session will expire in a few minutes. Save any unsent work before you are logged out.",
     "ServerUnderMaintenance": "Preparing workspace for new version...",
     "WorkspaceCreating": "Creation in progress...",
     "AccessDenied": "Object doesn't exist or you are not permitted to access it.",
@@ -35,6 +37,8 @@
     "ConfigureWidgets": "Configure widgets",
     "Tab": "Tab",
     "WorkspaceIsArchived": "Workspace is archived because of being unused, Please contact us to restore...",
-    "WorkspaceIsMigrating": "Workspace is being updated. Please wait..."
+    "WorkspaceIsMigrating": "Workspace is being updated. Please wait...",
+    "FailedToLoadWorkspaces": "Failed to load workspaces",
+    "NoWorkspacesFound": "No workspaces found"
   }
 }

@@ -133,6 +133,7 @@ export class QueryResult<T> {
 
     copy.setHead(this.head)
     copy.setTail(this.tail)
+    copy.setTotal(this.total)
     return copy
   }
 }

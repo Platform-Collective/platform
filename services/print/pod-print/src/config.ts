@@ -2,6 +2,7 @@
 // Copyright © 2024 Hardcore Engineering Inc.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenvConfig } from 'dotenv'
 
 dotenvConfig()
@@ -44,7 +45,7 @@ const config: Config = (() => {
 
   const params: Partial<Config> = {
     Port: parseNumber(process.env.PORT) ?? 4005,
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     AccountsUrl: process.env.ACCOUNTS_URL,
     FrontUrl: process.env.FRONT_URL,
     AllowedHostnames: allowedHostnames == null ? [] : allowedHostnames.split(','),
