@@ -6,7 +6,7 @@
 `Content-Type: application/json`, and an `Idempotency-Key` header. Each group names a space and contains
 documents with model class IDs and attributes. A document may carry `_id`, a document ID in the format that
 `GET /api/v1/generate-id/:workspaceId` returns (24 lowercase hexadecimal characters). Without `_id` the server
-generates the ID.
+generates the ID. **A client that retries must send `_id` for every document**, see [Retries](#retries-and-limits).
 
 ```json
 {
@@ -47,8 +47,8 @@ A successful HTTP response has status 200 and contains one result per group in i
 
 | Group status    | Meaning                                                                                                                                                  |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `acknowledged`  | The adapter confirmed each create, and storage readback matched the document as normalized by the pipeline. `ids` lists the document IDs in input order. |
-| `exists`        | A supplied `_id` is taken in the storage domain of its class by a document the account can read. Nothing of the group was submitted.                     |
+| `acknowledged`  | The adapter confirmed each create, and every document was in storage afterwards. `ids` lists the document IDs in input order.                            |
+| `exists`        | At least one supplied `_id` is taken in the storage domain of its class by a document the account can read. This request submitted nothing of the group. |
 | `forbidden`     | The account cannot submit to the space, or the pipeline definitively denied permission before writing.                                                   |
 | `invalid`       | A class or attribute is outside the bulk create contract, or transaction validation rejected the group before writing.                                   |
 | `unknown`       | The write outcome is uncertain, or an ID collision cannot be disclosed. `attemptedIds` lists the IDs of the group.                                       |
@@ -61,13 +61,20 @@ ID. The server checks that before the submission and answers `exists` when the a
 document. A collision with a document outside the read access of the account is not disclosed: the group is
 reported as `unknown` without being submitted, which is also what a submission would run into.
 
-Storage is not transactional across the documents of a group. The storage adapters write every domain on its
-own and do not report every failed insert. To acknowledge the group, the server needs confirmation for each
-submitted create transaction and a matching readback of its normalized document, including its class, space
-and creation metadata. Missing confirmation, a readback mismatch or an error after possible persistence
-yields `unknown`. After `unknown`, read `attemptedIds` to find out which documents exist. The server stops processing
-later groups, and any documents already written remain stored. Treat an `unknown` group whose supplied IDs
-stay unreadable as IDs that cannot be used, and send those documents with other IDs.
+A group is written on a best-effort basis, not as a transaction. The storage adapters write every domain on its
+own, and one of them can store some documents of a domain and reject others. **After `unknown`, any subset of the
+group can be stored**, including none and all of it. The server never removes documents that were written.
+
+To acknowledge a group, the server needs a confirmation from the storage adapter for each submitted create
+transaction, and it checks that the documents are in storage. It does not compare their content: a trigger may
+change a new document in the same request, and a database may return a value in another form. The result is
+`unknown` when a confirmation or a document is missing, or when an error occurs after a possible write. This
+includes a document that was removed again before the check.
+
+After `unknown` the server does not process later groups; they are `not_attempted`. Read `attemptedIds` to find
+out which documents exist. Then send the missing documents and the later groups with a new key. Treat supplied
+IDs that stay unreadable while the server keeps answering `unknown` as IDs that cannot be used, and send those
+documents with other IDs.
 
 A definitive permission or validation rejection allows later groups to proceed. If a preliminary check fails
 and the server cannot determine whether it can submit the group, it returns `not_attempted` and stops.
@@ -75,18 +82,29 @@ and the server cannot determine whether it can submit the group, it returns `not
 ### Retries and limits
 
 Keys contain 1–160 characters from letters, digits, underscore, period, colon, at sign and hyphen. Within
-the serving process, a key belongs to the workspace and account. The process retains receipts for five minutes
-after completion. Repeating the key with byte-identical JSON replays a retained result without writing again. A
-replay checks that the account can still read the spaces of the groups whose results contain document IDs and
-answers 403 otherwise. It performs no write, so it does not recheck write permissions. A different body with a
-retained key returns 409.
+the serving process, a key belongs to the workspace and account. After completion the process keeps a receipt
+for up to five minutes. Repeating the key with byte-identical JSON replays a retained result without writing
+again. A replay checks that the account can still read the spaces of the groups whose results contain document
+IDs and answers 403 otherwise. It performs no write, so it does not recheck write permissions. A different body
+with a retained key returns 409.
 
-The endpoint uses the request limiter that all REST routes share, with the same 429 response and headers. An
-account also holds at most 16 receipts in the process, counted over all of its workspaces, and one request per
-key is in progress at a time. The server retains a receipt if any group is acknowledged or if a submitted group
-has an uncertain write outcome. A hidden ID collision on its own leaves no receipt. Both limits answer 429
-with `Retry-After` and `Retry-After-ms`: `receipt_capacity` when the account holds 16 receipts,
-`batch_in_progress` for an identical request that is still running.
+The server retains a receipt if any group is acknowledged or if a submitted group has an uncertain write
+outcome. A hidden ID collision on its own leaves no receipt. The process keeps the 16 most recently completed
+receipts of an account, counted over all of its workspaces. A further completed write drops the oldest one, so
+an account that writes a lot has less than five minutes to replay a result. Requests that wrote nothing do not
+drop a receipt.
+
+**A repeat without a receipt is executed as a new request.** Only the document IDs protect against duplicates
+then. Supply `_id` for every document of a request that you may repeat: the group then answers `exists` and
+nothing is created twice. A document without `_id` gets a new ID and is created again. The protection lasts as
+long as the document exists; a late repeat creates a document again that was deleted in the meantime.
+
+The endpoint uses the request limiter that all REST routes share, with the same 429 response and headers. One
+request per key is in progress at a time: an identical request that is still running answers 429
+`batch_in_progress`, and its receipt is never dropped. An account can run at most 16 requests at a time in the
+process; a further one answers 429 `receipt_capacity`. The process holds about 1,024 receipts of all accounts.
+When they are used up, an account without a completed receipt of its own also gets `receipt_capacity`. All of
+these send `Retry-After` and `Retry-After-ms`.
 
 The maximum body size is 256 KiB of uncompressed JSON. A request can contain at most 32 groups and 128
 documents.
@@ -98,14 +116,15 @@ the media type or encoding is unsupported.
 ### Reconciliation
 
 A retry replays the result only while the same server process still holds the receipt. After a restart, on a
-different server, or five minutes after completion, the same key executes again.
+different server, after five minutes or after 16 further writes of the account, the same key executes again.
 
-- Supply `_id` when a duplicate would matter. A repeat then answers `exists` instead of creating the documents
-  again. Read the IDs to recover the result.
-- Without `_id`, a repeat creates the documents again with new IDs. Reconcile such a request with your own
-  data before you repeat it.
-- After `unknown`, a 503 response or a timeout, repeat the same key and body first. Then read `attemptedIds`
-  or the supplied IDs and send the missing documents with a new key.
+1. After a timeout, a lost connection or a 503 response, repeat the same key and body.
+2. After `exists` or `unknown`, read the supplied IDs. `exists` does not mean that the whole group is stored,
+   because an earlier attempt may have written only a part of it.
+3. Send the documents that are missing with the same `_id` values and a new key. If a document is stored in the
+   meantime, this answers `exists` or `unknown` as well, and you continue with step 2.
+
+Without `_id` this is not possible. Reconcile such a request with your own data before you repeat it.
 
 Older servers reject `_id` with 400 `invalid_batch`. Establish that the serving server accepts `_id` before
 you rely on it. A document with `_id` and a class that is not opted in answers 200 with `invalid` on a
