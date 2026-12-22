@@ -221,35 +221,16 @@ test('only the first projection shows an initial loading indicator, including wh
   expect(target.querySelector('.list-loading')).toBeNull()
 })
 
-test('a fresh grouped list displays the first bounded page and respects saved folding', async () => {
-  localStorage.setItem('list_collapsing_/__0_second', 'false')
+test('groups with up to 20 rows start open and larger ones start folded', async () => {
   const { target } = render()
   await flush()
-  projection().respond(rows)
-  await flush()
-  respondToGroup('first')
-  respondToGroup('second')
+  projection().respond([...rows.slice(0, 20), ...rows.slice(205, 226)])
   await flush()
 
   const groups = target.querySelectorAll('.category-container')
   expect(groups).toHaveLength(2)
-  expect(groups[0]?.querySelectorAll('button')).toHaveLength(20)
-  expect(groups[1]?.querySelectorAll('button')).toHaveLength(20)
-  expect(reads.findLast((read) => read.query.bucket === 'first')?.options.limit).toBe(20)
-  expect(reads.findLast((read) => read.query.bucket === 'second')?.options.limit).toBe(20)
-})
-
-test('a saved fold takes precedence over opening the first group', async () => {
-  localStorage.setItem('list_collapsing_/__0_first', 'true')
-  const { target } = render()
-  await flush()
-  projection().respond(rows)
-  await flush()
-  respondToGroup('first')
-  await flush()
-
-  expect(target.querySelector('.category-container')?.classList.contains('collapsed')).toBe(true)
-  expect(target.querySelector('.category-container .antiList__row')).toBeNull()
+  expect(groups[0]?.classList.contains('collapsed')).toBe(false)
+  expect(groups[1]?.classList.contains('collapsed')).toBe(true)
 })
 
 test('changing the column model keeps the row and updates its presenters and compression width', async () => {

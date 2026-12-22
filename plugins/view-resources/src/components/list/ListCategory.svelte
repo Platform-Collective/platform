@@ -95,7 +95,6 @@
   export let resultQuery: DocumentQuery<Doc>
   export let resultOptions: FindOptions<Doc>
   export let parentCategories: number = 0
-  export let firstCategory = false
   export let limiter: RateLimiter
   export let listProvider: SelectionFocusProvider
   export let singleCategoryLimit = 50
@@ -107,7 +106,7 @@
 
   const docsQuery = createQuery()
 
-  const autoFoldLimit = 200
+  const autoFoldLimit = 20
   const defaultLimit = 20
 
   let loading = false
@@ -176,6 +175,9 @@
   }
 
   $: categoryCollapseKey = `list_collapsing_${location.pathname}_${groupPersistKey}`
+  $: storedCollapseState = localStorage.getItem(categoryCollapseKey)
+
+  $: collapsed = storedCollapseState === 'true' || storedCollapseState === null
   let wasLoaded = false
 
   const dispatch = createEventDispatcher()
@@ -185,28 +187,18 @@
     return res
   }
 
-  function resolveCollapsed(
-    key: string,
-    singleCat: boolean,
-    lastLevel: boolean,
-    level: number,
-    first: boolean
-  ): boolean {
-    const saved = localStorage.getItem(key)
-    if (saved !== null) return saved === 'true'
-
-    // Keep the first group open on the first visit so its initial page is visible.
-    return (
-      !first &&
-      ((!disableHeader &&
-        !singleCat &&
-        itemProj.length > (lastLevel ? autoFoldLimit : singleCategoryLimit) / (level + 1)) ||
+  function initCollapsed(singleCat: boolean, lastLevel: boolean, level: number): void {
+    if (localStorage.getItem(categoryCollapseKey) === null) {
+      collapsed =
+        (!disableHeader &&
+          !singleCat &&
+          itemProj.length > (lastLevel ? autoFoldLimit : singleCategoryLimit) / (level + 1)) ||
         parentCategories > 10 ||
-        (level > 1 && parentCategories > 5))
-    )
+        (level > 1 && parentCategories > 5)
+    }
   }
 
-  $: collapsed = resolveCollapsed(categoryCollapseKey, singleCat, lastLevel, level, firstCategory)
+  $: initCollapsed(singleCat, lastLevel, level)
 
   const handleRowFocused = (object: Doc) => {
     dispatch('row-focus', object)
