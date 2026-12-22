@@ -176,6 +176,44 @@ describe('create issue message actions', () => {
     setMetadata(presentation.metadata.FileStorage, undefined)
   })
 
+  it('opens a message-only draft without querying Activity replies', async () => {
+    await createIssueFromMessage(legacyMessage)
+
+    const { initialData }: { initialData: MessageIssueData } = jest.mocked(showPopup).mock.calls[0][1]
+    expect(findAll.mock.calls.map(([objectClass]) => objectClass)).not.toContain(chunter.class.ThreadMessage)
+    expect(markupToJSON(initialData.description).content?.[0]?.type).toBe(MarkupNodeType.paragraph)
+  })
+
+  it('opens a message-only draft without querying Communication replies', async () => {
+    const threadId = 'thread-id' as Message['cardId']
+    communicationQuery.query.mockImplementation((_params: unknown, callback: (result: Window<Message>) => void) => {
+      callback(createMessageWindow([{ ...message, cardId: threadId, content: 'Private reply' }]))
+    })
+
+    await createIssueFromCommunicationMessage(
+      {
+        ...message,
+        threads: [
+          {
+            cardId: message.cardId,
+            messageId: message.id,
+            threadId,
+            threadType: 'card:type:Thread' as Message['threads'][number]['threadType'],
+            repliesCount: 1,
+            lastReplyDate: message.created,
+            repliedPersons: {}
+          }
+        ]
+      },
+      card
+    )
+
+    const { initialData }: { initialData: MessageIssueData } = jest.mocked(showPopup).mock.calls[0][1]
+    expect(communicationQuery.query).not.toHaveBeenCalled()
+    expect(initialData.description).not.toContain('Private reply')
+    expect(markupToJSON(initialData.description).content?.[0]?.type).toBe(MarkupNodeType.paragraph)
+  })
+
   it('opens the standard dialog for chat and activity comments without writing to the source', async () => {
     const file = { name: 'file.txt', file: 'blob-id', type: 'text/plain', size: 10, lastModified: 0 }
     findAll
