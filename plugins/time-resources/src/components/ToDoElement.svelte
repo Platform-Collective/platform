@@ -13,23 +13,29 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { SortingOrder, WithLookup } from '@hcengineering/core'
-  import { createQuery, getClient } from '@hcengineering/presentation'
+  import type { WithLookup } from '@hcengineering/core'
+  import { getClient } from '@hcengineering/presentation'
   import tags from '@hcengineering/tags'
-  import { Component, IconMoreV2, Spinner, showPanel, Icon } from '@hcengineering/ui'
+  import { Component, IconInfo, IconMoreV2, Spinner, showPanel, Icon, tooltip } from '@hcengineering/ui'
   import { showMenu } from '@hcengineering/view-resources'
-  import time, { ToDo, ToDoPriority, WorkSlot } from '@hcengineering/time'
-  import plugin from '../plugin'
+  import type { ToDo, WorkSlot } from '@hcengineering/time'
+  import time from '@hcengineering/time'
   import ToDoDuration from './ToDoDuration.svelte'
   import WorkItemPresenter from './WorkItemPresenter.svelte'
   import ToDoCheckbox from './ToDoCheckbox.svelte'
   import ToDoPriorityPresenter from './ToDoPriorityPresenter.svelte'
+  import IssuePlanningTooltip from './IssuePlanningTooltip.svelte'
+  import type { IssuePlanningConstraints } from '../issue-planning'
 
   export let todo: WithLookup<ToDo>
   export let planned: boolean = true
   export let isNew: boolean = false
+  /** Advisory blockers and start date of the attached issue, computed once for the whole list. */
+  export let constraints: IssuePlanningConstraints | undefined = undefined
 
   const client = getClient()
+  $: isUnavailable = constraints !== undefined
+
   let updating: Promise<any> | undefined = undefined
 
   async function markDone(): Promise<void> {
@@ -39,18 +45,7 @@
     updating = undefined
   }
 
-  let events: WorkSlot[] = []
-  const query = createQuery()
-  $: query.query(
-    plugin.class.WorkSlot,
-    {
-      attachedTo: todo._id
-    },
-    (res) => {
-      events = res
-    },
-    { sort: { date: SortingOrder.Descending } }
-  )
+  $: events = (todo.$lookup?.workslots ?? []) as WorkSlot[]
 
   let hovered = false
   async function onMenuClick(ev: MouseEvent): Promise<void> {
@@ -65,16 +60,20 @@
   }
 
   $: isDone = todo.doneOn != null
+
+  function onContextMenu(e: MouseEvent): void {
+    showMenu(e, { object: todo })
+  }
 </script>
 
 <button
   class="hulyToDoLine-container"
   class:hovered
   class:isDone
+  class:isUnavailable
+  use:tooltip={{ component: isUnavailable ? IssuePlanningTooltip : undefined, props: constraints ?? {} }}
   on:click|stopPropagation={open}
-  on:contextmenu={(e) => {
-    showMenu(e, { object: todo })
-  }}
+  on:contextmenu={onContextMenu}
 >
   <div class="flex-row-center flex-grow flex-gap-2">
     <div class="hulyToDoLine-statusPriority" class:isNew>
@@ -91,6 +90,11 @@
     <div class="hulyToDoLine-title text-left font-regular-14 line-height-auto overflow-label">
       {todo.title}
     </div>
+    {#if isUnavailable}
+      <div class="secondary-textColor" aria-hidden="true">
+        <Icon icon={IconInfo} size="small" />
+      </div>
+    {/if}
   </div>
   <div class="flex-row-top flex-no-shrink flex-gap-2">
     <div class="flex-row-center min-h-6 max-h-6 flex-gap-2">

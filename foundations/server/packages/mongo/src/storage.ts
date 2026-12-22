@@ -66,6 +66,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   calcHashHash,
+  getDatabaseReadControl,
   type DbAdapter,
   type DbAdapterHandler,
   type DomainHelperOperations,
@@ -88,6 +89,7 @@ import {
   type UpdateFilter,
   type WithId
 } from 'mongodb'
+import { readBoundedCursor } from './bounded-read'
 import { DBCollectionHelper, getMongoClient, getWorkspaceMongoDB, type MongoClientReference } from './utils'
 
 function translateDoc (doc: Doc, hash: string): Doc {
@@ -634,12 +636,18 @@ abstract class MongoAdapterBase implements DbAdapter {
   ): void {
     if (options?.sort !== undefined) {
       const sort = {} as any
+      const arraySortFields: string[] = []
       for (const _key in options.sort) {
         const { key } = this.translateKey(_key, clazz)
 
         if (typeof options.sort[_key] === 'object') {
           const rules = options.sort[_key] as SortingRules<T>
           fillCustomSort(rules, key, pipeline, sort, options, _key)
+        } else if (this.isArrayLengthSort(clazz, _key)) {
+          const field = `sort_length_${arraySortFields.length}`
+          pipeline.push({ $addFields: { [field]: { $size: { $ifNull: [`$${key.slice(0, -7)}`, []] } } } })
+          sort[field] = options.sort[_key] === SortingOrder.Ascending ? 1 : -1
+          arraySortFields.push(field)
         } else if (this.isDate(clazz, _key)) {
           fillDateSort(key, pipeline, sort, options, _key)
         } else {
@@ -654,6 +662,9 @@ abstract class MongoAdapterBase implements DbAdapter {
         }
       }
       pipeline.push({ $sort: sort })
+      if (arraySortFields.length > 0) {
+        pipeline.push({ $unset: arraySortFields })
+      }
     }
   }
 
@@ -885,6 +896,16 @@ abstract class MongoAdapterBase implements DbAdapter {
     return false
   }
 
+  private isArrayLengthSort<T extends Doc> (clazz: Ref<Class<T>>, key: string): boolean {
+    if (!key.endsWith('.length')) return false
+    const arrayKey = key.slice(0, -7)
+    const [mixin, ...path] = arrayKey.split('.')
+    const attr = this.hierarchy.isMixin(mixin as Ref<Class<Doc>>)
+      ? this.hierarchy.findAttribute(mixin as Ref<Class<Doc>>, path.join('.'))
+      : this.hierarchy.findAttribute(clazz, arrayKey)
+    return attr?.type._class === core.class.ArrOf
+  }
+
   @withContext('groupBy')
   groupBy<T, D extends Doc = Doc> (
     ctx: MeasureContext,
@@ -894,17 +915,25 @@ abstract class MongoAdapterBase implements DbAdapter {
   ): Promise<Map<T, number>> {
     return ctx.with('groupBy', { domain }, async (ctx) => {
       const coll = this.collection(domain)
-      const grResult = await coll
-        .aggregate([
-          ...(query !== undefined ? [{ $match: query }] : []),
-          {
-            $group: {
-              _id: '$' + field,
-              count: { $sum: 1 }
-            }
-          }
-        ])
-        .toArray()
+      const pipeline = [
+        ...(query !== undefined ? [{ $match: query }] : []),
+        { $group: { _id: '$' + field, count: { $sum: 1 } } }
+      ]
+      const read = getDatabaseReadControl()
+      const grResult =
+        read === undefined
+          ? await coll.aggregate(pipeline).toArray()
+          : await readBoundedCursor(
+              this.db,
+              coll.collectionName,
+              {
+                aggregate: coll.collectionName,
+                pipeline,
+                cursor: {},
+                readConcern: this.db.readConcern
+              },
+              read
+            )
       return new Map(grResult.map((it) => [it._id as unknown as T, it.count]))
     })
   }
@@ -924,11 +953,41 @@ abstract class MongoAdapterBase implements DbAdapter {
       const st = platformNow()
       let result: FindResult<T>
       const domain = this.hierarchy.getDomain(_class)
+      const read = getDatabaseReadControl()
+      if (read !== undefined) {
+        if (
+          options?.lookup != null ||
+          options?.associations != null ||
+          options?.total === true ||
+          this.isEnumSort(_class, options) ||
+          this.isRulesSort(options)
+        ) {
+          throw new Error('This MongoDB find is outside the bounded read profile')
+        }
+        const { collectionName } = this.collection(domain)
+        const rows = await readBoundedCursor(
+          this.db,
+          collectionName,
+          {
+            find: collectionName,
+            filter: pageQuery,
+            limit: options?.limit,
+            sort: this.collectSort(options, _class),
+            projection: this.calcProjection(options, _class),
+            readConcern: this.db.readConcern
+          },
+          read
+        )
+        const docs = this.stripHash(rows as unknown as T[]) as T[]
+        this.handleEvent(domain, 'read', docs.length)
+        return toFindResult(docs, -1)
+      }
       if (
         options?.lookup != null ||
         options?.associations != null ||
         this.isEnumSort(_class, options) ||
-        this.isRulesSort(options)
+        this.isRulesSort(options) ||
+        Object.keys(options?.sort ?? {}).some((key) => this.isArrayLengthSort(_class, key))
       ) {
         return await this.findWithPipeline(ctx, domain, _class, query, options ?? {}, stTime)
       }

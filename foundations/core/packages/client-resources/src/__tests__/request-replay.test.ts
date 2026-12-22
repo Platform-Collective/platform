@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import { Analytics } from '@hcengineering/analytics'
 import { ClientSocketReadyState, type ClientSocket } from '@hcengineering/client'
 import { type PersonUuid, type WorkspaceUuid } from '@hcengineering/core'
 import { Severity } from '@hcengineering/platform'
@@ -72,6 +73,46 @@ describe('Connection request replay', () => {
     client.handleMsg(1, { id: -1, result: 'hello', binary: false, useCompression: false })
     expect(reconnect).not.toHaveBeenCalled()
     await client.close()
+  })
+
+  it.each(['analytics', 'onError'])('rejects the terminal request even when %s throws', async (observer) => {
+    const analytics = jest.spyOn(Analytics, 'handleError')
+    const onError = jest.fn()
+    const observerError = new Error('Observer failed')
+    const fail = (): never => {
+      throw observerError
+    }
+    if (observer === 'analytics') analytics.mockImplementationOnce(fail)
+    if (observer === 'onError') onError.mockImplementationOnce(fail)
+    const client = connect(
+      'ws://request-replay',
+      () => {},
+      'test-workspace' as WorkspaceUuid,
+      'test-user' as PersonUuid,
+      { socketFactory: (url) => new ControlledSocket(url), onError }
+    ) as unknown as AuditableConnection
+    const reject = jest.fn()
+    client.requests.set(7, { startTime: Date.now(), reconnect: jest.fn(), reject, sendData: jest.fn() })
+    const error = { code: 'test:error', severity: Severity.ERROR, params: {} }
+
+    const logError = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+    try {
+      client.handleMsg(1, { id: 7, terminate: true, error })
+
+      expect(onError).toHaveBeenCalledWith(error.code)
+      expect(reject).toHaveBeenCalledTimes(1)
+      expect(reject).toHaveBeenCalledWith(expect.objectContaining({ status: error }))
+      expect(client.requests.has(7)).toBe(false)
+      expect(logError).toHaveBeenCalledWith(
+        observer === 'analytics' ? 'RPC analytics observer failed' : 'RPC error observer failed',
+        observerError
+      )
+    } finally {
+      logError.mockRestore()
+      analytics.mockRestore()
+      await client.close()
+    }
   })
 
   it('retains and retries a rate-limited request', async () => {

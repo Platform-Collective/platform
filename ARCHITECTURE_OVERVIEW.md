@@ -332,7 +332,7 @@ sequenceDiagram
     Front->>Account: Authenticate
     Account->>CockroachDB: Verify Credentials
     CockroachDB-->>Account: User Record
-    Account->>Account: Generate JWT Token<br/>(SERVER_SECRET=secret)
+    Account->>Account: Generate JWT token<br/>with the configured SERVER_SECRET
     Account-->>Front: JWT Token
     Front-->>Client: Token + Workspace List
     
@@ -351,7 +351,7 @@ sequenceDiagram
     Transactor->>CockroachDB: Load User Permissions
     Transactor-->>Client: Connected
     
-    Note over Client,CockroachDB: All services share SERVER_SECRET=secret<br/>for internal authentication
+    Note over Client,CockroachDB: Token issuers and verifiers share an explicitly configured secret<br/>for internal authentication
 ```
 
 ---

@@ -32,6 +32,7 @@ import { getMetadata, getResource, setMetadata } from '@hcengineering/platform'
 import presentation, {
   clearWorkspaceFaviconCache,
   closeClient,
+  decodeTokenPayload,
   getClient,
   setPresentationCookie
 } from '@hcengineering/presentation'
@@ -46,6 +47,9 @@ import {
 import view from '@hcengineering/view'
 import workbench, { type Application, type NavigatorModel } from '@hcengineering/workbench'
 import { derived, get, writable } from 'svelte/store'
+
+import { deleteCookieForLogout, getLogoutCookieTimeout, type LogoutOptions } from './logout'
+import { clearOidcSessionExpiryWarning } from './session-expiry'
 
 export const workspaceCreating = writable<number | undefined>(undefined)
 
@@ -170,6 +174,9 @@ export async function showApplication (app: Application): Promise<void> {
 }
 
 export const workspacesStore = writable<WorkspaceInfoWithStatus[]>([])
+
+// Inbox unread state of the current workspace (used instead of the server hasUnread flag).
+export const currentWorkspaceHasInboxUnread = writable<boolean>(false)
 export const locationWorkspaceStore = derived(location, (loc: Location) => loc.path[1])
 export const currentWorkspaceStore = derived(
   [workspacesStore, locationWorkspaceStore],
@@ -179,15 +186,21 @@ export const currentWorkspaceStore = derived(
 )
 
 /**
- * True when the account has unread notifications in some workspace other than
- * the one currently open. Single source of truth for the cross-workspace unread
- * indicator across the switcher, the workbench logo, and the desktop badge.
+ * Number of workspaces, other than the one currently open, where the account has
+ * unread notifications. Used by the desktop badge (+1 per such workspace).
  */
-export const hasCrossWorkspaceUnread = derived(
+export const crossWorkspaceUnreadCount = derived(
   [workspacesStore, locationWorkspaceStore],
   ([$workspaces, $locationWorkspace]) =>
-    $workspaces.some((ws) => ws.hasUnread === true && ws.url !== $locationWorkspace)
+    $workspaces.filter((ws) => ws.hasUnread === true && ws.url !== $locationWorkspace).length
 )
+
+/**
+ * True when the account has unread notifications in some workspace other than
+ * the one currently open. Single source of truth for the cross-workspace unread
+ * indicator across the switcher and the workbench logo.
+ */
+export const hasCrossWorkspaceUnread = derived(crossWorkspaceUnreadCount, ($count) => $count > 0)
 
 /**
  * Re-fetches the account's workspaces (including their per-workspace hasUnread
@@ -269,12 +282,22 @@ export async function reportWorkspaceRead (): Promise<void> {
   }
 }
 
-export async function logOut (): Promise<void> {
+/**
+ * Clears the session cookie, local credentials and the client. Every entry point
+ * shares the same bound for DELETE /cookie, see {@link getLogoutCookieTimeout}.
+ */
+export async function logOut (options: LogoutOptions = {}): Promise<void> {
+  clearOidcSessionExpiryWarning()
   clearWorkspaceFaviconCache()
   const accountsUrl = getMetadata(login.metadata.AccountsUrl)
-  try {
+  const token = getMetadata(presentation.metadata.Token)
+  const cookieTimeoutMs = getLogoutCookieTimeout(
+    token != null && token !== '' ? decodeTokenPayload(token) : undefined,
+    options
+  )
+  await deleteCookieForLogout(async () => {
     await getAccountClient(accountsUrl).deleteCookie()
-  } catch (error) {}
+  }, cookieTimeoutMs)
 
   const currentWorkspace = getMetadata(presentation.metadata.WorkspaceUuid)
   if (currentWorkspace !== undefined) {

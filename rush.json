@@ -601,6 +601,11 @@
       "shouldPublish": false
     },
     {
+      "packageName": "@hcengineering/perf-tests",
+      "projectFolder": "ws-tests/perf",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/importer",
       "projectFolder": "packages/importer",
       "shouldPublish": false
@@ -2612,6 +2617,26 @@
       "shouldPublish": true
     },
     {
+      "packageName": "@hcengineering/gif",
+      "projectFolder": "plugins/gif",
+      "shouldPublish": true
+    },
+    {
+      "packageName": "@hcengineering/gif-assets",
+      "projectFolder": "plugins/gif-assets",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/gif-resources",
+      "projectFolder": "plugins/gif-resources",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/model-gif",
+      "projectFolder": "models/gif",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/emoji-assets",
       "projectFolder": "plugins/emoji-assets",
       "shouldPublish": false
@@ -2727,13 +2752,28 @@
       "shouldPublish": false
     },
     {
+      "packageName": "@hcengineering/server-gif",
+      "projectFolder": "server-plugins/gif",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/server-rating",
       "projectFolder": "server-plugins/rating",
       "shouldPublish": false
     },
     {
+      "packageName": "@hcengineering/server-rating-resources",
+      "projectFolder": "server-plugins/rating-resources",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/model-rating",
       "projectFolder": "models/rating",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/model-server-rating",
+      "projectFolder": "models/server-rating",
       "shouldPublish": false
     },
     {

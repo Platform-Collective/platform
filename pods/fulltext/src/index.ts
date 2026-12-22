@@ -24,17 +24,12 @@ import { getPlatformQueue } from '@hcengineering/kafka'
 import { setMetadata } from '@hcengineering/platform'
 import { createRekoniAdapter, type FulltextDBConfiguration } from '@hcengineering/server-indexer'
 import { buildStorageFromConfig, storageConfigFromEnv } from '@hcengineering/server-storage'
-import serverToken from '@hcengineering/server-token'
+import serverToken, { requireTokenSecret } from '@hcengineering/server-token'
 import { readFileSync } from 'fs'
 import { startIndexer } from './server'
 
+const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 const model = JSON.parse(readFileSync(process.env.MODEL_JSON ?? 'model.json').toString()) as Tx[]
-
-const serverSecret = process.env.SERVER_SECRET
-if (serverSecret === undefined) {
-  console.info('Please provide server secret')
-  process.exit(1)
-}
 
 setMetadata(serverToken.metadata.Secret, serverSecret)
 setMetadata(serverToken.metadata.Service, 'fulltext')

@@ -16,6 +16,7 @@
 import { mergeAttributes, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import MentionList from '../MentionList.svelte'
+import { parseAbsoluteUrl } from '../link-validation'
 import { SvelteRenderer } from '../node-view'
 
 import { ReferenceNode, type ReferenceNodeProps, type ReferenceOptions } from '@hcengineering/text'
@@ -53,7 +54,6 @@ export const ReferenceExtension = ReferenceNode.extend<ReferenceExtensionOptions
           const overrideSpace = nodeAfter?.text?.startsWith(' ')
 
           if (overrideSpace !== undefined && overrideSpace) {
-            // eslint-disable-next-line
             range.to += 1
           }
 
@@ -78,7 +78,6 @@ export const ReferenceExtension = ReferenceNode.extend<ReferenceExtensionOptions
           if (range.from > editor.state.doc.content.size) return false
           const $from = editor.state.doc.resolve(range.from)
           const type = editor.schema.nodes[this.name]
-          // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
           return !!$from.parent.type.contentMatch.matchType(type)
         }
       }
@@ -253,7 +252,6 @@ export const ReferenceExtension = ReferenceNode.extend<ReferenceExtensionOptions
             if (node.type.name === this.name) {
               isMention = true
 
-              // eslint-disable-next-line
               tr.insertText(this.options.suggestion.char || '', pos, pos + node.nodeSize)
 
               return false
@@ -525,9 +523,8 @@ export async function getTargetObjectFromUrl (
 
   let location: Location
   if (typeof urlOrLocation === 'string') {
-    if (!URL.canParse(urlOrLocation)) return
-
-    const url = new URL(urlOrLocation)
+    const url = parseAbsoluteUrl(urlOrLocation)
+    if (url === undefined) return
 
     const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
     if (url.origin !== frontUrl) return
@@ -605,9 +602,8 @@ export function buildReferenceUrl (props: Partial<ReferenceNodeProps>, refUrl: s
 
 export function parseReferenceUrl (urlString: string, refUrl: string = 'ref://'): ReferenceNodeProps | undefined {
   if (!urlString.startsWith(refUrl)) return
-  if (!URL.canParse(urlString)) return
-
-  const url = new URL(urlString)
+  const url = parseAbsoluteUrl(urlString)
+  if (url === undefined) return
   const label = url.searchParams?.get('label') ?? ''
   const id = (url.searchParams?.get('_id') as Ref<Doc>) ?? undefined
   const objectclass = (url.searchParams?.get('_class') as Ref<Class<Doc>>) ?? undefined

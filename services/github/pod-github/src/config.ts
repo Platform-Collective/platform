@@ -2,6 +2,8 @@
 // Copyright © 2023 Hardcore Engineering Inc.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 interface Config {
   AccountsURL: string
   ServiceID: string
@@ -59,7 +61,6 @@ const envMap: { [key in keyof Config]: string } = {
 
 const required: Array<keyof Config> = [
   'AccountsURL',
-  'ServerSecret',
   'ServiceID',
   'FrontURL',
   'AppID',
@@ -75,7 +76,7 @@ const required: Array<keyof Config> = [
 const config: Config = (() => {
   const params: Partial<Config> = {
     AccountsURL: process.env[envMap.AccountsURL],
-    ServerSecret: process.env[envMap.ServerSecret],
+    ServerSecret: requireTokenSecret(process.env[envMap.ServerSecret], envMap.ServerSecret),
     ServiceID: process.env[envMap.ServiceID] ?? 'github-service',
     AllowedWorkspaces: process.env[envMap.AllowedWorkspaces]?.split(',') ?? ['*'],
     FrontURL: process.env[envMap.FrontURL] ?? '',

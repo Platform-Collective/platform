@@ -56,12 +56,9 @@ pub mod hulyrs {
     });
 }
 
-pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
-    const DEFAULTS: &str = r#"
+const DEFAULTS: &str = r#"
         bind_port = 8096
         bind_host = "0.0.0.0"
-
-        token_secret = "secret"
 
         db_connection = "postgresql://root@huly.local:26257/defaultdb?sslmode=disable"
         db_scheme = "hulylake"
@@ -75,8 +72,15 @@ pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
 
         compact_parts_limit = 100
         compact_buffer_size = 1000
-    "#;
+"#;
 
+fn has_token_secret(settings: &config::Config) -> bool {
+    settings
+        .get_string("token_secret")
+        .is_ok_and(|value| !value.trim().is_empty())
+}
+
+pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
     let mut builder =
         config::Config::builder().add_source(config::File::from_str(DEFAULTS, FileFormat::Toml));
 
@@ -89,13 +93,48 @@ pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
     let settings = builder
         .add_source(config::Environment::with_prefix("HULY"))
         .build()
-        .and_then(|c| c.try_deserialize::<Config>());
-
-    match settings {
-        Ok(settings) => settings,
-        Err(error) => {
+        .unwrap_or_else(|error| {
             eprintln!("configuration error: {}", error);
             std::process::exit(1);
-        }
+        });
+
+    if !has_token_secret(&settings) {
+        eprintln!("configuration error: HULY_TOKEN_SECRET must be set to a non-empty value");
+        std::process::exit(1);
     }
+
+    settings
+        .try_deserialize::<Config>()
+        .unwrap_or_else(|error| {
+            eprintln!("configuration error: {}", error);
+            std::process::exit(1);
+        })
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_secret_is_required() {
+        let settings = config::Config::builder()
+            .add_source(config::File::from_str(DEFAULTS, FileFormat::Toml))
+            .build()
+            .unwrap();
+        assert!(!has_token_secret(&settings));
+        let empty = config::Config::builder()
+            .add_source(config::File::from_str(DEFAULTS, FileFormat::Toml))
+            .set_override("token_secret", "")
+            .unwrap()
+            .build()
+            .unwrap();
+        assert!(!has_token_secret(&empty));
+        let configured = config::Config::builder()
+            .add_source(config::File::from_str(DEFAULTS, FileFormat::Toml))
+            .set_override("token_secret", "configured-secret")
+            .unwrap()
+            .build()
+            .unwrap();
+        assert!(has_token_secret(&configured));
+    }
+}

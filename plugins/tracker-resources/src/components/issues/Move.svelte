@@ -24,7 +24,13 @@
   import { componentStore } from '../../component'
   import tracker from '../../plugin'
   import { canCreateProject } from '../../projectPermissions'
-  import { ComponentToUpdate, IssueToUpdate, collectIssues, moveIssueToSpace } from '../../utils'
+  import {
+    ComponentToUpdate,
+    IssueToUpdate,
+    collectIssues,
+    moveIssueToSpace,
+    validateIssueMoveAssignees
+  } from '../../utils'
   import ProjectPresenter from '../projects/ProjectPresenter.svelte'
   import IssuePresenter from './IssuePresenter.svelte'
   import PriorityEditor from './PriorityEditor.svelte'
@@ -85,29 +91,33 @@
       return
     }
     processing = true
-    for (const issue of toMove) {
-      const upd = issueToUpdate.get(issue._id) ?? {}
+    try {
+      validateIssueMoveAssignees(targetProject, toMove, issueToUpdate)
+      for (const issue of toMove) {
+        const upd = issueToUpdate.get(issue._id) ?? {}
 
-      if (issue.component !== undefined && issue.component !== null) {
-        if (!upd.useComponent) {
-          const newComponent = componentToUpdate[issue.component]
-          if (newComponent !== undefined) {
-            if (newComponent.create) {
-              await createMissingComponent(newComponent.ref)
+        if (issue.component !== undefined && issue.component !== null) {
+          if (!upd.useComponent) {
+            const newComponent = componentToUpdate[issue.component]
+            if (newComponent !== undefined) {
+              if (newComponent.create) {
+                await createMissingComponent(newComponent.ref)
+              }
+              upd.component = newComponent.ref
             }
-            upd.component = newComponent.ref
+          } else if (upd.createComponent) {
+            await createMissingComponent(issue.component)
           }
-        } else if (upd.createComponent) {
-          await createMissingComponent(issue.component)
         }
+
+        issueToUpdate.set(issue._id, upd)
       }
 
-      issueToUpdate.set(issue._id, upd)
+      await moveIssueToSpace(client, docs, targetProject, issueToUpdate)
+      dispatch('close')
+    } finally {
+      processing = false
     }
-
-    await moveIssueToSpace(client, docs, targetProject, issueToUpdate)
-    processing = false
-    dispatch('close')
   }
 
   const targetSpaceQuery = createQuery()

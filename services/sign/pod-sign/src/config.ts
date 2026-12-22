@@ -2,6 +2,7 @@
 // Copyright © 2024 Hardcore Engineering Inc.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
 import fs from 'fs'
 
 export interface Config {
@@ -22,7 +23,7 @@ const config: Config = (() => {
     Cert: process.env.CERTIFICATE_PATH !== undefined ? fs.readFileSync(process.env.CERTIFICATE_PATH) : undefined,
     CertPwd: process.env.CERTIFICATE_PASSWORD ?? '',
     Port: parseNumber(process.env.PORT) ?? 4006,
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     ServiceID: process.env.SERVICE_ID,
     BrandingPath: process.env.BRANDING_PATH ?? ''
   }

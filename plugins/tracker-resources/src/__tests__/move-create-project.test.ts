@@ -21,16 +21,24 @@ beforeAll(async () => {
   }).outputText
 })
 
-/** Render the real dialog while capturing the existing SpaceSelector boundary. */
-function renderMove (allowed: boolean | Error): {
+/** Render the real dialog while capturing the existing SpaceSelector and Card action boundaries. */
+function renderMove (
+  allowed: boolean | Error,
+  moveError?: Error
+): {
   selector:
     | { create?: { component: string, label: string, props?: { fixedProjectType: string } }, space: string }
     | undefined
   handleError: jest.Mock
+  move: () => Promise<void>
+  renderCancelButton: () => { label: string, disabled?: boolean } | undefined
 } {
   let selector:
     | { create?: { component: string, label: string, props?: { fixedProjectType: string } }, space: string }
     | undefined
+  let card: { okAction: () => Promise<void> } | undefined
+  let buttonsSlot: (() => string) | undefined
+  let cancelButton: { label: string, disabled?: boolean } | undefined
   const project = { _id: 'origin', _class: 'Project', type: 'workflow' }
   const store = (value: unknown): { subscribe: (publish: (v: unknown) => void) => () => void } => ({
     subscribe: (publish: (v: unknown) => void) => {
@@ -45,9 +53,26 @@ function renderMove (allowed: boolean | Error): {
       subscribe: (store: { subscribe: (fn: unknown) => unknown }, fn: unknown) => store.subscribe(fn),
       escape: String,
       validate_component: (component: string) => ({
-        $$render: (result: unknown, props: typeof selector, bindings: unknown, slots: Record<string, () => string>) => {
+        $$render: (
+          result: unknown,
+          props: NonNullable<typeof selector> & {
+            okAction: () => Promise<void>
+            label: string
+            disabled?: boolean
+          },
+          bindings: unknown,
+          slots: Record<string, () => string>
+        ) => {
           if (component === 'SpaceSelector') selector = props
-          return component === 'Card' ? (slots.default?.() ?? '') : ''
+          if (component === 'Button' && props.label === 'Cancel') {
+            cancelButton = { label: props.label, disabled: props.disabled }
+          }
+          if (component === 'Card') {
+            card = props
+            buttonsSlot = slots.buttons
+            return slots.default?.() ?? ''
+          }
+          return ''
         }
       })
     },
@@ -72,7 +97,7 @@ function renderMove (allowed: boolean | Error): {
     },
     '@hcengineering/task-resources': { taskTypeStore: store(new Map()), typeStore: store(new Map()) },
     '@hcengineering/tracker': {},
-    '@hcengineering/ui': { Button: 'Button', Label: 'Label' },
+    '@hcengineering/ui': { Button: 'Button', Label: 'Label', string: { Cancel: 'Cancel' } },
     '@hcengineering/view': { string: { Move: 'Move' } },
     '@hcengineering/view-resources': { statusStore: store({ byId: new Map() }) },
     '../../component': { componentStore: store(new Map()) },
@@ -95,7 +120,13 @@ function renderMove (allowed: boolean | Error): {
       })
     },
     '../../moveMapping': {},
-    '../../utils': { collectIssues: async () => [] }
+    '../../utils': {
+      collectIssues: async () => [],
+      moveIssueToSpace: jest.fn(async () => {
+        if (moveError !== undefined) throw moveError
+      }),
+      validateIssueMoveAssignees: jest.fn()
+    }
   }
   const exports = { default: (_result: object, _props: object, _bindings: object, _slots: object) => '' }
   runInNewContext(componentCode, {
@@ -107,7 +138,18 @@ function renderMove (allowed: boolean | Error): {
     }
   })
   exports.default({}, { selected: { _id: 'issue', space: 'origin' } }, {}, {})
-  return { selector, handleError }
+  if (card === undefined || buttonsSlot === undefined) throw new Error('Card was not rendered')
+  const okAction = card.okAction
+  const renderButtons = buttonsSlot
+  return {
+    selector,
+    handleError,
+    move: okAction,
+    renderCancelButton: () => {
+      renderButtons()
+      return cancelButton
+    }
+  }
 }
 
 it('offers the existing project creation dialog from the move project selector to employees', () => {
@@ -130,4 +172,13 @@ it('fails closed if the permission lookup fails', () => {
   const { selector, handleError } = renderMove(failure)
   expect(selector?.create).toBeUndefined()
   expect(handleError).toHaveBeenCalledWith(failure)
+})
+it('resets the footer Cancel button and propagates a rejected move to Card', async () => {
+  const failure = new Error('move rejected')
+  const { move, renderCancelButton } = renderMove(true, failure)
+  expect(renderCancelButton()).toEqual({ label: 'Cancel', disabled: false })
+
+  await expect(move()).rejects.toBe(failure)
+
+  expect(renderCancelButton()).toEqual({ label: 'Cancel', disabled: false })
 })

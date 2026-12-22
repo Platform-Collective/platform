@@ -18,9 +18,17 @@
 //
 /* eslint-disable @typescript-eslint/unbound-method */
 
+import { type MeasureContext } from '@hcengineering/core'
 import Router from 'koa-router'
 import { Issuer, Strategy } from 'openid-client'
-import { registerOidcStrategyWithRetry, registerOpenid, shouldWarnOnAttempt } from '../openid'
+import { authorizeOpenidUser } from '../oidcAuthorization'
+import {
+  parseOidcSessionLifetime,
+  resolveOidcSessionExp,
+  registerOidcStrategyWithRetry,
+  registerOpenid,
+  shouldWarnOnAttempt
+} from '../openid'
 import { handleProviderAuth } from '../utils'
 
 jest.mock('openid-client', () => ({
@@ -53,6 +61,21 @@ function makeSleepRecorder (): { sleep: (ms: number) => Promise<void>, delays: n
     }
   }
 }
+
+describe('OIDC session lifetime', () => {
+  test.each([undefined, '60', '120', '31536000'])('accepts %s', (value) => {
+    const lifetime = parseOidcSessionLifetime(value)
+    expect(lifetime).toBe(value === undefined ? undefined : Number(value))
+    expect(resolveOidcSessionExp(lifetime, 1000123)).toBe(value === undefined ? undefined : 1000 + Number(value))
+  })
+
+  test.each(['', ' ', '59', '31536001', '-60', '1.5', '1e3', 'Infinity', 'NaN', 'idp', '120s'])(
+    'rejects %s',
+    (value) => {
+      expect(() => parseOidcSessionLifetime(value)).toThrow('OPENID_SESSION_LIFETIME')
+    }
+  )
+})
 
 describe('A. registerOidcStrategyWithRetry — schedule, cap, whole-attempt retry, warn gating', () => {
   test('1. fails K=3 times then succeeds: registers once after K+1 attempts, default schedule', async () => {
@@ -308,6 +331,43 @@ describe('B. registerOpenid wiring — non-blocking startup, 503 pending window,
     return koaCtx
   }
 
+  test.each([undefined, '120'])('session config %s keeps OIDC available', async (value) => {
+    if (value === undefined) delete process.env.OPENID_SESSION_LIFETIME
+    else process.env.OPENID_SESSION_LIFETIME = value
+    ;(Issuer.discover as jest.Mock).mockResolvedValue({ Client: jest.fn() })
+    const { passport, router, ctx } = callRegister()
+    await Promise.resolve()
+    await Promise.resolve()
+    const user = { email: 'person@example.com', email_verified: true, sub: 'subject' }
+    passport.authenticate.mockImplementation(
+      (_name: string, _options: unknown, done: (err: null, user: object) => void) => async () => {
+        done(null, user)
+      }
+    )
+    ;(handleProviderAuth as jest.Mock).mockResolvedValue('http://front.example.com/login/auth')
+    const before = Math.floor(Date.now() / 1000)
+    await invokeCallbackRoute(router)
+    const options = (handleProviderAuth as jest.Mock).mock.calls[0][12]
+    if (value === '120') {
+      expect(options).toEqual({ authMethod: 'oidc', exp: before + 120 })
+      jest.advanceTimersByTime(5000)
+      await invokeCallbackRoute(router)
+      expect((handleProviderAuth as jest.Mock).mock.calls[1][12].exp).toBe(before + 125)
+    } else {
+      expect(options).toBeUndefined()
+      expect(ctx.warn).toHaveBeenCalledTimes(1)
+    }
+    expect(passport.use).toHaveBeenCalledTimes(1)
+    expect(user).toEqual({ email: 'person@example.com', email_verified: true, sub: 'subject' })
+  })
+
+  test('invalid session config fails startup before discovery', () => {
+    process.env.OPENID_SESSION_LIFETIME = 'invalid'
+
+    expect(callRegister).toThrow('OPENID_SESSION_LIFETIME must be an integer between 60 and 31536000 seconds')
+    expect(Issuer.discover).not.toHaveBeenCalled()
+  })
+
   test('1. route registered synchronously; pending window responds 503 + Retry-After', async () => {
     const discover = Issuer.discover as jest.Mock
     discover.mockReturnValue(new Promise(() => {})) // discovery never settles
@@ -479,5 +539,108 @@ describe('B. registerOpenid wiring — non-blocking startup, 503 pending window,
 
     expect(discover).toHaveBeenCalledTimes(1)
     expect(passport.use).not.toHaveBeenCalled()
+  })
+})
+
+const issuer = 'https://login.microsoftonline.com/tenant-id/v2.0'
+const measureCtx = { info: jest.fn() } as unknown as MeasureContext
+
+describe('OpenID callback authorization', () => {
+  const previousAllowedGroups = process.env.OPENID_ALLOWED_GROUPS
+  const previousSignup = process.env.OPENID_SIGNUP_FOR_ALLOWED_GROUPS
+  const previousTrust = process.env.OPENID_TRUST_EMAIL
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    process.env.OPENID_ALLOWED_GROUPS = 'engineering'
+    delete process.env.OPENID_SIGNUP_FOR_ALLOWED_GROUPS
+    delete process.env.OPENID_TRUST_EMAIL
+  })
+
+  afterAll(() => {
+    if (previousAllowedGroups === undefined) delete process.env.OPENID_ALLOWED_GROUPS
+    else process.env.OPENID_ALLOWED_GROUPS = previousAllowedGroups
+    if (previousSignup === undefined) delete process.env.OPENID_SIGNUP_FOR_ALLOWED_GROUPS
+    else process.env.OPENID_SIGNUP_FOR_ALLOWED_GROUPS = previousSignup
+    if (previousTrust === undefined) delete process.env.OPENID_TRUST_EMAIL
+    else process.env.OPENID_TRUST_EMAIL = previousTrust
+  })
+
+  test('rejects a non-member before the provider account handler can create anything', async () => {
+    const handleProviderAuthMock = jest.fn()
+
+    const result = await authorizeOpenidUser(
+      measureCtx,
+      { sub: 'subject', _idClaims: { sub: 'subject', groups: ['other-group'], email: 'user@example.com' } },
+      issuer,
+      false,
+      handleProviderAuthMock
+    )
+
+    expect(result).toBe('/login?oidcError=group_not_allowed')
+    expect(handleProviderAuthMock).not.toHaveBeenCalled()
+    expect(measureCtx.info).toHaveBeenCalledWith('oidc_groups_not_allowed', {
+      sub: 'subject',
+      email: 'user@example.com'
+    })
+    expect(JSON.stringify((measureCtx.info as jest.Mock).mock.calls)).not.toContain('other-group')
+  })
+
+  test('logs a distinct overage event without group values', async () => {
+    const handleProviderAuthMock = jest.fn()
+
+    await authorizeOpenidUser(
+      measureCtx,
+      { _idClaims: { sub: 'subject', _claim_names: { groups: 'source' } } },
+      issuer,
+      false,
+      handleProviderAuthMock
+    )
+
+    expect(handleProviderAuthMock).not.toHaveBeenCalled()
+    expect(measureCtx.info).toHaveBeenCalledWith('oidc_groups_overage', { sub: 'subject', email: undefined })
+  })
+
+  test('rejects a missing groups claim before the provider account handler', async () => {
+    const handleProviderAuthMock = jest.fn()
+
+    await authorizeOpenidUser(measureCtx, { _idClaims: { sub: 'subject' } }, issuer, false, handleProviderAuthMock)
+
+    expect(handleProviderAuthMock).not.toHaveBeenCalled()
+    expect(measureCtx.info).toHaveBeenCalledWith('oidc_groups_missing', { sub: 'subject', email: undefined })
+  })
+
+  test('preserves signup disabling when no allowlist is configured', async () => {
+    delete process.env.OPENID_ALLOWED_GROUPS
+    const handleProviderAuthMock = jest.fn().mockResolvedValue('/login/auth')
+
+    await authorizeOpenidUser(measureCtx, { _idClaims: {} }, issuer, true, handleProviderAuthMock)
+
+    expect(handleProviderAuthMock).toHaveBeenCalledWith('', true)
+  })
+
+  test('does not enable signup with an empty allowlist', async () => {
+    process.env.OPENID_ALLOWED_GROUPS = ' , '
+    process.env.OPENID_SIGNUP_FOR_ALLOWED_GROUPS = 'true'
+    const handleProviderAuthMock = jest.fn().mockResolvedValue('/login/auth')
+
+    await authorizeOpenidUser(measureCtx, { _idClaims: {} }, issuer, true, handleProviderAuthMock)
+
+    expect(handleProviderAuthMock).toHaveBeenCalledWith('', true)
+  })
+
+  test('permits OIDC signup for an allowed group only when explicitly enabled', async () => {
+    process.env.OPENID_SIGNUP_FOR_ALLOWED_GROUPS = 'true'
+    const handleProviderAuthMock = jest.fn().mockResolvedValue('/login/auth')
+
+    await authorizeOpenidUser(
+      measureCtx,
+      { _idClaims: { groups: ['engineering'], email: 'user@example.com', xms_edov: true } },
+      issuer,
+      true,
+      handleProviderAuthMock
+    )
+
+    expect(handleProviderAuthMock).toHaveBeenCalledWith('user@example.com', false)
   })
 })

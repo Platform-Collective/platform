@@ -7,7 +7,7 @@ services:
     environment:
       - STREAM_ENDPOINT_URL=datalake://huly.local:4030
       - STREAM_INSECURE=true
-      - STREAM_SERVER_SECRET=secret
+      - STREAM_SERVER_SECRET=${SECRET:?Set SECRET in the environment}
       - STREAM_MAX_PARALLEL_SCALING_COUNT=6
       - STREAM_LOG_LEVEL=debug
       - AWS_ACCESS_KEY_ID=minioadmin
@@ -24,7 +24,7 @@ services:
     container_name: media
     environment:
       - ACCOUNTS_URL=http://huly.local:3000
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - REGION=cockroach
       - QUEUE_CONFIG=${QUEUE_CONFIG}
     restart: unless-stopped
@@ -35,7 +35,7 @@ services:
     container_name: preview
     environment:
       - ACCOUNTS_URL=http://huly.local:3000
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - CACHE_PATH=/data/cache
     ports:
@@ -47,7 +47,7 @@ services:
       - 'huly.local:host-gateway'
     container_name: link-preview
     environment:
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - PORT=4041
     ports:
       - 4041:4041
@@ -64,7 +64,7 @@ services:
       - cockroach_db:/cockroach/cockroach-data
     restart: unless-stopped
   redpanda:
-    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    image: redpandadata/redpanda:v24.3.6
     extra_hosts:
       - 'huly.local:host-gateway'
     command:
@@ -96,7 +96,7 @@ services:
       retries: 10
     restart: unless-stopped
   redpanda_console:
-    image: docker.redpanda.com/redpandadata/console:v2.8.3
+    image: redpandadata/console:v2.8.3
     extra_hosts:
       - 'huly.local:host-gateway'
     entrypoint: /bin/sh
@@ -179,7 +179,7 @@ services:
     environment:
       - ACCOUNT_PORT=3000
       - QUEUE_CONFIG=${QUEUE_CONFIG}
-      - SERVER_SECRET=secret
+      - SERVER_SECRET=${SECRET:?Set SECRET in the environment}
       - ADMIN_EMAILS=admin,${PLATFORM_ADMIN_EMAILS}
       - STATS_URL=http://huly.local:4900
       - WORKSPACE_LIMIT_PER_USER=10000
@@ -217,7 +217,7 @@ services:
       - 4900:4900
     environment:
       - PORT=4900
-      - SERVER_SECRET=secret
+      - SERVER_SECRET=${SECRET:?Set SECRET in the environment}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
     restart: unless-stopped
   workspace_cockroach:
@@ -236,7 +236,7 @@ services:
     environment:
       - WS_OPERATION=all+backup
       - REGION=cockroach
-      - SERVER_SECRET=secret
+      - SERVER_SECRET=${SECRET:?Set SECRET in the environment}
       - QUEUE_CONFIG=${QUEUE_CONFIG}
       - DB_URL=${DB_CR_URL}
       - STATS_URL=http://huly.local:4900
@@ -262,7 +262,7 @@ services:
       - 3078:3078
     environment:
       - COLLABORATOR_PORT=3078
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - STATS_URL=http://huly.local:4900
@@ -279,7 +279,7 @@ services:
       - 8088:8080
     environment:
       - SERVER_PORT=8080
-      - SERVER_SECRET=secret
+      - SERVER_SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - STATS_URL=http://huly.local:4900
       - FILES_URL=http://huly.local:4030/blob/:workspace/:blobId/:filename
@@ -332,7 +332,7 @@ services:
       - QUEUE_CONFIG=${QUEUE_CONFIG}
       - SERVER_PORT=3332
       - REGION=cockroach
-      - SERVER_SECRET=secret
+      - SERVER_SECRET=${SECRET:?Set SECRET in the environment}
       - ENABLE_COMPRESSION=true
       - FULLTEXT_URL=http://huly.local:4702
       - STATS_URL=http://huly.local:4900
@@ -362,6 +362,7 @@ services:
     ports:
       - 4004:4004
     environment:
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - STATS_URL=http://huly.local:4901
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
   fulltext_cockroach:
@@ -381,7 +382,7 @@ services:
     environment:
       - PORT=4702
       - REGION=cockroach
-      - SERVER_SECRET=secret
+      - SERVER_SECRET=${SECRET:?Set SECRET in the environment}
       - QUEUE_CONFIG=${QUEUE_CONFIG}
       - DB_URL=${DB_CR_URL}
       - FULLTEXT_DB_URL=http://huly.local:9200
@@ -401,7 +402,7 @@ services:
     ports:
       - 4005:4005
     environment:
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - REGION=cockroach
       - QUEUE_CONFIG=${QUEUE_CONFIG}
       - STORAGE_CONFIG=${STORAGE_CONFIG}
@@ -421,7 +422,7 @@ services:
       - ../services/sign/pod-sign/debug/certificate.p12:/var/cfg/certificate.p12
       - ../services/sign/pod-sign/debug/branding.json:/var/cfg/branding.json
     environment:
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - MINIO_ENDPOINT=minio
       - REGION=cockroach
       - QUEUE_CONFIG=${QUEUE_CONFIG}
@@ -461,7 +462,7 @@ services:
     ports:
       - 4017:4017
     environment:
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - PORT=4017
       - SERVICE_ID=analytics-collector-service
       - ACCOUNTS_URL=http://huly.local:3000
@@ -481,7 +482,7 @@ services:
       - 4009:4009
     environment:
       - PORT=4009
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - SERVICE_ID=export-service
       - DB_URL=${DB_CR_URL}
       - STATS_URL=http://huly.local:4900
@@ -506,7 +507,7 @@ services:
       - 4030:4030
     environment:
       - PORT=4030
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - STATS_URL=http://huly.local:4900
       - DB_URL=${DB_CR_URL}
@@ -527,7 +528,7 @@ services:
     ports:
       - 8096:8096
     environment:
-      - HULY_TOKEN_SECRET=secret
+      - HULY_TOKEN_SECRET=${SECRET:?Set SECRET in the environment}
       - HULY_DB_CONNECTION=${DB_CR_URL}
       - AWS_ENDPOINT_URL=http://minio:9000
       - AWS_REGION=local
@@ -545,7 +546,7 @@ services:
       - 8094:8094
     environment:
       - HULY_DB_CONNECTION=${DB_CR_URL}
-      - HULY_TOKEN_SECRET=secret
+      - HULY_TOKEN_SECRET=${SECRET:?Set SECRET in the environment}
     restart: unless-stopped
   hulygun:
     image: platformcollective/hulygun
@@ -559,7 +560,7 @@ services:
     environment:
       - HULY_LOG=debug
       - HULY_KAFKA_BOOTSTRAP=redpanda:9092
-      - HULY_TOKEN_SECRET=secret
+      - HULY_TOKEN_SECRET=${SECRET:?Set SECRET in the environment}
       - HULY_ACCOUNT_SERVICE=http://huly.local:3000
     restart: unless-stopped
 
@@ -573,7 +574,7 @@ services:
       account:
         condition: service_started
     environment:
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - QUEUE_CONFIG=${QUEUE_CONFIG}
       - QUEUE_REGION=cockroach
@@ -606,7 +607,7 @@ services:
     environment:
       - SERVICE_ID=events-processor
       - LOG_LEVEL=debug
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - QUEUE_CONFIG=${QUEUE_CONFIG}
       - QUEUE_REGION=cockroach
@@ -643,7 +644,7 @@ services:
       account:
         condition: service_started
     environment:
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - ACCOUNTS_DB_URL=${DB_CR_URL}
       - STATS_URL=http://huly.local:4900
@@ -672,7 +673,7 @@ services:
       - 4039:4039
     environment:
       - PORT=4039
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - STATS_URL=http://huly.local:4900
       - BUCKET_NAME=backups
@@ -695,7 +696,7 @@ services:
     environment:
       - QUEUE_CONFIG=${QUEUE_CONFIG}
       - REGION=cockroach
-      - SERVER_SECRET=secret
+      - SERVER_SECRET=${SECRET:?Set SECRET in the environment}
       - STATS_URL=http://huly.local:4900
       - DB_URL=${DB_CR_URL}
       - STORAGE_CONFIG=${STORAGE_CONFIG}

@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import platform, { type Plugin, addLocation, addStringsLoader, platformId } from '@hcengineering/platform'
+import platform, { addLocation, addStringsLoader, platformId } from '@hcengineering/platform'
 import * as PlatformLang from '@hcengineering/platform/lang'
 
 import { activityId } from '@hcengineering/activity'
@@ -80,6 +80,7 @@ import { inboxId } from '@hcengineering/inbox'
 import { achievementId } from '@hcengineering/achievement'
 import communication, { communicationId } from '@hcengineering/communication'
 import { emojiId } from '@hcengineering/emoji'
+import { gifId, gifPlugin } from '@hcengineering/gif'
 import billingPlugin, { billingId } from '@hcengineering/billing'
 import { hulyMailId } from '@hcengineering/huly-mail'
 import { aiAssistantId } from '@hcengineering/ai-assistant'
@@ -196,6 +197,8 @@ import * as AchievementLang from '@hcengineering/achievement-assets/lang'
 import '@hcengineering/communication-assets'
 import '@hcengineering/emoji-assets'
 import * as EmojiLang from '@hcengineering/emoji-assets/lang'
+import '@hcengineering/gif-assets'
+import * as GifLang from '@hcengineering/gif-assets/lang'
 import '@hcengineering/billing-assets'
 import * as BillingLang from '@hcengineering/billing-assets/lang'
 import '@hcengineering/huly-mail-assets'
@@ -205,9 +208,14 @@ import * as AiAssistantLang from '@hcengineering/ai-assistant-assets/lang'
 import '@hcengineering/rating-assets'
 import * as RatingLang from '@hcengineering/rating-assets/lang'
 
-import { coreId } from '@hcengineering/core'
+import { coreId, type BrandingTheme } from '@hcengineering/core'
 import * as CoreLang from '@hcengineering/core/lang'
-import presentation, { loadServerConfig, createFileStorage, presentationId } from '@hcengineering/presentation'
+import presentation, {
+  loadServerConfig,
+  createFileStorage,
+  presentationId,
+  normalizeBrandingThemes
+} from '@hcengineering/presentation'
 
 import { setMetadata } from '@hcengineering/platform'
 import { initThemeStore, setDefaultLanguage } from '@hcengineering/theme'
@@ -228,6 +236,7 @@ export interface Config {
   COLLABORATOR_URL: string
   COLLABORATOR?: string
   REKONI_URL: string
+  GIPHY_API_KEY?: string
   TELEGRAM_URL: string
   GMAIL_URL: string
   CALENDAR_URL: string
@@ -272,6 +281,7 @@ export interface Config {
 }
 
 export interface Branding {
+  themes?: BrandingTheme[]
   title?: string
   links?: Array<{
     rel: string
@@ -410,13 +420,14 @@ function configureI18n(): void {
   )
   addStringsLoader(inboxId, InboxLang.loadLang)
   addStringsLoader(emojiId, EmojiLang.loadLang)
+  addStringsLoader(gifId, GifLang.loadLang)
   addStringsLoader(billingId, BillingLang.loadLang)
   addStringsLoader(hulyMailId, HulyMailLang.loadLang)
   addStringsLoader(aiAssistantId, AiAssistantLang.loadLang)
   addStringsLoader(ratingId, RatingLang.loadLang)
 }
 
-export async function configurePlatform() {
+export async function configurePlatform(): Promise<void> {
   setMetadata(platform.metadata.LoadHelper, async (loader) => {
     for (let i = 0; i < 5; i++) {
       try {
@@ -534,6 +545,8 @@ export async function configurePlatform() {
   setMetadata(github.metadata.GithubURL, config.GITHUB_URL)
 
   setMetadata(rekoni.metadata.RekoniUrl, config.REKONI_URL)
+  // Empty string when unset, which the Giphy tab reads as 'no provider configured' and hides itself.
+  setMetadata(gifPlugin.metadata.GiphyApiKey, config.GIPHY_API_KEY ?? '')
 
   setMetadata(uiPlugin.metadata.DefaultApplication, login.component.LoginApp)
   setMetadata(contactPlugin.metadata.LastNameFirst, myBranding.lastNameFirst === 'true')
@@ -711,6 +724,7 @@ export async function configurePlatform() {
     async () => await import(/* webpackChunkName: "communication" */ '@hcengineering/communication-resources')
   )
   addLocation(emojiId, async () => await import(/* webpackChunkName: "emoji" */ '@hcengineering/emoji-resources'))
+  addLocation(gifId, async () => await import(/* webpackChunkName: "gif" */ '@hcengineering/gif-resources'))
   if ((config.BILLING_URL ?? '') !== '') {
     addLocation(
       billingId,
@@ -731,7 +745,7 @@ export async function configurePlatform() {
 
   setMetadata(client.metadata.FilterModel, 'ui')
   setMetadata(client.metadata.ExtraFilter, disabledFeatures)
-  setMetadata(client.metadata.ExtraPlugins, ['preference' as Plugin, pulseId as Plugin])
+  setMetadata(client.metadata.ExtraPlugins, [preferenceId, pulseId])
   setMetadata(login.metadata.TransactorOverride, config.TRANSACTOR_OVERRIDE)
 
   // Use binary response transfer for faster performance and small transfer sizes.
@@ -753,6 +767,7 @@ export async function configurePlatform() {
 
   setMetadata(setting.metadata.DefaultInviteRole, myBranding.defaultInviteRole)
   setMetadata(setting.metadata.DefaultInviteLinkGeneratorRoles, myBranding.inviteLinkGeneratorRoles)
+  setMetadata(setting.metadata.WorkspaceThemes, normalizeBrandingThemes(myBranding.themes, window.location.origin))
 
   try {
     const parsed = JSON.parse(config.EXCLUDED_APPLICATIONS_FOR_ANONYMOUS ?? '')

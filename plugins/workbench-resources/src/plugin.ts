@@ -42,11 +42,15 @@ export default mergeIds(workbenchId, workbench, {
     OpenInNewTab: '' as IntlString,
     NewVersionAvailable: '' as IntlString,
     PleaseUpdate: '' as IntlString,
+    SessionExpiryWarning: '' as IntlString,
+    SessionExpiryWarningDescription: '' as IntlString,
     WorkspaceCreating: '' as IntlString,
     AccessDenied: '' as IntlString,
     Widget: '' as IntlString,
     WidgetPreference: '' as IntlString,
-    Tab: '' as IntlString
+    Tab: '' as IntlString,
+    FailedToLoadWorkspaces: '' as IntlString,
+    NoWorkspacesFound: '' as IntlString
   },
   component: {
     SpacePanel: '' as AnyComponent,

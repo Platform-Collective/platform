@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenv } from 'dotenv'
 
 dotenv()
@@ -34,7 +35,7 @@ export interface Config {
 const config: Config = (() => {
   const params: Partial<Config> = {
     Port: parseInt(process.env.PORT ?? '4040'),
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     ServiceID: process.env.SERVICE_ID ?? 'preview',
     Cache: {
       enabled: process.env.CACHE_ENABLED !== 'false',

@@ -24,6 +24,8 @@
     "OpenInNewTab": "Yeni sekmede aç",
     "NewVersionAvailable": "Yeni sürüm mevcut",
     "PleaseUpdate": "Lütfen güncelleyin",
+    "SessionExpiryWarning": "Oturumun süresi yakında dolacak",
+    "SessionExpiryWarningDescription": "Oturumunuzun süresi birkaç dakika içinde dolacak. Oturum kapatılmadan önce gönderilmemiş çalışmanızı kaydedin.",
     "ServerUnderMaintenance": "Çalışma alanı yeni sürüm için hazırlanıyor...",
     "WorkspaceCreating": "Oluşturma devam ediyor...",
     "AccessDenied": "Nesne mevcut değil veya erişim izniniz yok.",
@@ -35,6 +37,8 @@
     "ConfigureWidgets": "Widget'ları yapılandır",
     "Tab": "Sekme",
     "WorkspaceIsArchived": "Çalışma alanı kullanılmadığı için arşivlendi. Geri yüklemek için lütfen bizimle iletişime geçin...",
-    "WorkspaceIsMigrating": "Çalışma alanı güncelleniyor. Lütfen bekleyin..."
+    "WorkspaceIsMigrating": "Çalışma alanı güncelleniyor. Lütfen bekleyin...",
+    "FailedToLoadWorkspaces": "Çalışma alanları yüklenemedi",
+    "NoWorkspacesFound": "Çalışma alanı bulunamadı"
   }
 }

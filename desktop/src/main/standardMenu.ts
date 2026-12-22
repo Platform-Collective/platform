@@ -46,7 +46,7 @@ export const addMenus = (sendCommand: (cmd: Command, ...args: any[]) => void): v
       submenu: [
         {
           label: 'Find…',
-          accelerator: 'CommandOrControl+F',
+          accelerator: isMac ? undefined : 'CommandOrControl+F',
           registerAccelerator: false,
           click: (_item, browserWindow) => {
             openFindInPageBar(browserWindow as BrowserWindow | undefined)

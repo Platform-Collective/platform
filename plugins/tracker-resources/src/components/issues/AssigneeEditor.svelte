@@ -19,10 +19,11 @@
   import { Doc, DocumentQuery, notEmpty, Ref, Space } from '@hcengineering/core'
   import { RuleApplyResult, getClient, getDocRules } from '@hcengineering/presentation'
   import { Component, Issue, TrackerEvents } from '@hcengineering/tracker'
-  import { ButtonKind, ButtonSize, IconSize, TooltipAlignment } from '@hcengineering/ui'
+  import { ButtonKind, ButtonSize, IconSize, Label, TooltipAlignment } from '@hcengineering/ui'
   import { Analytics } from '@hcengineering/analytics'
   import { createEventDispatcher } from 'svelte'
 
+  import { hasIssueAssignee } from '../../issue-field-requirements'
   import tracker from '../../plugin'
   import { getPreviousAssignees } from '../../utils'
 
@@ -41,6 +42,7 @@
   export let shrink: number = 0
   export let isAction: boolean = false
   export let readonly: boolean = false
+  export let required = false
   export let showStatus = true
 
   $: _object =
@@ -176,6 +178,12 @@
       }}
     />
   {:else}
+    {#if required && !hasIssueAssignee(sel)}
+      <span class="required-asterisk" data-id="missing-assignee">
+        <span aria-hidden="true">*</span>
+        <span class="sr-only"><Label label={tracker.string.AssigneeRequired} /></span>
+      </span>
+    {/if}
     <AssigneeBox
       docQuery={query}
       {focusIndex}
@@ -205,3 +213,19 @@
     />
   {/if}
 {/if}
+
+<style lang="scss">
+  .required-asterisk {
+    align-self: center;
+    color: var(--theme-error-color, #eb5757);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

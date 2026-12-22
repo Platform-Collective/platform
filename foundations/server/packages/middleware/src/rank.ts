@@ -39,6 +39,16 @@ import {
  */
 export const RANK_AUTO = '' as Rank
 
+/**
+ * Ranks already placed within one `tx` call, keyed by class, space and rank attribute.
+ * `edge` is the last (pos 'end') or first (pos 'start') rank seen in the batch, and
+ * `queried` tells whether the stored edge rank has already been taken into account.
+ */
+interface BatchRank {
+  edge?: Rank
+  queried: boolean
+}
+
 export class RankMiddleware extends BaseMiddleware implements Middleware {
   private constructor (context: PipelineContext, next?: Middleware) {
     super(context, next)
@@ -53,25 +63,32 @@ export class RankMiddleware extends BaseMiddleware implements Middleware {
   }
 
   async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
+    // Nothing in this call is stored before all ranks are assigned, so ranks placed
+    // earlier in the same call must be taken into account to keep them distinct.
+    const batch = new Map<string, BatchRank>()
     for (const tx of txes) {
-      await this.processTx(ctx, tx)
+      await this.processTx(ctx, tx, batch)
     }
 
     return await this.provideTx(ctx, txes)
   }
 
-  private async processTx (ctx: MeasureContext<SessionData>, tx: Tx): Promise<void> {
+  private async processTx (ctx: MeasureContext<SessionData>, tx: Tx, batch: Map<string, BatchRank>): Promise<void> {
     if (tx._class === core.class.TxCreateDoc) {
-      await this.setRank(ctx, tx as TxCreateDoc<Doc>)
+      await this.setRank(ctx, tx as TxCreateDoc<Doc>, batch)
     } else if (tx._class === core.class.TxApplyIf) {
       const applyTx = tx as TxApplyIf
       for (const atx of applyTx.txes) {
-        await this.processTx(ctx, atx)
+        await this.processTx(ctx, atx, batch)
       }
     }
   }
 
-  private async setRank (ctx: MeasureContext<SessionData>, tx: TxCreateDoc<Doc> | TxMixin<Doc, Doc>): Promise<void> {
+  private async setRank (
+    ctx: MeasureContext<SessionData>,
+    tx: TxCreateDoc<Doc> | TxMixin<Doc, Doc>,
+    batch: Map<string, BatchRank>
+  ): Promise<void> {
     const attributes =
       tx._class === core.class.TxCreateDoc
         ? this.context.hierarchy.getAllAttributes(tx.objectClass)
@@ -81,32 +98,48 @@ export class RankMiddleware extends BaseMiddleware implements Middleware {
       if (attr[1].type._class === core.class.TypeRank) {
         const rankAttr = attr[1].name
         const typeRank = attr[1].type as TypeRank
+        const pos = typeRank.pos ?? 'end'
+        const key = `${tx.objectClass}/${tx.objectSpace}/${rankAttr}`
+        const placed = batch.get(key) ?? { queried: false }
+        batch.set(key, placed)
 
         const rank = (tx.attributes as any)[rankAttr]
         if (rank !== undefined && rank !== RANK_AUTO) {
+          placed.edge = pickEdge(pos, placed.edge, rank)
           continue
         }
 
-        const pos = typeRank.pos ?? 'end'
+        if (!placed.queried) {
+          // Query for either the first (Beginning) or last (End) stored document
+          const sortOrder = pos === 'end' ? SortingOrder.Descending : SortingOrder.Ascending
+          const existingDoc = await this.provideFindAll(
+            ctx,
+            tx.objectClass,
+            { space: tx.objectSpace },
+            {
+              sort: { [rankAttr]: sortOrder },
+              projection: { [rankAttr]: 1 },
+              limit: 1
+            }
+          )
+          const storedRank = existingDoc.length > 0 ? (existingDoc[0] as any)[rankAttr] : undefined
+          placed.edge = pickEdge(pos, placed.edge, storedRank)
+          placed.queried = true
+        }
 
-        // Query for either the first (Beginning) or last (End) document
-        const sortOrder = pos === 'end' ? SortingOrder.Descending : SortingOrder.Ascending
-        const existingDoc = await this.provideFindAll(
-          ctx,
-          tx.objectClass,
-          { space: tx.objectSpace },
-          {
-            sort: { [rankAttr]: sortOrder },
-            projection: { [rankAttr]: 1 },
-            limit: 1
-          }
-        )
-
-        const lastRank = existingDoc.length > 0 ? (existingDoc[0] as any)[rankAttr] : undefined
+        const lastRank = placed.edge
         const newRank = pos === 'end' ? makeRank(lastRank, undefined) : makeRank(undefined, lastRank)
-
+        placed.edge = newRank
         ;(tx.attributes as any)[rankAttr] = newRank
       }
     }
   }
+}
+
+/** Returns the later (pos 'end') or earlier (pos 'start') of two ranks, ignoring empty ones. */
+function pickEdge (pos: 'start' | 'end', current: Rank | undefined, candidate: Rank | undefined): Rank | undefined {
+  if (candidate === undefined || candidate === RANK_AUTO) return current
+  if (current === undefined) return candidate
+  if (pos === 'end') return candidate > current ? candidate : current
+  return candidate < current ? candidate : current
 }

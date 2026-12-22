@@ -21,6 +21,7 @@ async function flushPromises (): Promise<void> {
 
 describe('desktop startup configuration', () => {
   let exposed: IPCMainExposed
+  let findListener: EventListenerOrEventListenerObject | undefined
   const originalFetch = global.fetch
   const mainConfig = { FRONT_URL: 'https://huly.test', CONFIG_URL: '/config.json', VERSION: 'desktop' }
   const serverConfig = { UPLOAD_URL: '/upload', MODEL_VERSION: 'model' }
@@ -35,14 +36,38 @@ describe('desktop startup configuration', () => {
     })
     global.fetch = mockFetch
     jest.spyOn(console, 'log').mockImplementation(() => {})
+    const listen = jest.spyOn(window, 'addEventListener')
     require('../../ui/preload')
+    findListener = listen.mock.calls.find(([type]) => type === 'keydown')?.[1]
     exposed = mockExpose.mock.calls[0][1] as IPCMainExposed
   })
 
   afterEach(() => {
+    if (findListener !== undefined) window.removeEventListener('keydown', findListener)
     global.fetch = originalFetch
     jest.restoreAllMocks()
     jest.useRealTimers()
+  })
+
+  test.each([{ ctrlKey: true }, { metaKey: true }])('opens Find for an unhandled desktop shortcut %j', (modifier) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', cancelable: true, ...modifier }))
+    expect(mockSend).not.toHaveBeenCalled()
+    jest.runOnlyPendingTimers()
+    expect(mockSend).toHaveBeenCalledTimes(1)
+    expect(mockSend).toHaveBeenCalledWith(IpcMessage.OpenFindInPage)
+  })
+
+  test('lets page handlers consume Find before the fallback', () => {
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        event.preventDefault()
+      },
+      { once: true }
+    )
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true }))
+    jest.runOnlyPendingTimers()
+    expect(mockSend).not.toHaveBeenCalled()
   })
 
   test('shares a successful config request and preserves the combined config', async () => {

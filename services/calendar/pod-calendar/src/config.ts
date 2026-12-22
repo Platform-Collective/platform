@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 interface Config {
   Port: number
 
@@ -63,7 +65,7 @@ const config: Config = (() => {
     Port: parseNumber(process.env[envMap.Port]) ?? 8095,
     AccountsURL: process.env[envMap.AccountsURL],
     ServiceID: process.env[envMap.ServiceID] ?? 'calendar-service',
-    Secret: process.env[envMap.Secret],
+    Secret: requireTokenSecret(process.env[envMap.Secret], envMap.Secret),
     InitLimit: parseNumber(process.env[envMap.InitLimit]) ?? 50,
     KvsUrl: process.env[envMap.KvsUrl],
     WorkspaceInactivityInterval: parseNumber(process.env[envMap.WorkspaceInactivityInterval] ?? '3') // In days

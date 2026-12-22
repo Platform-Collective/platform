@@ -104,7 +104,8 @@ export async function preparePipeline (
 }
 
 export const fullTextDbURL = 'http://localhost:9201'
-export const dbUrl = 'postgresql://root@localhost:26258/defaultdb?sslmode=disable'
+// CockroachDB by default; set DB_URL to run against PostgreSQL.
+export const dbUrl = process.env.DB_URL ?? 'postgresql://root@localhost:26258/defaultdb?sslmode=disable'
 export const elasticIndexName = 'testing'
 
 export function prepare (): void {

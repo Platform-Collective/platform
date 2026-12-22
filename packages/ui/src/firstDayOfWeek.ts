@@ -6,6 +6,15 @@ export const firstDayOfWeekStorageKey = 'firstDayOfWeek'
 /** `system` follows the browser locale, a number is a day from 0 (Sunday) to 6 (Saturday). */
 export type FirstDayOfWeekPreference = 'system' | number
 
+/** Return localized weekday names in Sunday-first order, independent of the system time zone. */
+export function localizedWeekdayNames (locale: string): string[] {
+  const format = new Intl.DateTimeFormat(locale || undefined, { weekday: 'long', timeZone: 'UTC' })
+  return Array.from({ length: 7 }, (_, day) => {
+    const name = format.format(new Date(Date.UTC(2024, 0, day + 7)))
+    return name.charAt(0).toLocaleUpperCase(locale || undefined) + name.slice(1)
+  })
+}
+
 export function parseFirstDayOfWeek (stored: string | null | undefined): FirstDayOfWeekPreference {
   const value = stored?.trim()
   if (value === undefined || !/^[0-6]$/.test(value)) {

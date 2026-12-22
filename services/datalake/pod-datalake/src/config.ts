@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 export interface BucketConfig {
   bucket: string
   location: string
@@ -89,7 +91,7 @@ const config: Config = (() => {
   const params: Partial<Config> = {
     Port: parseNumber(process.env.PORT) ?? 4030,
     CleanupInterval: parseNumber(process.env.CLEANUP_INTERVAL) ?? 30 * 1000,
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     AccountsUrl: process.env.ACCOUNTS_URL,
     DbUrl: process.env.DB_URL,
     Buckets: parseBucketsConfig(process.env.BUCKETS),

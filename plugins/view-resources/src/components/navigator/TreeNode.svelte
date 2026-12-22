@@ -72,5 +72,7 @@
 >
   <slot />
   <svelte:fragment slot="extra"><slot name="extra" /></svelte:fragment>
+  <!-- labelExtra renders noninteractive content beside the group header label when parent is true. -->
+  <svelte:fragment slot="labelExtra"><slot name="labelExtra" /></svelte:fragment>
   <svelte:fragment slot="visible"><slot name="visible" /></svelte:fragment>
 </TreeElement>

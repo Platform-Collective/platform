@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenvConfig } from 'dotenv'
 
 dotenvConfig()
@@ -28,7 +29,7 @@ interface Config {
 
 const config: Config = {
   ServiceId: process.env.SERVICE_ID ?? 'events-processor',
-  Secret: process.env.SECRET ?? 'secret',
+  Secret: requireTokenSecret(process.env.SECRET),
   AccountsUrl: process.env.ACCOUNTS_URL ?? 'http://localhost:3000',
   QueueRegion: process.env.QUEUE_REGION ?? 'localhost',
   LogLevel: process.env.LOG_LEVEL === 'debug' ? 'debug' : 'info',

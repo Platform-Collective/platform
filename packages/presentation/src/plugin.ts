@@ -105,6 +105,8 @@ export default plugin(presentationId, {
     Ok: '' as IntlString,
     Save: '' as IntlString,
     Saved: '' as IntlString,
+    LoadGif: '' as IntlString,
+    ExternalGif: '' as IntlString,
     Download: '' as IntlString,
     DownloadOriginal: '' as IntlString,
     Delete: '' as IntlString,

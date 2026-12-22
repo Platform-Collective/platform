@@ -144,7 +144,7 @@ Apply these filters when updating `changelog.md` or generating release notes so 
 - Use async/await, Promise.all() for parallel ops
 - Svelte stores for shared state, separate business logic
 - JSDoc public APIs, tests alongside code
-- Check with `diagnostics` before making changes; do not commit locally — use diffs for review and let maintainers handle commits
+- Check with `diagnostics` before making changes; commit only when the user explicitly asks (see [Git Policy](#git-policy)), otherwise prepare a diff for review
 
 ## Debugging Workflow
 
@@ -178,14 +178,24 @@ console.log('[ComponentName.methodName] Description', {
 ❌ Running formatting in parallel (causes content loss!)
 ❌ Using `--force` flag with formatter
 
-❌ **Git policy**: do NOT make commits, resets, reverts, or switch branches. Use git only for read-only operations (diff, status, log).
+❌ Changing git state without an explicit request (see [Git Policy](#git-policy))
+
+## Git Policy
+
+By default, use git only for read-only operations (diff, status, log). Commit, push, reset, revert or switch branches only when the user explicitly asks.
+
+When the user asks for a commit:
+
+- Set the author to the user who requested the work, not the agent. If git is configured with the agent's identity, pass `--author="Name <email>"`. If the user's name or email is unknown, ask.
+- Credit the agent as a co-author with a `Co-Authored-By:` trailer.
+- Add `Signed-off-by:` for the user only when they ask for it.
 
 ## When Coding
 
 - Infer location from context (models/server/plugins/packages)
 - Match existing patterns in codebase
 - Include proper imports/types
-- When adding a new `IntlString` key, add corresponding entries to the component language files under `component-assets/lang` for every supported locale (at minimum include the English entry) and update translations as needed; ensure you run `diagnostics()`. Do not commit changes locally — prepare a diff for review and let maintainers perform commits. !!! If diagnostics are not disappearing for fixed items, stop and inform user to reload language servers or wait for build. Wait for continue request from user.
+- When adding a new `IntlString` key, add corresponding entries to the component language files under `component-assets/lang` for every supported locale (at minimum include the English entry) and update translations as needed; ensure you run `diagnostics()`. Commit only when the user explicitly asks (see [Git Policy](#git-policy)), otherwise prepare a diff for review. !!! If diagnostics are not disappearing for fixed items, stop and inform user to reload language servers or wait for build. Wait for continue request from user.
 - Add error handling
 - Use existing utils first
 - When fixing bugs:

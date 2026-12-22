@@ -80,6 +80,7 @@ import {
   type DbAdapterHandler,
   type DomainHelperOperations,
   estimateDocSize,
+  getDatabaseReadControl,
   type RawFindIterator,
   type ServerFindOptions,
   type TxAdapter
@@ -295,6 +296,16 @@ abstract class PostgresAdapterBase implements DbAdapter {
     this.refClient.close()
   }
 
+  /** Retry a read through the connection manager, stopping when the bounded read is aborted. */
+  private async retryRead (
+    id: string | undefined,
+    signal: AbortSignal | undefined,
+    fn: (client: DBClient) => Promise<any>
+  ): Promise<any> {
+    // Bounded reads use the pool's transaction API instead of a session reservation.
+    return await this.mgr.retry(signal === undefined ? id : undefined, this.mgrId, fn, signal)
+  }
+
   async rawFindAll<T extends Doc> (_domain: Domain, query: DocumentQuery<T>, options?: FindOptions<T>): Promise<T[]> {
     const domain = translateDomain(_domain)
     const vars = new ValuesVariables()
@@ -466,6 +477,10 @@ abstract class PostgresAdapterBase implements DbAdapter {
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
+    const read = getDatabaseReadControl()
+    if (read !== undefined && options?.memoryLimit !== undefined) {
+      throw new Error('Cursor reads are outside the bounded read profile')
+    }
     let fquery: any = ''
     const vars = new ValuesVariables()
     return ctx.with(
@@ -502,7 +517,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
             sqlChunks.push(`LIMIT ${escape(options.limit)}`)
           }
 
-          return (await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
+          return (await this.retryRead(ctx.id, read?.signal, async (connection) => {
             const count = async (): Promise<number> => {
               const pvars = new ValuesVariables()
               const totalChunks: string[] = []
@@ -518,7 +533,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
               }
               const totalReq = `SELECT COUNT(${domain}._id) as count FROM ${domain}`
               const totalSql = [totalReq, ...totalChunks].join(' ')
-              const totalResult = await connection.execute(totalSql, pvars.getValues())
+              const totalResult = await connection.execute(totalSql, pvars.getValues(), read)
               const parsed = Number.parseInt(totalResult[0].count)
               return Number.isNaN(parsed) ? 0 : parsed
             }
@@ -537,7 +552,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
 
             let result: DBResult = Object.assign([], { count: 0 })
             if (options?.memoryLimit === undefined) {
-              result = await connection.execute(finalSql, vars.getValues())
+              result = await connection.execute(finalSql, vars.getValues(), read)
             } else {
               let currentSize = 0
               // For unlimited requests, use cursor and check for sizes
@@ -1084,7 +1099,14 @@ abstract class PostgresAdapterBase implements DbAdapter {
       }
       if (typeof val === 'number') {
         const key = escape(_key)
-        if (attr !== undefined && NumericTypes.includes(attr.type._class)) {
+        const arrayKey = _key.endsWith('.length') ? _key.slice(0, -7) : undefined
+        const arrayType = arrayKey !== undefined ? this.getValueType(_class, arrayKey) : 'common'
+        if (arrayKey !== undefined && (arrayType === 'array' || arrayType === 'dataArray')) {
+          const array = this.getKey(_class, baseDomain, escape(arrayKey), joins, true)
+          const length =
+            arrayType === 'array' ? `cardinality(${array})` : `jsonb_array_length(NULLIF(${array}, 'null'::jsonb))`
+          res.push(`COALESCE(${length}, 0) ${val === 1 ? 'ASC' : 'DESC'}`)
+        } else if (attr !== undefined && NumericTypes.includes(attr.type._class)) {
           res.push(
             `(${this.getKey(_class, baseDomain, key, joins)})::numeric ${val === 1 ? 'ASC' : 'DESC'}${
               pagination ? (val === 1 ? ' NULLS FIRST' : ' NULLS LAST') : ''
@@ -1850,6 +1872,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
     field: string,
     query?: DocumentQuery<P>
   ): Promise<Map<T, number>> {
+    const read = getDatabaseReadControl()
     const key = isDataField(domain, field) ? `data ->> '${field}'` : `"${field}"`
     return ctx.with('groupBy', { domain }, async (ctx) => {
       try {
@@ -1861,8 +1884,8 @@ abstract class PostgresAdapterBase implements DbAdapter {
           `GROUP BY _${field}`
         ]
         const finalSql = sqlChunks.join(' ')
-        return await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
-          const result = await connection.execute(finalSql, vars.getValues())
+        return await this.retryRead(ctx.id, read?.signal, async (connection) => {
+          const result = await connection.execute(finalSql, vars.getValues(), read)
           return new Map(
             result.map((r) => [r[`_${field.toLowerCase()}`], typeof r.count === 'string' ? parseInt(r.count) : r.count])
           )

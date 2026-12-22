@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
 import OpenAI from 'openai'
 
 interface Config {
@@ -51,7 +52,7 @@ const config: Config = (() => {
     AccountsURL: process.env.ACCOUNTS_URL,
     ConfigurationDB: process.env.CONFIGURATION_DB ?? '%ai-bot',
     MongoURL: process.env.MONGO_URL,
-    ServerSecret: process.env.SERVER_SECRET,
+    ServerSecret: requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET'),
     ServiceID: process.env.SERVICE_ID ?? 'ai-bot-service',
     FirstName: process.env.FIRST_NAME,
     LastName: process.env.LAST_NAME,

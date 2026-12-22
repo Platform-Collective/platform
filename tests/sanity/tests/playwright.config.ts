@@ -7,6 +7,11 @@ if (process.env.TESTS_MAX_FAILURES !== undefined) {
   maxFailures = parseInt(process.env.TESTS_MAX_FAILURES)
 }
 
+let globalTimeout = 1_800_000
+if (process.env.TESTS_GLOBAL_TIMEOUT !== undefined && process.env.TESTS_GLOBAL_TIMEOUT !== '') {
+  globalTimeout = parseInt(process.env.TESTS_GLOBAL_TIMEOUT)
+}
+
 const config: PlaywrightTestConfig = {
   testIgnore: ['**/mobile/**'],
   use: {
@@ -45,7 +50,7 @@ const config: PlaywrightTestConfig = {
   expect: {
     timeout: 15000
   },
-  globalTimeout: 1_800_000,
+  globalTimeout,
   reporter: [
     ['list'],
     ['html'],
