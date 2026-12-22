@@ -14,7 +14,6 @@ interface Choice {
 }
 
 const mockFindAll = jest.fn(async () => [] as unknown[])
-const mockClient = { addCollection: mockAddCollection, findAll: mockFindAll }
 async function uploadInline (file: File): Promise<{ uuid: string, metadata: { sha256: string } }> {
   return {
     uuid: 'inline-' + ++mockId,
@@ -26,6 +25,7 @@ let mockBeforeCompletion = async (_file: File): Promise<void> => {}
 const mockChoices: Choice[] = []
 const mockDeleteFile = jest.fn(async (_id: string) => {})
 const mockAddCollection = jest.fn(async () => {})
+const mockClient = { addCollection: mockAddCollection, findAll: mockFindAll }
 const mockSaveDraft = jest.fn((_key: string, _attachments: unknown): void => {})
 const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions) => {
   for (const file of files) {
@@ -300,7 +300,9 @@ function inlineUpload (file: File): Promise<unknown> {
   })
 }
 
-test.each(['inline', 'queue'])('merges a late %s upload into the reopened draft', async (kind) => {
+test.each([['inline', false], ['queue', false], ['inline', true], ['queue', true]])(
+  'routes a late %s upload when the reopened draft is discarded: %s',
+  async (kind, discard) => {
   const original = mountBox(true)
   await drop(original, [new File(['original'], 'original.txt')])
   let start = (): void => {}
@@ -328,15 +330,21 @@ test.each(['inline', 'queue'])('merges a late %s upload into the reopened draft'
   const pending = kind === 'inline' ? inlineUpload(file) : drop(original, [file])
   await started
   original.$destroy()
-  const reopened = mountBox(true)
+  let reopened = mountBox(true)
   try {
-    await reopened.removeAttachmentById(attachmentsOf(reopened)[0]._id)
+    if (discard) {
+      reopened.removeDraft(true)
+      reopened.$destroy()
+      reopened = mountBox(true)
+    } else {
+      await reopened.removeAttachmentById(attachmentsOf(reopened)[0]._id)
+    }
     await drop(reopened, [new File(['new'], 'new.txt')])
     release()
     await pending
 
-    expect(attachmentsOf(reopened).map(({ name }) => name).sort()).toEqual(['late.txt', 'new.txt'])
-    expect(mockDeleteFile).toHaveBeenCalledTimes(1)
+    expect(attachmentsOf(reopened).map(({ name }) => name).sort()).toEqual(discard ? ['new.txt'] : ['late.txt', 'new.txt'])
+    expect(mockDeleteFile).toHaveBeenCalledTimes(discard ? 2 : 1)
   } finally {
     release()
     await pending
