@@ -52,6 +52,8 @@ const configurationId = 'plugin-configuration-project-folders' as Ref<PluginConf
 const guestUuid = '00000000-0000-4000-8000-00000000000c' as AccountUuid
 const otherUuid = '00000000-0000-4000-8000-00000000000a' as AccountUuid
 const managerUuid = '00000000-0000-4000-8000-00000000000b' as AccountUuid
+const outsiderUuid = '00000000-0000-4000-8000-00000000000d' as AccountUuid
+const outsiderSocial = 'sidebar-test:social-outsider' as PersonId
 const managerSocial = 'sidebar-test:social-manager' as PersonId
 const guestSocial = 'sidebar-test:social-guest' as PersonId
 const otherSocial = 'sidebar-test:social-other' as PersonId
@@ -90,7 +92,8 @@ function ctxFor (pipeline: Pipeline, current: Account): MeasureContext<SessionDa
   const users = new Map<PersonId, { accontUuid: AccountUuid, role: AccountRole }>([
     [guestSocial, { accontUuid: guestUuid, role: AccountRole.Guest }],
     [managerSocial, { accontUuid: managerUuid, role: AccountRole.Owner }],
-    [otherSocial, { accontUuid: otherUuid, role: AccountRole.User }]
+    [otherSocial, { accontUuid: otherUuid, role: AccountRole.User }],
+    [outsiderSocial, { accontUuid: outsiderUuid, role: AccountRole.User }]
   ])
   ctx.contextData = new SessionDataImpl(
     current,
@@ -190,7 +193,8 @@ describe('project folders', () => {
     pipeline: Pipeline,
     projectId: Ref<Project>,
     name: string,
-    identifier: string
+    identifier: string,
+    access: Partial<Pick<Project, 'private' | 'members'>> = {}
   ): Promise<void> {
     const factory = new TxFactory(core.account.System)
     await pipeline.tx(ctxFor(pipeline, system), [
@@ -207,7 +211,8 @@ describe('project folders', () => {
           private: false,
           archived: false,
           members: [otherUuid],
-          owners: [otherUuid]
+          owners: [otherUuid],
+          ...access
         },
         projectId
       )
@@ -763,6 +768,37 @@ describe('project folders', () => {
     })
   })
 
+  it('does not let members infer private folders from ranks and placements', async () => {
+    const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+    const member = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.User))
+    const projectId = 'project-with-hidden-home' as Ref<Project>
+    await createProject(current(), projectId, 'Project', 'HIDDEN')
+    await request(owner, { op: 'saveFolder', name: 'First', parent: null, position: 1 })
+    await request(owner, { op: 'saveFolder', name: 'Second', parent: null, position: 2 })
+    const before = await request(member, { findTree: true })
+    expect(before).toMatchObject({
+      folders: [
+        { name: 'First', rank: '0000000001' },
+        { name: 'Second', rank: '0000000002' }
+      ],
+      placements: []
+    })
+
+    const hidden = await request(owner, { op: 'saveFolder', name: 'Hidden', parent: null, private: true, position: 2 })
+    const place = { projectId, folderId: hidden, expectedDestinationPublic: false }
+    await request(owner, { op: 'setHome', expectedHome: null, ...place })
+    await request(owner, { op: 'addReference', ...place })
+    expect(await request(member, { findTree: true })).toEqual(before)
+    expect(await request(owner, { findTree: true })).toMatchObject({
+      folders: [
+        { name: 'First', rank: '0000000001' },
+        { name: 'Hidden', rank: '0000000002' },
+        { name: 'Second', rank: '0000000003' }
+      ],
+      placements: [{ projectId, homeFolder: hidden }]
+    })
+  })
+
   describe('change events', () => {
     function recipients (): AccountUuid[] {
       const result: AccountUuid[] = []
@@ -779,10 +815,11 @@ describe('project folders', () => {
     it('reach members for shared folders, never guests, and carry no folder data', async () => {
       const owner = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
       const projectId = 'project-with-events' as Ref<Project>
-      await createProject(current(), projectId, 'Secret project', 'SECRET')
+      await createProject(current(), projectId, 'Shared project', 'SHARED')
       sent = []
       const folder = await request(owner, { op: 'saveFolder', name: 'Planning', parent: null })
-      expect(sent.flatMap(({ txes }) => txes)).toHaveLength(2)
+      // One delivery for all recipients.
+      expect(sent).toHaveLength(1)
       for (const tx of sent.flatMap(({ txes }) => txes)) {
         expect(tx).toEqual({
           _id: expect.any(String),
@@ -795,13 +832,13 @@ describe('project folders', () => {
           event: { type: 'changed' }
         })
       }
-      expect(recipients()).toEqual([otherUuid, managerUuid])
+      expect(recipients()).toEqual([otherUuid, managerUuid, outsiderUuid])
 
       const place = { projectId, folderId: folder, expectedDestinationPublic: true }
       await request(owner, { op: 'setHome', expectedHome: null, ...place })
-      expect(recipients()).toEqual([otherUuid, managerUuid])
+      expect(recipients()).toEqual([otherUuid, managerUuid, outsiderUuid])
       await request(owner, { op: 'deleteFolder', folderId: folder, revision: await revision(owner, folder) })
-      expect(recipients()).toEqual([otherUuid, managerUuid])
+      expect(recipients()).toEqual([otherUuid, managerUuid, outsiderUuid])
     })
 
     it('reach only managers while a change stays inside a private branch', async () => {
@@ -831,7 +868,45 @@ describe('project folders', () => {
         parent: null,
         private: false
       })
-      expect(recipients()).toEqual([otherUuid, managerUuid])
+      expect(recipients()).toEqual([otherUuid, managerUuid, outsiderUuid])
+    })
+
+    it('for a private project reach only accounts that can read it', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      const projectId = 'private-project' as Ref<Project>
+      await createProject(current(), projectId, 'Private project', 'PRIVATE', { private: true })
+      const accounts = [
+        { uuid: otherUuid, social: otherSocial, role: AccountRole.User },
+        { uuid: managerUuid, social: managerSocial, role: AccountRole.Owner },
+        { uuid: outsiderUuid, social: outsiderSocial, role: AccountRole.User }
+      ]
+      const trees = async (): Promise<unknown[]> =>
+        await Promise.all(
+          accounts.map(
+            async ({ uuid, social, role }) =>
+              await request(ctxFor(current(), account(uuid, social, role)), { findTree: true })
+          )
+        )
+      const from = await request(owner, { op: 'saveFolder', name: 'From', parent: null })
+      const to = await request(owner, { op: 'saveFolder', name: 'To', parent: null })
+      const visible = { projectId, expectedDestinationPublic: true }
+      const changes: DomainParams[] = [
+        { op: 'setHome', folderId: from, expectedHome: null, ...visible },
+        { op: 'setHome', folderId: to, expectedHome: from, ...visible },
+        { op: 'addReference', folderId: from, ...visible },
+        { op: 'removeReference', folderId: from, projectId }
+      ]
+      for (const change of changes) {
+        const before = await trees()
+        sent = []
+        await request(owner, change)
+        expect(recipients()).toEqual([otherUuid])
+        const after = await trees()
+        // Exactly the notified accounts have a different tree.
+        expect(accounts.filter((_, index) => JSON.stringify(before[index]) !== JSON.stringify(after[index]))).toEqual([
+          accounts[0]
+        ])
+      }
     })
 
     it('are not sent for reads, conflicts, and repeated requests', async () => {

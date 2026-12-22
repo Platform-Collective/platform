@@ -2,6 +2,7 @@
 
 import core, {
   AccountRole,
+  DOMAIN_SPACE,
   TxProcessor,
   type AccountUuid,
   type Class,
@@ -60,6 +61,13 @@ export function canReadProjectFolders (role: AccountRole): boolean {
 
 function canManageProjectFolders (role: AccountRole): boolean {
   return role === AccountRole.Owner || role === AccountRole.Maintainer || role === AccountRole.Admin
+}
+
+type ProjectAccess = Pick<Project, 'private' | 'archived' | 'members'>
+
+/** The rule that ordinary project queries apply to accounts above the guest roles. */
+function canReadProject (project: ProjectAccess, account: AccountUuid): boolean {
+  return !project.archived && (!project.private || project.members.includes(account))
 }
 
 function requestId<T extends ProjectFolder | Space> (value: unknown): Ref<T> {
@@ -149,35 +157,57 @@ function foldersIn (structure: Doc[]): ProjectFolder[] {
   return structure.filter((doc): doc is ProjectFolder => doc._class === workbench.class.ProjectFolder)
 }
 
-/** Everything about the tree that managers or, with `publicIds`, ordinary members can observe. */
-function treeFingerprint (structure: Doc[], publicIds?: ReadonlySet<Ref<ProjectFolder>>): string {
+function folderRank (index: number): string {
+  return String(index).padStart(10, '0')
+}
+
+/** Folders and project locations as one audience sees them. Without `publicIds` this includes private branches. */
+interface TreeView {
+  folders: string
+  projects: Map<Ref<Space>, string>
+}
+
+function treeView (structure: Doc[], publicIds?: ReadonlySet<Ref<ProjectFolder>>): TreeView {
   const isVisible = (id: Ref<ProjectFolder> | null): boolean => id !== null && publicIds?.has(id) !== false
-  const folders = foldersIn(structure)
-  const entries: unknown[][] = []
-  for (const siblings of indexProjectFolders(folders.filter(({ _id }) => isVisible(_id))).values()) {
+  const folders: unknown[][] = []
+  for (const siblings of indexProjectFolders(foldersIn(structure).filter(({ _id }) => isVisible(_id))).values()) {
     for (const [index, { _id, name, parent, rank, private: isPrivate }] of siblings.entries()) {
       // Members only see the order. A new rank alone may come from a private sibling.
-      entries.push(['folder', _id, name, parent, ...(publicIds === undefined ? [rank, isPrivate === true] : [index])])
+      folders.push([_id, name, parent, ...(publicIds === undefined ? [rank, isPrivate === true] : [index])])
     }
+  }
+  const locations = new Map<Ref<Space>, string[]>()
+  const add = (projectId: Ref<Space>, folderId: Ref<ProjectFolder> | null, kind: string): void => {
+    if (!isVisible(folderId)) return
+    locations.set(projectId, [...(locations.get(projectId) ?? []), `${kind}:${folderId}`])
   }
   for (const doc of structure) {
     if (doc._class === workbench.class.FolderProjectPlacement) {
       const { projectId, homeFolder } = doc as FolderProjectPlacement
-      if (isVisible(homeFolder)) entries.push(['home', projectId, homeFolder])
+      add(projectId, homeFolder, 'home')
     } else if (doc._class === workbench.class.FolderProjectReference) {
       const { projectId, folderId } = doc as FolderProjectReference
-      if (isVisible(folderId)) entries.push(['reference', projectId, folderId])
+      add(projectId, folderId, 'reference')
     }
   }
-  return entries
-    .map((entry) => JSON.stringify(entry))
-    .sort()
-    .join()
+  return {
+    folders: folders
+      .map((folder) => JSON.stringify(folder))
+      .sort()
+      .join(),
+    projects: new Map([...locations].map(([projectId, folderIds]) => [projectId, folderIds.sort().join()]))
+  }
 }
 
-interface TreeFingerprints {
-  managers: string
-  members: string
+function changedProjects (before: TreeView, after: TreeView): Array<Ref<Space>> {
+  return [...new Set([...before.projects.keys(), ...after.projects.keys()])].filter(
+    (projectId) => before.projects.get(projectId) !== after.projects.get(projectId)
+  )
+}
+
+interface TreeViews {
+  managers: TreeView
+  members: TreeView
 }
 
 function placementId (projectId: Ref<Space>): Ref<FolderProjectPlacement> {
@@ -218,7 +248,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     if (!canManageProjectFolders(account.role)) return forbidden()
     const value = await this.writes.exec(async () => {
       if (this.context.modelDb.findObject(PROJECT_FOLDERS_CONFIGURATION)?.enabled !== true) return forbidden()
-      const before = await this.readFingerprints(workspace.uuid)
+      const before = await this.readViews(workspace.uuid)
       try {
         return await this.mutate(ctx, workspace.uuid, params)
       } finally {
@@ -288,27 +318,31 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     return await this.adapter().rawFindAll<Doc>(DOMAIN_PROJECT_FOLDER, { workspace })
   }
 
-  private async readFingerprints (workspace: WorkspaceUuid): Promise<TreeFingerprints> {
+  private async readViews (workspace: WorkspaceUuid): Promise<TreeViews> {
     const structure = await this.readStructure(workspace)
     const publicIds = publicFolderIds(new Map(foldersIn(structure).map((folder) => [folder._id, folder])))
-    return { managers: treeFingerprint(structure), members: treeFingerprint(structure, publicIds) }
+    return { managers: treeView(structure), members: treeView(structure, publicIds) }
   }
 
-  /** Ask connected accounts that can see the difference to load the tree again. */
+  /** Ask connected accounts whose own tree is different now to load it again. */
   private async notifyChange (
     ctx: MeasureContext<SessionData>,
     workspace: WorkspaceUuid,
-    before: TreeFingerprints
+    before: TreeViews
   ): Promise<void> {
     try {
-      const after = await this.readFingerprints(workspace)
-      const forMembers = before.members !== after.members
-      if (!forMembers && before.managers === after.managers) return
-
+      const after = await this.readViews(workspace)
+      const change = {
+        managers: await this.describeChange(ctx, before.managers, after.managers),
+        members: await this.describeChange(ctx, before.members, after.members)
+      }
       const target = new Set<AccountUuid>()
       for (const { accontUuid, role } of ctx.contextData.socialStringsToUsers.values()) {
-        if (forMembers ? canReadProjectFolders(role) : canManageProjectFolders(role)) target.add(accontUuid)
+        if (!canReadProjectFolders(role)) continue
+        const { folders, projects } = canManageProjectFolders(role) ? change.managers : change.members
+        if (folders || projects.some((project) => canReadProject(project, accontUuid))) target.add(accontUuid)
       }
+      if (target.size === 0) return
       const event: TxDomainEvent<ProjectFoldersChangedEvent> = {
         _id: generateId(),
         _class: core.class.TxDomainEvent,
@@ -325,6 +359,21 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     } catch (err: any) {
       ctx.error('failed to announce a project folder change', { err })
     }
+  }
+
+  private async describeChange (
+    ctx: MeasureContext<SessionData>,
+    before: TreeView,
+    after: TreeView
+  ): Promise<{ folders: boolean, projects: ProjectAccess[] }> {
+    const projectIds = changedProjects(before, after) as Array<Ref<Project>>
+    const projects =
+      projectIds.length === 0
+        ? []
+        : await this.context.adapterManager
+            ?.getAdapter(DOMAIN_SPACE, false)
+            .findAll(ctx, tracker.class.Project, { _id: { $in: projectIds } })
+    return { folders: before.folders !== after.folders, projects: projects ?? [] }
   }
 
   private async readTree (ctx: MeasureContext<SessionData>, workspace: WorkspaceUuid): Promise<ProjectFolderTree> {
@@ -353,20 +402,23 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     )
     const folderIds = new Set(folders.map((folder) => folder._id))
     return {
-      folders: folders.map((folder) => ({
-        _id: folder._id,
-        name: folder.name,
-        parent: folder.parent,
-        rank: folder.rank,
-        private: folder.private === true,
-        ...(canManage
-          ? { revision: folderRevision(folder, publicIds.has(folder._id)), isPublic: publicIds.has(folder._id) }
-          : {})
-      })),
-      placements: placements.map(({ projectId, homeFolder }) => ({
-        projectId,
-        homeFolder: homeFolder !== null && folderIds.has(homeFolder) ? homeFolder : null
-      })),
+      // Stored ranks and their order in storage would tell members about private siblings.
+      folders: [...indexProjectFolders(folders).values()].flatMap((siblings) =>
+        siblings.map((folder, index) => ({
+          _id: folder._id,
+          name: folder.name,
+          parent: folder.parent,
+          rank: canManage ? folder.rank : folderRank(index + 1),
+          private: folder.private === true,
+          ...(canManage
+            ? { revision: folderRevision(folder, publicIds.has(folder._id)), isPublic: publicIds.has(folder._id) }
+            : {})
+        }))
+      ),
+      // A project with a hidden home must look like one that never had a home.
+      placements: placements
+        .filter(({ homeFolder }) => homeFolder !== null && folderIds.has(homeFolder))
+        .map(({ projectId, homeFolder }) => ({ projectId, homeFolder })),
       references: references
         .filter(({ folderId }) => folderIds.has(folderId))
         .map(({ projectId, folderId }) => ({ projectId, folderId })),
@@ -415,9 +467,9 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         const siblings = (indexProjectFolders([...folders.values()]).get(parent) ?? []).filter(({ _id }) => _id !== id)
         if (typeof position !== 'number' || !Number.isInteger(position) || position < 1) return forbidden()
         if (position > siblings.length + 1) return { conflict: 'folder' }
-        rank = String(position).padStart(10, '0')
+        rank = folderRank(position)
         for (const [index, sibling] of siblings.entries()) {
-          const siblingRank = String(index + (index + 1 < position ? 1 : 2)).padStart(10, '0')
+          const siblingRank = folderRank(index + (index + 1 < position ? 1 : 2))
           if (sibling.rank !== siblingRank) {
             peerRanks.set(sibling._id, siblingRank)
           }
