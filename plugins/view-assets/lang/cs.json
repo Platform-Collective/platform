@@ -80,6 +80,8 @@
     "Ordering": "Řazení",
     "InitialListSize": "Počáteční velikost seznamu",
     "Manual": "Manuální",
+    "Ascending": "Vzestupně",
+    "Descending": "Sestupně",
 
     "FilteredViews": "Filtrovaná zobrazení",
     "NewFilteredView": "Nové filtrované zobrazení",
@@ -121,6 +123,7 @@
     "TableCopiedToClipboard": "Tabulka zkopírována do schránky",
     "TableCopyFailed": "Nepodařilo se zkopírovat tabulku do schránky",
     "PublicView": "Veřejné",
+    "OverwriteWithCurrentFilters": "Přepsat aktuálními filtry a typem zobrazení",
 
     "ChooseIcon": "Vybrat ikonu",
     "IconColor": "Vybrat barvu ikony",
@@ -162,6 +165,8 @@
     "AllowAttributeChanges": "Povolit změny: ",
     "RelationshipTable": "Tabulka vztahů",
     "FilterOverflowBadge": "+{count}",
+    "PreviousItem": "Předchozí položka",
+    "NextItem": "Další položka",
     "AddFilter": "Přidat filtr",
     "HiddenFilters": "Skryté filtry"
   }

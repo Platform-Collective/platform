@@ -77,6 +77,8 @@
     "Ordering": "順序",
     "InitialListSize": "リストの初期サイズ",
     "Manual": "手動",
+    "Ascending": "昇順",
+    "Descending": "降順",
     "FilteredViews": "フィルターされたビュー",
     "NewFilteredView": "新しいフィルターされたビュー",
     "FilteredViewName": "フィルターされたビュー名",
@@ -117,6 +119,7 @@
     "TableCopiedToClipboard": "テーブルをクリップボードにコピーしました",
     "TableCopyFailed": "テーブルをクリップボードにコピーできませんでした",
     "PublicView": "公開",
+    "OverwriteWithCurrentFilters": "現在のフィルターとビューの種類で上書き",
     "ChooseIcon": "アイコンを選択",
     "IconColor": "アイコンの色を選択",
     "IconCategory": "アイコン",
@@ -157,6 +160,8 @@
     "AllowAttributeChanges": "属性の変更を許可: ",
     "RelationshipTable": "関係テーブル",
     "FilterOverflowBadge": "+{count}",
+    "PreviousItem": "前の項目",
+    "NextItem": "次の項目",
     "AddFilter": "フィルターを追加",
     "HiddenFilters": "非表示のフィルター"
   }

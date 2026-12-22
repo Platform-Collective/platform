@@ -77,6 +77,8 @@
         "Ordering": "정렬",
     "InitialListSize": "목록 초기 크기",
         "Manual": "수동",
+        "Ascending": "오름차순",
+        "Descending": "내림차순",
         "FilteredViews": "필터링된 뷰",
         "NewFilteredView": "새 필터링된 뷰",
         "FilteredViewName": "필터링된 뷰 이름",
@@ -117,6 +119,7 @@
         "TableCopiedToClipboard": "표를 클립보드에 복사했습니다",
         "TableCopyFailed": "표를 클립보드에 복사하는 데 실패했습니다",
         "PublicView": "공개",
+        "OverwriteWithCurrentFilters": "현재 필터 및 보기 유형으로 덮어쓰기",
         "ChooseIcon": "아이콘 선택",
         "IconColor": "아이콘 색상 선택",
         "IconCategory": "아이콘",
@@ -157,6 +160,8 @@
         "AllowAttributeChanges": "변경 허용: ",
         "RelationshipTable": "추적 매트릭스",
         "FilterOverflowBadge": "+{count}",
+        "PreviousItem": "이전 항목",
+        "NextItem": "다음 항목",
         "AddFilter": "필터 추가",
         "HiddenFilters": "숨겨진 필터"
     }

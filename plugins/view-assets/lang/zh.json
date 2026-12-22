@@ -80,6 +80,8 @@
     "Ordering": "排序",
     "InitialListSize": "列表初始大小",
     "Manual": "手动",
+    "Ascending": "升序",
+    "Descending": "降序",
 
     "FilteredViews": "筛选视图",
     "NewFilteredView": "新筛选视图",
@@ -121,6 +123,7 @@
     "TableCopiedToClipboard": "表格已复制到剪贴板",
     "TableCopyFailed": "复制表格到剪贴板失败",
     "PublicView": "公开视图",
+    "OverwriteWithCurrentFilters": "使用当前筛选条件和视图类型覆盖",
 
     "ChooseIcon": "选择图标",
     "IconColor": "选择图标颜色",
@@ -162,6 +165,8 @@
     "AllowAttributeChanges": "允许更改属性: ",
     "RelationshipTable": "关系表",
     "FilterOverflowBadge": "+{count}",
+    "PreviousItem": "上一项",
+    "NextItem": "下一项",
     "AddFilter": "添加过滤器",
     "HiddenFilters": "隐藏的过滤器"
   }

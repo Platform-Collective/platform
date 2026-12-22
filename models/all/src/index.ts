@@ -63,6 +63,7 @@ import { serverLeadId, createModel as serverLeadModel } from '@hcengineering/mod
 import { serverNotificationId, createModel as serverNotificationModel } from '@hcengineering/model-server-notification'
 import { serverRecruitId, createModel as serverRecruitModel } from '@hcengineering/model-server-recruit'
 import { serverRequestId, createModel as serverRequestModel } from '@hcengineering/model-server-request'
+import { serverRatingId, createModel as serverRatingModel } from '@hcengineering/model-server-rating'
 import { serverSettingId, createModel as serveSettingModel } from '@hcengineering/model-server-setting'
 import { serverTagsId, createModel as serverTagsModel } from '@hcengineering/model-server-tags'
 import { serverTaskId, createModel as serverTaskModel } from '@hcengineering/model-server-task'
@@ -117,6 +118,7 @@ import { billingId, createModel as billingModel } from '@hcengineering/model-bil
 import chat, { chatId, createModel as chatModel } from '@hcengineering/model-chat'
 import { communicationId, createModel as communicationModel } from '@hcengineering/model-communication'
 import { emojiId, createModel as emojiModel } from '@hcengineering/model-emoji'
+import { gifId, createModel as gifModel } from '@hcengineering/model-gif'
 import { inboxId, createModel as inboxModel } from '@hcengineering/model-inbox'
 import { presenceId, createModel as presenceModel } from '@hcengineering/model-presence'
 import { pulseId, createModel as pulseModel } from '@hcengineering/model-pulse'
@@ -308,7 +310,7 @@ export default function buildModel (): Builder {
       trackerModel,
       trackerId,
       {
-        label: tracker.string.ConfigLabel,
+        label: tracker.string.ProjectsApplication,
         description: tracker.string.ConfigDescription,
         enabled: true,
         beta: false,
@@ -402,7 +404,7 @@ export default function buildModel (): Builder {
       processModel,
       processId,
       {
-        label: processes.string.ConfigLabel,
+        label: processes.string.Processes,
         description: processes.string.ConfigDescription,
         enabled: true,
         beta: false,
@@ -493,6 +495,7 @@ export default function buildModel (): Builder {
     [inboxModel, inboxId],
     [achievementModel, achievementId],
     [emojiModel, emojiId],
+    [gifModel, gifId],
     [communicationModel, communicationId],
     [mailModel, mailId],
     [
@@ -553,6 +556,7 @@ export default function buildModel (): Builder {
     [serverHrModel, serverHrId],
     [serverNotificationModel, serverNotificationId],
     [serverRequestModel, serverRequestId],
+    [serverRatingModel, serverRatingId],
     [serverViewModel, serverViewId],
     [serverActivityModel, serverActivityId],
     [serverDocumentModel, serverDocumentId],

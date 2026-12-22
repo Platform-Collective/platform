@@ -77,6 +77,8 @@
     "Ordering": "Ordenação",
     "InitialListSize": "Tamanho inicial da lista",
     "Manual": "Manual",
+    "Ascending": "Crescente",
+    "Descending": "Decrescente",
     "FilteredViews": "Visualizações filtradas",
     "NewFilteredView": "Nova visualização com filtros",
     "FilteredViewName": "Nome da visualização com filtros",
@@ -117,6 +119,7 @@
     "TableCopiedToClipboard": "Tabela copiada para área de transferência",
     "TableCopyFailed": "Falha ao copiar tabela para área de transferência",
     "PublicView": "Público",
+    "OverwriteWithCurrentFilters": "Sobrescrever com os filtros e o tipo de visualização atuais",
     "ChooseIcon": "Escolher ícone",
     "IconColor": "Escolher cor do ícone",
     "IconCategory": "Ícone",
@@ -157,6 +160,8 @@
     "AllowAttributeChanges": "Permitir alterações: ",
     "RelationshipTable": "Tabela de relacionamentos",
     "FilterOverflowBadge": "+{count}",
+    "PreviousItem": "Item anterior",
+    "NextItem": "Próximo item",
     "AddFilter": "Adicionar filtro",
     "HiddenFilters": "Filtros ocultos"
   }
