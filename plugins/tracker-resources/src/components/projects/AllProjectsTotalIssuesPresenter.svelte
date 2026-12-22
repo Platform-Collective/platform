@@ -12,7 +12,9 @@
       ? tracker.string.TotalIssuesExactTooltip
       : summary?.state === 'hidden'
         ? tracker.string.ProjectIssuesNotVisible
-        : summary?.state === 'error'
+        : summary?.state === 'limited'
+          ? tracker.string.IssueMetricsLimited
+          : summary?.state === 'error'
           ? tracker.string.IssueSummaryFailed
           : view.string.Loading
 </script>

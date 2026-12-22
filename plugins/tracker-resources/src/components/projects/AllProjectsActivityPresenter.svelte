@@ -16,7 +16,9 @@
       ? getEmbeddedLabel(date.toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }))
       : summary?.state === 'hidden'
         ? tracker.string.ProjectIssuesNotVisible
-        : summary?.state === 'error'
+        : summary?.state === 'limited'
+          ? tracker.string.IssueMetricsLimited
+          : summary?.state === 'error'
           ? tracker.string.IssueSummaryFailed
           : summary?.state === 'exact'
             ? undefined

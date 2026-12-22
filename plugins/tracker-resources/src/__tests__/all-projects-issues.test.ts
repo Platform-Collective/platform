@@ -56,3 +56,15 @@ it('preserves query failures as unknown counts and skips work for superseded req
   expect(findAll).not.toHaveBeenCalled()
   expect(await loadProjectIssueSummaries(client, [empty], () => true)).toEqual(new Map([[empty, { state: 'error' }]]))
 })
+
+it('stops splitting oversized results at the request budget and marks unresolved projects', async () => {
+  const ids = Array.from({ length: 64 }, (_, index) => String(index) as Ref<Project>)
+  const findAll = jest.fn().mockResolvedValue(Object.assign([issue(ids[0], 50)], { total: 3 }))
+  const client = { findAll } as unknown as Pick<Client, 'findAll'>
+  const result = await loadProjectIssueSummaries(client, ids, () => true, 1)
+
+  expect(findAll).toHaveBeenCalledTimes(31)
+  expect(result.size).toBe(ids.length)
+  expect(result.get(ids[0])).toEqual({ state: 'exact', count: 3, timestamp: 50 })
+  expect(result.get(ids[ids.length - 1])).toEqual({ state: 'limited' })
+})

@@ -10,19 +10,28 @@ interface ProjectIssueMetrics {
   timestamp?: number
 }
 
-export type ProjectIssueSummary = ProjectIssueMetrics | { state: 'hidden' | 'error' }
+export type ProjectIssueSummary = ProjectIssueMetrics | { state: 'hidden' | 'error' | 'limited' }
+
+const MAX_BATCH_REQUESTS = 31
 
 /** Load total counts and latest issue activity in the same projected query. */
 export async function loadProjectIssueSummaries (
   client: Pick<Client, 'findAll'>,
   projects: Array<Ref<Project>>,
   isCurrent: () => boolean,
-  limit = 5000
+  limit = 2000
 ): Promise<Map<Ref<Project>, ProjectIssueSummary>> {
   const summaries = new Map<Ref<Project>, ProjectIssueSummary>()
   const pending = [projects]
+  let requests = 0
   for (let batch = pending.pop(); batch !== undefined && isCurrent(); batch = pending.pop()) {
     if (batch.length === 0) continue
+    // Keep requests bounded when many projects exceed the limit even after splitting.
+    if (requests === MAX_BATCH_REQUESTS) {
+      for (const id of batch) summaries.set(id, { state: 'limited' })
+      continue
+    }
+    requests++
     const [project] = batch
     try {
       const issues = await client.findAll<Issue>(

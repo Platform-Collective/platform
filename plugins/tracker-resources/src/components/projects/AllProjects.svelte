@@ -152,11 +152,18 @@
       ? undefined
       : getViewOptions(viewlet, $viewOptionStore, getDefaultViewOptions(viewlet.viewOptions))
   $: orderBy = viewOptions?.orderBy ?? (['name', SortingOrder.Ascending] as const)
-  $: scheduleIssueSummaries(filteredProjects)
   $: sortedProjects = sortProjects(filteredProjects, orderBy[0], orderBy[1], issueSummaries)
   $: sections = groupProjects(sortedProjects, me, favoriteIds)
   $: grouped = viewlet?.descriptor === view.viewlet.List
   $: compact = $deviceInfo.isMobile || (contentWidth !== undefined && contentWidth < 700)
+
+  $: showIssueMetrics =
+    compact ||
+    grouped ||
+    orderBy[0] === 'totalIssues' ||
+    orderBy[0] === 'lastActivity' ||
+    models.some((attribute) => ['totalIssues', 'lastActivity'].includes(columnId(attribute)))
+  $: scheduleIssueSummaries(showIssueMetrics ? filteredProjects : [])
 
   $: tableMinWidth = models.reduce((width, attribute) => width + (columnWidth(attribute) || 180), 24)
 
@@ -192,7 +199,7 @@
 
   function scheduleIssueSummaries(displayed: Project[]): void {
     const ids = displayed
-      .filter((project) => project.members.includes(me))
+      .filter((project) => (project.members ?? []).includes(me))
       .map((project) => project._id)
       .sort()
     const key = ids.join('\u0000')
@@ -222,7 +229,7 @@
     project: Project,
     summaries: ReadonlyMap<Ref<Project>, ProjectIssueSummary>
   ): ProjectIssueSummary | undefined {
-    return project.members.includes(me) ? summaries.get(project._id) : { state: 'hidden' }
+    return (project.members ?? []).includes(me) ? summaries.get(project._id) : { state: 'hidden' }
   }
 
   function showError(): void {

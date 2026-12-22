@@ -791,6 +791,7 @@ const pluginState = plugin(trackerId, {
     TotalIssues: '' as IntlString,
     TotalIssuesExactTooltip: '' as IntlString,
     ProjectIssuesNotVisible: '' as IntlString,
+    IssueMetricsLimited: '' as IntlString,
     IssueSummaryFailed: '' as IntlString,
     NoIssues: '' as IntlString,
     NoProjectsFound: '' as IntlString,
