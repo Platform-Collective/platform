@@ -178,6 +178,12 @@
     }
   }
 
+  // The read-only avatar is not a disabled button, because that would not show its tooltip.
+  function avatarClick(ev: MouseEvent): void {
+    if (readonly) ev.stopPropagation()
+    else _click(ev)
+  }
+
   $: hideIcon = size === 'x-large' || (size === 'large' && kind !== 'link')
 </script>
 
@@ -215,11 +221,7 @@
       tabindex={readonly ? -1 : 0}
       use:tooltip={getPersonLabelTooltip(client, tooltipLabels, selected)}
       on:focus={() => focusManager?.setFocus(idx)}
-      on:click={(ev) => {
-        // A disabled button would not show its tooltip.
-        if (readonly) ev.stopPropagation()
-        else _click(ev)
-      }}
+      on:click={avatarClick}
     >
       <EmployeePresenter
         value={selected}
