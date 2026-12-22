@@ -55,7 +55,7 @@
     "PushNotificationsDescription": "Receba notificações pessoais no desktop.",
     "Sound": "Som",
     "SoundNotificationsDescription": "Receba notificações sonoras para eventos.",
-    "CommonNotificationCollectionAdded": "{senderName} adicionou {collection}",
+    "CommonNotificationCollectionAdded":  "{senderName} adicionou {collection}",
     "CommonNotificationCollectionRemoved": "{senderName} removeu {collection}",
     "NoAccessToObject": "Você não tem mais acesso a este objeto",
     "ViewIn": "Ver em {app}",
