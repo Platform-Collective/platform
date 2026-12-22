@@ -7,6 +7,7 @@ import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { ScriptTarget, transpileModule } from 'typescript'
+import { runInNewContext } from 'vm'
 import { normalizeIssueTitle } from '../issue-title'
 
 const issueClass = 'tracker:class:Issue'
@@ -153,6 +154,7 @@ export function loadCreateIssueForm (workspace: IssueWorkspace): {
         for (const [fileId, file] of attachments) {
           await op.addCollection(attachmentClass, space, id, issueClass, 'attachments', file, fileId)
         }
+        attachments.clear()
       },
       removeDraft: jest.fn()
     },
@@ -172,15 +174,16 @@ export function loadCreateIssueForm (workspace: IssueWorkspace): {
     resetObject: jest.fn(),
     setPlatformStatus: jest.fn(),
     unknownError: jest.fn(),
+    Error,
     PlatformError,
     platform
   }
 
-  const makeForm = new Function(
-    ...Object.keys(context),
+  const form = runInNewContext(
     `let createdIssueId, copyingAttachments, isAssigneeTouched;
     ${outputText}
-    return { save: createIssue, closeId: () => createdIssueId };`
-  ) as (...values: unknown[]) => { save: () => Promise<void>, closeId: () => Ref<Issue> | undefined }
-  return { ...makeForm(...Object.values(context)), object, attachments, saveChildren }
+    ({ save: createIssue, closeId: () => createdIssueId });`,
+    context
+  ) as { save: () => Promise<void>, closeId: () => Ref<Issue> | undefined }
+  return { ...form, object, attachments, saveChildren }
 }

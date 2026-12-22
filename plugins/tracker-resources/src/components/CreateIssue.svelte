@@ -86,7 +86,6 @@
   import { ObjectBox } from '@hcengineering/view-resources'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
-  import type { IssueCreationDraft, IssueSentContent } from '../issue-create-progress'
   import { fillIssueDefaults } from '../issue-defaults'
   import {
     findUnassignedDraftChild,
@@ -111,6 +110,7 @@
   import EstimationEditor from './issues/timereport/EstimationEditor.svelte'
   import MilestoneSelector from './milestones/MilestoneSelector.svelte'
   import ProjectPresenter from './projects/ProjectPresenter.svelte'
+  import type { IssueCreationDraft, IssueSentContent } from '../issue-create-progress'
 
   export let space: Ref<Project> | undefined
   export let status: Ref<IssueStatus> | undefined = undefined
@@ -165,6 +165,8 @@
 
   let template: IssueTemplate | undefined = undefined
   const templateQuery = createQuery()
+
+  kind = draft?.sent?.kind ?? kind
 
   function objectChange(object: IssueDraft, empty: any): void {
     if (shouldSaveDraft) {
@@ -797,6 +799,7 @@
         title: value.title,
         identifier: value.identifier,
         description: value.description,
+        kind,
         values,
         attachments: stagedFiles,
         sourceAttachments,
@@ -815,7 +818,9 @@
           previous === undefined ||
           !(err instanceof PlatformError) ||
           err.status.code !== platform.status.Forbidden
-        ) throw err
+        ) {
+          throw err
+        }
         const found = await findCreatedIssue(previous)
         if (found === undefined || found === false) throw err
         object.sent = previous

@@ -2,6 +2,7 @@
 
 import type { Attachment } from '@hcengineering/attachment'
 import type { AttachedData, Markup, Ref } from '@hcengineering/core'
+import type { TaskType } from '@hcengineering/task'
 import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
 
 export interface IssueSentContent {
@@ -10,6 +11,7 @@ export interface IssueSentContent {
   title: string
   identifier: string
   description: Issue['description']
+  kind: Ref<TaskType>
   values: string
   attachments: Attachment[]
   sourceAttachments: Array<Attachment['file']>
