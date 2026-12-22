@@ -302,6 +302,110 @@ describe('NotificationsHandler', () => {
   })
 
   it.each([
+    { failureClass: tracker.class.Project },
+    { failureClass: chunter.class.ChatMessage }
+  ])('retries a failed shared read for the next recipient ($failureClass)', async ({ failureClass }) => {
+    const recipients = [RECIPIENT, SECOND_RECIPIENT]
+    mockGetReceiversInfo.mockResolvedValue(
+      recipients.map((account) => ({ account, socialIds: [`${account}-social`] }))
+    )
+    mockGetEmployeeByAcc.mockImplementation(async (_control: unknown, account: AccountUuid) => ({
+      _id: `employee-${account}`
+    }))
+    const message = {
+      _id: 'retry-comment',
+      _class: chunter.class.ChatMessage,
+      attachedTo: ISSUE,
+      space: PROJECT,
+      attachedToClass: ISSUE_CLASS,
+      message: JSON.stringify({
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Current event' }] }]
+      }),
+      modifiedBy: core.account.System,
+      createdOn: 50,
+      modifiedOn: 50
+    }
+    const txs = recipients.map((user, index) => {
+      const tx = makeNotification(`retry-notification-${index}`, 'tracker:notification:Issue_comment')
+      Object.assign(tx.attributes, { attachedTo: message._id, objectClass: ISSUE_CLASS, user })
+      tx.objectClass = notification.class.ActivityInboxNotification
+      return tx
+    })
+    const contextCache = new Map([
+      [CACHE_KEY, new Map(txs.map((tx) => [tx.objectId, [gmail.providers.EmailNotificationProvider]]))]
+    ])
+    const readClasses: string[] = []
+    let failureRemaining = true
+    const findAll = jest.fn(async (_ctx, clazz: string) => {
+      readClasses.push(clazz)
+      if (clazz === failureClass && failureRemaining) {
+        failureRemaining = false
+        throw new Error('Temporary read failure')
+      }
+      if (clazz === ISSUE_CLASS) {
+        return [{ _id: ISSUE, _class: ISSUE_CLASS, space: PROJECT, identifier: 'MAIL-22', title: 'Topic' }]
+      }
+      if (clazz === activity.class.ActivityMessage) return [message]
+      if (clazz === tracker.class.Project) {
+        return [{ _id: PROJECT, members: recipients, archived: false }]
+      }
+      if (clazz === chunter.class.ChatMessage) {
+        return [
+          {
+            _id: 'recovered-comment',
+            _class: chunter.class.ChatMessage,
+            space: PROJECT,
+            attachedTo: ISSUE,
+            attachedToClass: ISSUE_CLASS,
+            createdOn: 40,
+            modifiedOn: 40,
+            modifiedBy: COMMENT_AUTHOR,
+            message: JSON.stringify({
+              type: 'doc',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Recovered history' }] }]
+            })
+          }
+        ]
+      }
+      if (clazz === contact.class.SocialIdentity) {
+        return [{ _id: COMMENT_AUTHOR, _class: contact.class.SocialIdentity, attachedTo: 'comment-person' }]
+      }
+      if (clazz === contact.class.Person) {
+        return [{ _id: 'comment-person', _class: contact.class.Person, name: 'Author,Example' }]
+      }
+      return []
+    })
+    const control = {
+      ctx: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
+      contextCache,
+      lowLevel: {
+        rawFindAll: jest.fn(async (_domain: string, query: Record<string, unknown>) => [
+          { value: `${String(query.attachedTo).replace('employee-', '')}@example.test` }
+        ])
+      },
+      findAll,
+      hierarchy: { isDerived: (clazz: unknown, parent: unknown) => clazz === parent },
+      modelDb: { getObject: jest.fn() }
+    } as unknown as TriggerControl
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler(txs, control)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const mails: Array<{ to: string[], text: string }> = fetchMock.mock.calls.map((call) =>
+      JSON.parse(call[1].body as string)
+    )
+    expect(mails.find((mail) => mail.to[0] === EMAIL)?.text).not.toContain('Earlier activity')
+    expect(mails.find((mail) => mail.to[0] === 'second-recipient@example.test')?.text).toContain(
+      'Recovered history'
+    )
+    expect(readClasses.filter((clazz) => clazz === failureClass)).toHaveLength(2)
+  })
+
+  it.each([
     { previous: 'todo', history: true, member: true, expected: 'Status: Todo → In progress' },
     { previous: undefined, history: false, member: true, expected: 'Status: In progress' },
     { previous: undefined, history: true, member: false, expected: 'Status: In progress' },
