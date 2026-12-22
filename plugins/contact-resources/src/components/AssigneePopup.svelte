@@ -114,6 +114,16 @@
     categoriesRun++
   })
 
+  // Once someone points at the list, its rows must not move away from under the pointer until the next search
+  let keepOrder = false
+  $: allowReorder(search)
+  function allowReorder(_search: string): void {
+    keepOrder = false
+  }
+  function holdOrder(): void {
+    keepOrder = true
+  }
+
   $: void updateCategories(objects, categories)
 
   async function updateCategories(objects: Contact[], categories: AssigneeCategory[] | undefined): Promise<void> {
@@ -150,9 +160,16 @@
       }
     }
 
+    let order: Ref<Person>[] = [...groups.keys()]
+    if (keepOrder) {
+      const shown = contacts.map((e) => e._id).filter((ref) => groups.has(ref))
+      for (const ref of shown) groups.set(ref, personGroups.get(ref) ?? contact.string.CategoryOther)
+      order = [...new Set([...shown, ...order])]
+    }
+
     const highlighted = contacts[selection]?._id
     personGroups = groups
-    contacts = [...groups.keys()].flatMap((ref) => byId.get(ref) ?? [])
+    contacts = order.flatMap((ref) => byId.get(ref) ?? [])
 
     // Keep the highlighted person, not the row number
     const index = Math.max(
@@ -226,9 +243,16 @@
       on:change
     />
   </div>
-  <div class="scroll">
+  <div class="scroll" on:pointermove={holdOrder} on:pointerdown={holdOrder} on:focusin={holdOrder}>
     <div class="box">
-      <ListView bind:this={list} count={contacts.length} bind:selection>
+      <!-- Rows follow the person, so a press never ends on someone who took over the row -->
+      <ListView
+        bind:this={list}
+        count={contacts.length}
+        items={contacts}
+        getKey={(row) => contacts[row]._id}
+        bind:selection
+      >
         <svelte:fragment slot="category" let:item>
           {#if showCategories}
             {@const obj = toAny(contacts[item])}

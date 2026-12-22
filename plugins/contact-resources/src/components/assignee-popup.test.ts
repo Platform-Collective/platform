@@ -345,3 +345,77 @@ describe('AssigneePopup groups', () => {
     expect(popup.loading()).toBe(false)
   })
 })
+
+describe('AssigneePopup rows', () => {
+  const buttons = (): HTMLButtonElement[] =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('button.menu-item'))
+  const buttonOf = (it: Person): HTMLButtonElement =>
+    buttons().find((button) => button.querySelector(`[data-row="${it._id}"]`) !== null) as HTMLButtonElement
+  const pointer = (target: HTMLElement, type: string): void => {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true }))
+  }
+
+  it('assigns the person under the pointer when the suggestions arrive before the click', async () => {
+    const group = controlledGroup('members')
+    const popup = await open({ categories: [group] })
+    await popup.answer(everyone)
+    pointer(buttonOf(bob), 'pointermove')
+
+    group.calls.at(-1)?.resolve([dora._id])
+    await popup.settle()
+    // The pointer has not moved, so it is still over the second row
+    buttons()[1].click()
+    await popup.settle()
+
+    expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+
+  it('groups the people again for the next search', async () => {
+    const group = controlledGroup('members')
+    const popup = await open({ categories: [group] })
+    await popup.answer(everyone)
+    pointer(buttonOf(bob), 'pointermove')
+    await popup.type('smith')
+    await popup.answer(everyone)
+
+    for (const call of group.calls) call.resolve([dora._id])
+    await popup.settle()
+
+    expect(popup.rows()).toEqual(['#members', 'dora', '#other', 'anna', 'bob', 'carl'])
+  })
+
+  it('assigns nobody when the pressed person disappears before the button is released', async () => {
+    const popup = await openLoaded(controlledGroup('members'))
+    const pressed = buttonOf(bob)
+    pointer(pressed, 'pointerdown')
+    await popup.answer([anna, carl, dora])
+    // A browser only reports a click when the button is released over the pressed element
+    if (buttons()[1] === pressed) pressed.click()
+    await popup.settle()
+
+    expect(popup.close).not.toHaveBeenCalled()
+  })
+
+  it('assigns nobody when the focused person disappears while Space is held', async () => {
+    const popup = await openLoaded(controlledGroup('members'))
+    const focused = buttonOf(bob)
+    focused.focus()
+    focused.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }))
+    await popup.answer([anna, carl, dora])
+    // A browser clicks the button on release if it still has the focus
+    if (document.activeElement === focused) focused.click()
+    await popup.settle()
+
+    expect(popup.close).not.toHaveBeenCalled()
+  })
+
+  it('keeps people selectable while a suggestion group never answers', async () => {
+    const popup = await open({ categories: [controlledGroup('members')] })
+    await popup.answer(everyone)
+
+    buttonOf(bob).click()
+    await popup.settle()
+
+    expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+})
