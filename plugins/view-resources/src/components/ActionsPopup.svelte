@@ -220,6 +220,8 @@
   }
 
   function onKeydown(key: KeyboardEvent): void {
+    if (activeAction?.actionPopup !== undefined) return
+
     if (key.code === 'ArrowUp') {
       key.stopPropagation()
       key.preventDefault()
