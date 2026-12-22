@@ -121,7 +121,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
   })
   modules.set('@hcengineering/platform', {
     getEmbeddedLabel: (value: string) => value,
-    getMetadata: (key: string) => key === 'Routes' ? new Map([['person', 'Person']]) : 'http://localhost',
+    getMetadata: (key: string) => (key === 'Routes' ? new Map([['person', 'Person']]) : 'http://localhost'),
     translateCB: (value: string, _params: unknown, _language: string, publish: (value: string) => void) => {
       publish(value)
     }
@@ -163,7 +163,9 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     employeeByIdStore: peopleById,
     getPersonTooltip: () => undefined
   })
-  modules.set(resolve(contacts, '../workspaceMemberStatus'), { workspaceMemberStatusByAccountStore: writable(new Map()) })
+  modules.set(resolve(contacts, '../workspaceMemberStatus'), {
+    workspaceMemberStatusByAccountStore: writable(new Map())
+  })
   modules.set(resolve(contacts, 'person/utils'), { getPreviewPopup: () => undefined })
   modules.set(resolve(contacts, 'Avatar.svelte'), { default: component('avatar', '<span data-testid="avatar"/>') })
   modules.set(resolve(tracker, '../plugin'), plugin)
@@ -259,12 +261,13 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     update,
     navigate,
     rules,
-    mountEditor: (props) => mount(load(resolve(tracker, 'issues/AssigneeEditor.svelte')).default as ComponentConstructor, {
-      object: issue,
-      avatarSize: 'card',
-      shouldShowName: false,
-      ...props
-    }),
+    mountEditor: (props) =>
+      mount(load(resolve(tracker, 'issues/AssigneeEditor.svelte')).default as ComponentConstructor, {
+        object: issue,
+        avatarSize: 'card',
+        shouldShowName: false,
+        ...props
+      }),
     publishLiveResult: (rows: OptionResult) => publishLiveResult?.(rows),
     mountPicker,
     mountTrigger,

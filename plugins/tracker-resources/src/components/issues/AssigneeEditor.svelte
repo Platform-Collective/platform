@@ -155,7 +155,9 @@
   let query: DocumentQuery<Employee>
   $: rulesQuery = getDocRules<Employee>(cdocs, 'assignee')
   $: query =
-    rulesQuery === undefined ? { _id: 'none' as Ref<Employee>, active: true } : { ...rulesQuery.fieldQuery, active: true }
+    rulesQuery === undefined
+      ? { _id: 'none' as Ref<Employee>, active: true }
+      : { ...rulesQuery.fieldQuery, active: true }
 </script>
 
 {#if _object}
@@ -212,7 +214,9 @@
         placeholderLabel: tracker.string.Unassigned,
         direction: tooltipAlignment
       }}
-      on:change={({ detail }) => { void handleAssigneeChanged(detail) }}
+      on:change={({ detail }) => {
+        void handleAssigneeChanged(detail)
+      }}
     />
   {/if}
 {/if}
