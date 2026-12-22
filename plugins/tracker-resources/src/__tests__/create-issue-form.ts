@@ -167,7 +167,7 @@ export function loadCreateIssueForm (
       _progress: unknown,
       requireAll: boolean
     ) => ({
-      attachments: requireAll === true ? files.map((file) => ({ ...file, file: generateId() })) : [],
+      attachments: requireAll ? files.map((file) => ({ ...file, file: generateId() })) : [],
       description: description ?? object.description
     }),
     validateIssueDraftAssignees: jest.fn(),
