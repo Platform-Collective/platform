@@ -58,7 +58,7 @@
     "RequestCreated": "Wniosek utworzony",
     "RequestUpdated": "Wniosek zaktualizowany",
     "RequestRemoved": "Wniosek usunięty",
-    "ConfigLabel": "Zasoby ludzkie (w testach)",
+    "ConfigLabel": "Zasoby ludzkie",
     "ConfigDescription": "Zarządzaj działami i harmonogramami pracy pracowników.",
     "WorkingDays": "Dni robocze",
     "ReportedDays": "Zgłoszone dni",
