@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Employee } from '@hcengineering/contact'
+  import { Employee, Person } from '@hcengineering/contact'
   import core, { AccountUuid, AnyAttribute, DocumentQuery, notEmpty, Ref, Space } from '@hcengineering/core'
   import { ButtonKind, IconSize } from '@hcengineering/ui'
   import { employeeRefByAccountUuidStore, PersonLabelTooltip } from '..'
@@ -32,6 +32,10 @@
       return value
     }
     return employee
+  }
+
+  function handleAssigneeChange(event: CustomEvent<Ref<Person> | null>): void {
+    onChange?.(event.detail as Ref<Employee> | null)
   }
 
   let query: DocumentQuery<Employee> = {
@@ -92,7 +96,7 @@
     justify="left"
     {shouldShowName}
     {avatarSize}
-    on:change={({ detail }) => onChange?.(detail as Ref<Employee> | null)}
+    on:change={handleAssigneeChange}
     on:accent-color
   />
 {:else}
