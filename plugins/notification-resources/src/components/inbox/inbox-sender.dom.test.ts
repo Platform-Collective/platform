@@ -181,12 +181,31 @@ describe.each([
       expect(target.textContent).toContain('Current sender')
       expect(target.textContent).not.toContain(fallback)
       expect(target.querySelector('time')?.textContent).toBe(String(timestamp))
-      if (!grouped) {
-        const click = jest.fn()
-        component.$on('click', click)
-        target.querySelector('.root')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-        expect(click).toHaveBeenCalledTimes(1)
-      }
+      const click = jest.fn()
+      if (grouped) target.addEventListener('click', click)
+      else component.$on('click', click)
+      const row = target.querySelector(grouped ? '.message-preview-template' : '.root')
+      row?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      expect(click).toHaveBeenCalledTimes(1)
+    } finally {
+      component.$destroy()
+    }
+  })
+
+  it('keeps the active row label when an earlier lookup resolves late', async () => {
+    const { target, component, settle, respond } = mountPreview(grouped, 900, 'Saved Alice')
+    try {
+      await settle()
+      expect(target.textContent).toContain('Saved Alice')
+      component.$set({ value: row('bob', 'Saved Bob') })
+      await settle()
+      expect(target.textContent).toContain('Saved Bob')
+      respond('bob', { name: 'Current Bob' })
+      await settle()
+      respond('alice', { name: 'Current Alice' })
+      await settle()
+      expect(target.textContent).toContain('Current Bob')
+      expect(target.textContent).not.toContain('Current Alice')
     } finally {
       component.$destroy()
     }
