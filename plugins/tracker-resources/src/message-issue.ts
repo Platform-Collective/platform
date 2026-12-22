@@ -315,10 +315,10 @@ export async function copyMessageAttachments (
     return {
       attachments: requireAll
         ? selectedAttachments.map((file) => {
-          const copy = decisions.get(file.file)?.copy
-          if (copy === undefined) throw new Error('Missing attachment copy')
-          return { ...file, file: copy.file, size: copy.size }
-        })
+            const copy = decisions.get(file.file)?.copy
+            if (copy === undefined) throw new Error('Missing attachment copy')
+            return { ...file, file: copy.file, size: copy.size }
+          })
         : attachments,
       description: jsonToMarkup(doc),
       sizeOmissions

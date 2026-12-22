@@ -52,19 +52,21 @@ describe('create issue after an unconfirmed save', () => {
     const [saved] = workspace.issues
     const draft: IssueCreationDraft = {
       ...form.object,
-      sent: [{
-        id: saved._id,
-        project: saved.space,
-        title: saved.title,
-        identifier: saved.identifier,
-        kind: form.kind,
-        description: null,
-        values: form.values(),
-        attachments: [],
-        sourceAttachments: [],
-        copiedAttachments: [],
-        copiedDescription: form.object.description
-      }]
+      sent: [
+        {
+          id: saved._id,
+          project: saved.space,
+          title: saved.title,
+          identifier: saved.identifier,
+          kind: form.kind,
+          description: null,
+          values: form.values(),
+          attachments: [],
+          sourceAttachments: [],
+          copiedAttachments: [],
+          copiedDescription: form.object.description
+        }
+      ]
     }
 
     const reopened = loadCreateIssueForm(workspace, draft)

@@ -328,9 +328,10 @@
     template = undefined
     duplicateSource = undefined
     const { _id, sent } = object
-    object = preserveAttempt && sent !== undefined
-      ? { ...getDefaultObject(_id, true), sent }
-      : getDefaultObject(undefined, true)
+    object =
+      preserveAttempt && sent !== undefined
+        ? { ...getDefaultObject(_id, true), sent }
+        : getDefaultObject(undefined, true)
     if (!preserveAttempt) confirmedIssue = undefined
     fillDefaults(hierarchy, object, tracker.class.Issue)
   }
@@ -580,7 +581,10 @@
       sent.project === _space &&
       sent.fingerprint === digest &&
       sameIds(sent.sourceAttachments, sourceAttachments) &&
-      sameIds(sent.attachmentIds, stagedFiles.map((file) => file._id))
+      sameIds(
+        sent.attachmentIds,
+        stagedFiles.map((file) => file._id)
+      )
     )
   }
 
@@ -627,16 +631,21 @@
     if (
       box !== descriptionBox ||
       description !== object.description ||
-      !sameIds(files.map((file) => file._id), (box?.getAttachments() ?? []).map((file) => file._id))
+      !sameIds(
+        files.map((file) => file._id),
+        (box?.getAttachments() ?? []).map((file) => file._id)
+      )
     ) {
       await Promise.allSettled(copied.attachments.map((file) => deleteFile(file.file)))
       throw new Error(await translate(tracker.string.IssueSavedDraftChanged, {}, $themeStore.language))
     }
-    const copies = files.map((file, index): Attachment => ({
-      ...file,
-      ...copied.attachments[index],
-      _id: generateId<Attachment>()
-    }))
+    const copies = files.map(
+      (file, index): Attachment => ({
+        ...file,
+        ...copied.attachments[index],
+        _id: generateId<Attachment>()
+      })
+    )
     box?.replaceDraftAttachments(copies)
     object = { ...object, description: copied.description, sent: undefined }
     box?.setContent(copied.description)
@@ -887,8 +896,14 @@
       }
       if (
         values !== formValues() ||
-        !sameIds(sourceAttachments, messageAttachments.map((file) => file.file)) ||
-        !sameIds(sent.attachmentIds, (descriptionBox?.getAttachments() ?? []).map((file) => file._id))
+        !sameIds(
+          sourceAttachments,
+          messageAttachments.map((file) => file.file)
+        ) ||
+        !sameIds(
+          sent.attachmentIds,
+          (descriptionBox?.getAttachments() ?? []).map((file) => file._id)
+        )
       ) {
         throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
       }
