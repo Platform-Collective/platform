@@ -34,6 +34,23 @@ describe('gif node html round trip in the server kit', () => {
     expect(node?.attrs?.['file-id']).toBe('blob-1')
   })
 
+  // HTML export (email notifications, bridges, API clients) uses the shared gif node, which keeps
+  // src. Only the editor extension serializes the external URL as data-gif-src.
+  it('serializes an external gif with its src through the server kit', () => {
+    const doc: MarkupNode = {
+      type: MarkupNodeType.doc,
+      content: [
+        {
+          type: MarkupNodeType.paragraph,
+          content: [{ type: MarkupNodeType.gif, attrs: { src: 'https://media.giphy.example/a.gif' } }]
+        }
+      ]
+    }
+    const html = jsonToHTML(doc, [ServerKit])
+    expect(html).toContain('src="https://media.giphy.example/a.gif"')
+    expect(html).not.toContain('data-gif-src')
+  })
+
   it('still parses a plain img as an image node', () => {
     const back = htmlToJSON('<p><img src="https://example.com/a.png"></p>', [ServerKit])
     expect((back.content?.[0] as MarkupNode)?.content?.[0]?.type).toBe(MarkupNodeType.image)

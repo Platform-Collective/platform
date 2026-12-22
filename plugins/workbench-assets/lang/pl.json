@@ -24,6 +24,8 @@
     "OpenInNewTab": "Otwórz w nowej karcie",
     "NewVersionAvailable": "Nowa wersja jest dostępna",
     "PleaseUpdate": "Proszę zaktualizować",
+    "SessionExpiryWarning": "Sesja wkrótce wygaśnie",
+    "SessionExpiryWarningDescription": "Sesja wygaśnie za kilka minut. Zapisz niewysłaną pracę przed wylogowaniem.",
     "ServerUnderMaintenance": "Przystosowywanie przestrzeni roboczej do nowej wersji...",
     "WorkspaceCreating": "Trwa tworzenie...",
     "AccessDenied": "Przedmiot nie istnieje lub nie masz do niego dostępu.",
@@ -35,6 +37,8 @@
     "ConfigureWidgets": "Konfiguruj widżety",
     "Tab": "Karta",
     "WorkspaceIsArchived": "Przestrzeń robocza jest zarchiwizowana z powodu nieaktywności. Skontaktuj się z nami, żeby ją przywrócić...",
-    "WorkspaceIsMigrating": "Trwa aktualizacja przestrzeni roboczej. Proszę czekać..."
+    "WorkspaceIsMigrating": "Trwa aktualizacja przestrzeni roboczej. Proszę czekać...",
+    "FailedToLoadWorkspaces": "Nie udało się wczytać przestrzeni roboczych",
+    "NoWorkspacesFound": "Nie znaleziono przestrzeni roboczych"
   }
 }
