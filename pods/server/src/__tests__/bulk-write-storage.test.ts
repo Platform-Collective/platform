@@ -79,6 +79,8 @@ interface Card extends Doc {
   parentInfo?: Array<{ _id: Ref<Card>, _class: Ref<Class<Card>>, title: string }>
 }
 
+const compare = (a: string, b: string): number => a.localeCompare(b)
+
 interface GroupResult {
   status: string
   ids?: Ref<Doc>[]
@@ -100,7 +102,8 @@ beforeAll(() => {
     .getTxes()
     .filter((tx) => (tx as TxCreateDoc<Doc>).objectClass === serverCore.class.Trigger)
     .map((tx) => (tx as TxCreateDoc<Trigger>).attributes.trigger)
-  for (const plugin of new Set(triggers.map((id) => id.split(':')[0]))) {
+  // The document plugin has no triggers, but it finds the child documents of a removed document.
+  for (const plugin of new Set(['server-document', ...triggers.map((id) => id.split(':')[0])])) {
     const name = plugin === 'server-documents' ? 'server-controlled-documents' : plugin
     addLocation(plugin as Plugin, async () => requirePlugin(`@hcengineering/${name}-resources`))
   }
@@ -373,8 +376,9 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
     expect(response.status).toBe(200)
     await response.json()
     expect(await load(DOCUMENT_DOMAIN, [top, child, grandchild])).toEqual([])
-    expect((await load(DOCUMENT_DOMAIN, [other])).map(({ _id }) => _id)).toEqual([other])
-    // A document of the other teamspace below this tree would have been removed with it.
+    // Everything that the server accepted for the other teamspace has to survive the removal.
+    const kept = result.slice(1).flatMap(({ ids }) => ids ?? [])
+    expect((await load(DOCUMENT_DOMAIN, kept)).map(({ _id }) => _id).sort(compare)).toEqual([...kept].sort(compare))
     expect(result.map(({ status }) => status)).toEqual(['acknowledged', 'acknowledged', 'invalid'])
   })
 
