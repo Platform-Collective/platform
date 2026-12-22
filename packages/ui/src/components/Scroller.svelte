@@ -15,6 +15,7 @@
 <script lang="ts">
   import { themeStore as themeOptions } from '@hcengineering/theme'
   import { afterUpdate, beforeUpdate, createEventDispatcher, onDestroy, onMount } from 'svelte'
+  import { get } from 'svelte/store'
   import { resizeObserver } from '../resize'
   import { closeTooltip, tooltipstore } from '../tooltips'
   import type { FadeOptions, ScrollParams, MouseTargetEvent } from '../types'
@@ -67,6 +68,12 @@
       if (top !== 0) divScroll.scrollBy({ top, left: 0, behavior })
       if (left !== 0 || left !== undefined) divScroll.scrollBy({ top: 0, left, behavior })
     }
+  }
+
+  // Read when needed: a subscription would update every scroller of the page with each tooltip.
+  function closeTooltipOnScroll(): void {
+    const { label, component, kind } = get(tooltipstore)
+    if (label !== undefined || (component !== undefined && kind !== 'submenu')) closeTooltip()
   }
 
   const dispatch = createEventDispatcher()
@@ -263,11 +270,16 @@
           : mask === 'both' || mask === 'top'
             ? 2 * fz - (topCrop === 'bottom' ? topCropValue : topCrop === 'top' ? 2 * fz - topCropValue : 0)
             : 0
-      const gradient = `linear-gradient(
+      const bf = mask === 'both' || mask === 'bottom' ? 2 * fz : 0
+      // Without a faded edge there is no mask: even a solid one has the browser draw the whole content twice.
+      const gradient =
+        tf === 0 && bf === 0
+          ? ''
+          : `linear-gradient(
         0deg,
         rgba(0, 0, 0, 1) ${shiftBottom}px,
         rgba(0, 0, 0, 0) ${shiftBottom}px,
-        rgba(0, 0, 0, 1) ${shiftBottom + (mask === 'both' || mask === 'bottom' ? 2 * fz : 0)}px,
+        rgba(0, 0, 0, 1) ${shiftBottom + bf}px,
         rgba(0, 0, 0, 1) calc(100% - ${th + tf}px),
         rgba(0, 0, 0, 0) calc(100% - ${th}px),
         rgba(0, 0, 0, 1) calc(100% - ${th}px)
@@ -275,12 +287,17 @@
       divScroll.style.webkitMaskImage = gradient
     }
     if (divHScroll && horizontal && !noFade) {
-      const gradientH = `linear-gradient(
+      const lf = maskH === 'both' || maskH === 'right' ? 2 * fz : 0
+      const rf = maskH === 'both' || maskH === 'left' ? 2 * fz : 0
+      const gradientH =
+        lf === 0 && rf === 0
+          ? ''
+          : `linear-gradient(
         90deg,
         rgba(0, 0, 0, 1) ${shiftLeft}px,
         rgba(0, 0, 0, 0) ${shiftLeft}px,
-        rgba(0, 0, 0, 1) ${shiftLeft + (maskH === 'both' || maskH === 'right' ? 2 * fz : 0)}px,
-        rgba(0, 0, 0, 1) calc(100% - ${shiftRight + (maskH === 'both' || maskH === 'left' ? 2 * fz : 0)}px),
+        rgba(0, 0, 0, 1) ${shiftLeft + lf}px,
+        rgba(0, 0, 0, 1) calc(100% - ${shiftRight + rf}px),
         rgba(0, 0, 0, 0) calc(100% - ${shiftRight}px),
         rgba(0, 0, 0, 1) calc(100% - ${shiftRight}px)
       )`
@@ -612,12 +629,7 @@
         if (onScroll) {
           onScroll({ autoScrolling: autoscroll && scrolling })
         }
-        if (
-          $tooltipstore.label !== undefined ||
-          ($tooltipstore.component !== undefined && $tooltipstore.kind !== 'submenu')
-        ) {
-          closeTooltip()
-        }
+        closeTooltipOnScroll()
         clearTimeout(scrollTimer)
         isScrolling = true
         scrollTimer = setTimeout(() => {

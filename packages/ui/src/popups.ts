@@ -1,11 +1,12 @@
 import { getResource } from '@hcengineering/platform'
 import { type ComponentType } from 'svelte'
-import { derived, get } from 'svelte/store'
+import { derived, get, type Readable } from 'svelte/store'
 import type {
   AnyComponent,
   AnySvelteComponent,
   DeviceOptions,
   HorizontalAlignment,
+  LabelAndProps,
   PopupAlignment,
   PopupOptions,
   PopupPositionElement,
@@ -44,13 +45,28 @@ export interface PopupResult {
   update: (props: Record<string, any>) => void
 }
 
-export const popupstore = derived(modalStore, (modals) => {
-  return modals.filter((m) => m.type === 'popup') as CompAndProps[]
-})
+const sameItems = <T>(left: T[], right: T[]): boolean =>
+  left.length === right.length && left.every((item, index) => item === right[index])
 
-export const dockStore = derived(modalStore, (modals) => {
-  return (modals.filter((m) => m.type === 'popup') as CompAndProps[]).find((popup: CompAndProps) => popup.dock)
-})
+/**
+ * The open popups. Tooltips share the modal store and come and go with every move of the pointer; a change of
+ * tooltips alone does not reach the subscribers of the popups.
+ */
+export const popupstore: Readable<CompAndProps[]> = {
+  subscribe: (run) => {
+    let known: { popups: CompAndProps[], tooltips: LabelAndProps[] } | undefined
+    return modalStore.subscribe((modals) => {
+      const popups = modals.filter((m): m is CompAndProps => m.type === 'popup')
+      const tooltips = modals.filter((m): m is LabelAndProps => m.type === 'tooltip')
+      const tooltipsOnly =
+        known !== undefined && sameItems(popups, known.popups) && !sameItems(tooltips, known.tooltips)
+      known = { popups, tooltips }
+      if (!tooltipsOnly) run(popups)
+    })
+  }
+}
+
+export const dockStore = derived(popupstore, (popups) => popups.find((popup) => popup.dock))
 
 export function updatePopup (id: string, props: Partial<CompAndProps>): void {
   modalStore.update((modals) => {
