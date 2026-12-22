@@ -261,7 +261,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
   }
 
   async function flush (): Promise<void> {
-    for (let i = 0; i < 10; i++) await tick()
+    for (let i = 0; i < 20; i++) await tick()
   }
 
   return {
