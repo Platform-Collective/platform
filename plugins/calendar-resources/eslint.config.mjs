@@ -10,6 +10,9 @@ export default [
           allowDefaultProject: ['eslint.config.mjs', 'jest.config.js', 'test/*.cjs']
         }
       }
+    },
+    rules: {
+      'svelte/no-inner-declarations': 'off'
     }
   }
 ]
