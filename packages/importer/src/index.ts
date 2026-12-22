@@ -20,6 +20,7 @@ export * from './docx/docx'
 export * from './docx/preprocessors'
 
 export type * from './importer/uploader'
+export * from './importer/bulkCreator'
 export * from './importer/storageUploader'
 export * from './importer/frontUploader'
 export type * from './importer/logger'

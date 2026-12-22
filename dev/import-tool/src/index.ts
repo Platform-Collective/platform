@@ -14,12 +14,14 @@
 //
 import { concatLink, type PersonId, pickPrimarySocialId, TxOperations } from '@hcengineering/core'
 import {
+  type BulkEndpoint,
   ClickupImporter,
   defaultDocumentPreprocessors,
   DocumentConverter,
   type DocumentConverterOptions,
   type FileUploader,
   FrontFileUploader,
+  HttpBulkCreator,
   HulyFormatImporter,
   importNotion,
   type Logger
@@ -65,7 +67,7 @@ export function importTool (): void {
   async function authorize (
     credentials: CredentialOptions,
     workspaceUrl: string,
-    f: (client: TxOperations, uploader: FileUploader) => Promise<void>
+    f: (client: TxOperations, uploader: FileUploader, target: BulkEndpoint) => Promise<void>
   ): Promise<void> {
     let auth: ImportCredentials
     try {
@@ -123,7 +125,11 @@ export function importTool (): void {
       selectedWs.token
     )
     try {
-      await f(client, fileUploader)
+      await f(client, fileUploader, {
+        endpoint: selectedWs.endpoint,
+        workspace: selectedWs.workspace,
+        token: selectedWs.token
+      })
     } catch (err: any) {
       console.error(err)
     }
@@ -185,10 +191,12 @@ export function importTool (): void {
     .option('-p, --password <password>', 'password')
     .option('--token <token>', `API token, used instead of user and password (or set ${API_TOKEN_ENV})`)
     .requiredOption('-w, --workspace <workspace>', 'workspace url where the documents should be imported to')
+    .option('--bulk', 'create teamspace documents in batches, needs a server with the bulk write endpoint')
     .action(async (dir: string, cmd) => {
-      const { workspace, user, password, token } = cmd
-      await authorize({ user, password, token }, workspace, async (client, uploader) => {
-        const importer = new HulyFormatImporter(client, uploader, new ConsoleLogger())
+      const { workspace, user, password, token, bulk } = cmd
+      await authorize({ user, password, token }, workspace, async (client, uploader, target) => {
+        const bulkCreator = bulk === true ? new HttpBulkCreator(client, target) : undefined
+        const importer = new HulyFormatImporter(client, uploader, new ConsoleLogger(), undefined, bulkCreator)
         await importer.importFolder(dir)
       })
     })
