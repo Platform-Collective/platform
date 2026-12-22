@@ -22,7 +22,8 @@ import {
   FrontFileUploader,
   HulyFormatImporter,
   importNotion,
-  type Logger
+  type Logger,
+  sanitizeLogText
 } from '@hcengineering/importer'
 import { setMetadata } from '@hcengineering/platform'
 import serverClientPlugin, { createClient, getAccountClient } from '@hcengineering/server-client'
@@ -35,15 +36,15 @@ import { API_TOKEN_ENV, type CredentialOptions, resolveCredentials } from './cre
 
 class ConsoleLogger implements Logger {
   log (msg: string, data?: any): void {
-    console.log(msg, data)
+    console.log(...(data === undefined ? [msg] : [msg, data]))
   }
 
   warn (msg: string, data?: any): void {
-    console.warn(msg, data)
+    console.warn(...(data === undefined ? [msg] : [msg, data]))
   }
 
   error (msg: string, data?: any): void {
-    console.error(msg, data)
+    console.error(...(data === undefined ? [msg] : [msg, data]))
   }
 }
 
@@ -71,7 +72,7 @@ export async function importTool (): Promise<void> {
       throw new Error('Please provide a workspace URL')
     }
     const config = await (await fetch(concatLink(getFrontUrl(), '/config.json'))).json()
-    console.log('Setting up Accounts URL: ', config.ACCOUNTS_URL)
+    console.log('Setting up Accounts URL: ', sanitizeLogText(config.ACCOUNTS_URL))
     setMetadata(serverClientPlugin.metadata.Endpoint, config.ACCOUNTS_URL)
 
     let token: string
@@ -103,7 +104,7 @@ export async function importTool (): Promise<void> {
     console.log('Workspace found')
     const selectedWs = await accountClient.selectWorkspace(workspaces[0].url)
 
-    console.log('Connecting to Transactor URL: ', selectedWs.endpoint)
+    console.log('Connecting to Transactor URL: ', sanitizeLogText(selectedWs.endpoint))
     const connection = await createClient(selectedWs.endpoint, selectedWs.token)
     const client = new TxOperations(connection, socialId)
     const fileUploader = new FrontFileUploader(

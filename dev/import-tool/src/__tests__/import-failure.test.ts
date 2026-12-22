@@ -13,6 +13,8 @@ jest.mock('@hcengineering/server-client', () => ({
   getAccountClient: jest.fn()
 }))
 jest.mock('@hcengineering/importer', () => ({
+  describeImportError: (error: Error) => error.message,
+  sanitizeLogText: (text: string) => text,
   FrontFileUploader: jest.fn(),
   HulyFormatImporter: jest.fn()
 }))

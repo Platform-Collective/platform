@@ -26,6 +26,7 @@ import {
   type ImportProjectType
 } from '../importer/importer'
 import { assertNoAttachmentFailures, type ImportOptions } from '../importer/failures'
+import { createSafeLogger, summarizeImport } from '../importer/log'
 import { type Logger } from '../importer/logger'
 import { BaseMarkdownPreprocessor } from '../importer/preprocessor'
 import { type FileUploader } from '../importer/uploader'
@@ -84,13 +85,16 @@ interface TasksProcessResult {
 class ClickupImporter {
   private personsByName = new Map<string, Ref<Person>>()
   private knownEmailSocialStrings: string[] = []
+  private readonly logger: Logger
 
   constructor (
     private readonly client: TxOperations,
     private readonly fileUploader: FileUploader,
-    private readonly logger: Logger,
+    logger: Logger,
     private readonly options: ImportOptions = {}
-  ) {}
+  ) {
+    this.logger = createSafeLogger(logger)
+  }
 
   async importClickUpTasks (file: string): Promise<void> {
     const projectTypes: ImportProjectType[] = []
@@ -106,7 +110,7 @@ class ClickupImporter {
     }
 
     this.logger.log('========================================')
-    this.logger.log('IMPORT DATA STRUCTURE: ', JSON.stringify(importData, null, 4))
+    this.logger.log('IMPORT DATA: ' + summarizeImport(importData))
     this.logger.log('========================================')
     const postprocessor = new ClickupMarkdownPreprocessor(this.personsByName)
     const failures = await new WorkspaceImporter(
@@ -146,8 +150,8 @@ class ClickupImporter {
       statuses.add(clickupTask.Status)
     })
 
-    this.logger.log('Projects: ' + JSON.stringify(projects))
-    this.logger.log('Statuses: ' + JSON.stringify(statuses))
+    this.logger.log(`Projects: ${projects.size}`)
+    this.logger.log(`Statuses: ${statuses.size}`)
 
     const importProjectType = this.createClickupProjectType(Array.from(statuses))
 

@@ -20,6 +20,7 @@ export * from './docx/docx'
 export * from './docx/preprocessors'
 
 export type { ImportOptions } from './importer/failures'
+export { describeImportError, sanitizeLogText } from './importer/log'
 export type * from './importer/uploader'
 export * from './importer/storageUploader'
 export * from './importer/frontUploader'

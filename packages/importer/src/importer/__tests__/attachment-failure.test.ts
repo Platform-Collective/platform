@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Blob as PlatformBlob, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
-import tracker from '@hcengineering/tracker'
+import tracker, { type Issue, type Project } from '@hcengineering/tracker'
 import { WorkspaceImporter } from '../importer'
 import type { FileUploader } from '../uploader'
 
@@ -106,9 +106,52 @@ test('logs why an upload failed without URL credentials or tokens', async () => 
     ['Failed to upload attachment file: c.txt', 'fetch failed (ECONNREFUSED)']
   ])
   expect(messages[3][0]).toBe('Failed to upload attachment file: d.txt')
-  expect(messages[3][1]).toContain('files.example.test/a')
-  expect(messages[3][1]).toContain('part=1')
-  for (const secret of ['user', 'pass', 'abc', 'opaque-value', jwt]) {
+  expect(messages[3][1]).toContain('https://files.example.test/[REDACTED]')
+  for (const secret of ['user', 'pass', 'abc', 'part=1', 'opaque-value', jwt]) {
     expect(messages[3][1]).not.toContain(secret)
   }
+})
+
+test('collects failed comment attachments and still imports the remaining content', async () => {
+  const logger = { log: jest.fn(), error: jest.fn() }
+  const addCollection = jest.fn().mockResolvedValue('id')
+  const uploadFile = jest
+    .fn()
+    .mockResolvedValueOnce({ success: false, error: 'Payload Too Large' })
+    .mockResolvedValue({ success: true, id: 'uploaded-blob' as Ref<PlatformBlob> })
+  const importer = new WorkspaceImporter(
+    { addCollection } as unknown as TxOperations,
+    logger,
+    { uploadFile } as unknown as FileUploader,
+    {}
+  )
+  const readable = async (): Promise<Blob> => new Blob(['content'])
+  const comment = {
+    text: 'Comment with files',
+    attachments: [
+      { title: 'too-large.txt', blobProvider: readable },
+      { title: 'missing.txt', blobProvider: async () => null },
+      { title: 'available.txt', blobProvider: readable }
+    ]
+  }
+
+  await importer.createComment('issue' as Ref<Issue>, comment, 'project' as Ref<Project>)
+
+  await expect(importer.performImport()).resolves.toEqual(['too-large.txt', 'missing.txt'])
+  expect(logger.error.mock.calls).toEqual([
+    ['Failed to upload attachment file: too-large.txt', 'Payload Too Large'],
+    ['Failed to read attachment file: missing.txt']
+  ])
+  const [commentCall, ...attachmentCalls] = addCollection.mock.calls
+  expect(commentCall[0]).toBe('chunter:class:ChatMessage')
+  expect(attachmentCalls).toHaveLength(1)
+  // The attachment belongs to the comment, not to the issue.
+  expect(attachmentCalls[0].slice(0, 6)).toEqual([
+    'attachment:class:Attachment',
+    'project',
+    commentCall[6],
+    'chunter:class:ChatMessage',
+    'attachments',
+    expect.objectContaining({ file: 'uploaded-blob', name: 'available.txt' })
+  ])
 })

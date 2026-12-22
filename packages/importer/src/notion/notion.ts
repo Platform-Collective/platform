@@ -39,6 +39,7 @@ import { type Dirent } from 'fs'
 import { readdir, readFile, stat } from 'fs/promises'
 import { contentType } from 'mime-types'
 import { basename, join, parse } from 'path'
+import { describeImportError, sanitizeLogText } from '../importer/log'
 import { type FileUploader } from '../importer/uploader'
 
 interface DocumentMetadata {
@@ -94,8 +95,7 @@ export async function importNotion (
     console.error('No teamspaces found in directory: ', dir)
     throw new Error('No teamspaces found in directory: ' + dir)
   }
-  console.log(fileMetaMap)
-  console.log(documentMetaMap)
+  console.log(`Files: ${fileMetaMap.size}, documents: ${documentMetaMap.size}`)
 
   if (teamspace === undefined) {
     const spaceIdMap = await createTeamspaces(fileMetaMap, client)
@@ -283,7 +283,7 @@ async function importFile (
 
     function handleImportFailure (docName: string, error: any, reject: (reason?: any) => void): void {
       console.warn('IMPORT FAILED:', docName)
-      console.log(error.stack)
+      console.log(describeImportError(error))
       console.log('------------------------------------------------------------------')
       reject(error)
     }
@@ -505,7 +505,7 @@ function preProcessMarkdown (
           switch (getLinkType(href)) {
             case NOTION_MD_LINK_TYPES.UNKNOWN:
             case NOTION_MD_LINK_TYPES.EXTERNAL_LINK: {
-              console.log('skip this type of link: ', href)
+              console.log('skip this type of link: ', sanitizeLogText(href))
               return
             }
             case NOTION_MD_LINK_TYPES.INTERNAL_LINK: {
@@ -515,7 +515,7 @@ function preProcessMarkdown (
               if (targetMeta !== undefined) {
                 alterInternalLinkNode(node, targetMeta)
               } else {
-                console.warn('Linked page not found (outside of this import): ' + href)
+                console.warn('Linked page not found (outside of this import): ' + sanitizeLogText(href))
               }
               return
             }
@@ -523,10 +523,10 @@ function preProcessMarkdown (
               const notionId = getFileId('', href)
               const attachmentMeta = documentMetaMap.get(notionId)
               if (attachmentMeta !== undefined) {
-                console.log('Attachment found: ', attachmentMeta)
+                console.log('Attachment found: ', attachmentMeta.name)
                 alterAttachmentNode(node, attachmentMeta, href)
               } else {
-                console.warn('Attachment not found: ', href)
+                console.warn('Attachment not found: ', sanitizeLogText(href))
               }
             }
           }
@@ -538,7 +538,7 @@ function preProcessMarkdown (
 }
 
 function getLinkType (href: string): NOTION_MD_LINK_TYPES {
-  console.log('original link href: ' + href)
+  console.log('original link href: ' + sanitizeLogText(href))
   if (isExternalLink(href)) return NOTION_MD_LINK_TYPES.EXTERNAL_LINK
 
   const notionId = extractNotionId(href)
@@ -597,7 +597,7 @@ function alterImageNode (node: MarkupNode, meta: DocumentMetadata, fileUrl: stri
 
 async function skip (...args: any): Promise<void> {
   const docMeta = args[5]
-  console.warn('Unsupported entry type, skipping: ', docMeta)
+  console.warn('Unsupported entry type, skipping: ', docMeta?.name)
 }
 
 function isExternalLink (href: any): boolean {

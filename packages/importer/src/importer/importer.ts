@@ -70,7 +70,7 @@ import tracker, {
 } from '@hcengineering/tracker'
 import view from '@hcengineering/view'
 import { type Props, type UnifiedUpdate, type UnifiedDoc, type UnifiedFile, type UnifiedMixin } from '../types'
-import { describeImportError } from './failures'
+import { createSafeLogger, describeImportError } from './log'
 import { type Logger } from './logger'
 import { type MarkdownPreprocessor, NoopMarkdownPreprocessor } from './preprocessor'
 import { type FileUploader } from './uploader'
@@ -274,14 +274,17 @@ export class WorkspaceImporter {
   private readonly issueStatusByName = new Map<string, Ref<IssueStatus>>()
   private readonly projectTypeByName = new Map<string, Ref<ProjectType>>()
   private readonly attachmentFailures: string[] = []
+  private readonly logger: Logger
 
   constructor (
     private readonly client: TxOperations,
-    private readonly logger: Logger,
+    logger: Logger,
     private readonly fileUploader: FileUploader,
     private readonly workspaceData: ImportWorkspace,
     private readonly preprocessor: MarkdownPreprocessor = new NoopMarkdownPreprocessor()
-  ) {}
+  ) {
+    this.logger = createSafeLogger(logger)
+  }
 
   /** Imports the data and returns the titles of the attachments that could not be imported. */
   public async performImport (): Promise<string[]> {

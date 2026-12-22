@@ -24,8 +24,9 @@ describe('attachment download', () => {
 
     expect(await download(url)).toBeNull()
     const message = report.mock.calls.flat().join(' ')
-    expect(message).toContain('files.example.test/report.pdf')
+    expect(message).toContain('https://files.example.test/[REDACTED]')
     expect(message).toContain(reason)
     expect(message).not.toContain('secret-value')
+    expect(message).not.toContain('report.pdf')
   })
 })

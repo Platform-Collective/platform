@@ -55,6 +55,7 @@ import {
   WorkspaceImporter
 } from '../importer/importer'
 import { assertNoAttachmentFailures, type ImportOptions } from '../importer/failures'
+import { createSafeLogger, summarizeImport } from '../importer/log'
 import { type Logger } from '../importer/logger'
 import { type FileUploader } from '../importer/uploader'
 import { CardsProcessor } from './cards'
@@ -216,14 +217,16 @@ export class HulyFormatImporter {
   private readonly metadataRegistry = new MetadataRegistry()
   private readonly cardsProcessor: CardsProcessor
   private readonly parser: UnifiedFormatParser
+  private readonly logger: Logger
 
   constructor (
     private readonly client: TxOperations,
     private readonly fileUploader: FileUploader,
-    private readonly logger: Logger,
+    logger: Logger,
     variables?: Record<string, any>,
     private readonly options: ImportOptions = {}
   ) {
+    this.logger = createSafeLogger(logger)
     this.parser = new UnifiedFormatParser(variables ?? {})
     this.cardsProcessor = new CardsProcessor(this.metadataRegistry, this.parser, this.logger)
   }
@@ -241,7 +244,7 @@ export class HulyFormatImporter {
     await this.collectFileMetadata(folderPath)
 
     this.logger.log('========================================')
-    this.logger.log('IMPORT DATA STRUCTURE: ' + JSON.stringify(workspaceData))
+    this.logger.log('IMPORT DATA: ' + summarizeImport(workspaceData))
     this.logger.log('========================================')
 
     this.logger.log('Importing documents...')

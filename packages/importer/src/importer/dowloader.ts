@@ -12,19 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { redactUrl } from '@hcengineering/core'
-import { describeImportError } from './failures'
+import { describeImportError, sanitizeLogText } from './log'
 
 export async function download (url: string): Promise<Blob | null> {
   try {
     const response = await fetch(url)
     if (!response.ok) {
-      console.error(`Failed to fetch from ${redactUrl(url)}: ${response.status} ${response.statusText}`)
+      console.error(
+        `Failed to fetch from ${sanitizeLogText(url)}: ${response.status} ${sanitizeLogText(response.statusText)}`
+      )
       return null
     }
     return await response.blob()
   } catch (err) {
-    console.error(`Error downloading from ${redactUrl(url)}:`, describeImportError(err))
+    console.error(`Error downloading from ${sanitizeLogText(url)}:`, describeImportError(err))
     return null
   }
 }
