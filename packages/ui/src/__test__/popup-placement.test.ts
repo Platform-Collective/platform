@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 import { fitPopupPositionedElement } from '../popups'
 
-const page = { width: 390, height: 844 }
-
 interface Box {
   left: number
   top: number
@@ -23,10 +21,14 @@ function place (anchor: Box, popup: { width: number, height: number }, kind?: 's
 }
 
 describe('placement of anchored popups', () => {
+  function setPage (width: number, height: number): void {
+    Object.defineProperty(document.body, 'clientWidth', { value: width, configurable: true })
+    Object.defineProperty(document.body, 'clientHeight', { value: height, configurable: true })
+  }
+
   beforeEach(() => {
     document.body.innerHTML = '<div id="ui-root"></div>'
-    Object.defineProperty(document.body, 'clientWidth', { value: page.width, configurable: true })
-    Object.defineProperty(document.body, 'clientHeight', { value: page.height, configurable: true })
+    setPage(390, 844)
   })
 
   afterEach(() => {
@@ -73,9 +75,30 @@ describe('placement of anchored popups', () => {
   })
 
   it('opens a submenu upwards when it would reach the lower edge', () => {
-    const item = { left: 10, top: 500, width: 100, height: 30 }
-    expect(place(item, list, 'submenu')).toMatchObject({ top: '496px', bottom: '', direction: 'bottom|right' })
+    const item = { left: 10, top: 520, width: 100, height: 30 }
+    expect(place(item, list, 'submenu')).toMatchObject({ top: '516px', bottom: '', direction: 'bottom|right' })
     setInsets(47, 0, 34, 0)
-    expect(place(item, list, 'submenu')).toMatchObject({ top: '', bottom: '310px', direction: 'top|right' })
+    expect(place(item, list, 'submenu')).toMatchObject({ top: '', bottom: '290px', direction: 'top|right' })
+  })
+
+  it('opens a tall submenu upwards when it fits there', () => {
+    setInsets(47, 0, 34, 0)
+    // It reaches from 54 to 534.
+    expect(place({ left: 10, top: 500, width: 100, height: 30 }, { width: 200, height: 480 }, 'submenu')).toMatchObject(
+      {
+        top: '',
+        bottom: '310px',
+        direction: 'top|right'
+      }
+    )
+  })
+
+  it('moves a submenu into the safe area when it fits on neither side', () => {
+    setPage(844, 390)
+    setInsets(0, 47, 21, 47)
+    const item = { left: 60, top: 90, width: 100, height: 30 }
+    // The safe area ends at 369.
+    expect(place(item, { width: 200, height: 300 }, 'submenu')).toMatchObject({ top: '69px', bottom: '' })
+    expect(place(item, { width: 200, height: 500 }, 'submenu')).toMatchObject({ top: '0px', bottom: '' })
   })
 })

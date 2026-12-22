@@ -14,6 +14,7 @@ import type {
 
 import { Analytics } from '@hcengineering/analytics'
 import { modalStore } from './modals'
+import { placeSubmenu } from './placement'
 import { getSafeInsets } from './safe-area'
 import { dismissTriggerTooltip } from './tooltips'
 
@@ -219,24 +220,15 @@ export function fitPopupPositionedElement (
   newProps.maxHeight = newProps.height = ''
   newProps.maxWidth = newProps.width = ''
   if (alignment?.kind === 'submenu') {
-    const dirH =
-      safeRight - rect.right - rectPopup.width - 12 > 0
-        ? 'right'
-        : rect.left - insets.left > safeRight - rect.left
-          ? 'left'
-          : 'inside'
-    const dirV =
-      safeBottom - rect.top - rectPopup.height - 20 > 0
-        ? 'bottom'
-        : rect.bottom - insets.top > rectPopup.height + 20
-          ? 'top'
-          : 'bottom'
-    if (dirH === 'right') newProps.left = `${rect.right - 4}px`
-    else if (dirH === 'inside') newProps.right = insets.right > 0 ? `calc(1rem + ${insets.right}px)` : '1rem'
-    else newProps.right = `${docWidth - rect.left - 4}px`
-    if (dirV === 'bottom') newProps.top = `${rect.top - 4}px`
-    else newProps.bottom = `${docHeight - rect.bottom - 4}px`
-    direction = `${dirV}|${dirH}`
+    const { direction: side, ...placement } = placeSubmenu(
+      'popup',
+      rect,
+      rectPopup,
+      { width: docWidth, height: docHeight },
+      insets
+    )
+    Object.assign(newProps, placement)
+    direction = `${side.vertical}|${side.horizontal}`
   } else if (alignment.position !== undefined) {
     if (alignment.position.v === 'top') {
       newProps.top = `${rect.top}px`
