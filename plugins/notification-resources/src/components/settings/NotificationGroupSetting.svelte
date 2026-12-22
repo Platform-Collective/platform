@@ -78,7 +78,7 @@
     workspaceSettings: Map<Ref<NotificationType>, WorkspaceNotificationTypeSetting[]>,
     type: NotificationType,
     provider: Ref<NotificationProvider>
-  ): { changed: boolean, source: IntlString } {
+  ): { changed: boolean, source: IntlString, resetLabel: IntlString } {
     const personal = getTypeSetting(settings, type._id, provider)
     const workspace = getWorkspaceSetting(workspaceSettings, type._id, provider)
     const inherited = resolveNotificationTypeEnabled(type, provider, undefined, workspace, providerDefaults)
@@ -88,7 +88,9 @@
       : workspace !== undefined
         ? notification.string.WorkspaceDefault
         : notification.string.ModelDefault
-    return { changed, source }
+    const resetLabel =
+      workspace === undefined ? notification.string.ResetNotificationGroup : notification.string.ResetToWorkspaceDefault
+    return { changed, source, resetLabel }
   }
 
   async function resetOverrides(overrides: NotificationTypeSetting[]): Promise<void> {
@@ -325,7 +327,7 @@
                 {#if cell.changed}
                   <Button
                     size="small"
-                    label={notification.string.ResetToWorkspaceDefault}
+                    label={cell.resetLabel}
                     disabled={resetting}
                     on:click={() =>
                       resetOverrides(

@@ -169,13 +169,6 @@
       isCurrent
     />
     <svelte:fragment slot="actions">
-      {#if !workspaceMode && !loading && allOverrides.length > 0}
-        <Button
-          label={notification.string.ResetAllNotificationSettings}
-          disabled={resetting}
-          on:click={() => confirmReset(true)}
-        />
-      {/if}
       {#if isOwner}
         <ModernToggle
           size="small"
@@ -186,6 +179,15 @@
       {/if}
     </svelte:fragment>
   </Header>
+  {#if !workspaceMode && !loading && allOverrides.length > 0}
+    <div class="reset-all">
+      <Button
+        label={notification.string.ResetAllNotificationSettings}
+        disabled={resetting}
+        on:click={() => confirmReset(true)}
+      />
+    </div>
+  {/if}
   <div class="hulyComponent-content__container columns">
     <div class="hulyComponent-content__column navigation py-2">
       <Scroller shrink>
@@ -256,3 +258,11 @@
     </div>
   </div>
 </div>
+
+<style>
+  .reset-all {
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--spacing-2) var(--spacing-3);
+  }
+</style>
