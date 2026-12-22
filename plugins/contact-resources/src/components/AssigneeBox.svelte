@@ -274,22 +274,35 @@
 
 <style lang="scss">
   .avatar-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 24px;
-    min-height: 24px;
+    // Inherited text metrics keep the avatar where it was before it became a button.
+    position: relative;
+    display: block;
     padding: 0;
+    font: inherit;
+    line-height: inherit;
+    text-align: inherit;
+    color: inherit;
+    border: none;
     border-radius: 0.25rem;
+
+    // The pointer target is larger than the avatar without moving the surrounding layout.
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 24px);
+      height: max(100%, 24px);
+      transform: translate(-50%, -50%);
+
+      @media (max-width: 767px) {
+        height: 44px;
+      }
+    }
 
     &:focus-visible {
       outline: 2px solid currentColor;
       outline-offset: -2px;
-    }
-
-    @media (max-width: 767px) {
-      min-height: 44px;
-      width: 100%;
     }
   }
 </style>
