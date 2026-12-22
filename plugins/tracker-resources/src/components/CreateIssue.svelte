@@ -323,11 +323,15 @@
     object.space = _space
   }
 
-  function resetObject(): void {
+  function resetObject(preserveAttempt = false): void {
     templateId = undefined
     template = undefined
     duplicateSource = undefined
-    object = getDefaultObject(undefined, true)
+    const { _id, sent } = object
+    object = preserveAttempt && sent !== undefined
+      ? { ...getDefaultObject(_id, true), sent }
+      : getDefaultObject(undefined, true)
+    if (!preserveAttempt) confirmedIssue = undefined
     fillDefaults(hierarchy, object, tracker.class.Issue)
   }
 
@@ -988,7 +992,7 @@
 
           if (templateId === undefined) {
             object.subIssues = []
-            resetObject()
+            resetObject(true)
           }
         }
       }
