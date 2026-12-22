@@ -2,6 +2,7 @@
 
 import platform from '@hcengineering/platform'
 import type { IssueDraft } from '@hcengineering/tracker'
+import type { IssueCreationDraft } from '../issue-create-progress'
 import { createWorkspace, loadCreateIssueForm, type IssueCreate } from './create-issue-form'
 
 describe('create issue after an unconfirmed save', () => {
@@ -41,6 +42,35 @@ describe('create issue after an unconfirmed save', () => {
 
     expect(workspace.issues).toHaveLength(1)
     expect(reopened.closeId()).toBe(workspace.issues[0]._id)
+  })
+
+  it('confirms an issue from an unversioned restored retry entry', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    const [saved] = workspace.issues
+    const draft: IssueCreationDraft = {
+      ...form.object,
+      sent: [{
+        id: saved._id,
+        project: saved.space,
+        title: saved.title,
+        identifier: saved.identifier,
+        kind: form.kind,
+        description: null,
+        values: form.values(),
+        attachments: [],
+        sourceAttachments: [],
+        copiedAttachments: [],
+        copiedDescription: form.object.description
+      }]
+    }
+
+    const reopened = loadCreateIssueForm(workspace, draft)
+    await reopened.save()
+    expect(reopened.closeId()).toBe(saved._id)
+    expect(workspace.writes).toBe(1)
   })
 
   it('recognizes the original save after a second lost acknowledgement', async () => {

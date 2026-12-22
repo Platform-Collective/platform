@@ -3,6 +3,7 @@
 import type { Attachment } from '@hcengineering/attachment'
 import type { PersonId, Ref } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
+import type { TaskType } from '@hcengineering/task'
 import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
 import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
@@ -44,6 +45,8 @@ export function loadCreateIssueForm (
   object: IssueDraft
   addAttachment: (id: string) => Ref<Attachment>
   closeId: () => Ref<Issue> | undefined
+  values: () => string
+  kind: Ref<TaskType>
   savedIdentifier: () => string | undefined
   saveChildren: jest.Mock
 } {
@@ -233,10 +236,19 @@ export function loadCreateIssueForm (
     ({
       save: createIssue,
       createAsNew: typeof submitIssue === 'function' ? submitIssue : createIssue,
+      values: formValues,
+      kind,
       closeId: () => createdIssueId,
       savedIdentifier: () => confirmedIssue?.identifier
     });`,
     context
-  ) as { save: () => Promise<void>, createAsNew: () => Promise<void>, closeId: () => Ref<Issue> | undefined, savedIdentifier: () => string | undefined }
+  ) as {
+    save: () => Promise<void>
+    createAsNew: () => Promise<void>
+    values: () => string
+    kind: Ref<TaskType>
+    closeId: () => Ref<Issue> | undefined
+    savedIdentifier: () => string | undefined
+  }
   return { ...form, object, addAttachment, saveChildren }
 }
