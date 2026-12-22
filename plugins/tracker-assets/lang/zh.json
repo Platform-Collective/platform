@@ -18,7 +18,7 @@
     "ViewIssue": "查看问题",
     "IssueCreated": "问题已创建",
     "IssueCreationUnconfirmed": "无法确认已保存的问题是否与此草稿一致。草稿仍保持打开。",
-    "IssueSavedDraftChanged": "问题已保存。此草稿包含其他更改。",
+    "IssueSavedDraftChanged": "问题已保存，但与此草稿不同。",
     "OpenSavedIssue": "打开已保存的问题 {id}",
     "CreateAsNewIssue": "创建为新问题",
     "IssuePendingAttemptLimit": "请先处理未确认的尝试，再提交修改后的草稿。",

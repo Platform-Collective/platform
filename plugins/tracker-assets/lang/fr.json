@@ -18,7 +18,7 @@
     "ViewIssue": "Voir l'issue",
     "IssueCreated": "Issue créées",
     "IssueCreationUnconfirmed": "Impossible de confirmer que le ticket enregistré correspond à ce brouillon. Le brouillon reste ouvert.",
-    "IssueSavedDraftChanged": "Le ticket a été enregistré. Ce brouillon contient d’autres modifications.",
+    "IssueSavedDraftChanged": "Le ticket a été enregistré, mais il diffère de ce brouillon.",
     "OpenSavedIssue": "Ouvrir le ticket enregistré {id}",
     "CreateAsNewIssue": "Créer un nouveau ticket",
     "IssuePendingAttemptLimit": "Résolvez les tentatives non confirmées avant d’envoyer un autre brouillon modifié.",

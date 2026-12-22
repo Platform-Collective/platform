@@ -14,15 +14,15 @@
  -->
 <script lang="ts">
   import attachment, { Attachment } from '@hcengineering/attachment'
-  import { Doc, Ref } from '@hcengineering/core'
+  import { type ApplyOperations, Doc, Ref } from '@hcengineering/core'
   import { PlatformError, Severity, Status } from '@hcengineering/platform'
   import { DraftController, draftsStore, getClient, deleteFile } from '@hcengineering/presentation'
-  import { Component, Issue, IssueDraft, IssueParentInfo, Milestone, Project } from '@hcengineering/tracker'
+  import { Component, IssueDraft, IssueParentInfo, Milestone, Project } from '@hcengineering/tracker'
   import { Button, ExpandCollapse, Scroller } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
   import { findUnassignedDraftChild, isIssueFieldRequired } from '../issue-field-requirements'
   import tracker from '../plugin'
-  import { saveSubIssues } from '../save-sub-issues'
+  import { addSubIssues } from '../save-sub-issues'
   import Collapsed from './icons/Collapsed.svelte'
   import Expanded from './icons/Expanded.svelte'
   import DraftIssueChildList from './templates/DraftIssueChildList.svelte'
@@ -35,7 +35,8 @@
   export let milestone: Ref<Milestone> | null = null
   export let component: Ref<Component> | null = null
   export let subIssues: IssueDraft[] = []
-  export let preserveDraftAttachments = false
+  /** A sent submission may already own the staged files. */
+  export let retainDraftUploads = false
   let lastProject = project
   let isCollapsed = false
   async function handleIssueSwap(ev: CustomEvent<{ fromIndex: number, toIndex: number }>) {
@@ -54,17 +55,22 @@
     lastProject = project
     if (project === undefined) return
     subIssues.forEach((p) => {
+      // The project also loads when a draft is reopened. Keep the chosen status then.
+      if (p.space === project._id && p.status !== undefined) return
       p.status = project.defaultIssueStatus
       p.space = project._id
     })
   }
   const client = getClient()
-  // TODO: move to utils
-  export async function save(parents: IssueParentInfo[], _id: Ref<Doc>, expectedProject = projectId): Promise<void> {
-    const children = subIssues
+  /** Add the sub-issues and their staged files to the transaction that creates the parent. */
+  export async function save(
+    operations: ApplyOperations,
+    target: Project,
+    children: IssueDraft[],
+    parents: IssueParentInfo[],
+    _id: Ref<Doc>
+  ): Promise<void> {
     if (children.length === 0) return
-    const target = project
-    if (target?._id !== expectedProject) throw new Error('The sub-issue project changed during save')
     if (isIssueFieldRequired(target, 'assignee')) {
       const unassigned = findUnassignedDraftChild(children)
       if (unassigned !== undefined) {
@@ -75,53 +81,33 @@
     }
     saved = true
     const statuses = getTaskTypeStates(children[0].kind, $taskTypeStore, $statusStore.byId)
-    await saveSubIssues(client, target, children, parents, _id, statuses)
+    await addSubIssues(client, operations, target, children, parents, _id, statuses)
     for (const child of children) {
-      await saveAttachments(child._id, target._id)
+      for (const file of getAttachments([child])) {
+        await operations.addCollection(
+          attachment.class.Attachment,
+          target._id,
+          child._id,
+          tracker.class.Issue,
+          'attachments',
+          file,
+          file._id
+        )
+      }
     }
   }
 
-  async function saveAttachments(issue: Ref<Issue>, space: Ref<Project>): Promise<void> {
-    const draftAttachments = $draftsStore[`${issue}_attachments`] as Record<Ref<Attachment>, Attachment> | undefined
-    const files = Object.values(draftAttachments ?? {})
-    if (files.length > 0) {
-      const expected = new Map(files.map((file) => [file._id, file.file]))
-      const existing = await client.findAll(attachment.class.Attachment, { _id: { $in: [...expected.keys()] } })
-      if (
-        existing.some(
-          (file) =>
-            file.attachedTo !== issue ||
-            file.attachedToClass !== tracker.class.Issue ||
-            file.space !== space ||
-            expected.get(file._id) !== file.file
-        )
-      ) {
-        throw new Error('A draft attachment ID belongs to another file')
-      }
-      const savedIds = new Set(existing.map(({ _id }) => _id))
-      const pending = files.filter(({ _id }) => !savedIds.has(_id))
-      if (pending.length > 0) {
-        const operations = client
-          .apply(issue, 'tracker.saveSubIssueAttachments')
-          .notMatch(attachment.class.Attachment, {
-            _id: { $in: pending.map(({ _id }) => _id) }
-          })
-        for (const file of pending) {
-          await operations.addCollection(
-            attachment.class.Attachment,
-            space,
-            issue,
-            tracker.class.Issue,
-            'attachments',
-            file,
-            file._id
-          )
-        }
-        const result = await operations.commit()
-        if (!result.result) throw new Error('Failed to save sub-issue attachments')
-      }
-    }
-    await removeDraft(issue)
+  /** Files staged in the drafts of the given sub-issues. */
+  export function getAttachments(children: IssueDraft[]): Attachment[] {
+    return children.flatMap(({ _id }) => Object.values<Attachment>($draftsStore[`${_id}_attachments`] ?? {}))
+  }
+
+  /** Release the drafts after the saved issues are confirmed. */
+  export function complete(children: IssueDraft[]): void {
+    saved = true
+    children.forEach(({ _id }) => {
+      void removeDraft(_id)
+    })
   }
 
   export function load(value: IssueDraft[]) {
@@ -129,7 +115,7 @@
   }
   let saved = false
   onDestroy(() => {
-    if (!saved && !preserveDraftAttachments) {
+    if (!saved && !retainDraftUploads) {
       subIssues.forEach((st) => {
         removeDraft(st._id, true)
       })
@@ -168,6 +154,7 @@
         <DraftIssueChildList
           {component}
           {milestone}
+          {retainDraftUploads}
           assigneeRequired={isIssueFieldRequired(project, 'assignee')}
           bind:issues={subIssues}
           project={projectId}

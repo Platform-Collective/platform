@@ -18,7 +18,7 @@
     "ViewIssue": "Obejrzyj zadanie",
     "IssueCreated": "Zadanie utworzone",
     "IssueCreationUnconfirmed": "Nie udało się potwierdzić, że zapisane zgłoszenie odpowiada temu szkicowi. Szkic pozostaje otwarty.",
-    "IssueSavedDraftChanged": "Zgłoszenie zostało zapisane. Ten szkic zawiera dodatkowe zmiany.",
+    "IssueSavedDraftChanged": "Zgłoszenie zostało zapisane, ale różni się od tego szkicu.",
     "OpenSavedIssue": "Otwórz zapisane zgłoszenie {id}",
     "CreateAsNewIssue": "Utwórz jako nowe zgłoszenie",
     "IssuePendingAttemptLimit": "Rozwiąż niepotwierdzone próby przed wysłaniem kolejnego zmienionego szkicu.",

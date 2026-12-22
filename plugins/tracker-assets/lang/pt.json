@@ -18,7 +18,7 @@
     "ViewIssue": "Ver problema",
     "IssueCreated": "Problema criado",
     "IssueCreationUnconfirmed": "Não foi possível confirmar se a tarefa guardada corresponde a este rascunho. O rascunho permanece aberto.",
-    "IssueSavedDraftChanged": "A tarefa foi guardada. Este rascunho contém outras alterações.",
+    "IssueSavedDraftChanged": "A tarefa foi guardada, mas é diferente deste rascunho.",
     "OpenSavedIssue": "Abrir tarefa guardada {id}",
     "CreateAsNewIssue": "Criar como nova tarefa",
     "IssuePendingAttemptLimit": "Resolva as tentativas não confirmadas antes de enviar outro rascunho alterado.",

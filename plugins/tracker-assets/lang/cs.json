@@ -18,7 +18,7 @@
     "ViewIssue": "Zobrazit úkol",
     "IssueCreated": "Úkol vytvořen",
     "IssueCreationUnconfirmed": "Nepodařilo se potvrdit, že uložený úkol odpovídá tomuto konceptu. Koncept zůstal otevřený.",
-    "IssueSavedDraftChanged": "Úkol byl uložen. Koncept obsahuje další změny.",
+    "IssueSavedDraftChanged": "Úkol byl uložen, ale liší se od tohoto konceptu.",
     "OpenSavedIssue": "Otevřít uložený úkol {id}",
     "CreateAsNewIssue": "Vytvořit jako nový úkol",
     "IssuePendingAttemptLimit": "Před dalším odesláním změněného konceptu vyřešte předchozí nepotvrzené pokusy.",

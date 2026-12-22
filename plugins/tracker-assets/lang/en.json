@@ -18,7 +18,7 @@
     "ViewIssue": "View issue",
     "IssueCreated": "Issue Created",
     "IssueCreationUnconfirmed": "Could not confirm that the saved issue matches this draft. The draft is still open.",
-    "IssueSavedDraftChanged": "The issue was saved. This draft contains further changes.",
+    "IssueSavedDraftChanged": "The issue was saved, but it differs from this draft.",
     "OpenSavedIssue": "Open saved issue {id}",
     "CreateAsNewIssue": "Create as new issue",
     "IssuePendingAttemptLimit": "Resolve the unconfirmed attempts before sending another changed draft.",

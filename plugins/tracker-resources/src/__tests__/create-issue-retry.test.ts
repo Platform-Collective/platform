@@ -1,328 +1,411 @@
+/** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import platform, { type Status } from '@hcengineering/platform'
-import type { IssueDraft } from '@hcengineering/tracker'
-import type { IssueCreationDraft } from '../issue-create-progress'
-import { createWorkspace, loadCreateIssueForm, type IssueCreate } from './create-issue-form'
+import type { Attachment } from '@hcengineering/attachment'
+import type { Doc, Ref } from '@hcengineering/core'
+import platform from '@hcengineering/platform'
+import { IssuePriority } from '@hcengineering/tracker'
+import type { Issue } from '@hcengineering/tracker'
+import {
+  childDraft,
+  type CreateIssueForm,
+  drafts,
+  issueDraft,
+  IssueWorkspace,
+  openForm,
+  resetForms,
+  saveIssueDraft
+} from './create-issue-form'
+import type { LegacyIssueSentContent } from '../issue-create-progress'
 
-const { executeCardAction } = jest.requireActual<{
-  executeCardAction: (
-    action: () => Promise<void>,
-    callbacks: { onClose: () => void, onError: (status: Status) => void, onProcessing: (processing: boolean) => void }
-  ) => void
-}>('../../../../packages/presentation/src/card-error')
+const childId = 'child' as Ref<Issue>
+const childFileId = 'child-file' as Ref<Attachment>
+const originalTitle = 'Keep this title'
+
+let workspace: IssueWorkspace
+
+async function openDraft (withChild = false): Promise<CreateIssueForm> {
+  saveIssueDraft({ title: originalTitle, subIssues: withChild ? [childDraft(childId)] : [] })
+  return await openForm(workspace)
+}
+
+/** Fail the first save and store what that request contained only when the second one arrives. */
+function storeFirstRequestLate (): void {
+  let earlier: Doc[] | undefined
+  workspace.beforeCommit = (docs) => {
+    if (earlier === undefined) earlier = docs
+    else workspace.docs.push(...earlier)
+  }
+}
 
 describe('create issue after an unconfirmed save', () => {
   beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     jest.spyOn(console, 'log').mockImplementation(() => {})
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    workspace = new IssueWorkspace()
   })
 
-  afterEach(() => jest.restoreAllMocks())
+  afterEach(() => {
+    resetForms()
+    jest.restoreAllMocks()
+  })
 
   it('creates exactly one issue when Save is repeated after a lost acknowledgement', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
+    const form = await openDraft()
     workspace.outcomes.push('lost')
 
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
     expect(workspace.issues).toHaveLength(1)
-    expect(form.closeId()).toBeUndefined()
-    const saved = workspace.issues[0]
+    expect(form.closedWith()).toBeUndefined()
 
     await form.save()
 
-    expect(workspace.issues).toEqual([saved])
-    expect(form.closeId()).toBe(saved._id)
-    expect(workspace.writes).toBe(1)
-  })
-
-  it('confirms the saved issue when a draft is reopened', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
-    workspace.outcomes.push('lost')
-    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
-
-    const draft = JSON.parse(JSON.stringify(form.object)) as IssueDraft
-    const reopened = loadCreateIssueForm(workspace, draft)
-    await reopened.save()
-
     expect(workspace.issues).toHaveLength(1)
-    expect(reopened.closeId()).toBe(workspace.issues[0]._id)
+    expect(form.closedWith()).toBe(workspace.issues[0]._id)
+    expect(workspace.writes).toBe(1)
+    expect(issueDraft()).toBeUndefined()
   })
 
-  it('confirms an issue from an unversioned restored retry entry', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
+  it('confirms the saved issue and its sub-issues when a draft is reopened', async () => {
+    const form = await openDraft(true)
     workspace.outcomes.push('lost')
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
-    const [saved] = workspace.issues
-    const draft: IssueCreationDraft = {
-      ...form.object,
-      sent: [
-        {
-          id: saved._id,
-          project: saved.space,
-          title: saved.title,
-          identifier: saved.identifier,
-          kind: form.kind,
-          description: null,
-          values: form.values(),
-          attachments: [],
-          sourceAttachments: [],
-          copiedAttachments: [],
-          copiedDescription: form.object.description
-        }
-      ]
-    }
+    form.destroy()
 
-    const reopened = loadCreateIssueForm(workspace, draft)
+    const reopened = await openForm(workspace)
     await reopened.save()
-    expect(reopened.closeId()).toBe(saved._id)
+
     expect(workspace.writes).toBe(1)
+    expect(reopened.closedWith()).toBe(workspace.issues[0]._id)
+    expect(drafts()).not.toHaveProperty('child_attachments')
   })
+
+  it.each([false, true])(
+    'reads an unversioned restored retry entry and does not assume its sub-issues were saved: %s',
+    async (withChild) => {
+      const form = await openDraft(withChild)
+      workspace.outcomes.push('lost')
+      await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+      form.destroy()
+      const [saved] = workspace.issues
+      const { sent, subIssues, _id, ...draft } = issueDraft() ?? {}
+      const values = Object.entries(draft)
+        .filter(([key, value]) => value !== undefined && key !== 'attachments')
+        .sort(([left], [right]) => (left > right ? 1 : -1))
+      const legacy: LegacyIssueSentContent = {
+        id: saved._id,
+        project: saved.space,
+        title: saved.title,
+        identifier: saved.identifier,
+        kind: saved.kind,
+        description: saved.description,
+        values: JSON.stringify([saved.kind, values]),
+        attachments: [],
+        sourceAttachments: [],
+        copiedAttachments: [],
+        copiedDescription: ''
+      }
+      saveIssueDraft({ ...draft, _id, subIssues, sent: [legacy] })
+
+      const reopened = await openForm(workspace)
+      if (withChild) {
+        await expect(reopened.save()).rejects.toThrow('IssueSavedDraftChanged')
+        expect(reopened.savedIssueLink()).toContain(saved.identifier)
+      } else {
+        await reopened.save()
+        expect(reopened.closedWith()).toBe(saved._id)
+      }
+      expect(workspace.writes).toBe(1)
+    }
+  )
 
   it('recognizes the original save after a second lost acknowledgement', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
+    const form = await openDraft()
     workspace.outcomes.push('failed', 'failed')
-    let earlier: IssueCreate | undefined
-    workspace.beforeCommit = (issue) => {
-      if (earlier === undefined) earlier = issue
-      else workspace.issues.push(earlier)
-    }
+    storeFirstRequestLate()
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
 
     await form.save()
 
     expect(workspace.issues).toHaveLength(1)
-    expect(form.closeId()).toBe(workspace.issues[0]._id)
+    expect(form.closedWith()).toBe(workspace.issues[0]._id)
     expect(workspace.writes).toBe(2)
   })
 
   it('retries an actual failed create and attaches the outstanding file', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
-    const file = form.addAttachment('staged')
+    const form = await openDraft()
+    await form.attach('staged')
     workspace.outcomes.push('failed', 'forbidden')
 
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
-    expect(workspace.issues).toEqual([])
-    expect(form.closeId()).toBeUndefined()
-
-    await expect(form.save()).rejects.toMatchObject({ status: { code: platform.status.Forbidden } })
-    expect(workspace.issues).toEqual([])
-    expect(form.closeId()).toBeUndefined()
+    await expect(form.save()).rejects.toThrow(platform.status.Forbidden)
+    expect(workspace.docs).toEqual([])
+    expect(form.closedWith()).toBeUndefined()
 
     await form.save()
 
     expect(workspace.issues).toHaveLength(1)
-    expect(workspace.attachments).toEqual([expect.objectContaining({ _id: file, attachedTo: workspace.issues[0]._id })])
+    expect(workspace.files().map(({ file, attachedTo }) => [file, attachedTo])).toEqual([
+      ['blob-staged', workspace.issues[0]._id]
+    ])
   })
 
   it.each(['duplicate', 'forbidden'] as const)('confirms a matching issue after a %s response', async (outcome) => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
+    const form = await openDraft()
     workspace.outcomes.push('failed', outcome)
-    let earlier: IssueCreate | undefined
-    workspace.beforeCommit = (issue) => {
-      if (earlier === undefined) earlier = issue
-      else workspace.issues.push(earlier)
-    }
+    storeFirstRequestLate()
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
 
     await form.save()
 
     expect(workspace.issues).toHaveLength(1)
-    expect(form.closeId()).toBe(workspace.issues[0]._id)
+    expect(form.closedWith()).toBe(workspace.issues[0]._id)
   })
 
-  it.each(['creator', 'project', 'title', 'attachment'] as const)(
-    'leaves a retry open when the saved %s differs from the sent attempt',
-    async (field) => {
-      const workspace = createWorkspace()
-      const form = loadCreateIssueForm(workspace)
-      form.addAttachment('staged')
+  it('does not present an issue of another author as the saved one', async () => {
+    const form = await openDraft()
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    workspace.issues[0].createdBy = 'account:other' as Issue['createdBy']
+
+    await expect(form.save()).rejects.toThrow('IssueCreationUnconfirmed')
+    expect(form.savedIssueLink()).toBeUndefined()
+    expect(form.offersNewIssue()).toBe(false)
+    expect(form.closedWith()).toBeUndefined()
+  })
+
+  it.each(['title', 'attachment', 'sub-issue', 'sub-issue attachment'] as const)(
+    'keeps the draft and links the saved issue when its %s differs from the submission',
+    async (part) => {
+      const form = await openDraft(true)
+      await form.attach('staged')
       workspace.outcomes.push('lost')
       await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+      const [saved] = workspace.issues
+      if (part === 'title') saved.title = 'Different title'
+      const missing = {
+        title: undefined,
+        attachment: saved._id,
+        'sub-issue': undefined,
+        'sub-issue attachment': childId
+      }
+      workspace.docs = workspace.docs.filter(
+        (doc) => (doc as Attachment).attachedTo !== missing[part] || (doc as Attachment).file === undefined
+      )
+      if (part === 'sub-issue') workspace.docs = workspace.docs.filter(({ _id }) => _id !== childId)
 
-      const saved = workspace.issues[0]
-      if (field === 'creator') saved.createdBy = 'account:other' as typeof saved.createdBy
-      if (field === 'project') saved.space = 'other-project' as typeof saved.space
-      if (field === 'title') saved.title = 'Different title'
-      if (field === 'attachment') workspace.attachments.length = 0
+      await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
 
-      await expect(form.save()).rejects.toThrow()
-      expect(workspace.issues).toHaveLength(1)
-      expect(form.saveChildren).not.toHaveBeenCalled()
-      expect(form.closeId()).toBeUndefined()
+      expect(form.savedIssueLink()).toContain(saved.identifier)
+      expect(form.closedWith()).toBeUndefined()
+      expect(issueDraft()?.subIssues).toHaveLength(1)
+      expect(workspace.writes).toBe(1)
     }
   )
 
-  it.each(['description', 'attachment'] as const)(
+  it.each(['description', 'attachment', 'sub-issue'] as const)(
     'keeps an edited %s in the draft after an earlier save',
-    async (field) => {
-      const workspace = createWorkspace()
-      const form = loadCreateIssueForm(workspace)
+    async (part) => {
+      const form = await openDraft(true)
       workspace.outcomes.push('lost')
       await expect(form.save()).rejects.toThrow('Missing acknowledgement')
 
-      if (field === 'description') form.object.description = 'Updated description'
-      if (field === 'attachment') form.addAttachment('new')
+      if (part === 'description') await form.setDescription('Updated description')
+      if (part === 'attachment') await form.attach('new')
+      if (part === 'sub-issue') await form.raiseChildPriority(childId)
 
-      await expect(form.save()).rejects.toThrow()
-      expect(workspace.issues).toHaveLength(1)
-      expect(form.closeId()).toBeUndefined()
-      expect(form.savedIdentifier()).toBe(workspace.issues[0].identifier)
+      await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
+      expect(workspace.writes).toBe(1)
+      expect(form.closedWith()).toBeUndefined()
+      expect(form.savedIssueLink()).toContain(workspace.issues[0].identifier)
+      if (part === 'sub-issue') expect(issueDraft()?.subIssues[0].priority).toBe(IssuePriority.Urgent)
     }
   )
 
   it('preserves edits made while a successful save is in flight', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
+    const form = await openDraft()
     workspace.beforeCommit = () => {
-      form.object.title = 'Edited while saving'
+      void form.setTitle('Edited while saving')
     }
 
-    await form.save().catch(() => {})
+    await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
 
-    expect(workspace.issues[0].title).toBe('Keep this title')
-    expect(form.object.title).toBe('Edited while saving')
-    expect(form.savedIdentifier()).toBe(workspace.issues[0].identifier)
-    expect(form.closeId()).toBeUndefined()
+    expect(workspace.issues[0].title).toBe(originalTitle)
+    expect(form.title()).toBe('Edited while saving')
+    expect(form.savedIssueLink()).toContain(workspace.issues[0].identifier)
+    expect(form.closedWith()).toBeUndefined()
   })
 
-  it('creates a separate issue and copies staged files only after the explicit new-issue action', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
-    const originalAttachment = form.addAttachment('staged')
+  it('creates a separate issue with its own sub-issues and files only after the explicit action', async () => {
+    const form = await openDraft(true)
+    await form.attach('staged')
     workspace.outcomes.push('lost')
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
 
-    form.object.title = 'Edited title'
-    await expect(form.save()).rejects.toThrow()
-    await expect(form.save()).rejects.toThrow()
+    await form.setTitle('Edited title')
+    await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
+    await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
     expect(workspace.writes).toBe(1)
-    await form.createAsNew().catch(() => {})
+    await form.createAsNew()
 
-    expect(workspace.issues.map((issue) => issue.title)).toEqual(['Keep this title', 'Edited title'])
-    expect(workspace.issues[0]._id).not.toBe(workspace.issues[1]._id)
-    const [original, copied] = workspace.attachments
-    expect(original._id).toBe(originalAttachment)
-    expect(copied._id).not.toBe(original._id)
-    expect(copied.file).not.toBe(original.file)
-    expect(copied.attachedTo).toBe(workspace.issues[1]._id)
+    expect(workspace.issues.map(({ title }) => title)).toEqual([originalTitle, 'Edited title'])
+    const [original, separate] = workspace.issues
+    expect(separate._id).not.toBe(original._id)
+    expect(form.closedWith()).toBe(separate._id)
+    for (const { _id } of [original, separate]) {
+      expect(workspace.files(_id)).toHaveLength(1)
+      expect(workspace.children(_id).map(({ title }) => title)).toEqual(['Title of child'])
+      expect(workspace.files(workspace.children(_id)[0]._id)).toHaveLength(1)
+    }
+    expect(new Set(workspace.docs.map(({ _id }) => _id)).size).toBe(workspace.docs.length)
+    expect(new Set(workspace.files().map(({ file }) => file)).size).toBe(4)
+    expect(workspace.deletedFiles).toEqual([])
+    expect(Object.keys(drafts()).filter((id) => id.endsWith('_attachments'))).toEqual([])
   })
 
   it('refuses to create a separate issue if the saved issue becomes unreadable', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
+    const form = await openDraft()
     workspace.outcomes.push('lost')
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    await form.setTitle('Edited title')
+    await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
+    workspace.docs = []
 
-    form.object.title = 'Edited title'
-    await expect(form.save()).rejects.toThrow()
-    workspace.issues.length = 0
-
-    await expect(form.createAsNew()).rejects.toThrow()
+    await expect(form.createAsNew()).rejects.toThrow('IssueCreationUnconfirmed')
     expect(workspace.writes).toBe(1)
-    expect(form.savedIdentifier()).toBeUndefined()
+    expect(form.savedIssueLink()).toBeUndefined()
   })
 
-  it('keeps the Card open and retains the original files if the draft becomes invalid during a fork', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace, undefined, false)
-    const original = form.addAttachment('original')
+  it('keeps the dialog open with the original files if the draft becomes invalid while files are copied', async () => {
+    const form = await openForm(workspace, false)
+    await form.setTitle(originalTitle)
+    await form.attach('original')
     workspace.outcomes.push('lost')
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
-    form.object.title = 'Edited title'
-    await expect(form.save()).rejects.toThrow()
-
-    let releaseCopy: () => void = () => {}
-    let copyStarted: () => void = () => {}
-    const copying = new Promise<void>((resolve) => {
-      copyStarted = resolve
-    })
+    await form.setTitle('Edited title')
+    await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
     workspace.waitForCopy = async () => {
-      copyStarted()
-      await new Promise<void>((resolve) => {
-        releaseCopy = resolve
-      })
+      await form.setTitle('')
     }
-    const onClose = jest.fn()
-    const onError = jest.fn()
-    const finished = new Promise<void>((resolve) => {
-      executeCardAction(form.createAsNew, {
-        onClose: () => {
-          onClose()
-          resolve()
-        },
-        onError: (status) => {
-          onError(status)
-          resolve()
-        },
-        onProcessing: () => {}
-      })
-    })
-    await copying
-    form.object.title = ''
-    releaseCopy()
-    await finished
 
-    expect(onClose).not.toHaveBeenCalled()
-    expect(onError).toHaveBeenCalledTimes(1)
-    expect(form.object.title).toBe('')
-    expect(form.stagedAttachments().map(({ _id }) => _id)).toEqual([original])
-    expect(form.deleteCopy).toHaveBeenCalledTimes(1)
-    expect(form.deleteCopy).not.toHaveBeenCalledWith('blob-original')
+    await expect(form.createAsNew()).rejects.toThrow('IssueSavedDraftChanged')
+
+    expect(form.closedWith()).toBeUndefined()
+    expect(form.title()).toBe('')
+    expect(form.stagedFiles()).toEqual(['blob-original'])
+    expect(workspace.deletedFiles).toEqual([expect.stringMatching(/^copy-/)])
     expect(workspace.writes).toBe(1)
   })
 
-  it('keeps the confirmed parent draft and its attachments until child work succeeds', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
-    const original = form.addAttachment('parent-file')
-    form.object.subIssues.push({ ...form.object, _id: 'child' as IssueDraft['_id'], subIssues: [] })
+  it('keeps files that the saved issue owns when the draft drops them or the dialog closes', async () => {
+    const form = await openDraft(true)
+    await form.attach('staged')
     workspace.outcomes.push('lost')
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
-    form.saveChildren.mockRejectedValueOnce(new Error('Child save failed'))
 
-    await expect(form.save()).rejects.toThrow('Child save failed')
+    await form.removeFile('blob-staged')
+    await expect(form.save()).rejects.toThrow('IssueSavedDraftChanged')
+    form.destroy()
 
-    expect(form.draftRemoved).not.toHaveBeenCalled()
-    expect(form.stagedAttachments().map(({ _id }) => _id)).toEqual([original])
-    expect(form.object.subIssues).toHaveLength(1)
+    expect(workspace.files()).toHaveLength(2)
+    expect(workspace.deletedFiles).toEqual([])
+    expect(drafts()).toHaveProperty('child_attachments')
+  })
+
+  it('keeps a removed file while an earlier request that contains it is unresolved', async () => {
+    const form = await openDraft(true)
+    await form.attach('staged')
+    workspace.outcomes.push('failed')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+
+    await form.removeFile('blob-staged')
     await form.save()
-    expect(workspace.writes).toBe(1)
-    expect(workspace.issues).toHaveLength(1)
-    expect(form.draftRemoved).toHaveBeenCalledTimes(1)
+
+    expect(workspace.files().map(({ file }) => file)).toEqual(['blob-child'])
+    expect(workspace.deletedFiles).toEqual([])
   })
 
   it('stores no copy of a submitted description in the retry history', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
-    form.object.description = 'Distinct description content'
+    const form = await openDraft()
+    await form.setDescription('Distinct description content')
     workspace.outcomes.push('failed')
 
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
 
-    const { sent } = form.object as IssueDraft & { sent?: unknown[] }
+    const sent = issueDraft()?.sent
     expect(sent).toHaveLength(1)
-    expect(JSON.stringify(sent)).not.toContain(form.object.description)
+    expect(sent?.[0]).not.toHaveProperty('values')
+    expect(sent?.[0]).not.toHaveProperty('copiedDescription')
   })
 
   it('stops sending changed drafts once five attempts are unresolved', async () => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
+    const form = await openDraft()
     workspace.outcomes.push(...Array<'failed'>(6).fill('failed'))
 
     for (let i = 0; i < 5; i++) {
-      form.object.title = `Attempt ${i}`
+      await form.setTitle(`Attempt ${i}`)
       await expect(form.save()).rejects.toThrow('Missing acknowledgement')
     }
-    form.object.title = 'Another changed attempt'
-    await expect(form.save()).rejects.toThrow()
+    await form.setTitle('Another changed attempt')
+    await expect(form.save()).rejects.toThrow('IssuePendingAttemptLimit')
     expect(workspace.writes).toBe(5)
+  })
+})
+
+describe('create issue when saving a sub-issue file fails', () => {
+  let form: CreateIssueForm
+
+  beforeEach(async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    jest.spyOn(console, 'log').mockImplementation(() => {})
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    workspace = new IssueWorkspace()
+    workspace.reject = ({ _id }) => _id === childFileId
+    form = await openDraft(true)
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    workspace.reject = undefined
+  })
+
+  afterEach(() => {
+    resetForms()
+    jest.restoreAllMocks()
+  })
+
+  function expectCompleteIssues (count: number): void {
+    expect(workspace.issues).toHaveLength(count)
+    for (const { _id } of workspace.issues) {
+      const children = workspace.children(_id)
+      expect(children).toHaveLength(1)
+      expect(workspace.files(children[0]._id)).toHaveLength(1)
+    }
+  }
+
+  it('stores a sub-issue edit made before the retry', async () => {
+    await form.raiseChildPriority(childId)
+    await form.save()
+
+    expect(workspace.children(workspace.issues[0]._id)[0].priority).toBe(IssuePriority.Urgent)
+    expectCompleteIssues(1)
+  })
+
+  it('never leaves an issue without its sub-issues when the parent is edited before the retry', async () => {
+    await form.setTitle('Edited title')
+    await form.save().catch(() => {})
+    if (form.offersNewIssue()) await form.createAsNew().catch(() => {})
+
+    expectCompleteIssues(1)
+    expect(workspace.issues[0].title).toBe('Edited title')
+    expect(form.closedWith()).toBe(workspace.issues[0]._id)
+  })
+
+  it('creates nothing twice on an unchanged retry', async () => {
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    await form.save()
+
+    expectCompleteIssues(1)
+    expect(workspace.files()).toEqual([expect.objectContaining({ _id: childFileId, attachedTo: childId })])
   })
 })

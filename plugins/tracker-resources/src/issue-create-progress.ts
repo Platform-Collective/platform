@@ -26,6 +26,8 @@ export interface LegacyIssueSentContent extends IssueSentIdentity {
 export interface IssueSentContent extends IssueSentIdentity {
   version: 1
   fingerprint: string
+  subIssueIds: Array<Ref<Issue>>
+  /** Staged files of the issue and its sub-issues. */
   attachmentIds: Array<Ref<Attachment>>
 }
 

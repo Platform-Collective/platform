@@ -512,42 +512,59 @@
     void updateCurrentProjectPref(_space)
   }
 
+  /** Find the issue of an earlier submission. `sent` is set only if everything in that submission is stored. */
   async function findCreatedIssue(
     id: Ref<Issue>,
     attempts: readonly IssueSentContent[]
-  ): Promise<{ issue: Issue, sent: IssueSentContent } | false | undefined> {
-    const stored = await client.findOne(tracker.class.Issue, { _id: id })
-    if (stored === undefined) return undefined
-    if (stored._id !== id || stored.createdBy !== me.primarySocialId) return false
+  ): Promise<{ issue: Issue, sent?: IssueSentContent } | undefined> {
+    const issue = await client.findOne(tracker.class.Issue, { _id: id })
+    if (issue === undefined) return undefined
+    if (issue.createdBy !== me.primarySocialId) {
+      throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
+    }
 
     const sent = attempts.find(
       (attempt) =>
-        stored.space === attempt.project &&
-        stored.title === attempt.title &&
-        stored.identifier === attempt.identifier &&
-        stored.description === attempt.description
+        issue.space === attempt.project &&
+        issue.title === attempt.title &&
+        issue.identifier === attempt.identifier &&
+        issue.description === attempt.description
     )
-    if (sent === undefined) return false
+    if (sent === undefined) return { issue }
 
+    if (sent.subIssueIds.length > 0) {
+      const saved = await client.findAll(tracker.class.Issue, { attachedTo: id })
+      const ids = new Set(saved.map((child) => child._id))
+      if (sent.subIssueIds.some((child) => !ids.has(child))) return { issue }
+    }
     if (sent.attachmentIds.length > 0 || sent.copiedAttachments.length > 0) {
-      const saved = await client.findAll(attachment.class.Attachment, { attachedTo: sent.id })
+      const saved = await client.findAll(attachment.class.Attachment, {
+        attachedTo: { $in: [id, ...sent.subIssueIds] }
+      })
       const ids = new Set(saved.map((file) => file._id))
       const blobs = new Set(saved.map((file) => file.file))
       if (
-        sent.attachmentIds.some((id) => !ids.has(id)) ||
+        sent.attachmentIds.some((file) => !ids.has(file)) ||
         sent.copiedAttachments.some((file) => !blobs.has(file.file))
       ) {
-        return false
+        return { issue }
       }
     }
-    return { issue: stored, sent }
+    return { issue, sent }
   }
 
   function formValues(): string {
     const ignored = new Set(['_id', 'sent', 'removedStagedAttachments', 'attachments', 'subIssues'])
     const values = Object.entries(object).filter(([key, value]) => value !== undefined && !ignored.has(key))
     values.sort(([left], [right]) => (left > right ? 1 : -1))
-    return JSON.stringify([kind, values])
+    return JSON.stringify(object.subIssues.length > 0 ? [kind, values, object.subIssues] : [kind, values])
+  }
+
+  function stagedAttachments(): Attachment[] {
+    return [
+      ...(descriptionBox?.getAttachments() ?? []),
+      ...(subIssuesComponent?.getAttachments(object.subIssues) ?? [])
+    ]
   }
 
   function sameIds(left: readonly string[], right: readonly string[]): boolean {
@@ -566,6 +583,7 @@
       description: attempt.description,
       kind: attempt.kind,
       fingerprint: SHA256(attempt.values).toString(),
+      subIssueIds: [],
       attachmentIds: attempt.attachments.map((file) => file._id),
       sourceAttachments: attempt.sourceAttachments,
       copiedAttachments: attempt.copiedAttachments
@@ -589,19 +607,20 @@
     )
   }
 
-  async function requireMatchingDraft(saved: Issue, sent: IssueSentContent): Promise<Issue> {
+  async function requireMatchingDraft({ issue, sent }: { issue: Issue, sent?: IssueSentContent }): Promise<Issue> {
     if (
+      sent === undefined ||
       !matchesAttempt(
         sent,
         SHA256(formValues()).toString(),
         messageAttachments.map((file) => file.file),
-        descriptionBox?.getAttachments() ?? []
+        stagedAttachments()
       )
     ) {
-      confirmedIssue = saved
+      confirmedIssue = issue
       throw new Error(await translate(tracker.string.IssueSavedDraftChanged, {}, $themeStore.language))
     }
-    return saved
+    return issue
   }
 
   function keepDraft(): void {
@@ -612,52 +631,68 @@
     const attempts = (object.sent ?? []).map(compactAttempt)
     const previous = attempts.at(-1)
     const saved = previous === undefined ? undefined : await findCreatedIssue(previous.id, attempts)
-    if (!saved) {
+    if (saved === undefined) {
       confirmedIssue = undefined
       throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
     }
-    const projectId = _space
     const box = descriptionBox
-    const files = box?.getAttachments() ?? []
-    const description = object.description
-    const copied = await copyMessageAttachments(
-      files.map((attachment) => ({ attachment })),
-      files,
-      description,
-      undefined,
-      true
-    ).catch(async () => {
-      const names = files.map(({ name }) => name).join(', ')
-      throw new Error(await translate(tracker.string.MessageAttachmentsNotCopied, { names }, $themeStore.language))
-    })
-    if (
-      !canSave ||
-      projectId === undefined ||
-      normalizeIssueTitle(object.title ?? '').length === 0 ||
-      object.status === undefined ||
-      kind === undefined ||
-      currentProject?._id !== projectId ||
-      _space !== projectId ||
-      box !== descriptionBox ||
-      description !== object.description ||
-      !sameIds(
-        files.map((file) => file._id),
-        (box?.getAttachments() ?? []).map((file) => file._id)
-      )
-    ) {
-      await Promise.allSettled(copied.attachments.map((file) => deleteFile(file.file)))
-      throw new Error(await translate(tracker.string.IssueSavedDraftChanged, {}, $themeStore.language))
-    }
-    const copies = files.map(
-      (file, index): Attachment => ({
-        ...file,
-        ...copied.attachments[index],
-        _id: generateId<Attachment>()
+    const values = formValues()
+    const staged = stagedAttachments().map((file) => file._id)
+    const copies: Attachment[] = []
+    const copyFiles = async (
+      files: Attachment[],
+      description: string
+    ): Promise<{ files: Attachment[], description: string }> => {
+      const copied = await copyMessageAttachments(
+        files.map((attachment) => ({ attachment })),
+        files,
+        description,
+        undefined,
+        true
+      ).catch(async () => {
+        const names = files.map(({ name }) => name).join(', ')
+        throw new Error(await translate(tracker.string.MessageAttachmentsNotCopied, { names }, $themeStore.language))
       })
-    )
-    box?.replaceDraftAttachments(copies)
-    object = { ...object, description: copied.description, sent: undefined }
-    box?.setContent(copied.description)
+      const result = files.map(
+        (file, index): Attachment => ({ ...file, ...copied.attachments[index], _id: generateId<Attachment>() })
+      )
+      copies.push(...result)
+      return { files: result, description: copied.description }
+    }
+    let parent: Awaited<ReturnType<typeof copyFiles>>
+    const children: Array<{ child: IssueDraft, files: Attachment[] }> = []
+    try {
+      parent = await copyFiles(box?.getAttachments() ?? [], object.description)
+      for (const child of object.subIssues) {
+        const { files, description } = await copyFiles(subIssuesComponent.getAttachments([child]), child.description)
+        children.push({ child: { ...child, _id: generateId<Issue>(), description }, files })
+      }
+      if (
+        !canSave ||
+        box !== descriptionBox ||
+        values !== formValues() ||
+        !sameIds(
+          staged,
+          stagedAttachments().map((file) => file._id)
+        )
+      ) {
+        throw new Error(await translate(tracker.string.IssueSavedDraftChanged, {}, $themeStore.language))
+      }
+    } catch (err: unknown) {
+      await Promise.allSettled(copies.map((file) => deleteFile(file.file)))
+      throw err
+    }
+    box?.replaceDraftAttachments(parent.files)
+    // The saved sub-issues own the previous IDs and files.
+    for (const { _id } of object.subIssues) DraftController.remove(`${_id}_attachments`)
+    for (const { child, files } of children) {
+      if (files.length > 0) {
+        DraftController.save(`${child._id}_attachments`, Object.fromEntries(files.map((file) => [file._id, file])))
+      }
+    }
+    object = { ...object, description: parent.description, sent: undefined }
+    box?.setContent(parent.description)
+    subIssuesComponent.load(children.map(({ child }) => child))
     confirmedIssue = undefined
     keepDraft()
   }
@@ -668,16 +703,6 @@
     project: Project,
     result?: CommitResult
   ): Promise<void> {
-    const parents: IssueParentInfo[] = [
-      {
-        parentId: _id,
-        parentTitle: value.title,
-        space: value.parents[0]?.space ?? project._id,
-        identifier: value.identifier
-      },
-      ...value.parents
-    ]
-    await subIssuesComponent.save(parents, _id, project._id)
     addNotification(
       await translate(tracker.string.IssueCreated, {}, $themeStore.language),
       value.title,
@@ -704,6 +729,7 @@
     // okAction-success path will dispatch 'close' shortly; our on:close
     // handler reads this variable as the close payload.
     descriptionBox?.completeAttachments()
+    subIssuesComponent.complete(object.subIssues)
     draftController.remove()
     isAssigneeTouched = false
     createdIssueId = _id
@@ -744,11 +770,8 @@
       const _id: Ref<Issue> = previous?.id ?? generateId()
       if (previous !== undefined) {
         const saved = await findCreatedIssue(_id, attempts)
-        if (saved === false) {
-          throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
-        }
         if (saved !== undefined) {
-          const confirmed = await requireMatchingDraft(saved.issue, saved.sent)
+          const confirmed = await requireMatchingDraft(saved)
           await finishCreatedIssue(_id, confirmed, currentProject)
           return
         }
@@ -760,7 +783,7 @@
       const sourceAttachments = selectedAttachments.map((file) => file.file)
       const targetAssignee = object.assignee
       validateIssueDraftAssignees(currentProject, object)
-      const stagedFiles = descriptionBox?.getAttachments() ?? []
+      const stagedFiles = stagedAttachments()
       const reuseCopies = previous !== undefined && matchesAttempt(previous, digest, sourceAttachments, stagedFiles)
       if (!reuseCopies && attempts.length >= 5) {
         throw new Error(await translate(tracker.string.IssuePendingAttemptLimit, {}, $themeStore.language))
@@ -890,6 +913,16 @@
           file
         )
       }
+      const parents: IssueParentInfo[] = [
+        {
+          parentId: _id,
+          parentTitle: value.title,
+          space: value.parents[0]?.space ?? currentProject._id,
+          identifier: value.identifier
+        },
+        ...value.parents
+      ]
+      await subIssuesComponent.save(operations, currentProject, object.subIssues, parents, _id)
       const sent: IssueSentContent = {
         id: _id,
         project: currentProject._id,
@@ -899,6 +932,7 @@
         kind,
         version: 1,
         fingerprint: digest,
+        subIssueIds: object.subIssues.map((child) => child._id),
         attachmentIds: stagedFiles.map((file) => file._id),
         sourceAttachments,
         copiedAttachments: copied.attachments
@@ -918,7 +952,7 @@
         ) ||
         !sameIds(
           sent.attachmentIds,
-          (descriptionBox?.getAttachments() ?? []).map((file) => file._id)
+          stagedAttachments().map((file) => file._id)
         )
       ) {
         throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
@@ -946,7 +980,7 @@
         sent,
         SHA256(formValues()).toString(),
         messageAttachments.map((file) => file.file),
-        descriptionBox?.getAttachments() ?? []
+        stagedAttachments()
       )
       if (result?.result !== true || draftChanged) {
         const found =
@@ -955,10 +989,10 @@
             : previous === undefined
               ? undefined
               : await findCreatedIssue(_id, attempts)
-        if (found === undefined || found === false) {
+        if (found === undefined) {
           throw denied ?? new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
         }
-        saved = await requireMatchingDraft(found.issue, found.sent)
+        saved = await requireMatchingDraft(found)
       }
       await finishCreatedIssue(_id, saved ?? value, currentProject, result)
     } catch (err: any) {
@@ -1300,7 +1334,7 @@
       project={currentProject}
       milestone={object.milestone}
       component={object.component}
-      preserveDraftAttachments={shouldSaveDraft && object.sent !== undefined}
+      retainDraftUploads={object.sent !== undefined}
       bind:subIssues={object.subIssues}
     />
   {/if}

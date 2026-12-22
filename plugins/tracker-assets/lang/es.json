@@ -18,7 +18,7 @@
     "ViewIssue": "Ver tarea",
     "IssueCreated": "Tarea creada",
     "IssueCreationUnconfirmed": "No se pudo confirmar que la incidencia guardada coincida con este borrador. El borrador sigue abierto.",
-    "IssueSavedDraftChanged": "Se guardó la incidencia. Este borrador contiene más cambios.",
+    "IssueSavedDraftChanged": "Se guardó la incidencia, pero difiere de este borrador.",
     "OpenSavedIssue": "Abrir la incidencia guardada {id}",
     "CreateAsNewIssue": "Crear como nueva incidencia",
     "IssuePendingAttemptLimit": "Resuelve los intentos sin confirmar antes de enviar otro borrador modificado.",

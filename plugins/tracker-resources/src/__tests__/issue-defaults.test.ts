@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import attachment from '@hcengineering/attachment'
-import type { Attachment } from '@hcengineering/attachment'
 import core, { ClassifierKind, fillDefaults, Hierarchy, TxFactory } from '@hcengineering/core'
-import type { AnyAttribute, Doc, DocData, Mixin, Ref } from '@hcengineering/core'
+import type { AnyAttribute, ApplyOperations, Doc, DocData, Mixin, Ref } from '@hcengineering/core'
 import type { IntlString } from '@hcengineering/platform'
 import task from '@hcengineering/task'
 import type { TaskType } from '@hcengineering/task'
@@ -16,15 +14,20 @@ import ts from 'typescript'
 import { runInNewContext } from 'vm'
 import { fillIssueDefaults } from '../issue-defaults'
 import * as issueFieldRequirements from '../issue-field-requirements'
-import { saveSubIssues } from '../save-sub-issues'
+import { addSubIssues } from '../save-sub-issues'
 
 jest.mock('@hcengineering/presentation', () => ({ createMarkup: jest.fn() }), { virtual: true })
 jest.mock('@hcengineering/text', () => ({ isEmptyMarkup: () => true }))
 jest.mock('../utils', () => ({ createIssueTypeMixinDefaults: jest.fn().mockResolvedValue(undefined) }))
 
 interface SubIssuesMethods {
-  save: (parents: IssueParentInfo[], id: Ref<Doc>) => Promise<void>
-  load: (drafts: IssueDraft[]) => void
+  save: (
+    operations: ApplyOperations,
+    project: Project,
+    children: IssueDraft[],
+    parents: IssueParentInfo[],
+    id: Ref<Doc>
+  ) => Promise<void>
 }
 
 const optionalProject = {
@@ -34,11 +37,7 @@ const optionalProject = {
 } as unknown as Project
 
 /** Compile the real component and bind its public methods without rendering its child components. */
-async function loadSubIssues (
-  client: object,
-  project: Project = optionalProject,
-  draftsStore: Record<string, unknown> = {}
-): Promise<SubIssuesMethods> {
+async function loadSubIssues (client: object, project: Project = optionalProject): Promise<SubIssuesMethods> {
   const filename = join(__dirname, '../components/SubIssues.svelte')
   const source = await preprocess(
     readFileSync(filename, 'utf8'),
@@ -58,9 +57,6 @@ async function loadSubIssues (
   const bindings = {
     save: (save: SubIssuesMethods['save']) => {
       methods.save = save
-    },
-    load: (load: SubIssuesMethods['load']) => {
-      methods.load = load
     }
   }
   const modules: Record<string, unknown> = {
@@ -74,11 +70,11 @@ async function loadSubIssues (
     },
     svelte: { onDestroy: () => {} },
     '@hcengineering/core': jest.requireActual('@hcengineering/core'),
-    '@hcengineering/attachment': { __esModule: true, default: attachment },
+    '@hcengineering/attachment': {},
     '@hcengineering/platform': jest.requireActual('@hcengineering/platform'),
     '@hcengineering/presentation': {
       getClient: () => client,
-      draftsStore,
+      draftsStore: {},
       DraftController: { remove: jest.fn() }
     },
     '@hcengineering/tags': {},
@@ -90,7 +86,7 @@ async function loadSubIssues (
     '@hcengineering/view-resources': { statusStore: { byId: new Map() } },
     '../plugin': { __esModule: true, default: tracker },
     '../issue-field-requirements': issueFieldRequirements,
-    '../save-sub-issues': { saveSubIssues },
+    '../save-sub-issues': { addSubIssues },
     './icons/Collapsed.svelte': {},
     './icons/Expanded.svelte': {},
     './templates/DraftIssueChildList.svelte': {}
@@ -171,15 +167,11 @@ function createDraft (): IssueDraft {
 describe('issue creation defaults', () => {
   it('rejects an unassigned draft sub-issue before any child writes', async () => {
     const operations = {
-      notMatch: jest.fn().mockReturnThis(),
-      addCollection: jest.fn().mockResolvedValue(undefined),
-      commit: jest.fn().mockResolvedValue({ result: true })
+      addCollection: jest.fn().mockResolvedValue(undefined)
     }
     const client = {
-      findAll: jest.fn().mockResolvedValue([]),
       getHierarchy: () => createHierarchy(),
-      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
-      apply: jest.fn(() => operations)
+      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } })
     }
     const requiredProject = { ...optionalProject, issueFieldRequirements: { assignee: true } }
     const component = await loadSubIssues(client, requiredProject)
@@ -192,15 +184,14 @@ describe('issue creation defaults', () => {
         identifier: 'TEST-0'
       }
     ]
-    component.load([{ ...createDraft(), title: 'Unassigned child' }])
+    const children = [{ ...createDraft(), title: 'Unassigned child' }]
+    const target = operations as unknown as ApplyOperations
 
-    await expect(component.save(parents, parent._id)).rejects.toMatchObject({
+    await expect(component.save(target, requiredProject, children, parents, parent._id)).rejects.toMatchObject({
       status: { code: 'tracker:string:AssigneeRequiredForIssue', params: { issue: 'Unassigned child' } }
     })
     expect(client.updateDoc).not.toHaveBeenCalled()
-    expect(client.apply).not.toHaveBeenCalled()
     expect(operations.addCollection).not.toHaveBeenCalled()
-    expect(operations.commit).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -208,15 +199,11 @@ describe('issue creation defaults', () => {
     ['false', false]
   ])('allows unassigned template children when the requirement is %s', async (_setting, assigneeRequirement) => {
     const operations = {
-      notMatch: jest.fn().mockReturnThis(),
-      addCollection: jest.fn().mockResolvedValue(undefined),
-      commit: jest.fn().mockResolvedValue({ result: true })
+      addCollection: jest.fn().mockResolvedValue(undefined)
     }
     const client = {
-      findAll: jest.fn().mockResolvedValue([]),
       getHierarchy: () => createHierarchy(),
-      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
-      apply: jest.fn(() => operations)
+      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } })
     }
     const project = {
       ...optionalProject,
@@ -232,81 +219,12 @@ describe('issue creation defaults', () => {
         identifier: 'TEST-0'
       }
     ]
-    component.load([{ ...createDraft(), title: 'Unassigned child' }])
+    const children = [{ ...createDraft(), title: 'Unassigned child' }]
+    const target = operations as unknown as ApplyOperations
 
-    await component.save(parents, parent._id)
+    await component.save(target, project, children, parents, parent._id)
 
     expect(operations.addCollection).toHaveBeenCalledTimes(1)
-    expect(operations.commit).toHaveBeenCalledTimes(1)
-  })
-
-  it('waits for child files and does not add an already saved file on retry', async () => {
-    const parent = { ...createDraft(), _id: 'parent' as Ref<Issue> }
-    const child = { ...createDraft(), _id: 'child' as Ref<Issue> }
-    const parents = [
-      { parentId: parent._id, parentTitle: parent.title, space: optionalProject._id, identifier: 'TEST-1' }
-    ]
-    const file = {
-      _id: 'attachment' as Ref<Attachment>,
-      attachedTo: child._id,
-      attachedToClass: tracker.class.Issue,
-      file: 'blob' as Attachment['file'],
-      space: optionalProject._id
-    }
-    let releaseFile: () => void = () => {}
-    let fileStarted: () => void = () => {}
-    const started = new Promise<void>((resolve) => {
-      fileStarted = resolve
-    })
-    const held = new Promise<void>((resolve) => {
-      releaseFile = resolve
-    })
-    const saveFile = jest.fn(async () => {
-      fileStarted()
-      await held
-      return { result: true }
-    })
-    const childOperations = { notMatch: jest.fn().mockReturnThis(), addCollection: jest.fn(), commit: jest.fn() }
-    const fileOperations = { notMatch: jest.fn().mockReturnThis(), addCollection: jest.fn(), commit: saveFile }
-    const client = {
-      user: 'member',
-      getHierarchy: () => createHierarchy(),
-      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
-      findAll: jest.fn(async (cls: unknown) =>
-        cls === tracker.class.Issue
-          ? [{ _id: child._id, attachedTo: parent._id, space: optionalProject._id, createdBy: 'member' }]
-          : saveFile.mock.calls.length > 0
-            ? [file]
-            : []
-      ),
-      addCollection: saveFile,
-      apply: jest.fn((_id, name) =>
-        name === 'tracker.saveSubIssueAttachments'
-          ? fileOperations
-          : {
-              ...childOperations,
-              commit: jest.fn().mockResolvedValue({ result: true })
-            }
-      )
-    }
-    const component = await loadSubIssues(client, optionalProject, {
-      [`${child._id}_attachments`]: { [file._id]: file }
-    })
-    component.load([child])
-    const finished = jest.fn()
-    const saving = component.save(parents, parent._id).then(finished)
-    await started
-    await new Promise<void>((resolve) => {
-      setImmediate(resolve)
-    })
-    const completedBeforeFile = finished.mock.calls.length
-    releaseFile()
-    await saving
-
-    expect(completedBeforeFile).toBe(0)
-    await component.save(parents, parent._id)
-    expect(saveFile).toHaveBeenCalledTimes(1)
-    expect(fileOperations.addCollection).toHaveBeenCalledTimes(1)
   })
 
   it('persists defaults and explicit custom values for sub-issues created in the same dialog', async () => {
@@ -321,15 +239,11 @@ describe('issue creation defaults', () => {
     const parent = { ...createDraft(), subIssues }
     const reloadedParent: IssueDraft = JSON.parse(JSON.stringify(parent))
     const operations = {
-      notMatch: jest.fn().mockReturnThis(),
-      addCollection: jest.fn().mockResolvedValue(undefined),
-      commit: jest.fn().mockResolvedValue({ result: true })
+      addCollection: jest.fn().mockResolvedValue(undefined)
     }
     const client = {
-      findAll: jest.fn().mockResolvedValue([]),
       getHierarchy: () => hierarchy,
-      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
-      apply: jest.fn(() => operations)
+      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } })
     }
     const component = await loadSubIssues(client)
     const parents: IssueParentInfo[] = [
@@ -341,8 +255,8 @@ describe('issue creation defaults', () => {
       }
     ]
 
-    component.load(reloadedParent.subIssues)
-    await component.save(parents, parent._id)
+    const target = operations as unknown as ApplyOperations
+    await component.save(target, optionalProject, reloadedParent.subIssues, parents, parent._id)
 
     expect(operations.addCollection).toHaveBeenCalledTimes(2)
     for (const [index, customEnum] of ['Open', 'Closed'].entries()) {

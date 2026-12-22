@@ -1,277 +1,542 @@
 // SPDX-License-Identifier: EPL-2.0
 
+import attachment from '@hcengineering/attachment'
 import type { Attachment } from '@hcengineering/attachment'
-import type { PersonId, Ref } from '@hcengineering/core'
-import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
+import * as core from '@hcengineering/core'
+import type { Class, Client, Doc, PersonId, Ref, Tx, TxApplyIf, TxCreateDoc, TxResult } from '@hcengineering/core'
+import * as platform from '@hcengineering/platform'
 import type { TaskType } from '@hcengineering/task'
+import trackerModel, { IssuePriority } from '@hcengineering/tracker'
 import type { Issue, IssueDraft, Project } from '@hcengineering/tracker'
-import { createHash } from 'crypto'
-import { readFileSync } from 'fs'
-import { join } from 'path'
-import { ScriptTarget, transpileModule } from 'typescript'
-import { runInNewContext } from 'vm'
-import { normalizeIssueTitle } from '../issue-title'
+import SHA256 from 'crypto-js/sha256'
+import { deepEqual } from 'fast-equals'
+import { resolve } from 'path'
+import { TextEncoder } from 'util'
+import type { IssueCreationDraft } from '../issue-create-progress'
+import tracker from '../plugin'
 
-const issueClass = 'tracker:class:Issue'
-const attachmentClass = 'attachment:class:Attachment'
-const person = 'account:member' as PersonId
-const space = 'project' as Ref<Project>
+// jsdom does not provide it, the dialog uses it to bound the retry history.
+globalThis.TextEncoder = TextEncoder
+
+interface MountedForm {
+  $destroy: () => void
+  $on: (event: string, callback: (event: CustomEvent) => void) => void
+}
+type FormConstructor = new (options: { target: HTMLElement, props: Record<string, unknown> }) => MountedForm
+
+const { componentRuntime } = require('../../../../packages/ui/src/__test__/svelte-component') as {
+  componentRuntime: () => {
+    evaluate: (source: string, filename: string) => Record<string, unknown>
+    load: (filename: string) => Record<string, unknown>
+    modules: Map<string, unknown>
+    tick: () => Promise<void>
+  }
+}
+
+const plugins = resolve(__dirname, '../../..')
+const presentationSource = resolve(plugins, '../packages/presentation/src')
+const componentsPath = resolve(__dirname, '../components')
+
+export const person = 'account:member' as PersonId
+const projectId = 'project' as Ref<Project>
+const project = { _id: projectId, identifier: 'TEST', defaultIssueStatus: 'status', members: ['member'] }
 const missingAcknowledgement = new Error('Missing acknowledgement')
 
 type SaveOutcome = 'acknowledged' | 'lost' | 'failed' | 'duplicate' | 'forbidden'
 
-export type IssueCreate = Pick<Issue, '_id' | 'space' | 'createdBy' | 'title' | 'identifier' | 'parents'>
-type AttachmentCreate = Pick<Attachment, '_id' | 'attachedTo' | 'file'>
+/** An in-memory server that applies each guarded transaction as a whole. */
+export class IssueWorkspace {
+  docs: Doc[] = []
+  outcomes: SaveOutcome[] = []
+  writes = 0
+  sequence = 0
+  /** Fail every guarded transaction that contains a matching document. */
+  reject: ((doc: Doc) => boolean) | undefined
+  beforeCommit: ((docs: Doc[]) => void) | undefined
+  waitForCopy: (() => Promise<void>) | undefined
+  deletedFiles: string[] = []
 
-export interface IssueWorkspace {
-  issues: IssueCreate[]
-  attachments: AttachmentCreate[]
-  outcomes: SaveOutcome[]
-  writes: number
-  nextId: number
-  waitForCopy?: () => Promise<void>
-  beforeCommit?: (issue: IssueCreate) => void
-}
-
-export function createWorkspace (): IssueWorkspace {
-  return { issues: [], attachments: [], outcomes: [], writes: 0, nextId: 0 }
-}
-
-export function loadCreateIssueForm (
-  workspace: IssueWorkspace,
-  restored?: IssueDraft,
-  shouldSaveDraft = true
-): {
-  save: () => Promise<void>
-  createAsNew: () => Promise<void>
-  object: IssueDraft
-  addAttachment: (id: string) => Ref<Attachment>
-  closeId: () => Ref<Issue> | undefined
-  values: () => string
-  kind: Ref<TaskType>
-  savedIdentifier: () => string | undefined
-  saveChildren: jest.Mock
-  deleteCopy: jest.Mock
-  draftRemoved: jest.Mock
-  stagedAttachments: () => Attachment[]
-} {
-  const component = readFileSync(join(__dirname, '../components/CreateIssue.svelte'), 'utf8')
-  // Use the form's save functions with synthetic clients and UI callbacks, as in the retry fixture.
-  const start = component.indexOf('  async function findCreatedIssue(')
-  const create = component.indexOf('  async function createIssue(')
-  const end = component.indexOf('  async function setParentIssue(', create)
-  const source = component.slice(start === -1 ? create : start, end)
-  const { outputText } = transpileModule(source, { compilerOptions: { target: ScriptTarget.ES2022 } })
-
-  const generateId = (): string => `generated-${++workspace.nextId}`
-  const object =
-    restored ??
-    ({
-      _id: 'draft-id',
-      title: 'Keep this title',
-      description: '',
-      space,
-      status: 'status',
-      assignee: null,
-      parentIssue: undefined,
-      labels: [],
-      subIssues: []
-    } as unknown as IssueDraft)
-  const project = { _id: space, identifier: 'TEST' }
-  const attachments = new Map<Ref<Attachment>, Attachment>()
-  const addAttachment = (id: string): Ref<Attachment> => {
-    const file = id as Ref<Attachment>
-    attachments.set(file, {
-      _id: file,
-      _class: attachmentClass as Attachment['_class'],
-      attachedTo: object._id,
-      attachedToClass: issueClass as Attachment['attachedToClass'],
-      collection: 'attachments',
-      space,
-      modifiedBy: person,
-      modifiedOn: 0,
-      name: id,
-      file: `blob-${id}` as Attachment['file'],
-      type: 'text/plain',
-      size: 1,
-      lastModified: 0
-    })
-    return file
+  get issues (): Issue[] {
+    return this.docs.filter(
+      (doc) => doc._class === tracker.class.Issue && (doc as Issue).attachedTo === tracker.ids.NoParent
+    ) as Issue[]
   }
-  const saveChildren = jest.fn()
-  const deleteCopy = jest.fn()
-  const draftRemoved = jest.fn()
-  const denied = new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
 
+  children (parent: Ref<Issue>): Issue[] {
+    return this.docs.filter(
+      (doc) => doc._class === tracker.class.Issue && (doc as Issue).attachedTo === parent
+    ) as Issue[]
+  }
+
+  files (issue?: Ref<Issue>): Attachment[] {
+    return this.docs.filter(
+      (doc) =>
+        doc._class === attachment.class.Attachment && (issue === undefined || (doc as Attachment).attachedTo === issue)
+    ) as Attachment[]
+  }
+
+  matching (_class: Ref<Class<Doc>>, query: Record<string, unknown>): Doc[] {
+    return this.docs.filter(
+      (doc) =>
+        doc._class === _class &&
+        Object.entries(query).every(([key, expected]) => {
+          const value = (doc as unknown as Record<string, unknown>)[key]
+          const options = (expected as { $in?: unknown[] } | undefined)?.$in
+          return options !== undefined ? options.includes(value) : value === expected
+        })
+    )
+  }
+
+  async tx (tx: Tx): Promise<TxResult> {
+    if (tx._class !== core.default.class.TxApplyIf) {
+      const update = tx as Tx & { objectClass?: string, operations?: { $inc?: { sequence?: number } } }
+      if (update.objectClass === tracker.class.Project) this.sequence += update.operations?.$inc?.sequence ?? 0
+      return { object: { ...project, sequence: this.sequence } }
+    }
+    const { txes, notMatch } = tx as TxApplyIf
+    const docs = txes
+      .filter((it) => it._class === core.default.class.TxCreateDoc)
+      .map((it) => core.TxProcessor.createDoc2Doc(it as TxCreateDoc<Doc>))
+    this.writes++
+    this.beforeCommit?.(docs)
+    const outcome = this.outcomes.shift()
+    if (outcome === 'failed' || docs.some((doc) => this.reject?.(doc) === true)) throw missingAcknowledgement
+    if (outcome === 'forbidden') {
+      throw new platform.PlatformError(
+        new platform.Status(platform.Severity.ERROR, platform.default.status.Forbidden, {})
+      )
+    }
+    const conflict = (notMatch ?? []).some(({ _class, query }) => this.matching(_class, query).length > 0)
+    if (outcome === 'duplicate' || conflict) {
+      return { success: false, serverTime: 0 }
+    }
+    this.docs.push(...docs)
+    if (outcome === 'lost') throw missingAcknowledgement
+    return { success: true, serverTime: 0 }
+  }
+}
+
+let workspace = new IssueWorkspace()
+const store = <T> (value: T): { subscribe: (run: (value: T) => void) => () => void } => ({
+  subscribe: (run) => {
+    run(value)
+    return () => {}
+  }
+})
+
+const runtime = componentRuntime()
+const { evaluate: compileComponent } = runtime
+const component = (name: string, source: string): unknown =>
+  compileComponent(source, resolve(componentsPath, `Test${name}.svelte`)).default
+
+/** Mount the production dialog, sub-issue list, card and attachment editor. Leaf editors and services are substitutes. */
+function loadComponent (): FormConstructor {
+  const empty = component('Empty', '<slot />')
+  const priority = component(
+    'Priority',
+    `<script>
+      import { createEventDispatcher } from 'svelte'
+      export let value
+      const dispatch = createEventDispatcher()
+    </script>
+    <button data-priority={value._id} on:click={() => dispatch('change', ${IssuePriority.Urgent})} />`
+  )
+  const hierarchy = {
+    getAllAttributes: () => new Map(),
+    findDomain: () => undefined,
+    getAttribute: () => ({}),
+    isDerived: () => false,
+    isMixin: () => false
+  }
   const client = {
-    findOne: async (cls: string, query: { _id: string }) =>
-      cls === issueClass ? workspace.issues.find((issue) => issue._id === query._id) : project,
-    findAll: async (_cls: string, query: { attachedTo: string }) =>
-      workspace.attachments.filter((file) => file.attachedTo === query.attachedTo),
-    updateDoc: async () => ({ object: { sequence: workspace.writes + 1 } }),
-    apply: () => {
-      let issue: IssueCreate
-      const files: AttachmentCreate[] = []
-      const txes: Array<{ objectClass: string, objectId: string }> = []
-      const operations = {
-        txes,
-        notMatch: () => operations,
-        getModel: () => ({ findObject: () => undefined }),
-        addCollection: async (
-          cls: string,
-          space: Ref<Project>,
-          attachedTo: Ref<Issue>,
-          _parentClass: string,
-          _collection: string,
-          value: IssueCreate | AttachmentCreate,
-          id = generateId()
-        ) => {
-          txes.push({ objectClass: cls, objectId: id })
-          if (cls === issueClass && 'title' in value) {
-            issue = { ...value, _id: id as Ref<Issue>, space, createdBy: person }
-          }
-          if (cls === attachmentClass && 'file' in value) {
-            files.push({ ...value, _id: id as Ref<Attachment>, attachedTo })
-          }
+    getHierarchy: () => hierarchy,
+    getModel: () => ({ findObject: () => undefined }),
+    findAll: async (_class: Ref<Class<Doc>>, query: Record<string, unknown>) => workspace.matching(_class, query),
+    findOne: async (_class: Ref<Class<Doc>>, query: Record<string, unknown>) => workspace.matching(_class, query)[0],
+    tx: async (tx: Tx) => await workspace.tx(tx)
+  } as unknown as Client
+
+  const { modules } = runtime
+  modules.set('@hcengineering/ui', {
+    addNotification: () => {},
+    Button: component(
+      'Button',
+      `<script>
+        export let label = undefined
+        export let disabled = false
+        export let loading = false
+      </script>
+      <button data-label={label} data-loading={loading} disabled={disabled || loading} on:click />`
+    ),
+    Component: empty,
+    createFocusManager: () => ({ next: () => {}, setFocusPos: () => {} }),
+    DatePresenter: empty,
+    deviceOptionsStore: store({ isMobile: false }),
+    EditBox: component('EditBox', '<script>export let value</script><textarea data-title bind:value on:keydown />'),
+    eventToHTMLElement: () => undefined,
+    ExpandCollapse: empty,
+    fetchMetadataLocalStorage: (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null'),
+    FocusHandler: empty,
+    getFocusManager: () => undefined,
+    IconAttachment: empty,
+    IconBack: empty,
+    IconCircles: empty,
+    IconClose: empty,
+    Label: component(
+      'Label',
+      '<script>export let label; export let params = {}</script><span>{label} {JSON.stringify(params)}</span>'
+    ),
+    resizeObserver: () => ({}),
+    Scroller: empty,
+    setMetadataLocalStorage: (key: string, value: unknown) => {
+      localStorage.setItem(key, JSON.stringify(value))
+    },
+    showPopup: () => {},
+    Status: component('Status', '<script>export let status</script>{status.code} {status.params?.message}'),
+    themeStore: store({ language: 'en' })
+  })
+  modules.set('fast-equals', { deepEqual })
+  modules.set('crypto-js/sha256', { default: SHA256 })
+  modules.set(resolve(presentationSource, 'plugin'), { default: { metadata: { Draft: 'drafts' } } })
+  modules.set('@hcengineering/core', {
+    ...core,
+    getCurrentAccount: () => ({ primarySocialId: person, uuid: 'member', role: core.AccountRole.User })
+  })
+  modules.set('@hcengineering/platform', {
+    ...platform,
+    setPlatformStatus: async () => {},
+    translate: async (label: string) => label
+  })
+  modules.set('@hcengineering/analytics', { Analytics: { handleEvent: () => {}, handleError: () => {} } })
+  modules.set('@hcengineering/tracker', { __esModule: true, ...jest.requireActual('@hcengineering/tracker') })
+  modules.set('@hcengineering/attachment', { default: attachment })
+  modules.set(resolve(plugins, 'attachment-resources/src/plugin'), { default: attachment })
+  modules.set(resolve(__dirname, '../plugin'), { default: tracker })
+  modules.set('@hcengineering/task', { getTaskTypeStates: () => [] })
+  modules.set('@hcengineering/text', { EmptyMarkup: '', isEmptyMarkup: (value: string) => value === '' })
+  modules.set('@hcengineering/tags', { default: { class: {}, component: {} } })
+  for (const id of ['activity', 'contact', 'preference', 'text-editor', 'view']) {
+    modules.set(`@hcengineering/${id}`, { default: { class: {}, component: {}, string: {} } })
+  }
+  modules.set('@hcengineering/task-resources', {
+    taskTypeStore: store(new Map()),
+    TaskKindSelector: component(
+      'TaskKind',
+      "<script>export let value; if (value === undefined || value === '') value = 'kind'</script>"
+    )
+  })
+  modules.set('@hcengineering/view-resources', {
+    FixedColumn: empty,
+    ObjectBox: empty,
+    statusStore: store({ byId: new Map() })
+  })
+  modules.set('@hcengineering/uploader', {
+    uploadFiles: async (files: File[], { onFileUploaded }: { onFileUploaded: (file: object) => Promise<void> }) => {
+      for (const file of files) await onFileUploaded({ uuid: `blob-${file.name}`, name: file.name, file })
+    }
+  })
+  modules.set('@hcengineering/text-editor-resources', {
+    AttachIcon: empty,
+    StyledTextBox: component(
+      'TextBox',
+      `<script>
+        export let content
+        export function removeAttachment () {}
+        export function setContent (value) { content = value }
+      </script>
+      <textarea data-description bind:value={content} />`
+    )
+  })
+  modules.set(resolve(plugins, 'attachment-resources/src/components/AttachmentsGrid.svelte'), { default: empty })
+  modules.set('./icons/Forward.svelte', { default: empty })
+  modules.set('..', { default: { string: { Create: 'Create' } } })
+
+  const presentation = {
+    ...runtime.load(resolve(presentationSource, 'drafts.ts')),
+    ActionContext: empty,
+    createMarkup: async (_id: unknown, markup: string) => `stored-${markup}`,
+    createQuery: () => {
+      let current: object | undefined
+      return {
+        query: (_class: Ref<Class<Doc>>, query: Record<string, unknown>, publish: (docs: unknown[]) => void) => {
+          // A live query ignores a repeated request.
+          const request = { _class, query }
+          if (deepEqual(current, request)) return
+          current = request
+          setTimeout(() => {
+            if (current !== request) return
+            publish(_class === tracker.class.Project ? [project] : workspace.matching(_class, query))
+          }, 0)
         },
-        commit: async () => {
-          workspace.writes++
-          workspace.beforeCommit?.(issue)
-          const outcome = workspace.outcomes.shift()
-          if (outcome === 'failed') throw missingAcknowledgement
-          if (outcome === 'forbidden') throw denied
-          if (outcome === 'duplicate' || workspace.issues.some(({ _id }) => _id === issue._id)) {
-            return { result: false }
-          }
-          workspace.issues.push(issue)
-          workspace.attachments.push(...files)
-          if (outcome === 'lost') throw missingAcknowledgement
-          return { result: true }
+        unsubscribe: () => {
+          current = undefined
         }
       }
-      return operations
+    },
+    deleteFile: async (file: string) => {
+      workspace.deletedFiles.push(file)
+    },
+    DocCreateExtComponent: empty,
+    DocCreateExtensionManager: { create: () => ({ commit: async () => {}, getAnalyticsProps: async () => ({}) }) },
+    getClient: () => new core.TxOperations(client, person),
+    getMarkup: async () => '',
+    MessageBox: empty,
+    SpaceSelector: empty
+  }
+  modules.set('@hcengineering/presentation', presentation)
+  modules.set('@hcengineering/presentation', {
+    ...presentation,
+    Card: runtime.load(resolve(presentationSource, 'components/Card.svelte')).default
+  })
+  modules.set('@hcengineering/attachment-resources', {
+    AttachmentPresenter: component(
+      'Attachment',
+      `<script>
+        import { createEventDispatcher } from 'svelte'
+        export let value
+        const dispatch = createEventDispatcher()
+      </script>
+      <button data-file={value.file} on:click={() => dispatch('remove', value)} />`
+    ),
+    AttachmentStyledBox: runtime.load(
+      resolve(plugins, 'attachment-resources/src/components/AttachmentStyledBox.svelte')
+    ).default
+  })
+  modules.set(resolve(__dirname, '../utils'), { createIssueTypeMixinDefaults: async () => {} })
+  modules.set(resolve(__dirname, '../issues'), {
+    activeComponent: store(undefined),
+    activeMilestone: store(undefined),
+    generateIssueShortLink: (identifier: string) => `https://example.com/${identifier}`,
+    updateIssueRelation: async () => {}
+  })
+  let copies = 0
+  modules.set(resolve(__dirname, '../message-issue'), {
+    getCopyableMessageAttachments: () => [],
+    copyMessageAttachments: async (_sources: unknown, files: Attachment[], description: string) => {
+      const attachments = files.map((file) => ({ ...file, file: `copy-${++copies}` }))
+      if (files.length > 0) await workspace.waitForCopy?.()
+      return { attachments, description }
+    }
+  })
+  for (const path of [
+    'SetParentIssueActionPopup',
+    'components/ComponentSelector',
+    'icons/Collapsed',
+    'icons/Expanded',
+    'issues/AssigneeEditor',
+    'issues/IssueNotification',
+    'issues/ParentIssue',
+    'issues/StatusEditor',
+    'issues/timereport/EstimationEditor',
+    'milestones/MilestoneSelector',
+    'projects/ProjectPresenter',
+    'templates/DraftIssueChildEditor',
+    'templates/EstimationEditor'
+  ]) {
+    modules.set(resolve(componentsPath, `${path}.svelte`), { default: empty })
+  }
+  modules.set(resolve(componentsPath, 'issues/PriorityEditor.svelte'), { default: priority })
+  return runtime.load(resolve(componentsPath, 'CreateIssue.svelte')).default as FormConstructor
+}
+
+const CreateIssue = loadComponent()
+
+interface Drafts {
+  DraftController: {
+    new (id: string, parent: string): { save: (draft: object) => void, destroy: () => void }
+    save: (id: string, draft: object) => void
+    remove: (id: string) => void
+  }
+  draftsStore: { subscribe: (run: (drafts: Record<string, any>) => void) => () => void }
+}
+const { DraftController, draftsStore } = runtime.modules.get('@hcengineering/presentation') as Drafts
+
+export function drafts (): Record<string, any> {
+  let current: Record<string, any> = {}
+  draftsStore.subscribe((value) => {
+    current = value
+  })()
+  return current
+}
+
+/** The issue draft that the dialog restores on its next start. */
+export function issueDraft (): IssueCreationDraft | undefined {
+  const [id] = drafts()[tracker.ids.IssueDraft] ?? []
+  return id === undefined ? undefined : drafts()[id]
+}
+
+export function saveIssueDraft (draft: Partial<IssueCreationDraft>): void {
+  const controller = new DraftController(draft._id ?? 'draft', tracker.ids.IssueDraft)
+  controller.save({
+    _id: 'draft',
+    title: 'Keep this title',
+    description: '',
+    space: projectId,
+    status: 'status',
+    priority: IssuePriority.NoPriority,
+    assignee: null,
+    component: null,
+    milestone: null,
+    startDate: null,
+    dueDate: null,
+    estimation: 0,
+    labels: [],
+    subIssues: [],
+    ...draft
+  })
+  controller.destroy()
+}
+
+/** Stage a sub-issue draft with one file, as the sub-issue editor does. */
+export function childDraft (id: string): IssueDraft {
+  const file = {
+    _id: `${id}-file`,
+    _class: attachment.class.Attachment,
+    attachedTo: id,
+    attachedToClass: trackerModel.class.Issue,
+    collection: 'attachments',
+    space: projectId,
+    name: `${id}.txt`,
+    file: `blob-${id}`,
+    type: 'text/plain',
+    size: 1,
+    lastModified: 0
+  }
+  DraftController.save(`${id}_attachments`, { [file._id]: file })
+  return {
+    _id: id as Ref<Issue>,
+    title: `Title of ${id}`,
+    description: '',
+    kind: 'kind' as Ref<TaskType>,
+    space: projectId,
+    status: 'child-status' as IssueDraft['status'],
+    priority: IssuePriority.NoPriority,
+    assignee: null,
+    component: null,
+    milestone: null,
+    startDate: null,
+    dueDate: null,
+    estimation: 0,
+    labels: [],
+    subIssues: []
+  }
+}
+
+export interface CreateIssueForm {
+  save: () => Promise<void>
+  createAsNew: () => Promise<void>
+  /** Whether the dialog offers a separate issue. */
+  offersNewIssue: () => boolean
+  /** Text and address of the link to the saved issue. */
+  savedIssueLink: () => string | undefined
+  setTitle: (value: string) => Promise<void>
+  title: () => string
+  setDescription: (value: string) => Promise<void>
+  raiseChildPriority: (id: string) => Promise<void>
+  attach: (name: string) => Promise<void>
+  removeFile: (file: string) => Promise<void>
+  stagedFiles: () => string[]
+  /** Undefined while the dialog is open, otherwise the ID passed to the caller. */
+  closedWith: () => Ref<Issue> | undefined
+  destroy: () => void
+}
+
+const mounted = new Set<CreateIssueForm>()
+
+async function settle (): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await runtime.tick()
+  }
+}
+
+export async function openForm (target: IssueWorkspace, shouldSaveDraft = true): Promise<CreateIssueForm> {
+  workspace = target
+  const root = document.createElement('div')
+  document.body.append(root)
+  const dialog = new CreateIssue({
+    target: root,
+    props: { space: projectId, relatedTo: undefined, parentIssue: undefined, originalIssue: undefined, shouldSaveDraft }
+  })
+  let closed: { id: Ref<Issue> | undefined } | undefined
+  dialog.$on('close', ({ detail }) => {
+    closed = { id: detail ?? undefined }
+  })
+  await settle()
+
+  const query = <T extends HTMLElement> (selector: string): T => {
+    const element = root.querySelector<T>(selector)
+    if (element === null) throw new Error(`The dialog has no ${selector}`)
+    return element
+  }
+  const input = async (selector: string, value: string): Promise<void> => {
+    const element = query<HTMLTextAreaElement>(selector)
+    element.value = value
+    element.dispatchEvent(new Event('input'))
+    await settle()
+  }
+  const newIssueButton = `[data-label="${tracker.string.CreateAsNewIssue}"]`
+  const submit = async (start: () => void): Promise<void> => {
+    start()
+    await settle()
+    for (let i = 0; i < 20 && root.querySelector('[data-loading="true"]') !== null; i++) await settle()
+    const alert = root.querySelector('[role="alert"]')
+    if (alert !== null) throw new Error(alert.textContent ?? '')
+    if (closed === undefined) throw new Error('The dialog neither closed nor reported an error')
+  }
+
+  const form: CreateIssueForm = {
+    save: async () => {
+      await submit(() => {
+        query('form').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))
+      })
+    },
+    createAsNew: async () => {
+      await submit(() => {
+        query(newIssueButton).click()
+      })
+    },
+    offersNewIssue: () => root.querySelector(newIssueButton) !== null,
+    savedIssueLink: () => {
+      const link = root.querySelector('a')
+      return link === null ? undefined : `${link.textContent ?? ''} ${link.href}`
+    },
+    setTitle: async (value) => {
+      await input('[data-title]', value)
+    },
+    title: () => query<HTMLTextAreaElement>('[data-title]').value,
+    setDescription: async (value) => {
+      await input('[data-description]', value)
+    },
+    raiseChildPriority: async (id) => {
+      query(`.row [data-priority="${id}"]`).click()
+      await settle()
+    },
+    attach: async (name) => {
+      const files = query<HTMLInputElement>('input[type="file"]')
+      Object.defineProperty(files, 'files', { configurable: true, value: [new File(['x'], name)] })
+      files.dispatchEvent(new Event('change'))
+      await settle()
+    },
+    removeFile: async (file) => {
+      query(`[data-file="${file}"]`).click()
+      await settle()
+    },
+    stagedFiles: () =>
+      Array.from(root.querySelectorAll<HTMLElement>('[data-file]')).map(({ dataset }) => dataset.file ?? ''),
+    closedWith: () => closed?.id,
+    destroy: () => {
+      if (!mounted.delete(form)) return
+      dialog.$destroy()
+      root.remove()
     }
   }
+  mounted.add(form)
+  return form
+}
 
-  const context = {
-    object,
-    SHA256: (value: string) => createHash('sha256').update(value).digest('hex'),
-    TextEncoder,
-    attachments,
-    generateId,
-    get canSave () {
-      return normalizeIssueTitle(object.title).length > 0
-    },
-    _space: space,
-    kind: 'kind',
-    currentProject: project,
-    client,
-    me: { primarySocialId: person },
-    sourceMessageAttachments: [],
-    messageAttachments: [],
-    copyMessageAttachments: async (
-      _sources: unknown[],
-      files: Attachment[],
-      description: string,
-      _progress: unknown,
-      requireAll: boolean
-    ) => {
-      const copies = requireAll ? files.map((file) => ({ ...file, file: generateId() })) : []
-      if (requireAll) await workspace.waitForCopy?.()
-      return { attachments: copies, description: description ?? object.description }
-    },
-    validateIssueDraftAssignees: jest.fn(),
-    core: { space: { Space: 'space' } },
-    tracker: {
-      class: { Issue: issueClass, Project: 'tracker:class:Project' },
-      ids: { NoParent: 'no-parent' },
-      string: { IssueCreated: 'created', CreatedOne: 'created-one', IssueCreationUnconfirmed: 'creation unconfirmed' }
-    },
-    attachment: { class: { Attachment: attachmentClass } },
-    ui: { string: { UnableToSaveChanges: 'unable to save' } },
-    getDuplicateIssueCustomFields: () => ({ attributes: {}, mixins: new Map() }),
-    fillIssueDefaults: jest.fn(),
-    fillDefaults: jest.fn(),
-    createIssueTypeMixinDefaults: jest.fn(),
-    docCreateManager: { commit: jest.fn(), getAnalyticsProps: jest.fn() },
-    hierarchy: {},
-    duplicateSource: undefined,
-    parentIssue: undefined,
-    relatedTo: undefined,
-    isEmptyMarkup: (value: string) => value === '',
-    makeCollabId: jest.fn(),
-    createMarkup: async () => 'markup',
-    descriptionBox: {
-      getAttachments: () => Array.from(attachments.values()),
-      createAttachments: async (id: Ref<Issue>, op: ReturnType<typeof client.apply>) => {
-        for (const [fileId, file] of attachments) {
-          await op.addCollection(attachmentClass, space, id, issueClass, 'attachments', file, fileId)
-        }
-      },
-      completeAttachments: () => {
-        attachments.clear()
-      },
-      removeDraft: jest.fn(),
-      replaceDraftAttachments: (files: Attachment[]) => {
-        attachments.clear()
-        for (const file of files) attachments.set(file._id, file)
-      },
-      setContent: jest.fn()
-    },
-    subIssuesComponent: { save: saveChildren },
-    addNotification: jest.fn(),
-    translate: async (label: string) => label,
-    $themeStore: { language: 'en' },
-    IssueNotification: {},
-    generateIssueShortLink: jest.fn(),
-    normalizeIssueTitle,
-    draftController: { save: jest.fn(), remove: draftRemoved },
-    empty: {},
-    shouldSaveDraft,
-    Analytics: { handleEvent: jest.fn(), handleError: jest.fn() },
-    TrackerEvents: { IssueCreated: 'created' },
-    deleteFile: deleteCopy,
-    resetObject: jest.fn(),
-    setPlatformStatus: jest.fn(),
-    unknownError: jest.fn(),
-    Error,
-    PlatformError,
-    platform
-  }
-
-  const form = runInNewContext(
-    `let createdIssueId, copyingAttachments, isAssigneeTouched;
-    let confirmedIssue, createAsNewRequested = false;
-    ${outputText}
-    ({
-      save: typeof submitIssue === 'function' ? submitIssue : createIssue,
-      createAsNew: () => {
-        if (typeof requestNewIssue !== 'function') return createIssue()
-        let result
-        requestNewIssue(() => { result = submitIssue() })
-        return result
-      },
-      values: formValues,
-      kind,
-      closeId: () => createdIssueId,
-      savedIdentifier: () => confirmedIssue?.identifier
-    });`,
-    context
-  ) as {
-    save: () => Promise<void>
-    createAsNew: () => Promise<void>
-    values: () => string
-    kind: Ref<TaskType>
-    closeId: () => Ref<Issue> | undefined
-    savedIdentifier: () => string | undefined
-  }
-  return {
-    ...form,
-    object,
-    addAttachment,
-    saveChildren,
-    deleteCopy,
-    draftRemoved,
-    stagedAttachments: () => Array.from(attachments.values())
-  }
+/** Close open dialogs and forget their drafts. */
+export function resetForms (): void {
+  for (const form of mounted) form.destroy()
+  for (const id of Object.keys(drafts())) DraftController.remove(id)
 }
