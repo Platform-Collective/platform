@@ -4,7 +4,10 @@ import { generateFileId, getFileStorage } from '@hcengineering/presentation'
 import { trackUpload } from '../store'
 import { uploadFiles } from '../utils'
 
-jest.mock('@hcengineering/platform', () => ({ getMetadata: () => 'workspace' }))
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  getMetadata: () => 'workspace'
+}))
 
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
