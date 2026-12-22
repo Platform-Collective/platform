@@ -173,6 +173,7 @@ describe('bulk write HTTP', () => {
   const token = generateToken(USER, WORKSPACE, undefined, TEST_SECRET)
   const secondToken = generateToken(SECOND_USER, WORKSPACE, undefined, TEST_SECRET)
   const secondWorkspaceToken = generateToken(USER, SECOND_WORKSPACE, undefined, TEST_SECRET)
+  const secondWorkspaceTokenOfSecondUser = generateToken(SECOND_USER, SECOND_WORKSPACE, undefined, TEST_SECRET)
 
   beforeEach(async () => {
     setMetadata(serverToken.metadata.Secret, TEST_SECRET)
@@ -563,36 +564,119 @@ describe('bulk write HTTP', () => {
     }
   })
 
-  it('caps receipts per account without blocking another account', async () => {
-    for (let index = 0; index < 16; index++) {
-      const response = await post(`receipt-${index}`, { groups: [group()] })
-      expect(response.status).toBe(200)
-      await response.json()
-    }
-    const full = await post('receipt-full', { groups: [group()] })
-    expect(full.status).toBe(429)
-    expect(Number(full.headers.get('Retry-After'))).toBeGreaterThan(290)
-    expect(Number(full.headers.get('Retry-After'))).toBeLessThanOrEqual(301)
+  /** Submits one request that leaves a receipt. */
+  async function leaveReceipt (key: string, bearer = token, workspace = WORKSPACE): Promise<void> {
+    const response = await post(key, { groups: [group()] }, bearer, workspace)
+    expect(response.status).toBe(200)
+    expect((await response.json()).groups[0].status).toBe('acknowledged')
+  }
 
-    account = secondAccount
-    const other = await post('other-account', { groups: [group()] }, secondToken)
-    expect(other.status).toBe(200)
-    await other.json()
+  it('drops the oldest completed receipt instead of rejecting a request', async () => {
+    const first = { groups: [{ space: MEMBER, documents: [withId(generateId())] }] }
+    const second = { groups: [{ space: MEMBER, documents: [withId(generateId())] }] }
+    await (await post('first', first)).json()
+    const recorded = await (await post('second', second)).json()
+    for (let index = 0; index < 15; index++) await leaveReceipt(`receipt-${index}`)
+    expect(writes()).toHaveLength(17)
+
+    const replay = await post('second', second)
+    expect(await replay.json()).toEqual(recorded)
+    // The receipt of the first request is gone. Its supplied ID keeps a late repeat from creating a duplicate.
+    const late = await post('first', first)
+    expect(late.status).toBe(200)
+    expect(await late.json()).toEqual({ groups: [{ status: 'exists' }] })
+    expect(writes()).toHaveLength(17)
   })
 
-  it('counts the receipt cap per account across workspaces', async () => {
-    for (let index = 0; index < 16; index++) {
-      const response = await post(`receipt-${index}`, { groups: [group()] })
-      expect(response.status).toBe(200)
-      await response.json()
+  it('keeps the receipts when later requests write nothing', async () => {
+    const input = { groups: [group()] }
+    const recorded = await (await post('kept', input)).json()
+    for (let index = 0; index < 15; index++) await leaveReceipt(`receipt-${index}`)
+    for (let index = 0; index < 20; index++) {
+      const denied = await post(`denied-${index}`, { groups: [group(HIDDEN)] })
+      expect(await denied.json()).toEqual({ groups: [{ status: 'forbidden' }] })
     }
-    const otherWorkspace = await post('other-workspace', { groups: [group()] }, secondWorkspaceToken, SECOND_WORKSPACE)
-    expect(otherWorkspace.status).toBe(429)
+    expect(await (await post('kept', input)).json()).toEqual(recorded)
+    expect(writes()).toHaveLength(16)
+  })
+
+  it('counts the receipts of an account across workspaces and leaves other accounts alone', async () => {
+    const input = { groups: [{ space: MEMBER, documents: [withId(generateId())] }] }
+    account = secondAccount
+    const recorded = await (await post('shared-key', input, secondToken)).json()
+    account = userAccount
+    const own = { groups: [{ space: MEMBER, documents: [withId(generateId())] }] }
+    await (await post('shared-key', own)).json()
+    for (let index = 0; index < 16; index++) {
+      await leaveReceipt(`receipt-${index}`, secondWorkspaceToken, SECOND_WORKSPACE)
+    }
+    expect(await (await post('shared-key', own)).json()).toEqual({ groups: [{ status: 'exists' }] })
 
     account = secondAccount
-    const otherAccount = await post('other-account', { groups: [group()] }, secondToken)
-    expect(otherAccount.status).toBe(200)
-    await otherAccount.json()
+    expect(await (await post('shared-key', input, secondToken)).json()).toEqual(recorded)
+  })
+
+  it('never drops the receipt of a request that is still running', async () => {
+    const submit = txRaw.getMockImplementation()
+    if (submit === undefined) throw new Error('Expected session submission')
+    let release: () => void = () => {}
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let started: () => void = () => {}
+    const running = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    txRaw.mockImplementationOnce(async (ctx, tx) => {
+      started()
+      await blocked
+      return await submit(ctx, tx)
+    })
+    const input = { groups: [group()] }
+    const pending = post('running', input)
+    await running
+    for (let index = 0; index < 20; index++) {
+      await leaveReceipt(`receipt-${index}`, secondWorkspaceToken, SECOND_WORKSPACE)
+    }
+    const repeat = await post('running', input)
+    expect(repeat.status).toBe(429)
+    expect(await repeat.json()).toEqual({ error: 'batch_in_progress' })
+    release()
+    const recorded = await (await pending).json()
+    expect(recorded.groups[0].status).toBe('acknowledged')
+    expect(await (await post('running', input)).json()).toEqual(recorded)
+    expect(writes()).toHaveLength(21)
+  })
+
+  it('limits the running requests of an account without blocking another account', async () => {
+    rateLimit = { limit: 100, remaining: 90, current: 10, reset: 1234, retryAfter: 1000 }
+    const submit = txRaw.getMockImplementation()
+    if (submit === undefined) throw new Error('Expected session submission')
+    let release: () => void = () => {}
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    txRaw.mockImplementation(async (ctx, tx) => {
+      if (account === userAccount) await blocked
+      return await submit(ctx, tx)
+    })
+    const pending = Array.from({ length: 17 }, async (_, index) => await post(`running-${index}`, { groups: [group()] }))
+    const full = await Promise.race(pending)
+    expect(full.status).toBe(429)
+    expect(await full.json()).toEqual({ error: 'receipt_capacity' })
+    const seconds = Number(full.headers.get('retry-after'))
+    expect(seconds).toBeGreaterThanOrEqual(1)
+    expect(seconds).toBeLessThanOrEqual(2)
+    expect(full.headers.get('retry-after-ms')).toBe(String(seconds * 1000))
+
+    account = secondAccount
+    const other = await post('other-account', { groups: [group()] }, secondWorkspaceTokenOfSecondUser, SECOND_WORKSPACE)
+    expect(other.status).toBe(200)
+    expect((await other.json()).groups[0].status).toBe('acknowledged')
+    account = userAccount
+    release()
+    const statuses = (await Promise.all(pending)).map(({ status }) => status)
+    expect(statuses.filter((status) => status === 200)).toHaveLength(16)
   })
 
   it('does not retain a receipt when the space check fails before any write', async () => {
@@ -653,21 +737,6 @@ describe('bulk write HTTP', () => {
     expect(rejectedBulk.headers.get('retry-after')).toBe(rejectedPing.headers.get('retry-after'))
     expect(await rejectedBulk.json()).toEqual(await rejectedPing.json())
     expect(txRaw).toHaveBeenCalledTimes(1)
-  })
-
-  it('reports retry headers that agree when the receipt limit is reached', async () => {
-    rateLimit = { limit: 100, remaining: 90, current: 10, reset: 1234, retryAfter: 1000 }
-    for (let index = 0; index < 16; index++) {
-      const response = await post(`receipt-${index}`, { groups: [group()] })
-      expect(response.status).toBe(200)
-      await response.json()
-    }
-    const full = await post('receipt-full', { groups: [group()] })
-    expect(full.status).toBe(429)
-    const seconds = Number(full.headers.get('retry-after'))
-    expect(seconds).toBeGreaterThan(290)
-    expect(seconds).toBeLessThanOrEqual(301)
-    expect(full.headers.get('retry-after-ms')).toBe(String(seconds * 1000))
   })
 
   it('halts on an uncertain result and reserves the key for the recorded outcome', async () => {
@@ -757,6 +826,27 @@ describe('bulk write HTTP', () => {
     })
     expect((txRaw.mock.calls[0][1] as TxApplyIf).txes[0].modifiedOn).toBe(original)
     expect((await storage.load(operation, EXAMPLE_DOMAIN, [id]))[0].createdOn).toBe(normalized)
+  })
+
+  it('acknowledges a create whose document was changed before the readback', async () => {
+    const id = generateId()
+    const submit = txRaw.getMockImplementation()
+    if (submit === undefined) throw new Error('Expected session submission')
+    txRaw.mockImplementationOnce(async (ctx, tx) => {
+      const outcome = await submit(ctx, tx)
+      // The way a server trigger touches a new document.
+      const update = spaces.createTxUpdateDoc(EXAMPLE, MEMBER, id, {}, false, 1)
+      await storage.data.tx(operation, update)
+      return outcome
+    })
+    const response = await post('changed-create', { groups: [{ space: MEMBER, documents: [withId(id)] }, group()] })
+    expect(await response.json()).toEqual({
+      groups: [
+        { status: 'acknowledged', ids: [id] },
+        { status: 'acknowledged', ids: [expect.any(String)] }
+      ]
+    })
+    expect((await storage.load(operation, EXAMPLE_DOMAIN, [id]))[0].modifiedBy).toBe(core.account.System)
   })
 
   it('does not acknowledge an identical document created by another transaction', async () => {
