@@ -286,7 +286,6 @@ it('removes only unmatched members after a stable contiguous multi-page scan', a
 it.each([
   { name: 'a gap in the reported offset', first: page(['A'], 2, 3), second: page(['C'], undefined, 3), calls: 1 },
   { name: 'a stalled continuation', first: page(['A'], 0, 3), second: page(['C'], undefined, 3), calls: 1 },
-  { name: 'a repeated page', first: page(['A'], 1, 3), second: page(['A'], 2, 3), calls: 2 },
   { name: 'an empty continuation', first: page(['A'], 1, 4), second: page([], 2, 4), calls: 2 },
   { name: 'a terminal shortfall', first: page(['A'], 1, 3), second: page([], undefined, 3), calls: 2 }
 ])('reports $name and preserves existing members', async ({ first, second, calls }) => {
@@ -433,3 +432,24 @@ it.each([true, false])(
     )
   }
 )
+
+it.each([
+  { name: 'a duplicate-only page followed by new rows', third: page(['B'], undefined, 3), added: ['A', 'B'] },
+  { name: 'two consecutive duplicate-only pages', third: page(['A'], 3, 4), added: ['A'] }
+])('handles $name without removing members', async ({ third, added }) => {
+  const { ops, call, remove, addCollection, report } = setup()
+  const pages = [page(['A'], 1, 3), page(['A'], 2, 3), third]
+  let contactCalls = 0
+  call.mockImplementation(async (method: string) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') return pages[contactCalls++]
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(contactCalls).toBe(3)
+  expect(addCollection.mock.calls.map((args) => args[5])).toEqual(added.map((id) => ({ contact: `huly-${id}` })))
+  expect(remove).not.toHaveBeenCalled()
+  expect(report).toHaveBeenCalledWith(expect.objectContaining({ failed: 0, incomplete: true }))
+})
