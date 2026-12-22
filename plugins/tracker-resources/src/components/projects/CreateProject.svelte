@@ -60,7 +60,7 @@
 
   import { isIssueFieldRequired } from '../../issue-field-requirements'
   import tracker from '../../plugin'
-  import { findSimilarProjects, HIGH_PROJECT_SIMILARITY } from '../../project-similarity'
+  import { findSimilarProjects, getProjectMatchKeys, HIGH_PROJECT_SIMILARITY } from '../../project-similarity'
   import SimilarProjects from './SimilarProjects.svelte'
   import StatusSelector from '../issues/StatusSelector.svelte'
   import { workingDaysUpdate } from '../gantt/lib/working-days-editor'
@@ -164,12 +164,10 @@
     privateMemberProjectsQuery.unsubscribe()
   }
 
+  // Depends on the query results only, so typing does not compute the keys of every project again.
+  $: projectMatchKeys = getProjectMatchKeys([...publicProjects, ...privateMemberProjects])
   $: matches = isNew
-    ? findSimilarProjects(
-        [...publicProjects, ...privateMemberProjects],
-        name,
-        identifierEdited || name.trim().length > 0 ? identifier : ''
-      )
+    ? findSimilarProjects(projectMatchKeys, name, identifierEdited || name.trim().length > 0 ? identifier : '')
     : []
   $: similarProjects = matches.map(({ project }) => project)
   $: incompleteHintRead = isNew && !(publicProjectsReady && privateMemberProjectsReady)

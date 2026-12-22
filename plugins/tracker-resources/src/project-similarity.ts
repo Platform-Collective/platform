@@ -5,7 +5,17 @@ interface ProjectIdentity {
   identifier: string
 }
 
+/** Match keys of a project. They only change with the project itself, not with the text being typed. */
+export interface ProjectMatchKeys<T> {
+  project: T
+  title: string
+  numbers: string
+  identifier: string
+}
+
 export const HIGH_PROJECT_SIMILARITY = 0.9
+// Projects of a series are worth showing, but creating the next one is no mistake to confirm.
+const SERIES_SIMILARITY = 0.8
 
 const MIN_TITLE_LENGTH = 4
 const MAX_TITLE_LENGTH = 160
@@ -27,6 +37,15 @@ export function projectTitleKey (name: string): string {
   const words = fold(name).match(/[\p{L}\p{N}]+/gu) ?? []
   const firstWord = words.findIndex((word) => !/^\p{N}+$/u.test(word))
   return words.slice(Math.max(0, firstWord)).sort().join(' ')
+}
+
+// "Budget 2027" and "Budget 2028" differ only here. Leading zeros are ignored, so "Phase 01" equals "Phase 1".
+function projectNumbersKey (name: string): string {
+  const numbers = fold(name).match(/\p{N}+/gu) ?? []
+  return numbers
+    .map((value) => value.replace(/^0+(?=.)/, ''))
+    .sort()
+    .join(' ')
 }
 
 function identifierKey (identifier: string): string {
@@ -64,21 +83,35 @@ function identifierScore (query: string, candidate: string): number {
   return editSimilarity(query, candidate) >= 0.75 ? 0.8 : 0
 }
 
+export function getProjectMatchKeys<T extends ProjectIdentity> (projects: T[]): Array<ProjectMatchKeys<T>> {
+  return projects.map((project) => ({
+    project,
+    title: projectTitleKey(project.name),
+    numbers: projectNumbersKey(project.name),
+    identifier: identifierKey(project.identifier)
+  }))
+}
+
 export function findSimilarProjects<T extends ProjectIdentity> (
-  projects: T[],
+  candidates: Array<ProjectMatchKeys<T>>,
   title: string,
   identifier: string
 ): Array<{ project: T, score: number }> {
   const titleKey = projectTitleKey(title)
+  const numbersKey = projectNumbersKey(title)
   const idKey = identifierKey(identifier)
-  return projects
-    .map((project) => ({
-      project,
-      score: Math.max(
-        titleScore(titleKey, projectTitleKey(project.name)),
-        identifierScore(idKey, identifierKey(project.identifier))
-      )
-    }))
+  return candidates
+    .map((candidate) => {
+      const isSeries = numbersKey !== '' && candidate.numbers !== '' && numbersKey !== candidate.numbers
+      const nameScore = titleScore(titleKey, candidate.title)
+      return {
+        project: candidate.project,
+        score: Math.max(
+          isSeries ? Math.min(nameScore, SERIES_SIMILARITY) : nameScore,
+          identifierScore(idKey, candidate.identifier)
+        )
+      }
+    })
     .filter(({ score }) => score >= 0.75)
     .sort((left, right) => right.score - left.score || left.project.identifier.localeCompare(right.project.identifier))
     .slice(0, MAX_MATCHES)

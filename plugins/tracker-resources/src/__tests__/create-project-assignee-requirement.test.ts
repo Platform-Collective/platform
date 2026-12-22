@@ -10,7 +10,7 @@ import { compile, preprocess } from 'svelte/compiler'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import { runInNewContext } from 'vm'
 import { isIssueFieldRequired } from '../issue-field-requirements'
-import { findSimilarProjects, HIGH_PROJECT_SIMILARITY } from '../project-similarity'
+import { findSimilarProjects, getProjectMatchKeys, HIGH_PROJECT_SIMILARITY } from '../project-similarity'
 
 interface CardProps {
   okAction: () => Promise<void>
@@ -221,7 +221,7 @@ function renderCreateProject (project?: Project): CreateProjectHarness {
     '@hcengineering/view-resources': { IconPicker: 'IconPicker' },
     'fast-equals': { deepEqual: (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right) },
     '../../issue-field-requirements': { isIssueFieldRequired },
-    '../../project-similarity': { findSimilarProjects, HIGH_PROJECT_SIMILARITY },
+    '../../project-similarity': { findSimilarProjects, getProjectMatchKeys, HIGH_PROJECT_SIMILARITY },
     '../../plugin': {
       class: { Issue: 'Issue', Project: 'Project' },
       descriptors: { ProjectType: 'ProjectType' },
