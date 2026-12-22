@@ -131,6 +131,7 @@
   "status": {
     "ApplicationExists": "Application already exists",
     "TalentRequired": "Please select talent",
+    "TalentUnconfirmed": "Could not confirm that the saved talent matches this draft. The draft is still open.",
     "VacancyRequired": "Please select vacancy"
   }
 }

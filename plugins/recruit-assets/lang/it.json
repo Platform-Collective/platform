@@ -128,6 +128,7 @@
   "status": {
     "ApplicationExists": "La candidatura esiste già",
     "TalentRequired": "Seleziona un candidato",
+    "TalentUnconfirmed": "Impossibile confermare che il candidato salvato corrisponda a questa bozza. La bozza è ancora aperta.",
     "VacancyRequired": "Seleziona una posizione aperta"
   }
 }

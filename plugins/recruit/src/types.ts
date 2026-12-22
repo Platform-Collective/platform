@@ -71,6 +71,8 @@ export interface CandidateDraft {
   resumeSize?: number
   resumeType?: string
   resumeLastModified?: number
+  /** The form values of saving attempts without a known result. A candidate may be stored under _id. */
+  submitted?: string[]
   avatar?: File | undefined
   channels: AttachedData<Channel>[]
   onsite?: boolean

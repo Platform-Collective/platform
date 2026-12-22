@@ -131,6 +131,7 @@
   "status": {
     "ApplicationExists": "Bewerbung existiert bereits",
     "TalentRequired": "Bitte Talent auswählen",
+    "TalentUnconfirmed": "Es ließ sich nicht bestätigen, dass das gespeicherte Talent diesem Entwurf entspricht. Der Entwurf bleibt geöffnet.",
     "VacancyRequired": "Bitte Stelle auswählen"
   }
 }

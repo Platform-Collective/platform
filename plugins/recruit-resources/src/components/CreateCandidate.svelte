@@ -12,6 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 -->
+<script context="module" lang="ts">
+  /** Resumes uploaded in this session and never submitted. Only these may be deleted with a draft. */
+  const unsentResumes = new Set<string>()
+</script>
+
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import attachment, { AttachmentsEvents } from '@hcengineering/attachment'
@@ -40,7 +45,16 @@
     type Blob,
     type PersonId
   } from '@hcengineering/core'
-  import { getMetadata, getResource, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
+  import platform, {
+    getMetadata,
+    getResource,
+    PlatformError,
+    setPlatformStatus,
+    Severity,
+    Status,
+    translate,
+    unknownError
+  } from '@hcengineering/platform'
   import presentation, {
     Card,
     createQuery,
@@ -48,6 +62,7 @@
     DraftController,
     FilePreviewPopup,
     getClient,
+    getClientWithTxErrors,
     InlineAttributeBar,
     KeyedAttribute,
     MessageBox,
@@ -130,8 +145,11 @@
     lastModified: number
   }
 
+  /** The resume of a candidate that is being saved must be neither discarded nor replaced. */
+  let saving = false
+
   export function canClose(): boolean {
-    return true
+    return !saving
   }
 
   let avatarEditor: EditableAvatar
@@ -193,8 +211,57 @@
     )
   })
 
-  async function createCandidate(): Promise<void> {
-    const _id: Ref<Person> = generateId()
+  function formValues(): string {
+    // Saving may replace the tag of a skill
+    const ignored = new Set(['_id', 'submitted', 'avatar', 'skills'])
+    const values = Object.entries(object).filter(([key, value]) => value !== undefined && !ignored.has(key))
+    values.sort(([left], [right]) => (left > right ? 1 : -1))
+    return JSON.stringify([values, object.skills.map(({ title, weight }) => [title, weight])])
+  }
+
+  function setSubmitted(submitted: string[]): void {
+    object.submitted = submitted
+    if (shouldSaveDraft) draftController.save(object, empty)
+  }
+
+  /** Reads from the server without the live query cache, and throws if that fails. */
+  async function isStored(_id: Ref<Person>): Promise<boolean> {
+    const { docs } = await client.findAllPage(contact.class.Person, { _id }, { limit: 1 })
+    return docs.length > 0
+  }
+
+  /** Accepts a stored candidate only if every attempt that may have created it equals the current form. */
+  function requireMatchingDraft(attempts: string[]): void {
+    const values = formValues()
+    if (attempts.length === 0 || attempts.some((it) => it !== values)) {
+      throw new PlatformError(new Status(Severity.ERROR, recruit.status.TalentUnconfirmed, {}))
+    }
+  }
+
+  async function finishCandidate(_id: Ref<Person>, name: string): Promise<void> {
+    addNotification(
+      await translate(recruit.string.TalentCreated, {}, $themeStore.language),
+      formatName(name),
+      CandidateCreatedNotification,
+      { candidateId: _id }
+    )
+    draftController.remove()
+    dispatch('close', _id)
+    resetObject()
+  }
+
+  async function saveCandidate(): Promise<void> {
+    // The same id for every attempt, so that a retry cannot create a second candidate
+    const _id: Ref<Person> = object._id
+    const previous = object.submitted ?? []
+    const values = formValues()
+    const { resumeUuid } = object
+    if (previous.length > 0 && (await isStored(_id))) {
+      requireMatchingDraft(previous)
+      await finishCandidate(_id, combineName(object.firstName ?? '', object.lastName ?? ''))
+      return
+    }
+
     const candidate: Data<Person> = {
       name: combineName(object.firstName ?? '', object.lastName ?? ''),
       city: object.city,
@@ -229,7 +296,7 @@
       }
     }
 
-    const applyOps = client.apply(undefined, 'create-candidate')
+    const applyOps = getClientWithTxErrors().apply(_id, 'create-candidate').notMatch(contact.class.Person, { _id })
 
     await applyOps.createDoc(contact.class.Person, contact.space.Contacts, candidate, _id)
     await applyOps.createMixin(
@@ -299,17 +366,29 @@
       })
     }
 
+    const wasUnsent = resumeUuid !== undefined && unsentResumes.delete(resumeUuid)
+    setSubmitted([...previous, values])
     const { result } = await applyOps.commit()
-    if (!result) return
-    addNotification(
-      await translate(recruit.string.TalentCreated, {}, $themeStore.language),
-      formatName(candidate.name),
-      CandidateCreatedNotification,
-      { candidateId: _id }
-    )
-    draftController.remove()
-    dispatch('close', _id)
-    resetObject()
+    if (result === false) {
+      // A candidate with this id already exists
+      if (await isStored(_id)) requireMatchingDraft(previous)
+      else throw new PlatformError(new Status(Severity.ERROR, recruit.status.TalentUnconfirmed, {}))
+    } else if (!result) {
+      // The client answers a denied change without a result. This attempt stored nothing.
+      setSubmitted(previous)
+      if (wasUnsent) unsentResumes.add(resumeUuid)
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    }
+    await finishCandidate(_id, candidate.name)
+  }
+
+  async function createCandidate(): Promise<void> {
+    saving = true
+    try {
+      await saveCandidate()
+    } finally {
+      saving = false
+    }
   }
 
   function isUndef(value?: string): boolean {
@@ -471,10 +550,14 @@
     }
   }
 
-  async function deleteResume(): Promise<void> {
-    if (object.resumeUuid) {
+  async function discardDraft(): Promise<void> {
+    if (saving) return
+    const { resumeUuid } = object
+    resetObject()
+    draftController.remove()
+    if (resumeUuid !== undefined && unsentResumes.delete(resumeUuid)) {
       try {
-        await deleteFile(object.resumeUuid)
+        await deleteFile(resumeUuid)
       } catch (err: any) {
         Analytics.handleError(err)
       }
@@ -482,10 +565,12 @@
   }
 
   async function createAttachment(file: File) {
+    if (saving) return
     loading = true
     try {
       const uploadFile = await getResource(attachment.helper.UploadFile)
       const { uuid } = await uploadFile(file)
+      unsentResumes.add(uuid)
 
       object.resumeUuid = uuid
       object.resumeName = file.name
@@ -562,6 +647,7 @@
   }
 
   async function showConfirmationDialog(): Promise<void> {
+    if (saving) return
     draftController.save(object, empty)
     const isFormEmpty = draft === undefined
 
@@ -573,11 +659,7 @@
         {
           label: recruit.string.CreateTalentDialogClose,
           message: recruit.string.CreateTalentDialogCloseNote,
-          action: async () => {
-            await deleteResume()
-            resetObject()
-            draftController.remove()
-          }
+          action: discardDraft
         },
         'top',
         (result?: boolean) => {

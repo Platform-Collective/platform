@@ -131,6 +131,7 @@
   "status": {
     "ApplicationExists": "Přihláška již existuje",
     "TalentRequired": "Vyberte talent",
+    "TalentUnconfirmed": "Nepodařilo se ověřit, že uložený talent odpovídá tomuto konceptu. Koncept zůstává otevřený.",
     "VacancyRequired": "Vyberte pozici"
   }
 }

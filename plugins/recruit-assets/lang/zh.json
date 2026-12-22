@@ -131,6 +131,7 @@
   "status": {
     "ApplicationExists": "申请已存在",
     "TalentRequired": "请选择人才",
+    "TalentUnconfirmed": "无法确认已保存的人才与此草稿一致。草稿仍处于打开状态。",
     "VacancyRequired": "请选择职位"
   }
 }

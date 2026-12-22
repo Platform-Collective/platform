@@ -128,6 +128,7 @@
   "status": {
     "ApplicationExists": "A candidatura já existe",
     "TalentRequired": "Selecione um candidato",
+    "TalentUnconfirmed": "Não foi possível confirmar que o candidato salvo corresponde a este rascunho. O rascunho continua aberto.",
     "VacancyRequired": "Selecione uma vaga"
   }
 }
