@@ -83,6 +83,7 @@
     "UnableToLoadEmbeddedContent": "Bağlantı önizlemesi izin ayarları veya desteklenmeyen içerik nedeniyle yüklenemedi",
     "CannotConnectToCollaborationService": "İşbirliği servisine bağlanılamıyor",
     "ChangesNotSavedYet": "Bağlantı kesildi. Son değişiklikleriniz henüz kaydedilmedi. Bu mesaj kaybolana kadar bu pencereyi açık tutun.",
+    "ChangesRefused": "Son değişiklikleriniz kaydedilemedi. Bu sayfayı kapatmadan veya yenilemeden önce metninizi kopyalayın.",
     "SourceURL": "Kaynak URL",
     "SelectedDocuments": "Seçilen belgeler ({count, plural, =1 {1 öğe} other {# öğe}})",
     "LatestVersion": "En son",

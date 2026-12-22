@@ -83,6 +83,7 @@
     "UnableToLoadEmbeddedContent": "リンクのプレビューを読み込めません。権限設定または非対応のコンテンツが原因です",
     "CannotConnectToCollaborationService": "コラボレーションサービスに接続できません",
     "ChangesNotSavedYet": "接続が中断されました。最新の変更はまだ保存されていません。このメッセージが消えるまで、このウィンドウを開いたままにしてください。",
+    "ChangesRefused": "最新の変更を保存できませんでした。このページを閉じるか再読み込みする前に、テキストをコピーしてください。",
     "SourceURL": "ソースURL",
     "SelectedDocuments": "選択されたドキュメント ({count, plural, =1 {1 項目} other {# 項目}})",
     "LatestVersion": "最新",

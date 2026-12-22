@@ -21,6 +21,7 @@ export default plugin(textEditorId, {
   string: {
     CannotConnectToCollaborationService: '' as IntlString,
     ChangesNotSavedYet: '' as IntlString,
+    ChangesRefused: '' as IntlString,
     SourceURL: '' as IntlString,
     LatestVersion: '' as IntlString
   }

@@ -131,6 +131,7 @@
 
   const provider = contextProvider ?? createRemoteProvider(ydoc, collaborativeDoc, content)
   const saveDelayed = provider.saveDelayed
+  const saveRefused = provider.saveRefused
 
   let contentError = false
   let synced = false
@@ -533,7 +534,7 @@
 
   {#if $saveDelayed === true}
     <div class="not-saved no-print" role="status" data-testid="changes-not-saved">
-      <Label label={plugin.string.ChangesNotSavedYet} />
+      <Label label={$saveRefused === true ? plugin.string.ChangesRefused : plugin.string.ChangesNotSavedYet} />
     </div>
   {/if}
 

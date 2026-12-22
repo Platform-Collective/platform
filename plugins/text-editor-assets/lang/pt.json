@@ -83,6 +83,7 @@
     "UnableToLoadEmbeddedContent": "Não foi possível carregar a pré-visualização do link devido às permissões ou a conteúdo não suportado",
     "CannotConnectToCollaborationService": "Não foi possível conectar ao serviço de colaboração",
     "ChangesNotSavedYet": "Ligação interrompida. As suas últimas alterações ainda não foram guardadas. Mantenha esta janela aberta até esta mensagem desaparecer.",
+    "ChangesRefused": "Não foi possível guardar as suas últimas alterações. Copie o texto antes de fechar ou recarregar esta página.",
     "SourceURL": "URL de origem",
     "SelectedDocuments": "Documentos selecionados ({count, plural, =1 {1 item} other {# itens}})",
     "LatestVersion": "Mais recente",

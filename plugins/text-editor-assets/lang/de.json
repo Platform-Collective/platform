@@ -83,6 +83,7 @@
     "UnableToLoadEmbeddedContent": "Die Linkvorschau konnte aufgrund von Berechtigungseinstellungen oder nicht unterstütztem Inhalt nicht geladen werden",
     "CannotConnectToCollaborationService": "Kann keine Verbindung zum Kollaborationsdienst herstellen",
     "ChangesNotSavedYet": "Verbindung unterbrochen. Deine letzten Änderungen sind noch nicht gespeichert. Lass dieses Fenster offen, bis dieser Hinweis verschwindet.",
+    "ChangesRefused": "Deine letzten Änderungen konnten nicht gespeichert werden. Kopiere deinen Text, bevor du diese Seite schließt oder neu lädst.",
     "SourceURL": "Quell-URL",
     "SelectedDocuments": "Ausgewählte Dokumente ({count, plural, =1 {1 Element} other {# Elemente}})",
     "LatestVersion": "Neueste",

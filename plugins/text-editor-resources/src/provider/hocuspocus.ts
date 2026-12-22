@@ -14,6 +14,7 @@
 //
 import { type Blob, type Ref } from '@hcengineering/core'
 import { HocuspocusProvider, type HocuspocusProviderConfiguration } from '@hocuspocus/provider'
+import { readonly, writable } from 'svelte/store'
 import { type Provider } from './types'
 import { UnsavedChanges } from './unsaved'
 
@@ -32,6 +33,8 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
   private readonly unsaved = new UnsavedChanges()
   readonly unsavedChanges = this.unsaved.pending
   readonly saveDelayed = this.unsaved.delayed
+  private readonly refused = writable(false)
+  readonly saveRefused = readonly(this.refused)
   private closing = false
 
   constructor (configuration: HocuspocusCollabProviderConfiguration) {
@@ -47,6 +50,14 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
       parameters
     }
     super(hocuspocusConfig)
+
+    // The provider does not connect again after a failed authentication.
+    this.on('authenticationFailed', () => {
+      this.refused.set(true)
+    })
+    this.on('authenticated', () => {
+      this.refused.set(this.authorizedScope === 'readonly')
+    })
 
     this.loaded = new Promise((resolve) => {
       this.on('synced', resolve)

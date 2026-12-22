@@ -44,7 +44,7 @@ const Sync = { Step1: 0, Step2: 1 }
 class Server {
   doc = new Doc()
   online = true
-  scope: 'read-write' | 'readonly' = 'read-write'
+  scope: 'read-write' | 'readonly' | 'denied' = 'read-write'
   /** Time until an answer arrives. */
   latency = 10
   sockets = new Set<FakeSocket>()
@@ -64,10 +64,10 @@ class Server {
     const type = readVarUint(decoder)
     if (type === Message.Auth) {
       this.reply(socket, Message.Auth, (encoder) => {
-        writeVarUint(encoder, 2)
-        writeVarString(encoder, this.scope)
+        writeVarUint(encoder, this.scope === 'denied' ? 1 : 2)
+        writeVarString(encoder, this.scope === 'denied' ? 'permission-denied' : this.scope)
       })
-    } else if (type === Message.Sync) {
+    } else if (type === Message.Sync && this.scope !== 'denied') {
       const step = readVarUint(decoder)
       const payload = readVarUint8Array(decoder)
       if (step === Sync.Step1) {
@@ -186,6 +186,15 @@ function asksBeforeLeaving (): boolean {
 
 function noticeOf (provider: Provider): Readable<boolean> | undefined {
   return Reflect.get(provider, 'saveDelayed')
+}
+
+function isRefused (provider: Provider): boolean {
+  const saveRefused: Readable<boolean> | undefined = Reflect.get(provider, 'saveRefused')
+  let refused = false
+  saveRefused?.subscribe((value) => {
+    refused = value
+  })()
+  return refused
 }
 
 /** Records every value of the notice, starting with the current one. */
@@ -309,6 +318,31 @@ describe('notice about unsaved text', () => {
     await wait(60000)
     expect(values).toEqual([false, true, false])
     expect(textWhenHidden).toEqual(['offline'])
+  })
+
+  it.each(['readonly', 'denied'] as const)('changes when the access is now %s', async (scope) => {
+    const { provider, type } = await open()
+    const values = recordNotice(provider)
+    server.goOffline()
+    type('offline')
+    await wait(10000)
+    expect(values).toEqual([false, true])
+    expect(isRefused(provider)).toBe(false)
+
+    server.scope = scope
+    server.online = true
+    await wait(60000)
+    expect(server.text()).toBe('')
+    expect(values).toEqual([false, true])
+    expect(isRefused(provider)).toBe(true)
+    expect(asksBeforeLeaving()).toBe(true)
+
+    server.scope = 'read-write'
+    await (provider as unknown as { connect: () => Promise<void> }).connect()
+    await wait(1000)
+    expect(server.text()).toBe('offline')
+    expect(values).toEqual([false, true, false])
+    expect(isRefused(provider)).toBe(false)
   })
 
   it('stays hidden during a short interruption', async () => {
