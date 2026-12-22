@@ -67,7 +67,6 @@ export class IssuesPage extends CommonTrackerPage {
   pupupTagsPopup = (): Locator => this.page.locator('.popup#TagsPopup')
   issueNotExist = (issueName: string): Locator => this.page.locator('tr', { hasText: issueName })
   issueListGrid = (): Locator => this.page.locator('div.listGrid')
-  issueList = (): Locator => this.page.locator('div[class*="square"] > div')
   issueByName = (issueName: string): Locator => this.page.locator('a', { hasText: issueName })
   parentIssueLocator = (issueName: string): Locator =>
     this.issueByName(issueName).locator('xpath=../..').locator('div.root span.parent-label:first-child')
@@ -407,7 +406,10 @@ export class IssuesPage extends CommonTrackerPage {
     await this.page.waitForTimeout(100)
     await this.page.keyboard.press('Escape')
     await this.page.keyboard.press('Escape')
-    await expect(this.issueList()).not.toContainText(issueName)
+    // The list is still searched by this name. The card needs a loaded result with zero hits; a list that is
+    // still loading does not show it.
+    await expect(this.searchEmptyStateCard()).toContainText(issueName)
+    await expect(this.issueAnchorByName(issueName)).toHaveCount(0)
   }
 
   // ACTIONS
