@@ -44,7 +44,10 @@
   const account = getCurrentAccount()
   const client = getClient()
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    archive: undefined
+    click: { context: DocNotifyContext, object: Doc | undefined, notification?: InboxNotification }
+  }>()
   const query = createQuery()
 
   let object: Doc | undefined = undefined
@@ -106,8 +109,8 @@
       if (run !== titleRun) return
       idTitle = newIdTitle
       title = newTitle
-    } catch (err: any) {
-      if (run === titleRun) Analytics.handleError(err)
+    } catch (err) {
+      if (run === titleRun) Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
     }
   }
 
@@ -116,8 +119,8 @@
     try {
       const groups = await groupNotificationsByUser(items)
       if (run === groupRun) groupedNotifications = groups
-    } catch (err: any) {
-      if (run === groupRun) Analytics.handleError(err)
+    } catch (err) {
+      if (run === groupRun) Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
     }
   }
 
