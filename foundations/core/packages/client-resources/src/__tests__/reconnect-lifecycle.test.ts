@@ -355,14 +355,15 @@ describe('connection resume lifecycle', () => {
     await jest.advanceTimersByTimeAsync(50)
     sockets[2].receive(JSON.stringify({ id: oldLookupId, result: [] }))
     await jest.advanceTimersByTimeAsync(0)
-    expect(sockets[2].requestCount('tx')).toBe(0)
+    const prematureSends = sockets[2].requestCount('tx')
 
     const currentLookupId = oldLookupId + 1
     sockets[2].receive(JSON.stringify({ id: currentLookupId, result: [] }))
     await jest.advanceTimersByTimeAsync(0)
-    expect(sockets[2].requestCount('tx')).toBe(1)
     sockets[2].receive(JSON.stringify({ id: requestId, result: {} }))
     await expect(request).resolves.toEqual({})
+    expect(prematureSends).toBe(0)
+    expect(sockets[2].requestCount('tx')).toBe(1)
   })
 
   it('ignores a replaced socket response whose Blob read finishes late', async () => {
