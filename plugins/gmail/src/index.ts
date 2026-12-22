@@ -14,18 +14,8 @@
 //
 
 import { ChannelItem } from '@hcengineering/contact'
-import type {
-  AccountUuid,
-  PersonId,
-  AttachedDoc,
-  Class,
-  Doc,
-  Ref,
-  Timestamp,
-  IntegrationKind,
-  Tx
-} from '@hcengineering/core'
-import { type InboxNotification, NotificationProvider, NotificationType } from '@hcengineering/notification'
+import type { PersonId, AttachedDoc, Class, Doc, Ref, Timestamp, IntegrationKind } from '@hcengineering/core'
+import { NotificationProvider, NotificationType } from '@hcengineering/notification'
 import type { IntlString, Metadata, Plugin } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
 import type { Handler, IntegrationType } from '@hcengineering/setting'
@@ -59,20 +49,6 @@ export interface NewMessage extends BaseMessage {
   status: 'new' | 'sent' | 'error'
   error?: string
   from?: PersonId
-}
-
-/**
- * Request-local links from fallback notifications to the updates they cover.
- * @public
- */
-export const EMAIL_NOTIFICATION_FALLBACKS = 'gmail:email-notification-fallbacks'
-
-/**
- * @public
- */
-export interface EmailNotificationFallbacks {
-  recipientsByUpdate: Map<Ref<Tx>, Set<AccountUuid>>
-  updateByNotification: Map<Ref<InboxNotification>, Ref<Tx>>
 }
 
 export * from './analytics'

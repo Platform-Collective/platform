@@ -34,12 +34,16 @@ import core, {
   toIdMap,
   Space
 } from '@hcengineering/core'
-import { EMAIL_NOTIFICATION_FALLBACKS, type EmailNotificationFallbacks } from '@hcengineering/gmail'
 import notification, { CommonInboxNotification } from '@hcengineering/notification'
 import { getResource } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
 import { getSocialStrings } from '@hcengineering/server-contact'
-import { ReceiverInfo, SenderInfo } from '@hcengineering/server-notification'
+import {
+  EMAIL_NOTIFICATION_FALLBACKS,
+  type EmailNotificationFallbacks,
+  ReceiverInfo,
+  SenderInfo
+} from '@hcengineering/server-notification'
 import {
   getCommonNotificationTxes,
   getNotificationContent,

@@ -31,7 +31,7 @@ import core, {
   SocialIdType,
   Domain
 } from '@hcengineering/core'
-import gmail, { EMAIL_NOTIFICATION_FALLBACKS, type EmailNotificationFallbacks, Message } from '@hcengineering/gmail'
+import gmail, { Message } from '@hcengineering/gmail'
 import { TriggerControl } from '@hcengineering/server-core'
 import notification, {
   NotificationType,
@@ -41,7 +41,10 @@ import notification, {
   ActivityInboxNotification,
   MentionInboxNotification
 } from '@hcengineering/notification'
-import serverNotification from '@hcengineering/server-notification'
+import serverNotification, {
+  EMAIL_NOTIFICATION_FALLBACKS,
+  type EmailNotificationFallbacks
+} from '@hcengineering/server-notification'
 import {
   AvailableProvidersCache,
   AvailableProvidersCacheKey,

@@ -16,7 +16,7 @@
 
 import { Employee, Person, PersonSpace } from '@hcengineering/contact'
 import { PersonId, Class, Doc, Mixin, Ref, Tx, TxCUD, AccountUuid } from '@hcengineering/core'
-import { NotificationContent, NotificationType } from '@hcengineering/notification'
+import { InboxNotification, NotificationContent, NotificationType } from '@hcengineering/notification'
 import { Metadata, Plugin, Resource, plugin } from '@hcengineering/platform'
 import type { TriggerControl, TriggerFunc } from '@hcengineering/server-core'
 
@@ -95,6 +95,20 @@ export interface ReceiverInfo {
 export interface SenderInfo {
   socialId: PersonId
   person?: Person
+}
+
+/**
+ * Request-local links from fallback notifications to the updates they cover.
+ * @public
+ */
+export const EMAIL_NOTIFICATION_FALLBACKS = 'notification:email-notification-fallbacks'
+
+/**
+ * @public
+ */
+export interface EmailNotificationFallbacks {
+  recipientsByUpdate: Map<Ref<Tx>, Set<AccountUuid>>
+  updateByNotification: Map<Ref<InboxNotification>, Ref<Tx>>
 }
 
 export const NOTIFICATION_BODY_SIZE = 50
