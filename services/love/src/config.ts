@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 interface Config {
   AccountsURL: string
   Port: number
@@ -87,7 +89,7 @@ const config: Config = (() => {
     LiveKitWebhookSecret: process.env[envMap.LiveKitWebhookSecret] ?? '',
     StorageConfig: process.env[envMap.StorageConfig],
     S3StorageConfig: process.env[envMap.S3StorageConfig],
-    Secret: process.env[envMap.Secret],
+    Secret: requireTokenSecret(process.env[envMap.Secret], envMap.Secret),
     ServiceID: process.env[envMap.ServiceID] ?? 'love-service',
     RecordingPreset: process.env[envMap.RecordingPreset] ?? '720p',
     BillingUrl: process.env[envMap.BillingUrl] ?? '',
