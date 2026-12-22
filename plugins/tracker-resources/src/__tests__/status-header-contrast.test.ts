@@ -1,10 +1,8 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { compile } from 'svelte/compiler'
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
 // A group of the issue list and a column of the board paint the colour that the status presenter announces: the
 // tint as `background` and the designed shade as `title`. The status colour is chosen in the workspace, so it can be
@@ -36,53 +34,18 @@ const view = resolve(__dirname, '../../../view-resources/src')
 const palettePath = resolve(__dirname, '../../../../packages/ui/src/colors.ts')
 const board = resolve(tracker, 'components/issues/KanbanView.svelte')
 const runtime = resolve(dirname(require.resolve('svelte/package.json')), 'src/runtime')
-const cache = new Map<string, { exports: Record<string, unknown> }>()
-const modules = new Map<string, unknown>()
-
-function evaluate (source: string, filename: string): Record<string, unknown> {
-  const exported: Record<string, unknown> = {}
-  const module = { exports: exported }
-  cache.set(filename, module)
-  if (filename.endsWith('.svelte')) {
-    source = source.replace(/<script lang="ts">([\s\S]*?)<\/script>/, (_, script: string) => {
-      const output = transpileModule(script, {
-        compilerOptions: { module: ModuleKind.ESNext, target: ScriptTarget.ES2022, verbatimModuleSyntax: true }
-      }).outputText
-      return `<script>${output}</script>`
-    })
-    source = source.replace(/<style[\s\S]*?<\/style>/g, '')
-    source = compile(source, { filename, generate: 'dom', css: 'external' }).js.code
+const { componentRuntime } = require('../../../../packages/ui/src/__test__/svelte-component') as {
+  componentRuntime: () => {
+    modules: Map<string, unknown>
+    load: (filename: string) => Record<string, unknown>
+    evaluate: (source: string, filename: string) => Record<string, unknown>
+    tick: () => Promise<void>
   }
-  const localRequire = (id: string): unknown => {
-    if (id.endsWith('/disclose-version')) return {}
-    if (id === 'svelte' || id.startsWith('svelte/')) {
-      return load(resolve(runtime, id === 'svelte' ? 'index.js' : `${id.slice(7)}/index.js`))
-    }
-    const registered = modules.get(id) ?? modules.get(resolve(dirname(filename), id))
-    if (registered !== undefined) return registered
-    const target = resolve(dirname(filename), id)
-    return load(existsSync(target) ? target : `${target}.ts`)
-  }
-  // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
-  new Function(
-    'require',
-    'module',
-    'exports',
-    transpileModule(source, {
-      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
-    }).outputText
-  )(localRequire, module, module.exports)
-  return module.exports
 }
-
-function load (filename: string): Record<string, unknown> {
-  return cache.get(filename)?.exports ?? evaluate(readFileSync(filename, 'utf8'), filename)
-}
-
+const { modules, load, evaluate, tick } = componentRuntime()
 const store = load(resolve(runtime, 'store/index.js')) as {
   writable: <T>(value: T) => { set: (value: T) => void }
 }
-const tick = (load(resolve(runtime, 'index.js')) as { tick: () => Promise<void> }).tick
 const palette = load(palettePath) as {
   getPlatformColors: (dark: boolean) => ColourDefinition[]
   defaultBackground: (dark: boolean) => string
