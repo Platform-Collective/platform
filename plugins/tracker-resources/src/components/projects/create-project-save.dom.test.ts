@@ -350,10 +350,7 @@ describe('role assignments of a new project', () => {
   function expectRolesReported (form: Form, message: string): void {
     expect(form.closed).toHaveBeenCalledTimes(1)
     expect(form.showPopup).toHaveBeenCalledTimes(1)
-    expect(form.showPopup).toHaveBeenLastCalledWith(
-      'MessageBox',
-      expect.objectContaining({ message })
-    )
+    expect(form.showPopup).toHaveBeenLastCalledWith('MessageBox', expect.objectContaining({ message }))
     expect(form.createMixin).toHaveBeenCalledTimes(1)
     expect(form.operations.commit).toHaveBeenCalledTimes(1)
   }
