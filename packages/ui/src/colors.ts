@@ -663,7 +663,11 @@ function backgroundColors (value: string): ParsedColor[] | undefined {
     .split(',')
     .map((stop) => stop.trim())
   if (/^-?\d+(?:\.\d+)?deg$/i.test(stops[0])) stops.shift()
-  if (colors.length < 2 || stops.length !== colors.length || stops.some((stop) => !/^color(?:\s+\d+(?:\.\d+)?%)?$/.test(stop))) {
+  if (
+    colors.length < 2 ||
+    stops.length !== colors.length ||
+    stops.some((stop) => !/^color(?:\s+\d+(?:\.\d+)?%)?$/.test(stop))
+  ) {
     return undefined
   }
   return colors
