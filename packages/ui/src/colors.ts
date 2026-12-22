@@ -615,10 +615,9 @@ interface ParsedColor extends RGBColor {
 /**
  * Picks the colour of text on a background chosen at runtime, such as a workspace colour or the tint of a status.
  * Keep `options.preferred` when it meets the WCAG 2.x normal text ratio of 4.5:1. Otherwise, choose the black or
- * white with the higher minimum contrast. Gradients are evaluated at their colour stops.
+ * white with the higher minimum contrast. Linear gradients with explicit colour stops are evaluated at those stops.
  *
- * A translucent background is measured
- * over `options.surface`. The result is `undefined` where the visible colour cannot be determined, so that the
+ * A translucent background is measured over `options.surface`. The result is `undefined` where the visible colour cannot be determined, so that the
  * caller keeps its own colour: the value is not a colour, or it is translucent and the surface behind it is unknown.
  *
  * @public
@@ -629,7 +628,7 @@ export function getContrastColor (background: string, options: ContrastColorOpti
 
   // The smallest ratio on any colour of the background decides; the text has to be readable on all of them.
   const contrast = (text: string): number | undefined => {
-    const front = singleColor(text)
+    const front = parseColor(text.trim())
     return front === undefined
       ? undefined
       : Math.min(...surfaces.map((surface) => contrastRatio(over(front, surface), surface)))
@@ -645,14 +644,27 @@ export function getContrastColor (background: string, options: ContrastColorOpti
   return light >= dark ? '#FFFFFF' : '#000000'
 }
 
-/**
- * The colours in `value` in the order of their appearance.
- */
-function colorTokens (value: string): ParsedColor[] {
+/** Reads a solid colour or the explicit stops of a linear gradient. */
+function backgroundColors (value: string): ParsedColor[] | undefined {
+  const trimmed = value.trim()
+  const solid = parseColor(trimmed)
+  if (solid !== undefined) return [solid]
+
+  const gradient = /^linear-gradient\(([\s\S]+)\)$/i.exec(trimmed)?.[1]
+  if (gradient === undefined) return undefined
   const colors: ParsedColor[] = []
-  for (const token of value.match(/#[0-9a-f]{3,8}(?![0-9a-f])|rgba?\([^)]*\)/gi) ?? []) {
-    const color = parseColor(token)
-    if (color !== undefined) colors.push(color)
+  const stops = gradient
+    .replace(/#[0-9a-f]{3,8}(?![0-9a-f])|rgba?\([^)]*\)/gi, (token) => {
+      const color = parseColor(token)
+      if (color === undefined) return token
+      colors.push(color)
+      return 'color'
+    })
+    .split(',')
+    .map((stop) => stop.trim())
+  if (/^-?\d+(?:\.\d+)?deg$/i.test(stops[0])) stops.shift()
+  if (colors.length < 2 || stops.length !== colors.length || stops.some((stop) => !/^color(?:\s+\d+(?:\.\d+)?%)?$/.test(stop))) {
+    return undefined
   }
   return colors
 }
@@ -678,29 +690,20 @@ function parseColor (token: string): ParsedColor | undefined {
 }
 
 /**
- * `value` as one colour, or `undefined` when it is not exactly one colour.
- */
-function singleColor (value: string): ParsedColor | undefined {
-  const trimmed = value.trim()
-  const tokens = trimmed.match(/#[0-9a-f]{3,8}(?![0-9a-f])|rgba?\([^)]*\)/gi)
-  return tokens !== null && tokens.length === 1 && tokens[0].length === trimmed.length
-    ? parseColor(tokens[0])
-    : undefined
-}
-
-/**
  * The opaque colours a background shows: one per colour of it, each translucent one laid over `surface`. A gradient
  * contributes one colour per stop. `undefined` when no colour is known or a translucent one has no opaque surface.
  */
 function visibleColors (background: string, surface: string | undefined): ParsedColor[] | undefined {
-  const below = surface === undefined ? undefined : singleColor(surface)
+  const below = surface === undefined ? undefined : parseColor(surface.trim())
   if (surface !== undefined && (below === undefined || below.alpha < 1)) return undefined
+  const colors = backgroundColors(background)
+  if (colors === undefined) return undefined
   const visible: ParsedColor[] = []
-  for (const color of colorTokens(background)) {
+  for (const color of colors) {
     if (color.alpha < 1 && below === undefined) return undefined
     visible.push(below === undefined ? color : over(color, below))
   }
-  return visible.length === 0 ? undefined : visible
+  return visible
 }
 
 /**

@@ -39,6 +39,7 @@
     ColorDefinition,
     Component,
     defaultBackground,
+    getContrastColor,
     getEventPositionElement,
     IconAdd,
     Label,
