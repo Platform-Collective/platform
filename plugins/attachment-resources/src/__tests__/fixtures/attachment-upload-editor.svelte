@@ -4,7 +4,8 @@
   export let attachFile: ((file: File) => Promise<unknown>) | undefined = undefined
 
   function attach(event: Event): void {
-    const { file, complete } = (event as CustomEvent<{ file: File, complete: (result: Promise<unknown>) => void }>).detail
+    const { file, complete } = (event as CustomEvent<{ file: File, complete: (result: Promise<unknown>) => void }>)
+      .detail
     complete(attachFile?.(file) ?? Promise.resolve())
   }
 

@@ -163,7 +163,8 @@
     return {
       keep: () =>
         owner === undefined ||
-        (key !== undefined && owners.get(key) === owner &&
+        (key !== undefined &&
+          owners.get(key) === owner &&
           (owner.owner === acceptsDraftUploads || owner.owner?.() !== false)),
       merge: () => owner !== undefined && owner.owner !== acceptsDraftUploads,
       release: () => {
@@ -295,7 +296,14 @@
         await uploadFiles(accepted, {
           confirmFileUploaded: async ({ uuid, name, file, metadata }: FileUploadCallbackParams, signal) => {
             await savingAttachments?.catch(() => {})
-            if (signal.aborted || !canKeep() || !draft.keep() || space === undefined || objectId === undefined || _class === undefined)
+            if (
+              signal.aborted ||
+              !canKeep() ||
+              !draft.keep() ||
+              space === undefined ||
+              objectId === undefined ||
+              _class === undefined
+            )
               return false
             createAttachment(uuid, name, file, metadata, draft.merge())
             return true

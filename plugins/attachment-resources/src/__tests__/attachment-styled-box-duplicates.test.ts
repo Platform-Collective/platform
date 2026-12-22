@@ -300,9 +300,12 @@ function inlineUpload (file: File): Promise<unknown> {
   })
 }
 
-test.each([['inline', false], ['queue', false], ['inline', true], ['queue', true]])(
-  'routes a late %s upload when the reopened draft is discarded: %s',
-  async (kind, discard) => {
+test.each([
+  ['inline', false],
+  ['queue', false],
+  ['inline', true],
+  ['queue', true]
+])('routes a late %s upload when the reopened draft is discarded: %s', async (kind, discard) => {
   const original = mountBox(true)
   await drop(original, [new File(['original'], 'original.txt')])
   let start = (): void => {}
@@ -343,7 +346,11 @@ test.each([['inline', false], ['queue', false], ['inline', true], ['queue', true
     release()
     await pending
 
-    expect(attachmentsOf(reopened).map(({ name }) => name).sort()).toEqual(discard ? ['new.txt'] : ['late.txt', 'new.txt'])
+    expect(
+      attachmentsOf(reopened)
+        .map(({ name }) => name)
+        .sort()
+    ).toEqual(discard ? ['new.txt'] : ['late.txt', 'new.txt'])
     expect(mockDeleteFile).toHaveBeenCalledTimes(discard ? 2 : 1)
   } finally {
     release()
