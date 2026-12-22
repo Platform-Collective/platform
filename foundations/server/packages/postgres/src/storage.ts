@@ -96,6 +96,7 @@ import {
 } from './schemas'
 import { type ValueType } from './types'
 import { buildSortingRules } from './sorting'
+import { toWriteFailure } from './write-errors'
 import {
   convertArrayParams,
   convertDoc,
@@ -1913,6 +1914,10 @@ interface OperationBulk {
   mixins: TxMixin<Doc, Doc>[]
 }
 
+function hasOperator (operations: DocumentUpdate<Doc>): boolean {
+  return Object.keys(operations).some((key) => key.startsWith('$'))
+}
+
 const initRateLimit = new RateLimiter(1)
 
 export class PostgresAdapter extends PostgresAdapterBase {
@@ -1940,27 +1945,14 @@ export class PostgresAdapter extends PostgresAdapterBase {
       removes: [],
       updates: []
     }
-    const updateGroup = new Map<Ref<Doc>, TxUpdateDoc<Doc>>()
     for (const tx of txes) {
       switch (tx._class) {
         case core.class.TxCreateDoc:
           ops.add.push(TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc>))
           break
-        case core.class.TxUpdateDoc: {
-          const updateTx = tx as TxUpdateDoc<Doc>
-          if (isOperator(updateTx.operations)) {
-            ops.updates.push(updateTx)
-          } else {
-            const current = updateGroup.get(updateTx.objectId)
-            if (current !== undefined) {
-              current.operations = { ...current.operations, ...updateTx.operations }
-              updateGroup.set(updateTx.objectId, current)
-            } else {
-              updateGroup.set(updateTx.objectId, updateTx)
-            }
-          }
+        case core.class.TxUpdateDoc:
+          ops.updates.push(tx as TxUpdateDoc<Doc>)
           break
-        }
         case core.class.TxRemoveDoc:
           ops.removes.push(tx as TxRemoveDoc<Doc>)
           break
@@ -1974,7 +1966,6 @@ export class PostgresAdapter extends PostgresAdapterBase {
           break
       }
     }
-    ops.updates.push(...updateGroup.values())
     return ops
   }
 
@@ -2011,6 +2002,14 @@ export class PostgresAdapter extends PostgresAdapterBase {
   }
 
   async tx (ctx: MeasureContext, ...txes: Tx[]): Promise<TxResult[]> {
+    try {
+      return await this.writeTxes(ctx, txes)
+    } catch (err: any) {
+      throw toWriteFailure(ctx, err)
+    }
+  }
+
+  private async writeTxes (ctx: MeasureContext, txes: Tx[]): Promise<TxResult[]> {
     const result: TxResult[] = []
 
     const h = this.hierarchy
@@ -2069,153 +2068,158 @@ export class PostgresAdapter extends PostgresAdapterBase {
     txes: TxUpdateDoc<Doc>[],
     schemaFields: SchemaAndFields
   ): Promise<TxResult[]> {
-    const byOperator = groupByArray(txes, (it) => isOperator(it.operations))
+    // All updates of a document, in the requested order
+    const updates = Array.from(groupByArray(txes, (it) => it.objectId).values())
+    // Operators need the stored document, plain values can be written without reading it.
+    const [withOperator, plain] = [true, false].map((value) =>
+      updates.filter((it) => it.some((tx) => hasOperator(tx.operations)) === value)
+    )
+    const toRetrieve = plain.filter((it) => it.some((tx) => tx.retrieve === true))
+    const statements = this.buildPlainUpdates(domain, plain, schemaFields)
 
-    const withOperator = byOperator.get(true)
-    const withoutOperator = byOperator.get(false)
-
-    const result: TxResult[] = []
-    const tdomain = translateDomain(domain)
-    for (const tx of withOperator ?? []) {
-      let doc: Doc | undefined
-      const ops: any = { '%hash%': this.curHash(), ...tx.operations }
-      result.push(
-        await ctx.with('tx-update-doc', { _class: tx.objectClass }, async (ctx) => {
-          await this.mgr.write(ctx.id, this.mgrId, async (client) => {
-            doc = await this.findDoc(ctx, client, tx.objectClass, tx.objectId, true)
-            if (doc === undefined) return {}
-            ops.modifiedBy = tx.modifiedBy
-            ops.modifiedOn = tx.modifiedOn
-            TxProcessor.applyUpdate(doc, ops)
-            ;(doc as any)['%hash%'] = this.curHash()
-            const converted = convertDoc(domain, doc, this.workspaceId, schemaFields)
-            const updates: string[] = []
-            const params = new ValuesVariables()
-
-            const { extractedFields, remainingData } = parseUpdate(ops, schemaFields)
-
-            const wsId = params.add(this.workspaceId, '::uuid')
-            const oId = params.add(tx.objectId, '::text')
-
-            for (const key of new Set([...Object.keys(extractedFields), ...['modifiedOn', 'modifiedBy', '%hash%']])) {
-              const val = (doc as any)[key]
-              updates.push(`"${key}" = ${params.add(val, `::${schemaFields.schema[key].type}`)}`)
-            }
-            if (Object.keys(remainingData).length > 0) {
-              updates.push(`data = ${params.add(converted.data, '::json')}`)
-            }
-            await client.execute(
-              `UPDATE ${tdomain} 
-              SET ${updates.join(', ')}  
-              WHERE "workspaceId" = ${wsId} 
-                AND _id = ${oId}`,
-              params.getValues()
-            )
-          })
-          if (tx.retrieve === true && doc !== undefined) {
-            return { object: doc }
-          }
-          return {}
-        })
+    if (statements.length === 1 && withOperator.length === 0 && toRetrieve.length === 0) {
+      const { query, params } = statements[0]
+      await ctx.with('bulk-update', {}, (ctx) =>
+        this.mgr.retry(ctx.id, this.mgrId, (client) => client.execute(query, params))
       )
+      return []
     }
-    if ((withoutOperator ?? [])?.length > 0) {
-      result.push(...(await this.updateDoc(ctx, domain, withoutOperator ?? [], schemaFields)))
-    }
+
+    // A rejected request may be repeated, so its updates are stored together or not at all.
+    let result: TxResult[] = []
+    await ctx.with('tx-update-docs', {}, (ctx) =>
+      this.mgr.write(ctx.id, this.mgrId, async (client) => {
+        result = [] // The transaction may be retried
+        if (updates.length > 1) {
+          // Requests lock their documents in the same order, so they wait for each other instead of deadlocking.
+          await client.execute(
+            `SELECT _id FROM ${translateDomain(domain)}
+            WHERE "workspaceId" = $1::uuid AND _id = ANY($2::text[]) ORDER BY _id FOR UPDATE`,
+            [this.workspaceId, updates.map(([tx]) => tx.objectId)]
+          )
+        }
+        for (const docTxes of withOperator) {
+          result.push(...(await this.updateWithOperators(ctx, client, domain, docTxes, schemaFields)))
+        }
+        for (const { query, params } of statements) {
+          await client.execute(query, params)
+        }
+        for (const [tx] of toRetrieve) {
+          result.push({ object: await this.findDoc(ctx, client, tx.objectClass, tx.objectId) })
+        }
+      })
+    )
     return result
   }
 
-  private updateDoc<T extends Doc> (
+  /**
+   * Applies the updates of one document in their order and writes the result at once.
+   */
+  private async updateWithOperators (
     ctx: MeasureContext,
+    client: DBClient,
     domain: Domain,
-    txes: TxUpdateDoc<T>[],
+    txes: TxUpdateDoc<Doc>[],
     schemaFields: SchemaAndFields
   ): Promise<TxResult[]> {
-    return ctx.with('update jsonb_set', {}, async (_ctx) => {
-      const operations: {
-        objectClass: Ref<Class<Doc>>
-        objectId: Ref<Doc>
-        updates: string[]
-        fields: string[]
-        params: any[]
-        retrieve: boolean
-      }[] = []
+    const { objectClass, objectId } = txes[0]
+    const doc = await this.findDoc(ctx, client, objectClass, objectId, true)
+    if (doc === undefined) return []
 
-      for (const tx of txes) {
-        const fields: string[] = ['modifiedBy', 'modifiedOn', '%hash%']
-        const updates: string[] = ['"modifiedBy" = $2', '"modifiedOn" = $3', '"%hash%" = $4']
-        const params: any[] = [tx.modifiedBy, tx.modifiedOn, this.curHash()]
-        let paramsIndex = params.length
-        const { extractedFields, remainingData } = parseUpdate(tx.operations, schemaFields)
-        const { space, attachedTo, ...ops } = tx.operations as any
-        for (const key in extractedFields) {
-          fields.push(key)
-          updates.push(`"${key}" = $${paramsIndex++}`)
-          params.push((extractedFields as any)[key])
-        }
-        if (Object.keys(remainingData).length > 0) {
-          const jsonData: Record<string, any> = {}
-          // const vals: string[] = []
-          for (const key in remainingData) {
-            if (ops[key] === undefined) continue
-            const val = (remainingData as any)[key]
-            jsonData[key] = val
-          }
-          fields.push('data')
-          params.push(jsonData)
-          updates.push(`data = COALESCE(data || $${paramsIndex++}::jsonb)`)
-        }
-        operations.push({
-          objectClass: tx.objectClass,
-          objectId: tx.objectId,
-          updates,
-          fields,
-          params,
-          retrieve: tx.retrieve ?? false
-        })
+    const result: TxResult[] = []
+    const columns = new Set<string>()
+    let updateData = false
+    for (const tx of txes) {
+      const ops: any = {
+        '%hash%': this.curHash(),
+        ...tx.operations,
+        modifiedBy: tx.modifiedBy,
+        modifiedOn: tx.modifiedOn
       }
-      const tdomain = translateDomain(domain)
-      const result: TxResult[] = []
-      try {
-        const schema = getSchema(domain)
-        const groupedUpdates = groupByArray(operations, (it) => it.fields.join(','))
-        for (const groupedOps of groupedUpdates.values()) {
-          for (let i = 0; i < groupedOps.length; i += 200) {
-            const part = groupedOps.slice(i, i + 200)
-            let idx = 1
-            const indexes: string[] = []
-            const data: any[] = []
-            data.push(this.workspaceId)
-            for (const op of part) {
-              indexes.push(
-                `($${++idx}::${schema._id.type ?? 'text'}, ${op.fields.map((it) => (it === 'data' ? `$${++idx}::jsonb` : `$${++idx}::${schema[it].type ?? 'text'}`)).join(',')})`
-              )
-              data.push(op.objectId)
-              data.push(...op.params)
-            }
-            const op = `UPDATE ${tdomain} SET ${part[0].fields.map((it) => (it === 'data' ? 'data = COALESCE(data || update_data._data)' : `"${it}" = update_data."_${it}"`)).join(', ')}
+      TxProcessor.applyUpdate(doc, ops)
+      const { extractedFields, remainingData } = parseUpdate(ops, schemaFields)
+      for (const key of Object.keys(extractedFields)) {
+        columns.add(key)
+      }
+      updateData = updateData || Object.keys(remainingData).length > 0
+      if (tx.retrieve === true) {
+        result.push({ object: clone(doc) })
+      }
+    }
+
+    const converted = convertDoc(domain, doc, this.workspaceId, schemaFields)
+    const params = new ValuesVariables()
+    const wsId = params.add(this.workspaceId, '::uuid')
+    const oId = params.add(objectId, '::text')
+    const updates: string[] = []
+    for (const key of columns) {
+      updates.push(`"${key}" = ${params.add((doc as any)[key], `::${schemaFields.schema[key].type}`)}`)
+    }
+    if (updateData) {
+      updates.push(`data = ${params.add(converted.data, '::json')}`)
+    }
+    await client.execute(
+      `UPDATE ${translateDomain(domain)}
+      SET ${updates.join(', ')}
+      WHERE "workspaceId" = ${wsId}
+        AND _id = ${oId}`,
+      params.getValues()
+    )
+    return result
+  }
+
+  /**
+   * Builds the statements for updates without operators. Documents with the same fields share a statement.
+   */
+  private buildPlainUpdates (
+    domain: Domain,
+    updates: TxUpdateDoc<Doc>[][],
+    schemaFields: SchemaAndFields
+  ): { query: string, params: any[] }[] {
+    const operations = updates.map((txes) => {
+      const tx = txes[0]
+      const merged = Object.assign({}, ...txes.map((it) => it.operations))
+      const fields: string[] = ['modifiedBy', 'modifiedOn', '%hash%']
+      const params: any[] = [tx.modifiedBy, tx.modifiedOn, this.curHash()]
+      const { extractedFields, remainingData } = parseUpdate(merged, schemaFields)
+      const { space, attachedTo, ...ops } = merged
+      for (const key in extractedFields) {
+        fields.push(key)
+        params.push((extractedFields as any)[key])
+      }
+      if (Object.keys(remainingData).length > 0) {
+        const jsonData: Record<string, any> = {}
+        for (const key in remainingData) {
+          if (ops[key] === undefined) continue
+          jsonData[key] = (remainingData as any)[key]
+        }
+        fields.push('data')
+        params.push(jsonData)
+      }
+      return { objectId: tx.objectId, fields, params }
+    })
+
+    const schema = getSchema(domain)
+    const result: { query: string, params: any[] }[] = []
+    for (const groupedOps of groupByArray(operations, (it) => it.fields.join(',')).values()) {
+      for (let i = 0; i < groupedOps.length; i += 200) {
+        const part = groupedOps.slice(i, i + 200)
+        let idx = 1
+        const indexes: string[] = []
+        const params: any[] = [this.workspaceId]
+        for (const op of part) {
+          indexes.push(
+            `($${++idx}::${schema._id.type ?? 'text'}, ${op.fields.map((it) => (it === 'data' ? `$${++idx}::jsonb` : `$${++idx}::${schema[it].type ?? 'text'}`)).join(',')})`
+          )
+          params.push(op.objectId, ...op.params)
+        }
+        const query = `UPDATE ${translateDomain(domain)} SET ${part[0].fields.map((it) => (it === 'data' ? 'data = COALESCE(data || update_data._data)' : `"${it}" = update_data."_${it}"`)).join(', ')}
             FROM (values ${indexes.join(',')}) AS update_data(__id, ${part[0].fields.map((it) => `"_${it}"`).join(',')})
             WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id`
-
-            await this.mgr.retry(ctx.id, this.mgrId, (client) =>
-              _ctx.with('bulk-update', {}, () => client.execute(op, data))
-            )
-          }
-        }
-        const toRetrieve = operations.filter((it) => it.retrieve)
-        if (toRetrieve.length > 0) {
-          await this.mgr.retry(ctx.id, this.mgrId, async (client) => {
-            for (const op of toRetrieve) {
-              const object = await this.findDoc(_ctx, client, op.objectClass, op.objectId)
-              result.push({ object })
-            }
-          })
-        }
-      } catch (err: any) {
-        ctx.error('failed to update docs', { err })
+        result.push({ query, params })
       }
-      return result
-    })
+    }
+    return result
   }
 
   private findDoc (
