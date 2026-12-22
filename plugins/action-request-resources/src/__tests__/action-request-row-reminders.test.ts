@@ -6,7 +6,9 @@ import actionRequest, {
   getActionRequestReminderSchedule,
   type ActionRequest
 } from '@hcengineering/action-request'
-import type { Issue } from '@hcengineering/tracker'
+import type { Person } from '@hcengineering/contact'
+import core, { type Ref } from '@hcengineering/core'
+import tracker, { type Issue } from '@hcengineering/tracker'
 
 import ActionRequestRow from '../components/ActionRequestRow.svelte'
 import Frame from './PopupFrame.svelte'
@@ -46,18 +48,29 @@ function render (limit: number, attempts: number | undefined, sent: number): {
   followUp: boolean
   slots: number
 } {
-  const request = {
-    requester: 'requester',
+  const issue = { _id: 'issue', identifier: 'TEST-1', title: 'Example issue' } as unknown as Issue
+  const request: ActionRequest = {
+    _id: 'action-request' as Ref<ActionRequest>,
+    _class: actionRequest.class.ActionRequest,
+    space: core.space.Model,
+    modifiedBy: core.account.System,
+    attachedTo: issue._id,
+    attachedToClass: tracker.class.Issue,
+    collection: 'actionRequests',
+    kind: 'response',
+    requester: 'requester' as Ref<Person>,
+    assignee: 'assignee' as Ref<Person>,
+    viaMention: false,
     status: ActionRequestStatus.Pending,
     modifiedOn: 1,
     reminderLimit: limit,
     reminderAttempts: attempts,
     remindersSent: sent
-  } as ActionRequest
+  }
   const target = document.createElement('div')
   const row = new ActionRequestRow({
     target,
-    props: { request, issue: {} as Issue, currentPerson: request.requester }
+    props: { request, issue, currentPerson: request.requester }
   })
   try {
     const control = (label: string): Element | null => target.querySelector(`[data-label="${label}"]`)
