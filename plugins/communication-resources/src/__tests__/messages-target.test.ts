@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Card } from '@hcengineering/card'
-import { ActivityUpdateType, MessageType, NotificationType, SortingOrder, type Message } from '@hcengineering/communication-types'
+import {
+  ActivityUpdateType,
+  MessageType,
+  NotificationType,
+  SortingOrder,
+  type Message
+} from '@hcengineering/communication-types'
 import { setCurrentAccount, type Account } from '@hcengineering/core'
 import { tick } from 'svelte'
 
