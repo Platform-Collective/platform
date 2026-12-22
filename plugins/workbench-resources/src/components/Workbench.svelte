@@ -1394,15 +1394,15 @@
     .logo-container.mini,
     .topmenu-container.mini {
       position: fixed;
-      top: 4px;
+      top: calc(4px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
     }
     .logo-container.mini {
-      left: 4px;
+      left: calc(4px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
       width: 1.75rem;
       height: 1.75rem;
     }
     .topmenu-container.mini {
-      left: calc(1.75rem + 8px);
+      left: calc(1.75rem + 8px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
     }
   }
 
