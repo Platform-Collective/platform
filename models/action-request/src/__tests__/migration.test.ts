@@ -52,7 +52,7 @@ describe('action request reminder migration', () => {
       'timeMachine',
       [10 * day, 12 * day].map((targetDate, index) => {
         const sequence = index + 1
-        const id = `actionRequestReminder_open_${sequence}_${targetDate}`
+        const id = `actionRequestReminder:006f00700065006e:${sequence}:${targetDate}`
         return {
           type: 'schedule',
           id,

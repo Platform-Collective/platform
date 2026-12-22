@@ -29,11 +29,12 @@ export interface ActionRequestReminderTimer {
 }
 
 function encodeTimerSegment (value: string): string {
-  return encodeURIComponent(value).replaceAll('~', '%7E').replaceAll('_', '%5F').replaceAll('%', '~')
+  // The scheduler cancels by ILIKE. Encoding preserves case and excludes LIKE wildcards.
+  return value.split('').map((character) => character.charCodeAt(0).toString(16).padStart(4, '0')).join('')
 }
 
 export function actionRequestReminderPrefix (requestId: Ref<ActionRequest>): string {
-  return `actionRequestReminder_${encodeTimerSegment(requestId)}_`
+  return `actionRequestReminder:${encodeTimerSegment(requestId)}:`
 }
 
 export function actionRequestReminderTimers (
@@ -43,7 +44,7 @@ export function actionRequestReminderTimers (
 ): ActionRequestReminderTimer[] {
   return getActionRequestReminderSchedule(request, workspace, now).map(({ sequence, targetDate }) => {
     const revision = request.reminderScheduleId
-    const id = `${actionRequestReminderPrefix(request._id)}${revision === undefined ? '' : encodeTimerSegment(revision) + '_'}${sequence}_${targetDate}`
+    const id = `${actionRequestReminderPrefix(request._id)}${revision === undefined ? '' : encodeTimerSegment(revision) + ':'}${sequence}:${targetDate}`
     return {
       type: 'schedule',
       id,
