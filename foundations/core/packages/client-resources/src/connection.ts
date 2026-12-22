@@ -90,7 +90,7 @@ class RequestPromise {
   readonly promise: Promise<any>
   resolve!: (value?: any) => void
   reject!: (reason?: any) => void
-  reconnect?: () => void
+  reconnect?: (socketId: number) => void
 
   // Required to properly handle rate limits
   sendData: () => void = () => {}
@@ -140,15 +140,14 @@ class Connection implements ClientConnection {
 
   private account: Account | undefined
 
-  private visibilityHandler?: () => void
+  private visibilityHandler?: (event: Event) => void
   private resumeHandler?: () => void
   private onlineHandler?: () => void
   private freezeHandler?: () => void
   private pageShowHandler?: (event: PageTransitionEvent) => void
   private visibilityProbe?: ReturnType<typeof setTimeout>
-  private visibilityProbeSocket?: ClientSocket
   private hiddenAt: number | undefined
-  private frozen = false
+  private recovery: 'idle' | 'pending' | 'started' = 'idle'
   private lastReconnectAt: number = 0
   private lastVisibilityLogAt: number = 0
 
@@ -198,7 +197,6 @@ class Connection implements ClientConnection {
   private clearVisibilityProbe (): void {
     clearTimeout(this.visibilityProbe)
     this.visibilityProbe = undefined
-    this.visibilityProbeSocket = undefined
   }
 
   private installVisibilityHandler (): void {
@@ -213,32 +211,33 @@ class Connection implements ClientConnection {
         }
       }
 
-      const wasFrozen = this.frozen
-      this.frozen = false
       const now = platformNow()
       const wasHidden = this.hiddenAt !== undefined
       const hiddenFor = this.hiddenAt === undefined ? 0 : now - this.hiddenAt
       this.hiddenAt = undefined
-      if (this.websocket === null) {
-        if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
-        return
-      }
-      const readyState = this.websocket.readyState
-      if (readyState === ClientSocketReadyState.CLOSING || readyState === ClientSocketReadyState.CLOSED) {
-        if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
-        return
-      }
       const staleFor = now - this.pingResponse
-      const suspended = wasFrozen || (wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout)
+      const suspended = this.recovery === 'pending' || (wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout)
       const missedHeartbeats = !wasHidden && this.helloReceived && staleFor >= pingTimeout * 2
-      if (suspended || missedHeartbeats) {
-        if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
+      if (suspended) {
+        this.recovery = 'started'
+        this.scheduleOpen(this.ctx, true)
+        return
+      }
+      if (missedHeartbeats && this.openAction === undefined) {
+        this.scheduleOpen(this.ctx, true)
+        return
+      }
+      const readyState = this.websocket?.readyState
+      if (readyState === undefined) {
+        this.scheduleOpen(this.ctx, false)
+        return
+      }
+      if (readyState === ClientSocketReadyState.CLOSING || readyState === ClientSocketReadyState.CLOSED) {
+        this.scheduleOpen(this.ctx, true)
         return
       }
       // Let a short-backgrounded in-flight handshake finish on its own.
-      if (!this.isConnected()) return
-      if (this.visibilityProbe !== undefined && this.visibilityProbeSocket === this.websocket) return
-      this.clearVisibilityProbe()
+      if (!this.isConnected() || this.visibilityProbe !== undefined) return
 
       const sinceLastPong = now - this.pingResponse
       const pendingCount = this.requests.size
@@ -255,11 +254,9 @@ class Connection implements ClientConnection {
       // Give a healthy open socket a full heartbeat interval to answer the probe.
       const probeStart = now
       const probeSocket = this.websocket
-      this.visibilityProbeSocket = probeSocket
       void this.sendRequest({ method: pingConst, params: [], once: true }).catch(() => {})
       this.visibilityProbe = setTimeout(() => {
         this.visibilityProbe = undefined
-        this.visibilityProbeSocket = undefined
         if (this.closed || this.upgrading || this.websocket !== probeSocket || document.visibilityState !== 'visible') {
           return
         }
@@ -272,9 +269,10 @@ class Connection implements ClientConnection {
         }
       }, pingTimeout)
     }
-    this.visibilityHandler = () => {
-      if (document.visibilityState === 'hidden') {
-        this.hiddenAt = platformNow()
+    this.visibilityHandler = (event) => {
+      if (event.type === 'pagehide' || document.visibilityState === 'hidden') {
+        if (this.recovery === 'started') this.recovery = 'idle'
+        this.hiddenAt ??= platformNow()
         this.clearVisibilityProbe()
         return
       }
@@ -283,11 +281,12 @@ class Connection implements ClientConnection {
     document.addEventListener('visibilitychange', this.visibilityHandler)
     document.addEventListener('resume', this.resumeHandler)
     this.freezeHandler = () => {
-      this.frozen = true
+      this.recovery = 'pending'
       this.clearVisibilityProbe()
     }
     document.addEventListener('freeze', this.freezeHandler)
     if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.visibilityHandler)
       window.addEventListener('focus', this.resumeHandler)
       this.onlineHandler = () => {
         if (
@@ -305,8 +304,9 @@ class Connection implements ClientConnection {
       }
       window.addEventListener('online', this.onlineHandler)
       this.pageShowHandler = (event) => {
-        if (!event.persisted) return
-        this.frozen = true
+        // A visibility change or resume can start recovery before pageshow arrives.
+        if (!event.persisted || this.recovery === 'started') return
+        this.recovery = 'pending'
         this.resumeHandler?.()
       }
       window.addEventListener('pageshow', this.pageShowHandler)
@@ -390,16 +390,17 @@ class Connection implements ClientConnection {
     if (typeof document !== 'undefined') {
       if (this.visibilityHandler !== undefined) {
         document.removeEventListener('visibilitychange', this.visibilityHandler)
-        this.visibilityHandler = undefined
       }
       if (this.resumeHandler !== undefined) document.removeEventListener('resume', this.resumeHandler)
       if (this.freezeHandler !== undefined) document.removeEventListener('freeze', this.freezeHandler)
     }
     if (typeof window !== 'undefined') {
+      if (this.visibilityHandler !== undefined) window.removeEventListener('pagehide', this.visibilityHandler)
       if (this.resumeHandler !== undefined) window.removeEventListener('focus', this.resumeHandler)
       if (this.onlineHandler !== undefined) window.removeEventListener('online', this.onlineHandler)
       if (this.pageShowHandler !== undefined) window.removeEventListener('pageshow', this.pageShowHandler)
     }
+    this.visibilityHandler = undefined
     this.resumeHandler = undefined
     this.onlineHandler = undefined
     this.freezeHandler = undefined
@@ -445,10 +446,14 @@ class Connection implements ClientConnection {
 
   scheduleOpen (ctx: MeasureContext, force: boolean, openDelay?: number): void {
     if (force) {
+      // A replacement starts a new dial deadline. Ordinary retries share the current one.
+      clearTimeout(this.dialTimer)
+      this.dialTimer = undefined
       this.clearVisibilityProbe()
       ctx.withSync('close-ws', {}, () => {
         const websocket = this.websocket
         this.websocket = null
+        this.helloReceived = false
         websocket?.close()
       })
       clearTimeout(this.openAction)
@@ -525,7 +530,8 @@ class Connection implements ClientConnection {
       }
 
       if (resp.id !== undefined) {
-        const promise = this.requests.get(resp.id)
+        const id = resp.id
+        const promise = this.requests.get(id)
 
         // Support rate limits
         if (resp.rateLimit !== undefined) {
@@ -533,7 +539,9 @@ class Connection implements ClientConnection {
           if (remaining === 0) {
             void new Promise((resolve) => setTimeout(resolve, retryAfter ?? 1)).then(() => {
               // Retry after a while, so rate limits allow to call more.
-              promise?.sendData()
+              if (!this.closed && socketId === this.sockets && this.requests.get(id) === promise) {
+                promise?.sendData()
+              }
             })
             return
           }
@@ -601,15 +609,8 @@ class Connection implements ClientConnection {
           })
         }
         // Jitter resend to avoid burst on recovered slow mobile networks.
-        for (const v of pendingReqs) {
-          const delay = Math.floor(Math.random() * reconnectJitterMs)
-          if (delay === 0) {
-            v.reconnect?.()
-          } else {
-            setTimeout(() => {
-              if (!this.closed) v.reconnect?.()
-            }, delay)
-          }
+        for (const request of pendingReqs) {
+          request.reconnect?.(socketId)
         }
 
         void this.onConnect?.(
@@ -772,8 +773,7 @@ class Connection implements ClientConnection {
       return
     }
     this.websocket = wsocket
-    clearTimeout(this.dialTimer)
-    this.dialTimer = setTimeout(() => {
+    this.dialTimer ??= setTimeout(() => {
       this.dialTimer = undefined
       if (!this.closed) {
         void this.opt?.onDialTimeout?.()?.catch((err) => {
@@ -873,7 +873,10 @@ class Connection implements ClientConnection {
         pendingCount: this.requests.size,
         workspace: this.workspace
       })
-      this.scheduleOpen(this.ctx, true)
+      this.clearVisibilityProbe()
+      this.websocket = null
+      this.helloReceived = false
+      this.scheduleOpen(this.ctx, false)
     }
     wsocket.onopen = () => {
       if (this.websocket !== wsocket) {
@@ -956,8 +959,10 @@ class Connection implements ClientConnection {
         if (data.method !== pingConst) {
           this.requests.set(id, promise)
         }
+        let lastReplaySocketId: number | undefined
         promise.sendData = (): void => {
-          if (this.websocket?.readyState === ClientSocketReadyState.OPEN) {
+          if (this.isConnected()) {
+            lastReplaySocketId = this.sockets
             promise.startTime = platformNow()
 
             if (data.method !== pingConst) {
@@ -979,13 +984,23 @@ class Connection implements ClientConnection {
           }
         }
         if (data.allowReconnect ?? true) {
-          promise.reconnect = () => {
+          promise.reconnect = (socketId) => {
+            if (lastReplaySocketId === socketId) return
+            lastReplaySocketId = socketId
+            const isCurrent = (): boolean =>
+              !this.closed && socketId === this.sockets && this.isConnected() && this.requests.get(id) === promise
             setTimeout(async () => {
-              // In case we don't have response yet.
-              if (this.requests.has(id) && ((await data.retry?.()) ?? true)) {
-                promise.sendData()
+              if (!isCurrent()) return
+              try {
+                const retry = (await data.retry?.()) ?? true
+                if (retry && isCurrent()) promise.sendData()
+              } catch (err) {
+                if (isCurrent()) {
+                  this.requests.delete(id)
+                  promise.reject(err)
+                }
               }
-            }, 50)
+            }, 50 + Math.floor(Math.random() * reconnectJitterMs))
           }
         }
         promise.sendData()
