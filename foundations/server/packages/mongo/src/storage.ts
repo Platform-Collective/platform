@@ -1873,7 +1873,7 @@ function fillCustomSort<T extends Doc> (
  * so it cannot replace an explicit `$regex` or its `$options`.
  */
 function addCondition (filter: Filter<Document>, key: string, value: any): void {
-  if (key === '$and') {
+  if (key === '$and' && Array.isArray(value)) {
     filter.$and = [...(filter.$and ?? []), ...value]
     return
   }

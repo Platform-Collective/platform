@@ -502,7 +502,7 @@ describe('mongo operations', () => {
     })
 
     const names = (docs: Task[]): string[] => docs.map((it) => it.name).sort((a, b) => (a < b ? -1 : 1))
-    const query = (name: Record<string, unknown>): DocumentQuery<Task> => ({ name }) as unknown as DocumentQuery<Task>
+    const query = (name: Record<string, unknown>): DocumentQuery<Task> => ({ name })
 
     it.each<[string, Record<string, unknown>, string[]]>([
       ['a list', { $in: ['Alpha'], $like: '%ph%' }, ['Alpha']],
