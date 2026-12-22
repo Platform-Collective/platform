@@ -653,7 +653,7 @@ async function doPerformSync (
 
       const fields = ops.mapping.$lookup?.fields as BitrixFieldMapping[]
 
-      const toProcess = result.result as any[]
+      const toProcess = result.result
       const syncTime = Date.now()
       const remaining = limit - run.recordsRead
       const records = toProcess.slice(0, remaining)

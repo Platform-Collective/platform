@@ -7,9 +7,9 @@
     Fields,
     performSynchronization,
     StatusValue,
-    toClassRef
+    toClassRef,
+    type BitrixSyncReport
   } from '@hcengineering/bitrix'
-  import type { BitrixSyncReport } from '@hcengineering/bitrix'
   import contact from '@hcengineering/contact'
   import core, { Class, Doc, generateId, Ref, Space, WithLookup } from '@hcengineering/core'
   import { getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
