@@ -1,7 +1,20 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { type ComponentType } from 'svelte'
+import cs from '../../../calendar-assets/lang/cs.json'
+import de from '../../../calendar-assets/lang/de.json'
+import en from '../../../calendar-assets/lang/en.json'
+import es from '../../../calendar-assets/lang/es.json'
+import fr from '../../../calendar-assets/lang/fr.json'
+import it from '../../../calendar-assets/lang/it.json'
+import ja from '../../../calendar-assets/lang/ja.json'
+import ko from '../../../calendar-assets/lang/ko.json'
+import pl from '../../../calendar-assets/lang/pl.json'
+import ptBr from '../../../calendar-assets/lang/pt-br.json'
+import pt from '../../../calendar-assets/lang/pt.json'
+import ru from '../../../calendar-assets/lang/ru.json'
+import tr from '../../../calendar-assets/lang/tr.json'
+import zh from '../../../calendar-assets/lang/zh.json'
 
 jest.mock('@hcengineering/platform', () => ({
   getMetadata: (key: string) => key === 'PlatformTitle' ? 'Custom Product' : undefined
@@ -49,20 +62,16 @@ afterAll(() => {
 test('renders the configured platform title in the return message', async () => {
   const { default: ConnectApp } = await import('../components/ConnectApp.svelte')
 
-  const { html } = ConnectApp.render()
+  const { html } = (ConnectApp as unknown as ComponentType).render()
 
   expect(html).toContain('Close this tab and return to Custom Product.')
 })
 
 test('uses a title placeholder in every calendar language', () => {
-  const directory = join(__dirname, '../../../calendar-assets/lang')
-  const languages = readdirSync(directory).filter((file) => file.endsWith('.json'))
+  const languages = [cs, de, en, es, fr, it, ja, ko, pl, ptBr, pt, ru, tr, zh]
 
-  expect(languages.length).toBeGreaterThan(0)
-  for (const language of languages) {
-    const messages = JSON.parse(readFileSync(join(directory, language), 'utf8')) as {
-      string: Record<string, string>
-    }
+  expect(languages.length).toBe(14)
+  for (const messages of languages) {
     expect(messages.string.ReturnToHuly).toContain('{title}')
     expect(messages.string.ReturnToHuly).not.toContain('Huly')
   }
