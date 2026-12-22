@@ -67,6 +67,7 @@ import { getPersonSpaces } from '@hcengineering/server-contact'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 import serverNotification, {
   HTMLPresenter,
+  isMailServiceConfigured,
   NotificationPresenter,
   ReceiverInfo,
   SenderInfo,
@@ -211,7 +212,14 @@ export function isAllowed (
     type._id
   )
 
-  return resolveNotificationTypeEnabled(type, provider._id, setting, workspaceSetting, providerDefaults)
+  return resolveNotificationTypeEnabled(
+    type,
+    provider._id,
+    setting,
+    workspaceSetting,
+    providerDefaults,
+    isMailServiceConfigured()
+  )
 }
 
 /** Cache routing and explicit coverage separately so legacy provider fallbacks remain valid. */

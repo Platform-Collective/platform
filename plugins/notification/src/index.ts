@@ -24,6 +24,7 @@ import {
   IdMap,
   Markup,
   Mixin,
+  type OperationDomain,
   Ref,
   Space,
   Timestamp,
@@ -57,6 +58,16 @@ export const DOMAIN_DOC_NOTIFY = 'notification-dnc' as Domain
 export const DOMAIN_USER_NOTIFY = 'notification-user' as Domain
 /** Storage domain of the workspace-wide notification defaults */
 export const DOMAIN_WORKSPACE_NOTIFICATION = 'workspace-notification' as Domain
+
+/** Request domain that tells clients about the server configuration behind the notification defaults. */
+export const NOTIFICATION_CONFIG_DOMAIN = 'notification-config' as OperationDomain
+
+/**
+ * @public
+ */
+export interface NotificationServerConfig {
+  mailConfigured: boolean
+}
 
 /**
  * @public
@@ -188,7 +199,10 @@ export interface NotificationProviderDefaults extends Doc {
   excludeIgnore?: Ref<NotificationType>[]
   ignoredTypes: Ref<NotificationType>[]
   enabledTypes: Ref<NotificationType>[]
-  disabledTypes?: Ref<NotificationType>[]
+  /** Types this provider turns on by default, but only while the server has a mail service. */
+  enabledTypesWithMail?: Ref<NotificationType>[]
+  /** Types this provider leaves off by default, but only while the server has a mail service to deliver them instead. */
+  disabledTypesWithMail?: Ref<NotificationType>[]
 }
 
 export interface NotificationProviderSetting extends Preference {
@@ -254,6 +268,8 @@ export function findWorkspaceNotificationTypeSetting<
 /**
  * Resolve whether a notification type is enabled for a provider.
  * Precedence: user setting, then workspace default, then the provider or type default.
+ * `mailConfigured` tells whether the server can send notification emails. The defaults that depend on it apply only
+ * when it is true. They do not apply when the server has no mail service or did not report it (undefined).
  * @public
  */
 export function resolveNotificationTypeEnabled (
@@ -261,13 +277,18 @@ export function resolveNotificationTypeEnabled (
   provider: Ref<NotificationProvider>,
   userSetting: Pick<NotificationTypeSetting, 'enabled'> | undefined,
   workspaceSetting: Pick<WorkspaceNotificationTypeSetting, 'enabled'> | undefined,
-  providerDefaults: Array<Pick<NotificationProviderDefaults, 'provider' | 'enabledTypes' | 'disabledTypes'>>
+  providerDefaults: Array<
+  Pick<NotificationProviderDefaults, 'provider' | 'enabledTypes' | 'enabledTypesWithMail' | 'disabledTypesWithMail'>
+  >,
+  mailConfigured?: boolean
 ): boolean {
   if (userSetting !== undefined) return userSetting.enabled
   if (workspaceSetting !== undefined) return workspaceSetting.enabled
   if (providerDefaults.some((it) => it.provider === provider && it.enabledTypes.includes(type._id))) return true
-  if (providerDefaults.some((it) => it.provider === provider && it.disabledTypes?.includes(type._id) === true)) {
-    return false
+  if (mailConfigured === true) {
+    const defaults = providerDefaults.filter((it) => it.provider === provider)
+    if (defaults.some((it) => it.enabledTypesWithMail?.includes(type._id) === true)) return true
+    if (defaults.some((it) => it.disabledTypesWithMail?.includes(type._id) === true)) return false
   }
   return type.defaultEnabled
 }

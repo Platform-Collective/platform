@@ -31,7 +31,6 @@ const mailOnlyNotificationTypes = [
   'notification:class:NotificationType_recruit:class:Applicant_comments',
   'notification:class:NotificationType_recruit:class:Vacancy_comments',
   'notification:class:NotificationType_recruit:mixin:Candidate_comments',
-  'notification:class:NotificationType_recruit:class:Review_comments',
   'notification:class:NotificationType_contact:class:Organization_comments',
   'notification:class:NotificationType_contact:class:Person_comments',
   'notification:class:NotificationType_lead:class:Lead_comments',
@@ -97,7 +96,7 @@ export function defineNotifications (builder: Builder): void {
     provider: notification.providers.PushNotificationProvider,
     ignoredTypes: [],
     enabledTypes: [],
-    disabledTypes: mailOnlyNotificationTypes
+    disabledTypesWithMail: mailOnlyNotificationTypes
   })
 
   builder.createDoc(notification.class.NotificationProviderDefaults, core.space.Model, {
@@ -108,6 +107,7 @@ export function defineNotifications (builder: Builder): void {
       love.ids.InviteNotification,
       love.ids.KnockNotification
     ],
-    enabledTypes: mailOnlyNotificationTypes
+    enabledTypes: [],
+    enabledTypesWithMail: mailOnlyNotificationTypes
   })
 }
