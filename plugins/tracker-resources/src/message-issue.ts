@@ -12,6 +12,7 @@ import presentation, {
 } from '@hcengineering/presentation'
 import { jsonToMarkup, markupToJSON, type MarkupNode, MarkupMarkType, MarkupNodeType } from '@hcengineering/text'
 
+import type { MessageCopyAudience } from './message-audience'
 import tracker from './plugin'
 
 const MESSAGE_ISSUE_TITLE_LIMIT = 100
@@ -30,6 +31,22 @@ export interface MessageIssueData {
   title: string
   description: Markup
   sourceAttachments: MessageAttachment[]
+}
+
+export interface MessageIssueReplies {
+  markup: Markup
+  count: number
+  verifyAccess?: () => Promise<boolean>
+  sourceAttachments: MessageAttachment[]
+  incomplete: boolean
+  omittedFiles: boolean
+}
+
+export interface MessageIssueSource {
+  hasReplies: boolean
+  omittedFiles?: boolean
+  getAudience: () => Promise<MessageCopyAudience | undefined>
+  loadReplies: (language: string, signal: AbortSignal) => Promise<MessageIssueReplies | undefined>
 }
 
 interface SavedMessageAttachment extends MessageAttachment {
@@ -97,8 +114,11 @@ export interface MessageIssueQuote {
   createdOn?: Timestamp
 }
 
-function quoteMessage ({ message, author, createdOn }: MessageIssueQuote): MarkupNode {
-  const date = createdOn !== undefined ? new Date(createdOn).toLocaleString() : ''
+function quoteMessage (
+  { message, author, createdOn }: MessageIssueQuote,
+  formatter: Intl.DateTimeFormat
+): MarkupNode {
+  const date = createdOn !== undefined ? formatter.format(createdOn) : ''
   const heading = [author, date].filter(Boolean).join(' • ')
   const content = markupToJSON(message).content?.flatMap(referencesToText) ?? []
   if (heading !== '') {
@@ -119,8 +139,7 @@ export function getMessageIssueData (
   sourceUrl: string,
   sourceLabel: string,
   fallbackTitle: string,
-  attachments: Array<AttachedData<Attachment>> = [],
-  quotes: MessageIssueQuote[] = []
+  attachments: Array<AttachedData<Attachment>> = []
 ): MessageIssueData {
   const parsed = markupToJSON(message)
   const doc = { ...parsed, content: parsed.content?.flatMap(referencesToText) }
@@ -141,8 +160,7 @@ export function getMessageIssueData (
       ? characters.slice(0, MESSAGE_ISSUE_TITLE_LIMIT - 1).join('') + '…'
       : firstLine
 
-  const content = quotes.length > 0 ? quotes.map(quoteMessage) : (doc.content ?? [])
-  const description: MarkupNode = { ...doc, content }
+  const description: MarkupNode = { ...doc, content: doc.content ?? [] }
   updateAttachmentReferences(description, new Map<Ref<Blob>, Ref<Blob>>(), omittedFiles)
 
   return {
@@ -165,6 +183,44 @@ export function getMessageIssueData (
       ]
     })
   }
+}
+
+function formatMessageQuotes (quotes: MessageIssueQuote[], language: string): MarkupNode[] {
+  const formatter = new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'medium' })
+  return quotes.map((quote) => quoteMessage(quote, formatter))
+}
+
+export function getMessageIssueReplies (
+  quotes: MessageIssueQuote[],
+  attachments: Array<AttachedData<Attachment>>,
+  language: string,
+  incomplete: boolean,
+  omittedFiles: boolean
+): MessageIssueReplies {
+  const sourceAttachments = classifyMessageAttachments(attachments)
+  const copyableFiles = new Set(getCopyableMessageAttachments(sourceAttachments).map(({ file }) => file))
+  const uncopyableInlineFiles = new Set<Ref<Blob>>()
+  const doc = { type: MarkupNodeType.doc, content: formatMessageQuotes(quotes, language) }
+  function collectUncopyableFiles (node: MarkupNode): void {
+    const file = node.attrs?.['file-id'] as Ref<Blob> | undefined
+    if (file !== undefined && !copyableFiles.has(file)) uncopyableInlineFiles.add(file)
+    node.content?.forEach(collectUncopyableFiles)
+  }
+  collectUncopyableFiles(doc)
+  updateAttachmentReferences(doc, new Map(), uncopyableInlineFiles)
+  return {
+    markup: jsonToMarkup(doc),
+    count: quotes.length,
+    sourceAttachments,
+    incomplete,
+    omittedFiles: omittedFiles || uncopyableInlineFiles.size > 0 || sourceAttachments.some(({ omission }) => omission != null)
+  }
+}
+
+export function appendMessageIssueReplies (description: Markup, replies: MessageIssueReplies | undefined): Markup {
+  if (replies === undefined) return description
+  const doc = markupToJSON(description)
+  return jsonToMarkup({ ...doc, content: [...(doc.content ?? []), ...(markupToJSON(replies.markup).content ?? [])] })
 }
 
 /** Prepare source attachment data without ownership or document identity. Blobs are copied on save. */
@@ -319,7 +375,7 @@ export async function copyMessageAttachments (
       } else if (omission !== undefined) {
         omittedFiles.add(file)
         if (isSizeOmission(omission)) sizeOmissions.push({ attachment, omission })
-        if (omission === 'copy-failed') failedNames.push(attachment.name)
+        if (omission === 'copy-failed' || omission === 'invalid-url') failedNames.push(attachment.name)
       }
     }
     updateAttachmentReferences(doc, copiedIds, omittedFiles)

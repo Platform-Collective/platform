@@ -22,6 +22,7 @@ import core, {
   type Blob,
   type PersonId,
   type Ref,
+  type Space,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import {
@@ -44,7 +45,7 @@ import type { ViewActionFunction } from '@hcengineering/view'
 import { getCurrentResolvedLocation, locationToUrl, showPopup } from '@hcengineering/ui'
 
 import { messageIssueResources } from '../message-actions'
-import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData } from '../message-issue'
+import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData, type MessageIssueSource } from '../message-issue'
 import tracker from '../plugin'
 
 jest.mock('@hcengineering/platform', () => ({
@@ -78,6 +79,7 @@ const markup = JSON.stringify({
 const legacyMessage = {
   _id: 'message-id',
   _class: chunter.class.ChatMessage,
+  space: 'space',
   message: markup
 } as unknown as ChatMessage
 type MessageCard = Parameters<MessageActionFunction>[1]
@@ -126,10 +128,13 @@ function createMessageWindow (
 
 describe('create issue message actions', () => {
   const findAll = jest.fn()
+  const findOne = jest.fn()
+  const sourceSpace = { _id: card.space, private: true, members: [account.uuid] } satisfies Partial<Space>
   const communicationQuery = { query: jest.fn(), unsubscribe: jest.fn() }
   const hierarchy = new Hierarchy()
-  const client: Pick<ReturnType<typeof getClient>, 'findAll' | 'getHierarchy'> = {
+  const client: Pick<ReturnType<typeof getClient>, 'findAll' | 'findOne' | 'getHierarchy'> = {
     findAll,
+    findOne,
     getHierarchy: () => hierarchy
   }
 
@@ -161,10 +166,18 @@ describe('create issue message actions', () => {
     jest.mocked(locationToUrl).mockReturnValue('/workbench/workspace/inbox/card-id?message=source')
     jest.mocked(getClient).mockReturnValue(client as ReturnType<typeof getClient>)
     findAll.mockResolvedValue([])
+    findOne.mockImplementation(async (objectClass, { _id }) => {
+      if (objectClass === chunter.class.ChatMessage) return legacyMessage
+      if (objectClass === core.class.Space) return sourceSpace
+      if (_id === card._id) return card
+      return { ...card, _id, parentInfo: [{ _id: card._id, _class: card._class, title: card.title }] }
+    })
     jest
       .mocked(createMessagesQuery)
       .mockReturnValue(communicationQuery as unknown as ReturnType<typeof createMessagesQuery>)
-    jest.spyOn(hierarchy, 'isDerived').mockReturnValue(true)
+    jest.spyOn(hierarchy, 'isDerived').mockImplementation((objectClass, parentClass) => {
+      return objectClass === parentClass
+    })
   })
 
   afterEach(() => {
@@ -216,28 +229,26 @@ describe('create issue message actions', () => {
 
   it('opens the standard dialog for chat and activity comments without writing to the source', async () => {
     const file = { name: 'file.txt', file: 'blob-id', type: 'text/plain', size: 10, lastModified: 0 }
-    findAll
-      .mockResolvedValueOnce([])
-      .mockResolvedValue([{ ...file, _id: 'attachment-id', attachedTo: legacyMessage._id }])
+    findAll.mockResolvedValue([{ ...file, _id: 'attachment-id', attachedTo: legacyMessage._id }])
 
     await createIssueFromMessage(legacyMessage)
 
     expect(showPopup).toHaveBeenCalledWith(
       tracker.component.CreateIssue,
-      {
+      expect.objectContaining({
         shouldSaveDraft: false,
         initialData: {
           title: 'Fix this',
           description: expect.stringContaining('https://huly.example/source-message'),
           sourceAttachments: [{ attachment: file }]
         }
-      },
+      }),
       'top'
     )
     expect(findAll).toHaveBeenCalledWith(expect.anything(), { attachedTo: { $in: [legacyMessage._id] } })
     const popupData = jest.mocked(showPopup).mock.calls[0][1] as unknown as { initialData: MessageIssueData }
     const content = markupToJSON(popupData.initialData.description).content ?? []
-    expect(content.map(({ type }) => type)).toEqual([MarkupNodeType.blockquote, MarkupNodeType.paragraph])
+    expect(content.map(({ type }) => type)).toEqual([MarkupNodeType.paragraph, MarkupNodeType.paragraph])
     expect(content[1]?.content?.[0]?.marks?.[0]?.attrs?.href).toBe('https://huly.example/source-message')
   })
 
@@ -258,7 +269,7 @@ describe('create issue message actions', () => {
 
     expect(showPopup).toHaveBeenCalledWith(
       tracker.component.CreateIssue,
-      {
+      expect.objectContaining({
         shouldSaveDraft: false,
         initialData: {
           title: 'Fix this',
@@ -276,7 +287,7 @@ describe('create issue message actions', () => {
             }
           ]
         }
-      },
+      }),
       'top'
     )
     expect(locationToUrl).toHaveBeenCalledWith({
@@ -286,7 +297,7 @@ describe('create issue message actions', () => {
     expect(findAll).not.toHaveBeenCalled()
   })
 
-  it('uses each newly published window while loading communication reply pages', async () => {
+  it('copies only the bounded initial communication window after opt-in', async () => {
     const author: Person = {
       _id: 'bob' as Ref<Person>,
       _class: 'contact:class:Person' as Person['_class'],
@@ -310,19 +321,20 @@ describe('create issue message actions', () => {
       cardId: 'thread-id' as Message['cardId'],
       content: 'Second page reply',
       creator: 'bob' as Message['creator'],
-      created: new Date('2026-10-21T10:05:00Z')
+      created: new Date('2026-10-21T10:05:00Z'),
+      attachments: [
+        {
+          id: 'reply-attachment' as AttachmentID,
+          mimeType: 'image/png',
+          creator: account.primarySocialId,
+          created: message.created,
+          params: { blobId: 'reply-blob' as Ref<Blob>, fileName: 'reply.png', size: 12 }
+        }
+      ]
     }
-    const lastWindow = createMessageWindow([firstReply, secondReply])
-    let publish: ((result: Window<Message>) => void) | undefined
-    const loadNextPage = jest
-      .fn<Promise<void>, []>()
-      .mockImplementationOnce(async () => {
-        publish?.(lastWindow)
-      })
-      .mockRejectedValue(new Error('Attempted to load a stale window'))
-    const firstWindow = createMessageWindow([firstReply], true, loadNextPage)
+    const loadNextPage = jest.fn<Promise<void>, []>()
+    const firstWindow = createMessageWindow([secondReply, firstReply, firstReply], true, loadNextPage)
     communicationQuery.query.mockImplementation((_params: unknown, callback: (result: Window<Message>) => void) => {
-      publish = callback
       callback(firstWindow)
     })
     const root: Message = {
@@ -342,18 +354,26 @@ describe('create issue message actions', () => {
 
     await createIssueFromCommunicationMessage(root, card)
 
-    const popupData = jest.mocked(showPopup).mock.calls[0][1] as unknown as {
-      initialData: { description: string }
-    }
-    const content = markupToJSON(popupData.initialData.description).content ?? []
-    expect(content.slice(0, -1)).toHaveLength(3)
-    expect(content[1]?.content?.[1]?.content?.[0]?.text).toBe('First page reply')
-    expect(content[2]?.content?.[0]?.content?.[0]?.text).toContain('Bob Example')
-    expect(content[2]?.content?.[1]?.content?.[0]?.text).toBe('Second page reply')
-    expect(content[3]?.content?.[0]?.marks?.[0]?.attrs?.href).toBe(
-      'https://huly.example/workbench/workspace/inbox/card-id?message=source'
+    const { initialData, messageSource }: { initialData: MessageIssueData, messageSource: MessageIssueSource } =
+      jest.mocked(showPopup).mock.calls[0][1]
+    expect(initialData.sourceAttachments).toEqual([])
+    expect(communicationQuery.query).not.toHaveBeenCalled()
+
+    const selected = await messageSource.loadReplies('de', new AbortController().signal)
+    expect(selected?.incomplete).toBe(true)
+    expect(selected?.sourceAttachments.map(({ attachment }) => attachment.file)).toEqual(['reply-blob'])
+    const content = markupToJSON(selected?.markup ?? '').content ?? []
+    expect(content).toHaveLength(2)
+    expect(content[0]?.content?.[1]?.content?.[0]?.text).toBe('First page reply')
+    expect(content[1]?.content?.[0]?.content?.[0]?.text).toBe(
+      `Bob Example • ${new Intl.DateTimeFormat('de', { dateStyle: 'short', timeStyle: 'medium' }).format(secondReply.created)}`
     )
-    expect(loadNextPage).toHaveBeenCalledTimes(1)
+    expect(content[1]?.content?.[1]?.content?.[0]?.text).toBe('Second page reply')
+    expect(loadNextPage).not.toHaveBeenCalled()
+    expect(communicationQuery.query).toHaveBeenCalledWith(
+      { cardId: 'thread-id', limit: 50, order: 1 },
+      expect.any(Function)
+    )
     expect(communicationQuery.unsubscribe).toHaveBeenCalledTimes(1)
   })
 
@@ -418,25 +438,29 @@ describe('create issue message actions', () => {
       createdBy: emailAuthor,
       createdOn: message.created.getTime()
     }
-    findAll.mockResolvedValueOnce([chatReply])
+    findAll.mockImplementation(async (objectClass) => {
+      return objectClass === chunter.class.ThreadMessage ? Object.assign([chatReply], { total: 1 }) : []
+    })
     await createIssueFromMessage({
       ...legacyMessage,
       createdBy: absentAuthor,
       createdOn: message.created.getTime()
     })
 
-    const descriptions = jest.mocked(showPopup).mock.calls.map(([, props]) => {
-      const { initialData } = props as unknown as { initialData: MessageIssueData }
-      return initialData.description
-    })
+    const descriptions = await Promise.all(jest.mocked(showPopup).mock.calls.map(async ([, props]) => {
+      const { messageSource }: { messageSource: MessageIssueSource } = props
+      const result = await messageSource.loadReplies('de', new AbortController().signal)
+      return result?.markup ?? ''
+    }))
     expect(descriptions).toHaveLength(2)
     const serialized = descriptions.join('')
     const leakedIdentifiers = [email, emailAuthor, absentAuthor, identity._id].filter((id) => serialized.includes(id))
     expect(leakedIdentifiers).toEqual([])
-    const heading = `Translated neutral author • ${message.created.toLocaleString()}`
+    const date = new Intl.DateTimeFormat('de', { dateStyle: 'short', timeStyle: 'medium' }).format(message.created)
+    const heading = `Translated neutral author • ${date}`
     for (const description of descriptions) {
       const quotes = markupToJSON(description).content?.filter(({ type }) => type === MarkupNodeType.blockquote)
-      expect(quotes?.map((quote) => quote.content?.[0]?.content?.[0]?.text)).toEqual([heading, heading])
+      expect(quotes?.map((quote) => quote.content?.[0]?.content?.[0]?.text)).toEqual([heading])
     }
     expect(descriptions[0]).toContain('Communication reply')
     expect(descriptions[1]).toContain('Activity reply')
@@ -503,7 +527,7 @@ describe('create issue message actions', () => {
         )
       })
       if (kind === 'chat') {
-        findAll.mockResolvedValueOnce([]).mockResolvedValue(source)
+        findAll.mockResolvedValue(source)
         const inlineMessage: ChatMessage = {
           ...legacyMessage,
           message: JSON.stringify({
@@ -554,9 +578,9 @@ describe('create issue message actions', () => {
       expect(saved.sizeOmissions.map(({ attachment }) => attachment.file)).toEqual(oversized)
       const keepsFile = source.includes(file) && !oversized.includes(file.file)
       expect(saved.attachments).toHaveLength(keepsFile ? 1 : 0)
-      const quote = markupToJSON(saved.description).content?.[0]
-      expect(quote?.type).toBe(MarkupNodeType.blockquote)
-      const nodes = quote?.content?.at(-1)?.content ?? []
+      const paragraph = markupToJSON(saved.description).content?.[0]
+      expect(paragraph?.type).toBe(MarkupNodeType.paragraph)
+      const nodes = paragraph?.content ?? []
       const text = nodes.flatMap(({ text }) => text ?? []).join('')
       expect(text.replace(/ +/g, ' ')).toBe('Before after')
       const inline = nodes.filter(({ type }) => type === 'image')
@@ -578,6 +602,45 @@ describe('create issue message actions', () => {
           : []
       )
     })
+  })
+
+  it('does not fetch Activity replies when the source audience is unknown or the request is cancelled', async () => {
+    await createIssueFromMessage(legacyMessage)
+    const { messageSource }: { messageSource: MessageIssueSource } = jest.mocked(showPopup).mock.calls[0][1]
+    findOne.mockResolvedValueOnce(undefined)
+
+    expect(await messageSource.loadReplies('en', new AbortController().signal)).toBeUndefined()
+    const cancelled = new AbortController()
+    cancelled.abort()
+    expect(await messageSource.loadReplies('en', cancelled.signal)).toBeUndefined()
+    expect(findAll.mock.calls.map(([objectClass]) => objectClass)).not.toContain(chunter.class.ThreadMessage)
+  })
+
+  it('uses a stable, bounded Activity reply query and fetches files only for retained replies', async () => {
+    const reply = {
+      ...legacyMessage,
+      _id: 'reply-id',
+      message: markup.replace('Fix this', 'Activity reply')
+    }
+    findAll.mockImplementation(async (objectClass) => {
+      return objectClass === chunter.class.ThreadMessage ? Object.assign([reply, reply], { total: 75 }) : []
+    })
+    await createIssueFromMessage(legacyMessage)
+    const { messageSource }: { messageSource: MessageIssueSource } = jest.mocked(showPopup).mock.calls[0][1]
+
+    const result = await messageSource.loadReplies('en', new AbortController().signal)
+    expect(findAll).toHaveBeenCalledWith(
+      chunter.class.ThreadMessage,
+      { attachedTo: legacyMessage._id, space: legacyMessage.space },
+      { limit: 50, sort: { createdOn: 1, _id: 1 }, total: true }
+    )
+    expect(findAll).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { attachedTo: { $in: ['reply-id'] }, space: legacyMessage.space },
+      { limit: 100, total: true }
+    )
+    expect(result?.incomplete).toBe(true)
+    expect(markupToJSON(result?.markup ?? '').content).toHaveLength(1)
   })
 
   it('hides the actions for guests and non-text activity events', async () => {

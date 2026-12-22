@@ -357,6 +357,15 @@
     "SourceMessage": "Messaggio originale",
     "CopyingAttachments": "Copia degli allegati… {current}/{total}",
     "MessageAttachmentsTooLarge": "Gli allegati più grandi di {limit} MB non sono stati inclusi.",
+    "CopySelectedMessage": "Solo questo messaggio",
+    "CopyMessageWithReplies": "Con le risposte",
+    "MessageRepliesUnavailable": "Le risposte non sono state incluse perché non è stato possibile verificare l’accesso o caricarle.",
+    "MessageRepliesIncomplete": "Alcune risposte sono state omesse. Vengono letti al massimo 50 messaggi da non più di 10 discussioni.",
+    "MessageIssueFilesOmitted": "Non è stato possibile includere alcuni allegati della fonte.",
+    "MessageIssueAudienceChanged": "I lettori della fonte o del progetto sono cambiati. Controlla le impostazioni di copia prima di salvare.",
+    "MessageIssueAudienceWarning": "Chi non aveva accesso alla fonte potrebbe poter leggere questa attività.",
+    "ConfirmMessageIssueAudience": "Consenti a questo progetto di ricevere il messaggio selezionato e i suoi allegati",
+    "ConfirmMessageReplyAudience": "Consenti a questo progetto di ricevere anche le risposte e i loro allegati",
     "MessageAttachmentsNotCopied": "Alcuni allegati non sono stati copiati e non sono stati inclusi: {names}."
   },
   "status": {}

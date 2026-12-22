@@ -82,8 +82,8 @@
     themeStore
   } from '@hcengineering/ui'
   import view from '@hcengineering/view'
-  import { ObjectBox } from '@hcengineering/view-resources'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { MarkupPresenter, ObjectBox } from '@hcengineering/view-resources'
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte'
 
   import { fillIssueDefaults } from '../issue-defaults'
   import {
@@ -94,7 +94,21 @@
   } from '../issue-field-requirements'
   import { handleIssueTitleKeyDown, normalizeIssueTitle } from '../issue-title'
   import { activeComponent, activeMilestone, generateIssueShortLink, updateIssueRelation } from '../issues'
-  import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData } from '../message-issue'
+  import {
+    getMessageCopyAudience,
+    hasMessageCopyConsent,
+    messageCopyConsentKey,
+    requiresMessageCopyConfirmation,
+    type MessageCopyAudience
+  } from '../message-audience'
+  import {
+    appendMessageIssueReplies,
+    copyMessageAttachments,
+    getCopyableMessageAttachments,
+    type MessageIssueData,
+    type MessageIssueReplies,
+    type MessageIssueSource
+  } from '../message-issue'
   import tracker from '../plugin'
   import { createIssueTypeMixinDefaults } from '../utils'
   import SetParentIssueActionPopup from './SetParentIssueActionPopup.svelte'
@@ -123,8 +137,71 @@
   export let initialData:
     | (Pick<IssueDraft, 'title' | 'description'> & Partial<Pick<MessageIssueData, 'sourceAttachments'>>)
     | undefined = undefined
-  const sourceMessageAttachments = initialData?.sourceAttachments ?? []
-  let messageAttachments = getCopyableMessageAttachments(sourceMessageAttachments)
+  export let messageSource: MessageIssueSource | undefined = undefined
+
+  const rootMessageAttachments = initialData?.sourceAttachments ?? []
+  let messageAttachments = getCopyableMessageAttachments(rootMessageAttachments)
+  let replyAttachments: AttachedData<Attachment>[] = []
+  let sourceAudience: MessageCopyAudience | undefined
+  let sourceAudiencePending = messageSource !== undefined
+  let replies: MessageIssueReplies | undefined
+  let replyAudience: string | undefined
+  let withReplies = false
+  let replyLoad: AbortController | undefined
+  let checkingMessageAudience = false
+  let messageConsent = ''
+  let replyConsent = ''
+  let messageAudienceChanged = false
+
+  onMount(() => {
+    if (messageSource === undefined) return
+    void readSourceAudience(messageSource).then((audience) => {
+      sourceAudience = audience
+      sourceAudiencePending = false
+    })
+  })
+
+  onDestroy(() => replyLoad?.abort())
+
+  async function readSourceAudience(source: MessageIssueSource): Promise<MessageCopyAudience | undefined> {
+    return await source.getAudience().catch(() => undefined)
+  }
+
+  async function selectMessageScope(includeReplies: boolean): Promise<void> {
+    replyLoad?.abort()
+    replyLoad = undefined
+    replies = undefined
+    replyAudience = undefined
+    replyAttachments = []
+    replyConsent = ''
+    withReplies = includeReplies
+    if (!includeReplies || messageSource === undefined) return
+
+    const controller = new AbortController()
+    replyLoad = controller
+    try {
+      const audience = await readSourceAudience(messageSource)
+      if (controller.signal.aborted) return
+      sourceAudience = audience
+      if (audience === undefined) return
+      const result = await messageSource.loadReplies($themeStore.language, controller.signal)
+      if (controller.signal.aborted || result === undefined) return
+      replies = result
+      replyAudience = JSON.stringify(audience)
+      const rootFiles = new Set(rootMessageAttachments.map(({ attachment }) => attachment.file))
+      replyAttachments = getCopyableMessageAttachments(result.sourceAttachments).filter(({ file }) => !rootFiles.has(file))
+    } catch (err: unknown) {
+      if (!controller.signal.aborted) await setPlatformStatus(unknownError(err))
+    } finally {
+      if (replyLoad === controller) replyLoad = undefined
+    }
+  }
+
+  function clearMessageConsent(_project: Ref<Project> | undefined): void {
+    messageConsent = ''
+    replyConsent = ''
+    messageAudienceChanged = false
+  }
 
   const mDraftController = new MultipleDraftController(tracker.ids.IssueDraft)
   // Stored across the function/dispatch boundary so the success-path close
@@ -256,6 +333,15 @@
 
   let currentProject: Project | undefined
 
+  $: clearMessageConsent(_space)
+  $: targetAudience = currentProject?._id === _space ? getMessageCopyAudience(currentProject) : undefined
+  $: warnMessageAudience =
+    messageSource !== undefined &&
+    !sourceAudiencePending &&
+    _space !== undefined &&
+    requiresMessageCopyConfirmation(sourceAudience, targetAudience)
+  $: audienceKey = messageCopyConsentKey(_space ?? '', sourceAudience, targetAudience)
+
   let descriptionBox: AttachmentStyledBox | undefined
 
   $: updateIssueStatusId(object, currentProject)
@@ -269,7 +355,12 @@
     kind !== undefined &&
     currentProject !== undefined &&
     !missingChildAssignee &&
-    (!assigneeRequired || hasIssueAssignee(object.assignee))
+    (!assigneeRequired || hasIssueAssignee(object.assignee)) &&
+    (messageSource === undefined ||
+      (currentProject._id === _space &&
+        !sourceAudiencePending &&
+        replyLoad === undefined &&
+        hasMessageCopyConsent(warnMessageAudience, audienceKey, messageConsent, replyConsent, (replies?.count ?? 0) > 0)))
 
   $: empty = {
     assignee: assignee ?? currentProject?.defaultAssignee,
@@ -508,15 +599,62 @@
       return
     }
 
+    const targetSpace = _space
+    let targetProject = currentProject
+    const selectedReplies = (replies?.count ?? 0) > 0 ? replies : undefined
+    if (messageSource !== undefined) {
+      checkingMessageAudience = true
+      try {
+        const [freshSource, freshProject, canReadReplies] = await Promise.all([
+          readSourceAudience(messageSource),
+          client.findOne(tracker.class.Project, { _id: targetSpace }),
+          selectedReplies?.verifyAccess?.().catch(() => false) ?? true
+        ])
+        if (_space !== targetSpace) throw new Error('Issue destination changed')
+        sourceAudience = freshSource
+        currentProject = freshProject
+        if (freshProject === undefined) {
+          messageAudienceChanged = true
+          throw new Error('Issue destination is unavailable')
+        }
+        targetProject = freshProject
+        const freshTarget = getMessageCopyAudience(freshProject)
+        const freshKey = messageCopyConsentKey(targetSpace, freshSource, freshTarget)
+        if (
+          selectedReplies !== undefined &&
+          (!canReadReplies || freshSource === undefined || JSON.stringify(freshSource) !== replyAudience)
+        ) {
+          await selectMessageScope(false)
+          clearMessageConsent(targetSpace)
+          messageAudienceChanged = true
+          throw new Error('Message source changed')
+        }
+        if (
+          !hasMessageCopyConsent(
+            requiresMessageCopyConfirmation(freshSource, freshTarget),
+            freshKey,
+            messageConsent,
+            replyConsent,
+            selectedReplies !== undefined
+          )
+        ) {
+          messageAudienceChanged = true
+          throw new Error('Issue audience confirmation required')
+        }
+      } finally {
+        checkingMessageAudience = false
+      }
+    }
+
     // TODO: We need a measure client and mark all operations with it as measure under one root,
     // to prevent other operations to infer our measurement.
     try {
       const targetAssignee = object.assignee
-      validateIssueDraftAssignees(currentProject, object)
+      validateIssueDraftAssignees(targetProject, object)
       const copied = await copyMessageAttachments(
-        sourceMessageAttachments,
-        messageAttachments,
-        object.description,
+        [...rootMessageAttachments, ...(selectedReplies?.sourceAttachments ?? [])],
+        [...messageAttachments, ...replyAttachments],
+        appendMessageIssueReplies(object.description, selectedReplies),
         (current, total) => {
           copyingAttachments = { current, total }
         }
@@ -529,7 +667,7 @@
       const incResult = await client.updateDoc(
         tracker.class.Project,
         core.space.Space,
-        _space,
+        targetSpace,
         {
           $inc: { sequence: 1 }
         },
@@ -538,7 +676,7 @@
 
       const number = (incResult as any).object.sequence
 
-      const identifier = `${currentProject?.identifier}-${number}`
+      const identifier = `${targetProject?.identifier}-${number}`
       const customFields = getDuplicateIssueCustomFields(hierarchy, duplicateSource, kind)
 
       const value: DocData<Issue> = {
@@ -579,17 +717,17 @@
       }
       fillIssueDefaults(hierarchy, object, value)
 
-      if (!isEmptyMarkup(object.description)) {
+      if (!isEmptyMarkup(copied.description)) {
         const collabId = makeCollabId(tracker.class.Issue, _id, 'description')
         value.description = await createMarkup(collabId, copied.description)
       }
 
-      await docCreateManager.commit(operations, _id, currentProject, value, 'pre')
+      await docCreateManager.commit(operations, _id, targetProject, value, 'pre')
       fillDefaults(hierarchy, value, tracker.class.Issue)
 
       await operations.addCollection(
         tracker.class.Issue,
-        _space,
+        targetSpace,
         parentIssue?._id ?? tracker.ids.NoParent,
         parentIssue?._class ?? tracker.class.Issue,
         'subIssues',
@@ -600,14 +738,14 @@
       await createIssueTypeMixinDefaults(
         operations,
         _id,
-        _space,
+        targetSpace,
         kind,
         taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin)
       )
       for (const [mixin, attributes] of customFields.mixins) {
-        if (mixin !== taskTypeMixin) await operations.createMixin(_id, tracker.class.Issue, _space, mixin, attributes)
+        if (mixin !== taskTypeMixin) await operations.createMixin(_id, tracker.class.Issue, targetSpace, mixin, attributes)
       }
-      await docCreateManager.commit(operations, _id, currentProject, value, 'post')
+      await docCreateManager.commit(operations, _id, targetProject, value, 'post')
       for (const label of object.labels) {
         await operations.addCollection(label._class, label.space, _id, tracker.class.Issue, 'labels', {
           title: label.title,
@@ -632,7 +770,7 @@
       for (const file of copiedAttachments) {
         await operations.addCollection(
           attachment.class.Attachment,
-          _space,
+          targetSpace,
           _id,
           tracker.class.Issue,
           'attachments',
@@ -654,7 +792,7 @@
               },
               ...parentIssue.parents
             ]
-          : [{ parentId: _id, parentTitle: value.title, space: _space, identifier }]
+          : [{ parentId: _id, parentTitle: value.title, space: targetSpace, identifier }]
       await subIssuesComponent.save(parents, _id)
       addNotification(
         await translate(tracker.string.IssueCreated, {}, $themeStore.language),
@@ -663,7 +801,7 @@
         {
           issueId: _id,
           subTitlePostfix: (await translate(tracker.string.CreatedOne, {}, $themeStore.language)).toLowerCase(),
-          issueUrl: currentProject != null && generateIssueShortLink(value.identifier)
+          issueUrl: targetProject != null && generateIssueShortLink(value.identifier)
         }
       )
 
@@ -671,11 +809,11 @@
       descriptionBox?.removeDraft(false)
       isAssigneeTouched = false
       const d1 = Date.now()
-      const analyticsProps = await docCreateManager.getAnalyticsProps(currentProject, value)
+      const analyticsProps = await docCreateManager.getAnalyticsProps(targetProject, value)
       Analytics.handleEvent(TrackerEvents.IssueCreated, {
         ok: true,
         id: value.identifier,
-        project: currentProject.identifier,
+        project: targetProject.identifier,
         ...analyticsProps
       })
       console.log('createIssue measure', result, Date.now() - d1)
@@ -690,7 +828,7 @@
         await Promise.allSettled(copiedAttachments.map((attachment) => deleteFile(attachment.file)))
       }
       console.error(err)
-      Analytics.handleEvent(TrackerEvents.IssueCreated, { ok: false, project: currentProject.identifier })
+      Analytics.handleEvent(TrackerEvents.IssueCreated, { ok: false, project: targetProject.identifier })
       Analytics.handleError(err)
       if (committed) {
         // The issue exists already, so the form is no longer needed.
@@ -880,7 +1018,7 @@
   okLabel={tracker.string.SaveIssue}
   on:close={() => dispatch('close', createdIssueId)}
   onCancel={showConfirmationDialog}
-  hideAttachments={attachments.size === 0 && messageAttachments.length === 0}
+  hideAttachments={attachments.size === 0 && messageAttachments.length === 0 && replyAttachments.length === 0}
   hideSubheader={parentIssue == null}
   headerNoPadding
   noFade={true}
@@ -978,6 +1116,67 @@
       fullSize
     />
   </div>
+  {#if messageSource !== undefined}
+    <div class="mx-3 mb-2 flex-col gap-2">
+      {#if messageSource.hasReplies}
+        <label class="flex-row-center gap-2">
+          <input
+            type="radio"
+            name={`message-scope-${id}`}
+            checked={!withReplies}
+            disabled={checkingMessageAudience}
+            on:change={() => selectMessageScope(false)}
+          />
+          <Label label={tracker.string.CopySelectedMessage} />
+        </label>
+        <label class="flex-row-center gap-2">
+          <input
+            type="radio"
+            name={`message-scope-${id}`}
+            checked={withReplies}
+            disabled={sourceAudiencePending || sourceAudience === undefined || checkingMessageAudience}
+            on:change={() => selectMessageScope(true)}
+          />
+          <Label label={tracker.string.CopyMessageWithReplies} />
+        </label>
+      {/if}
+      {#if messageSource.hasReplies && !sourceAudiencePending && (sourceAudience === undefined || (withReplies && replyLoad === undefined && replies === undefined))}
+        <div role="status"><Label label={tracker.string.MessageRepliesUnavailable} /></div>
+      {/if}
+      {#if replies?.incomplete === true}
+        <div role="status"><Label label={tracker.string.MessageRepliesIncomplete} /></div>
+      {/if}
+      {#if messageSource.omittedFiles === true || replies?.omittedFiles === true || rootMessageAttachments.some(({ omission }) => omission !== undefined)}
+        <div role="status"><Label label={tracker.string.MessageIssueFilesOmitted} /></div>
+      {/if}
+      {#if messageAudienceChanged}
+        <div role="status"><Label label={tracker.string.MessageIssueAudienceChanged} /></div>
+      {/if}
+      {#if warnMessageAudience}
+        <div role="status"><Label label={tracker.string.MessageIssueAudienceWarning} /></div>
+        <label class="flex-row-center gap-2">
+          <input
+            type="checkbox"
+            checked={messageConsent === audienceKey}
+            disabled={checkingMessageAudience}
+            on:change={(event) => (messageConsent = event.currentTarget.checked ? audienceKey : '')}
+          />
+          <Label label={tracker.string.ConfirmMessageIssueAudience} />
+        </label>
+        {#if (replies?.count ?? 0) > 0}
+          <label class="flex-row-center gap-2">
+            <input
+              type="checkbox"
+              checked={replyConsent === audienceKey}
+              disabled={checkingMessageAudience}
+              on:change={(event) => (replyConsent = event.currentTarget.checked ? audienceKey : '')}
+            />
+            <Label label={tracker.string.ConfirmMessageReplyAudience} />
+          </label>
+        {/if}
+      {/if}
+    </div>
+  {/if}
   <div id="issue-description">
     {#key [objectId, appliedTemplateId]}
       <AttachmentStyledBox
@@ -1017,6 +1216,9 @@
       />
     {/key}
   </div>
+  {#if replies !== undefined && replies.count > 0}
+    <div class="mx-3 mb-2"><MarkupPresenter value={replies.markup} /></div>
+  {/if}
   {#if _space}
     <SubIssues
       bind:this={subIssuesComponent}
@@ -1145,13 +1347,14 @@
     <DocCreateExtComponent manager={docCreateManager} kind={'pool'} space={currentProject} props={extraProps} />
   </svelte:fragment>
   <svelte:fragment slot="attachments">
-    {#each messageAttachments as file}
+    {#each [...messageAttachments, ...replyAttachments] as file}
       <AttachmentPresenter
         value={file}
         showPreview
         removable
         on:remove={() => {
           messageAttachments = messageAttachments.filter((it) => it !== file)
+          replyAttachments = replyAttachments.filter((it) => it !== file)
         }}
       />
     {/each}
