@@ -3,16 +3,16 @@
 import { type BrandingTheme, resolveBrandingTheme } from '..'
 
 const themes: BrandingTheme[] = [
-  { id: 'contrast', name: 'High contrast', url: '/themes/contrast.css' },
-  { id: 'compact', name: 'Compact', url: '/themes/compact.css' }
+  { id: 'contrast', label: 'High contrast', href: '/themes/contrast.css' },
+  { id: 'compact', label: 'Compact', href: '/themes/compact.css' }
 ]
 
 describe('resolveBrandingTheme', () => {
   it('resolves a selected theme from the catalog', () => {
     expect(resolveBrandingTheme(themes, 'compact')).toEqual({
       id: 'compact',
-      name: 'Compact',
-      url: '/themes/compact.css'
+      label: 'Compact',
+      href: '/themes/compact.css'
     })
   })
 

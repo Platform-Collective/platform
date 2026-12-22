@@ -281,6 +281,7 @@ export interface Config {
 }
 
 export interface Branding {
+  themes?: BrandingTheme[]
   title?: string
   links?: Array<{
     rel: string
@@ -304,7 +305,6 @@ export interface Branding {
   initWorkspace?: string
   defaultInviteRole?: string
   inviteLinkGeneratorRoles?: string[]
-  themes?: BrandingTheme[]
 }
 
 export type BrandingMap = Record<string, Branding>

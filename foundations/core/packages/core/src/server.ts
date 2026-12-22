@@ -126,8 +126,8 @@ export interface Iterator<T extends Doc> {
 
 export interface BrandingTheme {
   id: string
-  name: string
-  url: string
+  label: string
+  href: string
 }
 
 export interface Branding {

@@ -7,8 +7,8 @@ import type { BrandingTheme } from '@hcengineering/core'
 import { createWorkspaceTheme, normalizeBrandingThemes } from '../workspaceTheme'
 
 const themes: BrandingTheme[] = [
-  { id: 'contrast', name: 'High contrast', url: '/themes/contrast.css' },
-  { id: 'compact', name: 'Compact', url: '/themes/compact.css' }
+  { id: 'contrast', label: 'High contrast', href: '/themes/contrast.css' },
+  { id: 'compact', label: 'Compact', href: '/themes/compact.css' }
 ]
 
 function managedLink (): HTMLLinkElement | null {
