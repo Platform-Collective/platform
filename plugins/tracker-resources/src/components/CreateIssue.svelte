@@ -86,6 +86,12 @@
   import { createEventDispatcher, onDestroy } from 'svelte'
 
   import { fillIssueDefaults } from '../issue-defaults'
+  import {
+    findUnassignedDraftChild,
+    hasIssueAssignee,
+    isIssueFieldRequired,
+    validateIssueDraftAssignees
+  } from '../issue-field-requirements'
   import { handleIssueTitleKeyDown, normalizeIssueTitle } from '../issue-title'
   import { activeComponent, activeMilestone, generateIssueShortLink, updateIssueRelation } from '../issues'
   import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData } from '../message-issue'
@@ -254,12 +260,16 @@
 
   $: updateIssueStatusId(object, currentProject)
   $: updateAssigneeId(object, currentProject)
+  $: assigneeRequired = isIssueFieldRequired(currentProject, 'assignee')
+  $: missingChildAssignee = assigneeRequired && findUnassignedDraftChild(object.subIssues) !== undefined
   $: canSave =
     descriptionBox != null &&
     normalizeIssueTitle(object.title ?? '').length > 0 &&
     object.status !== undefined &&
     kind !== undefined &&
-    currentProject !== undefined
+    currentProject !== undefined &&
+    !missingChildAssignee &&
+    (!assigneeRequired || hasIssueAssignee(object.assignee))
 
   $: empty = {
     assignee: assignee ?? currentProject?.defaultAssignee,
@@ -433,13 +443,9 @@
     }
   }
 
-  function updateAssigneeId(object: IssueDraft, currentProject: Project | undefined): void {
-    if (!isAssigneeTouched && object.assignee == null && currentProject !== undefined) {
-      if (currentProject.defaultAssignee !== undefined) {
-        object.assignee = currentProject.defaultAssignee
-      } else {
-        object.assignee = null
-      }
+  function updateAssigneeId(draft: IssueDraft, currentProject: Project | undefined): void {
+    if (!isAssigneeTouched && draft.assignee == null && currentProject?.defaultAssignee != null) {
+      object = { ...object, assignee: currentProject.defaultAssignee }
     }
   }
   function clearParentIssue(): void {
@@ -505,6 +511,8 @@
     // TODO: We need a measure client and mark all operations with it as measure under one root,
     // to prevent other operations to infer our measurement.
     try {
+      const targetAssignee = object.assignee
+      validateIssueDraftAssignees(currentProject, object)
       const copied = await copyMessageAttachments(
         sourceMessageAttachments,
         messageAttachments,
@@ -537,7 +545,7 @@
         ...customFields.attributes,
         title: normalizeIssueTitle(object.title),
         description: null,
-        assignee: object.assignee,
+        assignee: targetAssignee,
         component: object.component,
         milestone: object.milestone,
         number,
@@ -1062,6 +1070,7 @@
       <AssigneeEditor
         focusIndex={5}
         {object}
+        required={assigneeRequired}
         kind={'regular'}
         size={'large'}
         short
