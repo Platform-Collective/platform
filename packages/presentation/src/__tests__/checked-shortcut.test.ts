@@ -224,6 +224,27 @@ describe('Shortcut of an action with a visibility tester', () => {
     expect(app.remove).not.toHaveBeenCalled()
   })
 
+  it('does not run when an object is added to the same selection array during the check', async () => {
+    const selection = [allowed]
+    app.select(selection)
+    const release = app.holdCheck()
+    await app.press()
+    selection.push(second)
+    app.select(selection)
+    release()
+    await app.settle()
+    expect(app.remove).not.toHaveBeenCalled()
+  })
+
+  it('hands over the checked objects, not the live selection', async () => {
+    const selection = [allowed]
+    app.select(selection)
+    await app.press()
+    selection.push(second)
+    expect(app.remove).toHaveBeenCalledTimes(1)
+    expect(app.remove).toHaveBeenLastCalledWith([allowed], expect.anything(), expect.anything())
+  })
+
   it('runs once when the key is held down or pressed again during the check', async () => {
     app.focus(allowed)
     const release = app.holdCheck()

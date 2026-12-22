@@ -136,10 +136,6 @@
 
   let keyPress = 0
 
-  function needsCheck(action: Action): boolean {
-    return action.visibilityTester != null
-  }
-
   function handleKeys(evt: KeyboardEvent): void {
     // A new key press cancels a shortcut that still waits for its check.
     if (!evt.repeat) keyPress++
@@ -186,9 +182,47 @@
 
     clearTimeout(timer)
 
-    async function activateAction(a: Action, isCurrent: () => boolean = () => true): Promise<void> {
+    /** Returns the checked objects, or undefined if the action is not allowed or the user has moved on. */
+    async function getCheckedTargets(a: Action): Promise<Doc[] | undefined> {
+      if (a.visibilityTester == null || evt.repeat) return
+      // The selection can be changed in place, so keep a copy.
+      const targets = [...getSelection($focusStore, $selectionStore)]
+      if (targets.length === 0) return
+      const press = keyPress
+      const context = $contextStore.getLastContext()
+      const activeElement = document.activeElement
+      try {
+        // The focused object can differ from the selection the action receives.
+        const available = getContextActionsSync(client, targets, {
+          mode: isInputTag(targetTagName) ? 'input' : (mode as ViewContextType),
+          application
+        })
+        if (!available.some((it) => it._id === a._id)) return
+
+        const [isAllowed] = await Promise.all([getResource(a.visibilityTester), getResource(a.action)])
+        if (!(await isAllowed(normalizeActionContext(targets)))) return
+      } catch (err) {
+        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+        return
+      }
+      const current = getSelection($focusStore, $selectionStore)
+      const isCurrent =
+        press === keyPress &&
+        $restrictionStore.disableActions !== true &&
+        $contextStore.getLastContext() === context &&
+        document.activeElement === activeElement &&
+        current.length === targets.length &&
+        current.every((doc, i) => doc === targets[i])
+      return isCurrent ? targets : undefined
+    }
+
+    async function activateAction(a: Action): Promise<void> {
+      const needsCheck = a.visibilityTester != null
+      const targets = needsCheck ? await getCheckedTargets(a) : undefined
+      if (needsCheck && targets === undefined) return
+
       const action = await getResource(a.action)
-      if (action === undefined || !isCurrent()) return
+      if (action === undefined) return
 
       lastKey = undefined
       delayedAction = undefined
@@ -200,57 +234,7 @@
         },
         currentSpace
       )
-      await action(selectionDocs, evt, actionProps)
-    }
-
-    /** Runs the first action its visibility tester allows, unless the user has moved on in the meantime. */
-    async function activateChecked(actions: Action[]): Promise<void> {
-      if (evt.repeat) return
-      const docs = getSelection($focusStore, $selectionStore)
-      const press = keyPress
-      const context = $contextStore.getLastContext()
-      const activeElement = document.activeElement
-      const isCurrent = (): boolean => {
-        const current = getSelection($focusStore, $selectionStore)
-        return (
-          press === keyPress &&
-          $restrictionStore.disableActions !== true &&
-          $contextStore.getLastContext() === context &&
-          document.activeElement === activeElement &&
-          current.length === docs.length &&
-          current.every((doc, i) => doc === docs[i])
-        )
-      }
-      try {
-        // The focused object can differ from the selection the action receives.
-        const available = new Set(
-          docs.length > 0
-            ? getContextActionsSync(client, docs, {
-                mode: isInputTag(targetTagName) ? 'input' : (mode as ViewContextType),
-                application
-              }).map((it) => it._id)
-            : []
-        )
-        for (const a of actions) {
-          if (a.visibilityTester != null) {
-            if (!available.has(a._id)) continue
-            const isAllowed = await getResource(a.visibilityTester)
-            if (!(await isAllowed(normalizeActionContext(docs)))) continue
-          }
-          if (isCurrent()) await activateAction(a, isCurrent)
-          return
-        }
-      } catch (err) {
-        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-      }
-    }
-
-    function activate(actions: Action[]): void {
-      if (needsCheck(actions[0])) {
-        void activateChecked(actions)
-      } else {
-        void activateAction(actions[0])
-      }
+      await action(targets ?? selectionDocs, evt, actionProps)
     }
 
     // 3 cases for keyBinding
@@ -259,8 +243,7 @@
     //  matches the key - execute if there is no start sequence actions
 
     let postpone = false
-    // Candidates in order, up to the first one that needs no check.
-    const keyActions: Action[] = []
+    let nonSequenceAction: Action | undefined
 
     const checkIsAllowedContentMode = (mode?: 'always' | 'noSelection'): boolean => {
       if (!isContentEditable) return true
@@ -279,15 +262,15 @@
       const t = lastKey
       if (t !== undefined && a.keyBinding.some((it) => matchKeySequence(evt, it, t))) {
         evt.preventDefault()
-        activate([a])
+        activateAction(a)
         return
       }
       if (!postpone && a.keyBinding.some((p) => findKeySequence(p, evt))) {
         postpone = true
         continue
       }
-      if (keyActions.every(needsCheck) && a.keyBinding.some((it) => matchKey(evt, it))) {
-        keyActions.push(a)
+      if (nonSequenceAction === undefined && a.keyBinding.some((it) => matchKey(evt, it))) {
+        nonSequenceAction = a
       }
     }
 
@@ -296,15 +279,16 @@
       delayedAction = undefined
     }
 
-    if (keyActions.length > 0) {
+    const t = nonSequenceAction
+    if (t !== undefined) {
       if (!postpone) {
         evt.preventDefault()
-        activate(keyActions)
+        activateAction(t)
         return
       }
 
       delayedAction = async () => {
-        activate(keyActions)
+        activateAction(t)
       }
     }
 
