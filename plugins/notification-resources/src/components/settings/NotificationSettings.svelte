@@ -61,6 +61,8 @@
   const isOwner = hasAccountRole(getCurrentAccount(), AccountRole.Owner)
   let workspaceMode = false
   let resetting = false
+  let group: Ref<NotificationGroup> | undefined = undefined
+  let currentPreferenceGroup: NotificationPreferencesGroup | undefined = undefined
 
   $: allOverrides = [...$typesSettings, ...$providersSettings]
   $: isGeneralPreferences = currentPreferenceGroup?.presenter === notification.component.GeneralPreferencesGroup
@@ -133,9 +135,6 @@
     }
   }
 
-  let group: Ref<NotificationGroup> | undefined = undefined
-  let currentPreferenceGroup: NotificationPreferencesGroup | undefined = undefined
-
   $: if (!group && !currentPreferenceGroup) {
     if (preferencesGroups.length > 0 && !workspaceMode) {
       currentPreferenceGroup = preferencesGroups[0]
@@ -161,11 +160,11 @@
 </script>
 
 <div class="hulyComponent">
-  <Header adaptive={'disabled'}>
+  <Header adaptive="disabled">
     <Breadcrumb
       icon={notification.icon.Notifications}
       label={notification.string.Notifications}
-      size={'large'}
+      size="large"
       isCurrent
     />
     <svelte:fragment slot="actions">
@@ -191,7 +190,7 @@
   <div class="hulyComponent-content__container columns">
     <div class="hulyComponent-content__column navigation py-2">
       <Scroller shrink>
-        {#each workspaceMode ? [] : preferencesGroups as preferenceGroup}
+        {#each workspaceMode ? [] : preferencesGroups as preferenceGroup (preferenceGroup._id)}
           <NavItem
             icon={preferenceGroup.icon}
             label={preferenceGroup.label}
@@ -208,7 +207,7 @@
         {#if !workspaceMode && preferencesGroups.length > 0 && groups.length > 0}
           <div class="antiNav-divider line" />
         {/if}
-        {#each groups as gr}
+        {#each groups as gr (gr._id)}
           {#if !isDisabled(gr._id)}
             <NavItem
               icon={gr.icon}
@@ -223,9 +222,9 @@
         <div class="antiNav-space" />
       </Scroller>
     </div>
-    <Separator name="notificationSettings" index={0} color={'var(--theme-divider-color)'} />
+    <Separator name="notificationSettings" index={0} color="var(--theme-divider-color)" />
     <div class="hulyComponent-content__column content">
-      <Scroller align={'center'} padding={'var(--spacing-3)'} bottomPadding={'var(--spacing-3)'}>
+      <Scroller align="center" padding="var(--spacing-3)" bottomPadding="var(--spacing-3)">
         <div class="hulyComponent-content">
           {#if loading}
             <Loading />

@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import core, { IdMap, Ref, toIdMap } from '@hcengineering/core'
   import {
     NotificationType,
@@ -26,7 +27,7 @@
     getWorkspaceNotificationTypeSettingId,
     resolveNotificationTypeEnabled
   } from '@hcengineering/notification'
-  import { getResource, IntlString } from '@hcengineering/platform'
+  import { getResource, IntlString, setPlatformStatus, unknownError } from '@hcengineering/platform'
   import { getClient, MessageBox } from '@hcengineering/presentation'
   import { Button, Grid, Label, ModernToggle, showPopup } from '@hcengineering/ui'
 
@@ -56,6 +57,7 @@
 
   $: types = client.getModel().findAllSync(notification.class.NotificationType, { group })
   $: typesMap = toIdMap(types)
+  $: groupOverrides = types.flatMap((type) => settings.get(type._id) ?? [])
 
   function getStatus(
     settings: Map<Ref<NotificationType>, NotificationTypeSetting[]>,
@@ -267,12 +269,27 @@
   }
 
   let filteredProviders: NotificationProvider[] = []
+  let filterRequest = 0
 
-  $: void getFilteredProviders(providers, types, $providersSettings, workspaceMode).then((result) => {
-    filteredProviders = result
+  onDestroy(() => {
+    filterRequest++
   })
 
-  $: groupOverrides = types.flatMap((type) => settings.get(type._id) ?? [])
+  async function refreshProviders(
+    types: NotificationType[],
+    settings: NotificationProviderSetting[],
+    workspace: boolean
+  ): Promise<void> {
+    const request = ++filterRequest
+    try {
+      const result = await getFilteredProviders(providers, types, settings, workspace)
+      if (request === filterRequest) filteredProviders = result
+    } catch (error) {
+      if (request === filterRequest) await setPlatformStatus(unknownError(error))
+    }
+  }
+
+  $: void refreshProviders(types, $providersSettings, workspaceMode)
   $: displayedTypes =
     changedOnly && !workspaceMode
       ? types.filter((type) =>

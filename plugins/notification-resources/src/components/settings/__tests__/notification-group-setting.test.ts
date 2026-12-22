@@ -52,7 +52,7 @@ function fixture (
   cellToggle: (channel?: string) => HTMLInputElement | null
   onlyChanged: () => void
   hasText: (key: string) => boolean
-  button: (key: string) => HTMLButtonElement | undefined
+  button: (key: string, channel?: string) => HTMLButtonElement | undefined
   confirm: () => Promise<void>
   setDefaults: (value: boolean) => void
   reload: () => void
@@ -143,7 +143,9 @@ function fixture (
   }) => Component
 
   function defaults (): Map<string, Setting[]> {
-    return byType([{ ...override, _id: 'workspace-default', enabled: workspaceEnabled }])
+    return workspaceEnabled === null
+      ? new Map()
+      : byType([{ ...override, _id: 'workspace-default', enabled: workspaceEnabled }])
   }
 
   function mount (): void {
@@ -162,8 +164,11 @@ function fixture (
   return {
     cellToggle: (channel = 'Inbox') => target.querySelector(`input[aria-label="${channel}"]`),
     onlyChanged: () => target.querySelector<HTMLInputElement>('input[aria-label="OnlyChangedNotifications"]')?.click(),
-    hasText: (key) => target.textContent?.includes(key) === true,
-    button: (key) => Array.from(target.querySelectorAll('button')).find((element) => element.textContent === key),
+    hasText: (key) => target.textContent?.includes(key) ?? false,
+    button: (key, channel) => {
+      const scope = channel === undefined ? target : target.querySelector(`input[aria-label="${channel}"]`)?.closest('.toggle')
+      return Array.from(scope?.querySelectorAll('button') ?? []).find((element) => element.textContent === key)
+    },
     confirm: async () => {
       if (popup === undefined) throw new Error('No reset confirmation opened')
       await popup.action()
@@ -256,6 +261,24 @@ it('keeps grouped reset available for a stored choice equal to the current works
     page.setDefaults(true)
     await page.settle()
     expect(page.cellToggle()?.checked).toBe(true)
+  } finally {
+    page.destroy()
+  }
+})
+
+it('restores the built-in default when the workspace has no override', async () => {
+  const page = fixture(390, [override], null)
+  try {
+    await page.settle()
+    expect(page.cellToggle()?.checked).toBe(false)
+    expect(page.hasText('Personal')).toBe(true)
+    const reset = page.button('ResetNotificationGroup', 'Inbox')
+    expect(reset).toBeDefined()
+    reset?.click()
+    await page.settle()
+    expect(page.cellToggle()?.checked).toBe(true)
+    expect(page.hasText('ModelDefault')).toBe(true)
+    expect(page.rows()).toEqual([])
   } finally {
     page.destroy()
   }
