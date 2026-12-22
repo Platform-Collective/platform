@@ -18,6 +18,8 @@ import { get, writable } from 'svelte/store'
 import view from './plugin'
 import { makeFilterStorageKey } from './filter-persistence'
 
+export { objectInResult, objectNinResult } from './components/filter/object-filter-selection'
+
 /**
  * @public
  */
@@ -127,14 +129,6 @@ export async function arrayAllResult (filter: Filter): Promise<ObjQueryType<any>
 
 export async function arrayAnyResult (filter: Filter): Promise<ObjQueryType<any>> {
   return { $in: filter.value.map((p) => p[1]).flat() }
-}
-
-export async function objectInResult (filter: Filter): Promise<ObjQueryType<any>> {
-  return { $in: filter.value }
-}
-
-export async function objectNinResult (filter: Filter): Promise<ObjQueryType<any>> {
-  return { $nin: filter.value }
 }
 
 export async function valueInResult (filter: Filter): Promise<ObjQueryType<any>> {
