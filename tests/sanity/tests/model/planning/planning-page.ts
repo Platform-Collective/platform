@@ -176,11 +176,17 @@ export class PlanningPage extends CalendarPage {
   }
 
   async markDoneInToDos (title: string): Promise<void> {
+    const row = this.toDoInToDos(title)
+    const checkbox = this.checkboxToDoInToDos(title)
     // Checkbox is visible only on row hover; retry together in case the list re-renders.
+    // Only the hover and the actionability check are retried: the click toggles doneOn,
+    // so repeating it could reopen the item.
     await expect(async () => {
-      await this.toDoInToDos(title).hover()
-      await this.checkboxToDoInToDos(title).click({ timeout: 2000 })
+      await row.hover()
+      await checkbox.click({ trial: true, timeout: 2000 })
     }).toPass(retryOptions)
+    await checkbox.click()
+    await expect(row).toHaveClass(/\bisDone\b/)
   }
 
   async clickButtonCreateAddSlot (): Promise<void> {
