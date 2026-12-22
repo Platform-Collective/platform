@@ -121,10 +121,12 @@
     }
 
     const markdown = toMarkdown(markup)
+    const cardId = card._id
 
     if (message === undefined) {
       await createMessage(card, markdown, blobsToLoad, appletsToLoad, applets, linksToLoad, urlsToLoad, linksData)
-      dispatch('sent')
+      // Another card can be open by now.
+      dispatch('sent', cardId)
     } else {
       await updateMessage(card, message, markdown, blobsToLoad, appletsToLoad, applets, linksToLoad)
       dispatch('edited')

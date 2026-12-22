@@ -64,6 +64,7 @@ export interface CardHideScrollBarAction {
 /** Reports whether the linked message could be shown. */
 export interface CardMessageTargetAction {
   id: 'messageTarget'
+  request: number
   shown: boolean
 }
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Card } from '@hcengineering/card'
-import { ActivityUpdateType, MessageType, SortingOrder, type Message } from '@hcengineering/communication-types'
+import { ActivityUpdateType, MessageType, NotificationType, SortingOrder, type Message } from '@hcengineering/communication-types'
 import { setCurrentAccount, type Account } from '@hcengineering/core'
 import { tick } from 'svelte'
 
@@ -17,11 +17,13 @@ interface QueryParams {
 
 const mockQuery = jest.fn()
 const mockUnsubscribe = jest.fn()
+const mockNotificationsQuery = jest.fn()
+const mockUpdateNotifications = jest.fn()
 
 jest.mock('@hcengineering/presentation', () => ({
   createMessagesQuery: () => ({ query: mockQuery, unsubscribe: mockUnsubscribe }),
-  createNotificationsQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
-  getCommunicationClient: () => ({})
+  createNotificationsQuery: () => ({ query: mockNotificationsQuery, unsubscribe: jest.fn() }),
+  getCommunicationClient: () => ({ updateNotifications: mockUpdateNotifications, updateNotificationContext: jest.fn() })
 }))
 jest.mock('@hcengineering/ui', () => ({
   deviceOptionsStore: jest.requireActual('svelte/store').writable({ isMobile: false }),
@@ -70,11 +72,14 @@ function targetOf (index: number, id = `m${index}`): MessageTarget {
 }
 
 let requests = 0
+let owned: number | undefined
 let stored: Message[] = []
 let heights: Record<string, number> = {}
 let isHeld = false
 let held: Array<() => void> = []
 let shown: string[] = []
+// Positions of messages whose page is rejected
+let rejected: number[] = []
 let component: MessagesList | undefined
 let scrollDiv: HTMLDivElement
 let contentDiv: HTMLDivElement
@@ -93,22 +98,30 @@ function startQuery (params: QueryParams, onWindow: (window: unknown) => void): 
   let first = isAscending ? split : Math.max(0, split - limit)
   let last = isAscending ? Math.min(stored.length, split + limit) : split
 
+  const isRejected = (from: number, to: number): boolean => rejected.some((it) => it >= from && it < to)
+  const hasError = isRejected(first, last)
+  const load = async (from: number, to: number): Promise<void> => {
+    await Promise.resolve()
+    if (isRejected(from, to)) throw new Error('403')
+    first = Math.min(first, from)
+    last = Math.max(last, to)
+    notify()
+  }
+
   const notify = (): void => {
     if (query !== current) return
+    if (hasError) last = first
     const page = stored.slice(first, last)
     onWindow({
       getResult: () => (isAscending ? page : page.reverse()),
       hasNextPage: () => last < stored.length,
       hasPrevPage: () => first > 0,
+      hasError: () => hasError,
       loadNextPage: async () => {
-        last = Math.min(stored.length, last + limit)
-        await Promise.resolve()
-        notify()
+        await load(last, Math.min(stored.length, last + limit))
       },
       loadPrevPage: async () => {
-        first = Math.max(0, first - limit)
-        await Promise.resolve()
-        notify()
+        await load(Math.max(0, first - limit), first)
       }
     })
   }
@@ -161,11 +174,13 @@ async function scrollByUser (delta: number): Promise<void> {
 }
 
 async function setTarget (target: MessageTarget | undefined): Promise<void> {
+  owned = target?.request
   component?.$set({ target })
   await settle()
 }
 
-async function open (props: Record<string, unknown> = {}): Promise<void> {
+async function open (props: { target?: MessageTarget } & Record<string, unknown> = {}): Promise<void> {
+  owned = props.target?.request
   component = new MessagesList({
     target: contentDiv,
     props: { card, scrollDiv, contentDiv, position: 'end', ...props } as any
@@ -173,7 +188,7 @@ async function open (props: Record<string, unknown> = {}): Promise<void> {
   component.$on('action', (event) => {
     onAction(event.detail)
     // The owner takes the target back after every outcome.
-    if (event.detail.id === 'messageTarget') component?.$set({ target: undefined })
+    if (event.detail.id === 'messageTarget' && event.detail.request === owned) component?.$set({ target: undefined })
   })
   await settle()
 }
@@ -211,6 +226,8 @@ beforeEach(() => {
   isHeld = false
   held = []
   shown = []
+  rejected = []
+  jest.spyOn(console, 'error').mockImplementation(() => {})
 
   scrollDiv = document.createElement('div')
   contentDiv = document.createElement('div')
@@ -262,7 +279,7 @@ describe('MessagesList target', () => {
     expect(isVisible(`m${index}`)).toBe(true)
     expect(shown).toEqual([`m${index}`])
     if (index > 0) expect(getOffset(`m${index - 1}`)).toBeDefined()
-    expect(onAction).toHaveBeenCalledWith({ id: 'messageTarget', shown: true })
+    expect(onAction).toHaveBeenCalledWith({ id: 'messageTarget', request: requests, shown: true })
   })
 
   it('shows the entry that contains a merged change', async () => {
@@ -275,7 +292,7 @@ describe('MessagesList target', () => {
   it('opens the end of the card when the message is missing', async () => {
     await open({ target: targetOf(60, 'removed"]') })
 
-    expect(onAction).toHaveBeenCalledWith({ id: 'messageTarget', shown: false })
+    expect(onAction).toHaveBeenCalledWith({ id: 'messageTarget', request: requests, shown: false })
     expect(shown).toEqual([])
     expect(isVisible('m199')).toBe(true)
   })
@@ -378,5 +395,48 @@ describe('MessagesList target', () => {
 
     expect(shown).toEqual(['m60'])
     expect(isVisible('m60')).toBe(true)
+  })
+
+  it('shows a readable message when the page before it is rejected', async () => {
+    rejected = [59]
+    await open({ target: targetOf(60) })
+
+    expect(shown).toEqual(['m60'])
+    expect(isVisible('m60')).toBe(true)
+  })
+
+  it('opens the end of the card when the page of the message is rejected', async () => {
+    rejected = [60]
+    await open({ target: targetOf(60) })
+
+    expect(shown).toEqual([])
+    expect(isVisible('m199')).toBe(true)
+  })
+
+  it('ignores a rejected page of an earlier target', async () => {
+    isHeld = true
+    rejected = [20]
+    await open({ target: targetOf(20) })
+    await setTarget(targetOf(120))
+    await release()
+
+    expect(shown).toEqual(['m120'])
+    expect(isVisible('m120')).toBe(true)
+  })
+
+  it('acknowledges reactions outside of the view only for the down button', async () => {
+    const reaction = { id: 'reaction', contextId: 'context', messageId: 'm160', type: NotificationType.Reaction }
+    mockNotificationsQuery.mockImplementation((_, onResult) => onResult({ getResult: () => [reaction] }))
+    const lastView = new Date(start + 199 * minute)
+    await open({ context: { id: 'context', lastView, lastUpdate: lastView } })
+    await scrollByUser(-200)
+
+    component?.scrollToEnd()
+    await settle()
+    expect(isVisible('m199')).toBe(true)
+    expect(mockUpdateNotifications).not.toHaveBeenCalled()
+
+    component?.scrollDown()
+    expect(mockUpdateNotifications).toHaveBeenCalledWith('context', { id: 'reaction' }, true)
   })
 })

@@ -88,11 +88,16 @@
 
   const limit = $deviceInfo.isMobile ? 20 : 50
   let queryDef = getBaseQuery()
+  let failedQuery: MessageQueryParams | undefined = undefined
 
-  export function scrollDown(): void {
+  export function scrollToEnd(): void {
     shouldScrollToEnd = true
     position = 'end'
     reinit(position, true)
+  }
+
+  export function scrollDown(): void {
+    scrollToEnd()
     readAllReactions()
   }
 
@@ -117,6 +122,11 @@
   $: query.query(
     queryDef,
     (res: Window<Message>) => {
+      if (res.hasError()) {
+        if (target !== undefined) reportTarget(target, false)
+        return
+      }
+
       if (shouldRestoreScrollTop) {
         restore = {
           scrollHeight: scrollDiv.scrollHeight
@@ -127,16 +137,16 @@
       messages = queryDef.order === SortingOrder.Ascending ? res.getResult() : res.getResult().reverse()
 
       if (messages.length < limit && res.hasNextPage()) {
-        void window.loadNextPage()
+        fillPage(res.loadNextPage())
       } else if (messages.length < limit && res.hasPrevPage()) {
-        void window.loadPrevPage()
+        fillPage(res.loadPrevPage())
       }
 
       // Load a page before the linked message as well, so that there is something to scroll up to.
       const isContextMissing =
         target !== undefined && messages.length >= limit && messages[0].created >= target.date && res.hasPrevPage()
       if (isContextMissing) {
-        void window.loadPrevPage()
+        fillPage(res.loadPrevPage())
       }
 
       if (isTopLoaded !== true && !window.hasPrevPage()) {
@@ -250,6 +260,19 @@
     queryDef = getBaseQuery()
   }
 
+  // Without the additional page the loaded messages are still usable.
+  function fillPage(page: Promise<void>): void {
+    const requestedQuery = queryDef
+    page.catch((err) => {
+      console.error(err)
+      failedQuery = requestedQuery
+    })
+  }
+
+  function reportTarget(target: MessageTarget, shown: boolean): void {
+    dispatch('action', { id: 'messageTarget', request: target.request, shown })
+  }
+
   function openTarget(target: MessageTarget | undefined): void {
     if (target?.request === prevRequest) return
     prevRequest = target?.request
@@ -281,7 +304,7 @@
       duration: 3000,
       easing: 'ease-in-out'
     })
-    dispatch('action', { id: 'messageTarget', shown: true })
+    reportTarget(target, true)
     return true
   }
 
@@ -368,7 +391,10 @@
       atBottom = false
       shouldRestoreScrollTop = true
       await window.loadPrevPage()
+    } catch (err) {
+      console.error(err)
     } finally {
+      shouldRestoreScrollTop = false
       isPageLoading = false
     }
   }
@@ -382,6 +408,8 @@
       shouldScrollToNew = false
       atBottom = false
       await window.loadNextPage()
+    } catch (err) {
+      console.error(err)
     } finally {
       isPageLoading = false
     }
@@ -601,7 +629,7 @@
     })
   }
 
-  $: void initializeScroll(isLoading, separatorDiv)
+  $: void initializeScroll(isLoading && failedQuery !== queryDef, separatorDiv)
 
   function scrollToWithOffset(container: HTMLElement, target: HTMLElement, offset: number): void {
     const containerTop = container.getBoundingClientRect().top
@@ -627,7 +655,7 @@
         isScrollInitialized = true
       } else {
         // The message was removed or is not accessible.
-        dispatch('action', { id: 'messageTarget', shown: false })
+        reportTarget(target, false)
       }
       return
     }

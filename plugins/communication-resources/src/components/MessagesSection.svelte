@@ -59,6 +59,11 @@
     list?.scrollDown()
   }
 
+  export function scrollToEnd(): void {
+    position = 'end'
+    list?.scrollToEnd()
+  }
+
   export function canScrollDown(): boolean {
     return list?.canScrollDown() ?? false
   }

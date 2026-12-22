@@ -73,7 +73,8 @@
       on:arrowUp={() => {
         content?.editLastMessage()
       }}
-      on:sent={() => {
+      on:sent={({ detail: cardId }) => {
+        if (cardId !== doc._id) return
         content?.hideScrollBar()
         content?.scrollDown()
       }}

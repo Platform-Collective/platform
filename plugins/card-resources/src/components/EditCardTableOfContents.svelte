@@ -82,8 +82,9 @@
 
     pendingTarget = undefined
     selectedToc = lastTocItem
-    if (lastTocItem.group === messagesId) {
-      handleScrollDown()
+    const messages = sectionRef[messagesId]
+    if (lastTocItem.group === messagesId && messages?.scrollToEnd != null) {
+      messages.scrollToEnd()
     } else {
       void navigate()
     }
@@ -216,7 +217,7 @@
       hideScrollBar()
     }
 
-    if (action.id === 'messageTarget') {
+    if (action.id === 'messageTarget' && action.request === pendingTarget?.request) {
       if (action.shown) {
         finishTarget()
       } else {

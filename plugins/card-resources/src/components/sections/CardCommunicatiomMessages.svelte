@@ -36,6 +36,10 @@
     messagesSection?.scrollDown()
   }
 
+  export function scrollToEnd(): void {
+    messagesSection?.scrollToEnd()
+  }
+
   export function canScrollDown(): boolean {
     return messagesSection?.canScrollDown() ?? false
   }
