@@ -34,6 +34,7 @@
   import TeamNavigator from './TeamNavigator.svelte'
   import Agenda from './agenda/Agenda.svelte'
   import Calendar from './calendar/Calendar.svelte'
+  import Workload from './workload/Workload.svelte'
   import { IconWithEmoji, getClient } from '@hcengineering/presentation'
   import view from '@hcengineering/view'
   import { Analytics } from '@hcengineering/analytics'
@@ -80,7 +81,8 @@
 
   const config: Array<[string, IntlString, object]> = [
     ['agenda', time.string.Agenda, {}],
-    ['calendar', time.string.Calendar, {}]
+    ['calendar', time.string.Calendar, {}],
+    ['workload', time.string.Workload, {}]
   ]
 
   let mode = config[0][0]
@@ -120,6 +122,8 @@
     {#if space}
       {#if mode === 'calendar'}
         <Calendar {space} bind:currentDate />
+      {:else if mode === 'workload'}
+        <Workload {space} bind:currentDate />
       {:else}
         <Agenda {space} bind:currentDate />
       {/if}
