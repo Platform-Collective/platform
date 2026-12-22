@@ -8,6 +8,7 @@ import {
   filterProjects,
   groupProjects,
   normalizeProjectColumns,
+  projectColumnId,
   projectFilterCounts,
   projectMatchesSearch,
   sortProjects,
@@ -113,15 +114,16 @@ describe('saving project column settings', () => {
   const defaults = [projectColumn, 'createdBy', membershipColumn]
 
   it.each([
-    ['resized', { key: '', displayProps: { key: 'project', columnWidth: 280 } }],
-    ['legacy', { key: '', displayProps: { columnWidth: 280 } }]
-  ])('keeps the %s project column after toggling Created by and reopening settings', (_name, savedProject) => {
+    { name: 'resized', savedProject: { key: '', displayProps: { key: 'project', columnWidth: 280 } } },
+    { name: 'legacy', savedProject: { key: '', displayProps: { columnWidth: 280 } } }
+  ])('keeps the $name project column after toggling Created by and reopening settings', ({ savedProject }) => {
     const saved = [membershipColumn, savedProject, 'createdBy']
     const open = (config: ProjectColumn[]): ColumnSetting[] =>
       applyColumnSettings(
         defaults.map((value) => ({ type: 'attribute', value, enabled: true })),
         normalizeProjectColumns(config, defaults),
-        true
+        true,
+        projectColumnId
       )
 
     const settings = open(saved)

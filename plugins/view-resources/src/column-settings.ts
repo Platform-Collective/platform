@@ -12,7 +12,7 @@ export interface ColumnSetting {
   order?: number
 }
 
-export function applyColumnSettings<T extends ColumnSetting> (result: T[], config: Column[], sortable: boolean): T[] {
+export function applyColumnSettings<T extends ColumnSetting> (result: T[], config: Column[], sortable: boolean, _getColumnId?: (column: Column) => string): T[] {
   for (const key of result) {
     if (key.type !== 'attribute') continue
     const index = config.findIndex((p) => deepEqual(p, key.value))
