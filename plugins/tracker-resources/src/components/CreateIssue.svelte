@@ -908,8 +908,19 @@
         }
         denied = err
       }
-      if (result?.result !== true) {
-        const found = previous === undefined ? undefined : await findCreatedIssue(_id, attempts)
+      const draftChanged = !matchesAttempt(
+        sent,
+        SHA256(formValues()).toString(),
+        messageAttachments.map((file) => file.file),
+        descriptionBox?.getAttachments() ?? []
+      )
+      if (result?.result !== true || draftChanged) {
+        const found =
+          result?.result === true
+            ? await findCreatedIssue(_id, [sent])
+            : previous === undefined
+              ? undefined
+              : await findCreatedIssue(_id, attempts)
         if (found === undefined || found === false) {
           throw denied ?? new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
         }
