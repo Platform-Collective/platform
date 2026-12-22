@@ -25,8 +25,8 @@ import {
   type ImportProject,
   type ImportProjectType
 } from '../importer/importer'
-import { assertNoAttachmentFailures, type ImportOptions } from '../importer/failures'
-import { createSafeLogger, summarizeImport } from '../importer/log'
+import { assertNoAttachmentFailures, ImportError, type ImportOptions } from '../importer/errors'
+import { summarizeImport } from '../importer/summary'
 import { type Logger } from '../importer/logger'
 import { BaseMarkdownPreprocessor } from '../importer/preprocessor'
 import { type FileUploader } from '../importer/uploader'
@@ -85,16 +85,13 @@ interface TasksProcessResult {
 class ClickupImporter {
   private personsByName = new Map<string, Ref<Person>>()
   private knownEmailSocialStrings: string[] = []
-  private readonly logger: Logger
 
   constructor (
     private readonly client: TxOperations,
     private readonly fileUploader: FileUploader,
-    logger: Logger,
+    private readonly logger: Logger,
     private readonly options: ImportOptions = {}
-  ) {
-    this.logger = createSafeLogger(logger)
-  }
+  ) {}
 
   async importClickUpTasks (file: string): Promise<void> {
     const projectTypes: ImportProjectType[] = []
@@ -173,17 +170,17 @@ class ClickupImporter {
       if (!this.clickupBlankString(issue.clickupParentId)) {
         const parent = importIssuesByClickupId.get(issue.clickupParentId as string)
         if (parent === undefined) {
-          throw new Error(`Parent not found: ${issue.clickupParentId} (for task: ${clickupId})`)
+          throw new ImportError(`Parent not found: ${issue.clickupParentId} (for task: ${clickupId})`)
         }
         parent.subdocs.push(issue)
       } else if (!this.clickupBlankString(issue.clickupProjectName)) {
         const project = importProjectsByName.get(issue.clickupProjectName as string)
         if (project === undefined) {
-          throw new Error(`Project not found: ${issue.clickupProjectName} (for task: ${clickupId})`)
+          throw new ImportError(`Project not found: ${issue.clickupProjectName} (for task: ${clickupId})`)
         }
         project.docs.push(issue)
       } else {
-        throw new Error(`Task cannot be imported: ${clickupId} (No parent)`)
+        throw new ImportError(`Task cannot be imported: ${clickupId} (No parent)`)
       }
     }
 

@@ -81,7 +81,7 @@ describe('empty Notion export commands', () => {
       process.argv = ['node', 'import-tool', command, folder, '--workspace', 'example', '--token', 'test-token']
       if (command === 'import-notion-to-teamspace') process.argv.push('--teamspace', 'Target')
 
-      await expect(importTool()).rejects.toThrow(`No teamspaces found in directory: ${folder}`)
+      await expect(importTool()).rejects.toThrow('No teamspaces found in the directory')
       expect(transactions).toHaveLength(0)
       expect(close).toHaveBeenCalledTimes(1)
     }

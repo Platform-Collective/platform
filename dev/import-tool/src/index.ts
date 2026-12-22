@@ -16,14 +16,15 @@ import { concatLink, type PersonId, pickPrimarySocialId, TxOperations } from '@h
 import {
   ClickupImporter,
   defaultDocumentPreprocessors,
+  describeImportError,
   DocumentConverter,
   type DocumentConverterOptions,
   type FileUploader,
   FrontFileUploader,
   HulyFormatImporter,
   importNotion,
-  type Logger,
-  sanitizeLogText
+  ImportError,
+  type Logger
 } from '@hcengineering/importer'
 import { setMetadata } from '@hcengineering/platform'
 import serverClientPlugin, { createClient, getAccountClient } from '@hcengineering/server-client'
@@ -55,7 +56,7 @@ export async function importTool (): Promise<void> {
   function getFrontUrl (): string {
     const frontUrl = process.env.FRONT_URL
     if (frontUrl === undefined) {
-      throw new Error('Please provide the front URL through FRONT_URL')
+      throw new ImportError('Please provide the front URL through FRONT_URL')
     }
     return frontUrl
   }
@@ -69,10 +70,10 @@ export async function importTool (): Promise<void> {
   ): Promise<void> {
     const auth = resolveCredentials(credentials)
     if (workspaceUrl.trim() === '') {
-      throw new Error('Please provide a workspace URL')
+      throw new ImportError('Please provide a workspace URL')
     }
     const config = await (await fetch(concatLink(getFrontUrl(), '/config.json'))).json()
-    console.log('Setting up Accounts URL: ', sanitizeLogText(config.ACCOUNTS_URL))
+    console.log('Setting up Accounts URL')
     setMetadata(serverClientPlugin.metadata.Endpoint, config.ACCOUNTS_URL)
 
     let token: string
@@ -82,7 +83,7 @@ export async function importTool (): Promise<void> {
       const unauthAccountClient = getAccountClient()
       const loginInfo = await unauthAccountClient.login(auth.user, auth.password)
       if (loginInfo.token === undefined || loginInfo.account === undefined || loginInfo.socialId === undefined) {
-        throw new Error(`Login failed for user: ${auth.user}`)
+        throw new ImportError(`Login failed for user: ${auth.user}`)
       }
       token = loginInfo.token
       socialId = loginInfo.socialId
@@ -99,12 +100,12 @@ export async function importTool (): Promise<void> {
     const allWorkspaces = await accountClient.getUserWorkspaces()
     const workspaces = allWorkspaces.filter((ws) => ws.url === workspaceUrl)
     if (workspaces.length < 1) {
-      throw new Error(`Workspace not found: ${workspaceUrl}`)
+      throw new ImportError(`Workspace not found: ${workspaceUrl}`)
     }
     console.log('Workspace found')
     const selectedWs = await accountClient.selectWorkspace(workspaces[0].url)
 
-    console.log('Connecting to Transactor URL: ', sanitizeLogText(selectedWs.endpoint))
+    console.log('Connecting to Transactor')
     const connection = await createClient(selectedWs.endpoint, selectedWs.token)
     const client = new TxOperations(connection, socialId)
     const fileUploader = new FrontFileUploader(
@@ -200,7 +201,7 @@ export async function importTool (): Promise<void> {
         const configFromFile = yaml.load(configYaml) as DocumentConverterOptions
         config = { ...configFromFile, outputPath: out }
       } catch (e: any) {
-        console.error(`Unable to load config file from ${configSearchPath}: ${e}`)
+        console.error(`Unable to load config file: ${describeImportError(e)}`)
         return
       }
 

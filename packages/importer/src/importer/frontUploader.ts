@@ -57,22 +57,21 @@ export class FrontFileUploader implements FileUploader {
     })
 
     if (response.status !== 200) {
-      return { success: false, error: response.statusText }
+      return { success: false, error: `HTTP ${response.status}` }
     }
 
-    const responseText = await response.text()
-    if (responseText === undefined) {
-      return { success: false, error: response.statusText }
+    let result: FileUploadResult | undefined
+    try {
+      result = ((await response.json()) as FileUploadResult[])[0]
+    } catch {
+      return { success: false, error: 'Invalid upload response' }
     }
-
-    const uploadResult = JSON.parse(responseText) as FileUploadResult[]
-    if (!Array.isArray(uploadResult) || uploadResult.length === 0) {
-      return { success: false, error: response.statusText }
+    if (result === undefined) {
+      return { success: false, error: 'Empty upload response' }
     }
-
-    const result = uploadResult[0]
+    // The error text of the server is not part of the result because it can contain anything
     if ('error' in result) {
-      return { success: false, error: result.error }
+      return { success: false, error: 'Rejected by the server' }
     }
 
     return { success: true, id: result.id as Ref<PlatformBlob> }

@@ -11,12 +11,10 @@ test('fails the import when a Notion export contains no teamspaces', async () =>
   const folder = mkdtempSync(join(tmpdir(), 'notion-import-test-'))
   const client = { createDoc: jest.fn() }
   jest.spyOn(console, 'log').mockImplementation(() => {})
-  const report = jest.spyOn(console, 'error').mockImplementation(() => {})
   try {
     await expect(
       importNotion(client as unknown as TxOperations, {} as unknown as FileUploader, folder)
-    ).rejects.toThrow(`No teamspaces found in directory: ${folder}`)
-    expect(report).toHaveBeenCalledWith('No teamspaces found in directory: ', folder)
+    ).rejects.toThrow('No teamspaces found in the directory')
     expect(client.createDoc).not.toHaveBeenCalled()
   } finally {
     rmSync(folder, { recursive: true, force: true })
@@ -31,7 +29,7 @@ test('does not create an explicit teamspace for an empty export', async () => {
   try {
     await expect(
       importNotion(client as unknown as TxOperations, {} as unknown as FileUploader, folder, 'Target')
-    ).rejects.toThrow('No teamspaces found in directory:')
+    ).rejects.toThrow('No teamspaces found in the directory')
     expect(client.createDoc).not.toHaveBeenCalled()
   } finally {
     rmSync(folder, { recursive: true, force: true })
@@ -121,7 +119,7 @@ test('rejects a standalone root CSV before creating an explicit teamspace', asyn
   try {
     await expect(
       importNotion(client as unknown as TxOperations, {} as unknown as FileUploader, folder, 'Target')
-    ).rejects.toThrow(`No teamspaces found in directory: ${folder}`)
+    ).rejects.toThrow('No teamspaces found in the directory')
     expect(client.createDoc).not.toHaveBeenCalled()
   } finally {
     rmSync(folder, { recursive: true, force: true })

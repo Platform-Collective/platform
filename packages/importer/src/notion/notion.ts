@@ -39,7 +39,7 @@ import { type Dirent } from 'fs'
 import { readdir, readFile, stat } from 'fs/promises'
 import { contentType } from 'mime-types'
 import { basename, join, parse } from 'path'
-import { describeImportError, sanitizeLogText } from '../importer/log'
+import { describeImportError, ImportError } from '../importer/errors'
 import { type FileUploader } from '../importer/uploader'
 
 interface DocumentMetadata {
@@ -79,8 +79,7 @@ export async function importNotion (
 ): Promise<void> {
   const files = await getFilesForImport(dir)
   if (!files.some((file) => file.name.endsWith(MD_EXTENSION) || file.name.endsWith(CSV_EXTENSION))) {
-    console.error('No teamspaces found in directory: ', dir)
-    throw new Error('No teamspaces found in directory: ' + dir)
+    throw new ImportError('No teamspaces found in the directory')
   }
 
   const fileMetaMap = new Map<string, FileMetadata>()
@@ -92,16 +91,14 @@ export async function importNotion (
       !meta.isFolder && (meta.extension === MD_EXTENSION || (meta.extension === CSV_EXTENSION && meta.hasChildren))
   )
   if (!hasActionableContent) {
-    console.error('No teamspaces found in directory: ', dir)
-    throw new Error('No teamspaces found in directory: ' + dir)
+    throw new ImportError('No teamspaces found in the directory')
   }
   console.log(`Files: ${fileMetaMap.size}, documents: ${documentMetaMap.size}`)
 
   if (teamspace === undefined) {
     const spaceIdMap = await createTeamspaces(fileMetaMap, client)
     if (spaceIdMap.size === 0) {
-      console.error('No teamspaces found in directory: ', dir)
-      throw new Error('No teamspaces found in directory: ' + dir)
+      throw new ImportError('No teamspaces found in the directory')
     }
     await importFiles(client, fileUploader, fileMetaMap, documentMetaMap, spaceIdMap)
   } else {
@@ -184,8 +181,8 @@ async function createTeamspaces (
   const spaceIdMap = new Map<string, Ref<Teamspace>>()
   for (const [notionId, meta] of fileMetaMap) {
     if (meta.isFolder && meta.level === 1) {
-      console.log('TEAMSPACE: ', meta.fileName)
       const teamspacName = extractOriginalName(meta.fileName)
+      console.log('TEAMSPACE: ', teamspacName)
       const teamspaceId = await createTeamspace(teamspacName, client)
       spaceIdMap.set(notionId, teamspaceId)
     }
@@ -219,7 +216,7 @@ async function importFilesToSpace (
   for (const [notionId, fileMeta] of fileMetaMap) {
     if (!fileMeta.isFolder) {
       const docMeta = documentMetaMap.get(notionId)
-      if (docMeta === undefined) throw new Error('Cannot find metadata for entry: ' + fileMeta.fileName)
+      if (docMeta === undefined) throw new ImportError('Cannot find metadata for entry: ' + notionId)
       await importFile(client, fileUploader, fileMeta, docMeta, spaceId, documentMetaMap)
     }
   }
@@ -235,11 +232,11 @@ async function importFiles (
   for (const [notionId, fileMeta] of fileMetaMap) {
     if (!fileMeta.isFolder) {
       const docMeta = documentMetaMap.get(notionId)
-      if (docMeta === undefined) throw new Error('Cannot find metadata for entry: ' + fileMeta.fileName)
+      if (docMeta === undefined) throw new ImportError('Cannot find metadata for entry: ' + notionId)
 
       const spaceId = docMeta.notionSubRootId !== undefined && spaceIdMap.get(docMeta.notionSubRootId)
       if (spaceId === undefined || spaceId === false) {
-        throw new Error('Teamspace not found for document: ' + docMeta.name)
+        throw new ImportError('Teamspace not found for document: ' + docMeta.name)
       }
 
       await importFile(client, fileUploader, fileMeta, docMeta, spaceId, documentMetaMap)
@@ -256,9 +253,9 @@ async function importFile (
   documentMetaMap: Map<string, DocumentMetadata>
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    if (fileMeta.isFolder) throw new Error('Importing folder entry is not supported: ' + fileMeta.fileName)
+    if (fileMeta.isFolder) throw new ImportError('Importing folder entry is not supported: ' + docMeta.name)
 
-    console.log('IMPORT STARTED:', fileMeta.fileName)
+    console.log('IMPORT STARTED:', docMeta.name)
     readFile(fileMeta.fileName)
       .then((data) => {
         const { notionParentId } = docMeta
@@ -383,13 +380,13 @@ async function importDBAttachment (
 ): Promise<void> {
   const matched = docMeta.notionId.match(/([\d\w]*)_all$/)
   if (matched == null || matched.length < 2) {
-    throw new Error('DB file not found: ' + docMeta.name)
+    throw new ImportError('DB file not found: ' + docMeta.name)
   }
 
   const originalNotionId = matched[1]
   const dbPage = documentMetaMap?.get(originalNotionId)
   if (dbPage === undefined) {
-    throw new Error('DB page metadata not found: ' + docMeta.name)
+    throw new ImportError('DB page metadata not found: ' + docMeta.name)
   }
 
   const attachment: DocumentMetadata = {
@@ -412,13 +409,13 @@ async function importAttachment (
   parentMeta?: DocumentMetadata
 ): Promise<void> {
   if (parentMeta === undefined) {
-    throw new Error('Cannot import attachment without parent doc: ' + docMeta.id)
+    throw new ImportError('Cannot import attachment without parent doc: ' + docMeta.id)
   }
 
   const file = new File([new Uint8Array(data)], docMeta.name)
   const uploadResult = await fileUploader.uploadFile(docMeta.id, file)
   if (!uploadResult.success) {
-    throw new Error('Failed to upload attachment file: ' + docMeta.name)
+    throw new ImportError('Failed to upload attachment file: ' + docMeta.name)
   }
 
   const attachedData: AttachedData<Attachment> = {
@@ -460,7 +457,7 @@ async function importPageDocument (
   const collabId = makeCollabId(document.class.Document, id, 'content')
   const uploadResult = await fileUploader.uploadCollaborativeDoc(collabId, markup)
   if (!uploadResult.success) {
-    throw new Error('Failed to upload collaborative document: ' + docMeta.id)
+    throw new ImportError('Failed to upload collaborative document: ' + docMeta.id)
   }
 
   const parent = (parentMeta?.id as Ref<Document>) ?? document.ids.NoParent
@@ -505,7 +502,7 @@ function preProcessMarkdown (
           switch (getLinkType(href)) {
             case NOTION_MD_LINK_TYPES.UNKNOWN:
             case NOTION_MD_LINK_TYPES.EXTERNAL_LINK: {
-              console.log('skip this type of link: ', sanitizeLogText(href))
+              console.log('Skipping a link that is not part of this import')
               return
             }
             case NOTION_MD_LINK_TYPES.INTERNAL_LINK: {
@@ -515,7 +512,7 @@ function preProcessMarkdown (
               if (targetMeta !== undefined) {
                 alterInternalLinkNode(node, targetMeta)
               } else {
-                console.warn('Linked page not found (outside of this import): ' + sanitizeLogText(href))
+                console.warn('Linked page not found (outside of this import)')
               }
               return
             }
@@ -526,7 +523,7 @@ function preProcessMarkdown (
                 console.log('Attachment found: ', attachmentMeta.name)
                 alterAttachmentNode(node, attachmentMeta, href)
               } else {
-                console.warn('Attachment not found: ', sanitizeLogText(href))
+                console.warn('Linked attachment not found')
               }
             }
           }
@@ -538,7 +535,6 @@ function preProcessMarkdown (
 }
 
 function getLinkType (href: string): NOTION_MD_LINK_TYPES {
-  console.log('original link href: ' + sanitizeLogText(href))
   if (isExternalLink(href)) return NOTION_MD_LINK_TYPES.EXTERNAL_LINK
 
   const notionId = extractNotionId(href)

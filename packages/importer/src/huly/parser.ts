@@ -15,26 +15,40 @@
 
 import * as fs from 'fs'
 import * as yaml from 'js-yaml'
+import * as path from 'path'
+import { ImportError } from '../importer/errors'
 
 const VARIABLE_REGEX = /\${\S+?}/
 const YAML_HEADER_REGEX = /^---\n([\s\S]*?)\n---/
 const MARKDOWN_CONTENT_REGEX = /^---\n[\s\S]*?\n---\n(.*)$/s
 
+function parseYaml (content: string, filePath: string, linesBefore = 0): Record<string, any> {
+  try {
+    return yaml.load(content) as Record<string, any>
+  } catch (error: any) {
+    // The message of the YAML error quotes the content
+    const line = error.mark?.line
+    const position = typeof line === 'number' ? `, line ${line + linesBefore + 1}` : ''
+    throw new ImportError(`Invalid YAML in ${path.basename(filePath)}${position}`)
+  }
+}
+
+export function loadYaml (filePath: string): Record<string, any> {
+  return parseYaml(fs.readFileSync(filePath, 'utf8'), filePath)
+}
+
 export class UnifiedFormatParser {
   constructor (private readonly variables: Record<string, any>) {}
 
   public readYaml (filePath: string): Record<string, any> {
-    const content = fs.readFileSync(filePath, 'utf8')
-    const data = yaml.load(content) as Record<string, any>
-    return this.resolveProps(data)
+    return this.resolveProps(loadYaml(filePath))
   }
 
   public readYamlHeader (filePath: string): Record<string, any> {
     const content = fs.readFileSync(filePath, 'utf8')
     const match = content.match(YAML_HEADER_REGEX)
     if (match != null) {
-      const header = yaml.load(match[1])
-      return this.resolveProps(header as Record<string, any>)
+      return this.resolveProps(parseYaml(match[1], filePath, 1))
     }
     return {}
   }
@@ -66,7 +80,7 @@ export class UnifiedFormatParser {
         if (matched === null) break
         const result = this.variables[matched[0]]
         if (result === undefined) {
-          throw new Error(`Variable ${matched[0]} not found`)
+          throw new ImportError('Unknown variable')
         } else {
           value = value.replaceAll(matched[0], result)
           VARIABLE_REGEX.lastIndex = 0

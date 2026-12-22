@@ -39,7 +39,7 @@ export function validateSchema (data: Record<string, any>, schema: FormatSchema,
   })
 
   if (extraKeys.length > 0) {
-    errors.push(`Extra properties are not allowed: ${extraKeys.join(', ')}`)
+    errors.push(`Extra properties are not allowed: ${extraKeys.length}`)
   }
 
   return errors
@@ -70,7 +70,7 @@ export function validateValueNotEmpty (value: unknown, fieldName: string): strin
 export function validateType (value: unknown, type: BaseFieldType, fieldName: string, currentPath: string): string[] {
   const errors: string[] = []
   if (!type.isValid(value, { currentPath })) {
-    errors.push(`${fieldName} must be ${type.name}, but got ${typeof value}: ${String(value)}`)
+    errors.push(`${fieldName} must be ${type.name}, but got ${typeof value}`)
   }
   return errors
 }

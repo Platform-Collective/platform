@@ -68,12 +68,12 @@ export class HulyMarkdownPreprocessor extends BaseMarkdownPreprocessor {
     const attachmentMeta = this.attachMetaByPath.get(fullPath)
 
     if (attachmentMeta === undefined) {
-      this.logger.error(`Attachment image not found for ${fullPath}`)
+      this.logger.error(`Attachment image not found for document ${id}`)
       return
     }
 
     if (!this.metadataRegistry.hasRefMetadata(sourcePath)) {
-      this.logger.error(`Source metadata not found for ${sourcePath}`)
+      this.logger.error(`Source metadata not found for document ${id}`)
       return
     }
 
@@ -105,7 +105,7 @@ export class HulyMarkdownPreprocessor extends BaseMarkdownPreprocessor {
           }
         }
       } else {
-        this.logger.log('Unknown link type, leave it as is: ' + href)
+        this.logger.log(`Unknown link type in document ${id}, leave it as is`)
       }
     })
   }

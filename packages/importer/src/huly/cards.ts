@@ -28,13 +28,13 @@ import core, {
   type Space
 } from '@hcengineering/core'
 import * as fs from 'fs'
-import * as yaml from 'js-yaml'
 import { contentType } from 'mime-types'
 import * as path from 'path'
 import { type IntlString } from '@hcengineering/platform'
 import { type Logger } from '../importer/logger'
 import { type Props, type UnifiedDoc, type UnifiedFile, type UnifiedMixin, type UnifiedUpdate } from '../types'
-import { type UnifiedFormatParser } from './parser'
+import { ImportError } from '../importer/errors'
+import { loadYaml, type UnifiedFormatParser } from './parser'
 import { type AssociationMetadata, type MetadataRegistry } from './registry'
 import {
   AssociationSchema,
@@ -67,7 +67,7 @@ export class CardsProcessor {
   ) {}
 
   async processDirectory (directoryPath: string): Promise<UnifiedDocProcessResult> {
-    this.logger.log('Start looking for cards stuff in:' + directoryPath)
+    this.logger.log('Start looking for cards')
 
     const result: UnifiedDocProcessResult = {
       docs: new Map(),
@@ -129,8 +129,8 @@ export class CardsProcessor {
 
     for (const entry of yamlFiles) {
       const yamlPath = path.resolve(currentPath, entry.name)
-      this.logger.log('Reading yaml file: ' + yamlPath)
-      const yamlConfig = yaml.load(fs.readFileSync(yamlPath, 'utf8')) as Record<string, any>
+      this.logger.log('Reading yaml file: ' + entry.name)
+      const yamlConfig = loadYaml(yamlPath)
 
       switch (yamlConfig?.class) {
         case card.class.MasterTag: {
@@ -150,7 +150,7 @@ export class CardsProcessor {
         }
         case card.class.Tag: {
           if (parentMasterTagId === undefined) {
-            throw new Error('Tag should be inside master tag folder: ' + currentPath)
+            throw new ImportError('Tag should be inside master tag folder: ' + entry.name)
           }
           await this.processTag(yamlPath, yamlConfig, result, parentMasterTagId)
           break
@@ -167,7 +167,7 @@ export class CardsProcessor {
           break
         }
         default:
-          this.logger.log('Skipping class: ' + yamlConfig?.class)
+          this.logger.log('Skipping unknown class in ' + entry.name)
       }
     }
   }
@@ -184,7 +184,7 @@ export class CardsProcessor {
     // Check if there is a YAML file for the current directory
     const yamlPath = currentPath + '.yaml'
     if (fs.existsSync(yamlPath)) {
-      const yamlConfig = yaml.load(fs.readFileSync(yamlPath, 'utf8')) as Record<string, any>
+      const yamlConfig = loadYaml(yamlPath)
       if (yamlConfig?.class === card.class.MasterTag) {
         masterTagId = this.metadataRegistry.getRef(yamlPath) as Ref<MasterTag>
         this.metadataRegistry.getAssociations(yamlPath).forEach((AssociationMetadata, propName) => {
@@ -235,7 +235,7 @@ export class CardsProcessor {
         const { class: cardType, ...cardProps } = this.parser.readYamlHeader(cardPath)
 
         if (cardType !== undefined && cardType.startsWith('card:types:') === false) {
-          throw new Error('Unsupported card type: ' + cardType + ' in ' + cardPath)
+          throw new ImportError('Unsupported card type in ' + entry.name)
         }
 
         await this.processCard(result, cardPath, cardProps, cardType, masterTagAssociaions, masterTagAttributes)
@@ -254,7 +254,7 @@ export class CardsProcessor {
     masterTagAttributes: Map<string, UnifiedDoc<Attribute<MasterTag>>>,
     parentCardId?: Ref<Card>
   ): Promise<void> {
-    this.logger.log('Processing card: ' + cardPath)
+    this.logger.log('Processing card: ' + path.basename(cardPath))
 
     if (cardProps.blobs !== undefined) {
       await this.createBlobs(cardProps.blobs, cardPath, result)
@@ -332,7 +332,7 @@ export class CardsProcessor {
     this.validateFormat(data, MasterTagSchema, filePath)
     const { class: _class, title } = data
     if (_class !== card.class.MasterTag) {
-      throw new Error('Invalid master tag data')
+      throw new ImportError('Invalid master tag data')
     }
 
     return {
@@ -383,7 +383,7 @@ export class CardsProcessor {
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith('.yaml')) continue
       const childTagPath = path.join(tagDir, entry.name)
-      const childTagConfig = yaml.load(fs.readFileSync(childTagPath, 'utf8')) as Record<string, any>
+      const childTagConfig = loadYaml(childTagPath)
 
       if (childTagConfig?.class === card.class.Tag) {
         await this.processTag(childTagPath, childTagConfig, result, parentMasterTagId, parentTagId)
@@ -401,7 +401,7 @@ export class CardsProcessor {
 
     const { class: _class, title } = data
     if (_class !== card.class.Tag) {
-      throw new Error('Invalid tag data')
+      throw new ImportError('Invalid tag data')
     }
 
     return {
@@ -492,7 +492,7 @@ export class CardsProcessor {
           type.label = core.string.Boolean
           break
         default:
-          throw new Error('Unsupported type: ' + property.type + ' ' + currentPath)
+          throw new ImportError('Unsupported property type in ' + path.basename(currentPath))
       }
     }
     return type
@@ -540,7 +540,7 @@ export class CardsProcessor {
         const blobPath = path.resolve(path.dirname(cardPath), blob)
         const blobFile = blobFiles.get(blobPath)
         if (blobFile === undefined) {
-          throw new Error('Blob file not found: ' + blobPath + ' from:' + cardPath)
+          throw new ImportError(`Blob file not found for ${path.basename(cardPath)}`)
         }
         blobProps[blobFile._id] = {
           file: blobFile._id,
@@ -558,7 +558,7 @@ export class CardsProcessor {
       if (masterTagAttributes.has(key)) {
         const attr = masterTagAttributes.get(key)
         if (attr === undefined) {
-          throw new Error(`Attribute not found: ${key}, ${cardPath}`)
+          throw new ImportError(`Attribute not found: ${path.basename(cardPath)}`)
         }
 
         const attrProps = attr.props
@@ -580,7 +580,7 @@ export class CardsProcessor {
       } else if (masterTagAssociaions.has(key) || tagAssociations.has(key)) {
         const metadata = masterTagAssociaions.get(key) ?? tagAssociations.get(key)
         if (metadata === undefined) {
-          throw new Error(`Association not found: ${key}, ${cardPath}`)
+          throw new ImportError(`Association not found: ${path.basename(cardPath)}`)
         }
         const values = Array.isArray(value) ? value : [value]
         for (const val of values) {
@@ -837,7 +837,7 @@ export class CardsProcessor {
           break
         }
         default:
-          throw new Error(`Unsupported attribute type: ${baseType._class}`)
+          throw new ImportError('Unsupported attribute type')
       }
 
       optionalFields.set(label, {
@@ -881,9 +881,9 @@ export class CardsProcessor {
     const currentPath = path.dirname(filePath)
     const errors = validateSchema(data, schema, currentPath)
     if (errors.length > 0) {
-      throw new Error(
+      throw new ImportError(
         'Invalid import schema in ' +
-          filePath +
+          path.basename(filePath) +
           ': \n' +
           Array.from(errors)
             .map((e) => `    * ${e}`)
@@ -895,7 +895,7 @@ export class CardsProcessor {
 
   private validateFileExists (fileAbsPath: string): void {
     if (!fs.existsSync(fileAbsPath)) {
-      throw new Error('File not found: ' + fileAbsPath)
+      throw new ImportError('File not found')
     }
   }
 }

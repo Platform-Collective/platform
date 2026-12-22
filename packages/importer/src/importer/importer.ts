@@ -70,7 +70,7 @@ import tracker, {
 } from '@hcengineering/tracker'
 import view from '@hcengineering/view'
 import { type Props, type UnifiedUpdate, type UnifiedDoc, type UnifiedFile, type UnifiedMixin } from '../types'
-import { createSafeLogger, describeImportError } from './log'
+import { describeImportError, ImportError } from './errors'
 import { type Logger } from './logger'
 import { type MarkdownPreprocessor, NoopMarkdownPreprocessor } from './preprocessor'
 import { type FileUploader } from './uploader'
@@ -274,17 +274,14 @@ export class WorkspaceImporter {
   private readonly issueStatusByName = new Map<string, Ref<IssueStatus>>()
   private readonly projectTypeByName = new Map<string, Ref<ProjectType>>()
   private readonly attachmentFailures: string[] = []
-  private readonly logger: Logger
 
   constructor (
     private readonly client: TxOperations,
-    logger: Logger,
+    private readonly logger: Logger,
     private readonly fileUploader: FileUploader,
     private readonly workspaceData: ImportWorkspace,
     private readonly preprocessor: MarkdownPreprocessor = new NoopMarkdownPreprocessor()
-  ) {
-    this.logger = createSafeLogger(logger)
-  }
+  ) {}
 
   /** Imports the data and returns the titles of the attachments that could not be imported. */
   public async performImport (): Promise<string[]> {
@@ -334,7 +331,7 @@ export class WorkspaceImporter {
         attachment.parentClass === undefined ||
         attachment.spaceId === undefined
       ) {
-        throw new Error('Attachment is missing parentId, parentClass or spaceId')
+        throw new ImportError('Attachment is missing parentId, parentClass or spaceId')
       }
       await this.importAttachment(attachment.parentId, attachment.parentClass, attachment, attachment.spaceId)
     }
@@ -473,7 +470,7 @@ export class WorkspaceImporter {
 
     const projectDoc = await this.client.findOne(tracker.class.Project, { _id: projectId })
     if (projectDoc === undefined) {
-      throw new Error('Project not found: ' + projectId)
+      throw new ImportError('Project not found: ' + projectId)
     }
 
     // Create Component / Milestone docs declared on the
@@ -695,17 +692,17 @@ export class WorkspaceImporter {
   async updateProject (projectId: Ref<Project>, project: ImportProject): Promise<Ref<Project>> {
     const oldProject = await this.client.findOne(tracker.class.Project, { _id: projectId })
     if (oldProject === undefined) {
-      throw new Error('Project not found: ' + projectId)
+      throw new ImportError('Project not found: ' + projectId)
     }
     const projectTypeId =
       project.projectType !== undefined ? this.projectTypeByName.get(project.projectType.name) : undefined
     if (project.projectType !== undefined && projectTypeId === undefined) {
-      throw new Error(`Project type not found for "${project.title}": ${project.projectType.name}`)
+      throw new ImportError(`Project type not found for "${project.title}": ${project.projectType.name}`)
     }
     const targetProjectTypeId = projectTypeId ?? oldProject.type
     const projectType = await this.client.findOne(task.class.ProjectType, { _id: targetProjectTypeId })
     if (projectType === undefined) {
-      throw new Error(
+      throw new ImportError(
         `Project type not found for "${project.title}": ${project.projectType?.name ?? targetProjectTypeId}`
       )
     }
@@ -754,7 +751,9 @@ export class WorkspaceImporter {
         ? await this.client.findOne(task.class.ProjectType, { _id: projectTypeId })
         : undefined
     if (projectType === undefined) {
-      throw new Error(`Project type not found for "${project.title}": ${project.projectType?.name ?? projectTypeId}`)
+      throw new ImportError(
+        `Project type not found for "${project.title}": ${project.projectType?.name ?? projectTypeId}`
+      )
     }
 
     const defaultIssueStatus =
@@ -880,7 +879,7 @@ export class WorkspaceImporter {
     const taskKind = project?.type !== undefined ? { parent: project.type } : {}
     const kind = await this.client.findOne(task.class.TaskType, taskKind)
     if (kind === undefined) {
-      throw new Error(`Task type not found for project: ${project.name}`)
+      throw new ImportError(`Task type not found for project: ${project.name}`)
     }
     return kind
   }
@@ -987,7 +986,7 @@ export class WorkspaceImporter {
   ): Promise<Ref<PlatformBlob>> {
     const uploadResult = await this.fileUploader.uploadFile(id, file)
     if (!uploadResult.success) {
-      throw new Error(uploadResult.error)
+      throw new ImportError(uploadResult.error)
     }
     await this.client.addCollection(
       attachment.class.Attachment,
@@ -1039,7 +1038,7 @@ export class WorkspaceImporter {
     if (result.success) {
       return result.id
     }
-    throw new Error('Failed to upload collaborative document: ' + id)
+    throw new ImportError('Failed to upload collaborative document: ' + id)
   }
 
   async findIssueStatusByName (name: string): Promise<Ref<IssueStatus>> {
@@ -1050,7 +1049,7 @@ export class WorkspaceImporter {
 
     const status = await this.client.findOne(tracker.class.IssueStatus, query)
     if (status === undefined) {
-      throw new Error('Issue status not found: ' + name)
+      throw new ImportError('Issue status not found: ' + name)
     }
 
     return status._id
@@ -1095,7 +1094,7 @@ export class WorkspaceImporter {
     for (const template of templateMap.values()) {
       const meta = templateMetaMap.get(template.id)
       if (meta === undefined) {
-        throw new Error('Template meta not found: ' + template.id)
+        throw new ImportError('Template meta not found: ' + template.id)
       }
       await this.createDocTemplateAttachedDoc(template, meta.seqNumber, meta.code, spaceId)
     }
@@ -1188,7 +1187,7 @@ export class WorkspaceImporter {
     )
 
     if (!success) {
-      throw new Error('Failed to create document template: ' + template.title)
+      throw new ImportError('Failed to create document template: ' + template.title)
     }
 
     templateMetaMap.set(templateId, { seqNumber, code })
@@ -1273,7 +1272,7 @@ export class WorkspaceImporter {
 
     const commit = await ops.commit()
     if (!commit.result) {
-      throw new Error('Failed to create document template attached doc: ' + template.title)
+      throw new ImportError('Failed to create document template attached doc: ' + template.title)
     }
 
     this.logger.log('Document template attached doc created: ' + result)
@@ -1304,7 +1303,7 @@ export class WorkspaceImporter {
     )
 
     if (!result.success) {
-      throw new Error('Failed to create controlled document: ' + doc.title)
+      throw new ImportError('Failed to create controlled document: ' + doc.title)
     }
 
     // Process subdocs recursively
@@ -1443,7 +1442,7 @@ export class WorkspaceImporter {
         attachedToClass === undefined ||
         collection === undefined
       ) {
-        throw new Error('Add collection step must have attachedTo, attachedToClass, collection and space')
+        throw new ImportError('Add collection step must have attachedTo, attachedToClass, collection and space')
       }
       await this.client.addCollection(
         _class,
@@ -1488,7 +1487,7 @@ export class WorkspaceImporter {
       const id = file._id ?? generateId<PlatformBlob>()
       const uploadResult = await this.fileUploader.uploadFile(id, await file.blobProvider())
       if (!uploadResult.success) {
-        throw new Error('Failed to upload attachment file: ' + file.name)
+        throw new ImportError('Failed to upload attachment file: ' + file.name)
       }
     }
   }

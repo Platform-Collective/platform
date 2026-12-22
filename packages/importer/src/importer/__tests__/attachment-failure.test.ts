@@ -36,7 +36,7 @@ test('collects a rejected read and still uploads and attaches the following file
       {
         title: 'unreadable.txt',
         blobProvider: async () => {
-          throw new Error('ENOENT: no such file or directory')
+          throw Object.assign(new Error('no such file: /private/unreadable.txt'), { code: 'ENOENT' })
         },
         parentId: 'issue' as Ref<Doc>,
         parentClass: tracker.class.Issue,
@@ -53,10 +53,7 @@ test('collects a rejected read and still uploads and attaches the following file
   })
 
   await expect(importer.performImport()).resolves.toEqual(['unreadable.txt'])
-  expect(logger.error).toHaveBeenCalledWith(
-    'Failed to read attachment file: unreadable.txt',
-    'ENOENT: no such file or directory'
-  )
+  expect(logger.error).toHaveBeenCalledWith('Failed to read attachment file: unreadable.txt', 'File error (ENOENT)')
   expect(followingBlobProvider).toHaveBeenCalledTimes(1)
   expect(uploadFile).toHaveBeenCalledTimes(1)
   expect(uploadFile.mock.calls[0][1]).toMatchObject({ name: 'available.txt' })
@@ -70,46 +67,6 @@ test('collects a rejected read and still uploads and attaches the following file
     expect.objectContaining({ file: 'uploaded-blob', name: 'available.txt' }),
     expect.anything()
   )
-})
-
-test('logs why an upload failed without URL credentials or tokens', async () => {
-  const logger = { log: jest.fn(), error: jest.fn() }
-  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJhY2NvdW50IjoieCJ9.c2lnbmF0dXJl'
-  const uploadFile = jest
-    .fn()
-    .mockResolvedValueOnce({ success: false, error: 'Payload Too Large' })
-    .mockResolvedValueOnce({ success: false, error: '' })
-    .mockRejectedValueOnce(new Error('fetch failed', { cause: { code: 'ECONNREFUSED' } }))
-    .mockRejectedValueOnce(
-      new Error(`PUT https://user:pass@files.example.test/a?token=abc&part=1 rejected "Bearer opaque-value" ${jwt}`)
-    )
-  const importer = new WorkspaceImporter(
-    {} as unknown as TxOperations,
-    logger,
-    { uploadFile } as unknown as FileUploader,
-    {
-      attachments: ['a.txt', 'b.txt', 'c.txt', 'd.txt'].map((title) => ({
-        title,
-        blobProvider: async () => new Blob(['content']),
-        parentId: 'issue' as Ref<Doc>,
-        parentClass: tracker.class.Issue,
-        spaceId: 'project' as Ref<Space>
-      }))
-    }
-  )
-
-  await expect(importer.performImport()).resolves.toEqual(['a.txt', 'b.txt', 'c.txt', 'd.txt'])
-  const messages = logger.error.mock.calls
-  expect(messages.slice(0, 3)).toEqual([
-    ['Failed to upload attachment file: a.txt', 'Payload Too Large'],
-    ['Failed to upload attachment file: b.txt', 'Unknown error'],
-    ['Failed to upload attachment file: c.txt', 'fetch failed (ECONNREFUSED)']
-  ])
-  expect(messages[3][0]).toBe('Failed to upload attachment file: d.txt')
-  expect(messages[3][1]).toContain('https://files.example.test/[REDACTED]')
-  for (const secret of ['user', 'pass', 'abc', 'part=1', 'opaque-value', jwt]) {
-    expect(messages[3][1]).not.toContain(secret)
-  }
 })
 
 test('collects failed comment attachments and still imports the remaining content', async () => {
