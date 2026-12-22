@@ -14,8 +14,10 @@ export function reportLiveQueryWarnings (): void {
   const watch = (context: BrowserContext): void => {
     context.on('console', (message) => {
       const text = message.text()
-      if (!text.startsWith(PREFIX) || reported.has(text)) return
-      reported.add(text)
+      // The first line names the class and the call site; the stack below it depends on the path to that place.
+      const [summary] = text.split('\n')
+      if (!text.startsWith(PREFIX) || reported.has(summary)) return
+      reported.add(summary)
       console.log(text)
     })
   }

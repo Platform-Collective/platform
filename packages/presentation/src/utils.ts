@@ -36,12 +36,12 @@ import core, {
   getCurrentAccount,
   platformNow,
   hasAccountRole,
+  hasUnrestrictedId,
   type Hierarchy,
   type IterateOptions,
   MeasureMetricsContext,
   type Mixin,
   type ModelDb,
-  normalizeIdQuery,
   type Obj,
   type OperationDomain,
   reduceCalls,
@@ -551,7 +551,7 @@ export class LiveQuery {
     if (!this.needUpdate(_class, query, callback, options)) {
       return false
     }
-    const caller = normalizeIdQuery(query).unrestricted ? new Error('Call site') : undefined
+    const caller = hasUnrestrictedId(query) ? new Error('Call site') : undefined
     this.pending = { _class, query, callback, options, caller } satisfies QueryRequest
     if (this.noDestroy) {
       globalQueries.add(this)

@@ -13,7 +13,14 @@
 // limitations under the License.
 //
 
-import core, { type Client, type Doc, type FindResult, setCurrentAccount } from '@hcengineering/core'
+import core, {
+  type Client,
+  type Doc,
+  type FindResult,
+  Hierarchy,
+  setCurrentAccount,
+  toFindResult
+} from '@hcengineering/core'
 import { createQuery, refreshClient, setClient } from '../utils'
 
 interface Subscription {
@@ -215,5 +222,37 @@ describe('LiveQuery', () => {
     const caller = (name: string): Error | undefined => subscriptions().find((it) => it.query.name === name)?.caller
     expect(caller('M')?.stack).toContain('requestFromComponent')
     expect(caller('N')).toBeUndefined()
+  })
+
+  it('leads to one warning per query line for deferred subscriptions', async () => {
+    function requestFromHelper (name: string): void {
+      createQuery(true).query(core.class.Doc, { _id: undefined, name }, () => {})
+    }
+    const firstHandler = (): void => {
+      requestFromHelper('O1')
+    }
+    const secondHandler = (): void => {
+      requestFromHelper('O2')
+    }
+    firstHandler()
+    secondHandler()
+    createQuery(true).query(core.class.Doc, { _id: undefined, name: 'O3' }, () => {})
+    await settle()
+
+    const { LiveQuery } = jest.requireActual<typeof import('@hcengineering/query')>('@hcengineering/query')
+    const hierarchy = new Hierarchy()
+    const live = new LiveQuery({ getHierarchy: () => hierarchy, findAll: async () => toFindResult([]) } as any)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const counts = ['O1', 'O2', 'O3'].map((name) => {
+        const sub = subscriptions().find((it) => it.query.name === name)
+        live.query(core.class.Doc, sub?.query ?? {}, () => {}, undefined, sub?.caller)
+        return warn.mock.calls.length
+      })
+      expect(counts).toEqual([1, 1, 2])
+      expect(warn.mock.calls[0][0]).toContain('firstHandler')
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

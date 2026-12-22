@@ -34,6 +34,7 @@ import core, {
   LookupData,
   Mixin,
   ModelDb,
+  type NormalizedIdQuery,
   Ref,
   Relation,
   ReverseLookups,
@@ -78,6 +79,18 @@ import { Callback, Query, type QueryId } from './types'
 
 const CACHE_SIZE = 125
 
+// Stack frames that only pass a query on, in the notation of V8 and of Firefox and Safari. Bundling keeps method names.
+const FORWARDER = '(?:resolveIdQuery|findAll|findOne|query|queryFind)'
+const FORWARDING_FRAME = new RegExp(
+  `^\\s*at (?:async )?(?:[^\\s(]+\\.)?${FORWARDER} (?:\\[as [^\\]]+\\] )?\\(|^(?:async\\*)?(?:[^@\\s]*[./])?${FORWARDER}@`
+)
+
+/** The first stack frame that issued the query, or the whole stack if the notation is unknown. */
+function getCallSite (stack: string): string {
+  const frames = stack.split('\n').filter((line) => /^\s*at |@/.test(line))
+  return (frames.find((line) => !FORWARDING_FRAME.test(line)) ?? stack).trim()
+}
+
 /**
  * @public
  * Stats returned from {@link LiveQuery.refreshConnect} so callers can log
@@ -108,7 +121,7 @@ export class LiveQuery implements WithTx, Client {
 
   private readonly refs = new Refs(() => this.getHierarchy())
 
-  // Class and call stack of the unrestricted ID queries reported so far.
+  // Source locations of the unrestricted ID queries reported so far.
   private readonly reportedCallSites = new Set<string>()
 
   constructor (client: Client) {
@@ -248,15 +261,23 @@ export class LiveQuery implements WithTx, Client {
     return true
   }
 
-  // Such a query reads the whole class today, although its caller most likely expects no documents.
-  private warnUnrestrictedId<T extends Doc> (_class: Ref<Class<T>>, query: DocumentQuery<T>, caller?: Error): void {
-    if (!normalizeIdQuery(query).unrestricted) return
-    const stack = (caller ?? new Error('Call site')).stack ?? ''
-    const callSite = `${_class}\n${stack}`
-    if (this.reportedCallSites.has(callSite)) return
-    this.reportedCallSites.add(callSite)
-    const id = query._id === undefined ? 'undefined' : '{}'
-    console.warn(`[LiveQuery] _id: ${id} does not restrict the query, class: ${_class}\n${stack}`)
+  // An ID constraint without a value reads the whole class today, although its caller most likely expects no documents.
+  private resolveIdQuery<T extends Doc> (
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    caller?: Error
+  ): NormalizedIdQuery<T> {
+    const normalized = normalizeIdQuery(query)
+    if (normalized.unrestricted) {
+      const stack = (caller ?? new Error('Call site')).stack ?? ''
+      const callSite = getCallSite(stack)
+      if (!this.reportedCallSites.has(callSite)) {
+        this.reportedCallSites.add(callSite)
+        const id = query._id === undefined ? 'undefined' : '{}'
+        console.warn(`[LiveQuery] _id: ${id} does not restrict the query, class: ${_class}, ${callSite}\n${stack}`)
+      }
+    }
+    return normalized
   }
 
   private async refreshEmptyQuery (q: Query): Promise<void> {
@@ -272,10 +293,10 @@ export class LiveQuery implements WithTx, Client {
 
   private createDumpQuery<T extends Doc> (
     _class: Ref<Class<T>>,
-    query: DocumentQuery<T>,
+    normalized: NormalizedIdQuery<T>,
     options?: FindOptions<T>
   ): Query {
-    const q = this.createQuery(_class, query, undefined, options)
+    const q = this.createQuery(_class, normalized, undefined, options)
     this.queue.set(q.id, { ...q, lastUsed: platformNow() })
     if (!(q.result instanceof Promise)) {
       q.result.clean()
@@ -288,8 +309,7 @@ export class LiveQuery implements WithTx, Client {
     query: DocumentQuery<T>,
     options?: FindOptions<T>
   ): Promise<FindResult<T>> {
-    this.warnUnrestrictedId(_class, query)
-    const normalized = normalizeIdQuery(query)
+    const normalized = this.resolveIdQuery(_class, query)
     if (normalized.empty) return toFindResult([], 0)
     query = normalized.query
     if (this.client.getHierarchy().getDomain(_class) === DOMAIN_MODEL) {
@@ -311,7 +331,7 @@ export class LiveQuery implements WithTx, Client {
       return d
     }
 
-    const q = this.findQuery(_class, query, opt) ?? this.createDumpQuery(_class, query, opt)
+    const q = this.findQuery(_class, normalized, opt) ?? this.createDumpQuery(_class, normalized, opt)
     if (q.result instanceof Promise) {
       q.result = await q.result
     }
@@ -355,8 +375,7 @@ export class LiveQuery implements WithTx, Client {
     query: DocumentQuery<T>,
     options?: FindOptions<T>
   ): Promise<WithLookup<T> | undefined> {
-    this.warnUnrestrictedId(_class, query)
-    const normalized = normalizeIdQuery(query)
+    const normalized = this.resolveIdQuery(_class, query)
     if (normalized.empty) return undefined
     query = normalized.query
     if (this.client.getHierarchy().getDomain(_class) === DOMAIN_MODEL) {
@@ -381,7 +400,7 @@ export class LiveQuery implements WithTx, Client {
       return d[0]
     }
 
-    const q = this.findQuery(_class, query, options) ?? this.createDumpQuery(_class, query, options)
+    const q = this.findQuery(_class, normalized, options) ?? this.createDumpQuery(_class, normalized, options)
     if (q.result instanceof Promise) {
       q.result = await q.result
     }
@@ -407,14 +426,13 @@ export class LiveQuery implements WithTx, Client {
 
   private findQuery<T extends Doc> (
     _class: Ref<Class<T>>,
-    query: DocumentQuery<T>,
+    { query, empty }: NormalizedIdQuery<T>,
     options?: FindOptions<T>
   ): Query | undefined {
     const queries = this.getQueueMap(_class)
     if (queries === undefined) return
 
-    const normalized = normalizeIdQuery(query)
-    const effective: DocumentQuery<T> = normalized.empty ? { ...query, _id: { $in: [] } } : normalized.query
+    const effective: DocumentQuery<T> = empty ? { ...query, _id: { $in: [] } } : query
     for (const q of queries.values()) {
       if (!this.queryCompare(effective, q.query) || !this.optionsCompare(options, q.options)) continue
       return q
@@ -459,14 +477,14 @@ export class LiveQuery implements WithTx, Client {
 
   private getQuery<T extends Doc> (
     _class: Ref<Class<T>>,
-    query: DocumentQuery<T>,
+    normalized: NormalizedIdQuery<T>,
     callback: {
       callback: (result: Doc[]) => void
       callbackId: string
     },
     options?: FindOptions<T>
   ): Query | undefined {
-    const current = this.findQuery(_class, query, options)
+    const current = this.findQuery(_class, normalized, options)
     if (current !== undefined) {
       this.removeFromQueue(current, false)
       this.pushCallback(current, callback)
@@ -486,17 +504,13 @@ export class LiveQuery implements WithTx, Client {
 
   private createQuery<T extends Doc> (
     _class: Ref<Class<T>>,
-    query: DocumentQuery<T>,
+    { query, empty }: NormalizedIdQuery<T>,
     callback: { callback: (result: FindResult<T>) => void, callbackId: string } | undefined,
     options?: FindOptions<T>
   ): Query {
-    const normalized = normalizeIdQuery(query)
-    const _query: DocumentQuery<T> = normalized.empty ? { ...clone(query), _id: { $in: [] } } : clone(normalized.query)
-    const localResult = normalized.empty
-      ? toFindResult<T>([], 0)
-      : this.refs.findFromDocs(_class, normalized.query, options)
-    const result =
-      localResult != null ? Promise.resolve(localResult) : this.client.findAll(_class, normalized.query, options)
+    const _query: DocumentQuery<T> = empty ? { ...clone(query), _id: { $in: [] } } : clone(query)
+    const localResult = empty ? toFindResult<T>([], 0) : this.refs.findFromDocs(_class, query, options)
+    const result = localResult != null ? Promise.resolve(localResult) : this.client.findAll(_class, query, options)
     const q: Query = {
       id: ++this.queryCounter,
       _class,
@@ -505,7 +519,7 @@ export class LiveQuery implements WithTx, Client {
       total: 0,
       options,
       callbacks: new Map(),
-      refresh: reduceCalls(() => (normalized.empty ? this.refreshEmptyQuery(q) : this.doRefresh(q))),
+      refresh: reduceCalls(() => (empty ? this.refreshEmptyQuery(q) : this.doRefresh(q))),
       refreshId: 0,
       refsRegistered: false
     }
@@ -564,7 +578,7 @@ export class LiveQuery implements WithTx, Client {
     options?: FindOptions<T>,
     caller?: Error
   ): () => void {
-    this.warnUnrestrictedId(_class, query, caller)
+    const normalized = this.resolveIdQuery(_class, query, caller)
     if (options?.projection !== undefined) {
       // Copy: callers compare options with their previous call; a mutated object never matches.
       options = {
@@ -579,8 +593,8 @@ export class LiveQuery implements WithTx, Client {
     }
     const callbackId = generateId()
     const q =
-      this.getQuery(_class, query, { callback: callback as (result: Doc[]) => void, callbackId }, options) ??
-      this.createQuery(_class, query, { callback, callbackId }, options)
+      this.getQuery(_class, normalized, { callback: callback as (result: Doc[]) => void, callbackId }, options) ??
+      this.createQuery(_class, normalized, { callback, callbackId }, options)
 
     return () => {
       q.callbacks.delete(callbackId)
@@ -602,7 +616,7 @@ export class LiveQuery implements WithTx, Client {
     query: DocumentQuery<T>,
     options?: FindOptions<T>
   ): Promise<FindResult<T>> {
-    this.warnUnrestrictedId(_class, query)
+    const normalized = this.resolveIdQuery(_class, query)
     if (options?.projection !== undefined) {
       options = {
         ...options,
@@ -614,11 +628,11 @@ export class LiveQuery implements WithTx, Client {
         }
       }
     }
-    const current = this.findQuery(_class, query, options)
+    const current = this.findQuery(_class, normalized, options)
     if (current === undefined) {
       const q = this.createQuery(
         _class,
-        query,
+        normalized,
         undefined, // No need of callback
         options
       )

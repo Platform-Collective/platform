@@ -3,11 +3,25 @@
 import type { Doc, Ref } from './classes'
 import type { DocumentQuery, QuerySelector } from './storage'
 
-interface NormalizedIdQuery<T extends Doc> {
+/**
+ * @public
+ */
+export interface NormalizedIdQuery<T extends Doc> {
   query: DocumentQuery<T>
   empty: boolean
   /** The ID constraint carries no value. Servers may ignore it and match the whole class. */
   unrestricted: boolean
+}
+
+/** Check for an ID constraint without a value: `undefined`, `{}`, or `{ $in: undefined }`, which is `{}` once serialized.
+ * @public
+ */
+export function hasUnrestrictedId<T extends Doc> (query: DocumentQuery<T>): boolean {
+  if (!('_id' in query)) return false
+  const id: unknown = query._id
+  if (id === undefined) return true
+  if (id === null || typeof id !== 'object' || Array.isArray(id)) return false
+  return Object.keys(id).length === 0 || ('$in' in id && Object.values(id).every((value) => value === undefined))
 }
 
 /** Normalize legacy ID selectors and identify queries that cannot match a document.
@@ -15,19 +29,19 @@ interface NormalizedIdQuery<T extends Doc> {
  */
 export function normalizeIdQuery<T extends Doc> (query: DocumentQuery<T>): NormalizedIdQuery<T> {
   if (!('_id' in query)) return { query, empty: false, unrestricted: false }
+  if (hasUnrestrictedId(query)) return { query, empty: false, unrestricted: true }
   const id: unknown = query._id
-  if (id === undefined) return { query, empty: false, unrestricted: true }
-  if (id === null) return { query, empty: true, unrestricted: false }
+  if (id == null) return { query, empty: true, unrestricted: false }
   if (typeof id !== 'object') return { query, empty: false, unrestricted: false }
 
   const selector: QuerySelector<Ref<T>> = Array.isArray(id) ? { $in: id as Array<Ref<T>> } : id
-  // `{ $in: undefined }` reaches the server as `{}` once it is serialized.
-  if (!Array.isArray(id) && (Object.keys(selector).length === 0 || ('$in' in selector && selector.$in === undefined))) {
-    return { query, empty: false, unrestricted: true }
-  }
-
   const normalized = { ...selector }
   let changed = Array.isArray(id)
+  if ('$in' in normalized && normalized.$in === undefined) {
+    // Another operator remains, and serialization drops this one.
+    delete normalized.$in
+    changed = true
+  }
   if ('$in' in normalized && normalized.$in == null) return { query, empty: true, unrestricted: false }
   if (Array.isArray(normalized.$in)) {
     const values = normalized.$in.filter((value) => value != null)
