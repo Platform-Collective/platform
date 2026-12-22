@@ -116,7 +116,11 @@ it('retries only draft children that are missing under the confirmed parent', as
   const addedIssues = operations.addCollection.mock.calls.filter(([cls]) => cls === tracker.class.Issue)
   expect(addedIssues.map((entry) => entry.at(-1))).toEqual([children[1]._id])
   expect(client.updateDoc).toHaveBeenCalledWith(
-    tracker.class.Project, core.space.Space, project._id, { $inc: { sequence: 1 } }, true
+    tracker.class.Project,
+    core.space.Space,
+    project._id,
+    { $inc: { sequence: 1 } },
+    true
   )
 })
 

@@ -88,9 +88,12 @@
       const expected = new Map(files.map((file) => [file._id, file.file]))
       const existing = await client.findAll(attachment.class.Attachment, { _id: { $in: [...expected.keys()] } })
       if (
-        existing.some((file) =>
-          file.attachedTo !== issue || file.attachedToClass !== tracker.class.Issue || file.space !== space ||
-          expected.get(file._id) !== file.file
+        existing.some(
+          (file) =>
+            file.attachedTo !== issue ||
+            file.attachedToClass !== tracker.class.Issue ||
+            file.space !== space ||
+            expected.get(file._id) !== file.file
         )
       ) {
         throw new Error('A draft attachment ID belongs to another file')
@@ -98,12 +101,20 @@
       const savedIds = new Set(existing.map(({ _id }) => _id))
       const pending = files.filter(({ _id }) => !savedIds.has(_id))
       if (pending.length > 0) {
-        const operations = client.apply(issue, 'tracker.saveSubIssueAttachments').notMatch(attachment.class.Attachment, {
-          _id: { $in: pending.map(({ _id }) => _id) }
-        })
+        const operations = client
+          .apply(issue, 'tracker.saveSubIssueAttachments')
+          .notMatch(attachment.class.Attachment, {
+            _id: { $in: pending.map(({ _id }) => _id) }
+          })
         for (const file of pending) {
           await operations.addCollection(
-            attachment.class.Attachment, space, issue, tracker.class.Issue, 'attachments', file, file._id
+            attachment.class.Attachment,
+            space,
+            issue,
+            tracker.class.Issue,
+            'attachments',
+            file,
+            file._id
           )
         }
         const result = await operations.commit()

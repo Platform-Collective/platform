@@ -243,7 +243,9 @@ describe('issue creation defaults', () => {
   it('waits for child files and does not add an already saved file on retry', async () => {
     const parent = { ...createDraft(), _id: 'parent' as Ref<Issue> }
     const child = { ...createDraft(), _id: 'child' as Ref<Issue> }
-    const parents = [{ parentId: parent._id, parentTitle: parent.title, space: optionalProject._id, identifier: 'TEST-1' }]
+    const parents = [
+      { parentId: parent._id, parentTitle: parent.title, space: optionalProject._id, identifier: 'TEST-1' }
+    ]
     const file = {
       _id: 'attachment' as Ref<Attachment>,
       attachedTo: child._id,
@@ -253,8 +255,12 @@ describe('issue creation defaults', () => {
     }
     let releaseFile: () => void = () => {}
     let fileStarted: () => void = () => {}
-    const started = new Promise<void>((resolve) => { fileStarted = resolve })
-    const held = new Promise<void>((resolve) => { releaseFile = resolve })
+    const started = new Promise<void>((resolve) => {
+      fileStarted = resolve
+    })
+    const held = new Promise<void>((resolve) => {
+      releaseFile = resolve
+    })
     const saveFile = jest.fn(async () => {
       fileStarted()
       await held
@@ -269,20 +275,30 @@ describe('issue creation defaults', () => {
       findAll: jest.fn(async (cls: unknown) =>
         cls === tracker.class.Issue
           ? [{ _id: child._id, attachedTo: parent._id, space: optionalProject._id, createdBy: 'member' }]
-          : saveFile.mock.calls.length > 0 ? [file] : []
+          : saveFile.mock.calls.length > 0
+            ? [file]
+            : []
       ),
       addCollection: saveFile,
-      apply: jest.fn((_id, name) => name === 'tracker.saveSubIssueAttachments' ? fileOperations : {
-        ...childOperations,
-        commit: jest.fn().mockResolvedValue({ result: true })
-      })
+      apply: jest.fn((_id, name) =>
+        name === 'tracker.saveSubIssueAttachments'
+          ? fileOperations
+          : {
+              ...childOperations,
+              commit: jest.fn().mockResolvedValue({ result: true })
+            }
+      )
     }
-    const component = await loadSubIssues(client, optionalProject, { [`${child._id}_attachments`]: { [file._id]: file } })
+    const component = await loadSubIssues(client, optionalProject, {
+      [`${child._id}_attachments`]: { [file._id]: file }
+    })
     component.load([child])
     const finished = jest.fn()
     const saving = component.save(parents, parent._id).then(finished)
     await started
-    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve)
+    })
     const completedBeforeFile = finished.mock.calls.length
     releaseFile()
     await saving

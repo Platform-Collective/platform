@@ -235,17 +235,27 @@ describe('create issue after an unconfirmed save', () => {
 
     let releaseCopy: () => void = () => {}
     let copyStarted: () => void = () => {}
-    const copying = new Promise<void>((resolve) => { copyStarted = resolve })
+    const copying = new Promise<void>((resolve) => {
+      copyStarted = resolve
+    })
     workspace.waitForCopy = async () => {
       copyStarted()
-      await new Promise<void>((resolve) => { releaseCopy = resolve })
+      await new Promise<void>((resolve) => {
+        releaseCopy = resolve
+      })
     }
     const onClose = jest.fn()
     const onError = jest.fn()
     const finished = new Promise<void>((resolve) => {
       executeCardAction(form.createAsNew, {
-        onClose: () => { onClose(); resolve() },
-        onError: (status) => { onError(status); resolve() },
+        onClose: () => {
+          onClose()
+          resolve()
+        },
+        onError: (status) => {
+          onError(status)
+          resolve()
+        },
         onProcessing: () => {}
       })
     })

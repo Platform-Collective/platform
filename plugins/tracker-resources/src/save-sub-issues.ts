@@ -26,8 +26,8 @@ export async function saveSubIssues (
   const ids = subIssues.map(({ _id }) => _id)
   const existing = await client.findAll(tracker.class.Issue, { _id: { $in: ids } })
   if (
-    existing.some((child) =>
-      child.attachedTo !== parentId || child.space !== project._id || child.createdBy !== client.user
+    existing.some(
+      (child) => child.attachedTo !== parentId || child.space !== project._id || child.createdBy !== client.user
     )
   ) {
     throw new Error('A draft sub-issue ID belongs to another issue')

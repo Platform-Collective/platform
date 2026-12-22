@@ -265,5 +265,13 @@ export function loadCreateIssueForm (
     closeId: () => Ref<Issue> | undefined
     savedIdentifier: () => string | undefined
   }
-  return { ...form, object, addAttachment, saveChildren, deleteCopy, draftRemoved, stagedAttachments: () => Array.from(attachments.values()) }
+  return {
+    ...form,
+    object,
+    addAttachment,
+    saveChildren,
+    deleteCopy,
+    draftRemoved,
+    stagedAttachments: () => Array.from(attachments.values())
+  }
 }
