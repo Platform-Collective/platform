@@ -73,7 +73,6 @@
   import { onDestroy, onMount } from 'svelte'
 
   import tracker from '../../plugin'
-  import { activeProjects } from '../../utils'
   import ComponentEditor from '../components/ComponentEditor.svelte'
   import CreateIssue from '../CreateIssue.svelte'
   import AssigneeEditor from './AssigneeEditor.svelte'
@@ -113,8 +112,6 @@
   $: dontUpdateRank = orderBy[0] !== IssuesOrdering.Manual
 
   $: currentSpace = space ?? tracker.project.DefaultProject
-  let currentProject: Project | undefined
-  $: currentProject = $activeProjects.get(currentSpace) as Project
 
   let resultQuery: DocumentQuery<any> = { ...query }
   const client = getClient()
@@ -440,7 +437,7 @@
           </div>
           <div class="card-labels">
             {#if enabledConfig(config, 'subIssues') && issue && issue.subIssues > 0}
-              <SubIssuesSelector value={issue} {currentProject} size={'small'} />
+              <SubIssuesSelector value={issue} size={'small'} />
             {/if}
             {#if enabledConfig(config, 'priority')}
               <PriorityEditor
