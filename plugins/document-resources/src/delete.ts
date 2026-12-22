@@ -47,7 +47,9 @@ export async function deleteDocument (
   props?: DeleteDocumentProps
 ): Promise<void> {
   const client = getClient()
-  const objects = Array.isArray(object) ? object : [object]
+  // The caller may pass the live selection. Count, confirm and delete the same documents even if it changes.
+  const target = Array.isArray(object) ? [...object] : object
+  const objects = Array.isArray(target) ? target : [target]
   let subdocumentCount: number
   try {
     subdocumentCount = await countSubdocuments(client, objects)
@@ -69,7 +71,7 @@ export async function deleteDocument (
   showPopup(
     contact.component.DeleteConfirmationPopup,
     {
-      object,
+      object: target,
       skipCheck,
       deleteAction,
       confirmation: subdocumentCount > 0 ? document.string.DeleteDocumentConfirm : undefined,
