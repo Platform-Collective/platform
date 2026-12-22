@@ -43,7 +43,11 @@ jest.mock('../components/ReminderSettingsEditor.svelte', () => ({
 jest.mock('../errors', () => ({ showActionRequestError: jest.fn() }))
 jest.mock('../request-navigation', () => ({ navigateToRequestComment: jest.fn(), replyToRequestComment: jest.fn() }))
 
-function render (limit: number, attempts: number | undefined, sent: number): {
+function render (
+  limit: number,
+  attempts: number | undefined,
+  sent: number
+): {
   remaining: string | null | undefined
   followUp: boolean
   slots: number
