@@ -772,7 +772,7 @@
       }
 
       const stagedFiles = descriptionBox?.getAttachments() ?? []
-      await descriptionBox?.createAttachments(_id, operations, true)
+      await descriptionBox?.createAttachments(_id, operations)
       for (const file of copied.attachments) {
         await operations.addCollection(
           attachment.class.Attachment,
@@ -1127,6 +1127,7 @@
         objectId={object._id}
         {shouldSaveDraft}
         retainDraftUploads={object.sent !== undefined}
+        deferAttachmentCompletion
         _class={tracker.class.Issue}
         space={_space}
         alwaysEdit

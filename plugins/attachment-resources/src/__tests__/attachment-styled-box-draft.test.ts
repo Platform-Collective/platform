@@ -58,8 +58,7 @@ function transaction (): { operations: TxOperations, addCollection: jest.Mock, c
 }
 
 async function stage (box: AttachmentStyledBox, operations: TxOperations): Promise<void> {
-  const prepare = box.createAttachments.bind(box) as (id: Ref<Doc>, tx: TxOperations, defer: boolean) => Promise<void>
-  await prepare(issueId, operations, true)
+  await box.createAttachments(issueId, operations)
 }
 
 async function failAndReopen (): Promise<EditorHost> {

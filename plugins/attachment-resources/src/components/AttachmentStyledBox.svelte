@@ -70,6 +70,7 @@
 
   export let useDirectAttachDelete = false
   export let retainDraftUploads = false
+  export let deferAttachmentCompletion = false
   export let boundary: HTMLElement | undefined = undefined
 
   let progress = false
@@ -281,7 +282,7 @@
   }
 
   onDestroy(() => {
-    if (!retainDraftUploads && !saved && !shouldSaveDraft) {
+    if (!saved && !shouldSaveDraft) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
         if (attachment !== undefined) {
@@ -319,28 +320,23 @@
     }
   }
 
-  /** Keep staged files in the draft when the caller still needs to commit the transaction. */
-  export async function createAttachments(
-    _id: Ref<Doc> | undefined = objectId,
-    op?: TxOperations,
-    deferCompletion = false
-  ): Promise<void> {
+  export async function createAttachments(_id: Ref<Doc> | undefined = objectId, op?: TxOperations): Promise<void> {
     if (saved) {
       return
     }
-    if (!deferCompletion) saved = true
+    if (!deferAttachmentCompletion) saved = true
     const promises: Promise<void>[] = []
     newAttachments.forEach((p) => {
       const attachment = attachments.get(p)
       if (attachment !== undefined) {
-        promises.push(saveAttachment(attachment, _id, op, deferCompletion))
+        promises.push(saveAttachment(attachment, _id, op, deferAttachmentCompletion))
       }
     })
     removedAttachments.forEach((p) => {
       promises.push(deleteAttachment(p))
     })
     await Promise.all(promises)
-    if (!deferCompletion) completeAttachments()
+    if (!deferAttachmentCompletion) completeAttachments()
   }
 
   /** Release the draft after its attachment records are confirmed. */

@@ -21,6 +21,7 @@
   {space}
   _class={issueClass}
   shouldSaveDraft
+  deferAttachmentCompletion
   {retainDraftUploads}
   enableAttachments={false}
   on:attachments={({ detail }) => {
