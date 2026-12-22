@@ -12,6 +12,10 @@ export interface ListColumnLayout {
   widths: Readonly<Record<string, number>>
   resize?: (key: string, width: number, commit: boolean) => void
   cancelResize?: () => void
+  /** Columns with content in at least one row. Others take no space. All columns are shown if it is undefined. */
+  filled?: ReadonlySet<string>
+  /** Rows report which of their columns have content, or undefined when they are removed. */
+  reportContent?: (row: HTMLElement, keys: ReadonlySet<string> | undefined) => void
 }
 
 /** @public */
@@ -39,6 +43,55 @@ export function listColumns (
       (!layout.compact || Object.hasOwn(layout.compactWidths, key))
     )
   })
+}
+
+export function hasColumnContent (key: string, layout: ListColumnLayout): boolean {
+  return layout.compact || layout.filled === undefined || key === layout.flexibleKey || layout.filled.has(key)
+}
+
+/** @public */
+export function mergeColumnContent (rows: Iterable<ReadonlySet<string>>): Set<string> {
+  const filled = new Set<string>()
+  for (const keys of rows) {
+    for (const key of keys) filled.add(key)
+  }
+  return filled
+}
+
+function isFilled (cell: Element): boolean {
+  return cell.textContent?.trim() !== '' || cell.querySelector('svg, img, input') !== null
+}
+
+/** Reports the columns of a row that render something. Presenters decide this themselves and may load data first. */
+export function trackColumnContent (
+  row: HTMLElement,
+  report: ListColumnLayout['reportContent']
+): { update: (next: ListColumnLayout['reportContent']) => void, destroy: () => void } {
+  let previous: string | undefined
+  function check (): void {
+    if (report === undefined) return
+    const keys = Array.from(row.querySelectorAll<HTMLElement>(':scope > [data-column-key]'))
+      .filter(isFilled)
+      .map((cell) => cell.dataset.columnKey ?? '')
+    const current = keys.join('\n')
+    if (current === previous) return
+    previous = current
+    report(row, new Set(keys))
+  }
+  const observer = report === undefined ? undefined : new MutationObserver(check)
+  observer?.observe(row, { childList: true, characterData: true, subtree: true })
+  check()
+
+  return {
+    update (next) {
+      report = next
+      check()
+    },
+    destroy () {
+      observer?.disconnect()
+      report?.(row, undefined)
+    }
+  }
 }
 
 export function mergeColumnModels (models: Iterable<AttributeModel[]>): AttributeModel[] {

@@ -33,13 +33,10 @@
   import view from '../plugin'
   import { isDefaultHidden, withoutDefaultHidden } from '../defaultHidden'
   import { buildConfigLookup, canResolveAttribute, getKeyLabel } from '../utils'
-  import { columnKey } from './list/list-columns'
   import ViewletClassSettings from './ViewletClassSettings.svelte'
 
   export let viewlet: Viewlet
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
-
-  export let defaultHiddenColumns: readonly string[] = []
 
   const dispatch = createEventDispatcher()
 
@@ -454,13 +451,7 @@
       await addAssociations(result, viewlet.attachTo, preference)
     }
 
-    if (preference !== undefined) return setStatus(result, preference)
-    for (const item of result) {
-      if (isAttribute(item) && item.value !== undefined && defaultHiddenColumns.includes(columnKey(item.value))) {
-        item.enabled = false
-      }
-    }
-    return result
+    return preference === undefined ? result : setStatus(result, preference)
   }
 
   async function upsertViewletPreference(

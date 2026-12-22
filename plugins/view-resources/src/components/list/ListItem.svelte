@@ -34,9 +34,12 @@
     columnFlex,
     columnKey,
     columnWidth,
+    hasColumnContent,
     listColumnLayoutKey,
     listColumns,
     minimumRowWidth,
+    trackColumnContent,
+    type ListColumnLayout,
     type ListColumnLayoutStore
   } from './list-columns'
 
@@ -88,6 +91,9 @@
 
   const columnLayout = getContext<ListColumnLayoutStore | undefined>(listColumnLayoutKey) ?? readable(undefined)
   $: columns = $columnLayout === undefined ? [] : listColumns(columnModel ?? model, groupByKey, $columnLayout)
+  $: layout = $columnLayout
+  $: shownColumns =
+    layout === undefined ? [] : columns.filter((field) => hasColumnContent(columnKey(field), layout as ListColumnLayout))
   $: columnFields = columnModel === undefined ? undefined : new Map(model.map((field) => [columnKey(field), field]))
   let showOverflow = false
   $: overflowFields =
@@ -114,6 +120,7 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   bind:this={elem}
+  use:trackColumnContent={$columnLayout?.reportContent}
   class="listGrid antiList__row row flex-gap-2 flex-grow"
   class:compactMode
   class:column-layout={$columnLayout !== undefined}
@@ -122,7 +129,7 @@
   class:mListGridSelected={selected}
   class:last
   class:lastCat
-  style:min-width={$columnLayout === undefined ? undefined : minimumRowWidth(columns, $columnLayout)}
+  style:min-width={$columnLayout === undefined ? undefined : minimumRowWidth(shownColumns, $columnLayout)}
   style:visibility={dragHidden ? 'hidden' : undefined}
   draggable={true}
   on:contextmenu
@@ -168,6 +175,7 @@
       <div
         class="column-cell"
         class:flexible={columnFlex(key, $columnLayout)}
+        class:empty={!hasColumnContent(key, $columnLayout)}
         data-column-key={key}
         style:min-width={columnWidth(key, $columnLayout) + 'px'}
       >
@@ -395,6 +403,13 @@
 
     &.flexible {
       flex-grow: 1;
+    }
+    // Still rendered, so that the column appears as soon as a cell gets content.
+    &.empty {
+      position: absolute;
+      width: 0;
+      min-width: 0 !important;
+      visibility: hidden;
     }
   }
 </style>

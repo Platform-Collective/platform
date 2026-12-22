@@ -5,7 +5,9 @@ import {
   columnFlex,
   columnKey,
   columnWidth,
+  hasColumnContent,
   listColumns,
+  mergeColumnContent,
   mergeColumnModels,
   type ListColumnLayout
 } from '../components/list/list-columns'
@@ -54,6 +56,21 @@ describe('list column layout', () => {
         [derivedTitle, customField]
       ])
     ).toEqual([identifier, title, customField])
+  })
+
+  it('shows a column as soon as one row has content for it, and always shows the title', () => {
+    const shown = (filled?: ReadonlySet<string>): string[] =>
+      listColumns(model, 'status', layout)
+        .map(columnKey)
+        .filter((key) => hasColumnContent(key, { ...layout, filled }))
+    expect(shown()).toEqual(['identifier', 'summary', 'component'])
+    expect(shown(new Set())).toEqual(['summary'])
+    expect(shown(mergeColumnContent([new Set(['identifier']), new Set()]))).toEqual(['identifier', 'summary'])
+    expect(shown(mergeColumnContent([new Set(['identifier']), new Set(['component'])]))).toEqual([
+      'identifier',
+      'summary',
+      'component'
+    ])
   })
 
   it('fits essential columns on narrow panels without overwriting the desktop widths', () => {

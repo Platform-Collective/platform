@@ -20,15 +20,15 @@
   import { AnyComponent, AnySvelteComponent, registerFocus } from '@hcengineering/ui'
   import { ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
   import {
-    columnKey,
     List,
     listColumnLayoutKey,
     ListSelectionProvider,
+    mergeColumnContent,
     readListColumnWidths,
     SelectDirection,
     type ListColumnLayout
   } from '@hcengineering/view-resources'
-  import { createEventDispatcher, setContext } from 'svelte'
+  import { createEventDispatcher, onDestroy, setContext } from 'svelte'
   import { writable } from 'svelte/store'
   import tracker from '../../../plugin'
 
@@ -44,21 +44,51 @@
   export let createItemDialogProps: Record<string, any> | undefined = undefined
 
   export let adjustableColumns = false
-  export let defaultHiddenColumns: readonly string[] = []
 
   const columnLayout = writable<ListColumnLayout | undefined>(undefined)
   setContext(listColumnLayoutKey, columnLayout)
 
   const compactWidths = { subissue: 80, substatus: 52, subtitle: 80 }
+  // Most cells show an icon or a short value, so the title keeps as much room as possible.
   const defaultWidths = {
-    priority: 58,
-    subissue: 96,
-    substatus: 58,
-    subtitle: 144,
-    subcomponent: 112,
-    subdueDate: 104,
-    assignee: 70
+    priority: 52,
+    subissue: 80,
+    substatus: 48,
+    subkind: 48,
+    subtitle: 200,
+    [tracker.string.SubIssues]: 64,
+    subcomments: 48,
+    subattachments: 48,
+    labels: 88,
+    submilestone: 88,
+    subcomponent: 88,
+    subdueDate: 72,
+    subpredecessors: 104,
+    subestimation: 64,
+    submodified: 64,
+    assignee: 48
   }
+  const rowContent = new Map<HTMLElement, ReadonlySet<string>>()
+  let filled: ReadonlySet<string> = new Set()
+  let contentTimer: number | undefined
+
+  function reportContent(row: HTMLElement, keys: ReadonlySet<string> | undefined): void {
+    if (keys === undefined) {
+      rowContent.delete(row)
+    } else {
+      rowContent.set(row, keys)
+    }
+    // Rows report one after the other, so update the columns once for all of them.
+    contentTimer ??= requestAnimationFrame(() => {
+      contentTimer = undefined
+      const next = mergeColumnContent(rowContent.values())
+      if (next.size !== filled.size || Array.from(next).some((key) => !filled.has(key))) filled = next
+    })
+  }
+
+  onDestroy(() => {
+    if (contentTimer !== undefined) cancelAnimationFrame(contentTimer)
+  })
   let savedWidths: Record<string, number> = {}
   let previewWidth: Record<string, number> = {}
   $: widthKey = adjustableColumns
@@ -76,6 +106,8 @@
         flexibleKey: 'subtitle',
         defaults: defaultWidths,
         widths: { ...savedWidths, ...previewWidth },
+        filled,
+        reportContent,
         resize,
         cancelResize: () => {
           previewWidth = {}
@@ -98,8 +130,7 @@
     }
   }
 
-  $: savedConfig = preference.find((it) => it.attachedTo === viewlet._id)?.config
-  $: config = savedConfig ?? viewlet.config.filter((field) => !defaultHiddenColumns.includes(columnKey(field)))
+  $: config = preference.find((it) => it.attachedTo === viewlet._id)?.config ?? viewlet.config
   $: listConfigurations = adjustableColumns ? { ...configurations, [tracker.class.Issue]: config } : configurations
 
   let list: List

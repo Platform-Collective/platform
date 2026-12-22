@@ -90,6 +90,7 @@ test.describe('Tracker sub-issues tests', () => {
     const titleBox = await titleHeading.boundingBox()
     const cellBox = await titleCell.boundingBox()
     expect(titleBox?.width).toBeCloseTo(cellBox?.width ?? 0, 0)
+    expect(titleBox?.width).toBeGreaterThan(200)
 
     const identifierSeparator = identifier.getByRole('separator')
     await expect(identifierSeparator).toBeVisible()
@@ -129,10 +130,13 @@ test.describe('Tracker sub-issues tests', () => {
     const settings = issuesDetailsPage.buttonAddSubIssue().locator('..').getByTestId('btn-viewSetting')
     await settings.click()
     const menu = page.locator('.viewlet-settings')
-    await menu.locator('.menu-item', { hasText: 'Due date' }).locator('label.toggle').click()
+    // Every column is enabled by default. A column without any value takes no space.
     await expect(group.locator('.column-header [data-column-key="subdueDate"]')).toHaveCount(0)
+    await expect(menu.locator('.menu-item', { hasText: 'Due date' }).locator('input')).toBeChecked()
+    await menu.locator('.menu-item', { hasText: 'Assignee' }).locator('label.toggle').click()
+    await expect(group.locator('.column-header [data-column-key="assignee"]')).toHaveCount(0)
     await menu.getByText('Restore defaults', { exact: true }).click()
-    await expect(group.locator('.column-header [data-column-key="subdueDate"]')).toBeVisible()
+    await expect(group.locator('.column-header [data-column-key="assignee"]')).toBeVisible()
     await page.keyboard.press('Escape')
 
     await page.setViewportSize({ width: 390, height: 844 })

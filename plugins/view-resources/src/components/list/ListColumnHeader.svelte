@@ -8,6 +8,7 @@
     columnFlex,
     columnKey,
     columnWidth,
+    hasColumnContent,
     listColumns,
     MAX_COLUMN_WIDTH,
     minimumRowWidth,
@@ -20,7 +21,7 @@
   export let layout: ListColumnLayout
 
   const id = generateId()
-  $: columns = listColumns(model, groupByKey, layout)
+  $: columns = listColumns(model, groupByKey, layout).filter((field) => hasColumnContent(columnKey(field), layout))
 </script>
 
 <div
