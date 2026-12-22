@@ -69,6 +69,7 @@
   export let fullWidth = false
 
   export let useDirectAttachDelete = false
+  export let retainDraftUploads = false
   export let boundary: HTMLElement | undefined = undefined
 
   let progress = false
@@ -210,9 +211,14 @@
     }
   }
 
-  async function saveAttachment(doc: Attachment, objectId: Ref<Doc> | undefined, op?: TxOperations): Promise<void> {
+  async function saveAttachment(
+    doc: Attachment,
+    objectId: Ref<Doc> | undefined,
+    op?: TxOperations,
+    deferCompletion = false
+  ): Promise<void> {
     if (space === undefined || objectId === undefined || _class === undefined) return
-    newAttachments.delete(doc._id)
+    if (!deferCompletion) newAttachments.delete(doc._id)
     await (op ?? client).addCollection(
       attachment.class.Attachment,
       space,
@@ -269,13 +275,13 @@
         'attachments'
       )
       dispatch('detached', attachment._id)
-    } else {
+    } else if (!retainDraftUploads) {
       await deleteFile(attachment.file)
     }
   }
 
   onDestroy(() => {
-    if (!saved && !shouldSaveDraft) {
+    if (!retainDraftUploads && !saved && !shouldSaveDraft) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
         if (attachment !== undefined) {
@@ -289,7 +295,7 @@
     if (draftKey) {
       DraftController.remove(draftKey)
     }
-    if (removeFiles) {
+    if (removeFiles && !retainDraftUploads) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
         if (attachment !== undefined) {
@@ -313,22 +319,33 @@
     }
   }
 
-  export async function createAttachments(_id: Ref<Doc> | undefined = objectId, op?: TxOperations): Promise<void> {
+  /** Keep staged files in the draft when the caller still needs to commit the transaction. */
+  export async function createAttachments(
+    _id: Ref<Doc> | undefined = objectId,
+    op?: TxOperations,
+    deferCompletion = false
+  ): Promise<void> {
     if (saved) {
       return
     }
-    saved = true
-    const promises: Promise<any>[] = []
+    if (!deferCompletion) saved = true
+    const promises: Promise<void>[] = []
     newAttachments.forEach((p) => {
       const attachment = attachments.get(p)
       if (attachment !== undefined) {
-        promises.push(saveAttachment(attachment, _id, op))
+        promises.push(saveAttachment(attachment, _id, op, deferCompletion))
       }
     })
     removedAttachments.forEach((p) => {
       promises.push(deleteAttachment(p))
     })
     await Promise.all(promises)
+    if (!deferCompletion) completeAttachments()
+  }
+
+  /** Release the draft after its attachment records are confirmed. */
+  export function completeAttachments(): void {
+    saved = true
     removeDraft(false)
     newAttachments.clear()
     removedAttachments.clear()

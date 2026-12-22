@@ -175,12 +175,13 @@ export function loadCreateIssueForm (
     makeCollabId: jest.fn(),
     createMarkup: async () => 'markup',
     descriptionBox: {
+      getAttachments: () => Array.from(attachments.values()),
       createAttachments: async (id: Ref<Issue>, op: ReturnType<typeof client.apply>) => {
         for (const [fileId, file] of attachments) {
           await op.addCollection(attachmentClass, space, id, issueClass, 'attachments', file, fileId)
         }
-        attachments.clear()
       },
+      completeAttachments: () => attachments.clear(),
       removeDraft: jest.fn()
     },
     subIssuesComponent: { save: saveChildren },

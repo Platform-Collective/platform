@@ -547,7 +547,8 @@
     return left.length === ids.size && left.every((id) => ids.has(id))
   }
 
-  async function requireMatchingDraft(saved: Issue, sent: IssueSentContent, staged: Attachment[]): Promise<Issue> {
+  async function requireMatchingDraft(saved: Issue, sent: IssueSentContent): Promise<Issue> {
+    const staged = descriptionBox?.getAttachments() ?? []
     if (
       sent.project !== _space ||
       sent.values !== formValues() ||
@@ -593,7 +594,6 @@
     )
 
     draftController.remove()
-    descriptionBox?.removeDraft(false)
     isAssigneeTouched = false
     const d1 = Date.now()
     const analyticsProps = await docCreateManager.getAnalyticsProps(project, value)
@@ -632,24 +632,15 @@
       const attempts = object.sent ?? []
       const previous = attempts.at(-1)
       const _id: Ref<Issue> = previous?.id ?? generateId()
-      // The attachment editor consumes its staging queue when it builds the transaction.
-      // Keep those records with the sent attempt so a failed write can stage them again.
-      const staged = new Map(attachments)
-      for (const file of previous?.attachments ?? []) {
-        if (!staged.has(file._id) && object.removedStagedAttachments?.includes(file._id) !== true) {
-          staged.set(file._id, file)
-        }
-      }
-      const stagedFiles = Array.from(staged.values())
-
       if (previous !== undefined) {
         const saved = await findCreatedIssue(_id, attempts)
         if (saved === false) {
           throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
         }
         if (saved !== undefined) {
-          const confirmed = await requireMatchingDraft(saved.issue, saved.sent, stagedFiles)
+          const confirmed = await requireMatchingDraft(saved.issue, saved.sent)
           committed = true
+          descriptionBox?.completeAttachments()
           await finishCreatedIssue(_id, confirmed, currentProject)
           return
         }
@@ -780,25 +771,8 @@
         }
       }
 
-      await descriptionBox?.createAttachments(_id, operations)
-      if (previous !== undefined) {
-        const queued = new Set(
-          operations.txes.filter((tx) => tx.objectClass === attachment.class.Attachment).map((tx) => tx.objectId)
-        )
-        for (const file of stagedFiles) {
-          if (!queued.has(file._id)) {
-            await operations.addCollection(
-              attachment.class.Attachment,
-              _space,
-              _id,
-              tracker.class.Issue,
-              'attachments',
-              file,
-              file._id
-            )
-          }
-        }
-      }
+      const stagedFiles = descriptionBox?.getAttachments() ?? []
+      await descriptionBox?.createAttachments(_id, operations, true)
       for (const file of copied.attachments) {
         await operations.addCollection(
           attachment.class.Attachment,
@@ -846,9 +820,10 @@
         if (found === undefined || found === false) {
           throw denied ?? new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
         }
-        saved = await requireMatchingDraft(found.issue, found.sent, stagedFiles)
+        saved = await requireMatchingDraft(found.issue, found.sent)
       }
       committed = true
+      descriptionBox?.completeAttachments()
 
       await finishCreatedIssue(_id, saved ?? value, currentProject, result)
     } catch (err: any) {
@@ -1151,6 +1126,7 @@
         focusIndex={2}
         objectId={object._id}
         {shouldSaveDraft}
+        retainDraftUploads={object.sent !== undefined}
         _class={tracker.class.Issue}
         space={_space}
         alwaysEdit
@@ -1171,11 +1147,6 @@
         on:attach={(ev) => {
           if (ev.detail.action === 'saved') {
             object.attachments = ev.detail.value
-          }
-        }}
-        on:detached={({ detail }) => {
-          if (object.sent?.at(-1)?.attachments.some((file) => file._id === detail) === true) {
-            object.removedStagedAttachments = [...(object.removedStagedAttachments ?? []), detail]
           }
         }}
         on:attachments={(ev) => {
