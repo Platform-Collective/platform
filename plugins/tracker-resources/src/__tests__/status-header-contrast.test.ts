@@ -28,7 +28,7 @@ interface ColourDefinition {
   name: string
   background: string
 }
-type Component = new (options: { target: HTMLElement; props?: Record<string, unknown> }) => Mounted
+type Component = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => Mounted
 
 const tracker = resolve(__dirname, '..')
 const task = resolve(__dirname, '../../../task-resources/src')
