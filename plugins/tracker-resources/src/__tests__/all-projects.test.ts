@@ -2,6 +2,7 @@
 
 import { SortingOrder, type AccountUuid } from '@hcengineering/core'
 import type { Project } from '@hcengineering/tracker'
+import { applyColumnSettings, serializeColumnSettings, type ColumnSetting } from '../../../view-resources/src/column-settings'
 
 import {
   filterProjects,
@@ -9,7 +10,8 @@ import {
   normalizeProjectColumns,
   projectFilterCounts,
   projectMatchesSearch,
-  sortProjects
+  sortProjects,
+  type ProjectColumn
 } from '../all-projects'
 
 const ME = 'me' as AccountUuid
@@ -102,5 +104,35 @@ describe('project column preference migration', () => {
       { key: 'modifiedOn' }
     ])
     expect(normalizeProjectColumns(migrated, defaults)).toBe(migrated)
+  })
+})
+
+describe('saving project column settings', () => {
+  const projectColumn = { key: '', displayProps: { key: 'project', columnWidth: 0 } }
+  const membershipColumn = { key: '', displayProps: { key: 'membership', columnWidth: 120 } }
+  const defaults = [projectColumn, 'createdBy', membershipColumn]
+
+  it.each([
+    ['resized', { key: '', displayProps: { key: 'project', columnWidth: 280 } }],
+    ['legacy', { key: '', displayProps: { columnWidth: 280 } }]
+  ])('keeps the %s project column after toggling Created by and reopening settings', (_name, savedProject) => {
+    const saved = [membershipColumn, savedProject, 'createdBy']
+    const open = (config: ProjectColumn[]): ColumnSetting[] =>
+      applyColumnSettings(
+        defaults.map((value) => ({ type: 'attribute', value, enabled: true })),
+        normalizeProjectColumns(config, defaults),
+        true
+      )
+
+    const settings = open(saved)
+    const createdBy = settings.find(({ value }) => value === 'createdBy')
+    expect(createdBy).toBeDefined()
+    if (createdBy !== undefined) createdBy.enabled = false
+
+    const reloaded = open(serializeColumnSettings(settings))
+    expect(serializeColumnSettings(reloaded)).toEqual([
+      membershipColumn,
+      { key: '', displayProps: { key: 'project', columnWidth: 280 } }
+    ])
   })
 })

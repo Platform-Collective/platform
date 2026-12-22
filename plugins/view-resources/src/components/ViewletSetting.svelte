@@ -33,6 +33,7 @@
   import view from '../plugin'
   import { isDefaultHidden, withoutDefaultHidden } from '../defaultHidden'
   import { buildConfigLookup, canResolveAttribute, getKeyLabel } from '../utils'
+  import { applyColumnSettings, serializeColumnSettings } from '../column-settings'
   import ViewletClassSettings from './ViewletClassSettings.svelte'
 
   export let viewlet: Viewlet
@@ -451,7 +452,7 @@
       await addAssociations(result, viewlet.attachTo, preference)
     }
 
-    return preference === undefined ? result : setStatus(result, preference)
+    return preference === undefined ? result : applyColumnSettings(result, preference.config, viewlet.configOptions?.sortable === true)
   }
 
   async function upsertViewletPreference(
@@ -526,19 +527,7 @@
   }
 
   async function save(viewletId: Ref<Viewlet>, items: Array<Config | AttributeConfig>): Promise<void> {
-    const configValues = items.filter(
-      (p) =>
-        p.value !== undefined &&
-        ((p.type === 'divider' && typeof p.value === 'object' && p.value.displayProps?.grow) ||
-          (p.type === 'attribute' && (p as AttributeConfig).enabled))
-    )
-    const config = configValues.map((p) => {
-      const value = p.value as string | BuildModelKey
-      if (typeof value === 'string' && value.startsWith('custom')) {
-        return { key: value, displayProps: { optional: true } }
-      }
-      return value
-    })
+    const config = serializeColumnSettings(items)
     const selectedViewlet = viewlets.find((it) => it._id === viewletId)
     const previousSourceConfig =
       preferences.find((p) => p.attachedTo === viewletId)?.config ?? selectedViewlet?.config ?? []
@@ -557,24 +546,6 @@
     }
   }
 
-  function setStatus(result: Config[], preference: ViewletPreference): Config[] {
-    for (const key of result) {
-      if (!isAttribute(key)) continue
-      const index = preference.config.findIndex((p) => deepEqual(p, key.value))
-      key.enabled = index !== -1
-      key.order = index !== -1 ? index : undefined
-    }
-    if (viewlet.configOptions?.sortable) {
-      result.sort((a, b) => {
-        if (!isAttribute(a) || !isAttribute(b)) return 0
-        if (a.order === undefined && b.order === undefined) return 0
-        if (a.order === undefined) return 1
-        if (b.order === undefined) return -1
-        return a.order - b.order
-      })
-    }
-    return result
-  }
 </script>
 
 <div class="selectPopup viewlet-settings" use:resizeObserver={() => dispatch('changeContent')}>
