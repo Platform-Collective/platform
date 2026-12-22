@@ -18,6 +18,7 @@ import core, {
   type Ref,
   type Space,
   type Tx,
+  type TxApplyIf,
   type TxCreateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
@@ -327,6 +328,34 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
     return { _id, class: DOCUMENT, attributes: parent === undefined ? attributes : { ...attributes, parent } }
   }
 
+  async function submit (tx: Tx): Promise<void> {
+    const response = await fetch(`${urls[0]}/tx/${workspace}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(tx)
+    })
+    expect(response.status).toBe(200)
+    await response.json()
+  }
+
+  async function storedIds (ids: Ref<Doc>[]): Promise<Ref<Doc>[]> {
+    const stored = new Set((await load(DOCUMENT_DOMAIN, ids)).map(({ _id }) => _id))
+    return ids.filter((id) => stored.has(id))
+  }
+
+  /** Runs the operation once, after the checks of the next bulk group and right before the group is written. */
+  function beforeNextGroup (operation: () => Promise<void>): jest.SpyInstance {
+    const write = pipeline.tx.bind(pipeline)
+    let pending = true
+    return jest.spyOn(pipeline, 'tx').mockImplementation(async (txCtx, txes) => {
+      if (pending && txes.some((tx) => tx._class === core.class.TxApplyIf)) {
+        pending = false
+        await operation()
+      }
+      return await write(txCtx, txes)
+    })
+  }
+
   run('accepts documents only in a teamspace and below a parent of the same teamspace', async () => {
     const [top, child, other, late] = [generateId(), generateId(), generateId(), generateId()]
     // Parents of the same group, of an earlier group and of an earlier request.
@@ -367,19 +396,78 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
       { space: otherTeamspace, documents: [page(other, ROOT)] },
       { space: otherTeamspace, documents: [page(stray, child)] }
     ])
-    const remove = new TxFactory(SOCIAL_ID).createTxRemoveDoc(DOCUMENT, teamspace, top)
-    const response = await fetch(`${urls[0]}/tx/${workspace}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(remove)
-    })
-    expect(response.status).toBe(200)
-    await response.json()
+    await submit(new TxFactory(SOCIAL_ID).createTxRemoveDoc(DOCUMENT, teamspace, top))
     expect(await load(DOCUMENT_DOMAIN, [top, child, grandchild])).toEqual([])
     // Everything that the server accepted for the other teamspace has to survive the removal.
     const kept = result.slice(1).flatMap(({ ids }) => ids ?? [])
     expect((await load(DOCUMENT_DOMAIN, kept)).map(({ _id }) => _id).sort(compare)).toEqual([...kept].sort(compare))
     expect(result.map(({ status }) => status)).toEqual(['acknowledged', 'acknowledged', 'invalid'])
+  })
+
+  run('keeps a document whose parent moved to another teamspace after the check', async () => {
+    const [parent, child] = [generateId(), generateId()]
+    const factory = new TxFactory(SOCIAL_ID)
+    expect((await post('moved-parent', [{ space: teamspace, documents: [page(parent, ROOT)] }]))[0].status).toBe(
+      'acknowledged'
+    )
+    const spy = beforeNextGroup(async () => {
+      await submit(factory.createTxUpdateDoc(DOCUMENT, teamspace, parent, { space: otherTeamspace }))
+    })
+    try {
+      const result = await post('moved-parent-child', [{ space: teamspace, documents: [page(child, parent)] }])
+      expect(result).toEqual([{ status: 'acknowledged', ids: [child] }])
+    } finally {
+      spy.mockRestore()
+    }
+    expect((await load(DOCUMENT_DOMAIN, [parent]))[0].space).toBe(otherTeamspace)
+
+    await submit(factory.createTxRemoveDoc(DOCUMENT, otherTeamspace, parent))
+    expect(await storedIds([parent, child])).toEqual([child])
+  })
+
+  run('keeps a document whose parent was created in another teamspace after the check', async () => {
+    const [parent, child] = [generateId(), generateId()]
+    const spy = beforeNextGroup(async () => {
+      const other = await post('competing-parent', [{ space: otherTeamspace, documents: [page(parent, ROOT)] }], urls[1])
+      expect(other[0].status).toBe('acknowledged')
+    })
+    try {
+      const group = { space: teamspace, documents: [page(parent, ROOT), page(child, parent)] }
+      expect(await post('competing', [group])).toEqual([{ status: 'unknown', attemptedIds: [parent, child] }])
+    } finally {
+      spy.mockRestore()
+    }
+    // MongoDB stores the child although the ID of its parent is taken. The SQL databases reject the whole group.
+    const children = dbUrl?.startsWith('mongodb') === true ? [child] : []
+    expect(await storedIds([parent, child])).toEqual([parent, ...children])
+
+    await submit(new TxFactory(SOCIAL_ID).createTxRemoveDoc(DOCUMENT, otherTeamspace, parent))
+    expect(await storedIds([parent, child])).toEqual(children)
+  })
+
+  run('removes a whole tree after it moved to another teamspace', async () => {
+    const [top, child, grandchild, sibling] = [generateId(), generateId(), generateId(), generateId()]
+    const created = await post('moved-tree', [
+      {
+        space: teamspace,
+        documents: [page(top, ROOT), page(child, top), page(grandchild, child), page(sibling, ROOT)]
+      }
+    ])
+    expect(created[0].status).toBe('acknowledged')
+
+    // The move dialog updates the document first and then all documents below it in one apply.
+    const factory = new TxFactory(SOCIAL_ID)
+    await submit(factory.createTxUpdateDoc(DOCUMENT, teamspace, top, { space: otherTeamspace, parent: ROOT }))
+    const updates = [child, grandchild].map((id) =>
+      factory.createTxUpdateDoc(DOCUMENT, teamspace, id, { space: otherTeamspace })
+    )
+    const apply: TxApplyIf = factory.createTxApplyIf(core.space.Tx, top, [], [], updates, undefined)
+    await submit(apply)
+    const moved = await load(DOCUMENT_DOMAIN, [top, child, grandchild])
+    expect(moved.map(({ space }) => space)).toEqual([otherTeamspace, otherTeamspace, otherTeamspace])
+
+    await submit(factory.createTxRemoveDoc(DOCUMENT, otherTeamspace, top))
+    expect(await storedIds([top, child, grandchild, sibling])).toEqual([sibling])
   })
 
   run('does not create a document twice when a repeat arrives after its receipt was dropped', async () => {
