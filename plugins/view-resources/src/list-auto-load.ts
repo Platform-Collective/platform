@@ -1,9 +1,22 @@
 // SPDX-License-Identifier: EPL-2.0
 
-export const GROUP_INITIAL_SIZE = 50
+/** Rows added per step, and the default for a list without grouping. */
+export const LIST_PAGE_SIZE = 50
+/** The size applies to every group, so grouped lists start small and have an upper limit. */
+export const GROUP_INITIAL_SIZE = 20
+export const GROUP_MAX_SIZE = 500
 export const TABLE_INITIAL_SIZE = 200
 export const INITIAL_LIST_SIZE_KEY = 'initialListSize'
 export const INITIAL_LIST_SIZES = [50, 100, 200, 250, 500, 1000, 2000, 5000]
+
+export const GROUP_INITIAL_SIZES = [GROUP_INITIAL_SIZE, ...INITIAL_LIST_SIZES.filter((size) => size <= GROUP_MAX_SIZE)]
+
+/** Initial number of rows per group, or for the whole list if it is not grouped. */
+export function getInitialRows (value: unknown, grouped: boolean): number {
+  if (!grouped) return getInitialListSize(value, LIST_PAGE_SIZE)
+  // A larger size may be stored from a time without grouping.
+  return Math.min(getInitialListSize(value, GROUP_INITIAL_SIZE), GROUP_MAX_SIZE)
+}
 
 export function getInitialListSize (value: unknown, fallback: number, usePreference = true): number {
   if (!usePreference) return fallback

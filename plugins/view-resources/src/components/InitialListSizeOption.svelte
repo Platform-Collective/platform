@@ -3,15 +3,14 @@
 <script lang="ts">
   import { DropdownLabels, Label } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
-  import { INITIAL_LIST_SIZES, getInitialListSize } from '../list-auto-load'
+  import { INITIAL_LIST_SIZES } from '../list-auto-load'
   import view from '../plugin'
 
-  export let selected: unknown
-  export let fallback: number
+  export let selected: number
+  export let options: number[] = INITIAL_LIST_SIZES
 
   const dispatch = createEventDispatcher<{ selected: string }>()
-  const sizes = INITIAL_LIST_SIZES.map((value) => ({ id: String(value), label: String(value) }))
-  $: value = String(getInitialListSize(selected, fallback))
+  $: sizes = options.map((value) => ({ id: String(value), label: String(value) }))
 </script>
 
 <div class="antiCard-menu__item">
@@ -21,7 +20,7 @@
     kind="regular"
     size="medium"
     items={sizes}
-    selected={value}
+    selected={String(selected)}
     width="10rem"
     justify="left"
     dataId="initialListSize"

@@ -52,10 +52,11 @@
     removeDragPreview,
     rollbackCategoryDrop
   } from './category-drag'
+  import { isGrouped } from '../../viewOptions'
   import ListHeader from './ListHeader.svelte'
   import ListItem from './ListItem.svelte'
 
-  import { GROUP_INITIAL_SIZE, INITIAL_LIST_SIZE_KEY, autoLoadMore, getInitialListSize } from '../../list-auto-load'
+  import { INITIAL_LIST_SIZE_KEY, LIST_PAGE_SIZE, autoLoadMore, getInitialRows } from '../../list-auto-load'
 
   export let category: PrimitiveType | AggregateValue
   export let headerComponent: AttributeModel | undefined
@@ -114,7 +115,8 @@
   let loading = false
   $: initialLimit = !lastLevel
     ? undefined
-    : (singleCategoryLimit ?? getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], GROUP_INITIAL_SIZE))
+    : ((singleCat ? singleCategoryLimit : undefined) ??
+      getInitialRows(viewOptions[INITIAL_LIST_SIZE_KEY], isGrouped(viewOptions.groupBy)))
   let limit: number | undefined
   $: setInitialLimit(initialLimit)
 
@@ -192,7 +194,7 @@
   const dispatch = createEventDispatcher()
 
   function loadNextPage(): void {
-    if (!loading && limit !== undefined) limit += GROUP_INITIAL_SIZE
+    if (!loading && limit !== undefined) limit += LIST_PAGE_SIZE
   }
 
   function limitGroup(items: Doc[], limit: number | undefined): Doc[] {
@@ -202,9 +204,7 @@
 
   function initCollapsed(singleCat: boolean, lastLevel: boolean, level: number): void {
     if (localStorage.getItem(categoryCollapseKey) === null) {
-      const foldLimit = lastLevel
-        ? autoFoldLimit
-        : ((level === 0 ? singleCategoryLimit : undefined) ?? GROUP_INITIAL_SIZE)
+      const foldLimit = lastLevel ? autoFoldLimit : ((level === 0 ? singleCategoryLimit : undefined) ?? LIST_PAGE_SIZE)
       collapsed =
         (!disableHeader && !singleCat && itemProj.length > foldLimit / (level + 1)) ||
         parentCategories > 10 ||

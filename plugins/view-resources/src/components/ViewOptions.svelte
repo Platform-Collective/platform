@@ -5,12 +5,19 @@
   import { createEventDispatcher } from 'svelte'
   import view from '../plugin'
   import { buildConfigLookup, canResolveAttribute, getKeyLabel } from '../utils'
-  import { isDropdownType, isToggleType, noCategory } from '../viewOptions'
+  import { isDropdownType, isGrouped, isToggleType, noCategory } from '../viewOptions'
   import { SortingOrder } from '@hcengineering/core'
   import { hasOrderDirection, reverseOrder, selectOrder } from '../orderDirection'
   import IconUpDown from './icons/UpDown.svelte'
 
-  import { GROUP_INITIAL_SIZE, INITIAL_LIST_SIZE_KEY, TABLE_INITIAL_SIZE } from '../list-auto-load'
+  import {
+    GROUP_INITIAL_SIZES,
+    INITIAL_LIST_SIZES,
+    INITIAL_LIST_SIZE_KEY,
+    TABLE_INITIAL_SIZE,
+    getInitialListSize,
+    getInitialRows
+  } from '../list-auto-load'
   import InitialListSizeOption from './InitialListSizeOption.svelte'
 
   export let viewlet: Viewlet
@@ -36,7 +43,11 @@
     allowInitialListSize &&
     !hideGroupingAndOrdering &&
     [view.viewlet.List, view.viewlet.Table, view.viewlet.RelationshipTable].includes(viewlet.descriptor)
-  $: initialSize = viewlet.descriptor === view.viewlet.List ? GROUP_INITIAL_SIZE : TABLE_INITIAL_SIZE
+  $: isList = viewlet.descriptor === view.viewlet.List
+  $: grouped = isGrouped(viewOptions.groupBy)
+  $: initialSize = isList
+    ? getInitialRows(viewOptions[INITIAL_LIST_SIZE_KEY], grouped)
+    : getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], TABLE_INITIAL_SIZE)
 
   const groups =
     viewOptions.groupBy[viewOptions.groupBy.length - 1] === noCategory ||
@@ -183,8 +194,8 @@
   {/if}
   {#if showInitialListSize}
     <InitialListSizeOption
-      selected={viewOptions[INITIAL_LIST_SIZE_KEY]}
-      fallback={initialSize}
+      selected={initialSize}
+      options={isList && grouped ? GROUP_INITIAL_SIZES : INITIAL_LIST_SIZES}
       on:selected={({ detail }) => {
         viewOptions[INITIAL_LIST_SIZE_KEY] = detail
         dispatch('update', { key: INITIAL_LIST_SIZE_KEY, value: detail })

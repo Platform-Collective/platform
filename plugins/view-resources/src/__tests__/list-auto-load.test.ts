@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { autoLoadMore, getInitialListSize } from '../list-auto-load'
+import { GROUP_INITIAL_SIZES, INITIAL_LIST_SIZES, autoLoadMore, getInitialListSize, getInitialRows } from '../list-auto-load'
 
 describe('list pagination', () => {
   it('accepts configured page sizes and retains the calling view default for unsupported values', () => {
@@ -9,6 +9,21 @@ describe('list pagination', () => {
     for (const unsupported of [undefined, null, '', 125, true, Infinity, '5001']) {
       expect(getInitialListSize(unsupported, 200)).toBe(200)
     }
+  })
+
+  it('starts with 20 rows per group and with 50 rows without grouping', () => {
+    expect(getInitialRows(undefined, true)).toBe(20)
+    expect(getInitialRows(undefined, false)).toBe(50)
+  })
+
+  it('limits the size to 500 per group and keeps larger sizes without grouping', () => {
+    expect(getInitialRows('500', true)).toBe(500)
+    for (const stored of ['1000', '2000', '5000']) {
+      expect(getInitialRows(stored, true)).toBe(500)
+      expect(getInitialRows(stored, false)).toBe(Number(stored))
+    }
+    expect(Math.max(...GROUP_INITIAL_SIZES)).toBe(500)
+    expect(Math.max(...INITIAL_LIST_SIZES)).toBe(5000)
   })
 
   it('keeps the table default when the view renders without a paging footer', () => {
