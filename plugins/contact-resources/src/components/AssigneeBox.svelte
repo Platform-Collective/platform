@@ -114,6 +114,8 @@
       ev.stopPropagation()
 
       const trigger = ev.currentTarget instanceof HTMLButtonElement ? ev.currentTarget : undefined
+      const anchor = container
+      const initialRect = anchor.getBoundingClientRect()
       showPopup(
         AssigneePopup,
         {
@@ -129,7 +131,7 @@
           titleDeselect
         },
         !$$slots.content
-          ? { getBoundingClientRect: () => container.getBoundingClientRect() }
+          ? { getBoundingClientRect: () => (anchor.isConnected ? anchor.getBoundingClientRect() : initialRect) }
           : getEventPositionElement(ev),
         (result) => {
           if (result === null) {
