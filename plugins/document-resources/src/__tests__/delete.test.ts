@@ -83,6 +83,18 @@ describe('countSubdocuments', () => {
     ])
   })
 
+  it('loads only the identifiers', async () => {
+    const findAll = jest.fn().mockResolvedValue([])
+
+    await countSubdocuments({ findAll } as unknown as Client, [makeDocument('root')])
+
+    expect(findAll).toHaveBeenCalledWith(
+      document.class.Document,
+      { parent: { $in: ['root'] } },
+      { showArchived: true, projection: { _id: 1 } }
+    )
+  })
+
   it('returns zero without querying for an empty selection', async () => {
     const client = { findAll: jest.fn() } as unknown as Client
 
