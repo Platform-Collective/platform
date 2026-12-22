@@ -847,9 +847,16 @@ async function performOrganizationContactSynchronization (
       existingMembers.splice(existing, 1)
       return
     }
-    await ops.client.addCollection(contact.class.Member, organization.space, organization._id, organization._class, 'members', {
-      contact: member
-    })
+    await ops.client.addCollection(
+      contact.class.Member,
+      organization.space,
+      organization._id,
+      organization._class,
+      'members',
+      {
+        contact: member
+      }
+    )
   }
   for (const doc of contacts.documents) {
     await addMember(doc)
