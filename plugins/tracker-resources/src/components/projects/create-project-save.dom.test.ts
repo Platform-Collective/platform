@@ -66,7 +66,18 @@ async function settle (): Promise<void> {
 
 let mounted: MountedComponent | undefined
 
-function openForm (): Form {
+type Services = Pick<Form, 'operations' | 'createMixin' | 'findAllPage' | 'showPopup'>
+
+// The components are compiled once. Their services change with every form.
+let CreateProject: ComponentConstructor
+let services: Services
+const editors = new Map<string, (accounts: string[]) => void>()
+
+beforeAll(() => {
+  CreateProject = compileForm()
+}, 60_000)
+
+function compileForm (): ComponentConstructor {
   const runtime = componentRuntime()
   const stub = (name: string, source: string): unknown =>
     runtime.evaluate(source, resolve(__dirname, `CreateProjectSave${name}.svelte`)).default
@@ -87,7 +98,6 @@ function openForm (): Form {
     'Toggle',
     '<script>export let id = ""; export let on = false</script><input type="checkbox" {id} bind:checked={on} />'
   )
-  const editors = new Map<string, (accounts: string[]) => void>()
   runtime.modules.set('account-editors', { editors })
   const AccountArrayEditor = stub(
     'AccountArrayEditor',
@@ -100,27 +110,15 @@ function openForm (): Form {
     </script>`
   )
 
-  const operations = {
-    createDoc: jest.fn().mockResolvedValue(undefined),
-    commit: jest.fn().mockResolvedValue({ result: true }),
-    notMatch: jest.fn().mockReturnThis()
-  }
-  const createMixin = jest.fn().mockResolvedValue(undefined)
-  // By default the server returns what was written.
-  const findAllPage = jest.fn(async () => {
-    const [_id, , , mixin, attributes] = createMixin.mock.calls[0]
-    return { docs: [{ _id, [mixin]: attributes }] }
-  })
   const client = {
-    apply: () => operations,
-    createMixin,
-    findAllPage,
+    apply: () => services.operations,
+    createMixin: async (...args: unknown[]) => await services.createMixin(...args),
+    findAllPage: async (...args: unknown[]) => await services.findAllPage(...args),
     getHierarchy: () => ({
       as: (doc: Record<string, unknown>, mixin: string) => doc[mixin] ?? {},
       clone: (value: unknown) => (Array.isArray(value) ? [...value] : value)
     })
   }
-  const showPopup = jest.fn()
   const presentation = ids()
 
   runtime.modules.set('@hcengineering/platform', platform)
@@ -143,7 +141,7 @@ function openForm (): Form {
     getPlatformColorDef: () => ({ icon: 'color' }),
     getPlatformColorForTextDef: () => ({ icon: 'color' }),
     resizeObserver: () => {},
-    showPopup,
+    showPopup: (...args: unknown[]) => services.showPopup(...args),
     themeStore: store({ dark: false })
   })
   const Card = runtime.load(
@@ -168,7 +166,7 @@ function openForm (): Form {
     default: ids(),
     AccountRole: { Guest: 'Guest' },
     SortingOrder: { Ascending: 1 },
-    generateId: jest.fn(() => `project-${operations.createDoc.mock.calls.length + 1}`),
+    generateId: () => `project-${services.operations.createDoc.mock.calls.length + 1}`,
     getCurrentAccount: () => ({ uuid: 'account' }),
     notEmpty: (value: unknown) => value != null,
     setWorkspaceGuestAutoJoinRoles: (roles: string[]) => roles
@@ -206,7 +204,25 @@ function openForm (): Form {
     normalizeHoursPerDay: () => undefined
   })
 
-  const CreateProject = runtime.load(resolve(__dirname, 'CreateProject.svelte')).default as ComponentConstructor
+  return runtime.load(resolve(__dirname, 'CreateProject.svelte')).default as ComponentConstructor
+}
+
+function openForm (): Form {
+  const operations = {
+    createDoc: jest.fn().mockResolvedValue(undefined),
+    commit: jest.fn().mockResolvedValue({ result: true }),
+    notMatch: jest.fn().mockReturnThis()
+  }
+  const createMixin = jest.fn().mockResolvedValue(undefined)
+  // By default the server returns what was written.
+  const findAllPage = jest.fn(async () => {
+    const [_id, , , mixin, attributes] = createMixin.mock.calls[0]
+    return { docs: [{ _id, [mixin]: attributes }] }
+  })
+  const showPopup = jest.fn()
+  services = { operations, createMixin, findAllPage, showPopup }
+  editors.clear()
+
   const target = document.createElement('div')
   document.body.append(target)
   mounted = new CreateProject({ target, props: { fixedProjectType: 'workflow' } })
@@ -331,12 +347,12 @@ describe('role assignments of a new project', () => {
     return form
   }
 
-  function expectRolesReported (form: Form): void {
+  function expectRolesReported (form: Form, message: string): void {
     expect(form.closed).toHaveBeenCalledTimes(1)
     expect(form.showPopup).toHaveBeenCalledTimes(1)
     expect(form.showPopup).toHaveBeenLastCalledWith(
       'MessageBox',
-      expect.objectContaining({ message: 'ProjectRolesNotSavedDescription' })
+      expect.objectContaining({ message })
     )
     expect(form.createMixin).toHaveBeenCalledTimes(1)
     expect(form.operations.commit).toHaveBeenCalledTimes(1)
@@ -355,21 +371,23 @@ describe('role assignments of a new project', () => {
   })
 
   it.each([
-    ['the project has no roles', [{ _id: 'project-1' }]],
-    ['a member is missing', [{ _id: 'project-1', 'target-class': { lead: ['account'] } }]],
-    ['the project is not returned', []]
-  ])('reports roles that were accepted but not stored: %s', async (_, docs) => {
+    ['has no roles', [{ _id: 'project-1' }]],
+    ['misses a member', [{ _id: 'project-1', 'target-class': { lead: ['account'] } }]]
+  ])('reports roles that were accepted but not saved when the stored project %s', async (_, docs) => {
     const form = await formWithRole()
     form.findAllPage.mockResolvedValueOnce({ docs })
     await form.save()
-    expectRolesReported(form)
+    expectRolesReported(form, 'ProjectRolesNotSavedDescription')
   })
 
-  it('reports roles that could not be read back', async () => {
+  it.each([
+    ['the read fails', async () => await Promise.reject(new Error('connection lost'))],
+    ['the project is not returned', async () => ({ docs: [] })]
+  ])('reports roles as not confirmed when %s', async (_, read) => {
     const form = await formWithRole()
-    form.findAllPage.mockRejectedValueOnce(new Error('connection lost'))
+    form.findAllPage.mockImplementationOnce(read)
     await form.save()
-    expectRolesReported(form)
+    expectRolesReported(form, 'ProjectRolesNotConfirmedDescription')
   })
 
   it('writes the roles and members chosen at the time of saving', async () => {
@@ -390,7 +408,7 @@ describe('role assignments of a new project', () => {
     expect(form.showPopup).not.toHaveBeenCalled()
   })
 
-  it('closes without a message when the creator cannot see the private project', async () => {
+  it('reports roles as not confirmed when the creator cannot see the private project', async () => {
     const form = openForm()
     await form.type('project-title', 'Website')
     await form.assign('Owners', ['colleague'])
@@ -407,8 +425,7 @@ describe('role assignments of a new project', () => {
     })
     expect(form.createMixin.mock.calls[0][4]).toEqual({ lead: ['colleague'] })
     expect(form.findAllPage).not.toHaveBeenCalled()
-    expect(form.closed).toHaveBeenCalledTimes(1)
-    expect(form.showPopup).not.toHaveBeenCalled()
+    expectRolesReported(form, 'ProjectRolesNotConfirmedDescription')
   })
 
   it('does not read the project back when no role was selected', async () => {

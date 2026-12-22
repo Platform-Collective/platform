@@ -401,20 +401,27 @@
     return result
   }
 
+  /** Compares the selected roles with the server. Undefined when they cannot be compared. */
   async function areRolesStored(
     projectId: Ref<Project>,
     projectData: Pick<Project, 'private' | 'members'>,
     targetClass: ProjectType['targetClass'],
     assignment: RolesAssignment
-  ): Promise<boolean> {
+  ): Promise<boolean | undefined> {
     const selected = Object.entries(assignment).filter(([, assigned]) => (assigned?.length ?? 0) > 0)
     if (selected.length === 0) return true
-    // A private project is not visible to a creator who is no member, so there is nothing to compare with.
-    if (projectData.private && !projectData.members.includes(getCurrentAccount().uuid)) return true
+    // The server does not show a private project to a creator who is no member.
+    if (projectData.private && !projectData.members.includes(getCurrentAccount().uuid)) return undefined
     // Pages are read from the server, findOne could answer from the local query cache.
-    const { docs } = await client.findAllPage(tracker.class.Project, { _id: projectId }, { limit: 1 })
-    if (docs.length === 0) return false
-    const stored: RolesAssignment = hierarchy.as(docs[0], targetClass) as any
+    let created: Project | undefined
+    try {
+      const { docs } = await client.findAllPage(tracker.class.Project, { _id: projectId }, { limit: 1 })
+      created = docs[0]
+    } catch (err: any) {
+      Analytics.handleError(err)
+    }
+    if (created === undefined) return undefined
+    const stored: RolesAssignment = hierarchy.as(created, targetClass) as any
     return selected.every(([role, assigned]) =>
       deepEqual([...(stored[role as Ref<Role>] ?? [])].sort(), [...(assigned ?? [])].sort())
     )
@@ -447,7 +454,7 @@
       })
       if (!created) return
 
-      let rolesSaved = false
+      let rolesSaved: boolean | undefined = false
       try {
         // Add space type's mixin with roles assignments
         await client.createMixin(projectId, tracker.class.Project, core.space.Space, targetClass, assignment)
@@ -458,10 +465,13 @@
 
       close(projectId)
       // The project exists, so saving the form again would create a second one.
-      if (!rolesSaved) {
+      if (rolesSaved !== true) {
+        const unconfirmed = rolesSaved === undefined
         showPopup(MessageBox, {
-          label: tracker.string.ProjectRolesNotSaved,
-          message: tracker.string.ProjectRolesNotSavedDescription,
+          label: unconfirmed ? tracker.string.ProjectRolesNotConfirmed : tracker.string.ProjectRolesNotSaved,
+          message: unconfirmed
+            ? tracker.string.ProjectRolesNotConfirmedDescription
+            : tracker.string.ProjectRolesNotSavedDescription,
           canSubmit: false
         })
       }
