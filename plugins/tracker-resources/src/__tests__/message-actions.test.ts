@@ -177,7 +177,9 @@ describe('create issue message actions', () => {
       if (_id === card._id) return card
       return { ...card, _id, parentInfo: [{ _id: card._id, _class: card._class, title: card.title }] }
     })
-    jest.mocked(createMessagesQuery).mockReturnValue(communicationQuery as ReturnType<typeof createMessagesQuery>)
+    jest
+      .mocked(createMessagesQuery)
+      .mockReturnValue(communicationQuery as unknown as ReturnType<typeof createMessagesQuery>)
     jest.spyOn(hierarchy, 'isDerived').mockImplementation((objectClass, parentClass) => {
       return objectClass === parentClass
     })

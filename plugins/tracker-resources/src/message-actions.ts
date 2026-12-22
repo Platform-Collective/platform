@@ -217,7 +217,7 @@ const createIssueFromCommunicationMessage: MessageActionFunction = async (messag
         lastModified: (file.modified ?? file.created).getTime()
       }))
     const getAudience = async (): Promise<MessageCopyAudience | undefined> => {
-      const current = await client.findOne(card._class, { _id: card._id })
+      const current = await client.findOne<typeof card>(card._class, { _id: card._id })
       if (
         current === undefined ||
         current.space !== card.space ||
