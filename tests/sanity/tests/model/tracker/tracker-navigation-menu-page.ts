@@ -14,7 +14,9 @@ export class TrackerNavigationMenuPage extends CommonPage {
   yoursProjectsMenuSelector = '#navGroup-tree-projects'
   starredProjectsMenuSelector = '#navGroup-tree-stared'
 
-  buttonCreateProject = (): Locator => this.page.locator(this.yoursProjectsMenuSelector).locator('xpath=../button[1]')
+  yourProjectsHeader = (): Locator =>
+    this.page.locator(this.yoursProjectsMenuSelector).locator('xpath=..').locator(':scope > button.hulyNavGroup-header')
+
   projectButton = (projectName: string): Locator =>
     this.page
       .locator('button.hulyNavGroup-header')
@@ -50,10 +52,13 @@ export class TrackerNavigationMenuPage extends CommonPage {
   milestone = (): Locator => this.page.getByRole('link', { name: 'Milestones' })
   templates = (): Locator => this.page.getByRole('link', { name: 'Templates' })
 
-  createProjectButton = (): Locator => this.buttonCreateProject().locator('#tree-projects')
+  createProjectButton = (): Locator => this.yourProjectsHeader().locator('button#tree-projects')
+
+  createProjectFolderButton = (): Locator =>
+    this.yourProjectsHeader().getByRole('button', { name: 'Create folder', exact: true })
 
   async pressCreateProjectButton (): Promise<void> {
-    await this.buttonCreateProject().hover()
+    await this.yourProjectsHeader().hover()
     await this.createProjectButton().click()
   }
 
