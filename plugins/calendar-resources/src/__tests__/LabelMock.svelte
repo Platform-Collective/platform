@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import messages from '../../../calendar-assets/lang/en.json'
+  import * as messages from '../../../calendar-assets/lang/en.json'
 
   export let label: string
   export let params: Record<string, string> = {}
