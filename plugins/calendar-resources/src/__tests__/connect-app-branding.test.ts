@@ -1,10 +1,7 @@
-/** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { tick } from 'svelte'
-import ConnectApp from '../components/ConnectApp.svelte'
 
 jest.mock('@hcengineering/platform', () => ({
   getMetadata: (key: string) => key === 'PlatformTitle' ? 'Custom Product' : undefined
@@ -32,13 +29,29 @@ jest.mock('../plugin', () => ({
   }
 }))
 
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { location: { search: '', origin: 'https://calendar.example' }, opener: null }
+  })
+})
+
+afterAll(() => {
+  if (originalWindow === undefined) {
+    Reflect.deleteProperty(globalThis, 'window')
+  } else {
+    Object.defineProperty(globalThis, 'window', originalWindow)
+  }
+})
+
 test('renders the configured platform title in the return message', async () => {
-  const component = new ConnectApp({ target: document.body })
-  await tick()
+  const { default: ConnectApp } = await import('../components/ConnectApp.svelte')
 
-  expect(document.body.textContent).toContain('Close this tab and return to Custom Product.')
+  const { html } = ConnectApp.render()
 
-  component.$destroy()
+  expect(html).toContain('Close this tab and return to Custom Product.')
 })
 
 test('uses a title placeholder in every calendar language', () => {

@@ -25,7 +25,7 @@ module.exports = {
         return `<script>${code}</script>`
       })
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '')
-    const { js } = compile(input, { filename, generate: 'dom', css: 'external' })
+    const { js } = compile(input, { filename, generate: 'ssr', css: 'external' })
     return { code: transpile(js.code) }
   }
 }
