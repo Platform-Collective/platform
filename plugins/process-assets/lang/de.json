@@ -124,7 +124,7 @@
     "Filter": "Filter",
     "AllMatchValue": "Alle passenden Werte",
     "FirstMatchValue": "Erster passender Wert",
-    "ConfigLabel": "Prozesse",
+    "ConfigLabel": "Prozesskonfiguration",
     "ConfigDescription": "Prozesse definieren und Arbeitsabläufe automatisieren.",
     "RunProcessPermission": "Prozess ausführen",
     "CancelProcessPermission": "Prozess abbrechen",

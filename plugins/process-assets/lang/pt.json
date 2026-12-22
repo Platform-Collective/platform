@@ -126,7 +126,7 @@
     "Filter": "Filtrar",
     "AllMatchValue": "Todos os valores correspondentes",
     "FirstMatchValue": "Primeiro Valor Correspondente",
-    "ConfigLabel": "Processos",
+    "ConfigLabel": "Configuração de processos",
     "ConfigDescription": "Defina processos para automatizar fluxos de trabalho e processos de negócios.",
     "RunProcessPermission": "Executar processo",
     "CancelProcessPermission": "Cancelar processo",
