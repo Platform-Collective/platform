@@ -660,7 +660,10 @@ describe('bulk write HTTP', () => {
       if (account === userAccount) await blocked
       return await submit(ctx, tx)
     })
-    const pending = Array.from({ length: 17 }, async (_, index) => await post(`running-${index}`, { groups: [group()] }))
+    const pending = Array.from(
+      { length: 17 },
+      async (_, index) => await post(`running-${index}`, { groups: [group()] })
+    )
     const full = await Promise.race(pending)
     expect(full.status).toBe(429)
     expect(await full.json()).toEqual({ error: 'receipt_capacity' })

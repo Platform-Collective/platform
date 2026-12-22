@@ -79,7 +79,7 @@ describe('HttpBulkCreator', () => {
     return Array.from({ length: count }, () => ({
       _id: generateId(),
       class: CLASS,
-      attributes: { title: text } as unknown as BulkDocument['attributes']
+      attributes: { title: text }
     }))
   }
 

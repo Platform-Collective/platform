@@ -16,7 +16,6 @@ import core, {
   type Domain,
   type PersonId,
   type Ref,
-  type SocialId,
   type Space,
   type Tx,
   type TxCreateDoc,
@@ -147,13 +146,9 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
     const txes: Tx[] = [
       ...buildModel().getTxes(),
       ...[DOCUMENT, CARD_CLASS].map((_class) =>
-        model.createTxMixin<Class<Doc>, Class<Doc>>(
-          _class,
-          core.class.Class,
-          core.space.Model,
-          core.mixin.BulkCreate,
-          { enabled: true } as any
-        )
+        model.createTxMixin<Class<Doc>, Class<Doc>>(_class, core.class.Class, core.space.Model, core.mixin.BulkCreate, {
+          enabled: true
+        } as any)
       ),
       model.createTxCreateDoc(serverCore.class.Trigger, core.space.Model, {
         trigger: RENAME,
@@ -174,8 +169,9 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
       accountsUrl: '',
       queue: createDummyQueue()
     })
-    const socialId: SocialId = {
+    const socialId = {
       _id: SOCIAL_ID,
+      personUuid: USER,
       type: SocialIdType.EMAIL,
       value: 'bulk@example.test',
       key: buildSocialIdString({ type: SocialIdType.EMAIL, value: 'bulk@example.test' })
@@ -267,7 +263,7 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
     }
   }
 
-  async function load<T extends Doc> (domain: Domain, ids: Ref<T>[]): Promise<T[]> {
+  async function load<T extends Doc> (domain: Domain, ids: Ref<Doc>[]): Promise<T[]> {
     const storage = pipeline.context.lowLevelStorage
     if (storage === undefined) throw new Error('Expected storage access')
     return (await storage.load(ctx, domain, ids)) as T[]
@@ -282,7 +278,10 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
 
   run('acknowledges documents that a trigger changed and continues with the next group', async () => {
     const ids = [generateId(), generateId(), generateId()]
-    const result = await post('trigger', [documents(ids.slice(0, 2), 'Rename me'), documents(ids.slice(2), 'Rename me')])
+    const result = await post('trigger', [
+      documents(ids.slice(0, 2), 'Rename me'),
+      documents(ids.slice(2), 'Rename me')
+    ])
     expect(result).toEqual([
       { status: 'acknowledged', ids: ids.slice(0, 2) },
       { status: 'acknowledged', ids: ids.slice(2) }
@@ -299,9 +298,9 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
       { space: cardSpace, documents: [{ _id: child, class: CARD, attributes: { ...attributes, parent } }] }
     ]
     const result = await post('card', groups)
-    const [stored] = await load(CARD_DOMAIN, [child])
+    const [stored] = await load<Card>(CARD_DOMAIN, [child])
     expect(stored.parentInfo).toEqual([{ _id: parent, _class: CARD, title: 'Parent' }])
-    expect((await load(CARD_DOMAIN, [parent]))[0].children).toBe(1)
+    expect((await load<Card>(CARD_DOMAIN, [parent]))[0].children).toBe(1)
     expect(result).toEqual([
       { status: 'acknowledged', ids: [parent] },
       { status: 'acknowledged', ids: [child] }
@@ -334,7 +333,8 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
     for (let round = 0; round < 5; round++) {
       const ids = [generateId(), generateId(), generateId()]
       const results = await Promise.all(urls.map(async (url) => await post(`race-${round}`, [documents(ids)], url)))
-      expect((await load(DOCUMENT_DOMAIN, ids)).map(({ _id }) => _id).sort()).toEqual([...ids].sort())
+      expect((await load(DOCUMENT_DOMAIN, ids)).map(({ _id }) => _id)).toEqual(expect.arrayContaining(ids))
+      expect(await load(DOCUMENT_DOMAIN, ids)).toHaveLength(ids.length)
       // At most one request can claim the documents. The other one reports the collision.
       const statuses = results.map(([{ status }]) => status)
       expect(statuses.filter((status) => status === 'acknowledged').length).toBeLessThanOrEqual(1)
