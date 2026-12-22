@@ -278,7 +278,7 @@ export function resolveNotificationTypeEnabled (
   userSetting: Pick<NotificationTypeSetting, 'enabled'> | undefined,
   workspaceSetting: Pick<WorkspaceNotificationTypeSetting, 'enabled'> | undefined,
   providerDefaults: Array<
-  Pick<NotificationProviderDefaults, 'provider' | 'enabledTypes' | 'enabledTypesWithMail' | 'disabledTypesWithMail'>
+    Pick<NotificationProviderDefaults, 'provider' | 'enabledTypes' | 'enabledTypesWithMail' | 'disabledTypesWithMail'>
   >,
   mailConfigured?: boolean
 ): boolean {
