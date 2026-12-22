@@ -2,7 +2,7 @@
 
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import { getMessageLink } from '@hcengineering/chunter-resources'
-import { MessageType, type AttachmentID, type BlobAttachment, type Message } from '@hcengineering/communication-types'
+import { MessageType, type AttachmentID, type BlobAttachment, type Message, type Window } from '@hcengineering/communication-types'
 import type { Attachment } from '@hcengineering/attachment'
 import type { MessageActionFunction } from '@hcengineering/communication'
 import {
@@ -27,7 +27,7 @@ import {
   Severity,
   Status
 } from '@hcengineering/platform'
-import presentation, { createFileStorage, getClient } from '@hcengineering/presentation'
+import presentation, { createFileStorage, createMessagesQuery, getClient } from '@hcengineering/presentation'
 import { markupToJSON } from '@hcengineering/text'
 import { trackerId } from '@hcengineering/tracker'
 import type { ViewActionFunction } from '@hcengineering/view'
@@ -46,13 +46,18 @@ jest.mock('@hcengineering/presentation', () => ({
   default: jest.requireActual('@hcengineering/presentation/src/plugin').default,
   ...jest.requireActual('@hcengineering/presentation/src/file'),
   ...jest.requireActual('@hcengineering/presentation/src/file-blob'),
-  getClient: jest.fn()
+  getClient: jest.fn(),
+  createMessagesQuery: jest.fn()
 }))
 jest.mock('@hcengineering/presentation/src/filetypes', () => ({ getFileMetadata: jest.fn() }))
 jest.mock('@hcengineering/ui', () => ({
   getCurrentResolvedLocation: jest.fn(),
   locationToUrl: jest.fn(),
   showPopup: jest.fn()
+}))
+jest.mock('@hcengineering/contact-resources', () => ({
+  getPersonByPersonId: jest.fn(async () => null),
+  getSocialIdByPersonId: jest.fn(async () => null)
 }))
 jest.mock('@hcengineering/chunter-resources', () => ({ getMessageLink: jest.fn() }))
 
@@ -94,8 +99,24 @@ const message = {
   attachments: []
 } as unknown as Message
 
+function createMessageWindow (
+  messages: Message[],
+  hasNextPage: boolean = false,
+  loadNextPage: () => Promise<void> = async () => {}
+): Window<Message> {
+  return {
+    getResult: () => messages,
+    getTotal: () => messages.length,
+    loadNextPage,
+    loadPrevPage: async () => {},
+    hasNextPage: () => hasNextPage,
+    hasPrevPage: () => false
+  }
+}
+
 describe('create issue message actions', () => {
   const findAll = jest.fn()
+  const communicationQuery = { query: jest.fn(), unsubscribe: jest.fn() }
   const hierarchy = new Hierarchy()
   const client: Pick<ReturnType<typeof getClient>, 'findAll' | 'getHierarchy'> = {
     findAll,
@@ -130,6 +151,9 @@ describe('create issue message actions', () => {
     jest.mocked(locationToUrl).mockReturnValue('/workbench/workspace/inbox/card-id?message=source')
     jest.mocked(getClient).mockReturnValue(client as ReturnType<typeof getClient>)
     findAll.mockResolvedValue([])
+    jest
+      .mocked(createMessagesQuery)
+      .mockReturnValue(communicationQuery as unknown as ReturnType<typeof createMessagesQuery>)
     jest.spyOn(hierarchy, 'isDerived').mockReturnValue(true)
   })
 
@@ -206,6 +230,61 @@ describe('create issue message actions', () => {
       query: { message: encodeURIComponent(`${message.id}:${message.created.toISOString()}`) }
     })
     expect(findAll).not.toHaveBeenCalled()
+  })
+
+  it('uses each newly published window while loading communication reply pages', async () => {
+    const firstReply: Message = {
+      ...message,
+      id: 'first-reply' as Message['id'],
+      cardId: 'thread-id' as Message['cardId'],
+      content: 'First page reply',
+      creator: 'alice' as Message['creator']
+    }
+    const secondReply: Message = {
+      ...message,
+      id: 'second-reply' as Message['id'],
+      cardId: 'thread-id' as Message['cardId'],
+      content: 'Second page reply',
+      creator: 'bob' as Message['creator'],
+      created: new Date('2026-10-21T10:05:00Z')
+    }
+    const lastWindow = createMessageWindow([firstReply, secondReply])
+    let publish: ((result: Window<Message>) => void) | undefined
+    const loadNextPage = jest
+      .fn<Promise<void>, []>()
+      .mockImplementationOnce(async () => {
+        publish?.(lastWindow)
+      })
+      .mockRejectedValue(new Error('Attempted to load a stale window'))
+    const firstWindow = createMessageWindow([firstReply], true, loadNextPage)
+    communicationQuery.query.mockImplementation((_params: unknown, callback: (result: Window<Message>) => void) => {
+      publish = callback
+      callback(firstWindow)
+    })
+    const root: Message = {
+      ...message,
+      threads: [
+        {
+          cardId: message.cardId,
+          messageId: message.id,
+          threadId: 'thread-id' as Message['cardId'],
+          threadType: 'card:type:Thread' as Message['threads'][number]['threadType'],
+          repliesCount: 2,
+          lastReplyDate: secondReply.created,
+          repliedPersons: {}
+        }
+      ]
+    }
+
+    await createIssueFromCommunicationMessage(root, card)
+
+    const popupData = jest.mocked(showPopup).mock.calls[0][1] as unknown as {
+      initialData: { description: string }
+    }
+    const content = markupToJSON(popupData.initialData.description).content ?? []
+    expect(content.slice(0, -1)).toHaveLength(3)
+    expect(content[1]?.content?.[1]?.content?.[0]?.text).toBe('First page reply')
+    expect(content[2]?.content?.[1]?.content?.[0]?.text).toBe('Second page reply')
   })
 
   describe.each(['chat', 'communication'])('saving from %s', (kind) => {
