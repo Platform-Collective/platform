@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { generateFileId, getFileStorage } from '@hcengineering/presentation'
+import { calculateContentSha256, generateFileId, getFileStorage } from '@hcengineering/presentation'
 import { trackUpload } from '../store'
 import { uploadFiles } from '../utils'
 
@@ -22,6 +22,11 @@ jest.mock('@hcengineering/uploader', () => ({ toFileWithPath: (file: File) => fi
 jest.mock('../store', () => ({ trackUpload: jest.fn(), untrackUpload: jest.fn() }))
 
 type StorageUpload = ReturnType<typeof getFileStorage>['uploadFile']
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  jest.mocked(generateFileId).mockReset()
+})
 
 test('disposes of a stored file when cancellation wins before confirmation', async () => {
   jest.useFakeTimers()
@@ -60,7 +65,6 @@ test('disposes of a stored file when cancellation wins before confirmation', asy
 })
 
 test('keeps a file claimed by a confirmation that was pending during cancellation', async () => {
-  jest.clearAllMocks()
   jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('file-id')
   const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
   const deleteFile = jest.fn(async () => {})
@@ -94,7 +98,6 @@ test('keeps a file claimed by a confirmation that was pending during cancellatio
 
 test.each([false, true])('discards a failed or rejected confirmation (retry: %s)', async (retry) => {
   jest.useFakeTimers()
-  jest.clearAllMocks()
   jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('file-id').mockReturnValueOnce('retry-id')
   const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
   const deleteFile = jest.fn(async () => {})
@@ -122,4 +125,34 @@ test.each([false, true])('discards a failed or rejected confirmation (retry: %s)
     jest.runOnlyPendingTimers()
     jest.useRealTimers()
   }
+})
+
+test('hashes the original file once and aborts that hash on cancel', async () => {
+  jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('file-id')
+  const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
+  const deleteFile = jest.fn(async () => {})
+  jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)
+  let entered = (): void => {}
+  const hashing = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  jest.mocked(calculateContentSha256).mockImplementationOnce(async (_file, signal) => {
+    entered()
+    return await new Promise<string>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    })
+  })
+  const file = new File(['content'], 'file.txt', { type: 'text/plain' })
+  const onFileUploaded = jest.fn(async () => {})
+  const pending = uploadFiles([file], { onFileUploaded })
+  await hashing
+
+  jest.mocked(trackUpload).mock.calls[0][0].files.get('file-id')?.cancel?.()
+  await pending
+
+  expect(calculateContentSha256).toHaveBeenCalledTimes(1)
+  expect(calculateContentSha256).toHaveBeenCalledWith(file, expect.objectContaining({ aborted: true }))
+  expect(uploadFile.mock.calls[0][3]).not.toBe(file)
+  expect(onFileUploaded).not.toHaveBeenCalled()
+  expect(deleteFile).toHaveBeenCalledWith('workspace', 'workspace', 'file-id')
 })
