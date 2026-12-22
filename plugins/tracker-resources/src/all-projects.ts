@@ -3,6 +3,7 @@
 import { getObjectValue, SortingOrder, type AccountUuid, type Ref } from '@hcengineering/core'
 import type { Project } from '@hcengineering/tracker'
 import type { BuildModelKey } from '@hcengineering/view'
+import type { ProjectIssueSummary } from './all-projects-issues'
 
 export type ProjectColumn = string | BuildModelKey
 
@@ -111,9 +112,28 @@ function compareValues (left: unknown, right: unknown): number {
   return String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: 'base' })
 }
 
-export function sortProjects (projects: Project[], key: string, order: SortingOrder): Project[] {
+export function sortProjects (
+  projects: Project[],
+  key: string,
+  order: SortingOrder,
+  summaries?: ReadonlyMap<Ref<Project>, ProjectIssueSummary>
+): Project[] {
   const direction = order === SortingOrder.Descending ? -1 : 1
   const valueKey = key.endsWith('.length') ? key.slice(0, -7) : key
+  if (key === 'totalIssues' || key === 'lastActivity') {
+    function metric (project: Project): number | undefined {
+      const summary = summaries?.get(project._id)
+      if (summary?.state !== 'exact') return undefined
+      return key === 'totalIssues' ? summary.count : (summary.timestamp ?? 0)
+    }
+    return [...projects].sort((left, right) => {
+      const a = metric(left)
+      const b = metric(right)
+      const comparison = compareValues(a, b)
+      return (a === undefined || b === undefined ? comparison : direction * comparison) ||
+        left.name.localeCompare(right.name)
+    })
+  }
   return [...projects].sort((left, right) => {
     const a = getObjectValue(valueKey, left)
     const b = getObjectValue(valueKey, right)

@@ -182,6 +182,8 @@ import AllProjectsProjectPresenter from './components/projects/AllProjectsProjec
 import AllProjectsMembersPresenter from './components/projects/AllProjectsMembersPresenter.svelte'
 import AllProjectsOwnerPresenter from './components/projects/AllProjectsOwnerPresenter.svelte'
 import AllProjectsMembershipPresenter from './components/projects/AllProjectsMembershipPresenter.svelte'
+import AllProjectsTotalIssuesPresenter from './components/projects/AllProjectsTotalIssuesPresenter.svelte'
+import AllProjectsActivityPresenter from './components/projects/AllProjectsActivityPresenter.svelte'
 import ProjectPresenter from './components/projects/ProjectPresenter.svelte'
 import ProjectSpacePresenter from './components/projects/ProjectSpacePresenter.svelte'
 
@@ -512,6 +514,8 @@ export default async (): Promise<Resources> => ({
     AllProjectsMembersPresenter,
     AllProjectsOwnerPresenter,
     AllProjectsMembershipPresenter,
+    AllProjectsTotalIssuesPresenter,
+    AllProjectsActivityPresenter,
     ProjectSpacePresenter,
     IssueStatistics,
     StatusRefPresenter,

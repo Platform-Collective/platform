@@ -84,6 +84,20 @@ describe('all projects sorting and grouping', () => {
     ).toEqual(['new', 'old'])
   })
 
+  it('sorts by counts and activity while keeping unloaded projects last', () => {
+    const summaries = new Map([
+      [mine._id, { state: 'exact', count: 3, timestamp: 50 } as const],
+      [other._id, { state: 'exact', count: 7, timestamp: 20 } as const],
+      [archived._id, { state: 'exact', count: 0 } as const]
+    ])
+    expect(sortProjects(projects, 'totalIssues', SortingOrder.Descending, summaries)).toEqual([
+      other, mine, archived, favorite
+    ])
+    expect(sortProjects(projects, 'lastActivity', SortingOrder.Ascending, summaries)).toEqual([
+      archived, other, mine, favorite
+    ])
+  })
+
   it('places favorites first and does not duplicate membership groups', () => {
     const grouped = groupProjects([...projects], ME, new Set([favorite._id, other._id]))
     expect(grouped.map((group) => [group.id, group.projects.map((p) => p._id)])).toEqual([

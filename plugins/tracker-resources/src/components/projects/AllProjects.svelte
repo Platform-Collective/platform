@@ -60,10 +60,13 @@
     type ProjectFilter,
     type ProjectGroup
   } from '../../all-projects'
+  import { loadProjectIssueSummaries, type ProjectIssueSummary } from '../../all-projects-issues'
   import tracker from '../../plugin'
   import { canCreateProject } from '../../projectPermissions'
   import AllProjectsMembersPresenter from './AllProjectsMembersPresenter.svelte'
   import AllProjectsMembershipPresenter from './AllProjectsMembershipPresenter.svelte'
+  import AllProjectsActivityPresenter from './AllProjectsActivityPresenter.svelte'
+  import AllProjectsTotalIssuesPresenter from './AllProjectsTotalIssuesPresenter.svelte'
   import AllProjectsProjectPresenter from './AllProjectsProjectPresenter.svelte'
 
   export let icon: Asset | undefined = undefined
@@ -93,6 +96,11 @@
   let collapsedGroups = new Set<ProjectGroup>()
   let canCreate = false
   let modelGeneration = 0
+  let summaryGeneration = 0
+  let summaryTimer: ReturnType<typeof setTimeout> | undefined
+  let summaryIds: Ref<Project>[] = []
+  let summaryKey = ''
+  let issueSummaries = new Map<Ref<Project>, ProjectIssueSummary>()
   let createTitle = ''
   let pageAriaLabel = ''
   let resizeAriaLabel = ''
@@ -144,7 +152,8 @@
       ? undefined
       : getViewOptions(viewlet, $viewOptionStore, getDefaultViewOptions(viewlet.viewOptions))
   $: orderBy = viewOptions?.orderBy ?? (['name', SortingOrder.Ascending] as const)
-  $: sortedProjects = sortProjects(filteredProjects, orderBy[0], orderBy[1])
+  $: scheduleIssueSummaries(filteredProjects)
+  $: sortedProjects = sortProjects(filteredProjects, orderBy[0], orderBy[1], issueSummaries)
   $: sections = groupProjects(sortedProjects, me, favoriteIds)
   $: grouped = viewlet?.descriptor === view.viewlet.List
   $: compact = $deviceInfo.isMobile || (contentWidth !== undefined && contentWidth < 700)
@@ -180,6 +189,41 @@
         canCreate = false
       })
   })
+
+  function scheduleIssueSummaries(displayed: Project[]): void {
+    const ids = displayed
+      .filter((project) => project.members.includes(me))
+      .map((project) => project._id)
+      .sort()
+    const key = ids.join('\u0000')
+    if (key === summaryKey) return
+    summaryKey = key
+    summaryIds = ids
+    summaryGeneration++
+    if (summaryTimer !== undefined) clearTimeout(summaryTimer)
+    issueSummaries = new Map()
+    if (ids.length > 0) {
+      summaryTimer = setTimeout(() => {
+        void refreshIssueSummaries()
+      }, 250)
+    }
+  }
+
+  async function refreshIssueSummaries(): Promise<void> {
+    if (document.visibilityState !== 'visible' || summaryIds.length === 0) return
+    if (summaryTimer !== undefined) clearTimeout(summaryTimer)
+    const generation = ++summaryGeneration
+    const isCurrent = (): boolean => generation === summaryGeneration
+    const summaries = await loadProjectIssueSummaries(client, summaryIds, isCurrent)
+    if (isCurrent()) issueSummaries = summaries
+  }
+
+  function issueSummary(
+    project: Project,
+    summaries: ReadonlyMap<Ref<Project>, ProjectIssueSummary>
+  ): ProjectIssueSummary | undefined {
+    return project.members.includes(me) ? summaries.get(project._id) : { state: 'hidden' }
+  }
 
   function showError(): void {
     showPopup(MessageBox, { label: tracker.string.AllProjects, message: tracker.string.ProjectActionFailed })
@@ -289,6 +333,18 @@
   }
 
   let stopResize: (() => void) | undefined
+  onMount(() => {
+    function onVisibilityChange(): void {
+      void refreshIssueSummaries()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      if (summaryTimer !== undefined) clearTimeout(summaryTimer)
+      summaryGeneration++
+    }
+  })
+
   onDestroy(() => stopResize?.())
 
   function resizeColumn(event: PointerEvent, attribute: AttributeModel): void {
@@ -460,6 +516,8 @@
                       />
                       <div class="card-details">
                         <AllProjectsMembersPresenter object={project} />
+                        <AllProjectsTotalIssuesPresenter summary={issueSummary(project, issueSummaries)} />
+                        <AllProjectsActivityPresenter summary={issueSummary(project, issueSummaries)} />
                         <AllProjectsMembershipPresenter object={project} />
                       </div>
                     </div>
@@ -481,6 +539,8 @@
                   />
                   <div class="card-details">
                     <AllProjectsMembersPresenter object={project} />
+                    <AllProjectsTotalIssuesPresenter summary={issueSummary(project, issueSummaries)} />
+                    <AllProjectsActivityPresenter summary={issueSummary(project, issueSummaries)} />
                     <AllProjectsMembershipPresenter object={project} />
                   </div>
                 </div>
@@ -540,18 +600,22 @@
               >
                 {#each models as attribute (columnId(attribute))}
                   <div class="project-column project-value" role="cell" style={columnStyle(attribute)}>
-                    <svelte:component
-                      this={attribute.presenter}
-                      value={columnValue(attribute, project)}
-                      object={project}
-                      type={attribute.attribute?.type}
-                      space={project.space}
-                      {favoriteIds}
-                      {...attribute.props}
-                      readonly
-                      disabled
-                      on:toggleFavorite={(event) => void toggleFavorite(event.detail)}
-                    />
+                    {#if columnId(attribute) === 'totalIssues' || columnId(attribute) === 'lastActivity'}
+                      <svelte:component this={attribute.presenter} summary={issueSummary(project, issueSummaries)} />
+                    {:else}
+                      <svelte:component
+                        this={attribute.presenter}
+                        value={columnValue(attribute, project)}
+                        object={project}
+                        type={attribute.attribute?.type}
+                        space={project.space}
+                        {favoriteIds}
+                        {...attribute.props}
+                        readonly
+                        disabled
+                        on:toggleFavorite={(event) => void toggleFavorite(event.detail)}
+                      />
+                    {/if}
                   </div>
                 {/each}
               </div>
@@ -670,7 +734,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.75rem;
     padding-left: 2rem;
   }
   .group-header {

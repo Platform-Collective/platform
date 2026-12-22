@@ -1006,6 +1006,20 @@ export function defineViewlets (builder: Builder): void {
       displayProps: { columnWidth: 144 }
     },
     {
+      key: '',
+      label: tracker.string.TotalIssues,
+      presenter: tracker.component.AllProjectsTotalIssuesPresenter,
+      sortingKey: 'totalIssues',
+      displayProps: { key: 'totalIssues', columnWidth: 112, defaultHidden: true }
+    },
+    {
+      key: '',
+      label: tracker.string.LastActivity,
+      presenter: tracker.component.AllProjectsActivityPresenter,
+      sortingKey: 'lastActivity',
+      displayProps: { key: 'lastActivity', columnWidth: 152, defaultHidden: true }
+    },
+    {
       key: 'owners',
       label: tracker.string.ProjectResponsible,
       presenter: tracker.component.AllProjectsOwnerPresenter,
