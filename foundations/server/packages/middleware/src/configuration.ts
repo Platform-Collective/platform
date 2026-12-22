@@ -68,7 +68,7 @@ export class ConfigurationMiddleware extends BaseMiddleware implements Middlewar
       return (tx as TxCreateDoc<WorkspaceThemeDoc>).attributes.theme !== undefined
     }
     if (tx._class === core.class.TxUpdateDoc) {
-      const update = tx as TxUpdateDoc<WorkspaceThemeDoc>
+      const update = tx as TxUpdateDoc<WorkspaceThemeDoc> & { operations: { $rename?: Record<string, string> } }
       return (
         TxProcessor.txHasUpdate(update, 'theme') || Object.values(update.operations.$rename ?? {}).includes('theme')
       )

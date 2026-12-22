@@ -127,6 +127,8 @@ describe('workspace theme authorization', () => {
     const account = makeAccount(AccountRole.User)
     const middleware = await makeMiddleware()
     const factory = new TxFactory(AUTHOR)
+    const rename = factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {})
+    Object.assign(rename.operations, { $rename: { identificationColor: 'themeBackup' } })
     const txes = [
       factory.createTxCreateDoc(
         WORKSPACE_SETTING,
@@ -137,9 +139,7 @@ describe('workspace theme authorization', () => {
       factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
         identificationColor: '#3364e2'
       }),
-      factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
-        $rename: { identificationColor: 'themeBackup' }
-      })
+      rename
     ]
     for (const tx of txes) {
       await expect(middleware.tx(makeContext(account), [tx])).resolves.toEqual({})
