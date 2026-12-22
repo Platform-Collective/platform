@@ -19,10 +19,10 @@
         : summary?.state === 'limited'
           ? tracker.string.IssueMetricsLimited
           : summary?.state === 'error'
-          ? tracker.string.IssueSummaryFailed
-          : summary?.state === 'exact'
-            ? undefined
-            : view.string.Loading
+            ? tracker.string.IssueSummaryFailed
+            : summary?.state === 'exact'
+              ? undefined
+              : view.string.Loading
 </script>
 
 <span class="activity" data-testid="project-last-activity" use:tooltip={{ label: tooltipLabel }}>
