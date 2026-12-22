@@ -682,13 +682,13 @@ function parseColor (token: string): ParsedColor | undefined {
     if (hex.length !== 3 && hex.length !== 6 && hex.length !== 8) return undefined
     return { ...hexToRgb(token), alpha: hex.length === 8 ? parseInt(hex.slice(6), 16) / 255 : 1 }
   }
-  const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*(%)?\s*)?\)$/i.exec(token)
+  const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)(%)?\s*)?\)$/i.exec(token)
   if (rgb === null) return undefined
   const color = {
     r: Number(rgb[1]),
     g: Number(rgb[2]),
     b: Number(rgb[3]),
-    alpha: rgb[4] === undefined ? 1 : parseFloat(rgb[4]) / (rgb[5] === undefined ? 1 : 100)
+    alpha: rgb[4] === undefined ? 1 : Number(rgb[4]) / (rgb[5] === undefined ? 1 : 100)
   }
   return Number.isNaN(color.r + color.g + color.b + color.alpha) ? undefined : color
 }
