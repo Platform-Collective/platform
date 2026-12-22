@@ -20,6 +20,7 @@
   import { isViewSettingEnabled, hideUserNamesSettingId, viewSettingsStore } from '../../settings'
 
   export let tooltipLabel: IntlString | undefined = undefined
+  export let senderFallback: IntlString | undefined = undefined
   export let person: Person | undefined = undefined
   export let socialId: SocialID
   export let date: Date
@@ -36,6 +37,7 @@
 <PreviewTemplate
   {tooltipLabel}
   {person}
+  {senderFallback}
   {socialId}
   {date}
   {color}

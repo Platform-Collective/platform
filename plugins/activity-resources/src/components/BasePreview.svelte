@@ -14,15 +14,18 @@
 -->
 
 <script lang="ts">
+  import { getContext } from 'svelte'
+  import { readable, type Readable } from 'svelte/store'
   import { ComponentExtensions, getClient, LiteMessageViewer } from '@hcengineering/presentation'
   import { Person } from '@hcengineering/contact'
-  import { Avatar, getPersonByPersonIdCb, SystemAvatar } from '@hcengineering/contact-resources'
+  import { Avatar, getPersonByPersonId, getPersonByPersonIdCb, SystemAvatar } from '@hcengineering/contact-resources'
   import core, { PersonId, Doc, Timestamp } from '@hcengineering/core'
   import { Icon, Label, resizeObserver, TimeSince, tooltip } from '@hcengineering/ui'
   import { Asset, getEmbeddedLabel, IntlString } from '@hcengineering/platform'
   import activity, { ActivityMessage, ActivityMessagePreviewType } from '@hcengineering/activity'
   import { classIcon, DocNavLink } from '@hcengineering/view-resources'
   import { markupToText } from '@hcengineering/text'
+  import { activityPreviewSenderFallback, type ActivityPreviewSenderFallback } from '../types'
 
   export let message: ActivityMessage | undefined = undefined
   export let text: string | undefined = undefined
@@ -47,14 +50,32 @@
   let person: Person | undefined = undefined
 
   let width: number
+  let lookupVersion = 0
+
+  const previewSender =
+    getContext<Readable<ActivityPreviewSenderFallback | undefined>>(activityPreviewSenderFallback) ?? readable(undefined)
+
+  $: senderFallback =
+    headerObject === undefined && $previewSender?.messageId === message?._id ? $previewSender?.label : undefined
+  $: hasSenderFallback = senderFallback !== undefined
+  $: visiblePerson = !hasSenderFallback || person?.name.trim() ? person : undefined
 
   $: isCompact = width < limit
-  $: if (account !== undefined) {
-    getPersonByPersonIdCb(account, (p) => {
-      person = p ?? undefined
-    })
-  } else {
-    person = undefined
+  $: updatePerson(type === 'full' ? account : undefined, hasSenderFallback)
+
+  function updatePerson(account: PersonId | undefined, hasSenderFallback: boolean): void {
+    const version = ++lookupVersion
+    if (account === undefined || hasSenderFallback) person = undefined
+    if (account === undefined) return
+
+    const report = (result: Readonly<Person> | null): void => {
+      if (version === lookupVersion) person = result ?? undefined
+    }
+    if (hasSenderFallback) {
+      void getPersonByPersonId(account).then(report, () => report(null))
+    } else {
+      getPersonByPersonIdCb(account, report)
+    }
   }
 
   export function onActionsOpened(): void {
@@ -68,8 +89,10 @@
 
   $: if (headerObject !== undefined) {
     tooltipLabel = header ?? client.getHierarchy().getClass(headerObject._class).label
-  } else if (person !== undefined) {
-    tooltipLabel = getEmbeddedLabel(person.name)
+  } else if (visiblePerson !== undefined) {
+    tooltipLabel = getEmbeddedLabel(visiblePerson.name)
+  } else if (senderFallback !== undefined) {
+    tooltipLabel = senderFallback
   } else {
     tooltipLabel = core.string.System
   }
@@ -104,18 +127,18 @@
   <!--}}-->
   <span class="left overflow-label">
     {#if type === 'full'}
-      <div class="header">
+      <div class="header" class:withSenderFallback={hasSenderFallback}>
         <span class="icon" use:tooltip={{ label: tooltipLabel }}>
           {#if headerObject}
             <Icon icon={headerIcon ?? classIcon(client, headerObject._class) ?? activity.icon.Activity} size="small" />
-          {:else if person}
-            <Avatar size="card" {person} name={person.name} />
+          {:else if visiblePerson}
+            <Avatar size="card" person={visiblePerson} name={visiblePerson.name} />
           {:else}
             <SystemAvatar size="card" />
           {/if}
         </span>
 
-        {#if !isCompact}
+        {#if !isCompact || hasSenderFallback}
           {#if headerObject}
             <DocNavLink object={headerObject} colorInherit>
               <Label
@@ -123,8 +146,22 @@
                 params={headerParams}
               />
             </DocNavLink>
-          {:else if person}
-            <ComponentExtensions extension={activity.extension.ActivityEmployeePresenter} props={{ person }} />
+          {:else if hasSenderFallback}
+            <span class="overflow-label">
+              {#if visiblePerson}
+                <ComponentExtensions
+                  extension={activity.extension.ActivityEmployeePresenter}
+                  props={{ person: visiblePerson }}
+                />
+              {:else if senderFallback !== undefined}
+                <Label label={senderFallback} />
+              {/if}
+            </span>
+          {:else if visiblePerson}
+            <ComponentExtensions
+              extension={activity.extension.ActivityEmployeePresenter}
+              props={{ person: visiblePerson }}
+            />
           {:else}
             <Label label={core.string.System} />
           {/if}
@@ -251,6 +288,11 @@
     gap: var(--spacing-0_5);
     font-weight: 500;
     color: var(--global-primary-TextColor);
+  }
+
+  .withSenderFallback {
+    min-width: 0;
+    max-width: 60%;
   }
 
   .icon {
