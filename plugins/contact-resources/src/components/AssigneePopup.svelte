@@ -87,7 +87,7 @@
       [searchField]: { $like: nameSearch.like },
       _id: { ...(typeof docQuery?._id === 'object' ? docQuery._id : {}), $nin: ignoreUsers }
     },
-    { ...(options ?? {}), limit: 200, sort: { name: 1 } }
+    { ...(options ?? {}), limit: 200, sort: { name: 1 }, total: true }
   )
   $: void loadCategories(queryResult, nameSearch.matches, searchField, categories, selected)
 
@@ -132,6 +132,7 @@
     }
 
     try {
+      // Both request paths ask for a total. A negative total therefore signals a failed read.
       if (result.total < 0) {
         contacts = []
         loadFailed = true

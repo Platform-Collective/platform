@@ -21,7 +21,7 @@
   import { Component, Issue, TrackerEvents } from '@hcengineering/tracker'
   import { ButtonKind, ButtonSize, IconSize, Label, TooltipAlignment } from '@hcengineering/ui'
   import { Analytics } from '@hcengineering/analytics'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount } from 'svelte'
 
   import { hasIssueAssignee } from '../../issue-field-requirements'
   import tracker from '../../plugin'
@@ -50,28 +50,36 @@
 
   $: docs = Array.isArray(_object) ? _object : [_object]
   $: cdocs = docs.filter((d) => '_class' in d) as Doc[]
+  $: identity =
+    cdocs.length > 0 && cdocs.length === docs.length
+      ? JSON.stringify(cdocs.map((doc) => [doc._class, doc._id]).sort())
+      : _object
+
+  let actionIdentity: unknown
+  onMount(() => {
+    actionIdentity = identity
+  })
 
   const client = getClient()
   const dispatch = createEventDispatcher<{ change: Ref<Person> | null, close: void }>()
   let progress = false
 
-  const handleAssigneeChanged = async (newAssignee: Ref<Person> | undefined | null) => {
-    if (newAssignee === undefined || (!Array.isArray(_object) && _object?.assignee === newAssignee)) {
-      return
-    }
+  function canChangeAssignee(newAssignee: Ref<Person> | null): boolean {
+    if (readonly || progress) return false
+    const rules = getDocRules<Employee>(cdocs, 'assignee')
+    return rules !== undefined && !rules.disableEdit && (newAssignee !== null || !rules.disableUnset)
+  }
+
+  async function handleAssigneeChanged(newAssignee: Ref<Person> | null): Promise<void> {
+    const target = _object
+    if (!Array.isArray(target) && target.assignee === newAssignee) return
+
     progress = true
     const ops = client.apply()
-    if (Array.isArray(_object)) {
-      for (const p of _object) {
-        if ('_class' in p) {
-          Analytics.handleEvent(TrackerEvents.IssueSetAssignee, { issue: p.identifier ?? p._id })
-          await ops.update(p, { assignee: newAssignee })
-        }
-      }
-    } else {
-      if ('_class' in _object) {
-        Analytics.handleEvent(TrackerEvents.IssueSetAssignee, { issue: _object.identifier ?? _object._id })
-        await ops.update(_object, { assignee: newAssignee })
+    for (const doc of Array.isArray(target) ? [...target] : [target]) {
+      if ('_class' in doc) {
+        Analytics.handleEvent(TrackerEvents.IssueSetAssignee, { issue: doc.identifier ?? doc._id })
+        await ops.update(doc, { assignee: newAssignee })
       }
     }
 
@@ -164,19 +172,16 @@
       {categories}
       icon={contact.icon.Person}
       selected={sel}
-      allowDeselect={true}
+      allowDeselect={rulesQuery?.disableUnset !== true}
       titleDeselect={undefined}
       loading={progress}
-      on:close={(evt) => {
-        const result = evt.detail
-        if (result === null) {
-          handleAssigneeChanged(null)
-        } else if (result === undefined) {
+      on:close={({ detail }) => {
+        if (detail === undefined || actionIdentity !== identity) {
           dispatch('close')
-        } else if (result._id !== value) {
-          value = result._id
-          handleAssigneeChanged(result._id)
+          return
         }
+        const next = detail?._id ?? null
+        if (canChangeAssignee(next)) void handleAssigneeChanged(next)
       }}
     />
   {:else}
@@ -187,6 +192,8 @@
       </span>
     {/if}
     <AssigneeBox
+      {identity}
+      canChange={canChangeAssignee}
       docQuery={query}
       {focusIndex}
       label={tracker.string.Assignee}
@@ -200,7 +207,8 @@
       {width}
       {short}
       {shrink}
-      {readonly}
+      readonly={readonly || rulesQuery?.disableEdit === true || progress}
+      allowDeselect={rulesQuery?.disableUnset !== true}
       {shouldShowName}
       {showStatus}
       showNavigate={false}

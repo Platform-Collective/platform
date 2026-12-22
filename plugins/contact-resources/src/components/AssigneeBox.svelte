@@ -35,7 +35,7 @@
   import { themeStore } from '@hcengineering/theme'
   import view from '@hcengineering/view'
   import { openDoc } from '@hcengineering/view-resources'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
   import { PersonLabelTooltip, getPersonByPersonRefStore } from '..'
   import { AssigneeCategory } from '../assignee'
   import AssigneePopup from './AssigneePopup.svelte'
@@ -70,6 +70,8 @@
   export let id: string | undefined = undefined
   export let short: boolean = false
   export let showStatus = false
+  export let identity: unknown = undefined
+  export let canChange: ((assignee: Ref<Person> | null) => boolean) | undefined = undefined
 
   const icon = IconPerson
 
@@ -107,6 +109,10 @@
   $: void updateSelected(value, $personByRefStore)
 
   const mgr = getFocusManager()
+  let destroyed = false
+  onDestroy(() => {
+    destroyed = true
+  })
 
   function _click(ev: MouseEvent): void {
     if (!readonly) {
@@ -114,6 +120,7 @@
       ev.stopPropagation()
 
       const trigger = ev.currentTarget instanceof HTMLButtonElement ? ev.currentTarget : undefined
+      const openedIdentity = identity
       const anchor = container
       const initialRect = anchor.getBoundingClientRect()
       showPopup(
@@ -134,13 +141,14 @@
           ? { getBoundingClientRect: () => (anchor.isConnected ? anchor.getBoundingClientRect() : initialRect) }
           : getEventPositionElement(ev),
         (result) => {
-          if (result === null) {
-            value = null
-            selected = undefined
-            dispatch('change', null)
-          } else if (result !== undefined && result._id !== value) {
-            value = result._id
-            dispatch('change', result._id as Ref<Person>)
+          if (destroyed || identity !== openedIdentity) return
+          if (!readonly && result !== undefined) {
+            const next = result === null ? null : (result._id as Ref<Person>)
+            if ((next !== null || allowDeselect) && next !== value && (canChange?.(next) ?? true)) {
+              value = next
+              if (next === null) selected = undefined
+              dispatch('change', next)
+            }
           }
           if (trigger?.isConnected === true) {
             trigger.focus()
@@ -191,6 +199,7 @@
         {avatarSize}
         tooltipLabels={showTooltip}
         showPopup={false}
+        disabled
         shouldShowName={false}
         shouldShowPlaceholder
         {showStatus}
