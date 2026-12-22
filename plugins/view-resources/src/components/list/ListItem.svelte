@@ -93,7 +93,9 @@
   $: columns = $columnLayout === undefined ? [] : listColumns(columnModel ?? model, groupByKey, $columnLayout)
   $: layout = $columnLayout
   $: shownColumns =
-    layout === undefined ? [] : columns.filter((field) => hasColumnContent(columnKey(field), layout as ListColumnLayout))
+    layout === undefined
+      ? []
+      : columns.filter((field) => hasColumnContent(columnKey(field), layout as ListColumnLayout))
   $: columnFields = columnModel === undefined ? undefined : new Map(model.map((field) => [columnKey(field), field]))
   let showOverflow = false
   $: overflowFields =
