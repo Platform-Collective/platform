@@ -94,6 +94,7 @@
     "OpenParent": "Üst sorunu aç",
     "SubIssues": "Alt sorunlar",
     "SubIssuesList": "Alt sorunlar ({subIssues})",
+    "SubIssuesListProgress": "Alt sorunlar ({completed}/{total})",
     "OpenSubIssues": "Alt sorunları aç",
     "AddSubIssues": "Alt sorun ekle",
     "BlockedBy": "Engelleyen",

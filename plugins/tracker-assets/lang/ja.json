@@ -94,6 +94,7 @@
     "OpenParent": "親イシューを開く",
     "SubIssues": "子イシュー",
     "SubIssuesList": "子イシュー ({subIssues})",
+    "SubIssuesListProgress": "子イシュー ({completed}/{total})",
     "OpenSubIssues": "子イシューを開く",
     "AddSubIssues": "子イシューを追加",
     "BlockedBy": "ブロックされている",

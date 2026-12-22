@@ -96,6 +96,7 @@
     "OpenParent": "Übergeordnete Aufgabe öffnen",
     "SubIssues": "Unteraufgaben",
     "SubIssuesList": "Unteraufgaben ({subIssues})",
+    "SubIssuesListProgress": "Unteraufgaben ({completed}/{total})",
     "OpenSubIssues": "Unteraufgaben öffnen",
     "AddSubIssues": "Unteraufgabe hinzufügen",
     "LinkExistingSubIssue": "Bestehende Aufgabe verknüpfen…",

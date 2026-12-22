@@ -94,6 +94,7 @@
     "OpenParent": "Apri issue genitore",
     "SubIssues": "Subissue",
     "SubIssuesList": "Subissue ({subIssues})",
+    "SubIssuesListProgress": "Subissue ({completed}/{total})",
     "OpenSubIssues": "Apri subissue",
     "AddSubIssues": "Aggiungi subissue",
     "BlockedBy": "Bloccato da",
