@@ -14,6 +14,7 @@
 // limitations under the License.
 //
 import { BaseConfig } from '@hcengineering/mail-common'
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenvConfig } from 'dotenv'
 import { IntegrationVersion } from './types'
 
@@ -69,7 +70,7 @@ const config: Config = (() => {
     Port: parseNumber(process.env[envMap.Port]) ?? 8087,
     AccountsURL: process.env[envMap.AccountsURL],
     ServiceID: process.env[envMap.ServiceID] ?? 'gmail-service',
-    Secret: process.env[envMap.Secret],
+    Secret: requireTokenSecret(process.env[envMap.Secret], envMap.Secret),
     Credentials: process.env[envMap.Credentials],
     WATCH_TOPIC_NAME: process.env[envMap.WATCH_TOPIC_NAME],
     InitLimit: parseNumber(process.env[envMap.InitLimit]) ?? 50,

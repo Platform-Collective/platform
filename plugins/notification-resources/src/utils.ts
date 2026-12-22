@@ -72,6 +72,7 @@ import { getObjectLinkId, parseLinkId } from '@hcengineering/view-resources'
 import type { LocationData } from '@hcengineering/workbench'
 import { get, writable } from 'svelte/store'
 
+import { isBravePushRegistrationFailure } from './brave-push'
 import { isDesktopClient } from './desktop'
 import { InboxNotificationsClientImpl } from './inboxNotificationsClient'
 import { getDocNotifyLevelValues } from './notifyLevelOptions'
@@ -786,7 +787,12 @@ export function pushAvailable (): boolean {
   )
 }
 
-export type PushSubscribeResult = 'success' | 'permission_denied' | 'network_error' | 'not_supported'
+export type PushSubscribeResult =
+  | 'success'
+  | 'permission_denied'
+  | 'network_error'
+  | 'not_supported'
+  | 'brave_registration_error'
 
 export async function subscribePush (): Promise<PushSubscribeResult> {
   if (isDesktopClient()) {
@@ -821,10 +827,20 @@ export async function subscribePush (): Promise<PushSubscribeResult> {
           pushAllowed.set(false)
           return 'permission_denied'
         }
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey)
-        })
+        const subscription = await registration.pushManager
+          .subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey)
+          })
+          .catch(async (error: unknown): Promise<undefined> => {
+            if (!(await isBravePushRegistrationFailure(error, navigator))) throw error
+            console.error('Service Worker registration failed:', error)
+            return undefined
+          })
+        if (subscription === undefined) {
+          pushAllowed.set(false)
+          return 'brave_registration_error'
+        }
         await client.createDoc(notification.class.PushSubscription, core.space.Workspace, {
           user: getCurrentAccount().uuid,
           endpoint: subscription.endpoint,

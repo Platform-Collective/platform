@@ -14,7 +14,6 @@
 //
 
 import {
-  Plugin,
   addEventListener,
   addLocation,
   addStringsLoader,
@@ -82,6 +81,7 @@ import { inboxId } from '@hcengineering/inbox'
 import { achievementId } from '@hcengineering/achievement'
 import communication, { communicationId } from '@hcengineering/communication'
 import { emojiId } from '@hcengineering/emoji'
+import { gifId, gifPlugin } from '@hcengineering/gif'
 import { hulyMailId } from '@hcengineering/huly-mail'
 import { aiAssistantId } from '@hcengineering/ai-assistant'
 import { ratingId } from '@hcengineering/rating'
@@ -195,6 +195,8 @@ import '@hcengineering/achievement-assets'
 import * as AchievementLang from '@hcengineering/achievement-assets/lang'
 import '@hcengineering/emoji-assets'
 import * as EmojiLang from '@hcengineering/emoji-assets/lang'
+import '@hcengineering/gif-assets'
+import * as GifLang from '@hcengineering/gif-assets/lang'
 import '@hcengineering/media-assets'
 import * as MediaLang from '@hcengineering/media-assets/lang'
 import '@hcengineering/communication-assets'
@@ -212,13 +214,18 @@ import { coreId } from '@hcengineering/core'
 import * as CoreLang from '@hcengineering/core/lang'
 import * as PlatformLang from '@hcengineering/platform/lang'
 import love, { loveId } from '@hcengineering/love'
-import presentation, { createFileStorage, presentationId } from '@hcengineering/presentation'
+import presentation, {
+  createFileStorage,
+  presentationId,
+  normalizeBrandingThemes
+} from '@hcengineering/presentation'
 import print, { printId } from '@hcengineering/print'
 import sign from '@hcengineering/sign'
 import textEditor, { textEditorId } from '@hcengineering/text-editor'
 
 import { initThemeStore, setDefaultLanguage } from '@hcengineering/theme'
 import { configureNotifications } from './notifications'
+import { configureExtraDesktopPlugins } from './extra'
 import { configureAnalyticsProviders } from '@hcengineering/analytics-providers'
 import { Branding, Config } from './types'
 import { ipcMainExposed } from './typesUtils'
@@ -299,6 +306,7 @@ function configureI18n (): void {
     async (lang: string) => await import(`@hcengineering/communication-assets/lang/${lang}.json`)
   )
   addStringsLoader(emojiId, EmojiLang.loadLang)
+  addStringsLoader(gifId, GifLang.loadLang)
   addStringsLoader(billingId, BillingLang.loadLang)
   addStringsLoader(hulyMailId, HulyMailLang.loadLang)
   addStringsLoader(aiAssistantId, AiAssistantLang.loadLang)
@@ -338,6 +346,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
 
   setMetadata(login.metadata.AccountsUrl, config.ACCOUNTS_URL)
   setMetadata(login.metadata.DisableSignUp, config.DISABLE_SIGNUP === 'true')
+  setMetadata(login.metadata.DisableOtpLogin, config.DISABLE_OTP_LOGIN === 'true')
   setMetadata(login.metadata.HideLocalLogin, config.HIDE_LOCAL_LOGIN === 'true')
   setMetadata(presentation.metadata.UploadURL, config.UPLOAD_URL)
   setMetadata(presentation.metadata.UploadURL, config.FILES_URL)
@@ -388,6 +397,8 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
   setMetadata(notification.metadata.PushPublicKey, config.PUSH_PUBLIC_KEY)
 
   setMetadata(rekoni.metadata.RekoniUrl, config.REKONI_URL)
+  // Empty string when unset, which the Giphy tab reads as "no provider configured" and hides itself.
+  setMetadata(gifPlugin.metadata.GiphyApiKey, config.GIPHY_API_KEY ?? '')
   setMetadata(contactPlugin.metadata.LastNameFirst, myBranding.lastNameFirst === 'true')
   setMetadata(love.metadata.ServiceEndpoint, config.LOVE_ENDPOINT)
   setMetadata(love.metadata.WebSocketURL, config.LIVEKIT_WS)
@@ -507,6 +518,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
     () => import(/* webpackChunkName: "communication" */ '@hcengineering/communication-resources')
   )
   addLocation(emojiId, () => import(/* webpackChunkName: "achievement" */ '@hcengineering/emoji-resources'))
+  addLocation(gifId, async () => await import(/* webpackChunkName: "gif" */ '@hcengineering/gif-resources'))
   if ((config.BILLING_URL ?? '') !== '') {
     addLocation(billingId, () => import(/* webpackChunkName: "billing" */ '@hcengineering/billing-resources'))
   }
@@ -516,10 +528,11 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
     () => import(/* webpackChunkName: "ai-assistant" */ '@hcengineering/ai-assistant-resources')
   )
   addLocation(ratingId, async () => await import(/* webpackChunkName: "rating" */ '@hcengineering/rating-resources'))
+  configureExtraDesktopPlugins()
 
   setMetadata(client.metadata.FilterModel, 'ui')
   setMetadata(client.metadata.ExtraFilter, disabledFeatures)
-  setMetadata(client.metadata.ExtraPlugins, ['preference' as Plugin, pulseId as Plugin])
+  setMetadata(client.metadata.ExtraPlugins, [preferenceId, pulseId])
 
   // Use binary response transfer for faster performance and small transfer sizes.
   setMetadata(client.metadata.UseBinaryProtocol, true)
@@ -534,6 +547,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
   setMetadata(workbench.metadata.DefaultSpecial, myBranding.defaultSpecial ?? 'issues')
   setMetadata(setting.metadata.DefaultInviteRole, myBranding.defaultInviteRole)
   setMetadata(setting.metadata.DefaultInviteLinkGeneratorRoles, myBranding.inviteLinkGeneratorRoles)
+  setMetadata(setting.metadata.WorkspaceThemes, normalizeBrandingThemes(myBranding.themes, config.FRONT_URL))
 
   try {
     const parsed = JSON.parse(config.EXCLUDED_APPLICATIONS_FOR_ANONYMOUS ?? '')

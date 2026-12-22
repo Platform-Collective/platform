@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-non-null-assertion */
 //
 // Copyright © 2020 Anticrm Platform Contributors.
 //
@@ -25,19 +24,31 @@ import core, {
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { type DbAdapter, wrapAdapterToClient } from '@hcengineering/server-core'
+import { type DbAdapter, withDatabaseReadControl, wrapAdapterToClient } from '@hcengineering/server-core'
 import { runSharedIntegrationTests } from '@hcengineering/server-core/src/__tests__/shared-integration'
 import { createMongoAdapter, createMongoTxAdapter } from '..'
+import { readBoundedCursor } from '../bounded-read'
 import { getMongoClient, type MongoClientReference, shutdownMongo } from '../utils'
-import { genMinModel } from './minmodel'
+import { createDoc, genMinModel } from './minmodel'
 import { createTaskModel, type Task, type TaskComment, taskPlugin } from './tasks'
 
 const txes = genMinModel()
 
 createTaskModel(txes)
+txes.push(
+  createDoc(core.class.Attribute, {
+    attributeOf: taskPlugin.class.Task,
+    name: 'members',
+    label: core.string.Class,
+    type: { _class: core.class.ArrOf, of: { _class: core.class.TypeString } }
+  })
+)
 
 describe('mongo operations', () => {
-  const mongodbUri: string = process.env.MONGO_URL ?? 'mongodb://localhost:27018'
+  const localMongoUrl = 'mongodb://localhost:27018'
+  const mongoUrl = process.env.MONGO_URL ?? localMongoUrl
+  // The replica set advertises a hostname that is only resolvable inside Compose.
+  const mongodbUri = mongoUrl === localMongoUrl ? `${localMongoUrl}/?directConnection=true` : mongoUrl
   let mongoClient!: MongoClientReference
   let dbUuid = crypto.randomUUID() as WorkspaceUuid
   let hierarchy: Hierarchy
@@ -64,7 +75,63 @@ describe('mongo operations', () => {
     try {
       await (await mongoClient.getClient()).db(dbUuid).dropDatabase()
     } catch (eee) {}
-    await serverStorage.close()
+    await serverStorage?.close()
+  })
+
+  it('charges bounded batch adapter reads including security grouping', async () => {
+    const ctx = new MeasureMetricsContext('bounded-read', {})
+    const exhausted = new Error('Read budget exhausted')
+    const takeAttempt = jest
+      .fn()
+      .mockReturnValueOnce(2000)
+      .mockReturnValueOnce(2000)
+      .mockImplementation(() => {
+        throw exhausted
+      })
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
+    await withDatabaseReadControl(read, async () => {
+      await serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })
+      await serverStorage.groupBy(ctx, hierarchy.getDomain(taskPlugin.class.Task), 'space')
+      await expect(serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })).rejects.toBe(exhausted)
+    })
+    expect(takeAttempt).toHaveBeenCalledTimes(3)
+  })
+
+  it('charges the bounded batch MongoDB cursor continuation before reading it', async () => {
+    const db = (await mongoClient.getClient()).db(dbUuid)
+    const collection = 'bounded-read-test'
+    await db.collection(collection).insertMany([{ value: 1 }, { value: 2 }])
+    const exhausted = new Error('Read budget exhausted')
+    const takeAttempt = jest
+      .fn()
+      .mockReturnValueOnce(2000)
+      .mockImplementation(() => {
+        throw exhausted
+      })
+    const command = { find: collection, filter: {}, batchSize: 1 }
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
+    await expect(readBoundedCursor(db, collection, command, read)).rejects.toBe(exhausted)
+    expect(takeAttempt).toHaveBeenCalledTimes(2)
+    takeAttempt.mockReset().mockReturnValue(2000)
+    await expect(readBoundedCursor(db, collection, command, read)).resolves.toHaveLength(2)
+    expect(takeAttempt.mock.calls.length).toBeGreaterThan(1)
+
+    const abort = new AbortController()
+    const reason = new Error('Read canceled')
+    abort.abort(reason)
+    await expect(readBoundedCursor(db, collection, command, { ...read, signal: abort.signal })).rejects.toBe(reason)
   })
 
   async function initDb (): Promise<void> {
@@ -208,6 +275,30 @@ describe('mongo operations', () => {
 
     const sortDesc = await client.findAll(taskPlugin.class.Task, {}, { sort: { name: SortingOrder.Descending } })
     expect(sortDesc[0].name).toMatch('my-task-4')
+  })
+
+  it('sorts arrays of 0, 1 and 3 members before applying limits', async () => {
+    for (const count of [1, 3, 0]) {
+      await operations.createDoc<Task & { members: string[] }>(taskPlugin.class.Task, '' as Ref<Space>, {
+        name: `members-${count}`,
+        description: '',
+        members: Array.from({ length: count }, (_, index) => `member-${index}`)
+      })
+    }
+
+    for (const order of [SortingOrder.Ascending, SortingOrder.Descending]) {
+      const expected =
+        order === SortingOrder.Ascending
+          ? ['members-0', 'members-1', 'members-3']
+          : ['members-3', 'members-1', 'members-0']
+      const sorted = await client.findAll(taskPlugin.class.Task, {}, { sort: { 'members.length': order } })
+      expect(sorted.map((doc) => doc.name)).toEqual(expected)
+
+      for (const limit of [1, 2]) {
+        const limited = await client.findAll(taskPlugin.class.Task, {}, { sort: { 'members.length': order }, limit })
+        expect(limited.map((doc) => doc.name)).toEqual(expected.slice(0, limit))
+      }
+    }
   })
 
   it('check attached', async () => {

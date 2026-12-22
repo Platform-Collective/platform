@@ -45,6 +45,12 @@ import { PersonSpace } from '@hcengineering/contact'
 import { Readable, Writable } from './types'
 
 export type * from './types'
+export { NOTIFICATION_PROVIDER_COVERAGE, NOTIFICATION_PROVIDER_SUPPRESSIONS } from './provider-coverage'
+export type {
+  NotificationProviderCoverage,
+  NotificationProviderCoverageMap,
+  NotificationProviderSuppressions
+} from './provider-coverage'
 
 export const DOMAIN_NOTIFICATION = 'notification' as Domain
 export const DOMAIN_DOC_NOTIFY = 'notification-dnc' as Domain
@@ -403,6 +409,9 @@ export interface InboxNotificationsClient {
   activityInboxNotifications: Writable<ActivityInboxNotification[]>
   inboxNotificationsByContext: Readable<Map<Ref<DocNotifyContext>, InboxNotification[]>>
   hasMoreInboxNotifications: Readable<boolean>
+  // True once the initial contexts/notifications queries have delivered their first
+  // result, so consumers can tell "no unread yet" apart from "not loaded yet".
+  isLoaded: Readable<boolean>
 
   loadMoreInboxNotifications: () => void
   readDoc: (_id: Ref<Doc>) => Promise<void>
@@ -550,6 +559,7 @@ const notification = plugin(notificationId, {
     PushSubscribeError: '' as IntlString,
     PushSubscribeErrorPermissionDenied: '' as IntlString,
     PushSubscribeErrorNetwork: '' as IntlString,
+    PushSubscribeErrorBrowserBrave: '' as IntlString,
     PushSubscribeErrorNotSupported: '' as IntlString,
     PushOnDesktop: '' as IntlString,
     NotifyLevelAll: '' as IntlString,

@@ -67,6 +67,7 @@
     "PushSubscribeError": "Anlık bildirimlere abone olunamadı. Lütfen tekrar deneyin.",
     "PushSubscribeErrorPermissionDenied": "Bildirim izni reddedildi. Tarayıcı ayarlarından bu site için bildirimlere izin verin.",
     "PushSubscribeErrorNetwork": "Anlık bildirim hizmetine ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "PushSubscribeErrorBrowserBrave": "Brave anlık bildirim kurulumunu tamamlayamadı. Masaüstü Brave’de Ayarlar → Gizlilik ve güvenlik bölümünde “Anlık mesajlaşma için Google hizmetlerini kullan” seçeneğini kontrol edin. Kapalıysa açın, Brave’i yeniden başlatın ve tekrar deneyin. Seçenek yoksa veya zaten açıksa internet bağlantınızı kontrol edip tekrar deneyin.",
     "PushSubscribeErrorNotSupported": "Bu tarayıcı anlık bildirimleri desteklemiyor.",
     "PushOnDesktop": "Masaüstü uygulamasında kullanılamaz",
     "AlreadySubscribed": "Bu tarayıcı zaten abone",

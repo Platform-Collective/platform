@@ -2,6 +2,9 @@
   "string": {
     "Office": "Office",
     "Room": "Room",
+    "RoomHasUnfinishedMeetings": "Cannot delete this room while it has scheduled, pending, or active meetings. Finish or remove those meetings first.",
+    "RoomRemovalFailed": "The room or its meetings changed. Reload and try deleting the room again.",
+    "FloorRemovalFailed": "Cannot delete this floor while it has rooms or meeting minutes. Remove them first.",
     "RoomType": "Room type",
     "Share": "Share",
     "StopShare": "Stop share",
@@ -160,6 +163,12 @@
     "GroupByDate": "By date",
     "SpeakingWhileMuted": "You are muted - others can't hear you",
     "SpeakingWhileMutedAlert": "Alert me when I speak while muted",
-    "ScreenSharedBy": "{name} is sharing the screen"
+    "ScreenSharedBy": "{name} is sharing the screen",
+    "ScreenShareFailed": "Unable to share screen",
+    "ScreenShareDenied": "Screen sharing was blocked by your browser or operating system. Allow screen recording for your browser in the system privacy settings, then try again.",
+    "ScreenShareUnsupported": "Screen sharing is not supported in this browser or connection. Use a current desktop browser over HTTPS.",
+    "ScreenShareError": "Screen sharing could not be started. Please try again.",
+    "ScreenShareNotStartedTitle": "Screen sharing not started",
+    "ScreenShareNotStarted": "Screen sharing was not started. If you did not cancel it, check that your browser and operating system allow screen sharing for this site."
   }
 }

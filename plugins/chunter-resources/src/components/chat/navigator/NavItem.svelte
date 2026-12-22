@@ -56,6 +56,13 @@
     notifyLevel === 'mentions' ? notification.string.NotifyLevelMentions : notification.string.NotifyLevelNone
 
   function handleMenuClicked(ev: MouseEvent): void {
+    ev.preventDefault()
+    ev.stopPropagation()
+
+    if (menuActions.length === 0) {
+      return
+    }
+
     showPopup(Menu, { actions: menuActions, ctx: _id }, ev.target as HTMLElement, () => {
       menuOpened = false
     })
@@ -81,7 +88,7 @@
   withBackground={withIconBackground}
   showMenu={menuOpened}
   on:click
-  on:contextmenu
+  on:contextmenu={handleMenuClicked}
 >
   <svelte:fragment slot="actions">
     {#each inlineActions as action}
