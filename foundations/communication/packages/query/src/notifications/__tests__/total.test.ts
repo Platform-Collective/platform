@@ -129,3 +129,62 @@ test('uses the same default order for live events and the initial notification f
   expect(seen.at(-1)?.getTotal()).toBe(2)
   expect(seen.at(-1)?.getResult().map(({ id }) => id)).toEqual(['first'])
 })
+
+test('publishes unread totals independently of rows outside a partial window', async () => {
+  const first = NotificationProcessor.create({ ...event('first'), date: new Date(1000) })
+  const second = NotificationProcessor.create({ ...event('second'), date: new Date(2000) })
+  const third = NotificationProcessor.create(event('third'))
+  const outside = { ...event('outside'), date: new Date(4000) }
+  const inRange = { ...event('in-range'), date: new Date(1500) }
+  const rows: WithTotal<Notification> = Object.assign([first, second, third], { total: 3 })
+  const nextRows: WithTotal<Notification> = Object.assign([third, NotificationProcessor.create(outside)], { total: 2 })
+  const client = {
+    findNotifications: jest.fn().mockResolvedValueOnce(rows).mockResolvedValueOnce(nextRows)
+  } as unknown as FindClient
+  const seen: Array<Window<Notification>> = []
+  const rowIds = (): Array<Notification['id']> | undefined => {
+    const window = seen.at(-1)
+    return window?.getResult().map(({ id }) => id)
+  }
+  const query = new NotificationQuery(
+    client,
+    hulylake,
+    1,
+    { read: false, limit: 2, total: true, order: SortingOrder.Ascending },
+    undefined,
+    (window) => seen.push(window)
+  )
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  expect(seen.at(-1)?.getTotal()).toBe(3)
+  expect(rowIds()).toEqual(['first', 'second'])
+  expect(seen.at(-1)?.hasNextPage()).toBe(true)
+
+  await query.onEvent(outside)
+  expect(seen.at(-1)?.getTotal()).toBe(4)
+  expect(rowIds()).toEqual(['first', 'second'])
+
+  await query.onEvent(inRange)
+  expect(seen.at(-1)?.getTotal()).toBe(5)
+  expect(rowIds()).toEqual(['first', 'in-range', 'second'])
+
+  const publicationCount = seen.length
+  await query.onEvent(inRange)
+  await query.onEvent(event('read', true))
+  expect(seen).toHaveLength(publicationCount)
+  expect(seen.at(-1)?.getTotal()).toBe(5)
+  expect(rowIds()).toEqual(['first', 'in-range', 'second'])
+
+  expect(await query.requestLoadNextPage()).toEqual({ isDone: true })
+  expect(seen.at(-1)?.hasNextPage()).toBe(false)
+  expect(seen.at(-1)?.getTotal()).toBe(5)
+  expect(rowIds()).toEqual(['first', 'in-range', 'second', 'third', 'outside'])
+
+  await query.onEvent(outside)
+  expect(seen.at(-1)?.getTotal()).toBe(5)
+  expect(rowIds()).toEqual(['first', 'in-range', 'second', 'third', 'outside'])
+
+  await query.onEvent({ ...event('after-tail'), date: new Date(5000) })
+  expect(seen.at(-1)?.getTotal()).toBe(6)
+  expect(rowIds()).toEqual(['first', 'in-range', 'second', 'third', 'outside', 'after-tail'])
+})
