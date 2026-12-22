@@ -613,6 +613,7 @@ async function doPerformSync (
     let sourceTotal: number | undefined
     let consistent = true
     let reachedEnd = false
+    let previousPageHadNoNewIds = false
     const limit = Number.isFinite(ops.limit) ? Math.floor(ops.limit) : 0
     const seenIds = new Set<string>()
 
@@ -800,8 +801,10 @@ async function doPerformSync (
         reachedEnd = toProcess.length <= remaining && (pageEnd === sourceTotal || startedPastEnd)
         break
       }
+      const pageHadNoNewIds = seenIds.size === seenBeforePage
       if (
-        seenIds.size === seenBeforePage ||
+        toProcess.length === 0 ||
+        (pageHadNoNewIds && previousPageHadNoNewIds) ||
         !Number.isSafeInteger(result.next) ||
         result.next <= offset ||
         result.next !== pageEnd
@@ -810,6 +813,7 @@ async function doPerformSync (
       }
       // The cursor can remain usable even when the reported total has become stale.
       if (result.next >= sourceTotal) consistent = false
+      previousPageHadNoNewIds = pageHadNoNewIds
       offset = result.next
     }
     run.sourceComplete = initialOffset === 0 && consistent && reachedEnd
