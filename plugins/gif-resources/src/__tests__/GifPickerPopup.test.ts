@@ -69,6 +69,12 @@ describe('GifPickerPopup and the workspace "enable GIFs" setting', () => {
     expect(tabIds(target)).toEqual(['tab-emoji', 'tab-gif'])
   })
 
+  it('starts with the Emoji tab selected while the feature is on', async () => {
+    const { target } = await mount()
+    const selected = Array.from(target.querySelectorAll('[role="tab"][aria-selected="true"]'))
+    expect(selected.map((t) => t.getAttribute('data-id'))).toEqual(['tab-emoji'])
+  })
+
   it('adds the GIPHY tab only when a GIPHY key is configured', async () => {
     mockGiphyKey = true
     const { target } = await mount()
@@ -85,6 +91,21 @@ describe('GifPickerPopup and the workspace "enable GIFs" setting', () => {
     const emoji = target.querySelectorAll('.componentMock')
     expect(emoji).toHaveLength(1)
     expect(emoji[0].getAttribute('data-is')).toBe('emoji:component:EmojiPopup')
+  })
+
+  it('closes once with the emoji result when an emoji is picked and GIFs are off', async () => {
+    mockSettings.set({ enabled: false, autoLoadExternal: false })
+    const { target, popup } = await mount()
+    const onClose = jest.fn()
+    popup.$on('close', (evt: CustomEvent) => {
+      onClose(evt.detail)
+    })
+
+    target.querySelector('.componentMock')?.dispatchEvent(new CustomEvent('mockclose', { detail: { emoji: '😀' } }))
+    await tick()
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledWith({ kind: 'emoji', emoji: '😀' })
   })
 
   it('switches while the picker is open when the setting changes', async () => {

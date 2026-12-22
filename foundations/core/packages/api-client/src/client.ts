@@ -47,6 +47,8 @@ import {
 } from '@hcengineering/core'
 import { addLocation, getResource } from '@hcengineering/platform'
 
+import type { BatchClient } from './batch'
+import { BatchTransport } from './batch-transport'
 import { type ServerConfig, loadServerConfig } from './config'
 import {
   type MarkupFormat,
@@ -62,7 +64,7 @@ import { getWorkspaceToken } from './utils'
 /**
  * Create platform client
  * @public */
-export async function connect (url: string, options: ConnectOptions): Promise<PlatformClient> {
+export async function connect (url: string, options: ConnectOptions): Promise<PlatformClient & BatchClient> {
   const config = await loadServerConfig(url)
 
   const { endpoint, token } = await getWorkspaceToken(url, options, config)
@@ -93,13 +95,12 @@ async function createClient (
   account: Account,
   config: ServerConfig,
   options: ConnectOptions
-): Promise<PlatformClient> {
+): Promise<PlatformClient & BatchClient> {
   addLocation(clientId, () => {
     // In Node/Jest environments, dynamic import callbacks can fail without
     // --experimental-vm-modules. Use require there and keep dynamic import
     // for browser/bundler environments.
     if (typeof window === 'undefined') {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       return Promise.resolve(require('@hcengineering/client-resources'))
     }
     return import(/* webpackChunkName: "client" */ '@hcengineering/client-resources')
@@ -109,20 +110,25 @@ async function createClient (
 
   // The factory needs the handler before the connection exists.
   const connectionListeners = new ListenerSet<ClientConnectEvent>('connection event')
+  const batch = new BatchTransport(() => endpoint, workspaceUuid, token)
 
   const clientFactory = await getResource(client.function.GetClient)
   const connection = await clientFactory(token, endpoint, {
     socketFactory,
     connectionTimeout,
     onConnect: async (event) => {
+      // First, so a listener that sends a batch does not use stale capabilities.
+      batch.invalidate()
       connectionListeners.emit(event)
     }
   })
 
-  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account, connectionListeners)
+  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account, batch, connectionListeners)
 }
 
-class PlatformClientImpl implements PlatformClient {
+class PlatformClientImpl implements PlatformClient, BatchClient {
+  readonly batch: BatchClient['batch']
+
   private readonly client: TxOperations
   private readonly markup: MarkupOperations
   private readonly txListeners = new ListenerSet<Tx[]>('tx', (txes) => [...txes])
@@ -134,8 +140,10 @@ class PlatformClientImpl implements PlatformClient {
     private readonly config: ServerConfig,
     private readonly connection: Client,
     private readonly account: Account,
+    private readonly batchTransport: BatchTransport,
     private readonly connectionListeners: ListenerSet<ClientConnectEvent>
   ) {
+    this.batch = batchTransport.batch
     this.client = new TxOperations(connection, account.primarySocialId)
     this.markup = createMarkupOperations(url, workspace, token, config)
 
@@ -196,6 +204,7 @@ class PlatformClientImpl implements PlatformClient {
     this.txListeners.close()
     this.connectionListeners.close()
     this.connection.notify = undefined
+    this.batchTransport.close()
     await this.connection.close()
   }
 

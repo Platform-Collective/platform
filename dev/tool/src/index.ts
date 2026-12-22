@@ -63,7 +63,7 @@ import {
   registerTxAdapterFactory,
   setAdapterSecurity
 } from '@hcengineering/server-pipeline'
-import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
+import serverToken, { decodeToken, generateToken, requireTokenSecret } from '@hcengineering/server-token'
 import { createWorkspace, upgradeWorkspace } from '@hcengineering/workspace-service'
 
 import { faker } from '@faker-js/faker'
@@ -192,11 +192,7 @@ export function devTool (
   registerServerPlugins()
   registerStringLoaders()
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.error('please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   const accountsUrl = process.env.ACCOUNTS_URL
   if (accountsUrl === undefined) {
