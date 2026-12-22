@@ -20,6 +20,7 @@ interface Subscription {
   query: Record<string, any>
   active: boolean
   onResult: (res: any) => void
+  caller?: Error
 }
 
 const mockDestroyHandlers: Array<() => void> = []
@@ -57,8 +58,14 @@ jest.mock('@hcengineering/query', () => ({
   LiveQuery: class {
     static subscriptions: Subscription[] = []
 
-    query (_class: any, query: Record<string, any>, onResult: (res: any) => void): () => void {
-      const sub: Subscription = { query, active: true, onResult }
+    query (
+      _class: any,
+      query: Record<string, any>,
+      onResult: (res: any) => void,
+      _options?: any,
+      caller?: Error
+    ): () => void {
+      const sub: Subscription = { query, active: true, onResult, caller }
       ;(this.constructor as any).subscriptions.push(sub)
       void Promise.resolve().then(() => {
         if (sub.active) onResult([{ query }])
@@ -192,5 +199,21 @@ describe('LiveQuery', () => {
     const released = subscriptions().find((it) => it.query.name === 'L1')
     released?.onResult([{ query: { name: 'L1' } }])
     expect(received).toEqual(['L1', 'L2'])
+  })
+
+  it('hands the call site of an ID constraint without a value to the subscription', async () => {
+    const q = createQuery(true)
+    function requestFromComponent (): void {
+      q.query(core.class.Doc, { _id: undefined, name: 'M' } as any, () => {})
+    }
+    requestFromComponent()
+    await settle()
+    const other = createQuery(true)
+    other.query(core.class.Doc, { name: 'N' } as any, () => {})
+    await settle()
+
+    const caller = (name: string): Error | undefined => subscriptions().find((it) => it.query.name === name)?.caller
+    expect(caller('M')?.stack).toContain('requestFromComponent')
+    expect(caller('N')).toBeUndefined()
   })
 })

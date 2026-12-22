@@ -41,6 +41,7 @@ import core, {
   MeasureMetricsContext,
   type Mixin,
   type ModelDb,
+  normalizeIdQuery,
   type Obj,
   type OperationDomain,
   reduceCalls,
@@ -502,6 +503,8 @@ interface QueryRequest {
   query: DocumentQuery<Doc>
   callback: (result: FindResult<any>) => void | Promise<void>
   options: FindOptions<Doc> | undefined
+  // Set for an ID constraint without a value: the subscription runs in a microtask, which loses the call stack.
+  caller?: Error
 }
 
 interface ActiveQuery {
@@ -548,7 +551,8 @@ export class LiveQuery {
     if (!this.needUpdate(_class, query, callback, options)) {
       return false
     }
-    this.pending = { _class, query, callback, options } satisfies QueryRequest
+    const caller = normalizeIdQuery(query).unrestricted ? new Error('Call site') : undefined
+    this.pending = { _class, query, callback, options, caller } satisfies QueryRequest
     if (this.noDestroy) {
       globalQueries.add(this)
     }
@@ -591,7 +595,8 @@ export class LiveQuery {
           void request.callback(result)
         }
       },
-      request.options
+      request.options,
+      request.caller
     )
     active.release = () => {
       unsub()

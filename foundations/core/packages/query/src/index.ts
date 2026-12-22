@@ -108,6 +108,9 @@ export class LiveQuery implements WithTx, Client {
 
   private readonly refs = new Refs(() => this.getHierarchy())
 
+  // Class and call stack of the unrestricted ID queries reported so far.
+  private readonly reportedCallSites = new Set<string>()
+
   constructor (client: Client) {
     this.client = client
   }
@@ -245,6 +248,17 @@ export class LiveQuery implements WithTx, Client {
     return true
   }
 
+  // Such a query reads the whole class today, although its caller most likely expects no documents.
+  private warnUnrestrictedId<T extends Doc>(_class: Ref<Class<T>>, query: DocumentQuery<T>, caller?: Error): void {
+    if (!normalizeIdQuery(query).unrestricted) return
+    const stack = (caller ?? new Error('Call site')).stack ?? ''
+    const callSite = `${_class}\n${stack}`
+    if (this.reportedCallSites.has(callSite)) return
+    this.reportedCallSites.add(callSite)
+    const id = query._id === undefined ? 'undefined' : '{}'
+    console.warn(`[LiveQuery] _id: ${id} does not restrict the query, class: ${_class}\n${stack}`)
+  }
+
   private async refreshEmptyQuery (q: Query): Promise<void> {
     const qid = ++q.refreshId
     const current = q.result instanceof Promise ? await q.result : q.result
@@ -274,6 +288,7 @@ export class LiveQuery implements WithTx, Client {
     query: DocumentQuery<T>,
     options?: FindOptions<T>
   ): Promise<FindResult<T>> {
+    this.warnUnrestrictedId(_class, query)
     const normalized = normalizeIdQuery(query)
     if (normalized.empty) return toFindResult([], 0)
     query = normalized.query
@@ -340,6 +355,7 @@ export class LiveQuery implements WithTx, Client {
     query: DocumentQuery<T>,
     options?: FindOptions<T>
   ): Promise<WithLookup<T> | undefined> {
+    this.warnUnrestrictedId(_class, query)
     const normalized = normalizeIdQuery(query)
     if (normalized.empty) return undefined
     query = normalized.query
@@ -538,12 +554,17 @@ export class LiveQuery implements WithTx, Client {
     }
   }
 
+  /**
+   * `caller` names the call site in diagnostics when the subscription is made later than the request.
+   */
   query<T extends Doc> (
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
     callback: (result: FindResult<T>) => void,
-    options?: FindOptions<T>
+    options?: FindOptions<T>,
+    caller?: Error
   ): () => void {
+    this.warnUnrestrictedId(_class, query, caller)
     if (options?.projection !== undefined) {
       // Copy: callers compare options with their previous call; a mutated object never matches.
       options = {
@@ -581,6 +602,7 @@ export class LiveQuery implements WithTx, Client {
     query: DocumentQuery<T>,
     options?: FindOptions<T>
   ): Promise<FindResult<T>> {
+    this.warnUnrestrictedId(_class, query)
     if (options?.projection !== undefined) {
       options = {
         ...options,

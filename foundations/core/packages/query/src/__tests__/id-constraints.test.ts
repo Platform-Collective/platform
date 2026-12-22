@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import core, { createClient, type DocumentQuery, type Space, TxOperations } from '@hcengineering/core'
+import core, { createClient, type DocumentQuery, type Space, toFindResult, TxOperations } from '@hcengineering/core'
 import { LiveQuery } from '..'
 import { connect } from './connection'
 import { test } from './minmodel'
@@ -63,5 +63,84 @@ describe('live ID constraints', () => {
       unsubscribe()
       await live.close()
     }
+  })
+
+  describe('an ID constraint without a value', () => {
+    const doc = { _id: 'project', _class: test.class.TestProject } as unknown as Space
+    const byId = (id: unknown): DocumentQuery<Space> => ({ _id: id }) as unknown as DocumentQuery<Space>
+
+    async function open (): Promise<{ live: LiveQuery, read: jest.SpyInstance, warn: jest.SpyInstance }> {
+      const storage = await createClient(connect)
+      // Stands for a server that ignores the constraint and returns the whole class.
+      const read = jest.spyOn(storage, 'findAll').mockImplementation(async () => toFindResult([{ ...doc }], 1) as any)
+      jest.spyOn(storage, 'findOne').mockImplementation(async () => ({ ...doc }) as any)
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      return { live: new LiveQuery(storage), read, warn }
+    }
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    it.each([
+      ['undefined', undefined],
+      ['{}', {}]
+    ])('keeps the server result for _id: %s and names class and caller', async (label, id) => {
+      const { live, read, warn } = await open()
+      const callback = jest.fn()
+      const unsubscribe = live.query(test.class.TestProject, byId(id), callback)
+      try {
+        const found = await live.queryFind(test.class.TestProject, byId(id))
+        expect(found.map(({ _id }) => _id)).toEqual(['project'])
+        expect(await live.findAll(test.class.TestProject, byId(id))).toHaveLength(1)
+        expect(await live.findOne(test.class.TestProject, byId(id))).toMatchObject({ _id: 'project' })
+        expect(callback.mock.lastCall[0]).toHaveLength(1)
+        expect(read).toHaveBeenCalled()
+        expect(read.mock.calls[0][1]).toEqual(byId(id))
+
+        expect(warn).toHaveBeenCalledTimes(4)
+        for (const [message] of warn.mock.calls) {
+          expect(message).toContain(`[LiveQuery] _id: ${label} does not restrict the query`)
+          expect(message).toContain(`class: ${test.class.TestProject}`)
+          expect(message).toContain('id-constraints.test')
+        }
+      } finally {
+        unsubscribe()
+        await live.close()
+      }
+    })
+
+    it('warns once per call site', async () => {
+      const { live, warn } = await open()
+      const first = async (): Promise<unknown> => await live.findAll(test.class.TestProject, byId(undefined))
+      const second = async (): Promise<unknown> => await live.findAll(test.class.TestProject, byId(undefined))
+      for (let i = 0; i < 3; i++) await first()
+      expect(warn).toHaveBeenCalledTimes(1)
+      await second()
+      expect(warn).toHaveBeenCalledTimes(2)
+      await live.close()
+    })
+
+    it('reports the caller of a deferred subscription', async () => {
+      const { live, warn } = await open()
+      const caller = new Error('Call site')
+      caller.stack = 'Error: Call site\n    at component'
+      live.query(test.class.TestProject, byId(undefined), () => {}, undefined, caller)()
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0][0]).toContain('at component')
+      await live.close()
+    })
+
+    it.each([
+      ['null', null],
+      ['{ $in: [] }', { $in: [] }]
+    ])('answers _id: %s with nothing, without a read or a warning', async (_label, id) => {
+      const { live, read, warn } = await open()
+      expect(await live.findAll(test.class.TestProject, byId(id))).toHaveLength(0)
+      expect(await live.findOne(test.class.TestProject, byId(id))).toBeUndefined()
+      expect(read).not.toHaveBeenCalled()
+      expect(warn).not.toHaveBeenCalled()
+      await live.close()
+    })
   })
 })
