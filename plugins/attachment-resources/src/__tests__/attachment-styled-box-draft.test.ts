@@ -49,6 +49,7 @@ interface DraftEditor {
   createAttachments: (id: Ref<Doc>, operations: TxOperations) => Promise<void>
   getAttachments: () => Attachment[]
   removeDraft: (removeFiles: boolean) => void
+  replaceDraftAttachments?: (files: Attachment[]) => void
 }
 
 interface EditorHost {
@@ -144,6 +145,32 @@ it('stages an unchanged file exactly once when retrying a reopened draft', async
     await tick()
     host.editor().removeDraft(true)
     expect(deleteFile).not.toHaveBeenCalled()
+  } finally {
+    host.$destroy()
+  }
+})
+
+it('restores independent fork copies once and preserves the earlier submission’s blob', async () => {
+  const host = await failAndReopen()
+  try {
+    const box = host.editor()
+    const [original] = box.getAttachments()
+    const copy: Attachment = {
+      ...original,
+      _id: 'copied-attachment' as Ref<Attachment>,
+      name: 'copy.txt',
+      file: 'copied-blob' as Attachment['file']
+    }
+    box.replaceDraftAttachments?.([copy])
+    await tick()
+    expect(Array.from(document.querySelectorAll('button'), (button) => button.textContent)).toEqual(['copy.txt'])
+
+    const fork = transaction()
+    await stage(box, fork.operations)
+    expect(fork.addCollection).toHaveBeenCalledTimes(1)
+    expect(fork.addCollection.mock.calls[0].at(-1)).toBe(copy._id)
+    box.removeDraft(true)
+    expect(deleteFile).not.toHaveBeenCalledWith(original.file)
   } finally {
     host.$destroy()
   }
