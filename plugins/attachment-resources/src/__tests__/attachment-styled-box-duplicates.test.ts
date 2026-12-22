@@ -60,7 +60,7 @@ jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
   deleteFile: (id: string) => mockDeleteFile(id),
   draftsStore: jest.requireActual('svelte/store').writable({}),
-  DraftController: { save: (key: string, attachments: unknown) => mockSaveDraft(key, attachments) },
+  DraftController: { save: (key: string, attachments: unknown) => mockSaveDraft(key, attachments), remove: jest.fn() },
   MessageBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
 }))
 jest.mock('@hcengineering/analytics', () => ({}))
