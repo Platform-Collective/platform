@@ -346,10 +346,6 @@ export interface CommonInboxNotification extends InboxNotification {
   iconProps?: Record<string, any>
 }
 
-export interface ProjectJoinRequestInboxNotification extends CommonInboxNotification {}
-
-export interface SpaceJoinNotification extends CommonInboxNotification {}
-
 export interface ReactionInboxNotification extends CommonInboxNotification {
   emoji: string
   ref: Ref<Reaction>
@@ -455,8 +451,6 @@ const notification = plugin(notificationId, {
     InboxNotification: '' as Ref<Class<InboxNotification>>,
     ActivityInboxNotification: '' as Ref<Class<ActivityInboxNotification>>,
     CommonInboxNotification: '' as Ref<Class<CommonInboxNotification>>,
-    ProjectJoinRequestInboxNotification: '' as Ref<Class<ProjectJoinRequestInboxNotification>>,
-    SpaceJoinNotification: '' as Ref<Class<SpaceJoinNotification>>,
     ActivityNotificationViewlet: '' as Ref<Class<ActivityNotificationViewlet>>,
     MentionInboxNotification: '' as Ref<Class<MentionInboxNotification>>,
     NotificationProvider: '' as Ref<Class<NotificationProvider>>,
@@ -539,12 +533,6 @@ const notification = plugin(notificationId, {
     CommonNotificationCollectionRemoved: '' as IntlString,
     SoundNotificationsDescription: '' as IntlString,
     Sound: '' as IntlString,
-    SpaceJoinRequestHeader: '' as IntlString,
-    SpaceJoinRequestMessage: '' as IntlString,
-    SpaceJoinRequestWithNote: '' as IntlString,
-    SpaceJoinAccepted: '' as IntlString,
-    SpaceJoinRejected: '' as IntlString,
-    SpaceJoinOwnerJoined: '' as IntlString,
     NoAccessToObject: '' as IntlString,
     ViewIn: '' as IntlString,
     Collaborators: '' as IntlString,

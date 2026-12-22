@@ -18,8 +18,7 @@
     ActivityNotificationViewlet,
     DisplayInboxNotification,
     DocNotifyContext,
-    InboxNotification,
-    SpaceJoinNotification
+    InboxNotification
   } from '@hcengineering/notification'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { getDocTitle, getDocIdentifier, Menu } from '@hcengineering/view-resources'
@@ -28,7 +27,6 @@
   import chunter from '@hcengineering/chunter'
   import { getPersonRefsByPersonIds } from '@hcengineering/contact-resources'
   import { Person } from '@hcengineering/contact'
-  import { Analytics } from '@hcengineering/analytics'
 
   import InboxNotificationPresenter from './inbox/InboxNotificationPresenter.svelte'
   import NotifyContextIcon from './NotifyContextIcon.svelte'
@@ -45,10 +43,7 @@
   const account = getCurrentAccount()
   const client = getClient()
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher<{
-    archive: undefined
-    click: { context: DocNotifyContext, object: Doc | undefined, notification?: InboxNotification }
-  }>()
+  const dispatch = createEventDispatcher()
   const query = createQuery()
 
   let object: Doc | undefined = undefined
@@ -73,59 +68,27 @@
   let unreadCount = 0
 
   $: unreadCount = notifications.filter(({ isViewed }) => !isViewed).length
-  $: spaceJoinNotification = notifications.find((it) =>
-    hierarchy.isDerived(it._class, notification.class.SpaceJoinNotification)
-  ) as SpaceJoinNotification | undefined
-  $: hasJoinRequest = notifications.some((it) => isJoinRequest(it._class))
-  $: spaceJoinTitle = spaceJoinNotification?.intlParams?.space
 
   let idTitle: string | undefined
   let title: string | undefined
 
-  $: if (object !== undefined) void updateTitles(object)
+  $: object &&
+    getDocIdentifier(client, object._id, object._class, object).then((res) => {
+      idTitle = res
+    })
+
+  $: object &&
+    getDocTitle(client, object._id, object._class, object).then((res) => {
+      title = res
+    })
 
   $: presenterMixin = hierarchy.classHierarchyMixin(value.objectClass, notification.mixin.NotificationContextPresenter)
 
   let groupedNotifications: Array<InboxNotification[]> = []
 
-  $: void updateGroups(notifications)
-  $: displayedNotifications =
-    object === undefined && hasJoinRequest
-      ? groupedNotifications.filter((group) => isJoinRequest(group[0]._class))
-      : groupedNotifications
-
-  async function updateTitles(doc: Doc): Promise<void> {
-    try {
-      const [identifier, docTitle] = await Promise.all([
-        getDocIdentifier(client, doc._id, doc._class, doc),
-        getDocTitle(client, doc._id, doc._class, doc)
-      ])
-      if (doc === object) {
-        idTitle = identifier
-        title = docTitle
-      }
-    } catch (err) {
-      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-    }
-  }
-
-  async function updateGroups(items: WithLookup<DisplayInboxNotification>[]): Promise<void> {
-    try {
-      const groups = await groupNotificationsByUser(items)
-      if (items === notifications) {
-        groupedNotifications = groups
-      }
-    } catch (err) {
-      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-    }
-  }
-
-  function isJoinRequest(_class: Ref<Class<Doc>>): boolean {
-    return (
-      hierarchy.isDerived(_class, notification.class.SpaceJoinNotification) ||
-      hierarchy.isDerived(_class, notification.class.ProjectJoinRequestInboxNotification)
-    )
-  }
+  $: void groupNotificationsByUser(notifications).then((res) => {
+    groupedNotifications = res
+  })
 
   function isTextMessage(_class: Ref<Class<Doc>>): boolean {
     return hierarchy.isDerived(_class, chunter.class.ChatMessage)
@@ -237,14 +200,14 @@
     <div class="loading">
       <Loading />
     </div>
-  {:else if object || hasJoinRequest}
+  {:else if object}
     <div class="header">
       <NotifyContextIcon {value} notifyCount={unreadCount} {object} />
 
       <div class="labels">
-        {#if presenterMixin?.labelPresenter && object}
+        {#if presenterMixin?.labelPresenter}
           <Component is={presenterMixin.labelPresenter} props={{ context: value, object }} />
-        {:else if object}
+        {:else}
           {#if idTitle}
             <span class="overflow-label clear-mins mr-4" title={idTitle}>{idTitle}</span>
           {:else}
@@ -257,10 +220,6 @@
               <Label label={hierarchy.getClass(value.objectClass).label} />
             {/if}
           </span>
-        {:else if spaceJoinTitle !== undefined}
-          <span class="title overflow-label clear-mins" title={String(spaceJoinTitle)}>{spaceJoinTitle}</span>
-        {:else}
-          <Label label={hierarchy.getClass(value.objectClass).label} />
         {/if}
       </div>
 
@@ -284,7 +243,7 @@
     </div>
     <div class="content">
       <div class="notifications">
-        {#each displayedNotifications.slice(0, maxNotifications) as group (getKey(group))}
+        {#each groupedNotifications.slice(0, maxNotifications) as group (getKey(group))}
           <div class="notification">
             <!--          use:tooltip={canShowTooltip(group)-->
             <!--            ? {-->

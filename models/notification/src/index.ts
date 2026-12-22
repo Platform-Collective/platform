@@ -87,9 +87,7 @@ import {
   type PushSubscription,
   type PushSubscriptionKeys,
   type PushSubscriptionSetting,
-  type ProjectJoinRequestInboxNotification,
-  type ReactionInboxNotification,
-  type SpaceJoinNotification
+  type ReactionInboxNotification
 } from '@hcengineering/notification'
 import { type Asset, type IntlString, type Resource } from '@hcengineering/platform'
 import setting from '@hcengineering/setting'
@@ -302,14 +300,6 @@ export class TCommonInboxNotification extends TInboxNotification implements Comm
   iconProps?: Record<string, any>
 }
 
-@Model(notification.class.ProjectJoinRequestInboxNotification, notification.class.CommonInboxNotification)
-export class TProjectJoinRequestInboxNotification
-  extends TCommonInboxNotification
-  implements ProjectJoinRequestInboxNotification {}
-
-@Model(notification.class.SpaceJoinNotification, notification.class.CommonInboxNotification)
-export class TSpaceJoinNotification extends TCommonInboxNotification implements SpaceJoinNotification {}
-
 @Model(notification.class.MentionInboxNotification, notification.class.CommonInboxNotification)
 export class TMentionInboxNotification extends TCommonInboxNotification implements MentionInboxNotification {
   @Prop(TypeRef(core.class.Doc), core.string.Object)
@@ -395,8 +385,6 @@ export function createModel (builder: Builder): void {
     TInboxNotification,
     TActivityInboxNotification,
     TCommonInboxNotification,
-    TProjectJoinRequestInboxNotification,
-    TSpaceJoinNotification,
     TNotificationContextPresenter,
     TActivityNotificationViewlet,
     TNotificationType,

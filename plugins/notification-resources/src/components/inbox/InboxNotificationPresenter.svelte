@@ -21,15 +21,12 @@
     DisplayActivityInboxNotification,
     DisplayInboxNotification,
     MentionInboxNotification,
-    ProjectJoinRequestInboxNotification,
-    ReactionInboxNotification,
-    SpaceJoinNotification
+    ReactionInboxNotification
   } from '@hcengineering/notification'
   import ActivityInboxNotificationPresenter from './ActivityInboxNotificationPresenter.svelte'
   import MentionInboxNotificationPresenter from './MentionInboxNotificationPresenter.svelte'
   import ReactionInboxNotificationPresenter from './ReactionInboxNotificationPresenter.svelte'
   import CommonInboxNotificationPresenter from './CommonInboxNotificationPresenter.svelte'
-  import SpaceJoinNotificationPresenter from './SpaceJoinNotificationPresenter.svelte'
 
   export let value: DisplayInboxNotification
   export let object: Doc | undefined
@@ -54,16 +51,6 @@
   function asCommonNotification(notification: DisplayInboxNotification): CommonInboxNotification {
     return notification as CommonInboxNotification
   }
-
-  function asProjectJoinRequestNotification(
-    notification: DisplayInboxNotification
-  ): ProjectJoinRequestInboxNotification {
-    return notification as ProjectJoinRequestInboxNotification
-  }
-
-  function asSpaceJoinNotification(notification: DisplayInboxNotification): SpaceJoinNotification {
-    return notification as SpaceJoinNotification
-  }
 </script>
 
 {#if hierarchy.isDerived(value._class, notification.class.ActivityInboxNotification)}
@@ -78,10 +65,6 @@
   <MentionInboxNotificationPresenter value={asMentionNotification(value)} {object} {space} on:click />
 {:else if hierarchy.isDerived(value._class, notification.class.ReactionInboxNotification)}
   <ReactionInboxNotificationPresenter value={asReactionNotification(value)} {object} on:click />
-{:else if hierarchy.isDerived(value._class, notification.class.ProjectJoinRequestInboxNotification)}
-  <CommonInboxNotificationPresenter value={asProjectJoinRequestNotification(value)} on:click />
-{:else if hierarchy.isDerived(value._class, notification.class.SpaceJoinNotification)}
-  <SpaceJoinNotificationPresenter value={asSpaceJoinNotification(value)} on:click />
 {:else if hierarchy.isDerived(value._class, notification.class.CommonInboxNotification)}
   <CommonInboxNotificationPresenter value={asCommonNotification(value)} />
 {/if}
