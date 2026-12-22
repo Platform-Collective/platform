@@ -281,56 +281,68 @@
     }
   }
 
-  // Narrow screens: the sender and the timestamp share the first line, the excerpt takes up to two
-  // lines below it and additional content continues below with the full width available.
   @media (max-width: 480px) {
-    .root {
+    .root:not(.contentOnly) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--spacing-1);
+      row-gap: var(--spacing-0_5);
       height: auto;
-      align-items: flex-start;
+      min-height: 2.375rem;
+      padding-top: var(--spacing-0_5);
+      padding-bottom: var(--spacing-0_5);
 
       .left {
-        height: auto;
-        flex-wrap: wrap;
+        display: contents;
       }
 
       .header {
-        flex-shrink: 1;
+        grid-column: 1;
+        grid-row: 1;
         min-width: 0;
+        max-width: 100%;
         overflow: hidden;
 
-        // The sender yields to the timestamp instead of running into it.
         .icon + :global(*) {
           min-width: 0;
         }
       }
 
-      .textContent {
-        flex-basis: 100%;
-        display: -webkit-box;
+      .right {
+        grid-column: 2;
+        grid-row: 1;
+        margin-left: 0;
+      }
+
+      .separator {
+        display: none;
+      }
+
+      // Text and slotted content occupy their own rows across both columns.
+      .left > :global(:not(.header):not(.separator)) {
+        grid-column: 1 / -1;
+        justify-self: start;
+        min-width: 0;
+        max-width: 100%;
+        max-height: 2.625rem;
+        margin-left: 0;
         overflow: hidden;
-        max-height: none;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
         white-space: normal;
+        word-break: normal;
         overflow-wrap: anywhere;
       }
 
-      .right {
-        flex-shrink: 0;
+      // The message viewer gives paragraphs their own single-line overflow style.
+      .textContent :global(p) {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+        white-space: normal;
+        word-break: normal;
+        overflow-wrap: anywhere;
       }
-    }
-
-    // The first line keeps the height of the desktop row, so the sender and the timestamp stay aligned.
-    .root:not(.compact):not(.contentOnly) {
-      .header,
-      .right {
-        min-height: 2.375rem;
-      }
-    }
-
-    // A compact row has no sender line and keeps its separator in front of the excerpt.
-    .root:not(.compact) .separator {
-      display: none;
     }
   }
 </style>
