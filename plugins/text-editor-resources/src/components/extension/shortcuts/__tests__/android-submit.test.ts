@@ -4,7 +4,8 @@
  */
 // SPDX-License-Identifier: EPL-2.0
 
-import { Editor } from '@tiptap/core'
+import { Editor, Extension } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { HandleSubmitExtension } from '../handleSubmit'
 
@@ -40,6 +41,43 @@ describe('hardware Enter on Android Chromium', () => {
     expect(press(modifiers).defaultPrevented).toBe(true)
     expect(submit).toHaveBeenCalledTimes(1)
     expect(editor.getHTML()).toBe('<p>Draft</p>')
+  })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])('lets an open suggestion list take %o first', (modifiers) => {
+    let open = true
+    const pick = jest.fn()
+    const submit = jest.fn()
+    // Mention and emoji lists are plugins that claim Enter while they are open.
+    const SuggestionList = Extension.create({
+      name: 'suggestionList',
+      addProseMirrorPlugins () {
+        return [
+          new Plugin({
+            props: {
+              handleKeyDown: (_view, event) => {
+                if (!open || event.key !== 'Enter') return false
+                pick()
+                return true
+              }
+            }
+          })
+        ]
+      }
+    })
+    editor = new Editor({
+      element: document.createElement('div'),
+      content: '<p>Draft @jo</p>',
+      extensions: [StarterKit, HandleSubmitExtension.configure({ submit }), SuggestionList]
+    })
+
+    expect(press(modifiers).defaultPrevented).toBe(true)
+    expect(pick).toHaveBeenCalledTimes(1)
+    expect(submit).not.toHaveBeenCalled()
+
+    open = false
+    press(modifiers)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(editor.getText()).toBe('Draft @jo')
   })
 
   it('lets the nearest save owner claim the shortcut', () => {

@@ -32,7 +32,11 @@ export const HandleSubmitExtension = Extension.create<HandleSubmitExtensionOptio
               // ProseMirror skips Enter keymaps on Android Chromium.
               const agent = view.dom.ownerDocument.defaultView?.navigator.userAgent ?? ''
               if (!agent.includes('Android ') || !agent.includes('Chrome/') || !isSubmitKey(event)) return false
-              const handled = submitEditor(this.editor, this.options.submit)
+              // Offer the key to all handlers in their usual order, so an open mention or emoji list comes first.
+              // The keymap knows Command only on a Mac.
+              const handled =
+                view.someProp('handleKeyDown', (handle) => handle(view, event)) === true ||
+                (event.metaKey && submitEditor(this.editor, this.options.submit))
               if (handled) event.preventDefault()
               return handled
             }
