@@ -6,6 +6,7 @@ import core, {
   type AccountUuid,
   type Class,
   type Doc,
+  type DocumentUpdate,
   type Domain,
   Hierarchy,
   type MeasureContext,
@@ -16,6 +17,7 @@ import core, {
   type SessionData,
   systemAccountUuid,
   type Tx,
+  type TxCUD,
   TxFactory,
   type WorkspaceUuid
 } from '@hcengineering/core'
@@ -64,8 +66,27 @@ function themeTransactions (): Tx[] {
     factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
       $unset: { theme: true }
     }),
+    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
+      $rename: { theme: 'archivedTheme' }
+    } as DocumentUpdate<TestWorkspaceSetting>),
+    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
+      $rename: { identificationColor: 'theme' }
+    } as DocumentUpdate<TestWorkspaceSetting>),
+    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
+      $push: { theme: 'contrast' }
+    } as DocumentUpdate<TestWorkspaceSetting>),
+    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
+      $inc: { theme: 1 }
+    } as DocumentUpdate<TestWorkspaceSetting>),
     factory.createTxRemoveDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID)
   ]
+}
+
+function wrappedThemeTransactions (): Tx[] {
+  const factory = new TxFactory(AUTHOR)
+  return themeTransactions().map((tx) =>
+    factory.createTxApplyIf(core.space.Workspace, undefined, [], [], [tx as TxCUD<Doc>], 'workspace-theme-test')
+  )
 }
 
 describe('workspace theme authorization', () => {
@@ -76,7 +97,7 @@ describe('workspace theme authorization', () => {
   it.each([AccountRole.User, AccountRole.Maintainer])('rejects every theme mutation for %s', async (role) => {
     const account = makeAccount(role)
     const middleware = await makeMiddleware()
-    for (const tx of themeTransactions()) {
+    for (const tx of [...themeTransactions(), ...wrappedThemeTransactions()]) {
       await expect(async () => middleware.tx(makeContext(account), [tx])).rejects.toHaveProperty(
         'status.code',
         'platform:status:Forbidden'
@@ -90,7 +111,7 @@ describe('workspace theme authorization', () => {
     ['system account', makeAccount(AccountRole.User, systemAccountUuid), false]
   ])('allows theme mutations for %s', async (_name, account, admin) => {
     const middleware = await makeMiddleware()
-    for (const tx of themeTransactions()) {
+    for (const tx of [...themeTransactions(), ...wrappedThemeTransactions()]) {
       await expect(middleware.tx(makeContext(account, admin), [tx])).resolves.toEqual({})
     }
   })
@@ -108,6 +129,9 @@ describe('workspace theme authorization', () => {
       ),
       factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
         identificationColor: '#3364e2'
+      }),
+      factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
+        $rename: { identificationColor: 'themeBackup' }
       })
     ]
     for (const tx of txes) {
