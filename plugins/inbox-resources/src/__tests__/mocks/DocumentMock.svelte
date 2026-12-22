@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import Activity from '../../../../activity-resources/src/components/Activity.svelte'
+  import activity from '@hcengineering/activity'
+  import { getResource } from '@hcengineering/platform'
 
   export let props: { _id: string, _class: string }
 
@@ -11,7 +12,7 @@
 
 <!-- The opened document. Only its activity feed matters here. -->
 <div class="document" bind:this={boundary}>
-  {#if boundary !== undefined}
-    <Activity {object} {boundary} showCommenInput={false} focusIndex={1000} />
-  {/if}
+  {#await getResource(activity.component.Activity) then feed}
+    <svelte:component this={feed} {object} {boundary} showCommenInput={false} focusIndex={1000} />
+  {/await}
 </div>

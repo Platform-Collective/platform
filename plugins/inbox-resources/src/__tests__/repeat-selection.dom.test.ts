@@ -11,13 +11,14 @@ import {
   setCurrentAccount
 } from '@hcengineering/core'
 import type * as NotificationApi from '@hcengineering/notification'
+import { addLocation } from '@hcengineering/platform'
 import type { Location } from '@hcengineering/ui'
 import { tick, type SvelteComponent } from 'svelte'
 import { get, readable, writable } from 'svelte/store'
 
 type ActivityMessage = ActivityApi.ActivityMessage
 
-const { default: activity } = jest.requireActual<typeof ActivityApi>('@hcengineering/activity')
+const { default: activity, activityId } = jest.requireActual<typeof ActivityApi>('@hcengineering/activity')
 const { default: notification } = jest.requireActual<typeof NotificationApi>('@hcengineering/notification')
 
 const TARGET = 'comment-15' as Ref<ActivityMessage>
@@ -250,6 +251,10 @@ beforeAll(() => {
     }
   })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: () => {} })
+  const { default: Activity } = jest.requireActual<{ default: typeof SvelteComponent }>(
+    '../../../activity-resources/src/components/Activity.svelte'
+  )
+  addLocation(activityId, async () => ({ default: async () => ({ component: { Activity } }) }))
   ;({ clearMessageInLocation } = jest.requireActual<{ clearMessageInLocation: () => void }>(
     '../../../activity-resources/src/activity'
   ))
