@@ -192,10 +192,19 @@ export class DatalakeService implements StorageAdapter {
       size
     }
 
+    // A failed attempt can consume the stream. Only replay reusable bodies.
+    const attempts =
+      Buffer.isBuffer(stream) || typeof stream === 'string' ? this.retryCount : Math.min(this.retryCount, 1)
     const { etag } = await ctx.with(
       'put',
       {},
-      (ctx) => this.retry(ctx, () => this.client.putObject(ctx, wsIds.uuid, objectName, stream, params)),
+      (ctx) =>
+        withRetry(
+          ctx,
+          attempts,
+          () => this.client.putObject(ctx, wsIds.uuid, objectName, stream, params),
+          this.retryInterval
+        ),
       { workspace: wsIds.uuid, objectName }
     )
 

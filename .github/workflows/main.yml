@@ -177,6 +177,8 @@ jobs:
           echo "::warning::Build cache was missing; reinstalling dependencies and rebuilding."
           node common/scripts/install-run-rush.js install
           node common/scripts/install-run-rush.js build
+          # svelte-check needs the types/*.d.ts files that only the validate phase produces
+          node common/scripts/install-run-rush.js validate
 
       - name: Checking svelte sources...
         run: node common/scripts/install-run-rush.js svelte-check -v
@@ -209,6 +211,8 @@ jobs:
           echo "::warning::Build cache was missing; reinstalling dependencies and rebuilding."
           node common/scripts/install-run-rush.js install
           node common/scripts/install-run-rush.js build
+          # eslint in fast-format needs the types/*.d.ts files that only the validate phase produces
+          node common/scripts/install-run-rush.js validate
 
       - name: Formatting...
         run: node common/scripts/install-run-rush.js fast-format --branch ${{ github.base_ref || 'develop' }}
@@ -250,6 +254,8 @@ jobs:
           echo "::warning::Build cache was missing; reinstalling dependencies and rebuilding."
           node common/scripts/install-run-rush.js install
           node common/scripts/install-run-rush.js build
+          # pod-server tests read bundle/model.json, which only the bundle phase produces
+          node common/scripts/install-run-rush.js bundle --only @hcengineering/pod-server
       - name: Login to Docker Hub
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         continue-on-error: true
@@ -302,6 +308,8 @@ jobs:
           - name: uitest-cockroach
             prepare: ./prepare-cockroach.sh
             suffix: -cockroach
+            # CockroachDB is slower; the full suite does not fit the default 30 min.
+            global_timeout: 2700000
           - name: uitest
             prepare: ./prepare.sh
             suffix: ''
@@ -368,6 +376,8 @@ jobs:
           cd ./tests
           ./profile-start.sh
       - name: Run UI tests
+        env:
+          TESTS_GLOBAL_TIMEOUT: ${{ matrix.global_timeout }}
         run: |
           cd ./tests/sanity
           node ../../common/scripts/install-run-rushx.js uitest
