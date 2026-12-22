@@ -249,7 +249,7 @@ export class LiveQuery implements WithTx, Client {
   }
 
   // Such a query reads the whole class today, although its caller most likely expects no documents.
-  private warnUnrestrictedId<T extends Doc>(_class: Ref<Class<T>>, query: DocumentQuery<T>, caller?: Error): void {
+  private warnUnrestrictedId<T extends Doc> (_class: Ref<Class<T>>, query: DocumentQuery<T>, caller?: Error): void {
     if (!normalizeIdQuery(query).unrestricted) return
     const stack = (caller ?? new Error('Call site')).stack ?? ''
     const callSite = `${_class}\n${stack}`
