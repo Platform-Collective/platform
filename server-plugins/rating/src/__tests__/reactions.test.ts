@@ -89,6 +89,8 @@ function remove (by: PersonId, it: DocReaction): Tx {
 
 class Harness {
   readonly docs = new Map<Ref<Doc>, Doc>()
+  // Stands for another domain, where the same id is a different document.
+  readonly otherDocs = new Map<Ref<Doc>, Doc>()
 
   private constructor (docs: DocReaction[]) {
     for (const doc of docs) this.docs.set(doc._id, doc)
@@ -130,12 +132,13 @@ class Harness {
   }
 
   private apply (tx: TxCUD<Doc>): void {
+    const docs = tx.objectClass === rating.class.DocReaction ? this.docs : this.otherDocs
     if (tx._class === core.class.TxCreateDoc) {
-      this.docs.set(tx.objectId, TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc>))
+      docs.set(tx.objectId, TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc>))
     } else if (tx._class === core.class.TxRemoveDoc) {
-      this.docs.delete(tx.objectId)
+      docs.delete(tx.objectId)
     } else if (tx._class === core.class.TxUpdateDoc) {
-      const doc = this.docs.get(tx.objectId)
+      const doc = docs.get(tx.objectId)
       if (doc !== undefined) TxProcessor.updateDoc2Doc(doc, tx as TxUpdateDoc<Doc>)
     }
   }
@@ -155,14 +158,15 @@ class Harness {
   }
 
   async expectRejected (acc: Account, txes: Tx[], check: (error: Error) => void): Promise<void> {
-    const before = JSON.stringify([...this.docs.values()])
+    const state = (): string => JSON.stringify([[...this.docs.values()], [...this.otherDocs.values()]])
+    const before = state()
     const error: Error | undefined = await this.tx(acc, ...txes).then(
       () => undefined,
       (err) => err
     )
     expect(error).toBeInstanceOf(Error)
     if (error !== undefined) check(error)
-    expect(JSON.stringify([...this.docs.values()])).toBe(before)
+    expect(state()).toBe(before)
   }
 }
 
@@ -304,6 +308,36 @@ describe('validateRatings reactions', () => {
   })
 
   describe('batches', () => {
+    it('keeps documents of another domain with the same id apart', async () => {
+      const foreign = stored(bob, star(1))
+      const own = stored(alice, star(1))
+      const h = await Harness.create(foreign, own)
+      const factory = new TxFactory(alice)
+      const createOther = (id: Ref<Doc>): Tx => factory.createTxCreateDoc(targetClass, core.space.Workspace, {}, id)
+      const removeOther = (id: Ref<Doc>): Tx => factory.createTxRemoveDoc(targetClass, core.space.Workspace, id)
+
+      await h.expectRejected(aliceAccount, [createOther(foreign._id), remove(alice, foreign)], forbidden)
+      await h.expectRejected(aliceAccount, [createOther(foreign._id), update(alice, foreign, { value: 0 })], forbidden)
+      await h.expectRejected(aliceAccount, [removeOther(foreign._id), remove(alice, foreign)], forbidden)
+
+      await h.tx(aliceAccount, createOther(own._id), removeOther(own._id), update(alice, own, { value: 0 }))
+      expect(h.docs.get(own._id)).toMatchObject({ value: 0 })
+      expect(h.docs.get(foreign._id)).toMatchObject({ value: 1 })
+    })
+
+    it('follows several changes of one reaction', async () => {
+      const h = await Harness.create()
+      const added = create(alice, star(1))
+      const own = TxProcessor.createDoc2Doc(added)
+      await h.tx(aliceAccount, added, update(alice, own, { value: 0 }), update(alice, own, { value: 1 }))
+      expect([...h.docs.values()]).toMatchObject([{ _id: own._id, value: 1 }])
+      await h.expectRejected(aliceAccount, [remove(alice, own), update(alice, own, { value: 0 })], (error) => {
+        expect(error.message).toContain('Reaction not found.')
+      })
+      await h.tx(aliceAccount, update(alice, own, { value: 0 }), remove(alice, own))
+      expect(h.docs.size).toBe(0)
+    })
+
     it('replaces a reaction in one batch', async () => {
       const own = stored(alice, emoji('👍'))
       const h = await Harness.create(own)

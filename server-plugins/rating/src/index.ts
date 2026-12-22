@@ -83,7 +83,7 @@ async function validateReaction (
     return
   }
 
-  const current = (await control.current(cud)) as DocReaction | undefined
+  const current = await findReaction(cud.objectId, control, pending)
   if (current !== undefined) {
     checkOwn(current, control)
   }
@@ -112,6 +112,19 @@ function validateReactionUpdate (update: TxUpdateDoc<DocReaction>, current: DocR
     reject('Reaction value modification is required.')
   }
   return TxProcessor.updateDoc2Doc(clone(current), update)
+}
+
+/**
+ * Uses only changes of reactions: other documents in the batch may have the same id in another domain.
+ */
+async function findReaction (
+  _id: Ref<DocReaction>,
+  control: TxValidatorControl,
+  pending: PendingReactions
+): Promise<DocReaction | undefined> {
+  const changed = pending.get(_id)
+  if (changed !== undefined) return changed ?? undefined
+  return (await control.findAllUnfiltered(control.ctx, rating.class.DocReaction, { _id }, { limit: 1 })).shift()
 }
 
 async function checkUnique (
