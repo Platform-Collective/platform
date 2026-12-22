@@ -22,6 +22,7 @@
     Action,
     AnyComponent,
     IconAdd,
+    IconFolder,
     IconSearch,
     getCurrentResolvedLocation,
     navigate,
@@ -178,7 +179,7 @@
     }
     const folderConfig = model.projectFolders
     if (tree?.canManage === true && folderConfig !== undefined) {
-      result.push(addSpace(folderConfig.createLabel, folderConfig.editor))
+      result.push({ ...addSpace(folderConfig.createLabel, folderConfig.editor), icon: IconFolder, inline: true })
     }
     return result
   }
