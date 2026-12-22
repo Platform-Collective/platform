@@ -140,8 +140,11 @@ class Connection implements ClientConnection {
 
   private visibilityHandler?: () => void
   private resumeHandler?: () => void
+  private freezeHandler?: () => void
+  private pageShowHandler?: (event: PageTransitionEvent) => void
   private visibilityProbe?: ReturnType<typeof setTimeout>
   private hiddenAt: number | undefined
+  private frozen = false
   private lastReconnectAt: number = 0
   private lastVisibilityLogAt: number = 0
 
@@ -199,6 +202,8 @@ class Connection implements ClientConnection {
         if (browserNavigator.onLine === false) return
       }
 
+      const wasFrozen = this.frozen
+      this.frozen = false
       const now = platformNow()
       const wasHidden = this.hiddenAt !== undefined
       const hiddenFor = this.hiddenAt === undefined ? 0 : now - this.hiddenAt
@@ -213,7 +218,7 @@ class Connection implements ClientConnection {
         return
       }
       const staleFor = now - this.pingResponse
-      const suspended = wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout
+      const suspended = wasFrozen || (wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout)
       const missedHeartbeats = !wasHidden && this.helloReceived && staleFor >= pingTimeout * 2
       if (suspended || missedHeartbeats) {
         if (this.openAction === undefined) this.scheduleOpen(this.ctx, true)
@@ -262,9 +267,22 @@ class Connection implements ClientConnection {
       this.resumeHandler?.()
     }
     document.addEventListener('visibilitychange', this.visibilityHandler)
+    document.addEventListener('resume', this.resumeHandler)
+    this.freezeHandler = () => {
+      this.frozen = true
+      clearTimeout(this.visibilityProbe)
+      this.visibilityProbe = undefined
+    }
+    document.addEventListener('freeze', this.freezeHandler)
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', this.resumeHandler)
       window.addEventListener('online', this.resumeHandler)
+      this.pageShowHandler = (event) => {
+        if (!event.persisted) return
+        this.frozen = true
+        this.resumeHandler?.()
+      }
+      window.addEventListener('pageshow', this.pageShowHandler)
     }
   }
 
@@ -342,15 +360,24 @@ class Connection implements ClientConnection {
     clearTimeout(this.dialTimer)
     clearTimeout(this.visibilityProbe)
     clearInterval(this.interval)
-    if (this.visibilityHandler !== undefined && typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', this.visibilityHandler)
-      this.visibilityHandler = undefined
+    if (typeof document !== 'undefined') {
+      if (this.visibilityHandler !== undefined) {
+        document.removeEventListener('visibilitychange', this.visibilityHandler)
+        this.visibilityHandler = undefined
+      }
+      if (this.resumeHandler !== undefined) document.removeEventListener('resume', this.resumeHandler)
+      if (this.freezeHandler !== undefined) document.removeEventListener('freeze', this.freezeHandler)
     }
-    if (this.resumeHandler !== undefined && typeof window !== 'undefined') {
-      window.removeEventListener('focus', this.resumeHandler)
-      window.removeEventListener('online', this.resumeHandler)
+    if (typeof window !== 'undefined') {
+      if (this.resumeHandler !== undefined) {
+        window.removeEventListener('focus', this.resumeHandler)
+        window.removeEventListener('online', this.resumeHandler)
+      }
+      if (this.pageShowHandler !== undefined) window.removeEventListener('pageshow', this.pageShowHandler)
     }
     this.resumeHandler = undefined
+    this.freezeHandler = undefined
+    this.pageShowHandler = undefined
     for (const handler of this.onConnectHandlers) {
       handler.reject(new Error('Connection closed'))
     }
