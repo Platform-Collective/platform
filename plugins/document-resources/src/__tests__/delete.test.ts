@@ -188,6 +188,28 @@ describe('deleteDocument', () => {
     expect(deleteObjects).not.toHaveBeenCalled()
   })
 
+  it('ignores a document added to the selection while the subdocuments are counted', async () => {
+    const added = makeDocument('added')
+    const selection = [root]
+    let release = (): void => {}
+    findAll.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return []
+    })
+
+    const deletion = deleteDocument(selection, new Event('click'))
+    selection.push(added)
+    release()
+    await deletion
+
+    const props = jest.mocked(showPopup).mock.calls[0][1] as { object: Document[], deleteAction: () => Promise<void> }
+    expect(props.object).toEqual([root])
+    await props.deleteAction()
+    expect(deleteObjects).toHaveBeenCalledWith(client, [root], false)
+  })
+
   it('hands the descendant warning and delete action to the permission-aware dialog', async () => {
     const afterDelete = jest.fn(async () => {})
     findAll.mockResolvedValueOnce([makeDocument('child', root._id)]).mockResolvedValueOnce([])
