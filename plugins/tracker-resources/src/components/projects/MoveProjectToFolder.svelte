@@ -11,8 +11,7 @@
   import {
     changeProjectFolder,
     projectFolderDestinationPublic,
-    ProjectFolderConflictError,
-    readProjectFolderTree
+    ProjectFolderConflictError
   } from './project-folder-actions'
   import ProjectFolderPicker from './ProjectFolderPicker.svelte'
 
@@ -48,12 +47,11 @@
     expectedDestinationPublic = projectFolderDestinationPublic(value, homeFolder)
   }
 
-  async function reload(): Promise<void> {
-    const current = await readProjectFolderTree(client).catch(() => null)
-    if (current?.canManage !== true) return
-    tree = current
-    if (homeFolder !== null && !current.folders.some(({ _id }) => _id === homeFolder)) loadHome(current)
-    if (!current.folders.some(({ _id }) => _id === shortcutFolder)) selectShortcut(null)
+  function dropMissingFolders(): void {
+    if (tree?.canManage !== true) return
+    const { folders } = tree
+    if (homeFolder !== null && !folders.some(({ _id }) => _id === homeFolder)) loadHome(tree)
+    if (!folders.some(({ _id }) => _id === shortcutFolder)) selectShortcut(null)
   }
 
   function selectHome(id: Ref<ProjectFolder> | null): void {
@@ -79,7 +77,7 @@
           expectedHome = conflict.currentHome
           selectHome(expectedHome)
         } else if (conflict.conflict === 'folder') {
-          await reload()
+          dropMissingFolders()
         } else if (homeFolder === destination) {
           expectedDestinationPublic = conflict.isPublic
         }
@@ -107,7 +105,7 @@
       })
     } catch (err) {
       if (err instanceof ProjectFolderConflictError) {
-        if (err.conflict.conflict === 'folder') await reload()
+        if (err.conflict.conflict === 'folder') dropMissingFolders()
         else if (err.conflict.conflict === 'destination' && shortcutFolder === id) {
           expectedShortcutPublic = err.conflict.isPublic
         }

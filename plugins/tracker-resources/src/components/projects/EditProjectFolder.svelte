@@ -15,8 +15,7 @@
   import {
     changeProjectFolder,
     projectFolderDestinationPublic,
-    ProjectFolderConflictError,
-    readProjectFolderTree
+    ProjectFolderConflictError
   } from './project-folder-actions'
   import ProjectFolderPicker from './ProjectFolderPicker.svelte'
 
@@ -31,7 +30,7 @@
   let name = ''
   let parent = initialParent
   let expectedDestinationPublic: boolean | undefined
-  let deleteTree: ProjectFolderTree | null | undefined
+  let deleteFailed = false
   let isPrivate = false
   let position = 1
   let outdated = false
@@ -43,7 +42,6 @@
         initialized = true
       }
       tree = value
-      if (deleteTree === null && value?.canManage === true) deleteTree = value
     })
   )
 
@@ -77,13 +75,12 @@
   }
 
   function confirmDelete(id: Ref<ProjectFolder>): void {
-    const deleteFolders = deleteTree?.folders ?? folders
-    const deleteById = new Map(deleteFolders.map((folder) => [folder._id, folder]))
-    const deleteRevision = deleteTree === undefined ? revision : deleteById.get(id)?.revision
+    // After a failure, a new confirmation shows and applies to the current folder.
+    const deleteRevision = deleteFailed ? byId.get(id)?.revision : revision
     if (deleteRevision === undefined) return
     showPopup(MessageBox, {
       label: tracker.string.DeleteSharedProjectFolder,
-      labelStr: projectFolderPath(deleteById, id)
+      labelStr: projectFolderPath(byId, id)
         .map(({ name }) => name)
         .join(' / '),
       message: tracker.string.DeleteSharedProjectFolderConfirm,
@@ -92,7 +89,7 @@
         try {
           await changeProjectFolder(client, { op: 'deleteFolder', folderId: id, revision: deleteRevision })
         } catch (err) {
-          deleteTree = await readProjectFolderTree(client).catch(() => null)
+          deleteFailed = true
           throw err
         }
         dispatch('close')
@@ -124,11 +121,7 @@
       }
       if (err instanceof ProjectFolderConflictError && err.conflict.conflict === 'folder') {
         outdated = true
-        const current = await readProjectFolderTree(client).catch(() => null)
-        if (current?.canManage === true) {
-          tree = current
-          load(current)
-        }
+        if (tree?.canManage === true) load(tree)
       }
       throw err
     }
@@ -151,7 +144,7 @@
   {#if tree === undefined}
     <Loading />
   {:else if !canEdit}
-    {#if !outdated}
+    {#if !outdated || tree === null}
       <p role="status"><Label label={tracker.string.ProjectActionFailed} /></p>
     {/if}
   {:else}
@@ -176,11 +169,7 @@
       <Label label={tracker.string.PrivateProjectFolder} />
     </label>
     {#if folderId !== undefined}
-      <Button
-        label={tracker.string.DeleteSharedProjectFolder}
-        disabled={deleteTree === null}
-        on:click={() => folderId && confirmDelete(folderId)}
-      />
+      <Button label={tracker.string.DeleteSharedProjectFolder} on:click={() => folderId && confirmDelete(folderId)} />
     {/if}
   {/if}
 </Card>

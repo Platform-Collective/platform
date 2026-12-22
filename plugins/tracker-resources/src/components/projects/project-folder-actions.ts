@@ -42,22 +42,23 @@ export class ProjectFolderConflictError extends PlatformError<{ folder?: string 
   }
 }
 
-export async function readProjectFolderTree (client: Client): Promise<ProjectFolderTree | null> {
-  const { value } = await client.domainRequest<ProjectFolderTree | null>(PROJECT_FOLDER_OPERATION, { findTree: true })
-  return value ?? null
-}
-
+/** Change the tree. On a conflict, observers have the current tree before the error is thrown. */
 export async function changeProjectFolder (client: Client, params: DomainParams): Promise<string> {
   let value: string | ProjectFolderConflict | null
   try {
     value = (await client.domainRequest<string | ProjectFolderConflict | null>(PROJECT_FOLDER_OPERATION, params)).value
-  } finally {
+  } catch (err) {
     // A failed operation may have changed part of the tree.
-    refreshProjectFolders(client)
+    void refreshProjectFolders(client)
+    throw err
   }
+  const refreshed = refreshProjectFolders(client)
   if (value == null) {
     throw new PlatformError(new Status(Severity.ERROR, tracker.string.ProjectActionFailed, {}))
   }
-  if (typeof value !== 'string') throw new ProjectFolderConflictError(value)
+  if (typeof value !== 'string') {
+    await refreshed
+    throw new ProjectFolderConflictError(value)
+  }
   return value
 }

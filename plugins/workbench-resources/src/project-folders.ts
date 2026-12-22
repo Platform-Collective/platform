@@ -14,8 +14,11 @@ import platform, { PlatformError } from '@hcengineering/platform'
 import { addTxListener, getCurrentWorkspaceUuid, removeTxListener } from '@hcengineering/presentation'
 import { PROJECT_FOLDER_OPERATION, type ProjectFolder, type ProjectFolderTree } from '@hcengineering/workbench'
 
-/** Combines the events of one bulk operation into a single request. */
+/** Combines the events of one bulk operation, and spreads the requests of many clients. */
 const EVENT_DELAY = 200
+const EVENT_SPREAD = 800
+/** Shortest time between two requests caused by events. */
+const EVENT_INTERVAL = 1000
 const RETRY_DELAY = 30_000
 
 type FolderObserver = (tree: ProjectFolderTree | null) => void
@@ -23,7 +26,10 @@ type FolderObserver = (tree: ProjectFolderTree | null) => void
 interface FolderSubscription {
   observers: Set<FolderObserver>
   context: string
-  refresh: () => void
+  /** Resolves after a request that started now or later was answered. */
+  refresh: () => Promise<void>
+  /** Load again without waiting for requests sent over an earlier connection. */
+  reconnect: () => void
   /** Drop the tree if it was loaded for another role. */
   checkRole: () => void
   stop: () => void
@@ -76,11 +82,19 @@ function isAccessRefused (err: unknown): boolean {
   return code === platform.status.Forbidden || code === platform.status.Unauthorized
 }
 
+interface FolderRequest {
+  done: Promise<void>
+  release: () => void
+}
+
 function subscribe (client: Client, context: string): FolderSubscription {
   let role = getCurrentAccount()?.role
   let stopped = false
   let lastRequest = 0
+  let lastRequestTime = 0
   let lastAnswer = 0
+  let running: FolderRequest | undefined
+  let trailing: Promise<void> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let due = 0
 
@@ -93,7 +107,7 @@ function subscribe (client: Client, context: string): FolderSubscription {
     if (timer !== undefined && due <= at) return
     cancel()
     due = at
-    timer = setTimeout(refresh, delay)
+    timer = setTimeout(refreshIfVisible, delay)
   }
   const deliver = (tree: ProjectFolderTree | null): void => {
     if (JSON.stringify(active.current) === JSON.stringify(tree)) return
@@ -111,33 +125,51 @@ function subscribe (client: Client, context: string): FolderSubscription {
     deliver(null)
     return false
   }
+  // A refusal is an answer too: no answer may replace that of a later request.
+  const accept = (request: number, tree: ProjectFolderTree | null): void => {
+    if (stopped || request <= lastAnswer) return
+    if (currentContext() !== context) {
+      deliver(null)
+    } else if (checkRole()) {
+      lastAnswer = request
+      deliver(tree)
+    } else {
+      void refresh()
+    }
+  }
   const load = async (): Promise<void> => {
     const request = ++lastRequest
+    lastRequestTime = Date.now()
     try {
       const { value } = await client.domainRequest<ProjectFolderTree | null>(PROJECT_FOLDER_OPERATION, {
         findTree: true
       })
-      if (stopped || request <= lastAnswer) return
-      if (currentContext() !== context) {
-        deliver(null)
-        return
-      }
-      if (!checkRole()) {
-        refresh()
-        return
-      }
-      lastAnswer = request
-      deliver(value ?? null)
+      accept(request, value ?? null)
     } catch (err) {
-      // A newer request decides.
-      if (stopped || request !== lastRequest) return
-      // Without an earlier tree, observers need to know that loading failed.
-      const refused = isAccessRefused(err)
-      if (refused || active.current === undefined) deliver(null)
-      if (!refused) schedule(RETRY_DELAY)
+      if (isAccessRefused(err)) {
+        accept(request, null)
+      } else if (!stopped && request === lastRequest) {
+        // Without an earlier tree, observers need to know that loading failed.
+        if (active.current === undefined) deliver(null)
+        schedule(RETRY_DELAY)
+      }
     }
   }
-  function refresh (): void {
+  const start = (): Promise<void> => {
+    let release = (): void => {}
+    const done = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const request = { done, release }
+    running = request
+    void load().finally(() => {
+      if (running === request) running = undefined
+      release()
+    })
+    return done
+  }
+  /** At most one request runs, and at most one more waits for it. */
+  const refresh = async (): Promise<void> => {
     cancel()
     if (stopped) return
     if (currentContext() !== context) {
@@ -145,42 +177,69 @@ function subscribe (client: Client, context: string): FolderSubscription {
       return
     }
     checkRole()
+    if (running === undefined) {
+      await start()
+      return
+    }
+    trailing ??= running.done.then(async () => {
+      trailing = undefined
+      // A new connection may already have started a later request.
+      if (!stopped) await (running?.done ?? start())
+    })
+    await trailing
+  }
+  function refreshIfVisible (): void {
+    cancel()
     // A hidden tab loads again when it becomes visible.
-    if (document.hidden && active.current !== undefined) return
-    void load()
+    if (document.hidden && active.current !== undefined) {
+      if (currentContext() !== context) deliver(null)
+      else checkRole()
+      return
+    }
+    void refresh()
   }
   const onTx = (txes: Tx[]): void => {
-    if (txes.some(affectsProjectFolders)) schedule(EVENT_DELAY)
+    if (!txes.some(affectsProjectFolders)) return
+    const pause = lastRequestTime + EVENT_INTERVAL - Date.now()
+    schedule(Math.max(EVENT_DELAY + Math.random() * EVENT_SPREAD, pause))
   }
   const active: FolderSubscription = {
     observers: new Set(),
     context,
     refresh,
+    reconnect: () => {
+      const previous = running
+      running = undefined
+      refreshIfVisible()
+      previous?.release()
+    },
     checkRole: () => {
-      if (!checkRole()) refresh()
+      if (!checkRole()) void refresh()
     },
     stop: () => {
       stopped = true
       cancel()
+      running?.release()
       activeSubscriptions.delete(active)
       removeTxListener(onTx)
-      document.removeEventListener('visibilitychange', refresh)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
     }
   }
   activeSubscriptions.add(active)
   addTxListener(onTx)
-  document.addEventListener('visibilitychange', refresh)
-  refresh()
+  document.addEventListener('visibilitychange', refreshIfVisible)
+  refreshIfVisible()
   return active
 }
 
 /** Load the tree again after a new server connection, which may have missed change events. */
 export function reloadProjectFolders (): void {
-  for (const { refresh } of activeSubscriptions) refresh()
+  for (const { reconnect } of activeSubscriptions) reconnect()
 }
 
-export function refreshProjectFolders (client: Client): void {
-  subscriptions.get(client)?.refresh()
+/** Load the tree again. Observers have the answer, if there was one, when the promise resolves. */
+export async function refreshProjectFolders (client: Client): Promise<void> {
+  await subscriptions.get(client)?.refresh()
 }
 
 export interface ProjectFolderEntry {

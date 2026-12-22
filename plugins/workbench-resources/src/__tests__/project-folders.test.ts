@@ -57,8 +57,22 @@ function setHidden (value: boolean): void {
 
 async function advance (ms: number): Promise<void> {
   jest.advanceTimersByTime(ms)
-  for (let i = 0; i < 10; i++) await Promise.resolve()
+  for (let i = 0; i < 50; i++) await Promise.resolve()
 }
+
+/** Leave the next request open until the test answers it. */
+function hold (): { resolve: (value: unknown) => void, reject: (err: unknown) => void } {
+  const held = { resolve: (_value: unknown) => {}, reject: (_err: unknown) => {} }
+  domainRequest.mockImplementationOnce(
+    async () =>
+      await new Promise((resolve, reject) => {
+        Object.assign(held, { resolve, reject })
+      })
+  )
+  return held
+}
+
+const refused = (): PlatformError<any> => new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
 
 async function watch (): Promise<void> {
   stop = projectFolders.watchProjectFolders({ domainRequest } as unknown as Client, update)
@@ -129,24 +143,6 @@ describe('the last folder tree stays visible', () => {
     await advance(0)
     expect(update.mock.calls).toEqual([[treeOf('Delivery')]])
   })
-
-  it('and an older answer never replaces a newer one', async () => {
-    let resolve: (value: unknown) => void = () => {}
-    domainRequest.mockImplementationOnce(
-      async () =>
-        await new Promise((_resolve) => {
-          resolve = _resolve
-        })
-    )
-    setHidden(false)
-    await advance(0)
-    answer(treeOf('Newer'))
-    setHidden(false)
-    await advance(0)
-    resolve({ value: treeOf('Older') })
-    await advance(0)
-    expect(update.mock.calls).toEqual([[treeOf('Newer')]])
-  })
 })
 
 describe('the folder tree disappears', () => {
@@ -158,7 +154,7 @@ describe('the folder tree disappears', () => {
   })
 
   it('when the server refuses access', async () => {
-    domainRequest.mockRejectedValueOnce(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+    domainRequest.mockRejectedValueOnce(refused())
     setHidden(false)
     await advance(0)
     expect(update.mock.calls).toEqual([[null]])
@@ -181,7 +177,94 @@ describe('the folder tree disappears', () => {
   })
 })
 
+describe('overlapping answers after a new connection', () => {
+  it('ignore an older tree after a newer one', async () => {
+    const older = hold()
+    setHidden(false)
+    await advance(0)
+    answer(treeOf('Newer'))
+    projectFolders.reloadProjectFolders()
+    await advance(0)
+    older.resolve({ value: treeOf('Older') })
+    await advance(0)
+    expect(update.mock.calls).toEqual([[treeOf('Newer')]])
+  })
+
+  it.each([
+    [
+      'refusal',
+      async () => {
+        throw refused()
+      }
+    ],
+    ['withheld tree', async () => ({ value: null })]
+  ])('keep a %s when an older request succeeds later', async (_name, response) => {
+    const older = hold()
+    setHidden(false)
+    await advance(0)
+    domainRequest.mockImplementationOnce(response)
+    projectFolders.reloadProjectFolders()
+    await advance(0)
+    expect(update.mock.calls).toEqual([[null]])
+    older.resolve({ value: treeOf('Planning') })
+    await advance(0)
+    expect(update.mock.calls).toEqual([[null]])
+  })
+
+  it('apply an older refusal at once and then the later answer', async () => {
+    const older = hold()
+    setHidden(false)
+    await advance(0)
+    const newer = hold()
+    projectFolders.reloadProjectFolders()
+    await advance(0)
+    older.reject(refused())
+    await advance(0)
+    expect(update.mock.calls).toEqual([[null]])
+    newer.resolve({ value: treeOf('Delivery') })
+    await advance(0)
+    expect(update.mock.calls).toEqual([[null], [treeOf('Delivery')]])
+  })
+
+  it('ignore an older refusal after a later answer', async () => {
+    const older = hold()
+    setHidden(false)
+    await advance(0)
+    answer(treeOf('Delivery'))
+    projectFolders.reloadProjectFolders()
+    await advance(0)
+    older.reject(refused())
+    await advance(0)
+    expect(update.mock.calls).toEqual([[treeOf('Delivery')]])
+  })
+})
+
 describe('reloading', () => {
+  it('keeps at most one request running and one waiting during a long burst', async () => {
+    const first = hold()
+    for (let i = 0; i < 20; i++) {
+      notifyFolderChange()
+      setHidden(false)
+      await advance(500)
+    }
+    expect(domainRequest).toHaveBeenCalledTimes(1)
+    answer(treeOf('Delivery'))
+    first.resolve({ value: treeOf('Between') })
+    await advance(5000)
+    expect(domainRequest).toHaveBeenCalledTimes(2)
+    expect(update.mock.calls).toEqual([[treeOf('Between')], [treeOf('Delivery')]])
+  })
+
+  it('sends at most one request per second for continued changes', async () => {
+    domainRequest.mockResolvedValue({ value: treeOf('Planning') })
+    for (let i = 0; i < 100; i++) {
+      notifyFolderChange()
+      await advance(100)
+    }
+    expect(domainRequest.mock.calls.length).toBeLessThanOrEqual(10)
+    expect(domainRequest.mock.calls.length).toBeGreaterThanOrEqual(5)
+  })
+
   it('sends nothing while nothing changes', async () => {
     await advance(10 * 60_000)
     expect(domainRequest).not.toHaveBeenCalled()
