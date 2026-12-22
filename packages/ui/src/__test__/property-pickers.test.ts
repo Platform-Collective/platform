@@ -209,6 +209,8 @@ function fixture (width: number, useCountContract = false): PickerFixture {
   }
   modules.set(resolve(ui, 'tooltips'), { dismissTriggerTooltip: jest.fn() })
   const popups = load(resolve(ui, 'popups.ts')) as typeof import('../popups')
+  // jsdom cannot lay out the popup or parse the resulting zero-width calc expression.
+  modules.set(resolve(ui, 'popups'), { ...popups, fitPopupElement: () => ({ props: {} }) })
   Object.assign(uiExports, popups)
   modules.set(ui, uiExports)
   const host = component(
