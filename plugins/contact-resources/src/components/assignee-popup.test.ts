@@ -55,7 +55,6 @@ const instantGroup = (label: string, refs: Refs): Category => ({ label, func: as
 
 interface Popup {
   close: jest.Mock
-  handleError: jest.Mock
   type: (search: string) => Promise<void>
   answer: (people: Person[]) => Promise<void>
   press: (code: string) => Promise<void>
@@ -66,16 +65,23 @@ interface Popup {
   loading: () => boolean
 }
 
+type PopupConstructor = new (options: { target: HTMLElement, props: Record<string, unknown> }) => MountedComponent
+
+const handleError = jest.fn()
+const query = jest.fn((..._args: unknown[]) => true)
+let AssigneePopup: PopupConstructor
+let tick: () => Promise<void>
 let mounted: MountedComponent | undefined
 
-async function open (props: { selected?: Ref<Contact>, categories?: Category[] }): Promise<Popup> {
-  const { modules, load, evaluate, tick } = componentRuntime()
+// Compiling the components takes most of the time, so all tests share one runtime
+beforeAll(() => {
+  const runtime = componentRuntime()
+  const { modules, load, evaluate } = runtime
+  tick = runtime.tick
   const stub = (name: string, source: string): unknown =>
     evaluate(source, resolve(__dirname, `test-${name}.svelte`)).default
   const empty = stub('empty', '')
   const action = (): { destroy: () => void } => ({ destroy: () => {} })
-  const handleError = jest.fn()
-  const query = jest.fn((..._args: unknown[]) => true)
 
   modules.set(ui, { mouseAttractor: (handler: () => void) => handler, resizeObserver: action })
   modules.set(resolve(ui, 'components/Lazy.svelte'), { default: empty })
@@ -120,10 +126,10 @@ async function open (props: { selected?: Ref<Contact>, categories?: Category[] }
     default: stub('user', '<script>export let value</script><span data-row={value._id} />')
   })
 
-  const AssigneePopup = load(resolve(__dirname, 'AssigneePopup.svelte')).default as new (options: {
-    target: HTMLElement
-    props: Record<string, unknown>
-  }) => MountedComponent
+  AssigneePopup = load(resolve(__dirname, 'AssigneePopup.svelte')).default as PopupConstructor
+}, 60000)
+
+async function open (props: { selected?: Ref<Contact>, categories?: Category[] }): Promise<Popup> {
   const popup = new AssigneePopup({
     target: document.body,
     props: { selected: undefined, titleDeselect: undefined, ...props }
@@ -142,7 +148,6 @@ async function open (props: { selected?: Ref<Contact>, categories?: Category[] }
   await settle()
   return {
     close,
-    handleError,
     settle,
     type: async (search) => {
       input().value = search
@@ -179,6 +184,8 @@ async function openLoaded (group: ReturnType<typeof controlledGroup>, selected?:
 }
 
 beforeEach(() => {
+  handleError.mockClear()
+  query.mockClear()
   setCurrentEmployee('nobody' as Ref<Employee>)
   Element.prototype.scrollIntoView = jest.fn()
 })
@@ -299,7 +306,7 @@ describe('AssigneePopup groups', () => {
     group.calls.at(-1)?.reject(error)
     await popup.settle()
 
-    expect(popup.handleError.mock.calls).toEqual([[error]])
+    expect(handleError.mock.calls).toEqual([[error]])
     expect(popup.rows()).toEqual(['#leads', 'carl', '#other', 'anna', 'bob', 'dora'])
     expect(popup.loading()).toBe(false)
   })
