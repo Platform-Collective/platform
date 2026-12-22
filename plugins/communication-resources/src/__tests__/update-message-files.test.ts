@@ -55,7 +55,7 @@ jest.mock('@hcengineering/core', () => ({
     waitProcessing = async (): Promise<void> => {}
   }
 }))
-jest.mock('@hcengineering/ui', () => ({ ThrottledCaller: class {} }))
+jest.mock('@hcengineering/ui', () => ({ ThrottledCaller: jest.fn() }))
 jest.mock('@hcengineering/uploader', () => ({ getUploadHandlers: () => [] }))
 jest.mock('@hcengineering/text', () => ({ areEqualMarkups: () => true, isEmptyMarkup: () => true }))
 jest.mock('@hcengineering/analytics', () => ({}))
