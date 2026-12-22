@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { deleteFile, generateFileId, getFileStorage } from '@hcengineering/presentation'
+import { generateFileId, getFileStorage } from '@hcengineering/presentation'
 import { trackUpload } from '../store'
 import { uploadFiles } from '../utils'
 
@@ -10,7 +10,6 @@ jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
   default: { metadata: { Token: 'token', WorkspaceUuid: 'workspace' } },
   calculateContentSha256: jest.fn(async () => 'digest'),
-  deleteFile: jest.fn(async () => {}),
   generateFileId: jest.fn(),
   getFileMetadata: jest.fn(async () => ({})),
   getFileStorage: jest.fn()
@@ -36,7 +35,8 @@ test('disposes of a stored file when cancellation wins before confirmation', asy
     start()
     await storing
   })
-  jest.mocked(getFileStorage).mockReturnValue({ uploadFile } as ReturnType<typeof getFileStorage>)
+  const deleteFile = jest.fn(async () => {})
+  jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)
   const onFileUploaded = jest.fn(async () => {})
   const pending = uploadFiles([new File(['content'], 'file.txt')], { onFileUploaded })
   await started
@@ -47,7 +47,7 @@ test('disposes of a stored file when cancellation wins before confirmation', asy
 
     expect(onFileUploaded).not.toHaveBeenCalled()
     expect(deleteFile).toHaveBeenCalledTimes(1)
-    expect(deleteFile).toHaveBeenCalledWith('file-id')
+    expect(deleteFile).toHaveBeenCalledWith('workspace', 'workspace', 'file-id')
   } finally {
     release()
     await pending
