@@ -32,6 +32,7 @@ interface PickerFixture {
   liveResult: jest.Mock
   commit: jest.Mock
   openAction: (object: unknown) => void
+  mountPalette: (docs: Array<typeof issue>) => MountedComponent
   removePopup: () => void
   update: jest.Mock
   navigate: jest.Mock
@@ -126,6 +127,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
   })
   modules.set('@hcengineering/platform', {
     getEmbeddedLabel: (value: string) => value,
+    translate: async (value: string) => value,
     getMetadata: (key: string) => (key === 'Routes' ? new Map([['person', 'Person']]) : 'http://localhost'),
     translateCB: (value: string, _params: unknown, _language: string, publish: (value: string) => void) => {
       publish(value)
@@ -137,6 +139,10 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     ...plugin,
     getClient: () => client,
     getDocRules: () => rules,
+    ActionContext: empty,
+    addTxListener: jest.fn(),
+    removeTxListener: jest.fn(),
+    searchFor: async () => ({ items: [] }),
     reduceCalls: (fn: unknown) => fn,
     createQuery: () => ({
       query: (
@@ -153,6 +159,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
       }
     })
   }
+  const runtimeQuery = presentationExports.createQuery
   modules.set('@hcengineering/presentation', presentationExports)
   modules.set(resolve(presentation, 'plugin'), plugin)
   modules.set('@hcengineering/view', plugin)
@@ -271,6 +278,52 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     liveResult,
     update,
     commit,
+    mountPalette: (docs) => {
+      const editor = load(resolve(tracker, 'issues/AssigneeEditor.svelte')).default
+      const action = {
+        label: 'Assignee',
+        category: 'Tracker',
+        context: {},
+        actionPopup: editor,
+        actionProps: { attribute: 'assignee', isAction: true, valueKey: 'object' }
+      }
+      Object.assign(plugin.default.class, { Action: 'Action' })
+      Object.assign(presentationExports, {
+        contextStore: writable({ getLastContext: () => undefined }),
+        createQuery: () => {
+          const query = runtimeQuery()
+          return {
+            query: (
+              cls: unknown,
+              filter: { name?: { $like: string } },
+              publish: (rows: unknown[]) => void,
+              options?: OptionOptions
+            ) => {
+              if (cls !== 'Action') return query.query(cls, filter, publish, options)
+              publish([action])
+              return true
+            }
+          }
+        }
+      })
+      modules.set(resolve(view, 'selection'), {
+        focusStore: writable({ focus: docs.length === 1 ? docs[0] : undefined }),
+        selectionStore: writable({ docs: docs.length > 1 ? docs : [] })
+      })
+      modules.set(resolve(view, 'actions'), {
+        filterActions: (_client: unknown, _doc: unknown, actions: unknown[]) => actions,
+        getSelection: (focus: { focus?: typeof issue }, selection: { docs: Array<typeof issue> }) =>
+          selection.docs.length > 0 ? selection.docs : [focus.focus]
+      })
+      modules.set(resolve(view, 'components/ObjectPresenter.svelte'), { default: empty })
+      Object.assign(exports, {
+        Component: component(
+          'action-component',
+          '<script>export let is;export let props;</script><svelte:component this={is} {...props} on:close/>'
+        )
+      })
+      return mount(load(resolve(view, 'components/ActionsPopup.svelte')).default as ComponentConstructor)
+    },
     openAction: (object) => {
       const editor = load(resolve(tracker, 'issues/AssigneeEditor.svelte')).default
       popups.showPopup(editor as ComponentType, { object, isAction: true }, 'top')
@@ -513,6 +566,28 @@ describe.each(['avatar', 'bulk'])('%s assignee picker', (entry) => {
     }
   })
 
+  test('widening with Cancel focused moves focus to the open search', async () => {
+    const f = fixture(390)
+    try {
+      await open(f)
+      const search = document.querySelector('input')!
+      const cancel = buttonWithText('Cancel')!
+      cancel.focus()
+      expect(document.activeElement).toBe(cancel)
+
+      f.resize(1440)
+      await f.flush()
+
+      expect(cancel.isConnected).toBe(false)
+      expect(document.querySelector('input')).toBe(search)
+      expect(document.activeElement).toBe(search)
+      expect(f.update).not.toHaveBeenCalled()
+    } finally {
+      f.destroy()
+      document.body.replaceChildren()
+    }
+  })
+
   test('explicit deselection still clears the selected issues', async () => {
     const f = fixture(390)
     try {
@@ -528,6 +603,35 @@ describe.each(['avatar', 'bulk'])('%s assignee picker', (entry) => {
       document.body.replaceChildren()
     }
   })
+})
+
+test.each([1, 2])('palette Back refocuses the search for %i selected issues', async (count) => {
+  const f = fixture(390)
+  try {
+    f.mountPalette([issue, { ...issue, _id: 'issue-b' }].slice(0, count))
+    await f.flush()
+    const search = document.querySelector<HTMLInputElement>('.actionsInput')!
+    expect(document.activeElement).toBe(search)
+    search.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'Enter' }))
+    await f.flush()
+
+    expect(search.isConnected).toBe(false)
+    expect(buttonWithText('First person')).toBeDefined()
+    const back = buttonWithText('Back')!
+    back.focus()
+    expect(document.activeElement).toBe(back)
+    back.click()
+    await f.flush()
+
+    expect(back.isConnected).toBe(false)
+    const restoredSearch = document.querySelector('.actionsInput')
+    expect(restoredSearch).not.toBeNull()
+    expect(document.activeElement).toBe(restoredSearch)
+    expect(f.update).not.toHaveBeenCalled()
+    expect(f.commit).not.toHaveBeenCalled()
+  } finally {
+    f.destroy()
+  }
 })
 
 test('Enter during IME composition does not select an assignee', async () => {
