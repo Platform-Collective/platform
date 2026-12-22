@@ -68,9 +68,12 @@
     unsubcribe()
   })
 
+  let loadRequest = 0
   $: void loadObject(selectedData?.id, selectedData?._class)
 
   async function loadObject(id?: string, _class?: Ref<Class<Doc>>): Promise<void> {
+    const request = ++loadRequest
+
     if (id == null || _class == null || _class === '') {
       object = undefined
       objectQuery.unsubscribe()
@@ -78,6 +81,9 @@
     }
 
     const _id: Ref<Doc> | undefined = await parseLinkId(linkProviders, id, _class)
+
+    // The link id may resolve after another conversation has been selected.
+    if (request !== loadRequest) return
 
     if (_id === undefined) {
       object = undefined
