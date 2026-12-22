@@ -55,6 +55,7 @@ const inboxComponents = resolve(__dirname, '..')
 const themeStyles = resolve(repository, 'packages/theme/styles')
 const previewStyles = resolve(activityComponents, 'BasePreview.svelte')
 const part = resolve(__dirname, 'InboxRowPart.svelte')
+const chatPreview = resolve(repository, 'plugins/chunter-resources/src/components/chat-message/ChatMessagePreview.svelte')
 
 const { componentRuntime } = jest.requireActual<ComponentRuntimeModule>(resolve(runtimeHelpers, 'svelte-component'))
 const { componentStyles, installStyles } = jest.requireActual<StyleModule>(resolve(runtimeHelpers, 'svelte-styles'))
@@ -102,7 +103,10 @@ function child (parent: HTMLElement, selector: string): HTMLElement {
 }
 
 /** Mounts the real inbox row with the message presenter replaced by a synthetic one. */
-function mountInboxRow (viewport: Viewport, kind: 'message' | 'bundle' | 'content-only' = 'message'): MountedRow {
+function mountInboxRow (
+  viewport: Viewport,
+  kind: 'message' | 'bundle' | 'content-only' | 'attachments' = 'message'
+): MountedRow {
   const runtime = componentRuntime()
   const blank = runtime.evaluate('<span />', part).default
   const text = runtime.evaluate(
@@ -223,6 +227,9 @@ function mountInboxRow (viewport: Viewport, kind: 'message' | 'bundle' | 'conten
      </BaseMessagePreview>`,
     part
   ).default
+  if (kind === 'attachments') {
+    messagePresenter.component = loadChatPreview(runtime, blank)
+  }
   const ActivityMessagePreview = runtime.load(
     resolve(activityComponents, 'activity-message/ActivityMessagePreview.svelte')
   ).default
@@ -232,7 +239,9 @@ function mountInboxRow (viewport: Viewport, kind: 'message' | 'bundle' | 'conten
     sortActivityMessages: (messages: unknown[]): unknown[] => messages
   })
 
-  const removeStyles = installStyles([themeCss, componentStyles(previewStyles, viewport)].join('\n'))
+  const removeStyles = installStyles(
+    [themeCss, componentStyles(previewStyles, viewport), componentStyles(chatPreview, viewport)].join('\n')
+  )
   const InboxNotificationPresenter = runtime.load(resolve(inboxComponents, 'InboxNotificationPresenter.svelte'))
     .default as ComponentConstructor
   const target = document.createElement('div')
@@ -251,7 +260,7 @@ function mountInboxRow (viewport: Viewport, kind: 'message' | 'bundle' | 'conten
       get excerpt (): HTMLElement {
         return child(root, '.left > .textContent')
       },
-      additional: child(root, '.attachments'),
+      additional: child(root, kind === 'attachments' ? '.left > .secondaryColor' : '.attachments'),
       right: child(root, '.right')
     },
     settle: async (): Promise<void> => {
@@ -264,6 +273,31 @@ function mountInboxRow (viewport: Viewport, kind: 'message' | 'bundle' | 'conten
       removeStyles()
     }
   }
+}
+
+/** The real chat message preview for a message that has attachments but no text. */
+function loadChatPreview (runtime: ComponentRuntime, blank: unknown): unknown {
+  runtime.modules.set('@hcengineering/attachment', {
+    default: { class: { Attachment: 'attachment' }, icon: {}, string: { Attachments: 'Attachments' } }
+  })
+  runtime.modules.set('@hcengineering/attachment-resources', { AttachmentsTooltip: blank })
+  runtime.modules.set('@hcengineering/presentation', {
+    ...(runtime.modules.get('@hcengineering/presentation') as Record<string, unknown>),
+    createQuery: () => ({
+      query: (_class: string, _query: unknown, onResult: (docs: Array<{ name: string }>) => void): void => {
+        onResult([{ name: attachmentName }])
+      },
+      unsubscribe: jest.fn()
+    })
+  })
+  runtime.modules.set('@hcengineering/text', {
+    isEmptyMarkup: (): boolean => true,
+    markupToText: (markup: string): string => markup
+  })
+  runtime.modules.set('@hcengineering/activity-resources', {
+    BaseMessagePreview: runtime.load(resolve(activityComponents, 'activity-message/BaseMessagePreview.svelte')).default
+  })
+  return runtime.load(chatPreview).default
 }
 
 function styles (element: HTMLElement): CSSStyleDeclaration {
@@ -314,16 +348,19 @@ describe.each(narrowViewports)('full-screen inbox row at %i px', (width) => {
     expect(text).toContain(`${attachmentCount} attachments`)
   })
 
-  it('wraps and clamps the message paragraph to two lines', () => {
+  it('wraps the message and clamps all its paragraphs together to two lines', () => {
     const { excerpt } = row()
     const paragraph = styles(child(excerpt, 'p.p-inline.overflow-label'))
 
+    expect(styles(excerpt).getPropertyValue('-webkit-line-clamp')).toBe('2')
+    expect(styles(excerpt).display).toBe('-webkit-box')
+    expect(styles(excerpt).maxHeight).toBe('none')
+    expect(styles(excerpt).overflow).toBe('hidden')
     expect(paragraph.whiteSpace).toBe('normal')
     expect(paragraph.overflowWrap).toBe('anywhere')
-    expect(paragraph.getPropertyValue('-webkit-line-clamp')).toBe('2')
-    expect(paragraph.display).toBe('-webkit-box')
-    expect(styles(excerpt).maxHeight).toBe('2.625rem')
-    expect(styles(excerpt).overflow).toBe('hidden')
+    // Only lines of paragraphs in the same formatting context count towards the clamp.
+    expect(paragraph.overflow).toBe('visible')
+    expect(paragraph.getPropertyValue('-webkit-line-clamp')).toBe('')
   })
 
   it('keeps the sender and timestamp on the first row and spans both columns below', () => {
@@ -390,11 +427,25 @@ it.each([...narrowViewports, ...desktopViewports])('lays out slot-only bundle co
     if (width <= 480) {
       expect(styles(additional).gridColumn).toMatch(/^1\s*\/\s*-1$/)
       expect(styles(additional).maxWidth).toBe('100%')
-      expect(styles(additional).maxHeight).toBe('2.625rem')
+      expect(styles(additional).maxHeight).toBe('none')
       expect(styles(additional).overflow).toBe('hidden')
     } else {
       expect(styles(additional).gridColumn).toBe('')
     }
+  } finally {
+    mounted.destroy()
+  }
+})
+
+it.each([...narrowViewports, ...desktopViewports])('limits the attachment names at %i px', async (width) => {
+  rowWidth = width - 40
+  const mounted = mountInboxRow({ width }, 'attachments')
+  try {
+    await mounted.settle()
+    const { additional } = mounted.row
+
+    expect(additional.textContent).toContain(attachmentName)
+    expect(styles(additional).getPropertyValue('-webkit-line-clamp')).toBe(width <= 480 ? '2' : '')
   } finally {
     mounted.destroy()
   }
