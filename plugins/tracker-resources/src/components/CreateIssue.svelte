@@ -768,7 +768,7 @@
         })
       }
 
-      if (relatedTo !== undefined) {
+      if (relatedTo !== undefined && previous === undefined) {
         const doc = await client.findOne(tracker.class.Issue, { _id })
         if (doc !== undefined) {
           if (client.getHierarchy().isDerived(relatedTo._class, tracker.class.Issue)) {

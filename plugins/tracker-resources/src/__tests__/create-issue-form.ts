@@ -26,11 +26,12 @@ export interface IssueWorkspace {
   attachments: AttachmentCreate[]
   outcomes: SaveOutcome[]
   writes: number
+  nextId: number
   beforeCommit?: (issue: IssueCreate) => void
 }
 
 export function createWorkspace (): IssueWorkspace {
-  return { issues: [], attachments: [], outcomes: [], writes: 0 }
+  return { issues: [], attachments: [], outcomes: [], writes: 0, nextId: 0 }
 }
 
 export function loadCreateIssueForm (
@@ -51,8 +52,7 @@ export function loadCreateIssueForm (
   const source = component.slice(start === -1 ? create : start, end)
   const { outputText } = transpileModule(source, { compilerOptions: { target: ScriptTarget.ES2022 } })
 
-  let nextId = 0
-  const generateId = (): string => `generated-${++nextId}`
+  const generateId = (): string => `generated-${++workspace.nextId}`
   const object =
     restored ??
     ({
