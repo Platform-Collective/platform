@@ -19,7 +19,7 @@
   import { AnyComponent, Scroller, resizeObserver } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { onMount } from 'svelte'
-  import { ListSelectionProvider, SelectDirection, focusStore } from '../..'
+  import { ListSelectionProvider, SelectDirection } from '../..'
 
   import List from './List.svelte'
 
@@ -49,11 +49,17 @@
   const listProvider = new ListSelectionProvider(
     (offset: 1 | -1 | 0, of?: Doc, dir?: SelectDirection, noScroll?: boolean) => {
       if (dir === 'vertical') {
-        // Select next
-        list?.select(offset, of, noScroll)
+        // Select next. The focused row is read here and not handed to the list, which would then update with every
+        // row the pointer passes.
+        const from = of ?? (offset === 0 ? undefined : focusedRow())
+        list?.select(offset, from, noScroll)
       }
     }
   )
+  function focusedRow(): Doc | undefined {
+    const index = listProvider.current()
+    return index === undefined ? undefined : listProvider.docs()[index]
+  }
   const selection = listProvider.selection
 
   onMount(() => {
@@ -100,7 +106,6 @@
       compactMode={listWidth <= 800}
       viewOptionsConfig={viewOptionsConfig ?? viewlet.viewOptions?.other}
       selectedObjectIds={$selection ?? []}
-      selection={listProvider.current($focusStore)}
       on:row-focus={(event) => {
         listProvider.updateFocus(event.detail ?? undefined)
       }}
