@@ -70,6 +70,8 @@ const dialTimeout = 30 * SECOND
 const maxSlowDownMs = 500
 // Jitter window for reconnect resend storm.
 const reconnectJitterMs = 300
+// Jitter window for accelerating a pending reconnect when the browser returns online.
+const reconnectReturnJitterMs = 250
 // Throttle window for noisy diagnostics logs in hot paths.
 const diagLogThrottleMs = 5 * SECOND
 
@@ -140,6 +142,7 @@ class Connection implements ClientConnection {
 
   private visibilityHandler?: () => void
   private resumeHandler?: () => void
+  private onlineHandler?: () => void
   private freezeHandler?: () => void
   private pageShowHandler?: (event: PageTransitionEvent) => void
   private visibilityProbe?: ReturnType<typeof setTimeout>
@@ -286,7 +289,21 @@ class Connection implements ClientConnection {
     document.addEventListener('freeze', this.freezeHandler)
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', this.resumeHandler)
-      window.addEventListener('online', this.resumeHandler)
+      this.onlineHandler = () => {
+        if (
+          !this.closed &&
+          !this.upgrading &&
+          document.visibilityState === 'visible' &&
+          this.websocket === null &&
+          this.openAction !== undefined
+        ) {
+          clearTimeout(this.openAction)
+          this.openAction = undefined
+          this.scheduleOpen(this.ctx, false, Math.floor(Math.random() * reconnectReturnJitterMs))
+        }
+        this.resumeHandler?.()
+      }
+      window.addEventListener('online', this.onlineHandler)
       this.pageShowHandler = (event) => {
         if (!event.persisted) return
         this.frozen = true
@@ -379,13 +396,12 @@ class Connection implements ClientConnection {
       if (this.freezeHandler !== undefined) document.removeEventListener('freeze', this.freezeHandler)
     }
     if (typeof window !== 'undefined') {
-      if (this.resumeHandler !== undefined) {
-        window.removeEventListener('focus', this.resumeHandler)
-        window.removeEventListener('online', this.resumeHandler)
-      }
+      if (this.resumeHandler !== undefined) window.removeEventListener('focus', this.resumeHandler)
+      if (this.onlineHandler !== undefined) window.removeEventListener('online', this.onlineHandler)
       if (this.pageShowHandler !== undefined) window.removeEventListener('pageshow', this.pageShowHandler)
     }
     this.resumeHandler = undefined
+    this.onlineHandler = undefined
     this.freezeHandler = undefined
     this.pageShowHandler = undefined
     for (const handler of this.onConnectHandlers) {
@@ -427,7 +443,7 @@ class Connection implements ClientConnection {
     )
   }
 
-  scheduleOpen (ctx: MeasureContext, force: boolean): void {
+  scheduleOpen (ctx: MeasureContext, force: boolean, openDelay?: number): void {
     if (force) {
       this.clearVisibilityProbe()
       ctx.withSync('close-ws', {}, () => {
@@ -443,13 +459,13 @@ class Connection implements ClientConnection {
       if (this.websocket === null) {
         const socketId = ++this.sockets
         // Re create socket in case of error, if not closed
-        if (this.delay === 0) {
+        if (this.delay === 0 && openDelay === undefined) {
           this.openConnection(ctx, socketId)
         } else {
           this.openAction = setTimeout(() => {
             this.openAction = undefined
             this.openConnection(ctx, socketId)
-          }, this.delay * 1000)
+          }, openDelay ?? this.delay * 1000)
         }
       }
     }
