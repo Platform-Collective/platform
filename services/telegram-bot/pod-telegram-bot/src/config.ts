@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 export interface Config {
   AccountsURL: string
   AccountsUrl: string
@@ -38,7 +40,7 @@ const config: Config = (() => {
     BotToken: process.env.BOT_TOKEN,
     AccountsUrl: process.env.ACCOUNTS_URL,
     ServiceId: process.env.SERVICE_ID ?? 'telegram-bot',
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     Domain: process.env.DOMAIN ?? '',
     BotPort: parseNumber(process.env.BOT_PORT) ?? 8443,
     // TODO: later we should get this title from branding map

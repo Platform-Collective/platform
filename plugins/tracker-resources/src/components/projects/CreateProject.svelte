@@ -58,6 +58,7 @@
   import { deepEqual } from 'fast-equals'
   import { createEventDispatcher } from 'svelte'
 
+  import { isIssueFieldRequired } from '../../issue-field-requirements'
   import tracker from '../../plugin'
   import StatusSelector from '../issues/StatusSelector.svelte'
   import { workingDaysUpdate } from '../gantt/lib/working-days-editor'
@@ -80,6 +81,7 @@
   let color = project?.color ?? getColorNumberByText(name)
   let isColorSelected = false
   let defaultAssignee: Ref<Employee> | null | undefined = project?.defaultAssignee ?? null
+  let requireAssignee = isIssueFieldRequired(project, 'assignee')
   let members: AccountUuid[] =
     project?.members !== undefined ? hierarchy.clone(project.members) : [getCurrentAccount().uuid]
   let owners: AccountUuid[] =
@@ -141,6 +143,7 @@
       identifier: identifier.toUpperCase(),
       sequence: 0,
       defaultAssignee: defaultAssignee ?? undefined,
+      ...(isNew && requireAssignee ? { issueFieldRequirements: { assignee: true } } : {}),
       icon,
       color,
       defaultIssueStatus: defaultStatus ?? ('' as Ref<IssueStatus>),
@@ -185,6 +188,9 @@
     }
     if (projectData.defaultAssignee !== project?.defaultAssignee) {
       update.defaultAssignee = projectData.defaultAssignee
+    }
+    if (requireAssignee !== isIssueFieldRequired(project, 'assignee')) {
+      update.issueFieldRequirements = { ...project.issueFieldRequirements, assignee: requireAssignee }
     }
     if (projectData.defaultIssueStatus !== project?.defaultIssueStatus) {
       update.defaultIssueStatus = projectData.defaultIssueStatus
@@ -543,6 +549,12 @@
         showNavigate={false}
         showTooltip={{ label: tracker.string.DefaultAssignee }}
       />
+    </div>
+    <div class="antiGrid-row">
+      <div class="antiGrid-row__header">
+        <span id="project-require-assignee-label"><Label label={tracker.string.RequireAssignee} /></span>
+      </div>
+      <Toggle inputLabelledBy="project-require-assignee-label" bind:on={requireAssignee} />
     </div>
     <div class="antiGrid-row">
       <div class="antiGrid-row__header">

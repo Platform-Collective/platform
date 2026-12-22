@@ -14,9 +14,10 @@
 //
 
 /**
- * Integration tests for PostgreSQL adapter against real CockroachDB
- * These tests require a running CockroachDB instance (via docker-compose)
+ * Integration tests for PostgreSQL adapter against a real database: CockroachDB or PostgreSQL.
+ * They require a running instance (via docker-compose) and an administrative DB_URL.
  * Run: cd tests && ./prepare-tests.sh
+ * PostgreSQL: DB_URL=postgresql://postgres:postgres@localhost:5433/postgres
  */
 
 import core, {
@@ -44,6 +45,7 @@ import {
 } from '..'
 import { genMinModel } from './minmodel'
 import { createTaskModel, TaskReproduce, TaskStatus, type Task, type TaskComment, taskPlugin } from './tasks'
+import { withDatabase } from './utils'
 
 const txes = genMinModel()
 createTaskModel(txes)
@@ -55,7 +57,7 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
   const baseDbUri: string = process.env.DB_URL ?? 'postgresql://root@localhost:26258/defaultdb?sslmode=disable'
 
   // Administrative client for creating/dropping test databases
-  // This connects to 'defaultdb' and is used ONLY for DB admin operations
+  // This connects to the database of DB_URL and is used ONLY for DB admin operations
   let adminClientRef: PostgresClientReference
 
   // Test-specific variables - unique for each test
@@ -69,7 +71,7 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
 
   beforeAll(() => {
     // Get admin client for database creation/deletion
-    // This client stays connected to 'defaultdb' for admin operations only
+    // This client stays connected to the database of DB_URL for admin operations only
     adminClientRef = getDBClient(baseDbUri)
   })
 
@@ -82,7 +84,7 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
   beforeEach(async () => {
     // Create a unique database for each test to ensure isolation
     dbUuid = crypto.randomUUID() as WorkspaceUuid
-    dbUri = baseDbUri.replace('defaultdb', dbUuid)
+    dbUri = withDatabase(baseDbUri, dbUuid)
 
     try {
       // Use admin client to create the test database
@@ -113,7 +115,8 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
 
       // Use admin client to drop the test database
       const adminClient = await adminClientRef.getClient()
-      await adminClient`DROP DATABASE IF EXISTS ${adminClient(dbUuid)} CASCADE`
+      // All test connections are closed, so plain DROP works on both engines (PostgreSQL has no CASCADE here).
+      await adminClient`DROP DATABASE IF EXISTS ${adminClient(dbUuid)}`
     } catch (err) {
       console.error('Cleanup error:', err)
     }
