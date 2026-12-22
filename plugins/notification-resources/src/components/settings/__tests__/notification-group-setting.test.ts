@@ -20,10 +20,14 @@ interface Popup {
 }
 
 const settingsDir = resolve(__dirname, '..')
-const { componentRuntime } = require(resolve(
-  __dirname,
-  '../../../../../../packages/ui/src/__test__/svelte-component'
-)) as typeof import('../../../../../../packages/ui/src/__test__/svelte-component')
+const { componentRuntime } = require(resolve(__dirname, '../../../../../../packages/ui/src/__test__/svelte-component')) as {
+  componentRuntime: () => {
+    modules: Map<string, unknown>
+    load: (filename: string) => Record<string, unknown>
+    evaluate: (source: string, filename: string) => Record<string, unknown>
+    tick: () => Promise<void>
+  }
+}
 
 const inbox = { _id: 'inbox', label: 'Inbox', defaultEnabled: true, order: 0 }
 const push = { _id: 'push', label: 'Push', defaultEnabled: true, order: 1, isAvailableFn: 'pushAvailable' }
