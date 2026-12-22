@@ -166,7 +166,7 @@ async function open (): Promise<{ provider: Provider, type: (text: string) => vo
   const doc = new Doc()
   const provider = createRemoteProvider(doc, {} as any, null)
   opened.push(provider)
-  await wait(100)
+  await wait(server.latency * 10)
   await provider.loaded
   const text = doc.getText('content')
   return {
