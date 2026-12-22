@@ -61,4 +61,10 @@ export interface CardHideScrollBarAction {
   id: 'hideScrollBar'
 }
 
-export type CardSectionAction = CardTocAction | CardOverlayAction | CardHideScrollBarAction
+/** Reports whether the linked message could be shown. */
+export interface CardMessageTargetAction {
+  id: 'messageTarget'
+  shown: boolean
+}
+
+export type CardSectionAction = CardTocAction | CardOverlayAction | CardHideScrollBarAction | CardMessageTargetAction
