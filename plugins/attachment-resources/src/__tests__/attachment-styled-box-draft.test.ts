@@ -6,7 +6,6 @@ import type { Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import { deleteFile, DraftController } from '@hcengineering/presentation'
 import { tick } from 'svelte'
 import EditorHostComponent from '../../test/styled-box-host.svelte'
-import type AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 
 const draftId = 'issue-draft' as Ref<Doc>
 const issueId = 'issue' as Ref<Doc>
@@ -18,7 +17,9 @@ jest.mock('@hcengineering/presentation', () => ({
   ...jest.requireActual('../../../../packages/presentation/src/drafts'),
   getClient: () => ({}),
   createQuery: () => ({
-    query: (_class: unknown, _query: unknown, callback: (docs: Attachment[]) => void) => callback([]),
+    query: (_class: unknown, _query: unknown, onDocuments: (docs: Attachment[]) => void) => {
+      onDocuments([])
+    },
     unsubscribe: () => {}
   }),
   deleteFile: jest.fn()
@@ -29,26 +30,38 @@ jest.mock('../../../../packages/presentation/src/plugin', () => ({
 }))
 jest.mock('@hcengineering/ui', () => ({
   fetchMetadataLocalStorage: (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null'),
-  setMetadataLocalStorage: (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value))
+  setMetadataLocalStorage: (key: string, value: unknown) => {
+    localStorage.setItem(key, JSON.stringify(value))
+  }
 }))
 jest.mock('@hcengineering/text-editor-resources', () => ({
-  StyledTextBox: jest.requireActual('../../test/styled-box-editor-stub.svelte').default,
+  StyledTextBox: jest.requireActual<{ default: object }>('../../test/styled-box-editor-stub.svelte').default,
   AttachIcon: {}
 }))
 jest.mock('../components/AttachmentsGrid.svelte', () => ({
   __esModule: true,
-  default: jest.requireActual('svelte/internal').SvelteComponent
+  default: jest.requireActual<{ SvelteComponent: object }>('svelte/internal').SvelteComponent
 }))
 jest.mock('@hcengineering/uploader', () => ({ uploadFiles: jest.fn() }))
 jest.mock('@hcengineering/text', () => ({ EmptyMarkup: '' }))
 
-type EditorHost = InstanceType<typeof EditorHostComponent> & { editor: () => AttachmentStyledBox }
+interface DraftEditor {
+  createAttachments: (id: Ref<Doc>, operations: TxOperations) => Promise<void>
+  getAttachments: () => Attachment[]
+  removeDraft: (removeFiles: boolean) => void
+}
+
+interface EditorHost {
+  editor: () => DraftEditor
+  $set: (props: { space?: Ref<Space>, retainDraftUploads?: boolean }) => void
+  $destroy: () => void
+}
 
 function mount (): EditorHost {
   return new EditorHostComponent({
     target: document.body,
     props: { objectId: draftId, space: firstProject, issueClass }
-  }) as EditorHost
+  }) as unknown as EditorHost
 }
 
 function transaction (): { operations: TxOperations, addCollection: jest.Mock, commit: jest.Mock } {
@@ -57,7 +70,7 @@ function transaction (): { operations: TxOperations, addCollection: jest.Mock, c
   return { operations: { addCollection } as unknown as TxOperations, addCollection, commit }
 }
 
-async function stage (box: AttachmentStyledBox, operations: TxOperations): Promise<void> {
+async function stage (box: DraftEditor, operations: TxOperations): Promise<void> {
   await box.createAttachments(issueId, operations)
 }
 
@@ -97,6 +110,7 @@ async function failAndReopen (): Promise<EditorHost> {
 afterEach(() => {
   DraftController.remove(`${draftId}_attachments`)
   document.body.replaceChildren()
+  jest.clearAllMocks()
 })
 
 it('keeps the file visible on reopen and excludes a removed file after changing projects', async () => {
