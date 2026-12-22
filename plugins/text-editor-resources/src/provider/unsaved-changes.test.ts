@@ -38,13 +38,13 @@ jest.mock('@hcengineering/platform', () => ({
 }))
 jest.mock('../plugin', () => ({ __esModule: true, default: { string: {} } }))
 const mockOfferRefusedText = jest.fn<undefined, [Doc, () => void]>()
-const mockOfferAgain = jest.fn()
 jest.mock(
   './unsaved-dialog',
   () => ({
-    offerRefusedText: (_id: string, doc: Doc, _unsaved: unknown, discard: () => void) =>
-      mockOfferRefusedText(doc, discard),
-    offerRefusedTextsAgain: mockOfferAgain
+    offerRefusedText: (_id: string, doc: Doc, _unsaved: unknown, discard: () => void) => {
+      mockOfferRefusedText(doc, discard)
+    },
+    offerRefusedTextsAgain: jest.fn()
   }),
   { virtual: true }
 )

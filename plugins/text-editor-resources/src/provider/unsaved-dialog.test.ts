@@ -119,7 +119,9 @@ it.each([
     }
   ]
 ])('stays open with the text selected when copying fails and the old way %s', async (_name, legacyCopy) => {
-  setClipboard(async () => await Promise.reject(new Error('Not allowed')), legacyCopy)
+  setClipboard(async () => {
+    throw new Error('Not allowed')
+  }, legacyCopy)
   await click('Copy')
   expect(document.querySelector('[role=alert]')).not.toBeNull()
   expect(field()?.selectionStart).toBe(0)
