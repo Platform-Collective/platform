@@ -89,14 +89,20 @@ export async function confirmAttachmentUpload (
       }
     }
     if (!duplicate) {
-      const legacy = candidates.filter((item) => item.file !== '' && item.metadata?.sha256 === undefined)
+      const legacy = candidates.filter((item) => item.file.length > 0 && item.metadata?.sha256 === undefined)
       if (legacy.length > 0) {
         // Datalake derives its blob ETag from the first sixteen bytes of the SHA-256 digest.
         const etag = digest.slice(0, 32).replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5')
-        const blobs = await client.findAll(core.class.Blob, { _id: { $in: [...new Set(legacy.map(({ file }) => file))] } })
-        duplicate = blobs.some((blob) =>
-          blob.size === file.size && [digest, etag].includes(normalizeContentIdentifier(blob.etag) ?? '')
-        )
+        const matches = (value: unknown): boolean => {
+          const identifier = normalizeContentIdentifier(value)
+          return identifier === digest || identifier === etag
+        }
+        duplicate = legacy.some((item) => matches(item.metadata?.etag))
+        if (!duplicate) {
+          const ids = [...new Set(legacy.map(({ file }) => file))]
+          const blobs = await client.findAll(core.class.Blob, { _id: { $in: ids } })
+          duplicate = blobs.some((blob) => blob.size === file.size && matches(blob.etag))
+        }
       }
     }
     signal.throwIfAborted()
