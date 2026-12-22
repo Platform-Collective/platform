@@ -78,13 +78,14 @@ describe('connection resume lifecycle', () => {
     tab.dispatchEvent(new Event('visibilitychange'))
   }
 
-  function createClient (): ReturnType<typeof connect> {
+  function createClient (onDialTimeout?: () => void | Promise<void>): ReturnType<typeof connect> {
     const client = connect('ws://localhost:3333', jest.fn(), 'ws' as WorkspaceUuid, 'u' as PersonUuid, {
       socketFactory: (url) => {
         const socket = new TestSocket(url)
         sockets.push(socket)
         return socket
-      }
+      },
+      onDialTimeout
     })
     clients.push(client)
     return client
@@ -127,6 +128,7 @@ describe('connection resume lifecycle', () => {
     Reflect.deleteProperty(globalThis, 'window')
     Reflect.deleteProperty(globalThis, 'navigator')
     jest.useRealTimers()
+    jest.restoreAllMocks()
   })
 
   it('keeps a healthy socket after a short background interval', async () => {
@@ -173,6 +175,55 @@ describe('connection resume lifecycle', () => {
     expect(client.isConnected()).toBe(true)
   })
 
+  it.each(['resume', 'visibilitychange'])(
+    'reconnects a frozen session when it becomes visible through %s',
+    async (eventType) => {
+      const client = createClient()
+      connectSocket(sockets[0])
+      visibilityState = 'hidden'
+      tab.dispatchEvent(new Event('freeze'))
+      await jest.advanceTimersByTimeAsync(60_000)
+      visibilityState = 'visible'
+
+      tab.dispatchEvent(new Event(eventType))
+
+      expect(sockets).toHaveLength(2)
+      connectSocket(sockets[1])
+      expect(client.isConnected()).toBe(true)
+    }
+  )
+
+  it('keeps a frozen session pending until the tab is visible and online', async () => {
+    createClient()
+    connectSocket(sockets[0])
+    visibilityState = 'hidden'
+    tab.dispatchEvent(new Event('freeze'))
+    await jest.advanceTimersByTimeAsync(60_000)
+
+    tab.dispatchEvent(new Event('resume'))
+    visibilityState = 'visible'
+    online = false
+    tab.dispatchEvent(new Event('resume'))
+    expect(sockets).toHaveLength(1)
+
+    online = true
+    browserWindow.dispatchEvent(new Event('online'))
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('reconnects on a persisted pageshow and ignores an ordinary pageshow', () => {
+    const client = createClient()
+    connectSocket(sockets[0])
+
+    browserWindow.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
+    expect(sockets).toHaveLength(1)
+
+    browserWindow.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(sockets).toHaveLength(2)
+    connectSocket(sockets[1])
+    expect(client.isConnected()).toBe(true)
+  })
+
   it.each(['connecting', 'awaiting hello'])('replaces a %s socket after a long suspension', async (state) => {
     createClient()
     if (state === 'awaiting hello') sockets[0].open()
@@ -182,6 +233,23 @@ describe('connection resume lifecycle', () => {
     setVisibility('visible')
 
     expect(sockets).toHaveLength(2)
+  })
+
+  it('gives a resumed dial its own timeout after replacing a connecting socket', async () => {
+    const onDialTimeout = jest.fn()
+    const client = createClient(onDialTimeout)
+
+    setVisibility('hidden')
+    await jest.advanceTimersByTimeAsync(29_900)
+    setVisibility('visible')
+    expect(sockets).toHaveLength(2)
+
+    await jest.advanceTimersByTimeAsync(100)
+    expect(onDialTimeout).not.toHaveBeenCalled()
+    expect(sockets).toHaveLength(2)
+
+    connectSocket(sockets[1])
+    expect(client.isConnected()).toBe(true)
   })
 
   it('resends an outstanding request on the replacement socket', async () => {
@@ -279,6 +347,24 @@ describe('connection resume lifecycle', () => {
     expect(sockets).toHaveLength(2)
   })
 
+  it('keeps the original probe deadline across repeated signals on one socket', async () => {
+    createClient()
+    connectSocket(sockets[0])
+
+    await jest.advanceTimersByTimeAsync(1_000)
+    browserWindow.dispatchEvent(new Event('focus'))
+    expect(sockets[0].sent.filter((data) => data === pingConst)).toHaveLength(1)
+
+    await jest.advanceTimersByTimeAsync(8_000)
+    browserWindow.dispatchEvent(new Event('online'))
+    expect(sockets[0].sent.filter((data) => data === pingConst)).toHaveLength(1)
+
+    await jest.advanceTimersByTimeAsync(1_999)
+    expect(sockets).toHaveLength(1)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(sockets).toHaveLength(2)
+  })
+
   it('retains the current reconnect backoff during a resume', async () => {
     createClient()
     connectSocket(sockets[0])
@@ -295,6 +381,28 @@ describe('connection resume lifecycle', () => {
     expect(sockets).toHaveLength(2)
   })
 
+  it('keeps the failure backoff after an accelerated online attempt fails', async () => {
+    createClient()
+    connectSocket(sockets[0])
+    sockets[0].fail()
+    sockets[0].close()
+    await jest.advanceTimersByTimeAsync(400)
+    jest.spyOn(Math, 'random').mockReturnValue(0.5)
+
+    browserWindow.dispatchEvent(new Event('online'))
+    await jest.advanceTimersByTimeAsync(124)
+    expect(sockets).toHaveLength(1)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(sockets).toHaveLength(2)
+
+    sockets[1].fail()
+    sockets[1].close()
+    await jest.advanceTimersByTimeAsync(1_999)
+    expect(sockets).toHaveLength(2)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(sockets).toHaveLength(3)
+  })
+
   it('does not reconnect or probe after disposal', async () => {
     const client = createClient()
     connectSocket(sockets[0])
@@ -303,8 +411,11 @@ describe('connection resume lifecycle', () => {
     await client.close()
 
     setVisibility('visible')
+    tab.dispatchEvent(new Event('freeze'))
+    tab.dispatchEvent(new Event('resume'))
     browserWindow.dispatchEvent(new Event('focus'))
     browserWindow.dispatchEvent(new Event('online'))
+    browserWindow.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
     await jest.advanceTimersByTimeAsync(60_000)
 
     expect(sockets).toHaveLength(1)
