@@ -38,6 +38,18 @@ describe('All projects column selection', () => {
     }
   )
 
+  it.each([tracker.viewlet.ProjectList, tracker.viewlet.ProjectListGrouped])(
+    '%s offers sortable issue totals and recent activity',
+    (id) => {
+      const viewlet = createDoc.mock.calls.find((call) => call[3] === id)?.[2] as Viewlet
+      for (const key of ['totalIssues', 'lastActivity']) {
+        expect(viewlet.config).toContainEqual(
+          expect.objectContaining({ sortingKey: key, displayProps: expect.objectContaining({ key }) })
+        )
+      }
+    }
+  )
+
   it('uses the compact configurable table by default and keeps grouped as a second view', () => {
     const table = createDoc.mock.calls.find((call) => call[3] === tracker.viewlet.ProjectList)?.[2] as Viewlet
     const grouped = createDoc.mock.calls.find((call) => call[3] === tracker.viewlet.ProjectListGrouped)?.[2] as Viewlet
@@ -48,7 +60,9 @@ describe('All projects column selection', () => {
       expect(table.configOptions?.hiddenKeys ?? []).not.toContain(field)
     }
     expect(
-      table.config.map((entry) => (typeof entry === 'string' ? entry : (entry.displayProps?.key ?? entry.key)))
+      table.config
+        .filter((entry) => typeof entry === 'string' || entry.displayProps?.defaultHidden !== true)
+        .map((entry) => (typeof entry === 'string' ? entry : (entry.displayProps?.key ?? entry.key)))
     ).toEqual(['project', 'members', 'owners', 'defaultAssignee', 'createdBy', 'membership'])
     expect(table.config.every((entry) => typeof entry !== 'string' && entry.key !== 'modifiedOn')).toBe(true)
   })
