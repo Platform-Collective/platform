@@ -96,7 +96,9 @@ function setup (existingDocs: BitrixSyncDoc[] = [], memberContacts = ['previous-
         syncRequests:
           raw.ID === 'reference-owner'
             ? [{ type: BitrixEntityType.Contact, bitrixId: 'target', update: setReference }]
-            : [],
+            : raw.ID === 'company-contact'
+              ? [{ type: BitrixEntityType.Company, bitrixId: 'company', update: setReference }]
+              : [],
         postOperations: []
       }
       return result
@@ -150,7 +152,7 @@ it('only reports confirmed records and keeps a failed write out of the known tag
   const records = await performSynchronization(ops)
 
   expect(records.map(({ bitrixId }) => bitrixId)).toEqual(['second'])
-  expect(monitor).toHaveBeenCalledTimes(1)
+  expect(monitor).toHaveBeenCalledTimes(2)
   expect(report).toHaveBeenCalledWith({ synchronized: 1, failed: 1 })
   expect(knownTags.slice(0, 2)).toEqual([[], []])
 })
@@ -365,4 +367,50 @@ it('resolves the public document sync without a value and reports a confirmed wr
     syncDocument(ops.client, undefined, converted, ops.loginInfo, ops.frontUrl, ops, new Map(), monitor)
   ).resolves.toBeUndefined()
   expect(monitor).toHaveBeenCalledWith(converted)
+})
+
+it.each([
+  { name: 'the total changes', initialTotal: 3, ids: ['A', 'B', 'C', 'D'], middle: page(['B'], 2, 4), last: page(['C', 'D'], undefined, 4) },
+  { name: 'a page contains a duplicate', initialTotal: 4, ids: ['A', 'B', 'C'], middle: page(['A', 'B'], 3, 4), last: page(['C'], undefined, 4) }
+])('keeps importing contacts without removing members when $name', async ({ initialTotal, ids, middle, last }) => {
+  const { ops, call, remove, addCollection, report } = setup()
+  let contactCalls = 0
+  call.mockImplementation(async (method: string) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') return [page(['A'], 1, initialTotal), middle, last][contactCalls++]
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(contactCalls).toBe(3)
+  expect(addCollection.mock.calls.map((args) => args[5])).toEqual(
+    ids.map((id) => ({ contact: `huly-${id}` }))
+  )
+  expect(remove).not.toHaveBeenCalled()
+  expect(report).toHaveBeenCalledWith(expect.objectContaining({ failed: 0, incomplete: true }))
+})
+
+it.each([true, false])('adds the deferred company membership only if the contact write is confirmed (%s)', async (confirmed) => {
+  const { ops, call, commit, addCollection, remove, report, monitor, setReference } = setup()
+  call.mockImplementation(async (method: string, query: { filter?: { COMPANY_ID?: string } }) => {
+    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.contact.list') {
+      return page(query.filter?.COMPANY_ID === 'company' ? ['company-contact', 'company-contact'] : ['company-contact'])
+    }
+    return page([])
+  })
+  commit.mockResolvedValueOnce({ result: true }).mockResolvedValueOnce({ result: confirmed })
+
+  await performSynchronization({ ...ops, mapping: mapping(BitrixEntityType.Contact) })
+
+  expect(setReference).toHaveBeenCalledWith('huly-company')
+  expect(addCollection).toHaveBeenCalledTimes(confirmed ? 1 : 0)
+  if (confirmed) expect(addCollection.mock.calls[0][5]).toEqual({ contact: 'huly-company-contact' })
+  expect(remove).not.toHaveBeenCalled()
+  expect(monitor).toHaveBeenCalledTimes(1)
+  expect(report).toHaveBeenCalledWith(expect.objectContaining({
+    synchronized: confirmed ? 2 : 1,
+    failed: confirmed ? 0 : 1
+  }))
 })
