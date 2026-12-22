@@ -54,9 +54,9 @@ export function getMilestoneMoveUpdate (
     choice !== undefined
       ? milestones.find((it) => it._id === choice && it.space === project)
       : findEquivalent(
-        milestones,
-        milestones.find((it) => it._id === source),
-        project
-      )
+          milestones,
+          milestones.find((it) => it._id === source),
+          project
+        )
   return milestone === undefined ? undefined : { milestone: milestone._id }
 }

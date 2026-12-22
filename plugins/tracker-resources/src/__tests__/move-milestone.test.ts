@@ -47,16 +47,16 @@ async function openMove (
   milestones: TestDoc[],
   options: { validate?: () => void, collect?: () => Array<typeof parent>, read?: () => Promise<void> } = {}
 ): Promise<{
-    selectProject: (id: string) => Promise<void>
-    click: (selector: string, index?: number) => Promise<void>
-    choices: () => string[]
-    popups: Popup[]
-    submit: () => Promise<unknown>
-    moved: () => Record<string, Record<string, unknown>> | undefined
-    move: jest.Mock
-    createDoc: jest.Mock
-    controls: () => { selector?: boolean, choices: boolean[] }
-  }> {
+  selectProject: (id: string) => Promise<void>
+  click: (selector: string, index?: number) => Promise<void>
+  choices: () => string[]
+  popups: Popup[]
+  submit: () => Promise<unknown>
+  moved: () => Record<string, Record<string, unknown>> | undefined
+  move: jest.Mock
+  createDoc: jest.Mock
+  controls: () => { selector?: boolean, choices: boolean[] }
+}> {
   const { evaluate, load, modules } = componentRuntime()
   const stub = (name: string, source: string): unknown => evaluate(source, besideTest(`${name}.svelte`)).default
   const store = (value: unknown): unknown => ({
