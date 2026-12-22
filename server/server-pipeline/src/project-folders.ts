@@ -353,9 +353,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
         domain: PROJECT_FOLDER_OPERATION,
         event: { type: 'changed' }
       }
-      await this.context.broadcastEvent?.(ctx, [event], {
-        projectFolders: async () => ({ target: Array.from(target) })
-      })
+      await this.context.broadcastEvent?.(ctx, [event], Array.from(target))
     } catch (err: any) {
       ctx.error('failed to announce a project folder change', { err })
     }

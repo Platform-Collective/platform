@@ -18,7 +18,6 @@ import {
   type AccountRole,
   type AccountUuid,
   type Branding,
-  type BroadcastTargets,
   type Class,
   type Doc,
   type DocumentQuery,
@@ -221,7 +220,7 @@ export interface PipelineContext {
 
   contextVars: Record<string, any>
 
-  broadcastEvent?: (ctx: MeasureContext, tx: Tx[], targets?: BroadcastTargets) => Promise<void>
+  broadcastEvent?: (ctx: MeasureContext, tx: Tx[], target?: AccountUuid[]) => Promise<void>
   userStatusMap?: Map<Ref<UserStatus>, { online: boolean, user: AccountUuid }>
 }
 /**
