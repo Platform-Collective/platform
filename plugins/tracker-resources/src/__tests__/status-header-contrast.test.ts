@@ -334,14 +334,17 @@ describe.each(headers)('status colour in the $name header', (header) => {
     expect(unreadable).toEqual([])
   })
 
-  it('lets the dark status label inherit the measured foreground on a tinted header', async () => {
-    theme.set({ dark: true })
+  it.each([
+    { design: 'light', dark: false },
+    { design: 'dark', dark: true }
+  ])('lets the status label inherit the measured colour in the light design only ($design)', async ({ dark }) => {
+    theme.set({ dark })
     const unmount = header.mount()
     try {
       await chooseStatusColor(11)
       const title = document.querySelector('.list-header')
       expect(title?.textContent?.trim()).toBe('In Progress')
-      expect(title?.classList.contains('colorInherit')).toBe(true)
+      expect(title?.classList.contains('colorInherit')).toBe(!dark)
     } finally {
       unmount()
     }

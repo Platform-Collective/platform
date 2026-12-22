@@ -378,7 +378,7 @@
                 size={'small'}
                 kind={'list-header'}
                 display={'kanban'}
-                colorInherit={color !== undefined || !$themeStore.dark}
+                colorInherit={!$themeStore.dark}
                 accent
                 on:accent-color={(ev) => {
                   setAccentColor(index, ev)

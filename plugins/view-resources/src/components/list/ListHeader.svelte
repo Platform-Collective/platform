@@ -152,7 +152,7 @@
           space={space ?? (items.every((i) => i?.space === items[0]?.space) ? items[0]?.space : undefined)}
           size={'small'}
           kind={'list-header'}
-          colorInherit={level === 0}
+          colorInherit={!$themeStore.dark && level === 0}
           accent={level === 0}
           disabled
           shrink
