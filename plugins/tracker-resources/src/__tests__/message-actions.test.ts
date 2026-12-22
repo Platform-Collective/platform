@@ -11,7 +11,7 @@ import {
 } from '@hcengineering/communication-types'
 import type { Attachment } from '@hcengineering/attachment'
 import type { MessageActionFunction } from '@hcengineering/communication'
-import {
+import core, {
   AccountRole,
   Hierarchy,
   setCurrentAccount,
@@ -246,11 +246,16 @@ describe('create issue message actions', () => {
   })
 
   it('uses each newly published window while loading communication reply pages', async () => {
-    jest
-      .mocked(getPersonsByPersonIds)
-      .mockResolvedValueOnce(
-        new Map([['bob' as PersonId, { name: 'Example,Bob', _class: 'contact:class:Person' } as Person]])
-      )
+    const author: Person = {
+      _id: 'bob' as Ref<Person>,
+      _class: 'contact:class:Person' as Person['_class'],
+      space: core.space.Workspace,
+      modifiedBy: core.account.System,
+      modifiedOn: 0,
+      name: 'Example,Bob',
+      avatarType: 'color' as Person['avatarType']
+    }
+    jest.mocked(getPersonsByPersonIds).mockResolvedValueOnce(new Map([['bob' as PersonId, author]]))
     const firstReply: Message = {
       ...message,
       id: 'first-reply' as Message['id'],
