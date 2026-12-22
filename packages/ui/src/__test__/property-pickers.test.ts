@@ -620,6 +620,10 @@ test.each([1, 2])('palette Back refocuses the search for %i selected issues', as
     const back = buttonWithText('Back')!
     back.focus()
     expect(document.activeElement).toBe(back)
+    const canActivate = back.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Enter', key: 'Enter' })
+    )
+    // jsdom does not synthesize the native button click after Enter.
     back.click()
     await f.flush()
 
@@ -627,6 +631,7 @@ test.each([1, 2])('palette Back refocuses the search for %i selected issues', as
     const restoredSearch = document.querySelector('.actionsInput')
     expect(restoredSearch).not.toBeNull()
     expect(document.activeElement).toBe(restoredSearch)
+    expect(canActivate).toBe(true)
     expect(f.update).not.toHaveBeenCalled()
     expect(f.commit).not.toHaveBeenCalled()
   } finally {
