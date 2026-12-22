@@ -95,7 +95,8 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
       uuid,
       name,
       finished: false,
-      progress: 0
+      progress: 0,
+      cancel: () => cancelUploadEntry(upload, uuid)
     }
     upload.files.set(uuid, fileUpload)
 
@@ -110,23 +111,26 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
   finishUpload(upload)
 }
 
-function finishUpload (upload: Upload): void {
+function cancelUploadEntry (upload: Upload, uuid: string): void {
+  const item = upload.files.get(uuid)
+  if (item === undefined) return
+  upload.progress -= item.progress
+  upload.files.delete(uuid)
+  finishUpload(upload)
+}
 
-  // Check if all files were cancelled
-  if (upload.files.size === 0) {
-    // All files were cancelled, untrack immediately
+function finishUpload (upload: Upload): void {
+  const files = Array.from(upload.files.values())
+  if (files.length === 0) {
     untrackUpload(upload)
     return
   }
 
-  // Check if any files had errors and set upload-level error
-  const hasErrors = Array.from(upload.files.values()).some((f) => f.error !== undefined)
-  if (hasErrors) {
-    upload.error = 'Some files failed to upload'
-    trackUpload(upload)
-  } else {
-    // All files finished successfully - wait a bit then untrack
-    // This gives the user a moment to see the completion state
+  const hasErrors = files.some((file) => file.error !== undefined)
+  upload.error = hasErrors ? 'Some files failed to upload' : undefined
+  trackUpload(upload)
+  if (!hasErrors && files.every((file) => file.finished)) {
+    // Give the user a moment to see the completed batch.
     setTimeout(() => {
       untrackUpload(upload)
     }, UPLOAD_SUCCESS_DISPLAY_DURATION)
@@ -138,35 +142,18 @@ function finishUpload (upload: Upload): void {
  */
 async function uploadFile (info: FileUploadInfo, upload: Upload, options: FileUploadOptions): Promise<void> {
   const { file, name, uuid, type, path } = info
+  const fileUpload = upload.files.get(uuid)
+  if (fileUpload === undefined) return
+
   const token = getMetadata(presentation.metadata.Token) ?? ''
   const workspace = getMetadata(presentation.metadata.WorkspaceUuid) ?? ''
-
   const storage = getFileStorage()
-
   const controller = new AbortController()
 
-  let fileUpload = upload.files.get(uuid)
-
-  if (fileUpload === undefined) {
-    // first upload, initialize state
-    fileUpload = {
-      uuid,
-      name,
-      finished: false,
-      progress: 0
-    }
-
-    upload.files.set(uuid, fileUpload)
-  } else {
-    // retry upload, reset state
-    fileUpload.error = undefined
-    fileUpload.finished = false
-
-    upload.progress -= fileUpload.progress
-    fileUpload.progress = 0
-
-    upload.error = undefined
-  }
+  fileUpload.error = undefined
+  fileUpload.finished = false
+  upload.progress -= fileUpload.progress
+  fileUpload.progress = 0
 
   fileUpload.retry = async () => {
     if (fileUpload.error === undefined || !upload.files.has(uuid)) return
@@ -179,18 +166,9 @@ async function uploadFile (info: FileUploadInfo, upload: Upload, options: FileUp
   }
 
   fileUpload.cancel = () => {
-    if (!upload.files.has(uuid) || fileUpload.finished) return
+    if (!upload.files.has(uuid)) return
     controller.abort()
-
-    upload.progress -= fileUpload.progress
-    upload.files.delete(uuid)
-
-    // If all files were cancelled, untrack the upload immediately
-    if (upload.files.size === 0) {
-      untrackUpload(upload)
-    } else {
-      trackUpload(upload)
-    }
+    cancelUploadEntry(upload, uuid)
   }
 
   trackUpload(upload)

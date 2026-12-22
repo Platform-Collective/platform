@@ -119,7 +119,7 @@
   let decisions = Promise.resolve()
   let destroyed = false
   let discardedDraft = false
-  let draftRevision = 0
+  let savingAttachments: Promise<void[]> | undefined
 
   $: draftKey && updateAttachments(objectId, $draftsStore[draftKey])
 
@@ -183,10 +183,9 @@
   }
 
   function canKeepUpload(): () => boolean {
-    const target = { objectId, _class, space, draftRevision }
+    const target = { objectId, _class, space }
     return () =>
       !discardedDraft &&
-      target.draftRevision === draftRevision &&
       (!destroyed || (shouldSaveDraft && !saved)) &&
       target.objectId === objectId &&
       target._class === _class &&
@@ -211,6 +210,7 @@
       try {
         if (!canKeep()) return undefined
         const { uuid, metadata } = await uploadFile(file)
+        await savingAttachments?.catch(() => {})
         if (!canKeep()) {
           await cleanupUploadedBlob(uuid)
           return undefined
@@ -234,8 +234,9 @@
       }
       if (accepted.length === 0 || !canKeep() || destroyed) return
       await uploadFiles(accepted, {
-        confirmFileUploaded: async ({ uuid, name, file, metadata }: FileUploadCallbackParams) => {
-          if (!canKeep() || space === undefined || objectId === undefined || _class === undefined) return false
+        confirmFileUploaded: async ({ uuid, name, file, metadata }: FileUploadCallbackParams, signal) => {
+          await savingAttachments?.catch(() => {})
+          if (signal.aborted || !canKeep() || space === undefined || objectId === undefined || _class === undefined) return false
           createAttachment(uuid, name, file, metadata)
           return true
         }
@@ -329,12 +330,16 @@
   }
 
   async function removeAttachment(attachment: Attachment): Promise<void> {
-    if (useDirectAttachDelete) {
+    const provisional = newAttachments.has(attachment._id) && !originalAttachments.has(attachment._id)
+    if (provisional) {
+      await cleanupUploadedBlob(attachment.file)
+      newAttachments.delete(attachment._id)
+    } else if (useDirectAttachDelete) {
       progressItems.push(attachment._id)
       progressItems = progressItems
       await deleteAttachment(attachment)
     }
-    removedAttachments.add(attachment)
+    if (!provisional) removedAttachments.add(attachment)
     attachments.delete(attachment._id)
     attachments = attachments
     refInput.removeAttachment(attachment.file)
@@ -375,7 +380,6 @@
   })
 
   export function removeDraft(removeFiles: boolean) {
-    draftRevision++
     if (removeFiles) {
       discardedDraft = true
       lifetime.abort()
@@ -412,7 +416,7 @@
       return
     }
     saved = true
-    const promises: Promise<any>[] = []
+    const promises: Array<Promise<void>> = []
     newAttachments.forEach((p) => {
       const attachment = attachments.get(p)
       if (attachment !== undefined) {
@@ -422,10 +426,13 @@
     removedAttachments.forEach((p) => {
       promises.push(deleteAttachment(p))
     })
-    await Promise.all(promises)
-    removeDraft(false)
-    newAttachments.clear()
-    removedAttachments.clear()
+    savingAttachments = Promise.all(promises)
+    try {
+      await savingAttachments
+      removeDraft(false)
+    } finally {
+      savingAttachments = undefined
+    }
   }
 
   function isAllowedPaste(evt: ClipboardEvent) {
