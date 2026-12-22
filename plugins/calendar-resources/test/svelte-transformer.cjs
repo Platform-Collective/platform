@@ -3,6 +3,7 @@
 const { compile } = require('svelte/compiler')
 const { transpileModule, ModuleKind, ScriptTarget } = require('typescript')
 
+/** @returns {string} */
 function transpile (source) {
   return transpileModule(source, {
     compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
