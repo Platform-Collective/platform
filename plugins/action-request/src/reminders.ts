@@ -30,7 +30,10 @@ export interface ActionRequestReminderTimer {
 
 function encodeTimerSegment (value: string): string {
   // The scheduler cancels by ILIKE. Encoding preserves case and excludes LIKE wildcards.
-  return value.split('').map((character) => character.charCodeAt(0).toString(16).padStart(4, '0')).join('')
+  return value
+    .split('')
+    .map((character) => character.charCodeAt(0).toString(16).padStart(4, '0'))
+    .join('')
 }
 
 export function actionRequestReminderPrefix (requestId: Ref<ActionRequest>): string {

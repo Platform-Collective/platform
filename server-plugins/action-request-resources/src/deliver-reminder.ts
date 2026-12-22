@@ -8,7 +8,13 @@ import actionRequest, {
 } from '@hcengineering/action-request'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type PersonSpace } from '@hcengineering/contact'
-import core, { type AccountUuid, type PersonId, type PersonUuid, type Ref, type TxOperations } from '@hcengineering/core'
+import core, {
+  type AccountUuid,
+  type PersonId,
+  type PersonUuid,
+  type Ref,
+  type TxOperations
+} from '@hcengineering/core'
 import notification, { type CommonInboxNotification, type DocNotifyContext } from '@hcengineering/notification'
 import {
   extractReferences,
@@ -67,7 +73,6 @@ async function resolveRecipient (
   }
   const receiverSpace = await client.findOne(contact.class.PersonSpace, { person: request.assignee })
   return receiverSpace === undefined ? undefined : { account, issue, receiverSpace }
-
 }
 
 /** @public */
@@ -87,7 +92,6 @@ export async function deliverActionRequestReminder (
   const slot = schedule[0]
   if (request.nextReminderOn != null && request.nextReminderOn !== message.targetDate) return
   if (slot?.sequence !== message.sequence || slot.targetDate !== message.targetDate) return
-
 
   await heartbeat()
   const id = `actionRequestReminderInbox:${message.id}` as Ref<CommonInboxNotification>
