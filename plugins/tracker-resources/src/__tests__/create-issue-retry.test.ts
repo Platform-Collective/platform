@@ -3,6 +3,7 @@
 import type { Attachment } from '@hcengineering/attachment'
 import type { Ref } from '@hcengineering/core'
 import platform from '@hcengineering/platform'
+import type { IssueDraft } from '@hcengineering/tracker'
 import { createWorkspace, loadCreateIssueForm, type IssueCreate } from './create-issue-form'
 
 describe('create issue after an unconfirmed save', () => {
@@ -28,6 +29,39 @@ describe('create issue after an unconfirmed save', () => {
     expect(workspace.issues).toEqual([saved])
     expect(form.closeId()).toBe(saved._id)
     expect(workspace.writes).toBe(1)
+  })
+
+  it('confirms the saved issue when a draft is reopened', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+
+    const draft = JSON.parse(JSON.stringify(form.object)) as IssueDraft
+    const reopened = loadCreateIssueForm(workspace, draft)
+    await reopened.save()
+
+    expect(workspace.issues).toHaveLength(1)
+    expect(reopened.closeId()).toBe(workspace.issues[0]._id)
+  })
+
+  it('recognizes the original save after a second lost acknowledgement', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    workspace.outcomes.push('failed', 'failed')
+    let earlier: IssueCreate | undefined
+    workspace.beforeCommit = (issue) => {
+      if (earlier === undefined) earlier = issue
+      else workspace.issues.push(earlier)
+    }
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+
+    await form.save()
+
+    expect(workspace.issues).toHaveLength(1)
+    expect(form.closeId()).toBe(workspace.issues[0]._id)
+    expect(workspace.writes).toBe(2)
   })
 
   it('retries an actual failed create and attaches the outstanding file', async () => {
