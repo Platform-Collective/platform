@@ -363,7 +363,8 @@
     "MessageRepliesIncomplete": "일부 답글이 제외되었습니다. 최대 10개의 스레드에서 메시지를 총 50개까지 읽습니다.",
     "MessageIssueFilesOmitted": "원본의 일부 첨부 파일을 포함할 수 없었습니다.",
     "MessageIssueReplyVisibility": "선택한 프로젝트를 읽을 수 있는 모든 사용자가 복사된 답글과 첨부 파일을 볼 수 있습니다.",
-    "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}."
+    "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}.",
+    "SubIssuesListProgress": "하위 이슈 ({completed}/{total})"
   },
   "status": {}
 }
