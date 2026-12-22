@@ -12,15 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 -->
-<script context="module" lang="ts">
-  interface DraftUploadOwner {
-    owner?: () => boolean
-    pending: number
-  }
-
-  const draftUploadOwners = new WeakMap<object, Map<string, DraftUploadOwner>>()
-</script>
-
 <script lang="ts">
   import { Attachment } from '@hcengineering/attachment'
   import {
@@ -54,6 +45,7 @@
   import { createEventDispatcher, onDestroy } from 'svelte'
   import { get } from 'svelte/store'
 
+  import { draftUploadOwners, type DraftUploadOwner } from '../draft-upload-owners'
   import attachment from '../plugin'
   import { confirmAttachmentUpload } from '../utils'
   import AttachmentsGrid from './AttachmentsGrid.svelte'
@@ -169,7 +161,10 @@
     const owner = draftOwner
     if (key !== undefined && owner !== undefined) owner.pending++
     return {
-      keep: () => owner === undefined || (key !== undefined && owners.get(key) === owner && owner.owner?.() !== false),
+      keep: () =>
+        owner === undefined ||
+        (key !== undefined && owners.get(key) === owner &&
+          (owner.owner === acceptsDraftUploads || owner.owner?.() !== false)),
       merge: () => owner !== undefined && owner.owner !== acceptsDraftUploads,
       release: () => {
         if (key !== undefined && owner !== undefined) {
