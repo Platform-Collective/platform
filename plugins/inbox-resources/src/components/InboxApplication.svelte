@@ -44,8 +44,8 @@
     closeDoc,
     getDocInfoFromLocation,
     getMessageInfoFromLocation,
-    hasActivityTarget,
-    navigateToDoc
+    navigateToDoc,
+    repeatSelection
   } from '../location'
   import InboxHeader from './InboxHeader.svelte'
   import { NavigationItem } from '../type'
@@ -158,10 +158,9 @@
       doc?._id === navItem._id &&
       legacyContext?._id === navItem.context._id &&
       loc.path[2] === inboxId &&
-      selectedNotificationId === notificationId &&
-      // Selecting the notification of a message again asks for that message to be brought back into view.
-      !hasActivityTarget(notification as InboxNotification | undefined)
+      selectedNotificationId === notificationId
     ) {
+      repeatSelection(navItem.context, notification as InboxNotification | undefined)
       return
     }
     closePanel()

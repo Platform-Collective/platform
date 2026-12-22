@@ -13,6 +13,7 @@ import {
 import type * as NotificationApi from '@hcengineering/notification'
 import { addLocation } from '@hcengineering/platform'
 import type { Location } from '@hcengineering/ui'
+import { decodeObjectURI } from '@hcengineering/view'
 import { tick, type SvelteComponent } from 'svelte'
 import { get, readable, writable } from 'svelte/store'
 
@@ -26,10 +27,18 @@ const ISSUE = {
   _id: 'issue' as Ref<Doc>,
   _class: 'tracker:class:Issue' as Ref<Class<Doc>>
 }
+const SECOND_ISSUE = { _id: 'second-issue' as Ref<Doc>, _class: ISSUE._class }
+const OTHER_TARGET = 'comment-3' as Ref<ActivityMessage>
+const SECOND_ISSUE_TARGET = 'second-issue-comment-3' as Ref<ActivityMessage>
 const CONTEXT = {
   _id: 'context-1' as Ref<NotificationApi.DocNotifyContext>,
   objectId: ISSUE._id,
   objectClass: ISSUE._class
+} as unknown as NotificationApi.DocNotifyContext
+const SECOND_CONTEXT = {
+  _id: 'context-2' as Ref<NotificationApi.DocNotifyContext>,
+  objectId: SECOND_ISSUE._id,
+  objectClass: SECOND_ISSUE._class
 } as unknown as NotificationApi.DocNotifyContext
 const NOTIFICATIONS = [
   {
@@ -60,6 +69,20 @@ const NOTIFICATIONS = [
     docNotifyContext: CONTEXT._id,
     mentionedIn: ISSUE._id,
     mentionedInClass: ISSUE._class
+  },
+  {
+    _id: 'other-comment-notification',
+    _class: notification.class.ActivityInboxNotification,
+    docNotifyContext: CONTEXT._id,
+    attachedTo: OTHER_TARGET,
+    attachedToClass: activity.class.ActivityMessage
+  },
+  {
+    _id: 'second-issue-notification',
+    _class: notification.class.ActivityInboxNotification,
+    docNotifyContext: SECOND_CONTEXT._id,
+    attachedTo: SECOND_ISSUE_TARGET,
+    attachedToClass: activity.class.ActivityMessage
   }
 ] as unknown as NotificationApi.InboxNotification[]
 
@@ -74,9 +97,11 @@ const mockCopyLocation = (): Location => {
   return { path: [...current.path], query: { ...current.query }, fragment: current.fragment }
 }
 
-// A card lists at most three notifications, so each check shows only the one it selects.
+// A card lists at most three notifications, so each check shows only the ones it selects.
 const mockNotifications = writable(new Map([[CONTEXT._id, NOTIFICATIONS.slice(0, 1)]]))
-let mockPublishMessages: ((messages: unknown[]) => void) | undefined
+const mockFeeds = new Map<string, (messages: unknown[]) => void>()
+// While this list exists, message lookups wait in it.
+let mockHeldLookups: Array<() => void> | undefined
 
 const mockClient = {
   getHierarchy: () => ({
@@ -86,8 +111,16 @@ const mockClient = {
   }),
   getModel: () => ({ findAllSync: () => [] }),
   findAll: async () => [],
-  findOne: async (_class: string, query: { _id?: string }) =>
-    _class === ISSUE._class && query._id === ISSUE._id ? ISSUE : undefined,
+  findOne: async (_class: string, query: { _id?: string }) => {
+    if (_class === ISSUE._class) return [ISSUE, SECOND_ISSUE].find(({ _id }) => _id === query._id)
+    if (_class !== activity.class.ActivityMessage) return undefined
+    if (mockHeldLookups !== undefined) {
+      await new Promise<void>((resolve) => {
+        mockHeldLookups?.push(resolve)
+      })
+    }
+    return { _id: query._id, _class, attachedTo: ISSUE._id, attachedToClass: ISSUE._class }
+  },
   apply: () => ({ commit: async () => {} })
 }
 
@@ -95,9 +128,9 @@ jest.mock(
   '@hcengineering/presentation',
   () => ({
     createQuery: () => ({
-      query: (_class: string, _query: unknown, publish: (rows: unknown[]) => void) => {
-        if (_class === ISSUE._class) publish([ISSUE])
-        if (_class === activity.class.ActivityMessage) mockPublishMessages = publish
+      query: (_class: string, query: { _id?: string, attachedTo?: string }, publish: (rows: unknown[]) => void) => {
+        if (_class === ISSUE._class) publish([ISSUE, SECOND_ISSUE].filter(({ _id }) => _id === query._id))
+        if (_class === activity.class.ActivityMessage) mockFeeds.set(query.attachedTo ?? '', publish)
         return true
       },
       unsubscribe: () => {}
@@ -171,8 +204,18 @@ jest.mock(
       removeContextNotifications: async () => {},
       InboxNotificationsClientImpl: {
         getClient: () => ({
-          contextById: readable(new Map([[CONTEXT._id, CONTEXT]])),
-          contextByDoc: readable(new Map([[ISSUE._id, CONTEXT]])),
+          contextById: readable(
+            new Map([
+              [CONTEXT._id, CONTEXT],
+              [SECOND_CONTEXT._id, SECOND_CONTEXT]
+            ])
+          ),
+          contextByDoc: readable(
+            new Map([
+              [ISSUE._id, CONTEXT],
+              [SECOND_ISSUE._id, SECOND_CONTEXT]
+            ])
+          ),
           get inboxNotificationsByContext () {
             return mockNotifications
           },
@@ -263,7 +306,8 @@ beforeAll(() => {
 beforeEach(async () => {
   mockLocation.set(INBOX_ROUTE)
   mockNotifications.set(new Map([[CONTEXT._id, NOTIFICATIONS.slice(0, 1)]]))
-  mockPublishMessages = undefined
+  mockFeeds.clear()
+  mockHeldLookups = undefined
   scrolledTo = []
   const { default: InboxApplication } = jest.requireActual<{ default: typeof SvelteComponent }>(
     '../components/InboxApplication.svelte'
@@ -287,29 +331,54 @@ async function settle (): Promise<void> {
   }
 }
 
-function publishComments (): void {
-  if (mockPublishMessages === undefined) throw new Error('The feed did not ask for messages')
-  mockPublishMessages(
+function publishComments (issue = ISSUE): void {
+  const publish = mockFeeds.get(issue._id)
+  if (publish === undefined) throw new Error('The feed did not ask for messages')
+  publish(
     Array.from({ length: 20 }, (_, index) => ({
-      _id: `comment-${index}`,
+      _id: `${issue === ISSUE ? '' : `${issue._id}-`}comment-${index}`,
       _class: activity.class.ActivityMessage,
-      attachedTo: ISSUE._id,
+      attachedTo: issue._id,
       createdOn: index * 60_000,
       createdBy: 'person'
     }))
   )
 }
 
-async function showNotification (id: string): Promise<void> {
-  mockNotifications.set(new Map([[CONTEXT._id, NOTIFICATIONS.filter(({ _id }) => _id === id)]]))
+async function showNotifications (...ids: string[]): Promise<void> {
+  const shown = NOTIFICATIONS.filter(({ _id }) => ids.includes(_id))
+  mockNotifications.set(
+    new Map(
+      [CONTEXT, SECOND_CONTEXT]
+        .map(({ _id }) => [_id, shown.filter((it) => it.docNotifyContext === _id)] as const)
+        .filter(([, notifications]) => notifications.length > 0)
+    )
+  )
   await settle()
 }
 
-async function selectNotification (): Promise<void> {
-  const shown = document.querySelectorAll<HTMLElement>('.inbox-card .notification')
-  expect(shown).toHaveLength(1)
-  shown[0].click()
+async function selectNotification (id = 'comment-notification'): Promise<void> {
+  for (const [context, notifications] of get(mockNotifications)) {
+    const index = notifications.findIndex(({ _id }) => _id === id)
+    if (index >= 0) {
+      document.querySelectorAll<HTMLElement>(`#${context} .notification`)[index].click()
+      await settle()
+      return
+    }
+  }
+  throw new Error(`The Inbox does not show ${id}`)
+}
+
+async function finishLookups (): Promise<void> {
+  const held = mockHeldLookups ?? []
+  mockHeldLookups = undefined
+  for (const finish of held) finish()
   await settle()
+}
+
+function address (): { document?: string, message?: string | null } {
+  const { path, query } = get(mockLocation)
+  return { document: decodeObjectURI(path[3])[0], message: query?.message }
 }
 
 async function scrollAway (): Promise<void> {
@@ -328,15 +397,15 @@ describe('selecting the same Inbox notification again', () => {
   it.each(['comment-notification', 'reaction-notification', 'mention-notification'])(
     'returns to the message of the %s after the reader scrolled away',
     async (id) => {
-      await showNotification(id)
-      await selectNotification()
+      await showNotifications(id)
+      await selectNotification(id)
       publishComments()
       await settle()
       expect(scrolledTo).toEqual([TARGET])
       await scrollAway()
       expect(document.activeElement).not.toBe(targetRow())
 
-      await selectNotification()
+      await selectNotification(id)
 
       expect(scrolledTo).toEqual([TARGET, TARGET])
       expect(document.activeElement).toBe(targetRow())
@@ -374,13 +443,13 @@ describe('selecting the same Inbox notification again', () => {
   it.each(['common-notification', 'description-mention-notification'])(
     'ignores a repeated selection of the %s, which names no message',
     async (id) => {
-      await showNotification(id)
-      await selectNotification()
+      await showNotifications(id)
+      await selectNotification(id)
       publishComments()
       await settle()
       expect(mockNavigate).toHaveBeenCalledTimes(1)
 
-      await selectNotification()
+      await selectNotification(id)
 
       expect(mockNavigate).toHaveBeenCalledTimes(1)
       expect(scrolledTo).toEqual([])
@@ -409,5 +478,107 @@ describe('selecting the same Inbox notification again', () => {
     await settle()
 
     expect(scrolledTo).toEqual([TARGET])
+  })
+})
+
+describe('selecting while the lookup of a reacted message is still running', () => {
+  it.each([
+    { name: 'the same document', id: 'other-comment-notification', issue: ISSUE, target: OTHER_TARGET },
+    { name: 'another document', id: 'second-issue-notification', issue: SECOND_ISSUE, target: SECOND_ISSUE_TARGET }
+  ])('keeps a newer selection in $name when the lookup finishes late', async ({ id, issue, target }) => {
+    await showNotifications('reaction-notification', id)
+    mockHeldLookups = []
+    await selectNotification('reaction-notification')
+    await selectNotification(id)
+    publishComments(issue)
+    await settle()
+
+    await finishLookups()
+
+    expect(address()).toEqual({ document: issue._id, message: target })
+    expect(scrolledTo).toEqual([target])
+    expect(document.activeElement?.id).toBe(target)
+  })
+
+  it.each([
+    { name: 'the same document', id: 'other-comment-notification', issue: ISSUE, target: OTHER_TARGET },
+    { name: 'another document', id: 'second-issue-notification', issue: SECOND_ISSUE, target: SECOND_ISSUE_TARGET }
+  ])('keeps a newer selection in $name after the reaction was selected again', async ({ id, issue, target }) => {
+    await showNotifications('reaction-notification', id)
+    await selectNotification('reaction-notification')
+    publishComments()
+    await settle()
+    mockHeldLookups = []
+    await scrollAway()
+    await selectNotification('reaction-notification')
+    await selectNotification(id)
+    publishComments(issue)
+    await settle()
+
+    await finishLookups()
+
+    expect(address()).toEqual({ document: issue._id, message: target })
+    expect(scrolledTo).toEqual([TARGET, TARGET, target])
+    expect(document.activeElement?.id).toBe(target)
+  })
+
+  it('opens the reacted message when it is the newer selection', async () => {
+    await showNotifications('reaction-notification', 'second-issue-notification')
+    await selectNotification('second-issue-notification')
+    publishComments(SECOND_ISSUE)
+    await settle()
+    mockHeldLookups = []
+    await selectNotification('reaction-notification')
+    expect(address()).toEqual({ document: SECOND_ISSUE._id, message: SECOND_ISSUE_TARGET })
+
+    await finishLookups()
+    publishComments()
+    await settle()
+
+    expect(address()).toEqual({ document: ISSUE._id, message: TARGET })
+    expect(scrolledTo).toEqual([SECOND_ISSUE_TARGET, TARGET])
+  })
+
+  it('jumps once when the row arrives between a repeated selection and a late lookup', async () => {
+    await showNotifications('reaction-notification')
+    await selectNotification('reaction-notification')
+    mockHeldLookups = []
+    await selectNotification('reaction-notification')
+    publishComments()
+    await settle()
+    expect(scrolledTo).toEqual([TARGET])
+
+    await finishLookups()
+
+    expect(address()).toEqual({ document: ISSUE._id, message: TARGET })
+    expect(scrolledTo).toEqual([TARGET])
+  })
+
+  it('jumps once when the reaction is selected again before its first lookup finishes', async () => {
+    await showNotifications('common-notification', 'reaction-notification')
+    await selectNotification('common-notification')
+    publishComments()
+    await settle()
+    mockHeldLookups = []
+    await selectNotification('reaction-notification')
+    await selectNotification('reaction-notification')
+
+    await finishLookups()
+
+    expect(address()).toEqual({ document: ISSUE._id, message: TARGET })
+    expect(scrolledTo).toEqual([TARGET])
+  })
+
+  it('keeps a newer selection of the card when the lookup finishes late', async () => {
+    await showNotifications('reaction-notification', 'second-issue-notification')
+    mockHeldLookups = []
+    await selectNotification('reaction-notification')
+    document.getElementById(SECOND_CONTEXT._id)?.click()
+    await settle()
+
+    await finishLookups()
+
+    expect(address()).toEqual({ document: SECOND_ISSUE._id, message: null })
+    expect(scrolledTo).toEqual([])
   })
 })
