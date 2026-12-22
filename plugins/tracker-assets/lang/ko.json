@@ -358,6 +358,7 @@
     "CopyingAttachments": "첨부 파일 복사 중… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다.",
     "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}.",
+    "SubIssuesListProgress": "하위 이슈 ({completed}/{total})",
     "CopyReleaseList": "릴리스 목록 복사",
     "ReleaseListLoading": "완료된 이슈를 불러오는 중…",
     "ReleaseListCount": "완료된 이슈: {count}",
