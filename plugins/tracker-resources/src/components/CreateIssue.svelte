@@ -1128,7 +1128,9 @@
     {/key}
   </div>
   {#if replies !== undefined && replies.count > 0}
-    <div class="mx-3 mb-2"><MarkupPresenter value={removeMessageAttachmentReferences(replies.markup, excludedFiles)} /></div>
+    <div class="mx-3 mb-2">
+      <MarkupPresenter value={removeMessageAttachmentReferences(replies.markup, excludedFiles)} />
+    </div>
   {/if}
   {#if _space}
     <SubIssues
@@ -1277,7 +1279,8 @@
           showPreview
           removable={savingSpace === undefined}
           on:remove={(result) => {
-            if (savingSpace === undefined && result.detail !== undefined) descriptionBox?.removeAttachmentById(result.detail._id)
+            if (savingSpace === undefined && result.detail !== undefined)
+              descriptionBox?.removeAttachmentById(result.detail._id)
           }}
         />
       {/each}

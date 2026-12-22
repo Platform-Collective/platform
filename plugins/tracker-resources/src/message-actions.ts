@@ -155,7 +155,8 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
                 result.total > uniqueReplies.length || (result.total < 0 && result.length >= REPLY_LIMIT),
                 (replyFiles?.total ?? 0) > files.length ||
                   uniqueReplies.some(
-                    (reply) => (reply.attachments ?? 0) > files.filter(({ attachedTo }) => attachedTo === reply._id).length
+                    (reply) =>
+                      (reply.attachments ?? 0) > files.filter(({ attachedTo }) => attachedTo === reply._id).length
                   )
               ),
               verifyAccess: canReadSource

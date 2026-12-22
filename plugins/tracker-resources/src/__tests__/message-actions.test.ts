@@ -522,17 +522,22 @@ describe('create issue message actions', () => {
         }
         await createIssueFromMessage(inlineMessage)
       } else {
-        await createIssueFromCommunicationMessage({
-          ...message,
-          content: `![File](image://old/?file=${file.file})`,
-          attachments: [{
-            id: 'image' as AttachmentID,
-            mimeType: file.type,
-            creator: account.primarySocialId,
-            created: message.created,
-            params: { blobId: file.file, fileName: file.name, size: file.size }
-          }]
-        }, card)
+        await createIssueFromCommunicationMessage(
+          {
+            ...message,
+            content: `![File](image://old/?file=${file.file})`,
+            attachments: [
+              {
+                id: 'image' as AttachmentID,
+                mimeType: file.type,
+                creator: account.primarySocialId,
+                created: message.created,
+                params: { blobId: file.file, fileName: file.name, size: file.size }
+              }
+            ]
+          },
+          card
+        )
       }
       const { sourceAttachments, description }: MessageIssueData = jest.mocked(showPopup).mock.calls[0][1].initialData
       expect(getCopyableMessageAttachments(sourceAttachments)).toHaveLength(1)
@@ -565,7 +570,9 @@ describe('create issue message actions', () => {
             content: [{ type: 'paragraph', content: [{ type: 'image', attrs: { 'file-id': file.file } }] }]
           })
         }
-        findAll.mockResolvedValueOnce([]).mockResolvedValueOnce(Object.assign([reply], { total: 1 }))
+        findAll
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce(Object.assign([reply], { total: 1 }))
           .mockResolvedValueOnce([{ ...file, attachedTo: reply._id }])
         await createIssueFromMessage(legacyMessage)
       } else {
@@ -574,29 +581,36 @@ describe('create issue message actions', () => {
           ...message,
           cardId: threadId,
           content: `![File](image://old/?file=${file.file})`,
-          attachments: [{
-            id: 'image' as AttachmentID,
-            mimeType: file.type,
-            creator: account.primarySocialId,
-            created: message.created,
-            params: { blobId: file.file, fileName: file.name, size: file.size }
-          }]
+          attachments: [
+            {
+              id: 'image' as AttachmentID,
+              mimeType: file.type,
+              creator: account.primarySocialId,
+              created: message.created,
+              params: { blobId: file.file, fileName: file.name, size: file.size }
+            }
+          ]
         }
         communicationQuery.query.mockImplementation((_params: unknown, callback: (result: Window<Message>) => void) => {
           callback(createMessageWindow([reply]))
         })
-        await createIssueFromCommunicationMessage({
-          ...message,
-          threads: [{
-            cardId: message.cardId,
-            messageId: message.id,
-            threadId,
-            threadType: 'card:type:Thread' as Message['threads'][number]['threadType'],
-            repliesCount: 1,
-            lastReplyDate: message.created,
-            repliedPersons: {}
-          }]
-        }, card)
+        await createIssueFromCommunicationMessage(
+          {
+            ...message,
+            threads: [
+              {
+                cardId: message.cardId,
+                messageId: message.id,
+                threadId,
+                threadType: 'card:type:Thread' as Message['threads'][number]['threadType'],
+                repliesCount: 1,
+                lastReplyDate: message.created,
+                repliedPersons: {}
+              }
+            ]
+          },
+          card
+        )
       }
       const { initialData, messageSource }: { initialData: MessageIssueData, messageSource: MessageIssueSource } =
         jest.mocked(showPopup).mock.calls[0][1]

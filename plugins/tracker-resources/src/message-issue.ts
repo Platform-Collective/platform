@@ -316,7 +316,11 @@ export async function copyMessageAttachments (
   excludedFiles: ReadonlySet<Ref<Blob>> = new Set()
 ): Promise<MessageAttachmentCopy> {
   if (sourceAttachments.length === 0) {
-    return { attachments: [], description: removeMessageAttachmentReferences(description, excludedFiles), sizeOmissions: [] }
+    return {
+      attachments: [],
+      description: removeMessageAttachmentReferences(description, excludedFiles),
+      sizeOmissions: []
+    }
   }
 
   const doc = markupToJSON(description)
@@ -331,7 +335,9 @@ export async function copyMessageAttachments (
   const decisions = messageAttachmentsByFile(sourceAttachments)
   const files = Array.from(selected).flatMap((file) => {
     const decision = decisions.get(file)
-    return decision !== undefined && decision.omission === undefined && !excludedFiles.has(file) ? [decision.attachment] : []
+    return decision !== undefined && decision.omission === undefined && !excludedFiles.has(file)
+      ? [decision.attachment]
+      : []
   })
 
   if (files.length > 0) onProgress?.(0, files.length)
