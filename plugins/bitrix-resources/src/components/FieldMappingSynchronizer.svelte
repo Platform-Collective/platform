@@ -54,9 +54,11 @@
   let summary: BitrixSyncReport | undefined
   let docsProcessed = 0
   let sourceTotal: number | string = '–'
+  let fieldsLoaded = false
+  $: ready = space !== undefined && Array.isArray(mapping.$lookup?.fields) && fieldsLoaded
 
   async function doSync(): Promise<void> {
-    if (loading) return
+    if (loading || !ready || space === undefined) return
     loading = true
     docsProcessed = 0
     sourceTotal = '–'
@@ -119,9 +121,19 @@
   }
 
   let fields: Fields = {}
-  bitrixClient.call(mapping.type + '.fields', {}).then((res) => {
-    fields = res.result
-  })
+  bitrixClient
+    .call(mapping.type + '.fields', {})
+    .then((res) => {
+      if (res?.result == null || typeof res.result !== 'object' || Array.isArray(res.result) || 'error' in res) {
+        throw new Error('Invalid Bitrix field response')
+      }
+      fields = res.result
+      fieldsLoaded = true
+    })
+    .catch((err) => {
+      error = err instanceof Error ? err.message : String(err)
+      console.error(err)
+    })
 
   let statusList: StatusValue[] = []
 
@@ -206,7 +218,7 @@
           <div>{error}</div>
         {/if}
       </div>
-      <Button size={'large'} label={getEmbeddedLabel('Synchronize')} {loading} on:click={doSync} />
+      <Button size={'large'} label={getEmbeddedLabel('Synchronize')} {loading} disabled={!ready} on:click={doSync} />
     </div>
   </svelte:fragment>
   <div class="flex-row flex-grow bottom-divider p-2">

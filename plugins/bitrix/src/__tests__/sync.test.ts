@@ -195,14 +195,15 @@ it('preserves organization members when the contact limit cuts into the final pa
 })
 
 it('starts reconciliation at the first page even when the parent starts later', async () => {
-  const { ops, call, remove } = setup()
+  const { ops, call, remove } = setup([existingContact('6')], ['huly-6'])
   call.mockImplementation(async (method: string) =>
-    method === 'crm.company.list' ? page(['company'], undefined, 51) : page([])
+    method === 'crm.company.list' ? page(['7'], undefined, 51) : page([])
   )
 
   await performSynchronization({ ...ops, skip: 50 })
 
   expect(call).toHaveBeenCalledWith('crm.contact.list', expect.objectContaining({ start: 0 }))
+  expect(call).toHaveBeenCalledWith('crm.contact.company.items.get', { id: '6' })
   expect(remove).toHaveBeenCalledTimes(1)
 })
 
@@ -269,9 +270,9 @@ it('preserves members and adds confirmed contacts when the total drops between p
 })
 
 it('removes only unmatched members after a stable contiguous multi-page scan', async () => {
-  const { ops, call, remove, report, addCollection } = setup([], ['huly-C', 'previous-contact'])
+  const { ops, call, remove, report, addCollection } = setup([existingContact('6')], ['huly-C', 'huly-6'])
   call.mockImplementation(async (method: string, query: { start?: number }) => {
-    if (method === 'crm.company.list') return page(['company'])
+    if (method === 'crm.company.list') return page(['7'])
     if (method === 'crm.contact.list') {
       return query.start === 0 ? page(['A', 'B'], 2, 3) : page(['C'], undefined, 3)
     }
@@ -281,7 +282,7 @@ it('removes only unmatched members after a stable contiguous multi-page scan', a
   await performSynchronization(ops)
 
   expect(call).toHaveBeenCalledWith('crm.contact.list', expect.objectContaining({ start: 2 }))
-  expect(remove.mock.calls).toEqual([[{ contact: 'previous-contact' }]])
+  expect(remove.mock.calls).toEqual([[{ contact: 'huly-6' }]])
   expect(addCollection).toHaveBeenCalledTimes(2)
   expect(report).toHaveBeenCalledWith({ synchronized: 4, failed: 0, recordsRead: 1, incomplete: false })
 })
@@ -509,4 +510,35 @@ it.each([
   expect(report).toHaveBeenCalledTimes(1)
   expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1, recordsRead: 0, incomplete: false })
   expect(monitor).not.toHaveBeenCalled()
+})
+
+it('keeps unmatched members when the binding request fails or its answer is ambiguous', async () => {
+  const { ops, call, remove } = setup([existingContact('3'), existingContact('6')], ['huly-3', 'huly-6', 'unmapped'])
+  call.mockImplementation(async (method: string, query: { id?: string }) => {
+    if (method === 'crm.company.list') return page(['7'])
+    if (method === 'crm.contact.company.items.get') {
+      if (query.id === '3') throw new Error('Bitrix unavailable')
+      return { result: [], next: 1 }
+    }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(remove).not.toHaveBeenCalled()
+  expect(call.mock.calls.filter(([method]) => method === 'crm.contact.company.items.get')).toHaveLength(2)
+})
+
+it('bounds advancing user pagination', async () => {
+  const { ops, call, report } = setup()
+  let calls = 0
+  call.mockImplementation(async (method: string) => {
+    if (method !== 'user.search') return page([])
+    if (++calls > 200) throw new Error('Test call limit exceeded')
+    return page([String(calls)], calls, 201)
+  })
+
+  await expect(performSynchronization(ops)).rejects.toThrow('Bitrix user pagination exceeded the page limit')
+  expect(calls).toBe(200)
+  expect(report).toHaveBeenCalledTimes(1)
 })

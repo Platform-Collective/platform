@@ -525,6 +525,14 @@ export interface SyncOptions {
   report?: (report: BitrixSyncReport) => void
 }
 
+const MAX_MEMBERSHIP_CHECKS = 100
+const MAX_USER_PAGES = 200
+
+function isBitrixId (id: unknown): id is string | number {
+  return (typeof id === 'string' || typeof id === 'number') && /^[1-9]\d*$/.test(String(id)) &&
+    Number.isSafeInteger(Number(id))
+}
+
 type PendingMemberships = Map<Ref<Doc>, (doc: BitrixSyncDoc) => Promise<void>>
 
 interface SyncOptionsExtra {
@@ -534,6 +542,7 @@ interface SyncOptionsExtra {
   userList: Map<string, PersonId>
   outcome: BitrixSyncReport
   activeRecords: Map<string, PendingMemberships>
+  membershipChecks: { remaining: number }
 }
 
 interface EntitySyncResult {
@@ -584,6 +593,7 @@ export async function performSynchronization (ops: SyncOptions): Promise<BitrixS
       userList,
       outcome,
       activeRecords: new Map(),
+      membershipChecks: { remaining: MAX_MEMBERSHIP_CHECKS },
       monitor: (total) => {
         outcome.recordsRead++
         ops.monitor?.(total)
@@ -869,11 +879,45 @@ async function performOrganizationContactSynchronization (
   for (const memberships of deferred) {
     memberships.set(organization._id, addMember)
   }
-  // Every source contact must have a confirmed local ID before removing unmatched members.
-  if (contacts.sourceComplete && contacts.documents.length === contacts.recordsRead) {
-    for (const ex of existingMembers) {
-      await ops.client.remove(ex)
+  // A consistent scan can still miss a contact if the rows move between pages.
+  if (!contacts.sourceComplete || contacts.documents.length !== contacts.recordsRead) return
+  const candidates = existingMembers.slice(0, ops.membershipChecks.remaining)
+  if (candidates.length === 0 || !isBitrixId(organization.bitrixId)) return
+  const localContacts = await ops.client.findAll(ops.mapping.ofClass, {
+    _id: { $in: candidates.map((member) => member.contact) },
+    [bitrix.mixin.BitrixSyncDoc + '.type']: BitrixEntityType.Contact
+  })
+  const hierarchy = ops.client.getHierarchy()
+  const byId = new Map(localContacts.map((doc) => [doc._id, hierarchy.as(doc, bitrix.mixin.BitrixSyncDoc)]))
+  for (const member of candidates) {
+    const id = byId.get(member.contact)?.bitrixId
+    if (!isBitrixId(id)) continue
+    ops.membershipChecks.remaining--
+    if (await isConfirmedFormerMember(ops.bitrixClient, String(id), organization.bitrixId)) {
+      await ops.client.remove(member)
     }
+  }
+}
+
+async function isConfirmedFormerMember (
+  client: BitrixClient,
+  contactId: string,
+  companyId: string
+): Promise<boolean> {
+  try {
+    const response = await client.call('crm.contact.company.items.get', { id: contactId })
+    return (
+      response != null &&
+      !('error' in response) &&
+      !('error_description' in response) &&
+      response.next === undefined &&
+      Array.isArray(response.result) &&
+      (response.total === undefined || response.total === response.result.length) &&
+      response.result.every((binding) => isBitrixId(binding?.COMPANY_ID) && String(binding.COMPANY_ID) !== companyId)
+    )
+  } catch (err) {
+    console.error('Failed to confirm Bitrix company membership', err)
+    return false
   }
 }
 
@@ -1034,8 +1078,8 @@ async function synchronizeUsers (
   },
   allEmployee: FindResult<any>
 ): Promise<void> {
-  let totalUsers = 1
-  let next = 0
+  let totalUsers: number | undefined
+  let offset = 0
 
   const employeesList = await ops.client.findAll(
     contact.mixin.Employee,
@@ -1050,11 +1094,32 @@ async function synchronizeUsers (
   )
   const employees = new Map(employeesList.map((it) => [it._id, it]))
 
-  while (userList.size < totalUsers) {
-    const users = await ops.bitrixClient.call('user.search', { start: next })
-    next = users.next
+  for (let page = 0; page < MAX_USER_PAGES; page++) {
+    const users = await ops.bitrixClient.call('user.search', { start: offset })
+    if (
+      users == null ||
+      'error' in users ||
+      'error_description' in users ||
+      !Array.isArray(users.result) ||
+      !Number.isSafeInteger(users.total) ||
+      users.total < 0 ||
+      (totalUsers !== undefined && users.total !== totalUsers)
+    ) {
+      throw new Error('Invalid Bitrix user pagination')
+    }
     totalUsers = users.total
+    const end = offset + users.result.length
+    if (
+      (users.next === undefined && end !== totalUsers) ||
+      (users.next !== undefined &&
+        (users.result.length === 0 || !Number.isSafeInteger(users.next) || users.next !== end || end >= totalUsers))
+    ) {
+      throw new Error('Invalid Bitrix user pagination')
+    }
     for (const u of users.result) {
+      if (!isBitrixId(u?.ID) || userList.has(String(u.ID))) {
+        throw new Error('Invalid Bitrix user pagination')
+      }
       let account = allEmployee.find((it) => it.email === u.EMAIL)
 
       if (account === undefined) {
@@ -1123,7 +1188,10 @@ async function synchronizeUsers (
         //   await ops.client.update(account, { name: combineName(u.NAME, u.LAST_NAME) })
         // }
       }
-      userList.set(u.ID, accountId)
+      userList.set(String(u.ID), accountId)
     }
+    if (users.next === undefined) return
+    offset = users.next
   }
+  throw new Error('Bitrix user pagination exceeded the page limit')
 }
