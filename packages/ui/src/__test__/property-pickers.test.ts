@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: EPL-2.0
 import { dirname, resolve } from 'node:path'
+import type { ComponentType } from 'svelte'
 import type { Writable } from 'svelte/store'
 
+import type * as PopupModule from '../popups'
 import { componentRuntime } from './svelte-component'
 import type { ComponentConstructor, MountedComponent } from './svelte-component'
 
@@ -208,7 +210,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     tooltip: () => ({})
   }
   modules.set(resolve(ui, 'tooltips'), { dismissTriggerTooltip: jest.fn() })
-  const popups = load(resolve(ui, 'popups.ts')) as typeof import('../popups')
+  const popups = load(resolve(ui, 'popups.ts')) as typeof PopupModule
   // jsdom cannot lay out the popup or parse the resulting zero-width calc expression.
   modules.set(resolve(ui, 'popups'), { ...popups, fitPopupElement: () => ({ props: {} }) })
   Object.assign(uiExports, popups)
@@ -271,7 +273,7 @@ function fixture (width: number, useCountContract = false): PickerFixture {
     commit,
     openAction: (object) => {
       const editor = load(resolve(tracker, 'issues/AssigneeEditor.svelte')).default
-      popups.showPopup(editor as import('svelte').ComponentType, { object, isAction: true }, 'top')
+      popups.showPopup(editor as ComponentType, { object, isAction: true }, 'top')
     },
     removePopup: () => popup?.close(),
     navigate,

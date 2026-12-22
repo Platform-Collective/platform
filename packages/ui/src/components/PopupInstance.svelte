@@ -36,9 +36,10 @@
   // So special update callback should be used.
   let initialProps: Record<string, any> = props
 
-  $: popup.update = (props) => {
+  function updateProps(props: Record<string, unknown>): void {
     initialProps = Object.assign(initialProps, props)
   }
+  $: popup.update = updateProps
   const WINDOW_PADDING = 1
   const ALLOW_ANIMATION = false // Fullsize animation
 
