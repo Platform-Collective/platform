@@ -10,6 +10,7 @@ import {
   shouldShowArchived
 } from '@hcengineering/core'
 import type { Document, Teamspace } from '@hcengineering/document'
+import { setPlatformStatus, unknownError } from '@hcengineering/platform'
 import { getClient, MessageBox } from '@hcengineering/presentation'
 import { showPopup } from '@hcengineering/ui'
 import { deleteObjects } from '@hcengineering/view-resources'
@@ -19,6 +20,11 @@ import document from '../plugin'
 jest.mock('@hcengineering/presentation', () => ({
   getClient: jest.fn(),
   MessageBox: 'MessageBox'
+}))
+
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  setPlatformStatus: jest.fn()
 }))
 
 jest.mock('@hcengineering/ui', () => ({
@@ -156,6 +162,18 @@ describe('deleteDocument', () => {
       }),
       undefined
     )
+  })
+
+  it('reports a failed subdocument lookup and does not offer the deletion', async () => {
+    const failure = new Error('connection lost')
+    findAll.mockRejectedValue(failure)
+
+    await expect(deleteDocument(root, new Event('click'))).resolves.toBeUndefined()
+
+    expect(setPlatformStatus).toHaveBeenCalledTimes(1)
+    expect(setPlatformStatus).toHaveBeenCalledWith(unknownError(failure))
+    expect(showPopup).not.toHaveBeenCalled()
+    expect(deleteObjects).not.toHaveBeenCalled()
   })
 
   it('hands the descendant warning and delete action to the permission-aware dialog', async () => {

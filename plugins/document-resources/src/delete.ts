@@ -4,6 +4,7 @@ import { Analytics } from '@hcengineering/analytics'
 import contact from '@hcengineering/contact'
 import type { Client, Ref } from '@hcengineering/core'
 import { type Document } from '@hcengineering/document'
+import { setPlatformStatus, unknownError } from '@hcengineering/platform'
 import { getClient } from '@hcengineering/presentation'
 import { showPopup } from '@hcengineering/ui'
 import { deleteObjects } from '@hcengineering/view-resources'
@@ -43,7 +44,14 @@ export async function deleteDocument (
 ): Promise<void> {
   const client = getClient()
   const objects = Array.isArray(object) ? object : [object]
-  const subdocumentCount = await countSubdocuments(client, objects)
+  let subdocumentCount: number
+  try {
+    subdocumentCount = await countSubdocuments(client, objects)
+  } catch (err) {
+    // Without the count the warning could be missing, so report the failure and do not offer the deletion.
+    await setPlatformStatus(unknownError(err))
+    return
+  }
   const skipCheck = props?.skipCheck ?? false
   const deleteAction = async (): Promise<void> => {
     try {
