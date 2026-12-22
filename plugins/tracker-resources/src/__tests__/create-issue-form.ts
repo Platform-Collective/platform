@@ -40,6 +40,7 @@ export function loadCreateIssueForm (
   restored?: IssueDraft
 ): {
   save: () => Promise<void>
+  createAsNew: () => Promise<void>
   object: IssueDraft
   addAttachment: (id: string) => Ref<Attachment>
   closeId: () => Ref<Issue> | undefined
@@ -156,7 +157,16 @@ export function loadCreateIssueForm (
     me: { primarySocialId: person },
     sourceMessageAttachments: [],
     messageAttachments: [],
-    copyMessageAttachments: async () => ({ attachments: [], description: object.description }),
+    copyMessageAttachments: async (
+      _sources: unknown[],
+      files: Attachment[],
+      description: string,
+      _progress: unknown,
+      requireAll: boolean
+    ) => ({
+      attachments: requireAll === true ? files.map((file) => ({ ...file, file: generateId() })) : [],
+      description: description ?? object.description
+    }),
     validateIssueDraftAssignees: jest.fn(),
     core: { space: { Space: 'space' } },
     tracker: {
@@ -188,7 +198,12 @@ export function loadCreateIssueForm (
       completeAttachments: () => {
         attachments.clear()
       },
-      removeDraft: jest.fn()
+      removeDraft: jest.fn(),
+      replaceDraftAttachments: (files: Attachment[]) => {
+        attachments.clear()
+        for (const file of files) attachments.set(file._id, file)
+      },
+      setContent: jest.fn()
     },
     subIssuesComponent: { save: saveChildren },
     addNotification: jest.fn(),
@@ -215,8 +230,13 @@ export function loadCreateIssueForm (
     `let createdIssueId, copyingAttachments, isAssigneeTouched;
     let confirmedIssue;
     ${outputText}
-    ({ save: createIssue, closeId: () => createdIssueId, savedIdentifier: () => confirmedIssue?.identifier });`,
+    ({
+      save: createIssue,
+      createAsNew: typeof submitIssue === 'function' ? submitIssue : createIssue,
+      closeId: () => createdIssueId,
+      savedIdentifier: () => confirmedIssue?.identifier
+    });`,
     context
-  ) as { save: () => Promise<void>, closeId: () => Ref<Issue> | undefined, savedIdentifier: () => string | undefined }
+  ) as { save: () => Promise<void>, createAsNew: () => Promise<void>, closeId: () => Ref<Issue> | undefined, savedIdentifier: () => string | undefined }
   return { ...form, object, addAttachment, saveChildren }
 }

@@ -139,6 +139,42 @@ describe('create issue after an unconfirmed save', () => {
     }
   )
 
+  it('creates a separate issue and copies staged files only after the explicit new-issue action', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    const originalAttachment = form.addAttachment('staged')
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+
+    form.object.title = 'Edited title'
+    await expect(form.save()).rejects.toThrow()
+    expect(workspace.writes).toBe(1)
+    await form.createAsNew().catch(() => {})
+
+    expect(workspace.issues.map((issue) => issue.title)).toEqual(['Keep this title', 'Edited title'])
+    expect(workspace.issues[0]._id).not.toBe(workspace.issues[1]._id)
+    const [original, copied] = workspace.attachments
+    expect(original._id).toBe(originalAttachment)
+    expect(copied._id).not.toBe(original._id)
+    expect(copied.file).not.toBe(original.file)
+    expect(copied.attachedTo).toBe(workspace.issues[1]._id)
+  })
+
+  it('refuses to create a separate issue if the saved issue becomes unreadable', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+
+    form.object.title = 'Edited title'
+    await expect(form.save()).rejects.toThrow()
+    workspace.issues.length = 0
+
+    await expect(form.createAsNew()).rejects.toThrow()
+    expect(workspace.writes).toBe(1)
+    expect(form.savedIdentifier()).toBeUndefined()
+  })
+
   it('stores no copy of a submitted description in the retry history', async () => {
     const workspace = createWorkspace()
     const form = loadCreateIssueForm(workspace)
