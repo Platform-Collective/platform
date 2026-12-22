@@ -33,7 +33,10 @@ const updateClass = 'update'
 const visible = { _id: 'visible', objectId: 'issue-1', objectClass: 'issue' } as unknown as DocNotifyContext
 const hidden = { _id: 'hidden', objectId: 'issue-2', objectClass: 'other' } as unknown as DocNotifyContext
 
-function fixture (viewed = false, archivedRow = false): {
+function fixture (
+  viewed = false,
+  archivedRow = false
+): {
   utils: typeof InboxUtils
   client: InboxNotificationsClientImpl
   records: Delivery[]
@@ -108,7 +111,8 @@ function fixture (viewed = false, archivedRow = false): {
     notificationId: 'notification'
   })
   modules.set('@hcengineering/platform', {})
-  const widget = (name: string, source: string): unknown => evaluate(source, resolve(__dirname, name + '.svelte')).default
+  const widget = (name: string, source: string): unknown =>
+    evaluate(source, resolve(__dirname, name + '.svelte')).default
   const empty = widget('empty', '')
   const buttonMenu = widget(
     'menu',
@@ -168,11 +172,11 @@ function fixture (viewed = false, archivedRow = false): {
   modules.set(resolve(__dirname, 'plugin'), {
     default: { string: {}, class: { ActivityInboxNotification: activityClass, CommonInboxNotification: 'common' } }
   })
-  const groupedList = widget(
-    'grouped-list',
-    '<script>export let data</script><div data-visible-count={data.size} />'
-  )
-  for (const [file, component] of [['InboxGroupedListView', groupedList], ['SettingsButton', settings]]) {
+  const groupedList = widget('grouped-list', '<script>export let data</script><div data-visible-count={data.size} />')
+  for (const [file, component] of [
+    ['InboxGroupedListView', groupedList],
+    ['SettingsButton', settings]
+  ]) {
     modules.set(resolve(__dirname, 'components/inbox/' + file + '.svelte'), { default: component })
   }
   const activityUtils = load(resolve(__dirname, '../../activity-resources/src/activityMessagesUtils.ts'))
@@ -188,11 +192,15 @@ function fixture (viewed = false, archivedRow = false): {
   const client = Client.getClient()
   client.contexts.set([visible, hidden])
   function mount (): { target: HTMLElement, destroy: () => void, tick: () => Promise<void> } {
-    client.activityInboxNotifications.set(records.filter(({ archived }) => !archived).map((record) => ({
-      ...record,
-      attachedTo: record._id,
-      $lookup: { attachedTo: { _id: record._id, _class: 'message', createdOn: record.createdOn } }
-    })) as unknown as ActivityInboxNotification[])
+    client.activityInboxNotifications.set(
+      records
+        .filter(({ archived }) => !archived)
+        .map((record) => ({
+          ...record,
+          attachedTo: record._id,
+          $lookup: { attachedTo: { _id: record._id, _class: 'message', createdOn: record.createdOn } }
+        })) as unknown as ActivityInboxNotification[]
+    )
     const target = document.createElement('div')
     const { default: Inbox } = load(resolve(__dirname, 'components/inbox/Inbox.svelte')) as {
       default: new (options: { target: HTMLElement }) => { $destroy: () => void }
@@ -286,7 +294,9 @@ test.each(actions.flatMap((action) => [false, true].map((archivedRow) => [...act
     try {
       target.querySelector<HTMLButtonElement>('[data-setting="archive"]')?.click()
       await tick()
-      expect(target.querySelector('[data-visible-count]')?.getAttribute('data-visible-count')).toBe(archivedRow ? '1' : '0')
+      expect(target.querySelector('[data-visible-count]')?.getAttribute('data-visible-count')).toBe(
+        archivedRow ? '1' : '0'
+      )
       target.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.click()
       await tick()
 
@@ -317,20 +327,23 @@ test.each(actions)('%s uses the visible type in the Inbox menu', async (action, 
   }
 })
 
-test.each(actions)('%s keeps its global scope in the unfiltered active Inbox', async (action, _method, viewed, next) => {
-  const { mount, records, update } = fixture(viewed)
-  const { target, destroy, tick } = mount()
-  try {
-    target.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.click()
-    await tick()
+test.each(actions)(
+  '%s keeps its global scope in the unfiltered active Inbox',
+  async (action, _method, viewed, next) => {
+    const { mount, records, update } = fixture(viewed)
+    const { target, destroy, tick } = mount()
+    try {
+      target.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.click()
+      await tick()
 
-    expect(records[0]).toMatchObject(next)
-    expect(records[1]).toMatchObject(next)
-    expect(update).toHaveBeenCalledTimes(2)
-  } finally {
-    destroy()
+      expect(records[0]).toMatchObject(next)
+      expect(records[1]).toMatchObject(next)
+      expect(update).toHaveBeenCalledTimes(2)
+    } finally {
+      destroy()
+    }
   }
-})
+)
 
 test('archiving from Unread leaves a read conversation in the active Inbox', async () => {
   const { mount, records, update } = fixture()
