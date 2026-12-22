@@ -160,10 +160,12 @@ function titleLink (row: HTMLElement): HTMLElement {
   return row.querySelector<HTMLElement>('a.title-link') as HTMLElement
 }
 
+const setDragImage = jest.fn()
+
 // jsdom has no DragEvent. Use a mouse event with the drag properties the list reads.
 function drag (type: string, element: Element, offsetY?: number, dropEffect = 'none'): DragEvent {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 15, clientY: 20 })
-  const dataTransfer = { effectAllowed: 'uninitialized', dropEffect, setDragImage: jest.fn() }
+  const dataTransfer = { effectAllowed: 'uninitialized', dropEffect, setDragImage }
   Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
   if (offsetY !== undefined) Object.defineProperty(event, 'offsetY', { value: offsetY })
   element.dispatchEvent(event)
@@ -173,6 +175,7 @@ function drag (type: string, element: Element, offsetY?: number, dropEffect = 'n
 beforeEach(() => {
   localStorage.clear()
   mockClient.update.mockClear()
+  setDragImage.mockClear()
 })
 
 afterEach(() => {
@@ -195,10 +198,10 @@ test('a drag that starts at the handle shows the whole row under the pointer', a
   const [row] = rows()
   jest.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 5, 300, 40))
 
-  const start = drag('dragstart', handle(row))
+  drag('dragstart', handle(row))
 
-  expect(start.dataTransfer?.setDragImage).toHaveBeenCalledTimes(1)
-  expect(start.dataTransfer?.setDragImage).toHaveBeenCalledWith(row, 5, 15)
+  expect(setDragImage).toHaveBeenCalledTimes(1)
+  expect(setDragImage).toHaveBeenCalledWith(row, 5, 15)
 })
 
 test('a drag that starts at the handle moves the document to the drop position', async () => {
