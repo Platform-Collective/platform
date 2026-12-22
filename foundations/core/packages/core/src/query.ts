@@ -20,9 +20,7 @@ export function normalizeIdQuery<T extends Doc> (query: DocumentQuery<T>): Norma
   if (id == null) return { query, empty: true }
   if (typeof id !== 'object') return { query, empty: false }
 
-  const selector: QuerySelector<Ref<T>> = Array.isArray(id)
-    ? { $in: id as Array<Ref<T>> }
-    : (id as QuerySelector<Ref<T>>)
+  const selector: QuerySelector<Ref<T>> = Array.isArray(id) ? { $in: id as Array<Ref<T>> } : id
   if (!Array.isArray(id) && Object.keys(selector).length === 0) return { query, empty: true }
 
   const normalized = { ...selector }

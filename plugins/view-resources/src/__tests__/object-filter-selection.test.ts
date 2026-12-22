@@ -66,7 +66,8 @@ describe('object filter selection', () => {
 
 describe('saved object filter queries', () => {
   function filterFor (key: string, value: Filter['value']): Filter {
-    return { key: { key } as Filter['key'], value, index: 0, modes: [], mode: 'in' as Filter['mode'] }
+    const filterKey = { key }
+    return { key: filterKey as Filter['key'], value, index: 0, modes: [], mode: 'in' as Filter['mode'] }
   }
 
   it('discards the saved empty choice in ID constraints', async () => {
