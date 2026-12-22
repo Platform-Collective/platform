@@ -19,6 +19,7 @@ import core, {
   DOMAIN_CONFIGURATION,
   type MeasureContext,
   type Tx,
+  type TxApplyIf,
   type TxCUD,
   TxProcessor,
   type SessionData,
@@ -67,10 +68,22 @@ export class ConfigurationMiddleware extends BaseMiddleware implements Middlewar
       return (tx as TxCreateDoc<WorkspaceThemeDoc>).attributes.theme !== undefined
     }
     if (tx._class === core.class.TxUpdateDoc) {
-      const operations = (tx as TxUpdateDoc<WorkspaceThemeDoc>).operations
-      return operations.theme !== undefined || operations.$unset?.theme !== undefined
+      const update = tx as TxUpdateDoc<WorkspaceThemeDoc>
+      return (
+        TxProcessor.txHasUpdate(update, 'theme') || Object.values(update.operations.$rename ?? {}).includes('theme')
+      )
     }
     return false
+  }
+
+  private checkThemeAuthorization (ctx: MeasureContext<SessionData>, tx: Tx): void {
+    if (!TxProcessor.isExtendsCUD(tx._class)) return
+    const txCUD = tx as TxCUD<Doc>
+    if (!this.isWorkspaceThemeChange(txCUD)) return
+    const account = ctx.contextData.account
+    if (account.role !== AccountRole.Owner && account.uuid !== systemAccountUuid && ctx.contextData.admin !== true) {
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    }
   }
 
   tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
@@ -84,14 +97,11 @@ export class ConfigurationMiddleware extends BaseMiddleware implements Middlewar
             throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
           }
         }
-        if (this.isWorkspaceThemeChange(txCUD)) {
-          if (
-            account.role !== AccountRole.Owner &&
-            account.uuid !== systemAccountUuid &&
-            ctx.contextData.admin !== true
-          ) {
-            throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-          }
+      }
+      this.checkThemeAuthorization(ctx, tx)
+      if (tx._class === core.class.TxApplyIf) {
+        for (const child of (tx as TxApplyIf).txes) {
+          this.checkThemeAuthorization(ctx, child)
         }
       }
     }
