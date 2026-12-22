@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import chunter, { type ChatMessage } from '@hcengineering/chunter'
+import chunter, { type ChatMessage, type ThreadMessage } from '@hcengineering/chunter'
 import { getMessageLink } from '@hcengineering/chunter-resources'
 import {
   MessageType,
@@ -15,6 +15,7 @@ import core, {
   AccountRole,
   Hierarchy,
   setCurrentAccount,
+  SocialIdType,
   type Account,
   type AccountUuid,
   type AttachedData,
@@ -34,8 +35,9 @@ import {
   Status
 } from '@hcengineering/platform'
 import presentation, { createFileStorage, createMessagesQuery, getClient } from '@hcengineering/presentation'
-import type { Person } from '@hcengineering/contact'
-import { getPersonsByPersonIds } from '@hcengineering/contact-resources'
+import type { Person, SocialIdentity } from '@hcengineering/contact'
+import { getPersonsByPersonIds, getSocialIdByPersonId } from '@hcengineering/contact-resources'
+import contact from '@hcengineering/contact-resources/src/plugin'
 import { markupToJSON, MarkupNodeType } from '@hcengineering/text'
 import { trackerId } from '@hcengineering/tracker'
 import type { ViewActionFunction } from '@hcengineering/view'
@@ -47,7 +49,7 @@ import tracker from '../plugin'
 
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  translate: async (key: string) => key
+  translate: async (key: string) => (key === contact.string.NotSpecified ? 'Translated neutral author' : key)
 }))
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
@@ -64,7 +66,8 @@ jest.mock('@hcengineering/ui', () => ({
   showPopup: jest.fn()
 }))
 jest.mock('@hcengineering/contact-resources', () => ({
-  getPersonsByPersonIds: jest.fn(async () => new Map())
+  getPersonsByPersonIds: jest.fn(async () => new Map()),
+  getSocialIdByPersonId: jest.fn(async () => null)
 }))
 jest.mock('@hcengineering/chunter-resources', () => ({ getMessageLink: jest.fn() }))
 
@@ -314,6 +317,91 @@ describe('create issue message actions', () => {
     )
     expect(loadNextPage).toHaveBeenCalledTimes(1)
     expect(communicationQuery.unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps unresolved author emails and IDs out of root and reply quotes', async () => {
+    const emailAuthor = 'opaque-email-author-id' as PersonId
+    const absentAuthor = 'opaque-absent-author-id' as PersonId
+    const email = 'unresolved-author@example.invalid'
+    const identity: SocialIdentity = {
+      _id: 'opaque-email-identity-id' as SocialIdentity['_id'],
+      _class: 'contact:class:SocialIdentity' as SocialIdentity['_class'],
+      space: core.space.Workspace,
+      modifiedBy: core.account.System,
+      modifiedOn: 0,
+      attachedTo: 'deleted-person' as Ref<Person>,
+      attachedToClass: 'contact:class:Person' as Person['_class'],
+      collection: 'socialIds',
+      type: SocialIdType.EMAIL,
+      value: email,
+      key: `email:${email}`
+    }
+    jest.mocked(getSocialIdByPersonId).mockImplementation(async (id) => (id === emailAuthor ? identity : null))
+
+    const threadId = 'private-thread' as Message['cardId']
+    const communicationReply: Message = {
+      ...message,
+      id: 'communication-reply' as Message['id'],
+      cardId: threadId,
+      creator: absentAuthor,
+      content: 'Communication reply'
+    }
+    communicationQuery.query.mockImplementation((_params: unknown, callback: (result: Window<Message>) => void) => {
+      callback(createMessageWindow([communicationReply]))
+    })
+    await createIssueFromCommunicationMessage(
+      {
+        ...message,
+        creator: emailAuthor,
+        threads: [
+          {
+            cardId: message.cardId,
+            messageId: message.id,
+            threadId,
+            threadType: 'card:type:Thread' as Message['threads'][number]['threadType'],
+            repliesCount: 1,
+            lastReplyDate: communicationReply.created,
+            repliedPersons: {}
+          }
+        ]
+      },
+      card
+    )
+
+    const chatReply: ThreadMessage = {
+      ...legacyMessage,
+      _id: 'chat-reply' as Ref<ThreadMessage>,
+      _class: chunter.class.ThreadMessage,
+      attachedTo: legacyMessage._id,
+      attachedToClass: chunter.class.ChatMessage,
+      objectId: legacyMessage.attachedTo,
+      objectClass: legacyMessage.attachedToClass,
+      message: markup.replace('Fix this', 'Activity reply'),
+      createdBy: emailAuthor,
+      createdOn: message.created.getTime()
+    }
+    findAll.mockResolvedValueOnce([chatReply])
+    await createIssueFromMessage({
+      ...legacyMessage,
+      createdBy: absentAuthor,
+      createdOn: message.created.getTime()
+    })
+
+    const descriptions = jest.mocked(showPopup).mock.calls.map(([, props]) => {
+      const { initialData } = props as unknown as { initialData: MessageIssueData }
+      return initialData.description
+    })
+    expect(descriptions).toHaveLength(2)
+    const serialized = descriptions.join('')
+    const leakedIdentifiers = [email, emailAuthor, absentAuthor, identity._id].filter((id) => serialized.includes(id))
+    expect(leakedIdentifiers).toEqual([])
+    const heading = `Translated neutral author • ${message.created.toLocaleString()}`
+    for (const description of descriptions) {
+      const quotes = markupToJSON(description).content?.filter(({ type }) => type === MarkupNodeType.blockquote)
+      expect(quotes?.map((quote) => quote.content?.[0]?.content?.[0]?.text)).toEqual([heading, heading])
+    }
+    expect(descriptions[0]).toContain('Communication reply')
+    expect(descriptions[1]).toContain('Activity reply')
   })
 
   describe.each(['chat', 'communication'])('saving from %s', (kind) => {

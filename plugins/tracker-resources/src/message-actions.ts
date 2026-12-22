@@ -7,6 +7,7 @@ import type { MessageActionFunction, MessageActionVisibilityTester } from '@hcen
 import type { Message, Window } from '@hcengineering/communication-types'
 import { getName } from '@hcengineering/contact'
 import { getPersonsByPersonIds } from '@hcengineering/contact-resources'
+import contact from '@hcengineering/contact-resources/src/plugin'
 import { AccountRole, getCurrentAccount, hasAccountRole, SortingOrder, type PersonId } from '@hcengineering/core'
 import { getMetadata, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
 import presentation, { createMessagesQuery, getClient } from '@hcengineering/presentation'
@@ -40,11 +41,14 @@ interface ThreadEntry extends Omit<MessageIssueQuote, 'author'> {
 
 async function quoteThread (entries: ThreadEntry[]): Promise<MessageIssueQuote[]> {
   const authorIds = [...new Set(entries.flatMap(({ personId }) => (personId !== undefined ? [personId] : [])))]
-  const people = await getPersonsByPersonIds(authorIds)
+  const [people, unspecifiedAuthor] = await Promise.all([
+    getPersonsByPersonIds(authorIds),
+    translate(contact.string.NotSpecified, {})
+  ])
   const hierarchy = getClient().getHierarchy()
   return entries.map(({ message, personId, createdOn }) => {
     const person = personId !== undefined ? people.get(personId) : undefined
-    return { message, author: person !== undefined ? getName(hierarchy, person) : '', createdOn }
+    return { message, author: person !== undefined ? getName(hierarchy, person) : unspecifiedAuthor, createdOn }
   })
 }
 
