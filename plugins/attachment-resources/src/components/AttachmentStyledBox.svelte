@@ -332,7 +332,6 @@
   async function removeAttachment(attachment: Attachment): Promise<void> {
     const provisional = newAttachments.has(attachment._id) && !originalAttachments.has(attachment._id)
     if (provisional) {
-      await cleanupUploadedBlob(attachment.file)
       newAttachments.delete(attachment._id)
     } else if (useDirectAttachDelete) {
       progressItems.push(attachment._id)
@@ -347,6 +346,7 @@
     dispatch('detached', attachment._id)
 
     progressItems = progressItems.filter((it) => it !== attachment._id)
+    if (provisional) await cleanupUploadedBlob(attachment.file)
   }
 
   async function deleteAttachment(attachment: Attachment): Promise<void> {
@@ -361,8 +361,6 @@
         'attachments'
       )
       dispatch('detached', attachment._id)
-    } else {
-      await cleanupUploadedBlob(attachment.file)
     }
   }
 
