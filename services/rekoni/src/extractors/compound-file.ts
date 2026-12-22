@@ -2,11 +2,10 @@
 
 const FREE = 0xffffffff
 const END = 0xfffffffe
-const FAT = 0xfffffffd
-const DIFAT = 0xfffffffc
 const MINI_CUTOFF = 4096
 const MINI_SECTOR_SIZE = 64
-const MAX_ENTRIES = 2048
+// Every recipient and attachment adds about ten entries, so large distribution lists need thousands.
+const MAX_ENTRIES = 65_536
 const MAX_STORAGE_DEPTH = 8
 const MAX_STEPS = 1_200_000
 const SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
@@ -29,17 +28,29 @@ interface CompoundStorage {
   storages: () => Array<[string, CompoundStorage]>
 }
 
+/** Some writers omit the unused end of the last sector. */
+function padToSector (data: Uint8Array): Uint8Array {
+  const sectorSize = data[30] === 12 ? 4096 : 512
+  const length = Math.ceil(data.length / sectorSize) * sectorSize
+  if (length === data.length) return data
+  const padded = new Uint8Array(length)
+  padded.set(data)
+  return padded
+}
+
 function invalid (): never {
   throw new Error('Unsupported Outlook container')
 }
 
 /**
- * Validates allocation and directory ownership before exposing bounded root streams.
+ * Validates every chain and directory link it follows before exposing bounded root streams.
  * Storage and sector walks have independent visited sets and share a step budget.
+ * Allocations that no stream refers to are ignored, because real writers leave them behind.
  */
-export function openCompoundFile (input: Uint8Array): CompoundStorage {
-  if (input.byteLength < 512) invalid()
-  if (!SIGNATURE.every((byte, i) => byte === input[i])) invalid()
+export function openCompoundFile (data: Uint8Array): CompoundStorage {
+  if (data.byteLength < 512) invalid()
+  if (!SIGNATURE.every((byte, i) => byte === data[i])) invalid()
+  const input = padToSector(data)
   const view = new DataView(input.buffer, input.byteOffset, input.byteLength)
   const u16 = (offset: number): number => view.getUint16(offset, true)
   const u32 = (offset: number): number => view.getUint32(offset, true)
@@ -47,7 +58,6 @@ export function openCompoundFile (input: Uint8Array): CompoundStorage {
   const shift = u16(30)
   if (!((major === 3 && shift === 9) || (major === 4 && shift === 12))) invalid()
   const sectorSize = 2 ** shift
-  if (input.length < sectorSize || input.length % sectorSize !== 0) invalid()
   if (u16(28) !== 0xfffe || u16(32) !== 6 || u32(56) !== MINI_CUTOFF || (major === 3 && u32(40) !== 0)) invalid()
   if (input.subarray(8, 24).some((byte) => byte !== 0) || input.subarray(34, 40).some((byte) => byte !== 0)) invalid()
   if (input.subarray(512, sectorSize).some((byte) => byte !== 0)) invalid()
@@ -104,8 +114,6 @@ export function openCompoundFile (input: Uint8Array): CompoundStorage {
     sectorOffset(id)
     return u32(sectorOffset(fat[Math.floor(id / fatEntriesPerSector)]) + (id % fatEntriesPerSector) * 4)
   }
-  for (const id of fat) if (fatNext(id) !== FAT) invalid()
-  for (const id of difat) if (fatNext(id) !== DIFAT) invalid()
 
   function readChain (start: number, cap: number, expected?: number): number[] {
     const ids: number[] = []
@@ -123,7 +131,6 @@ export function openCompoundFile (input: Uint8Array): CompoundStorage {
 
   const directory = readChain(u32(48), Math.ceil((MAX_ENTRIES * 128) / sectorSize), major === 4 ? u32(40) : undefined)
   const entries: Array<DirectoryEntry | undefined> = []
-  let live = 0
   for (const id of directory) {
     const start = sectorOffset(id)
     for (let offset = start; offset < start + sectorSize; offset += 128) {
@@ -134,7 +141,6 @@ export function openCompoundFile (input: Uint8Array): CompoundStorage {
         continue
       }
       if (type !== 1 && type !== 2 && type !== 5) invalid()
-      live++
       const nameLength = u16(offset + 64)
       if (nameLength < 2 || nameLength > 64 || nameLength % 2 !== 0 || u16(offset + nameLength - 2) !== 0) invalid()
       let name = ''
@@ -143,8 +149,9 @@ export function openCompoundFile (input: Uint8Array): CompoundStorage {
         if (code === 0 || code === 47 || code === 92) invalid()
         name += String.fromCharCode(code)
       }
-      const length = u32(offset + 120)
-      if (u32(offset + 124) !== 0 || length > input.length || (type === 1 && length !== 0)) invalid()
+      const length = type === 1 ? 0 : u32(offset + 120)
+      // Version 3 writers may leave garbage in the upper half of the size, see MS-CFB 2.6.1.
+      if ((major === 4 && u32(offset + 124) !== 0) || length > input.length) invalid()
       const child = u32(offset + 76)
       if (type === 2 && child !== FREE) invalid()
       entries.push({
@@ -180,7 +187,6 @@ export function openCompoundFile (input: Uint8Array): CompoundStorage {
       pending.push({ id: entry.child, children: entry.children, depth: depth + 1 })
     }
   }
-  if (seen.size !== live) invalid()
 
   const miniFatCount = u32(64)
   if (miniFatCount > sectorCount) invalid()
@@ -193,7 +199,8 @@ export function openCompoundFile (input: Uint8Array): CompoundStorage {
   const miniUsed = new Uint8Array(miniCount)
   const miniNext = (id: number): number =>
     u32(sectorOffset(miniFat[Math.floor(id / fatEntriesPerSector)]) + (id % fatEntriesPerSector) * 4)
-  for (const entry of entries) {
+  for (const id of seen) {
+    const entry = entries[id]
     if (entry?.type !== 2 || entry.length === 0) continue
     tick()
     if (entry.length >= MINI_CUTOFF) {
@@ -212,15 +219,6 @@ export function openCompoundFile (input: Uint8Array): CompoundStorage {
       entry.chain.push(id)
     }
     if (entry.chain.length !== count) invalid()
-  }
-  for (let id = 0; id < sectorCount; id++) {
-    tick()
-    if (used[id] === 0 && fatNext(id) !== FREE) invalid()
-  }
-  for (let id = 0; id < miniCapacity; id++) {
-    tick()
-    const next = miniNext(id)
-    if (miniUsed[id] !== 1 && next !== FREE && !(id >= miniCount && next === END)) invalid()
   }
 
   function readStream (entry: DirectoryEntry | undefined, maxBytes: number): Uint8Array<ArrayBuffer> | undefined {

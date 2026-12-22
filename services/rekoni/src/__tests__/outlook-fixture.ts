@@ -7,7 +7,7 @@ interface OutlookFixture {
   fields?: Record<string, string | Buffer | number>
   recipients?: Array<Record<string, string | number>>
   attachments?: Array<Record<string, string | Buffer | number>>
-  rootTable?: 'missing' | 'short' | 'unaligned' | 'duplicate'
+  rootTable?: 'missing' | 'short' | 'trailing' | 'duplicate'
 }
 
 export function outlookFixture ({
@@ -56,8 +56,8 @@ export function outlookFixture ({
       addStream('__properties_version1.0', table)
     } else if (rootTable === 'short') {
       addStream('__properties_version1.0', table.subarray(0, 31))
-    } else if (rootTable === 'unaligned') {
-      addStream('__properties_version1.0', table.subarray(0, -1))
+    } else if (rootTable === 'trailing') {
+      addStream('__properties_version1.0', Buffer.concat([table, Buffer.alloc(4, 0xff)]))
     } else if (rootTable === 'duplicate') {
       addStream('__properties_version1.0', Buffer.concat([table, table.subarray(32, 48)]))
     }

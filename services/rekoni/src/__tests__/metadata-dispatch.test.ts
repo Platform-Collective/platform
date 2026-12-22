@@ -128,7 +128,7 @@ describe('MSG metadata dispatch', () => {
     expect(error).toBeUndefined()
   })
 
-  it.each(['short', 'unaligned', 'duplicate'] as const)('rejects a %s root properties table', async (rootTable) => {
+  it.each(['short', 'duplicate'] as const)('rejects a %s root properties table', async (rootTable) => {
     const data = outlookFixture({ rootTable, fields: { '1000001f': 'Body Orchard' } })
 
     const { matched, content, error } = await extract(ctx, 'invalid-table.msg', MSG_TYPE, data)
@@ -136,6 +136,126 @@ describe('MSG metadata dispatch', () => {
     expect(matched).toBe(true)
     expect(content).toBe('')
     expect(error).toBeDefined()
+  })
+
+  it('ignores trailing bytes after the root properties table', async () => {
+    const data = outlookFixture({ rootTable: 'trailing', fields: { '1000001f': 'Body Orchard' } })
+
+    const { content, error } = await extract(ctx, 'trailing.msg', MSG_TYPE, data)
+
+    expect(content).toBe('Body Orchard')
+    expect(error).toBeUndefined()
+  })
+
+  it.each(['', 'ipm.note'])('indexes a mail item with message class %j', async (messageClass) => {
+    const data = outlookFixture({ fields: { '001a001f': messageClass, '1000001f': 'Body Orchard' } })
+
+    const { content, error } = await extract(ctx, 'class.msg', MSG_TYPE, data)
+
+    expect(content).toBe('Body Orchard')
+    expect(error).toBeUndefined()
+  })
+
+  // "Тема" in windows-1251, "件名" in Shift JIS, "ä" in windows-1252
+  it.each([
+    [1049, 65001, [0xd2, 0xe5, 0xec, 0xe0], 'Тема'],
+    [1041, 50220, [0x8c, 0x8f, 0x96, 0xbc], '件名'],
+    [1031, 65001, [0xe4], 'ä']
+  ])('decodes 8-bit strings by message locale %i', async (locale, internetCodepage, bytes, expected) => {
+    const data = outlookFixture({
+      fields: { '0037001e': Buffer.from(bytes), '3ff10003': locale, '3fde0003': internetCodepage }
+    })
+
+    const { content, error } = await extract(ctx, 'ansi.msg', MSG_TYPE, data)
+
+    expect(content).toBe(expected)
+    expect(error).toBeUndefined()
+  })
+
+  it('indexes a message with several hundred recipients', async () => {
+    const recipients = Array.from({ length: 700 }, (_, i) => ({
+      '0c150003': 1,
+      '3001001f': `Reader${i}`,
+      '3003001f': ''
+    }))
+    const data = outlookFixture({ fields: { '1000001f': 'Body Orchard' }, recipients })
+
+    const { content, error } = await extract(ctx, 'list.msg', MSG_TYPE, data)
+
+    expect(error).toBeUndefined()
+    expect(content).toContain('Reader699')
+  })
+
+  describe('container details that real writers get wrong', () => {
+    const sectorOffset = (id: number): number => (id + 1) * 512
+    const directoryEntries = (data: Buffer): number[] => {
+      const offsets: number[] = []
+      const fat = sectorOffset(data.readUInt32LE(76))
+      for (let id = data.readUInt32LE(48); id < 0xfffffffa; id = data.readUInt32LE(fat + id * 4)) {
+        for (let i = 0; i < 4; i++) offsets.push(sectorOffset(id) + i * 128)
+      }
+      return offsets
+    }
+
+    it.each<[string, (data: Buffer) => Buffer]>([
+      [
+        'garbage in the upper half of version 3 sizes',
+        (data) => {
+          for (const offset of directoryEntries(data)) {
+            if (data[offset + 66] !== 0) data.writeUInt32LE(0xdeadbeef, offset + 124)
+          }
+          return data
+        }
+      ],
+      [
+        'an unmarked FAT sector',
+        (data) => {
+          const id = data.readUInt32LE(76)
+          data.writeUInt32LE(0xffffffff, sectorOffset(id) + id * 4)
+          return data
+        }
+      ],
+      [
+        'allocated mini sectors without an owner',
+        (data) => {
+          const miniFat = sectorOffset(data.readUInt32LE(60))
+          let free = 0
+          while (data.readUInt32LE(miniFat + free * 4) !== 0xffffffff) free++
+          data.writeUInt32LE(0, miniFat + free * 4)
+          return data
+        }
+      ],
+      [
+        'an incomplete last sector',
+        (data) => {
+          const padding = Buffer.concat([data, Buffer.alloc(512)])
+          return padding.subarray(0, data.length + 1)
+        }
+      ]
+    ])('accepts %s', async (_name, change) => {
+      const data = change(plainOutlookFixture())
+
+      const { content, error } = await extract(ctx, 'real.msg', MSG_TYPE, data)
+
+      expect(error).toBeUndefined()
+      expect(content).toContain('Body Orchard')
+    })
+
+    it('still rejects a stream chain that loops', async () => {
+      const data = plainOutlookFixture()
+      const miniFat = sectorOffset(data.readUInt32LE(60))
+      const entry = directoryEntries(data).find(
+        (offset) => data[offset + 66] === 2 && data.readUInt32LE(offset + 120) > 64
+      )
+      if (entry === undefined) throw new Error('The fixture has no chained stream')
+      const start = data.readUInt32LE(entry + 116)
+      data.writeUInt32LE(start, miniFat + start * 4)
+
+      const { content, error } = await extract(ctx, 'loop.msg', MSG_TYPE, data)
+
+      expect(content).toBe('')
+      expect(error).toBeDefined()
+    })
   })
 
   it('returns the standard extraction failure for malformed MSG data', async () => {

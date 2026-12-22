@@ -28,10 +28,13 @@ export const msgExtractor: DocumentExtractor = {
   async extract (_fileName: string, _type: string, data): Promise<string> {
     const root = openCompoundFile(data)
     const properties = readProperties(root, 32)
-    const ansi = codepageDecoder(properties.get(0x3ffd0003) ?? properties.get(0x3fde0003))
+    const ansi = codepageDecoder(
+      properties.get(0x3ffd0003) ?? localeCodepage(properties.get(0x3ff10003)) ?? properties.get(0x3fde0003)
+    )
     const text = (id: string): string => readText(root, id, ansi)
-    const messageClass = text('001A')
-    if (messageClass !== 'IPM.Note' && !messageClass.startsWith('IPM.Note.')) {
+    // The class is case-insensitive. A message without one is treated as mail.
+    const messageClass = text('001A').toLowerCase()
+    if (messageClass !== '' && messageClass !== 'ipm.note' && !messageClass.startsWith('ipm.note.')) {
       throw new Error('Unsupported Outlook message class')
     }
 
@@ -73,17 +76,41 @@ export const msgExtractor: DocumentExtractor = {
 
 function readProperties (storage: Storage, headerSize: number): Map<number, number> {
   const table = storage.read(PROPERTIES_STREAM, MAX_PROPERTIES_BYTES)
-  if (table === undefined || table.length < headerSize || (table.length - headerSize) % 16 !== 0) {
+  if (table === undefined || table.length < headerSize) {
     throw new Error('Invalid Outlook properties table')
   }
   const view = new DataView(table.buffer, table.byteOffset, table.byteLength)
   const properties = new Map<number, number>()
-  for (let offset = headerSize; offset < table.length; offset += 16) {
+  // Real files can end with a few bytes that do not form an entry.
+  for (let offset = headerSize; offset + 16 <= table.length; offset += 16) {
     const tag = view.getUint32(offset, true)
     if (properties.has(tag)) throw new Error('Duplicate Outlook property')
     properties.set(tag, view.getUint32(offset + 8, true))
   }
   return properties
+}
+
+/** Windows code page of a message locale. 8-bit strings use it when the message does not name their code page. */
+function localeCodepage (locale: number | undefined): number | undefined {
+  if (locale === undefined) return undefined
+  // Chinese and Serbian use different scripts per region.
+  const regions: Record<number, number> = { 0x0404: 950, 0x0c04: 950, 0x1404: 950, 0x0c1a: 1251, 0x281a: 1251 }
+  const languages: Array<[number, number[]]> = [
+    [874, [0x1e]],
+    [932, [0x11]],
+    [936, [0x04]],
+    [949, [0x12]],
+    [1250, [0x05, 0x0e, 0x15, 0x18, 0x1a, 0x1b, 0x1c, 0x24]],
+    [1251, [0x02, 0x19, 0x22, 0x23, 0x2f]],
+    [1252, [0x03, 0x06, 0x07, 0x09, 0x0a, 0x0b, 0x0c, 0x0f, 0x10, 0x13, 0x14, 0x16, 0x1d, 0x21, 0x2d, 0x38]],
+    [1253, [0x08]],
+    [1254, [0x1f]],
+    [1255, [0x0d]],
+    [1256, [0x01, 0x20, 0x29]],
+    [1257, [0x25, 0x26, 0x27]],
+    [1258, [0x2a]]
+  ]
+  return regions[locale & 0xffff] ?? languages.find(([, ids]) => ids.includes(locale & 0x3ff))?.[0]
 }
 
 function codepageDecoder (codepage = 1252): TextDecoder {
@@ -99,6 +126,16 @@ function codepageDecoder (codepage = 1252): TextDecoder {
     21866: 'koi8-u',
     28591: 'iso-8859-1',
     28592: 'iso-8859-2',
+    28595: 'iso-8859-5',
+    28597: 'iso-8859-7',
+    28599: 'iso-8859-9',
+    28605: 'iso-8859-15',
+    50220: 'iso-2022-jp',
+    50221: 'iso-2022-jp',
+    50222: 'iso-2022-jp',
+    51932: 'euc-jp',
+    51949: 'euc-kr',
+    54936: 'gb18030',
     65001: 'utf-8'
   }
   return new TextDecoder(labels[codepage] ?? `windows-${codepage >= 1250 && codepage <= 1258 ? codepage : 1252}`)
