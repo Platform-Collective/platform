@@ -71,6 +71,7 @@ const longSender = 'Maximilian Alexandrina Constantinopoulou-Johnson'
 const timestamp = 1767225600000
 const unbrokenText = 'unbroken-inbox-message-'.repeat(24)
 const attachmentCount = 3
+const attachmentName = 'Quarterly-planning-and-delivery-notes-'.repeat(12) + '.pdf'
 const notification = {
   _id: 'inbox-notification-1',
   _class: activityInboxNotification,
@@ -101,10 +102,13 @@ function child (parent: HTMLElement, selector: string): HTMLElement {
 }
 
 /** Mounts the real inbox row with the message presenter replaced by a synthetic one. */
-function mountInboxRow (viewport: Viewport): MountedRow {
+function mountInboxRow (viewport: Viewport, kind: 'message' | 'bundle' | 'content-only' = 'message'): MountedRow {
   const runtime = componentRuntime()
   const blank = runtime.evaluate('<span />', part).default
-  const text = runtime.evaluate('<script>export let message</script><span>{message}</span>', part).default
+  const text = runtime.evaluate(
+    '<script>export let message</script><span class="markup"><p class="p-inline overflow-label">{message}</p></span>',
+    part
+  ).default
   const label = runtime.evaluate('<script>export let label</script><span>{label}</span>', part).default
   const sender = runtime.evaluate(
     '<script>export let props</script><span class="sender">{props.person?.name}</span>',
@@ -207,8 +211,15 @@ function mountInboxRow (viewport: Viewport): MountedRow {
        export let readonly
        export let actions
      </script>
-     <BaseMessagePreview text={value.message} message={value} {type} {readonly} {actions} on:click>
-       <span class="attachments">{value.attachments} attachments</span>
+     <BaseMessagePreview
+       text={${kind === 'bundle' ? 'undefined' : 'value.message'}}
+       message={value}
+       type={${kind === 'content-only' ? "'content-only'" : 'type'}}
+       {readonly}
+       {actions}
+       on:click
+     >
+       <span class="attachments">{value.attachments} attachments: ${attachmentName}</span>
      </BaseMessagePreview>`,
     part
   ).default
@@ -233,9 +244,13 @@ function mountInboxRow (viewport: Viewport): MountedRow {
     row: {
       root,
       left: child(root, '.left'),
-      header: child(root, '.header'),
-      separator: root.querySelector('.separator'),
-      excerpt: child(root, '.left > .textContent'),
+      get header (): HTMLElement {
+        return child(root, '.header')
+      },
+      separator: root.querySelector('.separator, .dot'),
+      get excerpt (): HTMLElement {
+        return child(root, '.left > .textContent')
+      },
       additional: child(root, '.attachments'),
       right: child(root, '.right')
     },
@@ -299,48 +314,33 @@ describe.each(narrowViewports)('full-screen inbox row at %i px', (width) => {
     expect(text).toContain(`${attachmentCount} attachments`)
   })
 
-  it('clamps the excerpt to two lines', () => {
-    const excerpt = styles(row().excerpt)
+  it('wraps and clamps the message paragraph to two lines', () => {
+    const { excerpt } = row()
+    const paragraph = styles(child(excerpt, 'p.p-inline.overflow-label'))
 
-    expect(excerpt.getPropertyValue('-webkit-line-clamp')).toBe('2')
-    expect(componentStyles(previewStyles, { width })).toMatch(/-webkit-box-orient:\s*vertical/)
-    expect(excerpt.display).toBe('-webkit-box')
-    expect(excerpt.whiteSpace).toBe('normal')
-    expect(excerpt.overflowWrap).toBe('anywhere')
-    expect(excerpt.maxHeight).toBe('none')
-    expect(excerpt.overflow).toBe('hidden')
+    expect(paragraph.whiteSpace).toBe('normal')
+    expect(paragraph.overflowWrap).toBe('anywhere')
+    expect(paragraph.getPropertyValue('-webkit-line-clamp')).toBe('2')
+    expect(paragraph.display).toBe('-webkit-box')
+    expect(styles(excerpt).maxHeight).toBe('2.625rem')
+    expect(styles(excerpt).overflow).toBe('hidden')
   })
 
-  it('keeps the sender and the timestamp aligned on the first line', () => {
-    const header = styles(row().header)
-    const right = styles(row().right)
+  it('keeps the sender and timestamp on the first row and spans both columns below', () => {
+    const { root, left, header, right, excerpt, additional } = row()
 
-    expect(styles(row().root).height).toBe('auto')
-    expect(styles(row().root).alignItems).toBe('flex-start')
-    expect(header.minHeight).toBe(firstLineHeight)
-    expect(right.minHeight).toBe(firstLineHeight)
-    expect(header.alignItems).toBe('center')
-    expect(right.alignItems).toBe('center')
-  })
-
-  it('keeps a long sender out of the timestamp area', () => {
-    const header = styles(row().header)
-
-    expect(header.minWidth).toBe('0')
-    expect(styles(child(row().root, '.sender')).minWidth).toBe('0')
-    expect(header.overflow).toBe('hidden')
-    expect(styles(row().right).flexShrink).toBe('0')
-  })
-
-  it('lets the additional content use the available width', () => {
-    const { left, excerpt, additional } = row()
-
-    expect(styles(left).flexWrap).toBe('wrap')
-    expect(styles(left).height).toBe('auto')
-    expect(styles(excerpt).flexBasis).toBe('100%')
+    expect(styles(root).display).toBe('grid')
+    expect(styles(root).gridTemplateColumns).toBe('minmax(0, 1fr) auto')
+    expect(styles(left).display).toBe('contents')
+    expect(styles(header).gridRow).toBe('1')
+    expect(styles(header).gridColumn).toBe('1')
+    expect(styles(header).minWidth).toBe('0')
+    expect(styles(header).overflow).toBe('hidden')
+    expect(styles(right).gridRow).toBe('1')
+    expect(styles(right).gridColumn).toBe('2')
+    expect(styles(excerpt).gridColumn).toBe('1 / -1')
+    expect(styles(additional).gridColumn).toBe('1 / -1')
     expect(separatorDisplay(row())).toBe('none')
-    expect(additional.parentElement).toBe(left)
-    expect(excerpt.compareDocumentPosition(additional) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
 
@@ -378,21 +378,52 @@ describe.each(desktopViewports)('desktop inbox preview at %i px', (width) => {
   })
 })
 
-describe('compact inbox row at 390 px', () => {
-  it('clamps the excerpt without reserving a sender line', async () => {
-    rowWidth = compactRowWidth
-    const mounted = mountInboxRow({ width: 390 })
-    try {
-      await mounted.settle()
-      const { root, excerpt, right } = mounted.row
+it.each([...narrowViewports, ...desktopViewports])('lays out slot-only bundle content at %i px', async (width) => {
+  rowWidth = width - 40
+  const mounted = mountInboxRow({ width }, 'bundle')
+  try {
+    await mounted.settle()
+    const { root, additional } = mounted.row
 
-      expect(root.classList.contains('compact')).toBe(true)
-      expect(styles(excerpt).getPropertyValue('-webkit-line-clamp')).toBe('2')
-      expect(styles(excerpt).whiteSpace).toBe('normal')
-      expect(styles(right).minHeight).toBe('')
-      expect(separatorDisplay(mounted.row)).not.toBe('none')
-    } finally {
-      mounted.destroy()
+    expect(root.querySelector('.textContent')).toBeNull()
+    expect(additional.textContent).toContain(attachmentName)
+    if (width <= 480) {
+      expect(styles(additional).gridColumn).toBe('1 / -1')
+      expect(styles(additional).maxWidth).toBe('100%')
+      expect(styles(additional).maxHeight).toBe('2.625rem')
+      expect(styles(additional).overflow).toBe('hidden')
+    } else {
+      expect(styles(additional).gridColumn).toBe('')
     }
-  })
+  } finally {
+    mounted.destroy()
+  }
+})
+
+it('hides the separator in a compact full preview at 390 px', async () => {
+  rowWidth = compactRowWidth
+  const mounted = mountInboxRow({ width: 390 })
+  try {
+    await mounted.settle()
+    expect(mounted.row.root.classList.contains('compact')).toBe(true)
+    expect(separatorDisplay(mounted.row)).toBe('none')
+  } finally {
+    mounted.destroy()
+  }
+})
+
+it('keeps content-only previews out of the narrow full-preview grid', async () => {
+  rowWidth = compactRowWidth
+  const mounted = mountInboxRow({ width: 390 }, 'content-only')
+  try {
+    await mounted.settle()
+    const { root, excerpt } = mounted.row
+
+    expect(root.classList.contains('contentOnly')).toBe(true)
+    expect(styles(root).display).toBe('flex')
+    expect(styles(excerpt).gridColumn).toBe('')
+    expect(styles(child(excerpt, 'p')).getPropertyValue('-webkit-line-clamp')).toBe('')
+  } finally {
+    mounted.destroy()
+  }
 })
