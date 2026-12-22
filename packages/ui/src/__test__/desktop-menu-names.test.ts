@@ -119,10 +119,13 @@ const mountHeader = async (actions: Action[]): Promise<Fixture> => {
   return { runtime, theme }
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   // jsdom has no layout, so there is nothing to scroll a selected menu entry into.
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => {} })
-})
+  // The first mount compiles all components. Do it here, so the time limit of a test covers its own steps only.
+  await mountHeader([{ id: 'create', label: 'tracker:string:NewIssue', callback: () => {} }])
+  cleanupMenu()
+}, 60_000)
 
 afterEach(cleanupMenu)
 
