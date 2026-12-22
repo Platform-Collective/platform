@@ -69,7 +69,7 @@ test('reuses a digest for the same file and compares bytes independently of file
 
 test('hashes a large file in a worker and terminates canceled work without caching it', async () => {
   const block = new Uint8Array(1024 * 1024).fill(17)
-  const file = new File([...Array<Uint8Array>(32).fill(block), new Uint8Array(65).fill(1)], 'large.bin')
+  const file = new File([...Array<Uint8Array<ArrayBuffer>>(32).fill(block), new Uint8Array(65).fill(1)], 'large.bin')
   expect(file.size).toBeGreaterThan(MAX_HASHED_UPLOAD_SIZE)
   const read = jest.spyOn(file, 'arrayBuffer')
   const controller = new AbortController()

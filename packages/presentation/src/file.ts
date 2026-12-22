@@ -372,6 +372,7 @@ export async function uploadFile (
   file: File,
   uuid?: Ref<PlatformBlob>
 ): Promise<{ uuid: Ref<PlatformBlob>, metadata: Record<string, any> }> {
+  const original = file
   if (uploadGuard !== undefined) {
     await uploadGuard(file)
   }
@@ -381,7 +382,6 @@ export async function uploadFile (
   const token = getToken()
   const workspace = getCurrentWorkspaceUuid()
 
-  const original = file
   const contentType = getContentType(file.name, file.type)
   if (contentType !== file.type) {
     file = new File([file], file.name, { type: contentType, lastModified: file.lastModified })

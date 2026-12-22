@@ -119,6 +119,7 @@
   let decisions = Promise.resolve()
   let destroyed = false
   let discardedDraft = false
+  let draftRevision = 0
 
   $: draftKey && updateAttachments(objectId, $draftsStore[draftKey])
 
@@ -182,9 +183,10 @@
   }
 
   function canKeepUpload(): () => boolean {
-    const target = { objectId, _class, space }
+    const target = { objectId, _class, space, draftRevision }
     return () =>
       !discardedDraft &&
+      target.draftRevision === draftRevision &&
       (!destroyed || (shouldSaveDraft && !saved)) &&
       target.objectId === objectId &&
       target._class === _class &&
@@ -365,14 +367,15 @@
     if (!saved && !shouldSaveDraft) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
-        if (attachment !== undefined) {
-          void deleteAttachment(attachment).catch((error: unknown) => setPlatformStatus(unknownError(error)))
+        if (attachment !== undefined && !originalAttachments.has(p)) {
+          void cleanupUploadedBlob(attachment.file).catch((error: unknown) => setPlatformStatus(unknownError(error)))
         }
       })
     }
   })
 
   export function removeDraft(removeFiles: boolean) {
+    draftRevision++
     if (removeFiles) {
       discardedDraft = true
       lifetime.abort()
@@ -383,7 +386,7 @@
     if (removeFiles) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
-        if (attachment !== undefined) {
+        if (attachment !== undefined && !originalAttachments.has(p)) {
           void cleanupUploadedBlob(attachment.file).catch((error: unknown) => setPlatformStatus(unknownError(error)))
         }
       })
