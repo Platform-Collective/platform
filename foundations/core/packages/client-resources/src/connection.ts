@@ -143,6 +143,7 @@ class Connection implements ClientConnection {
   private freezeHandler?: () => void
   private pageShowHandler?: (event: PageTransitionEvent) => void
   private visibilityProbe?: ReturnType<typeof setTimeout>
+  private visibilityProbeSocket?: ClientSocket
   private hiddenAt: number | undefined
   private frozen = false
   private lastReconnectAt: number = 0
@@ -191,15 +192,22 @@ class Connection implements ClientConnection {
     this.scheduleOpen(this.ctx, false)
   }
 
+  private clearVisibilityProbe (): void {
+    clearTimeout(this.visibilityProbe)
+    this.visibilityProbe = undefined
+    this.visibilityProbeSocket = undefined
+  }
+
   private installVisibilityHandler (): void {
     if (typeof document === 'undefined') return
     this.resumeHandler = () => {
-      clearTimeout(this.visibilityProbe)
-      this.visibilityProbe = undefined
       if (this.closed || document.visibilityState !== 'visible' || this.upgrading) return
       if (typeof navigator !== 'undefined') {
         const browserNavigator: Partial<Navigator> = navigator
-        if (browserNavigator.onLine === false) return
+        if (browserNavigator.onLine === false) {
+          this.clearVisibilityProbe()
+          return
+        }
       }
 
       const wasFrozen = this.frozen
@@ -226,6 +234,8 @@ class Connection implements ClientConnection {
       }
       // Let a short-backgrounded in-flight handshake finish on its own.
       if (!this.isConnected()) return
+      if (this.visibilityProbe !== undefined && this.visibilityProbeSocket === this.websocket) return
+      this.clearVisibilityProbe()
 
       const sinceLastPong = now - this.pingResponse
       const pendingCount = this.requests.size
@@ -242,9 +252,11 @@ class Connection implements ClientConnection {
       // Give a healthy open socket a full heartbeat interval to answer the probe.
       const probeStart = now
       const probeSocket = this.websocket
+      this.visibilityProbeSocket = probeSocket
       void this.sendRequest({ method: pingConst, params: [], once: true }).catch(() => {})
       this.visibilityProbe = setTimeout(() => {
         this.visibilityProbe = undefined
+        this.visibilityProbeSocket = undefined
         if (this.closed || this.upgrading || this.websocket !== probeSocket || document.visibilityState !== 'visible') {
           return
         }
@@ -260,8 +272,7 @@ class Connection implements ClientConnection {
     this.visibilityHandler = () => {
       if (document.visibilityState === 'hidden') {
         this.hiddenAt = platformNow()
-        clearTimeout(this.visibilityProbe)
-        this.visibilityProbe = undefined
+        this.clearVisibilityProbe()
         return
       }
       this.resumeHandler?.()
@@ -270,8 +281,7 @@ class Connection implements ClientConnection {
     document.addEventListener('resume', this.resumeHandler)
     this.freezeHandler = () => {
       this.frozen = true
-      clearTimeout(this.visibilityProbe)
-      this.visibilityProbe = undefined
+      this.clearVisibilityProbe()
     }
     document.addEventListener('freeze', this.freezeHandler)
     if (typeof window !== 'undefined') {
@@ -358,7 +368,7 @@ class Connection implements ClientConnection {
     this.closed = true
     clearTimeout(this.openAction)
     clearTimeout(this.dialTimer)
-    clearTimeout(this.visibilityProbe)
+    this.clearVisibilityProbe()
     clearInterval(this.interval)
     if (typeof document !== 'undefined') {
       if (this.visibilityHandler !== undefined) {
@@ -419,8 +429,7 @@ class Connection implements ClientConnection {
 
   scheduleOpen (ctx: MeasureContext, force: boolean): void {
     if (force) {
-      clearTimeout(this.visibilityProbe)
-      this.visibilityProbe = undefined
+      this.clearVisibilityProbe()
       ctx.withSync('close-ws', {}, () => {
         const websocket = this.websocket
         this.websocket = null
