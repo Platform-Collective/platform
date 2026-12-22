@@ -93,6 +93,7 @@
     "OpenParent": "Otevřít nadřazený úkol",
     "SubIssues": "Podúkoly",
     "SubIssuesList": "Podúkoly ({subIssues})",
+    "SubIssuesListProgress": "Podúkoly ({completed}/{total})",
     "OpenSubIssues": "Otevřít podúkoly",
     "AddSubIssues": "Přidat podúkol",
     "BlockedBy": "Blokováno",
@@ -109,6 +110,7 @@
     "SubIssue": "Podúkol",
     "Rank": "Hodnost",
     "TypeIssuePriority": "Priorita úkolu",
+    "TypeMilestoneStatus": "Stav milníku",
     "IssueTitlePlaceholder": "Název úkolu",
     "SubIssueTitlePlaceholder": "Název podúkolu",
     "IssueDescriptionPlaceholder": "Přidat popis…",
@@ -260,6 +262,8 @@
     "CapacityValue": "z {value}d",
     "NewRelatedIssue": "Nový související úkol",
     "RelatedIssuesNotFound": "Související úkoly nenalezeny",
+    "IssueNotFound": "Úkol {id} nebyl nalezen. Mohl být smazán, nebo nemáte oprávnění jej zobrazit.",
+    "ShowProjectIssues": "Zobrazit všechny úkoly v {project}",
 
     "AddedReference": "Přidán odkaz",
     "AddedAsBlocked": "Označeno jako blokované",
@@ -278,6 +282,10 @@
     "PreviousWorkDay": "Předchozí pracovní den",
     "TimeReportDayTypeLabel": "Vyberte typ pracovního dne",
     "DefaultAssignee": "Výchozí přiřazení úkolů",
+    "RequireAssignee": "Vyžadovat přiřazení",
+    "AssigneeRequired": "Přiřazení je povinné.",
+    "AssigneeRequiredForIssue": "Přiřaďte řešitele úkolu {issue}.",
+    "MoveIssuesFailed": "Úkoly se nepodařilo přesunout. Nastavení projektu se mohlo změnit; zkuste to znovu.",
 
     "SevenHoursLength": "Sedm hodin",
     "EightHoursLength": "Osm hodin",
@@ -352,7 +360,12 @@
     "GanttVisibleRange": "Rozsah",
     "GanttNotScheduled": "Nenaplánováno",
     "GanttMissingStartDates": "{count} úkolů nemá datum zahájení.",
-    "GanttSetDatesHint": "Nastavte u úkolu datum zahájení a termín dokončení, aby se zobrazil v časové ose."
+    "GanttSetDatesHint": "Nastavte u úkolu datum zahájení a termín dokončení, aby se zobrazil v časové ose.",
+    "CreateIssueFromMessage": "Vytvořit úkol",
+    "SourceMessage": "Původní zpráva",
+    "CopyingAttachments": "Kopírování příloh… {current}/{total}",
+    "MessageAttachmentsTooLarge": "Přílohy větší než {limit} MB nebyly zahrnuty.",
+    "MessageAttachmentsNotCopied": "Některé přílohy se nepodařilo zkopírovat a nebyly zahrnuty: {names}."
   },
   "status": {}
 }

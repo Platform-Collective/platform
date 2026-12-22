@@ -35,7 +35,7 @@ import {
   type AccountUuid
 } from '@hcengineering/core'
 import { Asset, IntlString, Plugin, Resource, plugin } from '@hcengineering/platform'
-import { CommonInboxNotification } from '@hcengineering/notification'
+import { CommonInboxNotification, type NotificationType } from '@hcengineering/notification'
 import { Preference } from '@hcengineering/preference'
 import { TagCategory, TagElement, TagReference } from '@hcengineering/tags'
 import { ToDo } from '@hcengineering/time'
@@ -117,6 +117,9 @@ export interface Project extends TaskProject, IconProps {
   sequence: number
   defaultIssueStatus?: Ref<IssueStatus>
   defaultAssignee?: Ref<Employee>
+
+  /** Optional per-field requirements for new and moved issues. Only an explicit true enables a requirement. */
+  issueFieldRequirements?: Record<string, boolean>
   defaultTimeReportDay: TimeReportDayType
   /**
    * Optional Gantt working-days calendar. See {@link WorkingDaysConfig}.
@@ -628,7 +631,9 @@ const pluginState = plugin(trackerId, {
     NoParent: '' as Ref<Issue>,
     IssueDraft: '',
     IssueDraftChild: '',
-    ClassingProjectType: '' as Ref<ProjectType>
+    ClassingProjectType: '' as Ref<ProjectType>,
+    // Declared here (not only in the model) so server triggers can reference it.
+    DependencyShiftedNotification: '' as Ref<NotificationType>
   },
   status: {
     Backlog: '' as Ref<Status>,
