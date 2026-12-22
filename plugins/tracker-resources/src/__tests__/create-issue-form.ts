@@ -29,6 +29,7 @@ export interface IssueWorkspace {
   outcomes: SaveOutcome[]
   writes: number
   nextId: number
+  waitForCopy?: () => Promise<void>
   beforeCommit?: (issue: IssueCreate) => void
 }
 
@@ -38,7 +39,8 @@ export function createWorkspace (): IssueWorkspace {
 
 export function loadCreateIssueForm (
   workspace: IssueWorkspace,
-  restored?: IssueDraft
+  restored?: IssueDraft,
+  shouldSaveDraft = true
 ): {
   save: () => Promise<void>
   createAsNew: () => Promise<void>
@@ -49,6 +51,9 @@ export function loadCreateIssueForm (
   kind: Ref<TaskType>
   savedIdentifier: () => string | undefined
   saveChildren: jest.Mock
+  deleteCopy: jest.Mock
+  draftRemoved: jest.Mock
+  stagedAttachments: () => Attachment[]
 } {
   const component = readFileSync(join(__dirname, '../components/CreateIssue.svelte'), 'utf8')
   // Use the form's save functions with synthetic clients and UI callbacks, as in the retry fixture.
@@ -94,6 +99,8 @@ export function loadCreateIssueForm (
     return file
   }
   const saveChildren = jest.fn()
+  const deleteCopy = jest.fn()
+  const draftRemoved = jest.fn()
   const denied = new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
 
   const client = {
@@ -152,7 +159,9 @@ export function loadCreateIssueForm (
     TextEncoder,
     attachments,
     generateId,
-    canSave: true,
+    get canSave () {
+      return normalizeIssueTitle(object.title).length > 0
+    },
     _space: space,
     kind: 'kind',
     currentProject: project,
@@ -166,10 +175,11 @@ export function loadCreateIssueForm (
       description: string,
       _progress: unknown,
       requireAll: boolean
-    ) => ({
-      attachments: requireAll ? files.map((file) => ({ ...file, file: generateId() })) : [],
-      description: description ?? object.description
-    }),
+    ) => {
+      const copies = requireAll ? files.map((file) => ({ ...file, file: generateId() })) : []
+      if (requireAll) await workspace.waitForCopy?.()
+      return { attachments: copies, description: description ?? object.description }
+    },
     validateIssueDraftAssignees: jest.fn(),
     core: { space: { Space: 'space' } },
     tracker: {
@@ -215,12 +225,12 @@ export function loadCreateIssueForm (
     IssueNotification: {},
     generateIssueShortLink: jest.fn(),
     normalizeIssueTitle,
-    draftController: { save: jest.fn(), remove: jest.fn() },
+    draftController: { save: jest.fn(), remove: draftRemoved },
     empty: {},
-    shouldSaveDraft: true,
+    shouldSaveDraft,
     Analytics: { handleEvent: jest.fn(), handleError: jest.fn() },
     TrackerEvents: { IssueCreated: 'created' },
-    deleteFile: jest.fn(),
+    deleteFile: deleteCopy,
     resetObject: jest.fn(),
     setPlatformStatus: jest.fn(),
     unknownError: jest.fn(),
@@ -255,5 +265,5 @@ export function loadCreateIssueForm (
     closeId: () => Ref<Issue> | undefined
     savedIdentifier: () => string | undefined
   }
-  return { ...form, object, addAttachment, saveChildren }
+  return { ...form, object, addAttachment, saveChildren, deleteCopy, draftRemoved, stagedAttachments: () => Array.from(attachments.values()) }
 }

@@ -2,6 +2,7 @@
 
 import platform from '@hcengineering/platform'
 import type { IssueDraft } from '@hcengineering/tracker'
+import { executeCardAction } from '../../../../packages/presentation/src/card-error'
 import type { IssueCreationDraft } from '../issue-create-progress'
 import { createWorkspace, loadCreateIssueForm, type IssueCreate } from './create-issue-form'
 
@@ -221,6 +222,65 @@ describe('create issue after an unconfirmed save', () => {
     await expect(form.createAsNew()).rejects.toThrow()
     expect(workspace.writes).toBe(1)
     expect(form.savedIdentifier()).toBeUndefined()
+  })
+
+  it('keeps the Card open and retains the original files if the draft becomes invalid during a fork', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace, undefined, false)
+    const original = form.addAttachment('original')
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    form.object.title = 'Edited title'
+    await expect(form.save()).rejects.toThrow()
+
+    let releaseCopy: () => void = () => {}
+    let copyStarted: () => void = () => {}
+    const copying = new Promise<void>((resolve) => { copyStarted = resolve })
+    workspace.waitForCopy = async () => {
+      copyStarted()
+      await new Promise<void>((resolve) => { releaseCopy = resolve })
+    }
+    const onClose = jest.fn()
+    const onError = jest.fn()
+    const finished = new Promise<void>((resolve) => {
+      executeCardAction(form.createAsNew, {
+        onClose: () => { onClose(); resolve() },
+        onError: (status) => { onError(status); resolve() },
+        onProcessing: () => {}
+      })
+    })
+    await copying
+    form.object.title = ''
+    releaseCopy()
+    await finished
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(form.object.title).toBe('')
+    expect(form.stagedAttachments().map(({ _id }) => _id)).toEqual([original])
+    expect(form.deleteCopy).toHaveBeenCalledTimes(1)
+    expect(form.deleteCopy).not.toHaveBeenCalledWith('blob-original')
+    expect(workspace.writes).toBe(1)
+  })
+
+  it('keeps the confirmed parent draft and its attachments until child work succeeds', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    const original = form.addAttachment('parent-file')
+    form.object.subIssues.push({ ...form.object, _id: 'child' as IssueDraft['_id'], subIssues: [] })
+    workspace.outcomes.push('lost')
+    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+    form.saveChildren.mockRejectedValueOnce(new Error('Child save failed'))
+
+    await expect(form.save()).rejects.toThrow('Child save failed')
+
+    expect(form.draftRemoved).not.toHaveBeenCalled()
+    expect(form.stagedAttachments().map(({ _id }) => _id)).toEqual([original])
+    expect(form.object.subIssues).toHaveLength(1)
+    await form.save()
+    expect(workspace.writes).toBe(1)
+    expect(workspace.issues).toHaveLength(1)
+    expect(form.draftRemoved).toHaveBeenCalledTimes(1)
   })
 
   it('stores no copy of a submitted description in the retry history', async () => {

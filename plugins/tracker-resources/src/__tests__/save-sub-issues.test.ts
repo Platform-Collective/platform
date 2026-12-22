@@ -54,6 +54,7 @@ function drafts (count: number): IssueDraft[] {
 interface MockClientResult {
   client: {
     getHierarchy: jest.Mock
+    findAll: jest.Mock
     updateDoc: jest.Mock
     apply: jest.Mock
     addCollection: jest.Mock
@@ -72,10 +73,13 @@ function mockClient (attributes: MockAttribute[] = []): MockClientResult {
   const hierarchy = { isDerived: () => true, getAllAttributes: () => new Map(attributes) }
   const operations = {
     addCollection: jest.fn().mockResolvedValue(undefined),
+    notMatch: jest.fn().mockReturnThis(),
     commit: jest.fn().mockResolvedValue({ result: true })
   }
   const client = {
     getHierarchy: jest.fn(() => hierarchy),
+    user: 'member',
+    findAll: jest.fn().mockResolvedValue([]),
     updateDoc: jest.fn(async (_class, _space, _id, update: { $inc: { sequence: number } }) => {
       sequence += update.$inc.sequence
       return { object: { sequence } }
@@ -98,6 +102,22 @@ it('does no work for an empty template', async () => {
   expect(client.updateDoc).not.toHaveBeenCalled()
   expect(client.apply).not.toHaveBeenCalled()
   expect(upload).not.toHaveBeenCalled()
+})
+
+it('retries only draft children that are missing under the confirmed parent', async () => {
+  const { client, operations, txClient } = mockClient()
+  const children = drafts(2)
+  client.findAll.mockResolvedValue([
+    { _id: children[0]._id, attachedTo: parentId, space: project._id, createdBy: 'member' }
+  ])
+
+  await saveSubIssues(txClient, project, children, parents, parentId)
+
+  const addedIssues = operations.addCollection.mock.calls.filter(([cls]) => cls === tracker.class.Issue)
+  expect(addedIssues.map((entry) => entry.at(-1))).toEqual([children[1]._id])
+  expect(client.updateDoc).toHaveBeenCalledWith(
+    tracker.class.Project, core.space.Space, project._id, { $inc: { sequence: 1 } }, true
+  )
 })
 
 it('creates the task type mixin defaults for every child', async () => {
