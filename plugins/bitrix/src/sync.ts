@@ -36,6 +36,7 @@ import {
   BitrixFieldMapping,
   BitrixFiles,
   BitrixOwnerType,
+  BitrixResult,
   BitrixSyncDoc,
   LoginInfo
 } from './types'
@@ -585,7 +586,7 @@ export async function performSynchronization (ops: SyncOptions): Promise<BitrixS
       activeRecords: new Map(),
       monitor: (total) => {
         outcome.recordsRead++
-        ops.monitor(total)
+        ops.monitor?.(total)
       }
     })
     return result.documents
@@ -633,7 +634,7 @@ async function doPerformSync (
       if (ops.extraFilter !== undefined) {
         q.filter = ops.extraFilter
       }
-      let result: Awaited<ReturnType<BitrixClient['call']>>
+      let result: BitrixResult
       try {
         result = await ops.bitrixClient.call(ops.mapping.type + '.list', q)
       } catch (err) {
