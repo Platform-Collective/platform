@@ -21,7 +21,18 @@ jest.mock('@hcengineering/presentation', () => ({
 jest.mock('@hcengineering/uploader', () => ({ toFileWithPath: (file: File) => file }))
 jest.mock('../store', () => ({ trackUpload: jest.fn(), untrackUpload: jest.fn() }))
 
-type StorageUpload = ReturnType<typeof getFileStorage>['uploadFile']
+type Storage = ReturnType<typeof getFileStorage>
+type StorageUpload = Storage['uploadFile']
+
+function mockStorage (uploadFile: StorageUpload, deleteFile: Storage['deleteFile']): void {
+  jest.mocked(getFileStorage).mockReturnValue({
+    getFileUrl: () => '',
+    getCookiePath: () => '',
+    getFileMeta: async () => ({}),
+    uploadFile,
+    deleteFile
+  })
+}
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -44,7 +55,7 @@ test('disposes of a stored file when cancellation wins before confirmation', asy
     await storing
   })
   const deleteFile = jest.fn(async () => {})
-  jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)
+  mockStorage(uploadFile, deleteFile)
   const onFileUploaded = jest.fn(async () => {})
   const pending = uploadFiles([new File(['content'], 'file.txt')], { onFileUploaded })
   await started
@@ -68,7 +79,7 @@ test('keeps a file claimed by a confirmation that was pending during cancellatio
   jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('file-id')
   const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
   const deleteFile = jest.fn(async () => {})
-  jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)
+  mockStorage(uploadFile, deleteFile)
   let entered = (): void => {}
   let release = (): void => {}
   const confirming = new Promise<void>((resolve) => {
@@ -105,7 +116,7 @@ test.each([false, true])('discards a failed or rejected confirmation (retry: %s)
     .mockReturnValueOnce('retry-id')
   const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
   const deleteFile = jest.fn(async () => {})
-  jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)
+  mockStorage(uploadFile, deleteFile)
   const confirmFileUploaded = jest.fn(async () => true)
   if (retry) confirmFileUploaded.mockRejectedValueOnce(new Error('Confirmation failed'))
   else confirmFileUploaded.mockResolvedValueOnce(false)
@@ -135,7 +146,7 @@ test('hashes the original file once and aborts that hash on cancel', async () =>
   jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('file-id')
   const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
   const deleteFile = jest.fn(async () => {})
-  jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)
+  mockStorage(uploadFile, deleteFile)
   let entered = (): void => {}
   const hashing = new Promise<void>((resolve) => {
     entered = resolve
@@ -177,7 +188,7 @@ test('cancels a queued file without touching the file already being uploaded', a
     await storing
   })
   const deleteFile = jest.fn(async () => {})
-  jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)
+  mockStorage(uploadFile, deleteFile)
   const onFileUploaded = jest.fn(async () => {})
   const pending = uploadFiles([new File(['first'], 'first.txt'), new File(['second'], 'second.txt')], {
     maxParallelUploads: 1,

@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import type { Blob as PlatformBlob, Class, Doc, Ref, Space } from '@hcengineering/core'
+import type { Attachment } from '@hcengineering/attachment'
+import type { Blob as PlatformBlob, Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import { draftsStore } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
@@ -120,6 +121,10 @@ function mountBox (shouldSaveDraft = false): AttachmentStyledBox {
   })
 }
 
+function attachmentsOf (box: AttachmentStyledBox): Attachment[] {
+  return box.getAttachments() as Attachment[]
+}
+
 async function drop (box: AttachmentStyledBox, files: File[]): Promise<void> {
   const event = new Event('drop')
   Object.defineProperty(event, 'dataTransfer', { value: { files } })
@@ -154,7 +159,7 @@ test('asks about identical bytes under another name and accepts different bytes 
       await pending
     }
 
-    expect(box.getAttachments().map(({ name }) => name)).toEqual(['same.txt', 'same.txt'])
+    expect(attachmentsOf(box).map(({ name }) => name)).toEqual(['same.txt', 'same.txt'])
     expect(mockDeleteFile).not.toHaveBeenCalled()
   } finally {
     box.$destroy()
@@ -191,11 +196,11 @@ test('disposes of a removed provisional attachment without trying to save it', a
   const box = mountBox()
   try {
     await drop(box, [new File(['one'], 'removed.txt')])
-    const [file] = box.getAttachments()
+    const [file] = attachmentsOf(box)
     await box.removeAttachmentById(file._id)
     await box.createAttachments()
 
-    expect(box.getAttachments()).toEqual([])
+    expect(attachmentsOf(box)).toEqual([])
     expect(mockDeleteFile).toHaveBeenCalledTimes(1)
     expect(mockDeleteFile).toHaveBeenCalledWith(file.file)
     expect(mockAddCollection).not.toHaveBeenCalled()
@@ -227,7 +232,7 @@ test('retains a late upload when the live editor saves during its transfer', asy
     await save
     await late
 
-    expect(box.getAttachments().map(({ name }) => name)).toEqual(['existing.txt', 'late.txt'])
+    expect(attachmentsOf(box).map(({ name }) => name)).toEqual(['existing.txt', 'late.txt'])
     expect(mockDeleteFile).not.toHaveBeenCalled()
     await box.createAttachments()
     expect(mockAddCollection).toHaveBeenCalledTimes(2)
@@ -241,11 +246,11 @@ test('discards only the uploads that missed a deferred submission when the paren
   const box = mountBox(true)
   try {
     await drop(box, [new File(['one'], 'submitted.txt')])
-    const [submitted] = box.getAttachments()
-    const operations = { addCollection: mockAddCollection } as Parameters<AttachmentStyledBox['createAttachments']>[1]
+    const [submitted] = attachmentsOf(box)
+    const operations = { addCollection: mockAddCollection } as unknown as TxOperations
     await box.createAttachments(undefined, operations)
     await drop(box, [new File(['two'], 'late.txt')])
-    const late = box.getAttachments().find(({ name }) => name === 'late.txt')
+    const late = attachmentsOf(box).find(({ name }) => name === 'late.txt')
 
     box.removeDraft(false)
 
