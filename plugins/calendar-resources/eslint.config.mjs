@@ -10,8 +10,12 @@ export default [
           allowDefaultProject: ['eslint.config.mjs', 'jest.config.js', 'test/*.cjs']
         }
       }
-    },
+    }
+  },
+  {
+    files: ['test/*.cjs'],
     rules: {
+      '@typescript-eslint/explicit-function-return-type': 'off',
       'svelte/no-inner-declarations': 'off'
     }
   }
