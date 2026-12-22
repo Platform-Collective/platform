@@ -11,7 +11,8 @@ interface Choice {
 }
 
 const mockChoices: Choice[] = []
-const mockDeleteFile = jest.fn(async () => {})
+const mockDeleteFile = jest.fn(async (_id: string) => {})
+const mockAddCollection = jest.fn(async () => {})
 const mockSaveDraft = jest.fn<void, [string, unknown]>()
 const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions) => {
   for (const file of files) {
@@ -55,9 +56,9 @@ jest.mock('@hcengineering/platform', () => ({
 }))
 jest.mock('@hcengineering/presentation', () => ({
   calculateContentSha256: mockDigest,
-  getClient: () => ({}),
+  getClient: () => ({ addCollection: mockAddCollection }),
   createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
-  deleteFile: (...args: []) => mockDeleteFile(...args),
+  deleteFile: (id: string) => mockDeleteFile(id),
   draftsStore: jest.requireActual('svelte/store').writable({}),
   DraftController: { save: (key: string, attachments: unknown) => mockSaveDraft(key, attachments) },
   MessageBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
@@ -170,5 +171,55 @@ test('closing a draft dismisses a pending duplicate choice and retains the origi
     expect(mockDeleteFile).not.toHaveBeenCalled()
   } finally {
     if (!destroyed) box.$destroy()
+  }
+})
+
+test('disposes of a removed provisional attachment without trying to save it', async () => {
+  const box = mountBox()
+  try {
+    await drop(box, [new File(['one'], 'removed.txt')])
+    const [file] = box.getAttachments()
+    await box.removeAttachmentById(file._id)
+    await box.createAttachments()
+
+    expect(box.getAttachments()).toEqual([])
+    expect(mockDeleteFile).toHaveBeenCalledTimes(1)
+    expect(mockDeleteFile).toHaveBeenCalledWith(file.file)
+    expect(mockAddCollection).not.toHaveBeenCalled()
+  } finally {
+    box.$destroy()
+  }
+})
+
+test('retains a late upload when the live editor saves during its transfer', async () => {
+  const box = mountBox()
+  let started = (): void => {}
+  let release = (): void => {}
+  const pendingSave = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const saving = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  mockAddCollection.mockImplementationOnce(async () => {
+    started()
+    await pendingSave
+  })
+  try {
+    await drop(box, [new File(['one'], 'existing.txt')])
+    const save = box.createAttachments()
+    await saving
+    const late = drop(box, [new File(['two'], 'late.txt')])
+    release()
+    await save
+    await late
+
+    expect(box.getAttachments().map(({ name }) => name)).toEqual(['existing.txt', 'late.txt'])
+    expect(mockDeleteFile).not.toHaveBeenCalled()
+    await box.createAttachments()
+    expect(mockAddCollection).toHaveBeenCalledTimes(2)
+  } finally {
+    release()
+    box.$destroy()
   }
 })

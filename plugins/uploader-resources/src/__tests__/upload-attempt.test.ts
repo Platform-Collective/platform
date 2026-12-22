@@ -156,3 +156,43 @@ test('hashes the original file once and aborts that hash on cancel', async () =>
   expect(onFileUploaded).not.toHaveBeenCalled()
   expect(deleteFile).toHaveBeenCalledWith('workspace', 'workspace', 'file-id')
 })
+
+test('cancels a queued file without touching the file already being uploaded', async () => {
+  jest.useFakeTimers()
+  jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('first').mockReturnValueOnce('queued')
+  let entered = (): void => {}
+  let release = (): void => {}
+  const started = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  const storing = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {
+    entered()
+    await storing
+  })
+  const deleteFile = jest.fn(async () => {})
+  jest.mocked(getFileStorage).mockReturnValue({ uploadFile, deleteFile } as ReturnType<typeof getFileStorage>)
+  const onFileUploaded = jest.fn(async () => {})
+  const pending = uploadFiles([new File(['first'], 'first.txt'), new File(['second'], 'second.txt')], {
+    maxParallelUploads: 1,
+    onFileUploaded
+  })
+  await started
+  try {
+    const upload = jest.mocked(trackUpload).mock.calls[0][0]
+    upload.files.get('queued')?.cancel?.()
+    release()
+    await pending
+
+    expect(uploadFile.mock.calls.map((call) => call[2])).toEqual(['first'])
+    expect(onFileUploaded).toHaveBeenCalledTimes(1)
+    expect(deleteFile).not.toHaveBeenCalled()
+  } finally {
+    release()
+    await pending
+    jest.runOnlyPendingTimers()
+    jest.useRealTimers()
+  }
+})
