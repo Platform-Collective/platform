@@ -165,7 +165,9 @@ test('ClickUp: names failed attachments with fixed reasons only', async () => {
   expect(output).toContain('spaces: 1, documents: 1, comments: 8, attachments: 7')
   expect(output).toContain('Failed to read attachment file: forbidden.pdf HTTP 403')
   expect(output).toContain('Failed to read attachment file: offline.pdf Network error (ENOTFOUND)')
-  expect(output).toContain('Failed to read attachment file: opaque.pdf Unexpected error')
+  expect(output).toMatch(
+    /Failed to read attachment file: opaque\.pdf Unexpected error \(Error at import-tool\/src\/.*importer\/lib\/.*:\d+\)/
+  )
   expect(output).toContain('Failed to upload attachment file: malformed.pdf Invalid upload response')
   expect(output).toContain('Failed to upload attachment file: rejected.pdf Rejected by the server')
   expect(output).toContain('Failed to upload attachment file: too-large.pdf HTTP 413')

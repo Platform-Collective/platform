@@ -31,12 +31,36 @@ describe('describeImportError', () => {
       'Platform error (platform:status:AccountNotFound)'
     ],
     [new PlatformError(new Status(Severity.ERROR, MARKER as any, {})), 'Platform error'],
-    [new Error(MARKER, { cause: { code: MARKER } }), 'Unexpected error'],
-    [Object.assign(new Error(MARKER), { code: MARKER }), 'Unexpected error'],
     [MARKER, 'Unexpected error'],
     [undefined, 'Unexpected error']
   ])('reduces %p to an allowed description', (error, description) => {
     expect(describeImportError(error)).toBe(description)
+  })
+
+  const position = String.raw`importer/src/importer/__tests__/errors\.test\.ts:\d+:\d+`
+
+  it('adds the class and the real code positions of an unknown error', () => {
+    const forged = `${MARKER}\n    at ${MARKER} (/app/packages/${MARKER}/lib/${MARKER}.js:1:1)\n    at ${MARKER}`
+    const failures = {
+      [MARKER]: () => {
+        throw Object.assign(new TypeError(forged), { code: MARKER })
+      }
+    }
+    const error = thrownBy(failures[MARKER]) as Error
+
+    const description = describeImportError(error)
+    expect(description).toMatch(new RegExp(`^Unexpected error \\(TypeError at ${position} < ${position}`))
+    expect(description).not.toContain(MARKER)
+    expect(description).not.toContain('\n')
+    // The second log entry for the same error is as useful as the first one, and its stack stays readable
+    expect(describeImportError(error)).toBe(description)
+    expect(error.stack).toContain('errors.test.ts')
+  })
+
+  it('does not trust a formatted stack or the name of an error', () => {
+    const error = Object.assign(new Error(MARKER), { name: MARKER })
+    error.stack = `Error: ${MARKER}\n    at ${MARKER} (/app/packages/importer/lib/${MARKER}.js:1:1)`
+    expect(describeImportError(error)).toBe('Unexpected error (Error)')
   })
 })
 

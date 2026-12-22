@@ -100,7 +100,7 @@ test('creates the initial content when one attachment cannot be stored and logs 
   expect(failure).toBeUndefined()
   expect(progress).toHaveBeenCalledWith(100)
   expect(JSON.stringify(transactions)).toContain('"title":"Welcome"')
-  expect(output).toContain('Failed to upload attachment file: notes.txt Unexpected error')
+  expect(output).toContain('Failed to upload attachment file: notes.txt Unexpected error (Error at tool/src/__tests__/')
   expect(output).toContain('Attachment image not found for document')
 })
 
