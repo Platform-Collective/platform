@@ -73,7 +73,7 @@ function mountPreview (grouped: boolean, width: number, stored?: string): {
       void lookup(id).then(callback)
     }
   })
-  modules.set('@hcengineering/core', { default: { string: { System: 'System' } } })
+  modules.set('@hcengineering/core', { default: { account: { System: 'system' }, string: { System: 'System' } } })
   modules.set('@hcengineering/notification', {
     default: { class: {}, string: { UnknownSender: 'Unknown sender' } }
   })
@@ -113,6 +113,7 @@ function mountPreview (grouped: boolean, width: number, stored?: string): {
     resolve(__dirname, 'test-message-preview.svelte')
   ).default
   modules.set('@hcengineering/activity-resources', {
+    ...load(resolve(activity, 'types.ts')),
     ActivityMessagePreview: load(resolve(activity, 'components/activity-message/ActivityMessagePreview.svelte')).default,
     combineActivityMessages: (messages: unknown[]) => messages,
     sortActivityMessages: (messages: unknown[]) => messages
