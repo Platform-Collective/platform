@@ -84,6 +84,8 @@
     "CannotConnectToCollaborationService": "无法连接到协作者",
     "ChangesNotSavedYet": "连接已中断。您最近的更改尚未保存。请保持此窗口打开，直到此消息消失。",
     "ChangesRefused": "无法保存您最近的更改。请在关闭或重新加载此页面之前复制您的文本。",
+    "ClosedTextNotSaved": "文本未保存",
+    "ClosedTextNotSavedMessage": "服务器不再接受对您已关闭文本的更改。无法保存您最近的更改。您现在可以复制文本。",
     "SourceURL": "源URL",
     "SelectedDocuments": "选定的文档 ({count, plural, =1 {1 项} other {# 项}})",
     "LatestVersion": "最新",

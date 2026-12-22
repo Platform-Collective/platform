@@ -25,6 +25,7 @@ import plugin from '../plugin'
 import { HocuspocusCollabProvider } from './hocuspocus'
 import { type Provider } from './types'
 import { warnBeforeUnload } from './unsaved'
+import { offerUnsavedText } from './unsaved-dialog'
 
 /** After idle/tab sleep the WS often closes with 1006; Hocuspocus reconnects. Defer user-visible errors. */
 const COLLABORATOR_RECONNECT_GRACE_MS = 5000
@@ -75,6 +76,10 @@ export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content
 
   // Electron does not ask. It would keep the window open without a word, so the user could not quit.
   if (!desktopPlatform) warnBeforeUnload(provider.unsavedChanges)
+
+  provider.onChangesLost = (discard) => {
+    offerUnsavedText(ydoc, discard)
+  }
 
   const baseDestroy = provider.destroy.bind(provider)
   provider.destroy = (): void => {

@@ -84,6 +84,8 @@
     "CannotConnectToCollaborationService": "Nelze se připojit k službě spolupráce",
     "ChangesNotSavedYet": "Spojení bylo přerušeno. Vaše poslední změny ještě nejsou uloženy. Nechte toto okno otevřené, dokud tato zpráva nezmizí.",
     "ChangesRefused": "Vaše poslední změny se nepodařilo uložit. Než tuto stránku zavřete nebo znovu načtete, zkopírujte si text.",
+    "ClosedTextNotSaved": "Text nebyl uložen",
+    "ClosedTextNotSavedMessage": "Server už nepřijímá změny textu, který jste zavřeli. Vaše poslední změny se nepodařilo uložit. Text si nyní můžete zkopírovat.",
     "SourceURL": "Zdrojová URL",
     "SelectedDocuments": "Vybrané dokumenty ({count, plural, =1 {1 položka} other {# položek}})",
     "LatestVersion": "Nejnovější",

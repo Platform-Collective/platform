@@ -37,6 +37,14 @@ jest.mock('@hcengineering/platform', () => ({
   setPlatformStatus: jest.fn()
 }))
 jest.mock('../plugin', () => ({ __esModule: true, default: { string: {} } }))
+const mockOfferUnsavedText = jest.fn<undefined, [Doc, () => void]>()
+jest.mock(
+  './unsaved-dialog',
+  () => ({
+    offerUnsavedText: (doc: Doc, onClose: () => void) => mockOfferUnsavedText(doc, onClose)
+  }),
+  { virtual: true }
+)
 
 const Message = { Sync: 0, Auth: 2, SyncStatus: 8 }
 const Sync = { Step1: 0, Step2: 1 }
@@ -48,6 +56,9 @@ class Server {
   /** Time until an answer arrives. */
   latency = 10
   sockets = new Set<FakeSocket>()
+  /** Confirmations beyond this number are held back. */
+  confirmations = Infinity
+  held: Array<() => void> = []
 
   text (): string {
     return this.doc.getText('content').toString()
@@ -97,9 +108,11 @@ class Server {
     writeVarUint(encoder, type)
     write(encoder)
     const data = toUint8Array(encoder)
-    setTimeout(() => {
+    const deliver = (): void => {
       if (socket.readyState === FakeSocket.OPEN) socket.dispatch('message', { data })
-    }, this.latency)
+    }
+    if (type === Message.SyncStatus && this.confirmations-- <= 0) this.held.push(deliver)
+    else setTimeout(deliver, this.latency)
   }
 }
 
@@ -162,7 +175,12 @@ async function wait (ms: number): Promise<void> {
   await jest.advanceTimersByTimeAsync(ms)
 }
 
-async function open (): Promise<{ provider: Provider, type: (text: string) => void }> {
+async function reconnect (provider: Provider): Promise<void> {
+  await (provider as unknown as { connect: () => Promise<void> }).connect()
+  await wait(1000)
+}
+
+async function open (): Promise<{ provider: Provider, type: (text: string) => void, content: () => string }> {
   const doc = new Doc()
   const provider = createRemoteProvider(doc, {} as any, null)
   opened.push(provider)
@@ -173,7 +191,8 @@ async function open (): Promise<{ provider: Provider, type: (text: string) => vo
     provider,
     type: (value) => {
       text.insert(text.length, value)
-    }
+    },
+    content: () => text.toString()
   }
 }
 
@@ -209,6 +228,7 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {})
   server = new Server()
   mockUi.desktopPlatform = false
+  mockOfferUnsavedText.mockReset()
   Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: new EventTarget() })
   Object.defineProperty(globalThis, 'WebSocket', { configurable: true, writable: true, value: FakeSocket })
 })
@@ -283,6 +303,82 @@ describe('text typed while the connection is lost', () => {
     expect(asksBeforeLeaving()).toBe(false)
   })
 
+  it('is unsaved until the last confirmation arrives', async () => {
+    const { provider, type } = await open()
+    const values = recordNotice(provider)
+    server.confirmations = 2
+    for (const letter of 'abc') type(letter)
+    await wait(1000)
+    expect(server.text()).toBe('abc')
+    expect(server.held).toHaveLength(1)
+    expect(asksBeforeLeaving()).toBe(true)
+    await wait(5000)
+    expect(values).toEqual([false, true])
+
+    server.held[0]()
+    expect(asksBeforeLeaving()).toBe(false)
+    expect(values).toEqual([false, true, false])
+  })
+
+  it('still reaches another view of the document in the same browser', async () => {
+    const first = await open()
+    const second = await open()
+    // The provider shares changes between views only after an explicit connect.
+    await reconnect(first.provider)
+    await reconnect(second.provider)
+    const firstNotice = recordNotice(first.provider)
+    const secondNotice = recordNotice(second.provider)
+    server.goOffline()
+    first.type('offline')
+    expect(second.content()).toBe('offline')
+    await wait(6000)
+    expect(asksBeforeLeaving()).toBe(true)
+    // Only the view with the change waits for a confirmation.
+    expect(firstNotice).toEqual([false, true])
+    expect(secondNotice).toEqual([false])
+
+    server.online = true
+    await wait(60000)
+    expect(server.text()).toBe('offline')
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
+  it.each(['readonly', 'denied'] as const)('is offered once when a closed editor is refused (%s)', async (scope) => {
+    const { provider, type } = await open()
+    server.goOffline()
+    type('offline')
+    void provider.destroy()
+    await wait(1000)
+    expect(mockOfferUnsavedText).not.toHaveBeenCalled()
+
+    server.scope = scope
+    server.online = true
+    await wait(60000)
+    expect(server.text()).toBe('')
+    expect(mockOfferUnsavedText).toHaveBeenCalledTimes(1)
+    const [doc, close] = mockOfferUnsavedText.mock.calls[0]
+    expect(doc.getText('content').toString()).toBe('offline')
+    expect(asksBeforeLeaving()).toBe(true)
+
+    close()
+    expect(asksBeforeLeaving()).toBe(false)
+    expect(server.sockets.size).toBe(0)
+  })
+
+  it('is offered when an editor is closed after the refusal', async () => {
+    const { provider, type } = await open()
+    server.goOffline()
+    type('offline')
+    server.scope = 'denied'
+    server.online = true
+    await wait(60000)
+    expect(mockOfferUnsavedText).not.toHaveBeenCalled()
+    void provider.destroy()
+    expect(mockOfferUnsavedText).toHaveBeenCalledTimes(1)
+    mockOfferUnsavedText.mock.calls[0][1]()
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
   it('is still sent when the editor was closed meanwhile', async () => {
     const { provider, type } = await open()
     server.goOffline()
@@ -338,11 +434,20 @@ describe('notice about unsaved text', () => {
     expect(asksBeforeLeaving()).toBe(true)
 
     server.scope = 'read-write'
-    await (provider as unknown as { connect: () => Promise<void> }).connect()
-    await wait(1000)
+    await reconnect(provider)
     expect(server.text()).toBe('offline')
     expect(values).toEqual([false, true, false])
     expect(isRefused(provider)).toBe(false)
+  })
+
+  it('knows about a withdrawn write access before anything is typed', async () => {
+    const { provider } = await open()
+    expect(isRefused(provider)).toBe(false)
+    server.goOffline()
+    server.scope = 'readonly'
+    server.online = true
+    await wait(60000)
+    expect(isRefused(provider)).toBe(true)
   })
 
   it('stays hidden during a short interruption', async () => {

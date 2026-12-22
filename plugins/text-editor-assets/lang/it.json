@@ -84,6 +84,8 @@
     "CannotConnectToCollaborationService": "Impossibile connettersi al servizio di collaborazione",
     "ChangesNotSavedYet": "Connessione interrotta. Le ultime modifiche non sono ancora state salvate. Tieni aperta questa finestra finché questo messaggio non scompare.",
     "ChangesRefused": "Non è stato possibile salvare le ultime modifiche. Copia il testo prima di chiudere o ricaricare questa pagina.",
+    "ClosedTextNotSaved": "Testo non salvato",
+    "ClosedTextNotSavedMessage": "Il server non accetta più modifiche a un testo che hai chiuso. Non è stato possibile salvare le ultime modifiche. Ora puoi copiare il testo.",
     "SourceURL": "URL di origine",
     "SelectedDocuments": "Documenti selezionati ({count, plural, =1 {1 elemento} other {# elementi}})",
     "LatestVersion": "Ultima",

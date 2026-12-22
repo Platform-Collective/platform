@@ -90,6 +90,8 @@
     "CannotConnectToCollaborationService": "Cannot connect to collaboration service",
     "ChangesNotSavedYet": "Connection interrupted. Your latest changes are not saved yet. Keep this window open until this message disappears.",
     "ChangesRefused": "Your latest changes could not be saved. Copy your text before you close or reload this page.",
+    "ClosedTextNotSaved": "Text not saved",
+    "ClosedTextNotSavedMessage": "The server no longer accepts changes to a text you have closed. Your latest changes could not be saved. You can copy the text now.",
     "SourceURL": "Source URL",
     "SelectedDocuments": "Selected documents ({count, plural, =1 {1 item} other {# items}})",
     "LatestVersion": "Latest"

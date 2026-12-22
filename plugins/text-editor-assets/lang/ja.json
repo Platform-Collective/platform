@@ -84,6 +84,8 @@
     "CannotConnectToCollaborationService": "コラボレーションサービスに接続できません",
     "ChangesNotSavedYet": "接続が中断されました。最新の変更はまだ保存されていません。このメッセージが消えるまで、このウィンドウを開いたままにしてください。",
     "ChangesRefused": "最新の変更を保存できませんでした。このページを閉じるか再読み込みする前に、テキストをコピーしてください。",
+    "ClosedTextNotSaved": "テキストは保存されていません",
+    "ClosedTextNotSavedMessage": "閉じたテキストへの変更がサーバーで受け付けられなくなりました。最新の変更を保存できませんでした。今ならテキストをコピーできます。",
     "SourceURL": "ソースURL",
     "SelectedDocuments": "選択されたドキュメント ({count, plural, =1 {1 項目} other {# 項目}})",
     "LatestVersion": "最新",

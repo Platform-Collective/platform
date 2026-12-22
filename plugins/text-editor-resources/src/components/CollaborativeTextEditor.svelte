@@ -148,6 +148,7 @@
   $: editable =
     !readonly &&
     !contentError &&
+    $saveRefused !== true &&
     synced &&
     editorReady &&
     (hasAccountRole(account, AccountRole.User) || canEditAsGuestCreator)

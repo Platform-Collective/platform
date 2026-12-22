@@ -84,6 +84,8 @@
     "CannotConnectToCollaborationService": "Impossible de se connecter au collaborateur",
     "ChangesNotSavedYet": "Connexion interrompue. Vos dernières modifications ne sont pas encore enregistrées. Gardez cette fenêtre ouverte jusqu’à la disparition de ce message.",
     "ChangesRefused": "Vos dernières modifications n’ont pas pu être enregistrées. Copiez votre texte avant de fermer ou de recharger cette page.",
+    "ClosedTextNotSaved": "Texte non enregistré",
+    "ClosedTextNotSavedMessage": "Le serveur n’accepte plus les modifications d’un texte que vous avez fermé. Vos dernières modifications n’ont pas pu être enregistrées. Vous pouvez copier le texte maintenant.",
     "SourceURL": "URL source",
     "SelectedDocuments": "Documents sélectionnés ({count, plural, =1 {1 élément} other {# éléments}})",
     "LatestVersion": "Dernière",

@@ -14,7 +14,7 @@
 //
 import { type Blob, type Ref } from '@hcengineering/core'
 import { HocuspocusProvider, type HocuspocusProviderConfiguration } from '@hocuspocus/provider'
-import { readonly, writable } from 'svelte/store'
+import { get, readonly, writable } from 'svelte/store'
 import { type Provider } from './types'
 import { UnsavedChanges } from './unsaved'
 
@@ -36,6 +36,11 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
   private readonly refused = writable(false)
   readonly saveRefused = readonly(this.refused)
   private closing = false
+  private lossReported = false
+  /** The server refuses the last changes of a closed editor. The document is kept until `discard` is called. */
+  onChangesLost: (discard: () => void) => void = (discard) => {
+    discard()
+  }
 
   constructor (configuration: HocuspocusCollabProviderConfiguration) {
     const parameters: Record<string, any> = {}
@@ -53,10 +58,10 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
 
     // The provider does not connect again after a failed authentication.
     this.on('authenticationFailed', () => {
-      this.refused.set(true)
+      this.setRefused(true)
     })
     this.on('authenticated', () => {
-      this.refused.set(this.authorizedScope === 'readonly')
+      this.setRefused(this.authorizedScope === 'readonly')
     })
 
     this.loaded = new Promise((resolve) => {
@@ -68,13 +73,21 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
     if (origin === this) return
     // Readers cannot save anything. Their editor only normalizes the content locally.
     if (this.authorizedScope !== 'readonly') this.unsaved.add()
+    super.documentUpdateHandler(update, origin)
+  }
 
-    if (this.configuration.websocketProvider.webSocket?.readyState === WebSocket.OPEN) {
-      super.documentUpdateHandler(update, origin)
-    } else {
-      // The handshake after a reconnect sends all missing changes at once. Queueing them here as well would add
-      // confirmations the counter does not expect, and it would report changes as saved too early.
-      this.incrementUnsyncedChanges()
+  send (...args: Parameters<HocuspocusProvider['send']>): void {
+    const [message, data, broadcast] = args
+    if (!this.isConnected || this.configuration.websocketProvider.webSocket?.readyState === WebSocket.OPEN) {
+      super.send(...args)
+      return
+    }
+    // The handshake after a reconnect sends all missing changes at once. Queueing them for the server as well would add
+    // confirmations the counter does not expect, and it would report changes as saved too early.
+    if (broadcast === true) {
+      this.mux(() => {
+        this.broadcast(message, data)
+      })
     }
   }
 
@@ -97,10 +110,27 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
     // The editor is closed, but the server does not have its last changes yet. Stay connected until it does.
     this.closing = true
     this.awareness?.setLocalState(null)
+    if (get(this.refused)) this.reportLoss()
+  }
+
+  private setRefused (value: boolean): void {
+    this.refused.set(value)
+    if (value && this.closing) this.reportLoss()
+  }
+
+  private reportLoss (): void {
+    if (this.lossReported) return
+    this.lossReported = true
+    this.onChangesLost(() => {
+      // The access can come back in the meantime. Then everything is saved and the provider is already shut down.
+      if (!this.unsaved.isPending) return
+      this.unsaved.clear()
+      this.shutdown()
+    })
   }
 
   private shutdown (): void {
     super.destroy()
-    this.configuration.websocketProvider.disconnect()
+    this.configuration.websocketProvider.destroy()
   }
 }
