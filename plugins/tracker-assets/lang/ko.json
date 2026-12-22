@@ -151,6 +151,9 @@
     "ComponentMembersSearchPlaceholder": "컴포넌트 멤버 변경…",
     "MoveToProject": "프로젝트로 이동",
     "Duplicate": "복제",
+    "MenuPlanning": "계획",
+    "MenuRelations": "관계",
+    "MenuCopy": "복사",
     "GotoIssues": "이슈로 이동",
     "GotoActive": "활성 이슈로 이동",
     "GotoBacklog": "백로그로 이동",
@@ -358,9 +361,7 @@
     "CopyingAttachments": "첨부 파일 복사 중… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다.",
     "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}.",
-    "MenuPlanning": "계획",
-    "MenuRelations": "관계",
-    "MenuCopy": "복사"
+    "SubIssuesListProgress": "하위 이슈 ({completed}/{total})"
   },
   "status": {}
 }

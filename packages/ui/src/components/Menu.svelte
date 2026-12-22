@@ -30,7 +30,8 @@
 
   const dispatch = createEventDispatcher()
   const btns: HTMLElement[] = []
-  let activeElement: HTMLElement | undefined
+  let activeElement: HTMLElement
+  let popup: HTMLElement
   let actionPopupTarget: HTMLElement | undefined
   const category = popupCategory || generateId()
   const nextCategory = generateId()
@@ -45,20 +46,19 @@
       dispatch('close')
       ev.preventDefault()
       ev.stopPropagation()
+      return
     }
-    const n = activeElement === undefined ? -1 : btns.indexOf(activeElement)
-    if (ev.key === 'ArrowDown') {
-      if (n < btns.length - 1) {
-        activeElement = btns[n + 1]
-        activeElement.focus()
-      }
-      ev.preventDefault()
-      ev.stopPropagation()
-    }
-    if (ev.key === 'ArrowUp') {
-      if (n > 0) {
-        activeElement = btns[n - 1]
-        activeElement.focus()
+
+    const focused = document.activeElement
+    if (!popup.contains(focused)) return
+
+    const activeIndex = btns.indexOf(activeElement)
+    const n = activeIndex >= 0 ? activeIndex : btns.findIndex((button) => button === focused)
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      const next = btns[n + (ev.key === 'ArrowDown' ? 1 : -1)] ?? btns[n]
+      if (next instanceof HTMLElement) {
+        activeElement = next
+        next.focus()
       }
       ev.preventDefault()
       ev.stopPropagation()
@@ -71,7 +71,9 @@
     }
     if (ev.key === 'ArrowRight') {
       dispatch('update', 'right')
-      if (n >= 0) showActionPopup(actions[n], btns[n])
+      const action = actions[n]
+      const target = btns[n]
+      if (action !== undefined && target instanceof HTMLElement) showActionPopup(action, target)
       ev.preventDefault()
       ev.stopPropagation()
     }
@@ -79,15 +81,16 @@
 
   onMount(() => {
     dispatch('update')
-    activeElement = btns[0]
-    activeElement?.focus()
+    if (btns[0]) {
+      activeElement = btns[0]
+      btns[0].focus()
+    }
   })
   onDestroy(() => {
     closeActionPopup()
   })
 
-  function showActionPopup(action: Action | undefined, target: HTMLElement | undefined, isPopupHidden?: boolean): void {
-    if (action === undefined || target === undefined) return
+  function showActionPopup(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
     if (actionPopupTarget === target && action.component !== undefined && !isPopupHidden) return
     closeActionPopup()
     closePopup(nextCategory)
@@ -111,10 +114,21 @@
       )
     }
   }
-  function focusTarget(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
-    if (focusSpeed) {
-      activeElement = target
-      showActionPopup(action, target, isPopupHidden)
+  function activateTarget(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
+    activeElement = target
+    showActionPopup(action, target, isPopupHidden)
+  }
+
+  function hoverTarget(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
+    if (!focusSpeed) return
+
+    const focused = document.activeElement
+    if (focused !== target && btns.some((button) => button === focused)) {
+      target.focus({ preventScroll: true })
+    }
+    const canOpenSubmenu = action.component !== undefined && !isPopupHidden && actionPopupTarget !== target
+    if (target !== activeElement || canOpenSubmenu) {
+      activateTarget(action, target, isPopupHidden)
     }
   }
   export function clearFocus(): void {
@@ -123,7 +137,6 @@
   }
 
   let focusSpeed: boolean = false
-  let popup: HTMLElement
 
   $: popup?.focus()
 </script>
@@ -158,7 +171,7 @@
               class="ap-menuItem flex-row-center withIcon w-full"
               class:hover={btns[i] === activeElement}
               on:mousemove={() => {
-                if (btns[i] !== activeElement) focusTarget(action, btns[i])
+                hoverTarget(action, btns[i])
               }}
               on:click|preventDefault|stopPropagation={(evt) => {
                 if (!action.inline) dispatch('close')
@@ -177,10 +190,11 @@
             bind:this={btns[i]}
             class="ap-menuItem antiPopup-submenu withIconHover"
             class:hover={btns[i] === activeElement}
-            on:mousemove={() => focusTarget(action, btns[i])}
+            on:mousemove={() => {
+              hoverTarget(action, btns[i])
+            }}
             on:click={() => {
-              activeElement = btns[i]
-              showActionPopup(action, btns[i])
+              activateTarget(action, btns[i])
             }}
           >
             {#if action.icon}
@@ -197,7 +211,7 @@
             class="ap-menuItem flex-row-center withIcon"
             class:hover={btns[i] === activeElement}
             on:mousemove={() => {
-              if (btns[i] !== activeElement) focusTarget(action, btns[i], action.isSubmenuRightClicking)
+              hoverTarget(action, btns[i], action.isSubmenuRightClicking)
             }}
             on:click={(evt) => {
               if (!action.inline) dispatch('close')
