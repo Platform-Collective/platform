@@ -36,8 +36,8 @@ function createForm (commit: jest.Mock): {
   const module = { exports: {} }
   runInNewContext(code, {
     module,
-    saving: false,
-    unsentResumes: new Set(),
+    saving: 'no',
+    keepResume: false,
     shouldSaveDraft: false,
     PlatformError,
     Severity,

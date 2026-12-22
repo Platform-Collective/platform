@@ -12,11 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 -->
-<script context="module" lang="ts">
-  /** Resumes uploaded in this session and never submitted. Only these may be deleted with a draft. */
-  const unsentResumes = new Set<string>()
-</script>
-
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import attachment, { AttachmentsEvents } from '@hcengineering/attachment'
@@ -123,8 +118,11 @@
 
   let draft = shouldSaveDraft ? draftController.get() : undefined
   let object = draft ?? getEmptyCandidate(id)
+  // The resume may be in use once this draft was submitted, was opened from storage or was changed by another window.
+  let keepResume = draft !== undefined
   onDestroy(
     draftController.subscribe((val) => {
+      if (draft !== undefined && (val === undefined || val.submitted !== undefined)) keepResume = true
       draft = shouldSaveDraft ? val : undefined
     })
   )
@@ -145,11 +143,11 @@
     lastModified: number
   }
 
-  /** The resume of a candidate that is being saved must be neither discarded nor replaced. */
-  let saving = false
+  /** The draft must not change while a candidate is prepared. Once it is sent, only the resume must not be replaced. */
+  let saving: 'no' | 'preparing' | 'sent' = 'no'
 
   export function canClose(): boolean {
-    return !saving
+    return saving !== 'preparing'
   }
 
   let avatarEditor: EditableAvatar
@@ -219,7 +217,9 @@
     return JSON.stringify([values, object.skills.map(({ title, weight }) => [title, weight])])
   }
 
-  function setSubmitted(submitted: string[]): void {
+  function setSubmitted(_id: Ref<Person>, submitted: string[]): void {
+    // The draft can be discarded before the answer arrives
+    if (object._id !== _id) return
     object.submitted = submitted
     if (shouldSaveDraft) draftController.save(object, empty)
   }
@@ -255,7 +255,6 @@
     const _id: Ref<Person> = object._id
     const previous = object.submitted ?? []
     const values = formValues()
-    const { resumeUuid } = object
     if (previous.length > 0 && (await isStored(_id))) {
       requireMatchingDraft(previous)
       await finishCandidate(_id, combineName(object.firstName ?? '', object.lastName ?? ''))
@@ -366,28 +365,27 @@
       })
     }
 
-    const wasUnsent = resumeUuid !== undefined && unsentResumes.delete(resumeUuid)
-    setSubmitted([...previous, values])
+    keepResume = true
+    setSubmitted(_id, previous.includes(values) ? previous : [...previous, values])
+    saving = 'sent'
     const { result } = await applyOps.commit()
-    if (result === false) {
+    if (!result) {
+      // This attempt stored nothing, so its values must not count as submitted
+      setSubmitted(_id, previous)
+      // The client answers a denied change without a result
+      if (result !== false) throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
       // A candidate with this id already exists
-      if (await isStored(_id)) requireMatchingDraft(previous)
-      else throw new PlatformError(new Status(Severity.ERROR, recruit.status.TalentUnconfirmed, {}))
-    } else if (!result) {
-      // The client answers a denied change without a result. This attempt stored nothing.
-      setSubmitted(previous)
-      if (wasUnsent) unsentResumes.add(resumeUuid)
-      throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+      requireMatchingDraft(previous)
     }
     await finishCandidate(_id, candidate.name)
   }
 
   async function createCandidate(): Promise<void> {
-    saving = true
+    saving = 'preparing'
     try {
       await saveCandidate()
     } finally {
-      saving = false
+      saving = 'no'
     }
   }
 
@@ -551,11 +549,11 @@
   }
 
   async function discardDraft(): Promise<void> {
-    if (saving) return
-    const { resumeUuid } = object
+    if (saving === 'preparing') return
+    const resumeUuid = keepResume ? undefined : object.resumeUuid
     resetObject()
     draftController.remove()
-    if (resumeUuid !== undefined && unsentResumes.delete(resumeUuid)) {
+    if (resumeUuid !== undefined) {
       try {
         await deleteFile(resumeUuid)
       } catch (err: any) {
@@ -564,13 +562,16 @@
     }
   }
 
+  function avatarChanged(): void {
+    object.avatarChanges = (object.avatarChanges ?? 0) + 1
+  }
+
   async function createAttachment(file: File) {
-    if (saving) return
+    if (saving !== 'no') return
     loading = true
     try {
       const uploadFile = await getResource(attachment.helper.UploadFile)
       const { uuid } = await uploadFile(file)
-      unsentResumes.add(uuid)
 
       object.resumeUuid = uuid
       object.resumeName = file.name
@@ -647,7 +648,7 @@
   }
 
   async function showConfirmationDialog(): Promise<void> {
-    if (saving) return
+    if (saving === 'preparing') return
     draftController.save(object, empty)
     const isFormEmpty = draft === undefined
 
@@ -739,6 +740,7 @@
         }}
         size={'large'}
         name={combineName(object?.firstName?.trim() ?? '', object?.lastName?.trim() ?? '')}
+        on:done={avatarChanged}
       />
       <ActionIcon
         icon={IconShuffle}
