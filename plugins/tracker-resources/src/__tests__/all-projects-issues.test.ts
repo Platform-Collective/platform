@@ -2,7 +2,8 @@
 
 import { SortingOrder, type Client, type DocumentQuery, type FindOptions, type Ref } from '@hcengineering/core'
 import type { Issue, Project } from '@hcengineering/tracker'
-import { loadProjectIssueSummaries } from '../all-projects-issues'
+import { sortProjects } from '../all-projects'
+import { loadProjectIssueSummaries, type ProjectIssueSummary } from '../all-projects-issues'
 
 const populated = 'populated' as Ref<Project>
 const empty = 'empty' as Ref<Project>
@@ -57,14 +58,59 @@ it('preserves query failures as unknown counts and skips work for superseded req
   expect(await loadProjectIssueSummaries(client, [empty], () => true)).toEqual(new Map([[empty, { state: 'error' }]]))
 })
 
-it('stops splitting oversized results at the request budget and marks unresolved projects', async () => {
-  const ids = Array.from({ length: 64 }, (_, index) => String(index) as Ref<Project>)
-  const findAll = jest.fn().mockResolvedValue(Object.assign([issue(ids[0], 50)], { total: 3 }))
-  const client = { findAll } as unknown as Pick<Client, 'findAll'>
-  const result = await loadProjectIssueSummaries(client, ids, () => true, 1)
+function skewedProjects (): { rows: Project[], findAll: jest.Mock, client: Pick<Client, 'findAll'> } {
+  const rows = Array.from({ length: 32 }, (_, index) => {
+    const name = String(index).padStart(2, '0')
+    return { _id: name, name } as Project
+  })
+  const issues = [
+    issue(rows[31]._id, 100),
+    ...rows.slice(0, 16).flatMap((project) => Array.from({ length: 1001 }, () => issue(project._id, 50)))
+  ]
+  const findAll = jest.fn(async (_class: unknown, query: DocumentQuery<Issue>, options: FindOptions<Issue>) => {
+    const space = query.space
+    const matching = issues.filter((issue) => typeof space === 'object' && space.$in?.includes(issue.space))
+    return Object.assign(matching.slice(0, options.limit), { total: matching.length })
+  })
+  return { rows, findAll, client: { findAll } as unknown as Pick<Client, 'findAll'> }
+}
 
+const loadWithProgress: (
+  client: Pick<Client, 'findAll'>,
+  ids: Array<Ref<Project>>,
+  isCurrent: () => boolean,
+  limit: number,
+  onProgress: (summaries: Map<Ref<Project>, ProjectIssueSummary>) => void
+) => Promise<Map<Ref<Project>, ProjectIssueSummary>> = loadProjectIssueSummaries
+
+it('sorts the newest project first and finishes exact totals for all 32 projects', async () => {
+  const { rows, findAll, client } = skewedProjects()
+  const snapshots: Array<Map<Ref<Project>, ProjectIssueSummary>> = []
+  const result = await loadWithProgress(client, rows.map((row) => row._id), () => true, 2000, (summary) => {
+    expect(findAll).toHaveBeenCalledTimes(31)
+    snapshots.push(summary)
+  })
+
+  expect(sortProjects(rows, 'lastActivity', SortingOrder.Descending, result)[0]).toBe(rows[31])
+  expect(snapshots).toHaveLength(1)
+  expect(sortProjects(rows, 'lastActivity', SortingOrder.Descending, snapshots[0])[0]).toBe(rows[31])
+  expect(sortProjects(rows, 'totalIssues', SortingOrder.Descending, snapshots[0])[0]).toBe(rows[0])
+  expect(result.get(rows[31]._id)).toEqual({ state: 'exact', count: 1, timestamp: 100 })
+  expect(rows.slice(16, 31).map((row) => result.get(row._id))).toEqual(
+    Array.from({ length: 15 }, () => ({ state: 'exact', count: 0 }))
+  )
+})
+
+it('stops pending batches when the visible project generation changes between rounds', async () => {
+  const { rows, findAll, client } = skewedProjects()
+  let current = true
+  const onProgress = jest.fn(() => {
+    setTimeout(() => {
+      current = false
+    }, 0)
+  })
+  await loadWithProgress(client, rows.map((row) => row._id), () => current, 2000, onProgress)
+  expect(onProgress).toHaveBeenCalledTimes(1)
   expect(findAll).toHaveBeenCalledTimes(31)
-  expect(result.size).toBe(ids.length)
-  expect(result.get(ids[0])).toEqual({ state: 'exact', count: 3, timestamp: 50 })
-  expect(result.get(ids[ids.length - 1])).toEqual({ state: 'limited' })
+  expect(current).toBe(false)
 })
