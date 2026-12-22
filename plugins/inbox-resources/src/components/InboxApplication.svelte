@@ -59,8 +59,8 @@
   let legacyContext: DocNotifyContext | undefined = undefined
   let legacyMessage: ActivityMessage | undefined = undefined
   let messageTarget: MessageTarget | undefined = undefined
-  let locationRevision = 0
   let needRestoreLoc = true
+  let locationRevision = 0
 
   let urlObjectId: Ref<Doc> | undefined = undefined
   let urlObjectClass: Ref<Class<Doc>> | undefined = undefined
@@ -103,7 +103,6 @@
 
     if (docInfo._id !== doc?._id) {
       const found = await client.findOne(docInfo._class, { _id: docInfo._id })
-      // Another link was opened in the meantime.
       if (revision !== locationRevision) return
       doc = found
     }
