@@ -180,6 +180,7 @@ describe('connection resume lifecycle', () => {
     async (eventType) => {
       const client = createClient()
       connectSocket(sockets[0])
+      sockets[0].respondToPing = true
       visibilityState = 'hidden'
       tab.dispatchEvent(new Event('freeze'))
       await jest.advanceTimersByTimeAsync(60_000)
@@ -196,6 +197,7 @@ describe('connection resume lifecycle', () => {
   it('keeps a frozen session pending until the tab is visible and online', async () => {
     createClient()
     connectSocket(sockets[0])
+    sockets[0].respondToPing = true
     visibilityState = 'hidden'
     tab.dispatchEvent(new Event('freeze'))
     await jest.advanceTimersByTimeAsync(60_000)
