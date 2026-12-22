@@ -108,6 +108,9 @@ function setup (existingDocs: BitrixSyncDoc[] = [], memberContacts = ['previous-
     findAll: jest.fn(async (_class: string, query: Record<string, { $in?: string[] }>) => {
       if (_class === bitrix.class.EntityMapping) return [companyMapping, contactMapping]
       if (_class === contact.class.Member) return memberContacts.map((contact) => ({ contact }))
+      if (query._id?.$in !== undefined) {
+        return existingDocs.filter((doc) => doc._class === _class && query._id.$in?.includes(doc._id) === true)
+      }
       const ids = query[bitrix.mixin.BitrixSyncDoc + '.bitrixId']?.$in
       return existingDocs.filter((doc) => doc._class === _class && ids?.includes(doc.bitrixId) === true)
     }),
@@ -452,4 +455,58 @@ it.each([
   expect(addCollection.mock.calls.map((args) => args[5])).toEqual(added.map((id) => ({ contact: `huly-${id}` })))
   expect(remove).not.toHaveBeenCalled()
   expect(report).toHaveBeenCalledWith(expect.objectContaining({ failed: 0, incomplete: true }))
+})
+
+function existingContact (bitrixId: string): BitrixSyncDoc {
+  return {
+    _id: `huly-${bitrixId}` as Ref<BitrixSyncDoc>,
+    _class: contact.class.Person,
+    space,
+    modifiedOn: 1,
+    modifiedBy: 'test-user' as BitrixSyncDoc['modifiedBy'],
+    bitrixId,
+    type: BitrixEntityType.Contact
+  }
+}
+
+it('keeps a member skipped by an equal-total page shift and removes a confirmed former member', async () => {
+  const { ops, call, remove } = setup([existingContact('3'), existingContact('6')], ['huly-3', 'huly-6'])
+  call.mockImplementation(async (method: string, query: { start?: number, id?: string }) => {
+    if (method === 'crm.company.list') return page(['7'])
+    if (method === 'crm.contact.list') {
+      return query.start === 0 ? page(['1', '2'], 2, 4) : page(['4', '5'], undefined, 4)
+    }
+    if (method === 'crm.contact.company.items.get') {
+      return { result: query.id === '3' ? [{ COMPANY_ID: 8 }, { COMPANY_ID: 7 }] : [{ COMPANY_ID: 8 }] }
+    }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(remove.mock.calls).toEqual([[{ contact: 'huly-6' }]])
+  expect(call).toHaveBeenCalledWith('crm.contact.company.items.get', { id: '3' })
+  expect(call).toHaveBeenCalledWith('crm.contact.company.items.get', { id: '6' })
+})
+
+it.each([
+  { name: 'a stalled cursor', response: page(['1'], 0, 2) },
+  { name: 'an empty continuation', response: page([], 1, 2) },
+  { name: 'a truncated terminal page', response: page(['1'], undefined, 2) }
+])('reports setup failure once for $name', async ({ response }) => {
+  const { ops, call, report, monitor } = setup()
+  let calls = 0
+  call.mockImplementation(async (method: string) => {
+    if (method === 'user.search') {
+      if (++calls > 2) throw new Error('Test call limit exceeded')
+      return response
+    }
+    return page([])
+  })
+
+  await expect(performSynchronization(ops)).rejects.toThrow('Invalid Bitrix user pagination')
+  expect(calls).toBe(1)
+  expect(report).toHaveBeenCalledTimes(1)
+  expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1, recordsRead: 0, incomplete: false })
+  expect(monitor).not.toHaveBeenCalled()
 })
