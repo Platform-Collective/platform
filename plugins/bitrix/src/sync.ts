@@ -489,8 +489,12 @@ export const defaultSyncPeriod = 1000 * 60 * 60 * 24
 export interface BitrixSyncReport {
   /** Records whose write the workspace confirmed. */
   synchronized: number
-  /** Failed or unconfirmed writes and errors outside individual records. */
+  /** Failed or unconfirmed writes and errors outside pagination. */
   failed: number
+  /** Source rows consumed by the requested scan, including skips and duplicates. */
+  recordsRead: number
+  /** At least one scan could not reliably reach the end of its source. */
+  incomplete: boolean
 }
 
 /**
@@ -516,9 +520,11 @@ export interface SyncOptions {
   syncEmails?: boolean
   syncAttachments?: boolean
   syncVacancy?: boolean
-  /** Receives the final counts, including partial results when a run fails. */
+  /** Receives the final counts, including incomplete scans and setup failures. */
   report?: (report: BitrixSyncReport) => void
 }
+
+type PendingMemberships = Map<Ref<Doc>, (doc: BitrixSyncDoc) => Promise<void>>
 
 interface SyncOptionsExtra {
   ownerTypeValues: BitrixOwnerType[]
@@ -526,7 +532,7 @@ interface SyncOptionsExtra {
   allMappings: FindResult<BitrixEntityMapping>
   userList: Map<string, PersonId>
   outcome: BitrixSyncReport
-  activeRecords: Set<string>
+  activeRecords: Map<string, PendingMemberships>
 }
 
 interface EntitySyncResult {
@@ -539,7 +545,7 @@ interface EntitySyncResult {
  * @public
  */
 export async function performSynchronization (ops: SyncOptions): Promise<BitrixSyncDoc[]> {
-  const outcome: BitrixSyncReport = { synchronized: 0, failed: 0 }
+  const outcome: BitrixSyncReport = { synchronized: 0, failed: 0, recordsRead: 0, incomplete: false }
   try {
     const commentFields = await ops.bitrixClient.call(BitrixEntityType.Comment + '.fields', {})
 
@@ -576,7 +582,11 @@ export async function performSynchronization (ops: SyncOptions): Promise<BitrixS
       allMappings,
       userList,
       outcome,
-      activeRecords: new Set()
+      activeRecords: new Map(),
+      monitor: (total) => {
+        outcome.recordsRead++
+        ops.monitor(total)
+      }
     })
     return result.documents
   } catch (err) {
@@ -587,7 +597,10 @@ export async function performSynchronization (ops: SyncOptions): Promise<BitrixS
   }
 }
 
-async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<EntitySyncResult> {
+async function doPerformSync (
+  ops: SyncOptions & SyncOptionsExtra,
+  onActiveContact?: (memberships: PendingMemberships) => void
+): Promise<EntitySyncResult> {
   const run: EntitySyncResult = { documents: [], sourceComplete: false, recordsRead: 0 }
 
   try {
@@ -595,9 +608,11 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
       return run
     }
     const initialOffset = ops.skip ?? 0
-    let processed = initialOffset
+    let offset = initialOffset
     let sourceTotal: number | undefined
-    const limit = Math.floor(ops.limit)
+    let consistent = true
+    let reachedEnd = false
+    const limit = Number.isFinite(ops.limit) ? Math.floor(ops.limit) : 0
     const seenIds = new Set<string>()
 
     const sel = ['*', 'UF_*', 'EMAIL', 'IM', 'WEB']
@@ -613,12 +628,27 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
       const q: Record<string, any> = {
         select: sel,
         order: { ID: ops.direction },
-        start: processed
+        start: offset
       }
       if (ops.extraFilter !== undefined) {
         q.filter = ops.extraFilter
       }
-      const result = await ops.bitrixClient.call(ops.mapping.type + '.list', q)
+      let result: Awaited<ReturnType<BitrixClient['call']>>
+      try {
+        result = await ops.bitrixClient.call(ops.mapping.type + '.list', q)
+      } catch (err) {
+        console.error('Failed to read Bitrix page', err)
+        break
+      }
+      if (!Array.isArray(result?.result)) break
+      if (
+        !Number.isSafeInteger(result.total) ||
+        result.total < 0 ||
+        (sourceTotal !== undefined && result.total !== sourceTotal)
+      ) {
+        consistent = false
+      }
+      sourceTotal = result.total
 
       const fields = ops.mapping.$lookup?.fields as BitrixFieldMapping[]
 
@@ -628,33 +658,45 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
       const records = toProcess.slice(0, remaining)
 
       const existingDocuments = await ops.client.findAll<Doc>(ops.mapping.ofClass, {
-        [bitrix.mixin.BitrixSyncDoc + '.bitrixId']: { $in: records.map((it) => `${it.ID as string}`) },
+        [bitrix.mixin.BitrixSyncDoc + '.bitrixId']: { $in: records.map((it) => String(it?.ID)) },
         [bitrix.mixin.BitrixSyncDoc + '.type']: ops.mapping.type
       })
       const defaultCategories = await ops.client.findAll(tags.class.TagCategory, {
         default: true
       })
+      const seenBeforePage = seenIds.size
       for (const r of records) {
-        const id = String(r.ID)
-        if (seenIds.has(id)) throw new Error('Bitrix returned a duplicate record while paging')
-        seenIds.add(id)
         run.recordsRead++
+        ops.monitor(result.total)
+        if ((typeof r?.ID !== 'string' || r.ID.trim().length === 0) && !Number.isSafeInteger(r?.ID)) {
+          consistent = false
+          ops.outcome.failed++
+          continue
+        }
+        const id = String(r.ID)
+        if (seenIds.has(id)) {
+          consistent = false
+          continue
+        }
+        seenIds.add(id)
+        const recordKey = JSON.stringify([ops.mapping.type, id])
+        const pending = ops.activeRecords.get(recordKey)
+        if (pending !== undefined) {
+          if (onActiveContact !== undefined) onActiveContact(pending)
+          else ops.outcome.failed++
+          continue
+        }
         const existingDoc = existingDocuments.find(
           (it) => ops.client.getHierarchy().as(it, bitrix.mixin.BitrixSyncDoc).bitrixId === id
         )
         if (existingDoc !== undefined) {
           const bd = ops.client.getHierarchy().as(existingDoc, bitrix.mixin.BitrixSyncDoc)
           if (bd.syncTime !== undefined && bd.syncTime + (ops.syncPeriod ?? defaultSyncPeriod) > syncTime) {
-            ops.monitor?.(result.total)
             continue
           }
         }
-        const recordKey = JSON.stringify([ops.mapping.type, id])
-        if (ops.activeRecords.has(recordKey)) {
-          ops.outcome.failed++
-          continue
-        }
-        ops.activeRecords.add(recordKey)
+        const memberships = new Map<Ref<Doc>, (doc: BitrixSyncDoc) => Promise<void>>()
+        ops.activeRecords.set(recordKey, memberships)
         try {
           const res = await convert(
             ops.client,
@@ -682,9 +724,7 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
                   mapping: m,
                   skip: 0,
                   extraFilter: { ID: r.bitrixId },
-                  monitor: (total) => {
-                    console.log('total', total)
-                  }
+                  monitor: () => {}
                 })
                 const d = nested.documents.find((doc) => doc.bitrixId === r.bitrixId)
                 if (d !== undefined) {
@@ -716,7 +756,14 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
             }
           }
 
-          ops.monitor?.(result.total)
+          for (const addMember of memberships.values()) {
+            try {
+              await addMember(res.document)
+            } catch (err) {
+              ops.outcome.failed++
+              console.error('Failed to add Bitrix organization member', err)
+            }
+          }
 
           if (ops.mapping.type === BitrixEntityType.Company) {
             // We need to perform contact mapping if they are defined.
@@ -746,34 +793,29 @@ async function doPerformSync (ops: SyncOptions & SyncOptionsExtra): Promise<Enti
         }
       }
 
-      // Keep confirmed writes from this page even if its pagination metadata prevents cleanup.
-      if (
-        !Number.isSafeInteger(result.total) ||
-        result.total < 0 ||
-        (sourceTotal !== undefined && result.total !== sourceTotal)
-      ) {
-        throw new Error('Bitrix returned an inconsistent pagination total')
-      }
-      sourceTotal = result.total
-      const pageEnd = processed + toProcess.length
+      const pageEnd = offset + toProcess.length
       if (result.next === undefined) {
-        const startedPastEnd = processed === initialOffset && toProcess.length === 0 && processed > sourceTotal
-        if (pageEnd !== sourceTotal && !startedPastEnd) {
-          throw new Error('Bitrix returned a terminal page that does not match the pagination total')
-        }
-        run.sourceComplete = initialOffset === 0 && toProcess.length <= remaining
+        const startedPastEnd = offset === initialOffset && toProcess.length === 0 && offset > sourceTotal
+        reachedEnd = toProcess.length <= remaining && (pageEnd === sourceTotal || startedPastEnd)
         break
       }
-      if (toProcess.length === 0) {
-        throw new Error('Bitrix returned an empty page with a continuation offset')
+      if (
+        seenIds.size === seenBeforePage ||
+        !Number.isSafeInteger(result.next) ||
+        result.next <= offset ||
+        result.next !== pageEnd
+      ) {
+        break
       }
-      if (!Number.isSafeInteger(result.next) || result.next !== pageEnd || result.next >= sourceTotal) {
-        throw new Error('Bitrix returned an invalid pagination offset')
-      }
-      processed = result.next
+      // The cursor can remain usable even when the reported total has become stale.
+      if (result.next >= sourceTotal) consistent = false
+      offset = result.next
     }
+    run.sourceComplete = initialOffset === 0 && consistent && reachedEnd
+    if (!consistent || !reachedEnd) ops.outcome.incomplete = true
   } catch (err) {
     ops.outcome.failed++
+    ops.outcome.incomplete = true
     console.error(err)
   }
   return run
@@ -785,34 +827,35 @@ async function performOrganizationContactSynchronization (
     res: ConvertResult
   }
 ): Promise<void> {
-  const contacts = await doPerformSync({
-    ...ops,
-    skip: 0,
-    extraFilter: { COMPANY_ID: extra.res.document.bitrixId },
-    monitor: (total) => {
-      console.log('total', total)
+  const organization = extra.res.document
+  const deferred = new Set<PendingMemberships>()
+  const contacts = await doPerformSync(
+    {
+      ...ops,
+      skip: 0,
+      extraFilter: { COMPANY_ID: organization.bitrixId },
+      monitor: () => {}
+    },
+    (memberships) => deferred.add(memberships)
+  )
+  const existingMembers = await ops.client.findAll(contact.class.Member, { attachedTo: organization._id })
+  const addMember = async (doc: BitrixSyncDoc): Promise<void> => {
+    const member = doc._id as unknown as Ref<Contact>
+    const existing = existingMembers.findIndex((entry) => entry.contact === member)
+    if (existing !== -1) {
+      existingMembers.splice(existing, 1)
+      return
     }
-  })
-  const existingMembers = await ops.client.findAll(contact.class.Member, {
-    attachedTo: extra.res.document._id
-  })
-  for (const c of contacts.documents) {
-    const ex = existingMembers.findIndex((e) => e.contact === (c._id as unknown as Ref<Contact>))
-    if (ex === -1) {
-      await ops.client.addCollection(
-        contact.class.Member,
-        extra.res.document.space,
-        extra.res.document._id,
-        extra.res.document._class,
-        'members',
-        {
-          contact: c._id as unknown as Ref<Contact>
-        }
-      )
-    } else {
-      // remove from list
-      existingMembers.splice(ex, 1)
-    }
+    await ops.client.addCollection(contact.class.Member, organization.space, organization._id, organization._class, 'members', {
+      contact: member
+    })
+  }
+  for (const doc of contacts.documents) {
+    await addMember(doc)
+  }
+  // An ancestor cannot finish writing until this scan returns.
+  for (const memberships of deferred) {
+    memberships.set(organization._id, addMember)
   }
   // Every source contact must have a confirmed local ID before removing unmatched members.
   if (contacts.sourceComplete && contacts.documents.length === contacts.recordsRead) {

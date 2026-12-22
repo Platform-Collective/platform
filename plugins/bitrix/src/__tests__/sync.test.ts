@@ -153,7 +153,7 @@ it('only reports confirmed records and keeps a failed write out of the known tag
 
   expect(records.map(({ bitrixId }) => bitrixId)).toEqual(['second'])
   expect(monitor).toHaveBeenCalledTimes(2)
-  expect(report).toHaveBeenCalledWith({ synchronized: 1, failed: 1 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 1, failed: 1, recordsRead: 2, incomplete: false })
   expect(knownTags.slice(0, 2)).toEqual([[], []])
 })
 
@@ -172,7 +172,7 @@ it('counts a nested page failure and preserves existing organization members', a
 
   expect(remove).not.toHaveBeenCalled()
   expect(addCollection).toHaveBeenCalledTimes(1)
-  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 1 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 0, recordsRead: 1, incomplete: true })
 })
 
 it('preserves organization members when the contact limit cuts into the final page', async () => {
@@ -188,7 +188,7 @@ it('preserves organization members when the contact limit cuts into the final pa
   expect(remove).not.toHaveBeenCalled()
   expect(addCollection).toHaveBeenCalledTimes(100)
   expect(commit).toHaveBeenCalledTimes(101)
-  expect(report).toHaveBeenCalledWith({ synchronized: 101, failed: 0 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 101, failed: 0, recordsRead: 1, incomplete: true })
 })
 
 it('starts reconciliation at the first page even when the parent starts later', async () => {
@@ -208,7 +208,7 @@ it('reports when setup aborts before reading records', async () => {
   call.mockRejectedValueOnce(new Error('Source unavailable'))
 
   await expect(performSynchronization(ops)).rejects.toThrow('Source unavailable')
-  expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1, recordsRead: 0, incomplete: false })
 })
 
 it('sets a nested reference only after the referenced write is confirmed', async () => {
@@ -223,12 +223,12 @@ it('sets a nested reference only after the referenced write is confirmed', async
   await performSynchronization(ops)
 
   expect(setReference).not.toHaveBeenCalled()
-  expect(report).toHaveBeenLastCalledWith({ synchronized: 1, failed: 1 })
+  expect(report).toHaveBeenLastCalledWith({ synchronized: 1, failed: 1, recordsRead: 1, incomplete: false })
 
   await performSynchronization(ops)
 
   expect(setReference).toHaveBeenCalledWith('huly-target')
-  expect(report).toHaveBeenLastCalledWith({ synchronized: 2, failed: 0 })
+  expect(report).toHaveBeenLastCalledWith({ synchronized: 2, failed: 0, recordsRead: 1, incomplete: false })
 })
 
 it('preserves existing organization members if a contact write fails on an exhausted source', async () => {
@@ -244,7 +244,7 @@ it('preserves existing organization members if a contact write fails on an exhau
 
   expect(remove).not.toHaveBeenCalled()
   expect(addCollection).toHaveBeenCalledTimes(1)
-  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 1 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 1, recordsRead: 1, incomplete: false })
 })
 
 it('preserves members and adds confirmed contacts when the total drops between pages', async () => {
@@ -262,7 +262,7 @@ it('preserves members and adds confirmed contacts when the total drops between p
 
   expect(remove).not.toHaveBeenCalled()
   expect(addCollection.mock.calls.map((args) => args[5])).toEqual([{ contact: 'huly-A' }, { contact: 'huly-B' }])
-  expect(report).toHaveBeenCalledWith({ synchronized: 3, failed: 1 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 3, failed: 0, recordsRead: 1, incomplete: true })
 })
 
 it('removes only unmatched members after a stable contiguous multi-page scan', async () => {
@@ -280,11 +280,13 @@ it('removes only unmatched members after a stable contiguous multi-page scan', a
   expect(call).toHaveBeenCalledWith('crm.contact.list', expect.objectContaining({ start: 2 }))
   expect(remove.mock.calls).toEqual([[{ contact: 'previous-contact' }]])
   expect(addCollection).toHaveBeenCalledTimes(2)
-  expect(report).toHaveBeenCalledWith({ synchronized: 4, failed: 0 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 4, failed: 0, recordsRead: 1, incomplete: false })
 })
 
 it.each([
   { name: 'a gap in the reported offset', first: page(['A'], 2, 3), second: page(['C'], undefined, 3), calls: 1 },
+  { name: 'a stalled continuation', first: page(['A'], 0, 3), second: page(['C'], undefined, 3), calls: 1 },
+  { name: 'a repeated page', first: page(['A'], 1, 3), second: page(['A'], 2, 3), calls: 2 },
   { name: 'an empty continuation', first: page(['A'], 1, 4), second: page([], 2, 4), calls: 2 },
   { name: 'a terminal shortfall', first: page(['A'], 1, 3), second: page([], undefined, 3), calls: 2 }
 ])('reports $name and preserves existing members', async ({ first, second, calls }) => {
@@ -304,7 +306,7 @@ it.each([
   await performSynchronization(ops)
 
   expect(contactCalls).toBe(calls)
-  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 1 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 2, failed: 0, recordsRead: 1, incomplete: true })
   expect(remove).not.toHaveBeenCalled()
   expect(addCollection).toHaveBeenCalledTimes(1)
 })
@@ -317,7 +319,7 @@ it('reports a terminal shortfall even when it consumes the entire write budget',
 
   await performSynchronization({ ...ops, limit: 1 })
 
-  expect(report).toHaveBeenCalledWith({ synchronized: 1, failed: 1 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 1, failed: 0, recordsRead: 1, incomplete: true })
   expect(commit).toHaveBeenCalledTimes(1)
 })
 
@@ -336,7 +338,7 @@ it('reports progress for a fresh mapped document and reuses its ID when it becom
 
   expect(await performSynchronization(ops)).toEqual([])
   expect(monitor).toHaveBeenCalledWith(1)
-  expect(report).toHaveBeenLastCalledWith({ synchronized: 0, failed: 0 })
+  expect(report).toHaveBeenLastCalledWith({ synchronized: 0, failed: 0, recordsRead: 1, incomplete: false })
   expect(commit).not.toHaveBeenCalled()
 
   mapped.syncTime = 0
@@ -344,7 +346,7 @@ it('reports progress for a fresh mapped document and reuses its ID when it becom
 
   expect(records.map(({ _id }) => _id)).toEqual([mapped._id])
   expect(commit).toHaveBeenCalledTimes(1)
-  expect(report).toHaveBeenLastCalledWith({ synchronized: 1, failed: 0 })
+  expect(report).toHaveBeenLastCalledWith({ synchronized: 1, failed: 0, recordsRead: 1, incomplete: false })
 })
 
 it('uses the single available attempt when the first row write is rejected', async () => {
@@ -356,7 +358,7 @@ it('uses the single available attempt when the first row write is rejected', asy
 
   expect(await performSynchronization({ ...ops, limit: 1 })).toEqual([])
   expect(commit).toHaveBeenCalledTimes(1)
-  expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1 })
+  expect(report).toHaveBeenCalledWith({ synchronized: 0, failed: 1, recordsRead: 1, incomplete: true })
 })
 
 it('resolves the public document sync without a value and reports a confirmed write', async () => {
