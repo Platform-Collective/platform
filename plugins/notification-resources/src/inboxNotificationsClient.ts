@@ -288,14 +288,14 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
     }
   }
 
-  private getBulkContexts (scope?: readonly Ref<DocNotifyContext>[]): DocNotifyContext[] {
+  private getBulkContexts (scope?: ReadonlyArray<Ref<DocNotifyContext>>): DocNotifyContext[] {
     const contexts = get(this.contexts)
     if (scope === undefined) return contexts
     const ids = new Set(scope)
     return contexts.filter(({ _id }) => ids.has(_id))
   }
 
-  async archiveAllNotifications (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+  async archiveAllNotifications (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
     if (scope?.length === 0) return
 
     const ops = getClient().apply(undefined, 'archiveAllNotifications', true)
@@ -326,7 +326,7 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
     }
   }
 
-  async readAllNotifications (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+  async readAllNotifications (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
     if (scope?.length === 0) return
 
     const ops = getClient().apply(undefined, 'readAllNotifications', true)
@@ -354,7 +354,7 @@ export class InboxNotificationsClientImpl implements InboxNotificationsClient {
     }
   }
 
-  async unreadAllNotifications (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+  async unreadAllNotifications (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
     if (scope?.length === 0) return
 
     const ops = getClient().apply(undefined, 'unreadAllNotifications', true)

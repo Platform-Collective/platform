@@ -319,7 +319,7 @@ export async function unpinDocNotifyContext (object: DocNotifyContext): Promise<
   })
 }
 
-export async function archiveAll (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+export async function archiveAll (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
 
   if (scope?.length === 0) return
@@ -345,13 +345,13 @@ export async function archiveAll (scope?: readonly Ref<DocNotifyContext>[]): Pro
   )
 }
 
-export async function readAll (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+export async function readAll (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
 
   await client.readAllNotifications(scope)
 }
 
-export async function unreadAll (scope?: readonly Ref<DocNotifyContext>[]): Promise<void> {
+export async function unreadAll (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
 
   await client.unreadAllNotifications(scope)

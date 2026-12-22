@@ -108,7 +108,12 @@ function fixture (
         ActivityInboxNotification: activityClass,
         CommonInboxNotification: 'common'
       },
-      string: {}
+      string: {
+        ArchiveAllConfirmationTitle: 'all-title',
+        ArchiveAllConfirmationMessage: 'all-message',
+        ArchiveFilteredConfirmationTitle: 'filtered-title',
+        ArchiveFilteredConfirmationMessage: 'filtered-message'
+      }
     },
     notificationId: 'notification'
   })
@@ -167,23 +172,15 @@ function fixture (
     getCurrentLocation: () => route,
     navigate: jest.fn(),
     restoreLocation: jest.fn(),
-    showPopup: (_component: unknown, { action, ...text }: { action: () => Promise<void> }) => {
+    showPopup: async (_component: unknown, { action, ...text }: { action: () => Promise<void> }) => {
       confirmations.push(text)
-      return action()
+      await action()
     }
   })
   modules.set('@hcengineering/view', { default: { icon: {}, mixin: {}, string: {} }, decodeObjectURI: () => [] })
   modules.set('@hcengineering/view-resources', {})
   modules.set(resolve(__dirname, 'plugin'), {
-    default: {
-      string: {
-        ArchiveAllConfirmationTitle: 'all-title',
-        ArchiveAllConfirmationMessage: 'all-message',
-        ArchiveFilteredConfirmationTitle: 'filtered-title',
-        ArchiveFilteredConfirmationMessage: 'filtered-message'
-      },
-      class: { ActivityInboxNotification: activityClass, CommonInboxNotification: 'common' }
-    }
+    default: { string: {}, class: { ActivityInboxNotification: activityClass, CommonInboxNotification: 'common' } }
   })
   const groupedList = widget('grouped-list', '<script>export let data</script><div data-visible-count={data.size} />')
   modules.set(resolve(__dirname, 'components/inbox/InboxGroupedListView.svelte'), { default: groupedList })
@@ -243,7 +240,7 @@ test.each(actions)(
   '%s only writes deliveries and timestamps in the selected contexts',
   async (_label, action, viewed, next) => {
     const { client, records, update } = fixture(viewed)
-    const execute: (scope?: readonly Ref<DocNotifyContext>[]) => Promise<void> = client[action].bind(client)
+    const execute: (scope?: ReadonlyArray<Ref<DocNotifyContext>>) => Promise<void> = client[action].bind(client)
     await execute([visible._id])
 
     expect(records[0]).toMatchObject(next)
@@ -258,7 +255,7 @@ test.each(actions)(
 
 test.each(actions)('%s leaves everything unchanged when the filtered list is empty', async (_label, action, viewed) => {
   const { client, records, update } = fixture(viewed)
-  const execute: (scope?: readonly Ref<DocNotifyContext>[]) => Promise<void> = client[action].bind(client)
+  const execute: (scope?: ReadonlyArray<Ref<DocNotifyContext>>) => Promise<void> = client[action].bind(client)
   await execute([])
 
   expect(records).toEqual(records.map((record) => ({ ...record, isViewed: viewed, archived: false })))

@@ -21,7 +21,7 @@
   import notification from '../../plugin'
   import { archiveAll, readAll, unreadAll } from '../../utils'
 
-  export let filteredContexts: readonly Ref<DocNotifyContext>[] | undefined = undefined
+  export let filteredContexts: ReadonlyArray<Ref<DocNotifyContext>> | undefined = undefined
 
   async function onSelect(id?: 'archive' | 'read' | 'unread'): Promise<void> {
     if (id == null || filteredContexts?.length === 0) return
