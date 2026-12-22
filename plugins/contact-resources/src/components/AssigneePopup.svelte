@@ -76,7 +76,7 @@
   let selection = 0
   let list: ListView
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: Contact | null | undefined, changeContent: void }>()
   const client = getClient()
   const query = createQuery()
   $: compact = checkAdaptiveMatching($deviceOptionsStore.size, 'sm')
@@ -240,7 +240,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y-no-static-element-interactions -->
+<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <div
   class="selectPopup"
   bind:this={popupElement}
@@ -305,12 +305,12 @@
             </div>
             {#if allowDeselect && selected}
               {#if loading && obj._id === selected}
-                <Spinner size={'small'} />
+                <Spinner size="small" />
               {:else}
                 <div class="check">
                   {#if obj._id === selected}
                     <div use:tooltip={{ label: titleDeselect ?? presentation.string.Deselect }}>
-                      <Icon icon={IconCheck} size={'small'} />
+                      <Icon icon={IconCheck} size="small" />
                     </div>
                   {/if}
                 </div>

@@ -73,7 +73,7 @@
 
   const icon = IconPerson
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ change: Ref<Person> | null | undefined }>()
 
   let selected: Person | undefined
   let container: HTMLElement
@@ -230,7 +230,7 @@
             <div class="flex-presenter not-selected" class:cursor-default={readonly}>
               {#if icon}
                 <div class="icon w-4 flex-no-shrink" class:small-gap={size === 'inline' || size === 'small'}>
-                  <Icon {icon} size={'small'} />
+                  <Icon {icon} size="small" />
                 </div>
               {/if}
               <div class="label no-underline">
@@ -242,7 +242,7 @@
         {#if selected && showNavigate}
           <ActionIcon
             icon={view.icon.Open}
-            size={'small'}
+            size="small"
             action={() => {
               if (selected) {
                 openDoc(client.getHierarchy(), selected)

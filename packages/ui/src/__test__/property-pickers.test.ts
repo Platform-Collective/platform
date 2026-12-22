@@ -9,12 +9,29 @@ const ui = resolve(__dirname, '..')
 const contacts = resolve(ui, '../../../plugins/contact-resources/src/components')
 const people = [{ _id: 'one', name: 'First person' }]
 
-function fixture (width: number) {
+type OptionResult = typeof people & { total: number }
+
+interface PickerFixture {
+  findAll: jest.Mock<Promise<OptionResult>, []>
+  liveResult: jest.Mock<OptionResult, []>
+  publishLiveResult: (rows: OptionResult) => void
+  mountPicker: (props?: Record<string, unknown>) => MountedComponent
+  mountTrigger: () => MountedComponent
+  flush: () => Promise<void>
+  resize: (width: number) => void
+  destroy: () => void
+}
+
+function fixture (width: number): PickerFixture {
   const runtime = componentRuntime()
   const { modules, load, evaluate, tick } = runtime
   const storePath = resolve(dirname(require.resolve('svelte/package.json')), 'src/runtime/store/index.js')
   const { writable } = load(storePath) as { writable: <T>(value: T) => Writable<T> }
-  const device = (docWidth: number) => ({ docWidth, size: docWidth < 768 ? 'sm' : 'xl', isMobile: false })
+  const device = (docWidth: number): { docWidth: number, size: string, isMobile: boolean } => ({
+    docWidth,
+    size: docWidth < 768 ? 'sm' : 'xl',
+    isMobile: false
+  })
   const deviceOptionsStore = writable(device(width))
   const component = (name: string, markup: string): unknown => evaluate(markup, resolve(ui, name + '.svelte')).default
   const empty = component('empty', '')
@@ -30,10 +47,10 @@ function fixture (width: number) {
   const user = component('user', '<script>export let value;</script>{value.name}')
   const strings = new Proxy({}, { get: (_, key) => String(key) })
   const plugin = { default: { mixin: { Employee: 'Employee' }, string: strings, icon: {} } }
-  const result = () => Object.assign([...people], { total: people.length })
+  const result = (): OptionResult => Object.assign([...people], { total: people.length })
   const findAll = jest.fn(async () => result())
   const liveResult = jest.fn(result)
-  let publishLiveResult: ((rows: ReturnType<typeof result>) => void) | undefined
+  let publishLiveResult: ((rows: OptionResult) => void) | undefined
   const client = { getHierarchy: () => ({}), client: { findAll } }
   const mounted = new Set<MountedComponent>()
   const mount = (Component: ComponentConstructor, props: Record<string, unknown> = {}): MountedComponent => {
@@ -56,8 +73,9 @@ function fixture (width: number) {
   })
   modules.set('@hcengineering/platform', {
     getEmbeddedLabel: (value: string) => value,
-    translateCB: (value: string, _params: unknown, _language: string, publish: (value: string) => void) =>
+    translateCB: (value: string, _params: unknown, _language: string, publish: (value: string) => void) => {
       publish(value)
+    }
   })
   modules.set('@hcengineering/theme', { themeStore: writable({ language: 'en' }) })
   modules.set('@hcengineering/presentation', {
@@ -65,9 +83,11 @@ function fixture (width: number) {
     getClient: () => client,
     reduceCalls: (fn: unknown) => fn,
     createQuery: () => ({
-      query: (_class: unknown, _query: unknown, publish: (rows: ReturnType<typeof result>) => void) => {
+      query: (_class: unknown, _query: unknown, publish: (rows: OptionResult) => void) => {
         publishLiveResult = publish
-        queueMicrotask(() => publish(liveResult()))
+        queueMicrotask(() => {
+          publish(liveResult())
+        })
         return true
       }
     })
@@ -145,11 +165,13 @@ function fixture (width: number) {
   return {
     findAll,
     liveResult,
-    publishLiveResult: (rows: ReturnType<typeof result>) => publishLiveResult?.(rows),
+    publishLiveResult: (rows: OptionResult) => publishLiveResult?.(rows),
     mountPicker,
     mountTrigger,
     flush,
-    resize: (width: number) => deviceOptionsStore.set(device(width)),
+    resize: (width: number) => {
+      deviceOptionsStore.set(device(width))
+    },
     destroy: () => {
       for (const instance of mounted) instance.$destroy()
     }
