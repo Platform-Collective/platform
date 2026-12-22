@@ -827,7 +827,7 @@
       if (shouldSaveDraft) draftController.save(object)
       let saved: Issue | undefined
       let result: CommitResult | undefined
-      let denied: PlatformError | undefined
+      let denied: Error | undefined
       submitted = true
       try {
         result = await operations.commit()
