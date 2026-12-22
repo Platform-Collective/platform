@@ -483,7 +483,6 @@ describe('the activity feed in the mobile panel', () => {
     jest.advanceTimersByTime(150)
     await settle()
 
-    const first = scroller.querySelector(`#${TARGET}`)
     const second = scroller.querySelector(`#${OTHER_TARGET}`)
     expect(second).toBe(document.activeElement)
     expect(mockScrolledIntoView).toEqual([second])
@@ -495,6 +494,7 @@ describe('the activity feed in the mobile panel', () => {
 
     openIssue('WS-7', TARGET)
     await settle()
+    const first = scroller.querySelector(`#${TARGET}`)
     expect(first).toBe(document.activeElement)
     expect(mockScrolledIntoView).toEqual([second, first])
   })
