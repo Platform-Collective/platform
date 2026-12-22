@@ -144,6 +144,7 @@ async function notify (
   control: TriggerControl,
   request: ActionRequest,
   issue: Issue,
+  space: Space,
   originTx: TxCUD<Doc>,
   receiverPerson: Ref<Person>,
   typeId: Ref<NotificationType>,
@@ -152,7 +153,7 @@ async function notify (
   allowAuthor = false
 ): Promise<Tx[]> {
   const receiver = await receiverInfo(control, receiverPerson)
-  if (receiver === undefined) return []
+  if (receiver === undefined || !(await hasWorkspaceProjectAccess(control.ctx, space, receiver.account))) return []
   if (!allowAuthor && receiver.socialIds.includes(originTx.modifiedBy)) return []
 
   const type = control.modelDb.findAllSync(notification.class.NotificationType, { _id: typeId })[0]
@@ -294,6 +295,7 @@ async function onCreate (
       control,
       canonical,
       issue,
+      space,
       tx,
       request.requester,
       actionRequest.ids.ResponseGiven,
@@ -353,6 +355,7 @@ async function onCreate (
       control,
       canonical,
       issue,
+      space,
       tx,
       request.assignee,
       actionRequest.ids.ResponseRequested,
@@ -401,6 +404,7 @@ async function onReply (
         control,
         request,
         target.issue,
+        target.space,
         tx,
         request.requester,
         actionRequest.ids.ResponseGiven,
