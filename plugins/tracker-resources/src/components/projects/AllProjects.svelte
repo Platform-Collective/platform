@@ -98,6 +98,7 @@
   let resizeAriaLabel = ''
   let normalizingPreference: Ref<ViewletPreference> | undefined
   let preferenceWrites = Promise.resolve()
+  let pendingColumnWrites = 0
   const columnPreferencePolicy = { getId: projectColumnId, normalize: normalizeProjectColumns }
   $: translateCB(createLabel, {}, $themeStore.language, (value) => {
     createTitle = value
@@ -246,6 +247,7 @@
     selectedViewlet: Viewlet,
     update: (config: ProjectColumn[]) => ProjectColumn[]
   ): void {
+    pendingColumnWrites++
     preferenceWrites = preferenceWrites
       .then(async () => {
         const identity = { attachedTo: selectedViewlet._id, space: core.space.Workspace }
@@ -275,6 +277,9 @@
         }
       })
       .catch(showError)
+      .finally(() => {
+        pendingColumnWrites--
+      })
   }
 
   function saveColumnWidth(attribute: AttributeModel, width: number): void {
@@ -382,6 +387,7 @@
         {viewlet}
         showViewOptions={grouped || compact}
         showConfigureColumns={!grouped && !compact}
+        disableConfigureColumns={pendingColumnWrites > 0}
         {columnPreferencePolicy}
         defaultConfig={viewlet?.config}
       />

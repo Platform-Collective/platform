@@ -63,6 +63,7 @@
    * ViewOptions and the standard column config has no effect there.
    */
   export let showConfigureColumns: boolean = true
+  export let disableConfigureColumns: boolean = false
 
   let btn: HTMLButtonElement
   let pressed: boolean = false
@@ -95,7 +96,7 @@
        from the sibling ViewOptionsButton (which keeps "Customize view"). -->
     <ButtonIcon
       icon={view.icon.Configure}
-      {disabled}
+      disabled={disabled || disableConfigureColumns}
       {kind}
       size={'small'}
       {pressed}
