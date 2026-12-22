@@ -44,7 +44,7 @@
     />
   </div>
   <span class="overflow-label label flex-row-center flex-nowrap {kind}">
-    {#if value.reportedTime > 0 || childReportTime > 0}
+    {#if value.reportedTime !== 0 || childReportTime !== 0}
       {#if childReportTime}
         {@const rchildReportTime = childReportTime}
         {@const reportDiff = floorFractionDigits(rchildReportTime - value.reportedTime, 3)}
