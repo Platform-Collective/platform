@@ -368,6 +368,7 @@ services:
     ports:
       - 4007:4004
     environment:
+      - SECRET=secret
       - STATS_URL=http://huly.local:4901
   fulltext:
     image: platformcollective/fulltext
