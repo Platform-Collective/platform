@@ -26,7 +26,7 @@ jest.mock('@hcengineering/platform', () => {
   const platform = jest.requireActual('@hcengineering/platform')
   return {
     ...platform,
-    getMetadata: (key: string) => key === 'setting:metadata:WorkspaceThemes' ? mockCatalog : platform.getMetadata(key)
+    getMetadata: (key: string) => (key === 'setting:metadata:WorkspaceThemes' ? mockCatalog : platform.getMetadata(key))
   }
 })
 jest.mock('@hcengineering/setting', () => ({
@@ -86,8 +86,12 @@ jest.mock('../../../../packages/ui/src/popups', () => ({
   closePopup: () => {
     mockClosePopup()
   },
-  showPopup: (Popup: ComponentType, props: Record<string, unknown>, anchor: HTMLElement,
-    onClose: (result: unknown) => void) => {
+  showPopup: (
+    Popup: ComponentType,
+    props: Record<string, unknown>,
+    anchor: HTMLElement,
+    onClose: (result: unknown) => void
+  ) => {
     mockPopup = new Popup({ target: document.body, props })
     mockPopup.$on('close', (event: CustomEvent) => {
       mockClosePopup()
