@@ -15,6 +15,7 @@
 import { type Blob, type Ref } from '@hcengineering/core'
 import { HocuspocusProvider, type HocuspocusProviderConfiguration } from '@hocuspocus/provider'
 import { type Provider } from './types'
+import { UnsavedChanges } from './unsaved'
 
 export type HocuspocusCollabProviderConfiguration = HocuspocusProviderConfiguration &
   Required<Pick<HocuspocusProviderConfiguration, 'token'>> &
@@ -28,6 +29,10 @@ export interface HocuspocusCollabProviderURLParameters {
 
 export class HocuspocusCollabProvider extends HocuspocusProvider implements Provider {
   readonly loaded: Promise<void>
+  private readonly unsaved = new UnsavedChanges()
+  readonly unsavedChanges = this.unsaved.pending
+  readonly saveDelayed = this.unsaved.delayed
+  private closing = false
 
   constructor (configuration: HocuspocusCollabProviderConfiguration) {
     const parameters: Record<string, any> = {}
@@ -48,7 +53,42 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
     })
   }
 
+  documentUpdateHandler (update: Uint8Array, origin: unknown): void {
+    if (origin === this) return
+    // Readers cannot save anything. Their editor only normalizes the content locally.
+    if (this.authorizedScope !== 'readonly') this.unsaved.add()
+
+    if (this.configuration.websocketProvider.webSocket?.readyState === WebSocket.OPEN) {
+      super.documentUpdateHandler(update, origin)
+    } else {
+      // The handshake after a reconnect sends all missing changes at once. Queueing them here as well would add
+      // confirmations the counter does not expect, and it would report changes as saved too early.
+      this.incrementUnsyncedChanges()
+    }
+  }
+
+  decrementUnsyncedChanges (): void {
+    super.decrementUnsyncedChanges()
+    if (this.unsyncedChanges > 0) {
+      this.unsaved.progress()
+      return
+    }
+    this.unsaved.clear()
+    if (this.closing) this.shutdown()
+  }
+
   destroy (): void {
+    if (!this.unsaved.isPending) {
+      this.shutdown()
+      return
+    }
+    if (this.closing) return
+    // The editor is closed, but the server does not have its last changes yet. Stay connected until it does.
+    this.closing = true
+    this.awareness?.setLocalState(null)
+  }
+
+  private shutdown (): void {
     super.destroy()
     this.configuration.websocketProvider.disconnect()
   }

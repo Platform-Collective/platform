@@ -17,12 +17,14 @@ import { type Blob, type CollaborativeDoc, type Ref, generateId } from '@hcengin
 import { encodeDocumentId } from '@hcengineering/collaborator-client'
 import { OK, Severity, Status, getMetadata, setPlatformStatus } from '@hcengineering/platform'
 import presentation from '@hcengineering/presentation'
+import { desktopPlatform } from '@hcengineering/ui'
 import { Doc as Ydoc } from 'yjs'
 
 import plugin from '../plugin'
 
 import { HocuspocusCollabProvider } from './hocuspocus'
 import { type Provider } from './types'
+import { warnBeforeUnload } from './unsaved'
 
 /** After idle/tab sleep the WS often closes with 1006; Hocuspocus reconnects. Defer user-visible errors. */
 const COLLABORATOR_RECONNECT_GRACE_MS = 5000
@@ -70,6 +72,9 @@ export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content
       }
     }
   })
+
+  // Electron does not ask. It would keep the window open without a word, so the user could not quit.
+  if (!desktopPlatform) warnBeforeUnload(provider.unsavedChanges)
 
   const baseDestroy = provider.destroy.bind(provider)
   provider.destroy = (): void => {

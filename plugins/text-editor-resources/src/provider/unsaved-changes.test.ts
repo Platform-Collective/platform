@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import { createDecoder, readVarString, readVarUint, readVarUint8Array } from 'lib0/decoding'
+import {
+  createEncoder,
+  type Encoder,
+  toUint8Array,
+  writeVarInt,
+  writeVarString,
+  writeVarUint,
+  writeVarUint8Array
+} from 'lib0/encoding'
+import { type Readable } from 'svelte/store'
+import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector } from 'yjs'
+
+import { type Provider } from './types'
+import { createRemoteProvider } from './utils'
+
+// The provider and its protocol are real. Only the network and the server behind it are replaced.
+const mockUi = { desktopPlatform: false }
+jest.mock('@hcengineering/ui', () => ({
+  get desktopPlatform () {
+    return mockUi.desktopPlatform
+  }
+}))
+jest.mock('@hcengineering/core', () => ({ generateId: () => 'guid-1' }))
+jest.mock('@hcengineering/collaborator-client', () => ({ encodeDocumentId: () => 'doc' }))
+jest.mock('@hcengineering/presentation', () => ({
+  __esModule: true,
+  default: { metadata: { Token: 'token', CollaboratorUrl: 'url', WorkspaceUuid: 'workspace' } }
+}))
+jest.mock('@hcengineering/platform', () => ({
+  OK: {},
+  Severity: { ERROR: 'ERROR' },
+  Status: class {},
+  getMetadata: (key: string) => (key === 'url' ? 'ws://collaborator.invalid' : key),
+  setPlatformStatus: jest.fn()
+}))
+jest.mock('../plugin', () => ({ __esModule: true, default: { string: {} } }))
+
+const Message = { Sync: 0, Auth: 2, SyncStatus: 8 }
+const Sync = { Step1: 0, Step2: 1 }
+
+class Server {
+  doc = new Doc()
+  online = true
+  scope: 'read-write' | 'readonly' = 'read-write'
+  /** Time until an answer arrives. */
+  latency = 10
+  sockets = new Set<FakeSocket>()
+
+  text (): string {
+    return this.doc.getText('content').toString()
+  }
+
+  goOffline (): void {
+    this.online = false
+    for (const socket of [...this.sockets]) socket.drop()
+  }
+
+  receive (socket: FakeSocket, data: Uint8Array): void {
+    const decoder = createDecoder(data)
+    readVarString(decoder)
+    const type = readVarUint(decoder)
+    if (type === Message.Auth) {
+      this.reply(socket, Message.Auth, (encoder) => {
+        writeVarUint(encoder, 2)
+        writeVarString(encoder, this.scope)
+      })
+    } else if (type === Message.Sync) {
+      const step = readVarUint(decoder)
+      const payload = readVarUint8Array(decoder)
+      if (step === Sync.Step1) {
+        const missing = encodeStateAsUpdate(this.doc, payload)
+        const state = encodeStateVector(this.doc)
+        this.reply(socket, Message.Sync, (encoder) => {
+          writeVarUint(encoder, Sync.Step2)
+          writeVarUint8Array(encoder, missing)
+        })
+        this.reply(socket, Message.Sync, (encoder) => {
+          writeVarUint(encoder, Sync.Step1)
+          writeVarUint8Array(encoder, state)
+        })
+      } else {
+        const applied = this.scope !== 'readonly'
+        if (applied) applyUpdate(this.doc, payload)
+        this.reply(socket, Message.SyncStatus, (encoder) => {
+          writeVarInt(encoder, applied ? 1 : 0)
+        })
+      }
+    }
+  }
+
+  private reply (socket: FakeSocket, type: number, write: (encoder: Encoder) => void): void {
+    const encoder = createEncoder()
+    writeVarString(encoder, 'doc')
+    writeVarUint(encoder, type)
+    write(encoder)
+    const data = toUint8Array(encoder)
+    setTimeout(() => {
+      if (socket.readyState === FakeSocket.OPEN) socket.dispatch('message', { data })
+    }, this.latency)
+  }
+}
+
+let server: Server
+
+class FakeSocket {
+  static readonly OPEN = 1
+  readyState = 0
+  private readonly handlers = new Map<string, Set<(event: object) => void>>()
+
+  constructor () {
+    setTimeout(() => {
+      if (server.online) {
+        server.sockets.add(this)
+        this.readyState = FakeSocket.OPEN
+        this.dispatch('open', {})
+      } else {
+        this.drop()
+      }
+    }, 0)
+  }
+
+  addEventListener (name: string, handler: (event: object) => void): void {
+    this.handlers.set(name, (this.handlers.get(name) ?? new Set()).add(handler))
+  }
+
+  removeEventListener (name: string, handler: (event: object) => void): void {
+    this.handlers.get(name)?.delete(handler)
+  }
+
+  dispatch (name: string, event: object): void {
+    for (const handler of [...(this.handlers.get(name) ?? [])]) handler(event)
+  }
+
+  send (data: Uint8Array): void {
+    server.receive(this, data)
+  }
+
+  close (): void {
+    this.readyState = 3
+    server.sockets.delete(this)
+  }
+
+  drop (): void {
+    this.close()
+    this.dispatch('close', { code: 1006 })
+  }
+}
+
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+const originalWebSocket = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket')
+const opened: Provider[] = []
+
+function restore (name: string, descriptor: PropertyDescriptor | undefined): void {
+  if (descriptor !== undefined) Object.defineProperty(globalThis, name, descriptor)
+  else Reflect.deleteProperty(globalThis, name)
+}
+
+async function wait (ms: number): Promise<void> {
+  await jest.advanceTimersByTimeAsync(ms)
+}
+
+async function open (): Promise<{ provider: Provider, type: (text: string) => void }> {
+  const doc = new Doc()
+  const provider = createRemoteProvider(doc, {} as any, null)
+  opened.push(provider)
+  await wait(100)
+  await provider.loaded
+  const text = doc.getText('content')
+  return {
+    provider,
+    type: (value) => {
+      text.insert(text.length, value)
+    }
+  }
+}
+
+function asksBeforeLeaving (): boolean {
+  const event = new Event('beforeunload', { cancelable: true })
+  Object.defineProperty(event, 'returnValue', { value: true, writable: true })
+  window.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
+function noticeOf (provider: Provider): Readable<boolean> | undefined {
+  return Reflect.get(provider, 'saveDelayed')
+}
+
+/** Records every value of the notice, starting with the current one. */
+function recordNotice (provider: Provider): boolean[] {
+  const values: boolean[] = []
+  noticeOf(provider)?.subscribe((value) => values.push(value))
+  return values
+}
+
+beforeEach(() => {
+  jest.useFakeTimers()
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  server = new Server()
+  mockUi.desktopPlatform = false
+  Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: new EventTarget() })
+  Object.defineProperty(globalThis, 'WebSocket', { configurable: true, writable: true, value: FakeSocket })
+})
+
+afterEach(async () => {
+  // Everything has to be saved, so that no document keeps its warning for the next test.
+  server.online = true
+  server.scope = 'read-write'
+  await wait(60000)
+  for (const provider of opened.splice(0)) void provider.destroy()
+  jest.clearAllTimers()
+  jest.useRealTimers()
+  jest.restoreAllMocks()
+  restore('window', originalWindow)
+  restore('WebSocket', originalWebSocket)
+})
+
+describe('text typed while the connection is lost', () => {
+  it('asks before the page is left until the server has the text', async () => {
+    const { type } = await open()
+    server.goOffline()
+    type('offline')
+    await wait(1000)
+    expect(asksBeforeLeaving()).toBe(true)
+
+    server.online = true
+    await wait(60000)
+    expect(server.text()).toBe('offline')
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
+  it('asks again when the connection is lost a second time', async () => {
+    const { type } = await open()
+    server.goOffline()
+    for (const letter of 'first') type(letter)
+    server.online = true
+    await wait(60000)
+    expect(server.text()).toBe('first')
+
+    server.goOffline()
+    type(' second')
+    await wait(1000)
+    expect(asksBeforeLeaving()).toBe(true)
+  })
+
+  it('does not ask without unsaved text', async () => {
+    const { type } = await open()
+    expect(asksBeforeLeaving()).toBe(false)
+    type('online')
+    await wait(100)
+    expect(server.text()).toBe('online')
+    expect(asksBeforeLeaving()).toBe(false)
+    server.goOffline()
+    await wait(20000)
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
+  it('does not ask a reader, whose editor only changes the local copy', async () => {
+    server.scope = 'readonly'
+    const { type } = await open()
+    type('normalized')
+    await wait(10000)
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
+  it('does not block the desktop window, which could not ask', async () => {
+    mockUi.desktopPlatform = true
+    const { type } = await open()
+    server.goOffline()
+    type('offline')
+    await wait(1000)
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
+  it('is still sent when the editor was closed meanwhile', async () => {
+    const { provider, type } = await open()
+    server.goOffline()
+    type('offline')
+    void provider.destroy()
+    await wait(1000)
+    expect(asksBeforeLeaving()).toBe(true)
+
+    server.online = true
+    await wait(60000)
+    expect(server.text()).toBe('offline')
+    expect(server.sockets.size).toBe(0)
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+})
+
+describe('notice about unsaved text', () => {
+  it('appears after a delay and disappears when the server has all the text', async () => {
+    const { provider, type } = await open()
+    const values = recordNotice(provider)
+    server.goOffline()
+    for (const letter of 'offline') type(letter)
+    await wait(4900)
+    expect(values).toEqual([false])
+    await wait(200)
+    expect(values).toEqual([false, true])
+
+    const textWhenHidden: string[] = []
+    noticeOf(provider)?.subscribe((value) => {
+      if (!value) textWhenHidden.push(server.text())
+    })
+    server.online = true
+    await wait(60000)
+    expect(values).toEqual([false, true, false])
+    expect(textWhenHidden).toEqual(['offline'])
+  })
+
+  it('stays hidden during a short interruption', async () => {
+    const { provider, type } = await open()
+    const values = recordNotice(provider)
+    server.goOffline()
+    type('offline')
+    await wait(500)
+    server.online = true
+    await wait(20000)
+    expect(server.text()).toBe('offline')
+    expect(values).toEqual([false])
+  })
+
+  it('stays hidden while the user keeps typing over a slow connection', async () => {
+    server.latency = 300
+    const { provider, type } = await open()
+    await wait(2000)
+    const values = recordNotice(provider)
+    for (let i = 0; i < 100; i++) {
+      type('a')
+      await wait(100)
+    }
+    expect(values).toEqual([false])
+  })
+})

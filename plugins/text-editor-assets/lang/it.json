@@ -82,6 +82,7 @@
     "ConvertToEmbedPreview": "Mostra come anteprima del contenuto",
     "UnableToLoadEmbeddedContent": "Impossibile caricare l'anteprima del link a causa delle impostazioni dei permessi o di contenuto non supportato",
     "CannotConnectToCollaborationService": "Impossibile connettersi al servizio di collaborazione",
+    "ChangesNotSavedYet": "Connessione interrotta. Le ultime modifiche non sono ancora state salvate. Tieni aperta questa finestra finché questo messaggio non scompare.",
     "SourceURL": "URL di origine",
     "SelectedDocuments": "Documenti selezionati ({count, plural, =1 {1 elemento} other {# elementi}})",
     "LatestVersion": "Ultima",

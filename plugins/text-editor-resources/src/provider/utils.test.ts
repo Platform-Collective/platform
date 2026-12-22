@@ -48,6 +48,8 @@ jest.mock('@hcengineering/collaborator-client', () => {
   return { encodeDocumentId }
 })
 
+jest.mock('@hcengineering/ui', () => ({ desktopPlatform: false }))
+
 jest.mock('../plugin', () => ({
   __esModule: true,
   default: {
@@ -60,6 +62,7 @@ jest.mock('../plugin', () => ({
 jest.mock('./hocuspocus', () => ({
   HocuspocusCollabProvider: class {
     destroy: () => void
+    unsavedChanges = { subscribe: () => () => {} }
 
     constructor (config: any) {
       lastConfig = config

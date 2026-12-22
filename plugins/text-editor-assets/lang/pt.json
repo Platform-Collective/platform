@@ -82,6 +82,7 @@
     "ConvertToEmbedPreview": "Mostrar como pré-visualização de conteúdo",
     "UnableToLoadEmbeddedContent": "Não foi possível carregar a pré-visualização do link devido às permissões ou a conteúdo não suportado",
     "CannotConnectToCollaborationService": "Não foi possível conectar ao serviço de colaboração",
+    "ChangesNotSavedYet": "Ligação interrompida. As suas últimas alterações ainda não foram guardadas. Mantenha esta janela aberta até esta mensagem desaparecer.",
     "SourceURL": "URL de origem",
     "SelectedDocuments": "Documentos selecionados ({count, plural, =1 {1 item} other {# itens}})",
     "LatestVersion": "Mais recente",
