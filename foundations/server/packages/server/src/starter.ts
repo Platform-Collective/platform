@@ -1,3 +1,5 @@
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 export interface ServerEnv {
   dbUrl: string
   mongoUrl?: string
@@ -32,11 +34,7 @@ export function serverConfigFromEnv (): ServerEnv {
     process.exit(1)
   }
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.log('Please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   const frontUrl = process.env.FRONT_URL
   if (frontUrl === undefined) {

@@ -33,7 +33,7 @@
 
   import view from '@hcengineering/view'
   import TextEditor from './TextEditor.svelte'
-  import { defaultRefActions, getModelRefActions } from './editor/actions'
+  import { emojiRefAction, getModelRefActions, mentionRefAction } from './editor/actions'
   import Send from './icons/Send.svelte'
   import { EditorKitOptions } from '../kits/editor-kit'
 
@@ -50,6 +50,8 @@
   export let haveAttachment = false
   export let placeholder: IntlString | undefined = undefined
   export let extraActions: RefAction[] = []
+  // Lets a consumer swap the emoji button for another picker (the chat input uses the emoji/GIF picker)
+  export let emojiAction: RefAction | undefined = undefined
   export let loading: boolean = false
   export let focusable: boolean = false
   export let noborder: boolean = false
@@ -113,14 +115,16 @@
     }
   }
 
-  let actions: RefAction[] = defaultRefActions.concat(...extraActions).sort((a, b) => a.order - b.order)
+  let actions: RefAction[] = [mentionRefAction, emojiAction ?? emojiRefAction]
+    .concat(...extraActions)
+    .sort((a, b) => a.order - b.order)
   let modelActions: RefAction[] = []
 
   void getModelRefActions().then((actions) => {
     modelActions = actions
   })
 
-  $: actions = defaultRefActions
+  $: actions = [mentionRefAction, emojiAction ?? emojiRefAction]
     .concat(...extraActions)
     .concat(...modelActions)
     .sort((a, b) => a.order - b.order)
@@ -235,19 +239,21 @@
         {/if}
       </div>
 
-      {#if showCancel && showSend}
-        <div class="buttons-group {shrinkButtons ? 'xxsmall-gap' : 'xsmall-gap'}">
-          <Button
-            {loading}
-            icon={IconClose}
-            iconProps={{ size: buttonSize }}
-            kind={kindCancel}
-            size={buttonSize}
-            showTooltip={{
-              label: labelCancel ?? view.string.Cancel
-            }}
-            on:click={onCancel}
-          />
+      {#if showSend}
+        <div class="buttons-group send-actions {shrinkButtons ? 'xxsmall-gap' : 'xsmall-gap'}">
+          {#if showCancel}
+            <Button
+              {loading}
+              icon={IconClose}
+              iconProps={{ size: buttonSize }}
+              kind={kindCancel}
+              size={buttonSize}
+              showTooltip={{
+                label: labelCancel ?? view.string.Cancel
+              }}
+              on:click={onCancel}
+            />
+          {/if}
           <Button
             {loading}
             disabled={!canSubmit}
@@ -261,20 +267,6 @@
             on:click={submit}
           />
         </div>
-      {/if}
-      {#if showSend && !showCancel}
-        <Button
-          {loading}
-          disabled={!canSubmit}
-          icon={iconSend ?? Send}
-          iconProps={{ size: buttonSize }}
-          kind={kindSend}
-          size={buttonSize}
-          showTooltip={{
-            label: labelSend ?? textEditor.string.Send
-          }}
-          on:click={submit}
-        />
       {/if}
     </div>
   {/if}
@@ -312,6 +304,26 @@
 
   .buttons-panel {
     flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
     padding: 0.325rem 0.75rem;
+
+    .buttons-group {
+      display: flex;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .send-actions {
+      justify-content: flex-end;
+      margin-inline-start: auto;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .buttons-panel :global(button) {
+      min-width: 44px;
+      min-height: 44px;
+    }
   }
 </style>

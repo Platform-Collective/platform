@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import platform, { type Plugin, addLocation, addStringsLoader, platformId } from '@hcengineering/platform'
+import platform, { addLocation, addStringsLoader, platformId } from '@hcengineering/platform'
 import * as PlatformLang from '@hcengineering/platform/lang'
 
 import { activityId } from '@hcengineering/activity'
@@ -208,9 +208,14 @@ import * as AiAssistantLang from '@hcengineering/ai-assistant-assets/lang'
 import '@hcengineering/rating-assets'
 import * as RatingLang from '@hcengineering/rating-assets/lang'
 
-import { coreId } from '@hcengineering/core'
+import { coreId, type BrandingTheme } from '@hcengineering/core'
 import * as CoreLang from '@hcengineering/core/lang'
-import presentation, { loadServerConfig, createFileStorage, presentationId } from '@hcengineering/presentation'
+import presentation, {
+  loadServerConfig,
+  createFileStorage,
+  presentationId,
+  normalizeBrandingThemes
+} from '@hcengineering/presentation'
 
 import { setMetadata } from '@hcengineering/platform'
 import { DEFAULT_LANGUAGES, initializeLanguage, initThemeStore, setDefaultLanguage } from '@hcengineering/theme'
@@ -276,6 +281,7 @@ export interface Config {
 }
 
 export interface Branding {
+  themes?: BrandingTheme[]
   title?: string
   links?: Array<{
     rel: string
@@ -421,7 +427,7 @@ function configureI18n(): void {
   addStringsLoader(ratingId, RatingLang.loadLang)
 }
 
-export async function configurePlatform() {
+export async function configurePlatform(): Promise<void> {
   setMetadata(platform.metadata.LoadHelper, async (loader) => {
     for (let i = 0; i < 5; i++) {
       try {
@@ -739,7 +745,7 @@ export async function configurePlatform() {
 
   setMetadata(client.metadata.FilterModel, 'ui')
   setMetadata(client.metadata.ExtraFilter, disabledFeatures)
-  setMetadata(client.metadata.ExtraPlugins, ['preference' as Plugin, pulseId as Plugin])
+  setMetadata(client.metadata.ExtraPlugins, [preferenceId, pulseId])
   setMetadata(login.metadata.TransactorOverride, config.TRANSACTOR_OVERRIDE)
 
   // Use binary response transfer for faster performance and small transfer sizes.
@@ -761,6 +767,7 @@ export async function configurePlatform() {
 
   setMetadata(setting.metadata.DefaultInviteRole, myBranding.defaultInviteRole)
   setMetadata(setting.metadata.DefaultInviteLinkGeneratorRoles, myBranding.inviteLinkGeneratorRoles)
+  setMetadata(setting.metadata.WorkspaceThemes, normalizeBrandingThemes(myBranding.themes, window.location.origin))
 
   try {
     const parsed = JSON.parse(config.EXCLUDED_APPLICATIONS_FOR_ANONYMOUS ?? '')

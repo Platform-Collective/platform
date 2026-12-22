@@ -14,8 +14,10 @@
 // limitations under the License.
 //
 
+import gifPlugin from '../plugin'
 import {
   DEFAULT_GIF_SETTINGS,
+  isGifAllowedForClass,
   resolveGifSettings,
   GIF_PAGE_SIZE,
   canRemoveGif,
@@ -405,5 +407,33 @@ describe('resolveGifSettings', () => {
       enabled: false,
       autoLoadExternal: true
     })
+  })
+})
+
+describe('isGifAllowedForClass', () => {
+  // A stand-in for Hierarchy.classHierarchyMixin: the nearest class up the parent chain that has the mixin.
+  const parents: Record<string, string | undefined> = { child: 'parent', parent: undefined, other: undefined }
+  const hierarchy = (settings: Record<string, boolean>): any => ({
+    classHierarchyMixin: (_class: string, mixin: string) => {
+      expect(mixin).toBe(gifPlugin.mixin.ClassGifSettings)
+      for (let c: string | undefined = _class; c !== undefined; c = parents[c]) {
+        if (c in settings) return { allowGifs: settings[c] }
+      }
+      return undefined
+    }
+  })
+
+  it('allows GIFs for a class without the mixin', () => {
+    expect(isGifAllowedForClass(hierarchy({}), 'other' as any)).toBe(true)
+  })
+
+  it('follows the mixin on the class and on a parent class', () => {
+    expect(isGifAllowedForClass(hierarchy({ parent: false }), 'parent' as any)).toBe(false)
+    expect(isGifAllowedForClass(hierarchy({ parent: false }), 'child' as any)).toBe(false)
+    expect(isGifAllowedForClass(hierarchy({ parent: false }), 'other' as any)).toBe(true)
+  })
+
+  it('lets a subclass switch GIFs back on', () => {
+    expect(isGifAllowedForClass(hierarchy({ parent: false, child: true }), 'child' as any)).toBe(true)
   })
 })

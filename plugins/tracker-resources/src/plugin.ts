@@ -26,11 +26,18 @@ import {
   type KeyFilter,
   type SortFunc,
   type ViewAction,
+  type ViewActionAvailabilityFunction,
   type ViewQueryAction,
   type Viewlet,
   type ViewletDescriptor
 } from '@hcengineering/view'
 import type { ValueFormatter } from '@hcengineering/converter'
+import type { ActivityMessage } from '@hcengineering/activity'
+import type {
+  MessageAction,
+  MessageActionFunctionResource,
+  MessageActionVisibilityTesterResource
+} from '@hcengineering/communication'
 
 export default mergeIds(trackerId, tracker, {
   viewlet: {
@@ -49,6 +56,11 @@ export default mergeIds(trackerId, tracker, {
     MilestoneCategory: '' as Ref<ObjectSearchCategory>
   },
   string: {
+    CreateIssueFromMessage: '' as IntlString,
+    SourceMessage: '' as IntlString,
+    CopyingAttachments: '' as IntlString,
+    MessageAttachmentsTooLarge: '' as IntlString,
+    MessageAttachmentsNotCopied: '' as IntlString,
     More: '' as IntlString,
     Delete: '' as IntlString,
     Open: '' as IntlString,
@@ -148,6 +160,7 @@ export default mergeIds(trackerId, tracker, {
     AssignedTo: '' as IntlString,
     SubIssues: '' as IntlString,
     SubIssuesList: '' as IntlString,
+    SubIssuesListProgress: '' as IntlString,
     SetParent: '' as IntlString,
     ChangeParent: '' as IntlString,
     RemoveParent: '' as IntlString,
@@ -205,6 +218,7 @@ export default mergeIds(trackerId, tracker, {
     OriginalDescription: '' as IntlString,
 
     TypeIssuePriority: '' as IntlString,
+    TypeMilestoneStatus: '' as IntlString,
     IssueTitlePlaceholder: '' as IntlString,
     SubIssueTitlePlaceholder: '' as IntlString,
     IssueDescriptionPlaceholder: '' as IntlString,
@@ -238,6 +252,8 @@ export default mergeIds(trackerId, tracker, {
     AddIsBlocking: '' as IntlString,
     AddRelatedIssue: '' as IntlString,
     RelatedIssuesNotFound: '' as IntlString,
+    IssueNotFound: '' as IntlString,
+    ShowProjectIssues: '' as IntlString,
     RelatedIssue: '' as IntlString,
     BlockedIssue: '' as IntlString,
     BlockingIssue: '' as IntlString,
@@ -315,6 +331,10 @@ export default mergeIds(trackerId, tracker, {
     PreviousWorkDay: '' as IntlString,
     TimeReportDayTypeLabel: '' as IntlString,
     DefaultAssignee: '' as IntlString,
+    RequireAssignee: '' as IntlString,
+    AssigneeRequired: '' as IntlString,
+    AssigneeRequiredForIssue: '' as IntlString,
+    MoveIssuesFailed: '' as IntlString,
 
     SevenHoursLength: '' as IntlString,
     EightHoursLength: '' as IntlString,
@@ -645,9 +665,18 @@ export default mergeIds(trackerId, tracker, {
     CreateIssueDraft: '' as Metadata<IssueDraft>
   },
   actionImpl: {
-    CopyIssueBranch: '' as ViewAction
+    CopyIssueBranch: '' as ViewAction,
+    CreateIssueFromMessage: '' as ViewAction
+  },
+  messageAction: {
+    CreateIssue: '' as Ref<MessageAction>
+  },
+  messageActionImpl: {
+    CreateIssue: '' as MessageActionFunctionResource
   },
   function: {
+    CanCreateIssueFromMessage: '' as Resource<ViewActionAvailabilityFunction<ActivityMessage>>,
+    CanCreateIssueFromCommunicationMessage: '' as MessageActionVisibilityTesterResource,
     IssueTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
     IssueIdentifierProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
     ComponentTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
