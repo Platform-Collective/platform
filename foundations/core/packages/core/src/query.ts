@@ -56,7 +56,8 @@ export function normalizeIdQuery<T extends Doc> (query: DocumentQuery<T>): Norma
   }
   if (!changed) return { query, empty: false }
   if (Object.keys(normalized).length === 0) {
-    const { _id, ...rest } = query
+    const rest: DocumentQuery<T> = { ...query }
+    delete rest._id
     return { query: rest, empty: false }
   }
   return { query: { ...query, _id: normalized }, empty: false }
