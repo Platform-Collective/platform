@@ -111,10 +111,20 @@ export async function fillIssueForm (page: Page, props: IssueProps): Promise<voi
   }
 }
 
+export async function fillRequiredAssignee (page: Page): Promise<void> {
+  const editor = page.locator('form[id="tracker:string:NewIssue"] #assignee-editor')
+  if (await editor.getByTestId('missing-assignee').isVisible()) {
+    await editor.getByRole('button').click()
+    await page.locator('div.selectPopup div.list-item').first().click()
+    await expect(editor.getByTestId('missing-assignee')).toBeHidden()
+  }
+}
+
 export async function createIssue (page: Page, props: IssueProps): Promise<void> {
   await page.waitForSelector('span:has-text("Default")')
   await page.click('button:has-text("New issue")')
   await fillIssueForm(page, props)
+  await fillRequiredAssignee(page)
   await page.click('form button:has-text("Create issue")')
   await page.waitForSelector('form.antiCard', { state: 'detached' })
 }
@@ -150,6 +160,7 @@ export async function createMilestone (page: Page, milestoneName: string): Promi
 export async function createSubissue (page: Page, props: IssueProps): Promise<void> {
   await page.click('button:has-text("Add sub-issue")')
   await fillIssueForm(page, props)
+  await fillRequiredAssignee(page)
   await page.click('button:has-text("Create issue")')
 }
 

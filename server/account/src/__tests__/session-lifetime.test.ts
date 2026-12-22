@@ -8,7 +8,7 @@ import {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
-import { decodeToken, generateToken } from '@hcengineering/server-token'
+import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
 import { authenticator } from 'otplib'
 
 import { createWorkspace, leaveWorkspace, verify2fa } from '../operations'
@@ -57,6 +57,7 @@ function makeDb (): AccountDB {
 describe('bounded provider sessions', () => {
   beforeEach(() => {
     setMetadata(accountPlugin.metadata.Transactors, 'ws://localhost:3333')
+    setMetadata(serverToken.metadata.Secret, 'test-secret')
   })
 
   afterEach(() => {

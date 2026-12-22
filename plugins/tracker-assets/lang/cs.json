@@ -93,6 +93,7 @@
     "OpenParent": "Otevřít nadřazený úkol",
     "SubIssues": "Podúkoly",
     "SubIssuesList": "Podúkoly ({subIssues})",
+    "SubIssuesListProgress": "Podúkoly ({completed}/{total})",
     "OpenSubIssues": "Otevřít podúkoly",
     "AddSubIssues": "Přidat podúkol",
     "BlockedBy": "Blokováno",
@@ -281,6 +282,10 @@
     "PreviousWorkDay": "Předchozí pracovní den",
     "TimeReportDayTypeLabel": "Vyberte typ pracovního dne",
     "DefaultAssignee": "Výchozí přiřazení úkolů",
+    "RequireAssignee": "Vyžadovat přiřazení",
+    "AssigneeRequired": "Přiřazení je povinné.",
+    "AssigneeRequiredForIssue": "Přiřaďte řešitele úkolu {issue}.",
+    "MoveIssuesFailed": "Úkoly se nepodařilo přesunout. Nastavení projektu se mohlo změnit; zkuste to znovu.",
 
     "SevenHoursLength": "Sedm hodin",
     "EightHoursLength": "Osm hodin",

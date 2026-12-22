@@ -14,7 +14,8 @@
 // limitations under the License.
 //
 
-import type { Blob, Ref } from '@hcengineering/core'
+import type { Blob, Class, Doc, Hierarchy, Ref } from '@hcengineering/core'
+import gifPlugin from './plugin'
 import type {
   GifGridPage,
   GifPickerResult,
@@ -48,6 +49,18 @@ export function filenameToKeywords (filename: string): string[] {
     .split(/[\s._\-+()[\]{}]+/)
     .map((part) => part.trim().toLowerCase())
     .filter((part) => part.length > 0)
+}
+
+/**
+ * Whether chat inputs on objects of this class offer GIFs. The nearest class in the hierarchy
+ * that carries the ClassGifSettings mixin decides, and the default is yes.
+ * @public
+ */
+export function isGifAllowedForClass (
+  hierarchy: Pick<Hierarchy, 'classHierarchyMixin'>,
+  _class: Ref<Class<Doc>>
+): boolean {
+  return hierarchy.classHierarchyMixin(_class, gifPlugin.mixin.ClassGifSettings)?.allowGifs ?? true
 }
 
 /** @public */

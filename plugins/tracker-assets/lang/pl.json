@@ -95,6 +95,7 @@
     "OpenParent": "Otwórz zagadnienie nadrzędne",
     "SubIssues": "Podzagadnienia",
     "SubIssuesList": "Podzagadnienia ({subIssues})",
+    "SubIssuesListProgress": "Podzagadnienia ({completed}/{total})",
     "OpenSubIssues": "Otwórz podzagadnienia",
     "AddSubIssues": "Dodaj podzagadnienie",
     "BlockedBy": "Blokowane przez",
@@ -288,6 +289,10 @@
     "PreviousWorkDay": "Poprzedni dzień roboczy",
     "TimeReportDayTypeLabel": "Wybierz typ dnia raportu czasu pracy",
     "DefaultAssignee": "Domyślny odpowiedzialny za zadania",
+    "RequireAssignee": "Wymagaj osoby przypisanej",
+    "AssigneeRequired": "Osoba przypisana jest wymagana.",
+    "AssigneeRequiredForIssue": "Przypisz osobę do {issue}.",
+    "MoveIssuesFailed": "Nie udało się przenieść zadań. Ustawienia projektu mogły się zmienić; spróbuj ponownie.",
 
     "SevenHoursLength": "Siedem godzin",
     "EightHoursLength": "Osiem godzin",

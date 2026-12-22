@@ -28,7 +28,7 @@ import serverClientPlugin from '@hcengineering/server-client'
 import { QueueTopic, type PlatformQueue, type QueueWorkspaceMessage } from '@hcengineering/server-core'
 import serverNotification from '@hcengineering/server-notification'
 import { createStorageFromConfig, storageConfigFromEnv } from '@hcengineering/server-storage'
-import serverToken from '@hcengineering/server-token'
+import serverToken, { requireTokenSecret } from '@hcengineering/server-token'
 import toolPlugin from '@hcengineering/server-tool'
 import { WorkspaceWorker, type WorkspaceOperation } from './service'
 
@@ -101,11 +101,7 @@ export function serveWorkspaceAccount (
     process.exit(1)
   }
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.log('Please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   const waitTimeout = parseInt(process.env.WAIT_TIMEOUT ?? '5000')
 

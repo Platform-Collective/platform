@@ -45,8 +45,27 @@ export class TokenError extends Error {
   }
 }
 
+const requireSecret = (secret: string): string => {
+  if (secret.trim() === '') {
+    throw new TokenError('Token secret is not configured')
+  }
+  return secret
+}
+
+/** Require a configured token secret before starting a service. */
+export function requireTokenSecret (secret: string | undefined, variable = 'SECRET'): string {
+  if (secret == null || secret.trim() === '') {
+    throw new TokenError(`${variable} must be set to a non-empty value`)
+  }
+  return secret
+}
+
 const getSecret = (): string => {
-  return getMetadata(serverPlugin.metadata.Secret) ?? 'secret'
+  const secret = getMetadata(serverPlugin.metadata.Secret)
+  if (secret == null || secret.trim() === '') {
+    throw new TokenError('Token secret is not configured')
+  }
+  return secret
 }
 
 /**
@@ -107,7 +126,7 @@ export function generateToken (
       exp,
       nbf
     },
-    secret ?? getSecret()
+    secret === undefined ? getSecret() : requireSecret(secret)
   )
 }
 
@@ -116,7 +135,7 @@ export function generateToken (
  */
 export function decodeToken (token: string, verify: boolean = true, secret?: string): Token {
   try {
-    return decode(token, secret ?? getSecret(), !verify)
+    return decode(token, secret === undefined ? getSecret() : requireSecret(secret), !verify)
   } catch (err: any) {
     throw new TokenError(err.message)
   }
