@@ -204,12 +204,12 @@ describe('LiveQuery', () => {
   it('hands the call site of an ID constraint without a value to the subscription', async () => {
     const q = createQuery(true)
     function requestFromComponent (): void {
-      q.query(core.class.Doc, { _id: undefined, name: 'M' } as any, () => {})
+      q.query(core.class.Doc, { _id: undefined, name: 'M' }, () => {})
     }
     requestFromComponent()
     await settle()
     const other = createQuery(true)
-    other.query(core.class.Doc, { name: 'N' } as any, () => {})
+    other.query(core.class.Doc, { name: 'N' }, () => {})
     await settle()
 
     const caller = (name: string): Error | undefined => subscriptions().find((it) => it.query.name === name)?.caller

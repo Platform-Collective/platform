@@ -72,8 +72,8 @@ describe('live ID constraints', () => {
     async function open (): Promise<{ live: LiveQuery, read: jest.SpyInstance, warn: jest.SpyInstance }> {
       const storage = await createClient(connect)
       // Stands for a server that ignores the constraint and returns the whole class.
-      const read = jest.spyOn(storage, 'findAll').mockImplementation(async () => toFindResult([{ ...doc }], 1) as any)
-      jest.spyOn(storage, 'findOne').mockImplementation(async () => ({ ...doc }) as any)
+      const read = jest.spyOn(storage, 'findAll').mockImplementation(async () => toFindResult([{ ...doc }], 1))
+      jest.spyOn(storage, 'findOne').mockImplementation(async () => ({ ...doc }))
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
       return { live: new LiveQuery(storage), read, warn }
     }
