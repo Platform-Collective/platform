@@ -1,20 +1,35 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { IssueDueCalendarRange, Ref } from '@hcengineering/core'
+import type { IntlString } from '@hcengineering/platform'
 import type { FilterMode } from '@hcengineering/view'
 import view from './plugin'
 
 export const issueDueChoices = ['overdue', 'today', 'tomorrow', 'nextThreeDays', 'thisWeek', 'nextWeek'] as const
 export type IssueDueChoice = (typeof issueDueChoices)[number]
 
+type IssueDueMode = readonly [Ref<FilterMode>, IntlString]
+
 export const issueDueModes = {
-  overdue: [view.filter.FilterIssueDueOverdue, view.string.Overdue],
-  today: [view.filter.FilterIssueDueToday, view.string.Today],
-  tomorrow: [view.filter.FilterIssueDueTomorrow, view.string.DueTomorrow],
-  nextThreeDays: [view.filter.FilterIssueDueNextThreeDays, view.string.DueNextThreeDays],
-  thisWeek: [view.filter.FilterIssueDueThisWeek, view.string.ThisWeek],
-  nextWeek: [view.filter.FilterIssueDueNextWeek, view.string.NextWeek]
-} as const
+  get overdue (): IssueDueMode {
+    return [view.filter.FilterIssueDueOverdue, view.string.Overdue]
+  },
+  get today (): IssueDueMode {
+    return [view.filter.FilterIssueDueToday, view.string.Today]
+  },
+  get tomorrow (): IssueDueMode {
+    return [view.filter.FilterIssueDueTomorrow, view.string.DueTomorrow]
+  },
+  get nextThreeDays (): IssueDueMode {
+    return [view.filter.FilterIssueDueNextThreeDays, view.string.DueNextThreeDays]
+  },
+  get thisWeek (): IssueDueMode {
+    return [view.filter.FilterIssueDueThisWeek, view.string.ThisWeek]
+  },
+  get nextWeek (): IssueDueMode {
+    return [view.filter.FilterIssueDueNextWeek, view.string.NextWeek]
+  }
+}
 
 export function canExcludeIssueDueMode (mode: Ref<FilterMode>): boolean {
   return (
