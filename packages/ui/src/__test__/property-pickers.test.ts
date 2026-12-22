@@ -30,8 +30,8 @@ function fixture (width: number) {
   const user = component('user', '<script>export let value;</script>{value.name}')
   const strings = new Proxy({}, { get: (_, key) => String(key) })
   const plugin = { default: { mixin: { Employee: 'Employee' }, string: strings, icon: {} } }
-  const findAll = jest.fn(async () => people)
-  const client = { getHierarchy: () => ({}), findAll }
+  const findAll = jest.fn(async () => Object.assign([...people], { total: people.length }))
+  const client = { getHierarchy: () => ({}), client: { findAll } }
   const mounted = new Set<MountedComponent>()
   const mount = (Component: ComponentConstructor, props: Record<string, unknown> = {}): MountedComponent => {
     const instance = new Component({ target: document.body, props })
@@ -87,6 +87,7 @@ function fixture (width: number) {
     checkAdaptiveMatching: (size: string) => size === 'sm',
     getEventPositionElement: (event: Event) => event.currentTarget,
     getFocusManager: () => undefined,
+    registerFocus: () => ({ idx: -1 }),
     createFocusManager: () => ({ next: jest.fn() }),
     showPopup: (Component: ComponentConstructor, props: Record<string, unknown>, _anchor: unknown,
       onClose: (value: unknown) => void) => {
@@ -178,7 +179,7 @@ test('the compact assignee trigger and open picker keep their state when the vie
 test('a failed assignee option request can be retried from the picker', async () => {
   const f = fixture(390)
   try {
-    f.findAll.mockRejectedValueOnce(new Error('offline'))
+    f.findAll.mockResolvedValueOnce(Object.assign([], { total: -1 }))
     f.mountPicker()
     await f.flush()
 
