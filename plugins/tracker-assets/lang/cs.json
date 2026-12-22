@@ -17,6 +17,7 @@
     "MyIssues": "Mé úkoly",
     "ViewIssue": "Zobrazit úkol",
     "IssueCreated": "Úkol vytvořen",
+    "IssueCreationUnconfirmed": "Nepodařilo se potvrdit, že uložený úkol odpovídá tomuto konceptu. Koncept zůstal otevřený.",
     "Issues": "Úkoly",
     "Views": "Zobrazení",
     "Active": "Aktivní",

@@ -17,6 +17,7 @@
     "MyIssues": "Mis tareas",
     "ViewIssue": "Ver tarea",
     "IssueCreated": "Tarea creada",
+    "IssueCreationUnconfirmed": "No se pudo confirmar que la incidencia guardada coincida con este borrador. El borrador sigue abierto.",
     "Issues": "Tareas",
     "Views": "Vistas",
     "Active": "Activo",

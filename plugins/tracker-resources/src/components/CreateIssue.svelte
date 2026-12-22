@@ -22,6 +22,7 @@
     AccountRole,
     type AttachedData,
     Class,
+    type CommitResult,
     Doc,
     DocData,
     fillDefaults,
@@ -34,7 +35,7 @@
     SortingOrder,
     toIdMap
   } from '@hcengineering/core'
-  import { getResource, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
+  import platform, { getResource, PlatformError, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
   import preference, { SpacePreference } from '@hcengineering/preference'
   import {
     Card,
@@ -85,6 +86,7 @@
   import { ObjectBox } from '@hcengineering/view-resources'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
+  import type { IssueCreationDraft, IssueSentContent } from '../issue-create-progress'
   import { fillIssueDefaults } from '../issue-defaults'
   import {
     findUnassignedDraftChild,
@@ -134,7 +136,7 @@
   let createdIssueId: Ref<Issue> | undefined
   let copyingAttachments: { current: number, total: number } | undefined
   const id: Ref<Issue> = generateId()
-  const draftController = new DraftController<IssueDraft>(
+  const draftController = new DraftController<IssueCreationDraft>(
     shouldSaveDraft ? (mDraftController.getNext() ?? id) : undefined,
     tracker.ids.IssueDraft
   )
@@ -185,7 +187,7 @@
     parentIssue = undefined
   }
 
-  function getDefaultObjectFromDraft(): IssueDraft | undefined {
+  function getDefaultObjectFromDraft(): IssueCreationDraft | undefined {
     if (draft == null) {
       return
     }
@@ -202,7 +204,7 @@
     }
   }
 
-  function getDefaultObject(id: Ref<Issue> | undefined = undefined, ignoreOriginal = false): IssueDraft {
+  function getDefaultObject(id: Ref<Issue> | undefined = undefined, ignoreOriginal = false): IssueCreationDraft {
     const base: IssueDraft = {
       _id: id ?? generateId(),
       title: initialData?.title ?? '',
@@ -494,9 +496,113 @@
     void updateCurrentProjectPref(_space)
   }
 
+  async function findCreatedIssue(sent: IssueSentContent): Promise<Issue | false | undefined> {
+    const stored = await client.findOne(tracker.class.Issue, { _id: sent.id })
+    if (stored === undefined) return undefined
+    if (
+      stored._id !== sent.id ||
+      stored.createdBy !== me.primarySocialId ||
+      stored.space !== sent.project ||
+      stored.title !== sent.title ||
+      stored.identifier !== sent.identifier ||
+      stored.description !== sent.description
+    ) {
+      return false
+    }
+
+    if (sent.attachments.length > 0 || sent.copiedAttachments.length > 0) {
+      const saved = await client.findAll(attachment.class.Attachment, { attachedTo: sent.id })
+      const ids = new Set(saved.map((file) => file._id))
+      const blobs = new Set(saved.map((file) => file.file))
+      if (
+        sent.attachments.some((file) => !ids.has(file._id)) ||
+        sent.copiedAttachments.some((file) => !blobs.has(file.file))
+      ) {
+        return false
+      }
+    }
+    return stored
+  }
+
+  function formValues(): string {
+    const ignored = new Set(['_id', 'sent', 'removedStagedAttachments', 'attachments', 'subIssues'])
+    const values = Object.entries(object).filter(([key]) => !ignored.has(key))
+    values.sort(([left], [right]) => left.localeCompare(right))
+    return JSON.stringify([kind, values])
+  }
+
+  function sameIds(left: readonly string[], right: readonly string[]): boolean {
+    const ids = new Set(right)
+    return left.length === ids.size && left.every((id) => ids.has(id))
+  }
+
+  async function requireMatchingDraft(
+    saved: Issue | false,
+    sent: IssueSentContent,
+    staged: Attachment[]
+  ): Promise<Issue> {
+    if (
+      saved === false ||
+      sent.project !== _space ||
+      sent.values !== formValues() ||
+      !sameIds(sent.sourceAttachments, messageAttachments.map((file) => file.file)) ||
+      !sameIds(sent.attachments.map((file) => file._id), staged.map((file) => file._id))
+    ) {
+      throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
+    }
+    return saved
+  }
+
+  async function finishCreatedIssue(
+    _id: Ref<Issue>,
+    value: DocData<Issue>,
+    project: Project,
+    result?: CommitResult
+  ): Promise<void> {
+    const parents: IssueParentInfo[] = [
+      {
+        parentId: _id,
+        parentTitle: value.title,
+        space: value.parents[0]?.space ?? project._id,
+        identifier: value.identifier
+      },
+      ...value.parents
+    ]
+    await subIssuesComponent.save(parents, _id)
+    addNotification(
+      await translate(tracker.string.IssueCreated, {}, $themeStore.language),
+      value.title,
+      IssueNotification,
+      {
+        issueId: _id,
+        subTitlePostfix: (await translate(tracker.string.CreatedOne, {}, $themeStore.language)).toLowerCase(),
+        issueUrl: generateIssueShortLink(value.identifier)
+      }
+    )
+
+    draftController.remove()
+    descriptionBox?.removeDraft(false)
+    isAssigneeTouched = false
+    const d1 = Date.now()
+    const analyticsProps = await docCreateManager.getAnalyticsProps(project, value)
+    Analytics.handleEvent(TrackerEvents.IssueCreated, {
+      ok: true,
+      id: value.identifier,
+      project: project.identifier,
+      ...analyticsProps
+    })
+    if (result !== undefined) console.log('createIssue measure', result, Date.now() - d1)
+    // Surface the new issue's id so popup callers can wire follow-up
+    // edits (e.g. "Create new parent" needs to set the calling issue's
+    // attachedTo to this newly-created issue's _id). The Card's
+    // okAction-success path will dispatch 'close' shortly; our on:close
+    // handler reads this variable as the close payload.
+    createdIssueId = _id
+  }
+
   async function createIssue(): Promise<void> {
-    const _id: Ref<Issue> = generateId()
     let copiedAttachments: AttachedData<Attachment>[] = []
+    let submitted = false
     let committed = false
     if (
       !canSave ||
@@ -511,20 +617,48 @@
     // TODO: We need a measure client and mark all operations with it as measure under one root,
     // to prevent other operations to infer our measurement.
     try {
+      const previous = object.sent
+      const _id: Ref<Issue> = previous?.id ?? generateId()
+      // The attachment editor consumes its staging queue when it builds the transaction.
+      // Keep those records with the sent attempt so a failed write can stage them again.
+      const staged = new Map(attachments)
+      for (const file of previous?.attachments ?? []) {
+        if (!staged.has(file._id) && object.removedStagedAttachments?.includes(file._id) !== true) {
+          staged.set(file._id, file)
+        }
+      }
+      const stagedFiles = Array.from(staged.values())
+
+      if (previous !== undefined) {
+        const saved = await findCreatedIssue(previous)
+        if (saved !== undefined) {
+          const confirmed = await requireMatchingDraft(saved, previous, stagedFiles)
+          committed = true
+          await finishCreatedIssue(_id, confirmed, currentProject)
+          return
+        }
+      }
+
+      const values = formValues()
+      const sourceAttachments = messageAttachments.map((file) => file.file)
       const targetAssignee = object.assignee
       validateIssueDraftAssignees(currentProject, object)
-      const copied = await copyMessageAttachments(
-        sourceMessageAttachments,
-        messageAttachments,
-        object.description,
-        (current, total) => {
-          copyingAttachments = { current, total }
-        }
-      ).finally(() => {
-        copyingAttachments = undefined
-      })
-      copiedAttachments = copied.attachments
-      const operations = client.apply(undefined, 'tracker.createIssue')
+      const reuseCopies =
+        previous !== undefined && previous.values === values && sameIds(previous.sourceAttachments, sourceAttachments)
+      const copied = reuseCopies
+        ? { attachments: previous.copiedAttachments, description: previous.copiedDescription }
+        : await copyMessageAttachments(
+            sourceMessageAttachments,
+            messageAttachments,
+            object.description,
+            (current, total) => {
+              copyingAttachments = { current, total }
+            }
+          ).finally(() => {
+            copyingAttachments = undefined
+          })
+      if (!reuseCopies) copiedAttachments = copied.attachments
+      const operations = client.apply(_id, 'tracker.createIssue').notMatch(tracker.class.Issue, { _id })
 
       const incResult = await client.updateDoc(
         tracker.class.Project,
@@ -629,7 +763,25 @@
       }
 
       await descriptionBox?.createAttachments(_id, operations)
-      for (const file of copiedAttachments) {
+      if (previous !== undefined) {
+        const queued = new Set(
+          operations.txes.filter((tx) => tx.objectClass === attachment.class.Attachment).map((tx) => tx.objectId)
+        )
+        for (const file of stagedFiles) {
+          if (!queued.has(file._id)) {
+            await operations.addCollection(
+              attachment.class.Attachment,
+              _space,
+              _id,
+              tracker.class.Issue,
+              'attachments',
+              file,
+              file._id
+            )
+          }
+        }
+      }
+      for (const file of copied.attachments) {
         await operations.addCollection(
           attachment.class.Attachment,
           _space,
@@ -639,54 +791,51 @@
           file
         )
       }
-      const result = await operations.commit()
+      const sent: IssueSentContent = {
+        id: _id,
+        project: currentProject._id,
+        title: value.title,
+        identifier: value.identifier,
+        description: value.description,
+        values,
+        attachments: stagedFiles,
+        sourceAttachments,
+        copiedAttachments: copied.attachments,
+        copiedDescription: copied.description
+      }
+      object.sent = sent
+      if (shouldSaveDraft) draftController.save(object)
+      let saved: Issue | undefined
+      let result: CommitResult | undefined
+      submitted = true
+      try {
+        result = await operations.commit()
+      } catch (err: unknown) {
+        if (
+          previous === undefined ||
+          !(err instanceof PlatformError) ||
+          err.status.code !== platform.status.Forbidden
+        ) throw err
+        const found = await findCreatedIssue(previous)
+        if (found === undefined || found === false) throw err
+        object.sent = previous
+        if (shouldSaveDraft) draftController.save(object)
+        saved = await requireMatchingDraft(found, previous, stagedFiles)
+      }
+      if (saved === undefined && result?.result !== true) {
+        const found = previous === undefined ? undefined : await findCreatedIssue(previous)
+        if (previous === undefined || found === undefined) {
+          throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
+        }
+        object.sent = previous
+        if (shouldSaveDraft) draftController.save(object)
+        saved = await requireMatchingDraft(found, previous, stagedFiles)
+      }
       committed = true
 
-      const parents: IssueParentInfo[] =
-        parentIssue != null
-          ? [
-              { parentId: _id, parentTitle: value.title, space: parentIssue.space, identifier },
-              {
-                parentId: parentIssue._id,
-                parentTitle: parentIssue.title,
-                space: parentIssue.space,
-                identifier: parentIssue.identifier
-              },
-              ...parentIssue.parents
-            ]
-          : [{ parentId: _id, parentTitle: value.title, space: _space, identifier }]
-      await subIssuesComponent.save(parents, _id)
-      addNotification(
-        await translate(tracker.string.IssueCreated, {}, $themeStore.language),
-        normalizeIssueTitle(object.title),
-        IssueNotification,
-        {
-          issueId: _id,
-          subTitlePostfix: (await translate(tracker.string.CreatedOne, {}, $themeStore.language)).toLowerCase(),
-          issueUrl: currentProject != null && generateIssueShortLink(value.identifier)
-        }
-      )
-
-      draftController.remove()
-      descriptionBox?.removeDraft(false)
-      isAssigneeTouched = false
-      const d1 = Date.now()
-      const analyticsProps = await docCreateManager.getAnalyticsProps(currentProject, value)
-      Analytics.handleEvent(TrackerEvents.IssueCreated, {
-        ok: true,
-        id: value.identifier,
-        project: currentProject.identifier,
-        ...analyticsProps
-      })
-      console.log('createIssue measure', result, Date.now() - d1)
-      // Surface the new issue's id so popup callers can wire follow-up
-      // edits (e.g. "Create new parent" needs to set the calling issue's
-      // attachedTo to this newly-created issue's _id). The Card's
-      // okAction-success path will dispatch 'close' shortly; our on:close
-      // handler reads this variable as the close payload.
-      createdIssueId = _id
+      await finishCreatedIssue(_id, saved ?? value, currentProject, result)
     } catch (err: any) {
-      if (!committed) {
+      if (!submitted && !committed) {
         await Promise.allSettled(copiedAttachments.map((attachment) => deleteFile(attachment.file)))
       }
       console.error(err)
@@ -1005,6 +1154,11 @@
         on:attach={(ev) => {
           if (ev.detail.action === 'saved') {
             object.attachments = ev.detail.value
+          }
+        }}
+        on:detached={({ detail }) => {
+          if (object.sent?.attachments.some((file) => file._id === detail) === true) {
+            object.removedStagedAttachments = [...(object.removedStagedAttachments ?? []), detail]
           }
         }}
         on:attachments={(ev) => {

@@ -17,6 +17,7 @@
     "MyIssues": "我的问题",
     "ViewIssue": "查看问题",
     "IssueCreated": "问题已创建",
+    "IssueCreationUnconfirmed": "无法确认已保存的问题是否与此草稿一致。草稿仍保持打开。",
     "Issues": "问题",
     "Views": "视图",
     "Active": "活跃",

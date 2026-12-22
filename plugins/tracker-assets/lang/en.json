@@ -17,6 +17,7 @@
     "MyIssues": "My issues",
     "ViewIssue": "View issue",
     "IssueCreated": "Issue Created",
+    "IssueCreationUnconfirmed": "Could not confirm that the saved issue matches this draft. The draft is still open.",
     "Issues": "Issues",
     "Views": "Views",
     "Active": "Active",

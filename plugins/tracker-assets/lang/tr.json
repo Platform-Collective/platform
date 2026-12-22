@@ -17,6 +17,7 @@
     "MyIssues": "Sorunlarım",
     "ViewIssue": "Sorunu görüntüle",
     "IssueCreated": "Sorun Oluşturuldu",
+    "IssueCreationUnconfirmed": "Kaydedilen işin bu taslakla eşleştiği doğrulanamadı. Taslak açık kaldı.",
     "Issues": "Sorunlar",
     "Views": "Görünümler",
     "Active": "Aktif",

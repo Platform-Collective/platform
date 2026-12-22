@@ -17,6 +17,7 @@
     "MyIssues": "Moje zadania",
     "ViewIssue": "Obejrzyj zadanie",
     "IssueCreated": "Zadanie utworzone",
+    "IssueCreationUnconfirmed": "Nie udało się potwierdzić, że zapisane zgłoszenie odpowiada temu szkicowi. Szkic pozostaje otwarty.",
     "Issues": "Zadania",
     "Views": "Widoki",
     "Active": "Aktywne",

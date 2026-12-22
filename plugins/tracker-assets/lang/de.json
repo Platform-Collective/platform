@@ -17,6 +17,7 @@
     "MyIssues": "Meine Aufgaben",
     "ViewIssue": "Aufgabe anzeigen",
     "IssueCreated": "Aufgabe erstellt",
+    "IssueCreationUnconfirmed": "Es ließ sich nicht bestätigen, dass der gespeicherte Vorgang diesem Entwurf entspricht. Der Entwurf bleibt geöffnet.",
     "Issues": "Aufgaben",
     "Views": "Ansichten",
     "Active": "Aktiv",

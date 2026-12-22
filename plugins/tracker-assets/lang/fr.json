@@ -17,6 +17,7 @@
     "MyIssues": "Mes issues",
     "ViewIssue": "Voir l'issue",
     "IssueCreated": "Issue créées",
+    "IssueCreationUnconfirmed": "Impossible de confirmer que le ticket enregistré correspond à ce brouillon. Le brouillon reste ouvert.",
     "Issues": "Issues",
     "Views": "Vues",
     "Active": "Actif",

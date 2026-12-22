@@ -17,6 +17,7 @@
     "MyIssues": "Meus problemas",
     "ViewIssue": "Ver problema",
     "IssueCreated": "Problema criado",
+    "IssueCreationUnconfirmed": "Não foi possível confirmar se a tarefa salva corresponde a este rascunho. O rascunho continua aberto.",
     "Issues": "Problemas",
     "Views": "Visualizações",
     "Active": "Ativo",

@@ -17,6 +17,7 @@
     "MyIssues": "自分のイシュー",
     "ViewIssue": "イシューを表示",
     "IssueCreated": "イシューが作成されました",
+    "IssueCreationUnconfirmed": "保存済みの課題がこの下書きと一致することを確認できませんでした。下書きは開いたままです。",
     "Issues": "イシュー",
     "Views": "ビュー",
     "Active": "アクティブ",
