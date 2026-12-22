@@ -57,7 +57,8 @@
     try {
       const result = await client.findAll(view.class.Viewlet, {
         attachTo: {
-          $in: hierarchy.getDescendants(selectedViewlet.attachTo)
+          $in: hierarchy
+            .getDescendants(selectedViewlet.attachTo)
             .filter((it) => !hierarchy.isMixin(it) || it === selectedViewlet.attachTo)
         },
         variant: selectedViewlet.variant ? selectedViewlet.variant : { $exists: false },
@@ -277,7 +278,9 @@
   ): Array<BuildModelKey | string> {
     const getOrderKey = columnPreferencePolicy?.getId ?? getKey
     const sourceKeys = new Set(sourceConfig.map(getOrderKey).filter((it): it is string => it !== undefined))
-    const previousSourceKeys = new Set(previousSourceConfig.map(getOrderKey).filter((it): it is string => it !== undefined))
+    const previousSourceKeys = new Set(
+      previousSourceConfig.map(getOrderKey).filter((it): it is string => it !== undefined)
+    )
     const targetByKey = new Map<string, Array<{ item: BuildModelKey | string, index: number }>>()
     for (const [index, item] of targetConfig.entries()) {
       const key = getOrderKey(item)
@@ -550,7 +553,6 @@
       await client.remove(preference)
     }
   }
-
 </script>
 
 <div class="selectPopup viewlet-settings" use:resizeObserver={() => dispatch('changeContent')}>
