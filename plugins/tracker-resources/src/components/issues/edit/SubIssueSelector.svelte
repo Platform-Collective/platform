@@ -38,13 +38,14 @@
   export let issue: WithLookup<Issue>
   export let showAncestors: boolean = true
   $: parentIssueId = issue.attachedTo !== tracker.ids.NoParent ? issue.attachedTo : undefined
-  let parentIssues: Issue[] = []
-  $: parentIssue = parentIssues[parentIssues.length - 1]
-  let parentLoadId = 0
-  let previousParentIssueId: Ref<Issue> | undefined
+  $: parentIds = getParentIds(issue, showAncestors)
+  let loadedParents: IdMap<Issue> = new Map()
+  $: parentIssue = parentIssueId !== undefined ? loadedParents.get(parentIssueId) : undefined
+  // The current chain selects the links, so parents loaded for a previous chain stay hidden.
+  $: parentIssues = parentIds.flatMap((id) => loadedParents.get(id) ?? []).reverse()
 
   const subIssuesQuery = createQuery()
-  const parentQuery = createQuery()
+  const parentsQuery = createQuery()
   const client = getClient()
 
   let subIssues: WithLookup<Issue>[] | undefined
@@ -69,38 +70,19 @@
     void openIssue(target)
   }
 
-  async function loadParentIssues(currentIssue: WithLookup<Issue>, includeAncestors: boolean): Promise<void> {
-    const loadId = ++parentLoadId
-    const parents: Issue[] = []
-    const visited = new Set<Ref<Issue>>([currentIssue._id])
-    let currentId: Ref<Issue> | undefined =
-      currentIssue.attachedTo !== tracker.ids.NoParent ? currentIssue.attachedTo : undefined
+  // Nearest parent first, as in `Issue.parents`.
+  function getParentIds(currentIssue: Issue, includeAncestors: boolean): Array<Ref<Issue>> {
+    const directParent = currentIssue.attachedTo
+    if (directParent === tracker.ids.NoParent) return []
 
-    try {
-      while (currentId !== undefined && !visited.has(currentId)) {
-        visited.add(currentId)
-        const parent = await client.findOne(tracker.class.Issue, { _id: currentId })
-        if (loadId !== parentLoadId) return
-        if (parent === undefined) break
-        parents.unshift(parent)
-        if (!includeAncestors) break
-        currentId = parent.attachedTo !== tracker.ids.NoParent ? parent.attachedTo : undefined
-      }
-    } catch {
-      if (loadId === parentLoadId) parentIssues = parents
-      return
-    }
-
-    if (loadId === parentLoadId) parentIssues = parents
+    const chain = (currentIssue.parents ?? []).map((parent) => parent.parentId)
+    // The server refreshes `parents` after a move. Until then it describes the previous parent.
+    if (!includeAncestors || chain[0] !== directParent) return [directParent]
+    return Array.from(new Set(chain)).filter((id) => id !== currentIssue._id)
   }
 
   $: areSubIssuesLoading = !subIssues
   $: if (parentIssueId) {
-    if (parentIssueId !== previousParentIssueId) {
-      previousParentIssueId = parentIssueId
-      parentLoadId++
-      parentIssues = []
-    }
     subIssuesQuery.query(
       tracker.class.Issue,
       { attachedTo: parentIssueId },
@@ -114,23 +96,13 @@
         }
       }
     )
-    const parentQueryChanged = parentQuery.query(
-      tracker.class.Issue,
-      { _id: parentIssueId },
-      () => {
-        void loadParentIssues(issue, showAncestors)
-      },
-      { limit: 1 }
-    )
-    if (!parentQueryChanged) {
-      void loadParentIssues(issue, showAncestors)
-    }
+    parentsQuery.query(tracker.class.Issue, { _id: { $in: parentIds } }, (res) => {
+      loadedParents = toIdMap(res)
+    })
   } else {
     subIssuesQuery.unsubscribe()
-    parentQuery.unsubscribe()
-    previousParentIssueId = undefined
-    parentLoadId++
-    parentIssues = []
+    parentsQuery.unsubscribe()
+    loadedParents = new Map()
     subIssues = []
   }
 

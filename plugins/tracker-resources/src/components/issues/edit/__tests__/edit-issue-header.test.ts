@@ -8,6 +8,7 @@ import SubIssueSelector from '../SubIssueSelector.svelte'
 interface TestIssue {
   _id: string
   attachedTo: string
+  parents: Array<{ parentId: string }>
   identifier: string
   title: string
   status: string
@@ -15,7 +16,7 @@ interface TestIssue {
 }
 
 interface IssueQuery {
-  _id?: string
+  _id?: string | { $in: string[] }
   attachedTo?: string
 }
 
@@ -30,7 +31,7 @@ interface QueryRegistration {
 const noParent = 'NoParent'
 const issues = new Map<string, TestIssue>()
 const queryRegistrations = new Set<QueryRegistration>()
-const deferredParentQueryIds = new Set<string>()
+let deferParentQueries = false
 const mockNavigate = jest.fn()
 const mockIssueLinkFragmentProvider = jest.fn()
 const mockFindOne = jest.fn()
@@ -62,7 +63,7 @@ jest.mock(
           }
           registration = { _class, query, callback, options, active: true }
           queryRegistrations.add(registration)
-          if (query._id === undefined || !deferredParentQueryIds.has(query._id)) {
+          if (query._id === undefined || !deferParentQueries) {
             callback(findIssues(query))
           }
           return true
@@ -110,7 +111,7 @@ jest.mock(
   () => ({
     default: { class: { StatusCategory: 'core:class:StatusCategory' } },
     SortingOrder: { Descending: -1 },
-    toIdMap: () => new Map()
+    toIdMap: (docs: TestIssue[]) => new Map(docs.map((doc) => [doc._id, doc]))
   }),
   { virtual: true }
 )
@@ -152,10 +153,15 @@ jest.mock('../../../../plugin', () => ({
 
 jest.mock('../../IssueStatusIcon.svelte', () => jest.requireActual('./Empty.svelte'))
 
+function matchesId (query: IssueQuery, id: string): boolean {
+  if (query._id === undefined) return true
+  return typeof query._id === 'string' ? query._id === id : query._id.$in.includes(id)
+}
+
 function findIssues (query: IssueQuery): TestIssue[] {
   return Array.from(issues.values()).filter(
     (issue) =>
-      (query._id === undefined || issue._id === query._id) &&
+      matchesId(query, issue._id) &&
       (query.attachedTo === undefined || issue.attachedTo === query.attachedTo)
   )
 }
@@ -169,10 +175,11 @@ function emitLiveQueries (): void {
   }
 }
 
-function makeIssue (id: string, attachedTo: string): TestIssue {
+function makeIssue (id: string, ...parents: string[]): TestIssue {
   return {
     _id: id,
-    attachedTo,
+    attachedTo: parents[0] ?? noParent,
+    parents: parents.map((parentId) => ({ parentId })),
     identifier: `ISSUE-${id.toUpperCase()}`,
     title: `Issue ${id.toUpperCase()}`,
     status: 'status',
@@ -193,23 +200,23 @@ function findParent (target: HTMLElement, identifier: string): HTMLElement {
   return parent
 }
 
-function getParentQuery (id: string): QueryRegistration {
-  const registration = Array.from(queryRegistrations).find(
-    (candidate) => candidate.active && candidate.query._id === id
-  )
-  if (registration === undefined) throw new Error(`Missing parent query ${id}`)
-  return registration
+function parentQueries (): QueryRegistration[] {
+  return Array.from(queryRegistrations).filter((registration) => registration.query._id !== undefined)
+}
+
+function parentTexts (target: HTMLElement): string[] {
+  return Array.from(target.querySelectorAll('.parent-issue'), (element) => element.textContent?.trim() ?? '')
 }
 
 beforeEach(() => {
   jest.clearAllMocks()
   mockFindOne.mockReset()
   queryRegistrations.clear()
-  deferredParentQueryIds.clear()
+  deferParentQueries = false
   issues.clear()
-  issues.set('a', makeIssue('a', noParent))
+  issues.set('a', makeIssue('a'))
   issues.set('b', makeIssue('b', 'a'))
-  issues.set('c', makeIssue('c', 'b'))
+  issues.set('c', makeIssue('c', 'b', 'a'))
   mockFindOne.mockImplementation(async (_class: unknown, query: { _id: string }) => issues.get(query._id))
   mockIssueLinkFragmentProvider.mockImplementation(async (issue: TestIssue) => ({ path: [issue._id] }))
 })
@@ -255,91 +262,92 @@ test('keeps only the direct parent when ancestor navigation is disabled', async 
   selector.$destroy()
 })
 
-test('updates the direct parent and rebuilds ancestors from a live query update', async () => {
+test('loads every ancestor with one query and keeps it when the open issue changes', async () => {
+  const target = document.createElement('div')
+  const child = issues.get('c')
+  if (child === undefined) throw new Error('Missing child fixture')
+  const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
+  await settle()
+
+  selector.$set({ issue: { ...child, title: 'Renamed C' } as unknown as Issue })
+  await settle()
+
+  expect(parentTexts(target)).toEqual(['ISSUE-A Issue A', 'ISSUE-B Issue B'])
+  expect(parentQueries().map((registration) => registration.query)).toEqual([{ _id: { $in: ['b', 'a'] } }])
+  expect(mockFindOne).not.toHaveBeenCalled()
+
+  selector.$destroy()
+})
+
+test('updates the links when an ancestor is renamed or the parent is moved', async () => {
   const target = document.createElement('div')
   const child = issues.get('c')
   const parent = issues.get('b')
-  if (child === undefined || parent === undefined) throw new Error('Missing issue fixture')
+  const ancestor = issues.get('a')
+  if (child === undefined || parent === undefined || ancestor === undefined) throw new Error('Missing issue fixture')
   const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
   await settle()
 
-  issues.set('d', makeIssue('d', noParent))
-  issues.set('b', { ...parent, title: 'Renamed B', status: 'updated-status', attachedTo: 'd' })
+  issues.set('a', { ...ancestor, title: 'Renamed A' })
   emitLiveQueries()
   await settle()
+  expect(parentTexts(target)).toEqual(['ISSUE-A Renamed A', 'ISSUE-B Issue B'])
 
-  const parentLinks = Array.from(target.querySelectorAll<HTMLElement>('.parent-issue'))
-  expect(parentLinks).toHaveLength(2)
-  expect(parentLinks[0].textContent).toContain('ISSUE-D')
-  expect(parentLinks[1].textContent).toContain('ISSUE-B')
-  expect(parentLinks[1].textContent).toContain('Renamed B')
-  expect(target.textContent).not.toContain('ISSUE-A')
-
-  parentLinks[1].click()
+  issues.set('d', makeIssue('d'))
+  issues.set('b', { ...makeIssue('b', 'd'), title: 'Renamed B' })
+  emitLiveQueries()
+  selector.$set({ issue: makeIssue('c', 'b', 'd') as unknown as Issue })
   await settle()
-  expect(mockIssueLinkFragmentProvider).toHaveBeenLastCalledWith(
-    expect.objectContaining({ _id: 'b', title: 'Renamed B', status: 'updated-status', attachedTo: 'd' })
-  )
-  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['b'] })
+  expect(parentTexts(target)).toEqual(['ISSUE-D Issue D', 'ISSUE-B Renamed B'])
 
-  selector.$destroy()
-})
-
-test('keeps the direct parent and sibling menu when loading a higher ancestor rejects', async () => {
-  mockFindOne.mockImplementation(async (_class: unknown, query: { _id: string }) => {
-    if (query._id === 'a') throw new Error('Failed to load ancestor')
-    return issues.get(query._id)
-  })
-  const target = document.createElement('div')
-  const child = issues.get('c')
-  if (child === undefined) throw new Error('Missing child fixture')
-  const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
-  await settle()
-
-  const parent = findParent(target, 'ISSUE-B')
-  expect(target.querySelector('.sub-issues')?.textContent).toContain('1')
-
-  parent.click()
+  findParent(target, 'ISSUE-B').click()
   await settle()
   expect(mockIssueLinkFragmentProvider).toHaveBeenLastCalledWith(issues.get('b'))
-  expect(mockNavigate).toHaveBeenLastCalledWith({ path: ['b'] })
 
   selector.$destroy()
 })
 
-test('does not restore the old parent while the replacement parent query is pending', async () => {
-  let resolveA!: (issue: TestIssue | undefined) => void
-  const pendingA = new Promise<TestIssue | undefined>((resolve) => {
-    resolveA = resolve
-  })
-  mockFindOne.mockImplementation(async (_class: unknown, query: { _id: string }) => {
-    if (query._id === 'a') return await pendingA
-    return issues.get(query._id)
-  })
+test('leaves out an ancestor the user cannot read', async () => {
+  issues.delete('a')
   const target = document.createElement('div')
   const child = issues.get('c')
   if (child === undefined) throw new Error('Missing child fixture')
   const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
   await settle()
-  expect(mockFindOne).toHaveBeenCalledWith(expect.anything(), { _id: 'a' })
 
-  issues.set('d', makeIssue('d', noParent))
-  const movedChild = { ...child, attachedTo: 'd' }
-  issues.set('c', movedChild)
-  deferredParentQueryIds.add('d')
-  selector.$set({ issue: movedChild as unknown as Issue })
-  await tick()
+  expect(parentTexts(target)).toEqual(['ISSUE-B Issue B'])
+  expect(target.querySelector('.sub-issues')?.textContent).toContain('1')
 
-  const dQuery = getParentQuery('d')
-  expect(mockFindOne).not.toHaveBeenCalledWith(expect.anything(), { _id: 'd' })
+  selector.$destroy()
+})
 
-  resolveA(issues.get('a'))
+test('shows only the new parent until the ancestor list follows a move', async () => {
+  const target = document.createElement('div')
+  const child = issues.get('c')
+  if (child === undefined) throw new Error('Missing child fixture')
+  const selector = new SubIssueSelector({ target, props: { issue: child as unknown as Issue } })
   await settle()
-  expect(target.textContent).not.toContain('ISSUE-B')
+  const [oldQuery] = parentQueries()
+  if (oldQuery === undefined) throw new Error('Missing parent query')
 
-  dQuery.callback(findIssues(dQuery.query))
+  issues.set('e', makeIssue('e'))
+  issues.set('d', makeIssue('d', 'e'))
+  deferParentQueries = true
+  selector.$set({ issue: { ...child, attachedTo: 'd' } as unknown as Issue })
   await settle()
-  expect(findParent(target, 'ISSUE-D')).toBeDefined()
+  oldQuery.callback(findIssues(oldQuery.query))
+  await settle()
+  expect(parentTexts(target)).toEqual([])
+
+  emitLiveQueries()
+  await settle()
+  expect(parentTexts(target)).toEqual(['ISSUE-D Issue D'])
+
+  selector.$set({ issue: makeIssue('c', 'd', 'e') as unknown as Issue })
+  await settle()
+  emitLiveQueries()
+  await settle()
+  expect(parentTexts(target)).toEqual(['ISSUE-E Issue E', 'ISSUE-D Issue D'])
 
   selector.$destroy()
 })
