@@ -99,11 +99,16 @@
   function watchContacts(filter: DocumentQuery<Contact>, options: FindOptions<Contact>): void {
     const request = { filter, options }
     if (
-      query.query<Contact>(contact.mixin.Employee, filter, (result) => {
-        if (activeRequest !== request) return
-        resultVersion++
-        queryResult = result
-      }, options)
+      query.query<Contact>(
+        contact.mixin.Employee,
+        filter,
+        (result) => {
+          if (activeRequest !== request) return
+          resultVersion++
+          queryResult = result
+        },
+        options
+      )
     ) {
       activeRequest = request
       queryResult = undefined
@@ -134,9 +139,7 @@
       }
 
       const byRef = new Map(
-        result
-          .filter((person) => matches(getObjectValue(searchField, person)))
-          .map((person) => [person._id, person])
+        result.filter((person) => matches(getObjectValue(searchField, person))).map((person) => [person._id, person])
       )
       const refs = [...byRef.keys()]
       const categorized = new Map<Ref<Person>, AssigneeCategory>()
