@@ -527,7 +527,7 @@
 
   <div class="footer">
     <Label label={tracker.string.ProjectFooterCount} params={{ count: sortedProjects.length }} />
-    <Label label={tracker.string.ProjectFooterMembers} params={{ count: counts.mine }} />
+    <Label label={tracker.string.ProjectFooterMembers} params={{ count: counts.all - counts['not-joined'] }} />
     {#if filter !== 'archived' && counts.archived > 0}
       <Label label={tracker.string.ProjectFooterArchived} params={{ count: counts.archived }} />
     {/if}
