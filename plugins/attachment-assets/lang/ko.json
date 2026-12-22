@@ -54,6 +54,8 @@
         "RemovedAttachment": "첨부 파일을 제거했습니다",
         "ContentType": "콘텐츠 타입",
         "OpenInWindow": "새 창에서 열기",
-        "Embeddings": "임베딩"
+        "Embeddings": "임베딩",
+        "FileAlreadyAttached": "이 파일은 이미 여기에 첨부되어 있습니다",
+        "AttachAnyway": "그래도 첨부"
     }
 }

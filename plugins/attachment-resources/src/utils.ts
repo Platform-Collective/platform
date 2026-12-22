@@ -29,9 +29,11 @@ import {
 } from '@hcengineering/core'
 import { getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
 import {
+  calculateContentSha256,
   type FileOrBlob,
   getClient,
   getPreviewAlignment,
+  MessageBox,
   uploadFile,
   UploadRestrictedError
 } from '@hcengineering/presentation'
@@ -57,6 +59,59 @@ export async function handleUploadError (err: unknown): Promise<void> {
     Analytics.handleEvent(UPLOAD_RESTRICTED_EVENT, { reason: err.reason })
   }
   await setPlatformStatus(unknownError(err))
+}
+
+export async function confirmAttachmentUpload (
+  file: File,
+  existing: Iterable<Pick<Attachment, 'size' | 'metadata'>>,
+  pending: Iterable<File>,
+  signal: AbortSignal
+): Promise<boolean> {
+  try {
+    // Cache the digest on the original File even when there are no other candidates.
+    const digest = await calculateContentSha256(file, signal)
+    signal.throwIfAborted()
+    if (digest === undefined) return true
+
+    let duplicate = Array.from(existing).some((item) => item.size === file.size && item.metadata?.sha256 === digest)
+    if (!duplicate) {
+      for (const other of pending) {
+        if (other.size === file.size && (await calculateContentSha256(other, signal)) === digest) {
+          duplicate = true
+          break
+        }
+      }
+    }
+    signal.throwIfAborted()
+    if (!duplicate) return true
+
+    let cancel: (() => void) | undefined
+    try {
+      return await new Promise<boolean>((resolve) => {
+        const popup = showPopup(
+          MessageBox,
+          {
+            label: attachment.string.Attachments,
+            message: attachment.string.FileAlreadyAttached,
+            okLabel: attachment.string.AttachAnyway
+          },
+          'top',
+          (result: unknown) => resolve(result === true && !signal.aborted)
+        )
+        cancel = () => {
+          resolve(false)
+          popup.close()
+        }
+        signal.addEventListener('abort', cancel, { once: true })
+        if (signal.aborted) cancel()
+      })
+    } finally {
+      if (cancel !== undefined) signal.removeEventListener('abort', cancel)
+    }
+  } catch (error) {
+    if (!signal.aborted) await handleUploadError(error)
+    return false
+  }
 }
 
 export async function createAttachments (
