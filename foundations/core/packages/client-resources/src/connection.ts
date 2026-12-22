@@ -216,7 +216,8 @@ class Connection implements ClientConnection {
       const hiddenFor = this.hiddenAt === undefined ? 0 : now - this.hiddenAt
       this.hiddenAt = undefined
       const staleFor = now - this.pingResponse
-      const suspended = this.recovery === 'pending' || (wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout)
+      const suspended =
+        this.recovery === 'pending' || (wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout)
       const missedHeartbeats = !wasHidden && this.helloReceived && staleFor >= pingTimeout * 2
       if (suspended) {
         this.recovery = 'started'
@@ -989,18 +990,21 @@ class Connection implements ClientConnection {
             lastReplaySocketId = socketId
             const isCurrent = (): boolean =>
               !this.closed && socketId === this.sockets && this.isConnected() && this.requests.get(id) === promise
-            setTimeout(async () => {
-              if (!isCurrent()) return
-              try {
-                const retry = (await data.retry?.()) ?? true
-                if (retry && isCurrent()) promise.sendData()
-              } catch (err) {
-                if (isCurrent()) {
-                  this.requests.delete(id)
-                  promise.reject(err)
+            setTimeout(
+              async () => {
+                if (!isCurrent()) return
+                try {
+                  const retry = (await data.retry?.()) ?? true
+                  if (retry && isCurrent()) promise.sendData()
+                } catch (err) {
+                  if (isCurrent()) {
+                    this.requests.delete(id)
+                    promise.reject(err)
+                  }
                 }
-              }
-            }, 50 + Math.floor(Math.random() * reconnectJitterMs))
+              },
+              50 + Math.floor(Math.random() * reconnectJitterMs)
+            )
           }
         }
         promise.sendData()
