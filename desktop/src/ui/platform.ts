@@ -215,7 +215,11 @@ import { coreId } from '@hcengineering/core'
 import * as CoreLang from '@hcengineering/core/lang'
 import * as PlatformLang from '@hcengineering/platform/lang'
 import love, { loveId } from '@hcengineering/love'
-import presentation, { createFileStorage, presentationId } from '@hcengineering/presentation'
+import presentation, {
+  createFileStorage,
+  presentationId,
+  normalizeBrandingThemes
+} from '@hcengineering/presentation'
 import print, { printId } from '@hcengineering/print'
 import sign from '@hcengineering/sign'
 import textEditor, { textEditorId } from '@hcengineering/text-editor'
@@ -544,7 +548,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
   setMetadata(workbench.metadata.DefaultSpecial, myBranding.defaultSpecial ?? 'issues')
   setMetadata(setting.metadata.DefaultInviteRole, myBranding.defaultInviteRole)
   setMetadata(setting.metadata.DefaultInviteLinkGeneratorRoles, myBranding.inviteLinkGeneratorRoles)
-  setMetadata(setting.metadata.WorkspaceThemes, myBranding.themes ?? [])
+  setMetadata(setting.metadata.WorkspaceThemes, normalizeBrandingThemes(myBranding.themes, config.FRONT_URL))
 
   try {
     const parsed = JSON.parse(config.EXCLUDED_APPLICATIONS_FOR_ANONYMOUS ?? '')

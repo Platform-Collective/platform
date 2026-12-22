@@ -2,6 +2,11 @@
 
 import { type BrandingTheme, resolveBrandingTheme } from '@hcengineering/core'
 
+/** @public */
+export function normalizeBrandingThemes (value: unknown, _frontUrl: string): BrandingTheme[] {
+  return (value ?? []) as BrandingTheme[]
+}
+
 export interface WorkspaceThemeController {
   update: (themes: BrandingTheme[] | undefined, selected: string | null | undefined) => void
   dispose: () => void

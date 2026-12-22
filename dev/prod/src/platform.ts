@@ -210,7 +210,12 @@ import * as RatingLang from '@hcengineering/rating-assets/lang'
 
 import { coreId, type BrandingTheme } from '@hcengineering/core'
 import * as CoreLang from '@hcengineering/core/lang'
-import presentation, { loadServerConfig, createFileStorage, presentationId } from '@hcengineering/presentation'
+import presentation, {
+  loadServerConfig,
+  createFileStorage,
+  presentationId,
+  normalizeBrandingThemes
+} from '@hcengineering/presentation'
 
 import { setMetadata } from '@hcengineering/platform'
 import { initThemeStore, setDefaultLanguage } from '@hcengineering/theme'
@@ -762,7 +767,7 @@ export async function configurePlatform() {
 
   setMetadata(setting.metadata.DefaultInviteRole, myBranding.defaultInviteRole)
   setMetadata(setting.metadata.DefaultInviteLinkGeneratorRoles, myBranding.inviteLinkGeneratorRoles)
-  setMetadata(setting.metadata.WorkspaceThemes, myBranding.themes ?? [])
+  setMetadata(setting.metadata.WorkspaceThemes, normalizeBrandingThemes(myBranding.themes, window.location.origin))
 
   try {
     const parsed = JSON.parse(config.EXCLUDED_APPLICATIONS_FOR_ANONYMOUS ?? '')
