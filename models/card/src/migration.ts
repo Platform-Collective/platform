@@ -562,15 +562,17 @@ export async function migrateViewlets (client: Client): Promise<void> {
       const matching = currentViewlets.filter(
         (p) => p.attachTo === masterTag._id && p.variant === viewlet.variant && p.descriptor === viewlet.descriptor
       )
-      // A type may have both the model viewlet and a copy an earlier upgrade created, update the copy.
-      const current = matching.find((p) => !isModelViewlet(p)) ?? matching[0]
+      // The model supplies the default. Anything else that matches may be a view the user configured: it does
+      // not differ from a copy an earlier upgrade created, so neither is written to.
+      if (matching.some(isModelViewlet)) continue
+      const current = matching[0]
       if (current === undefined) {
         await txOp.createDoc(view.class.Viewlet, core.space.Model, {
           ...base,
           config: resConfig,
           attachTo: masterTag._id
         })
-      } else if (!isModelViewlet(current)) {
+      } else {
         await txOp.diffUpdate(current, {
           ...base,
           config: resConfig,

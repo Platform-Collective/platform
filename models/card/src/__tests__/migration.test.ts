@@ -196,7 +196,7 @@ describe('migrateViewlets', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
-  it('updates the workspace copy when a type has both it and the model viewlet', async () => {
+  it('leaves a workspace table alone when the model defines the default one', async () => {
     const masterTag: Partial<MasterTag> = { _id: card.types.File }
     const base: Partial<Viewlet> = { descriptor: view.viewlet.Table, config: [{ key: '' }] }
     const modelViewlet: Partial<Viewlet> = {
@@ -204,10 +204,11 @@ describe('migrateViewlets', () => {
       attachTo: masterTag._id,
       descriptor: view.viewlet.Table
     }
-    const copy: Partial<Viewlet> = {
+    const workspaceTable: Partial<Viewlet> = {
       _id: workspaceViewletId(),
       attachTo: masterTag._id,
-      descriptor: view.viewlet.Table
+      descriptor: view.viewlet.Table,
+      config: [{ key: '' }, 'createdBy', 'modifiedOn']
     }
     const hierarchy: Partial<Hierarchy> = { getOwnAttributes: () => new Map<string, AnyAttribute>() }
     const client: Partial<MigrationUpgradeClient> = {
@@ -215,17 +216,16 @@ describe('migrateViewlets', () => {
         .fn()
         .mockResolvedValueOnce([base])
         .mockResolvedValueOnce([masterTag])
-        .mockResolvedValueOnce([modelViewlet, copy]),
+        .mockResolvedValueOnce([modelViewlet, workspaceTable]),
       getHierarchy: () => hierarchy as Hierarchy
     }
     const create = jest.spyOn(TxOperations.prototype, 'createDoc').mockResolvedValue('test:viewlet' as Viewlet['_id'])
-    const update = jest.spyOn(TxOperations.prototype, 'diffUpdate').mockResolvedValue(copy as Viewlet)
+    const update = jest.spyOn(TxOperations.prototype, 'diffUpdate').mockResolvedValue(workspaceTable as Viewlet)
 
     await migrateViewlets(client as MigrationUpgradeClient)
 
     expect(create).not.toHaveBeenCalled()
-    expect(update).toHaveBeenCalledTimes(1)
-    expect(update.mock.calls[0][0]).toBe(copy)
+    expect(update).not.toHaveBeenCalled()
   })
 })
 
