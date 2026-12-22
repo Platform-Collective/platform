@@ -2,6 +2,7 @@
 
 import type { Blob as PlatformBlob, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import tracker, { type Issue, type Project } from '@hcengineering/tracker'
+import { FrontFileUploader } from '../frontUploader'
 import { WorkspaceImporter } from '../importer'
 import type { FileUploader } from '../uploader'
 
@@ -111,4 +112,30 @@ test('collects failed comment attachments and still imports the remaining conten
     'attachments',
     expect.objectContaining({ file: 'uploaded-blob', name: 'available.txt' })
   ])
+})
+
+test('does not create an attachment when the upload response has no usable id', async () => {
+  const logger = { log: jest.fn(), error: jest.fn() }
+  const addCollection = jest.fn()
+  const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('[{}]'))
+  const uploader = new FrontFileUploader('https://front.example.test', 'workspace', 'workspace', 'test-token')
+  const importer = new WorkspaceImporter({ addCollection } as unknown as TxOperations, logger, uploader, {
+    attachments: [
+      {
+        title: 'report.txt',
+        blobProvider: async () => new Blob(['content']),
+        parentId: 'issue' as Ref<Doc>,
+        parentClass: tracker.class.Issue,
+        spaceId: 'project' as Ref<Space>
+      }
+    ]
+  })
+  try {
+    await expect(importer.performImport()).resolves.toEqual(['report.txt'])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(addCollection).not.toHaveBeenCalled()
+    expect(logger.error).toHaveBeenCalledWith('Failed to upload attachment file: report.txt', 'Invalid upload response')
+  } finally {
+    fetchMock.mockRestore()
+  }
 })

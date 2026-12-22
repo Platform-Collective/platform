@@ -25,6 +25,9 @@ jest.mock('commander', () => {
 const MARKER = 'private-marker'
 const link = (name: string): string => `https://files.example.test/${MARKER}/${name}?sig=${MARKER}`
 
+// Jest installs its own stack formatter, the import tool and the services do not
+beforeAll(() => Reflect.deleteProperty(Error, 'prepareStackTrace'))
+
 function csvLine (values: string[]): string {
   return values.map((value) => `"${value.replaceAll('"', '""')}"`).join(',') + '\n'
 }

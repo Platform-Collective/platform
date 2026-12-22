@@ -30,42 +30,56 @@ const ERROR_CLASSES = ['AggregateError', 'AssertionError', 'RangeError', 'Refere
 const MAX_CALL_SITES = 5
 const origins = new WeakMap<Error, string>()
 
+function describeCallSite (site: NodeJS.CallSite): string | undefined {
+  const file = site.getFileName()
+  if (site.isEval() || file == null || !/^(\/|[a-z]:\\|file:)/i.test(file)) return undefined
+  const parts = file.split(/[\\/]/)
+  const root = Math.max(parts.lastIndexOf('lib'), parts.lastIndexOf('src'))
+  // Outside a package, for example in a bundle, the file name is enough
+  const inPackage = root > 0 && existsSync([...parts.slice(0, root), 'package.json'].join('/'))
+  const name = parts.slice(inPackage ? root - 1 : -1).join('/')
+  return `${name}:${site.getLineNumber() ?? 0}:${site.getColumnNumber() ?? 0}`
+}
+
 /**
  * Returns the code positions an error comes from, as `package/lib/file.js:line:column`.
  * They are read from the structured call sites and never from the stack text, because a message can contain lines that
- * look like a stack. The positions are empty if the stack was already formatted. Function names are left out because
- * they can be computed from data.
+ * look like a stack. Function names are left out because they can be computed from data.
+ * The result is empty if the stack was already formatted or if the application has its own stack formatter.
  */
 function getOrigin (error: Error): string {
   const known = origins.get(error)
   if (known !== undefined) return known
 
-  let sites: string[] = []
-  // eslint-disable-next-line @typescript-eslint/unbound-method
-  const prepareStackTrace = Error.prepareStackTrace
+  const property = Object.getOwnPropertyDescriptor(Error, 'prepareStackTrace')
+  const formatter = property?.value
+  const isNodeFormatter = typeof formatter === 'function' && formatter.name === 'ErrorPrepareStackTrace'
+  if (property !== undefined && (property.configurable !== true || (!isNodeFormatter && formatter !== undefined))) {
+    return ''
+  }
+
+  const found: string[] = []
   try {
-    Error.prepareStackTrace = (err, frames) => {
-      if (err === error) {
-        sites = frames.flatMap((frame) => {
-          const file = frame.getFileName()
-          if (frame.isEval() || file == null || !/^(\/|[a-z]:\\|file:)/i.test(file)) return []
-          const parts = file.split(/[\\/]/)
-          const root = Math.max(parts.lastIndexOf('lib'), parts.lastIndexOf('src'))
-          // Outside a package, for example in a bundle, the file name is enough
-          const inPackage = root > 0 && existsSync([...parts.slice(0, root), 'package.json'].join('/'))
-          const name = parts.slice(inPackage ? root - 1 : -1).join('/')
-          return [`${name}:${frame.getLineNumber() ?? 0}:${frame.getColumnNumber() ?? 0}`]
-        })
+    Object.defineProperty(Error, 'prepareStackTrace', {
+      configurable: true,
+      value: (err: Error, sites: NodeJS.CallSite[]) => {
+        for (const site of err === error ? sites : []) {
+          const position = describeCallSite(site)
+          if (position !== undefined) found.push(position)
+          if (found.length === MAX_CALL_SITES) break
+        }
+        // The result becomes error.stack, so keep the usual format for other readers
+        if (isNodeFormatter) return formatter(err, sites)
+        return [String(err), ...sites.map((site) => `    at ${String(site)}`)].join('\n')
       }
-      // The result becomes error.stack, so keep the usual format for other readers
-      return [String(err), ...frames.map((frame) => `    at ${String(frame)}`)].join('\n')
-    }
+    })
     // Formats the stack
     String(error.stack)
   } finally {
-    Error.prepareStackTrace = prepareStackTrace
+    if (property !== undefined) Object.defineProperty(Error, 'prepareStackTrace', property)
+    else Reflect.deleteProperty(Error, 'prepareStackTrace')
   }
-  const origin = sites.slice(0, MAX_CALL_SITES).join(' < ')
+  const origin = found.join(' < ')
   origins.set(error, origin)
   return origin
 }

@@ -23,6 +23,9 @@ const MARKER = 'private-marker'
 const teamspace = 'class: document:class:Teamspace\ntitle: Docs\n'
 const page = '---\nclass: document:class:Document\ntitle: Welcome\n---\n'
 
+// Jest installs its own stack formatter, the import tool and the services do not
+beforeAll(() => Reflect.deleteProperty(Error, 'prepareStackTrace'))
+
 interface SetupRun {
   output: string
   failure: unknown

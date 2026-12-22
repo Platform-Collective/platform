@@ -39,6 +39,18 @@ describe('describeImportError', () => {
 
   const position = String.raw`importer/src/importer/__tests__/errors\.test\.ts:\d+:\d+`
 
+  const installed = Object.getOwnPropertyDescriptor(Error, 'prepareStackTrace')
+  const current = (): PropertyDescriptor | undefined => Object.getOwnPropertyDescriptor(Error, 'prepareStackTrace')
+
+  beforeEach(() => {
+    // Jest installs its own stack formatter, the import tool and the services do not
+    Reflect.deleteProperty(Error, 'prepareStackTrace')
+  })
+
+  afterEach(() => {
+    if (installed !== undefined) Object.defineProperty(Error, 'prepareStackTrace', installed)
+  })
+
   it('adds the class and the real code positions of an unknown error', () => {
     const forged = `${MARKER}\n    at ${MARKER} (/app/packages/${MARKER}/lib/${MARKER}.js:1:1)\n    at ${MARKER}`
     const failures = {
@@ -55,6 +67,34 @@ describe('describeImportError', () => {
     // The second log entry for the same error is as useful as the first one, and its stack stays readable
     expect(describeImportError(error)).toBe(description)
     expect(error.stack).toContain('errors.test.ts')
+    expect(current()).toBeUndefined()
+  })
+
+  it('restores the formatter of Node.js exactly and lets it format the stack', () => {
+    const property = {
+      configurable: true,
+      enumerable: false,
+      writable: true,
+      value: function ErrorPrepareStackTrace () {
+        return 'formatted by Node.js'
+      }
+    }
+    Object.defineProperty(Error, 'prepareStackTrace', property)
+    const error = new Error(MARKER)
+    expect(describeImportError(error)).toMatch(new RegExp(`^Unexpected error \\(Error at ${position}`))
+    expect(error.stack).toBe('formatted by Node.js')
+    expect(current()).toEqual(property)
+  })
+
+  it('leaves the stack formatter of the application alone', () => {
+    const formatter = jest.fn(() => 'formatted by the application')
+    Error.prepareStackTrace = formatter
+    const property = current()
+    const error = new Error(MARKER)
+    expect(describeImportError(error)).toBe('Unexpected error (Error)')
+    expect(formatter).not.toHaveBeenCalled()
+    expect(current()).toEqual(property)
+    expect(error.stack).toBe('formatted by the application')
   })
 
   it('does not trust a formatted stack or the name of an error', () => {
@@ -79,7 +119,13 @@ describe('file transfer failures', () => {
   it.each([
     [new Response(MARKER, { status: 413, statusText: MARKER }), 'HTTP 413'],
     [new Response(`{"token": "${MARKER}`), 'Invalid upload response'],
-    [new Response('[]'), 'Empty upload response'],
+    [new Response('null'), 'Invalid upload response'],
+    [new Response('[]'), 'Invalid upload response'],
+    [new Response('[null]'), 'Invalid upload response'],
+    [new Response('[{}]'), 'Invalid upload response'],
+    [new Response('[{"id": ""}]'), 'Invalid upload response'],
+    [new Response('[{"id": 1}]'), 'Invalid upload response'],
+    [new Response('{"0": {"id": "blob"}}'), 'Invalid upload response'],
     [Response.json([{ key: 'file', error: MARKER }]), 'Rejected by the server']
   ])('reports a fixed reason for a failed upload (%#)', async (response, error) => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(response)
