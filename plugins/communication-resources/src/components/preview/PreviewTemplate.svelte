@@ -41,7 +41,7 @@
 
   let lookupVersion = 0
 
-  $: showPersonName = !hidePersonName && (clientWidth > 300 || senderFallback !== undefined)
+  $: showPersonName = clientWidth > 300 && !hidePersonName
   $: void updatePerson(socialId)
 
   async function updatePerson(socialId: SocialID): Promise<void> {
@@ -96,11 +96,7 @@
   >
     <span class="message-preview-template__left">
       <PersonPreviewProvider value={person} inline>
-        <span
-          class="message-preview-template__person"
-          class:withSenderFallback={senderFallback !== undefined}
-          class:noGap={!showPersonName}
-        >
+        <span class="message-preview-template__person" class:noGap={!showPersonName}>
           <span class="message-preview-template__avatar">
             {#if person}
               <Avatar size="card" {person} name={person.name} />
@@ -175,15 +171,6 @@
       gap: 0.25rem;
       color: var(--global-primary-TextColor);
       font-size: 0.875rem;
-
-      &.withSenderFallback {
-        min-width: 0;
-        max-width: min(45vw, 14rem);
-
-        .message-preview-template__name {
-          flex-shrink: 1;
-        }
-      }
 
       &.noGap {
         gap: 0;

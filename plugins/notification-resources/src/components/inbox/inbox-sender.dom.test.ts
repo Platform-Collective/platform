@@ -167,27 +167,43 @@ describe.each([
   { layout: 'grouped', grouped: true }
 ])('$layout Inbox sender', ({ grouped }) => {
   it.each([
-    { width: 900, stored: 'Saved sender', outcome: null },
-    { width: 900, stored: undefined, outcome: new Error('Lookup failed') },
-    { width: 284, stored: 'Saved sender', outcome: new Error('Lookup failed') },
-    { width: 284, stored: undefined, outcome: null }
-  ])(
-    'shows a label while loading and after an incomplete lookup at row width $width',
-    async ({ width, stored, outcome }) => {
-      const { target, component, settle, respond } = mountPreview(grouped, width, stored)
-      try {
-        await settle()
-        const label = stored ?? 'Unknown sender'
-        expect(target.textContent).toContain(label)
-        respond('alice', outcome)
-        await settle()
-        expect(target.textContent).toContain(label)
-        expect(target.querySelector('time')?.textContent).toBe(String(timestamp))
-      } finally {
-        component.$destroy()
-      }
+    { stored: 'Saved sender', outcome: null },
+    { stored: 'Saved sender', outcome: new Error('Lookup failed') },
+    { stored: undefined, outcome: null },
+    { stored: undefined, outcome: new Error('Lookup failed') }
+  ])('shows a label while loading and after an incomplete lookup ($stored, $outcome)', async ({ stored, outcome }) => {
+    const { target, component, settle, respond } = mountPreview(grouped, 900, stored)
+    try {
+      await settle()
+      const label = stored ?? 'Unknown sender'
+      expect(target.textContent).toContain(label)
+      respond('alice', outcome)
+      await settle()
+      expect(target.textContent).toContain(label)
+      expect(target.querySelector('time')?.textContent).toBe(String(timestamp))
+    } finally {
+      component.$destroy()
     }
-  )
+  })
+
+  it.each([
+    { stored: 'Saved sender', outcome: null },
+    { stored: undefined, outcome: new Error('Lookup failed') },
+    { stored: 'Saved sender', outcome: { name: 'Current sender' } }
+  ])('keeps the name out of a narrow column ($stored, $outcome)', async ({ stored, outcome }) => {
+    const { target, component, settle, respond } = mountPreview(grouped, 284, stored)
+    try {
+      await settle()
+      expect(target.textContent).not.toMatch(/sender/i)
+      respond('alice', outcome)
+      await settle()
+      expect(target.textContent).not.toMatch(/sender/i)
+      expect(target.textContent).toContain('Message preview')
+      expect(target.querySelector('time')?.textContent).toBe(String(timestamp))
+    } finally {
+      component.$destroy()
+    }
+  })
 
   it.each(['Saved sender', undefined])('refreshes the label when the person resolves (%s)', async (stored) => {
     const { target, component, settle, respond } = mountPreview(grouped, 900, stored)

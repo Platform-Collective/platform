@@ -128,7 +128,7 @@
   <!--}}-->
   <span class="left overflow-label">
     {#if type === 'full'}
-      <div class="header" class:withSenderFallback={hasSenderFallback}>
+      <div class="header">
         <span class="icon" use:tooltip={{ label: tooltipLabel }}>
           {#if headerObject}
             <Icon icon={headerIcon ?? classIcon(client, headerObject._class) ?? activity.icon.Activity} size="small" />
@@ -139,7 +139,7 @@
           {/if}
         </span>
 
-        {#if !isCompact || hasSenderFallback}
+        {#if !isCompact}
           {#if headerObject}
             <DocNavLink object={headerObject} colorInherit>
               <Label
@@ -147,18 +147,10 @@
                 params={headerParams}
               />
             </DocNavLink>
-          {:else if hasSenderFallback}
-            <span class="overflow-label">
-              {#if person}
-                <ComponentExtensions extension={activity.extension.ActivityEmployeePresenter} props={{ person }} />
-              {:else if senderFallback !== undefined}
-                <Label label={senderFallback} />
-              {/if}
-            </span>
           {:else if person}
             <ComponentExtensions extension={activity.extension.ActivityEmployeePresenter} props={{ person }} />
           {:else}
-            <Label label={core.string.System} />
+            <Label label={senderFallback ?? core.string.System} />
           {/if}
         {/if}
       </div>
@@ -283,11 +275,6 @@
     gap: var(--spacing-0_5);
     font-weight: 500;
     color: var(--global-primary-TextColor);
-  }
-
-  .withSenderFallback {
-    min-width: 0;
-    max-width: 60%;
   }
 
   .icon {
