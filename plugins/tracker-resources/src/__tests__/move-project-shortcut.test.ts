@@ -1,3 +1,4 @@
+/** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
 import core, { type Ref } from '@hcengineering/core'
