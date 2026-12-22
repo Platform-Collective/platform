@@ -119,7 +119,7 @@ export class BroadcastMiddleware extends BaseMiddleware implements Middleware {
     const handleSend = async (
       ctx: MeasureContext<SessionData>,
       derived: Tx[],
-      target?: AccountUuid,
+      target?: AccountUuid[],
       exclude?: AccountUuid[]
     ): Promise<void> => {
       if (derived.length === 0) {
@@ -138,8 +138,8 @@ export class BroadcastMiddleware extends BaseMiddleware implements Middleware {
     toSendTarget.delete('')
 
     // Then send targeted and all other
-    for (const [k, v] of toSendTarget.entries()) {
-      void handleSend(ctx, v, k as AccountUuid)
+    for (const { accounts, txes } of groupByTxes(toSendTarget as Map<AccountUuid, Tx[]>)) {
+      void handleSend(ctx, txes, accounts)
     }
 
     for (const [tx, txExcludedAccounts] of txesWithExcludedAccounts.entries()) {
@@ -153,7 +153,7 @@ export class BroadcastMiddleware extends BaseMiddleware implements Middleware {
   private async sendWithPart (
     derived: Tx[],
     ctx: MeasureContext<SessionData>,
-    target: AccountUuid | undefined,
+    target: AccountUuid[] | undefined,
     exclude: AccountUuid[] | undefined
   ): Promise<void> {
     const classes = new Set<Ref<Class<Doc>>>()
@@ -169,6 +169,21 @@ export class BroadcastMiddleware extends BaseMiddleware implements Middleware {
     const bevent = createBroadcastEvent(Array.from(classes))
     this.broadcast.broadcast(ctx, [bevent], target, exclude)
   }
+}
+
+/** Accounts that receive the same transactions share one delivery, so sessions are scanned once per group. */
+function groupByTxes (targets: Map<AccountUuid, Tx[]>): Array<{ accounts: AccountUuid[], txes: Tx[] }> {
+  const groups = new Map<string, Array<{ accounts: AccountUuid[], txes: Tx[] }>>()
+  for (const [account, txes] of targets) {
+    if (txes.length === 0) continue
+    const key = `${txes.length}:${txes[0]._id}:${txes[txes.length - 1]._id}`
+    const candidates = groups.get(key) ?? []
+    groups.set(key, candidates)
+    const same = candidates.find((group) => group.txes.every((tx, index) => tx === txes[index]))
+    if (same !== undefined) same.accounts.push(account)
+    else candidates.push({ accounts: [account], txes })
+  }
+  return [...groups.values()].flat()
 }
 
 function isExlcude (result: BroadcastResult): result is BroadcastExcludeResult {
