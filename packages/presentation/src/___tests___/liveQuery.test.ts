@@ -21,6 +21,7 @@ import core, {
   setCurrentAccount,
   toFindResult
 } from '@hcengineering/core'
+import type * as QueryModule from '@hcengineering/query'
 import { createQuery, refreshClient, setClient } from '../utils'
 
 interface Subscription {
@@ -239,7 +240,7 @@ describe('LiveQuery', () => {
     createQuery(true).query(core.class.Doc, { _id: undefined, name: 'O3' }, () => {})
     await settle()
 
-    const { LiveQuery } = jest.requireActual<typeof import('@hcengineering/query')>('@hcengineering/query')
+    const { LiveQuery } = jest.requireActual<typeof QueryModule>('@hcengineering/query')
     const hierarchy = new Hierarchy()
     const live = new LiveQuery({ getHierarchy: () => hierarchy, findAll: async () => toFindResult([]) } as any)
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
