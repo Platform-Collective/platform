@@ -7,11 +7,11 @@ const getUserWorkspaces = jest.fn()
 jest.mock('@hcengineering/core', () => ({
   concatLink: (host: string, path: string) => host + path,
   pickPrimarySocialId: () => ({ _id: 'social' }),
-  TxOperations: class {}
+  TxOperations: jest.fn()
 }))
 jest.mock('@hcengineering/importer', () => ({
-  FrontFileUploader: class {},
-  HttpBulkCreator: class {},
+  FrontFileUploader: jest.fn(),
+  HttpBulkCreator: jest.fn(),
   HulyFormatImporter: class {
     importFolder = importFolder
   }
@@ -43,14 +43,14 @@ describe('import tool exit code', () => {
   beforeEach(() => {
     const program = new Command()
     // The tool starts the command without waiting for it.
-    program.parse = ((args: string[]) => {
+    program.parse = (args: string[]) => {
       finished = program.parseAsync(args)
       return program
-    }) as typeof program.parse
+    }
     jest.requireMock('commander').program = program
     jest.spyOn(console, 'log').mockImplementation(() => {})
     jest.spyOn(console, 'error').mockImplementation(() => {})
-    jest.spyOn(global, 'fetch').mockResolvedValue({ json: async () => ({}) } as unknown as Response)
+    jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{}'))
     process.env = { ...env, FRONT_URL: 'http://front' }
     process.argv = ['node', 'import-tool', 'import', 'data', '--bulk', '--token', 'token', '--workspace', 'ws']
     process.exitCode = undefined
