@@ -100,8 +100,8 @@
       out.push({
         id: String(pe.issue._id),
         label: labelFor(pe.issue),
-        oldStart: pe.issue.startDate ?? pe.newStart,
-        oldDue: pe.issue.dueDate ?? pe.newDue,
+        oldStart: pe.issue.startDate ?? null,
+        oldDue: pe.issue.dueDate ?? null,
         newStart: pe.newStart,
         newDue: pe.newDue,
         color: COLOR_PRIMARY,

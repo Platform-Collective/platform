@@ -35,6 +35,7 @@
   import { connectedIssueIds } from './lib/dependency-router'
   import {
     wouldCreateCycle,
+    lockedPrimaryIssues,
     simulateCascade,
     descendantsWithDates,
     shiftScheduleDays,
@@ -2489,6 +2490,29 @@
     for (const i of allInSpace) allByRef.set(i._id, i)
 
     if (altKey) {
+      // Alt skips the cascade, not the permissions: one read-only issue refuses the whole move, as in the
+      // normal path, before anything is written.
+      const canEditPrimary = await canEditIssuesBatch(primaryEdits.map(({ issue }) => issue))
+      if (!mutationStillCurrent(space)) {
+        activeDrag.set({ kind: 'idle' })
+        return
+      }
+      const lockedIssues = lockedPrimaryIssues(primaryEdits, (ref) => canEditPrimary.get(ref) ?? false)
+      if (lockedIssues.length > 0) {
+        confirmGate.setConfirming(true)
+        showPopup(
+          ConfirmCascadePopup,
+          { primary: primaryEdits, shifts: [], skippedUnscheduled: 0, lockedIssues },
+          'middle',
+          () => {
+            // Confirm is disabled in the popup while issues are locked.
+            confirmGate.setConfirming(false)
+            activeDrag.set({ kind: 'idle' })
+          }
+        )
+        return
+      }
+
       // cascadeToken plumbing. Tag every cascade-related
       // commit with a unique token (scope-string) so  (bulk-
       // drag) and  (cascade-shift notification) can correlate

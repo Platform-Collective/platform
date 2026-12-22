@@ -10,6 +10,7 @@
   import { formatPredecessors, resolveIssueNumber } from './lib/predecessor-format'
   import { Icon, IconChevronDown, IconChevronRight, Label, themeStore, tooltip } from '@hcengineering/ui'
   import tracker from '../../plugin'
+  import { getGroupRanges } from './lib/bar-range'
   import type { DragState, LayoutRow } from './lib/types'
   import type { TimeScale, SidebarColumnKey } from '@hcengineering/gantt'
   import IssuePresenter from '../issues/IssuePresenter.svelte'
@@ -20,18 +21,7 @@
   import type { GanttSortState, SortDirection } from './lib/sidebar-sort'
 
   export let rows: LayoutRow[]
-  $: groupRanges = (() => {
-    const ranges = new Map<string, { start: number, due: number }>()
-    for (const row of rows) {
-      if (row.groupKey === undefined || row.issue?.startDate == null || row.issue.dueDate == null) continue
-      const current = ranges.get(row.groupKey)
-      ranges.set(row.groupKey, {
-        start: Math.min(current?.start ?? Infinity, row.issue.startDate),
-        due: Math.max(current?.due ?? -Infinity, row.issue.dueDate)
-      })
-    }
-    return ranges
-  })()
+  $: groupRanges = getGroupRanges(rows)
   export let width: number = 280
   export let timeScale: TimeScale | undefined = undefined
   export let viewportLeft: number = 0

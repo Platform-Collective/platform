@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: EPL-2.0
 //
 
+import type { LayoutRow } from './types'
+
 export interface IssueDateRange {
   startDate: number | null | undefined
   dueDate: number | null | undefined
@@ -35,4 +37,25 @@ export function getIssueBarRange(issue: IssueDateRange): BarDateRange | null {
     }
   }
   return null
+}
+
+/**
+ * Date span of every group, over the bars drawn for its issues. The canvas and the sidebar both use it,
+ * so the group bar and the group dates always agree.
+ */
+export function getGroupRanges(
+  rows: ReadonlyArray<Pick<LayoutRow, 'groupKey' | 'issue'>>
+): Map<string, { start: number; due: number }> {
+  const ranges = new Map<string, { start: number; due: number }>()
+  for (const { groupKey, issue } of rows) {
+    if (groupKey === undefined || issue === null) continue
+    const range = getIssueBarRange(issue)
+    if (range === null) continue
+    const current = ranges.get(groupKey)
+    ranges.set(groupKey, {
+      start: Math.min(current?.start ?? Infinity, range.startDate),
+      due: Math.max(current?.due ?? -Infinity, range.dueDate)
+    })
+  }
+  return ranges
 }

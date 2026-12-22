@@ -39,7 +39,7 @@
   import GanttConnectorDot from './GanttConnectorDot.svelte'
   import GanttBarResizeHandles from './GanttBarResizeHandles.svelte'
   import { hasDeadline, isOverdue } from './lib/deadline-marker'
-  import { getIssueBarRange } from './lib/bar-range'
+  import { getGroupRanges, getIssueBarRange } from './lib/bar-range'
 
   // Coalesce hover updates to roughly one per frame so a fast pointer does not
   // re-trigger GanttView reactivity on every mousemove pixel (leading-edge).
@@ -72,20 +72,7 @@
   export let milestones: MilestoneMarker[]
   export let timeScale: TimeScale
   export let zoom: ZoomLevel = 'week'
-  $: groupRanges = (() => {
-    const ranges = new Map<string, { start: number, due: number }>()
-    for (const row of rows) {
-      if (row.groupKey === undefined || row.issue === null) continue
-      const range = getIssueBarRange(row.issue)
-      if (range === null) continue
-      const current = ranges.get(row.groupKey)
-      ranges.set(row.groupKey, {
-        start: Math.min(current?.start ?? Infinity, range.startDate),
-        due: Math.max(current?.due ?? -Infinity, range.dueDate)
-      })
-    }
-    return ranges
-  })()
+  $: groupRanges = getGroupRanges(rows)
   export let summaryRanges: Map<string, SummaryRange>
   export let scrollTop: number = 0
   export let viewportHeight: number = 600

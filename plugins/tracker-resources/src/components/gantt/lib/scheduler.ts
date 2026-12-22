@@ -249,6 +249,15 @@ function shiftedWorkingDates(
     : { start: startForSpan(newAnchor, span, cfg), due: newAnchor }
 }
 
+/** Primary issues the user may not edit. Every path that writes primary edits has to refuse them. */
+export function lockedPrimaryIssues(primary: PrimaryEdit[], canEdit: (ref: Ref<Issue>) => boolean): Issue[] {
+  const locked = new Map<Ref<Issue>, Issue>()
+  for (const { issue } of primary) {
+    if (!canEdit(issue._id)) locked.set(issue._id, issue)
+  }
+  return Array.from(locked.values())
+}
+
 export function simulateCascade(
   primary: PrimaryEdit[],
   allIssues: Issue[],
@@ -521,14 +530,8 @@ export function simulateCascade(
   // This MUST run BEFORE the shifts.size === 0 early-return below: a
   // parent-drag with no external successors would otherwise bypass the
   // child permission gate and silently commit.
-  const locked: Issue[] = []
-  const lockedSet = new Set<Ref<Issue>>()
-  for (const pe of primary) {
-    if (!canEdit(pe.issue._id) && !lockedSet.has(pe.issue._id)) {
-      locked.push(pe.issue)
-      lockedSet.add(pe.issue._id)
-    }
-  }
+  const locked = lockedPrimaryIssues(primary, canEdit)
+  const lockedSet = new Set<Ref<Issue>>(locked.map((issue) => issue._id))
   for (const s of shifts.values()) {
     if (!canEdit(s.issue._id) && !lockedSet.has(s.issue._id)) {
       locked.push(s.issue)
