@@ -138,7 +138,7 @@ test.each([
   { flag: true, role: AccountRole.User, manage: false, projectAction: true, folderAction: false },
   { flag: false, role: AccountRole.Guest, manage: false, projectAction: false, folderAction: false },
   { flag: true, role: AccountRole.Guest, manage: false, projectAction: false, folderAction: false }
-])('project header actions with flag=$flag and role=$role', async ({ flag, role, manage, projectAction, folderAction }) => {
+])('header actions with flag=$flag and role=$role', async ({ flag, role, manage, projectAction, folderAction }) => {
   enabled = flag
   canManage = manage
   setCurrentAccount({ ...systemAccount, role })
