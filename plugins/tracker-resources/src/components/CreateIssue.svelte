@@ -34,7 +34,7 @@
     SortingOrder,
     toIdMap
   } from '@hcengineering/core'
-  import { getResource, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
+  import { getResource, PlatformError, setPlatformStatus, Severity, Status, translate, unknownError } from '@hcengineering/platform'
   import preference, { SpacePreference } from '@hcengineering/preference'
   import {
     Card,
@@ -154,7 +154,6 @@
   let checkingMessageAudience = false
   let messageConsent = ''
   let replyConsent = ''
-  let messageAudienceChanged = false
 
   onMount(() => {
     if (messageSource === undefined) return
@@ -205,7 +204,6 @@
   function clearMessageConsent(): void {
     messageConsent = ''
     replyConsent = ''
-    messageAudienceChanged = false
   }
 
   const mDraftController = new MultipleDraftController(tracker.ids.IssueDraft)
@@ -620,15 +618,16 @@
       try {
         const [freshSource, freshProject, canReadReplies] = await Promise.all([
           readSourceAudience(messageSource),
-          client.findOne(tracker.class.Project, { _id: targetSpace }),
+          client.findOne(tracker.class.Project, { _id: targetSpace, members: me.uuid, archived: false }),
           selectedReplies?.verifyAccess?.().catch(() => false) ?? true
         ])
-        if (_space !== targetSpace) throw new Error('Issue destination changed')
+        if (_space !== targetSpace) {
+          throw new PlatformError(new Status(Severity.WARNING, tracker.string.MessageIssueAudienceChanged, {}))
+        }
         sourceAudience = freshSource
         currentProject = freshProject
         if (freshProject === undefined) {
-          messageAudienceChanged = true
-          throw new Error('Issue destination is unavailable')
+          throw new PlatformError(new Status(Severity.WARNING, tracker.string.MessageIssueAudienceChanged, {}))
         }
         targetProject = freshProject
         const freshTarget = getMessageCopyAudience(freshProject)
@@ -639,8 +638,7 @@
         ) {
           await selectMessageScope(false)
           clearMessageConsent()
-          messageAudienceChanged = true
-          throw new Error('Message source changed')
+          throw new PlatformError(new Status(Severity.WARNING, tracker.string.MessageIssueAudienceChanged, {}))
         }
         if (
           !hasMessageCopyConsent(
@@ -651,8 +649,7 @@
             selectedReplies !== undefined
           )
         ) {
-          messageAudienceChanged = true
-          throw new Error('Issue audience confirmation required')
+          throw new PlatformError(new Status(Severity.WARNING, tracker.string.MessageIssueAudienceChanged, {}))
         }
       } finally {
         checkingMessageAudience = false
@@ -1159,9 +1156,6 @@
       {/if}
       {#if messageSource.omittedFiles === true || replies?.omittedFiles === true || rootMessageAttachments.some(({ omission }) => omission !== undefined)}
         <div role="status"><Label label={tracker.string.MessageIssueFilesOmitted} /></div>
-      {/if}
-      {#if messageAudienceChanged}
-        <div role="status"><Label label={tracker.string.MessageIssueAudienceChanged} /></div>
       {/if}
       {#if warnMessageAudience}
         <div role="status"><Label label={tracker.string.MessageIssueAudienceWarning} /></div>
