@@ -2,7 +2,13 @@
 
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import { getMessageLink } from '@hcengineering/chunter-resources'
-import { MessageType, type AttachmentID, type BlobAttachment, type Message, type Window } from '@hcengineering/communication-types'
+import {
+  MessageType,
+  type AttachmentID,
+  type BlobAttachment,
+  type Message,
+  type Window
+} from '@hcengineering/communication-types'
 import type { Attachment } from '@hcengineering/attachment'
 import type { MessageActionFunction } from '@hcengineering/communication'
 import {
@@ -169,7 +175,9 @@ describe('create issue message actions', () => {
 
   it('opens the standard dialog for chat and activity comments without writing to the source', async () => {
     const file = { name: 'file.txt', file: 'blob-id', type: 'text/plain', size: 10, lastModified: 0 }
-    findAll.mockResolvedValueOnce([]).mockResolvedValue([{ ...file, _id: 'attachment-id', attachedTo: legacyMessage._id }])
+    findAll
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ ...file, _id: 'attachment-id', attachedTo: legacyMessage._id }])
 
     await createIssueFromMessage(legacyMessage)
 
@@ -238,9 +246,11 @@ describe('create issue message actions', () => {
   })
 
   it('uses each newly published window while loading communication reply pages', async () => {
-    jest.mocked(getPersonsByPersonIds).mockResolvedValueOnce(
-      new Map([['bob' as PersonId, { name: 'Example,Bob', _class: 'contact:class:Person' } as Person]])
-    )
+    jest
+      .mocked(getPersonsByPersonIds)
+      .mockResolvedValueOnce(
+        new Map([['bob' as PersonId, { name: 'Example,Bob', _class: 'contact:class:Person' } as Person]])
+      )
     const firstReply: Message = {
       ...message,
       id: 'first-reply' as Message['id'],

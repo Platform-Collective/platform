@@ -135,14 +135,15 @@ const createIssueFromCommunicationMessage: MessageActionFunction = async (messag
   if (!canCreateIssueFromCommunicationMessage(message)) return
 
   try {
-    const [{ isBlobAttachment }, { inboxId }, { markdownToMarkup }, sourceLabel, fallbackTitle, replies] = await Promise.all([
-      import('@hcengineering/communication-shared'),
-      import('@hcengineering/inbox'),
-      import('@hcengineering/text-markdown'),
-      translate(tracker.string.SourceMessage, {}),
-      translate(tracker.string.NewIssue, {}),
-      loadCommunicationReplies(message)
-    ])
+    const [{ isBlobAttachment }, { inboxId }, { markdownToMarkup }, sourceLabel, fallbackTitle, replies] =
+      await Promise.all([
+        import('@hcengineering/communication-shared'),
+        import('@hcengineering/inbox'),
+        import('@hcengineering/text-markdown'),
+        translate(tracker.string.SourceMessage, {}),
+        translate(tracker.string.NewIssue, {}),
+        loadCommunicationReplies(message)
+      ])
     const location = getCurrentResolvedLocation()
     const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
     const sourceUrl =
