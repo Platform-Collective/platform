@@ -60,13 +60,14 @@ async function loadCommunicationMessages (cardId: Message['cardId']): Promise<Me
         loading = true
         void (async () => {
           const seen = new Set<Window<Message>>()
-          while (currentWindow !== undefined && currentWindow.hasNextPage()) {
-            const previousWindow: Window<Message> = currentWindow
-            if (seen.has(previousWindow)) throw new Error('Message query did not publish the next page')
-            seen.add(previousWindow)
-            await previousWindow.loadNextPage()
+          let page = result
+          while (page.hasNextPage()) {
+            if (seen.has(page)) throw new Error('Message query did not publish the next page')
+            seen.add(page)
+            await page.loadNextPage()
+            page = currentWindow ?? page
           }
-          return currentWindow?.getResult() ?? []
+          return page.getResult()
         })().then(resolve, reject)
       })
     })
