@@ -1252,12 +1252,9 @@
     />
   </div>
   {#if confirmedIssue !== undefined}
-    <div class="flex-row-center gap-2">
-      <Label label={tracker.string.IssueSavedDraftChanged} />
-      <a href={generateIssueShortLink(confirmedIssue.identifier)} target="_blank" rel="noopener" on:click={keepDraft}>
-        <Label label={tracker.string.OpenSavedIssue} params={{ id: confirmedIssue.identifier }} />
-      </a>
-    </div>
+    <a href={generateIssueShortLink(confirmedIssue.identifier)} target="_blank" rel="noopener" on:click={keepDraft}>
+      <Label label={tracker.string.OpenSavedIssue} params={{ id: confirmedIssue.identifier }} />
+    </a>
   {/if}
   <div id="issue-description">
     {#key [objectId, appliedTemplateId]}
