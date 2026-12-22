@@ -1,6 +1,14 @@
 import { type MeasureContext } from '@hcengineering/core'
 import type postgres from 'postgres'
-import { addSchema, domainCompositeIndexes, domainSchemas, getSchema, translateDomain, type Schema } from '../schemas'
+import {
+  addSchema,
+  domainCompositeIndexes,
+  domainSchemas,
+  getDataIndexes,
+  getSchema,
+  translateDomain,
+  type Schema
+} from '../schemas'
 import { createTables } from '../utils'
 import type * as schemas from '../schemas'
 import type * as utils from '../utils'
@@ -184,6 +192,16 @@ describe('createTables - index creation', () => {
 
     expect(indexQueries(queries)).toContain(
       'CREATE INDEX IF NOT EXISTS tx_workspaceid_objectid_idx ON tx ("workspaceId", "objectId")'
+    )
+  })
+
+  it('declares a (workspaceId, docNotifyContext) index on notification', async () => {
+    const { client, queries } = createMockClient()
+    await createTables(createCtx(), client, 'postgresql://test/real-notification-data-index', ['notification'])
+
+    expect(getDataIndexes('notification')).toEqual(['docNotifyContext'])
+    expect(indexQueries(queries)).toContain(
+      'CREATE INDEX IF NOT EXISTS notification_workspaceid_docnotifycontext_idx ON notification ("workspaceId", (data#>>\'{docNotifyContext}\'))'
     )
   })
 
@@ -383,6 +401,36 @@ describe('createTables - existing tables', () => {
     expect(indexQueries(queries)).toEqual([
       `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${domain}_workspaceid_objectid_idx ON ${domain} ("workspaceId", "objectId")`
     ])
+  })
+
+  it('creates a missing data field index concurrently on an existing table', async () => {
+    const { url } = uniq()
+    const { client, queries, txQueries } = createMockClient({
+      tables: ['notification'],
+      columns: { notification: ['_id'] }
+    })
+
+    await createTables(createCtx(), client, url, ['notification'])
+
+    expect(indexQueries(txQueries)).toEqual([])
+    expect(indexQueries(queries)).toEqual([
+      'CREATE INDEX CONCURRENTLY IF NOT EXISTS notification_workspaceid_docnotifycontext_idx ON notification ("workspaceId", (data#>>\'{docNotifyContext}\'))'
+    ])
+  })
+
+  it('skips a data field index that already exists', async () => {
+    const { url } = uniq()
+    const { client, queries } = createMockClient({
+      tables: ['notification'],
+      columns: { notification: ['_id'] },
+      indexes: [
+        { table_name: 'notification', index_name: 'notification_workspaceid_docnotifycontext_idx', valid: true }
+      ]
+    })
+
+    await createTables(createCtx(), client, url, ['notification'])
+
+    expect(indexQueries(queries)).toEqual([])
   })
 
   it('skips a composite index that already exists, e.g. created manually as a workaround', async () => {
