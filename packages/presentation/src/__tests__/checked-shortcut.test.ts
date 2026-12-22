@@ -98,7 +98,7 @@ async function mount (): Promise<{
     addRefreshListener: jest.fn(),
     contextStore,
     getClient: () => client,
-    reduceCalls: <T>(run: T) => run
+    reduceCalls: <T> (run: T) => run
   })
   runtime.modules.set(resolve(view, 'plugin'), {
     default: { class: { Action: 'Action' }, mixin: { IgnoreActions: 'IgnoreActions' } }
@@ -207,13 +207,26 @@ describe('Shortcut of an action with a visibility tester', () => {
   })
 
   it.each([
-    ['focus', () => { app.focus(second) }],
-    ['selection', () => { app.select([second]) }],
-    ['active element', () => {
-      const input = document.createElement('input')
-      app.target.append(input)
-      input.focus()
-    }]
+    [
+      'focus',
+      () => {
+        app.focus(second)
+      }
+    ],
+    [
+      'selection',
+      () => {
+        app.select([second])
+      }
+    ],
+    [
+      'active element',
+      () => {
+        const input = document.createElement('input')
+        app.target.append(input)
+        input.focus()
+      }
+    ]
   ])('does not run when the %s changes during the check', async (_name, change) => {
     app.focus(allowed)
     const release = app.holdCheck()
