@@ -66,9 +66,8 @@ async function canWriteFile (client: AccountClient, workspace: WorkspaceUuid, ke
   if (login.account === systemAccountUuid) {
     return true
   }
-  return key === WORKSPACE_LOGO_KEY
-    ? login.role === AccountRole.Owner
-    : roleOrder[login.role] >= roleOrder[AccountRole.Guest]
+  const requiredRole = key === WORKSPACE_LOGO_KEY ? AccountRole.Owner : AccountRole.Guest
+  return roleOrder[login.role] >= roleOrder[requiredRole]
 }
 
 async function storageUpload (

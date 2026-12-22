@@ -136,15 +136,24 @@ describe('Front file authorization', () => {
   }
 
   describe.each([false, true])('workspace in route: %s', (scoped) => {
-    test.each(['POST', 'DELETE'] as const)('rejects a member attempting %s on the reserved key', async (method) => {
-      setRole(AccountRole.User)
-      expect(await writeFile(method, 'logo', scoped)).toBe(403)
-      expect(put).not.toHaveBeenCalled()
-      expect(remove).not.toHaveBeenCalled()
+    describe.each(['POST', 'DELETE'] as const)('%s on the reserved key', (method) => {
+      test.each([
+        AccountRole.ReadOnlyGuest,
+        AccountRole.DocGuest,
+        AccountRole.Guest,
+        AccountRole.User,
+        AccountRole.Maintainer
+      ])('rejects %s', async (role) => {
+        setRole(role)
+        expect(await writeFile(method, 'logo', scoped)).toBe(403)
+        expect(put).not.toHaveBeenCalled()
+        expect(remove).not.toHaveBeenCalled()
+      })
     })
 
     test.each([
       [AccountRole.Owner, account],
+      [AccountRole.Admin, account],
       [AccountRole.Admin, systemAccountUuid]
     ])('allows logo writes by %s with account %s', async (role, actor) => {
       setRole(role, actor)
@@ -162,15 +171,15 @@ describe('Front file authorization', () => {
     })
   })
 
-  test('rejects a non-owner admin', async () => {
-    setRole(AccountRole.Admin)
-    expect(await writeFile('POST', 'logo', false)).toBe(403)
+  test.each([
+    [AccountRole.Owner, 'POST'],
+    [AccountRole.Owner, 'DELETE'],
+    [AccountRole.Admin, 'POST'],
+    [AccountRole.Admin, 'DELETE']
+  ] as const)('rejects %s from another workspace attempting %s', async (role, method) => {
+    setRole(role, account, 'other-workspace' as WorkspaceUuid)
+    expect(await writeFile(method, 'logo', false)).toBe(403)
     expect(put).not.toHaveBeenCalled()
-  })
-
-  test('rejects an owner role from another workspace', async () => {
-    setRole(AccountRole.Owner, account, 'other-workspace' as WorkspaceUuid)
-    expect(await writeFile('DELETE', 'logo', false)).toBe(403)
     expect(remove).not.toHaveBeenCalled()
   })
 
