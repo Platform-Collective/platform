@@ -1,0 +1,193 @@
+/** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
+
+import { resolve } from 'node:path'
+
+interface MountedPreview {
+  $destroy: () => void
+  $on: (event: string, handler: () => void) => void
+  $set: (props: Record<string, unknown>) => void
+}
+
+interface ComponentRuntime {
+  modules: Map<string, unknown>
+  load: (filename: string) => Record<string, unknown>
+  evaluate: (source: string, filename: string) => Record<string, unknown>
+  tick: () => Promise<void>
+}
+
+const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
+  '../../../../../packages/ui/src/__test__/svelte-component'
+)
+const plugins = resolve(__dirname, '../../../..')
+const activity = resolve(plugins, 'activity-resources/src')
+const communication = resolve(plugins, 'communication-resources/src')
+const inbox = resolve(plugins, 'inbox-resources/src')
+const timestamp = 1_700_000_000_000
+
+interface PersonFixture {
+  name: string
+}
+
+function row (sender: string, stored?: string): Record<string, unknown> {
+  const message = { _id: sender, _class: 'message', createdBy: sender, createdOn: timestamp }
+  return { ...message, attachedTo: message._id, combinedMessages: [message], intlParams: { senderName: stored } }
+}
+
+function mountPreview (grouped: boolean, width: number, stored?: string): {
+  target: HTMLElement
+  component: MountedPreview
+  settle: () => Promise<void>
+  respond: (sender: string, answer: PersonFixture | null | Error) => void
+} {
+  const { modules, evaluate, load, tick } = componentRuntime()
+  const pending = new Map<string, (answer: PersonFixture | null | Error) => void>()
+  const lookup = (sender: string): Promise<PersonFixture | null> =>
+    new Promise((resolve, reject) => {
+      pending.set(sender, (answer) => {
+        if (answer instanceof Error) reject(answer)
+        else resolve(answer)
+      })
+    })
+  const { writable } = evaluate("export { writable } from 'svelte/store'", resolve(__dirname, 'store.ts')) as {
+    writable: (value: unknown) => unknown
+  }
+  const stub = (name: string, source = ''): unknown => evaluate(source, resolve(__dirname, `test-${name}.svelte`)).default
+  const label = stub('label', '<script>export let label</script>{label}')
+  const empty = stub('empty')
+  const dynamic = stub(
+    'component',
+    '<script>export let is, props, showLoading = true</script><svelte:component this={is} {...props} on:click />'
+  )
+
+  modules.set('@hcengineering/activity', { default: { mixin: {}, extension: {} } })
+  modules.set('@hcengineering/analytics', { Analytics: { handleError: jest.fn() } })
+  modules.set('@hcengineering/contact', { formatName: (name: string) => name })
+  modules.set('@hcengineering/contact-resources', {
+    Avatar: empty,
+    SystemAvatar: empty,
+    PersonPreviewProvider: stub('provider', '<script>export let value, inline</script><slot />'),
+    employeeByPersonIdStore: writable(new Map()),
+    getPersonByPersonId: lookup,
+    getPersonByPersonIdCb: (id: string, callback: (person: PersonFixture | null) => void) => {
+      void lookup(id).then(callback)
+    }
+  })
+  modules.set('@hcengineering/core', { default: { string: { System: 'System' } } })
+  modules.set('@hcengineering/notification', {
+    default: { class: {}, string: { UnknownSender: 'Unknown sender' } }
+  })
+  modules.set('@hcengineering/platform', { getEmbeddedLabel: (value: string) => value })
+  modules.set('@hcengineering/presentation', {
+    ComponentExtensions: stub('person', '<script>export let props, extension</script>{props.person.name}'),
+    getClient: () => ({ getHierarchy: () => ({ classHierarchyMixin: () => ({ presenter: messagePreview }) }) })
+  })
+  modules.set('@hcengineering/text', {})
+  modules.set('@hcengineering/ui', {
+    Component: dynamic,
+    Label: label,
+    TimeSince: stub('time', '<script>export let value</script><time>{value}</time>'),
+    resizeObserver: (element: HTMLElement, callback: (element: HTMLElement) => void) => {
+      Object.defineProperty(element, 'clientWidth', { value: width })
+      callback(element)
+    },
+    tooltip: () => {}
+  })
+  modules.set('@hcengineering/view-resources', { getActions: async () => [] })
+  modules.set(resolve(activity, 'plugin'), { default: { mixin: {} } })
+  modules.set(resolve(activity, 'components/reactions/ReactionsPreview.svelte'), { default: empty })
+  modules.set(resolve(inbox, 'settings'), {
+    isViewSettingEnabled: () => false,
+    viewSettingsStore: writable([])
+  })
+  modules.set('@hcengineering/communication-resources', {
+    PreviewTemplate: load(resolve(communication, 'components/preview/PreviewTemplate.svelte')).default
+  })
+
+  const messagePreview = evaluate(
+    `<script>
+       import BaseMessagePreview from '${resolve(activity, 'components/activity-message/BaseMessagePreview.svelte')}'
+       export let value, type, readonly, actions, space, doc
+     </script>
+     <BaseMessagePreview message={value} {type} {readonly} {actions} on:click>Message preview</BaseMessagePreview>`,
+    resolve(__dirname, 'test-message-preview.svelte')
+  ).default
+  modules.set('@hcengineering/activity-resources', {
+    ActivityMessagePreview: load(resolve(activity, 'components/activity-message/ActivityMessagePreview.svelte')).default,
+    combineActivityMessages: (messages: unknown[]) => messages,
+    sortActivityMessages: (messages: unknown[]) => messages
+  })
+  const filename = grouped
+    ? resolve(inbox, 'components/legacy/ActivityInboxNotificationPresenter.svelte')
+    : resolve(__dirname, 'ActivityInboxNotificationPresenter.svelte')
+  const Presenter = load(filename).default as new (options: {
+    target: HTMLElement
+    props: Record<string, unknown>
+  }) => MountedPreview
+  const target = document.createElement('div')
+  const component = new Presenter({ target, props: { object: {}, value: row('alice', stored) } })
+  return {
+    component,
+    target,
+    settle: async () => {
+      await tick()
+      await tick()
+    },
+    respond: (sender, answer) => {
+      const finish = pending.get(sender)
+      if (finish === undefined) throw new Error(`No lookup for ${sender}`)
+      finish(answer)
+    }
+  }
+}
+
+describe.each([
+  { layout: 'standard', grouped: false },
+  { layout: 'grouped', grouped: true }
+])('$layout Inbox sender', ({ grouped }) => {
+  it.each([
+    { width: 900, stored: 'Saved sender', outcome: null },
+    { width: 900, stored: undefined, outcome: new Error('Lookup failed') },
+    { width: 284, stored: 'Saved sender', outcome: new Error('Lookup failed') },
+    { width: 284, stored: undefined, outcome: null }
+  ])('shows a label while loading and after an incomplete lookup at row width $width', async ({
+    width,
+    stored,
+    outcome
+  }) => {
+    const { target, component, settle, respond } = mountPreview(grouped, width, stored)
+    try {
+      await settle()
+      const label = stored ?? 'Unknown sender'
+      expect(target.textContent).toContain(label)
+      respond('alice', outcome)
+      await settle()
+      expect(target.textContent).toContain(label)
+      expect(target.querySelector('time')?.textContent).toBe(String(timestamp))
+    } finally {
+      component.$destroy()
+    }
+  })
+
+  it.each(['Saved sender', undefined])('refreshes the label when the person resolves (%s)', async (stored) => {
+    const { target, component, settle, respond } = mountPreview(grouped, 900, stored)
+    try {
+      await settle()
+      const fallback = stored ?? 'Unknown sender'
+      expect(target.textContent).toContain(fallback)
+      respond('alice', { name: 'Current sender' })
+      await settle()
+      expect(target.textContent).toContain('Current sender')
+      expect(target.textContent).not.toContain(fallback)
+      expect(target.querySelector('time')?.textContent).toBe(String(timestamp))
+      if (!grouped) {
+        const click = jest.fn()
+        component.$on('click', click)
+        target.querySelector('.root')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        expect(click).toHaveBeenCalledTimes(1)
+      }
+    } finally {
+      component.$destroy()
+    }
+  })
+})
