@@ -9,6 +9,22 @@ export const safeArea = {
   left: 'var(--safe-area-inset-left, env(safe-area-inset-left, 0px))'
 }
 
+/** The current unsafe edges in pixels, as `Root` applies them. Zero without an application root. */
+export function getSafeInsets (): Record<keyof typeof safeArea, number> {
+  const root = document.getElementById('ui-root')
+  const style = root === null ? undefined : getComputedStyle(root)
+  const pixels = (value?: string): number => {
+    const parsed = parseFloat(value ?? '')
+    return Number.isNaN(parsed) ? 0 : parsed
+  }
+  return {
+    top: pixels(style?.paddingTop),
+    right: pixels(style?.paddingRight),
+    bottom: pixels(style?.paddingBottom),
+    left: pixels(style?.paddingLeft)
+  }
+}
+
 export interface SafeAreaStyle {
   margin?: string | number
   height?: string | number
@@ -22,7 +38,8 @@ function reduce (value: string | number | undefined, start: string, end: string)
 
 /**
  * Keep an element with `position: fixed` inside the safe area when it is placed at the screen edges.
- * Anchored, movable and content elements follow boxes that are already inside and stay unchanged.
+ * Anchored elements are fitted with `getSafeInsets` instead. Movable and content elements follow boxes
+ * that are already inside and stay unchanged.
  */
 export function fitSafeArea (
   element: PopupAlignment | undefined,

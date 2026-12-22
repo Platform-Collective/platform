@@ -28,6 +28,7 @@
   import { resizeObserver } from '../resize'
   import { closeTooltip, tooltipstore as tooltip } from '../tooltips'
   import { modalStore as modals } from '../modals'
+  import { getSafeInsets } from '../safe-area'
   import type { TooltipAlignment } from '../types'
   import Component from './Component.svelte'
   import Label from './Label.svelte'
@@ -242,12 +243,19 @@
       if ($tooltip.element) {
         rect = $tooltip.element.getBoundingClientRect()
         const rectP = tooltipHTML.getBoundingClientRect()
+        const insets = getSafeInsets()
+        const safeRight = docWidth - insets.right
+        const safeBottom = docHeight - insets.bottom
         const dirH =
-          docWidth - rect.right - rectP.width - 16 > 0 ? 'right' : rect.left > docWidth - rect.right ? 'left' : 'right'
+          safeRight - rect.right - rectP.width - 16 > 0
+            ? 'right'
+            : rect.left - insets.left > safeRight - rect.right
+              ? 'left'
+              : 'right'
         const dirV =
-          docHeight - rect.top - rectP.height - 16 > 0
+          safeBottom - rect.top - rectP.height - 16 > 0
             ? 'bottom'
-            : rect.bottom > docHeight - rect.top
+            : rect.bottom - insets.top > safeBottom - rect.top
               ? 'top'
               : 'bottom'
         if (dirH === 'right') {

@@ -14,6 +14,7 @@ import type {
 
 import { Analytics } from '@hcengineering/analytics'
 import { modalStore } from './modals'
+import { getSafeInsets } from './safe-area'
 import { dismissTriggerTooltip } from './tooltips'
 
 export interface CompAndProps {
@@ -211,20 +212,27 @@ export function fitPopupPositionedElement (
   const rectPopup = modalHTML.getBoundingClientRect()
   const docWidth = document.body.clientWidth
   const docHeight = document.body.clientHeight
+  const insets = getSafeInsets()
+  const safeRight = docWidth - insets.right
+  const safeBottom = docHeight - insets.bottom
   newProps.left = newProps.right = newProps.top = newProps.bottom = ''
   newProps.maxHeight = newProps.height = ''
   newProps.maxWidth = newProps.width = ''
   if (alignment?.kind === 'submenu') {
     const dirH =
-      docWidth - rect.right - rectPopup.width - 12 > 0 ? 'right' : rect.left > docWidth - rect.left ? 'left' : 'inside'
+      safeRight - rect.right - rectPopup.width - 12 > 0
+        ? 'right'
+        : rect.left - insets.left > safeRight - rect.left
+          ? 'left'
+          : 'inside'
     const dirV =
-      docHeight - rect.top - rectPopup.height - 20 > 0
+      safeBottom - rect.top - rectPopup.height - 20 > 0
         ? 'bottom'
-        : rect.bottom > rectPopup.height + 20
+        : rect.bottom - insets.top > rectPopup.height + 20
           ? 'top'
           : 'bottom'
     if (dirH === 'right') newProps.left = `${rect.right - 4}px`
-    else if (dirH === 'inside') newProps.right = '1rem'
+    else if (dirH === 'inside') newProps.right = insets.right > 0 ? `calc(1rem + ${insets.right}px)` : '1rem'
     else newProps.right = `${docWidth - rect.left - 4}px`
     if (dirV === 'bottom') newProps.top = `${rect.top - 4}px`
     else newProps.bottom = `${docHeight - rect.bottom - 4}px`
@@ -244,26 +252,27 @@ export function fitPopupPositionedElement (
     direction = alignment.position.v + '|' + alignment.position.h
   } else {
     // Vertical
-    if (rect.bottom + rectPopup.height + 28 <= docHeight) {
+    if (rect.bottom + rectPopup.height + 28 <= safeBottom) {
       newProps.top = `${rect.bottom + 16}px`
       direction = 'bottom'
-    } else if (rectPopup.height + 28 < rect.top) {
+    } else if (rectPopup.height + 28 < rect.top - insets.top) {
       newProps.bottom = `${docHeight - rect.top + 16}px`
       direction = 'top'
     } else {
-      newProps.top = newProps.bottom = '16px'
+      newProps.top = `${insets.top + 16}px`
+      newProps.bottom = `${insets.bottom + 16}px`
       direction = 'top'
     }
 
     // Horizontal
-    if (rect.left + rectPopup.width + 16 <= docWidth) {
+    if (rect.left + rectPopup.width + 16 <= safeRight) {
       newProps.left = `${rect.left}px`
       direction += '|right'
-    } else if (rect.right - rectPopup.width - 16 >= 0) {
+    } else if (rect.right - rectPopup.width - 16 >= insets.left) {
       newProps.right = `${docWidth - rect.right}px`
       direction += '|left'
     } else {
-      newProps.left = '16px'
+      newProps.left = `${insets.left + 16}px`
       direction += '|center'
     }
   }
