@@ -142,24 +142,20 @@ async function OnAttribute (ctx: TxCreateDoc<AnyAttribute>[], control: TriggerCo
     for (const des of desc) {
       const viewlets = control.modelDb.findAllSync(view.class.Viewlet, { attachTo: des, variant: { $exists: false } })
       for (const viewlet of viewlets) {
-        const updatedConfig = [...viewlet.config]
-        // let push it after grow for the list
         if (viewlet.descriptor === view.viewlet.RelationshipTable) continue
-        if (viewlet.descriptor === view.viewlet.List) {
-          const index = viewlet.config.findIndex((p) => typeof p !== 'string' && p.displayProps?.grow === true)
-          if (index !== -1) {
-            updatedConfig.splice(index + 1, 0, attr.name)
-          } else {
-            updatedConfig.push(attr.name)
-          }
-        } else {
-          updatedConfig.push(attr.name)
+        // Store only the insertion. The whole config would replay over the columns a later release adds to the model.
+        if (!viewlet.config.some((item) => getViewletConfigKey(item) === attr.name)) {
+          // let push it after grow for the list
+          const growIndex =
+            viewlet.descriptor === view.viewlet.List
+              ? viewlet.config.findIndex((p) => typeof p !== 'string' && p.displayProps?.grow === true)
+              : -1
+          res.push(
+            control.txFactory.createTxUpdateDoc(viewlet._class, viewlet.space, viewlet._id, {
+              $push: { config: growIndex === -1 ? attr.name : { $each: [attr.name], $position: growIndex + 1 } }
+            })
+          )
         }
-        res.push(
-          control.txFactory.createTxUpdateDoc(viewlet._class, viewlet.space, viewlet._id, {
-            config: updatedConfig
-          })
-        )
 
         const prefs = await control.findAll(control.ctx, view.class.ViewletPreference, { attachedTo: viewlet._id })
         for (const pref of prefs) {
