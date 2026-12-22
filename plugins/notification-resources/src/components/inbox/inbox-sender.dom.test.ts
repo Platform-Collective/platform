@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { resolve } from 'node:path'
+import { resolve as resolvePath } from 'node:path'
 
 interface MountedPreview {
   $destroy: () => void
@@ -19,10 +19,10 @@ interface ComponentRuntime {
 const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
   '../../../../../packages/ui/src/__test__/svelte-component'
 )
-const plugins = resolve(__dirname, '../../../..')
-const activity = resolve(plugins, 'activity-resources/src')
-const communication = resolve(plugins, 'communication-resources/src')
-const inbox = resolve(plugins, 'inbox-resources/src')
+const plugins = resolvePath(__dirname, '../../../..')
+const activity = resolvePath(plugins, 'activity-resources/src')
+const communication = resolvePath(plugins, 'communication-resources/src')
+const inbox = resolvePath(plugins, 'inbox-resources/src')
 const timestamp = 1_700_000_000_000
 
 interface PersonFixture {
@@ -47,20 +47,20 @@ function mountPreview (
   const { modules, evaluate, load, tick } = componentRuntime()
   type LookupResponse = PersonFixture | null | Error
   const pending = new Map<string, Array<(answer: LookupResponse) => void>>()
-  const lookup = (sender: string): Promise<PersonFixture | null> =>
-    new Promise((complete, reject) => {
+  const lookup = async (sender: string): Promise<PersonFixture | null> =>
+    await new Promise((resolve, reject) => {
       const callbacks = pending.get(sender) ?? []
       callbacks.push((answer) => {
         if (answer instanceof Error) reject(answer)
-        else complete(answer)
+        else resolve(answer)
       })
       pending.set(sender, callbacks)
     })
-  const { writable } = evaluate("export { writable } from 'svelte/store'", resolve(__dirname, 'store.ts')) as {
+  const { writable } = evaluate("export { writable } from 'svelte/store'", resolvePath(__dirname, 'store.ts')) as {
     writable: (value: unknown) => unknown
   }
   const stub = (name: string, source = ''): unknown =>
-    evaluate(source, resolve(__dirname, `test-${name}.svelte`)).default
+    evaluate(source, resolvePath(__dirname, `test-${name}.svelte`)).default
   const label = stub('label', '<script>export let label</script>{label}')
   const empty = stub('empty')
   const dynamic = stub(
@@ -78,7 +78,9 @@ function mountPreview (
     employeeByPersonIdStore: writable(new Map()),
     getPersonByPersonId: lookup,
     getPersonByPersonIdCb: (id: string, callback: (person: PersonFixture | null) => void) => {
-      void lookup(id).then(callback, () => callback(null))
+      void lookup(id).then(callback, () => {
+        callback(null)
+      })
     }
   })
   modules.set('@hcengineering/core', { default: { account: { System: 'system' }, string: { System: 'System' } } })
@@ -102,39 +104,39 @@ function mountPreview (
     tooltip: () => {}
   })
   modules.set('@hcengineering/view-resources', { getActions: async () => [] })
-  modules.set(resolve(activity, 'plugin'), { default: { mixin: {} } })
-  modules.set(resolve(activity, 'components/reactions/ReactionsPreview.svelte'), { default: empty })
-  modules.set(resolve(inbox, 'settings'), {
+  modules.set(resolvePath(activity, 'plugin'), { default: { mixin: {} } })
+  modules.set(resolvePath(activity, 'components/reactions/ReactionsPreview.svelte'), { default: empty })
+  modules.set(resolvePath(inbox, 'settings'), {
     isViewSettingEnabled: () => false,
     viewSettingsStore: writable([])
   })
   modules.set('@hcengineering/notification-resources', {
     get inboxSenderFallback () {
-      return load(resolve(__dirname, '../../inbox-sender.ts')).inboxSenderFallback
+      return load(resolvePath(__dirname, '../../inbox-sender.ts')).inboxSenderFallback
     }
   })
   modules.set('@hcengineering/communication-resources', {
-    PreviewTemplate: load(resolve(communication, 'components/preview/PreviewTemplate.svelte')).default
+    PreviewTemplate: load(resolvePath(communication, 'components/preview/PreviewTemplate.svelte')).default
   })
 
   const messagePreview = evaluate(
     `<script>
-       import BaseMessagePreview from '${resolve(activity, 'components/activity-message/BaseMessagePreview.svelte')}'
+       import BaseMessagePreview from '${resolvePath(activity, 'components/activity-message/BaseMessagePreview.svelte')}'
        export let value, type, readonly, actions, space, doc
      </script>
      <BaseMessagePreview message={value} {type} {readonly} {actions} on:click>Message preview</BaseMessagePreview>`,
-    resolve(__dirname, 'test-message-preview.svelte')
+    resolvePath(__dirname, 'test-message-preview.svelte')
   ).default
   modules.set('@hcengineering/activity-resources', {
-    ...load(resolve(activity, 'types.ts')),
-    ActivityMessagePreview: load(resolve(activity, 'components/activity-message/ActivityMessagePreview.svelte'))
+    ...load(resolvePath(activity, 'types.ts')),
+    ActivityMessagePreview: load(resolvePath(activity, 'components/activity-message/ActivityMessagePreview.svelte'))
       .default,
     combineActivityMessages: (messages: unknown[]) => messages,
     sortActivityMessages: (messages: unknown[]) => messages
   })
   const filename = grouped
-    ? resolve(inbox, 'components/legacy/ActivityInboxNotificationPresenter.svelte')
-    : resolve(__dirname, 'ActivityInboxNotificationPresenter.svelte')
+    ? resolvePath(inbox, 'components/legacy/ActivityInboxNotificationPresenter.svelte')
+    : resolvePath(__dirname, 'ActivityInboxNotificationPresenter.svelte')
   const Presenter = load(filename).default as new (options: {
     target: HTMLElement
     props: Record<string, unknown>

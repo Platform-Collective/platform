@@ -15,7 +15,7 @@
 
 <script lang="ts">
   import { getContext } from 'svelte'
-  import { readable, type Readable } from 'svelte/store'
+  import type { Readable } from 'svelte/store'
   import { ComponentExtensions, getClient, LiteMessageViewer } from '@hcengineering/presentation'
   import { Person } from '@hcengineering/contact'
   import { Avatar, getPersonByPersonId, getPersonByPersonIdCb, SystemAvatar } from '@hcengineering/contact-resources'
@@ -52,14 +52,14 @@
   let width: number
   let lookupVersion = 0
 
-  const previewSender =
-    getContext<Readable<ActivityPreviewSenderFallback | undefined>>(activityPreviewSenderFallback) ??
-    readable(undefined)
+  const previewSender = getContext<Readable<ActivityPreviewSenderFallback | undefined> | undefined>(
+    activityPreviewSenderFallback
+  )
 
   $: senderFallback =
     headerObject === undefined && $previewSender?.messageId === message?._id ? $previewSender?.label : undefined
   $: hasSenderFallback = senderFallback !== undefined
-  $: visiblePerson = !hasSenderFallback || person?.name.trim() ? person : undefined
+  $: visiblePerson = !hasSenderFallback || (person?.name.trim() ?? '') !== '' ? person : undefined
 
   $: isCompact = width < limit
   $: updatePerson(type === 'full' ? account : undefined, hasSenderFallback)
