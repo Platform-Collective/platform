@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { type ComponentType } from 'svelte'
 import cs from '../../../calendar-assets/lang/cs.json'
 import de from '../../../calendar-assets/lang/de.json'
 import en from '../../../calendar-assets/lang/en.json'
@@ -15,6 +14,10 @@ import pt from '../../../calendar-assets/lang/pt.json'
 import ru from '../../../calendar-assets/lang/ru.json'
 import tr from '../../../calendar-assets/lang/tr.json'
 import zh from '../../../calendar-assets/lang/zh.json'
+
+interface SsrComponent {
+  render: () => { html: string }
+}
 
 jest.mock('@hcengineering/platform', () => ({
   getMetadata: (key: string) => key === 'PlatformTitle' ? 'Custom Product' : undefined
@@ -62,7 +65,7 @@ afterAll(() => {
 test('renders the configured platform title in the return message', async () => {
   const { default: ConnectApp } = await import('../components/ConnectApp.svelte')
 
-  const { html } = (ConnectApp as unknown as ComponentType).render()
+  const { html } = (ConnectApp as unknown as SsrComponent).render()
 
   expect(html).toContain('Close this tab and return to Custom Product.')
 })
