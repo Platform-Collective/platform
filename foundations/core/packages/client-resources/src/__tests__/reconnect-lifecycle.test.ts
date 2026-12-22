@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { ClientSocket, ClientSocketReadyState, pingConst, pongConst } from '@hcengineering/client'
-import core, { type PersonUuid, type WorkspaceUuid } from '@hcengineering/core'
+import core, { generateId, TxFactory, type PersonUuid, type WorkspaceUuid } from '@hcengineering/core'
 import { connect } from '../connection'
 
 const hello = JSON.stringify({ id: -1, result: 'hello', binary: false, useCompression: false })
@@ -226,6 +226,45 @@ describe('connection resume lifecycle', () => {
     expect(client.isConnected()).toBe(true)
   })
 
+  it.each(['connecting', 'connected'])('coalesces restoration signals while the replacement is %s', (state) => {
+    createClient()
+    connectSocket(sockets[0])
+
+    setVisibility('hidden')
+    tab.dispatchEvent(new Event('freeze'))
+    tab.dispatchEvent(new Event('resume'))
+    setVisibility('visible')
+    expect(sockets).toHaveLength(2)
+    if (state === 'connected') connectSocket(sockets[1])
+
+    browserWindow.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(sockets).toHaveLength(2)
+
+    browserWindow.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+    browserWindow.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(sockets).toHaveLength(3)
+  })
+
+  it('keeps the endpoint deadline through fast failures after a successful Hello', async () => {
+    const onDialTimeout = jest.fn()
+    createClient(onDialTimeout)
+    connectSocket(sockets[0])
+    sockets[0].fail()
+    sockets[0].close()
+    await jest.advanceTimersByTimeAsync(1_000)
+
+    for (const delay of [2_000, ...Array<number>(9).fill(3_000)]) {
+      const socket = sockets[sockets.length - 1]
+      socket.fail()
+      socket.close()
+      await jest.advanceTimersByTimeAsync(delay)
+    }
+    await jest.advanceTimersByTimeAsync(999)
+    expect(onDialTimeout).not.toHaveBeenCalled()
+    await jest.advanceTimersByTimeAsync(1)
+    expect(onDialTimeout).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['connecting', 'awaiting hello'])('replaces a %s socket after a long suspension', async (state) => {
     createClient()
     if (state === 'awaiting hello') sockets[0].open()
@@ -271,6 +310,59 @@ describe('connection resume lifecycle', () => {
     expect(sockets[1].requestCount('findAll')).toBe(1)
     sockets[1].receive(JSON.stringify({ id: requestId, result: [] }))
     await expect(request).resolves.toEqual([])
+  })
+
+  it('replays an unanswered request once across two rapid handshakes', async () => {
+    const client = createClient()
+    connectSocket(sockets[0])
+    const request = client.findAll(core.class.Space, {})
+    void request.catch(() => {})
+    await jest.advanceTimersByTimeAsync(0)
+    const requestId = sockets[0].requestId('findAll')
+    jest.spyOn(Math, 'random').mockReturnValue(0)
+
+    browserWindow.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    connectSocket(sockets[1])
+    tab.dispatchEvent(new Event('freeze'))
+    tab.dispatchEvent(new Event('resume'))
+    connectSocket(sockets[2])
+    await jest.advanceTimersByTimeAsync(50)
+
+    expect(sockets[2].requestCount('findAll')).toBe(1)
+    sockets[2].receive(JSON.stringify({ id: requestId, result: [] }))
+    await expect(request).resolves.toEqual([])
+  })
+
+  it('discards an asynchronous retry decision from a replaced socket', async () => {
+    const client = createClient()
+    connectSocket(sockets[0])
+    const factory = new TxFactory(core.account.System)
+    const tx = factory.createTxRemoveDoc(core.class.Space, core.space.Model, generateId())
+    const request = client.tx(tx)
+    void request.catch(() => {})
+    await jest.advanceTimersByTimeAsync(0)
+    const requestId = sockets[0].requestId('tx')
+    jest.spyOn(Math, 'random').mockReturnValue(0)
+
+    browserWindow.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    connectSocket(sockets[1])
+    await jest.advanceTimersByTimeAsync(50)
+    const oldLookupId = sockets[1].requestId('findAll')
+
+    tab.dispatchEvent(new Event('freeze'))
+    tab.dispatchEvent(new Event('resume'))
+    connectSocket(sockets[2])
+    await jest.advanceTimersByTimeAsync(50)
+    sockets[2].receive(JSON.stringify({ id: oldLookupId, result: [] }))
+    await jest.advanceTimersByTimeAsync(0)
+    expect(sockets[2].requestCount('tx')).toBe(0)
+
+    const currentLookupId = oldLookupId + 1
+    sockets[2].receive(JSON.stringify({ id: currentLookupId, result: [] }))
+    await jest.advanceTimersByTimeAsync(0)
+    expect(sockets[2].requestCount('tx')).toBe(1)
+    sockets[2].receive(JSON.stringify({ id: requestId, result: {} }))
+    await expect(request).resolves.toEqual({})
   })
 
   it('ignores a replaced socket response whose Blob read finishes late', async () => {
