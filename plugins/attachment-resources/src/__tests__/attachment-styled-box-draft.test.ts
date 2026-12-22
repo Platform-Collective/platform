@@ -51,9 +51,10 @@ function mount (): EditorHost {
   }) as EditorHost
 }
 
-function transaction (): { operations: TxOperations, addCollection: jest.Mock } {
+function transaction (): { operations: TxOperations, addCollection: jest.Mock, commit: jest.Mock } {
   const addCollection = jest.fn()
-  return { operations: { addCollection } as unknown as TxOperations, addCollection }
+  const commit = jest.fn()
+  return { operations: { addCollection } as unknown as TxOperations, addCollection, commit }
 }
 
 async function stage (box: AttachmentStyledBox, operations: TxOperations): Promise<void> {
@@ -85,7 +86,8 @@ async function failAndReopen (): Promise<EditorHost> {
     const first = transaction()
     await stage(box, first.operations)
     expect(first.addCollection).toHaveBeenCalledTimes(1)
-    await expect(Promise.reject(new Error('Write failed before persistence'))).rejects.toThrow('Write failed')
+    first.commit.mockRejectedValueOnce(new Error('Write failed before persistence'))
+    await expect(first.commit()).rejects.toThrow('Write failed')
   } finally {
     host.$destroy()
   }

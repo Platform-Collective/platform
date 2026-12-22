@@ -42,7 +42,7 @@
   import { AttachIcon, EditorKitOptions, StyledTextBox } from '@hcengineering/text-editor-resources'
   import { ButtonSize } from '@hcengineering/ui'
   import { type FileUploadCallbackParams, uploadFiles } from '@hcengineering/uploader'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte'
 
   import attachment from '../plugin'
   import AttachmentsGrid from './AttachmentsGrid.svelte'
@@ -394,10 +394,17 @@
     return Array.from(attachments.values())
   }
 
-  $: dispatch('attachments', {
-    size: attachments.size,
-    values: attachments.size === 0 ? true : attachments
+  let mounted = false
+  onMount(() => {
+    mounted = true
   })
+
+  $: if (mounted) {
+    dispatch('attachments', {
+      size: attachments.size,
+      values: attachments.size === 0 ? true : attachments
+    })
+  }
 
   $: if (enableAttachments) {
     extraActions = [
