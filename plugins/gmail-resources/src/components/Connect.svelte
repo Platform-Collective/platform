@@ -25,6 +25,10 @@
 
   const dispatch = createEventDispatcher<{ close: void }>()
 
+  function close(): void {
+    dispatch('close')
+  }
+
   let connecting = false
   const gmailUrl = getMetadata(gmail.metadata.GmailURL) ?? ''
   let error = false
@@ -48,7 +52,7 @@
       } else if (authWindow === null) {
         error = true
       } else {
-        dispatch('close')
+        close()
       }
     } catch (err) {
       Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
@@ -60,9 +64,11 @@
 
   let label = ''
 
-  $: translate(gmail.string.GooglePrivacy, {}, $themeStore.language).then((res) => {
-    label = res
-  }).catch(Analytics.handleError)
+  async function updateLabel(language: string): Promise<void> {
+    label = await translate(gmail.string.GooglePrivacy, {}, language)
+  }
+
+  $: updateLabel($themeStore.language).catch(Analytics.handleError)
 </script>
 
 <div class="card">
@@ -70,13 +76,8 @@
     <div class="overflow-label fs-title"><Label label={gmail.string.ConnectGmail} /></div>
     <!-- svelte-ignore a11y-click-events-have-key-events -->
     <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div
-      class="tool"
-      on:click={() => {
-        dispatch('close')
-      }}
-    >
-      <IconClose size={'small'} />
+    <div class="tool" on:click={close}>
+      <IconClose size="small" />
     </div>
   </div>
   <div class="content">
@@ -90,7 +91,7 @@
 
     {#if error}
       <div class="flex-row-center gap-2 pt-2" role="alert">
-        <IconError size={'medium'} />
+        <IconError size="medium" />
         <Label label={gmail.string.ConnectFailed} />
       </div>
     {:else if browserOpened}
@@ -98,7 +99,7 @@
     {/if}
 
     <div class="footer">
-      <Button label={gmail.string.Connect} kind={'primary'} disabled={connecting} on:click={sendRequest} />
+      <Button label={gmail.string.Connect} kind="primary" disabled={connecting} on:click={sendRequest} />
     </div>
   </div>
 </div>
