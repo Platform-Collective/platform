@@ -20,7 +20,9 @@ interface Popup {
 }
 
 const settingsDir = resolve(__dirname, '..')
-const { componentRuntime } = require(resolve(__dirname, '../../../../../../packages/ui/src/__test__/svelte-component')) as {
+const { componentRuntime } = require(
+  resolve(__dirname, '../../../../../../packages/ui/src/__test__/svelte-component')
+) as {
   componentRuntime: () => {
     modules: Map<string, unknown>
     load: (filename: string) => Record<string, unknown>
@@ -42,7 +44,11 @@ function byType (rows: Setting[]): Map<string, Setting[]> {
   return map
 }
 
-function fixture (width: number, stored: Setting[] = [], enabled = true): {
+function fixture (
+  width: number,
+  stored: Setting[] = [],
+  enabled = true
+): {
   cellToggle: (channel?: string) => HTMLInputElement | null
   onlyChanged: () => void
   hasText: (key: string) => boolean
@@ -118,14 +124,18 @@ function fixture (width: number, stored: Setting[] = [], enabled = true): {
     Label: label,
     ModernToggle: toggle,
     Button: button,
-    showPopup: (_box: unknown, props: Popup) => { popup = props }
+    showPopup: (_box: unknown, props: Popup) => {
+      popup = props
+    }
   })
   modules.set(resolve(settingsDir, '../../plugin'), { default: { class: strings, string: strings } })
   modules.set(resolve(settingsDir, '../../utils'), {
-    providersSettings: { subscribe: (run: (rows: Setting[]) => void) => {
-      run([])
-      return () => {}
-    } }
+    providersSettings: {
+      subscribe: (run: (rows: Setting[]) => void) => {
+        run([])
+        return () => {}
+      }
+    }
   })
   const Matrix = load(resolve(settingsDir, 'NotificationGroupSetting.svelte')).default as new (options: {
     target: HTMLElement
@@ -137,11 +147,17 @@ function fixture (width: number, stored: Setting[] = [], enabled = true): {
   }
 
   function mount (): void {
-    component = new Matrix({ target, props: { group: 'issues', settings: byType(rows), workspaceSettings: defaults() } })
+    component = new Matrix({
+      target,
+      props: { group: 'issues', settings: byType(rows), workspaceSettings: defaults() }
+    })
   }
 
   const originalNotification = Object.getOwnPropertyDescriptor(window, 'Notification')
-  Object.defineProperty(window, 'Notification', { configurable: true, value: { permission: 'default', requestPermission } })
+  Object.defineProperty(window, 'Notification', {
+    configurable: true,
+    value: { permission: 'default', requestPermission }
+  })
   mount()
   return {
     cellToggle: (channel = 'Inbox') => target.querySelector(`input[aria-label="${channel}"]`),

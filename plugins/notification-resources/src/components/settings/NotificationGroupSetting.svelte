@@ -328,7 +328,9 @@
                     label={notification.string.ResetToWorkspaceDefault}
                     disabled={resetting}
                     on:click={() =>
-                      resetOverrides((settings.get(type._id) ?? []).filter(({ attachedTo }) => attachedTo === provider._id))}
+                      resetOverrides(
+                        (settings.get(type._id) ?? []).filter(({ attachedTo }) => attachedTo === provider._id)
+                      )}
                   />
                 {/if}
               {/if}
