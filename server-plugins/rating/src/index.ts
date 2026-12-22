@@ -142,9 +142,7 @@ export class RatingMiddleware extends BaseMiddleware {
     })
     // The batch overrides the stored state, so a removed reaction can be added again.
     const others = [...stored.filter((it) => !pending.has(it._id)), ...pending.values()]
-    if (
-      others.some((it) => it !== null && it._id !== reaction._id && isSameReaction(it, reaction) && isOwn(ctx, it))
-    ) {
+    if (others.some((it) => it !== null && it._id !== reaction._id && isSameReaction(it, reaction) && isOwn(ctx, it))) {
       throw new Error('Duplicate reaction is not allowed.')
     }
   }
