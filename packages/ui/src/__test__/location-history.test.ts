@@ -58,7 +58,7 @@ const chat: Location = { path: ['workbench', 'ws', 'chunter', 'general'] }
 const section: Location = { path: ['workbench', 'ws', 'notification'] }
 const restored: Location = { path: ['workbench', 'ws', 'notification', 'doc'] }
 
-async function goBack (): Promise<void> {
+async function traverse (delta: number): Promise<void> {
   await new Promise<void>((resolve) => {
     window.addEventListener(
       'popstate',
@@ -67,8 +67,16 @@ async function goBack (): Promise<void> {
       },
       { once: true }
     )
-    history.back()
+    history.go(delta)
   })
+}
+
+async function goBack (): Promise<void> {
+  await traverse(-1)
+}
+
+async function goForward (): Promise<void> {
+  await traverse(1)
 }
 
 describe.each([true, false])('location history, desktop: %s', (desktop) => {
@@ -100,6 +108,9 @@ describe.each([true, false])('location history, desktop: %s', (desktop) => {
 
     await goBack()
     expect(ui.getCurrentLocation().path).toEqual(chat.path)
+
+    await goForward()
+    expect(ui.getCurrentLocation().path).toEqual(restored.path)
   })
 
   it('should not save auth tokens', () => {
