@@ -272,6 +272,8 @@ function defineTeamspace (builder: Builder): void {
 function defineDocument (builder: Builder): void {
   builder.createModel(TDocument, TDocumentSnapshot, TDefaultTeamspaceTypeData)
 
+  builder.mixin(document.class.Document, core.class.Class, core.mixin.BulkCreate, { enabled: true })
+
   builder.mixin(document.class.Document, core.class.Class, time.mixin.ItemPresenter, {
     presenter: document.component.DocumentToDoPresenter
   })
