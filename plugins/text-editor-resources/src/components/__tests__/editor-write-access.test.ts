@@ -8,6 +8,8 @@ import { writable } from 'svelte/store'
 import CollaborativeTextEditor from '../CollaborativeTextEditor.svelte'
 
 const mockRefused = writable(false)
+const mockOpened: unknown[][] = []
+let mockGetSavedBoard: (id: string) => unknown = () => undefined
 
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
 jest.mock('@hcengineering/contact', () => ({ isDocCreatedByAccount: () => false }))
@@ -34,12 +36,15 @@ jest.mock('@hcengineering/ui', () => ({
 jest.mock('@hcengineering/view', () => ({ __esModule: true, default: { icon: {} } }))
 jest.mock('../../provider/notices', () => ({ observeContentNotices: () => () => {} }))
 jest.mock('../../provider/utils', () => ({
-  createRemoteProvider: () => ({
-    loaded: Promise.resolve(),
-    awareness: { setLocalStateField: jest.fn() },
-    saveRefused: mockRefused,
-    destroy: jest.fn()
-  })
+  createRemoteProvider: (...args: unknown[]) => {
+    mockOpened.push(args)
+    return {
+      loaded: Promise.resolve(),
+      awareness: { setLocalStateField: jest.fn() },
+      saveRefused: mockRefused,
+      destroy: jest.fn()
+    }
+  }
 }))
 jest.mock('../../command/deleteAttachment', () => ({}))
 jest.mock('../../commands', () => ({ textEditorCommandHandler: jest.fn() }))
@@ -49,7 +54,10 @@ jest.mock('../extension/drawingBoard', () => ({}))
 jest.mock('../extension/types', () => ({}))
 jest.mock('../extensions', () => ({ inlineCommandsConfig: () => false }))
 jest.mock('../../kits/editor-kit', () => ({
-  getEditorKit: async () => jest.requireActual('@tiptap/starter-kit').default
+  getEditorKit: async (options: { drawingBoard: { getSavedBoard: typeof mockGetSavedBoard } }) => {
+    mockGetSavedBoard = options.drawingBoard.getSavedBoard
+    return jest.requireActual('@tiptap/starter-kit').default
+  }
 }))
 
 async function settle (): Promise<void> {
@@ -90,5 +98,9 @@ it('stops accepting input when the server refuses changes, and keeps the text', 
   mockRefused.set(false)
   await settle()
   expect(field?.getAttribute('contenteditable')).toBe('true')
+
+  mockGetSavedBoard('board')
+  // The text asks before the page is left, a drawing board does not.
+  expect(mockOpened.map(([, , , isText]) => isText)).toEqual([undefined, false])
   component.$destroy()
 })

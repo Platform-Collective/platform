@@ -37,11 +37,14 @@ jest.mock('@hcengineering/platform', () => ({
   setPlatformStatus: jest.fn()
 }))
 jest.mock('../plugin', () => ({ __esModule: true, default: { string: {} } }))
-const mockOfferUnsavedText = jest.fn<undefined, [Doc, () => void]>()
+const mockOfferRefusedText = jest.fn<undefined, [Doc, () => void]>()
+const mockOfferAgain = jest.fn()
 jest.mock(
   './unsaved-dialog',
   () => ({
-    offerUnsavedText: (doc: Doc, onClose: () => void) => mockOfferUnsavedText(doc, onClose)
+    offerRefusedText: (_id: string, doc: Doc, _unsaved: unknown, discard: () => void) =>
+      mockOfferRefusedText(doc, discard),
+    offerRefusedTextsAgain: mockOfferAgain
   }),
   { virtual: true }
 )
@@ -180,9 +183,15 @@ async function reconnect (provider: Provider): Promise<void> {
   await wait(1000)
 }
 
-async function open (): Promise<{ provider: Provider, type: (text: string) => void, content: () => string }> {
+interface View {
+  provider: Provider
+  type: (text: string) => void
+  content: () => string
+}
+
+async function open (isText = true): Promise<View> {
   const doc = new Doc()
-  const provider = createRemoteProvider(doc, {} as any, null)
+  const provider = (createRemoteProvider as (...args: unknown[]) => Provider)(doc, {}, null, isText)
   opened.push(provider)
   await wait(server.latency * 10)
   await provider.loaded
@@ -207,6 +216,15 @@ function noticeOf (provider: Provider): Readable<boolean> | undefined {
   return Reflect.get(provider, 'saveDelayed')
 }
 
+function isUnsaved (provider: Provider): boolean {
+  const unsaved: Readable<boolean> | undefined = Reflect.get(provider, 'unsavedChanges')
+  let result = false
+  unsaved?.subscribe((value) => {
+    result = value
+  })()
+  return result
+}
+
 function isRefused (provider: Provider): boolean {
   const saveRefused: Readable<boolean> | undefined = Reflect.get(provider, 'saveRefused')
   let refused = false
@@ -228,7 +246,7 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {})
   server = new Server()
   mockUi.desktopPlatform = false
-  mockOfferUnsavedText.mockReset()
+  mockOfferRefusedText.mockReset()
   Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: new EventTarget() })
   Object.defineProperty(globalThis, 'WebSocket', { configurable: true, writable: true, value: FakeSocket })
 })
@@ -238,7 +256,10 @@ afterEach(async () => {
   server.online = true
   server.scope = 'read-write'
   await wait(60000)
-  for (const provider of opened.splice(0)) void provider.destroy()
+  for (const provider of opened.splice(0)) {
+    if (isUnsaved(provider)) await reconnect(provider)
+    void provider.destroy()
+  }
   jest.clearAllTimers()
   jest.useRealTimers()
   jest.restoreAllMocks()
@@ -349,20 +370,42 @@ describe('text typed while the connection is lost', () => {
     type('offline')
     void provider.destroy()
     await wait(1000)
-    expect(mockOfferUnsavedText).not.toHaveBeenCalled()
+    expect(mockOfferRefusedText).not.toHaveBeenCalled()
 
     server.scope = scope
     server.online = true
     await wait(60000)
     expect(server.text()).toBe('')
-    expect(mockOfferUnsavedText).toHaveBeenCalledTimes(1)
-    const [doc, close] = mockOfferUnsavedText.mock.calls[0]
+    expect(mockOfferRefusedText).toHaveBeenCalledTimes(1)
+    const [doc, close] = mockOfferRefusedText.mock.calls[0]
     expect(doc.getText('content').toString()).toBe('offline')
     expect(asksBeforeLeaving()).toBe(true)
 
     close()
     expect(asksBeforeLeaving()).toBe(false)
     expect(server.sockets.size).toBe(0)
+  })
+
+  it('is asked for independently of a refused drawing board', async () => {
+    const board = await open(false)
+    server.goOffline()
+    board.type('drawing')
+    server.scope = 'denied'
+    server.online = true
+    await wait(60000)
+    expect(isUnsaved(board.provider)).toBe(true)
+    expect(asksBeforeLeaving()).toBe(false)
+
+    server.scope = 'read-write'
+    const text = await open()
+    server.goOffline()
+    text.type('offline')
+    await wait(1000)
+    expect(asksBeforeLeaving()).toBe(true)
+    server.online = true
+    await wait(60000)
+    expect(server.text()).toBe('offline')
+    expect(asksBeforeLeaving()).toBe(false)
   })
 
   it('is offered when an editor is closed after the refusal', async () => {
@@ -372,10 +415,10 @@ describe('text typed while the connection is lost', () => {
     server.scope = 'denied'
     server.online = true
     await wait(60000)
-    expect(mockOfferUnsavedText).not.toHaveBeenCalled()
+    expect(mockOfferRefusedText).not.toHaveBeenCalled()
     void provider.destroy()
-    expect(mockOfferUnsavedText).toHaveBeenCalledTimes(1)
-    mockOfferUnsavedText.mock.calls[0][1]()
+    expect(mockOfferRefusedText).toHaveBeenCalledTimes(1)
+    mockOfferRefusedText.mock.calls[0][1]()
     expect(asksBeforeLeaving()).toBe(false)
   })
 

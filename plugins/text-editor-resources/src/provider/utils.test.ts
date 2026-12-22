@@ -50,7 +50,7 @@ jest.mock('@hcengineering/collaborator-client', () => {
 
 jest.mock('@hcengineering/ui', () => ({ desktopPlatform: false }))
 
-jest.mock('./unsaved-dialog', () => ({ offerUnsavedText: jest.fn() }))
+jest.mock('./unsaved-dialog', () => ({ offerRefusedText: jest.fn(), offerRefusedTextsAgain: jest.fn() }))
 
 jest.mock('../plugin', () => ({
   __esModule: true,

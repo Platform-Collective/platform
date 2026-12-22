@@ -91,7 +91,9 @@
     "ChangesNotSavedYet": "Połączenie zostało przerwane. Ostatnie zmiany nie są jeszcze zapisane. Nie zamykaj tego okna, dopóki ten komunikat nie zniknie.",
     "ChangesRefused": "Nie udało się zapisać ostatnich zmian. Skopiuj tekst, zanim zamkniesz lub odświeżysz tę stronę.",
     "ClosedTextNotSaved": "Tekst nie został zapisany",
-    "ClosedTextNotSavedMessage": "Serwer nie przyjmuje już zmian w zamkniętym tekście. Nie udało się zapisać ostatnich zmian. Możesz teraz skopiować tekst.",
+    "ClosedTextNotSavedMessage": "Serwer nie przyjmuje już zmian w zamkniętym tekście. Nie udało się zapisać ostatnich zmian. Skopiuj tekst lub go odrzuć. Do tego czasu pozostanie tylko w tym oknie.",
+    "DiscardText": "Odrzuć tekst",
+    "CopyTextFailed": "Kopiowanie nie powiodło się. Zaznacz tekst i skopiuj go ręcznie.",
     "SourceURL": "Adres URL źródła",
     "SelectedDocuments": "Wybrane dokumenty ({count, plural, =1 {1 element} other {# elementów}})",
     "LatestVersion": "Najnowsza"

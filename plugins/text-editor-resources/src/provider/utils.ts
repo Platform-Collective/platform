@@ -25,7 +25,7 @@ import plugin from '../plugin'
 import { HocuspocusCollabProvider } from './hocuspocus'
 import { type Provider } from './types'
 import { warnBeforeUnload } from './unsaved'
-import { offerUnsavedText } from './unsaved-dialog'
+import { offerRefusedText, offerRefusedTextsAgain } from './unsaved-dialog'
 
 /** After idle/tab sleep the WS often closes with 1006; Hocuspocus reconnects. Defer user-visible errors. */
 const COLLABORATOR_RECONNECT_GRACE_MS = 5000
@@ -35,7 +35,13 @@ function getDocumentId (doc: CollaborativeDoc): string {
   return encodeDocumentId(workspace, doc)
 }
 
-export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content: Ref<Blob> | null): Provider {
+/** `isText` is false for documents without text, such as drawing boards. They do not ask before the page is left. */
+export function createRemoteProvider (
+  ydoc: Ydoc,
+  doc: CollaborativeDoc,
+  content: Ref<Blob> | null,
+  isText = true
+): Provider {
   const token = getMetadata(presentation.metadata.Token) ?? ''
   const collaboratorUrl = getMetadata(presentation.metadata.CollaboratorUrl) ?? ''
 
@@ -75,11 +81,12 @@ export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content
   })
 
   // Electron does not ask. It would keep the window open without a word, so the user could not quit.
-  if (!desktopPlatform) warnBeforeUnload(provider.unsavedChanges)
+  if (isText && !desktopPlatform) warnBeforeUnload(provider.unsavedChanges)
 
   provider.onChangesLost = (discard) => {
-    offerUnsavedText(ydoc, discard)
+    offerRefusedText(documentId, ydoc, provider.unsavedChanges, discard)
   }
+  offerRefusedTextsAgain(documentId)
 
   const baseDestroy = provider.destroy.bind(provider)
   provider.destroy = (): void => {

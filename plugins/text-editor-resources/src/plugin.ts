@@ -24,6 +24,8 @@ export default plugin(textEditorId, {
     ChangesRefused: '' as IntlString,
     ClosedTextNotSaved: '' as IntlString,
     ClosedTextNotSavedMessage: '' as IntlString,
+    DiscardText: '' as IntlString,
+    CopyTextFailed: '' as IntlString,
     SourceURL: '' as IntlString,
     LatestVersion: '' as IntlString
   }

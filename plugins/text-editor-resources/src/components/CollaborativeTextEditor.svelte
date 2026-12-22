@@ -352,7 +352,7 @@
         objectId: id as Ref<Doc>,
         objectAttr: 'content'
       }
-      const remoteProvider = createRemoteProvider(ydoc, collabId, id as Ref<Blob>)
+      const remoteProvider = createRemoteProvider(ydoc, collabId, id as Ref<Blob>, false)
       savedBoards[id] = { ydoc, remoteProvider, remoteSynced: false }
       void remoteProvider.loaded.then(() => (savedBoards[id].remoteSynced = true))
       board = savedBoards[id]
