@@ -30,7 +30,10 @@ function fixture (width: number) {
   const user = component('user', '<script>export let value;</script>{value.name}')
   const strings = new Proxy({}, { get: (_, key) => String(key) })
   const plugin = { default: { mixin: { Employee: 'Employee' }, string: strings, icon: {} } }
-  const findAll = jest.fn(async () => Object.assign([...people], { total: people.length }))
+  const result = () => Object.assign([...people], { total: people.length })
+  const findAll = jest.fn(async () => result())
+  const liveResult = jest.fn(result)
+  let publishLiveResult: ((rows: ReturnType<typeof result>) => void) | undefined
   const client = { getHierarchy: () => ({}), client: { findAll } }
   const mounted = new Set<MountedComponent>()
   const mount = (Component: ComponentConstructor, props: Record<string, unknown> = {}): MountedComponent => {
@@ -62,7 +65,11 @@ function fixture (width: number) {
     getClient: () => client,
     reduceCalls: (fn: unknown) => fn,
     createQuery: () => ({
-      query: (_class: unknown, _query: unknown, publish: (rows: typeof people) => void) => publish(people)
+      query: (_class: unknown, _query: unknown, publish: (rows: ReturnType<typeof result>) => void) => {
+        publishLiveResult = publish
+        queueMicrotask(() => publish(liveResult()))
+        return true
+      }
     })
   })
   modules.set('@hcengineering/view', plugin)
@@ -137,6 +144,8 @@ function fixture (width: number) {
 
   return {
     findAll,
+    liveResult,
+    publishLiveResult: (rows: ReturnType<typeof result>) => publishLiveResult?.(rows),
     mountPicker,
     mountTrigger,
     flush,
@@ -186,7 +195,7 @@ test('the compact assignee trigger and open picker keep their state when the vie
 test('a failed assignee option request can be retried from the picker', async () => {
   const f = fixture(390)
   try {
-    f.findAll.mockResolvedValueOnce(Object.assign([], { total: -1 }))
+    f.liveResult.mockReturnValueOnce(Object.assign([], { total: -1 }))
     f.mountPicker()
     await f.flush()
 
@@ -197,9 +206,15 @@ test('a failed assignee option request can be retried from the picker', async ()
     retry?.click()
     await f.flush()
 
-    expect(f.findAll).toHaveBeenCalledTimes(2)
+    expect(f.findAll).toHaveBeenCalledTimes(1)
     expect(document.querySelector('[role="alert"]')).toBeNull()
     expect(buttonWithText('First person')).toBeDefined()
+    expect(document.activeElement).toBe(document.querySelector('input'))
+
+    buttonWithText('First person')?.focus()
+    f.publishLiveResult(Object.assign([], { total: 0 }))
+    await f.flush()
+    expect(buttonWithText('First person')).toBeUndefined()
     expect(document.activeElement).toBe(document.querySelector('input'))
   } finally {
     f.destroy()

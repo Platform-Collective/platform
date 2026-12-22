@@ -15,9 +15,9 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { Contact, getCurrentEmployee, getFieldSearch, Person } from '@hcengineering/contact'
-  import { DocumentQuery, FindOptions, getObjectValue, Ref } from '@hcengineering/core'
+  import { DocumentQuery, FindOptions, FindResult, getObjectValue, Ref } from '@hcengineering/core'
   import { translateCB, type Asset, type IntlString } from '@hcengineering/platform'
-  import presentation, { getClient } from '@hcengineering/presentation'
+  import presentation, { createQuery, getClient } from '@hcengineering/presentation'
   import { themeStore } from '@hcengineering/theme'
   import ui, {
     AnySvelteComponent,
@@ -67,7 +67,10 @@
   let categorizedPersons = new Map<Ref<Person>, AssigneeCategory>()
   let dataLoading = true
   let loadFailed = false
-  let searchGeneration = 0
+  let categoryGeneration = 0
+  let resultVersion = 0
+  let queryResult: FindResult<Contact> | undefined
+  let activeRequest: { filter: DocumentQuery<Contact>, options: FindOptions<Contact> } | undefined
   let popupElement: HTMLDivElement
   let searchInput: EditWithIcon
   let selection = 0
@@ -75,49 +78,64 @@
 
   const dispatch = createEventDispatcher()
   const client = getClient()
+  const query = createQuery()
   $: compact = checkAdaptiveMatching($deviceOptionsStore.size, 'sm')
-  $: void loadContacts(search, searchField, docQuery, options, ignoreUsers, categories, selected)
+  $: nameSearch = getFieldSearch(client.getHierarchy(), contact.mixin.Employee, searchField, search)
+  $: watchContacts(
+    {
+      ...(docQuery ?? {}),
+      [searchField]: { $like: nameSearch.like },
+      _id: { ...(typeof docQuery?._id === 'object' ? docQuery._id : {}), $nin: ignoreUsers }
+    },
+    { ...(options ?? {}), limit: 200, sort: { name: 1 } }
+  )
+  $: void loadCategories(queryResult, nameSearch.matches, searchField, categories, selected)
 
   onDestroy(() => {
-    searchGeneration++
+    activeRequest = undefined
+    categoryGeneration++
   })
 
-  async function loadContacts(
-    search: string,
+  function watchContacts(filter: DocumentQuery<Contact>, options: FindOptions<Contact>): void {
+    const request = { filter, options }
+    if (
+      query.query<Contact>(contact.mixin.Employee, filter, (result) => {
+        if (activeRequest !== request) return
+        resultVersion++
+        queryResult = result
+      }, options)
+    ) {
+      activeRequest = request
+      queryResult = undefined
+    }
+  }
+
+  async function loadCategories(
+    result: FindResult<Contact> | undefined,
+    matches: (value: unknown) => boolean,
     searchField: string,
-    docQuery: DocumentQuery<Contact> | undefined,
-    options: FindOptions<Contact> | undefined,
-    ignoreUsers: Ref<Person>[],
     categories: AssigneeCategory[] | undefined,
     selected: Ref<Person> | undefined
   ): Promise<void> {
-    const generation = ++searchGeneration
+    const generation = ++categoryGeneration
     dataLoading = true
     loadFailed = false
-    contacts = []
-    selection = 0
+    if (result === undefined) {
+      contacts = []
+      selection = 0
+      return
+    }
 
     try {
-      const nameSearch = getFieldSearch(client.getHierarchy(), contact.mixin.Employee, searchField, search)
-      // Read through the presentation pipeline so retry makes a fresh request after a failed result.
-      const result = await client.client.findAll<Contact>(
-        contact.mixin.Employee,
-        {
-          ...(docQuery ?? {}),
-          [searchField]: { $like: nameSearch.like },
-          _id: { ...(typeof docQuery?._id === 'object' ? docQuery._id : {}), $nin: ignoreUsers }
-        },
-        { ...(options ?? {}), limit: 200, sort: { name: 1 } }
-      )
-      if (generation !== searchGeneration) return
       if (result.total < 0) {
+        contacts = []
         loadFailed = true
         return
       }
 
       const byRef = new Map(
         result
-          .filter((person) => nameSearch.matches(getObjectValue(searchField, person)))
+          .filter((person) => matches(getObjectValue(searchField, person)))
           .map((person) => [person._id, person])
       )
       const refs = [...byRef.keys()]
@@ -129,7 +147,7 @@
       }
       for (const category of [currentUserCategory, assigned, ...(categories ?? []), otherCategory]) {
         const members = await category.func(refs)
-        if (generation !== searchGeneration) return
+        if (generation !== categoryGeneration) return
         for (const ref of members) {
           const person = byRef.get(ref)
           if (person === undefined || categorized.has(ref)) continue
@@ -137,20 +155,39 @@
           ordered.push(person)
         }
       }
+      const focusedOption = popupElement?.querySelector<HTMLButtonElement>('.menu-item:focus')
+      const focusedId = focusedOption?.dataset.assignee
+      if (focusedId !== undefined && !ordered.some((person) => person._id === focusedId)) searchInput.focus()
       categorizedPersons = categorized
       contacts = ordered
+      selection = Math.max(0, Math.min(selection, ordered.length - 1))
     } catch (error) {
-      if (generation !== searchGeneration) return
+      if (generation !== categoryGeneration) return
+      contacts = []
       loadFailed = true
       Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
     } finally {
-      if (generation === searchGeneration) dataLoading = false
+      if (generation === categoryGeneration) dataLoading = false
     }
   }
 
-  function retry(): void {
+  async function retry(): Promise<void> {
+    const request = activeRequest
+    if (request === undefined) return
     searchInput.focus()
-    void loadContacts(search, searchField, docQuery, options, ignoreUsers, categories, selected)
+    const version = resultVersion
+    queryResult = undefined
+    try {
+      // The live query can still cache the failed result. Bypass that cache for the retry
+      // while keeping the subscription for changes to eligible employees.
+      const result = await client.client.findAll(contact.mixin.Employee, request.filter, request.options)
+      if (request === activeRequest && version === resultVersion) queryResult = result
+    } catch (error) {
+      if (request !== activeRequest || version !== resultVersion) return
+      dataLoading = false
+      loadFailed = true
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+    }
   }
 
   const currentUserCategory: AssigneeCategory = {
@@ -167,6 +204,8 @@
       return val
     }
   }
+
+  $: optionKey = contacts.map((person) => person._id)
 
   function handleSelection(index: number): void {
     if (dataLoading || loading || contacts[index] === undefined) return
@@ -229,7 +268,7 @@
   </div>
   <div class="scroll">
     <div class="box">
-      <ListView bind:this={list} count={contacts.length} bind:selection>
+      <ListView bind:this={list} count={contacts.length} getKey={(index) => optionKey[index]} bind:selection>
         <svelte:fragment slot="category" let:item>
           {#if showCategories}
             {@const category = categorizedPersons.get(contacts[item]._id)}
@@ -251,6 +290,7 @@
             class="menu-item withList w-full"
             class:selected={obj._id === selected}
             aria-pressed={obj._id === selected}
+            data-assignee={obj._id}
             disabled={loading}
             on:focus={() => {
               selection = item
