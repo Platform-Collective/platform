@@ -96,6 +96,10 @@ describe('connection resume lifecycle', () => {
     socket.receive(hello)
   }
 
+  function pingCount (socket: TestSocket): number {
+    return socket.sent.filter((data) => data === pingConst).length
+  }
+
   function freezeSocket (socket: TestSocket): void {
     socket.respondToPing = false
     setVisibility('hidden')
@@ -421,6 +425,93 @@ describe('connection resume lifecycle', () => {
     online = true
     browserWindow.dispatchEvent(new Event('online'))
     expect(sockets).toHaveLength(2)
+  })
+
+  it('probes an open socket once when the browser reports offline', async () => {
+    const client = createClient()
+    connectSocket(sockets[0])
+    freezeSocket(sockets[0])
+    await jest.advanceTimersByTimeAsync(1_000)
+    online = false
+    sockets[0].respondToPing = true
+
+    setVisibility('visible')
+    expect(pingCount(sockets[0])).toBe(1)
+
+    await jest.advanceTimersByTimeAsync(30_000)
+    expect(sockets).toHaveLength(1)
+    expect(client.isConnected()).toBe(true)
+  })
+
+  it('replaces an open socket once when an offline probe stays unanswered', async () => {
+    const client = createClient()
+    connectSocket(sockets[0])
+    const request = client.findAll(core.class.Space, {})
+    void request.catch(() => {})
+    await jest.advanceTimersByTimeAsync(0)
+    const requestId = sockets[0].requestId('findAll')
+    freezeSocket(sockets[0])
+    await jest.advanceTimersByTimeAsync(60_000)
+    online = false
+
+    setVisibility('visible')
+    await jest.advanceTimersByTimeAsync(9_999)
+    expect(sockets).toHaveLength(1)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(sockets).toHaveLength(2)
+
+    connectSocket(sockets[1])
+    sockets[1].respondToPing = true
+    await jest.advanceTimersByTimeAsync(400)
+    expect(sockets[1].requestCount('findAll')).toBe(1)
+    sockets[1].receive(JSON.stringify({ id: requestId, result: [] }))
+    await expect(request).resolves.toEqual([])
+
+    online = true
+    browserWindow.dispatchEvent(new Event('online'))
+    await jest.advanceTimersByTimeAsync(30_000)
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('shares one probe and its deadline across repeated signals while offline', async () => {
+    createClient()
+    connectSocket(sockets[0])
+    freezeSocket(sockets[0])
+    await jest.advanceTimersByTimeAsync(1_000)
+    online = false
+
+    setVisibility('visible')
+    browserWindow.dispatchEvent(new Event('focus'))
+    await jest.advanceTimersByTimeAsync(8_000)
+    setVisibility('visible')
+    browserWindow.dispatchEvent(new Event('focus'))
+    expect(pingCount(sockets[0])).toBe(1)
+
+    await jest.advanceTimersByTimeAsync(1_999)
+    expect(sockets).toHaveLength(1)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('keeps the failure backoff after an offline probe replaces the socket', async () => {
+    createClient()
+    connectSocket(sockets[0])
+    freezeSocket(sockets[0])
+    await jest.advanceTimersByTimeAsync(60_000)
+    online = false
+
+    setVisibility('visible')
+    await jest.advanceTimersByTimeAsync(10_000)
+    expect(sockets).toHaveLength(2)
+    sockets[1].fail()
+    sockets[1].close()
+    setVisibility('visible')
+    browserWindow.dispatchEvent(new Event('focus'))
+
+    await jest.advanceTimersByTimeAsync(999)
+    expect(sockets).toHaveLength(2)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(sockets).toHaveLength(3)
   })
 
   it('coalesces repeated visibility, focus and online callbacks', async () => {

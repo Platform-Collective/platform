@@ -199,6 +199,42 @@ class Connection implements ClientConnection {
     this.visibilityProbe = undefined
   }
 
+  private probeOpenSocket (): void {
+    // Let an in-flight handshake finish on its own and keep the deadline of a running probe.
+    if (!this.isConnected() || this.visibilityProbe !== undefined) return
+
+    const now = platformNow()
+    const sinceLastPong = now - this.pingResponse
+    const pendingCount = this.requests.size
+    if (now - this.lastVisibilityLogAt > diagLogThrottleMs) {
+      this.lastVisibilityLogAt = now
+      console.log('[conn] visibility=visible', {
+        readyState: this.websocket?.readyState,
+        pendingCount,
+        sinceLastPong,
+        helloReceived: this.helloReceived,
+        workspace: this.workspace
+      })
+    }
+    // Give a healthy open socket a full heartbeat interval to answer the probe.
+    const probeStart = now
+    const probeSocket = this.websocket
+    void this.sendRequest({ method: pingConst, params: [], once: true }).catch(() => {})
+    this.visibilityProbe = setTimeout(() => {
+      this.visibilityProbe = undefined
+      if (this.closed || this.upgrading || this.websocket !== probeSocket || document.visibilityState !== 'visible') {
+        return
+      }
+      if (this.pingResponse < probeStart) {
+        console.log('[conn] visibility probe timeout -> force reconnect', {
+          probeTimeout: pingTimeout,
+          pendingCount: this.requests.size
+        })
+        this.scheduleOpen(this.ctx, true)
+      }
+    }, pingTimeout)
+  }
+
   private installVisibilityHandler (): void {
     if (typeof document === 'undefined') return
     this.resumeHandler = () => {
@@ -206,7 +242,9 @@ class Connection implements ClientConnection {
       if (typeof navigator !== 'undefined') {
         const browserNavigator: Partial<Navigator> = navigator
         if (browserNavigator.onLine === false) {
-          this.clearVisibilityProbe()
+          // `onLine` is only a hint and can be wrong, so check an open socket instead of trusting it.
+          if (this.isConnected()) this.probeOpenSocket()
+          else this.clearVisibilityProbe()
           return
         }
       }
@@ -237,38 +275,7 @@ class Connection implements ClientConnection {
         this.scheduleOpen(this.ctx, true)
         return
       }
-      // Let a short-backgrounded in-flight handshake finish on its own.
-      if (!this.isConnected() || this.visibilityProbe !== undefined) return
-
-      const sinceLastPong = now - this.pingResponse
-      const pendingCount = this.requests.size
-      if (now - this.lastVisibilityLogAt > diagLogThrottleMs) {
-        this.lastVisibilityLogAt = now
-        console.log('[conn] visibility=visible', {
-          readyState,
-          pendingCount,
-          sinceLastPong,
-          helloReceived: this.helloReceived,
-          workspace: this.workspace
-        })
-      }
-      // Give a healthy open socket a full heartbeat interval to answer the probe.
-      const probeStart = now
-      const probeSocket = this.websocket
-      void this.sendRequest({ method: pingConst, params: [], once: true }).catch(() => {})
-      this.visibilityProbe = setTimeout(() => {
-        this.visibilityProbe = undefined
-        if (this.closed || this.upgrading || this.websocket !== probeSocket || document.visibilityState !== 'visible') {
-          return
-        }
-        if (this.pingResponse < probeStart) {
-          console.log('[conn] visibility probe timeout -> force reconnect', {
-            probeTimeout: pingTimeout,
-            pendingCount: this.requests.size
-          })
-          this.scheduleOpen(this.ctx, true)
-        }
-      }, pingTimeout)
+      this.probeOpenSocket()
     }
     this.visibilityHandler = (event) => {
       if (event.type === 'pagehide' || document.visibilityState === 'hidden') {
