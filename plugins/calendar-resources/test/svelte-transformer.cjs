@@ -3,14 +3,14 @@
 const { compile } = require('svelte/compiler')
 const { transpileModule, ModuleKind, ScriptTarget } = require('typescript')
 
-function transpile (source) {
+function transpile(source) {
   return transpileModule(source, {
     compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 }
   }).outputText
 }
 
 module.exports = {
-  process (source, filename) {
+  process(source, filename) {
     if (!filename.endsWith('.svelte')) return { code: transpile(source) }
 
     const input = source

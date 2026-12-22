@@ -4,19 +4,31 @@ interface SsrComponent {
   render: () => { html: string }
 }
 
-jest.mock('@hcengineering/platform', () => ({
-  getMetadata: (key: string) => key === 'PlatformTitle' ? 'Custom Product' : undefined
-}), { virtual: true })
-jest.mock('@hcengineering/presentation', () => ({
-  __esModule: true,
-  default: { string: { Close: 'Close' } }
-}), { virtual: true })
-jest.mock('@hcengineering/ui', () => ({
-  __esModule: true,
-  default: { metadata: { PlatformTitle: 'PlatformTitle' } },
-  Label: jest.requireActual('./LabelMock.svelte').default,
-  Button: jest.requireActual('./LabelMock.svelte').default
-}), { virtual: true })
+jest.mock(
+  '@hcengineering/platform',
+  () => ({
+    getMetadata: (key: string) => (key === 'PlatformTitle' ? 'Custom Product' : undefined)
+  }),
+  { virtual: true }
+)
+jest.mock(
+  '@hcengineering/presentation',
+  () => ({
+    __esModule: true,
+    default: { string: { Close: 'Close' } }
+  }),
+  { virtual: true }
+)
+jest.mock(
+  '@hcengineering/ui',
+  () => ({
+    __esModule: true,
+    default: { metadata: { PlatformTitle: 'PlatformTitle' } },
+    Label: jest.requireActual('./LabelMock.svelte').default,
+    Button: jest.requireActual('./LabelMock.svelte').default
+  }),
+  { virtual: true }
+)
 jest.mock('../plugin', () => ({
   __esModule: true,
   default: {
