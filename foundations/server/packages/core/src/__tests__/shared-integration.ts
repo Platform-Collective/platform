@@ -267,6 +267,16 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
         expect(rates).toEqual([10, 20, 30])
       })
 
+      it.each(['_id', 'modifiedOn', 'rate', 'name', 'arr', 'test:mixin:TestMixin.value'])(
+        'should match nothing for an empty $in and everything for an empty $nin on %s',
+        async (key) => {
+          const { client, taskPlugin } = getContext()
+
+          expect(await client.findAll(taskPlugin.class.Task, { [key]: { $in: [] } })).toHaveLength(0)
+          expect(await client.findAll(taskPlugin.class.Task, { [key]: { $nin: [] } })).toHaveLength(10)
+        }
+      )
+
       it('should filter using $gt and $lt operators', async () => {
         const { client, taskPlugin } = getContext()
 
