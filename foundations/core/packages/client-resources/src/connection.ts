@@ -753,17 +753,16 @@ class Connection implements ClientConnection {
       return
     }
     this.websocket = wsocket
-    if (this.dialTimer === undefined) {
-      this.dialTimer = setTimeout(() => {
-        this.dialTimer = undefined
-        if (!this.closed) {
-          void this.opt?.onDialTimeout?.()?.catch((err) => {
-            this.ctx.error('failed to handle dial timeout', { err })
-          })
-          this.scheduleOpen(this.ctx, true)
-        }
-      }, dialTimeout)
-    }
+    clearTimeout(this.dialTimer)
+    this.dialTimer = setTimeout(() => {
+      this.dialTimer = undefined
+      if (!this.closed) {
+        void this.opt?.onDialTimeout?.()?.catch((err) => {
+          this.ctx.error('failed to handle dial timeout', { err })
+        })
+        this.scheduleOpen(this.ctx, true)
+      }
+    }, dialTimeout)
 
     wsocket.onmessage = (event: MessageEvent) => {
       if (this.closed) {
