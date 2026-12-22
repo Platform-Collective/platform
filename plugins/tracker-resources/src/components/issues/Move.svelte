@@ -156,6 +156,12 @@
       for (const issue of collected.issues) {
         const upd: IssueToUpdate = updates.get(issue._id) ?? {}
 
+        // A parent that stays behind is dropped, one that moves along is kept.
+        if (issue.attachedTo !== tracker.ids.NoParent && !updates.has(issue.attachedTo)) {
+          upd.attachedTo = tracker.ids.NoParent
+          upd.attachedToClass = tracker.class.Issue
+        }
+
         if (issue.component !== undefined && issue.component !== null) {
           if (!upd.useComponent) {
             const newComponent = componentChoices[issue.component]
@@ -291,10 +297,6 @@
         }
       }
 
-      if (issue.attachedTo !== tracker.ids.NoParent && toMove.find((it) => it._id === issue.attachedTo) === undefined) {
-        upd.attachedTo = tracker.ids.NoParent
-        upd.attachedToClass = tracker.class.Issue
-      }
       issueToUpdate.set(issue._id, upd)
     }
   }

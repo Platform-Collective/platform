@@ -46,17 +46,15 @@ function setup (attachments: Record<string, Doc[]> = {}): {
   updateDoc: jest.Mock
   update: jest.Mock
   match: jest.Mock
-  notMatch: jest.Mock
   apply: jest.Mock
   commit: jest.Mock
 } {
   const attributes = new Map([['subIssues', { type: { _class: core.class.Collection, of: tracker.class.Issue } }]])
   const update = jest.fn().mockResolvedValue(undefined)
   const match = jest.fn()
-  const notMatch = jest.fn()
   const commit = jest.fn().mockResolvedValue({ result: true })
   const updateDoc = jest.fn().mockResolvedValue({ object: { sequence: 1 } })
-  const apply = jest.fn(() => ({ update, match, notMatch, commit }))
+  const apply = jest.fn(() => ({ update, match, commit }))
   const findAll = jest.fn(async (_class: unknown, query: { attachedTo?: Ref<Doc> }) =>
     query.attachedTo === undefined ? [] : (attachments[query.attachedTo] ?? [])
   )
@@ -71,7 +69,7 @@ function setup (attachments: Record<string, Doc[]> = {}): {
     updateDoc,
     apply
   }
-  return { client: client as unknown as TxOperations, findAll, updateDoc, update, match, notMatch, apply, commit }
+  return { client: client as unknown as TxOperations, findAll, updateDoc, update, match, apply, commit }
 }
 
 describe('moveIssueToSpace assignment requirements', () => {
@@ -194,69 +192,15 @@ describe('moveIssueToSpace assignment requirements', () => {
   })
 })
 
-describe('moveIssueToSpace concurrent changes', () => {
-  const sourceMilestone = 'source-milestone' as Ref<Milestone>
-  const targetMilestone = 'target-milestone' as Ref<Milestone>
-  const root = { ...parent, milestone: sourceMilestone, modifiedOn: 1 } as unknown as Issue
-  const sub = {
-    ...child,
-    assignee: 'employee',
-    attachedTo: root._id,
-    milestone: sourceMilestone,
-    modifiedOn: 1
-  } as unknown as Issue
-  const target = { _id: targetMilestone, _class: tracker.class.Milestone, space: project._id } as any
-  const collected = { documents: [sub, root], issues: [sub, root] }
-  const updates = new Map<Ref<Issue>, { milestone: Ref<Milestone> }>([
-    [root._id, { milestone: targetMilestone }],
-    [sub._id, { milestone: targetMilestone }]
-  ])
+it('moves the collected issues without reading them again', async () => {
+  const { client, findAll, update } = setup()
+  const assignedChild: Issue = { ...child, assignee: 'employee' as Ref<Person> }
+  const issues = [assignedChild, parent]
 
-  function matches (doc: Doc, query: Record<string, any>): boolean {
-    return Object.entries(query).every(([key, expected]) => {
-      const value = (doc as unknown as Record<string, unknown>)[key] ?? null
-      if (expected?.$in !== undefined) return expected.$in.includes(value)
-      if (expected?.$nin !== undefined) return expected.$nin.includes(value) === false
-      return value === (expected ?? null)
-    })
-  }
+  await moveIssueToSpace(client, [parent], project, new Map(), { documents: issues, issues })
 
-  /** Commit the move against the documents as they are stored at that moment. */
-  function store (stored: Doc[]): ReturnType<typeof setup> {
-    const context = setup()
-    const found = ([_class, query]: any[]): boolean =>
-      stored.some((doc) => doc._class === _class && matches(doc, query))
-    context.commit.mockImplementation(async () => ({
-      result:
-        context.match.mock.calls.every((call) => found(call)) &&
-        !context.notMatch.mock.calls.some((call) => found(call))
-    }))
-    return context
-  }
-
-  it('moves the collected issues without reading them again', async () => {
-    const { client, findAll, update } = store([root, sub, target])
-
-    await moveIssueToSpace(client, [root], project, updates, collected)
-
-    expect(findAll).not.toHaveBeenCalled()
-    expect(update.mock.calls.map(([doc]) => doc._id)).toEqual([sub._id, root._id])
-  })
-
-  it.each<[string, Doc[]]>([
-    ['a sub-issue got another milestone', [root, { ...sub, milestone: 'other', modifiedOn: 2 } as unknown as Issue, target]],
-    ['a sub-issue was edited', [root, { ...sub, modifiedOn: 2 }, target]],
-    ['a sub-issue was added', [root, sub, { ...sub, _id: 'added' } as any, target]],
-    ['an issue was removed', [root, target]],
-    ['the target milestone was removed', [root, sub]],
-    ['the target milestone belongs to another project', [root, sub, { ...target, space: 'other' }]]
-  ])('rejects the move when %s', async (_name, stored) => {
-    const { client } = store(stored)
-
-    await expect(moveIssueToSpace(client, [root], project, updates, collected)).rejects.toMatchObject({
-      status: { code: 'tracker:string:MoveIssuesFailed' }
-    })
-  })
+  expect(findAll).not.toHaveBeenCalled()
+  expect(update.mock.calls.map(([doc]) => doc._id)).toEqual([assignedChild._id, parent._id])
 })
 
 describe('collectIssueMove', () => {

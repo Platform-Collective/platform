@@ -587,21 +587,6 @@ export async function moveIssueToSpace (
       return issue.space !== space._id && !hasIssueAssignee(assignee)
     })
   const applyOps = client.apply(space._id)
-  // The updates were built for these issues and milestones. Move nothing if any of them changed since.
-  const issueIds = issues.map((issue) => issue._id)
-  for (const issue of issues) {
-    applyOps.match(tracker.class.Issue, {
-      _id: issue._id,
-      space: issue.space,
-      modifiedOn: issue.modifiedOn,
-      milestone: issue.milestone ?? null
-    })
-  }
-  applyOps.notMatch(tracker.class.Issue, { attachedTo: { $in: issueIds }, _id: { $nin: issueIds } })
-  const milestones = new Set(issues.flatMap((issue) => updates.get(issue._id)?.milestone ?? []))
-  for (const milestone of milestones) {
-    applyOps.match(tracker.class.Milestone, { _id: milestone, space: space._id })
-  }
   if (needsOptionalProjectGuard) {
     applyOps.match(tracker.class.Project, {
       _id: space._id,

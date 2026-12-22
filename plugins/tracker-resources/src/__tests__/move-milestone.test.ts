@@ -473,3 +473,30 @@ it('does not reuse the milestones of a failed attempt', async () => {
 
   expect(dialog.moved()).toEqual({ child: {}, parent: { milestone: 'second-other' } })
 })
+
+it('drops a parent that stays behind and keeps one that joins the move before a retry', async () => {
+  let issues = [{ ...child, attachedTo: 'stays-behind' }, parent]
+  const dialog = await openMove([release], { collect: () => issues })
+  await dialog.selectProject('first')
+  expect(await dialog.submit()).toMatchObject({ status: { code: 'SelectReplacement' } })
+
+  issues = [child, parent]
+  await dialog.click('.choice', REPLACEMENT)
+  dialog.popups[0].close(null)
+  await settle()
+  expect(await dialog.submit()).toBeUndefined()
+
+  expect(dialog.moved()).toEqual({ child: { milestone: null }, parent: { milestone: null } })
+})
+
+it('detaches a sub-issue whose parent is not moved', async () => {
+  const dialog = await openMove([release, firstRelease], {
+    collect: () => [{ ...child, attachedTo: 'stays-behind' }, parent]
+  })
+  await dialog.selectProject('first')
+
+  await dialog.submit()
+
+  expect(dialog.moved()?.child).toMatchObject({ attachedTo: 'no-parent', attachedToClass: 'Issue' })
+  expect(dialog.moved()?.parent).not.toHaveProperty('attachedTo')
+})
