@@ -35,11 +35,7 @@ import {
   Severity,
   Status
 } from '@hcengineering/platform'
-import presentation, {
-  createFileStorage,
-  createMessagesQuery,
-  getClient
-} from '@hcengineering/presentation'
+import presentation, { createFileStorage, createMessagesQuery, getClient } from '@hcengineering/presentation'
 import type { Person, SocialIdentity } from '@hcengineering/contact'
 import { getPersonsByPersonIds, getSocialIdByPersonId } from '@hcengineering/contact-resources'
 import contact from '@hcengineering/contact-resources/src/plugin'
@@ -49,7 +45,12 @@ import type { ViewActionFunction } from '@hcengineering/view'
 import { getCurrentResolvedLocation, locationToUrl, showPopup } from '@hcengineering/ui'
 
 import { messageIssueResources } from '../message-actions'
-import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData, type MessageIssueSource } from '../message-issue'
+import {
+  copyMessageAttachments,
+  getCopyableMessageAttachments,
+  type MessageIssueData,
+  type MessageIssueSource
+} from '../message-issue'
 import tracker from '../plugin'
 
 jest.mock('@hcengineering/platform', () => ({
@@ -176,9 +177,7 @@ describe('create issue message actions', () => {
       if (_id === card._id) return card
       return { ...card, _id, parentInfo: [{ _id: card._id, _class: card._class, title: card.title }] }
     })
-    jest
-      .mocked(createMessagesQuery)
-      .mockReturnValue(communicationQuery as ReturnType<typeof createMessagesQuery>)
+    jest.mocked(createMessagesQuery).mockReturnValue(communicationQuery as ReturnType<typeof createMessagesQuery>)
     jest.spyOn(hierarchy, 'isDerived').mockImplementation((objectClass, parentClass) => {
       return objectClass === parentClass
     })
@@ -451,11 +450,13 @@ describe('create issue message actions', () => {
       createdOn: message.created.getTime()
     })
 
-    const descriptions = await Promise.all(jest.mocked(showPopup).mock.calls.map(async ([, props]) => {
-      const { messageSource }: { messageSource: MessageIssueSource } = props
-      const result = await messageSource.loadReplies('de', new AbortController().signal)
-      return result?.markup ?? ''
-    }))
+    const descriptions = await Promise.all(
+      jest.mocked(showPopup).mock.calls.map(async ([, props]) => {
+        const { messageSource }: { messageSource: MessageIssueSource } = props
+        const result = await messageSource.loadReplies('de', new AbortController().signal)
+        return result?.markup ?? ''
+      })
+    )
     expect(descriptions).toHaveLength(2)
     const serialized = descriptions.join('')
     const leakedIdentifiers = [email, emailAuthor, absentAuthor, identity._id].filter((id) => serialized.includes(id))
@@ -636,7 +637,11 @@ describe('create issue message actions', () => {
             created: message.created,
             params: { blobId: 'reply-image' as Ref<Blob>, fileName: 'reply.png', size: 12 }
           },
-          { id: 'link' as AttachmentID, mimeType: 'application/vnd.huly.link-preview', params: { url: 'https://example.com' } }
+          {
+            id: 'link' as AttachmentID,
+            mimeType: 'application/vnd.huly.link-preview',
+            params: { url: 'https://example.com' }
+          }
         ] as Message['attachments']
       }
       const root: Message = {
@@ -680,7 +685,9 @@ describe('create issue message actions', () => {
           expect(replies?.omittedFiles ?? false).toBe(true)
           break
         case 'platform locale': {
-          const expected = new Intl.DateTimeFormat('de', { dateStyle: 'short', timeStyle: 'medium' }).format(reply.created)
+          const expected = new Intl.DateTimeFormat('de', { dateStyle: 'short', timeStyle: 'medium' }).format(
+            reply.created
+          )
           expect(quoteMarkup).toContain(expected)
           break
         }

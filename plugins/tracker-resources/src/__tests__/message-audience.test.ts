@@ -2,7 +2,12 @@
 
 import type { AccountUuid } from '@hcengineering/core'
 
-import { getMessageCopyAudience, hasMessageCopyConsent, messageCopyConsentKey, requiresMessageCopyConfirmation } from '../message-audience'
+import {
+  getMessageCopyAudience,
+  hasMessageCopyConsent,
+  messageCopyConsentKey,
+  requiresMessageCopyConfirmation
+} from '../message-audience'
 
 const alice = 'alice' as AccountUuid
 const bob = 'bob' as AccountUuid
@@ -12,9 +17,15 @@ const publicSpace = getMessageCopyAudience({ private: false, members: [] })
 
 describe('message copy audience', () => {
   it('distinguishes known narrower, equal, broader and unknown project audiences', () => {
-    expect(requiresMessageCopyConfirmation(source, getMessageCopyAudience({ private: true, members: [alice] }))).toBe(false)
-    expect(requiresMessageCopyConfirmation(source, getMessageCopyAudience({ private: true, members: [alice, bob] }))).toBe(false)
-    expect(requiresMessageCopyConfirmation(source, getMessageCopyAudience({ private: true, members: [carol] }))).toBe(true)
+    expect(requiresMessageCopyConfirmation(source, getMessageCopyAudience({ private: true, members: [alice] }))).toBe(
+      false
+    )
+    expect(
+      requiresMessageCopyConfirmation(source, getMessageCopyAudience({ private: true, members: [alice, bob] }))
+    ).toBe(false)
+    expect(requiresMessageCopyConfirmation(source, getMessageCopyAudience({ private: true, members: [carol] }))).toBe(
+      true
+    )
     expect(requiresMessageCopyConfirmation(source, publicSpace)).toBe(true)
     expect(requiresMessageCopyConfirmation(source, undefined)).toBe(true)
     expect(requiresMessageCopyConfirmation(undefined, publicSpace)).toBe(true)

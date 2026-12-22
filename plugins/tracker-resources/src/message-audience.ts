@@ -19,7 +19,10 @@ export function getMessageCopyAudience (
     return undefined
   }
 
-  return { private: space.private, members: space.private ? [...new Set(space.members)].sort((a, b) => a.localeCompare(b)) : [] }
+  return {
+    private: space.private,
+    members: space.private ? [...new Set(space.members)].sort((a, b) => a.localeCompare(b)) : []
+  }
 }
 
 export function requiresMessageCopyConfirmation (

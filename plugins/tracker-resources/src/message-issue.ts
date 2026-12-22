@@ -113,10 +113,7 @@ export interface MessageIssueQuote {
   createdOn?: Timestamp
 }
 
-function quoteMessage (
-  { message, author, createdOn }: MessageIssueQuote,
-  formatter: Intl.DateTimeFormat
-): MarkupNode {
+function quoteMessage ({ message, author, createdOn }: MessageIssueQuote, formatter: Intl.DateTimeFormat): MarkupNode {
   const date = createdOn !== undefined ? formatter.format(createdOn) : ''
   const heading = [author, date].filter(Boolean).join(' • ')
   const content = markupToJSON(message).content?.flatMap(referencesToText) ?? []
@@ -214,7 +211,8 @@ export function getMessageIssueReplies (
     count: quotes.length,
     sourceAttachments,
     incomplete,
-    omittedFiles: omittedFiles || uncopyableInlineFiles.size > 0 || sourceAttachments.some(({ omission }) => omission != null)
+    omittedFiles:
+      omittedFiles || uncopyableInlineFiles.size > 0 || sourceAttachments.some(({ omission }) => omission != null)
   }
 }
 

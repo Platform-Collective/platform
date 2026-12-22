@@ -192,7 +192,9 @@
       replies = result
       replyAudience = JSON.stringify(audience)
       const rootFiles = new Set(rootMessageAttachments.map(({ attachment }) => attachment.file))
-      replyAttachments = getCopyableMessageAttachments(result.sourceAttachments).filter(({ file }) => !rootFiles.has(file))
+      replyAttachments = getCopyableMessageAttachments(result.sourceAttachments).filter(
+        ({ file }) => !rootFiles.has(file)
+      )
     } catch (err: unknown) {
       if (!controller.signal.aborted) await setPlatformStatus(unknownError(err))
     } finally {
@@ -365,7 +367,13 @@
       (currentProject._id === _space &&
         !sourceAudiencePending &&
         replyLoad === undefined &&
-        hasMessageCopyConsent(warnMessageAudience, audienceKey, messageConsent, replyConsent, (replies?.count ?? 0) > 0)))
+        hasMessageCopyConsent(
+          warnMessageAudience,
+          audienceKey,
+          messageConsent,
+          replyConsent,
+          (replies?.count ?? 0) > 0
+        )))
 
   $: empty = {
     assignee: assignee ?? currentProject?.defaultAssignee,
@@ -748,7 +756,8 @@
         taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin)
       )
       for (const [mixin, attributes] of customFields.mixins) {
-        if (mixin !== taskTypeMixin) await operations.createMixin(_id, tracker.class.Issue, targetSpace, mixin, attributes)
+        if (mixin !== taskTypeMixin)
+          await operations.createMixin(_id, tracker.class.Issue, targetSpace, mixin, attributes)
       }
       await docCreateManager.commit(operations, _id, targetProject, value, 'post')
       for (const label of object.labels) {

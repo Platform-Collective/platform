@@ -27,7 +27,13 @@ import { getCurrentResolvedLocation, locationToUrl, showPopup } from '@hcenginee
 import { encodeObjectURI } from '@hcengineering/view'
 
 import { getMessageCopyAudience, type MessageCopyAudience } from './message-audience'
-import { getMessageAttachmentData, getMessageIssueData, getMessageIssueReplies, type MessageIssueQuote, type MessageIssueSource } from './message-issue'
+import {
+  getMessageAttachmentData,
+  getMessageIssueData,
+  getMessageIssueReplies,
+  type MessageIssueQuote,
+  type MessageIssueSource
+} from './message-issue'
 import tracker from './plugin'
 
 const REPLY_LIMIT = 50
@@ -136,17 +142,21 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
             const result = await client.findAll(
               chunter.class.ThreadMessage,
               { attachedTo: message._id, space: message.space },
-              { limit: REPLY_LIMIT, sort: { createdOn: SortingOrder.Ascending, _id: SortingOrder.Ascending }, total: true }
+              {
+                limit: REPLY_LIMIT,
+                sort: { createdOn: SortingOrder.Ascending, _id: SortingOrder.Ascending },
+                total: true
+              }
             )
             if (signal.aborted) return undefined
             const uniqueReplies = [...new Map(result.slice(0, REPLY_LIMIT).map((reply) => [reply._id, reply])).values()]
             const replyFiles =
               uniqueReplies.length > 0
                 ? await client.findAll(
-                  attachment.class.Attachment,
-                  { attachedTo: { $in: uniqueReplies.map(({ _id }) => _id) }, space: message.space },
-                  { limit: REPLY_ATTACHMENT_LIMIT, total: true }
-                )
+                    attachment.class.Attachment,
+                    { attachedTo: { $in: uniqueReplies.map(({ _id }) => _id) }, space: message.space },
+                    { limit: REPLY_ATTACHMENT_LIMIT, total: true }
+                  )
                 : []
             const quotes = await quoteThread(
               uniqueReplies.map((entry) => ({
@@ -162,7 +172,8 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
               language,
               result.total > uniqueReplies.length || (result.total < 0 && result.length >= REPLY_LIMIT),
               uniqueReplies.some(
-                (reply) => (reply.attachments ?? 0) > replyFiles.filter(({ attachedTo }) => attachedTo === reply._id).length
+                (reply) =>
+                  (reply.attachments ?? 0) > replyFiles.filter(({ attachedTo }) => attachedTo === reply._id).length
               )
             )
           }
@@ -219,7 +230,10 @@ const createIssueFromCommunicationMessage: MessageActionFunction = async (messag
       }
       return await getSourceAudience(current.space)
     }
-    const canReadThread = async ({ threadId, threadType }: NonNullable<Message['threads']>[number]): Promise<boolean> => {
+    const canReadThread = async ({
+      threadId,
+      threadType
+    }: NonNullable<Message['threads']>[number]): Promise<boolean> => {
       if (threadId === card._id) return false
       const thread = await client.findOne<typeof card>(threadType, { _id: threadId })
       return (
