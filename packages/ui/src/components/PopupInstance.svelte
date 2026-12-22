@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { deviceOptionsStore as deviceInfo, resizeObserver, testing, checkAdaptiveMatching } from '..'
   import { CompAndProps, fitPopupElement, pin } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupAlignment, PopupOptions, PopupPositionElement } from '../types'
@@ -255,6 +255,15 @@
     }
   }
 
+  onDestroy(() => {
+    const trigger = popup.trigger
+    if (componentInstance?.restoreFocusOnClose !== true || trigger == null) return
+    // A close callback or a replacement popup may have already claimed focus.
+    queueMicrotask(() => {
+      if (trigger.isConnected && document.activeElement === document.body) trigger.focus()
+    })
+  })
+
   onMount(() => {
     windowSize.width = $deviceInfo.docWidth
     windowSize.height = $deviceInfo.docHeight
@@ -274,6 +283,9 @@
       windowSize.width = $deviceInfo.docWidth
       windowSize.height = $deviceInfo.docHeight
     }
+  }}
+  on:popstate={() => {
+    if (top && componentInstance?.dismissOnBack === true) escapeClose()
   }}
   on:keydown={handleKeydown}
 />
@@ -314,6 +326,7 @@
     on:update={(ev) => {
       _update(ev.detail)
     }}
+    on:dismiss={escapeClose}
     on:close={(ev) => {
       _close(ev?.detail)
     }}

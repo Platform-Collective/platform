@@ -54,6 +54,8 @@
   export let searchField: string = 'name'
   export let icon: Asset | AnySvelteComponent | undefined = undefined
   export let loading = false
+  export const dismissOnBack = true
+  export const restoreFocusOnClose = true
 
   $: showCategories = categories !== undefined && categories.length > 0
 
@@ -76,7 +78,7 @@
   let selection = 0
   let list: ListView
 
-  const dispatch = createEventDispatcher<{ close: Contact | null | undefined, changeContent: void }>()
+  const dispatch = createEventDispatcher<{ close: Contact | null, dismiss: void, changeContent: void }>()
   const client = getClient()
   const query = createQuery()
   $: compact = checkAdaptiveMatching($deviceOptionsStore.size, 'sm')
@@ -214,8 +216,7 @@
   function handleSelection(index: number): void {
     if (dataLoading || loading || contacts[index] === undefined) return
     const result = resolveAssigneeSelection(contacts[index], selected, allowDeselect)
-    selected = result?._id
-    dispatch('close', result)
+    if (result !== undefined) dispatch('close', result)
   }
 
   function onKeydown(key: KeyboardEvent): void {
@@ -330,7 +331,7 @@
   {/if}
   {#if compact}
     <div class="footer">
-      <Button label={ui.string.Cancel} disabled={loading} on:click={() => dispatch('close')} />
+      <Button label={ui.string.Cancel} disabled={loading} on:click={() => dispatch('dismiss')} />
     </div>
   {:else}
     <div class="menu-space" />

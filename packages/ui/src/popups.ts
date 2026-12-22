@@ -35,6 +35,7 @@ export interface CompAndProps {
   dock?: boolean
 
   // Internal
+  trigger?: HTMLElement
   closing?: boolean
 }
 
@@ -137,6 +138,7 @@ export function showPopup (
     id,
     props,
     element: _element,
+    trigger: anchor,
     onClose: wrapPopupCallback(onClose),
     onUpdate: wrapPopupCallback(onUpdate),
     close: closePopupOp,

@@ -70,6 +70,7 @@
   export let id: string | undefined = undefined
   export let short: boolean = false
   export let showStatus = false
+  export let controlled = false
   export let identity: unknown = undefined
   export let canChange: ((assignee: Ref<Person> | null) => boolean) | undefined = undefined
 
@@ -109,9 +110,11 @@
   $: void updateSelected(value, $personByRefStore)
 
   const mgr = getFocusManager()
+  let popup: ReturnType<typeof showPopup> | undefined
   let destroyed = false
   onDestroy(() => {
     destroyed = true
+    popup?.close()
   })
 
   function _click(ev: MouseEvent): void {
@@ -123,7 +126,7 @@
       const openedIdentity = identity
       const anchor = container
       const initialRect = anchor.getBoundingClientRect()
-      showPopup(
+      popup = showPopup(
         AssigneePopup,
         {
           _class,
@@ -141,12 +144,15 @@
           ? { getBoundingClientRect: () => (anchor.isConnected ? anchor.getBoundingClientRect() : initialRect) }
           : getEventPositionElement(ev),
         (result) => {
+          popup = undefined
           if (destroyed || identity !== openedIdentity) return
           if (!readonly && result !== undefined) {
             const next = result === null ? null : (result._id as Ref<Person>)
             if ((next !== null || allowDeselect) && next !== value && (canChange?.(next) ?? true)) {
-              value = next
-              if (next === null) selected = undefined
+              if (!controlled) {
+                value = next
+                if (next === null) selected = undefined
+              }
               dispatch('change', next)
             }
           }

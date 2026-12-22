@@ -41,6 +41,8 @@
   export let shouldShowName = true
   export let shrink: number = 0
   export let isAction: boolean = false
+  export const dismissOnBack = true
+  export const restoreFocusOnClose = true
   export let readonly: boolean = false
   export let required = false
   export let showStatus = true
@@ -83,7 +85,8 @@
           await ops.update(doc, { assignee: newAssignee })
         }
       }
-      await ops.commit()
+      const { result } = await ops.commit()
+      if (!result) return
     } catch (error) {
       Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
       return
@@ -170,6 +173,7 @@
       allowDeselect={rulesQuery?.disableUnset !== true}
       titleDeselect={undefined}
       loading={progress}
+      on:dismiss={() => dispatch('close')}
       on:close={({ detail }) => {
         if (detail === undefined || actionIdentity !== identity) {
           dispatch('close')
@@ -187,6 +191,7 @@
       </span>
     {/if}
     <AssigneeBox
+      controlled
       {identity}
       canChange={canChangeAssignee}
       docQuery={query}
