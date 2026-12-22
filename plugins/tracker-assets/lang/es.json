@@ -209,6 +209,7 @@
     "AddProjectFolderShortcut": "Añadir acceso directo",
     "RemoveProjectFolderShortcut": "Quitar acceso directo de {folder}",
     "ProjectActionFailed": "No se pudo completar la acción del proyecto. Inténtalo de nuevo.",
+    "ProjectFolderChanged": "Esta carpeta se ha modificado o eliminado mientras tanto. Revisa el estado actual y vuelve a intentarlo.",
     "ProjectFolderHomeChanged": "La carpeta principal del proyecto ahora es «{folder}». Vuelve a seleccionar un destino.",
     "ProjectFolderHomeUnassigned": "El proyecto ya no tiene una carpeta principal. Vuelve a seleccionar un destino.",
     "ProjectFolderDestinationNowPublic": "La carpeta de destino «{folder}» ahora es pública. Revisa el destino y repite la acción para confirmar.",

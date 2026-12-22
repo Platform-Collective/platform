@@ -46,7 +46,7 @@ export class BroadcastMiddleware extends BaseMiddleware implements Middleware {
     readonly broadcast: BroadcastOps
   ) {
     super(context, next)
-    context.broadcastEvent = (ctx, tx) => this.doBroadcast(ctx, tx)
+    context.broadcastEvent = (ctx, tx, targets) => this.doBroadcast(ctx, tx, targets)
   }
 
   static create (broadcast: BroadcastOps): MiddlewareCreator {

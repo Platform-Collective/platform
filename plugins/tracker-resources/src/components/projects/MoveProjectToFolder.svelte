@@ -11,7 +11,8 @@
   import {
     changeProjectFolder,
     projectFolderDestinationPublic,
-    ProjectFolderConflictError
+    ProjectFolderConflictError,
+    readProjectFolderTree
   } from './project-folder-actions'
   import ProjectFolderPicker from './ProjectFolderPicker.svelte'
 
@@ -32,9 +33,7 @@
   onMount(() =>
     watchProjectFolders(client, (value) => {
       if (!initialized && value?.canManage === true) {
-        homeFolder = value.placements.find(({ projectId }) => projectId === project._id)?.homeFolder ?? null
-        expectedHome = homeFolder
-        expectedDestinationPublic = projectFolderDestinationPublic(value, homeFolder)
+        loadHome(value)
         initialized = true
       }
       tree = value
@@ -42,6 +41,20 @@
   )
 
   $: links = tree?.references.filter(({ projectId }) => projectId === project._id) ?? []
+
+  function loadHome(value: ProjectFolderTree): void {
+    homeFolder = value.placements.find(({ projectId }) => projectId === project._id)?.homeFolder ?? null
+    expectedHome = homeFolder
+    expectedDestinationPublic = projectFolderDestinationPublic(value, homeFolder)
+  }
+
+  async function reload(): Promise<void> {
+    const current = await readProjectFolderTree(client).catch(() => null)
+    if (current?.canManage !== true) return
+    tree = current
+    if (homeFolder !== null && !current.folders.some(({ _id }) => _id === homeFolder)) loadHome(current)
+    if (!current.folders.some(({ _id }) => _id === shortcutFolder)) selectShortcut(null)
+  }
 
   function selectHome(id: Ref<ProjectFolder> | null): void {
     homeFolder = id
@@ -65,6 +78,8 @@
         if (conflict.conflict === 'home') {
           expectedHome = conflict.currentHome
           selectHome(expectedHome)
+        } else if (conflict.conflict === 'folder') {
+          await reload()
         } else if (homeFolder === destination) {
           expectedDestinationPublic = conflict.isPublic
         }
@@ -91,9 +106,12 @@
         ...(op === 'addReference' ? { expectedDestinationPublic: expectedShortcutPublic } : {})
       })
     } catch (err) {
-      if (err instanceof ProjectFolderConflictError && err.conflict.conflict === 'destination') {
+      if (err instanceof ProjectFolderConflictError) {
+        if (err.conflict.conflict === 'folder') await reload()
+        else if (err.conflict.conflict === 'destination' && shortcutFolder === id) {
+          expectedShortcutPublic = err.conflict.isPublic
+        }
         shortcutConflict = err
-        if (shortcutFolder === id) expectedShortcutPublic = err.conflict.isPublic
       } else {
         error = true
       }

@@ -206,6 +206,7 @@
     "AddProjectFolderShortcut": "Přidat zástupce",
     "RemoveProjectFolderShortcut": "Odebrat zástupce ze složky {folder}",
     "ProjectActionFailed": "Akci projektu se nepodařilo dokončit. Zkuste to znovu.",
+    "ProjectFolderChanged": "Tato složka byla mezitím změněna nebo smazána. Zkontrolujte aktuální stav a zkuste to znovu.",
     "ProjectFolderHomeChanged": "Domovská složka projektu je nyní „{folder}“. Znovu vyberte cíl.",
     "ProjectFolderHomeUnassigned": "Projekt nyní nemá domovskou složku. Znovu vyberte cíl.",
     "ProjectFolderDestinationNowPublic": "Cílová složka „{folder}“ je nyní veřejná. Zkontrolujte cíl a pro potvrzení akci zopakujte.",

@@ -209,6 +209,7 @@
     "AddProjectFolderShortcut": "Adicionar atalho",
     "RemoveProjectFolderShortcut": "Remover atalho de {folder}",
     "ProjectActionFailed": "Não foi possível concluir a ação do projeto. Tente novamente.",
+    "ProjectFolderChanged": "Esta pasta foi alterada ou excluída nesse meio-tempo. Revise o estado atual e tente novamente.",
     "ProjectFolderHomeChanged": "A pasta principal do projeto agora é “{folder}”. Selecione um destino novamente.",
     "ProjectFolderHomeUnassigned": "O projeto está sem pasta principal. Selecione um destino novamente.",
     "ProjectFolderDestinationNowPublic": "A pasta de destino “{folder}” agora é pública. Revise o destino e repita a ação para confirmar.",

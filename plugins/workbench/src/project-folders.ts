@@ -39,6 +39,11 @@ export interface FolderProjectPlacement extends Doc {
 
 export const PROJECT_FOLDER_OPERATION = 'project-folders' as OperationDomain
 
+/** Tells clients to load the folder tree again. It never says what changed, because access differs per account. */
+export interface ProjectFoldersChangedEvent {
+  type: 'changed'
+}
+
 export const PROJECT_FOLDERS_CONFIGURATION = 'plugin-configuration-project-folders' as Ref<PluginConfiguration>
 
 export interface ProjectFolderTree {
@@ -55,6 +60,8 @@ export interface ProjectFolderTree {
 export type ProjectFolderConflict =
   | { conflict: 'home', currentHome: Ref<ProjectFolder> | null, path: string | null }
   | { conflict: 'destination', isPublic: boolean, path: string }
+  /** The request refers to a folder that changed or no longer exists. */
+  | { conflict: 'folder' }
 
 /** Return the visible ancestors and folder in navigation order. */
 export function projectFolderPath<T extends Pick<ProjectFolder, '_id' | 'parent'>> (

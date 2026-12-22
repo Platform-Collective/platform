@@ -3,6 +3,7 @@
 import core, {
   AccountRole,
   TxProcessor,
+  type AccountUuid,
   type Class,
   type Doc,
   type DocumentQuery,
@@ -10,6 +11,7 @@ import core, {
   type FindResult,
   type TxApplyIf,
   type TxCUD,
+  type TxDomainEvent,
   RateLimiter,
   TxFactory,
   generateId,
@@ -43,6 +45,7 @@ import workbench, {
   type FolderProjectReference,
   type ProjectFolder,
   type ProjectFolderConflict,
+  type ProjectFoldersChangedEvent,
   type ProjectFolderTree
 } from '@hcengineering/workbench'
 import { createHash } from 'node:crypto'
@@ -68,19 +71,21 @@ function requestParent (value: unknown): Ref<ProjectFolder> | null {
   return value === null ? null : requestId<ProjectFolder>(value)
 }
 
-export function validateFolderParent (
+/** Whether every ancestor still exists and none of them is the folder being moved. */
+function isValidParent (
   folders: ReadonlyMap<Ref<ProjectFolder>, Pick<ProjectFolder, 'parent'>>,
   parent: Ref<ProjectFolder> | null,
   moving?: Ref<ProjectFolder>
-): void {
+): boolean {
   const visited = new Set<Ref<ProjectFolder>>()
   while (parent !== null) {
-    if (parent === moving || visited.has(parent) || visited.size >= 10000) return forbidden()
+    if (parent === moving || visited.has(parent) || visited.size >= 10000) return false
     visited.add(parent)
     const folder = folders.get(parent)
-    if (folder === undefined) return forbidden()
+    if (folder === undefined) return false
     parent = folder.parent
   }
+  return true
 }
 
 function publicFolderIds (
@@ -140,6 +145,41 @@ function folderRevision (
     .digest('hex')
 }
 
+function foldersIn (structure: Doc[]): ProjectFolder[] {
+  return structure.filter((doc): doc is ProjectFolder => doc._class === workbench.class.ProjectFolder)
+}
+
+/** Everything about the tree that managers or, with `publicIds`, ordinary members can observe. */
+function treeFingerprint (structure: Doc[], publicIds?: ReadonlySet<Ref<ProjectFolder>>): string {
+  const isVisible = (id: Ref<ProjectFolder> | null): boolean => id !== null && publicIds?.has(id) !== false
+  const folders = foldersIn(structure)
+  const entries: unknown[][] = []
+  for (const siblings of indexProjectFolders(folders.filter(({ _id }) => isVisible(_id))).values()) {
+    for (const [index, { _id, name, parent, rank, private: isPrivate }] of siblings.entries()) {
+      // Members only see the order. A new rank alone may come from a private sibling.
+      entries.push(['folder', _id, name, parent, ...(publicIds === undefined ? [rank, isPrivate === true] : [index])])
+    }
+  }
+  for (const doc of structure) {
+    if (doc._class === workbench.class.FolderProjectPlacement) {
+      const { projectId, homeFolder } = doc as FolderProjectPlacement
+      if (isVisible(homeFolder)) entries.push(['home', projectId, homeFolder])
+    } else if (doc._class === workbench.class.FolderProjectReference) {
+      const { projectId, folderId } = doc as FolderProjectReference
+      if (isVisible(folderId)) entries.push(['reference', projectId, folderId])
+    }
+  }
+  return entries
+    .map((entry) => JSON.stringify(entry))
+    .sort()
+    .join()
+}
+
+interface TreeFingerprints {
+  managers: string
+  members: string
+}
+
 function placementId (projectId: Ref<Space>): Ref<FolderProjectPlacement> {
   return `home:${projectId}` as Ref<FolderProjectPlacement>
 }
@@ -178,7 +218,13 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     if (!canManageProjectFolders(account.role)) return forbidden()
     const value = await this.writes.exec(async () => {
       if (this.context.modelDb.findObject(PROJECT_FOLDERS_CONFIGURATION)?.enabled !== true) return forbidden()
-      return await this.mutate(ctx, workspace.uuid, params)
+      const before = await this.readFingerprints(workspace.uuid)
+      try {
+        return await this.mutate(ctx, workspace.uuid, params)
+      } finally {
+        // A failed operation may have changed part of the tree.
+        await this.notifyChange(ctx, workspace.uuid, before)
+      }
     })
     return { domain, value }
   }
@@ -238,8 +284,50 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     return adapter
   }
 
+  private async readStructure (workspace: WorkspaceUuid): Promise<Doc[]> {
+    return await this.adapter().rawFindAll<Doc>(DOMAIN_PROJECT_FOLDER, { workspace })
+  }
+
+  private async readFingerprints (workspace: WorkspaceUuid): Promise<TreeFingerprints> {
+    const structure = await this.readStructure(workspace)
+    const publicIds = publicFolderIds(new Map(foldersIn(structure).map((folder) => [folder._id, folder])))
+    return { managers: treeFingerprint(structure), members: treeFingerprint(structure, publicIds) }
+  }
+
+  /** Ask connected accounts that can see the difference to load the tree again. */
+  private async notifyChange (
+    ctx: MeasureContext<SessionData>,
+    workspace: WorkspaceUuid,
+    before: TreeFingerprints
+  ): Promise<void> {
+    try {
+      const after = await this.readFingerprints(workspace)
+      const forMembers = before.members !== after.members
+      if (!forMembers && before.managers === after.managers) return
+
+      const target = new Set<AccountUuid>()
+      for (const { accontUuid, role } of ctx.contextData.socialStringsToUsers.values()) {
+        if (forMembers ? canReadProjectFolders(role) : canManageProjectFolders(role)) target.add(accontUuid)
+      }
+      const event: TxDomainEvent<ProjectFoldersChangedEvent> = {
+        _id: generateId(),
+        _class: core.class.TxDomainEvent,
+        space: core.space.DerivedTx,
+        objectSpace: core.space.DerivedTx,
+        modifiedBy: core.account.System,
+        modifiedOn: Date.now(),
+        domain: PROJECT_FOLDER_OPERATION,
+        event: { type: 'changed' }
+      }
+      await this.context.broadcastEvent?.(ctx, [event], {
+        projectFolders: async () => ({ target: Array.from(target) })
+      })
+    } catch (err: any) {
+      ctx.error('failed to announce a project folder change', { err })
+    }
+  }
+
   private async readTree (ctx: MeasureContext<SessionData>, workspace: WorkspaceUuid): Promise<ProjectFolderTree> {
-    const adapter = this.adapter()
     const { hierarchy, head } = this.context
     // Resolve projects through the ordinary access-controlled pipeline before returning references or home IDs.
     const projects = hierarchy.hasClass(tracker.class.Project)
@@ -248,8 +336,8 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     const visible: Array<Ref<Space>> = projects?.map((project) => project._id) ?? []
 
     const visibleIds = new Set(visible)
-    const structure = await adapter.rawFindAll<Doc>(DOMAIN_PROJECT_FOLDER, { workspace })
-    const allFolders = structure.filter((doc): doc is ProjectFolder => doc._class === workbench.class.ProjectFolder)
+    const structure = await this.readStructure(workspace)
+    const allFolders = foldersIn(structure)
     const canManage = canManageProjectFolders(ctx.contextData.account.role)
     const publicIds = publicFolderIds(new Map(allFolders.map((folder) => [folder._id, folder])))
     const folders = canManage ? allFolders : allFolders.filter(({ _id }) => publicIds.has(_id))
@@ -304,13 +392,13 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       const id = params.folderId === undefined ? generateId<ProjectFolder>() : requestId<ProjectFolder>(params.folderId)
       const folder = folders.get(id)
       const publicIds = publicFolderIds(folders)
-      if (
-        params.folderId !== undefined &&
-        (folder === undefined || params.revision !== folderRevision(folder, publicIds.has(id)))
-      ) {
-        return forbidden()
+      if (params.folderId !== undefined) {
+        if (typeof params.revision !== 'string') return forbidden()
+        if (folder === undefined || params.revision !== folderRevision(folder, publicIds.has(id))) {
+          return { conflict: 'folder' }
+        }
       }
-      validateFolderParent(folders, parent, id)
+      if (!isValidParent(folders, parent, id)) return { conflict: 'folder' }
       const conflict = destinationConflict(folders, parent, params.expectedDestinationPublic, publicIds)
       if (conflict !== undefined) return conflict
       const name = typeof params.name === 'string' ? params.name.trim() : ''
@@ -325,14 +413,8 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       const position: unknown = params.position
       if (position !== undefined) {
         const siblings = (indexProjectFolders([...folders.values()]).get(parent) ?? []).filter(({ _id }) => _id !== id)
-        if (
-          typeof position !== 'number' ||
-          !Number.isInteger(position) ||
-          position < 1 ||
-          position > siblings.length + 1
-        ) {
-          return forbidden()
-        }
+        if (typeof position !== 'number' || !Number.isInteger(position) || position < 1) return forbidden()
+        if (position > siblings.length + 1) return { conflict: 'folder' }
         rank = String(position).padStart(10, '0')
         for (const [index, sibling] of siblings.entries()) {
           const siblingRank = String(index + (index + 1 < position ? 1 : 2)).padStart(10, '0')
@@ -366,17 +448,18 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
     }
 
     const folderId = requestParent(params.folderId)
-    if (folderId !== null && !folders.has(folderId)) return forbidden()
+    if (folderId !== null && !folders.has(folderId)) return { conflict: 'folder' }
     if (params.op === 'deleteFolder' && folderId !== null) {
+      if (typeof params.revision !== 'string') return forbidden()
       const deleted = folders.get(folderId)
       if (
         deleted === undefined ||
         params.revision !== folderRevision(deleted, publicFolderIds(folders).has(folderId))
       ) {
-        return forbidden()
+        return { conflict: 'folder' }
       }
       const parent = deleted.parent
-      validateFolderParent(folders, parent, folderId)
+      if (!isValidParent(folders, parent, folderId)) return forbidden()
       await this.deleteFolder(ctx, workspace, folderId, parent, deleted.private === true, folders, factory)
       return folderId
     }
@@ -393,7 +476,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       if (currentHome !== expectedHome) {
         return { conflict: 'home', currentHome, path: currentHome === null ? null : folderPath(folders, currentHome) }
       }
-      validateFolderParent(folders, folderId)
+      if (!isValidParent(folders, folderId)) return forbidden()
       const conflict = destinationConflict(
         folders,
         folderId,
@@ -421,7 +504,7 @@ export class ProjectFoldersMiddleware extends BaseMiddleware {
       const add = params.op === 'addReference'
       if (add === (existing !== undefined)) return projectId
       if (add) {
-        validateFolderParent(folders, folderId)
+        if (!isValidParent(folders, folderId)) return forbidden()
         const conflict = destinationConflict(
           folders,
           folderId,

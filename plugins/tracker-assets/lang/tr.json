@@ -228,6 +228,7 @@
     "AddProjectFolderShortcut": "Kısayol ekle",
     "RemoveProjectFolderShortcut": "{folder} klasöründeki kısayolu kaldır",
     "ProjectActionFailed": "Proje işlemi tamamlanamadı. Lütfen yeniden deneyin.",
+    "ProjectFolderChanged": "Bu klasör bu arada değiştirildi veya silindi. Güncel durumu inceleyip yeniden deneyin.",
     "ProjectFolderHomeChanged": "Projenin ana klasörü artık “{folder}”. Hedefi yeniden seçin.",
     "ProjectFolderHomeUnassigned": "Projenin artık bir ana klasörü yok. Hedefi yeniden seçin.",
     "ProjectFolderDestinationNowPublic": "“{folder}” hedef klasörü artık herkese açık. Hedefi inceleyin ve onaylamak için işlemi tekrarlayın.",

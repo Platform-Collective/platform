@@ -249,6 +249,7 @@
     "AddProjectFolderShortcut": "Verweis hinzufügen",
     "RemoveProjectFolderShortcut": "Verweis aus „{folder}“ entfernen",
     "ProjectActionFailed": "Die Projektaktion konnte nicht ausgeführt werden. Bitte erneut versuchen.",
+    "ProjectFolderChanged": "Dieser Ordner wurde inzwischen geändert oder gelöscht. Prüfe den aktuellen Stand und versuche es erneut.",
     "ProjectFolderHomeChanged": "Der Heimatordner des Projekts ist jetzt „{folder}“. Wähle das Ziel erneut aus.",
     "ProjectFolderHomeUnassigned": "Das Projekt hat jetzt keinen Heimatordner. Wähle das Ziel erneut aus.",
     "ProjectFolderDestinationNowPublic": "Der Zielordner „{folder}“ ist jetzt öffentlich. Prüfe das Ziel und wiederhole die Aktion zur Bestätigung.",

@@ -68,6 +68,7 @@ export default mergeIds(trackerId, tracker, {
     AddProjectFolderShortcut: '' as IntlString,
     RemoveProjectFolderShortcut: '' as IntlString,
     ProjectActionFailed: '' as IntlString,
+    ProjectFolderChanged: '' as IntlString,
     ProjectFolderHomeChanged: '' as IntlString,
     ProjectFolderHomeUnassigned: '' as IntlString,
     ProjectFolderDestinationNowPublic: '' as IntlString,

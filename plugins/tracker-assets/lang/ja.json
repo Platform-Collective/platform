@@ -209,6 +209,7 @@
     "AddProjectFolderShortcut": "ショートカットを追加",
     "RemoveProjectFolderShortcut": "{folder} からショートカットを削除",
     "ProjectActionFailed": "プロジェクト操作を完了できませんでした。もう一度お試しください。",
+    "ProjectFolderChanged": "このフォルダーはその間に変更または削除されました。現在の状態を確認して、もう一度お試しください。",
     "ProjectFolderHomeChanged": "プロジェクトのホームフォルダーが「{folder}」に変更されました。移動先を選び直してください。",
     "ProjectFolderHomeUnassigned": "プロジェクトのホームフォルダーが未設定になりました。移動先を選び直してください。",
     "ProjectFolderDestinationNowPublic": "対象フォルダー「{folder}」が公開になりました。対象フォルダーを確認し、もう一度同じ操作を行ってください。",

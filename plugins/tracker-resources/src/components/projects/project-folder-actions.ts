@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Client, DomainParams, Ref } from '@hcengineering/core'
-import { PlatformError, Severity, Status } from '@hcengineering/platform'
+import { PlatformError, Severity, Status, type IntlString } from '@hcengineering/platform'
 import {
   PROJECT_FOLDER_OPERATION,
   type ProjectFolder,
@@ -18,18 +18,25 @@ export function projectFolderDestinationPublic (
   return id === null ? true : tree?.folders.find(({ _id }) => _id === id)?.isPublic
 }
 
+function conflictMessage (conflict: ProjectFolderConflict): IntlString<{ folder?: string }> {
+  switch (conflict.conflict) {
+    case 'folder':
+      return tracker.string.ProjectFolderChanged
+    case 'home':
+      return conflict.path === null
+        ? tracker.string.ProjectFolderHomeUnassigned
+        : tracker.string.ProjectFolderHomeChanged
+    case 'destination':
+      return conflict.isPublic
+        ? tracker.string.ProjectFolderDestinationNowPublic
+        : tracker.string.ProjectFolderDestinationNowPrivate
+  }
+}
+
 export class ProjectFolderConflictError extends PlatformError<{ folder?: string }> {
   constructor (readonly conflict: ProjectFolderConflict) {
-    const { path } = conflict
-    const code =
-      conflict.conflict === 'home'
-        ? path === null
-          ? tracker.string.ProjectFolderHomeUnassigned
-          : tracker.string.ProjectFolderHomeChanged
-        : conflict.isPublic
-          ? tracker.string.ProjectFolderDestinationNowPublic
-          : tracker.string.ProjectFolderDestinationNowPrivate
-    super(new Status(Severity.ERROR, code, {}))
+    const path = conflict.conflict === 'folder' ? null : conflict.path
+    super(new Status(Severity.ERROR, conflictMessage(conflict), {}))
     // Card reports the error message and stack. The private path is only for the status label.
     if (path !== null) this.status.params.folder = path
   }
@@ -41,8 +48,13 @@ export async function readProjectFolderTree (client: Client): Promise<ProjectFol
 }
 
 export async function changeProjectFolder (client: Client, params: DomainParams): Promise<string> {
-  const { value } = await client.domainRequest<string | ProjectFolderConflict | null>(PROJECT_FOLDER_OPERATION, params)
-  refreshProjectFolders(client)
+  let value: string | ProjectFolderConflict | null
+  try {
+    value = (await client.domainRequest<string | ProjectFolderConflict | null>(PROJECT_FOLDER_OPERATION, params)).value
+  } finally {
+    // A failed operation may have changed part of the tree.
+    refreshProjectFolders(client)
+  }
   if (value == null) {
     throw new PlatformError(new Status(Severity.ERROR, tracker.string.ProjectActionFailed, {}))
   }

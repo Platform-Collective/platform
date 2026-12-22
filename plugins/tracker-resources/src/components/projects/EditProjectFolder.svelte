@@ -34,18 +34,12 @@
   let deleteTree: ProjectFolderTree | null | undefined
   let isPrivate = false
   let position = 1
+  let outdated = false
 
   onMount(() =>
     watchProjectFolders(client, (value) => {
       if (!initialized && value?.canManage === true) {
-        const current = value.folders.find(({ _id }) => _id === folderId)
-        revision = current?.revision
-        name = current?.name ?? ''
-        parent = current === undefined ? initialParent : current.parent
-        expectedDestinationPublic = projectFolderDestinationPublic(value, parent)
-        isPrivate = current?.private === true
-        const siblings = indexProjectFolders(value.folders).get(parent) ?? []
-        position = current === undefined ? siblings.length + 1 : siblings.findIndex(({ _id }) => _id === folderId) + 1
+        load(value)
         initialized = true
       }
       tree = value
@@ -61,6 +55,21 @@
       : folders.filter((folder) => !projectFolderPath(byId, folder._id).some(({ _id }) => _id === folderId))
   $: maxPosition = 1 + parents.filter((folder) => folder.parent === parent).length
   $: canEdit = tree?.canManage === true && (folderId === undefined || byId.has(folderId))
+
+  function load(value: ProjectFolderTree): void {
+    const current = value.folders.find(({ _id }) => _id === folderId)
+    if (current !== undefined) {
+      name = current.name
+      parent = current.parent
+      isPrivate = current.private === true
+    } else if (!value.folders.some(({ _id }) => _id === parent)) {
+      parent = null
+    }
+    revision = current?.revision
+    expectedDestinationPublic = projectFolderDestinationPublic(value, parent)
+    const siblings = indexProjectFolders(value.folders).get(parent) ?? []
+    position = current === undefined ? siblings.length + 1 : siblings.findIndex(({ _id }) => _id === folderId) + 1
+  }
 
   function selectParent(id: Ref<ProjectFolder> | null): void {
     parent = id
@@ -79,7 +88,6 @@
         .join(' / '),
       message: tracker.string.DeleteSharedProjectFolderConfirm,
       dangerous: true,
-      retryOnError: false,
       action: async () => {
         try {
           await changeProjectFolder(client, { op: 'deleteFolder', folderId: id, revision: deleteRevision })
@@ -94,6 +102,7 @@
 
   async function save(): Promise<void> {
     const destination = parent
+    outdated = false
     try {
       await changeProjectFolder(client, {
         op: 'saveFolder',
@@ -112,6 +121,14 @@
         parent === destination
       ) {
         expectedDestinationPublic = err.conflict.isPublic
+      }
+      if (err instanceof ProjectFolderConflictError && err.conflict.conflict === 'folder') {
+        outdated = true
+        const current = await readProjectFolderTree(client).catch(() => null)
+        if (current?.canManage === true) {
+          tree = current
+          load(current)
+        }
       }
       throw err
     }
@@ -134,7 +151,9 @@
   {#if tree === undefined}
     <Loading />
   {:else if !canEdit}
-    <p role="status"><Label label={tracker.string.ProjectActionFailed} /></p>
+    {#if !outdated}
+      <p role="status"><Label label={tracker.string.ProjectActionFailed} /></p>
+    {/if}
   {:else}
     <EditBox
       bind:value={name}

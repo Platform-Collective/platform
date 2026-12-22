@@ -19,6 +19,7 @@ import core, {
   type PluginConfiguration,
   type Ref,
   type SessionData,
+  type Tx,
   type TxCreateDoc,
   type WorkspaceIds,
   type WorkspaceUuid
@@ -38,7 +39,7 @@ import {
   type Pipeline
 } from '@hcengineering/server-core'
 
-import { createEmptyBroadcastOps, createServerPipeline } from '../pipeline'
+import { createServerPipeline } from '../pipeline'
 
 jest.mock('@hcengineering/account-client', () => ({ getClient: () => ({ getWorkspaceMembers: async () => [] }) }), {
   virtual: true
@@ -115,6 +116,7 @@ async function expectForbidden (operation: () => Promise<unknown>): Promise<void
 
 describe('project folders', () => {
   let pipeline: Pipeline | undefined
+  let sent: Array<{ txes: Tx[], target?: AccountUuid | AccountUuid[], exclude?: AccountUuid[] }> = []
 
   beforeEach(async () => {
     const ctx = new MeasureMetricsContext('project-sidebar-guest-fixture', {})
@@ -139,7 +141,17 @@ describe('project folders', () => {
           Tx: { factory: txFactory, url: dbUrl ?? '' }
         }
       }
-    )(ctx, workspace, createEmptyBroadcastOps(), null)
+    )(
+      ctx,
+      workspace,
+      {
+        broadcast: (_ctx, txes, target, exclude) => {
+          sent.push({ txes, target, exclude })
+        },
+        broadcastSessions: () => {}
+      },
+      null
+    )
 
     const storage = pipeline.context.lowLevelStorage
     if (storage === undefined) throw new Error('Storage fixture unavailable')
@@ -157,6 +169,7 @@ describe('project folders', () => {
     if (pipeline.context.modelDb.findObject(configurationId) !== undefined) {
       await setEnabled(pipeline, true)
     }
+    sent = []
   }, 60_000)
 
   afterEach(async () => {
@@ -253,16 +266,15 @@ describe('project folders', () => {
     ).value as Ref<Doc>
     expect((await current().domainRequest(guest, domain, { findTree: true })).value).toBeNull()
     const firstRevision = await revision(owner, first)
-    await expectForbidden(
-      async () =>
-        await current().domainRequest(owner, domain, {
-          ...save,
-          folderId: first,
-          revision: firstRevision,
-          parent: second,
-          expectedDestinationPublic: true
-        })
-    )
+    await expect(
+      request(owner, {
+        ...save,
+        folderId: first,
+        revision: firstRevision,
+        parent: second,
+        expectedDestinationPublic: true
+      })
+    ).resolves.toEqual({ conflict: 'folder' })
     expect((await current().domainRequest(member, domain, { findTree: true })).value).toMatchObject({
       folders: expect.arrayContaining([
         expect.objectContaining({ _id: first, name: 'Workspace planning', parent: null }),
@@ -385,16 +397,9 @@ describe('project folders', () => {
     const folderId = await request(owner, save)
     const original = await revision(owner, folderId)
     await request(owner, { ...save, folderId, revision: original, private: true })
-    await expectForbidden(
-      async () =>
-        await request(owner, {
-          ...save,
-          folderId,
-          revision: original,
-          name: 'Renamed',
-          private: false
-        })
-    )
+    await expect(
+      request(owner, { ...save, folderId, revision: original, name: 'Renamed', private: false })
+    ).resolves.toEqual({ conflict: 'folder' })
     expect(await request(reader, { findTree: true })).toMatchObject({ folders: [] })
     expect(await request(owner, { findTree: true })).toMatchObject({
       folders: [{ _id: folderId, name: 'Planning', private: true }]
@@ -410,23 +415,12 @@ describe('project folders', () => {
     const child = await request(owner, { ...save, name: 'Child', parent, expectedDestinationPublic: true })
     const childRevision = await revision(manager, child)
     await request(owner, { ...save, folderId: parent, revision: await revision(owner, parent), private: true })
-    await expectForbidden(
-      async () =>
-        await request(manager, {
-          ...save,
-          folderId: child,
-          revision: childRevision,
-          private: false
-        })
-    )
-    await expectForbidden(
-      async () =>
-        await request(manager, {
-          op: 'deleteFolder',
-          folderId: child,
-          revision: childRevision
-        })
-    )
+    await expect(
+      request(manager, { ...save, folderId: child, revision: childRevision, private: false })
+    ).resolves.toEqual({ conflict: 'folder' })
+    await expect(request(manager, { op: 'deleteFolder', folderId: child, revision: childRevision })).resolves.toEqual({
+      conflict: 'folder'
+    })
     expect(await request(reader, { findTree: true })).toMatchObject({ folders: [] })
     expect(await request(manager, { findTree: true })).toMatchObject({
       folders: expect.arrayContaining([expect.objectContaining({ _id: child, parent })])
@@ -712,6 +706,174 @@ describe('project folders', () => {
     expect(await request(owner, { findTree: true })).toMatchObject({
       folders: [{ _id: parent }],
       references: [{ folderId: parent, projectId }]
+    })
+  })
+  describe('edits based on an outdated tree', () => {
+    it('report a conflict when the folder or its destination was deleted', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      const manager = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const projectId = 'project-for-deleted-folder' as Ref<Project>
+      await createProject(current(), projectId, 'Movable project', 'MOVE')
+      const save = { op: 'saveFolder', parent: null, name: 'Planning' }
+      const deleted = await request(owner, save)
+      const kept = await request(owner, { ...save, name: 'Kept' })
+      const deletedRevision = await revision(manager, deleted)
+      await request(owner, { op: 'deleteFolder', folderId: deleted, revision: deletedRevision })
+      const before = await request(manager, { findTree: true })
+
+      const attempts: DomainParams[] = [
+        { ...save, folderId: deleted, revision: deletedRevision },
+        { op: 'deleteFolder', folderId: deleted, revision: deletedRevision },
+        { ...save, name: 'New', parent: deleted, expectedDestinationPublic: true },
+        {
+          ...save,
+          name: 'Kept',
+          folderId: kept,
+          revision: await revision(manager, kept),
+          parent: deleted,
+          expectedDestinationPublic: true
+        },
+        { op: 'setHome', projectId, folderId: deleted, expectedHome: null, expectedDestinationPublic: true },
+        { op: 'addReference', projectId, folderId: deleted, expectedDestinationPublic: true },
+        { op: 'removeReference', projectId, folderId: deleted }
+      ]
+      for (const attempt of attempts) {
+        await expect(request(manager, attempt)).resolves.toEqual({ conflict: 'folder' })
+      }
+      expect(await request(manager, { findTree: true })).toEqual(before)
+    })
+
+    it('report a conflict when a sibling disappeared from the chosen position', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      await expect(request(owner, { op: 'saveFolder', parent: null, name: 'Planning', position: 2 })).resolves.toEqual({
+        conflict: 'folder'
+      })
+      expect(await request(owner, { findTree: true })).toMatchObject({ folders: [] })
+    })
+
+    it('stay forbidden for members, with the same answer for a private and an unknown folder', async () => {
+      const owner = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.Owner))
+      const member = ctxFor(current(), account(otherUuid, otherSocial, AccountRole.User))
+      const save = { op: 'saveFolder', parent: null, name: 'Planning', revision: 'outdated' }
+      const hidden = await request(owner, { op: 'saveFolder', parent: null, name: 'Hidden', private: true })
+      for (const folderId of [hidden, 'unknown']) {
+        await expectForbidden(async () => await request(member, { ...save, folderId }))
+        await expectForbidden(async () => await request(member, { op: 'deleteFolder', folderId, revision: 'outdated' }))
+      }
+    })
+  })
+
+  describe('change events', () => {
+    function recipients (): AccountUuid[] {
+      const result: AccountUuid[] = []
+      for (const { txes, target } of sent) {
+        if (!txes.some((tx) => tx._class === core.class.TxDomainEvent)) continue
+        // An undefined target would reach every session, guests included.
+        expect(target).toBeDefined()
+        result.push(...(Array.isArray(target) ? target : [target as AccountUuid]))
+      }
+      sent = []
+      return result.sort((a, b) => a.localeCompare(b))
+    }
+
+    it('reach members for shared folders, never guests, and carry no folder data', async () => {
+      const owner = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const projectId = 'project-with-events' as Ref<Project>
+      await createProject(current(), projectId, 'Secret project', 'SECRET')
+      sent = []
+      const folder = await request(owner, { op: 'saveFolder', name: 'Planning', parent: null })
+      expect(sent.flatMap(({ txes }) => txes)).toHaveLength(2)
+      for (const tx of sent.flatMap(({ txes }) => txes)) {
+        expect(tx).toEqual({
+          _id: expect.any(String),
+          _class: core.class.TxDomainEvent,
+          space: core.space.DerivedTx,
+          objectSpace: core.space.DerivedTx,
+          modifiedBy: core.account.System,
+          modifiedOn: expect.any(Number),
+          domain: PROJECT_FOLDER_OPERATION,
+          event: { type: 'changed' }
+        })
+      }
+      expect(recipients()).toEqual([otherUuid, managerUuid])
+
+      const place = { projectId, folderId: folder, expectedDestinationPublic: true }
+      await request(owner, { op: 'setHome', expectedHome: null, ...place })
+      expect(recipients()).toEqual([otherUuid, managerUuid])
+      await request(owner, { op: 'deleteFolder', folderId: folder, revision: await revision(owner, folder) })
+      expect(recipients()).toEqual([otherUuid, managerUuid])
+    })
+
+    it('reach only managers while a change stays inside a private branch', async () => {
+      const owner = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const projectId = 'project-in-private-branch' as Ref<Project>
+      await createProject(current(), projectId, 'Project', 'PRIVATE')
+      sent = []
+      const root = await request(owner, { op: 'saveFolder', name: 'Private', parent: null, private: true })
+      expect(recipients()).toEqual([managerUuid])
+      const child = await request(owner, {
+        op: 'saveFolder',
+        name: 'Child',
+        parent: root,
+        expectedDestinationPublic: false
+      })
+      expect(recipients()).toEqual([managerUuid])
+      const place = { projectId, folderId: child, expectedDestinationPublic: false }
+      await request(owner, { op: 'setHome', expectedHome: null, ...place })
+      await request(owner, { op: 'addReference', ...place })
+      expect(recipients()).toEqual([managerUuid, managerUuid])
+
+      await request(owner, {
+        op: 'saveFolder',
+        folderId: root,
+        revision: await revision(owner, root),
+        name: 'Private',
+        parent: null,
+        private: false
+      })
+      expect(recipients()).toEqual([otherUuid, managerUuid])
+    })
+
+    it('are not sent for reads, conflicts, and repeated requests', async () => {
+      const owner = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      const projectId = 'project-without-events' as Ref<Project>
+      await createProject(current(), projectId, 'Project', 'QUIET')
+      const folder = await request(owner, { op: 'saveFolder', name: 'Planning', parent: null })
+      const move = { op: 'setHome', projectId, folderId: folder, expectedHome: null, expectedDestinationPublic: true }
+      await request(owner, move)
+      sent = []
+
+      await request(owner, { findTree: true })
+      await request(owner, move)
+      await request(owner, { op: 'deleteFolder', folderId: folder, revision: 'outdated' })
+      expect(recipients()).toEqual([])
+    })
+
+    it('are sent when an operation fails after changing part of the tree', async () => {
+      const owner = ctxFor(current(), account(managerUuid, managerSocial, AccountRole.Owner))
+      await request(owner, { op: 'saveFolder', name: 'First', parent: null, position: 1 })
+      const second = await request(owner, { op: 'saveFolder', name: 'Second', parent: null, position: 2 })
+      const move = {
+        op: 'saveFolder',
+        name: 'Second',
+        parent: null,
+        folderId: second,
+        revision: await revision(owner, second),
+        position: 1
+      }
+      const adapter = current().context.adapterManager?.getAdapter('project_folder' as Domain, true)
+      if (adapter === undefined) throw new Error('Folder adapter fixture unavailable')
+      const write = adapter.tx.bind(adapter)
+      sent = []
+      const spy = jest
+        .spyOn(adapter, 'tx')
+        .mockImplementationOnce(async (ctx, ...txes) => await write(ctx, ...txes.slice(-1)))
+      try {
+        await expect(request(owner, move)).rejects.toThrow('Project folder could not be saved')
+      } finally {
+        spy.mockRestore()
+      }
+      expect(recipients()).toContain(managerUuid)
     })
   })
 })

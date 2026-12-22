@@ -209,6 +209,7 @@
     "AddProjectFolderShortcut": "Ajouter un raccourci",
     "RemoveProjectFolderShortcut": "Retirer le raccourci de {folder}",
     "ProjectActionFailed": "L’action sur le projet a échoué. Veuillez réessayer.",
+    "ProjectFolderChanged": "Ce dossier a été modifié ou supprimé entre-temps. Vérifiez l’état actuel, puis réessayez.",
     "ProjectFolderHomeChanged": "Le dossier principal du projet est désormais « {folder} ». Sélectionnez de nouveau une destination.",
     "ProjectFolderHomeUnassigned": "Le projet n’a désormais plus de dossier principal. Sélectionnez de nouveau une destination.",
     "ProjectFolderDestinationNowPublic": "Le dossier de destination « {folder} » est désormais public. Vérifiez la destination, puis répétez l’action pour confirmer.",

@@ -213,6 +213,7 @@
     "AddProjectFolderShortcut": "Dodaj skrót",
     "RemoveProjectFolderShortcut": "Usuń skrót z folderu {folder}",
     "ProjectActionFailed": "Nie udało się wykonać działania na projekcie. Spróbuj ponownie.",
+    "ProjectFolderChanged": "Ten folder został w międzyczasie zmieniony lub usunięty. Sprawdź bieżący stan i spróbuj ponownie.",
     "ProjectFolderHomeChanged": "Folder główny projektu to teraz „{folder}”. Wybierz ponownie folder docelowy.",
     "ProjectFolderHomeUnassigned": "Projekt nie ma teraz folderu głównego. Wybierz ponownie folder docelowy.",
     "ProjectFolderDestinationNowPublic": "Folder docelowy „{folder}” jest teraz publiczny. Sprawdź folder docelowy i powtórz czynność, aby potwierdzić.",

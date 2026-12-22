@@ -216,6 +216,7 @@
     "AddProjectFolderShortcut": "添加快捷方式",
     "RemoveProjectFolderShortcut": "移除 {folder} 中的快捷方式",
     "ProjectActionFailed": "无法完成项目操作，请重试。",
+    "ProjectFolderChanged": "此文件夹在此期间已被更改或删除。请检查当前状态，然后重试。",
     "ProjectFolderHomeChanged": "项目的主文件夹现为“{folder}”。请重新选择目标位置。",
     "ProjectFolderHomeUnassigned": "项目现在没有主文件夹。请重新选择目标位置。",
     "ProjectFolderDestinationNowPublic": "目标文件夹“{folder}”现在是公开的。请检查目标文件夹，然后重复此操作以确认。",

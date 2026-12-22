@@ -235,6 +235,7 @@
     "AddProjectFolderShortcut": "Add shortcut",
     "RemoveProjectFolderShortcut": "Remove shortcut from {folder}",
     "ProjectActionFailed": "The project action could not be completed. Please try again.",
+    "ProjectFolderChanged": "This folder was changed or deleted in the meantime. Check the current state and try again.",
     "ProjectFolderHomeChanged": "The project’s home folder is now “{folder}”. Select a destination again.",
     "ProjectFolderHomeUnassigned": "The project now has no home folder. Select a destination again.",
     "ProjectFolderDestinationNowPublic": "The destination “{folder}” is now public. Review the destination and repeat the action to confirm.",

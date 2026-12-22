@@ -62,6 +62,7 @@ import {
 import { get, writable } from 'svelte/store'
 
 import plugin from './plugin'
+import { reloadProjectFolders } from './project-folders'
 import { clearOidcSessionExpiryWarning, scheduleOidcSessionExpiryWarning } from './session-expiry'
 import { logOut, workspaceCreating } from './utils'
 import { WorkbenchEvents } from '@hcengineering/workbench'
@@ -486,6 +487,10 @@ export async function connect (title: string): Promise<Client | undefined> {
             }
             if (event === ClientConnectEvent.Connected || event === ClientConnectEvent.Reconnected) {
               setMetadata(presentation.metadata.SessionId, data)
+            }
+            if (event !== ClientConnectEvent.Upgraded) {
+              // Folder changes are not part of the transaction log, so a reconnect can't tell whether any were missed.
+              reloadProjectFolders()
             }
             const gapMs = lastOnConnectAt === 0 ? 0 : platformNow() - lastOnConnectAt
             lastOnConnectAt = platformNow()
