@@ -130,8 +130,10 @@ export function sortProjects (
       const a = metric(left)
       const b = metric(right)
       const comparison = compareValues(a, b)
-      return (a === undefined || b === undefined ? comparison : direction * comparison) ||
+      return (
+        (a === undefined || b === undefined ? comparison : direction * comparison) ||
         left.name.localeCompare(right.name)
+      )
     })
   }
   return [...projects].sort((left, right) => {

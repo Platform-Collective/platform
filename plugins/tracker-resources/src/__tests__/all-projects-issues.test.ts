@@ -34,7 +34,13 @@ it('counts and finds recent activity for each project when the batch is truncate
     1,
     'tracker:class:Issue',
     { space: { $in: projects } },
-    { projection: { space: 1, modifiedOn: 1 }, sort: { modifiedOn: SortingOrder.Descending }, limit: 2, total: true, showArchived: true }
+    {
+      projection: { space: 1, modifiedOn: 1 },
+      sort: { modifiedOn: SortingOrder.Descending },
+      limit: 2,
+      total: true,
+      showArchived: true
+    }
   )
   expect(findAll).toHaveBeenCalledWith(
     'tracker:class:Issue',

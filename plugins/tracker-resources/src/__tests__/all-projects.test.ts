@@ -91,10 +91,16 @@ describe('all projects sorting and grouping', () => {
       [archived._id, { state: 'exact', count: 0 } as const]
     ])
     expect(sortProjects(projects, 'totalIssues', SortingOrder.Descending, summaries)).toEqual([
-      other, mine, archived, favorite
+      other,
+      mine,
+      archived,
+      favorite
     ])
     expect(sortProjects(projects, 'lastActivity', SortingOrder.Ascending, summaries)).toEqual([
-      archived, other, mine, favorite
+      archived,
+      other,
+      mine,
+      favorite
     ])
   })
 
