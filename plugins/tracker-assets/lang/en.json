@@ -56,6 +56,8 @@
     "CreateProject": "Create project",
     "CreateNewProject": "Create new project…",
     "NewProject": "New project",
+    "ProjectRolesNotSaved": "Roles not saved",
+    "ProjectRolesNotSavedDescription": "The project was created, but its role assignments could not be saved. Check the roles in the project settings.",
     "ProjectTitle": "Project title",
     "ProjectTitlePlaceholder": "New project",
     "UsedInIssueIDs": "Used in issue IDs",

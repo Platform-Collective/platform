@@ -56,6 +56,8 @@
     "CreateProject": "プロジェクトを作成",
     "CreateNewProject": "新しいプロジェクトを作成…",
     "NewProject": "新しいプロジェクト",
+    "ProjectRolesNotSaved": "役割を保存できませんでした",
+    "ProjectRolesNotSavedDescription": "プロジェクトは作成されましたが、役割の割り当てを保存できませんでした。プロジェクト設定で役割を確認してください。",
     "ProjectTitle": "プロジェクトタイトル",
     "ProjectTitlePlaceholder": "新しいプロジェクト",
     "UsedInIssueIDs": "イシューIDで使用",

@@ -56,6 +56,8 @@
     "CreateProject": "Criar projeto",
     "CreateNewProject": "Criar novo projeto…",
     "NewProject": "Novo projeto",
+    "ProjectRolesNotSaved": "Cargos não guardados",
+    "ProjectRolesNotSavedDescription": "O projeto foi criado, mas não foi possível guardar as atribuições de cargos. Verifique os cargos nas definições do projeto.",
     "ProjectTitle": "Título do projeto",
     "ProjectTitlePlaceholder": "Novo projeto",
     "UsedInIssueIDs": "Usado em IDs de problemas",

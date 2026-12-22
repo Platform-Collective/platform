@@ -56,6 +56,8 @@
     "CreateProject": "Crea progetto",
     "CreateNewProject": "Crea un nuovo progetto…",
     "NewProject": "Nuovo progetto",
+    "ProjectRolesNotSaved": "Ruoli non salvati",
+    "ProjectRolesNotSavedDescription": "Il progetto è stato creato, ma non è stato possibile salvare le assegnazioni dei ruoli. Controlla i ruoli nelle impostazioni del progetto.",
     "ProjectTitle": "Titolo del progetto",
     "ProjectTitlePlaceholder": "Nuovo progetto",
     "UsedInIssueIDs": "Utilizzato negli ID delle issue",

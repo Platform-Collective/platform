@@ -56,6 +56,8 @@
     "CreateProject": "Новый проект",
     "CreateNewProject": "Создать новый проект…",
     "NewProject": "Новый проект",
+    "ProjectRolesNotSaved": "Роли не сохранены",
+    "ProjectRolesNotSavedDescription": "Проект создан, но не удалось сохранить назначение ролей. Проверьте роли в настройках проекта.",
     "ProjectTitle": "Название проекта",
     "ProjectTitlePlaceholder": "Новый проект",
     "UsedInIssueIDs": "Используется в идентификаторах задач",

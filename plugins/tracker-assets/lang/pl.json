@@ -56,6 +56,8 @@
     "CreateProject": "Utwórz projekt",
     "CreateNewProject": "Utwórz nowy projekt…",
     "NewProject": "Nowy projekt",
+    "ProjectRolesNotSaved": "Nie zapisano ról",
+    "ProjectRolesNotSavedDescription": "Projekt został utworzony, ale nie udało się zapisać przypisań ról. Sprawdź role w ustawieniach projektu.",
     "ProjectTitle": "Tytuł projektu",
     "ProjectTitlePlaceholder": "Przykładowe zadanie",
     "UsedInIssueIDs": "Wykorzystywany w identyfikatorach zadań",

@@ -56,6 +56,8 @@
     "CreateProject": "Crear proyecto",
     "CreateNewProject": "Crear nuevo proyecto…",
     "NewProject": "Nuevo proyecto",
+    "ProjectRolesNotSaved": "Roles no guardados",
+    "ProjectRolesNotSavedDescription": "El proyecto se ha creado, pero no se han podido guardar las asignaciones de roles. Revisa los roles en la configuración del proyecto.",
     "ProjectTitle": "Título del proyecto",
     "ProjectTitlePlaceholder": "Nuevo proyecto",
     "UsedInIssueIDs": "Utilizado en IDs de tareas",

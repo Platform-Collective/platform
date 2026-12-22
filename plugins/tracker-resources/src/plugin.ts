@@ -110,6 +110,8 @@ export default mergeIds(trackerId, tracker, {
     Canceled: '' as IntlString,
     CreateProject: '' as IntlString,
     CreateNewProject: '' as IntlString,
+    ProjectRolesNotSaved: '' as IntlString,
+    ProjectRolesNotSavedDescription: '' as IntlString,
     ProjectTitle: '' as IntlString,
     ProjectTitlePlaceholder: '' as IntlString,
     ProjectIdentifierPlaceholder: '' as IntlString,

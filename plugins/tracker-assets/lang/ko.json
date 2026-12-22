@@ -56,6 +56,8 @@
     "CreateProject": "프로젝트 생성",
     "CreateNewProject": "새 프로젝트 생성…",
     "NewProject": "새 프로젝트",
+    "ProjectRolesNotSaved": "역할이 저장되지 않음",
+    "ProjectRolesNotSavedDescription": "프로젝트가 생성되었지만 역할 할당을 저장하지 못했습니다. 프로젝트 설정에서 역할을 확인하세요.",
     "ProjectTitle": "프로젝트 제목",
     "ProjectTitlePlaceholder": "새 프로젝트",
     "UsedInIssueIDs": "이슈 ID에 사용됨",

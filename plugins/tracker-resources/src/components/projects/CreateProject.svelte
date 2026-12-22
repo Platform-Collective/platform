@@ -180,6 +180,24 @@
     return () => clearTimeout(timeout)
   })
 
+  async function confirmSimilarProject(): Promise<boolean> {
+    return await new Promise<boolean>((resolve) => {
+      showPopup(
+        MessageBox,
+        {
+          label: tracker.string.SimilarProjects,
+          message: tracker.string.ConfirmSimilarProject,
+          okLabel: tracker.string.CreateSimilarProjectAnyway
+        },
+        'top',
+        (confirmed) => {
+          resolve(confirmed === true)
+        }
+      )
+    })
+  }
+
+  // The card shows the error of a rejected save and keeps the form open.
   async function handleSave(): Promise<void> {
     if (isSaving || confirmingDuplicate) return
     if (isNew) {
@@ -188,22 +206,9 @@
         const confirmedName = name
         const confirmedIdentifier = identifier
         confirmingDuplicate = true
-        showPopup(
-          MessageBox,
-          {
-            label: tracker.string.SimilarProjects,
-            message: tracker.string.ConfirmSimilarProject,
-            okLabel: tracker.string.CreateSimilarProjectAnyway
-          },
-          'top',
-          (confirmed) => {
-            confirmingDuplicate = false
-            if (confirmed === true && canSave && name === confirmedName && identifier === confirmedIdentifier) {
-              void createProject()
-            }
-          }
-        )
-        return
+        const confirmed = await confirmSimilarProject()
+        confirmingDuplicate = false
+        if (!confirmed || !canSave || name !== confirmedName || identifier !== confirmedIdentifier) return
       }
       await createProject()
     } else {
@@ -396,13 +401,23 @@
         .notMatch(tracker.class.Project, { identifier: projectData.identifier.toUpperCase() })
 
       isSaving = true
-      await ops.createDoc(tracker.class.Project, core.space.Space, { ...projectData, type: typeId }, projectId)
-      const succeeded = await ops.commit()
+      let created = false
+      try {
+        await ops.createDoc(tracker.class.Project, core.space.Space, { ...projectData, type: typeId }, projectId)
+        const succeeded = await ops.commit()
+        created = succeeded.result
+      } finally {
+        // Without a project the form stays open and can be saved again.
+        if (!created) isSaving = false
+      }
       Analytics.handleEvent(TrackerEvents.ProjectCreated, {
-        ok: succeeded.result,
+        ok: created,
         id: projectData.identifier
       })
-      if (succeeded.result) {
+      if (!created) return
+
+      let rolesSaved = true
+      try {
         // Add space type's mixin with roles assignments
         await client.createMixin(
           projectId,
@@ -411,10 +426,19 @@
           typeType.targetClass,
           rolesAssignment ?? {}
         )
+      } catch (err: any) {
+        rolesSaved = false
+        Analytics.handleError(err)
+      }
 
-        close(projectId)
-      } else {
-        isSaving = false
+      close(projectId)
+      // The project exists, so saving the form again would create a second one.
+      if (!rolesSaved) {
+        showPopup(MessageBox, {
+          label: tracker.string.ProjectRolesNotSaved,
+          message: tracker.string.ProjectRolesNotSavedDescription,
+          canSubmit: false
+        })
       }
     }
   }

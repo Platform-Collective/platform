@@ -56,6 +56,8 @@
     "CreateProject": "Projekt erstellen",
     "CreateNewProject": "Neues Projekt anlegen…",
     "NewProject": "Neues Projekt",
+    "ProjectRolesNotSaved": "Rollen nicht gespeichert",
+    "ProjectRolesNotSavedDescription": "Das Projekt wurde erstellt, aber die Rollenzuweisungen konnten nicht gespeichert werden. Prüfen Sie die Rollen in den Projekteinstellungen.",
     "ProjectTitle": "Projekttitel",
     "ProjectTitlePlaceholder": "Neues Projekt",
     "UsedInIssueIDs": "Verwendet in Aufgaben-IDs",

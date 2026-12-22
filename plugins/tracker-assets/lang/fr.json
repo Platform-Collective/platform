@@ -56,6 +56,8 @@
     "CreateProject": "Créer un projet",
     "CreateNewProject": "Créer un nouveau projet…",
     "NewProject": "Nouveau projet",
+    "ProjectRolesNotSaved": "Rôles non enregistrés",
+    "ProjectRolesNotSavedDescription": "Le projet a été créé, mais les attributions de rôles n’ont pas pu être enregistrées. Vérifiez les rôles dans les paramètres du projet.",
     "ProjectTitle": "Titre du projet",
     "ProjectTitlePlaceholder": "Nouveau projet",
     "UsedInIssueIDs": "Utilisé dans les ID d'une issue",

@@ -56,6 +56,8 @@
     "CreateProject": "创建项目",
     "CreateNewProject": "创建新项目…",
     "NewProject": "新项目",
+    "ProjectRolesNotSaved": "角色未保存",
+    "ProjectRolesNotSavedDescription": "项目已创建，但无法保存角色分配。请在项目设置中检查角色。",
     "ProjectTitle": "项目标题",
     "ProjectTitlePlaceholder": "新项目",
     "UsedInIssueIDs": "引用问题ID",
