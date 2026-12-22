@@ -13,6 +13,9 @@
     "BitrixImport": "Bitrix ile senkronize et",
     "AddMapping": "Varlık eşleştirmesi ekle",
     "ConfigLabel": "Bitrix24",
+    "SyncProgress": "İşlenen: {processed}/{total}",
+    "SyncSummary": "Eşitlenen: {synchronized} · Başarısız: {failed}",
+    "SyncPartial": "Kısmi içe aktarma · Eşitlenen: {synchronized} · Başarısız: {failed}",
     "ConfigDescription": "Bitrix 24 entegrasyonu için uzantı"
   }
 }

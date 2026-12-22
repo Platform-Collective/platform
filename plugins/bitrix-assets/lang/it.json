@@ -13,6 +13,9 @@
     "BitrixImport": "Sincronizza con Bitrix",
     "AddMapping": "Aggiungi mappatura entità",
     "ConfigLabel": "Bitrix24",
+    "SyncProgress": "Elaborati: {processed}/{total}",
+    "SyncSummary": "Sincronizzati: {synchronized} · Non riusciti: {failed}",
+    "SyncPartial": "Importazione parziale · Sincronizzati: {synchronized} · Non riusciti: {failed}",
     "ConfigDescription": "Estensione per integrazione con Bitrix24"
   }
 }

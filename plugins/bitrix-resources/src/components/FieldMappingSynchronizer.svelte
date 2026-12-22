@@ -9,6 +9,7 @@
     StatusValue,
     toClassRef
   } from '@hcengineering/bitrix'
+  import type { BitrixSyncReport } from '@hcengineering/bitrix'
   import contact from '@hcengineering/contact'
   import core, { Class, Doc, generateId, Ref, Space, WithLookup } from '@hcengineering/core'
   import { getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
@@ -49,12 +50,18 @@
   let syncPeriod = defaultSyncPeriod
 
   export let loading = false
-  let state = ''
-
+  let error = ''
+  let summary: BitrixSyncReport | undefined
   let docsProcessed = 0
+  let sourceTotal: number | string = '–'
 
   async function doSync(): Promise<void> {
+    if (loading) return
     loading = true
+    docsProcessed = 0
+    sourceTotal = '–'
+    summary = undefined
+    error = ''
     const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
     const token = (getMetadata(presentation.metadata.Token) as string) ?? ''
 
@@ -78,7 +85,10 @@
         frontUrl,
         monitor: (total: number) => {
           docsProcessed++
-          state = `processed: ${docsProcessed}/${total ?? 1}`
+          sourceTotal = Number.isSafeInteger(total) && total >= docsProcessed ? total : '–'
+        },
+        report: (outcome) => {
+          summary = outcome
         },
         extraFilter: filterFields.length === 0 ? undefined : mappedFilter,
         syncPeriod,
@@ -86,8 +96,8 @@
         syncEmails,
         syncAttachments
       })
-    } catch (err: any) {
-      state = err.message
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err)
       console.error(err)
     } finally {
       loading = false
@@ -183,8 +193,18 @@
     <Button icon={IconAdd} on:click={addFilter} />
     <div class="buttons-divider" />
     <div class="flex-row-center">
-      <div class="p-1">
-        {state}
+      <div class="p-1" aria-live="polite">
+        {#if summary !== undefined}
+          <Label
+            label={summary.incomplete ? bitrix.string.SyncPartial : bitrix.string.SyncSummary}
+            params={{ synchronized: summary.synchronized, failed: summary.failed }}
+          />
+        {:else if loading}
+          <Label label={bitrix.string.SyncProgress} params={{ processed: docsProcessed, total: sourceTotal }} />
+        {/if}
+        {#if error !== ''}
+          <div>{error}</div>
+        {/if}
       </div>
       <Button size={'large'} label={getEmbeddedLabel('Synchronize')} {loading} on:click={doSync} />
     </div>
