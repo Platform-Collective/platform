@@ -1006,12 +1006,13 @@ export class LiveQuery implements WithTx, Client {
   private async doRefresh (q: Query): Promise<void> {
     const qid = ++q.refreshId
     const normalized = normalizeIdQuery(q.query)
-    const res = normalized.empty ? toFindResult([], 0) : await this.client.findAll(q._class, normalized.query, q.options)
+    const res = normalized.empty
+      ? toFindResult([], 0)
+      : await this.client.findAll(q._class, normalized.query, q.options)
     const current = q.result instanceof Promise ? await q.result : q.result
     if (
       q.refreshId === qid &&
-      (!deepEqual(res, current.getDocs()) ||
-        (res.total !== q.total && (normalized.empty || q.options?.total === true)))
+      (!deepEqual(res, current.getDocs()) || (res.total !== q.total && (normalized.empty || q.options?.total === true)))
     ) {
       q.result = new ResultArray(res, this.getHierarchy())
       q.refsRegistered = false
