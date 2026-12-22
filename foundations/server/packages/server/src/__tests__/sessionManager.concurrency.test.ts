@@ -427,6 +427,29 @@ describe('TSessionManager concurrency: workspace connect/disconnect lifecycle', 
       expect(h.sm.reconnectIds.size).toBe(0)
     })
 
+    // addSession() awaits close(oldSocket) for a reused sessionId. forceMaintenance() during that await
+    // closes the pipeline but keeps the Workspace active, so the new session was registered on it and
+    // its requests went to the closed pipeline until the following forceClose().
+    it('a reconnect overtaken by forceMaintenance is told to upgrade, not registered', async () => {
+      const c = h.connect('u1', WS)
+      await h.settleConnections()
+
+      // Old socket is still registered on the server (half-open connection), browser reconnects.
+      h.logoutPublishDelayMs = 5000
+      const stale = c.socket!
+      ;(stale as any).closed = true
+      const addSession = jest.spyOn(h.sm, 'addSession')
+      h.reconnect(c)
+      await h.advance(100)
+      await h.sm.forceMaintenance(h.ctx, WS)
+      await h.settleConnections()
+
+      expect(await addSession.mock.results[0].value).toEqual({ upgrade: true })
+      expect(h.registeredSession(c)).toBeUndefined()
+      expect(h.sm.sessions.size).toBe(0)
+      expect(h.pipelinesOf(WS)[0].usedAfterClose).toEqual([])
+    })
+
     // forceMaintenance() closes the pipeline but keeps the Workspace in the map with the closed
     // pipeline; a following forceClose() (the usual end of an upgrade) used to close it again.
     it('forceMaintenance followed by forceClose closes the pipeline once', async () => {

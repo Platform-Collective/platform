@@ -812,10 +812,19 @@ export class TSessionManager implements SessionManager {
             }
             // Just close old socket for old session id.
             await this.close(ctx, oldSession.socket, workspace.wsId.uuid)
-            if (this.isActive(workspace) && workspace.closing === undefined) {
+            // Maintenance keeps the workspace active but closes its pipeline: acquire again, so that
+            // getWorkspace() answers with an upgrade.
+            const inMaintenance =
+              token.extra?.model !== 'upgrade' &&
+              (workspace.maintenance || this.maintenanceWorkspaces.has(workspace.wsId.uuid))
+            if (this.isActive(workspace) && workspace.closing === undefined && !inMaintenance) {
               break
             }
-            ctx.warn('addSession guard', { reason: 'workspace-replaced', workspaceId: workspace.wsId.uuid, sessionId })
+            ctx.warn('addSession guard', {
+              reason: inMaintenance ? 'maintenance' : 'workspace-replaced',
+              workspaceId: workspace.wsId.uuid,
+              sessionId
+            })
           }
 
           const session = this.createSession(token, workspace.wsId, account)
