@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type * as Core from '@hcengineering/core'
-import core, { SortingOrder } from '@hcengineering/core'
-import type { Class, Doc, DocumentQuery, Ref, Status } from '@hcengineering/core'
+import core, { RateLimiter, SortingOrder } from '@hcengineering/core'
+import type { Class, Doc, DocumentQuery, FindOptions, Ref, Status } from '@hcengineering/core'
 import type { Issue } from '@hcengineering/tracker'
 import { resolvedLocationStore } from '@hcengineering/ui'
 import { filterStore, resultIssueCountStore } from '@hcengineering/view-resources'
+import type { SelectionFocusProvider } from '@hcengineering/view-resources'
 import type { Filter, ViewOptions } from '@hcengineering/view'
 import view from '@hcengineering/view'
 import { tick } from 'svelte'
 import type { ComponentConstructorOptions, SvelteComponent } from 'svelte'
-import { get } from 'svelte/store'
+import { get, writable } from 'svelte/store'
 import type * as Store from 'svelte/store'
 
 import IssuesView from '../IssuesView.svelte'
@@ -34,14 +35,19 @@ interface ProjectionRead {
   failed: (error: Error) => void
 }
 const mockProjectionReads: ProjectionRead[] = []
+interface GroupRead extends ProjectionRead {
+  options: FindOptions<Doc>
+}
+const mockGroupReads: GroupRead[] = []
 const mockStatusIds = ['open', 'won', 'lost', 'other'] as Array<Ref<Status>>
 jest.mock('@hcengineering/presentation', () => {
   const component = jest.requireActual<{ default: unknown }>('./CalendarCountStub.svelte').default
   return {
     ComponentExtensions: component,
+    addRefreshListener: () => () => {},
     reduceCalls: jest.requireActual<typeof Core>('@hcengineering/core').reduceCalls,
     getClient: () => ({
-      getHierarchy: () => ({ isDerived: () => false, findAttribute: () => undefined }),
+      getHierarchy: () => ({ isDerived: () => false, findAttribute: () => undefined, getAncestors: () => [] }),
       findAll: async (_class: string, query: DocumentQuery<Doc>) => {
         mockModeReads.push(query)
         return []
@@ -49,26 +55,36 @@ jest.mock('@hcengineering/presentation', () => {
     }),
     createQuery: () => {
       let last: string | undefined
+      let active: (() => void) | undefined
       return {
         query: (
           _class: string,
           query: DocumentQuery<Issue>,
           ready: (docs: Doc[]) => void,
-          _options: object,
+          options: FindOptions<Doc>,
           failed?: (error: Error) => void
         ) => {
-          const key = JSON.stringify(query)
+          const key = JSON.stringify({ query, options })
           if (key === last) return false
           last = key
-          if (typeof query.marker === 'string' && query.marker.startsWith('projection-')) {
-            mockProjectionReads.push({ marker: query.marker, ready, failed: (error) => failed?.(error) })
-          } else {
-            mockQueries.push(query)
+          active = () => {
+            if (typeof query.marker === 'string' && query.marker.startsWith('projection-')) {
+              mockProjectionReads.push({ marker: query.marker, ready, failed: (error) => failed?.(error) })
+            } else if (typeof query.marker === 'string' && query.marker.startsWith('group-')) {
+              mockGroupReads.push({ marker: query.marker, options, ready, failed: (error) => failed?.(error) })
+            } else {
+              mockQueries.push(query)
+            }
           }
+          active()
           return true
+        },
+        retry: async () => {
+          active?.()
         },
         unsubscribe: () => {
           last = undefined
+          active = undefined
         }
       }
     }
@@ -76,13 +92,21 @@ jest.mock('@hcengineering/presentation', () => {
 })
 jest.mock('@hcengineering/ui', () => {
   const component = jest.requireActual<{ default: unknown }>('./CalendarCountStub.svelte').default
+  const container = jest.requireActual<{ default: unknown }>('./ListCategoryContainerStub.svelte').default
   const { writable, readable } = jest.requireActual<typeof Store>('svelte/store')
   return {
-    Button: component,
-    Label: component,
+    __esModule: true,
+    default: { string: { ShowMore: 'ShowMore' } },
+    Button: jest.requireActual<{ default: unknown }>('./ListCategoryButtonStub.svelte').default,
+    Label: jest.requireActual<{ default: unknown }>('./ListCategoryLabelStub.svelte').default,
+    ExpandCollapse: container,
+    Scroller: container,
+    Loading: component,
     SelectPopup: component,
     ModeSelector: component,
     SearchInputAdvanced: component,
+    mouseAttractor: (callback: () => void) => callback,
+    panelstore: readable({}),
     deviceOptionsStore: readable({ firstDayOfWeek: 1, size: 'xs' }),
     resolvedLocationStore: writable({ path: [], query: {} }),
     themeStore: readable({ language: 'en' })
@@ -125,7 +149,16 @@ jest.mock('@hcengineering/view-resources', () => {
 jest.mock('../../../../../view-resources/src/components/list/ListCategories.svelte', () =>
   jest.requireActual('./ProjectionRowsStub.svelte')
 )
-jest.mock('../../../../../view-resources/src/utils', () => ({ buildConfigLookup: () => ({}) }))
+jest.mock('../../../../../view-resources/src/components/list/ListHeader.svelte', () =>
+  jest.requireActual('./CalendarCountStub.svelte')
+)
+jest.mock('../../../../../view-resources/src/components/list/ListItem.svelte', () =>
+  jest.requireActual('./ProjectionRowsStub.svelte')
+)
+jest.mock('../../../../../view-resources/src/utils', () => ({
+  buildConfigLookup: () => ({}),
+  restrictionStore: jest.requireActual<typeof Store>('svelte/store').readable({ disableActions: false })
+}))
 jest.mock('../../../../../view-resources/src/viewOptions', () => ({
   getResultOptions: async () => ({}),
   getResultQuery: async () => ({})
@@ -165,16 +198,23 @@ const { default: ModeSelector } = jest.requireActual<ComponentModule<{ filter: F
 const { default: List } = jest.requireActual<ComponentModule<ListProps>>(
   '../../../../../view-resources/src/components/list/List.svelte'
 )
+const { default: ListCategory } = jest.requireActual<ComponentModule<Record<string, unknown>>>(
+  '../../../../../view-resources/src/components/list/ListCategory.svelte'
+)
 
 beforeEach(() => {
   jest.useFakeTimers()
   mockQueries.length = 0
   mockModeReads.length = 0
   mockProjectionReads.length = 0
+  mockGroupReads.length = 0
   resolvedLocationStore.set({ path: [], query: {} })
 })
 
-afterEach(() => jest.useRealTimers())
+afterEach(() => {
+  localStorage.removeItem('list_collapsing_/_group-pagination')
+  jest.useRealTimers()
+})
 
 it.each(['overdue', 'overdueAndToday'])(
   'retains the selected status scope and drops completed records for %s',
@@ -288,6 +328,110 @@ it('retains rows after a refresh failure and clears them for a failed replacemen
     await tick()
     expect(rows()).toEqual(['new-row'])
     expect(target.querySelector('[role="alert"]')).toBeNull()
+  } finally {
+    instance.$destroy()
+  }
+})
+
+it('keeps confirmed group rows through a delayed expansion, failure and retry, then clears a replaced scope', async () => {
+  jest.useRealTimers()
+  localStorage.setItem('list_collapsing_/_group-pagination', 'false')
+  const flushGroup = async (): Promise<void> => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await tick()
+  }
+  const projectedRows = Array.from({ length: 25 }, (_, index) => projectionRow(`row-${index}`))
+  const listProvider: SelectionFocusProvider = {
+    update: () => {},
+    current: () => undefined,
+    updateFocus: () => {},
+    updateSelection: () => {},
+    docs: () => [],
+    selection: writable([])
+  }
+  const target = document.createElement('div')
+  const instance = new ListCategory({
+    target,
+    props: {
+      category: 'open',
+      headerComponent: undefined,
+      singleCat: false,
+      oneCat: true,
+      lastCat: true,
+      groupByKey: 'status',
+      space: undefined,
+      baseMenuClass: undefined,
+      itemProj: projectedRows,
+      docKeys: {},
+      selectedObjectIds: [],
+      itemModels: new Map([[core.class.Doc, []]]),
+      extraHeaders: undefined,
+      flatHeaders: false,
+      disableHeader: true,
+      props: {},
+      level: 0,
+      lookup: {},
+      _class: core.class.Doc,
+      config: [],
+      configurations: undefined,
+      configurationsVersion: 0,
+      viewOptions: { groupBy: ['status'], orderBy: ['_id', SortingOrder.Ascending] },
+      newObjectProps: () => ({}),
+      dragItem: {},
+      listDiv: document.createElement('div'),
+      groupPersistKey: 'group-pagination',
+      resultQuery: { marker: 'group-old' },
+      resultOptions: {},
+      parentCategories: 1,
+      limiter: new RateLimiter(10),
+      listProvider
+    }
+  })
+  const rows = (): string[] =>
+    Array.from(target.querySelectorAll('[data-projected-row]'), (row) => row.textContent ?? '')
+  const last = (marker: string): GroupRead => {
+    const read = mockGroupReads.filter((candidate) => candidate.marker === marker).at(-1)
+    if (read === undefined) throw new Error(`Expected the ${marker} read`)
+    return read
+  }
+  try {
+    await flushGroup()
+    last('group-old').ready(projectedRows.slice(0, 20))
+    await tick()
+    expect(rows()).toEqual(projectedRows.slice(0, 20).map((row) => row._id))
+
+    const showMore = target.querySelector<HTMLElement>('.showMore')
+    if (showMore === null) throw new Error('Expected Show more')
+    showMore.click()
+    await flushGroup()
+    expect(last('group-old').options.limit).toBe(70)
+    expect(rows()).toEqual(projectedRows.slice(0, 20).map((row) => row._id))
+
+    last('group-old').failed(new Error('expansion failed'))
+    await tick()
+    expect(rows()).toEqual(projectedRows.slice(0, 20).map((row) => row._id))
+    expect(target.querySelector('[role="alert"] [data-label]')?.textContent).toBe(view.string.ListMayBeOutdated)
+
+    const retry = target.querySelector<HTMLButtonElement>('[role="alert"] [data-retry]')
+    if (retry === null) throw new Error('Expected the group retry')
+    retry.click()
+    await flushGroup()
+    expect(mockGroupReads.filter((read) => read.marker === 'group-old')).toHaveLength(3)
+    last('group-old').ready(projectedRows)
+    await tick()
+    expect(rows()).toEqual(projectedRows.map((row) => row._id))
+    expect(target.querySelector('[role="alert"]')).toBeNull()
+
+    const previousRead = last('group-old')
+    instance.$set({ resultQuery: { marker: 'group-new' } })
+    await flushGroup()
+    expect(rows()).toEqual([])
+    previousRead.ready(projectedRows)
+    await tick()
+    expect(rows()).toEqual([])
+    last('group-new').ready([projectionRow('new-row')])
+    await tick()
+    expect(rows()).toEqual(['new-row'])
   } finally {
     instance.$destroy()
   }
