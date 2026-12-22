@@ -35,7 +35,13 @@
     SortingOrder,
     toIdMap
   } from '@hcengineering/core'
-  import platform, { getResource, PlatformError, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
+  import platform, {
+    getResource,
+    PlatformError,
+    setPlatformStatus,
+    translate,
+    unknownError
+  } from '@hcengineering/platform'
   import preference, { SpacePreference } from '@hcengineering/preference'
   import {
     Card,
@@ -547,8 +553,14 @@
       saved === false ||
       sent.project !== _space ||
       sent.values !== formValues() ||
-      !sameIds(sent.sourceAttachments, messageAttachments.map((file) => file.file)) ||
-      !sameIds(sent.attachments.map((file) => file._id), staged.map((file) => file._id))
+      !sameIds(
+        sent.sourceAttachments,
+        messageAttachments.map((file) => file.file)
+      ) ||
+      !sameIds(
+        sent.attachments.map((file) => file._id),
+        staged.map((file) => file._id)
+      )
     ) {
       throw new Error(await translate(tracker.string.IssueCreationUnconfirmed, {}, $themeStore.language))
     }

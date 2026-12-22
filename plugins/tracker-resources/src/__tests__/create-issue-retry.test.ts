@@ -44,9 +44,7 @@ describe('create issue after an unconfirmed save', () => {
     await form.save()
 
     expect(workspace.issues).toHaveLength(1)
-    expect(workspace.attachments).toEqual([
-      expect.objectContaining({ _id: file, attachedTo: workspace.issues[0]._id })
-    ])
+    expect(workspace.attachments).toEqual([expect.objectContaining({ _id: file, attachedTo: workspace.issues[0]._id })])
   })
 
   it.each(['duplicate', 'forbidden'] as const)('confirms a matching issue after a %s response', async (outcome) => {
@@ -89,22 +87,25 @@ describe('create issue after an unconfirmed save', () => {
     }
   )
 
-  it.each(['description', 'attachment'] as const)('keeps an edited %s in the draft after an earlier save', async (field) => {
-    const workspace = createWorkspace()
-    const form = loadCreateIssueForm(workspace)
-    workspace.outcomes.push('lost')
-    await expect(form.save()).rejects.toThrow('Missing acknowledgement')
+  it.each(['description', 'attachment'] as const)(
+    'keeps an edited %s in the draft after an earlier save',
+    async (field) => {
+      const workspace = createWorkspace()
+      const form = loadCreateIssueForm(workspace)
+      workspace.outcomes.push('lost')
+      await expect(form.save()).rejects.toThrow('Missing acknowledgement')
 
-    if (field === 'description') form.object.description = 'Updated description'
-    if (field === 'attachment') {
-      const file = 'new' as Ref<Attachment>
-      form.attachments.set(file, { _id: file, file: 'blob' } as Attachment)
+      if (field === 'description') form.object.description = 'Updated description'
+      if (field === 'attachment') {
+        const file = 'new' as Ref<Attachment>
+        form.attachments.set(file, { _id: file, file: 'blob' } as Attachment)
+      }
+
+      await expect(form.save()).rejects.toThrow()
+      expect(workspace.issues).toHaveLength(1)
+      expect(form.closeId()).toBeUndefined()
     }
-
-    await expect(form.save()).rejects.toThrow()
-    expect(workspace.issues).toHaveLength(1)
-    expect(form.closeId()).toBeUndefined()
-  })
+  )
 
   it('propagates a forbidden response when no issue exists', async () => {
     const workspace = createWorkspace()
