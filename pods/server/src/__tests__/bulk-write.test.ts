@@ -87,6 +87,8 @@ const TEST_SECRET = 'test-secret'
 interface StorageHooks {
   // Space reads by ID beyond this count reject; a request reads the space of a group before submission.
   rejectSpaceLookupsAfter: number
+  // While set, space reads by ID wait here until their entry is called.
+  heldSpaceLookups: Array<() => void> | undefined
   // Rejects document lookups by ID, the reads that surround a submission.
   rejectReads: boolean
   // Error thrown by storage-level reads, including readback after a submission.
@@ -119,6 +121,12 @@ class TestStorage extends BaseMiddleware {
     if (_class === core.class.Space && query._id !== undefined) {
       this.spaceLookups += 1
       if (this.spaceLookups > this.hooks.rejectSpaceLookupsAfter) throw new Error('space lookup failed')
+      const held = this.hooks.heldSpaceLookups
+      if (held !== undefined) {
+        await new Promise<void>((resolve) => {
+          held.push(resolve)
+        })
+      }
     } else if (this.hooks.rejectReads && query._id !== undefined) {
       throw new Error('document lookup failed')
     }
@@ -180,6 +188,7 @@ describe('bulk write HTTP', () => {
     rateLimit = undefined
     hooks = {
       rejectSpaceLookupsAfter: Number.POSITIVE_INFINITY,
+      heldSpaceLookups: undefined,
       rejectReads: false,
       readError: undefined,
       skipIds: new Set(),
@@ -681,6 +690,61 @@ describe('bulk write HTTP', () => {
     const statuses = (await Promise.all(pending)).map(({ status }) => status)
     expect(statuses.filter((status) => status === 200)).toHaveLength(16)
   })
+
+  it('drops only one own receipt per write while other accounts have requests running at the limit', async () => {
+    const accounts = Array.from({ length: 65 }, (_, index) => {
+      const uuid = `123e4567-e89b-12d3-a456-4266141750${String(index).padStart(2, '0')}` as AccountUuid
+      return { account: { ...userAccount, uuid }, bearer: generateToken(uuid, WORKSPACE, undefined, TEST_SECRET) }
+    })
+    const [a, b] = accounts
+    const newcomer = accounts[64]
+    const send = async (from: typeof a, key: string, space = PUBLIC): Promise<any> => {
+      account = from.account
+      const response = await post(key, { groups: [group(space)] }, from.bearer)
+      return { status: response.status, body: await response.json() }
+    }
+    const recorded = new Map<string, unknown>()
+    for (const from of accounts.slice(0, 64)) {
+      for (let index = 0; index < 16; index++) {
+        const { status, body } = await send(from, `receipt-${index}`)
+        expect(status).toBe(200)
+        recorded.set(`${from.account.uuid}-${index}`, body)
+      }
+    }
+    expect(writes()).toHaveLength(1024)
+    expect(await send(newcomer, 'new')).toEqual({ status: 429, body: { error: 'receipt_capacity' } })
+
+    const held: Array<() => void> = []
+    const heldCount = async (count: number): Promise<void> => {
+      while (held.length < count) await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    hooks.heldSpaceLookups = held
+    const writing = send(b, 'new')
+    await heldCount(1)
+    const denied = [send(a, 'denied-1', HIDDEN), send(a, 'denied-2', HIDDEN)]
+    await heldCount(3)
+    hooks.heldSpaceLookups = undefined
+    account = b.account
+    held[0]()
+    expect((await writing).body.groups[0].status).toBe('acknowledged')
+    account = a.account
+    held[1]()
+    held[2]()
+    for (const { body } of await Promise.all(denied)) expect(body).toEqual({ groups: [{ status: 'forbidden' }] })
+    // Requests that write nothing give their place back, however many there are.
+    for (let index = 0; index < 20; index++) {
+      expect((await send(a, `later-${index}`, HIDDEN)).body).toEqual({ groups: [{ status: 'forbidden' }] })
+    }
+
+    expect(writes()).toHaveLength(1025)
+    for (let index = 0; index < 16; index++) {
+      expect((await send(a, `receipt-${index}`)).body).toEqual(recorded.get(`${a.account.uuid}-${index}`))
+      if (index === 0) continue
+      expect((await send(b, `receipt-${index}`)).body).toEqual(recorded.get(`${b.account.uuid}-${index}`))
+    }
+    expect(writes()).toHaveLength(1025)
+    expect((await send(newcomer, 'new')).status).toBe(429)
+  }, 120_000)
 
   it('does not retain a receipt when the space check fails before any write', async () => {
     hooks.rejectSpaceLookupsAfter = 0

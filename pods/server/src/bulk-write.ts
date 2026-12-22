@@ -24,6 +24,7 @@ import core, {
 import { TxPreWriteError } from '@hcengineering/middleware'
 import { collectCreateWrites, type ClientSessionCtx, type Session } from '@hcengineering/server-core'
 import { createHash } from 'crypto'
+import { BulkReceipts } from './bulk-receipts'
 
 export const BULK_BODY_LIMIT = 256 * 1024
 const MAX_GROUPS = 32
@@ -52,14 +53,6 @@ type GroupResult =
   | { status: 'unknown', attemptedIds: Ref<Doc>[] }
   | { status: 'exists' | 'forbidden' | 'invalid' | 'not_attempted' }
 
-interface Receipt {
-  // The account is also what the receipt cap counts, over all of its workspaces.
-  actor: string
-  hash: string
-  expires: number
-  results?: GroupResult[]
-}
-
 export class BulkWriteError extends Error {
   constructor (
     readonly status: number,
@@ -70,11 +63,9 @@ export class BulkWriteError extends Error {
   }
 }
 
-function capacityRetryAfter (expiries: number[], now: number): number {
-  const finite = expiries.filter(Number.isFinite)
-  const earliest = finite.length > 0 ? Math.min(...finite) : now + 1000
-  // Whole seconds with jitter, so that both retry headers describe the same delay.
-  return Math.max(1, Math.ceil((earliest - now) / 1000 + Math.random())) * 1000
+// Whole seconds with jitter, so that both retry headers describe the same delay.
+function capacityRetryAfter (waitMs: number): number {
+  return Math.max(1, Math.ceil(waitMs / 1000 + Math.random())) * 1000
 }
 
 function record (value: unknown): value is Record<string, unknown> {
@@ -206,15 +197,59 @@ function canCreate (hierarchy: Hierarchy, item: BulkDocument): boolean {
   })
 }
 
-async function writableSpaces (ctx: ClientSessionCtx, session: Session, ids: Ref<Space>[]): Promise<Set<Ref<Space>>> {
+async function writableSpaces (
+  ctx: ClientSessionCtx,
+  session: Session,
+  ids: Ref<Space>[]
+): Promise<Map<Ref<Space>, Space>> {
   // The read goes through the session, so a space outside the read access of the account is not returned.
   const spaces = await session.findAllRaw(ctx, core.class.Space, { _id: { $in: ids } }, { limit: ids.length })
   const hierarchy = ctx.pipeline.context.hierarchy
-  return new Set(
+  return new Map(
     spaces
       .filter((space) => !space.archived && !hierarchy.isDerived(space._class, core.class.SystemSpace))
-      .map((space) => space._id)
+      .map((space) => [space._id, space])
   )
+}
+
+/** Checks the space against the class of space that the opt-in of each document class requires. */
+function fitsSpace (hierarchy: Hierarchy, group: BulkGroup, space: Space): boolean {
+  return group.documents.every((item) => {
+    const required = hierarchy.classHierarchyMixin(item.class, core.mixin.BulkCreate)?.spaceClass
+    return required === undefined || hierarchy.isDerived(space._class, required)
+  })
+}
+
+/**
+ * Checks the parents that the opt-in of a class puts under control. A parent is the root, a document that the
+ * same group creates before its child, or a stored document of the same space.
+ */
+async function parentsValid (ctx: ClientSessionCtx, group: BulkGroup): Promise<boolean> {
+  const { hierarchy, lowLevelStorage } = ctx.pipeline.context
+  const created = new Map<Ref<Doc>, Ref<Class<Doc>>>()
+  const stored = new Map<Ref<Doc>, Ref<Class<Doc>>>()
+  for (const item of group.documents) {
+    const rule = hierarchy.classHierarchyMixin(item.class, core.mixin.BulkCreate)?.parent
+    if (rule !== undefined) {
+      const parent = item.attributes[rule.attribute]
+      if (typeof parent !== 'string') return false
+      if (parent !== rule.root) {
+        const known = created.get(parent as Ref<Doc>)
+        if (known === undefined) stored.set(parent as Ref<Doc>, rule.class)
+        else if (!hierarchy.isDerived(known, rule.class)) return false
+      }
+    }
+    if (item._id !== undefined) created.set(item._id, item.class)
+  }
+  if (stored.size === 0) return true
+  if (lowLevelStorage === undefined) return false
+  for (const [_class, parents] of groupByArray([...stored], ([, _class]) => _class)) {
+    const ids = parents.map(([id]) => id)
+    const docs = await lowLevelStorage.load(ctx.ctx, hierarchy.getDomain(_class), ids)
+    const valid = docs.filter((doc) => doc.space === group.space && hierarchy.isDerived(doc._class, _class))
+    if (valid.length !== ids.length) return false
+  }
+  return true
 }
 
 /** Reads documents through the session, which applies the read access of the account. */
@@ -290,7 +325,12 @@ interface GroupExecution {
 }
 
 export class BulkWrite {
-  private readonly receipts = new Map<string, Receipt>()
+  private readonly receipts = new BulkReceipts<GroupResult[]>({
+    total: MAX_RECEIPTS,
+    perAccount: MAX_RECEIPTS_PER_ACCOUNT,
+    retentionMs: RETENTION_MS
+  })
+
   // Last turn of each workspace in the queue of check-and-submit turns.
   private readonly turns = new Map<WorkspaceUuid, Promise<void>>()
 
@@ -316,25 +356,6 @@ export class BulkWrite {
     }
   }
 
-  /** Completed receipts of the account, the oldest first. */
-  private completedReceipts (actor: string): Array<[string, Receipt]> {
-    return [...this.receipts]
-      .filter(([, entry]) => entry.actor === actor && entry.results !== undefined)
-      .sort(([, a], [, b]) => a.expires - b.expires)
-  }
-
-  /**
-   * Makes room for the receipt that the account just completed. This happens only after a write, so requests
-   * that wrote nothing cost no receipt. Running requests keep theirs, because it blocks a concurrent repeat.
-   */
-  private dropOldReceipts (actor: string): void {
-    const completed = this.completedReceipts(actor)
-    while (completed.length > 1 && (completed.length > MAX_RECEIPTS_PER_ACCOUNT || this.receipts.size > MAX_RECEIPTS)) {
-      const oldest = completed.shift()
-      if (oldest !== undefined) this.receipts.delete(oldest[0])
-    }
-  }
-
   /**
    * Checks one group and submits it as a single apply. Errors that escape show that a check before the
    * submission failed; the group was not submitted then.
@@ -349,7 +370,11 @@ export class BulkWrite {
       return { result: { status: 'invalid' }, attempted: false }
     }
     const allowed = await writableSpaces(ctx, session, [group.space])
-    if (!allowed.has(group.space)) return { result: { status: 'forbidden' }, attempted: false }
+    const space = allowed.get(group.space)
+    if (space === undefined) return { result: { status: 'forbidden' }, attempted: false }
+    if (!fitsSpace(ctx.pipeline.context.hierarchy, group, space)) {
+      return { result: { status: 'invalid' }, attempted: false }
+    }
 
     const txes = group.documents.map((item) =>
       factory.createTxCreateDoc(item.class, group.space, item.attributes, item._id)
@@ -360,6 +385,7 @@ export class BulkWrite {
     return await this.inTurn(session.workspace.uuid, async (): Promise<GroupExecution> => {
       const taken = await checkSuppliedIds(ctx, session, group, unknown)
       if (taken !== undefined) return { result: taken, attempted: false }
+      if (!(await parentsValid(ctx, group))) return { result: { status: 'invalid' }, attempted: false }
 
       const apply = factory.createTxApplyIf(group.space, undefined, [], [], txes, undefined)
       try {
@@ -405,13 +431,13 @@ export class BulkWrite {
     const now = performance.now()
     // A key belongs to a workspace and an account; the receipt cap counts per account over all workspaces.
     const actor = account.uuid
-    const receiptKey = JSON.stringify([session.workspace.uuid, actor, key])
+    const receiptKey = JSON.stringify([session.workspace.uuid, key])
     const hash = createHash('sha256').update(body).digest('hex')
-    const previous = this.receipts.get(receiptKey)
-    if (previous !== undefined && previous.expires > now) {
+    const previous = this.receipts.find(actor, receiptKey, now)
+    if (previous.state !== 'none') {
       if (previous.hash !== hash) throw new BulkWriteError(409, 'idempotency_key_conflict')
-      const results = previous.results
-      if (results === undefined) throw new BulkWriteError(429, 'batch_in_progress', 1000)
+      if (previous.state === 'running') throw new BulkWriteError(429, 'batch_in_progress', 1000)
+      const { results } = previous
       const spaces = groups
         .filter((_, index) => {
           const result = results[index]
@@ -426,22 +452,8 @@ export class BulkWrite {
       return results
     }
 
-    for (const [id, entry] of this.receipts) {
-      if (entry.expires <= now && entry.results !== undefined) this.receipts.delete(id)
-    }
-    const running = [...this.receipts.values()].filter((entry) => entry.actor === actor && entry.results === undefined)
-    // A completed receipt makes room for a new one, so only running requests and other accounts can use up the space.
-    const full = this.receipts.size >= MAX_RECEIPTS && this.completedReceipts(actor).length === 0
-    if (running.length >= MAX_RECEIPTS_PER_ACCOUNT || full) {
-      const limited = full ? [...this.receipts.values()] : running
-      const retryAfterMs = capacityRetryAfter(
-        limited.map((entry) => entry.expires),
-        now
-      )
-      throw new BulkWriteError(429, 'receipt_capacity', retryAfterMs)
-    }
-    const receipt: Receipt = { actor, hash, expires: Number.POSITIVE_INFINITY }
-    this.receipts.set(receiptKey, receipt)
+    const waitMs = this.receipts.start(actor, receiptKey, hash, now)
+    if (waitMs !== undefined) throw new BulkWriteError(429, 'receipt_capacity', capacityRetryAfter(waitMs))
     const factory = new TxFactory(account.primarySocialId)
     const results: GroupResult[] = []
     let retainReceipt = false
@@ -467,13 +479,7 @@ export class BulkWrite {
         stopped = true
       }
     }
-    if (retainReceipt) {
-      receipt.results = results
-      receipt.expires = performance.now() + RETENTION_MS
-      this.dropOldReceipts(actor)
-    } else {
-      this.receipts.delete(receiptKey)
-    }
+    this.receipts.finish(actor, receiptKey, performance.now(), retainReceipt ? results : undefined)
     return results
   }
 }

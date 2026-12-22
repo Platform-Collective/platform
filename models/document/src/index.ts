@@ -272,7 +272,12 @@ function defineTeamspace (builder: Builder): void {
 function defineDocument (builder: Builder): void {
   builder.createModel(TDocument, TDocumentSnapshot, TDefaultTeamspaceTypeData)
 
-  builder.mixin(document.class.Document, core.class.Class, core.mixin.BulkCreate, { enabled: true })
+  builder.mixin(document.class.Document, core.class.Class, core.mixin.BulkCreate, {
+    enabled: true,
+    spaceClass: document.class.Teamspace,
+    // Removing a document removes its children by their parent only, so a tree must not cross teamspaces.
+    parent: { attribute: 'parent', class: document.class.Document, root: document.ids.NoParent }
+  })
 
   builder.mixin(document.class.Document, core.class.Class, time.mixin.ItemPresenter, {
     presenter: document.component.DocumentToDoPresenter

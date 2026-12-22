@@ -21,6 +21,7 @@ import {
   type AttachedDoc,
   type Blob,
   type BulkCreate,
+  type BulkCreateParent,
   type Class,
   type ClassCollaborators,
   type ClassifierKind,
@@ -461,6 +462,8 @@ export class TVersionableClass extends TClass implements VersionableClass {
 @MMixin(core.mixin.BulkCreate, core.class.Class)
 export class TBulkCreate extends TClass implements BulkCreate {
   enabled!: boolean
+  spaceClass?: Ref<Class<Space>>
+  parent?: BulkCreateParent
 }
 
 @MMixin(core.mixin.TransientTTL, core.class.Class)

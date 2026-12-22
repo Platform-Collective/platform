@@ -41,6 +41,16 @@ and the configuration, model, space and transaction domains stay excluded. Each 
 regular transaction pipeline with declared writable attributes, and the server sets authorship. Updates and
 deletes are outside this contract.
 
+The opt-in can restrict where documents are created. A subclass with its own opt-in has to repeat these settings:
+
+- `spaceClass`: the space of the group must be of this class.
+- `parent`: names the attribute that refers to the parent, the class of the parent and the ID of the root. The
+  attribute is required then. It must contain the root, a stored document of the same space, or a document that
+  the same group lists before the child with an `_id`. The server checks this right before the submission.
+
+`document.class.Document` accepts only teamspaces and parents of the same teamspace. A group that breaks such a
+rule is `invalid`.
+
 Groups are checked and submitted one after another, and a group is submitted as a single apply.
 
 A successful HTTP response has status 200 and contains one result per group in input order.
@@ -50,7 +60,7 @@ A successful HTTP response has status 200 and contains one result per group in i
 | `acknowledged`  | The adapter confirmed each create, and every document was in storage afterwards. `ids` lists the document IDs in input order.                            |
 | `exists`        | At least one supplied `_id` is taken in the storage domain of its class by a document the account can read. This request submitted nothing of the group. |
 | `forbidden`     | The account cannot submit to the space, or the pipeline definitively denied permission before writing.                                                   |
-| `invalid`       | A class or attribute is outside the bulk create contract, or transaction validation rejected the group before writing.                                   |
+| `invalid`       | A class, attribute, space or parent is outside the bulk create contract, or transaction validation rejected the group before writing.                    |
 | `unknown`       | The write outcome is uncertain, or an ID collision cannot be disclosed. `attemptedIds` lists the IDs of the group.                                       |
 | `not_attempted` | Processing stopped at an earlier group, or the server could not complete this group’s preliminary checks.                                                |
 
@@ -89,10 +99,11 @@ IDs and answers 403 otherwise. It performs no write, so it does not recheck writ
 with a retained key returns 409.
 
 The server retains a receipt if any group is acknowledged or if a submitted group has an uncertain write
-outcome. A hidden ID collision on its own leaves no receipt. The process keeps the 16 most recently completed
-receipts of an account, counted over all of its workspaces. A further completed write drops the oldest one, so
-an account that writes a lot has less than five minutes to replay a result. Requests that wrote nothing do not
-drop a receipt.
+outcome. A hidden ID collision on its own leaves no receipt. The process keeps at most 16 completed receipts of
+an account, counted over all of its workspaces, and has 1,024 places for the receipts of all accounts. When the account has 16 receipts or no place is free, a further completed write drops the oldest
+receipt of the same account. It never drops more than one, and requests of other accounts never drop a receipt.
+An account that writes a lot therefore has less than five minutes to replay a result. Requests that wrote
+nothing do not drop a receipt.
 
 **A repeat without a receipt is executed as a new request.** Only the document IDs protect against duplicates
 then. Supply `_id` for every document of a request that you may repeat: the group then answers `exists` and
@@ -102,9 +113,9 @@ long as the document exists; a late repeat creates a document again that was del
 The endpoint uses the request limiter that all REST routes share, with the same 429 response and headers. One
 request per key is in progress at a time: an identical request that is still running answers 429
 `batch_in_progress`, and its receipt is never dropped. An account can run at most 16 requests at a time in the
-process; a further one answers 429 `receipt_capacity`. The process holds about 1,024 receipts of all accounts.
-When they are used up, an account without a completed receipt of its own also gets `receipt_capacity`. All of
-these send `Retry-After` and `Retry-After-ms`.
+process; a further one answers 429 `receipt_capacity`. A running request also holds a place for its receipt:
+a free one, or the place of one completed receipt of its account that no other running request holds. Without
+such a place it answers `receipt_capacity` as well. All of these send `Retry-After` and `Retry-After-ms`.
 
 The maximum body size is 256 KiB of uncompressed JSON. A request can contain at most 32 groups and 128
 documents.
@@ -116,7 +127,8 @@ the media type or encoding is unsupported.
 ### Reconciliation
 
 A retry replays the result only while the same server process still holds the receipt. After a restart, on a
-different server, after five minutes or after 16 further writes of the account, the same key executes again.
+different server, after five minutes or once further writes of the account dropped the receipt, the same key
+executes again.
 
 1. After a timeout, a lost connection or a 503 response, repeat the same key and body.
 2. After `exists` or `unknown`, read the supplied IDs. `exists` does not mean that the whole group is stored,

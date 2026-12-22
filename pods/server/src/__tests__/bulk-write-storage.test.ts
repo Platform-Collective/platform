@@ -65,6 +65,7 @@ const TEST_PLUGIN = 'bulk-write-test' as Plugin
 const RENAME = 'bulk-write-test:trigger:Rename' as Resource<TriggerFunc>
 const DOCUMENT = 'document:class:Document' as Ref<Class<Doc>>
 const TEAMSPACE = 'document:class:Teamspace' as Ref<Class<Space>>
+const ROOT = 'document:ids:NoParent' as Ref<Doc>
 const DOCUMENT_DOMAIN = 'document' as Domain
 const CARD_DOMAIN = 'card' as Domain
 const CARD_CLASS = 'card:class:Card' as Ref<Class<Doc>>
@@ -132,6 +133,7 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
   const ctx = new MeasureMetricsContext('test', {})
   const workspace = crypto.randomUUID() as WorkspaceUuid
   const teamspace = generateId<Space>()
+  const otherTeamspace = generateId<Space>()
   const cardSpace = generateId<Space>()
   let sessions: SessionManager
   let pipeline: Pipeline
@@ -145,7 +147,7 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
     const model = new TxFactory(core.account.System)
     const txes: Tx[] = [
       ...buildModel().getTxes(),
-      ...[DOCUMENT, CARD_CLASS].map((_class) =>
+      ...[CARD_CLASS].map((_class) =>
         model.createTxMixin<Class<Doc>, Class<Doc>>(_class, core.class.Class, core.space.Model, core.mixin.BulkCreate, {
           enabled: true
         } as any)
@@ -216,6 +218,7 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
     }
     for (const tx of [
       factoryOfUser.createTxCreateDoc(TEAMSPACE, core.space.Space, space, teamspace),
+      factoryOfUser.createTxCreateDoc(TEAMSPACE, core.space.Space, space, otherTeamspace),
       factoryOfUser.createTxCreateDoc(CARD_SPACE_CLASS, core.space.Space, space, cardSpace)
     ]) {
       const response = await fetch(`${urls[0]}/tx/${workspace}`, {
@@ -258,7 +261,7 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
       documents: ids.map((_id) => ({
         _id,
         class: DOCUMENT,
-        attributes: { title, content: null, parent: 'document:ids:NoParent', references: 0, rank: '0|hzzzzz:' }
+        attributes: { title, content: null, parent: ROOT, references: 0, rank: '0|hzzzzz:' }
       }))
     }
   }
@@ -309,11 +312,70 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
 
   run('acknowledges a value that the database returns in another form', async () => {
     const id = generateId()
-    const attributes = '{"title":"Zero","content":null,"references":0,"color":-0}'
+    const attributes = `{"title":"Zero","content":null,"parent":"${ROOT}","references":0,"color":-0}`
     const document = `{"_id":"${id}","class":"${DOCUMENT}","attributes":${attributes}}`
     const result = await post('form', `{"groups":[{"space":"${teamspace}","documents":[${document}]}]}`)
     expect((await load(DOCUMENT_DOMAIN, [id]))[0]).toMatchObject({ _id: id })
     expect(result).toEqual([{ status: 'acknowledged', ids: [id] }])
+  })
+
+  function page (_id: Ref<Doc>, parent?: Ref<Doc>): Record<string, unknown> {
+    const attributes = { title: 'Page', content: null, references: 0, rank: '0|hzzzzz:' }
+    return { _id, class: DOCUMENT, attributes: parent === undefined ? attributes : { ...attributes, parent } }
+  }
+
+  run('accepts documents only in a teamspace and below a parent of the same teamspace', async () => {
+    const [top, child, other, late] = [generateId(), generateId(), generateId(), generateId()]
+    // Parents of the same group, of an earlier group and of an earlier request.
+    const accepted = await post('tree', [
+      { space: teamspace, documents: [page(top, ROOT), page(child, top)] },
+      { space: teamspace, documents: [page(late, child)] },
+      { space: otherTeamspace, documents: [page(other, ROOT)] }
+    ])
+    expect(accepted.map(({ status }) => status)).toEqual(['acknowledged', 'acknowledged', 'acknowledged'])
+    expect((await post('tree-later', [{ space: teamspace, documents: [page(generateId(), late)] }]))[0].status).toBe(
+      'acknowledged'
+    )
+
+    const [self, first, second] = [generateId(), generateId(), generateId()]
+    const rejected: Array<[Ref<Space>, Array<Record<string, unknown>>]> = [
+      [cardSpace, [page(generateId(), ROOT)]],
+      [teamspace, [page(generateId(), other)]],
+      [otherTeamspace, [page(generateId(), ROOT), page(generateId(), top)]],
+      [teamspace, [page(generateId(), generateId())]],
+      [teamspace, [page(generateId())]],
+      [teamspace, [page(self, self)]],
+      [teamspace, [page(first, second), page(second, first)]]
+    ]
+    const result = await post(
+      'misplaced',
+      rejected.map(([space, documents]) => ({ space, documents }))
+    )
+    expect(result).toEqual(rejected.map(() => ({ status: 'invalid' })))
+    const ids = rejected.flatMap(([, documents]) => documents.map(({ _id }) => _id as Ref<Doc>))
+    expect(await load(DOCUMENT_DOMAIN, ids)).toEqual([])
+  })
+
+  run('removes a tree without touching the documents of another teamspace', async () => {
+    const [top, child, grandchild] = [generateId(), generateId(), generateId()]
+    const [other, stray] = [generateId(), generateId()]
+    const result = await post('removal', [
+      { space: teamspace, documents: [page(top, ROOT), page(child, top), page(grandchild, child)] },
+      { space: otherTeamspace, documents: [page(other, ROOT)] },
+      { space: otherTeamspace, documents: [page(stray, child)] }
+    ])
+    const remove = new TxFactory(SOCIAL_ID).createTxRemoveDoc(DOCUMENT, teamspace, top)
+    const response = await fetch(`${urls[0]}/tx/${workspace}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(remove)
+    })
+    expect(response.status).toBe(200)
+    await response.json()
+    expect(await load(DOCUMENT_DOMAIN, [top, child, grandchild])).toEqual([])
+    expect((await load(DOCUMENT_DOMAIN, [other])).map(({ _id }) => _id)).toEqual([other])
+    // A document of the other teamspace below this tree would have been removed with it.
+    expect(result.map(({ status }) => status)).toEqual(['acknowledged', 'acknowledged', 'invalid'])
   })
 
   run('does not create a document twice when a repeat arrives after its receipt was dropped', async () => {
