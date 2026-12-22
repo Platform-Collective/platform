@@ -2,7 +2,7 @@
 
 import type { Person } from '@hcengineering/contact'
 import core, { type Doc, type Ref, type TxOperations } from '@hcengineering/core'
-import tracker, { type Issue, type Project } from '@hcengineering/tracker'
+import tracker, { type Issue, type Milestone, type Project } from '@hcengineering/tracker'
 import { collectIssues, moveIssueToSpace } from '../utils'
 
 jest.mock('@hcengineering/presentation', () => ({
@@ -91,6 +91,26 @@ describe('moveIssueToSpace assignment requirements', () => {
     await moveIssueToSpace(client, [child], project, updates)
 
     expect(update).toHaveBeenCalledWith(child, expect.objectContaining({ space: project._id, assignee }))
+    expect(commit).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves milestones into a project that requires an assignee without touching the dates', async () => {
+    const assignedChild: Issue = { ...child, assignee: 'employee' as Ref<Person>, startDate: 1000, dueDate: 2000 }
+    const { client, update, commit } = setup({ [parent._id]: [assignedChild] })
+    const milestone = 'target-milestone' as Ref<Milestone>
+    const updates = new Map<Ref<Issue>, { milestone: Ref<Milestone> | null }>([
+      [parent._id, { milestone: null }],
+      [assignedChild._id, { milestone }]
+    ])
+
+    await moveIssueToSpace(client, [parent], project, updates)
+
+    expect(update).toHaveBeenCalledWith(parent, expect.objectContaining({ space: project._id, milestone: null }))
+    expect(update).toHaveBeenCalledWith(assignedChild, expect.objectContaining({ space: project._id, milestone }))
+    for (const [, operations] of update.mock.calls) {
+      expect(operations).not.toHaveProperty('startDate')
+      expect(operations).not.toHaveProperty('dueDate')
+    }
     expect(commit).toHaveBeenCalledTimes(1)
   })
 
