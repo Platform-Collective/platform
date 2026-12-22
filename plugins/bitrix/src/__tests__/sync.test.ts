@@ -47,7 +47,11 @@ interface SyncFixture {
   setReference: jest.Mock
 }
 
-function setup (existingDocs: BitrixSyncDoc[] = [], memberContacts = ['previous-contact']): SyncFixture {
+function setup (
+  existingDocs: BitrixSyncDoc[] = [],
+  memberContacts = ['previous-contact'],
+  membersOf: (organization: string) => string[] = () => memberContacts
+): SyncFixture {
   const companyMapping = mapping(BitrixEntityType.Company)
   const contactMapping = mapping(BitrixEntityType.Contact)
   const remove = jest.fn()
@@ -107,7 +111,9 @@ function setup (existingDocs: BitrixSyncDoc[] = [], memberContacts = ['previous-
     getHierarchy: () => ({ hasMixin: () => false, as: (doc: BitrixSyncDoc) => doc }),
     findAll: jest.fn(async (_class: string, query: Record<string, { $in?: string[] }>) => {
       if (_class === bitrix.class.EntityMapping) return [companyMapping, contactMapping]
-      if (_class === contact.class.Member) return memberContacts.map((contact) => ({ contact }))
+      if (_class === contact.class.Member) {
+        return membersOf(String(query.attachedTo)).map((contact) => ({ contact }))
+      }
       if (query._id?.$in !== undefined) {
         return existingDocs.filter((doc) => doc._class === _class && query._id.$in?.includes(doc._id) === true)
       }
@@ -559,4 +565,36 @@ it('checks at most 100 membership candidates across the entire import', async ()
 
   expect(call.mock.calls.filter(([method]) => method === 'crm.contact.company.items.get')).toHaveLength(100)
   expect(remove).not.toHaveBeenCalled()
+})
+
+it('spends the last membership check on a former member listed after an unmapped member', async () => {
+  const current = Array.from({ length: 99 }, (_, index) => existingContact(String(index + 1001)))
+  const { ops, call, remove } = setup([...current, existingContact('6')], [], (organization) =>
+    organization === 'huly-7' ? ['unmapped', 'huly-6'] : current.map((member) => member._id)
+  )
+  call.mockImplementation(async (method: string, query: { id?: string }) => {
+    if (method === 'crm.company.list') return page(['101', '7'])
+    if (method === 'crm.contact.company.items.get') return { result: [{ COMPANY_ID: query.id === '6' ? 8 : 101 }] }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(call.mock.calls.filter(([method]) => method === 'crm.contact.company.items.get')).toHaveLength(100)
+  expect(remove.mock.calls).toEqual([[{ contact: 'huly-6' }]])
+})
+
+it('checks a former member listed after a full batch of unmapped members', async () => {
+  const unmapped = Array.from({ length: 100 }, (_, index) => `unmapped-${index}`)
+  const { ops, call, remove } = setup([existingContact('6')], [...unmapped, 'huly-6'])
+  call.mockImplementation(async (method: string) => {
+    if (method === 'crm.company.list') return page(['7'])
+    if (method === 'crm.contact.company.items.get') return { result: [{ COMPANY_ID: 8 }] }
+    return page([])
+  })
+
+  await performSynchronization(ops)
+
+  expect(call.mock.calls.filter(([method]) => method === 'crm.contact.company.items.get')).toHaveLength(1)
+  expect(remove.mock.calls).toEqual([[{ contact: 'huly-6' }]])
 })

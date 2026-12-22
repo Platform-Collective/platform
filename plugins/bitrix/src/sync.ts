@@ -526,6 +526,7 @@ export interface SyncOptions {
 }
 
 const MAX_MEMBERSHIP_CHECKS = 100
+const MEMBERSHIP_BATCH_SIZE = 100
 const MAX_USER_PAGES = 200
 
 function isBitrixId (id: unknown): id is string | number {
@@ -884,21 +885,29 @@ async function performOrganizationContactSynchronization (
   }
   // A consistent scan can still miss a contact if the rows move between pages.
   if (!contacts.sourceComplete || contacts.documents.length !== contacts.recordsRead) return
-  const candidates = existingMembers.slice(0, ops.membershipChecks.remaining)
-  if (candidates.length === 0 || !isBitrixId(organization.bitrixId)) return
-  const localContacts = await ops.client.findAll(ops.mapping.ofClass, {
-    _id: { $in: candidates.map((member) => member.contact) },
-    [bitrix.mixin.BitrixSyncDoc + '.type']: BitrixEntityType.Contact
-  })
+  if (!isBitrixId(organization.bitrixId)) return
   const hierarchy = ops.client.getHierarchy()
-  const byId = new Map(localContacts.map((doc) => [doc._id, hierarchy.as(doc, bitrix.mixin.BitrixSyncDoc)]))
-  for (const member of candidates) {
-    const mappedContact = byId.get(member.contact)
-    const id = mappedContact?.bitrixId
-    if (mappedContact?.type !== BitrixEntityType.Contact || !isBitrixId(id)) continue
-    ops.membershipChecks.remaining--
-    if (await isConfirmedFormerMember(ops.bitrixClient, String(id), organization.bitrixId)) {
-      await ops.client.remove(member)
+  // Unmapped members use no request, so keep reading until the allowance is spent or no member is left.
+  for (
+    let start = 0;
+    start < existingMembers.length && ops.membershipChecks.remaining > 0;
+    start += MEMBERSHIP_BATCH_SIZE
+  ) {
+    const candidates = existingMembers.slice(start, start + MEMBERSHIP_BATCH_SIZE)
+    const localContacts = await ops.client.findAll(ops.mapping.ofClass, {
+      _id: { $in: candidates.map((member) => member.contact) },
+      [bitrix.mixin.BitrixSyncDoc + '.type']: BitrixEntityType.Contact
+    })
+    const byId = new Map(localContacts.map((doc) => [doc._id, hierarchy.as(doc, bitrix.mixin.BitrixSyncDoc)]))
+    for (const member of candidates) {
+      if (ops.membershipChecks.remaining <= 0) return
+      const mappedContact = byId.get(member.contact)
+      const id = mappedContact?.bitrixId
+      if (mappedContact?.type !== BitrixEntityType.Contact || !isBitrixId(id)) continue
+      ops.membershipChecks.remaining--
+      if (await isConfirmedFormerMember(ops.bitrixClient, String(id), organization.bitrixId)) {
+        await ops.client.remove(member)
+      }
     }
   }
 }
