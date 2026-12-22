@@ -1161,7 +1161,7 @@
           disabled={checkingMessageAudience}
           labelIntl={tracker.string.ConfirmMessageIssueAudience}
           on:change={(event) => {
-            messageConsent = (event.target as HTMLInputElement).checked ? audienceKey : ''
+            messageConsent = event.target instanceof HTMLInputElement && event.target.checked ? audienceKey : ''
           }}
         />
         {#if (replies?.count ?? 0) > 0}
@@ -1170,7 +1170,7 @@
             disabled={checkingMessageAudience}
             labelIntl={tracker.string.ConfirmMessageReplyAudience}
             on:change={(event) => {
-              replyConsent = (event.target as HTMLInputElement).checked ? audienceKey : ''
+              replyConsent = event.target instanceof HTMLInputElement && event.target.checked ? audienceKey : ''
             }}
           />
         {/if}
