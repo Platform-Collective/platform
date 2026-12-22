@@ -51,7 +51,8 @@ import contact, {
   Person,
   PersonSpace
 } from '@hcengineering/contact'
-import { AvailableProvidersCache, AvailableProvidersCacheKey, getTranslatedNotificationContent } from './index'
+import { getTranslatedNotificationContent } from './notification-content'
+import { AvailableProvidersCacheKey, type AvailableProvidersCache } from './types'
 import { getPerson } from '@hcengineering/server-contact'
 import { getAllowedProviders, getNotificationProviderControl, getReceiversInfo } from './utils'
 
