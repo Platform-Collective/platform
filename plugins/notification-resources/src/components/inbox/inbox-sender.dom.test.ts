@@ -41,13 +41,16 @@ function mountPreview (grouped: boolean, width: number, stored?: string): {
   respond: (sender: string, answer: PersonFixture | null | Error) => void
 } {
   const { modules, evaluate, load, tick } = componentRuntime()
-  const pending = new Map<string, (answer: PersonFixture | null | Error) => void>()
+  type LookupResponse = PersonFixture | null | Error
+  const pending = new Map<string, Array<(answer: LookupResponse) => void>>()
   const lookup = (sender: string): Promise<PersonFixture | null> =>
-    new Promise((resolve, reject) => {
-      pending.set(sender, (answer) => {
+    new Promise((complete, reject) => {
+      const callbacks = pending.get(sender) ?? []
+      callbacks.push((answer) => {
         if (answer instanceof Error) reject(answer)
-        else resolve(answer)
+        else complete(answer)
       })
+      pending.set(sender, callbacks)
     })
   const { writable } = evaluate("export { writable } from 'svelte/store'", resolve(__dirname, 'store.ts')) as {
     writable: (value: unknown) => unknown
@@ -70,7 +73,7 @@ function mountPreview (grouped: boolean, width: number, stored?: string): {
     employeeByPersonIdStore: writable(new Map()),
     getPersonByPersonId: lookup,
     getPersonByPersonIdCb: (id: string, callback: (person: PersonFixture | null) => void) => {
-      void lookup(id).then(callback)
+      void lookup(id).then(callback, () => callback(null))
     }
   })
   modules.set('@hcengineering/core', { default: { account: { System: 'system' }, string: { System: 'System' } } })
@@ -142,7 +145,8 @@ function mountPreview (grouped: boolean, width: number, stored?: string): {
     respond: (sender, answer) => {
       const finish = pending.get(sender)
       if (finish === undefined) throw new Error(`No lookup for ${sender}`)
-      finish(answer)
+      pending.delete(sender)
+      for (const complete of finish) complete(answer)
     }
   }
 }
