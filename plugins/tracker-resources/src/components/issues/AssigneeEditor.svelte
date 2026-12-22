@@ -41,7 +41,6 @@
   export let shouldShowName = true
   export let shrink: number = 0
   export let isAction: boolean = false
-  export const dismissOnBack = true
   export const restoreFocusOnClose = true
   export let readonly: boolean = false
   export let required = false

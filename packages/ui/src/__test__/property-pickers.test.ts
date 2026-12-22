@@ -546,20 +546,34 @@ describe.each(['avatar', 'bulk'])('%s assignee picker', (entry) => {
     return trigger
   }
 
-  test.each(['Cancel', 'Escape', 'backdrop', 'Back', 'destroy'])('%s dismisses without writing', async (path) => {
+  test.each(['Cancel', 'Escape', 'backdrop', 'destroy'])('%s dismisses without writing', async (path) => {
     const f = fixture(390)
     try {
       const trigger = await open(f)
       if (path === 'Cancel') (buttonWithText('Cancel') ?? buttonWithText('Done'))!.click()
       if (path === 'Escape') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       if (path === 'backdrop') document.querySelector<HTMLElement>('.modal-overlay')!.click()
-      if (path === 'Back') window.dispatchEvent(new PopStateEvent('popstate'))
       if (path === 'destroy') f.removePopup()
       await f.flush()
       expect(f.update).not.toHaveBeenCalled()
       expect(f.commit).not.toHaveBeenCalled()
       expect(document.querySelector('.popup')).toBeNull()
       expect(document.activeElement).toBe(trigger)
+    } finally {
+      f.destroy()
+      document.body.replaceChildren()
+    }
+  })
+
+  test('a history event alone leaves the picker to its owner', async () => {
+    const f = fixture(390)
+    try {
+      await open(f)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+      await f.flush()
+      expect(document.querySelector('.popup')).not.toBeNull()
+      expect(f.update).not.toHaveBeenCalled()
+      expect(f.commit).not.toHaveBeenCalled()
     } finally {
       f.destroy()
       document.body.replaceChildren()

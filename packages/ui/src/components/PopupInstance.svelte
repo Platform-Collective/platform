@@ -285,9 +285,6 @@
       windowSize.height = $deviceInfo.docHeight
     }
   }}
-  on:popstate={() => {
-    if (top && componentInstance?.dismissOnBack === true) escapeClose()
-  }}
   on:keydown={handleKeydown}
 />
 

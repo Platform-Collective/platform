@@ -54,7 +54,6 @@
   export let searchField: string = 'name'
   export let icon: Asset | AnySvelteComponent | undefined = undefined
   export let loading = false
-  export const dismissOnBack = true
   export const restoreFocusOnClose = true
 
   $: showCategories = categories !== undefined && categories.length > 0
