@@ -160,9 +160,7 @@ function matchesId (query: IssueQuery, id: string): boolean {
 
 function findIssues (query: IssueQuery): TestIssue[] {
   return Array.from(issues.values()).filter(
-    (issue) =>
-      matchesId(query, issue._id) &&
-      (query.attachedTo === undefined || issue.attachedTo === query.attachedTo)
+    (issue) => matchesId(query, issue._id) && (query.attachedTo === undefined || issue.attachedTo === query.attachedTo)
   )
 }
 
