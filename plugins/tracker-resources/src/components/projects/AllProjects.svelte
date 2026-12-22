@@ -53,8 +53,10 @@
     filterProjects,
     groupProjects,
     normalizeProjectColumns,
+    projectColumnId,
     projectFilterCounts,
     sortProjects,
+    type ProjectColumn,
     type ProjectFilter,
     type ProjectGroup
   } from '../../all-projects'
@@ -94,6 +96,9 @@
   let createTitle = ''
   let pageAriaLabel = ''
   let resizeAriaLabel = ''
+  let normalizingPreference: Ref<ViewletPreference> | undefined
+  let preferenceWrites = Promise.resolve()
+  const columnPreferencePolicy = { getId: projectColumnId, normalize: normalizeProjectColumns }
   $: translateCB(createLabel, {}, $themeStore.language, (value) => {
     createTitle = value
   })
@@ -107,6 +112,15 @@
   $: rawConfig =
     (viewletPreference?.attachedTo === viewlet?._id ? viewletPreference?.config : undefined) ?? viewlet?.config ?? []
   $: currentConfig = viewlet === undefined ? [] : normalizeProjectColumns(rawConfig, viewlet.config)
+  $: if (
+    viewlet !== undefined &&
+    viewletPreference?.attachedTo === viewlet._id &&
+    currentConfig !== rawConfig &&
+    normalizingPreference !== viewletPreference._id
+  ) {
+    normalizingPreference = viewletPreference._id
+    updateColumnPreference(viewlet, (config) => config)
+  }
   $: lookup = buildConfigLookup(hierarchy, tracker.class.Project, currentConfig)
   $: projectQuery.query<Project>(
     tracker.class.Project,
@@ -228,29 +242,51 @@
     return width === 0 ? 'flex: 1 1 240px; min-width: 180px' : `flex: 0 0 ${width}px; min-width: 80px`
   }
 
-  async function saveColumnWidth(attribute: AttributeModel, width: number): Promise<void> {
+  function updateColumnPreference(
+    selectedViewlet: Viewlet,
+    update: (config: ProjectColumn[]) => ProjectColumn[]
+  ): void {
+    preferenceWrites = preferenceWrites
+      .then(async () => {
+        const identity = { attachedTo: selectedViewlet._id, space: core.space.Workspace }
+        const updateExisting = async (preference: ViewletPreference): Promise<void> => {
+          const config = update(normalizeProjectColumns(preference.config, selectedViewlet.config))
+          if (config !== preference.config) await client.update(preference, { config })
+        }
+        const preference = await client.findOne(view.class.ViewletPreference, identity)
+        if (preference !== undefined) {
+          await updateExisting(preference)
+          return
+        }
+
+        const config = update(selectedViewlet.config)
+        if (config === selectedViewlet.config) return
+
+        const scope = JSON.stringify(['viewlet-preference', me, selectedViewlet._id, null])
+        const operations = client.apply(scope).notMatch(view.class.ViewletPreference, identity)
+        await operations.createDoc(view.class.ViewletPreference, core.space.Workspace, {
+          attachedTo: selectedViewlet._id,
+          config
+        })
+        if (!(await operations.commit()).result) {
+          const winner = await client.findOne(view.class.ViewletPreference, identity)
+          if (winner === undefined) throw new Error('Viewlet preference creation was not committed')
+          await updateExisting(winner)
+        }
+      })
+      .catch(showError)
+  }
+
+  function saveColumnWidth(attribute: AttributeModel, width: number): void {
     if (viewlet === undefined) return
     const id = columnId(attribute)
-    const config = currentConfig.map((entry) => {
-      const entryId =
-        typeof entry === 'string' ? entry : (entry.displayProps?.key ?? (entry.key === '' ? 'project' : entry.key))
-      if (entryId !== id) return entry
-      const value: BuildModelKey = typeof entry === 'string' ? { key: entry } : entry
-      return { ...value, displayProps: { ...value.displayProps, columnWidth: Math.max(80, Math.round(width)) } }
-    })
-    try {
-      const preference = await client.findOne(view.class.ViewletPreference, {
-        attachedTo: viewlet._id,
-        space: core.space.Workspace
+    updateColumnPreference(viewlet, (config) =>
+      config.map((entry) => {
+        if (projectColumnId(entry) !== id) return entry
+        const value: BuildModelKey = typeof entry === 'string' ? { key: entry } : entry
+        return { ...value, displayProps: { ...value.displayProps, columnWidth: Math.max(80, Math.round(width)) } }
       })
-      if (preference !== undefined) {
-        await client.update(preference, { config })
-      } else {
-        await client.createDoc(view.class.ViewletPreference, core.space.Workspace, { attachedTo: viewlet._id, config })
-      }
-    } catch {
-      showError()
-    }
+    )
   }
 
   let stopResize: (() => void) | undefined
@@ -273,7 +309,7 @@
     }
     const up = (): void => {
       stopResize?.()
-      if (finalWidth !== startWidth && viewletId === viewlet?._id) void saveColumnWidth(attribute, finalWidth)
+      if (finalWidth !== startWidth && viewletId === viewlet?._id) saveColumnWidth(attribute, finalWidth)
     }
     stopResize = () => {
       window.removeEventListener('pointermove', move)
@@ -299,7 +335,7 @@
         ? { ...item, displayProps: { ...item.displayProps, columnWidth: width } }
         : item
     )
-    void saveColumnWidth(attribute, width)
+    saveColumnWidth(attribute, width)
   }
 
   function pointerResizer(attribute: AttributeModel): (event: PointerEvent) => void {
@@ -352,6 +388,7 @@
         {viewlet}
         showViewOptions={grouped || compact}
         showConfigureColumns={!grouped && !compact}
+        {columnPreferencePolicy}
         defaultConfig={viewlet?.config}
       />
       {#if canCreate && createComponent !== undefined}

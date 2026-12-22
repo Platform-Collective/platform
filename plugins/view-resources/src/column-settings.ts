@@ -5,6 +5,11 @@ import { deepEqual } from 'fast-equals'
 
 type Column = string | BuildModelKey
 
+export interface ColumnPreferencePolicy {
+  getId: (column: Column) => string
+  normalize: (config: Column[], defaults: Column[]) => Column[]
+}
+
 export interface ColumnSetting {
   value: Column | undefined
   type: 'attribute' | 'divider'
@@ -12,10 +17,15 @@ export interface ColumnSetting {
   order?: number
 }
 
-export function applyColumnSettings<T extends ColumnSetting> (result: T[], config: Column[], sortable: boolean, _getColumnId?: (column: Column) => string): T[] {
+export function applyColumnSettings<T extends ColumnSetting> (result: T[], config: Column[], sortable: boolean, getColumnId?: (column: Column) => string): T[] {
   for (const key of result) {
     if (key.type !== 'attribute') continue
-    const index = config.findIndex((p) => deepEqual(p, key.value))
+    const value = key.value
+    const id = value !== undefined ? getColumnId?.(value) : undefined
+    const index = config.findIndex((column) =>
+      id === undefined ? deepEqual(column, value) : getColumnId?.(column) === id
+    )
+    if (index !== -1) key.value = config[index]
     key.enabled = index !== -1
     key.order = index !== -1 ? index : undefined
   }
