@@ -14,6 +14,7 @@
 //
 import core, {
   type Client,
+  type DocumentQuery,
   type Domain,
   createClient,
   Hierarchy,
@@ -490,15 +491,47 @@ describe('mongo operations', () => {
   })
 
   // Run shared integration tests
-  it('applies a pattern together with other conditions in raw queries', async () => {
-    for (const name of ['Alpha', 'Alphabet']) {
-      await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, { name, description: '' })
-    }
-    const names = async (name: Record<string, unknown>): Promise<string[]> =>
-      (await serverStorage.rawFindAll<Task>('test-task' as Domain, { name } as any)).map((it) => it.name)
+  describe('patterns next to other conditions on the same field', () => {
+    const domain = 'test-task' as Domain
+    const all = ['Alpha', 'Alphabet', 'a(b', 'a.b', 'axb']
 
-    await expect(names({ $in: ['Alpha'], $like: '%ph%' })).resolves.toEqual(['Alpha'])
-    await expect(names({ $in: ['Alpha'], $like: '%bet%' })).resolves.toEqual([])
+    beforeEach(async () => {
+      for (const name of all) {
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, { name, description: '' })
+      }
+    })
+
+    const names = (docs: Task[]): string[] => docs.map((it) => it.name).sort((a, b) => (a < b ? -1 : 1))
+    const query = (name: Record<string, unknown>): DocumentQuery<Task> => ({ name }) as unknown as DocumentQuery<Task>
+
+    it.each<[string, Record<string, unknown>, string[]]>([
+      ['a list', { $in: ['Alpha'], $like: '%ph%' }, ['Alpha']],
+      ['a list without a match', { $in: ['Alpha'], $like: '%bet%' }, []],
+      ['an explicit expression', { $regex: '^Alpha$', $like: '%ph%' }, ['Alpha']],
+      ['a case-sensitive expression', { $regex: '^alpha', $options: '', $like: '%ph%' }, []],
+      ['a list and a dot', { $in: ['a.b', 'axb'], $like: 'a.b' }, ['a.b']],
+      ['a list and a bracket', { $in: ['a(b', 'axb'], $like: 'a(%' }, ['a(b']],
+      ['nothing else and a dot', { $like: 'a.b' }, ['a.b']]
+    ])('applies a pattern and %s to reads and raw writes', async (_name, condition, expected) => {
+      const rest = all.filter((name) => !expected.includes(name))
+      const reversed = Object.fromEntries(Object.entries(condition).reverse())
+      for (const variant of [condition, reversed]) {
+        expect(names(await client.findAll<Task>(taskPlugin.class.Task, query(variant)))).toEqual(expected)
+        expect(names(await serverStorage.rawFindAll<Task>(domain, query(variant)))).toEqual(expected)
+        await serverStorage.rawUpdate<Task>(domain, query(variant), { description: 'changed' })
+      }
+      expect(names(await client.findAll<Task>(taskPlugin.class.Task, { description: 'changed' }))).toEqual(expected)
+
+      await serverStorage.rawDeleteMany<Task>(domain, query(reversed))
+      expect(names(await client.findAll<Task>(taskPlugin.class.Task, {}))).toEqual(rest)
+      await serverStorage.rawDeleteMany<Task>(domain, query(condition))
+      expect(names(await client.findAll<Task>(taskPlugin.class.Task, {}))).toEqual(rest)
+    })
+
+    it('keeps an explicit $and next to a pattern', async () => {
+      const both = { ...query({ $like: '%a%', $ne: 'axb' }), $and: [{ name: { $ne: 'a.b' } }] }
+      expect(names(await serverStorage.rawFindAll<Task>(domain, both))).toEqual(['Alpha', 'Alphabet', 'a(b'])
+    })
   })
 
   runSharedIntegrationTests('MongoDB', () => ({
