@@ -139,6 +139,21 @@ describe('create issue after an unconfirmed save', () => {
     }
   )
 
+  it('preserves edits made while a successful save is in flight', async () => {
+    const workspace = createWorkspace()
+    const form = loadCreateIssueForm(workspace)
+    workspace.beforeCommit = () => {
+      form.object.title = 'Edited while saving'
+    }
+
+    await form.save().catch(() => {})
+
+    expect(workspace.issues[0].title).toBe('Keep this title')
+    expect(form.object.title).toBe('Edited while saving')
+    expect(form.savedIdentifier()).toBe(workspace.issues[0].identifier)
+    expect(form.closeId()).toBeUndefined()
+  })
+
   it('creates a separate issue and copies staged files only after the explicit new-issue action', async () => {
     const workspace = createWorkspace()
     const form = loadCreateIssueForm(workspace)
