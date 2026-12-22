@@ -28,7 +28,9 @@ import {
   Status
 } from '@hcengineering/platform'
 import presentation, { createFileStorage, createMessagesQuery, getClient } from '@hcengineering/presentation'
-import { markupToJSON } from '@hcengineering/text'
+import type { Person } from '@hcengineering/contact'
+import { getPersonsByPersonIds } from '@hcengineering/contact-resources'
+import { markupToJSON, MarkupNodeType } from '@hcengineering/text'
 import { trackerId } from '@hcengineering/tracker'
 import type { ViewActionFunction } from '@hcengineering/view'
 import { getCurrentResolvedLocation, locationToUrl, showPopup } from '@hcengineering/ui'
@@ -149,7 +151,7 @@ describe('create issue message actions', () => {
     jest.mocked(getCurrentResolvedLocation).mockReturnValue({ path: ['workbench', 'workspace', 'tracker'] })
     jest.mocked(locationToUrl).mockReturnValue('/workbench/workspace/inbox/card-id?message=source')
     jest.mocked(getClient).mockReturnValue(client as ReturnType<typeof getClient>)
-    findAll.mockImplementation(async () => [])
+    findAll.mockResolvedValue([])
     jest
       .mocked(createMessagesQuery)
       .mockReturnValue(communicationQuery as unknown as ReturnType<typeof createMessagesQuery>)
@@ -184,6 +186,10 @@ describe('create issue message actions', () => {
       'top'
     )
     expect(findAll).toHaveBeenCalledWith(expect.anything(), { attachedTo: { $in: [legacyMessage._id] } })
+    const popupData = jest.mocked(showPopup).mock.calls[0][1] as unknown as { initialData: MessageIssueData }
+    const content = markupToJSON(popupData.initialData.description).content ?? []
+    expect(content.map(({ type }) => type)).toEqual([MarkupNodeType.blockquote, MarkupNodeType.paragraph])
+    expect(content[1]?.content?.[0]?.marks?.[0]?.attrs?.href).toBe('https://huly.example/source-message')
   })
 
   it('prefills communication text and blob attachments, excluding link previews and applets', async () => {
@@ -232,6 +238,9 @@ describe('create issue message actions', () => {
   })
 
   it('uses each newly published window while loading communication reply pages', async () => {
+    jest.mocked(getPersonsByPersonIds).mockResolvedValueOnce(
+      new Map([['bob' as PersonId, { name: 'Example,Bob', _class: 'contact:class:Person' } as Person]])
+    )
     const firstReply: Message = {
       ...message,
       id: 'first-reply' as Message['id'],
@@ -283,6 +292,7 @@ describe('create issue message actions', () => {
     const content = markupToJSON(popupData.initialData.description).content ?? []
     expect(content.slice(0, -1)).toHaveLength(3)
     expect(content[1]?.content?.[1]?.content?.[0]?.text).toBe('First page reply')
+    expect(content[2]?.content?.[0]?.content?.[0]?.text).toContain('Bob Example')
     expect(content[2]?.content?.[1]?.content?.[0]?.text).toBe('Second page reply')
     expect(content[3]?.content?.[0]?.marks?.[0]?.attrs?.href).toBe(
       'https://huly.example/workbench/workspace/inbox/card-id?message=source'
@@ -403,7 +413,9 @@ describe('create issue message actions', () => {
       expect(saved.sizeOmissions.map(({ attachment }) => attachment.file)).toEqual(oversized)
       const keepsFile = source.includes(file) && !oversized.includes(file.file)
       expect(saved.attachments).toHaveLength(keepsFile ? 1 : 0)
-      const nodes = markupToJSON(saved.description).content?.[0].content ?? []
+      const quote = markupToJSON(saved.description).content?.[0]
+      expect(quote?.type).toBe(MarkupNodeType.blockquote)
+      const nodes = quote?.content?.at(-1)?.content ?? []
       const text = nodes.flatMap(({ text }) => text ?? []).join('')
       expect(text.replace(/ +/g, ' ')).toBe('Before after')
       const inline = nodes.filter(({ type }) => type === 'image')

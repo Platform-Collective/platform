@@ -100,14 +100,16 @@ export interface MessageIssueQuote {
 function quoteMessage ({ message, author, createdOn }: MessageIssueQuote): MarkupNode {
   const date = createdOn !== undefined ? new Date(createdOn).toLocaleString() : ''
   const heading = [author, date].filter(Boolean).join(' • ')
+  const content = markupToJSON(message).content?.flatMap(referencesToText) ?? []
+  if (heading !== '') {
+    content.unshift({
+      type: MarkupNodeType.paragraph,
+      content: [{ type: MarkupNodeType.text, text: heading }]
+    })
+  }
   return {
     type: MarkupNodeType.blockquote,
-    content: [
-      ...(heading !== ''
-        ? [{ type: MarkupNodeType.paragraph, content: [{ type: MarkupNodeType.text, text: heading }] }]
-        : []),
-      ...(markupToJSON(message).content?.flatMap(referencesToText) ?? [])
-    ]
+    content: content.length > 0 ? content : [{ type: MarkupNodeType.paragraph }]
   }
 }
 
