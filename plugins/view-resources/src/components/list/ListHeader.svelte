@@ -29,6 +29,7 @@
     Loading,
     defaultBackground,
     eventToHTMLElement,
+    getContrastColor,
     showPopup,
     themeStore
   } from '@hcengineering/ui'
@@ -75,7 +76,11 @@
       ? (accentColor?.background ?? defaultBackground($themeStore.dark))
       : defaultBackground($themeStore.dark)
 
-  $: headerTextColor = accentColor?.title ?? 'var(--theme-caption-color)'
+  // Nested headers use the theme surface instead of the tint, except in flat lists.
+  $: headerTextColor =
+    accentColor === undefined || (level !== 0 && !flat)
+      ? 'var(--theme-caption-color)'
+      : (getContrastColor(headerBGColor, { preferred: accentColor.title }) ?? 'var(--theme-caption-color)')
 
   const handleCreateItem = (event: MouseEvent) => {
     if (createItemDialog === undefined) return
@@ -147,12 +152,12 @@
           space={space ?? (items.every((i) => i?.space === items[0]?.space) ? items[0]?.space : undefined)}
           size={'small'}
           kind={'list-header'}
-          colorInherit={!$themeStore.dark && level === 0}
+          colorInherit={level === 0}
           accent={level === 0}
           disabled
           shrink
           on:accent-color={(evt) => {
-            accentColor = evt.detail
+            accentColor = evt.detail ?? undefined
           }}
         />
       {/if}

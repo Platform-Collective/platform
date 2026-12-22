@@ -99,8 +99,13 @@
   $: orderBy = viewOptions.orderBy
 
   let accentColors = new Map<string, ColorDefinition>()
-  const setAccentColor = (n: number, ev: CustomEvent<ColorDefinition>) => {
-    accentColors.set(`${n}${$themeStore.dark}${groupByKey}`, ev.detail)
+  const setAccentColor = (n: number, ev: CustomEvent<ColorDefinition | null | undefined>): void => {
+    const key = `${n}${$themeStore.dark}${groupByKey}`
+    if (ev.detail == null) {
+      accentColors.delete(key)
+    } else {
+      accentColors.set(key, ev.detail)
+    }
     accentColors = accentColors
   }
 
@@ -358,12 +363,13 @@
     <svelte:fragment slot="header" let:state let:count let:index>
       {@const color = accentColors.get(`${index}${$themeStore.dark}${groupByKey}`)}
       {@const headerBGColor = color?.background ?? defaultBackground($themeStore.dark)}
+      {@const titleColor =
+        color === undefined
+          ? 'var(--theme-caption-color)'
+          : (getContrastColor(headerBGColor, { preferred: color.title }) ?? 'var(--theme-caption-color)')}
       <div style:background={headerBGColor} class="header flex-between">
         <div class="flex-row-center gap-1">
-          <span
-            class="clear-mins fs-bold overflow-label pointer-events-none"
-            style:color={color?.title ?? 'var(--theme-caption-color)'}
-          >
+          <span class="clear-mins fs-bold overflow-label pointer-events-none" style:color={titleColor}>
             {#if groupByKey === noCategory}
               <Label label={view.string.NoGrouping} />
             {:else if headerComponent}
@@ -374,7 +380,7 @@
                 size={'small'}
                 kind={'list-header'}
                 display={'kanban'}
-                colorInherit={!$themeStore.dark}
+                colorInherit={color !== undefined || !$themeStore.dark}
                 accent
                 on:accent-color={(ev) => {
                   setAccentColor(index, ev)

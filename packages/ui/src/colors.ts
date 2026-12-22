@@ -587,3 +587,150 @@ export function rgbToHsl (r: number, g: number, b: number): { h: number, s: numb
 
   return { h, s, l }
 }
+
+/**
+ * Options of `getContrastColor`.
+ *
+ * @public
+ */
+export interface ContrastColorOptions {
+  /**
+   * Text colour to keep where it already has enough contrast on the background, such as the designed title of a
+   * palette colour. A value that is not a colour, for example a CSS variable, cannot be verified and is not kept.
+   */
+  preferred?: string
+  /**
+   * Opaque colour behind a translucent background.
+   */
+  surface?: string
+}
+
+/**
+ * A colour with its opacity.
+ */
+interface ParsedColor extends RGBColor {
+  alpha: number
+}
+
+/**
+ * Picks the colour of text on a background chosen at runtime, such as a workspace colour or the tint of a status.
+ * Keep `options.preferred` when it meets the WCAG 2.x normal text ratio of 4.5:1. Otherwise, choose the black or
+ * white with the higher minimum contrast. Gradients are evaluated at their colour stops.
+ *
+ * A translucent background is measured
+ * over `options.surface`. The result is `undefined` where the visible colour cannot be determined, so that the
+ * caller keeps its own colour: the value is not a colour, or it is translucent and the surface behind it is unknown.
+ *
+ * @public
+ */
+export function getContrastColor (background: string, options: ContrastColorOptions = {}): string | undefined {
+  const surfaces = visibleColors(background, options.surface)
+  if (surfaces === undefined) return undefined
+
+  // The smallest ratio on any colour of the background decides; the text has to be readable on all of them.
+  const contrast = (text: string): number | undefined => {
+    const front = singleColor(text)
+    return front === undefined
+      ? undefined
+      : Math.min(...surfaces.map((surface) => contrastRatio(over(front, surface), surface)))
+  }
+
+  const preferred = options.preferred
+  const preferredContrast = preferred === undefined ? undefined : contrast(preferred)
+  if (preferred !== undefined && preferredContrast !== undefined && preferredContrast >= 4.5) {
+    return preferred
+  }
+  const light = contrast('#FFFFFF') ?? 0
+  const dark = contrast('#000000') ?? 0
+  return light >= dark ? '#FFFFFF' : '#000000'
+}
+
+/**
+ * The colours in `value` in the order of their appearance.
+ */
+function colorTokens (value: string): ParsedColor[] {
+  const colors: ParsedColor[] = []
+  for (const token of value.match(/#[0-9a-f]{3,8}(?![0-9a-f])|rgba?\([^)]*\)/gi) ?? []) {
+    const color = parseColor(token)
+    if (color !== undefined) colors.push(color)
+  }
+  return colors
+}
+
+/**
+ * `token` as a colour, or `undefined` when it is not one.
+ */
+function parseColor (token: string): ParsedColor | undefined {
+  const hex = /^#([0-9a-f]+)$/i.exec(token)?.[1]
+  if (hex !== undefined) {
+    if (hex.length !== 3 && hex.length !== 6 && hex.length !== 8) return undefined
+    return { ...hexToRgb(token), alpha: hex.length === 8 ? parseInt(hex.slice(6), 16) / 255 : 1 }
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*(%)?\s*)?\)$/i.exec(token)
+  if (rgb === null) return undefined
+  const color = {
+    r: Number(rgb[1]),
+    g: Number(rgb[2]),
+    b: Number(rgb[3]),
+    alpha: rgb[4] === undefined ? 1 : parseFloat(rgb[4]) / (rgb[5] === undefined ? 1 : 100)
+  }
+  return Number.isNaN(color.r + color.g + color.b + color.alpha) ? undefined : color
+}
+
+/**
+ * `value` as one colour, or `undefined` when it is not exactly one colour.
+ */
+function singleColor (value: string): ParsedColor | undefined {
+  const trimmed = value.trim()
+  const tokens = trimmed.match(/#[0-9a-f]{3,8}(?![0-9a-f])|rgba?\([^)]*\)/gi)
+  return tokens !== null && tokens.length === 1 && tokens[0].length === trimmed.length
+    ? parseColor(tokens[0])
+    : undefined
+}
+
+/**
+ * The opaque colours a background shows: one per colour of it, each translucent one laid over `surface`. A gradient
+ * contributes one colour per stop. `undefined` when no colour is known or a translucent one has no opaque surface.
+ */
+function visibleColors (background: string, surface: string | undefined): ParsedColor[] | undefined {
+  const below = surface === undefined ? undefined : singleColor(surface)
+  if (surface !== undefined && (below === undefined || below.alpha < 1)) return undefined
+  const visible: ParsedColor[] = []
+  for (const color of colorTokens(background)) {
+    if (color.alpha < 1 && below === undefined) return undefined
+    visible.push(below === undefined ? color : over(color, below))
+  }
+  return visible.length === 0 ? undefined : visible
+}
+
+/**
+ * `top` as it appears over the opaque `bottom`.
+ */
+function over (top: ParsedColor, bottom: ParsedColor): ParsedColor {
+  return {
+    r: top.r * top.alpha + bottom.r * (1 - top.alpha),
+    g: top.g * top.alpha + bottom.g * (1 - top.alpha),
+    b: top.b * top.alpha + bottom.b * (1 - top.alpha),
+    alpha: 1
+  }
+}
+
+/**
+ * WCAG 2.x relative luminance of an opaque colour.
+ */
+function luminance ({ r, g, b }: RGBColor): number {
+  const linear = (channel: number): number => {
+    const srgb = channel / 255
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/**
+ * WCAG 2.x contrast ratio of two opaque colours, from 1:1 to 21:1.
+ */
+function contrastRatio (first: RGBColor, second: RGBColor): number {
+  const a = luminance(first)
+  const b = luminance(second)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
