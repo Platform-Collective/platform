@@ -229,6 +229,8 @@ export {
   setActiveViewletId,
   type LoadingProps
 } from './utils'
+export { applyColumnSettings, serializeColumnSettings } from './column-settings'
+export type { ColumnSetting } from './column-settings'
 export * from './viewOptions'
 export * from './viewletContextStore'
 export { getViewletSpecialActions } from './viewletUtils'

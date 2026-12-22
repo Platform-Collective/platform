@@ -2,7 +2,7 @@
 
 import { SortingOrder, type AccountUuid } from '@hcengineering/core'
 import type { Project } from '@hcengineering/tracker'
-import { applyColumnSettings, serializeColumnSettings, type ColumnSetting } from '../../../view-resources/src/column-settings'
+import { applyColumnSettings, serializeColumnSettings, type ColumnSetting } from '@hcengineering/view-resources'
 
 import {
   filterProjects,
@@ -15,6 +15,9 @@ import {
   sortProjects,
   type ProjectColumn
 } from '../all-projects'
+
+// Load the production settings functions without initializing the Svelte component exports.
+jest.mock('@hcengineering/view-resources', () => jest.requireActual('../../../view-resources/src/column-settings'))
 
 const ME = 'me' as AccountUuid
 
