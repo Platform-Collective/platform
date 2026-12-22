@@ -23,7 +23,8 @@
 
   $: selected = resolveBrandingTheme(catalog, workspaceSetting?.theme)?.id ?? defaultThemeId
 
-  async function changeTheme(id: string | number | undefined): Promise<void> {
+  async function changeTheme(event: CustomEvent<string | number | undefined>): Promise<void> {
+    const id = event.detail
     if (!canEdit || busy || (id !== defaultThemeId && typeof id !== 'string')) return
     const theme = id === defaultThemeId ? null : resolveBrandingTheme(catalog, id)?.id
     if (theme === undefined) return
@@ -63,7 +64,7 @@
         size="medium"
         dataId="workspace-theme"
         withSearch
-        on:selected={(event) => void changeTheme(event.detail)}
+        on:selected={changeTheme}
       />
     {/key}
   </SettingsRow>

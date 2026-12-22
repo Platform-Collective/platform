@@ -37,7 +37,7 @@
   onMount(() => {
     favicon = createWorkspaceFavicon()
     theme = createWorkspaceTheme()
-    return () => {
+    return (): void => {
       favicon?.dispose()
       theme?.dispose()
     }

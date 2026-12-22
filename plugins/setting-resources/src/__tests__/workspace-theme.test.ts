@@ -3,9 +3,9 @@
  */
 // SPDX-License-Identifier: EPL-2.0
 
-import { AccountRole, type Account, setCurrentAccount } from '@hcengineering/core'
+import core, { AccountRole, type AccountUuid, type PersonId, setCurrentAccount } from '@hcengineering/core'
 import { addStringsLoader, type Plugin } from '@hcengineering/platform'
-import type { WorkspaceSetting } from '@hcengineering/setting'
+import setting, { type WorkspaceSetting } from '@hcengineering/setting'
 import { type SvelteComponent, type ComponentType, tick } from 'svelte'
 import WorkspaceTheme from '../components/WorkspaceTheme.svelte'
 
@@ -83,7 +83,9 @@ jest.mock('../../../../packages/ui/src/components/Button.svelte', () =>
   jest.requireActual('./fixtures/WorkspaceThemeButton.svelte')
 )
 jest.mock('../../../../packages/ui/src/popups', () => ({
-  closePopup: () => mockClosePopup(),
+  closePopup: () => {
+    mockClosePopup()
+  },
   showPopup: (Popup: ComponentType, props: Record<string, unknown>, anchor: HTMLElement,
     onClose: (result: unknown) => void) => {
     mockPopup = new Popup({ target: document.body, props })
@@ -94,14 +96,25 @@ jest.mock('../../../../packages/ui/src/popups', () => ({
   }
 }))
 
-const existing = {
-  _id: 'setting:ids:WorkspaceSetting',
-  _class: 'setting:class:WorkspaceSetting',
-  space: 'core:space:Workspace',
-  modifiedBy: 'core:account:System',
+const person = 'test:person:Owner' as PersonId
+const existing: WorkspaceSetting = {
+  _id: setting.ids.WorkspaceSetting,
+  _class: setting.class.WorkspaceSetting,
+  space: core.space.Workspace,
+  modifiedBy: person,
   modifiedOn: 1,
   theme: 'contrast'
-} as WorkspaceSetting
+}
+
+function setRole (role: AccountRole): void {
+  setCurrentAccount({
+    uuid: 'test:account:Owner' as AccountUuid,
+    role,
+    primarySocialId: person,
+    socialIds: [person],
+    fullSocialIds: []
+  })
+}
 
 let component: WorkspaceTheme
 let mockPopup: SvelteComponent | undefined
@@ -125,7 +138,7 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
-  setCurrentAccount({ role: AccountRole.Owner } as Account)
+  setRole(AccountRole.Owner)
   mockCatalog = catalog
   mockClient.findOne.mockResolvedValue(existing)
   mockClient.createDoc.mockResolvedValue(existing._id)
@@ -166,7 +179,7 @@ async function open (): Promise<void> {
 }
 
 it('disables theme selection for non-owners', async () => {
-  setCurrentAccount({ role: AccountRole.User } as Account)
+  setRole(AccountRole.User)
   render(existing)
   expect(trigger()?.disabled).toBe(true)
   await open()

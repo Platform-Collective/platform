@@ -6,7 +6,6 @@ import core, {
   type AccountUuid,
   type Class,
   type Doc,
-  type DocumentUpdate,
   type Domain,
   Hierarchy,
   type MeasureContext,
@@ -32,6 +31,7 @@ interface TestWorkspaceSetting extends Doc {
 const WORKSPACE_SETTING = 'setting:class:WorkspaceSetting' as Ref<Class<TestWorkspaceSetting>>
 const WORKSPACE_SETTING_ID = 'setting:ids:WorkspaceSetting' as Ref<TestWorkspaceSetting>
 const AUTHOR = 'test:person:Author' as PersonId
+const WORKSPACE = { uuid: 'test-workspace' as WorkspaceUuid, url: 'test-workspace' }
 
 function makeAccount (role: AccountRole, uuid = 'test:account:User' as AccountUuid): Account {
   return { uuid, role, primarySocialId: AUTHOR, socialIds: [AUTHOR], fullSocialIds: [] }
@@ -43,7 +43,7 @@ async function makeMiddleware (): Promise<ConfigurationMiddleware> {
   const context: PipelineContext = {
     hierarchy,
     modelDb: new ModelDb(hierarchy),
-    workspace: { uuid: 'test-workspace' as WorkspaceUuid, url: 'test-workspace' },
+    workspace: WORKSPACE,
     branding: null,
     contextVars: {}
   }
@@ -54,30 +54,37 @@ async function makeMiddleware (): Promise<ConfigurationMiddleware> {
 
 function makeContext (account: Account, admin = false): MeasureContext<SessionData> {
   const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
-  ctx.contextData = { account, admin } as SessionData
+  ctx.contextData = {
+    account,
+    admin,
+    broadcast: { txes: [], targets: {}, queue: [], sessions: {} },
+    contextCache: new Map(),
+    removedMap: new Map(),
+    service: 'test',
+    sessionId: 'test',
+    workspace: WORKSPACE,
+    socialStringsToUsers: new Map()
+  }
   return ctx
 }
 
 function themeTransactions (): Tx[] {
   const factory = new TxFactory(AUTHOR)
+  const operatorUpdates = [
+    { $unset: { theme: true } },
+    { $rename: { theme: 'archivedTheme' } },
+    { $rename: { identificationColor: 'theme' } },
+    { $push: { theme: 'contrast' } },
+    { $inc: { theme: 1 } }
+  ]
   return [
     factory.createTxCreateDoc(WORKSPACE_SETTING, core.space.Workspace, { theme: 'contrast' }, WORKSPACE_SETTING_ID),
     factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, { theme: 'contrast' }),
-    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
-      $unset: { theme: true }
-    }),
-    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
-      $rename: { theme: 'archivedTheme' }
-    } as DocumentUpdate<TestWorkspaceSetting>),
-    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
-      $rename: { identificationColor: 'theme' }
-    } as DocumentUpdate<TestWorkspaceSetting>),
-    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
-      $push: { theme: 'contrast' }
-    } as DocumentUpdate<TestWorkspaceSetting>),
-    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {
-      $inc: { theme: 1 }
-    } as DocumentUpdate<TestWorkspaceSetting>),
+    ...operatorUpdates.map((operations) =>
+      Object.assign(factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {}), {
+        operations
+      })
+    ),
     factory.createTxRemoveDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID)
   ]
 }
@@ -98,7 +105,7 @@ describe('workspace theme authorization', () => {
     const account = makeAccount(role)
     const middleware = await makeMiddleware()
     for (const tx of [...themeTransactions(), ...wrappedThemeTransactions()]) {
-      await expect(async () => middleware.tx(makeContext(account), [tx])).rejects.toHaveProperty(
+      await expect(async () => await middleware.tx(makeContext(account), [tx])).rejects.toHaveProperty(
         'status.code',
         'platform:status:Forbidden'
       )
