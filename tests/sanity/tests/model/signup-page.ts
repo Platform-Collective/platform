@@ -47,7 +47,7 @@ export class SignUpPage extends CommonPage {
     await this.enterEmail(data.email)
     await this.enterPassword(data.password)
     await this.enterRepeatPassword(data.password)
-    expect(await this.buttonSignUp().isEnabled()).toBe(true)
+    await expect(this.buttonSignUp()).toBeEnabled()
     await this.buttonSignUp().click()
   }
 
