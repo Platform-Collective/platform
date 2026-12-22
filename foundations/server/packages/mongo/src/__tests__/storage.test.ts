@@ -14,6 +14,7 @@
 //
 import core, {
   type Client,
+  type Domain,
   createClient,
   Hierarchy,
   MeasureMetricsContext,
@@ -489,6 +490,17 @@ describe('mongo operations', () => {
   })
 
   // Run shared integration tests
+  it('applies a pattern together with other conditions in raw queries', async () => {
+    for (const name of ['Alpha', 'Alphabet']) {
+      await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, { name, description: '' })
+    }
+    const names = async (name: Record<string, unknown>): Promise<string[]> =>
+      (await serverStorage.rawFindAll<Task>('test-task' as Domain, { name } as any)).map((it) => it.name)
+
+    await expect(names({ $in: ['Alpha'], $like: '%ph%' })).resolves.toEqual(['Alpha'])
+    await expect(names({ $in: ['Alpha'], $like: '%bet%' })).resolves.toEqual([])
+  })
+
   runSharedIntegrationTests('MongoDB', () => ({
     client,
     operations,

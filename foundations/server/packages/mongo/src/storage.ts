@@ -213,10 +213,10 @@ abstract class MongoAdapterBase implements DbAdapter {
     for (const key in query) {
       const value = (query as any)[key]
       if (value !== null && typeof value === 'object') {
-        const keys = Object.keys(value)
-        if (keys[0] === '$like') {
-          const pattern = value.$like as string
+        if (value.$like !== undefined) {
+          const { $like: pattern, ...conditions } = value as { $like: string }
           translated[key] = {
+            ...conditions,
             $regex: `^${pattern.split('%').join('.*')}$`,
             $options: 'i'
           }
@@ -309,9 +309,9 @@ abstract class MongoAdapterBase implements DbAdapter {
 
       const translated = tkey.lookup ? translatedLookup : translatedBase
       if (value !== null && typeof value === 'object') {
-        const keys = Object.keys(value)
-        if (keys[0] === '$like') {
-          translated[tkey.key] = translateLikeQuery(value.$like as string)
+        if (value.$like !== undefined) {
+          const { $like: pattern, ...conditions } = value as { $like: string }
+          translated[tkey.key] = { ...conditions, ...translateLikeQuery(pattern) }
           continue
         }
       }

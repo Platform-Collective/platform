@@ -267,6 +267,19 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
         expect(rates).toEqual([10, 20, 30])
       })
 
+      it('should apply a pattern together with other conditions on the same field', async () => {
+        const { client, taskPlugin } = getContext()
+        const names = async (name: Record<string, unknown>): Promise<string[]> =>
+          (await client.findAll<any>(taskPlugin.class.Task, { name })).map((it) => it.name).sort()
+
+        // All task names match the pattern, but only one is in the list.
+        expect(await names({ $in: ['Task 5'], $like: '%ask%' })).toEqual(['Task 5'])
+        expect(await names({ $like: '%ask%', $in: ['Task 5'] })).toEqual(['Task 5'])
+        expect(await names({ $in: ['Task 5'], $like: '%6%' })).toEqual([])
+        expect(await names({ $in: ['Task 5', 'Task 6'], $like: '%6%' })).toEqual(['Task 6'])
+        expect(await names({ $like: '%ask%', $nin: ['Task 5'] })).toHaveLength(9)
+      })
+
       it.each(['_id', 'modifiedOn', 'rate', 'name', 'arr', 'test:mixin:TestMixin.value'])(
         'should match nothing for an empty $in and everything for an empty $nin on %s',
         async (key) => {

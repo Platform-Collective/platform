@@ -61,6 +61,17 @@ describe('makeFilterQuery', () => {
     expect(out).toEqual({ modifiedOn: { $in: [100], $gte: 200 } })
   })
 
+  it('keeps a fixed title when a pattern is added', async () => {
+    const resolve: ResourceResolver = async <T> (): Promise<T> => (async () => ({ $like: '%ph%' })) as T
+    const out = await makeFilterQuery(
+      { title: 'Alpha' },
+      [mockFilter('title', ['ph'])],
+      async () => mockMode,
+      resolve
+    )
+    expect(out).toEqual({ title: { $in: ['Alpha'], $like: '%ph%' } })
+  })
+
   it('intersects $in operators across two filters on same key', async () => {
     const base: DocumentQuery<Doc> = {}
     const filters: Filter[] = [mockFilter('status', ['a', 'b'], 1), mockFilter('status', ['b', 'c'], 2)]
