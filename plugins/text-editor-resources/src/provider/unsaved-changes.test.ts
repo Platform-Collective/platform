@@ -32,7 +32,7 @@ jest.mock('@hcengineering/presentation', () => ({
 jest.mock('@hcengineering/platform', () => ({
   OK: {},
   Severity: { ERROR: 'ERROR' },
-  Status: class {},
+  Status: jest.fn(),
   getMetadata: (key: string) => (key === 'url' ? 'ws://collaborator.invalid' : key),
   setPlatformStatus: jest.fn()
 }))
