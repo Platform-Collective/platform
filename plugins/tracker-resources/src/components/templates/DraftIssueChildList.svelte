@@ -28,6 +28,7 @@
   import EstimationEditor from './EstimationEditor.svelte'
 
   export let issues: IssueDraft[]
+  export let assigneeRequired = false
   export let project: Ref<Project>
   export let milestone: Ref<Milestone> | null = null
   export let component: Ref<Component> | null = null
@@ -44,7 +45,8 @@
         project: currentProject,
         milestone,
         component,
-        childIssue: target
+        childIssue: target,
+        assigneeRequired
       },
       eventToHTMLElement(evt),
       (evt: IssueDraft | undefined | null) => {
@@ -190,6 +192,7 @@
       />
       <AssigneeEditor
         object={issue}
+        required={assigneeRequired}
         on:change={(evt) => {
           dispatch('update-issue', { id: issue._id, assignee: evt.detail })
           issue.assignee = evt.detail
