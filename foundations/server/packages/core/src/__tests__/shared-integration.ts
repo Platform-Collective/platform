@@ -270,7 +270,7 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
       it('should apply a pattern together with other conditions on the same field', async () => {
         const { client, taskPlugin } = getContext()
         const names = async (name: Record<string, unknown>): Promise<string[]> =>
-          (await client.findAll<any>(taskPlugin.class.Task, { name })).map((it) => it.name).sort()
+          (await client.findAll<any>(taskPlugin.class.Task, { name })).map((it) => it.name)
 
         // All task names match the pattern, but only one is in the list.
         expect(await names({ $in: ['Task 5'], $like: '%ask%' })).toEqual(['Task 5'])
