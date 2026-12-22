@@ -32,6 +32,7 @@
   export let milestones: Milestone[] = []
   // Components keep their original values when the original attributes are kept, milestones cannot.
   export let showComponents = true
+  export let disabled = false
   export let componentToUpdate: Record<Ref<Component>, ComponentToUpdate | undefined>
   export let milestoneToUpdate: MilestoneChoices
 
@@ -58,16 +59,13 @@
     }
   }
 
-  $: missingComponents = (
-    issues
-      .filter((it) => it.component != null)
-      .map((it) => components.find((cit) => cit._id === it.component)) as Component[]
-  ).filter((it, idx, arr) => {
-    const targetComponent = components.find((it2) => it2.space === targetProject._id && it2.label === it.label)
+  $: missingComponents = (showComponents ? issues : [])
+    .flatMap((it) => components.find((cit) => cit._id === it.component) ?? [])
+    .filter((it, idx, arr) => {
+      const targetComponent = components.find((it2) => it2.space === targetProject._id && it2.label === it.label)
 
-    return targetComponent === undefined && arr.indexOf(it) === idx
-  })
-  $: componentsToSelect = showComponents ? missingComponents : []
+      return targetComponent === undefined && arr.indexOf(it) === idx
+    })
   $: missingMilestones = getMissingMoveReplacements(
     issues.flatMap((it) => it.milestone ?? []),
     milestones,
@@ -89,7 +87,7 @@
   }
 </script>
 
-{#if issues[0]?.space !== targetProject._id && (componentsToSelect.length > 0 || missingMilestones.length > 0)}
+{#if issues[0]?.space !== targetProject._id && (missingComponents.length > 0 || missingMilestones.length > 0)}
   <div class="caption-color mb-4">
     <Label label={tracker.string.SelectReplacement} />
   </div>
@@ -101,7 +99,7 @@
     <div class="flex-row-center min-h-8 content-dark-color text-xs font-medium tracking-1px uppercase">
       <Label label={tracker.string.Replacement} />
     </div>
-    {#each componentsToSelect as component}
+    {#each missingComponents as component}
       {@const componentRef = componentToUpdate[component._id]?.ref}
       <div class="flex-between min-h-11">
         <ComponentPresenter value={component} disabled />
@@ -111,6 +109,7 @@
         <Button
           size={'large'}
           width={'min-content'}
+          {disabled}
           on:click={(event) => {
             showPopup(
               ComponentReplacementPopup,
@@ -151,7 +150,7 @@
         <IconArrowRight size="small" fill="var(--theme-halfcontent-color)" />
       </div>
       <div class="flex-row-center min-h-11">
-        <Button size="large" width="min-content" on:click={(event) => selectMilestone(event, ref, choice)}>
+        <Button size="large" width="min-content" {disabled} on:click={(event) => selectMilestone(event, ref, choice)}>
           <span slot="content" class="flex-row-center pointer-events-none">
             {#if choice === null}
               <Label label={tracker.string.NoMilestone} />

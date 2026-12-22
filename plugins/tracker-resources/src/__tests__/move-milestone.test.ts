@@ -1,20 +1,8 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { resolve } from 'node:path'
+import { besideTest, componentRuntime, type ComponentConstructor, type MountedComponent } from './component-fixture'
 
-interface MountedComponent {
-  $destroy: () => void
-}
-type ComponentConstructor = new (options: {
-  target: HTMLElement
-  props: Record<string, unknown>
-}) => MountedComponent
-interface ComponentRuntime {
-  evaluate: (source: string, filename: string) => Record<string, unknown>
-  load: (filename: string) => Record<string, unknown>
-  modules: Map<string, unknown>
-}
 interface TestDoc {
   _id: string
   space?: string
@@ -25,11 +13,6 @@ interface Popup {
   close: (value: unknown) => void
 }
 
-const { componentRuntime } = require('../../../../packages/ui/src/__test__/svelte-component') as {
-  componentRuntime: () => ComponentRuntime
-}
-
-const issuesDir = resolve(__dirname, '../components/issues')
 const parent = {
   _id: 'parent',
   space: 'origin',
@@ -46,6 +29,9 @@ const firstRelease = { _id: 'first-release', space: 'first', label: 'Release' }
 const secondRelease = { _id: 'second-release', space: 'second', label: 'Release' }
 const firstOther = { _id: 'first-other', space: 'first', label: 'Other' }
 
+/** Index of the replacement button; the first button opens the attributes of single issues. */
+const REPLACEMENT = 1
+
 const mounted: MountedComponent[] = []
 afterEach(() => {
   for (const component of mounted.splice(0)) component.$destroy()
@@ -59,7 +45,7 @@ async function settle (): Promise<void> {
 /** Mount the real dialog and its replacement list; only the shared controls and services are substituted. */
 async function openMove (
   milestones: TestDoc[],
-  options: { validate?: () => void, collect?: () => Array<typeof parent> } = {}
+  options: { validate?: () => void, collect?: () => Array<typeof parent>, read?: () => Promise<void> } = {}
 ): Promise<{
     selectProject: (id: string) => Promise<void>
     click: (selector: string, index?: number) => Promise<void>
@@ -69,9 +55,10 @@ async function openMove (
     moved: () => Record<string, Record<string, unknown>> | undefined
     move: jest.Mock
     createDoc: jest.Mock
+    controls: () => { selector?: boolean, choices: boolean[] }
   }> {
   const { evaluate, load, modules } = componentRuntime()
-  const stub = (name: string, source: string): unknown => evaluate(source, resolve(__dirname, `${name}.svelte`)).default
+  const stub = (name: string, source: string): unknown => evaluate(source, besideTest(`${name}.svelte`)).default
   const store = (value: unknown): unknown => ({
     subscribe: (publish: (value: unknown) => void) => {
       publish(value)
@@ -82,6 +69,7 @@ async function openMove (
   const move = jest.fn(async (..._args: unknown[]) => {})
   const createDoc = jest.fn()
   const card: { okAction?: () => Promise<void> } = {}
+  const selector: { readonly?: boolean } = {}
   let selectSpace: (id: string) => void = () => {}
   const select = (clazz: string, query: { _id?: string | { $in: string[] }, space?: string }): TestDoc[] => {
     const docs: TestDoc[] = clazz === 'Project' ? projects : clazz === 'Milestone' ? milestones : []
@@ -93,12 +81,20 @@ async function openMove (
     )
   }
 
+  const collect = (): Array<typeof parent> => options.collect?.() ?? [child, parent]
+
   const empty = stub('Empty', '')
   const text = stub('Text', '<script>export let label;</script><span>{label}</span>')
-  const button = stub('Button', '<button class="choice" on:click><slot name="content" /></button>')
-  const presenter = { default: stub('Presenter', '<script>export let value;</script><span>{value?.label ?? ""}</span>') }
+  const button = stub(
+    'Button',
+    '<script>export let disabled = false;</script><button class="choice" {disabled} on:click><slot name="content" /></button>'
+  )
+  const presenter = {
+    default: stub('Presenter', '<script>export let value;</script><span>{value?.label ?? ""}</span>')
+  }
   modules.set('test-card', { card })
   modules.set('test-space', {
+    selector,
     connect: (fn: (id: string) => void) => {
       selectSpace = fn
     }
@@ -135,14 +131,19 @@ async function openMove (
     SpaceSelector: stub(
       'SpaceSelector',
       `<script>
-        import { connect } from 'test-space'
+        import { connect, selector } from 'test-space'
         export let space
+        export let readonly = false
+        $: selector.readonly = readonly
         connect((id) => { space = id })
       </script>`
     ),
     getClient: () => ({
       getHierarchy: () => ({ getClass: () => ({ label: 'Project' }) }),
-      findAll: async (clazz: string, query: { _id?: string }) => select(clazz, query),
+      findAll: async (clazz: string, query: { _id?: string }) => {
+        await options.read?.()
+        return select(clazz, query)
+      },
       createDoc
     }),
     createQuery: () => ({
@@ -182,14 +183,19 @@ async function openMove (
       component: {},
       icon: {},
       ids: { NoParent: 'no-parent' },
-      string: { SelectReplacement: 'SelectReplacement', NoMilestone: 'No Milestone' }
+      string: {
+        SelectReplacement: 'SelectReplacement',
+        MoveIssuesFailed: 'MoveIssuesFailed',
+        NoMilestone: 'No Milestone'
+      }
     }
   }
   modules.set('../../plugin', plugin)
   modules.set('../../../plugin', plugin)
   modules.set('../../projectPermissions', { canCreateProject: async () => true })
   modules.set('../../utils', {
-    collectIssues: async () => options.collect?.() ?? [child, parent],
+    collectIssues: async () => collect(),
+    collectIssueMove: async () => ({ documents: collect(), issues: collect() }),
     moveIssueToSpace: move,
     validateIssueMoveAssignees: options.validate ?? (() => {})
   })
@@ -208,7 +214,7 @@ async function openMove (
   }
   modules.set('../../milestones/MilestonePresenter.svelte', presenter)
 
-  const Move = load(resolve(issuesDir, 'Move.svelte')).default as ComponentConstructor
+  const Move = load(besideTest('../components/issues/Move.svelte')).default as ComponentConstructor
   const target = document.createElement('div')
   document.body.append(target)
   mounted.push(new Move({ target, props: { selected: parent } }))
@@ -241,12 +247,15 @@ async function openMove (
       return Object.fromEntries(move.mock.calls[0][3] as Map<string, Record<string, unknown>>)
     },
     move,
-    createDoc
+    createDoc,
+    controls: () => ({
+      selector: selector.readonly,
+      choices: Array.from(target.querySelectorAll<HTMLButtonElement>('.choice'))
+        .slice(REPLACEMENT)
+        .map((it) => it.disabled)
+    })
   }
 }
-
-/** Index of the replacement button; the first button opens the attributes of single issues. */
-const REPLACEMENT = 1
 
 it('moves the issue and its sub-issue to the milestone with the same name and leaves the dates alone', async () => {
   const dialog = await openMove([release, firstRelease])
@@ -375,4 +384,92 @@ it('checks the milestone of a sub-issue that was added while the dialog was open
 
   expect(dialog.move).not.toHaveBeenCalled()
   expect(dialog.choices()).toEqual(['Not selected'])
+})
+
+it('moves issues without a milestone without reading milestones', async () => {
+  const read = jest.fn(async () => {})
+  const plain = { ...parent, milestone: null as unknown as string }
+  const dialog = await openMove([release, firstOther], {
+    collect: () => [{ ...plain, _id: 'child', attachedTo: 'parent' }, plain],
+    read
+  })
+  await dialog.selectProject('first')
+
+  expect(await dialog.submit()).toBeUndefined()
+
+  expect(dialog.move.mock.calls[0][2]).toMatchObject({ _id: 'first' })
+  expect(dialog.moved()).toEqual({ parent: {}, child: {} })
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('moves nothing when the project changes while the move is prepared', async () => {
+  let open: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  const dialog = await openMove([release, firstRelease, secondRelease], {
+    read: async () => {
+      await gate
+    }
+  })
+  await dialog.selectProject('first')
+
+  const submitted = dialog.submit()
+  await dialog.selectProject('second')
+  open()
+  const error = await submitted
+
+  expect(dialog.move).not.toHaveBeenCalled()
+  expect(dialog.createDoc).not.toHaveBeenCalled()
+  expect(error).toMatchObject({ status: { code: 'MoveIssuesFailed' } })
+})
+
+it('locks the project and the replacements while the move is prepared', async () => {
+  let open: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  const dialog = await openMove([release], {
+    read: async () => {
+      await gate
+    }
+  })
+  await dialog.selectProject('first')
+  expect(dialog.controls()).toEqual({ selector: false, choices: [false] })
+
+  const submitted = dialog.submit()
+  await settle()
+  expect(dialog.controls()).toEqual({ selector: true, choices: [true] })
+
+  open()
+  await submitted
+  expect(dialog.controls()).toEqual({ selector: false, choices: [false] })
+})
+
+it('uses the current milestone of a sub-issue that changed while the dialog was open', async () => {
+  const originOther = { _id: 'origin-other', space: 'origin', label: 'Other' }
+  let issues = [child, parent]
+  const dialog = await openMove([release, originOther, firstRelease, firstOther], { collect: () => issues })
+  await dialog.selectProject('first')
+  issues = [{ ...child, milestone: 'origin-other' }, parent]
+
+  await dialog.submit()
+
+  expect(dialog.moved()).toEqual({ child: { milestone: 'first-other' }, parent: { milestone: 'first-release' } })
+})
+
+it('does not reuse the milestones of a failed attempt', async () => {
+  const originOther = { _id: 'origin-other', space: 'origin', label: 'Other' }
+  const secondOther = { _id: 'second-other', space: 'second', label: 'Other' }
+  const root = { ...parent, milestone: 'origin-other' }
+  let issues = [child, root]
+  const dialog = await openMove([release, originOther, firstRelease, secondOther], { collect: () => issues })
+  await dialog.selectProject('first')
+  expect(await dialog.submit()).toMatchObject({ status: { code: 'SelectReplacement' } })
+
+  issues = [{ ...child, milestone: null as unknown as string }, root]
+  await dialog.selectProject('second')
+  expect(await dialog.submit()).toBeUndefined()
+
+  expect(dialog.moved()).toEqual({ child: {}, parent: { milestone: 'second-other' } })
 })

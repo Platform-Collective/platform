@@ -13,6 +13,7 @@
   export let issueMilestoneChoices: IssueMilestoneChoices
   export let fallback: MilestoneMoveChoice | undefined
   export let milestones: Milestone[]
+  export let disabled = false
 
   $: current = milestones.find((it) => it._id === issue.milestone)
   $: manualChoice = issueMilestoneChoices[issue._id]
@@ -48,7 +49,7 @@
       <IconArrowRight size="small" fill="var(--theme-halfcontent-color)" />
     </div>
     <div class="flex-row-center min-h-11">
-      <Button size="large" width="min-content" on:click={selectReplacement}>
+      <Button size="large" width="min-content" {disabled} on:click={selectReplacement}>
         <span slot="content" class="flex-row-center pointer-events-none">
           {#if choice === null}
             <Label label={tracker.string.NoMilestone} />

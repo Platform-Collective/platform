@@ -1,26 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { resolve } from 'node:path'
-
-interface ComponentRuntime {
-  evaluate: (source: string, filename: string) => Record<string, unknown>
-  load: (filename: string) => Record<string, unknown>
-  modules: Map<string, unknown>
-}
-
-interface MountedComponent {
-  $destroy: () => void
-}
-
-type ComponentConstructor = new (options: {
-  target: HTMLElement
-  props: Record<string, unknown>
-}) => MountedComponent
-
-const { componentRuntime } = require('../../../../../../packages/ui/src/__test__/svelte-component') as {
-  componentRuntime: () => ComponentRuntime
-}
+import { besideTest, componentRuntime, type ComponentConstructor } from '../../../__tests__/component-fixture'
 
 const targetProject = { _id: 'target-project' }
 const issues = [{ _id: 'issue', space: 'source-project', component: 'source-component', milestone: 'source-milestone' }]
@@ -32,22 +13,24 @@ function mountSelectReplacement (props: Record<string, unknown> = {}): {
   destroy: () => void
 } {
   const { evaluate, load, modules } = componentRuntime()
-  const passthrough = evaluate('<slot />', resolve(__dirname, 'TestScroller.svelte')).default
-  const label = evaluate('<script>export let label;</script><span>{label}</span>', resolve(__dirname, 'TestLabel.svelte'))
-    .default
+  const passthrough = evaluate('<slot />', besideTest('TestScroller.svelte')).default
+  const label = evaluate(
+    '<script>export let label;</script><span>{label}</span>',
+    besideTest('TestLabel.svelte')
+  ).default
   const button = evaluate(
     '<button class="replacement-choice"><slot name="content" /></button>',
-    resolve(__dirname, 'TestButton.svelte')
+    besideTest('TestButton.svelte')
   ).default
   const presenter = evaluate(
     '<script>export let value;</script><span>{value?.label}</span>',
-    resolve(__dirname, 'TestPresenter.svelte')
+    besideTest('TestPresenter.svelte')
   )
   const refPresenter = evaluate(
     "<script>export let value;</script><span>{value ?? 'No component'}</span>",
-    resolve(__dirname, 'TestRefPresenter.svelte')
+    besideTest('TestRefPresenter.svelte')
   )
-  const grid = evaluate('<div><slot /></div>', resolve(__dirname, 'TestGrid.svelte')).default
+  const grid = evaluate('<div><slot /></div>', besideTest('TestGrid.svelte')).default
   modules.set('@hcengineering/core', {})
   modules.set('@hcengineering/tracker', {})
   modules.set('@hcengineering/ui', {
@@ -66,7 +49,7 @@ function mountSelectReplacement (props: Record<string, unknown> = {}): {
   modules.set('./ComponentReplacementPopup.svelte', passthrough)
   modules.set('./MilestoneReplacementPopup.svelte', passthrough)
 
-  const SelectReplacement = load(resolve(__dirname, 'SelectReplacement.svelte')).default as ComponentConstructor
+  const SelectReplacement = load(besideTest('SelectReplacement.svelte')).default as ComponentConstructor
   const target = document.createElement('div')
   const component = new SelectReplacement({
     target,
@@ -124,4 +107,20 @@ it('renders a milestone choice for duplicate target labels', () => {
   } finally {
     destroy()
   }
+})
+
+it.each([true, false])('ignores a component that no longer exists (component choices shown: %s)', (showComponents) => {
+  const render = (): string[] => {
+    const { target, destroy } = mountSelectReplacement({
+      showComponents,
+      components: [{ _id: 'target-component', space: targetProject._id, label: 'Target component' }]
+    })
+    try {
+      return choiceLabels(target)
+    } finally {
+      destroy()
+    }
+  }
+  expect(render).not.toThrow()
+  expect(render()).toEqual(['Not selected'])
 })

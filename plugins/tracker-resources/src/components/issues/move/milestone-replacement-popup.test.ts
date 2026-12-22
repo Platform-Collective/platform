@@ -1,27 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { resolve } from 'node:path'
-
-interface ComponentRuntime {
-  evaluate: (source: string, filename: string) => Record<string, unknown>
-  load: (filename: string) => Record<string, unknown>
-  modules: Map<string, unknown>
-}
-
-interface ComponentOptions {
-  target: HTMLElement
-  props: Record<string, unknown>
-}
-
-type ComponentConstructor = new (options: ComponentOptions) => {
-  $on: (event: string, callback: (event: CustomEvent) => void) => void
-  $destroy: () => void
-}
-
-const { componentRuntime } = require('../../../../../../packages/ui/src/__test__/svelte-component') as {
-  componentRuntime: () => ComponentRuntime
-}
+import { besideTest, componentRuntime, type ComponentConstructor } from '../../../__tests__/component-fixture'
 
 const replacement = { _id: 'target-milestone', label: 'Target milestone' }
 
@@ -31,19 +11,21 @@ function mountPopup (milestones = [replacement]): {
   destroy: () => void
 } {
   const { evaluate, load, modules } = componentRuntime()
-  const passthrough = evaluate('<slot />', resolve(__dirname, 'TestScroller.svelte')).default
-  const label = evaluate('<script>export let label;</script><span>{label}</span>', resolve(__dirname, 'TestLabel.svelte'))
-    .default
+  const passthrough = evaluate('<slot />', besideTest('TestScroller.svelte')).default
+  const label = evaluate(
+    '<script>export let label;</script><span>{label}</span>',
+    besideTest('TestLabel.svelte')
+  ).default
   const presenter = evaluate(
     '<script>export let value;</script><span>{value?.label}</span>',
-    resolve(__dirname, 'TestPresenter.svelte')
+    besideTest('TestPresenter.svelte')
   )
   modules.set('@hcengineering/tracker', {})
   modules.set('@hcengineering/ui', { Icon: passthrough, Label: label, Scroller: passthrough })
   modules.set('../../../plugin', { default: { string: { NoMilestone: 'No Milestone', Replacement: 'Replacement' } } })
   modules.set('../../milestones/MilestonePresenter.svelte', presenter)
 
-  const Popup = load(resolve(__dirname, 'MilestoneReplacementPopup.svelte')).default as ComponentConstructor
+  const Popup = load(besideTest('MilestoneReplacementPopup.svelte')).default as ComponentConstructor
   const target = document.createElement('div')
   const popup = new Popup({ target, props: { milestones, selected: undefined } })
   const close = jest.fn()

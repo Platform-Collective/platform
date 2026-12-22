@@ -574,9 +574,10 @@ export async function moveIssueToSpace (
   client: TxOperations,
   docs: Issue[],
   space: Project,
-  updates: Map<Ref<Issue>, DocumentUpdate<Issue>>
+  updates: Map<Ref<Issue>, DocumentUpdate<Issue>>,
+  collected?: CollectedDocuments
 ): Promise<void> {
-  const { documents, issues } = await collectDocuments(client, docs)
+  const { documents, issues } = collected ?? (await collectDocuments(client, docs))
   validateIssueMoveAssignees(space, issues, updates)
   const needsOptionalProjectGuard =
     !isIssueFieldRequired(space, 'assignee') &&
@@ -586,6 +587,21 @@ export async function moveIssueToSpace (
       return issue.space !== space._id && !hasIssueAssignee(assignee)
     })
   const applyOps = client.apply(space._id)
+  // The updates were built for these issues and milestones. Move nothing if any of them changed since.
+  const issueIds = issues.map((issue) => issue._id)
+  for (const issue of issues) {
+    applyOps.match(tracker.class.Issue, {
+      _id: issue._id,
+      space: issue.space,
+      modifiedOn: issue.modifiedOn,
+      milestone: issue.milestone ?? null
+    })
+  }
+  applyOps.notMatch(tracker.class.Issue, { attachedTo: { $in: issueIds }, _id: { $nin: issueIds } })
+  const milestones = new Set(issues.flatMap((issue) => updates.get(issue._id)?.milestone ?? []))
+  for (const milestone of milestones) {
+    applyOps.match(tracker.class.Milestone, { _id: milestone, space: space._id })
+  }
   if (needsOptionalProjectGuard) {
     applyOps.match(tracker.class.Project, {
       _id: space._id,
@@ -599,7 +615,7 @@ export async function moveIssueToSpace (
   }
 }
 
-interface CollectedDocuments {
+export interface CollectedDocuments {
   documents: Doc[]
   issues: Issue[]
 }
@@ -634,6 +650,19 @@ async function collectDocuments (client: TxOperations, docs: Doc[]): Promise<Col
     await collect(doc)
   }
   return { documents, issues }
+}
+
+/** Reads the current state of the selected issues and everything attached to them. */
+export async function collectIssueMove (client: TxOperations, docs: Issue[]): Promise<CollectedDocuments> {
+  const current = toIdMap(await client.findAll(tracker.class.Issue, { _id: { $in: docs.map((it) => it._id) } }))
+  const roots = docs.map((doc) => {
+    const root = current.get(doc._id)
+    if (root === undefined || root.space !== doc.space) {
+      throw new PlatformError(new PlatformStatus(Severity.ERROR, tracker.string.MoveIssuesFailed, {}))
+    }
+    return root
+  })
+  return await collectDocuments(client, roots)
 }
 
 /**
