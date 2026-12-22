@@ -54,7 +54,12 @@ describe('empty $in and $nin (real database)', () => {
     const arrayType = { _class: core.class.ArrOf, label: 'Array' as IntlString }
     const model = [
       ...genMinModel(),
-      createClass(itemClass, { label: 'Item' as IntlString, extends: core.class.Doc, kind: ClassifierKind.CLASS, domain }),
+      createClass(itemClass, {
+        label: 'Item' as IntlString,
+        extends: core.class.Doc,
+        kind: ClassifierKind.CLASS,
+        domain
+      }),
       createClass(itemMixin, { label: 'Mixin' as IntlString, extends: itemClass, kind: ClassifierKind.MIXIN }),
       createAttribute({ attributeOf: itemClass, name: 'tags', type: arrayType, label: 'Tags' as IntlString }),
       createAttribute({ attributeOf: itemClass, name: 'labels', type: arrayType, label: 'Labels' as IntlString })

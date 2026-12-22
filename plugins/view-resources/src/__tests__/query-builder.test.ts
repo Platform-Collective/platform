@@ -63,12 +63,7 @@ describe('makeFilterQuery', () => {
 
   it('keeps a fixed title when a pattern is added', async () => {
     const resolve: ResourceResolver = async <T> (): Promise<T> => (async () => ({ $like: '%ph%' })) as T
-    const out = await makeFilterQuery(
-      { title: 'Alpha' },
-      [mockFilter('title', ['ph'])],
-      async () => mockMode,
-      resolve
-    )
+    const out = await makeFilterQuery({ title: 'Alpha' }, [mockFilter('title', ['ph'])], async () => mockMode, resolve)
     expect(out).toEqual({ title: { $in: ['Alpha'], $like: '%ph%' } })
   })
 
