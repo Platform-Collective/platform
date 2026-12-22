@@ -42,6 +42,7 @@ import serverCore, {
   createDummyStorageAdapter,
   type Pipeline,
   type SessionManager,
+  type Trigger,
   type TriggerControl,
   type TriggerFunc
 } from '@hcengineering/server-core'
@@ -51,14 +52,13 @@ import {
   isAdapterSecurity,
   registerAdapterFactory,
   registerDestroyFactory,
-  registerServerPlugins,
-  registerStringLoaders,
   registerTxAdapterFactory,
   setAdapterSecurity
 } from '@hcengineering/server-pipeline'
 import serverToken, { generateToken } from '@hcengineering/server-token'
 import express from 'express'
 import type { Server } from 'http'
+import { createRequire } from 'module'
 import { registerRPC } from '../rpc'
 
 const TEST_SECRET = 'test-secret'
@@ -94,8 +94,16 @@ const backends: Array<[string, string | undefined]> = [
 
 beforeAll(() => {
   setMetadata(serverToken.metadata.Secret, TEST_SECRET)
-  registerStringLoaders()
-  registerServerPlugins()
+  // The server plugins with their triggers. Jest cannot run the dynamic imports of registerServerPlugins.
+  const requirePlugin = createRequire(require.resolve('@hcengineering/server-pipeline'))
+  const triggers = buildModel()
+    .getTxes()
+    .filter((tx) => (tx as TxCreateDoc<Doc>).objectClass === serverCore.class.Trigger)
+    .map((tx) => (tx as TxCreateDoc<Trigger>).attributes.trigger)
+  for (const plugin of new Set(triggers.map((id) => id.split(':')[0]))) {
+    const name = plugin === 'server-documents' ? 'server-controlled-documents' : plugin
+    addLocation(plugin as Plugin, async () => requirePlugin(`@hcengineering/${name}-resources`))
+  }
   registerTxAdapterFactory('mongodb', createMongoTxAdapter)
   registerAdapterFactory('mongodb', createMongoAdapter)
   registerDestroyFactory('mongodb', createMongoDestroyAdapter)
@@ -104,12 +112,14 @@ beforeAll(() => {
   registerDestroyFactory('postgresql', createPostgreeDestroyAdapter, true)
   setAdapterSecurity('postgresql', true)
 
-  // Appends to the title of every new document, in the same request that creates it.
+  // Appends to the title of new documents that ask for it, in the same request that creates them.
   const rename: TriggerFunc = async (txes: Tx[], control: TriggerControl) =>
-    txes.map((tx) => {
-      const doc = TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc & { title: string }>)
-      return control.txFactory.createTxUpdateDoc(doc._class, doc.space, doc._id, { title: `${doc.title} (renamed)` })
-    })
+    txes
+      .map((tx) => TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc & { title: string }>))
+      .filter((doc) => doc.title === 'Rename me')
+      .map((doc) =>
+        control.txFactory.createTxUpdateDoc(doc._class, doc.space, doc._id, { title: `${doc.title} (renamed)` })
+      )
   addLocation(TEST_PLUGIN, async () => ({ default: async () => ({ trigger: { Rename: rename } }) }))
 })
 
@@ -272,13 +282,13 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
 
   run('acknowledges documents that a trigger changed and continues with the next group', async () => {
     const ids = [generateId(), generateId(), generateId()]
-    const result = await post('trigger', [documents(ids.slice(0, 2)), documents(ids.slice(2))])
-    const stored = await load<Doc & { title: string }>(DOCUMENT_DOMAIN, ids)
-    expect(stored.map(({ title }) => title)).toEqual(ids.map(() => 'Document (renamed)'))
+    const result = await post('trigger', [documents(ids.slice(0, 2), 'Rename me'), documents(ids.slice(2), 'Rename me')])
     expect(result).toEqual([
       { status: 'acknowledged', ids: ids.slice(0, 2) },
       { status: 'acknowledged', ids: ids.slice(2) }
     ])
+    const stored = await load<Doc & { title: string }>(DOCUMENT_DOMAIN, ids)
+    expect(stored.map(({ title }) => title)).toEqual(ids.map(() => 'Rename me (renamed)'))
   })
 
   run('acknowledges a card that the card trigger completes from its parent', async () => {
