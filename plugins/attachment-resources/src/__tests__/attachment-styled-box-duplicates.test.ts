@@ -13,12 +13,19 @@ interface Choice {
   close: jest.Mock
 }
 
+const mockFindAll = jest.fn(async () => [] as unknown[])
+const mockInline = jest.fn(async (file: File) => ({
+  uuid: 'inline-' + ++mockId,
+  metadata: { sha256: await mockDigest(file) }
+}))
+let mockBeforeCompletion = async (_file: File): Promise<void> => {}
 const mockChoices: Choice[] = []
 const mockDeleteFile = jest.fn(async (_id: string) => {})
 const mockAddCollection = jest.fn(async () => {})
 const mockSaveDraft = jest.fn((_key: string, _attachments: unknown): void => {})
 const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions) => {
   for (const file of files) {
+    await mockBeforeCompletion(file)
     const params: FileUploadCallbackParams = {
       uuid: ('blob-' + ++mockId) as Ref<PlatformBlob>,
       name: file.name,
@@ -54,6 +61,8 @@ async function mockDigest (file: Blob): Promise<string> {
 }
 
 jest.mock('@hcengineering/core', () => ({
+  __esModule: true,
+  default: { class: { Blob: 'Blob' } },
   generateId: () => 'attachment-' + ++mockId,
   toIdMap: () => new Map()
 }))
@@ -65,7 +74,8 @@ jest.mock('@hcengineering/presentation', () => {
   const store = jest.requireActual<{ writable: typeof writable }>('svelte/store').writable<Record<string, unknown>>({})
   return {
     calculateContentSha256: mockDigest,
-    getClient: () => ({ addCollection: mockAddCollection }),
+    getClient: () => ({ addCollection: mockAddCollection, findAll: mockFindAll }),
+    uploadFile: async (file: File) => await mockInline(file),
     createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
     deleteFile: async (id: string) => {
       await mockDeleteFile(id)
@@ -154,6 +164,8 @@ beforeEach(() => {
   draftsStore.set({})
   jest.clearAllMocks()
   mockChoices.length = 0
+  mockFindAll.mockResolvedValue([])
+  mockBeforeCompletion = async () => {}
 })
 
 test('asks about identical bytes under another name and accepts different bytes under the same name', async () => {
@@ -272,5 +284,119 @@ test('discards only the uploads that missed a deferred submission when the paren
     expect(mockDeleteFile).not.toHaveBeenCalledWith(submitted.file)
   } finally {
     box.$destroy()
+  }
+})
+
+function inlineUpload (file: File): Promise<unknown> {
+  const editors = document.querySelectorAll('[data-testid="attachment-editor"]')
+  const editor = editors[editors.length - 1]
+  return new Promise((complete) => {
+    editor.dispatchEvent(new CustomEvent('fixture-attach', { detail: { file, complete } }))
+  })
+}
+
+test.each(['inline', 'queue'])('merges a late %s upload into the reopened draft', async (kind) => {
+  const original = mountBox(true)
+  await drop(original, [new File(['original'], 'original.txt')])
+  let start = (): void => {}
+  let release = (): void => {}
+  const started = new Promise<void>((resolve) => {
+    start = resolve
+  })
+  const transfer = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const pause = async (): Promise<void> => {
+    start()
+    await transfer
+  }
+  mockBeforeCompletion = async (file) => {
+    if (file.name === 'late.txt') await pause()
+  }
+  if (kind === 'inline') {
+    mockInline.mockImplementationOnce(async () => {
+      await pause()
+      return { uuid: 'late-inline', metadata: { sha256: 'digest' } }
+    })
+  }
+  const file = new File(['late'], 'late.txt')
+  const pending = kind === 'inline' ? inlineUpload(file) : drop(original, [file])
+  await started
+  original.$destroy()
+  const reopened = mountBox(true)
+  try {
+    await reopened.removeAttachmentById(attachmentsOf(reopened)[0]._id)
+    await drop(reopened, [new File(['new'], 'new.txt')])
+    release()
+    await pending
+
+    expect(attachmentsOf(reopened).map(({ name }) => name).sort()).toEqual(['late.txt', 'new.txt'])
+    expect(mockDeleteFile).toHaveBeenCalledTimes(1)
+  } finally {
+    release()
+    await pending
+    reopened.$destroy()
+  }
+})
+
+test.each(['inline', 'queue'])('disposes of a late %s upload after a transient box closes', async (kind) => {
+  const box = mountBox()
+  let start = (): void => {}
+  let release = (): void => {}
+  const started = new Promise<void>((resolve) => {
+    start = resolve
+  })
+  const transfer = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const pause = async (): Promise<void> => {
+    start()
+    await transfer
+  }
+  mockBeforeCompletion = pause
+  mockInline.mockImplementationOnce(async () => {
+    await pause()
+    return { uuid: 'late-inline', metadata: { sha256: 'digest' } }
+  })
+  const file = new File(['late'], 'late.txt')
+  const pending = kind === 'inline' ? inlineUpload(file) : drop(box, [file])
+  await started
+  box.$destroy()
+  release()
+  await pending
+
+  expect(mockSaveDraft).not.toHaveBeenCalled()
+  if (kind === 'inline') {
+    expect(mockDeleteFile).toHaveBeenCalledWith('late-inline')
+  }
+})
+
+test.each([true, false])('compares a legacy attachment by content (match %s)', async (match) => {
+  const initial = mountBox(true)
+  await drop(initial, [new File(['one'], 'same.txt')])
+  const [existing] = attachmentsOf(initial)
+  initial.$destroy()
+  const digest = await mockDigest(new File(['one'], 'same.txt'))
+  draftsStore.set({ draft_attachments: { [existing._id]: { ...existing, metadata: {} } } })
+  mockFindAll.mockResolvedValue([{ _id: existing.file, size: 3, etag: '"7692c3ad-3540-bb80-3c02-0b3aee66cd88"' }])
+  expect(digest.startsWith('7692c3ad3540bb803c020b3aee66cd88')).toBe(true)
+  const reopened = mountBox(true)
+  try {
+    const pending = drop(reopened, [new File([match ? 'one' : 'two'], match ? 'renamed.txt' : 'same.txt')])
+    if (match) {
+      try {
+        const choice = await waitForChoice()
+        choice.answer(false)
+      } finally {
+        mockChoices[0]?.answer(false)
+        await pending
+      }
+    } else {
+      await pending
+      expect(mockChoices).toHaveLength(0)
+    }
+    expect(attachmentsOf(reopened)).toHaveLength(match ? 1 : 2)
+  } finally {
+    reopened.$destroy()
   }
 })
