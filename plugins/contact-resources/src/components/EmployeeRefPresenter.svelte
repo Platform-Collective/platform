@@ -21,7 +21,7 @@
 
 {#if Array.isArray(value)}
   <div class="inline-content">
-    {#each value as employee}
+    {#each value as employee, index (index)}
       <EmployeeAttributePresenter
         value={employee}
         {kind}
