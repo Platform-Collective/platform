@@ -7,7 +7,7 @@ import type { Action } from '@hcengineering/view'
 import { createModel } from '../index'
 import document from '../plugin'
 
-it('keeps the shortcut and availability of the generic delete action for documents', () => {
+it('keeps the availability of the generic delete action without showing a shortcut that cannot run', () => {
   const builder = new Builder()
   createCoreModel(builder)
   createViewModel(builder)
@@ -20,9 +20,11 @@ it('keeps the shortcut and availability of the generic delete action for documen
   const generic = actions.find((action) => action._id === view.action.Delete)
   const own = actions.find((action) => action._id === document.action.DeleteDocument)
 
-  expect(generic?.keyBinding).toEqual(['Meta + Backspace'])
+  expect(generic).toBeDefined()
   expect(own?.override).toEqual([view.action.Delete])
-  expect(own?.keyBinding).toEqual(generic?.keyBinding)
+  // Shortcuts are ignored for actions with a visibility tester, so the menu must not show one.
+  expect(own?.visibilityTester).toBeDefined()
+  expect(own?.keyBinding).toBeUndefined()
   expect(own?.input).toEqual(generic?.input)
   expect(own?.context).toEqual(generic?.context)
   expect(own?.visibilityTester).toEqual(generic?.visibilityTester)
