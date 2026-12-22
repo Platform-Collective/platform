@@ -324,7 +324,7 @@
         justify-self: start;
         min-width: 0;
         max-width: 100%;
-        max-height: 2.625rem;
+        max-height: none;
         margin-left: 0;
         overflow: hidden;
         white-space: normal;
@@ -332,13 +332,17 @@
         overflow-wrap: anywhere;
       }
 
-      // The message viewer gives paragraphs their own single-line overflow style.
-      .textContent :global(p) {
+      .textContent {
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         line-clamp: 2;
-        overflow: hidden;
+      }
+
+      // The message viewer gives paragraphs their own single-line overflow style.
+      // Their lines count towards the clamp above only while their overflow is visible.
+      .textContent :global(p) {
+        overflow: visible;
         white-space: normal;
         word-break: normal;
         overflow-wrap: anywhere;
