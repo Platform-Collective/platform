@@ -35,7 +35,11 @@ import {
   Severity,
   Status
 } from '@hcengineering/platform'
-import presentation, { createFileStorage, createMessagesQuery, getClient } from '@hcengineering/presentation'
+import presentation, {
+  createFileStorage,
+  createMessagesQuery,
+  getClient
+} from '@hcengineering/presentation'
 import type { Person, SocialIdentity } from '@hcengineering/contact'
 import { getPersonsByPersonIds, getSocialIdByPersonId } from '@hcengineering/contact-resources'
 import contact from '@hcengineering/contact-resources/src/plugin'
@@ -174,7 +178,7 @@ describe('create issue message actions', () => {
     })
     jest
       .mocked(createMessagesQuery)
-      .mockReturnValue(communicationQuery as unknown as ReturnType<typeof createMessagesQuery>)
+      .mockReturnValue(communicationQuery as ReturnType<typeof createMessagesQuery>)
     jest.spyOn(hierarchy, 'isDerived').mockImplementation((objectClass, parentClass) => {
       return objectClass === parentClass
     })

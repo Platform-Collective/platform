@@ -78,6 +78,9 @@
     FocusHandler,
     IconAttachment,
     Label,
+    Loading,
+    ModernCheckbox,
+    ModernRadioButton,
     showPopup,
     themeStore
   } from '@hcengineering/ui'
@@ -197,7 +200,7 @@
     }
   }
 
-  function clearMessageConsent(_project: Ref<Project> | undefined): void {
+  function clearMessageConsent(): void {
     messageConsent = ''
     replyConsent = ''
     messageAudienceChanged = false
@@ -333,7 +336,9 @@
 
   let currentProject: Project | undefined
 
-  $: clearMessageConsent(_space)
+  $: {
+    if (_space !== undefined) clearMessageConsent()
+  }
   $: targetAudience = currentProject?._id === _space ? getMessageCopyAudience(currentProject) : undefined
   $: warnMessageAudience =
     messageSource !== undefined &&
@@ -625,7 +630,7 @@
           (!canReadReplies || freshSource === undefined || JSON.stringify(freshSource) !== replyAudience)
         ) {
           await selectMessageScope(false)
-          clearMessageConsent(targetSpace)
+          clearMessageConsent()
           messageAudienceChanged = true
           throw new Error('Message source changed')
         }
@@ -1118,30 +1123,27 @@
   </div>
   {#if messageSource !== undefined}
     <div class="mx-3 mb-2 flex-col gap-2">
-      {#if messageSource.hasReplies}
-        <label class="flex-row-center gap-2">
-          <input
-            type="radio"
-            name={`message-scope-${id}`}
-            checked={!withReplies}
-            disabled={checkingMessageAudience}
-            on:change={() => selectMessageScope(false)}
-          />
-          <Label label={tracker.string.CopySelectedMessage} />
-        </label>
-        <label class="flex-row-center gap-2">
-          <input
-            type="radio"
-            name={`message-scope-${id}`}
-            checked={withReplies}
-            disabled={sourceAudiencePending || sourceAudience === undefined || checkingMessageAudience}
-            on:change={() => selectMessageScope(true)}
-          />
-          <Label label={tracker.string.CopyMessageWithReplies} />
-        </label>
-      {/if}
-      {#if messageSource.hasReplies && !sourceAudiencePending && (sourceAudience === undefined || (withReplies && replyLoad === undefined && replies === undefined))}
+      <ModernRadioButton
+        group={withReplies}
+        value={false}
+        checked={!withReplies}
+        disabled={checkingMessageAudience}
+        labelIntl={tracker.string.CopySelectedMessage}
+        on:change={() => selectMessageScope(false)}
+      />
+      <ModernRadioButton
+        group={withReplies}
+        value={true}
+        checked={withReplies}
+        disabled={sourceAudiencePending || sourceAudience === undefined || checkingMessageAudience}
+        labelIntl={tracker.string.CopyMessageWithReplies}
+        on:change={() => selectMessageScope(true)}
+      />
+      {#if !sourceAudiencePending && (sourceAudience === undefined || (withReplies && replyLoad === undefined && replies === undefined))}
         <div role="status"><Label label={tracker.string.MessageRepliesUnavailable} /></div>
+      {/if}
+      {#if replyLoad !== undefined}
+        <Loading shrink size="small" />
       {/if}
       {#if replies?.incomplete === true}
         <div role="status"><Label label={tracker.string.MessageRepliesIncomplete} /></div>
@@ -1154,25 +1156,23 @@
       {/if}
       {#if warnMessageAudience}
         <div role="status"><Label label={tracker.string.MessageIssueAudienceWarning} /></div>
-        <label class="flex-row-center gap-2">
-          <input
-            type="checkbox"
-            checked={messageConsent === audienceKey}
-            disabled={checkingMessageAudience}
-            on:change={(event) => (messageConsent = event.currentTarget.checked ? audienceKey : '')}
-          />
-          <Label label={tracker.string.ConfirmMessageIssueAudience} />
-        </label>
+        <ModernCheckbox
+          checked={messageConsent === audienceKey}
+          disabled={checkingMessageAudience}
+          labelIntl={tracker.string.ConfirmMessageIssueAudience}
+          on:change={(event) => {
+            messageConsent = (event.target as HTMLInputElement).checked ? audienceKey : ''
+          }}
+        />
         {#if (replies?.count ?? 0) > 0}
-          <label class="flex-row-center gap-2">
-            <input
-              type="checkbox"
-              checked={replyConsent === audienceKey}
-              disabled={checkingMessageAudience}
-              on:change={(event) => (replyConsent = event.currentTarget.checked ? audienceKey : '')}
-            />
-            <Label label={tracker.string.ConfirmMessageReplyAudience} />
-          </label>
+          <ModernCheckbox
+            checked={replyConsent === audienceKey}
+            disabled={checkingMessageAudience}
+            labelIntl={tracker.string.ConfirmMessageReplyAudience}
+            on:change={(event) => {
+              replyConsent = (event.target as HTMLInputElement).checked ? audienceKey : ''
+            }}
+          />
         {/if}
       {/if}
     </div>
@@ -1347,7 +1347,7 @@
     <DocCreateExtComponent manager={docCreateManager} kind={'pool'} space={currentProject} props={extraProps} />
   </svelte:fragment>
   <svelte:fragment slot="attachments">
-    {#each [...messageAttachments, ...replyAttachments] as file}
+    {#each [...messageAttachments, ...replyAttachments] as file (file.file)}
       <AttachmentPresenter
         value={file}
         showPreview

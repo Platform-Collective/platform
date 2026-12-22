@@ -18,8 +18,7 @@ import core, {
   SortingOrder,
   type PersonId,
   type Ref,
-  type Space,
-  type TypedSpace
+  type Space
 } from '@hcengineering/core'
 import { getMetadata, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
 import presentation, { createMessagesQuery, getClient } from '@hcengineering/presentation'
@@ -55,7 +54,7 @@ const canCreateIssueFromCommunicationMessage: MessageActionVisibilityTester = (m
 
 async function getSourceAudience (spaceId: Ref<Space>): Promise<MessageCopyAudience | undefined> {
   const space = await getClient().findOne(core.class.Space, { _id: spaceId })
-  const audience = getMessageCopyAudience(space as (Space & Pick<TypedSpace, 'restricted'>) | undefined)
+  const audience = getMessageCopyAudience(space)
   if (audience?.private === true && !audience.members.includes(getCurrentAccount().uuid)) return undefined
   return audience
 }
@@ -89,7 +88,9 @@ async function loadCommunicationPage (
   let abort: (() => void) | undefined
   try {
     return await new Promise<Window<Message> | undefined>((resolve) => {
-      abort = () => resolve(undefined)
+      abort = () => {
+        resolve(undefined)
+      }
       signal.addEventListener('abort', abort, { once: true })
       timer = setTimeout(abort, QUERY_TIMEOUT_MS)
       query.query({ cardId, order: SortingOrder.Ascending, limit }, resolve)
@@ -129,7 +130,6 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
           attachments.map(getMessageAttachmentData)
         ),
         messageSource: {
-          hasReplies: true,
           getAudience,
           loadReplies: async (language, signal) => {
             if ((await getAudience()) === undefined || signal.aborted) return undefined
@@ -160,7 +160,7 @@ async function createIssueFromMessage (message: ChatMessage): Promise<void> {
               quotes,
               replyFiles.slice(0, REPLY_ATTACHMENT_LIMIT).map(getMessageAttachmentData),
               language,
-              result.total > uniqueReplies.length,
+              result.total > uniqueReplies.length || (result.total < 0 && result.length >= REPLY_LIMIT),
               uniqueReplies.some(
                 (reply) => (reply.attachments ?? 0) > replyFiles.filter(({ attachedTo }) => attachedTo === reply._id).length
               )
@@ -196,7 +196,7 @@ const createIssueFromCommunicationMessage: MessageActionFunction = async (messag
         query: { message: encodeURIComponent(`${message.id}:${message.created.toISOString()}`) }
       })
     const toMarkup = (entry: Message): string => jsonToMarkup(markdownToMarkup(entry.content))
-    const getAttachments = (entry: Message): ReturnType<typeof getMessageAttachmentData>[] =>
+    const getAttachments = (entry: Message): Array<ReturnType<typeof getMessageAttachmentData>> =>
       entry.attachments.filter(isBlobAttachment).map((file) => ({
         file: file.params.blobId,
         name: file.params.fileName,
@@ -239,7 +239,6 @@ const createIssueFromCommunicationMessage: MessageActionFunction = async (messag
         shouldSaveDraft: false,
         initialData: getMessageIssueData(toMarkup(message), sourceUrl, sourceLabel, fallbackTitle, rootAttachments),
         messageSource: {
-          hasReplies: (message.threads?.length ?? 0) > 0,
           omittedFiles: rootAttachments.length !== message.attachments.length,
           getAudience,
           loadReplies: async (language, signal) => {

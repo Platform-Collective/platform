@@ -43,7 +43,6 @@ export interface MessageIssueReplies {
 }
 
 export interface MessageIssueSource {
-  hasReplies: boolean
   omittedFiles?: boolean
   getAudience: () => Promise<MessageCopyAudience | undefined>
   loadReplies: (language: string, signal: AbortSignal) => Promise<MessageIssueReplies | undefined>
@@ -91,10 +90,10 @@ function referencesToText (node: MarkupNode): MarkupNode[] {
 function updateAttachmentReferences (
   node: MarkupNode,
   copies: ReadonlyMap<Ref<Blob>, Ref<Blob>>,
-  omittedFiles: ReadonlySet<Ref<Blob>>
+  omittedFiles: ReadonlySet<string>
 ): MarkupNode | undefined {
   const fileId = node.attrs?.['file-id']
-  if (typeof fileId === 'string' && omittedFiles.has(fileId as Ref<Blob>)) return undefined
+  if (typeof fileId === 'string' && omittedFiles.has(fileId)) return undefined
 
   const file = typeof fileId === 'string' ? copies.get(fileId as Ref<Blob>) : undefined
   if (file !== undefined && node.attrs !== undefined) {
@@ -199,11 +198,13 @@ export function getMessageIssueReplies (
 ): MessageIssueReplies {
   const sourceAttachments = classifyMessageAttachments(attachments)
   const copyableFiles = new Set(getCopyableMessageAttachments(sourceAttachments).map(({ file }) => file))
-  const uncopyableInlineFiles = new Set<Ref<Blob>>()
+  const uncopyableInlineFiles = new Set<string>()
   const doc = { type: MarkupNodeType.doc, content: formatMessageQuotes(quotes, language) }
   function collectUncopyableFiles (node: MarkupNode): void {
-    const file = node.attrs?.['file-id'] as Ref<Blob> | undefined
-    if (file !== undefined && !copyableFiles.has(file)) uncopyableInlineFiles.add(file)
+    const file = node.attrs?.['file-id']
+    if (typeof file === 'string' && (!isMessageBlobId(file) || !copyableFiles.has(file))) {
+      uncopyableInlineFiles.add(file)
+    }
     node.content?.forEach(collectUncopyableFiles)
   }
   collectUncopyableFiles(doc)
