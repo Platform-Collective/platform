@@ -42,7 +42,6 @@
   let lookupVersion = 0
 
   $: showPersonName = !hidePersonName && (clientWidth > 300 || senderFallback !== undefined)
-  $: visiblePerson = senderFallback === undefined || person?.name.trim() ? person : undefined
   $: void updatePerson(socialId)
 
   async function updatePerson(socialId: SocialID): Promise<void> {
@@ -109,8 +108,8 @@
               <SystemAvatar size="card" />
             {/if}
           </span>
-          {#if showPersonName && visiblePerson}
-            <span class="message-preview-template__name overflow-label {color}">{formatName(visiblePerson.name)}</span>
+          {#if showPersonName && person && (senderFallback === undefined || person.name.trim() !== '')}
+            <span class="message-preview-template__name overflow-label {color}">{formatName(person.name)}</span>
           {:else if showPersonName && senderFallback !== undefined}
             <span class="message-preview-template__name overflow-label {color}">
               <Label label={senderFallback} />

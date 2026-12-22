@@ -65,7 +65,7 @@
 
   function updatePerson(account: PersonId | undefined, hasSenderFallback: boolean): void {
     const version = ++lookupVersion
-    if (account === undefined || hasSenderFallback) person = undefined
+    person = undefined
     if (account === undefined) return
 
     const report = (result: Readonly<Person> | null): void => {
