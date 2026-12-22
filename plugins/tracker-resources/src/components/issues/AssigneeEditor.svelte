@@ -17,7 +17,7 @@
   import { AssigneeBox, AssigneePopup, employeeRefByAccountUuidStore } from '@hcengineering/contact-resources'
   import { AssigneeCategory } from '@hcengineering/contact-resources/src/assignee'
   import { Doc, DocumentQuery, notEmpty, Ref, Space } from '@hcengineering/core'
-  import { RuleApplyResult, getClient, getDocRules } from '@hcengineering/presentation'
+  import { getClient, getDocRules } from '@hcengineering/presentation'
   import { Component, Issue, TrackerEvents } from '@hcengineering/tracker'
   import { ButtonKind, ButtonSize, IconSize, Label, TooltipAlignment } from '@hcengineering/ui'
   import { Analytics } from '@hcengineering/analytics'
@@ -75,17 +75,21 @@
     if (!Array.isArray(target) && target.assignee === newAssignee) return
 
     progress = true
-    const ops = client.apply()
-    for (const doc of Array.isArray(target) ? [...target] : [target]) {
-      if ('_class' in doc) {
-        Analytics.handleEvent(TrackerEvents.IssueSetAssignee, { issue: doc.identifier ?? doc._id })
-        await ops.update(doc, { assignee: newAssignee })
+    try {
+      const ops = client.apply()
+      for (const doc of Array.isArray(target) ? [...target] : [target]) {
+        if ('_class' in doc) {
+          Analytics.handleEvent(TrackerEvents.IssueSetAssignee, { issue: doc.identifier ?? doc._id })
+          await ops.update(doc, { assignee: newAssignee })
+        }
       }
+      await ops.commit()
+    } catch (error) {
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+      return
+    } finally {
+      progress = false
     }
-
-    await ops.commit()
-
-    progress = false
 
     dispatch('change', newAssignee)
     if (isAction) dispatch('close')
@@ -148,21 +152,10 @@
       : (_object.reduce((v, it) => (v != null && v === it.assignee ? it.assignee : null), _object[0]?.assignee) ??
         undefined)) ?? undefined
 
-  let rulesQuery: RuleApplyResult<Employee> | undefined
   let query: DocumentQuery<Employee>
-  $: if (cdocs.length > 0) {
-    rulesQuery = getDocRules<Employee>(cdocs, 'assignee')
-    if (rulesQuery !== undefined) {
-      query = { ...(rulesQuery?.fieldQuery ?? {}), active: true }
-    } else {
-      query = { _id: 'none' as Ref<Employee>, active: true }
-      rulesQuery = {
-        disableEdit: true,
-        disableUnset: true,
-        fieldQuery: {}
-      }
-    }
-  }
+  $: rulesQuery = getDocRules<Employee>(cdocs, 'assignee')
+  $: query =
+    rulesQuery === undefined ? { _id: 'none' as Ref<Employee>, active: true } : { ...rulesQuery.fieldQuery, active: true }
 </script>
 
 {#if _object}
@@ -207,7 +200,7 @@
       {width}
       {short}
       {shrink}
-      readonly={readonly || rulesQuery?.disableEdit === true || progress}
+      readonly={readonly || rulesQuery === undefined || rulesQuery.disableEdit || progress}
       allowDeselect={rulesQuery?.disableUnset !== true}
       {shouldShowName}
       {showStatus}
@@ -219,7 +212,7 @@
         placeholderLabel: tracker.string.Unassigned,
         direction: tooltipAlignment
       }}
-      on:change={({ detail }) => handleAssigneeChanged(detail)}
+      on:change={({ detail }) => { void handleAssigneeChanged(detail) }}
     />
   {/if}
 {/if}
