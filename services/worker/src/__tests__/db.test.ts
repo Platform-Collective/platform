@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { WorkspaceUuid } from '@hcengineering/core'
+import { actionRequestReminderPrefix, type ActionRequest } from '@hcengineering/action-request'
+import type { Ref, WorkspaceUuid } from '@hcengineering/core'
 import { randomUUID } from 'node:crypto'
 import postgres from 'postgres'
 
@@ -41,6 +42,24 @@ describe('expired timer batches', () => {
   async function schedule (id: string, date: number, targetWorkspace = workspace): Promise<void> {
     await db.upsertEvent({ id, workspace: targetWorkspace, target_date: date, topic: 'test', data: { id } })
   }
+
+  it('cancels reminders only for the exact request ID', async () => {
+    const prefix = (id: string): string => actionRequestReminderPrefix(id as Ref<ActionRequest>)
+    const cancelled = `${prefix('abc')}1:100`
+    const longer = `${prefix('abc1')}1:100`
+    const caseVariant = `${prefix('aBc')}1:100`
+    await schedule(cancelled, dueAt)
+    await schedule(longer, dueAt)
+    await schedule(caseVariant, dueAt)
+    await schedule(cancelled, dueAt, otherWorkspace)
+
+    await db.removeEvents(workspace, `${prefix('abc')}%`)
+
+    expect((await db.getExpiredEvents()).map(({ workspace, id }) => [workspace, id])).toEqual([
+      ...[longer, caseVariant].sort().map((id) => [workspace, id]),
+      [otherWorkspace, cancelled]
+    ])
+  })
 
   it('bounds an overdue backlog and returns the oldest timers first', async () => {
     for (let index = 104; index >= 0; index--) {

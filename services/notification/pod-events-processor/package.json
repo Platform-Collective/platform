@@ -49,6 +49,7 @@
     "eslint-config-love": "^157.0.0"
   },
   "dependencies": {
+    "@hcengineering/action-request": "workspace:^0.7.0",
     "@hcengineering/account-client": "workspace:^0.7.25",
     "@hcengineering/analytics": "workspace:^0.7.19",
     "@hcengineering/analytics-service": "workspace:^0.7.19",
@@ -59,6 +60,7 @@
     "@hcengineering/kafka": "workspace:^0.7.18",
     "@hcengineering/notification": "workspace:^0.7.0",
     "@hcengineering/platform": "workspace:^0.7.20",
+    "@hcengineering/server-action-request-resources": "workspace:^0.7.0",
     "@hcengineering/server-client": "workspace:^0.7.16",
     "@hcengineering/server-core": "workspace:^0.7.19",
     "@hcengineering/server-token": "workspace:^0.7.18",
