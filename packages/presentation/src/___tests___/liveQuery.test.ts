@@ -225,7 +225,7 @@ describe('LiveQuery', () => {
     expect(caller('N')).toBeUndefined()
   })
 
-  it('leads to one warning per query line for deferred subscriptions', async () => {
+  it('keeps the callers of deferred subscriptions apart', async () => {
     function requestFromHelper (name: string): void {
       createQuery(true).query(core.class.Doc, { _id: undefined, name }, () => {})
     }
@@ -237,7 +237,6 @@ describe('LiveQuery', () => {
     }
     firstHandler()
     secondHandler()
-    createQuery(true).query(core.class.Doc, { _id: undefined, name: 'O3' }, () => {})
     await settle()
 
     const { LiveQuery } = jest.requireActual<typeof QueryModule>('@hcengineering/query')
@@ -245,13 +244,14 @@ describe('LiveQuery', () => {
     const live = new LiveQuery({ getHierarchy: () => hierarchy, findAll: async () => toFindResult([]) } as any)
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const counts = ['O1', 'O2', 'O3'].map((name) => {
+      const counts = ['O1', 'O1', 'O2'].map((name) => {
         const sub = subscriptions().find((it) => it.query.name === name)
         live.query(core.class.Doc, sub?.query ?? {}, () => {}, undefined, sub?.caller)
         return warn.mock.calls.length
       })
       expect(counts).toEqual([1, 1, 2])
       expect(warn.mock.calls[0][0]).toContain('firstHandler')
+      expect(warn.mock.calls[1][0]).toContain('secondHandler')
     } finally {
       warn.mockRestore()
     }

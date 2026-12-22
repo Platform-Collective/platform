@@ -79,18 +79,6 @@ import { Callback, Query, type QueryId } from './types'
 
 const CACHE_SIZE = 125
 
-// Stack frames that only pass a query on, in the notation of V8 and of Firefox and Safari. Bundling keeps method names.
-const FORWARDER = '(?:resolveIdQuery|findAll|findOne|query|queryFind)'
-const FORWARDING_FRAME = new RegExp(
-  `^\\s*at (?:async )?(?:[^\\s(]+\\.)?${FORWARDER} (?:\\[as [^\\]]+\\] )?\\(|^(?:async\\*)?(?:[^@\\s]*[./])?${FORWARDER}@`
-)
-
-/** The first stack frame that issued the query, or the whole stack if the notation is unknown. */
-function getCallSite (stack: string): string {
-  const frames = stack.split('\n').filter((line) => /^\s*at |@/.test(line))
-  return (frames.find((line) => !FORWARDING_FRAME.test(line)) ?? stack).trim()
-}
-
 /**
  * @public
  * Stats returned from {@link LiveQuery.refreshConnect} so callers can log
@@ -121,8 +109,8 @@ export class LiveQuery implements WithTx, Client {
 
   private readonly refs = new Refs(() => this.getHierarchy())
 
-  // Source locations of the unrestricted ID queries reported so far.
-  private readonly reportedCallSites = new Set<string>()
+  // Call stacks of the unrestricted ID queries reported so far.
+  private readonly reportedStacks = new Set<string>()
 
   constructor (client: Client) {
     this.client = client
@@ -270,11 +258,11 @@ export class LiveQuery implements WithTx, Client {
     const normalized = normalizeIdQuery(query)
     if (normalized.unrestricted) {
       const stack = (caller ?? new Error('Call site')).stack ?? ''
-      const callSite = getCallSite(stack)
-      if (!this.reportedCallSites.has(callSite)) {
-        this.reportedCallSites.add(callSite)
+      // Compare whole stacks: the nearest frames are shared by many callers, and none of those may go unreported.
+      if (!this.reportedStacks.has(stack)) {
+        this.reportedStacks.add(stack)
         const id = query._id === undefined ? 'undefined' : '{}'
-        console.warn(`[LiveQuery] _id: ${id} does not restrict the query, class: ${_class}, ${callSite}\n${stack}`)
+        console.warn(`[LiveQuery] _id: ${id} does not restrict the query, class: ${_class}\n${stack}`)
       }
     }
     return normalized

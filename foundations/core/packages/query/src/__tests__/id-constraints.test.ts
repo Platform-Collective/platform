@@ -102,7 +102,7 @@ describe('live ID constraints', () => {
         for (const [message] of warn.mock.calls) {
           expect(message).toContain(`[LiveQuery] _id: ${label} does not restrict the query`)
           expect(message).toContain(`class: ${test.class.TestProject}`)
-          expect(message.split('\n')[0]).toContain('id-constraints.test')
+          expect(message).toContain('id-constraints.test')
         }
       } finally {
         unsubscribe()
@@ -110,51 +110,30 @@ describe('live ID constraints', () => {
       }
     })
 
-    it('warns once per query line, whatever the path to it', async () => {
+    it('warns once per call path and never hides a caller', async () => {
       const { live, warn } = await open()
-      const helper = async (id: unknown): Promise<unknown> => await live.findAll(test.class.TestProject, byId(id))
-      const firstHandler = async (): Promise<unknown> => await helper(undefined)
-      const secondHandler = async (): Promise<unknown> => await helper({})
-      await firstHandler()
-      await secondHandler()
+      const helper = async (): Promise<unknown> => await live.findAll(test.class.TestProject, byId(undefined))
+      const firstHandler = async (): Promise<unknown> => await helper()
+      const secondHandler = async (): Promise<unknown> => await helper()
+      for (let i = 0; i < 3; i++) await firstHandler()
       expect(warn).toHaveBeenCalledTimes(1)
       expect(warn.mock.calls[0][0]).toContain('firstHandler')
-
-      await live.findAll(test.class.TestProject, byId(undefined))
+      await secondHandler()
       expect(warn).toHaveBeenCalledTimes(2)
+      expect(warn.mock.calls[1][0]).toContain('secondHandler')
       await live.close()
     })
 
-    it('skips the layers that only pass the query on', async () => {
-      const { live, warn } = await open()
-      const client = {
-        findAll: async (id: unknown): Promise<unknown> => await live.findAll(test.class.TestProject, byId(id))
-      }
-      await client.findAll(undefined)
-      await client.findAll(undefined)
-      expect(warn).toHaveBeenCalledTimes(2)
-      await live.close()
-    })
-
-    it.each([
-      [
-        'a bundled Chromium stack',
-        (at: number, by: number) =>
-          `Error: x\n    at t.query (b.js:1:5)\n    at e.update (b.js:1:${at})\n    at ${by} (b.js:1:9)`
-      ],
-      ['a Firefox stack', (at: number, by: number) => `query@b.js:1:5\nupdate@b.js:1:${at}\nf${by}@b.js:1:9`]
-    ])('finds the caller of a deferred subscription in %s', async (_label, stack) => {
-      const { live, warn } = await open()
-      const subscribe = (at: number, by: number): void => {
-        const caller = new Error('Call site')
-        caller.stack = stack(at, by)
-        live.query(test.class.TestProject, byId(undefined), () => {}, undefined, caller)()
-      }
-      subscribe(10, 1)
-      subscribe(10, 2)
-      expect(warn).toHaveBeenCalledTimes(1)
-      subscribe(20, 1)
-      expect(warn).toHaveBeenCalledTimes(2)
+    it('excludes only the listed document when the inclusion is undefined', async () => {
+      const storage = await createClient(connect)
+      const live = new LiveQuery(storage)
+      const operations = new TxOperations(storage, core.account.System)
+      const data = { name: '', prjName: '', description: '', private: false, members: [], archived: false }
+      const excluded = await operations.createDoc(test.class.TestProject, core.space.Model, data)
+      const allowed = await operations.createDoc(test.class.TestProject, core.space.Model, data)
+      const query = byId({ $in: undefined, $nin: [excluded] })
+      const found = await live.queryFind(test.class.TestProject, query)
+      expect(found.map(({ _id }) => _id)).toEqual([allowed])
       await live.close()
     })
 

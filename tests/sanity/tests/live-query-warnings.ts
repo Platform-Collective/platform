@@ -4,7 +4,7 @@ import { type BrowserContext, chromium } from '@playwright/test'
 const PREFIX = '[LiveQuery]'
 
 /**
- * Repeat the live query warnings of every page in the test output, once per call site and worker.
+ * Repeat the live query warnings of every page in the test output, once per call stack and worker.
  *
  * Playwright loads the configuration in each worker, so hooking the browser there covers the contexts
  * that the specs create themselves as well as the default page.
@@ -14,10 +14,8 @@ export function reportLiveQueryWarnings (): void {
   const watch = (context: BrowserContext): void => {
     context.on('console', (message) => {
       const text = message.text()
-      // The first line names the class and the call site; the stack below it depends on the path to that place.
-      const [summary] = text.split('\n')
-      if (!text.startsWith(PREFIX) || reported.has(summary)) return
-      reported.add(summary)
+      if (!text.startsWith(PREFIX) || reported.has(text)) return
+      reported.add(text)
       console.log(text)
     })
   }
