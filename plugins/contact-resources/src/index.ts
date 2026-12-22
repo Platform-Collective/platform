@@ -173,7 +173,6 @@ import {
   resolveLocationData
 } from './utils'
 
-export * from './avatar'
 export * from './utils'
 export * from './workspaceMemberStatus'
 export { employeeByIdStore } from './utils'

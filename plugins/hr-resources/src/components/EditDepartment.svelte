@@ -16,7 +16,7 @@
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { createFocusManager, EditBox, FocusHandler } from '@hcengineering/ui'
 
-  import { ChannelsEditor, EditableAvatar, replaceAvatar } from '@hcengineering/contact-resources'
+  import { ChannelsEditor, EditableAvatar } from '@hcengineering/contact-resources'
   import core, { getCurrentAccount, Ref } from '@hcengineering/core'
   import { Department } from '@hcengineering/hr'
   import setting, { IntegrationType } from '@hcengineering/setting'
@@ -35,7 +35,9 @@
   async function onAvatarDone() {
     if (object === undefined) return
 
-    await replaceAvatar(client, object, avatarEditor)
+    // The previous file is kept: another record may use it, and the client cannot rule that out
+    const avatar = await avatarEditor.createAvatar()
+    await client.diffUpdate(object, avatar)
   }
 
   async function nameChange(): Promise<void> {

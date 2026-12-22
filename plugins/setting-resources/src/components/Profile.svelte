@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import contact, { combineName, getFirstName, getLastName } from '@hcengineering/contact'
-  import { ChannelsEditor, EditableAvatar, myEmployeeStore, replaceAvatar } from '@hcengineering/contact-resources'
+  import { ChannelsEditor, EditableAvatar, myEmployeeStore } from '@hcengineering/contact-resources'
   import { AccountRole, getCurrentAccount, SocialIdType } from '@hcengineering/core'
   import login, { loginId } from '@hcengineering/login'
   import platform, { getResource, PlatformError } from '@hcengineering/platform'
@@ -67,7 +67,9 @@
   async function onAvatarDone(): Promise<void> {
     if ($myEmployeeStore === undefined) return
 
-    await replaceAvatar(client, $myEmployeeStore, avatarEditor)
+    // The previous file is kept: another record may use it, and the client cannot rule that out
+    const avatar = await avatarEditor.createAvatar()
+    await client.diffUpdate($myEmployeeStore, avatar)
   }
 
   const manager = createFocusManager()

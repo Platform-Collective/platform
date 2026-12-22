@@ -23,19 +23,13 @@ let mockEmployee: Person
 let mockSelect: () => Promise<Partial<Person>>
 let mockDone: (() => Promise<void>) | undefined
 let mockWrites: boolean
-let mockReads: boolean
 
 const mockClient = {
-  getHierarchy: () => ({ isDerived: () => true }),
   // Like the platform client: a failed write is not thrown and the local document changes anyway
   diffUpdate: async (doc: Person, update: Partial<Person>) => {
     const changes = Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
     if (mockWrites) Object.assign(stored.find((it) => it._id === doc._id) as Person, changes)
     Object.assign(doc, changes)
-  },
-  findAllPage: async (_class: string, query: Partial<Person>) => {
-    if (!mockReads) throw new Error('Offline')
-    return { docs: stored.filter((it) => it.avatar === query.avatar) }
   }
 }
 const mockRemove = async (file: string): Promise<void> => {
@@ -46,17 +40,11 @@ function mockStub (): any {
   return jest.requireActual('./fixtures/SettingsUiStub.svelte').default
 }
 
-jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
 jest.mock('@hcengineering/contact', () => ({
   __esModule: true,
-  default: { class: { Contact: 'contact' }, string: {}, channelProvider: {} },
-  AvatarType: { COLOR: 'color', IMAGE: 'image' },
+  default: { class: {}, string: {}, channelProvider: {} },
   getFirstName: () => '',
   getLastName: () => ''
-}))
-jest.mock('../../../contact-resources/src/plugin', () => ({
-  __esModule: true,
-  default: { class: { Contact: 'contact' } }
 }))
 jest.mock('@hcengineering/contact-resources', () => ({
   ChannelsEditor: mockStub(),
@@ -70,10 +58,6 @@ jest.mock('@hcengineering/contact-resources', () => ({
   },
   get myEmployeeStore () {
     return jest.requireActual('svelte/store').readable(mockEmployee)
-  },
-  // The real function, only its package is not loaded as a whole
-  get replaceAvatar () {
-    return jest.requireActual('../../../contact-resources/src/avatar').replaceAvatar
   }
 }))
 jest.mock('@hcengineering/core', () => ({
@@ -132,22 +116,9 @@ beforeEach(() => {
   files = new Set(['old'])
   mockEmployee = person('me', 'old')
   mockWrites = true
-  mockReads = true
   jest.spyOn(console, 'log').mockImplementation(() => {})
   // The stub component does not declare every property
   jest.spyOn(console, 'warn').mockImplementation(() => {})
-})
-
-it('removes the previous picture when nobody uses it any more', async () => {
-  await select(upload)
-  expect(stored[0].avatar).toBe('new')
-  expect([...files]).toEqual(['new'])
-})
-
-it('clears the reference before it removes a picture that is replaced by a color', async () => {
-  await select(async () => ({ avatarType: 'color', avatar: undefined }))
-  expect(stored[0]).toMatchObject({ avatarType: 'color', avatar: null })
-  expect([...files]).toEqual([])
 })
 
 it('keeps a picture that another contact uses', async () => {
@@ -155,6 +126,14 @@ it('keeps a picture that another contact uses', async () => {
   await select(upload)
   expect(stored.map((it) => it.avatar)).toEqual(['new', 'old'])
   expect([...files]).toEqual(['old', 'new'])
+})
+
+it('keeps a picture that an open merge dialog selected before it was replaced', async () => {
+  stored.push(person('target', 'other'))
+  const selected = stored[0].avatar
+  await select(upload)
+  stored[1].avatar = selected
+  expect(files).toContain(stored[1].avatar)
 })
 
 it('keeps the picture when the upload fails', async () => {
@@ -169,11 +148,5 @@ it('keeps the picture when the change is not stored', async () => {
   mockWrites = false
   await select(upload)
   expect(stored[0].avatar).toBe('old')
-  expect(files).toContain('old')
-})
-
-it('keeps the picture when its use cannot be checked', async () => {
-  mockReads = false
-  await select(upload)
   expect(files).toContain('old')
 })

@@ -31,7 +31,7 @@ import {
   MessageType
 } from '@hcengineering/communication-types'
 import cardPlugin, { type Card, type MasterTag } from '@hcengineering/card'
-import { addRefreshListener, deleteFile, getClient, getCommunicationClient } from '@hcengineering/presentation'
+import { addRefreshListener, getClient, getCommunicationClient } from '@hcengineering/presentation'
 import {
   AccountRole,
   fillDefaults,
@@ -392,7 +392,10 @@ export async function updateMessage (
     (it) => isBlobAttachment(it) && !blobs.some((b) => b.blobId === it.params.blobId)
   ) as BlobAttachment[]
   if (detachBlobs.length > 0) {
-    void detachFiles(card, message.id, detachBlobs)
+    // The files are kept: a thread started from this message has its own reference to them
+    void communicationClient.attachmentPatch(card._id, message.id, {
+      remove: detachBlobs.map((it) => it.id)
+    })
   }
 
   const detachApplets = message.attachments.filter(
@@ -415,23 +418,6 @@ export async function updateMessage (
       params: it
     }))
   })
-}
-
-/** Deletes the files only after the message is confirmed to no longer use them. */
-async function detachFiles (card: Card, messageId: MessageID, blobs: BlobAttachment[]): Promise<void> {
-  try {
-    const removed = await getCommunicationClient().attachmentPatch(card._id, messageId, {
-      remove: blobs.map((it) => it.id)
-    })
-    if (!removed) return
-    await Promise.all(
-      blobs.map(async (it) => {
-        await deleteFile(it.params.blobId)
-      })
-    )
-  } catch (err: any) {
-    Analytics.handleError(err)
-  }
 }
 
 async function attachApplets (
