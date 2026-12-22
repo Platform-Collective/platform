@@ -223,3 +223,25 @@ test('retains a late upload when the live editor saves during its transfer', asy
     box.$destroy()
   }
 })
+
+test('discards only the uploads that missed a deferred submission when the parent clears the draft', async () => {
+  const box = mountBox(true)
+  try {
+    await drop(box, [new File(['one'], 'submitted.txt')])
+    const [submitted] = box.getAttachments()
+    const operations = { addCollection: mockAddCollection } as Parameters<AttachmentStyledBox['createAttachments']>[1]
+    await box.createAttachments(undefined, operations)
+    await drop(box, [new File(['two'], 'late.txt')])
+    const late = box.getAttachments().find(({ name }) => name === 'late.txt')
+
+    box.removeDraft(false)
+
+    expect(mockAddCollection).toHaveBeenCalledTimes(1)
+    expect(late).toBeDefined()
+    expect(mockDeleteFile).toHaveBeenCalledTimes(1)
+    expect(mockDeleteFile).toHaveBeenCalledWith(late?.file)
+    expect(mockDeleteFile).not.toHaveBeenCalledWith(submitted.file)
+  } finally {
+    box.$destroy()
+  }
+})

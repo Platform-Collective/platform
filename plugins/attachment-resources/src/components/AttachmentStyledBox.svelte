@@ -120,6 +120,7 @@
   let destroyed = false
   let discardedDraft = false
   let savingAttachments: Promise<void[]> | undefined
+  let deferredSubmission = false
 
   $: draftKey && updateAttachments(objectId, $draftsStore[draftKey])
 
@@ -378,14 +379,16 @@
   })
 
   export function removeDraft(removeFiles: boolean) {
-    if (removeFiles) {
+    // When the parent clears a submitted draft, only files excluded from its transaction are provisional.
+    const discardPending = removeFiles || deferredSubmission
+    if (discardPending) {
       discardedDraft = true
       lifetime.abort()
     }
     if (draftKey) {
       DraftController.remove(draftKey)
     }
-    if (removeFiles) {
+    if (discardPending) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
         if (attachment !== undefined && !originalAttachments.has(p)) {
@@ -414,6 +417,7 @@
       return
     }
     saved = true
+    deferredSubmission = op !== undefined
     const promises: Array<Promise<void>> = []
     newAttachments.forEach((p) => {
       const attachment = attachments.get(p)
@@ -427,7 +431,7 @@
     savingAttachments = Promise.all(promises)
     try {
       await savingAttachments
-      removeDraft(false)
+      if (!deferredSubmission) removeDraft(false)
     } finally {
       savingAttachments = undefined
     }
