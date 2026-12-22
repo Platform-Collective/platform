@@ -175,14 +175,14 @@ const boardSource = readFileSync(board, 'utf8')
 const headerStart = boardSource.indexOf('<svelte:fragment slot="header"')
 const headerEnd = boardSource.indexOf('</svelte:fragment>', headerStart)
 const setAccentColor = /const setAccentColor = \([\s\S]*?\n {2}}\n/.exec(boardSource)?.[0]
-const readableTitle = /function readableTitle\([\s\S]*?\n {2}}\n/.exec(boardSource)?.[0]
-if (headerStart < 0 || headerEnd < headerStart || setAccentColor === undefined) {
+const uiImport = /^ {2}import \{[^}]+\} from '@hcengineering\/ui'$/m.exec(boardSource)?.[0]
+if (headerStart < 0 || headerEnd < headerStart || setAccentColor === undefined || uiImport === undefined) {
   throw new Error('The column header of the board is not where this test expects it')
 }
 const header = boardSource.slice(headerStart, headerEnd + '</svelte:fragment>'.length)
 const BoardHeader = evaluate(
   `<script lang="ts">
-  import { Button, IconAdd, Label, defaultBackground, getContrastColor, showPopup, themeStore } from '@hcengineering/ui'
+${uiImport}
   import CreateIssue from '../CreateIssue.svelte'
   import tracker from '../../plugin'
   import view from '@hcengineering/view'
@@ -196,7 +196,6 @@ const BoardHeader = evaluate(
   const currentSpace = undefined
   let accentColors = new Map()
   ${setAccentColor}
-${readableTitle ?? ''}
 </script>
 {#if true}
 ${header.replace(/^<svelte:fragment[^>]*>/, '').replace(/<\/svelte:fragment>$/, '')}
