@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { GROUP_INITIAL_SIZES, INITIAL_LIST_SIZES, autoLoadMore, getInitialListSize, getInitialRows } from '../list-auto-load'
+import {
+  GROUP_INITIAL_SIZES,
+  INITIAL_LIST_SIZES,
+  autoLoadMore,
+  getInitialListSize,
+  getInitialRows
+} from '../list-auto-load'
 
 describe('list pagination', () => {
   it('accepts configured page sizes and retains the calling view default for unsupported values', () => {
