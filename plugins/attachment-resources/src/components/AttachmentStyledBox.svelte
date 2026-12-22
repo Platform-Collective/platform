@@ -12,6 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 -->
+<script context="module" lang="ts">
+  interface DraftUploadOwner {
+    owner?: () => boolean
+    pending: number
+  }
+
+  const draftUploadOwners = new WeakMap<object, Map<string, DraftUploadOwner>>()
+</script>
+
 <script lang="ts">
   import { Attachment } from '@hcengineering/attachment'
   import {
@@ -43,6 +52,7 @@
   import { ButtonSize } from '@hcengineering/ui'
   import { type FileUploadCallbackParams, uploadFiles } from '@hcengineering/uploader'
   import { createEventDispatcher, onDestroy } from 'svelte'
+  import { get } from 'svelte/store'
 
   import attachment from '../plugin'
   import { confirmAttachmentUpload } from '../utils'
@@ -108,6 +118,10 @@
   let saved = false
 
   const client = getClient()
+  const owners = draftUploadOwners.get(client) ?? new Map<string, DraftUploadOwner>()
+  draftUploadOwners.set(client, owners)
+  let ownedDraft: string | undefined
+  let draftOwner: DraftUploadOwner | undefined
   const query = createQuery()
   let attachments: Map<Ref<Attachment>, Attachment> = new Map<Ref<Attachment>, Attachment>()
   let originalAttachments: Set<Ref<Attachment>> = new Set<Ref<Attachment>>()
@@ -124,6 +138,47 @@
   let deferredSubmission = false
 
   $: draftKey && updateAttachments(objectId, $draftsStore[draftKey])
+
+  $: setDraftOwner(shouldSaveDraft ? draftKey : undefined)
+
+  function removeUnusedOwner(key: string, entry: DraftUploadOwner): void {
+    if (entry.pending === 0 && entry.owner === undefined && owners.get(key) === entry) owners.delete(key)
+  }
+
+  function acceptsDraftUploads(): boolean {
+    return !destroyed && !discardedDraft && !deferredSubmission && savingAttachments === undefined
+  }
+
+  function setDraftOwner(key: string | undefined): void {
+    if (ownedDraft === key) return
+    if (ownedDraft !== undefined && draftOwner?.owner === acceptsDraftUploads) {
+      draftOwner.owner = undefined
+      removeUnusedOwner(ownedDraft, draftOwner)
+    }
+    ownedDraft = key
+    draftOwner = undefined
+    if (key !== undefined) {
+      draftOwner = owners.get(key) ?? { pending: 0 }
+      draftOwner.owner = acceptsDraftUploads
+      owners.set(key, draftOwner)
+    }
+  }
+
+  function trackDraftUpload(): { keep: () => boolean, merge: () => boolean, release: () => void } {
+    const key = ownedDraft
+    const owner = draftOwner
+    if (key !== undefined && owner !== undefined) owner.pending++
+    return {
+      keep: () => owner === undefined || (key !== undefined && owners.get(key) === owner && owner.owner?.() !== false),
+      merge: () => owner !== undefined && owner.owner !== acceptsDraftUploads,
+      release: () => {
+        if (key !== undefined && owner !== undefined) {
+          owner.pending--
+          removeUnusedOwner(key, owner)
+        }
+      }
+    }
+  }
 
   async function updateAttachments(
     objectId: Ref<Doc> | undefined,
@@ -167,7 +222,7 @@
   function confirmUpload(file: File): Promise<boolean> {
     const decision = decisions.then(async () => {
       if (lifetime.signal.aborted) return false
-      if (!(await confirmAttachmentUpload(file, attachments.values(), uploading.keys(), lifetime.signal))) {
+      if (!(await confirmAttachmentUpload(client, file, attachments.values(), uploading.keys(), lifetime.signal))) {
         return false
       }
       if (lifetime.signal.aborted) return false
@@ -212,17 +267,19 @@
     const canKeep = canKeepUpload()
     try {
       if (!(await confirmUpload(file))) return undefined
+      const draft = trackDraftUpload()
       try {
-        if (!canKeep()) return undefined
+        if (!canKeep() || !draft.keep()) return undefined
         const { uuid, metadata } = await uploadFile(file)
         await savingAttachments?.catch(() => {})
-        if (!canKeep()) {
+        if (!canKeep() || !draft.keep()) {
           await cleanupUploadedBlob(uuid)
           return undefined
         }
-        createAttachment(uuid, file.name, file, metadata)
-        return destroyed ? undefined : { file: uuid, type: file.type }
+        createAttachment(uuid, file.name, file, metadata, draft.merge())
+        return destroyed || draft.merge() ? undefined : { file: uuid, type: file.type }
       } finally {
+        draft.release()
         releaseUpload(file)
       }
     } catch (error) {
@@ -238,15 +295,20 @@
         if (await confirmUpload(file)) accepted.push(file)
       }
       if (accepted.length === 0 || !canKeep() || destroyed) return
-      await uploadFiles(accepted, {
-        confirmFileUploaded: async ({ uuid, name, file, metadata }: FileUploadCallbackParams, signal) => {
-          await savingAttachments?.catch(() => {})
-          if (signal.aborted || !canKeep() || space === undefined || objectId === undefined || _class === undefined)
-            return false
-          createAttachment(uuid, name, file, metadata)
-          return true
-        }
-      })
+      const draft = trackDraftUpload()
+      try {
+        await uploadFiles(accepted, {
+          confirmFileUploaded: async ({ uuid, name, file, metadata }: FileUploadCallbackParams, signal) => {
+            await savingAttachments?.catch(() => {})
+            if (signal.aborted || !canKeep() || !draft.keep() || space === undefined || objectId === undefined || _class === undefined)
+              return false
+            createAttachment(uuid, name, file, metadata, draft.merge())
+            return true
+          }
+        })
+      } finally {
+        draft.release()
+      }
     } catch (error) {
       await setPlatformStatus(unknownError(error))
     } finally {
@@ -254,12 +316,18 @@
     }
   }
 
-  function createAttachment(uuid: Ref<Blob>, name: string, file: FileOrBlob, metadata: BlobMetadata | undefined): void {
+  function createAttachment(
+    uuid: Ref<Blob>,
+    name: string,
+    file: FileOrBlob,
+    metadata: BlobMetadata | undefined,
+    mergeDraft: boolean
+  ): void {
     if (space === undefined || objectId === undefined || _class === undefined) return
     try {
       const _id: Ref<Attachment> = generateId()
 
-      attachments.set(_id, {
+      const doc: Attachment = {
         _id,
         _class: attachment.class.Attachment,
         collection: 'attachments',
@@ -274,8 +342,13 @@
         size: file.size,
         lastModified: file instanceof File ? file.lastModified : Date.now(),
         metadata
-      })
-
+      }
+      if (mergeDraft && draftKey !== undefined) {
+        const current = get(draftsStore)[draftKey] as Record<Ref<Attachment>, Attachment> | undefined
+        DraftController.save(draftKey, { ...current, [_id]: doc })
+        return
+      }
+      attachments.set(_id, doc)
       newAttachments.add(_id)
       attachments = attachments
       saved = false
@@ -368,6 +441,7 @@
 
   onDestroy(() => {
     destroyed = true
+    setDraftOwner(undefined)
     lifetime.abort()
     if (!saved && !shouldSaveDraft) {
       newAttachments.forEach((p) => {
@@ -384,6 +458,7 @@
     const discardPending = removeFiles || deferredSubmission
     if (discardPending) {
       discardedDraft = true
+      if (ownedDraft !== undefined && owners.get(ownedDraft) === draftOwner) owners.delete(ownedDraft)
       lifetime.abort()
     }
     if (draftKey) {

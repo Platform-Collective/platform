@@ -15,7 +15,7 @@
 //
 
 import { type Attachment } from '@hcengineering/attachment'
-import {
+import core, {
   type BlobMetadata,
   type Blob,
   type Class,
@@ -61,9 +61,14 @@ export async function handleUploadError (err: unknown): Promise<void> {
   await setPlatformStatus(unknownError(err))
 }
 
+function normalizeContentIdentifier (value: unknown): string | undefined {
+  return typeof value === 'string' ? value.trim().toLowerCase().replace(/^w\//, '').replace(/^"|"$/g, '') : undefined
+}
+
 export async function confirmAttachmentUpload (
+  client: Pick<Client, 'findAll'>,
   file: File,
-  existing: Iterable<Pick<Attachment, 'size' | 'metadata'>>,
+  existing: Iterable<Pick<Attachment, 'file' | 'size' | 'metadata'>>,
   pending: Iterable<File>,
   signal: AbortSignal
 ): Promise<boolean> {
@@ -73,13 +78,25 @@ export async function confirmAttachmentUpload (
     signal.throwIfAborted()
     if (digest === undefined) return true
 
-    let duplicate = Array.from(existing).some((item) => item.size === file.size && item.metadata?.sha256 === digest)
+    const candidates = Array.from(existing).filter((item) => item.size === file.size)
+    let duplicate = candidates.some((item) => normalizeContentIdentifier(item.metadata?.sha256) === digest)
     if (!duplicate) {
       for (const other of pending) {
         if (other.size === file.size && (await calculateContentSha256(other, signal)) === digest) {
           duplicate = true
           break
         }
+      }
+    }
+    if (!duplicate) {
+      const legacy = candidates.filter((item) => item.file !== '' && item.metadata?.sha256 === undefined)
+      if (legacy.length > 0) {
+        // Datalake derives its blob ETag from the first sixteen bytes of the SHA-256 digest.
+        const etag = digest.slice(0, 32).replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5')
+        const blobs = await client.findAll(core.class.Blob, { _id: { $in: [...new Set(legacy.map(({ file }) => file))] } })
+        duplicate = blobs.some((blob) =>
+          blob.size === file.size && [digest, etag].includes(normalizeContentIdentifier(blob.etag) ?? '')
+        )
       }
     }
     signal.throwIfAborted()
