@@ -530,7 +530,9 @@ const MAX_USER_PAGES = 200
 
 function isBitrixId (id: unknown): id is string | number {
   return (
-    (typeof id === 'string' || typeof id === 'number') && /^[1-9]\d*$/.test(String(id)) && Number.isSafeInteger(Number(id))
+    (typeof id === 'string' || typeof id === 'number') &&
+    /^[1-9]\d*$/.test(String(id)) &&
+    Number.isSafeInteger(Number(id))
   )
 }
 
@@ -901,11 +903,7 @@ async function performOrganizationContactSynchronization (
   }
 }
 
-async function isConfirmedFormerMember (
-  client: BitrixClient,
-  contactId: string,
-  companyId: string
-): Promise<boolean> {
+async function isConfirmedFormerMember (client: BitrixClient, contactId: string, companyId: string): Promise<boolean> {
   try {
     const response = await client.call('crm.contact.company.items.get', { id: contactId })
     return (
