@@ -632,6 +632,10 @@
     })
     if (
       !canSave ||
+      projectId === undefined ||
+      normalizeIssueTitle(object.title ?? '').length === 0 ||
+      object.status === undefined ||
+      kind === undefined ||
       currentProject?._id !== projectId ||
       _space !== projectId ||
       box !== descriptionBox ||
