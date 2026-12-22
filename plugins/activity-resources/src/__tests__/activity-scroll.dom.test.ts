@@ -283,11 +283,11 @@ function openFeed (): HTMLElement {
   return element
 }
 
-function publishComments (): void {
+function publishComments (count = 20): void {
   const requests = mockQueries.flatMap((query) => query.requests)
   const request = requests.reverse().find(({ _class }) => _class === activity.class.ActivityMessage)
   if (request === undefined) throw new Error('The feed did not ask for messages')
-  request.callback(comments(20))
+  request.callback(comments(count))
 }
 
 function isHighlighted (id: string): boolean | undefined {
@@ -433,6 +433,72 @@ function openIssue (issue: string, message?: Ref<ActivityMessage>): void {
 }
 
 describe('the activity feed in the mobile panel', () => {
+  it('focuses the unread Inbox target once when its page arrives after the first page', async () => {
+    jest.useFakeTimers()
+    openIssue('WS-7')
+    const scroller = openMobilePanel()
+    await settle()
+    publishComments(2)
+    await settle()
+
+    messageInFocus.set(TARGET)
+    openIssue('WS-7', TARGET)
+    await settle()
+    expect(mockScrolledIntoView).toHaveLength(0)
+
+    publishComments()
+    await settle()
+    jest.advanceTimersByTime(150)
+    await settle()
+
+    const target = scroller.querySelector(`#${TARGET}`)
+    expect(target).toBe(document.activeElement)
+    expect(isHighlighted(TARGET)).toBe(true)
+    expect(mockScrolledIntoView).toEqual([target])
+
+    scroller.scrollTop = 240
+    scroller.dispatchEvent(new Event('wheel'))
+    openIssue('issue', TARGET)
+    mockLocation.set({ ...get(mockLocation), query: { message: TARGET, context: 'inbox-context' } })
+    publishComments()
+    await settle()
+    jest.advanceTimersByTime(300)
+
+    expect(mockScrolledIntoView).toEqual([target])
+    expect(scroller.scrollTop).toBe(240)
+  })
+
+  it('focuses the latest Inbox item and restores the previous target on back navigation', async () => {
+    jest.useFakeTimers()
+    openIssue('WS-7', TARGET)
+    const scroller = openMobilePanel()
+    await settle()
+    publishComments(2)
+    await settle()
+
+    openIssue('WS-7', OTHER_TARGET)
+    await settle()
+    publishComments()
+    await settle()
+    jest.advanceTimersByTime(150)
+    await settle()
+
+    const first = scroller.querySelector(`#${TARGET}`)
+    const second = scroller.querySelector(`#${OTHER_TARGET}`)
+    expect(second).toBe(document.activeElement)
+    expect(mockScrolledIntoView).toEqual([second])
+    expect(isHighlighted(TARGET)).toBe(false)
+
+    clearMessageInLocation()
+    await settle()
+    expect(second).toBe(document.activeElement)
+
+    openIssue('WS-7', TARGET)
+    await settle()
+    expect(first).toBe(document.activeElement)
+    expect(mockScrolledIntoView).toEqual([second, first])
+  })
+
   it('scrolls to linked messages on first open and after switching issues', async () => {
     jest.useFakeTimers()
     openIssue('WS-7', TARGET)
