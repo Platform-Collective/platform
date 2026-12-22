@@ -40,8 +40,7 @@ export function columnKey (field: string | BuildModelKey): string {
 export function listColumns (model: AttributeModel[], groupByKey: string | undefined): AttributeModel[] {
   return model.filter(
     (field) =>
-      field.displayProps?.grow !== true &&
-      (groupByKey === undefined || field.displayProps?.excludeByKey !== groupByKey)
+      field.displayProps?.grow !== true && (groupByKey === undefined || field.displayProps?.excludeByKey !== groupByKey)
   )
 }
 
