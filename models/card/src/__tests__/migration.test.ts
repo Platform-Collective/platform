@@ -235,20 +235,42 @@ describe('removeDanglingViewletTxes', () => {
     return tx as TxCUD<Viewlet>
   }
 
+  const matches = (tx: TxCUD<Viewlet>, query: Record<string, any>): boolean =>
+    Object.entries(query).every(([key, expected]) => {
+      const value = (tx as any)[key]
+      return Array.isArray(expected?.$in) ? expected.$in.includes(value) : value === expected
+    })
+
+  // Keeps the stored txes, so a test can run the step again. A page may hold more txes than requested, as on PostgreSQL.
   const migrationClient = (
-    txes: Array<TxCUD<Viewlet>>,
-    inModel: Array<Viewlet['_id']>
-  ): { client: MigrationClient, deleteMany: jest.Mock } => {
+    stored: Array<TxCUD<Viewlet>>,
+    inModel: Array<Viewlet['_id']>,
+    pageSize?: number
+  ): { client: MigrationClient, stored: () => Array<TxCUD<Viewlet>>, deleteMany: jest.Mock, close: jest.Mock } => {
+    let txes = [...stored]
     const model: Partial<ModelDb> = {
       findObject: jest.fn().mockImplementation((_id: Viewlet['_id']) => (inModel.includes(_id) ? {} : undefined))
     }
-    const deleteMany = jest.fn().mockResolvedValue(undefined)
+    const deleteMany = jest.fn().mockImplementation(async (_domain, query) => {
+      txes = txes.filter((tx) => !matches(tx, query))
+    })
+    const close = jest.fn().mockResolvedValue(undefined)
     const client: Partial<MigrationClient> = {
-      find: jest.fn().mockResolvedValue(txes),
+      find: jest.fn().mockImplementation(async (_domain, query) => txes.filter((tx) => matches(tx, query))),
+      traverse: jest.fn().mockImplementation(async (_domain, query) => {
+        const found = txes.filter((tx) => matches(tx, query))
+        return {
+          next: async (count: number) => {
+            const page = found.splice(0, pageSize ?? count)
+            return page.length > 0 ? page : null
+          },
+          close
+        }
+      }),
       deleteMany,
       model: model as ModelDb
     }
-    return { client: client as MigrationClient, deleteMany }
+    return { client: client as MigrationClient, stored: () => txes, deleteMany, close }
   }
 
   it('removes only the txes that match no viewlet', async () => {
@@ -256,9 +278,7 @@ describe('removeDanglingViewletTxes', () => {
     const removed = workspaceViewletId()
     const danglingUpdate = viewletTx(core.class.TxUpdateDoc, workspaceViewletId())
     const danglingRemove = viewletTx(core.class.TxRemoveDoc, workspaceViewletId())
-    const txes = [
-      danglingUpdate,
-      danglingRemove,
+    const kept = [
       // The model defines the viewlet.
       viewletTx(core.class.TxUpdateDoc, modelViewletId),
       // The workspace created the viewlet.
@@ -269,26 +289,74 @@ describe('removeDanglingViewletTxes', () => {
       viewletTx(core.class.TxUpdateDoc, removed),
       viewletTx(core.class.TxRemoveDoc, removed)
     ]
-    const { client, deleteMany } = migrationClient(txes, [modelViewletId, created])
+    const { client, stored, close } = migrationClient(
+      [danglingUpdate, danglingRemove, ...kept],
+      [modelViewletId, created]
+    )
 
     await removeDanglingViewletTxes(client)
 
-    expect(client.find).toHaveBeenCalledWith(DOMAIN_MODEL_TX, { objectClass: view.class.Viewlet })
-    expect(deleteMany).toHaveBeenCalledTimes(1)
-    expect(deleteMany).toHaveBeenCalledWith(DOMAIN_MODEL_TX, {
-      _id: { $in: [danglingUpdate._id, danglingRemove._id] }
-    })
+    expect(client.traverse).toHaveBeenCalledWith(
+      DOMAIN_MODEL_TX,
+      expect.objectContaining({ objectClass: view.class.Viewlet })
+    )
+    expect(stored()).toEqual(kept)
+    expect(close).toHaveBeenCalledTimes(1)
   })
 
-  it('removes a large number of txes in batches', async () => {
+  it('keeps the removal of a built-in viewlet', async () => {
+    // The removal is already applied, so the model has neither viewlet.
+    const txes = [
+      viewletTx(core.class.TxUpdateDoc, modelViewletId),
+      viewletTx(core.class.TxRemoveDoc, modelViewletId),
+      viewletTx(core.class.TxRemoveDoc, 'tracker:viewlet:IssueList' as Viewlet['_id'])
+    ]
+    const { client, stored } = migrationClient(txes, [])
+
+    await removeDanglingViewletTxes(client)
+
+    expect(stored()).toEqual(txes)
+  })
+
+  it('finds a create that is not on the page of its update', async () => {
+    const removed = workspaceViewletId()
+    const dangling = [
+      viewletTx(core.class.TxUpdateDoc, workspaceViewletId()),
+      viewletTx(core.class.TxUpdateDoc, workspaceViewletId())
+    ]
+    const kept = [viewletTx(core.class.TxRemoveDoc, removed), viewletTx(core.class.TxCreateDoc, removed)]
+    const { client, stored } = migrationClient([...dangling, ...kept], [], 1)
+
+    await removeDanglingViewletTxes(client)
+
+    expect(stored()).toEqual(kept)
+  })
+
+  it('caps a delete when a page is larger than requested', async () => {
     const txes = Array.from({ length: 1201 }, () => viewletTx(core.class.TxUpdateDoc, workspaceViewletId()))
-    const { client, deleteMany } = migrationClient(txes, [])
+    const { client, stored, deleteMany } = migrationClient(txes, [], 1000)
 
     await removeDanglingViewletTxes(client)
 
     const batches: Array<Array<TxCUD<Viewlet>['_id']>> = deleteMany.mock.calls.map((call) => call[1]._id.$in)
     expect(batches.map((batch) => batch.length)).toEqual([500, 500, 201])
-    expect(batches.flat()).toEqual(txes.map((tx) => tx._id))
+    expect(stored()).toEqual([])
+  })
+
+  it('completes on a retry after an interrupted run', async () => {
+    const removed = workspaceViewletId()
+    const kept = [viewletTx(core.class.TxCreateDoc, removed), viewletTx(core.class.TxRemoveDoc, removed)]
+    const dangling = Array.from({ length: 700 }, () => viewletTx(core.class.TxUpdateDoc, workspaceViewletId()))
+    const { client, stored, deleteMany, close } = migrationClient([...dangling, ...kept], [])
+    const deleteStored = deleteMany.getMockImplementation() as jest.Mock
+    deleteMany.mockImplementationOnce(deleteStored).mockRejectedValueOnce(new Error('connection lost'))
+
+    await expect(removeDanglingViewletTxes(client)).rejects.toThrow('connection lost')
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(stored()).toHaveLength(200 + kept.length)
+
+    await removeDanglingViewletTxes(client)
+    expect(stored()).toEqual(kept)
   })
 
   it('does not write when nothing dangles', async () => {

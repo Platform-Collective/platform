@@ -17,6 +17,7 @@ import cardPlugin, { cardId, DOMAIN_CARD, type Card, type Role } from '@hcengine
 import core, {
   DOMAIN_MODEL,
   DOMAIN_MODEL_TX,
+  isId,
   SortingOrder,
   TxOperations,
   type Class,
@@ -482,12 +483,16 @@ function extractObjectData<T extends Doc> (doc: T): Data<T> {
 const danglingTxBatchSize = 500
 
 /**
- * Removes the stored viewlet txes that match no document: neither the model nor the workspace
- * has ever created their viewlet.
+ * Removes the stored updates and removals of viewlets with a generated id that match no document:
+ * neither the model nor the workspace has ever created their viewlet.
  *
  * Upgrade steps and triggers used to store updates of model viewlets under generated ids. The
  * workspace service and the transactor each get their own, and every release changes them, so such
  * an update is skipped with a warning on every model load.
+ *
+ * Txes of viewlets with a named id are kept. The model may define such a viewlet even when it is
+ * not found here: that is how a built-in view deleted in the workspace looks, and without the
+ * stored removal the view would come back.
  *
  * This covers the viewlets of every plugin, not only of card types: an update does not say what its
  * viewlet was attached to. Nothing is lost, an update of a viewlet without a stable id does not
@@ -496,21 +501,38 @@ const danglingTxBatchSize = 500
  * @internal Exported for tests.
  */
 export async function removeDanglingViewletTxes (client: MigrationClient): Promise<void> {
-  const txes = await client.find<TxCUD<Viewlet>>(DOMAIN_MODEL_TX, { objectClass: view.class.Viewlet })
-  // A viewlet created and later removed in the workspace is not in the model either, keep its history.
-  const created = new Set(txes.filter((tx) => tx._class === core.class.TxCreateDoc).map((tx) => tx.objectId))
-  const dangling = txes
-    .filter(
-      (tx) =>
-        tx._class !== core.class.TxCreateDoc &&
-        !created.has(tx.objectId) &&
-        client.model.findObject(tx.objectId) === undefined
-    )
-    .map((tx) => tx._id)
-  for (let i = 0; i < dangling.length; i += danglingTxBatchSize) {
-    await client.deleteMany<TxCUD<Viewlet>>(DOMAIN_MODEL_TX, {
-      _id: { $in: dangling.slice(i, i + danglingTxBatchSize) }
-    })
+  const iterator = await client.traverse<TxCUD<Viewlet>>(DOMAIN_MODEL_TX, {
+    objectClass: view.class.Viewlet,
+    _class: { $in: [core.class.TxUpdateDoc, core.class.TxRemoveDoc] }
+  })
+  try {
+    while (true) {
+      const page = await iterator.next(danglingTxBatchSize)
+      if (page == null || page.length === 0) break
+      const candidates = page.filter((tx) => isId(tx.objectId) && client.model.findObject(tx.objectId) === undefined)
+      if (candidates.length === 0) continue
+
+      // A viewlet created and later removed in the workspace is not in the model either, keep its history.
+      const creates = await client.find<TxCUD<Viewlet>>(
+        DOMAIN_MODEL_TX,
+        {
+          objectClass: view.class.Viewlet,
+          _class: core.class.TxCreateDoc,
+          objectId: { $in: Array.from(new Set(candidates.map((tx) => tx.objectId))) }
+        },
+        { projection: { objectId: 1 } }
+      )
+      const created = new Set(creates.map((tx) => tx.objectId))
+      const dangling = candidates.filter((tx) => !created.has(tx.objectId)).map((tx) => tx._id)
+      // An adapter may return more txes than requested.
+      for (let i = 0; i < dangling.length; i += danglingTxBatchSize) {
+        await client.deleteMany<TxCUD<Viewlet>>(DOMAIN_MODEL_TX, {
+          _id: { $in: dangling.slice(i, i + danglingTxBatchSize) }
+        })
+      }
+    }
+  } finally {
+    await iterator.close()
   }
 }
 
