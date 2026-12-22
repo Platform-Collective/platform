@@ -58,7 +58,7 @@ test.describe('Unsaved changes in a document', () => {
 
   test('text typed without a connection survives an attempt to reload', async ({ page }) => {
     test.setTimeout(180000)
-    const notice = page.getByTestId('changes-not-saved')
+    const notice = page.locator('[data-id="changes-not-saved"]')
     await setOnline(false)
     await content.inputContent().pressSequentially(words)
     await expect(notice).toBeVisible({ timeout: 15000 })
@@ -95,7 +95,7 @@ test.describe('Unsaved changes in a document', () => {
     await content.inputContent().click()
     await setOnline(false)
     await page.waitForTimeout(7000)
-    await expect(page.getByTestId('changes-not-saved')).toHaveCount(0)
+    await expect(page.locator('[data-id="changes-not-saved"]')).toHaveCount(0)
     await page.reload()
     expect(dialogs).toEqual([])
   })

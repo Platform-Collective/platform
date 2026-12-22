@@ -533,7 +533,7 @@
   </div>
 
   {#if $saveDelayed === true}
-    <div class="not-saved no-print" role="status" data-testid="changes-not-saved">
+    <div class="not-saved no-print" role="status" data-id="changes-not-saved">
       <Label label={$saveRefused === true ? plugin.string.ChangesRefused : plugin.string.ChangesNotSavedYet} />
     </div>
   {/if}
