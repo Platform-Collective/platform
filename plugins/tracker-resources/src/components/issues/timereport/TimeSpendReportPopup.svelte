@@ -28,6 +28,7 @@
   import TimeReportDayDropdown from './TimeReportDayDropdown.svelte'
   import { saveTimeSpendReport } from './create-time-spend-report'
   import type { IssueTimerWarning } from './issue-timer'
+  import { isValidTimeSpendReportValue } from './time-report-validation'
 
   export let issue: Issue | undefined = undefined
   export let issueId: Ref<Issue> | undefined = issue?._id
@@ -77,7 +78,7 @@
     })
   }
 
-  $: canSave = Number.isFinite(data.value) && data.value !== 0 && space !== undefined && issueId !== undefined
+  $: canSave = isValidTimeSpendReportValue(data.value) && space !== undefined && issueId !== undefined
 </script>
 
 <Card
