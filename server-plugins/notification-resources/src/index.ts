@@ -83,9 +83,20 @@ import {
   replaceAll,
   updateNotifyContextsSpace
 } from './utils'
-import { mailTranslationLanguage } from './mail-language'
 import { getTranslatedNotificationContent } from './notification-content'
 import { notificationMailMarkupToText } from './notification-mail-markup'
+
+/** Returns the notification mail catalog for a supported recipient preference. */
+export function mailTranslationLanguage (preference?: string): 'en' | 'de' | undefined {
+  if (typeof preference !== 'string' || preference.trim() === '') return
+  try {
+    const { language } = new Intl.Locale(preference.trim())
+    if (language === 'en' || language === 'de') return language
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+  }
+  return undefined
+}
 
 export async function getCommonNotificationTxes (
   ctx: MeasureContext,
@@ -1560,7 +1571,6 @@ async function OnDocRemove (txes: TxCUD<Doc>[], control: TriggerControl): Promis
 
 export { getTranslatedNotificationContent } from './notification-content'
 export { notificationMailMarkupToText } from './notification-mail-markup'
-export { mailTranslationLanguage } from './mail-language'
 export * from './push'
 export * from './types'
 export * from './utils'
