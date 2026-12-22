@@ -75,6 +75,15 @@
     "PushNotSupported": "此浏览器不支持",
     "PushDenied": "通知已在浏览器设置中被屏蔽",
     "WorkspaceDefaults": "工作区默认设置",
+    "WorkspaceDefault": "工作区默认值",
+    "Personal": "个人设置",
+    "ModelDefault": "默认",
+    "OnlyChangedNotifications": "仅显示与默认值不同的项",
+    "ResetToWorkspaceDefault": "恢复工作区默认值",
+    "ResetNotificationGroup": "恢复默认设置",
+    "ResetNotificationGroupConfirmation": "将此页面的通知设置恢复为默认值？",
+    "ResetAllNotificationSettings": "重置所有通知设置",
+    "ResetAllNotificationSettingsConfirmation": "将已保存的 {count} 项通知设置恢复为默认值？",
     "WorkspaceDefaultsDescription": "这些设置适用于工作区中所有未自行更改它们的用户。用户仍可在自己的设置中覆盖它们。之前已在自己的设置中更改过某个通知的用户，将保留其对该通知的自定义值。"
   }
 }

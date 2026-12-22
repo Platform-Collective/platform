@@ -75,6 +75,15 @@
     "PushNotSupported": "Not supported by this browser",
     "PushDenied": "Notifications are blocked in browser settings",
     "WorkspaceDefaults": "Workspace defaults",
+    "WorkspaceDefault": "Workspace default",
+    "Personal": "Personal",
+    "ModelDefault": "Default",
+    "OnlyChangedNotifications": "Only changed from default",
+    "ResetToWorkspaceDefault": "Reset to workspace default",
+    "ResetNotificationGroup": "Reset to defaults",
+    "ResetNotificationGroupConfirmation": "Reset the notification settings on this page to their defaults?",
+    "ResetAllNotificationSettings": "Reset all notification settings",
+    "ResetAllNotificationSettingsConfirmation": "Reset {count} saved notification settings to their defaults?",
     "WorkspaceDefaultsDescription": "These settings apply to all users of the workspace who have not changed them themselves. Users can still override them in their own settings. Users who changed a notification in their own settings before keep their own value for it."
   }
 }

@@ -75,6 +75,15 @@
     "PushNotSupported": "Nieobsługiwane przez tę przeglądarkę",
     "PushDenied": "Powiadomienia są zablokowane w ustawieniach przeglądarki",
     "WorkspaceDefaults": "Domyślne ustawienia obszaru roboczego",
+    "WorkspaceDefault": "Domyślne ustawienie przestrzeni roboczej",
+    "Personal": "Ustawienie osobiste",
+    "ModelDefault": "Ustawienie domyślne",
+    "OnlyChangedNotifications": "Tylko wartości inne niż domyślne",
+    "ResetToWorkspaceDefault": "Przywróć domyślne ustawienie przestrzeni roboczej",
+    "ResetNotificationGroup": "Przywróć ustawienia domyślne",
+    "ResetNotificationGroupConfirmation": "Przywrócić domyślne ustawienia powiadomień na tej stronie?",
+    "ResetAllNotificationSettings": "Zresetuj wszystkie ustawienia powiadomień",
+    "ResetAllNotificationSettingsConfirmation": "Przywrócić domyślne wartości zapisanych ustawień powiadomień ({count})?",
     "WorkspaceDefaultsDescription": "Te ustawienia dotyczą wszystkich użytkowników obszaru roboczego, którzy sami ich nie zmienili. Użytkownicy nadal mogą je zastąpić we własnych ustawieniach. Użytkownicy, którzy wcześniej zmienili powiadomienie we własnych ustawieniach, zachowują dla niego własną wartość."
   }
 }

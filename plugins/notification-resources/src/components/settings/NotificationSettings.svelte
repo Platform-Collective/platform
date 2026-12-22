@@ -23,9 +23,10 @@
     WorkspaceNotificationTypeSetting
   } from '@hcengineering/notification'
   import { getResource } from '@hcengineering/platform'
-  import { getClient, isDisabled } from '@hcengineering/presentation'
+  import { getClient, isDisabled, MessageBox } from '@hcengineering/presentation'
   import {
     Breadcrumb,
+    Button,
     defineSeparators,
     getCurrentResolvedLocation,
     Header,
@@ -38,11 +39,13 @@
     resolvedLocationStore,
     Scroller,
     Separator,
+    showPopup,
     twoPanelsSeparators
   } from '@hcengineering/ui'
 
   import notification from '../../plugin'
   import NotificationGroupSetting from './NotificationGroupSetting.svelte'
+  import { resetNotificationOverrides } from './reset-notification-overrides'
   import { providersSettings, typesSettings, workspaceTypesSettings } from '../../utils'
 
   const client = getClient()
@@ -57,6 +60,30 @@
   // Only workspace owners may edit workspace-wide defaults (enforced on the server as well)
   const isOwner = hasAccountRole(getCurrentAccount(), AccountRole.Owner)
   let workspaceMode = false
+  let resetting = false
+
+  $: allOverrides = [...$typesSettings, ...$providersSettings]
+  $: isGeneralPreferences = currentPreferenceGroup?.presenter === notification.component.GeneralPreferencesGroup
+
+  function confirmReset(all: boolean): void {
+    const label = all ? notification.string.ResetAllNotificationSettings : notification.string.ResetNotificationGroup
+    showPopup(MessageBox, {
+      label,
+      message: all
+        ? notification.string.ResetAllNotificationSettingsConfirmation
+        : notification.string.ResetNotificationGroupConfirmation,
+      params: { count: all ? allOverrides.length : $providersSettings.length },
+      action: async () => {
+        if (resetting || workspaceMode || (!all && !isGeneralPreferences)) return
+        resetting = true
+        try {
+          await resetNotificationOverrides(client, all ? allOverrides : $providersSettings)
+        } finally {
+          resetting = false
+        }
+      }
+    })
+  }
 
   let isProviderSettingLoading = true
   let isTypeSettingLoading = true
@@ -141,6 +168,13 @@
       isCurrent
     />
     <svelte:fragment slot="actions">
+      {#if !workspaceMode && !loading && allOverrides.length > 0}
+        <Button
+          label={notification.string.ResetAllNotificationSettings}
+          disabled={resetting}
+          on:click={() => confirmReset(true)}
+        />
+      {/if}
       {#if isOwner}
         <ModernToggle
           size="small"
@@ -199,11 +233,20 @@
               </div>
             {/if}
             {#if group}
-              <NotificationGroupSetting {group} {settings} {workspaceSettings} {workspaceMode} />
+              <NotificationGroupSetting {group} {settings} {workspaceSettings} {workspaceMode} bind:resetting />
             {/if}
             {#if currentPreferenceGroup && !workspaceMode}
               {#await getResource(currentPreferenceGroup.presenter) then presenter}
                 <svelte:component this={presenter} />
+                {#if isGeneralPreferences && $providersSettings.length > 0}
+                  <div class="mt-4">
+                    <Button
+                      label={notification.string.ResetNotificationGroup}
+                      disabled={resetting}
+                      on:click={() => confirmReset(false)}
+                    />
+                  </div>
+                {/if}
               {/await}
             {/if}
           {/if}

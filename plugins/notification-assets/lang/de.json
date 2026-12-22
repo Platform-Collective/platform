@@ -75,6 +75,15 @@
     "PushNotSupported": "Von diesem Browser nicht unterstützt",
     "PushDenied": "Benachrichtigungen sind in den Browsereinstellungen blockiert",
     "WorkspaceDefaults": "Workspace-Standards",
+    "WorkspaceDefault": "Arbeitsbereichsstandard",
+    "Personal": "Persönlich",
+    "ModelDefault": "Vorgabe",
+    "OnlyChangedNotifications": "Nur vom Standard abweichende",
+    "ResetToWorkspaceDefault": "Auf Arbeitsbereichsstandard zurücksetzen",
+    "ResetNotificationGroup": "Auf Standard zurücksetzen",
+    "ResetNotificationGroupConfirmation": "Die Benachrichtigungseinstellungen auf dieser Seite auf Standard zurücksetzen?",
+    "ResetAllNotificationSettings": "Alle Benachrichtigungen zurücksetzen",
+    "ResetAllNotificationSettingsConfirmation": "{count} gespeicherte Benachrichtigungseinstellungen auf ihre Vorgaben zurücksetzen?",
     "WorkspaceDefaultsDescription": "Diese Einstellungen gelten für alle Benutzer des Workspaces, die sie nicht selbst geändert haben. Benutzer können sie in ihren eigenen Einstellungen weiterhin überschreiben. Benutzer, die eine Benachrichtigung früher in ihren eigenen Einstellungen geändert haben, behalten dafür ihren eigenen Wert."
   }
 }
