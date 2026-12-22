@@ -123,8 +123,8 @@ export function sortProjects (
   if (key === 'totalIssues' || key === 'lastActivity') {
     function metric (project: Project): number | undefined {
       const summary = summaries?.get(project._id)
-      if (summary?.state !== 'exact') return undefined
-      return key === 'totalIssues' ? summary.count : (summary.timestamp ?? 0)
+      if (key === 'totalIssues') return summary?.state === 'exact' ? summary.count : undefined
+      return summary?.timestamp ?? (summary?.state === 'exact' ? 0 : undefined)
     }
     return [...projects].sort((left, right) => {
       const a = metric(left)

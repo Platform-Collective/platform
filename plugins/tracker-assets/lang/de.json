@@ -368,7 +368,6 @@
     "TotalIssues": "Issues gesamt",
     "TotalIssuesExactTooltip": "Issues in diesem Projekt",
     "ProjectIssuesNotVisible": "Nur Mitglieder sehen die Vorgänge dieses Projekts",
-    "IssueMetricsLimited": "Zu viele Vorgänge. Grenzen Sie die Projektliste ein.",
     "IssueSummaryFailed": "Aufgabendaten konnten nicht geladen werden. Kehren Sie zum Tab zurück, um es erneut zu versuchen.",
     "NoIssues": "Keine Aufgaben",
     "IssueNotificationTitle": "{issueTitle}",

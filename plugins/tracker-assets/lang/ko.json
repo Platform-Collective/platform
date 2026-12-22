@@ -304,7 +304,6 @@
     "TotalIssues": "전체 이슈",
     "TotalIssuesExactTooltip": "이 프로젝트의 이슈",
     "ProjectIssuesNotVisible": "이 프로젝트의 이슈는 멤버만 볼 수 있습니다",
-    "IssueMetricsLimited": "이슈가 너무 많습니다. 프로젝트 목록을 좁혀 주세요.",
     "IssueSummaryFailed": "이슈 데이터를 불러오지 못했습니다. 탭으로 돌아가 다시 시도하세요.",
     "NoIssues": "이슈 없음",
     "IssueNotificationTitle": "{issueTitle}",

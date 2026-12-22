@@ -320,7 +320,6 @@
     "TotalIssues": "Issue totali",
     "TotalIssuesExactTooltip": "Issue in questo progetto",
     "ProjectIssuesNotVisible": "Solo i membri possono vedere le issue di questo progetto",
-    "IssueMetricsLimited": "Troppe issue. Restringi l’elenco dei progetti.",
     "IssueSummaryFailed": "Impossibile caricare i dati delle issue. Torna alla scheda per riprovare.",
     "NoIssues": "Nessuna issue",
     "IssueNotificationTitle": "{issueTitle}",

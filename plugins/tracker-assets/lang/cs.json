@@ -327,7 +327,6 @@
     "TotalIssues": "Úkoly celkem",
     "TotalIssuesExactTooltip": "Úkoly v tomto projektu",
     "ProjectIssuesNotVisible": "Úkoly tohoto projektu vidí pouze členové",
-    "IssueMetricsLimited": "Příliš mnoho úkolů. Zpřesněte seznam projektů.",
     "IssueSummaryFailed": "Data úkolů se nepodařilo načíst. Vraťte se na kartu a zkuste to znovu.",
     "NoIssues": "Žádné úkoly",
     "IssueNotificationTitle": "{issueTitle}",

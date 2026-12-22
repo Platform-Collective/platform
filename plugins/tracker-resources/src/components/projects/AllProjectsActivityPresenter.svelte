@@ -8,7 +8,7 @@
 
   export let summary: ProjectIssueSummary | undefined = undefined
 
-  $: timestamp = summary?.state === 'exact' ? summary.timestamp : undefined
+  $: timestamp = summary?.timestamp
   $: date = timestamp === undefined ? undefined : new Date(timestamp)
   $: language = $themeStore.language || undefined
   $: tooltipLabel =
@@ -16,13 +16,11 @@
       ? getEmbeddedLabel(date.toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }))
       : summary?.state === 'hidden'
         ? tracker.string.ProjectIssuesNotVisible
-        : summary?.state === 'limited'
-          ? tracker.string.IssueMetricsLimited
-          : summary?.state === 'error'
-            ? tracker.string.IssueSummaryFailed
-            : summary?.state === 'exact'
-              ? undefined
-              : view.string.Loading
+        : summary?.state === 'error'
+          ? tracker.string.IssueSummaryFailed
+          : summary?.state === 'exact'
+            ? undefined
+            : view.string.Loading
 </script>
 
 <span class="activity" data-testid="project-last-activity" use:tooltip={{ label: tooltipLabel }}>

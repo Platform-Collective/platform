@@ -320,7 +320,6 @@
     "TotalIssues": "Issue 総数",
     "TotalIssuesExactTooltip": "このプロジェクトの Issue",
     "ProjectIssuesNotVisible": "このプロジェクトの課題はメンバーのみが閲覧できます",
-    "IssueMetricsLimited": "課題が多すぎます。プロジェクト一覧を絞り込んでください。",
     "IssueSummaryFailed": "Issue データを読み込めませんでした。タブに戻って再試行してください。",
     "NoIssues": "Issue なし",
     "IssueNotificationTitle": "{issueTitle}",

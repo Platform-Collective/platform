@@ -337,7 +337,6 @@
     "TotalIssues": "Issue 总数",
     "TotalIssuesExactTooltip": "此项目中的 Issue",
     "ProjectIssuesNotVisible": "仅项目成员可查看此项目中的事项",
-    "IssueMetricsLimited": "事项过多。请缩小项目列表范围。",
     "IssueSummaryFailed": "无法加载 Issue 数据。请返回此标签页重试。",
     "NoIssues": "没有 Issue",
     "IssueNotificationTitle": "{issueTitle}",

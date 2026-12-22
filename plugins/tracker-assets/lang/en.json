@@ -354,7 +354,6 @@
     "TotalIssues": "Total issues",
     "TotalIssuesExactTooltip": "Issues in this project",
     "ProjectIssuesNotVisible": "Only members see the issues of this project",
-    "IssueMetricsLimited": "Too many issues. Narrow the project list to load these metrics.",
     "IssueSummaryFailed": "Issue data could not be loaded. Return to the tab to try again.",
     "NoIssues": "No issues",
     "IssueNotificationTitle": "{issueTitle}",

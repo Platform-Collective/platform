@@ -221,8 +221,10 @@
     if (summaryTimer !== undefined) clearTimeout(summaryTimer)
     const generation = ++summaryGeneration
     const isCurrent = (): boolean => generation === summaryGeneration
-    const summaries = await loadProjectIssueSummaries(client, summaryIds, isCurrent)
-    if (isCurrent()) issueSummaries = summaries
+    function publish(summaries: Map<Ref<Project>, ProjectIssueSummary>): void {
+      if (isCurrent()) issueSummaries = summaries
+    }
+    publish(await loadProjectIssueSummaries(client, summaryIds, isCurrent, undefined, publish))
   }
 
   function issueSummary(

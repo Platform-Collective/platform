@@ -320,7 +320,6 @@
     "TotalIssues": "Total des tickets",
     "TotalIssuesExactTooltip": "Tickets de ce projet",
     "ProjectIssuesNotVisible": "Seuls les membres peuvent voir les tickets de ce projet",
-    "IssueMetricsLimited": "Trop de tickets. Réduisez la liste des projets.",
     "IssueSummaryFailed": "Impossible de charger les données des tickets. Revenez à l’onglet pour réessayer.",
     "NoIssues": "Aucun ticket",
     "IssueNotificationTitle": "{issueTitle}",

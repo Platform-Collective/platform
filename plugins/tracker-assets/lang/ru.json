@@ -354,7 +354,6 @@
     "TotalIssues": "Всего задач",
     "TotalIssuesExactTooltip": "Задачи в этом проекте",
     "ProjectIssuesNotVisible": "Задачи этого проекта видны только участникам",
-    "IssueMetricsLimited": "Слишком много задач. Сузьте список проектов.",
     "IssueSummaryFailed": "Не удалось загрузить данные задач. Вернитесь на вкладку, чтобы повторить попытку.",
     "NoIssues": "Нет задач",
     "IssueNotificationTitle": "{issueTitle}",

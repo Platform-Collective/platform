@@ -12,11 +12,9 @@
       ? tracker.string.TotalIssuesExactTooltip
       : summary?.state === 'hidden'
         ? tracker.string.ProjectIssuesNotVisible
-        : summary?.state === 'limited'
-          ? tracker.string.IssueMetricsLimited
-          : summary?.state === 'error'
-            ? tracker.string.IssueSummaryFailed
-            : view.string.Loading
+        : summary?.state === 'error'
+          ? tracker.string.IssueSummaryFailed
+          : view.string.Loading
 </script>
 
 <span class="total-issues" data-testid="project-total-issues" use:tooltip={{ label: tooltipLabel }}>

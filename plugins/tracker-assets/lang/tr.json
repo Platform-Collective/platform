@@ -337,7 +337,6 @@
     "TotalIssues": "Toplam iş",
     "TotalIssuesExactTooltip": "Bu projedeki işler",
     "ProjectIssuesNotVisible": "Bu projenin işlerini yalnızca üyeler görebilir",
-    "IssueMetricsLimited": "Çok fazla iş var. Proje listesini daraltın.",
     "IssueSummaryFailed": "İş verileri yüklenemedi. Yeniden denemek için sekmeye dönün.",
     "NoIssues": "İş yok",
     "IssueNotificationTitle": "{issueTitle}",

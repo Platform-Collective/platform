@@ -334,7 +334,6 @@
     "TotalIssues": "Zgłoszenia łącznie",
     "TotalIssuesExactTooltip": "Zgłoszenia w tym projekcie",
     "ProjectIssuesNotVisible": "Tylko członkowie widzą zgłoszenia tego projektu",
-    "IssueMetricsLimited": "Zbyt wiele zgłoszeń. Zawęź listę projektów.",
     "IssueSummaryFailed": "Nie udało się wczytać danych zgłoszeń. Wróć do karty, aby spróbować ponownie.",
     "NoIssues": "Brak zgłoszeń",
     "IssueNotificationTitle": "{issueTitle}",
