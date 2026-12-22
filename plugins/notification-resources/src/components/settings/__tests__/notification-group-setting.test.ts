@@ -47,7 +47,7 @@ function byType (rows: Setting[]): Map<string, Setting[]> {
 function fixture (
   width: number,
   stored: Setting[] = [],
-  enabled = true
+  enabled: boolean | null = true
 ): {
   cellToggle: (channel?: string) => HTMLInputElement | null
   onlyChanged: () => void
