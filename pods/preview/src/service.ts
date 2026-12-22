@@ -18,6 +18,7 @@ import { type StorageAdapter } from '@hcengineering/server-core'
 
 import { type Cache, withCache } from './cache'
 import { BadRequestError, NotFoundError } from './error'
+import { getImageMetadata } from './metadata'
 import { DocProvider, ImageProvider, FallbackProvider, PdfProvider, VideoProvider } from './providers'
 import { TemporaryDir } from './tempdir'
 import { type PreviewFile, type PreviewMetadata, type PreviewProvider } from './types'
@@ -138,8 +139,7 @@ class PreviewServiceImpl implements PreviewService {
     const provider = this.findProvider(ctx, stat.contentType)
 
     if (this.isTooLarge(provider, stat)) {
-      // no thumbnail metadata, so clients show the blob as a regular file
-      return {}
+      return await this.embeddedMetadata(ctx, provider, workspace, name, stat)
     }
 
     return await ctx.with(
@@ -150,6 +150,47 @@ class PreviewServiceImpl implements PreviewService {
       },
       { workspace }
     )
+  }
+
+  /**
+   * Metadata of a blob that is too large to convert. Clients request a thumbnail only when there is
+   * thumbnail metadata, so it describes the embedded image when the blob has one. Otherwise it is empty,
+   * and clients show the blob as a regular file.
+   */
+  private async embeddedMetadata (
+    ctx: MeasureContext,
+    provider: PreviewProvider,
+    workspace: WorkspaceUuid,
+    name: string,
+    stat: Blob
+  ): Promise<PreviewMetadata> {
+    const version = isMutableBlob(name) ? stat.etag : undefined
+    const embedded = await this.embeddedImage(
+      ctx,
+      provider,
+      workspace,
+      name,
+      stat,
+      this.embeddedKey(workspace, name, version)
+    )
+    if (embedded === undefined) {
+      return {}
+    }
+
+    try {
+      const thumbnail = await getImageMetadata(ctx, embedded.filePath)
+      // the size known for the embedded image takes auto orientation into account, as thumbnails do
+      return {
+        thumbnail: {
+          ...thumbnail,
+          width: embedded.width ?? thumbnail.width,
+          height: embedded.height ?? thumbnail.height
+        }
+      }
+    } catch (err: any) {
+      ctx.warn('failed to get metadata of embedded image', { workspace, name, error: err.message })
+      return {}
+    }
   }
 
   async thumbnail (
@@ -232,16 +273,7 @@ class PreviewServiceImpl implements PreviewService {
     // The full size image is preferred when it has been already generated
     const wantEmbedded = tooLarge || (size !== undefined && size <= EMBEDDED_THUMBNAIL_MAX_SIZE)
     if (wantEmbedded && provider.embeddedThumbnail !== undefined && this.cache.get(keys.image) === undefined) {
-      const embedded = await this.embeddedSingle.execute(keys.embedded, () => {
-        return withCache(ctx, this.cache, keys.embedded, () => {
-          return ctx.with(
-            'embedded-thumbnail',
-            { contentType: stat.contentType },
-            async (ctx) => await provider.embeddedThumbnail?.(ctx, workspace, name, stat.contentType, stat.size),
-            { workspace }
-          )
-        })
-      })
+      const embedded = await this.embeddedImage(ctx, provider, workspace, name, stat, keys.embedded)
 
       // Must not be upscaled, unless there is nothing better
       if (embedded !== undefined && (tooLarge || isLargeEnough(embedded, params))) {
@@ -255,6 +287,26 @@ class PreviewServiceImpl implements PreviewService {
     }
 
     return { image: await this.fullImage(ctx, provider, workspace, name, stat, keys.image), embedded: false }
+  }
+
+  private async embeddedImage (
+    ctx: MeasureContext,
+    provider: PreviewProvider,
+    workspace: WorkspaceUuid,
+    name: string,
+    stat: Blob,
+    embeddedKey: string
+  ): Promise<PreviewFile | undefined> {
+    return await this.embeddedSingle.execute(embeddedKey, () => {
+      return withCache(ctx, this.cache, embeddedKey, () => {
+        return ctx.with(
+          'embedded-thumbnail',
+          { contentType: stat.contentType },
+          async (ctx) => await provider.embeddedThumbnail?.(ctx, workspace, name, stat.contentType, stat.size),
+          { workspace }
+        )
+      })
+    })
   }
 
   private async fullImage (

@@ -17,6 +17,7 @@ import type { StorageAdapter } from '@hcengineering/server-core'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import sharp from 'sharp'
 
 import { type Cache } from '../cache'
 import { NotFoundError } from '../error'
@@ -575,10 +576,40 @@ describe('PreviewService', () => {
       expect(mockGenerate).not.toHaveBeenCalled()
     })
 
-    it('should return empty metadata', async () => {
+    it('should return empty metadata when there is no embedded thumbnail', async () => {
       const service = createService(10)
 
       await expect(service.metadata(ctx, workspace, 'doc')).resolves.toEqual({})
+    })
+
+    it('should return metadata of the embedded thumbnail', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'preview-service-test-'))
+      try {
+        const filePath = join(dir, 'embedded.jpeg')
+        await sharp({ create: { width: 256, height: 181, channels: 3, background: '#808080' } })
+          // stored rotated, so width and height in the header are swapped
+          .withMetadata({ orientation: 6 })
+          .jpeg()
+          .toFile(filePath)
+        mockEmbedded.mockResolvedValue({ mimeType: 'image/jpeg', filePath, width: 181, height: 256 })
+        const service = createService(10)
+
+        await expect(service.metadata(ctx, workspace, 'doc')).resolves.toEqual({
+          thumbnail: expect.objectContaining({ width: 181, height: 256, blurhash: expect.any(String) })
+        })
+        expect(mockEmbedded).toHaveBeenCalledWith('doc')
+        expect(mockGenerate).not.toHaveBeenCalled()
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('should return empty metadata when embedded thumbnail cannot be read', async () => {
+      mockEmbedded.mockResolvedValue({ mimeType: 'image/jpeg', filePath: '/tmp/missing', width: 256, height: 181 })
+      const service = createService(10)
+
+      await expect(service.metadata(ctx, workspace, 'doc')).resolves.toEqual({})
+      expect(mockGenerate).not.toHaveBeenCalled()
     })
 
     it('should generate thumbnail for blobs within the limit', async () => {
