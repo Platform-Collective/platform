@@ -19,10 +19,15 @@ import core, {
   type TxCUD,
   type TxUpdateDoc
 } from '@hcengineering/core'
-import platform, { PlatformError } from '@hcengineering/platform'
+import { ApplyTxMiddleware, TxValidatorMiddleware } from '@hcengineering/middleware'
+import platform, { addLocation, PlatformError } from '@hcengineering/platform'
 import rating, { ReactionKind, type DocReaction } from '@hcengineering/rating'
-import type { Middleware } from '@hcengineering/server-core'
-import { RatingMiddleware } from '../index'
+import serverCore, { type Middleware } from '@hcengineering/server-core'
+import serverRating, { serverRatingId, validateRatings } from '../index'
+
+addLocation(serverRatingId, async () => ({
+  default: async () => ({ validator: { ValidateRatings: validateRatings } })
+}))
 
 const alice = 'social-alice' as PersonId
 const aliceSecond = 'social-alice-second' as PersonId
@@ -103,7 +108,24 @@ class Harness {
           .filter((doc) => doc._class === _class)
           .filter((doc) => Object.entries(query).every(([key, value]) => (doc as any)[key] === value))
     } as unknown as Middleware
-    harness.middleware = await RatingMiddleware.create({} as any, {} as any, next)
+    const context: any = {
+      hierarchy: { hasClass: () => false, isDerived: (a: string, b: string) => a === b },
+      modelDb: {
+        findAllSync: () => [
+          {
+            _class: serverCore.class.TxValidator,
+            space: core.space.Model,
+            modifiedBy: core.account.System,
+            validator: serverRating.validator.ValidateRatings,
+            objectClass: rating.class.DocReaction,
+            includeSystem: true,
+            includeDerived: true
+          }
+        ]
+      }
+    }
+    const validator = await TxValidatorMiddleware.createDerived({} as any, context, next)
+    harness.middleware = await ApplyTxMiddleware.create({} as any, context, validator)
     return harness
   }
 
@@ -120,7 +142,16 @@ class Harness {
 
   async tx (acc: Account, ...txes: Tx[]): Promise<void> {
     const ctx = { contextData: { account: acc } } as unknown as MeasureContext<SessionData>
-    await this.middleware.tx(ctx, txes)
+    // The editor sends single transactions, a batch arrives as an apply.
+    const batch = new TxFactory(acc.primarySocialId).createTxApplyIf(
+      core.space.Tx,
+      undefined,
+      [],
+      [],
+      txes as any,
+      'test'
+    )
+    await this.middleware.tx(ctx, txes.length > 1 ? [batch] : txes)
   }
 
   async expectRejected (acc: Account, txes: Tx[], check: (error: Error) => void): Promise<void> {
@@ -144,7 +175,7 @@ const forbidden = (error: Error): void => {
   expect((error as PlatformError<any>).status.code).toBe(platform.status.Forbidden)
 }
 
-describe('RatingMiddleware reactions', () => {
+describe('validateRatings reactions', () => {
   describe('one reaction per person', () => {
     it('stores the same emoji from two people', async () => {
       const h = await Harness.create()
