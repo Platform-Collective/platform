@@ -40,7 +40,7 @@ export function loadCreateIssueForm (
 ): {
   save: () => Promise<void>
   object: IssueDraft
-  attachments: Map<Ref<Attachment>, Attachment>
+  addAttachment: (id: string) => Ref<Attachment>
   closeId: () => Ref<Issue> | undefined
   saveChildren: jest.Mock
 } {
@@ -68,6 +68,25 @@ export function loadCreateIssueForm (
     } as unknown as IssueDraft)
   const project = { _id: space, identifier: 'TEST' }
   const attachments = new Map<Ref<Attachment>, Attachment>()
+  const addAttachment = (id: string): Ref<Attachment> => {
+    const file = id as Ref<Attachment>
+    attachments.set(file, {
+      _id: file,
+      _class: attachmentClass as Attachment['_class'],
+      attachedTo: object._id,
+      attachedToClass: issueClass as Attachment['attachedToClass'],
+      collection: 'attachments',
+      space,
+      modifiedBy: person,
+      modifiedOn: 0,
+      name: id,
+      file: `blob-${id}` as Attachment['file'],
+      type: 'text/plain',
+      size: 1,
+      lastModified: 0
+    })
+    return file
+  }
   const saveChildren = jest.fn()
   const denied = new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
 
@@ -191,5 +210,5 @@ export function loadCreateIssueForm (
     ({ save: createIssue, closeId: () => createdIssueId });`,
     context
   ) as { save: () => Promise<void>, closeId: () => Ref<Issue> | undefined }
-  return { ...form, object, attachments, saveChildren }
+  return { ...form, object, addAttachment, saveChildren }
 }

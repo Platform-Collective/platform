@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { Attachment } from '@hcengineering/attachment'
-import type { Ref } from '@hcengineering/core'
 import platform from '@hcengineering/platform'
 import type { IssueDraft } from '@hcengineering/tracker'
 import { createWorkspace, loadCreateIssueForm, type IssueCreate } from './create-issue-form'
@@ -67,8 +65,7 @@ describe('create issue after an unconfirmed save', () => {
   it('retries an actual failed create and attaches the outstanding file', async () => {
     const workspace = createWorkspace()
     const form = loadCreateIssueForm(workspace)
-    const file = 'staged' as Ref<Attachment>
-    form.attachments.set(file, { _id: file, file: 'blob' } as Attachment)
+    const file = form.addAttachment('staged')
     workspace.outcomes.push('failed', 'forbidden')
 
     await expect(form.save()).rejects.toThrow('Missing acknowledgement')
@@ -107,8 +104,7 @@ describe('create issue after an unconfirmed save', () => {
     async (field) => {
       const workspace = createWorkspace()
       const form = loadCreateIssueForm(workspace)
-      const file = 'staged' as Ref<Attachment>
-      form.attachments.set(file, { _id: file, file: 'blob' } as Attachment)
+      form.addAttachment('staged')
       workspace.outcomes.push('lost')
       await expect(form.save()).rejects.toThrow('Missing acknowledgement')
 
@@ -134,10 +130,7 @@ describe('create issue after an unconfirmed save', () => {
       await expect(form.save()).rejects.toThrow('Missing acknowledgement')
 
       if (field === 'description') form.object.description = 'Updated description'
-      if (field === 'attachment') {
-        const file = 'new' as Ref<Attachment>
-        form.attachments.set(file, { _id: file, file: 'blob' } as Attachment)
-      }
+      if (field === 'attachment') form.addAttachment('new')
 
       await expect(form.save()).rejects.toThrow()
       expect(workspace.issues).toHaveLength(1)
