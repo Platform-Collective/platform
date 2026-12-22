@@ -5,6 +5,7 @@ import type { Attachment } from '@hcengineering/attachment'
 import type { Blob as PlatformBlob, Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import { draftsStore } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
+import type { writable } from 'svelte/store'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 
 interface Choice {
@@ -15,7 +16,7 @@ interface Choice {
 const mockChoices: Choice[] = []
 const mockDeleteFile = jest.fn(async (_id: string) => {})
 const mockAddCollection = jest.fn(async () => {})
-const mockSaveDraft = jest.fn<void, [string, unknown]>()
+const mockSaveDraft = jest.fn((_key: string, _attachments: unknown): void => {})
 const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions) => {
   for (const file of files) {
     const params: FileUploadCallbackParams = {
@@ -38,8 +39,12 @@ let mockId = 0
 async function mockDigest (file: Blob): Promise<string> {
   const blobText = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read the test file'))
+    reader.onload = () => {
+      resolve(String(reader.result))
+    }
+    reader.onerror = () => {
+      reject(reader.error ?? new Error('Failed to read the test file'))
+    }
     reader.readAsText(file)
   })
   const { createHash } = jest.requireActual<{
@@ -57,19 +62,23 @@ jest.mock('@hcengineering/platform', () => ({
   unknownError: jest.fn()
 }))
 jest.mock('@hcengineering/presentation', () => {
-  const store = jest.requireActual<typeof import('svelte/store')>('svelte/store').writable<Record<string, unknown>>({})
+  const store = jest.requireActual<{ writable: typeof writable }>('svelte/store').writable<Record<string, unknown>>({})
   return {
     calculateContentSha256: mockDigest,
     getClient: () => ({ addCollection: mockAddCollection }),
     createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
-    deleteFile: (id: string) => mockDeleteFile(id),
+    deleteFile: async (id: string) => {
+      await mockDeleteFile(id)
+    },
     draftsStore: store,
     DraftController: {
       save: (key: string, attachments: unknown) => {
         mockSaveDraft(key, attachments)
         store.set({ [key]: attachments })
       },
-      remove: () => store.set({})
+      remove: () => {
+        store.set({})
+      }
     },
     MessageBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
   }
@@ -88,7 +97,9 @@ jest.mock('@hcengineering/text-editor-resources', () => ({
   StyledTextBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
 }))
 jest.mock('@hcengineering/uploader', () => ({
-  uploadFiles: (files: File[], options: FileUploadOptions) => mockUploadFiles(files, options)
+  uploadFiles: async (files: File[], options: FileUploadOptions) => {
+    await mockUploadFiles(files, options)
+  }
 }))
 jest.mock('@hcengineering/ui', () => ({
   showPopup: (_component: unknown, _props: unknown, _anchor: unknown, answer: Choice['answer']) => {
@@ -126,9 +137,9 @@ function attachmentsOf (box: AttachmentStyledBox): Attachment[] {
 }
 
 async function drop (box: AttachmentStyledBox, files: File[]): Promise<void> {
-  const event = new Event('drop')
+  const event = new MouseEvent('drop') as DragEvent
   Object.defineProperty(event, 'dataTransfer', { value: { files } })
-  await box.fileDrop(event as DragEvent)
+  await box.fileDrop(event)
 }
 
 async function waitForChoice (): Promise<Choice> {

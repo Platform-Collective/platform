@@ -96,7 +96,9 @@ export async function confirmAttachmentUpload (
             okLabel: attachment.string.AttachAnyway
           },
           'top',
-          (result: unknown) => resolve(result === true && !signal.aborted)
+          (result: unknown) => {
+            resolve(result === true && !signal.aborted)
+          }
         )
         cancel = () => {
           resolve(false)

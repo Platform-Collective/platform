@@ -86,7 +86,9 @@ test('keeps a file claimed by a confirmation that was pending during cancellatio
     entered = resolve
   })
   const pendingChoice = new Promise<boolean>((resolve) => {
-    release = () => resolve(true)
+    release = () => {
+      resolve(true)
+    }
   })
   const pending = uploadFiles([new File(['content'], 'file.txt')], {
     confirmFileUploaded: async () => {
@@ -154,7 +156,13 @@ test('hashes the original file once and aborts that hash on cancel', async () =>
   jest.mocked(calculateContentSha256).mockImplementationOnce(async (_file, signal) => {
     entered()
     return await new Promise<string>((_resolve, reject) => {
-      signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+      signal?.addEventListener(
+        'abort',
+        () => {
+          reject(new DOMException('Aborted', 'AbortError'))
+        },
+        { once: true }
+      )
     })
   })
   const file = new File(['content'], 'file.txt', { type: 'text/plain' })

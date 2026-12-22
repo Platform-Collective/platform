@@ -96,7 +96,9 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
       name,
       finished: false,
       progress: 0,
-      cancel: () => cancelUploadEntry(upload, uuid)
+      cancel: () => {
+        cancelUploadEntry(upload, uuid)
+      }
     }
     upload.files.set(uuid, fileUpload)
 
@@ -108,7 +110,11 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
 
   const limiter = new RateLimiter(options.maxParallelUploads ?? DEFAULT_MAX_PARALLEL_UPLOADS)
   await Promise.all(
-    fileInfos.map(async (info) => await limiter.exec(async () => await uploadFile(info, upload, options)))
+    fileInfos.map(async (info) => {
+      await limiter.exec(async () => {
+        await uploadFile(info, upload, options)
+      })
+    })
   )
   finishUpload(upload)
 }
