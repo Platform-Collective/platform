@@ -148,6 +148,8 @@ class Connection implements ClientConnection {
   private visibilityProbe?: ReturnType<typeof setTimeout>
   private hiddenAt: number | undefined
   private recovery: 'idle' | 'pending' | 'started' = 'idle'
+  // Set while a recovery that began offline has not reached the server or seen the browser return online.
+  private offlineRecovery = false
   private lastReconnectAt: number = 0
   private lastVisibilityLogAt: number = 0
 
@@ -199,6 +201,27 @@ class Connection implements ClientConnection {
     this.visibilityProbe = undefined
   }
 
+  private isBrowserOffline (): boolean {
+    if (typeof navigator === 'undefined') return false
+    const browserNavigator: Partial<Navigator> = navigator
+    return browserNavigator.onLine === false
+  }
+
+  private startDialTimer (): void {
+    this.dialTimer = setTimeout(() => {
+      this.dialTimer = undefined
+      if (!this.closed) {
+        // The callback can reload the page. Hold it during an outage, the next dial starts another deadline.
+        if (!this.offlineRecovery || !this.isBrowserOffline()) {
+          void this.opt?.onDialTimeout?.()?.catch((err) => {
+            this.ctx.error('failed to handle dial timeout', { err })
+          })
+        }
+        this.scheduleOpen(this.ctx, true)
+      }
+    }, dialTimeout)
+  }
+
   private probeOpenSocket (): void {
     // Let an in-flight handshake finish on its own and keep the deadline of a running probe.
     if (!this.isConnected() || this.visibilityProbe !== undefined) return
@@ -230,6 +253,10 @@ class Connection implements ClientConnection {
           probeTimeout: pingTimeout,
           pendingCount: this.requests.size
         })
+        // This replacement completes the interruption, so a later online event must not replace it again.
+        this.hiddenAt = undefined
+        if (this.recovery === 'pending') this.recovery = 'started'
+        this.offlineRecovery = this.isBrowserOffline()
         this.scheduleOpen(this.ctx, true)
       }
     }, pingTimeout)
@@ -239,14 +266,11 @@ class Connection implements ClientConnection {
     if (typeof document === 'undefined') return
     this.resumeHandler = () => {
       if (this.closed || document.visibilityState !== 'visible' || this.upgrading) return
-      if (typeof navigator !== 'undefined') {
-        const browserNavigator: Partial<Navigator> = navigator
-        if (browserNavigator.onLine === false) {
-          // `onLine` is only a hint and can be wrong, so check an open socket instead of trusting it.
-          if (this.isConnected()) this.probeOpenSocket()
-          else this.clearVisibilityProbe()
-          return
-        }
+      if (this.isBrowserOffline()) {
+        // `onLine` is only a hint and can be wrong, so check an open socket instead of trusting it.
+        if (this.isConnected()) this.probeOpenSocket()
+        else this.clearVisibilityProbe()
+        return
       }
 
       const now = platformNow()
@@ -297,6 +321,14 @@ class Connection implements ClientConnection {
       window.addEventListener('pagehide', this.visibilityHandler)
       window.addEventListener('focus', this.resumeHandler)
       this.onlineHandler = () => {
+        if (this.offlineRecovery) {
+          this.offlineRecovery = false
+          // Dials that failed during the outage must not use up the deadline for reaching the endpoint online.
+          if (this.dialTimer !== undefined) {
+            clearTimeout(this.dialTimer)
+            this.startDialTimer()
+          }
+        }
         if (
           !this.closed &&
           !this.upgrading &&
@@ -598,6 +630,7 @@ class Connection implements ClientConnection {
         }
         this.account = helloResp.account
         this.helloReceived = true
+        this.offlineRecovery = false
         if (this.upgrading) {
           // We need to call upgrade since connection is upgraded
           this.opt?.onUpgrade?.()
@@ -785,15 +818,7 @@ class Connection implements ClientConnection {
       return
     }
     this.websocket = wsocket
-    this.dialTimer ??= setTimeout(() => {
-      this.dialTimer = undefined
-      if (!this.closed) {
-        void this.opt?.onDialTimeout?.()?.catch((err) => {
-          this.ctx.error('failed to handle dial timeout', { err })
-        })
-        this.scheduleOpen(this.ctx, true)
-      }
-    }, dialTimeout)
+    if (this.dialTimer === undefined) this.startDialTimer()
 
     wsocket.onmessage = (event: MessageEvent) => {
       if (this.closed) {

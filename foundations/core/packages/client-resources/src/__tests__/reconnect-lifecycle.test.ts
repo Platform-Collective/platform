@@ -105,6 +105,17 @@ describe('connection resume lifecycle', () => {
     setVisibility('hidden')
   }
 
+  async function failDials (duration: number): Promise<void> {
+    for (let elapsed = 0; elapsed < duration; elapsed += 500) {
+      const socket = sockets[sockets.length - 1]
+      if (socket.readyState === ClientSocketReadyState.CONNECTING) {
+        socket.fail()
+        socket.close()
+      }
+      await jest.advanceTimersByTimeAsync(500)
+    }
+  }
+
   beforeEach(() => {
     jest.useFakeTimers()
     visibilityState = 'visible'
@@ -514,7 +525,7 @@ describe('connection resume lifecycle', () => {
     expect(sockets).toHaveLength(3)
   })
 
-  it.each(['hidden', 'frozen'])('accelerates the retry when a %s tab returned offline', async (state) => {
+  it.each(['hidden', 'frozen', 'twice hidden'])('accelerates the retry of a %s tab after an outage', async (state) => {
     const client = createClient()
     connectSocket(sockets[0])
     freezeSocket(sockets[0])
@@ -529,21 +540,102 @@ describe('connection resume lifecycle', () => {
     await jest.advanceTimersByTimeAsync(1_000)
     sockets[2].fail()
     sockets[2].close()
+    if (state === 'twice hidden') {
+      setVisibility('hidden')
+      await failDials(12_500)
+      setVisibility('visible')
+    }
+    const attempts = sockets.length
     jest.spyOn(Math, 'random').mockReturnValue(0.5)
 
     online = true
     browserWindow.dispatchEvent(new Event('online'))
     await jest.advanceTimersByTimeAsync(124)
-    expect(sockets).toHaveLength(3)
+    expect(sockets).toHaveLength(attempts)
     await jest.advanceTimersByTimeAsync(1)
-    expect(sockets).toHaveLength(4)
+    expect(sockets).toHaveLength(attempts + 1)
 
-    connectSocket(sockets[3])
-    sockets[3].respondToPing = true
+    connectSocket(sockets[attempts])
+    sockets[attempts].respondToPing = true
     browserWindow.dispatchEvent(new Event('focus'))
     await jest.advanceTimersByTimeAsync(30_000)
-    expect(sockets).toHaveLength(4)
+    expect(sockets).toHaveLength(attempts + 1)
     expect(client.isConnected()).toBe(true)
+  })
+
+  it.each(['connected', 'connecting'])('keeps a %s offline replacement when online arrives', async (state) => {
+    const client = createClient()
+    connectSocket(sockets[0])
+    freezeSocket(sockets[0])
+    tab.dispatchEvent(new Event('freeze'))
+    await jest.advanceTimersByTimeAsync(60_000)
+    online = false
+
+    setVisibility('visible')
+    await jest.advanceTimersByTimeAsync(10_000)
+    expect(sockets).toHaveLength(2)
+    sockets[1].respondToPing = true
+    if (state === 'connected') connectSocket(sockets[1])
+
+    online = true
+    browserWindow.dispatchEvent(new Event('online'))
+    expect(sockets).toHaveLength(2)
+    if (state === 'connecting') connectSocket(sockets[1])
+    await jest.advanceTimersByTimeAsync(30_000)
+    expect(sockets).toHaveLength(2)
+    expect(client.isConnected()).toBe(true)
+  })
+
+  it('holds the endpoint check during an outage and completes a pending request afterwards', async () => {
+    const onDialTimeout = jest.fn()
+    const client = createClient(onDialTimeout)
+    connectSocket(sockets[0])
+    const request = client.findAll(core.class.Space, {})
+    void request.catch(() => {})
+    await jest.advanceTimersByTimeAsync(0)
+    const requestId = sockets[0].requestId('findAll')
+    freezeSocket(sockets[0])
+    await jest.advanceTimersByTimeAsync(60_000)
+    online = false
+
+    setVisibility('visible')
+    await jest.advanceTimersByTimeAsync(10_000)
+    await failDials(45_000)
+    expect(onDialTimeout).not.toHaveBeenCalled()
+
+    online = true
+    browserWindow.dispatchEvent(new Event('online'))
+    await jest.advanceTimersByTimeAsync(250)
+    const replacement = sockets[sockets.length - 1]
+    connectSocket(replacement)
+    replacement.respondToPing = true
+    await jest.advanceTimersByTimeAsync(400)
+    expect(replacement.requestCount('findAll')).toBe(1)
+    replacement.receive(JSON.stringify({ id: requestId, result: [] }))
+    await expect(request).resolves.toEqual([])
+
+    await jest.advanceTimersByTimeAsync(60_000)
+    expect(onDialTimeout).not.toHaveBeenCalled()
+  })
+
+  it.each([25_000, 45_000])('checks the endpoint if dials still fail after a %i ms outage', async (outage) => {
+    const onDialTimeout = jest.fn()
+    createClient(onDialTimeout)
+    connectSocket(sockets[0])
+    freezeSocket(sockets[0])
+    await jest.advanceTimersByTimeAsync(60_000)
+    online = false
+
+    setVisibility('visible')
+    await jest.advanceTimersByTimeAsync(10_000)
+    await failDials(outage)
+
+    online = true
+    browserWindow.dispatchEvent(new Event('online'))
+    await failDials(29_500)
+    expect(onDialTimeout).not.toHaveBeenCalled()
+    await failDials(1_000)
+    expect(onDialTimeout).toHaveBeenCalledTimes(1)
   })
 
   it('coalesces repeated visibility, focus and online callbacks', async () => {
