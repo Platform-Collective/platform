@@ -112,12 +112,9 @@ async function canReadProjectHistory (
 ): Promise<boolean> {
   // Trigger reads aren't scoped to the recipient. Additional history requires explicit
   // membership in the issue's current project.
-  const projectRead = (cache.project ??= control.findAll(
-    control.ctx,
-    tracker.class.Project,
-    { _id: issue.space, archived: false },
-    { limit: 1 }
-  ).then(([project]) => project))
+  const projectRead = (cache.project ??= control
+    .findAll(control.ctx, tracker.class.Project, { _id: issue.space, archived: false }, { limit: 1 })
+    .then(([project]) => project))
   try {
     const project = await projectRead
     return project !== undefined && !project.archived && (project.members?.includes(recipient) ?? false)
