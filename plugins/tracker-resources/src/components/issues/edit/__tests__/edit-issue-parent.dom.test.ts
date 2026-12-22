@@ -305,8 +305,12 @@ async function settle (): Promise<void> {
   }
 }
 
+// A view may ask for one document or for a list that contains it.
 function matches (request: MockRequest, query: Record<string, unknown>): boolean {
-  return Object.entries(query).every(([key, value]) => request.query[key] === value)
+  return Object.entries(query).every(([key, value]) => {
+    const requested = request.query[key] as { $in?: unknown[] } | string | undefined
+    return typeof requested === 'object' ? requested.$in?.includes(value) === true : requested === value
+  })
 }
 
 // Waits for the view to ask for the data of a query and answers that request, ignoring earlier requests.
