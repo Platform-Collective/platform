@@ -38,6 +38,9 @@ function readable<T> (value: T): { subscribe: (run: (value: T) => void) => () =>
   }
 }
 
+// Every page load compiles the components again.
+jest.setTimeout(30000)
+
 describe('language selection on the login page', () => {
   let component: MountedComponent | undefined
   let theme: typeof Theme
@@ -180,7 +183,13 @@ describe('language selection on the login page', () => {
     await openLoginPage()
     expect(loginText()).toBe('Anmelden')
     expect(selector()?.value).toBe('de')
+  })
 
+  it('returns to the browser language and keeps that after a reload', async () => {
+    localStorage.setItem('lang', 'de')
+    await openLoginPage()
+    expect(loginText()).toBe('Anmelden')
+    expect(selector()?.value).toBe('de')
     await choose('automatic')
     expect(loginText()).toBe('Log In')
     await openLoginPage()

@@ -73,6 +73,9 @@ function readable<T> (value: T): { subscribe: (run: (value: T) => void) => () =>
   }
 }
 
+// Every page load compiles the components again.
+jest.setTimeout(30000)
+
 describe('workspace destination after sign-in', () => {
   let component: MountedComponent | undefined
 
