@@ -103,6 +103,7 @@
     "OpenParent": "Otevřít nadřazený úkol",
     "SubIssues": "Podúkoly",
     "SubIssuesList": "Podúkoly ({subIssues})",
+    "SubIssuesListProgress": "Podúkoly ({completed}/{total})",
     "OpenSubIssues": "Otevřít podúkoly",
     "AddSubIssues": "Přidat podúkol",
     "BlockedBy": "Blokováno",

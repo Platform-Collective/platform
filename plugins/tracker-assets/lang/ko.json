@@ -358,6 +358,7 @@
     "CopyingAttachments": "첨부 파일 복사 중… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit}MB를 초과하는 첨부 파일은 포함되지 않았습니다.",
     "MessageAttachmentsNotCopied": "일부 첨부 파일을 복사할 수 없어 포함되지 않았습니다: {names}.",
+    "SubIssuesListProgress": "하위 이슈 ({completed}/{total})",
     "SimilarProjects": "유사한 프로젝트",
     "SimilarProjectsUnavailable": "일부 유사한 프로젝트를 확인하지 못했습니다.",
     "ConfirmSimilarProject": "매우 유사한 프로젝트가 이미 있습니다. 다른 프로젝트를 만드시겠습니까?",

@@ -103,6 +103,7 @@
     "OpenParent": "Ouvrir le problème parent",
     "SubIssues": "Sub-issue",
     "SubIssuesList": "Sub-issue ({subIssues})",
+    "SubIssuesListProgress": "Sub-issue ({completed}/{total})",
     "OpenSubIssues": "Ouvrir les sub-issue",
     "AddSubIssues": "Ajouter un sub-issue",
     "BlockedBy": "Bloqué par",
