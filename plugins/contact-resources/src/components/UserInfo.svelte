@@ -45,7 +45,6 @@
   </div>
 </div>
 
-
 <style lang="scss">
   .wrap {
     white-space: normal;

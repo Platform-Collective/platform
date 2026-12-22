@@ -128,7 +128,9 @@
           allowDeselect,
           titleDeselect
         },
-        !$$slots.content ? { getBoundingClientRect: () => container.getBoundingClientRect() } : getEventPositionElement(ev),
+        !$$slots.content
+          ? { getBoundingClientRect: () => container.getBoundingClientRect() }
+          : getEventPositionElement(ev),
         (result) => {
           if (result === null) {
             value = null

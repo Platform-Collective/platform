@@ -116,7 +116,9 @@
       }
 
       const byRef = new Map(
-        result.filter((person) => nameSearch.matches(getObjectValue(searchField, person))).map((person) => [person._id, person])
+        result
+          .filter((person) => nameSearch.matches(getObjectValue(searchField, person)))
+          .map((person) => [person._id, person])
       )
       const refs = [...byRef.keys()]
       const categorized = new Map<Ref<Person>, AssigneeCategory>()

@@ -53,14 +53,17 @@ function fixture (width: number) {
   })
   modules.set('@hcengineering/platform', {
     getEmbeddedLabel: (value: string) => value,
-    translateCB: (value: string, _params: unknown, _language: string, publish: (value: string) => void) => publish(value)
+    translateCB: (value: string, _params: unknown, _language: string, publish: (value: string) => void) =>
+      publish(value)
   })
   modules.set('@hcengineering/theme', { themeStore: writable({ language: 'en' }) })
   modules.set('@hcengineering/presentation', {
     ...plugin,
     getClient: () => client,
     reduceCalls: (fn: unknown) => fn,
-    createQuery: () => ({ query: (_class: unknown, _query: unknown, publish: (rows: typeof people) => void) => publish(people) })
+    createQuery: () => ({
+      query: (_class: unknown, _query: unknown, publish: (rows: typeof people) => void) => publish(people)
+    })
   })
   modules.set('@hcengineering/view', plugin)
   modules.set('@hcengineering/view-resources', { openDoc: jest.fn() })
@@ -89,8 +92,12 @@ function fixture (width: number) {
     getFocusManager: () => undefined,
     registerFocus: () => ({ idx: -1 }),
     createFocusManager: () => ({ next: jest.fn() }),
-    showPopup: (Component: ComponentConstructor, props: Record<string, unknown>, _anchor: unknown,
-      onClose: (value: unknown) => void) => {
+    showPopup: (
+      Component: ComponentConstructor,
+      props: Record<string, unknown>,
+      _anchor: unknown,
+      onClose: (value: unknown) => void
+    ) => {
       const instance = mount(Component, props)
       instance.$on('close', (event) => {
         onClose(event.detail)
