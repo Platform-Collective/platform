@@ -11,7 +11,6 @@ import platform, {
 } from '@hcengineering/platform'
 import { getClient as getAccountClient } from '@hcengineering/account-client'
 import { copyTextToClipboardOldBrowser } from '@hcengineering/presentation'
-import { getSpaceAccessPublicLink } from '../utils'
 
 jest.mock('@hcengineering/account-client', () => ({
   getClient: jest.fn()
@@ -86,6 +85,12 @@ interface TestClipboardItem {
   data: Record<string, Promise<string>>
 }
 
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: { getItem: () => null, setItem: () => {} }
+})
+
+const { getSpaceAccessPublicLink } = jest.requireActual('../utils') as typeof import('../utils')
 const { actionImpl } = jest.requireActual('@hcengineering/view-resources/src/actionImpl') as {
   actionImpl: CopyTextAction
 }
