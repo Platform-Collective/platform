@@ -52,7 +52,7 @@ function switchingCommentConfig (
   const excludedCommands = (): InlineCommandId[] =>
     runInNewContext(`(${exclusions})`, { type: currentType, threadMasterTag }) as InlineCommandId[]
   return {
-    config: inlineCommandsConfig(jest.fn(), excludedCommands as unknown as InlineCommandId[]),
+    config: inlineCommandsConfig(jest.fn(), excludedCommands),
     setType: (type) => {
       currentType = type
     }

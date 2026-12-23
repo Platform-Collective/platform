@@ -7,10 +7,12 @@ import { isBlockCommandAvailable, isBlockCommandId, runBlockCommand } from './bl
 // Extend the existing menu without replacing host contributions such as subpages.
 export function withBlockCommands (
   config: Partial<InlineCommandsOptions>,
-  excludedCommands: string[]
+  excludedCommands: string[] | (() => string[])
 ): Partial<InlineCommandsOptions> {
   const suggestion = config.suggestion
   if (suggestion === undefined) return config
+  const getExcludedCommands = (): string[] =>
+    typeof excludedCommands === 'function' ? excludedCommands() : excludedCommands
   return {
     ...config,
     suggestion: {
@@ -24,12 +26,12 @@ export function withBlockCommands (
           { id: 'bullet-list', label: textEditor.string.BulletedList, icon: textEditor.icon.ListBullet },
           { id: 'ordered-list', label: textEditor.string.OrderedList, icon: textEditor.icon.ListNumber },
           { id: 'blockquote', label: textEditor.string.Blockquote, icon: textEditor.icon.Quote }
-        ].filter(({ id }) => !excludedCommands.includes(id) && isBlockCommandAvailable(props.editor, id))
+        ].filter(({ id }) => !getExcludedCommands().includes(id) && isBlockCommandAvailable(props.editor, id))
       ],
       command: (props) => {
         if (props.props?.id == null || !props.editor.isEditable) return
         if (isBlockCommandId(props.props.id)) {
-          if (!excludedCommands.includes(props.props.id)) {
+          if (!getExcludedCommands().includes(props.props.id)) {
             runBlockCommand(props.editor, props.props.id, props.range.from, props.range)
           }
           return

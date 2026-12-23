@@ -356,7 +356,7 @@
         inlineCommands: styledTextBoxInlineCommandsConfig(handleCommandSelected, {
           enableTodoList,
           canAttach: attachFile != null,
-          excludedCommands
+          excludedCommands: () => excludedCommands
         }),
         ...kitOptions,
         leftMenu: {

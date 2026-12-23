@@ -103,8 +103,10 @@ export type InlineCommandId =
  */
 export function inlineCommandsConfig (
   handleSelect: (id: string, pos: number, targetItem?: MouseEvent | HTMLElement) => Promise<void>,
-  excludedCommands: InlineCommandId[] = []
+  excludedCommands: InlineCommandId[] | (() => InlineCommandId[]) = []
 ): Partial<InlineCommandsOptions> {
+  const getExcludedCommands = (): InlineCommandId[] =>
+    typeof excludedCommands === 'function' ? excludedCommands() : excludedCommands
   const config: Partial<InlineCommandsOptions> = {
     suggestion: {
       items: () => {
@@ -116,7 +118,7 @@ export function inlineCommandsConfig (
           { id: 'todo-list', label: textEditor.string.TodoItem, icon: view.icon.TodoList },
           { id: 'drawing-board', label: textEditor.string.DrawingBoard, icon: IconScribble as any },
           { id: 'mermaid', label: textEditor.string.MermaidDiargram, icon: view.icon.Model }
-        ].filter(({ id }) => !excludedCommands.includes(id as InlineCommandId))
+        ].filter(({ id }) => !getExcludedCommands().includes(id as InlineCommandId))
       },
       command: ({ editor, range, props }: { editor: Editor, range: Range, props: any }) => {
         editor.commands.deleteRange(range)
@@ -159,15 +161,23 @@ export function inlineCommandsConfig (
       }
     }
   }
-  return withBlockCommands(config, excludedCommands)
+  return withBlockCommands(config, getExcludedCommands)
 }
 
 export function styledTextBoxInlineCommandsConfig (
   handleSelect: (id: string, pos: number, targetItem?: MouseEvent | HTMLElement) => Promise<void>,
-  options: { enableTodoList: boolean, canAttach: boolean, excludedCommands?: InlineCommandId[] }
+  options: {
+    enableTodoList: boolean
+    canAttach: boolean
+    excludedCommands?: InlineCommandId[] | (() => InlineCommandId[])
+  }
 ): Partial<InlineCommandsOptions> {
-  const excludedCommands: InlineCommandId[] = ['drawing-board', ...(options.excludedCommands ?? [])]
+  const excludedCommands: InlineCommandId[] = ['drawing-board']
   if (!options.enableTodoList) excludedCommands.push('todo-list')
   if (!options.canAttach) excludedCommands.push('image')
-  return inlineCommandsConfig(handleSelect, excludedCommands)
+  return inlineCommandsConfig(handleSelect, () => {
+    const currentExcludedCommands =
+      typeof options.excludedCommands === 'function' ? options.excludedCommands() : options.excludedCommands
+    return [...excludedCommands, ...(currentExcludedCommands ?? [])]
+  })
 }
