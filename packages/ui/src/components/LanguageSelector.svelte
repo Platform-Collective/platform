@@ -20,9 +20,15 @@
   $: selected = items.find((item) => item.id === $languagePreference)?.id ?? automatic
 
   let ariaLabel: string | undefined
-  $: translateCB(ui.string.Language, {}, $themeStore.language, (result) => {
-    ariaLabel = result
-  })
+  let translationRequest = 0
+  $: {
+    const request = ++translationRequest
+    translateCB(ui.string.Language, {}, $themeStore.language, (result) => {
+      if (request === translationRequest) {
+        ariaLabel = result
+      }
+    })
+  }
 
   async function selectLanguage(event: Event & { currentTarget: HTMLSelectElement }): Promise<void> {
     const language = event.currentTarget.value
