@@ -3,6 +3,8 @@
     "EditBoxPlaceholder": "Wpisz tekst...",
     "Ok": "Zatwierdź",
     "Cancel": "Anuluj",
+    "Close": "Zamknij",
+    "UnableToCloseOverlay": "Nie można zamknąć tego widoku. Spróbuj ponownie.",
     "Save": "Zapisz",
     "Publish": "Opublikuj",
     "SaveDraft": "Zapisz szkic",

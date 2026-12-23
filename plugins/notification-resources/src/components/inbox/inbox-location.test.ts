@@ -89,7 +89,12 @@ const mountInbox = (initialRoute: InboxRoute, cached = false): InboxFixture => {
     Component: panel,
     defineSeparators: jest.fn(),
     deviceOptionsStore: writable({ navigator: { visible: false } }),
-    location
+    Label: empty,
+    location,
+    Scroller: empty,
+    Separator: empty,
+    TabList: empty,
+    viewportStore: writable({ compact: false })
   })
   modules.set('@hcengineering/view', {
     default: { component: { EditDoc: 'edit-doc' }, mixin: {}, string: {} },

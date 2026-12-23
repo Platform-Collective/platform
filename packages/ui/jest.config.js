@@ -3,7 +3,9 @@ module.exports = {
   testEnvironment: 'jsdom',
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
   transform: {
-    '^.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true } }]
+    '^.+\\.[tj]s$': ['ts-jest', { tsconfig: { allowJs: true, module: 'commonjs' } }]
   },
-  transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
+  transformIgnorePatterns: [
+    'node_modules/(?!(svelte/|\\.pnpm/svelte@))'
+  ]
 }

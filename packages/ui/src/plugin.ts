@@ -28,6 +28,8 @@ export const uis = plugin(uiId, {
     EditBoxPlaceholder: '' as IntlString,
     Ok: '' as IntlString,
     Cancel: '' as IntlString,
+    Close: '' as IntlString,
+    UnableToCloseOverlay: '' as IntlString,
     Save: '' as IntlString,
     Publish: '' as IntlString,
     SaveDraft: '' as IntlString,

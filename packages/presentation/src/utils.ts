@@ -63,7 +63,14 @@ import core, {
 } from '@hcengineering/core'
 import { getMetadata, getResource } from '@hcengineering/platform'
 import { LiveQuery as LQ } from '@hcengineering/query'
-import { type AnyComponent, type AnySvelteComponent, getRawCurrentLocation, workspaceId } from '@hcengineering/ui'
+import {
+  type AnyComponent,
+  type AnySvelteComponent,
+  type RootBarIdentity,
+  getRawCurrentLocation,
+  rootBarIdentity,
+  workspaceId
+} from '@hcengineering/ui'
 import view, { type AttributeCategory, type AttributeEditor } from '@hcengineering/view'
 import { deepEqual } from 'fast-equals'
 import { onDestroy } from 'svelte'
@@ -393,7 +400,16 @@ class ClientHookImpl implements Client {
 /**
  * @public
  */
-export async function setClient (_client: Client): Promise<void> {
+export async function setClient (
+  _client: Client,
+  context?: Pick<RootBarIdentity, 'workspace' | 'account'>
+): Promise<void> {
+  const identity = {
+    client: _client,
+    workspace: context?.workspace ?? get(workspaceId),
+    account: context?.account ?? getCurrentAccount().uuid
+  }
+  rootBarIdentity.set(undefined)
   pendingCreatedDocs.set({})
   if (liveQuery !== undefined) {
     await liveQuery.close()
@@ -439,6 +455,9 @@ export async function setClient (_client: Client): Promise<void> {
   }
   if (needRefresh || globalQueries.size > 0) {
     await refreshClient(true)
+  }
+  if (get(workspaceId) === identity.workspace && getCurrentAccount().uuid === identity.account) {
+    rootBarIdentity.set(identity)
   }
   const acc = getCurrentAccount()
   onClientListeners.forEach((l) => {

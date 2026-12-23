@@ -1,5 +1,17 @@
 {
   "string": {
+    "Navigation": "Gezinme",
+    "Issues": "Görevler",
+    "Search": "Ara",
+    "MobileMore": "Daha fazla",
+    "Account": "Hesap",
+    "Applications": "Uygulamalar",
+    "WorkspaceClock": "Çalışma alanı saati",
+
+    "Navigator": "Gezgin",
+    "CloseNavigator": "Gezgini kapat",
+    "SwitchWorkspace": "Çalışma alanını değiştir",
+    "Tabs": "Sekmeler",
     "More": "Daha fazla...",
     "Delete": "Sil",
     "ShowMenu": "Menüyü göster",
