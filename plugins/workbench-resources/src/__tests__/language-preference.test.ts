@@ -37,7 +37,10 @@ const lockQueues = new Map<string, Promise<void>>()
 const mockRequestLock = jest.fn((name: string, callback: () => Promise<void>): Promise<void> => {
   const previous = lockQueues.get(name) ?? Promise.resolve()
   const result = previous.then(callback)
-  lockQueues.set(name, result.catch(() => {}))
+  lockQueues.set(
+    name,
+    result.catch(() => {})
+  )
   return result
 })
 
@@ -69,13 +72,16 @@ function mockClient (setLocale: jest.Mock): void {
 
 function useDelayedServer (delays: Record<string, number>): { setLocale: jest.Mock, state: { locale?: string } } {
   const state: { locale?: string } = {}
-  const setLocale = jest.fn((locale: string, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
-    setTimeout(() => {
-      state.locale = locale
-      resolve()
-    }, delays[locale] ?? 0)
-    signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
-  }))
+  const setLocale = jest.fn(
+    (locale: string, signal?: AbortSignal) =>
+      new Promise<void>((resolve, reject) => {
+        setTimeout(() => {
+          state.locale = locale
+          resolve()
+        }, delays[locale] ?? 0)
+        signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      })
+  )
   mockClient(setLocale)
   return { setLocale, state }
 }
@@ -148,7 +154,9 @@ describe('language preference synchronization', () => {
     const setLocale = jest.fn().mockResolvedValue(undefined)
     mockClient(setLocale)
     let releaseLock: () => void = () => {}
-    const blocked = new Promise<void>((resolve) => { releaseLock = resolve })
+    const blocked = new Promise<void>((resolve) => {
+      releaseLock = resolve
+    })
     const blocking = mockRequestLock(LOCK_NAME, async () => await blocked)
     const tab = await createTab()
 
@@ -164,10 +172,13 @@ describe('language preference synchronization', () => {
 
   it('retries a failed write until the server confirms it', async () => {
     const state: { locale?: string } = {}
-    const setLocale = jest.fn()
+    const setLocale = jest
+      .fn()
       .mockRejectedValueOnce(new Error('unavailable'))
       .mockRejectedValueOnce(new Error('unavailable'))
-      .mockImplementation(async (locale: string) => { state.locale = locale })
+      .mockImplementation(async (locale: string) => {
+        state.locale = locale
+      })
     mockClient(setLocale)
     const tab = await createTab()
 

@@ -58,13 +58,19 @@ export function syncLanguagePreference (account: AccountUuid): () => void {
       return Promise.resolve()
     }
     if (navigator.locks === undefined) {
-      queue = queue.then(write).catch((err) => { Analytics.handleError(err) })
+      queue = queue.then(write).catch((err) => {
+        Analytics.handleError(err)
+      })
     } else {
-      void navigator.locks.request(lockName, write).catch((err) => { Analytics.handleError(err) })
+      void navigator.locks.request(lockName, write).catch((err) => {
+        Analytics.handleError(err)
+      })
     }
     return Promise.resolve()
   }
 
   addEventListener(LanguagePreferenceEvent, onLanguagePreference)
-  return () => { removeEventListener(LanguagePreferenceEvent, onLanguagePreference) }
+  return () => {
+    removeEventListener(LanguagePreferenceEvent, onLanguagePreference)
+  }
 }
