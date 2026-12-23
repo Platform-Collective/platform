@@ -46,6 +46,7 @@ export interface ProcessControl {
   collaboratorFactory: () => CollaboratorClient
   cache: Map<string, any>
   messageContext: Record<string, any>
+  messageId?: string
   workspace: WorkspaceUuid
   modifiedBy: PersonId
   modifiedOn: Timestamp
