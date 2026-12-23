@@ -22,9 +22,7 @@ function descriptionConfig (): Partial<InlineCommandsOptions> {
       options: { enableTodoList: boolean, canAttach: boolean }
     ) => Partial<InlineCommandsOptions>
   }
-  return (
-    extensions.styledTextBoxInlineCommandsConfig?.(jest.fn(), { enableTodoList: false, canAttach: true }) ?? {}
-  )
+  return extensions.styledTextBoxInlineCommandsConfig?.(jest.fn(), { enableTodoList: false, canAttach: true }) ?? {}
 }
 
 let editor: Editor
