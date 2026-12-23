@@ -269,9 +269,13 @@ const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b
 type Redaction = [number, number, boolean]
 const ERROR_VALUE_PATTERN = /"(?:\\.|[^"\\])*(")?|'(?:\\.|[^'\\])*(')?|\S+/y
 function sanitizeErrorMessage (message: string): string {
-  const text = message.length > MAX_ERROR_MESSAGE_LENGTH
-    ? message.slice(0, MAX_ERROR_MESSAGE_LENGTH).replace(/\s*\S*$/, '').trimEnd() || '[Truncated]'
-    : message
+  const text =
+    message.length > MAX_ERROR_MESSAGE_LENGTH
+      ? message
+          .slice(0, MAX_ERROR_MESSAGE_LENGTH)
+          .replace(/\s*\S*$/, '')
+          .trimEnd() || '[Truncated]'
+      : message
   const ranges: Redaction[] = []
   let previousEnd = 0
   for (const match of text.matchAll(ERROR_KEY_PATTERN)) {
@@ -321,7 +325,10 @@ function sanitizeErrorMessage (message: string): string {
     activeMarks += changes[0][i]
     activeErases += changes[1][i]
     if (activeMarks + activeErases > 0) {
-      if (cursor >= 0) { result += text.slice(cursor, i); cursor = -1 }
+      if (cursor >= 0) {
+        result += text.slice(cursor, i)
+        cursor = -1
+      }
       marked ||= activeMarks > 0 && activeErases === 0
     } else if (cursor < 0) {
       if (marked) result += REDACTED
