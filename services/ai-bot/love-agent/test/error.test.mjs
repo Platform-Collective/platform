@@ -87,19 +87,19 @@ test('independent error redaction rules mask generated credential combinations',
   const prefixes = ['', 'Error: ', 'a: b: ']
   for (let code = 33; code <= 126; code++) {
     const character = String.fromCharCode(code)
-    const secret = `startPR363${character}endPR363`
+    const secret = `beginSecret${character}endSecret`
     const wrappers = [
       `password=${secret}`, `password:${secret}`, `{"password":"${secret.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"}`,
-      `Bearer ${secret}`, `Basic ${secret}`, `Authorization: Bearer ${secret}`,
+      `Bearer ${secret}`, `Basic ${secret}`, `Authorization: Bearer ${secret}`, `Proxy-Authorization: Basic ${secret}`, `Cookie: sid=${secret} other=${secret}`, `Authorization: Bearer ${secret} scope=${secret}\nport: 3000`,
       `https://user:${secret}@example.org/path`, `user:${secret}@example.org/path`,
       `https://example.org/path?token=${secret}`
     ]
     for (const prefix of prefixes) {
       for (const wrapper of wrappers) {
-        assert.doesNotMatch(getSafeErrorDetails(prefix + wrapper).message, /endPR363/, prefix + wrapper)
+        assert.doesNotMatch(getSafeErrorDetails(prefix + wrapper).message, /endSecret/, prefix + wrapper)
       }
       for (const wrapper of [`Authorization: Bearer ${secret} password=${secret}`, `https://user:${secret}@example.org/path?token=${secret}`]) {
-        assert.doesNotMatch(getSafeErrorDetails(prefix + wrapper).message, /endPR363/, prefix + wrapper)
+        assert.doesNotMatch(getSafeErrorDetails(prefix + wrapper).message, /endSecret/, prefix + wrapper)
       }
     }
   }
