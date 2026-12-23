@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { runInNewContext } from 'vm'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { type InlineCommandId, inlineCommandsConfig } from '../extensions'
@@ -27,14 +28,15 @@ function descriptionConfig (): Partial<InlineCommandsOptions> {
   return extensions.styledTextBoxInlineCommandsConfig?.(jest.fn(), { enableTodoList: false, canAttach: true }) ?? {}
 }
 
-function commentConfig (componentPath: string): Partial<InlineCommandsOptions> {
+function commentConfig (
+  componentPath: string,
+  type: string = 'thread',
+  threadMasterTag: string = 'thread'
+): Partial<InlineCommandsOptions> {
   const source = readFileSync(join(__dirname, componentPath), 'utf8')
   const field = source.match(/<AttachmentStyledBox\s[\s\S]*?>/)?.[0] ?? ''
-  const exclusions = field.match(/excludedCommands=\{(\[[^\]]*\])\}/)?.[1] ?? ''
-  const excludedCommands = Array.from(
-    exclusions.matchAll(/['"]([a-z0-9-]+)['"]/g),
-    (match) => match[1] as InlineCommandId
-  )
+  const exclusions = field.match(/excludedCommands=\{([^}]*)\}/)?.[1] ?? '[]'
+  const excludedCommands = runInNewContext(`(${exclusions})`, { type, threadMasterTag }) as InlineCommandId[]
   return inlineCommandsConfig(jest.fn(), excludedCommands)
 }
 
@@ -78,4 +80,14 @@ it.each([
   config.suggestion?.command?.({ editor, range: { from: 1, to: 9 }, props: { id: 'heading-1' } })
   expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
   expect(editor.state.doc.textContent).toBe('/Heading')
+})
+
+it('keeps H1 available in card descriptions', async () => {
+  const config = commentConfig('../../../../card-resources/src/components/NewCardForm.svelte', 'card', 'thread')
+  const items = await config.suggestion?.items?.({ editor, query: '' })
+  expect(items?.map((item) => item.id)).toContain('heading-1')
+
+  config.suggestion?.command?.({ editor, range: { from: 1, to: 9 }, props: { id: 'heading-1' } })
+  expect(editor.state.doc.firstChild?.type.name).toBe('heading')
+  expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
 })
