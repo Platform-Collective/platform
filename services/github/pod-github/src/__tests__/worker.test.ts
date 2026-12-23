@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact, { type Person } from '@hcengineering/contact'
-import { SocialIdType, type Client, type Ref, type TxOperations } from '@hcengineering/core'
+import {
+  SocialIdType,
+  SortingOrder,
+  type Client,
+  type MeasureContext,
+  type Ref,
+  type TxOperations
+} from '@hcengineering/core'
 import github, { type DocSyncInfo, type GithubUserInfo } from '@hcengineering/github'
 import tracker, { type Issue } from '@hcengineering/tracker'
 import type { ContainerFocus, IntegrationContainer, IntegrationManager, UserInfo } from '../types'
@@ -111,6 +118,28 @@ describe('GithubWorker.getGithubLogin', () => {
 
     expect(await worker.getGithubLogin(container, PERSON)).toBeUndefined()
     expect(graphql).not.toHaveBeenCalled()
+  })
+})
+
+describe('GithubWorker.performExternalSync', () => {
+  it('excludes sync info without an external version', async () => {
+    const { worker, findAll } = setup()
+    findAll.mockResolvedValueOnce([])
+
+    await expect(
+      worker.performExternalSync({} as unknown as MeasureContext, [], [], 'externalVersion', 'current')
+    ).resolves.toBe(false)
+
+    expect(findAll).toHaveBeenCalledWith(
+      github.class.DocSyncInfo,
+      {
+        externalVersion: { $nin: ['current', '#'], $exists: true },
+        space: { $in: [] },
+        repository: { $in: [] },
+        url: { $ne: '' }
+      },
+      { limit: 50, sort: { modifiedOn: SortingOrder.Ascending } }
+    )
   })
 })
 
