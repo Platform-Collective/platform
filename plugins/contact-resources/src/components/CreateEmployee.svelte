@@ -46,6 +46,7 @@
   export let onCreate: ((id: Ref<Employee>) => Promise<void>) | undefined = undefined
 
   let avatarEditor: EditableAvatar
+  let avatarChanged = false
 
   let firstName = ''
   let lastName = ''
@@ -92,7 +93,7 @@
       const name = combineName(firstName, lastName)
       person.name = name
       person.personUuid = uuid
-      await saveEmployeePerson(client, existingPerson, person, avatarEditor, id, true)
+      await saveEmployeePerson(client, existingPerson, person, avatarEditor, id, avatarChanged)
       const employeeRef = (existingPerson?._id as Ref<Employee>) ?? id
 
       await client.createMixin(employeeRef, contact.class.Person, contact.space.Contacts, contact.mixin.Employee, {
@@ -219,6 +220,9 @@
         {email}
         size={'large'}
         bind:this={avatarEditor}
+        on:done={() => {
+          avatarChanged = true
+        }}
       />
     </div>
   </div>

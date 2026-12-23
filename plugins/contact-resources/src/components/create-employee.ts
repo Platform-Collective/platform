@@ -14,12 +14,14 @@ export async function saveEmployeePerson (
   person: Data<Person>,
   avatarEditor: AvatarEditor,
   id: Ref<Employee>,
-  _avatarChanged: boolean
+  avatarChanged: boolean
 ): Promise<void> {
   const info = await avatarEditor.createAvatar()
-  person.avatar = info.avatar
-  person.avatarType = info.avatarType
-  person.avatarProps = info.avatarProps
+  if (existingPerson === undefined || avatarChanged) {
+    person.avatar = info.avatar
+    person.avatarType = info.avatarType
+    person.avatarProps = info.avatarProps
+  }
 
   if (existingPerson === undefined) {
     await client.createDoc(contact.class.Person, contact.space.Contacts, person, id)
