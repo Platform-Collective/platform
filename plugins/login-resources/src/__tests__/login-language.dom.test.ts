@@ -46,7 +46,7 @@ describe('language selection on the login page', () => {
   let theme: typeof Theme
 
   /** Loads the page from scratch: only localStorage survives, as after a browser reload. */
-  async function openLoginPage (languages?: string[]): Promise<void> {
+  async function openLoginPage (languages?: string[], germanStrings?: Promise<void>): Promise<void> {
     component?.$destroy()
     document.body.innerHTML = ''
     jest.resetModules()
@@ -57,8 +57,12 @@ describe('language selection on the login page', () => {
     const { componentRuntime } = require('../../../../packages/ui/src/__test__/svelte-component') as {
       componentRuntime: () => ComponentRuntime
     }
-    platform.addStringsLoader(login.loginId, async (language) => readStrings('plugins/login-assets/lang', language))
-    platform.addStringsLoader('ui' as Platform.Plugin, async (language) => readStrings('packages/ui/lang', language))
+    const loadStrings = async (path: string, language: string): Promise<Record<string, any>> => {
+      if (language === 'de') await germanStrings
+      return readStrings(path, language)
+    }
+    platform.addStringsLoader(login.loginId, async (language) => await loadStrings('plugins/login-assets/lang', language))
+    platform.addStringsLoader('ui' as Platform.Plugin, async (language) => await loadStrings('packages/ui/lang', language))
     theme.setDefaultLanguage('en', languages)
     if (languages !== undefined) {
       platform.setMetadata('ui:metadata:Languages' as Platform.Metadata<string[]>, languages)
@@ -195,6 +199,22 @@ describe('language selection on the login page', () => {
     await openLoginPage()
     expect(loginText()).toBe('Log In')
     expect(selector()?.value).toBe('automatic')
+  })
+
+  it('ignores a delayed translation after returning to the browser language', async () => {
+    let releaseGerman!: () => void
+    const germanStrings = new Promise<void>((resolve) => {
+      releaseGerman = resolve
+    })
+    await openLoginPage(undefined, germanStrings)
+    await choose('de')
+    await choose('automatic')
+    expect(selector()?.getAttribute('aria-label')).toBe('Language')
+
+    releaseGerman()
+    await settle()
+    expect(loginText()).toBe('Log In')
+    expect(selector()?.getAttribute('aria-label')).toBe('Language')
   })
 
   it.each(['', 'xx', '{broken'])('treats the stored language %j as no choice', async (stored) => {
