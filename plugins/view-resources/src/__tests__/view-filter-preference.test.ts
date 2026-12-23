@@ -262,6 +262,29 @@ describe('server filter preferences', () => {
     }
   })
 
+  it('applies the last action across tabs sharing a saved-view draft', async () => {
+    const { profile } = fixture()
+    const first = profile(user)
+    const second = profile(user)
+    const firstTab = createViewFilterDraft(first, jest.fn(), jest.fn())
+    const secondTab = createViewFilterDraft(second, jest.fn(), jest.fn())
+    try {
+      firstTab.enter(savedA, value)
+      secondTab.enter(savedA, value)
+      firstTab.edit(savedA.key, [])
+      await first.read(savedA)
+      secondTab.edit(savedA.key, [{ index: 3 }] as Filter[])
+      secondTab.dispose()
+      expect(await first.read(savedA)).toBe(newer)
+
+      firstTab.revert(savedA.key)
+      expect(await second.read(savedA)).toBeUndefined()
+    } finally {
+      firstTab.dispose()
+      secondTab.dispose()
+    }
+  })
+
   it('stores drafts for two saved views at the same path independently', async () => {
     const { profile } = fixture()
     const storage = profile(user)
