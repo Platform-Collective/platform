@@ -188,6 +188,22 @@ describe.each(['ClipboardItem', 'writeText', 'fallback'] as const)('copy access 
   })
 })
 
+it('uses the writeText fallback when the clipboard write itself aborts', async () => {
+  setClipboard('ClipboardItem')
+  write.mockRejectedValue(new DOMException('Clipboard write aborted', 'AbortError'))
+  createAccessLink.mockResolvedValue('https://example.test/space-1')
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+  try {
+    await copy(space)
+  } finally {
+    consoleError.mockRestore()
+  }
+
+  expect(writeText).toHaveBeenCalledWith('https://example.test/space-1')
+  expect(copied).toEqual(['https://example.test/space-1'])
+})
+
 it('creates the ClipboardItem and starts the write during the user gesture', async () => {
   setClipboard('ClipboardItem')
   let resolveLink!: (link: string) => void
