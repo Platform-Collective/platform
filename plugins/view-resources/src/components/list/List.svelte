@@ -117,7 +117,7 @@
       task.class.Project,
       { _id: space as Ref<Project> },
       (res) => {
-        projectType = res?.$lookup?.type
+        projectType = res[0]?.$lookup?.type
         projectTypeReady = true
       },
       { lookup: { type: task.class.ProjectType } }
