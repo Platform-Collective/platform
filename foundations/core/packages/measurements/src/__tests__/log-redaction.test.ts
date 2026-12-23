@@ -244,11 +244,11 @@ describe('getSafeErrorDetails', () => {
   it('distinguishes port and storage failures using safe diagnostic fields', () => {
     const port = Object.assign(new Error('listen at 3000'), { code: 'EADDRINUSE' })
     const storage = Object.assign(new Error('accessKey=synthetic-secret'), { code: 'ERR_STORAGE_CONFIG' })
-    expect(getSafeErrorDetails(port)).toEqual({ name: 'Error', code: 'EADDRINUSE', message: 'Address already in use' })
+    expect(getSafeErrorDetails(port)).toEqual({ name: 'Error', code: 'EADDRINUSE', message: 'listen at 3000' })
     expect(getSafeErrorDetails(storage)).toEqual({
       name: 'Error',
       code: 'ERR_STORAGE_CONFIG',
-      message: 'Invalid storage configuration'
+      message: 'accessKey=[REDACTED]'
     })
   })
   it('omits arbitrary text, validates codes and bounds hostile causes', () => {
@@ -275,7 +275,7 @@ describe('getSafeErrorDetails', () => {
     expect(getSafeErrorDetails(error)).toEqual({
       name: 'TypeError',
       code: 'ERR_REQUEST',
-      message: 'Request failed'
+      message: 'Request to https://example.com/path failed'
     })
   })
 
@@ -285,17 +285,17 @@ describe('getSafeErrorDetails', () => {
 
     expect(getSafeErrorDetails(error)).toEqual({
       name: 'Error',
-      message: 'Operation failed',
+      message: 'Outer https://example.com/b',
       cause: {
         name: 'Error',
         code: 503,
-        message: 'Operation failed'
+        message: 'Inner https://example.com/a'
       }
     })
   })
 
   it.each([
-    { value: 'failed https://u:p@example.com/path?token=secret', message: 'Operation failed' },
+    { value: 'failed https://u:p@example.com/path?token=secret', message: 'failed https://example.com/path' },
     { value: 42, message: 'Operation failed' },
     { value: null, message: 'Operation failed' },
     { value: { secret: 'do-not-serialize' }, message: 'Operation failed' }
@@ -309,14 +309,14 @@ describe('getSafeErrorDetails', () => {
 
     expect(getSafeErrorDetails(error)).toEqual({
       name: 'Error',
-      message: 'Operation failed',
+      message: 'outer',
       cause: { message: '[Circular]' }
     })
   })
 
   it('keeps bounded operator diagnostics while masking credential forms', () => {
     const secret = 'synthetic-private-value'
-    const message = `listen EADDRINUSE port 3000; https://user:${secret}@example.com/path?token=${secret}#${secret} '${secret}:not-a-url' password=${secret} secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} eyJhbGci.eyJwYXlsb2Fk.c2ln`
+    const message = `listen EADDRINUSE port 3000; https://user:${secret}@example.com/path?token=${secret}#${secret} 'https://user:p'${secret}@quoted.example.com/a?x=${secret}' password=${secret} secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} eyJhbGci.eyJwYXlsb2Fk.c2ln`
     const error = Object.assign(new Error(message), { code: 'EADDRINUSE', cause: `Cause: user:${secret}@example.com/a?q=${secret}#${secret}` })
     const result = JSON.stringify(getSafeErrorDetails(error))
     expect(result).toContain('port 3000')

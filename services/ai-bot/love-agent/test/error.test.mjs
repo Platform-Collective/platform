@@ -5,7 +5,7 @@ import { getSafeErrorDetails } from '../lib/error.js'
 
 test('safe diagnostics omit synthetic credentials and bound causes', () => {
   const port = Object.assign(new Error('listen at 3000'), { code: 'EADDRINUSE' })
-  assert.deepEqual(getSafeErrorDetails(port), { name: 'Error', code: 'EADDRINUSE', message: 'Address already in use' })
+  assert.deepEqual(getSafeErrorDetails(port), { name: 'Error', code: 'EADDRINUSE', message: 'listen at 3000' })
   const error = Object.assign(new Error('Bearer synthetic-secret accessKey=synthetic-secret'), {
     code: 'ERR_REQUEST synthetic-secret'
   })
@@ -19,7 +19,7 @@ test('safe diagnostics omit synthetic credentials and bound causes', () => {
 
 test('safe diagnostics retain bounded messages and mask credential forms', () => {
   const secret = 'synthetic-private-value'
-  const message = `listen EADDRINUSE port 3000 https://user:${secret}@example.com/path?token=${secret}#${secret} password=${secret} secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} eyJhbGci.eyJwYXlsb2Fk.c2ln`
+  const message = `listen EADDRINUSE port 3000 https://user:${secret}@example.com/path?token=${secret}#${secret} password=${secret} secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} 'https://user:p'${secret}@quoted.example.com/a?x=${secret}' eyJhbGci.eyJwYXlsb2Fk.c2ln`
   const error = Object.assign(new Error(message), { code: 'EADDRINUSE', cause: `Cause: user:${secret}@example.com/a?q=${secret}#${secret}` })
   const result = JSON.stringify(getSafeErrorDetails(error))
   assert.match(result, /port 3000/)

@@ -34,7 +34,33 @@ function safeErrorMessage (code: string | number | undefined): string {
   return 'Operation failed'
 }
 
+const MAX_ERROR_MESSAGE_LENGTH = 2048
+const ERROR_URL_PATTERN = /(?:[a-z][a-z0-9+.-]*:\/\/|\/\/|[^\s<>/?#:@]+:[^\s<>/?#@]+@|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?=[/?#]))[^\s<>]*/gi
+const ERROR_AUTH_PATTERN = /\b(Bearer|Basic)\s+[^\s,;]+/gi
+const ERROR_KEY_PATTERN = /\b(password|secret|token|key|credential|authorization|accessKey)\s*[:=]\s*[^\s,;]+/gi
+const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
+
+function sanitizeErrorMessage (message: string): string {
+  return message
+    .slice(0, MAX_ERROR_MESSAGE_LENGTH)
+    .replace(ERROR_URL_PATTERN, (url) => {
+      const scheme = url.indexOf('://')
+      const authorityStart = scheme >= 0 ? scheme + 3 : url.startsWith('//') ? 2 : 0
+      const suffix = url.slice(authorityStart)
+      const end = suffix.search(/[/?#]/)
+      const authorityEnd = end < 0 ? url.length : authorityStart + end
+      const at = url.lastIndexOf('@', authorityEnd)
+      const withoutCredentials = at >= authorityStart ? url.slice(0, authorityStart) + url.slice(at + 1) : url
+      const queryOrFragment = withoutCredentials.search(/[?#]/)
+      return queryOrFragment < 0 ? withoutCredentials : withoutCredentials.slice(0, queryOrFragment)
+    })
+    .replace(ERROR_AUTH_PATTERN, '$1 [REDACTED]')
+    .replace(ERROR_KEY_PATTERN, '$1=[REDACTED]')
+    .replace(ERROR_JWT_PATTERN, REDACTED)
+}
+
 function errorDetails (error: unknown, seen: Set<object>, depth: number): Record<string, unknown> {
+  if (typeof error === 'string') return { message: sanitizeErrorMessage(error) }
   if (typeof error !== 'object' || error === null) return { message: 'Operation failed' }
   if (seen.has(error)) return { message: CIRCULAR }
   if (depth >= MAX_ERROR_CAUSE_DEPTH) return { message: '[Cause limit reached]' }
@@ -42,12 +68,13 @@ function errorDetails (error: unknown, seen: Set<object>, depth: number): Record
 
   const rawName = readErrorField(error, 'name')
   const code = safeErrorCode(readErrorField(error, 'code'))
-  if (typeof rawName !== 'string' && code === undefined) {
+  const rawMessage = readErrorField(error, 'message')
+  if (typeof rawName !== 'string' && code === undefined && typeof rawMessage !== 'string') {
     return { message: 'Operation failed' }
   }
   const result: Record<string, unknown> = {
     name: typeof rawName === 'string' && SAFE_NAME_PATTERN.test(rawName) ? rawName : 'Error',
-    message: safeErrorMessage(code)
+    message: typeof rawMessage === 'string' && rawMessage !== '' ? sanitizeErrorMessage(rawMessage) : safeErrorMessage(code)
   }
   if (code !== undefined) result.code = code
 
@@ -57,8 +84,8 @@ function errorDetails (error: unknown, seen: Set<object>, depth: number): Record
 }
 
 /**
- * Returns a bounded diagnostic built from validated fields and safe message templates.
- * Arbitrary error messages, stacks and object fields are never copied into logs.
+ * Returns a bounded diagnostic with validated name and code and a sanitized message.
+ * Stacks and other object fields are never copied into logs.
  * @public
  */
 export function getSafeErrorDetails (error: unknown): Record<string, unknown> {
