@@ -7,21 +7,33 @@ import { getContext, setContext } from 'svelte'
 import { readable, writable, type Readable } from 'svelte/store'
 
 const repliesContext = 'activity-replies-controller'
+const replyPreviewSize = 3
+const dedicatedPreviewThreshold = 20
 
 export type ActivityRepliesByMessage = Map<Ref<ActivityMessage>, DisplayActivityMessage[]>
 
 export interface ActivityRepliesController {
   replies: Readable<ActivityRepliesByMessage>
-  request: (id: Ref<ActivityMessage>) => void
+  request: (message: ActivityMessage) => void
+  expand: (message: ActivityMessage) => void
   release: (id: Ref<ActivityMessage>) => void
   unsubscribe: () => void
 }
 
-export function getActivityRepliesQueryOptions (): FindOptions<ActivityMessage> {
+interface ReplyBatch {
+  ids: Array<Ref<ActivityMessage>>
+  query: LiveQuery
+  dedicated: boolean
+  expanded: boolean
+  active: boolean
+}
+
+export function getActivityRepliesQueryOptions (limit?: number): FindOptions<ActivityMessage> {
   return {
     sort: { createdOn: SortingOrder.Descending },
     lookup: { _id: { reactions: activity.class.Reaction } },
-    showArchived: true
+    showArchived: true,
+    ...(limit !== undefined ? { limit } : {})
   }
 }
 
@@ -30,7 +42,7 @@ export function getActivityRepliesPreview (
   total: number,
   showAll: boolean
 ): { replies: DisplayActivityMessage[], remaining: number } {
-  const visible = showAll ? replies : replies.slice(0, 3)
+  const visible = showAll ? replies : replies.slice(0, replyPreviewSize)
 
   return {
     replies: [...visible].reverse(),
@@ -38,57 +50,130 @@ export function getActivityRepliesPreview (
   }
 }
 
-export function createActivityRepliesController (query: LiveQuery, space: Ref<Space>): ActivityRepliesController {
-  const requested = new Set<Ref<ActivityMessage>>()
+export function createActivityRepliesController (
+  createQuery: () => LiveQuery,
+  space: Ref<Space>
+): ActivityRepliesController {
+  const requested = new Map<Ref<ActivityMessage>, ActivityMessage>()
+  const assignments = new Map<Ref<ActivityMessage>, ReplyBatch>()
+  const batches = new Set<ReplyBatch>()
+  const pending = new Map<Ref<ActivityMessage>, ActivityMessage>()
+  const results: ActivityRepliesByMessage = new Map()
   const { subscribe, set } = writable<ActivityRepliesByMessage>(new Map())
-  let requestedKey = '[]'
+  let scheduled = false
   let closed = false
 
-  function refresh (): void {
-    const ids = Array.from(requested).sort()
-    const key = JSON.stringify(ids)
-    if (key === requestedKey) return
-    requestedKey = key
+  function update (batch: ReplyBatch, result: DisplayActivityMessage[]): void {
+    if (closed || !batch.active || !batches.has(batch)) return
 
-    if (ids.length === 0) {
-      query.unsubscribe()
-      set(new Map())
-      return
+    for (const id of batch.ids) {
+      results.delete(id)
     }
+    for (const reply of result) {
+      const parent = reply.attachedTo as Ref<ActivityMessage>
+      const replies = results.get(parent) ?? []
+      replies.push(reply)
+      results.set(parent, replies)
+    }
+    set(new Map(results))
+  }
 
-    query.query(
+  function load (batch: ReplyBatch): void {
+    batch.query.query(
       activity.class.ActivityMessage,
-      { attachedTo: { $in: ids }, space, collection: 'replies' },
-      (result: DisplayActivityMessage[]): void => {
-        const grouped: ActivityRepliesByMessage = new Map()
-        for (const reply of result) {
-          const parent = reply.attachedTo as Ref<ActivityMessage>
-          const replies = grouped.get(parent) ?? []
-          replies.push(reply)
-          grouped.set(parent, replies)
-        }
-        set(grouped)
-      },
-      getActivityRepliesQueryOptions()
+      { attachedTo: { $in: batch.ids }, space, collection: 'replies' },
+      (result: DisplayActivityMessage[]): void => update(batch, result),
+      getActivityRepliesQueryOptions(batch.dedicated && !batch.expanded ? replyPreviewSize : undefined)
     )
+  }
+
+  function createBatch (messages: ActivityMessage[], dedicated: boolean = false): void {
+    const sorted = [...messages].sort((a, b) => a._id.localeCompare(b._id))
+    const batch: ReplyBatch = {
+      ids: sorted.map((message) => message._id),
+      query: createQuery(),
+      dedicated,
+      expanded: false,
+      active: true
+    }
+    batches.add(batch)
+    for (const message of sorted) {
+      assignments.set(message._id, batch)
+    }
+    load(batch)
+  }
+
+  function flush (): void {
+    scheduled = false
+    if (closed) return
+
+    const messages = Array.from(pending.values()).filter((message) => requested.get(message._id) === message)
+    pending.clear()
+    if (messages.length > 0) {
+      createBatch(messages)
+    }
+  }
+
+  function clear (): void {
+    pending.clear()
+    requested.clear()
+    assignments.clear()
+    results.clear()
+    for (const batch of batches) {
+      batch.active = false
+      batch.query.unsubscribe()
+    }
+    batches.clear()
+    set(new Map())
   }
 
   return {
     replies: { subscribe },
-    request: (id) => {
+    request: (message) => {
+      if (closed || requested.has(message._id)) return
+      requested.set(message._id, message)
+
+      if ((message.replies ?? 0) > dedicatedPreviewThreshold) {
+        createBatch([message], true)
+        return
+      }
+
+      pending.set(message._id, message)
+      if (!scheduled) {
+        scheduled = true
+        queueMicrotask(flush)
+      }
+    },
+    expand: (message) => {
       if (closed) return
-      requested.add(id)
-      refresh()
+      const batch = assignments.get(message._id)
+      if (batch === undefined || !batch.dedicated || batch.expanded) return
+      batch.expanded = true
+      load(batch)
     },
     release: (id) => {
       if (closed) return
+      const message = requested.get(id)
+      if (message === undefined) return
+
       requested.delete(id)
-      refresh()
+      pending.delete(id)
+      results.delete(id)
+      const batch = assignments.get(id)
+      assignments.delete(id)
+      if (batch !== undefined && !Array.from(assignments.values()).includes(batch)) {
+        batch.active = false
+        batch.query.unsubscribe()
+        batches.delete(batch)
+        for (const batchId of batch.ids) {
+          results.delete(batchId)
+        }
+      }
+      set(new Map(results))
     },
     unsubscribe: () => {
       closed = true
-      query.unsubscribe()
-      set(new Map())
+      clear()
     }
   }
 }

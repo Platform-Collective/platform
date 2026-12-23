@@ -35,10 +35,11 @@
 
   function showAllReplies(): void {
     showAll = true
+    controller?.expand(message)
   }
 
   $: if (shouldLoad) {
-    controller?.request(message._id)
+    controller?.request(message)
   }
 
   $: preview = getActivityRepliesPreview($repliesStore.get(message._id) ?? [], message.replies ?? 0, showAll)

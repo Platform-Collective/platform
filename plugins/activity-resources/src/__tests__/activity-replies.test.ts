@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import activity, { type ActivityMessage, type DisplayActivityMessage } from '@hcengineering/activity'
+import activity, {
+  type ActivityMessage,
+  type DisplayActivityMessage
+} from '@hcengineering/activity'
 import { type Ref, SortingOrder, type Space } from '@hcengineering/core'
 import type { LiveQuery } from '@hcengineering/presentation'
 import { get } from 'svelte/store'
 import {
+  type ActivityRepliesController,
   createActivityRepliesController,
   getActivityRepliesPreview,
   getActivityRepliesQueryOptions
@@ -14,6 +18,15 @@ const space = 'space:activity' as Ref<Space>
 
 function message (_id: string, attachedTo: string, createdOn: number): DisplayActivityMessage {
   return { _id, attachedTo, createdOn } as unknown as DisplayActivityMessage
+}
+
+function parent (
+  _id: string,
+  attachedTo: string = 'object-a',
+  messageSpace: Ref<Space> = space,
+  replies: number = 3
+): ActivityMessage {
+  return { _id, attachedTo, space: messageSpace, collection: 'comments', replies } as unknown as ActivityMessage
 }
 
 function comment (_id: string): Ref<ActivityMessage> {
@@ -28,12 +41,47 @@ function createQueryDouble (): { query: LiveQuery, queryFn: jest.Mock, unsubscri
   return { query, queryFn, unsubscribe }
 }
 
+function createQueryFactory (): { factory: () => LiveQuery, queries: ReturnType<typeof createQueryDouble>[] } {
+  const queries: ReturnType<typeof createQueryDouble>[] = []
+  const factory = (): LiveQuery => {
+    const query = createQueryDouble()
+    queries.push(query)
+    return query.query
+  }
+
+  return { factory, queries }
+}
+
+function createController (factory: () => LiveQuery): ActivityRepliesController {
+  return createActivityRepliesController(factory, space)
+}
+
+type QueryCall = [
+  classRef: unknown,
+  query: { attachedTo: { $in: string[] } },
+  callback: (result: DisplayActivityMessage[]) => void,
+  options: unknown
+]
+
+function queryCalls (queries: ReturnType<typeof createQueryDouble>[]): QueryCall[] {
+  return queries.flatMap(({ queryFn }) => queryFn.mock.calls) as QueryCall[]
+}
+
 describe('activity reply preview', () => {
   it('loads replies with reactions without a global result limit', () => {
     expect(getActivityRepliesQueryOptions()).toEqual({
       sort: { createdOn: SortingOrder.Descending },
       lookup: { _id: { reactions: activity.class.Reaction } },
       showArchived: true
+    })
+  })
+
+  it('limits a dedicated reply preview to three rows', () => {
+    expect(getActivityRepliesQueryOptions(3)).toEqual({
+      sort: { createdOn: SortingOrder.Descending },
+      lookup: { _id: { reactions: activity.class.Reaction } },
+      showArchived: true,
+      limit: 3
     })
   })
 
@@ -54,90 +102,174 @@ describe('activity reply preview', () => {
 
   it('shows every reply oldest first when the preview is expanded', () => {
     const replies = [
+      message('reply-5', 'comment-1', 500),
+      message('reply-4', 'comment-1', 400),
       message('reply-3', 'comment-1', 300),
       message('reply-2', 'comment-1', 200),
       message('reply-1', 'comment-1', 100)
     ]
 
-    expect(getActivityRepliesPreview(replies, 3, true)).toEqual({
-      replies: [replies[2], replies[1], replies[0]],
+    expect(getActivityRepliesPreview(replies, 5, true)).toEqual({
+      replies: [...replies].reverse(),
       remaining: 0
     })
   })
 })
 
 describe('shared activity reply query', () => {
-  it('uses one attachedTo $in query and refreshes only when the ID set changes', () => {
-    const { query, queryFn } = createQueryDouble()
-    const controller = createActivityRepliesController(query, space)
+  it('reads every reply exactly once when 100 cards become visible separately', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+    const requestedParents: string[] = []
+    let deliveredRows = 0
 
-    controller.request(comment('comment-b'))
-    controller.request(comment('comment-b'))
-    controller.request(comment('comment-a'))
-    controller.request(comment('comment-a'))
-    controller.release(comment('comment-missing'))
+    for (let index = 0; index < 100; index++) {
+      controller.request(parent(`comment-${index}`))
+      await Promise.resolve()
 
-    expect(queryFn).toHaveBeenCalledTimes(2)
-    expect(queryFn.mock.calls[0][0]).toBe(activity.class.ActivityMessage)
-    expect(queryFn.mock.calls[0][1]).toEqual({
-      attachedTo: { $in: ['comment-b'] },
-      space,
-      collection: 'replies'
-    })
-    expect(queryFn.mock.calls[0][3]).toEqual({
-      sort: { createdOn: SortingOrder.Descending },
-      lookup: { _id: { reactions: activity.class.Reaction } },
-      showArchived: true
-    })
-    expect(queryFn.mock.calls[1][1]).toEqual({
+      const calls = queryCalls(queries)
+      const ids: string[] = calls[index][1].attachedTo.$in
+      requestedParents.push(...ids)
+      const replies = ids.flatMap((id) => [
+        message(`reply-${id}-1`, id, 100),
+        message(`reply-${id}-2`, id, 200),
+        message(`reply-${id}-3`, id, 300)
+      ])
+      const callback = calls[index][2]
+      callback(replies)
+      deliveredRows += replies.length
+    }
+
+    expect(requestedParents).toHaveLength(100)
+    expect(new Set(requestedParents).size).toBe(100)
+    expect(deliveredRows).toBe(300)
+    controller.unsubscribe()
+  })
+
+  it('groups cards requested in the same window into one immutable query', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+
+    controller.request(parent('comment-b'))
+    controller.request(parent('comment-b'))
+    controller.request(parent('comment-a'))
+    await Promise.resolve()
+
+    const calls = queryCalls(queries)
+    expect(calls).toHaveLength(1)
+    expect(calls[0][0]).toBe(activity.class.ActivityMessage)
+    expect(calls[0][1]).toEqual({
       attachedTo: { $in: ['comment-a', 'comment-b'] },
       space,
       collection: 'replies'
     })
+    expect(calls[0][3]).toEqual({
+      sort: { createdOn: SortingOrder.Descending },
+      lookup: { _id: { reactions: activity.class.Reaction } },
+      showArchived: true
+    })
+
+    controller.release(comment('comment-a'))
+    expect(queryCalls(queries)).toHaveLength(1)
+    controller.unsubscribe()
   })
 
-  it('keeps replies grouped by comment when more cards load', () => {
-    const { query, queryFn } = createQueryDouble()
-    const controller = createActivityRepliesController(query, space)
+  it('keeps replies grouped by comment when independent batches load', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
 
-    controller.request(comment('comment-a'))
-    controller.request(comment('comment-b'))
+    controller.request(parent('comment-a'))
+    await Promise.resolve()
+    controller.request(parent('comment-b'))
+    await Promise.resolve()
 
-    const callback = queryFn.mock.calls[1][2] as (result: DisplayActivityMessage[]) => void
-    const replies = [
-      message('reply-b-new', 'comment-b', 400),
-      message('reply-a-new', 'comment-a', 300),
-      message('reply-b-old', 'comment-b', 200),
-      message('reply-a-old', 'comment-a', 100)
-    ]
-    callback(replies)
+    const calls = queryCalls(queries)
+    const repliesA = [message('reply-a-new', 'comment-a', 300), message('reply-a-old', 'comment-a', 100)]
+    const repliesB = [message('reply-b-new', 'comment-b', 400), message('reply-b-old', 'comment-b', 200)]
+    calls[0][2](repliesA)
+    calls[1][2](repliesB)
 
     const grouped = get(controller.replies)
-    expect(grouped.get(comment('comment-a'))).toEqual([replies[1], replies[3]])
-    expect(grouped.get(comment('comment-b'))).toEqual([replies[0], replies[2]])
+    expect(grouped.get(comment('comment-a'))).toEqual(repliesA)
+    expect(grouped.get(comment('comment-b'))).toEqual(repliesB)
+    controller.unsubscribe()
   })
 
-  it('unsubscribes when the last card is released', () => {
-    const { query, queryFn, unsubscribe } = createQueryDouble()
-    const controller = createActivityRepliesController(query, space)
+  it('loads a limited preview for a busy card and every reply on expansion', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+    const busyParent = parent('comment-busy', 'object-a', space, 21)
 
-    controller.request(comment('comment-a'))
+    controller.request(busyParent)
+    await Promise.resolve()
+
+    let calls = queryCalls(queries)
+    expect(calls).toHaveLength(1)
+    expect(calls[0][1]).toEqual({
+      attachedTo: { $in: ['comment-busy'] },
+      space,
+      collection: 'replies'
+    })
+    expect(calls[0][3]).toEqual({
+      sort: { createdOn: SortingOrder.Descending },
+      lookup: { _id: { reactions: activity.class.Reaction } },
+      showArchived: true,
+      limit: 3
+    })
+
+    const preview = [
+      message('reply-21', 'comment-busy', 2100),
+      message('reply-20', 'comment-busy', 2000),
+      message('reply-19', 'comment-busy', 1900)
+    ]
+    calls[0][2](preview)
+    expect(get(controller.replies).get(comment('comment-busy'))).toEqual(preview)
+
+    controller.expand(busyParent)
+    calls = queryCalls(queries)
+    expect(calls).toHaveLength(2)
+    expect(calls[1][1]).toEqual(calls[0][1])
+    expect(calls[1][3]).toEqual({
+      sort: { createdOn: SortingOrder.Descending },
+      lookup: { _id: { reactions: activity.class.Reaction } },
+      showArchived: true
+    })
+
+    const allReplies = Array.from({ length: 21 }, (_, index) =>
+      message(`reply-${index + 1}`, 'comment-busy', (index + 1) * 100)
+    )
+    calls[1][2](allReplies)
+    expect(get(controller.replies).get(comment('comment-busy'))).toEqual(allReplies)
+    controller.unsubscribe()
+  })
+
+  it('unsubscribes a batch when its last card is released', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+
+    controller.request(parent('comment-a'))
+    await Promise.resolve()
     controller.release(comment('comment-a'))
 
-    expect(unsubscribe).toHaveBeenCalledTimes(1)
-    expect(queryFn).toHaveBeenCalledTimes(1)
+    const activeQuery = queries.find(({ queryFn }) => queryFn.mock.calls.length > 0)
+    expect(activeQuery?.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(queryCalls(queries)).toHaveLength(1)
     expect(get(controller.replies).size).toBe(0)
+    controller.unsubscribe()
   })
 
-  it('unsubscribes on teardown and ignores late registrations', () => {
-    const { query, queryFn, unsubscribe } = createQueryDouble()
-    const controller = createActivityRepliesController(query, space)
+  it('unsubscribes on teardown and ignores late registrations', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
 
-    controller.request(comment('comment-a'))
+    controller.request(parent('comment-a'))
+    await Promise.resolve()
     controller.unsubscribe()
-    controller.request(comment('comment-b'))
+    controller.request(parent('comment-b'))
+    await Promise.resolve()
 
-    expect(unsubscribe).toHaveBeenCalledTimes(1)
-    expect(queryFn).toHaveBeenCalledTimes(1)
+    const activeQuery = queries.find(({ queryFn }) => queryFn.mock.calls.length > 0)
+    expect(activeQuery?.unsubscribe).toHaveBeenCalledTimes(1)
+    expect(queryCalls(queries)).toHaveLength(1)
   })
 })
