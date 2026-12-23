@@ -346,6 +346,12 @@ describe('error formatter review regressions', () => {
     expect(getSafeErrorDetails('x'.repeat(2050)).message).toBe('[Truncated]')
   })
 
+  it('masks URL credentials after an assignment delimiter', () => {
+    expect(getSafeErrorDetails('details=https://user:private@example.com/path').message).toBe(
+      'details=https://example.com/path'
+    )
+  })
+
   it('masks normalized assignment keys in messages, causes and thrown strings', () => {
     const input = 'secretKey=private apiKey:private client_secret=private x-api-key:private'
     for (const error of [new Error(input), new Error('outer', { cause: input }), input]) {

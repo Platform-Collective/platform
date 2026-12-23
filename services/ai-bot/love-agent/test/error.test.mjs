@@ -38,6 +38,8 @@ test('error formatter review regressions', () => {
     assert.equal(message.trimEnd(), 'Request failed')
   }
   assert.equal(getSafeErrorDetails('x'.repeat(2050)).message, '[Truncated]')
+  assert.equal(getSafeErrorDetails('details=https://user:private@example.com/path').message,
+    'details=https://example.com/path')
   const input = 'secretKey=private apiKey:private client_secret=private x-api-key:private'
   for (const error of [new Error(input), new Error('outer', { cause: input }), input]) {
     assert.doesNotMatch(JSON.stringify(getSafeErrorDetails(error)), /private/)
