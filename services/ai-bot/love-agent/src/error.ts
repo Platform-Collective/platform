@@ -67,10 +67,14 @@ function sanitizeErrorMessage (message: string): string {
     ? message.slice(0, MAX_ERROR_MESSAGE_LENGTH).replace(/\s*\S*$/, '').trimEnd() || '[Truncated]'
     : message
   const ranges: Redaction[] = []
-  for (const match of text.matchAll(ERROR_KEY_PATTERN)) {
+  ERROR_KEY_PATTERN.lastIndex = 0
+  for (let match = ERROR_KEY_PATTERN.exec(text); match !== null; match = ERROR_KEY_PATTERN.exec(text)) {
     const key = match[1]
-    if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') continue
     const value = match[2]
+    if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') {
+      ERROR_KEY_PATTERN.lastIndex = match.index + match[0].length - value.length
+      continue
+    }
     let start = match.index + match[0].length - value.length
     if (/(?:authorization|cookie)$/.test(key.toLowerCase().replace(/[-_.]/g, ''))) {
       const lineEnd = text.indexOf('\n', start)
