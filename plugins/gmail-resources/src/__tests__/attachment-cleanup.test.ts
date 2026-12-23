@@ -170,10 +170,7 @@ function multipleMessagesHarness (): MultipleMessagesHarness {
     client,
     inboxClient,
     channels,
-    contacts: [
-      { _id: 'contact-id' },
-      { _id: 'second-contact-id' }
-    ],
+    contacts: [{ _id: 'contact-id' }, { _id: 'second-contact-id' }],
     contact: { class: { Contact: 'contact' } },
     selectedIntegration: { createdBy: 'sender' },
     subject: 'subject',
@@ -309,7 +306,11 @@ describe('NewMessages.svelte panel close', () => {
     const harness = multipleMessagesHarness()
     let finishTemplate: (content: string) => void = () => {}
     harness.templateProvider.fillTemplate
-      .mockReturnValueOnce(new Promise<string>((resolve) => { finishTemplate = resolve }))
+      .mockReturnValueOnce(
+        new Promise<string>((resolve) => {
+          finishTemplate = resolve
+        })
+      )
       .mockRejectedValueOnce(new Error('second send started'))
 
     const sending = harness.sendMsg()
