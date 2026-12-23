@@ -350,103 +350,78 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
     })
 
     describe('Cursor Pagination', () => {
-      it(
-        'should return all 101 matches without gaps or duplicates',
-        async () => {
-          const { client, operations, taskPlugin } = getContext()
-          const taskClass: Ref<Class<PaginationTask>> = taskPlugin.class.Task
-          const created = await createPaginationTasks(
-            operations,
-            taskClass,
-            101,
-            'page-101',
-            (index) => 1000 + index
-          )
+      it('should return all 101 matches without gaps or duplicates', async () => {
+        const { client, operations, taskPlugin } = getContext()
+        const taskClass: Ref<Class<PaginationTask>> = taskPlugin.class.Task
+        const created = await createPaginationTasks(operations, taskClass, 101, 'page-101', (index) => 1000 + index)
 
-          const result = await collectPaginationIds(client, taskClass, { name: { $like: 'page-101%' } }, 100)
+        const result = await collectPaginationIds(client, taskClass, { name: { $like: 'page-101%' } }, 100)
 
-          expect(result.pages).toBe(2)
-          expect(result.ids).toHaveLength(101)
-          expect(new Set(result.ids).size).toBe(101)
-          expect(result.ids).toEqual([...created].reverse())
-        },
-        120000
-      )
+        expect(result.pages).toBe(2)
+        expect(result.ids).toHaveLength(101)
+        expect(new Set(result.ids).size).toBe(101)
+        expect(result.ids).toEqual([...created].reverse())
+      }, 120000)
 
-      it(
-        'should paginate 220 matches with identical creation times',
-        async () => {
-          const { client, operations, taskPlugin } = getContext()
-          const taskClass: Ref<Class<PaginationTask>> = taskPlugin.class.Task
-          const created = await createPaginationTasks(operations, taskClass, 220, 'page-tied', () => 2000)
+      it('should paginate 220 matches with identical creation times', async () => {
+        const { client, operations, taskPlugin } = getContext()
+        const taskClass: Ref<Class<PaginationTask>> = taskPlugin.class.Task
+        const created = await createPaginationTasks(operations, taskClass, 220, 'page-tied', () => 2000)
 
-          const result = await collectPaginationIds(client, taskClass, { name: { $like: 'page-tied%' } }, 100)
+        const result = await collectPaginationIds(client, taskClass, { name: { $like: 'page-tied%' } }, 100)
 
-          expect(result.pages).toBe(3)
-          expect(result.ids).toHaveLength(220)
-          expect(new Set(result.ids).size).toBe(220)
-          expect(result.ids).toEqual([...created].sort().reverse())
-        },
-        120000
-      )
+        expect(result.pages).toBe(3)
+        expect(result.ids).toHaveLength(220)
+        expect(new Set(result.ids).size).toBe(220)
+        expect(result.ids).toEqual([...created].sort().reverse())
+      }, 120000)
 
-      it(
-        'should preserve text and additional filters on every page',
-        async () => {
-          const { client, operations, taskPlugin } = getContext()
-          const taskClass: Ref<Class<PaginationTask>> = taskPlugin.class.Task
-          const created = await createPaginationTasks(
-            operations,
-            taskClass,
-            120,
-            'page-filtered',
-            () => 1500,
-            (index) => (index % 2 === 0 ? 'agreement' : 'other'),
-            (index) => index % 3
-          )
+      it('should preserve text and additional filters on every page', async () => {
+        const { client, operations, taskPlugin } = getContext()
+        const taskClass: Ref<Class<PaginationTask>> = taskPlugin.class.Task
+        const created = await createPaginationTasks(
+          operations,
+          taskClass,
+          120,
+          'page-filtered',
+          () => 1500,
+          (index) => (index % 2 === 0 ? 'agreement' : 'other'),
+          (index) => index % 3
+        )
 
-          const result = await collectPaginationIds(
-            client,
-            taskClass,
-            {
-              description: { $like: '%agreement%' },
-              rate: 0,
-              createdOn: { $gte: 1000, $lt: 2000 }
-            },
-            7
-          )
-          const expected = created.filter((_, index) => index % 6 === 0).sort().reverse()
+        const result = await collectPaginationIds(
+          client,
+          taskClass,
+          {
+            description: { $like: '%agreement%' },
+            rate: 0,
+            createdOn: { $gte: 1000, $lt: 2000 }
+          },
+          7
+        )
+        const expected = created
+          .filter((_, index) => index % 6 === 0)
+          .sort()
+          .reverse()
 
-          expect(result.pages).toBe(3)
-          expect(result.ids).toHaveLength(20)
-          expect(new Set(result.ids).size).toBe(20)
-          expect(result.ids).toEqual(expected)
-        },
-        120000
-      )
+        expect(result.pages).toBe(3)
+        expect(result.ids).toHaveLength(20)
+        expect(new Set(result.ids).size).toBe(20)
+        expect(result.ids).toEqual(expected)
+      }, 120000)
 
-      it(
-        'should return 1,001 distinct matches across all pages',
-        async () => {
-          const { client, operations, taskPlugin } = getContext()
-          const taskClass: Ref<Class<PaginationTask>> = taskPlugin.class.Task
-          const created = await createPaginationTasks(
-            operations,
-            taskClass,
-            1001,
-            'page-large',
-            (index) => 5000 + index
-          )
+      it('should return 1,001 distinct matches across all pages', async () => {
+        const { client, operations, taskPlugin } = getContext()
+        const taskClass: Ref<Class<PaginationTask>> = taskPlugin.class.Task
+        const created = await createPaginationTasks(operations, taskClass, 1001, 'page-large', (index) => 5000 + index)
 
-          const result = await collectPaginationIds(client, taskClass, { name: { $like: 'page-large%' } }, 100)
+        const result = await collectPaginationIds(client, taskClass, { name: { $like: 'page-large%' } }, 100)
 
-          expect(result.pages).toBe(11)
-          expect(result.ids).toHaveLength(1001)
-          expect(new Set(result.ids).size).toBe(1001)
-          expect(result.ids).toEqual([...created].reverse())
-        },
-        180000
-      )
+        expect(result.pages).toBe(11)
+        expect(result.ids).toHaveLength(1001)
+        expect(new Set(result.ids).size).toBe(1001)
+        expect(result.ids).toEqual([...created].reverse())
+      }, 180000)
     })
 
     describe('Attachments and Collections', () => {

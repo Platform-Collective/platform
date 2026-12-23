@@ -29,8 +29,7 @@ const deferred = <T> (): { promise: Promise<T>, resolve: (value: T) => void, rej
 
 function page (messages: ChatMessage[], options: FindPageOptions<ChatMessage>): FindPageResult<ChatMessage> {
   const sorted = [...messages].sort(
-    (left, right) =>
-      (right.createdOn ?? 0) - (left.createdOn ?? 0) || right._id.localeCompare(left._id)
+    (left, right) => (right.createdOn ?? 0) - (left.createdOn ?? 0) || right._id.localeCompare(left._id)
   )
   const offset = options.cursor === undefined ? 0 : Number.parseInt(options.cursor, 10)
   const docs = sorted.slice(offset, offset + options.limit)
@@ -43,10 +42,7 @@ function page (messages: ChatMessage[], options: FindPageOptions<ChatMessage>): 
 
 describe('message search', () => {
   let state: MessageSearchState
-  let find: jest.Mock<
-    Promise<FindPageResult<ChatMessage>>,
-    [DocumentQuery<ChatMessage>, FindPageOptions<ChatMessage>]
-  >
+  let find: jest.Mock<Promise<FindPageResult<ChatMessage>>, [DocumentQuery<ChatMessage>, FindPageOptions<ChatMessage>]>
   let errors: jest.Mock
   let search: MessageSearch
 
@@ -125,7 +121,10 @@ describe('message search', () => {
     expect(state.messages).toHaveLength(1000)
     expect(new Set(state.messages.map((it) => it._id)).size).toBe(1000)
     expect(state.messages.map((it) => it._id)).toEqual(
-      [...available].reverse().slice(0, 1000).map((it) => it._id)
+      [...available]
+        .reverse()
+        .slice(0, 1000)
+        .map((it) => it._id)
     )
     expect(state.hasMore).toBe(false)
     expect(find).toHaveBeenCalledTimes(10)
@@ -150,10 +149,7 @@ describe('message search', () => {
     expect(state.loading).toBe(true)
     pending.resolve({ docs: [all[0]] })
     await waiting
-    expect(find.mock.lastCall).toEqual([
-      changed,
-      { sort: { createdOn: -1, _id: -1 }, limit: 100, cursor: undefined }
-    ])
+    expect(find.mock.lastCall).toEqual([changed, { sort: { createdOn: -1, _id: -1 }, limit: 100, cursor: undefined }])
     expect(state.messages).toEqual([all[0]])
   })
 
