@@ -464,6 +464,7 @@ function runtime (): ComponentRuntime {
   result.modules.set('@hcengineering/view', { default: { ids: { IconWithEmoji: 'view:ids:IconWithEmoji' } } })
   result.modules.set('@hcengineering/analytics', { Analytics: { handleEvent: () => {} } })
   result.modules.set('@hcengineering/presentation', {
+    default: { metadata: { FrontUrl: 'presentation:metadata:FrontUrl' } },
     IconWithEmoji: 'presentation:component:IconWithEmoji',
     MessageBox: 'presentation:component:MessageBox',
     NavLink: fixture(result, 'NavLink'),
