@@ -451,7 +451,12 @@ function runtime (): ComponentRuntime {
   })
   const viewUtils = {
     getObjectLinkFragment: async (_hierarchy: unknown, object: Doc) => ({ path: [], fragment: object._id }),
-    restrictionStore: writable({ readonly: false, disableComments: false, disableNavigation: false, disableActions: false })
+    restrictionStore: writable({
+      readonly: false,
+      disableComments: false,
+      disableNavigation: false,
+      disableActions: false
+    })
   }
   result.modules.set(resolve(VIEW_RESOURCES, 'utils'), viewUtils)
   result.modules.set('@hcengineering/view', {

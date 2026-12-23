@@ -37,8 +37,18 @@ const WEEK_49: WorkloadWeek = {
 }
 /** Person B in week 49: 41 hours, and 8 hours over four of nine working days. */
 const B_IN_WEEK_49 = 41 + (8 * 4) / 9
-const B_FIRST_LINE = { identifier: 'SYN-5', title: 'Synthetic issue B1', href: 'http://localhost/#issue-b1', hours: '41h' }
-const B_SECOND_LINE = { identifier: 'SYN-6', title: 'Synthetic issue B2', href: 'http://localhost/#issue-b2', hours: '3.56h' }
+const B_FIRST_LINE = {
+  identifier: 'SYN-5',
+  title: 'Synthetic issue B1',
+  href: 'http://localhost/#issue-b1',
+  hours: '41h'
+}
+const B_SECOND_LINE = {
+  identifier: 'SYN-6',
+  title: 'Synthetic issue B2',
+  href: 'http://localhost/#issue-b2',
+  hours: '3.56h'
+}
 
 let h: WorkloadHarness
 
