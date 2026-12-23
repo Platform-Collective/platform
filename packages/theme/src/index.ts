@@ -48,20 +48,24 @@ export const setLanguagePreference = (language: string | null): void => {
   languagePreference.set(language)
 }
 
-/** Save an explicit preference before displaying it. @public */
-export async function selectLanguagePreference (language: string | null): Promise<void> {
+/** Save an explicit preference and return its resolved locale after loading translations. @public */
+export async function selectLanguagePreference (language: string | null): Promise<string> {
   languagePreference.set(language)
-  await initializeLanguage()
+  return await loadLanguage()
 }
 
 /** Load the locale before rendering login, onboarding or the workbench. @public */
 export async function initializeLanguage (): Promise<void> {
+  await loadLanguage()
+}
+
+async function loadLanguage (): Promise<string> {
   const language = getCurrentLanguage()
   const preference = languagePreference.choice()
   const current = languageInitialization
   if (current?.language === language && current.preference === preference) {
     await current.promise
-    return
+    return language
   }
   setMetadata(platform.metadata.locale, language)
   document.documentElement.lang = language
@@ -81,6 +85,7 @@ export async function initializeLanguage (): Promise<void> {
     }
     throw error
   }
+  return language
 }
 
 function getDefaultProps (prop: string, value: string): string {

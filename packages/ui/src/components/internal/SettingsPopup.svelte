@@ -64,7 +64,7 @@
   const { currentLanguage, languagePreference, setLanguage } = getContext<{
     currentLanguage: Readable<string>
     languagePreference: Readable<string | null>
-    setLanguage: (language: string | null) => Promise<void>
+    setLanguage: (language: string | null) => Promise<string | undefined>
   }>('lang')
 
   const { currentEmoji, setEmoji } = getContext<{
@@ -129,8 +129,8 @@
     const preference = language === 'automatic' ? null : language
     if ($languagePreference === preference) return
     try {
-      await setLanguage(preference)
-      await broadcastEvent(LanguagePreferenceEvent, $currentLanguage)
+      const resolved = await setLanguage(preference)
+      if (resolved !== undefined) await broadcastEvent(LanguagePreferenceEvent, resolved)
     } catch (error) {
       await setPlatformStatus(error instanceof PlatformError ? error.status : unknownError(error))
     }
