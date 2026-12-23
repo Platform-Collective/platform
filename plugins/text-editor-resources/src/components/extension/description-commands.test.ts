@@ -40,6 +40,25 @@ function commentConfig (
   return inlineCommandsConfig(jest.fn(), excludedCommands)
 }
 
+function switchingCommentConfig (
+  componentPath: string,
+  type: string = 'thread',
+  threadMasterTag: string = 'thread'
+): { config: Partial<InlineCommandsOptions>, setType: (type: string) => void } {
+  const source = readFileSync(join(__dirname, componentPath), 'utf8')
+  const field = source.match(/<AttachmentStyledBox\s[\s\S]*?>/)?.[0] ?? ''
+  const exclusions = field.match(/excludedCommands=\{([^}]*)\}/)?.[1] ?? '[]'
+  let currentType = type
+  const excludedCommands = (): InlineCommandId[] =>
+    runInNewContext(`(${exclusions})`, { type: currentType, threadMasterTag }) as InlineCommandId[]
+  return {
+    config: inlineCommandsConfig(jest.fn(), excludedCommands as unknown as InlineCommandId[]),
+    setType: (type) => {
+      currentType = type
+    }
+  }
+}
+
 let editor: Editor
 beforeEach(() => {
   editor = new Editor({ element: document.createElement('div'), extensions: [StarterKit], content: '<p>/Heading</p>' })
@@ -90,4 +109,34 @@ it('keeps H1 available in card descriptions', async () => {
   config.suggestion?.command?.({ editor, range: { from: 1, to: 9 }, props: { id: 'heading-1' } })
   expect(editor.state.doc.firstChild?.type.name).toBe('heading')
   expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
+})
+
+it('uses the current H1 rule after both type switches in the same editor with a draft', async () => {
+  const { config, setType } = switchingCommentConfig('../../../../card-resources/src/components/NewCardForm.svelte')
+  const h1IsOffered = async (): Promise<boolean> => {
+    const items = await config.suggestion?.items?.({ editor, query: '' })
+    return items?.some((item) => item.id === 'heading-1') ?? false
+  }
+  const runH1 = (): void => {
+    config.suggestion?.command?.({ editor, range: { from: 1, to: 7 }, props: { id: 'heading-1' } })
+  }
+
+  editor.commands.setContent('<p>/Draft</p>')
+  expect(await h1IsOffered()).toBe(false)
+  runH1()
+  expect(editor.state.doc.textContent).toBe('/Draft')
+
+  setType('card')
+  expect(await h1IsOffered()).toBe(true)
+  runH1()
+  expect(editor.state.doc.firstChild?.type.name).toBe('heading')
+  expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
+
+  editor.commands.setContent('<p>/Draft</p>')
+  expect(await h1IsOffered()).toBe(true)
+  setType('thread')
+  expect(await h1IsOffered()).toBe(false)
+  runH1()
+  expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+  expect(editor.state.doc.textContent).toBe('/Draft')
 })
