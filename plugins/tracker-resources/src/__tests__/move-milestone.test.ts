@@ -460,6 +460,34 @@ it('lets a single issue differ from the choice for all issues', async () => {
   expect(dialog.moved()).toEqual({ child: { milestone: null }, parent: { milestone: 'first-other' } })
 })
 
+it('requires a new choice when an individual replacement disappears during submission', async () => {
+  let open: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  const dialog = await openMove([release, firstOther], {
+    read: async () => {
+      await gate
+    }
+  })
+  await dialog.selectProject('first')
+  await dialog.choose(null)
+  await dialog.click('.manage')
+  await dialog.click('.choice', 0)
+  dialog.popups[1].close(firstOther._id)
+  await settle()
+  expect(dialog.choices()).toEqual(['Other', 'No Milestone'])
+
+  const submitted = dialog.submit()
+  await settle()
+  await dialog.updateMilestones([release])
+  expect(dialog.canSave()).toBe(false)
+  open()
+
+  expect(await submitted).toMatchObject({ status: { code: 'SelectReplacement' } })
+  expect(dialog.move).not.toHaveBeenCalled()
+})
+
 it('moves with original attributes after choosing a replacement for an unmatched milestone', async () => {
   const dialog = await openMove([release, firstOther])
   await dialog.selectProject('first')
