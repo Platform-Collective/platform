@@ -270,9 +270,13 @@ const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})\s*[:=]\s*[^\s]+/g
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
 
 function sanitizeErrorMessage (message: string): string {
-  const bounded = message.length > MAX_ERROR_MESSAGE_LENGTH
-    ? message.slice(0, MAX_ERROR_MESSAGE_LENGTH).replace(/\s*\S*$/, '').trimEnd() || '[Truncated]'
-    : message
+  const bounded =
+    message.length > MAX_ERROR_MESSAGE_LENGTH
+      ? message
+          .slice(0, MAX_ERROR_MESSAGE_LENGTH)
+          .replace(/\s*\S*$/, '')
+          .trimEnd() || '[Truncated]'
+      : message
   return bounded
     .replace(ERROR_URL_PATTERN, (url) => {
       const scheme = url.indexOf('://')
@@ -286,7 +290,9 @@ function sanitizeErrorMessage (message: string): string {
       return queryOrFragment < 0 ? withoutCredentials : withoutCredentials.slice(0, queryOrFragment)
     })
     .replace(ERROR_AUTH_PATTERN, '$1 [REDACTED]')
-    .replace(ERROR_KEY_PATTERN, (assignment, key: string) => (isSensitiveKey(key) || key.toLowerCase() === 'key') ? `${key}=[REDACTED]` : assignment)
+    .replace(ERROR_KEY_PATTERN, (assignment, key: string) =>
+      isSensitiveKey(key) || key.toLowerCase() === 'key' ? `${key}=[REDACTED]` : assignment
+    )
     .replace(ERROR_JWT_PATTERN, REDACTED)
 }
 
