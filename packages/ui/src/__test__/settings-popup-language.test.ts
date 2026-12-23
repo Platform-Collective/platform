@@ -24,11 +24,9 @@ function setup (current: string, preference: string | null, setLanguage: jest.Mo
   const broadcastEvent = jest.fn().mockResolvedValue(undefined)
   const setPlatformStatus = jest.fn().mockResolvedValue(undefined)
   let languageCallback: LanguageCallback | undefined
-  const showPopup = jest.fn(
-    (_component: unknown, _props: unknown, _target: unknown, callback: LanguageCallback) => {
-      languageCallback = callback
-    }
-  )
+  const showPopup = jest.fn((_component: unknown, _props: unknown, _target: unknown, callback: LanguageCallback) => {
+    languageCallback = callback
+  })
   const currentLanguage = writable(current)
   const languagePreference = writable(preference)
 
