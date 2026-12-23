@@ -218,6 +218,7 @@
   }
 
   $: allMessages = sortActivityMessages(messages.concat(refs))
+  $: activityReplies.setMessages(object._id, allMessages)
 
   function updateActivityMessages(objectId: Ref<Doc>, order: SortingOrder): void {
     isMessagesLoading = true

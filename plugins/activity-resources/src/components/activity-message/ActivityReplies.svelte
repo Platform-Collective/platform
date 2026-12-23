@@ -2,7 +2,7 @@
 <script lang="ts">
   import { type ActivityMessage } from '@hcengineering/activity'
   import { Label } from '@hcengineering/ui'
-  import { onDestroy, onMount } from 'svelte'
+  import { onMount } from 'svelte'
 
   import activityResources from '../../plugin'
 
@@ -14,7 +14,6 @@
   export let onReply: ((message: ActivityMessage) => void) | undefined = undefined
 
   const controller = getActivityRepliesController()
-  const repliesStore = controller?.replies ?? emptyActivityReplies
   let element: HTMLDivElement
   let shouldLoad = false
   let showAll = false
@@ -35,9 +34,11 @@
 
   function showAllReplies(): void {
     showAll = true
-    controller?.expand(message)
+    block?.expand()
   }
 
+  $: block = controller?.getBlock(message)
+  $: repliesStore = block?.replies ?? emptyActivityReplies
   $: if (shouldLoad) {
     controller?.request(message)
   }
@@ -45,12 +46,6 @@
   $: preview = getActivityRepliesPreview($repliesStore.get(message._id) ?? [], message.replies ?? 0, showAll)
   $: replies = preview.replies
   $: remainingReplies = preview.remaining
-
-  onDestroy(() => {
-    if (shouldLoad) {
-      controller?.release(message._id)
-    }
-  })
 </script>
 
 <div bind:this={element}>

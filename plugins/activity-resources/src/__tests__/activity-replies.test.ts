@@ -26,10 +26,6 @@ function parent (
   return { _id, attachedTo, space: messageSpace, collection: 'comments', replies } as unknown as ActivityMessage
 }
 
-function comment (_id: string): Ref<ActivityMessage> {
-  return _id as Ref<ActivityMessage>
-}
-
 function createQueryDouble (): { query: LiveQuery, queryFn: jest.Mock, unsubscribe: jest.Mock } {
   const queryFn = jest.fn()
   const unsubscribe = jest.fn()
@@ -62,6 +58,14 @@ type QueryCall = [
 
 function queryCalls (queries: Array<ReturnType<typeof createQueryDouble>>): QueryCall[] {
   return queries.flatMap(({ queryFn }) => queryFn.mock.calls) as QueryCall[]
+}
+
+function blockFor (controller: ActivityRepliesController, message: ActivityMessage): NonNullable<
+  ReturnType<ActivityRepliesController['getBlock']>
+> {
+  const block = controller.getBlock(message)
+  if (block === undefined) throw new Error(`Missing reply block for ${message._id}`)
+  return block
 }
 
 describe('activity reply preview', () => {
@@ -118,10 +122,7 @@ describe('shared activity reply query', () => {
     const { factory, queries } = createQueryFactory()
     const controller = createController(factory)
     const parents = Array.from({ length: 100 }, (_, index) => parent(`comment-${index}`))
-    const planned: ActivityRepliesController & {
-      setMessages?: (objectId: ActivityMessage['attachedTo'], messages: ActivityMessage[]) => void
-    } = controller
-    planned.setMessages?.(parents[0].attachedTo, parents)
+    controller.setMessages(parents[0].attachedTo, parents)
 
     const requestedParents: string[] = []
     let deliveredRows = 0
@@ -157,220 +158,161 @@ describe('shared activity reply query', () => {
     controller.unsubscribe()
   })
 
-  it('groups cards requested in the same window into one immutable query', async () => {
+  it('keeps queries fixed across list changes and starts a new block for newly eligible messages', () => {
     const { factory, queries } = createQueryFactory()
     const controller = createController(factory)
+    const first = parent('first')
+    const second = parent('second')
+    const empty = parent('empty', 'object-a', space, 0)
+    const added = parent('added')
+    const objectId = first.attachedTo
 
-    controller.request(parent('comment-b'))
-    controller.request(parent('comment-b'))
-    controller.request(parent('comment-a'))
-    await Promise.resolve()
-
-    const calls = queryCalls(queries)
-    expect(calls).toHaveLength(1)
-    expect(calls[0][0]).toBe(activity.class.ActivityMessage)
-    expect(calls[0][1]).toEqual({
-      attachedTo: { $in: ['comment-a', 'comment-b'] },
+    controller.setMessages(objectId, [first, second, empty])
+    controller.request(empty)
+    expect(queryCalls(queries)).toHaveLength(0)
+    controller.request(second)
+    const initial = queryCalls(queries)[0]
+    expect(initial[0]).toBe(activity.class.ActivityMessage)
+    expect(initial[1]).toEqual({
+      attachedTo: { $in: ['first', 'second'] },
       space,
       collection: 'replies'
     })
-    expect(calls[0][3]).toEqual({
-      sort: { createdOn: SortingOrder.Descending },
-      lookup: { _id: { reactions: activity.class.Reaction } },
-      showArchived: true
-    })
+    expect(initial[3]).toEqual(getActivityRepliesQueryOptions())
 
-    controller.release(comment('comment-a'))
+    const withFirstReply = { ...empty, replies: 1 }
+    controller.setMessages(objectId, [added, second, withFirstReply])
     expect(queryCalls(queries)).toHaveLength(1)
-    controller.unsubscribe()
-  })
-
-  it('keeps replies grouped by comment when independent batches load', async () => {
-    const { factory, queries } = createQueryFactory()
-    const controller = createController(factory)
-
-    controller.request(parent('comment-a'))
-    await Promise.resolve()
-    controller.request(parent('comment-b'))
-    await Promise.resolve()
+    controller.request(added)
+    controller.request(withFirstReply)
+    controller.request(second)
 
     const calls = queryCalls(queries)
-    const repliesA = [message('reply-a-new', 'comment-a', 300), message('reply-a-old', 'comment-a', 100)]
-    const repliesB = [message('reply-b-new', 'comment-b', 400), message('reply-b-old', 'comment-b', 200)]
-    calls[0][2](repliesA)
-    calls[1][2](repliesB)
-
-    const grouped = get(controller.replies)
-    expect(grouped.get(comment('comment-a'))).toEqual(repliesA)
-    expect(grouped.get(comment('comment-b'))).toEqual(repliesB)
+    expect(calls.map(([, query]) => query.attachedTo.$in)).toEqual([
+      ['first', 'second'],
+      ['added', 'empty']
+    ])
+    expect(queries[0].unsubscribe).not.toHaveBeenCalled()
     controller.unsubscribe()
   })
 
-  it('loads a limited preview for a busy card and every reply on expansion', async () => {
+  it('updates live additions and deletions only in the affected block', () => {
     const { factory, queries } = createQueryFactory()
     const controller = createController(factory)
-    const busyParent = parent('comment-busy', 'object-a', space, 21)
-
-    controller.request(busyParent)
-    await Promise.resolve()
-
-    let calls = queryCalls(queries)
-    expect(calls).toHaveLength(1)
-    expect(calls[0][1]).toEqual({
-      attachedTo: { $in: ['comment-busy'] },
-      space,
-      collection: 'replies'
-    })
-    expect(calls[0][3]).toEqual({
-      sort: { createdOn: SortingOrder.Descending },
-      lookup: { _id: { reactions: activity.class.Reaction } },
-      showArchived: true,
-      limit: 3
-    })
-
-    const preview = [
-      message('reply-21', 'comment-busy', 2100),
-      message('reply-20', 'comment-busy', 2000),
-      message('reply-19', 'comment-busy', 1900)
-    ]
-    calls[0][2](preview)
-    expect(get(controller.replies).get(comment('comment-busy'))).toEqual(preview)
-
-    controller.expand(busyParent)
-    calls = queryCalls(queries)
-    expect(calls).toHaveLength(2)
-    expect(calls[1][1]).toEqual(calls[0][1])
-    expect(calls[1][3]).toEqual({
-      sort: { createdOn: SortingOrder.Descending },
-      lookup: { _id: { reactions: activity.class.Reaction } },
-      showArchived: true
-    })
-
-    const allReplies = Array.from({ length: 21 }, (_, index) =>
-      message(`reply-${index + 1}`, 'comment-busy', (index + 1) * 100)
-    )
-    calls[1][2](allReplies)
-    expect(get(controller.replies).get(comment('comment-busy'))).toEqual(allReplies)
-    controller.unsubscribe()
-  })
-
-  it('unsubscribes a batch when its last card is released', async () => {
-    const { factory, queries } = createQueryFactory()
-    const controller = createController(factory)
-
-    controller.request(parent('comment-a'))
-    await Promise.resolve()
-    controller.release(comment('comment-a'))
-
-    const activeQuery = queries.find(({ queryFn }) => queryFn.mock.calls.length > 0)
-    expect(activeQuery?.unsubscribe).toHaveBeenCalledTimes(1)
-    expect(queryCalls(queries)).toHaveLength(1)
-    expect(get(controller.replies).size).toBe(0)
-    controller.unsubscribe()
-  })
-
-  it('unsubscribes on teardown and ignores late registrations', async () => {
-    const { factory, queries } = createQueryFactory()
-    const controller = createController(factory)
-
-    controller.request(parent('comment-a'))
-    await Promise.resolve()
-    controller.unsubscribe()
-    controller.request(parent('comment-b'))
-    await Promise.resolve()
-
-    const activeQuery = queries.find(({ queryFn }) => queryFn.mock.calls.length > 0)
-    expect(activeQuery?.unsubscribe).toHaveBeenCalledTimes(1)
-    expect(queryCalls(queries)).toHaveLength(1)
-  })
-
-  it('does not let a shared batch overwrite released or re-requested cards', async () => {
-    const { factory, queries } = createQueryFactory()
-    const controller = createController(factory)
-    const parentA = parent('comment-a')
-    const parentB = parent('comment-b')
-    const staleA = [message('reply-a-stale', 'comment-a', 100)]
-    const freshA = [message('reply-a-fresh', 'comment-a', 300)]
-    const repliesB = [message('reply-b', 'comment-b', 200)]
-
-    controller.request(parentA)
-    controller.request(parentB)
-    await Promise.resolve()
-    let calls = queryCalls(queries)
-    const oldBatchCallback = calls[0][2]
-    oldBatchCallback([...staleA, ...repliesB])
-
-    controller.release(comment('comment-a'))
-    oldBatchCallback([...staleA, ...repliesB])
-    expect(get(controller.replies).get(comment('comment-a'))).toBeUndefined()
-
-    controller.request(parentA)
-    await Promise.resolve()
-    calls = queryCalls(queries)
-    expect(calls[1][1].attachedTo.$in).toEqual(['comment-a'])
-    calls[1][2](freshA)
-    oldBatchCallback([...staleA, ...repliesB])
-    expect(get(controller.replies).get(comment('comment-a'))).toEqual(freshA)
-
-    controller.release(comment('comment-b'))
-    expect(get(controller.replies).get(comment('comment-a'))).toEqual(freshA)
-    controller.unsubscribe()
-  })
-
-  it('separates cards requested in the same window by message space', async () => {
-    const { factory, queries } = createQueryFactory()
-    const controller = createController(factory)
+    const first = parent('first')
     const otherSpace = 'space:other' as Ref<Space>
-
-    controller.request(parent('comment-a', 'object-a', space))
-    controller.request(parent('comment-b', 'object-a', otherSpace))
-    await Promise.resolve()
+    const second = parent('second', 'object-a', otherSpace)
+    controller.setMessages(first.attachedTo, [first, second])
+    controller.request(first)
+    controller.request(second)
 
     const calls = queryCalls(queries)
-    expect(calls).toHaveLength(2)
-    expect(calls[0][1]).toEqual({
-      attachedTo: { $in: ['comment-a'] },
-      space,
-      collection: 'replies'
-    })
     expect(calls[1][1]).toEqual({
-      attachedTo: { $in: ['comment-b'] },
+      attachedTo: { $in: ['second'] },
       space: otherSpace,
       collection: 'replies'
     })
+    const firstBlock = blockFor(controller, first)
+    const secondUpdate = jest.fn()
+    const unsubscribe = blockFor(controller, second).replies.subscribe(secondUpdate)
+
+    const older = [4, 3, 2, 1].map((time) => message(`reply-${time}`, 'first', time))
+    const newest = message('reply-5', 'first', 5)
+    const secondReply = message('second-reply', 'second', 1)
+    calls[0][2](older)
+    calls[1][2]([secondReply])
+    secondUpdate.mockClear()
+
+    calls[0][2]([newest, ...older])
+    expect(getActivityRepliesPreview(get(firstBlock.replies).get(first._id) ?? [], 5, false)).toEqual({
+      replies: [older[1], older[0], newest],
+      remaining: 2
+    })
+    calls[0][2](older)
+    expect(getActivityRepliesPreview(get(firstBlock.replies).get(first._id) ?? [], 4, false)).toEqual({
+      replies: [older[2], older[1], older[0]],
+      remaining: 1
+    })
+    calls[0][2]([])
+    expect(get(firstBlock.replies).has(first._id)).toBe(false)
+    expect(secondUpdate).not.toHaveBeenCalled()
+    expect(get(blockFor(controller, second).replies).get(second._id)).toEqual([secondReply])
+    expect(queryCalls(queries)).toHaveLength(2)
+    unsubscribe()
     controller.unsubscribe()
   })
 
-  it('clears previous results and uses the new message space when the object changes', async () => {
+  it('loads a limited preview for a busy card and every reply on expansion', () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+    const ordinary = parent('ordinary')
+    const busy = parent('busy', 'object-a', space, 21)
+    controller.setMessages(busy.attachedTo, [ordinary, busy])
+    controller.request(ordinary)
+    expect(queryCalls(queries).map(([, query]) => query.attachedTo.$in)).toEqual([['ordinary']])
+
+    controller.request(busy)
+    const block = blockFor(controller, busy)
+    const [, previewQuery, previewCallback, previewOptions] = queryCalls(queries)[1]
+    expect(previewQuery).toEqual({ attachedTo: { $in: ['busy'] }, space, collection: 'replies' })
+    expect(previewOptions).toEqual(getActivityRepliesQueryOptions(3))
+
+    const allReplies = Array.from({ length: 21 }, (_, index) => message(`reply-${21 - index}`, 'busy', 21 - index))
+    const preview = allReplies.slice(0, 3)
+    previewCallback(preview)
+    expect(get(block.replies).get(busy._id)).toEqual(preview)
+
+    block.expand()
+    block.expand()
+    const calls = queryCalls(queries)
+    expect(calls).toHaveLength(3)
+    expect(calls[2][1]).toEqual(previewQuery)
+    expect(calls[2][3]).toEqual(getActivityRepliesQueryOptions())
+    calls[2][2](allReplies)
+    previewCallback(preview)
+    expect(get(block.replies).get(busy._id)).toEqual(allReplies)
+    controller.unsubscribe()
+  })
+
+  it('releases old queries on an object change and ignores late replies', () => {
     const { factory, queries } = createQueryFactory()
     const controller = createController(factory)
     const otherSpace = 'space:other' as Ref<Space>
-    const parentA = parent('comment-a', 'object-a', space)
-    const parentB = parent('comment-b', 'object-b', otherSpace)
-    const repliesA = [message('reply-a', 'comment-a', 100)]
-    const repliesB = [message('reply-b', 'comment-b', 200)]
+    const first = parent('first')
+    const second = parent('second', 'object-b', otherSpace)
+    const firstReply = message('first-reply', 'first', 100)
+    const secondReply = message('second-reply', 'second', 200)
 
-    controller.request(parentA)
-    await Promise.resolve()
-    let calls = queryCalls(queries)
-    calls[0][2](repliesA)
-    expect(get(controller.replies).get(comment('comment-a'))).toEqual(repliesA)
+    controller.setMessages(first.attachedTo, [first])
+    controller.request(first)
+    const firstBlock = blockFor(controller, first)
+    const [, , firstDelivery] = queryCalls(queries)[0]
+    firstDelivery([firstReply])
+    expect(get(firstBlock.replies).get(first._id)).toEqual([firstReply])
 
-    controller.request(parentB)
-    await Promise.resolve()
-    calls = queryCalls(queries)
-    expect(get(controller.replies).size).toBe(0)
+    controller.setMessages(second.attachedTo, [first, second])
+    controller.request(first)
+    controller.request(second)
+    const secondBlock = blockFor(controller, second)
+    const calls = queryCalls(queries)
+    expect(calls).toHaveLength(2)
+    expect(queries[0].unsubscribe).toHaveBeenCalledTimes(1)
     expect(calls[1][1]).toEqual({
-      attachedTo: { $in: ['comment-b'] },
+      attachedTo: { $in: ['second'] },
       space: otherSpace,
       collection: 'replies'
     })
 
-    calls[0][2](repliesA)
-    expect(get(controller.replies).size).toBe(0)
-    calls[1][2](repliesB)
-    expect(get(controller.replies).get(comment('comment-a'))).toBeUndefined()
-    expect(get(controller.replies).get(comment('comment-b'))).toEqual(repliesB)
+    calls[1][2]([secondReply])
+    firstDelivery([firstReply])
+    expect(get(firstBlock.replies).size).toBe(0)
+    expect(get(secondBlock.replies).get(second._id)).toEqual([secondReply])
+
     controller.unsubscribe()
+    controller.request(second)
+    calls[1][2]([secondReply])
+    expect(queryCalls(queries)).toHaveLength(2)
+    expect(queries[1].unsubscribe).toHaveBeenCalledTimes(1)
+    expect(get(secondBlock.replies).size).toBe(0)
   })
 })

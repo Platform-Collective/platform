@@ -9,24 +9,22 @@ import { readable, writable, type Readable } from 'svelte/store'
 const repliesContext = 'activity-replies-controller'
 const replyPreviewSize = 3
 const dedicatedPreviewThreshold = 20
+const replyBlockSize = 25
 
-export type ActivityRepliesByMessage = Map<Ref<ActivityMessage>, DisplayActivityMessage[]>
+type ActivityRepliesByMessage = Map<Ref<ActivityMessage>, DisplayActivityMessage[]>
 
-export interface ActivityRepliesController {
+interface ReplyBlock {
   replies: Readable<ActivityRepliesByMessage>
-  request: (message: ActivityMessage) => void
-  expand: (message: ActivityMessage) => void
-  release: (id: Ref<ActivityMessage>) => void
+  load: () => void
+  expand: () => void
   unsubscribe: () => void
 }
 
-interface ReplyBatch {
-  ids: Array<Ref<ActivityMessage>>
-  query: LiveQuery
-  space: Ref<Space>
-  dedicated: boolean
-  expanded: boolean
-  active: boolean
+export interface ActivityRepliesController {
+  setMessages: (objectId: Ref<Doc>, messages: ActivityMessage[]) => void
+  getBlock: (message: ActivityMessage) => ReplyBlock | undefined
+  request: (message: ActivityMessage) => void
+  unsubscribe: () => void
 }
 
 export function getActivityRepliesQueryOptions (limit?: number): FindOptions<ActivityMessage> {
@@ -51,144 +49,118 @@ export function getActivityRepliesPreview (
   }
 }
 
-export function createActivityRepliesController (createQuery: () => LiveQuery): ActivityRepliesController {
-  const requested = new Map<Ref<ActivityMessage>, ActivityMessage>()
-  const assignments = new Map<Ref<ActivityMessage>, ReplyBatch>()
-  const batches = new Set<ReplyBatch>()
-  const pending = new Map<Ref<Space>, Map<Ref<ActivityMessage>, ActivityMessage>>()
-  const results: ActivityRepliesByMessage = new Map()
-  const { subscribe, set } = writable<ActivityRepliesByMessage>(new Map())
-  let currentObject: Ref<Doc> | undefined
-  let scheduled = false
+function createReplyBlock (
+  createQuery: () => LiveQuery,
+  space: Ref<Space>,
+  ids: Array<Ref<ActivityMessage>>,
+  limit?: number
+): ReplyBlock {
+  const replies = writable<ActivityRepliesByMessage>(new Map())
+  let query: LiveQuery | undefined
+  let revision = 0
   let closed = false
 
-  function update (batch: ReplyBatch, result: DisplayActivityMessage[]): void {
-    if (closed || !batch.active || !batches.has(batch)) return
-
-    for (const id of batch.ids) {
-      if (assignments.get(id) === batch) {
-        results.delete(id)
-      }
-    }
-    for (const reply of result) {
-      const parent = reply.attachedTo as Ref<ActivityMessage>
-      if (assignments.get(parent) !== batch) continue
-      const replies = results.get(parent) ?? []
-      replies.push(reply)
-      results.set(parent, replies)
-    }
-    set(new Map(results))
-  }
-
-  function load (batch: ReplyBatch): void {
-    batch.query.query(
+  function load (): void {
+    query ??= createQuery()
+    const requestedRevision = ++revision
+    query.query(
       activity.class.ActivityMessage,
-      { attachedTo: { $in: batch.ids }, space: batch.space, collection: 'replies' },
-      (result: DisplayActivityMessage[]): void => {
-        update(batch, result)
+      { attachedTo: { $in: ids }, space, collection: 'replies' },
+      (result: DisplayActivityMessage[]) => {
+        if (revision !== requestedRevision) return
+        const grouped: ActivityRepliesByMessage = new Map()
+        for (const reply of result) {
+          const parent = reply.attachedTo as Ref<ActivityMessage>
+          const rows = grouped.get(parent) ?? []
+          rows.push(reply)
+          grouped.set(parent, rows)
+        }
+        replies.set(grouped)
       },
-      getActivityRepliesQueryOptions(batch.dedicated && !batch.expanded ? replyPreviewSize : undefined)
+      getActivityRepliesQueryOptions(limit)
     )
   }
 
-  function createBatch (messages: ActivityMessage[], dedicated: boolean = false): void {
-    const sorted = [...messages].sort((a, b) => a._id.localeCompare(b._id))
-    const batch: ReplyBatch = {
-      ids: sorted.map((message) => message._id),
-      query: createQuery(),
-      space: sorted[0].space,
-      dedicated,
-      expanded: false,
-      active: true
-    }
-    batches.add(batch)
-    for (const message of sorted) {
-      assignments.set(message._id, batch)
-    }
-    load(batch)
-  }
-
-  function flush (): void {
-    scheduled = false
-    if (closed) return
-
-    const groups = Array.from(pending.values())
-    pending.clear()
-    for (const group of groups) {
-      const messages = Array.from(group.values()).filter((message) => requested.get(message._id) === message)
-      if (messages.length > 0) {
-        createBatch(messages)
-      }
-    }
-  }
-
-  function clear (): void {
-    pending.clear()
-    requested.clear()
-    assignments.clear()
-    results.clear()
-    for (const batch of batches) {
-      batch.active = false
-      batch.query.unsubscribe()
-    }
-    batches.clear()
-    set(new Map())
-  }
-
   return {
-    replies: { subscribe },
-    request: (message) => {
-      if (closed) return
-      if (currentObject !== undefined && currentObject !== message.attachedTo) {
-        clear()
-      }
-      currentObject = message.attachedTo
-      if (requested.has(message._id)) return
-      requested.set(message._id, message)
-
-      if ((message.replies ?? 0) > dedicatedPreviewThreshold) {
-        createBatch([message], true)
-        return
-      }
-
-      const group = pending.get(message.space) ?? new Map<Ref<ActivityMessage>, ActivityMessage>()
-      group.set(message._id, message)
-      pending.set(message.space, group)
-      if (!scheduled) {
-        scheduled = true
-        queueMicrotask(flush)
-      }
+    replies: { subscribe: replies.subscribe },
+    load: () => {
+      if (!closed && query === undefined) load()
     },
-    expand: (message) => {
-      if (closed) return
-      const batch = assignments.get(message._id)
-      if (batch === undefined || !batch.dedicated || batch.expanded) return
-      batch.expanded = true
-      load(batch)
-    },
-    release: (id) => {
-      if (closed) return
-      const message = requested.get(id)
-      if (message === undefined) return
-
-      requested.delete(id)
-      const group = pending.get(message.space)
-      group?.delete(id)
-      if (group?.size === 0) {
-        pending.delete(message.space)
-      }
-      results.delete(id)
-      const batch = assignments.get(id)
-      assignments.delete(id)
-      if (batch !== undefined && !Array.from(assignments.values()).includes(batch)) {
-        batch.active = false
-        batch.query.unsubscribe()
-        batches.delete(batch)
-      }
-      set(new Map(results))
+    expand: () => {
+      if (closed || query === undefined || limit === undefined) return
+      limit = undefined
+      load()
     },
     unsubscribe: () => {
       closed = true
+      revision++
+      query?.unsubscribe()
+      replies.set(new Map())
+    }
+  }
+}
+
+export function createActivityRepliesController (createQuery: () => LiveQuery): ActivityRepliesController {
+  const assignments = new Map<Ref<Space>, Map<Ref<ActivityMessage>, ReplyBlock>>()
+  const blocks = new Set<ReplyBlock>()
+  let currentObject: Ref<Doc> | undefined
+
+  function clear (): void {
+    for (const block of blocks) block.unsubscribe()
+    blocks.clear()
+    assignments.clear()
+  }
+
+  function getBlock (message: ActivityMessage): ReplyBlock | undefined {
+    if (message.attachedTo !== currentObject) return
+    return assignments.get(message.space)?.get(message._id)
+  }
+
+  function setMessages (objectId: Ref<Doc>, messages: ActivityMessage[]): void {
+    if (currentObject !== objectId) {
+      clear()
+      currentObject = objectId
+    }
+
+    // Only assign newly eligible messages. Visibility and later list changes leave existing blocks intact.
+    const unassigned = new Map<Ref<Space>, Map<Ref<ActivityMessage>, ActivityMessage>>()
+    for (const message of messages) {
+      if (message.attachedTo !== objectId || (message.replies ?? 0) === 0 || getBlock(message) !== undefined) continue
+      const group = unassigned.get(message.space) ?? new Map<Ref<ActivityMessage>, ActivityMessage>()
+      group.set(message._id, message)
+      unassigned.set(message.space, group)
+    }
+
+    for (const [space, messages] of unassigned) {
+      const byId = assignments.get(space) ?? new Map<Ref<ActivityMessage>, ReplyBlock>()
+      assignments.set(space, byId)
+      const shared: Array<Ref<ActivityMessage>> = []
+
+      function addBlock (ids: Array<Ref<ActivityMessage>>, limit?: number): void {
+        const block = createReplyBlock(createQuery, space, ids, limit)
+        blocks.add(block)
+        for (const id of ids) byId.set(id, block)
+      }
+
+      for (const message of messages.values()) {
+        if ((message.replies ?? 0) > dedicatedPreviewThreshold) {
+          addBlock([message._id], replyPreviewSize)
+        } else {
+          shared.push(message._id)
+        }
+      }
+      for (let index = 0; index < shared.length; index += replyBlockSize) {
+        addBlock(shared.slice(index, index + replyBlockSize))
+      }
+    }
+  }
+
+  return {
+    setMessages,
+    getBlock,
+    request: (message) => getBlock(message)?.load(),
+    unsubscribe: () => {
+      currentObject = undefined
       clear()
     }
   }
