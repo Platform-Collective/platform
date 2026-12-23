@@ -1,24 +1,27 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import activity, { type ActivityMessage, type DisplayActivityMessage } from '@hcengineering/activity'
-  import { createQuery } from '@hcengineering/presentation'
+  import { type ActivityMessage } from '@hcengineering/activity'
   import { Label } from '@hcengineering/ui'
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
 
   import activityResources from '../../plugin'
 
-  import { getActivityRepliesQueryOptions } from './activity-replies'
+  import {
+    emptyActivityReplies,
+    getActivityRepliesController,
+    getActivityRepliesPreview
+  } from './activity-replies'
   import ActivityMessagePresenter from './ActivityMessagePresenter.svelte'
 
   export let message: ActivityMessage
   export let readonly = false
   export let onReply: ((message: ActivityMessage) => void) | undefined = undefined
 
-  const query = createQuery()
+  const controller = getActivityRepliesController()
+  const repliesStore = controller?.replies ?? emptyActivityReplies
   let element: HTMLDivElement
   let shouldLoad = false
   let showAll = false
-  let replies: DisplayActivityMessage[] = []
 
   onMount(() => {
     const observer = new IntersectionObserver(
@@ -39,17 +42,18 @@
   }
 
   $: if (shouldLoad) {
-    query.query(
-      activity.class.ActivityMessage,
-      { attachedTo: message._id, space: message.space, collection: 'replies' },
-      (result: DisplayActivityMessage[]): void => {
-        replies = [...result].reverse()
-      },
-      getActivityRepliesQueryOptions(showAll)
-    )
+    controller?.request(message._id)
   }
 
-  $: remainingReplies = Math.max(0, (message.replies ?? 0) - replies.length)
+  $: preview = getActivityRepliesPreview($repliesStore.get(message._id) ?? [], message.replies ?? 0, showAll)
+  $: replies = preview.replies
+  $: remainingReplies = preview.remaining
+
+  onDestroy(() => {
+    if (shouldLoad) {
+      controller?.release(message._id)
+    }
+  })
 </script>
 
 <div bind:this={element}>
