@@ -66,3 +66,18 @@ test('prefixed assignments are masked in messages, causes and thrown strings', (
   assert.match(getSafeErrorDetails('Error: port: 3000').message, /port: 3000/)
   assert.equal(getSafeErrorDetails({ code: `HTTP_${'A'.repeat(60)}` }).code, `HTTP_${'A'.repeat(60)}`)
 })
+
+test('assignment values mask every printable nonspace ASCII character', () => {
+  for (let code = 33; code <= 126; code++) {
+    const character = String.fromCharCode(code)
+    for (const quote of ['', '\'', '"']) {
+      const escaped = quote === '' ? character : character.replace(/\\/g, '\\\\').replace(quote, `\\${quote}`)
+      const value = `${quote}abc${escaped}def${quote}`
+      for (const input of [`password=${value}`, `password:${value}`, `Error: password=${value}`]) {
+        assert.doesNotMatch(JSON.stringify(getSafeErrorDetails(input)), /def/, input)
+      }
+    }
+  }
+  assert.doesNotMatch(JSON.stringify(getSafeErrorDetails('password="abc def')), /def/)
+  assert.doesNotMatch(JSON.stringify(getSafeErrorDetails("password='abc def")), /def/)
+})

@@ -240,6 +240,26 @@ describe('redactUrl', () => {
   })
 })
 
+describe('assignment value boundaries', () => {
+  it('masks every printable nonspace ASCII character within unquoted and quoted values', () => {
+    for (let code = 33; code <= 126; code++) {
+      const character = String.fromCharCode(code)
+      for (const quote of ['', '\'', '"']) {
+        const escaped = quote === '' ? character : character.replace(/\\/g, '\\\\').replace(quote, `\\${quote}`)
+        const value = `${quote}abc${escaped}def${quote}`
+        for (const input of [`password=${value}`, `password:${value}`, `Error: password=${value}`]) {
+          expect(JSON.stringify(getSafeErrorDetails(input))).not.toContain('def')
+        }
+      }
+    }
+  })
+
+  it('masks an unterminated quoted value through the end', () => {
+    expect(JSON.stringify(getSafeErrorDetails('password="abc def'))).not.toContain('def')
+    expect(JSON.stringify(getSafeErrorDetails("password='abc def"))).not.toContain('def')
+  })
+})
+
 describe('getSafeErrorDetails', () => {
   it('distinguishes port and storage failures using safe diagnostic fields', () => {
     const port = Object.assign(new Error('listen at 3000'), { code: 'EADDRINUSE' })
