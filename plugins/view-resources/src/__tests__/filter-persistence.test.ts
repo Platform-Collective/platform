@@ -269,8 +269,6 @@ describe('unchanged saved views', () => {
   it('ignores the order of set-like filter values', () => {
     const saved = [{ ...filters[0], value: ['open', 'closed'] }]
     const current = [{ ...filters[0], value: ['closed', 'open'] }]
-    expect(
-      isUnchangedSavedView({ location, filters: JSON.stringify(saved) }, location, current)
-    ).toBe(true)
+    expect(isUnchangedSavedView({ location, filters: JSON.stringify(saved) }, location, current)).toBe(true)
   })
 })
