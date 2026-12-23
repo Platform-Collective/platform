@@ -90,10 +90,10 @@ describe('prepareInsertAtEnd', () => {
 })
 
 describe('createEndZone', () => {
-  it('keeps the hover area outside the document flow', () => {
+  it('reserves space after the editor instead of covering following controls', () => {
     const zone = createEndZone(20)
 
-    expect(zone.style.position).toBe('absolute')
+    expect(zone.style.position).toBe('relative')
     expect(zone.style.width).toBe('100%')
     expect(zone.style.height).toBe('20px')
     expect(zone.contentEditable).toBe('false')
@@ -135,6 +135,22 @@ it('keeps the end hover target outside the editable selection and removes it whe
     editor.destroy()
   }
   expect(zone()).toBeNull()
+})
+
+it('does not attach an end hover target in compact composers without block menu items', () => {
+  const container = document.createElement('div')
+  const editor = new Editor({
+    element: container,
+    content: '<p>Comment</p>',
+    extensions: [StarterKit, LeftMenuExtension]
+  })
+  const zone = (): Element | null => container.querySelector('.' + endZoneClassName)
+
+  try {
+    expect(zone()).toBeNull()
+  } finally {
+    editor.destroy()
+  }
 })
 
 describe('prepareCommandAtEnd', () => {

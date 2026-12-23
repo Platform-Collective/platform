@@ -38,11 +38,11 @@ export function insertContentAtEnd (
 export const endZoneClassName = 'tiptap-left-menu-end-zone'
 
 export function createEndZone (height: number): HTMLElement {
-  // The absolute hover area must not add permanent vertical space after the document.
+  // Reserve space for the hover area so it cannot cover controls after the editor.
   const zone = document.createElement('div')
   zone.classList.add(endZoneClassName)
   zone.contentEditable = 'false'
-  zone.style.position = 'absolute'
+  zone.style.position = 'relative'
   zone.style.width = '100%'
   zone.style.height = `${height}px`
   zone.style.lineHeight = `${height}px`
