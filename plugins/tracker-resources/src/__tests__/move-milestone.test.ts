@@ -55,6 +55,7 @@ async function openMove (
   moved: () => Record<string, Record<string, unknown>> | undefined
   move: jest.Mock
   createDoc: jest.Mock
+  canSave: () => boolean | undefined
   controls: () => { selector?: boolean, choices: boolean[] }
 }> {
   const { evaluate, load, modules } = componentRuntime()
@@ -68,7 +69,7 @@ async function openMove (
   const popups: Popup[] = []
   const move = jest.fn(async (..._args: unknown[]) => {})
   const createDoc = jest.fn()
-  const card: { okAction?: () => Promise<void> } = {}
+  const card: { okAction?: () => Promise<void>, canSave?: boolean } = {}
   const selector: { readonly?: boolean } = {}
   let selectSpace: (id: string) => void = () => {}
   const select = (clazz: string, query: { _id?: string | { $in: string[] }, space?: string }): TestDoc[] => {
@@ -122,8 +123,10 @@ async function openMove (
         import { card } from 'test-card'
         export let okAction
         export let backAction
+        export let canSave
         export let numberOfBlocks = 0
         $: card.okAction = okAction
+        $: card.canSave = canSave
       </script>
       <button class="manage" on:click={backAction} />
       <slot />{#each Array(numberOfBlocks) as _, block}<slot name="blocks" {block} />{/each}<slot name="footer" />`
@@ -248,6 +251,7 @@ async function openMove (
     },
     move,
     createDoc,
+    canSave: () => card.canSave,
     controls: () => ({
       selector: selector.readonly,
       choices: Array.from(target.querySelectorAll<HTMLButtonElement>('.choice'))
@@ -275,6 +279,18 @@ it('does not move an issue while its milestone has no replacement', async () => 
   expect(dialog.move).not.toHaveBeenCalled()
   expect(error).toMatchObject({ status: { code: 'SelectReplacement' } })
   expect(dialog.choices()).toEqual(['Not selected'])
+})
+
+it('enables Move as soon as a missing milestone choice is made', async () => {
+  const dialog = await openMove([release, firstOther])
+  await dialog.selectProject('first')
+  expect(dialog.canSave()).toBe(false)
+
+  await dialog.click('.choice', REPLACEMENT)
+  dialog.popups[0].close('first-other')
+  await settle()
+
+  expect(dialog.canSave()).toBe(true)
 })
 
 it.each([

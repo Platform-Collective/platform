@@ -251,6 +251,20 @@
 
   let keepOriginalAttribytes: boolean = false
   let showManageAttributes: boolean = false
+  let canMove = false
+  $: {
+    const project = targetProject
+    canMove =
+      project !== undefined &&
+      project._id === space &&
+      docs[0]?.space !== space &&
+      toMove.every((issue) => {
+        if (issue.milestone == null) return true
+        const manual = issueMilestoneChoices[issue._id]
+        const choice = manual?.source === issue.milestone ? manual.value : milestoneToUpdate[issue.milestone]
+        return getMilestoneMoveUpdate(milestones, issue.milestone, project._id, choice) !== undefined
+      })
+  }
   $: isManageAttributesAvailable = issueToUpdate.size > 0 && docs[0]?.space !== targetProject?._id
 
   function setOriginalAttributes() {
@@ -308,7 +322,7 @@
   label={showManageAttributes ? tracker.string.ManageAttributes : tracker.string.MoveIssues}
   okLabel={view.string.Move}
   okAction={moveAll}
-  canSave={targetProject !== undefined && targetProject._id === space && docs[0]?.space !== space}
+  canSave={canMove}
   onCancel={() => dispatch('close')}
   backAction={() => {
     showManageAttributes = !showManageAttributes

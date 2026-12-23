@@ -61,6 +61,13 @@
 
   let okProcessing = false
   let actionError: ActionStatus | undefined
+  let wasSaveEnabled = canSave
+  $: {
+    if (canSave && !wasSaveEnabled) {
+      actionError = undefined
+    }
+    wasSaveEnabled = canSave
+  }
   $: headerDivide = hideContent && numberOfBlocks > 1
 
   function handleKeyDown(event: KeyboardEvent) {
