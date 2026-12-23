@@ -15,6 +15,10 @@
 
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { Analytics } from '@hcengineering/analytics'
+  import { createNavigatorState } from '../navigation'
+  import NavigationPanel from './NavigationPanel.svelte'
+  import workbench from '../plugin'
   import {
     AnyComponent,
     AnySvelteComponent,
@@ -33,7 +37,9 @@
     deviceOptionsStore as deviceInfo,
     defineSeparators,
     twoPanelsSeparators,
-    resizeObserver
+    resizeObserver,
+    viewportStore,
+    closeOverlay
   } from '@hcengineering/ui'
   import { Doc, DocumentQuery, Ref, Space, mergeQueries } from '@hcengineering/core'
   import { IntlString, Asset } from '@hcengineering/platform'
@@ -56,7 +62,6 @@
   export let parentKey: string = 'attachedTo'
 
   const FLOAT_LIMIT = 760
-  let container: HTMLDivElement
 
   let parentQuery: DocumentQuery<Doc> = {}
   let resultQuery: DocumentQuery<Doc> = {}
@@ -76,6 +81,9 @@
   function onSelected(e: CustomEvent<any>): void {
     if (syncWithLocationQuery) return
     parentQuery = { [parentKey]: e.detail }
+    if ($navigatorOverlay) {
+      void closeOverlay().catch(Analytics.handleError)
+    }
   }
 
   function showCreateDialog(): void {
@@ -86,100 +94,114 @@
   defineSeparators('parentsNavigator', twoPanelsSeparators)
 
   const getVisibleNavigator = (): boolean => !(localStorage.getItem('componentNavigator') === 'hidden')
-  let visibleNavigator: boolean = getVisibleNavigator()
-  let floatNavigator: boolean = false
+  const navigatorState = createNavigatorState(
+    'component-navigator',
+    showNavigator || getVisibleNavigator(),
+    $viewportStore.compact,
+    (visible) => {
+      if (visible) localStorage.removeItem('componentNavigator')
+      else localStorage.setItem('componentNavigator', 'hidden')
+    }
+  )
+  const visibleNavigator = navigatorState.visible
+  const navigatorOverlay = navigatorState.overlay
+  onDestroy(() => {
+    void navigatorState.setAvailable(false).catch(Analytics.handleError)
+  })
+  let floatNavigator = false
+  $: void navigatorState.setLayout($viewportStore.compact, floatNavigator).catch(Analytics.handleError)
 
-  const toggleNavigator = (): void => {
-    visibleNavigator = !visibleNavigator
-    if (visibleNavigator) {
-      if (!floatNavigator && container !== undefined && container.getBoundingClientRect().width < FLOAT_LIMIT) {
-        floatNavigator = true
-      }
-      localStorage.removeItem('componentNavigator')
-    } else localStorage.setItem('componentNavigator', 'hidden')
-  }
-
-  if (showNavigator && !visibleNavigator) {
-    toggleNavigator()
+  const toggleNavigator = (event?: Event): void => {
+    void navigatorState
+      .toggle(
+        event?.currentTarget instanceof HTMLElement
+          ? event.currentTarget
+          : document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null
+      )
+      .catch(Analytics.handleError)
   }
 </script>
 
 <div
-  bind:this={container}
   class="hulyComponent-content__container columns relative"
   use:resizeObserver={(element) => {
-    if (visibleNavigator && !floatNavigator && element.clientWidth < FLOAT_LIMIT) {
-      floatNavigator = true
-      visibleNavigator = false
-    } else if (floatNavigator && element.clientWidth >= FLOAT_LIMIT) {
-      floatNavigator = false
-      visibleNavigator = getVisibleNavigator()
-    }
+    floatNavigator = element.clientWidth < FLOAT_LIMIT
   }}
 >
-  {#if visibleNavigator}
-    {#if floatNavigator}
+  {#if $visibleNavigator}
+    {#if floatNavigator && !$viewportStore.compact}
       <!-- svelte-ignore a11y-click-events-have-key-events -->
       <!-- svelte-ignore a11y-no-static-element-interactions -->
       <div class="cover" class:mobile={$deviceInfo.isMobile} on:click={toggleNavigator} />
     {/if}
-    <div
-      class="antiPanel-navigator {$deviceInfo.navigator.direction === 'horizontal' ? 'portrait' : 'landscape'} second"
-      class:float={floatNavigator}
-      class:inner={!$deviceInfo.navigator.float}
-      class:fly={$deviceInfo.navigator.float}
-    >
-      <div class="hulyComponent-content__column">
-        <Header adaptive={'disabled'}>
-          <Breadcrumb icon={navigationComponentIcon} label={navigationComponentLabel} size={'large'} isCurrent />
-          <svelte:fragment slot="actions">
-            {#if createComponent}
-              <Button
-                icon={IconAdd}
-                kind={'icon'}
-                showTooltip={navigationComponentProps?.createLabel !== undefined
-                  ? { label: navigationComponentProps.createLabel }
-                  : undefined}
-                on:click={() => {
-                  showCreateDialog()
-                }}
-              />
-            {/if}
-          </svelte:fragment>
-        </Header>
-        <Component
-          is={navigationComponent}
-          props={{
-            ...navigationComponentProps,
-            query: spaceQuery
-          }}
-          on:select={onSelected}
-        />
+    <NavigationPanel overlay={$viewportStore.compact || $navigatorOverlay} label={navigationComponentLabel}>
+      <div
+        class="antiPanel-navigator {$deviceInfo.navigator.direction === 'horizontal' ? 'portrait' : 'landscape'} second"
+        class:float={floatNavigator && !$viewportStore.compact}
+        class:inner={!$viewportStore.compact && !$deviceInfo.navigator.float}
+        class:fly={!$viewportStore.compact && $deviceInfo.navigator.float}
+      >
+        <div class="hulyComponent-content__column">
+          <Header adaptive="disabled">
+            <Breadcrumb icon={navigationComponentIcon} label={navigationComponentLabel} size="large" isCurrent />
+            <svelte:fragment slot="actions">
+              {#if createComponent}
+                <Button
+                  icon={IconAdd}
+                  kind="icon"
+                  showTooltip={navigationComponentProps?.createLabel !== undefined
+                    ? { label: navigationComponentProps.createLabel }
+                    : undefined}
+                  on:click={() => {
+                    showCreateDialog()
+                  }}
+                />
+              {/if}
+            </svelte:fragment>
+          </Header>
+          <Component
+            is={navigationComponent}
+            props={{
+              ...navigationComponentProps,
+              query: spaceQuery
+            }}
+            on:select={onSelected}
+          />
+        </div>
+        {#if !$viewportStore.compact && !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
+          <Separator
+            name="parentsNavigator"
+            float={floatNavigator ? 'navigator' : true}
+            index={0}
+            color="var(--theme-divider-color)"
+          />
+        {/if}
       </div>
-      {#if !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
-        <Separator
-          name={'parentsNavigator'}
-          float={floatNavigator ? 'navigator' : true}
-          index={0}
-          color={'var(--theme-divider-color)'}
-        />
-      {/if}
-    </div>
-    <Separator name={'parentsNavigator'} float={floatNavigator} index={0} color={'var(--theme-divider-color)'} />
+    </NavigationPanel>
+    {#if !$viewportStore.compact}
+      <Separator name="parentsNavigator" float={floatNavigator} index={0} color="var(--theme-divider-color)" />
+    {/if}
   {/if}
   <div class="hulyComponent-content__column">
-    <Header adaptive={'disabled'}>
+    <Header adaptive="disabled">
       <svelte:fragment slot="beforeTitle">
-        <ButtonIcon
-          icon={visibleNavigator ? IconMenuClose : IconMenuOpen}
-          kind={'tertiary'}
-          size={'small'}
-          pressed={!visibleNavigator}
-          on:click={toggleNavigator}
-        />
+        {#if $viewportStore.compact}
+          <Button label={navigationComponentLabel} icon={IconMenuOpen} height="44px" on:click={toggleNavigator} />
+        {:else}
+          <ButtonIcon
+            icon={$visibleNavigator ? IconMenuClose : IconMenuOpen}
+            kind="tertiary"
+            size="small"
+            pressed={!$visibleNavigator}
+            on:click={toggleNavigator}
+            tooltip={{ label: $visibleNavigator ? workbench.string.HideMenu : workbench.string.ShowMenu }}
+          />
+        {/if}
       </svelte:fragment>
 
-      <Breadcrumb icon={mainComponentIcon} label={mainComponentLabel} size={'large'} isCurrent />
+      <Breadcrumb icon={mainComponentIcon} label={mainComponentLabel} size="large" isCurrent />
       <svelte:fragment slot="actions">
         {#if mainHeaderComponent}
           <Component
