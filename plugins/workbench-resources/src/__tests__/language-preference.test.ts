@@ -3,7 +3,6 @@
  * @jest-environment jsdom
  */
 
-import type { getClient } from '@hcengineering/account-client'
 import type { AccountUuid } from '@hcengineering/core'
 
 const mockGetClient = jest.fn()
@@ -32,14 +31,14 @@ const ACCOUNT = 'first-account' as AccountUuid
 const SECOND_ACCOUNT = 'second-account' as AccountUuid
 const LOCK_NAME = `workbench-language-preference-${ACCOUNT}`
 const lockQueues = new Map<string, Promise<void>>()
-const mockRequestLock = jest.fn((name: string, callback: () => Promise<void>): Promise<void> => {
+const mockRequestLock = jest.fn(async (name: string, callback: () => Promise<void>): Promise<void> => {
   const previous = lockQueues.get(name) ?? Promise.resolve()
   const result = previous.then(callback)
   lockQueues.set(
     name,
     result.catch(() => {})
   )
-  return result
+  return await result
 })
 
 interface TestTab {
@@ -55,7 +54,9 @@ async function createTab (account: AccountUuid = ACCOUNT): Promise<TestTab> {
     const { syncLanguagePreference } = await import('../language-preference')
     const { broadcastEvent, LanguagePreferenceEvent } = await import('@hcengineering/platform')
     loaded = {
-      select: async (locale) => await broadcastEvent(LanguagePreferenceEvent, locale),
+      select: async (locale) => {
+        await broadcastEvent(LanguagePreferenceEvent, locale)
+      },
       stop: syncLanguagePreference(account)
     }
   })
@@ -65,21 +66,26 @@ async function createTab (account: AccountUuid = ACCOUNT): Promise<TestTab> {
 }
 
 function mockClient (setLocale: jest.Mock): void {
-  mockGetClient.mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
+  mockGetClient.mockReturnValue({ setLocale })
 }
 
 function useDelayedServer (delays: Record<string, number>): { setLocale: jest.Mock, state: { locale?: string } } {
   const state: { locale?: string } = {}
-  const setLocale = jest.fn(
-    (locale: string, signal?: AbortSignal) =>
-      new Promise<void>((resolve, reject) => {
-        setTimeout(() => {
-          state.locale = locale
-          resolve()
-        }, delays[locale] ?? 0)
-        signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
-      })
-  )
+  const setLocale = jest.fn(async (locale: string, signal?: AbortSignal): Promise<void> => {
+    await new Promise<void>((resolve, reject) => {
+      setTimeout(() => {
+        state.locale = locale
+        resolve()
+      }, delays[locale] ?? 0)
+      signal?.addEventListener(
+        'abort',
+        () => {
+          reject(new Error('aborted'))
+        },
+        { once: true }
+      )
+    })
+  })
   mockClient(setLocale)
   return { setLocale, state }
 }
@@ -155,7 +161,9 @@ describe('language preference synchronization', () => {
     const blocked = new Promise<void>((resolve) => {
       releaseLock = resolve
     })
-    const blocking = mockRequestLock(LOCK_NAME, async () => await blocked)
+    const blocking = mockRequestLock(LOCK_NAME, async () => {
+      await blocked
+    })
     const tab = await createTab()
 
     await tab.select('de')

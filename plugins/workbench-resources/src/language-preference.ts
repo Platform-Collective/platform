@@ -29,7 +29,7 @@ export function syncLanguagePreference (account: AccountUuid): () => void {
     try {
       locale = localStorage.getItem(storageKey)
     } catch (err) {
-      Analytics.handleError(err)
+      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       return
     }
     if (locale === null || locale === '' || locale === lastWritten) return
@@ -44,7 +44,9 @@ export function syncLanguagePreference (account: AccountUuid): () => void {
         lastWritten = locale
         return
       } catch (err) {
-        if (attempt + 1 === MAX_WRITE_ATTEMPTS) Analytics.handleError(err)
+        if (attempt + 1 === MAX_WRITE_ATTEMPTS) {
+          Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+        }
       }
     }
   }
@@ -54,16 +56,16 @@ export function syncLanguagePreference (account: AccountUuid): () => void {
     try {
       localStorage.setItem(storageKey, locale)
     } catch (err) {
-      Analytics.handleError(err)
+      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       return Promise.resolve()
     }
     if (navigator.locks === undefined) {
       queue = queue.then(write).catch((err) => {
-        Analytics.handleError(err)
+        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       })
     } else {
       void navigator.locks.request(lockName, write).catch((err) => {
-        Analytics.handleError(err)
+        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       })
     }
     return Promise.resolve()

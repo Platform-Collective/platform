@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 import { LanguagePreferenceEvent } from '@hcengineering/platform'
+import type * as platform from '@hcengineering/platform'
 import { resolve } from 'node:path'
 import { writable } from 'svelte/store'
 import { componentRuntime, type ComponentConstructor } from './svelte-component'
@@ -32,7 +33,7 @@ function setup (current: string, preference: string | null, setLanguage: jest.Mo
   const languagePreference = writable(preference)
 
   runtime.modules.set('@hcengineering/platform', {
-    ...jest.requireActual<typeof import('@hcengineering/platform')>('@hcengineering/platform'),
+    ...jest.requireActual<typeof platform>('@hcengineering/platform'),
     broadcastEvent,
     getEmbeddedLabel: (label: string) => label,
     getMetadata: () => ['en', 'de'],
