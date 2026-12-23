@@ -15,9 +15,11 @@ const client = {
 } as unknown as FindClient
 
 /** Three blobs with ten messages each. Blobs in the returned set are rejected. */
-function createStore (): { queries: LiveQueries, rejected: Set<string> } {
+function createStore (): { queries: LiveQueries, rejected: Set<string>, requests: string[] } {
   const rejected = new Set<string>()
+  const requests: string[] = []
   const getJson = async (key: string): Promise<{ body: unknown }> => {
+    requests.push(key)
     const blob = key.split('/')[2]
     if (rejected.has(blob)) throw new Error('403')
     const body: Record<string, unknown> = {}
@@ -45,7 +47,7 @@ function createStore (): { queries: LiveQueries, rejected: Set<string> } {
     }
     return { body: { cardId: 'card', messages: body } }
   }
-  return { queries: new LiveQueries(client, { getJson } as unknown as HulylakeWorkspaceClient), rejected }
+  return { queries: new LiveQueries(client, { getJson } as unknown as HulylakeWorkspaceClient), rejected, requests }
 }
 
 function paramsFrom (index: number): MessageQueryParams {
@@ -100,4 +102,51 @@ test('keeps the loaded messages when the previous page is rejected and loads it 
   rejected.clear()
   await seen.at(-1)?.loadPrevPage()
   expect(ids(seen.at(-1))?.slice(0, 6)).toEqual(['m5', 'm6', 'm7', 'm8', 'm9', 'm10'])
+})
+
+test('retries a failed refresh for the next subscriber', async () => {
+  const { queries, rejected, requests } = createStore()
+  const seen: Array<Window<Message>> = []
+  const subscription = queries.queryMessages(paramsFrom(10), (window) => seen.push(window))
+  await settle()
+  expect(ids(seen.at(-1))).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
+
+  rejected.add('b1')
+  await queries.refresh()
+  subscription.unsubscribe(false)
+  rejected.clear()
+
+  const retried: Array<Window<Message>> = []
+  queries.queryMessages(paramsFrom(10), (window) => retried.push(window))
+  await settle()
+
+  expect(retried).toHaveLength(1)
+  expect(retried[0].hasError()).toBe(false)
+  expect(ids(retried[0])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
+  expect(seen).toHaveLength(2)
+  expect(requests.filter((key) => key.endsWith('/b1'))).toHaveLength(3)
+})
+
+test('reloads on a second refresh after a failure with an active subscriber', async () => {
+  const { queries, rejected, requests } = createStore()
+  const seen: Array<Window<Message>> = []
+  queries.queryMessages(paramsFrom(10), (window) => seen.push(window))
+  await settle()
+  expect(seen).toHaveLength(1)
+
+  rejected.add('b1')
+  await queries.refresh()
+
+  expect(seen).toHaveLength(2)
+  expect(ids(seen[1])).toEqual([])
+  expect(seen[1].hasError()).toBe(true)
+
+  rejected.clear()
+  await queries.refresh()
+  await settle()
+
+  expect(seen).toHaveLength(3)
+  expect(seen[2].hasError()).toBe(false)
+  expect(ids(seen[2])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
+  expect(requests.filter((key) => key.endsWith('/b1'))).toHaveLength(3)
 })
