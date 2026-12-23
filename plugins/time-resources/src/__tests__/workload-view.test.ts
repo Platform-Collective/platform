@@ -221,8 +221,8 @@ it('a click on a cell opens the list of its issues at the cell, and the lines ad
   const list = h.mountPopup()
   expect(h.lines(list)).toEqual({
     lines: [
-      { identifier: 'SYN-5', title: 'Synthetic issue B1', href: '#issue-b1', hours: '41h' },
-      { identifier: 'SYN-6', title: 'Synthetic issue B2', href: '#issue-b2', hours: '3.56h' }
+      { identifier: 'SYN-5', title: 'Synthetic issue B1', href: 'http://localhost/#issue-b1', hours: '41h' },
+      { identifier: 'SYN-6', title: 'Synthetic issue B2', href: 'http://localhost/#issue-b2', hours: '3.56h' }
     ],
     sum: '44.56h'
   })
@@ -387,8 +387,8 @@ it('shows the German texts of the language files', async () => {
 
 /** The lines of the list of person B in week 49 while both issues of B are open. */
 const LINES_B_WEEK_49 = [
-  { identifier: 'SYN-5', title: 'Synthetic issue B1', href: '#issue-b1', hours: '41h' },
-  { identifier: 'SYN-6', title: 'Synthetic issue B2', href: '#issue-b2', hours: '3.56h' }
+  { identifier: 'SYN-5', title: 'Synthetic issue B1', href: 'http://localhost/#issue-b1', hours: '41h' },
+  { identifier: 'SYN-6', title: 'Synthetic issue B2', href: 'http://localhost/#issue-b2', hours: '3.56h' }
 ]
 
 /** An issue of the synthetic stock, by the name of its id: the object the server has. */
@@ -468,7 +468,7 @@ describe('a list that is open while the queries answer again', () => {
     expect(h.lines(list)?.lines[0]).toEqual({
       identifier: 'SYN-5',
       title: 'Renamed issue B1',
-      href: '#issue-b1',
+      href: 'http://localhost/#issue-b1',
       hours: '41h'
     })
   })
@@ -636,9 +636,9 @@ describe('the lines of a list and the sum of its cell', () => {
     )
     expect(written).toEqual({
       lines: [
-        { identifier: 'SYN-T1', title: 'Third 1', href: '#issue-t1', hours: '0.34h' },
-        { identifier: 'SYN-T2', title: 'Third 2', href: '#issue-t2', hours: '0.33h' },
-        { identifier: 'SYN-T3', title: 'Third 3', href: '#issue-t3', hours: '0.33h' }
+        { identifier: 'SYN-T1', title: 'Third 1', href: 'http://localhost/#issue-t1', hours: '0.34h' },
+        { identifier: 'SYN-T2', title: 'Third 2', href: 'http://localhost/#issue-t2', hours: '0.33h' },
+        { identifier: 'SYN-T3', title: 'Third 3', href: 'http://localhost/#issue-t3', hours: '0.33h' }
       ],
       sum: '1h'
     })

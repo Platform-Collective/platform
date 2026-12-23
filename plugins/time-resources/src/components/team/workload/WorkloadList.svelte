@@ -1,17 +1,21 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import type { Ref } from '@hcengineering/core'
+  import { concatLink, type Ref } from '@hcengineering/core'
   import type { Person } from '@hcengineering/contact'
   import { PersonPresenter } from '@hcengineering/contact-resources'
-  import ui, { Label } from '@hcengineering/ui'
-  import { DocNavLink } from '@hcengineering/view-resources'
+  import { getMetadata } from '@hcengineering/platform'
+  import presentation, { getClient, NavLink } from '@hcengineering/presentation'
+  import ui, { Label, locationToUrl } from '@hcengineering/ui'
+  import view from '@hcengineering/view'
+  import { getObjectLinkFragment, restrictionStore } from '@hcengineering/view-resources'
   import { onMount } from 'svelte'
   import type { WorkloadLevel, WorkloadWeek } from '../../../workload/calc'
   import {
     formatWorkloadHours,
     workloadLineHours,
     workloadWeekRange,
-    type WorkloadListEntry
+    type WorkloadListEntry,
+    type WorkloadListIssue
   } from '../../../workload/view'
   import time from '../../../plugin'
   import Warning from '../../icons/Warning.svelte'
@@ -26,6 +30,16 @@
   export let entries: WorkloadListEntry[]
 
   let root: HTMLElement
+
+  const hierarchy = getClient().getHierarchy()
+
+  async function getHref(object: WorkloadListIssue): Promise<string> {
+    const panelComponent = hierarchy.classHierarchyMixin(object._class, view.mixin.ObjectPanel)
+    const component = panelComponent?.component ?? view.component.EditDoc
+    const loc = await getObjectLinkFragment(hierarchy, object, {}, component)
+    const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
+    return concatLink(frontUrl, locationToUrl(loc))
+  }
 
   // The list takes the focus when it opens, so that the keyboard reaches its links and Escape closes it.
   onMount(() => {
@@ -63,7 +77,11 @@
             {#if entry.doc !== undefined}
               <span class="identifier">{entry.doc.identifier}</span>
               <span class="title">
-                <DocNavLink object={entry.doc} title={entry.doc.title}>{entry.doc.title}</DocNavLink>
+                {#await getHref(entry.doc) then href}
+                  <NavLink disabled={$restrictionStore.disableNavigation} {href} title={entry.doc.title}>
+                    {entry.doc.title}
+                  </NavLink>
+                {/await}
               </span>
             {/if}
             <span class="hours" data-id="workload-hours">
