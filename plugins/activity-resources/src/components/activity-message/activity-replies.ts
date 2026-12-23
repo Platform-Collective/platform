@@ -66,7 +66,7 @@ function createReplyBlock (
     const requestedRevision = ++revision
     query.query(
       activity.class.ActivityMessage,
-      { attachedTo: { $in: ids }, space, collection: 'replies' },
+      { attachedTo: { $in: [...ids] }, space, collection: 'replies' },
       (result: DisplayActivityMessage[]) => {
         if (revision !== requestedRevision) return
         const grouped: ActivityRepliesByMessage = new Map()
