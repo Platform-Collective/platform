@@ -50,11 +50,11 @@ it.each([false, true])('logs sanitized startup diagnostics (storage allocated: %
     expect(output).toHaveLength(allocated ? 2 : 1)
     expect(output[0]).toContain('Collaborator startup failed')
     expect(output[0]).toContain('ERR_STARTUP')
-    expect(output[0]).toContain('Startup failed for https://example.com/path')
+    expect(output[0]).toContain('Startup failed')
     if (allocated) {
       expect(output[1]).toContain('Collaborator storage cleanup failed')
       expect(output[1]).toContain('ERR_CLEANUP')
-      expect(output[1]).toContain('Cleanup failed for https://example.com/path')
+      expect(output[1]).toContain('Cleanup failed')
     }
   } finally {
     if (previousStorage === undefined) delete process.env.STORAGE_CONFIG

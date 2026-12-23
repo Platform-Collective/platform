@@ -241,12 +241,23 @@ describe('redactUrl', () => {
 })
 
 describe('getSafeErrorDetails', () => {
+  it('distinguishes port and storage failures using safe diagnostic fields', () => {
+    const port = Object.assign(new Error('listen at 3000'), { code: 'EADDRINUSE' })
+    const storage = Object.assign(new Error('accessKey=synthetic-secret'), { code: 'ERR_STORAGE_CONFIG' })
+    expect(getSafeErrorDetails(port)).toEqual({ name: 'Error', code: 'EADDRINUSE', message: 'Address already in use' })
+    expect(getSafeErrorDetails(storage)).toEqual({
+      name: 'Error',
+      code: 'ERR_STORAGE_CONFIG',
+      message: 'Invalid storage configuration'
+    })
+  })
   it('omits arbitrary text, validates codes and bounds hostile causes', () => {
     const error = Object.assign(new Error('Bearer synthetic-secret accessKey=synthetic-secret'), {
       code: 'ERR_REQUEST synthetic-secret'
     })
-    Object.defineProperty(error, 'cause', { get: () => { throw new Error('synthetic-secret') } })
     expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('synthetic-secret')
+    Object.defineProperty(error, 'cause', { get: () => { throw new Error('synthetic-secret') } })
+    expect(() => getSafeErrorDetails(error)).not.toThrow()
     let nested: Error = new Error('deep')
     for (let i = 0; i < 100; i++) nested = new Error('deep', { cause: nested })
     expect(JSON.stringify(getSafeErrorDetails(nested)).length).toBeLessThan(400)
@@ -260,7 +271,7 @@ describe('getSafeErrorDetails', () => {
     expect(getSafeErrorDetails(error)).toEqual({
       name: 'TypeError',
       code: 'ERR_REQUEST',
-      message: 'Request to https://example.com/path failed'
+      message: 'Request failed'
     })
   })
 
@@ -270,20 +281,20 @@ describe('getSafeErrorDetails', () => {
 
     expect(getSafeErrorDetails(error)).toEqual({
       name: 'Error',
-      message: 'Outer https://example.com/b',
+      message: 'Operation failed',
       cause: {
         name: 'Error',
         code: 503,
-        message: 'Inner https://example.com/a'
+        message: 'Operation failed'
       }
     })
   })
 
   it.each([
-    { value: 'failed https://u:p@example.com/path?token=secret', message: 'failed https://example.com/path' },
-    { value: 42, message: '42' },
-    { value: null, message: 'null' },
-    { value: { secret: 'do-not-serialize' }, message: '[object Object]' }
+    { value: 'failed https://u:p@example.com/path?token=secret', message: 'Operation failed' },
+    { value: 42, message: 'Operation failed' },
+    { value: null, message: 'Operation failed' },
+    { value: { secret: 'do-not-serialize' }, message: 'Operation failed' }
   ])('formats non-Error value $value without exposing object fields', ({ value, message }) => {
     expect(getSafeErrorDetails(value)).toEqual({ message })
   })
@@ -292,7 +303,11 @@ describe('getSafeErrorDetails', () => {
     const error = new Error('outer')
     Object.assign(error, { cause: error })
 
-    expect(getSafeErrorDetails(error)).toEqual({ name: 'Error', message: 'outer', cause: '[Circular]' })
+    expect(getSafeErrorDetails(error)).toEqual({
+      name: 'Error',
+      message: 'Operation failed',
+      cause: { message: '[Circular]' }
+    })
   })
 })
 
