@@ -243,8 +243,15 @@ function sanitizeErrorText (text: string): string {
   return text.replace(URL_IN_TEXT_PATTERN, stripUrlDetails)
 }
 
+function isError (error: unknown): error is Error {
+  if (error instanceof Error) return true
+  if (typeof error !== 'object' || error === null) return false
+  const value = error as { name?: unknown, message?: unknown }
+  return typeof value.name === 'string' && typeof value.message === 'string'
+}
+
 function errorDetails (error: unknown, seen: Set<Error>): Record<string, unknown> {
-  if (!(error instanceof Error)) {
+  if (!isError(error)) {
     const message = typeof error === 'object' && error !== null ? '[object Object]' : String(error)
     return { message: sanitizeErrorText(message) }
   }
@@ -259,7 +266,7 @@ function errorDetails (error: unknown, seen: Set<Error>): Record<string, unknown
 
   const cause = (error as { cause?: unknown }).cause
   if (cause !== undefined) {
-    result.cause = cause instanceof Error && seen.has(cause) ? CIRCULAR : errorDetails(cause, seen)
+    result.cause = isError(cause) && seen.has(cause) ? CIRCULAR : errorDetails(cause, seen)
   }
   return result
 }

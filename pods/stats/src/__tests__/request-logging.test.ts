@@ -26,7 +26,8 @@ jest.mock('koa-router', () => ({
 jest.mock('@hcengineering/server-token', () => ({
   __esModule: true,
   default: { metadata: {} },
-  decodeToken: jest.fn()
+  decodeToken: jest.fn(),
+  requireTokenSecret: jest.fn(() => 'synthetic-server-secret')
 }))
 
 it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statistics'])(
