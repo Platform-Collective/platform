@@ -58,6 +58,8 @@ jest.mock('@hcengineering/workbench-resources', () => ({
   createWidgetTab: jest.fn()
 }))
 
+jest.mock('svelte', () => ({ onDestroy: jest.fn() }))
+
 jest.mock('svelte/store', () => ({
   get: jest.fn(),
   writable: jest.fn((value: unknown) => ({
