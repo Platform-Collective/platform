@@ -59,7 +59,7 @@ import {
 import { getMetadata } from '@hcengineering/platform'
 import activity, { ActivityMessage } from '@hcengineering/activity'
 import { getEmployeeByAcc, getPerson } from '@hcengineering/server-contact'
-import { buildIssueMailContext } from './issue-mail-context'
+import { buildIssueMailContext, type IssueMailEventCache } from './issue-mail-context'
 import { renderIssueMail } from './issue-mail-renderer'
 
 /** Locale preferences loaded from the account service for email rendering. */
@@ -173,7 +173,8 @@ async function notifyByEmail (
   senderSocialId: PersonId,
   email: string,
   data: InboxNotification,
-  message?: ActivityMessage
+  message?: ActivityMessage,
+  issueMailEvent?: IssueMailEventCache
 ): Promise<void> {
   let senderName = sender !== undefined ? formatName(sender.name, control.branding?.lastNameFirst) : ''
   if (senderName === '' && senderSocialId === core.account.System) {
@@ -183,7 +184,7 @@ async function notifyByEmail (
   let content = await getContentByTemplate(doc, senderName, type, control, '', data, message, language)
   if (content !== undefined && message !== undefined && data._class === notification.class.ActivityInboxNotification) {
     try {
-      const context = await buildIssueMailContext(control, doc, message, senderName, data.user, language)
+      const context = await buildIssueMailContext(control, doc, message, senderName, data.user, language, issueMailEvent)
       if (context !== undefined) {
         const mailSubjectKind =
           language === undefined ? undefined : control.modelDb.getObject(type)?.templates?.mailSubjectKind
@@ -241,6 +242,7 @@ async function processEmailNotifications (control: TriggerControl, notifications
   const { hierarchy } = control
 
   const senders = new Map<PersonId, Person>()
+  const issueMailEvents = new Map<Ref<ActivityMessage>, IssueMailEventCache>()
 
   for (const n of notifications) {
     const type = (n.types ?? [])[0]
@@ -311,7 +313,15 @@ async function processEmailNotifications (control: TriggerControl, notifications
       type,
       notificationClass: n._class
     })
-    await notifyByEmail(control, type, doc, sender, senderSocialId, emails[0].value, n, message)
+    let issueMailEvent: IssueMailEventCache | undefined
+    if (message !== undefined) {
+      issueMailEvent = issueMailEvents.get(message._id)
+      if (issueMailEvent === undefined) {
+        issueMailEvent = {}
+        issueMailEvents.set(message._id, issueMailEvent)
+      }
+    }
+    await notifyByEmail(control, type, doc, sender, senderSocialId, emails[0].value, n, message, issueMailEvent)
   }
 }
 
