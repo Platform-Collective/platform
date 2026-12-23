@@ -64,4 +64,3 @@ function errorDetails (error: unknown, seen: Set<object>, depth: number): Record
 export function getSafeErrorDetails (error: unknown): Record<string, unknown> {
   return errorDetails(error, new Set<object>(), 0)
 }
-
