@@ -44,10 +44,10 @@ export async function startCollaborator (ctx: MeasureContext, onClose?: () => vo
     }
 
     process.on('uncaughtException', (error) => {
-      ctx.error('UncaughtException', { error })
+      ctx.error('UncaughtException', { error: getSafeErrorDetails(error) })
     })
     process.on('unhandledRejection', (reason) => {
-      ctx.error('Unhandled Rejection', { error: reason })
+      ctx.error('Unhandled Rejection', { error: getSafeErrorDetails(reason) })
     })
     process.on('SIGINT', close)
     process.on('SIGTERM', close)

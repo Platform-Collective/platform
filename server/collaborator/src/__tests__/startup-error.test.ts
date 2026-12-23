@@ -63,3 +63,28 @@ it.each([false, true])('logs sanitized startup diagnostics (storage allocated: %
     jest.restoreAllMocks()
   }
 })
+
+it('sanitizes process error handlers after startup', async () => {
+  const adapter = new FallbackStorageAdapter([])
+  jest.mocked(buildStorageFromConfig).mockReturnValue(adapter)
+  jest.mocked(start).mockResolvedValue(jest.fn())
+  const previousStorage = process.env.STORAGE_CONFIG
+  process.env.STORAGE_CONFIG = 'minio|https://storage.invalid'
+  const output: string[] = []
+  jest.spyOn(console, 'error').mockImplementation((...args) => output.push(format(...args)))
+  const on = jest.spyOn(process, 'on').mockReturnValue(process)
+  try {
+    await startCollaborator(new MeasureMetricsContext('collaborator-test', {}))
+    for (const event of ['uncaughtException', 'unhandledRejection']) {
+      const handler = on.mock.calls.find(([name]) => name === event)?.[1] as ((reason: unknown) => void) | undefined
+      expect(handler).toBeDefined()
+      handler?.(new Error('Failure at https://user:synthetic-secret@example.com/path?token=synthetic-secret'))
+    }
+    expect(output.join('\n')).toContain('Failure at example.com/path')
+    expect(output.join('\n')).not.toContain('synthetic-secret')
+  } finally {
+    if (previousStorage === undefined) delete process.env.STORAGE_CONFIG
+    else process.env.STORAGE_CONFIG = previousStorage
+    jest.restoreAllMocks()
+  }
+})

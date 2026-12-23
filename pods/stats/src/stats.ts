@@ -220,8 +220,12 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
 
       req.res.writeHead(404, {})
       req.res.end()
-    } catch (err: any) {
-      Analytics.handleError(err)
+    } catch (error) {
+      const details = getSafeErrorDetails(error)
+      const reported = new Error(String(details.message))
+      reported.name = String(details.name ?? 'Error')
+      Analytics.handleError(reported)
+      ctx.error('Statistics request failed', { error: details })
       req.res.writeHead(404, {})
       req.res.end()
     }

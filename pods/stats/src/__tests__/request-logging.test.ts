@@ -30,7 +30,7 @@ jest.mock('@hcengineering/server-token', () => ({
   requireTokenSecret: jest.fn(() => 'synthetic-server-secret')
 }))
 
-it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statistics'])(
+it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statistics', 'PUT /api/v1/manage'])(
   'logs sanitized request diagnostics: %s',
   (route) => {
     const output: string[] = []
@@ -68,7 +68,7 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
       expect(output[0]).toContain('Error')
       expect(output[0]).toContain('ERR_REQUEST')
       expect(output[0]).toContain('Request failed')
-      if (route === 'GET /api/v1/statistics') {
+      if (route === 'GET /api/v1/statistics' || route === 'PUT /api/v1/manage') {
         expect(analytics).toHaveBeenCalledTimes(1)
         const reported = analytics.mock.calls[0][0]
         expect(reported).toBeInstanceOf(Error)
