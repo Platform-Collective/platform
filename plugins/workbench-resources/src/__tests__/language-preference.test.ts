@@ -5,7 +5,7 @@
 
 import type { getClient } from '@hcengineering/account-client'
 import type { AccountUuid } from '@hcengineering/core'
-import { LanguagePreferenceEvent } from '@hcengineering/theme'
+import { LanguagePreferenceEvent } from '@hcengineering/platform'
 
 const mockGetClient = jest.fn()
 const mockGetMetadata = jest.fn()

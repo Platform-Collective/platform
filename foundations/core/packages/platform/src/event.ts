@@ -24,6 +24,11 @@ export const PlatformEvent = 'platform-event'
 /**
  * @public
  */
+export const LanguagePreferenceEvent = 'theme-language-preference'
+
+/**
+ * @public
+ */
 export type EventListener = (event: string, data: any) => Promise<void>
 
 const eventListeners = new Map<string, EventListener[]>()

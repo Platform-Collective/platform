@@ -13,8 +13,13 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type IntlString, broadcastEvent, getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
-  import { LanguagePreferenceEvent } from '@hcengineering/theme'
+  import {
+    type IntlString,
+    LanguagePreferenceEvent,
+    broadcastEvent,
+    getEmbeddedLabel,
+    getMetadata
+  } from '@hcengineering/platform'
   import { getContext } from 'svelte'
   import { type Readable } from 'svelte/store'
 

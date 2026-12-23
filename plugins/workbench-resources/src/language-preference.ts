@@ -4,9 +4,8 @@ import { getClient } from '@hcengineering/account-client'
 import { Analytics } from '@hcengineering/analytics'
 import { getCurrentAccount, type AccountUuid } from '@hcengineering/core'
 import login from '@hcengineering/login'
-import { addEventListener, getMetadata, removeEventListener } from '@hcengineering/platform'
+import { LanguagePreferenceEvent, addEventListener, getMetadata, removeEventListener } from '@hcengineering/platform'
 import presentation from '@hcengineering/presentation'
-import { LanguagePreferenceEvent } from '@hcengineering/theme'
 
 const MAX_WRITE_ATTEMPTS = 3
 
