@@ -161,6 +161,10 @@ function openDialog (window: BrowserWindow): Dialog {
           window.set(draft.resumeUuid === undefined ? undefined : draft)
         }
 
+        remove = (): void => {
+          window.set(undefined)
+        }
+
         removeIfUnchanged = (isUnchanged: (draft: any) => boolean): boolean => {
           const remove = isUnchanged(window.draft)
           if (remove) window.set(undefined)
