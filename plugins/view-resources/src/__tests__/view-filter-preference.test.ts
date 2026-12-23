@@ -3,7 +3,7 @@
 import core, { type Account, type AccountUuid, type PersonId, type Ref, type TxOperations } from '@hcengineering/core'
 import view, { type ViewFilterPreference } from '@hcengineering/view'
 import type { Filter } from '@hcengineering/view'
-import { createViewFilterDraft } from '../view-filter-draft'
+import { createViewFilterDraft, viewFilterKey } from '../view-filter-draft'
 import { createViewFilterStorage } from '../view-filter-preference'
 
 type Owner = Pick<Account, 'uuid' | 'socialIds'>
@@ -12,7 +12,11 @@ interface PreferenceQuery {
   createdBy: { $in: PersonId[] }
 }
 
-const scope = { key: 'project/issues', legacyKey: 'filter/legacy' }
+const location = { path: ['workbench', 'workspace', 'tracker', 'issues'] }
+const scope = { key: viewFilterKey(location, 'issue'), legacyKey: 'filter/legacy' }
+const savedA = { key: viewFilterKey({ ...location, query: { filterViewId: 'A' } }, 'issue') }
+const savedB = { key: viewFilterKey({ ...location, query: { filterViewId: 'B' } }, 'issue') }
+const newer = '[{"index":3}]'
 const user: Owner = { uuid: 'account-one' as AccountUuid, socialIds: ['person-one' as PersonId] }
 const other: Owner = { uuid: 'account-two' as AccountUuid, socialIds: ['person-two' as PersonId] }
 const value = '[{"index":1}]'
@@ -69,6 +73,10 @@ function fixture (
             }
           }
         }),
+        remove: async (doc: ViewFilterPreference) => {
+          await beforeUpdate()
+          documents.delete(doc._id)
+        },
         update: async (doc: ViewFilterPreference, update: Pick<ViewFilterPreference, 'filters'>) => {
           await beforeUpdate()
           documents.set(doc._id, { ...doc, ...update })
@@ -262,6 +270,80 @@ describe('server filter preferences', () => {
       second.dispose()
       jest.useRealTimers()
     }
+  })
+
+  it('preserves a newer ordinary draft through a second saved-view edit and revert', async () => {
+    const { profile } = fixture()
+    const first = profile(user)
+    const second = profile(user)
+    await first.write(scope, value)
+    const draft = createViewFilterDraft(first, jest.fn(), jest.fn())
+    draft.enter(savedA, true)
+    draft.edit(savedA.key, [])
+    await first.read(savedA)
+    draft.revert(savedA.key)
+    await first.read(savedA)
+    await second.write(scope, newer)
+    draft.edit(savedA.key, [])
+    draft.revert(savedA.key)
+    await first.read(savedA)
+
+    expect(await first.read(scope)).toBe(newer)
+    draft.dispose()
+  })
+
+  it('preserves an ordinary draft written while a saved-view revert is in flight', async () => {
+    let release = (): void => {}
+    let start = (): void => {}
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      start = resolve
+    })
+    let pauseNextMutation = false
+    const { profile } = fixture(async () => {
+      if (!pauseNextMutation) return
+      pauseNextMutation = false
+      start()
+      await blocked
+    })
+    const first = profile(user)
+    const second = profile(user)
+    await first.write(scope, value)
+    const draft = createViewFilterDraft(first, jest.fn(), jest.fn())
+    try {
+      draft.enter(savedA, true)
+      draft.edit(savedA.key, [])
+      await first.read(savedA)
+      pauseNextMutation = true
+      draft.revert(savedA.key)
+      await started
+      await second.write(scope, newer)
+      release()
+      await first.read(savedA)
+
+      expect(await first.read(scope)).toBe(newer)
+    } finally {
+      release()
+      draft.dispose()
+    }
+  })
+
+  it('stores drafts for two saved views at the same path independently', async () => {
+    const { profile } = fixture()
+    const storage = profile(user)
+    const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
+    await storage.write(scope, value)
+    draft.enter(savedA, true)
+    draft.edit(savedA.key, [])
+    draft.enter(savedB, true)
+    draft.edit(savedB.key, [{ index: 3 }] as Filter[])
+    draft.dispose()
+
+    expect(await storage.read(savedA)).toBe('[]')
+    expect(await storage.read(savedB)).toBe(newer)
+    expect(await storage.read(scope)).toBe(value)
   })
 
   it('keeps one preference when two profiles attempt the first import', async () => {

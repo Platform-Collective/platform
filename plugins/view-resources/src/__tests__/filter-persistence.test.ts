@@ -195,6 +195,77 @@ describe('filter persistence', () => {
     expect(storage.getItem(key)).toBe(JSON.stringify(newer))
   })
 
+  it('preserves a newer ordinary draft through a second saved-view edit and revert', () => {
+    const storage = createStorage()
+    const newer = [{ ...filters[0], value: ['newer'] }]
+    const savedKey = makeFilterStorageKey({ ...location, query: { filterViewId: 'A' } }, 'issue')
+    storage.setItem(key, JSON.stringify(filters))
+    const first = createFilterPersistence(storage, jest.fn())
+    const second = createFilterPersistence(storage, jest.fn())
+    first.load(savedKey, true)
+    first.save(savedKey, [], false)
+    first.revert(savedKey)
+    second.load(key, false)
+    second.save(key, newer, false)
+    first.save(savedKey, [], false)
+    first.revert(savedKey)
+
+    expect(storage.getItem(key)).toBe(JSON.stringify(newer))
+  })
+
+  it('preserves an ordinary draft written between checking and applying a browser revert', () => {
+    const storage = createStorage()
+    const newer = [{ ...filters[0], value: ['newer'] }]
+    const savedKey = makeFilterStorageKey({ ...location, query: { filterViewId: 'A' } }, 'issue')
+    storage.setItem(key, JSON.stringify(filters))
+    const first = createFilterPersistence(storage, jest.fn())
+    const second = createFilterPersistence(storage, jest.fn())
+    second.load(key, false)
+    first.load(savedKey, true)
+    first.save(savedKey, [], false)
+
+    const getItem = storage.getItem.getMockImplementation()
+    const removeItem = storage.removeItem.getMockImplementation()
+    const writeNewer = jest.fn(() => {
+      second.save(key, newer, false)
+    })
+    storage.getItem.mockImplementationOnce((name) => {
+      const current = getItem?.(name) ?? null
+      writeNewer()
+      return current
+    })
+    storage.removeItem.mockImplementationOnce((name) => {
+      if (writeNewer.mock.calls.length === 0) writeNewer()
+      removeItem?.(name)
+    })
+    first.revert(savedKey)
+
+    expect(writeNewer).toHaveBeenCalledTimes(1)
+    expect(getItem?.(key)).toBe(JSON.stringify(newer))
+  })
+
+  it('restores independent drafts for two saved views at the same path', () => {
+    const storage = createStorage()
+    const restore = jest.fn()
+    const first = makeFilterStorageKey({ ...location, query: { filterViewId: 'A' } }, 'issue')
+    const second = makeFilterStorageKey({ ...location, query: { filterViewId: 'B' } }, 'issue')
+    const edited = [{ ...filters[0], value: ['edited'] }]
+    storage.setItem(key, JSON.stringify(filters))
+
+    const persistence = createFilterPersistence(storage, restore)
+    persistence.load(first, true)
+    persistence.save(first, [], false)
+    persistence.load(second, true)
+    persistence.save(second, edited, false)
+
+    createFilterPersistence(storage, restore).load(first, false)
+    expect(restore).toHaveBeenLastCalledWith([])
+    createFilterPersistence(storage, restore).load(second, false)
+    expect(restore).toHaveBeenLastCalledWith(edited)
+    createFilterPersistence(storage, restore).load(key, false)
+    expect(restore).toHaveBeenLastCalledWith(filters)
+  })
+
   it('restores the draft when leaving a saved view within the same application and class', () => {
     const storage = createStorage()
     storage.setItem(key, JSON.stringify(filters))
