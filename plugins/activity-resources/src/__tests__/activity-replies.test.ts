@@ -159,6 +159,32 @@ describe('shared activity reply query', () => {
     controller.unsubscribe()
   })
 
+  it('fills four shared blocks when 100 comments receive their first reply in separate updates', () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+    const messages = Array.from({ length: 100 }, (_, index) => parent(`comment-${index}`, 'object-a', space, 0))
+    const objectId = messages[0].attachedTo
+
+    for (let index = 0; index < messages.length; index++) {
+      messages[index] = { ...messages[index], replies: 3 }
+      controller.setMessages(objectId, messages)
+      controller.request(messages[index])
+
+      const calls = queryCalls(queries)
+      const [, query, callback] = calls[calls.length - 1]
+      callback(query.attachedTo.$in.map((id) => message(`reply-${id}`, id, index)))
+    }
+
+    expect(queries).toHaveLength(4)
+    expect(queries.filter(({ unsubscribe }) => unsubscribe.mock.calls.length === 0)).toHaveLength(4)
+    expect(queryCalls(queries)).toHaveLength(100)
+    expect(queries.map(({ queryFn }) => queryFn.mock.calls.length)).toEqual([25, 25, 25, 25])
+    expect(queryCalls(queries)[99][1].attachedTo.$in).toEqual(
+      Array.from({ length: 25 }, (_, index) => `comment-${index + 75}`)
+    )
+    controller.unsubscribe()
+  })
+
   it('keeps queries fixed across list changes and starts a new block for newly eligible messages', () => {
     const { factory, queries } = createQueryFactory()
     const controller = createController(factory)
