@@ -160,13 +160,7 @@ export function columnFlex (key: string, layout: ListColumnLayout): boolean {
 }
 
 function rowChromeWidth (columnCount: number, overflow: boolean): number {
-  return (
-    CONTROLS_WIDTH +
-    ROW_PADDING +
-    (overflow ? MORE_BUTTON_WIDTH : 0) +
-    columnCount * COLUMN_GAP +
-    ROW_BORDER
-  )
+  return CONTROLS_WIDTH + ROW_PADDING + (overflow ? MORE_BUTTON_WIDTH : 0) + columnCount * COLUMN_GAP + ROW_BORDER
 }
 
 function baseMinimumColumnWidth (key: string, layout: ListColumnLayout): number {
