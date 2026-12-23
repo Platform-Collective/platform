@@ -275,9 +275,9 @@ async function openMove (
     popups,
     submit: async () => {
       if (options.realCard === true) {
-        target.querySelector('form')?.dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })
-        )
+        target
+          .querySelector('form')
+          ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))
         await settle()
         return undefined
       }
