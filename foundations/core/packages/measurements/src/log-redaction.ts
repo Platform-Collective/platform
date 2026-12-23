@@ -311,7 +311,7 @@ function sanitizeErrorMessage (message: string): string {
           .replace(/\s*\S*$/, '')
           .trimEnd() || '[Truncated]'
       : message
-  const withoutUrls = bounded
+  const withoutUrls = redactErrorAssignments(bounded)
     .replace(ERROR_URL_PATTERN, (url) => {
       const scheme = url.indexOf('://')
       const authorityStart = scheme >= 0 ? scheme + 3 : url.startsWith('//') ? 2 : 0
@@ -324,7 +324,7 @@ function sanitizeErrorMessage (message: string): string {
       return queryOrFragment < 0 ? withoutCredentials : withoutCredentials.slice(0, queryOrFragment)
     })
     .replace(ERROR_AUTH_PATTERN, '$1 [REDACTED]')
-  return redactErrorAssignments(withoutUrls).replace(ERROR_JWT_PATTERN, REDACTED)
+  return withoutUrls.replace(ERROR_JWT_PATTERN, REDACTED)
 }
 
 function errorDetails (error: unknown, seen: Set<object>, depth: number): Record<string, unknown> {
