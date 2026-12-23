@@ -5,7 +5,6 @@
 
 import type { getClient } from '@hcengineering/account-client'
 import type { AccountUuid } from '@hcengineering/core'
-import { LanguagePreferenceEvent } from '@hcengineering/platform'
 
 const mockGetClient = jest.fn()
 const mockGetMetadata = jest.fn()
@@ -54,7 +53,7 @@ async function createTab (account: AccountUuid = ACCOUNT): Promise<TestTab> {
   let loaded: TestTab | undefined
   await jest.isolateModulesAsync(async () => {
     const { syncLanguagePreference } = await import('../language-preference')
-    const { broadcastEvent } = await import('@hcengineering/platform')
+    const { broadcastEvent, LanguagePreferenceEvent } = await import('@hcengineering/platform')
     loaded = {
       select: async (locale) => await broadcastEvent(LanguagePreferenceEvent, locale),
       stop: syncLanguagePreference(account)
