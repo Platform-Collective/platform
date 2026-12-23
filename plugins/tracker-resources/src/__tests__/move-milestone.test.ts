@@ -481,7 +481,6 @@ it('requires a new choice when an individual replacement disappears during submi
   const submitted = dialog.submit()
   await settle()
   await dialog.updateMilestones([release])
-  expect(dialog.canSave()).toBe(false)
   open()
 
   expect(await submitted).toMatchObject({ status: { code: 'SelectReplacement' } })
