@@ -69,7 +69,7 @@ jest.mock('svelte/store', () => ({
 
 jest.mock('../components/CardSearchItem.svelte', () => ({}), { virtual: true })
 jest.mock('../components/navigator/CreateSpace.svelte', () => ({}), { virtual: true })
-jest.mock('@hcengineering/view-resources/src/components/Move.svelte', () => ({}), { virtual: true })
+jest.mock('../../../view-resources/src/components/Move.svelte', () => ({}))
 
 type TextProvider = (doc: Doc, props?: Record<string, any>) => Promise<string>
 
