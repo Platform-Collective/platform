@@ -256,7 +256,11 @@ describe('getSafeErrorDetails', () => {
       code: 'ERR_REQUEST synthetic-secret'
     })
     expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('synthetic-secret')
-    Object.defineProperty(error, 'cause', { get: () => { throw new Error('synthetic-secret') } })
+    Object.defineProperty(error, 'cause', {
+      get: () => {
+        throw new Error('synthetic-secret')
+      }
+    })
     expect(() => getSafeErrorDetails(error)).not.toThrow()
     let nested: Error = new Error('deep')
     for (let i = 0; i < 100; i++) nested = new Error('deep', { cause: nested })

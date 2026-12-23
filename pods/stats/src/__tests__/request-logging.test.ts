@@ -46,7 +46,9 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
       { code: 'ERR_REQUEST' }
     )
     original.stack = undefined
-    jest.mocked(decodeToken).mockImplementation(() => { throw original })
+    jest.mocked(decodeToken).mockImplementation(() => {
+      throw original
+    })
     try {
       serveStats(new MeasureMetricsContext('stats-test', {}))
       const req = {
@@ -74,8 +76,7 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
         expect(reported.stack).toBeDefined()
         expect(`${reported.message}\n${reported.stack ?? ''}`).not.toContain('test-private-diagnostic')
         expect(`${reported.message}\n${reported.stack ?? ''}`).not.toContain('user:password')
-      }
-      else expect(analytics).not.toHaveBeenCalled()
+      } else expect(analytics).not.toHaveBeenCalled()
     } finally {
       if (previous === undefined) delete process.env.SERVER_SECRET
       else process.env.SERVER_SECRET = previous
