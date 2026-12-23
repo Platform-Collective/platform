@@ -58,63 +58,90 @@ function safeErrorMessage (code: string | number | undefined): string {
 }
 
 const MAX_ERROR_MESSAGE_LENGTH = 2048
-const ERROR_URL_PATTERN = /(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/|\/\/|(?<![^\s<>'"(])[^\s<>/?#:@]+:[^\s<>/?#@]+@|(?<![a-z0-9.-])(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|localhost)(?::\d+)?(?=[/?#])|\/[^\s<>?#]*(?=[?#]))[^\s<>]*/gi
-const ERROR_AUTH_PATTERN = /\b(Bearer|Basic)\s+[^\s]+/gi
 const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*/g
-function readAssignmentValue (message: string, start: number): string | undefined {
+const ERROR_AUTH_PATTERN = /\b(?:Bearer|Basic)\s+([^\s]+)/gi
+const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
+const ERROR_WORD_PATTERN = /\S+/g
+
+type Redaction = [start: number, end: number, erase: boolean]
+
+function assignmentEnd (message: string, start: number): number {
   const quote = message[start]
-  if (quote === undefined || /\s/.test(quote)) return undefined
   if (quote === '"' || quote === "'") {
-    for (let index = start + 1; index < message.length; index++) {
-      if (message[index] === '\\') {
-        index++
-      } else if (message[index] === quote) {
-        return message.slice(start, index + 1)
-      }
+    for (let i = start + 1; i < message.length; i++) {
+      if (message[i] === '\\') i++
+      else if (message[i] === quote) return i
     }
-    return message.slice(start)
+    return message.length
   }
   let end = start
   while (end < message.length && !/\s/.test(message[end])) end++
-  return message.slice(start, end)
-}
-const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
-
-function redactErrorAssignments (message: string): string {
-  let result = ''
-  let cursor = 0
-  for (const match of message.matchAll(ERROR_KEY_PATTERN)) {
-    if (match.index < cursor) continue
-    const key = match[1]
-    if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') continue
-    const valueStart = match.index + match[0].length
-    const value = readAssignmentValue(message, valueStart)
-    if (value === undefined) continue
-    const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
-    result += message.slice(cursor, valueStart) + `${quote}${REDACTED}${quote}`
-    cursor = valueStart + value.length
-  }
-  return result + message.slice(cursor)
+  return end
 }
 
 function sanitizeErrorMessage (message: string): string {
   const bounded = message.length > MAX_ERROR_MESSAGE_LENGTH
     ? message.slice(0, MAX_ERROR_MESSAGE_LENGTH).replace(/\s*\S*$/, '').trimEnd() || '[Truncated]'
     : message
-  const withoutUrls = redactErrorAssignments(bounded)
-    .replace(ERROR_URL_PATTERN, (url) => {
-      const scheme = url.indexOf('://')
-      const authorityStart = scheme >= 0 ? scheme + 3 : url.startsWith('//') ? 2 : 0
-      const suffix = url.slice(authorityStart)
-      const end = suffix.search(/[/?#]/)
-      const authorityEnd = end < 0 ? url.length : authorityStart + end
-      const at = url.lastIndexOf('@', authorityEnd)
-      const withoutCredentials = at >= authorityStart ? url.slice(0, authorityStart) + url.slice(at + 1) : url
-      const queryOrFragment = withoutCredentials.search(/[?#]/)
-      return queryOrFragment < 0 ? withoutCredentials : withoutCredentials.slice(0, queryOrFragment)
-    })
-    .replace(ERROR_AUTH_PATTERN, '$1 [REDACTED]')
-  return withoutUrls.replace(ERROR_JWT_PATTERN, REDACTED)
+  const ranges: Redaction[] = []
+  for (const match of bounded.matchAll(ERROR_KEY_PATTERN)) {
+    const key = match[1]
+    if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') continue
+    let start = match.index + match[0].length
+    if (start >= bounded.length) continue
+    if (/(?:authorization|cookie)$/.test(key.toLowerCase().replace(/[-_.]/g, ''))) {
+      let end = bounded.indexOf('\n', start)
+      if (end < 0) end = bounded.length
+      ranges.push([start, end, false])
+    } else {
+      const end = assignmentEnd(bounded, start)
+      if (bounded[start] === '"' || bounded[start] === "'") start++
+      if (end > start) ranges.push([start, end, false])
+    }
+  }
+  for (const match of bounded.matchAll(ERROR_AUTH_PATTERN)) {
+    const start = match.index + match[0].length - match[1].length
+    ranges.push([start, start + match[1].length, false])
+  }
+  for (const match of bounded.matchAll(ERROR_WORD_PATTERN)) {
+    const word = match[0]
+    const scheme = word.indexOf('://')
+    const colon = word.indexOf(':')
+    const at = word.lastIndexOf('@')
+    if (at > colon && colon >= 0) ranges.push([match.index + (scheme >= 0 ? scheme + 3 : 0), match.index + at + 1, true])
+    const query = word.search(/[?#]/)
+    if (query >= 0 && word.includes('/')) ranges.push([match.index + query, match.index + word.length, true])
+  }
+  for (const match of bounded.matchAll(ERROR_JWT_PATTERN)) ranges.push([match.index, match.index + match[0].length, false])
+
+  const marks = new Int16Array(bounded.length + 1)
+  const erasures = new Int16Array(bounded.length + 1)
+  for (const [start, end, erase] of ranges) {
+    const changes = erase ? erasures : marks
+    changes[start]++
+    changes[end]--
+  }
+  let result = ''
+  let cursor = 0
+  let marked = false
+  let activeMarks = 0
+  let activeErasures = 0
+  for (let i = 0; i <= bounded.length; i++) {
+    activeMarks += marks[i]
+    activeErasures += erasures[i]
+    if (activeMarks + activeErasures > 0) {
+      if (cursor >= 0) {
+        result += bounded.slice(cursor, i)
+        cursor = -1
+      }
+      marked ||= activeMarks > 0
+    } else if (cursor < 0) {
+      if (marked) result += REDACTED
+      cursor = i
+      marked = false
+    }
+  }
+  return result + bounded.slice(cursor)
 }
 
 function errorDetails (error: unknown, seen: Set<object>, depth: number): Record<string, unknown> {
