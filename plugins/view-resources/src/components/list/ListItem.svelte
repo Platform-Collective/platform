@@ -33,7 +33,7 @@
   import {
     columnFlex,
     columnKey,
-    columnWidth,
+    minimumColumnWidth,
     listColumnLayoutKey,
     listColumns,
     minimumRowWidth,
@@ -94,7 +94,11 @@
   $: shownColumns = new Set(split?.shown)
   $: columnFields = columnModel === undefined ? undefined : new Map(model.map((field) => [columnKey(field), field]))
   let showOverflow = false
-  $: overflowFields = (split?.overflow ?? []).map((field) => columnFields?.get(columnKey(field)) ?? field)
+  $: hasOverflow = (split?.overflow ?? []).length > 0
+  // The columns of a list can belong to different classes. Offer only the ones this object has.
+  $: overflowFields = (split?.overflow ?? [])
+    .map((field) => (columnFields === undefined ? field : columnFields.get(columnKey(field))))
+    .filter((field): field is AttributeModel => field !== undefined)
 
   $: mobile = $deviceInfo.isMobile
   $: needCompact =
@@ -117,14 +121,14 @@
   class="listGrid antiList__row row flex-gap-2 flex-grow"
   class:compactMode
   class:column-layout={$columnLayout !== undefined}
-  class:compact-columns={overflowFields.length > 0}
+  class:compact-columns={hasOverflow}
   class:checking={checked}
   class:mListGridSelected={selected}
   class:last
   class:lastCat
   style:min-width={$columnLayout === undefined
     ? undefined
-    : minimumRowWidth(split?.shown ?? [], $columnLayout, overflowFields.length > 0)}
+    : minimumRowWidth(split?.shown ?? [], $columnLayout, hasOverflow)}
   style:visibility={dragHidden ? 'hidden' : undefined}
   draggable={true}
   on:contextmenu
@@ -172,7 +176,7 @@
         class:flexible={columnFlex(key, $columnLayout)}
         class:empty={!shownColumns.has(column)}
         data-column-key={key}
-        style:min-width={columnWidth(key, $columnLayout) + 'px'}
+        style:min-width={minimumColumnWidth(key, $columnLayout) + 'px'}
       >
         {#if attributeModel !== undefined}
           <ListPresenter

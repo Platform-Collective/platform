@@ -700,6 +700,10 @@
   .column-layout :global(.expandcollapse-content) {
     width: 100% !important;
   }
+  // Very narrow lists scroll sideways, but a row with columns always fits its panel.
+  .column-layout :global(.expandcollapse-content .listGrid) {
+    width: 100%;
+  }
 
   .empty-drop-area {
     min-height: 2.75rem;

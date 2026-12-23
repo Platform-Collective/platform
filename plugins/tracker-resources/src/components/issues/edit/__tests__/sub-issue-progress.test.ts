@@ -291,6 +291,9 @@ function createView (children: readonly LiveDocument[], fixture: Fixture = {}): 
       updateFocus (): void {}
     },
     createFilter: jest.fn(() => ({})),
+    listColumnLayoutKey: Symbol('listColumnLayout'),
+    mergeColumnContent: (): Set<string> => new Set(),
+    readListColumnWidths: (): object => ({}),
     restrictionStore: writable({ readonly: false, disableNavigation: false }),
     setFilters: jest.fn(),
     statusStore: writable({
@@ -308,12 +311,14 @@ function createView (children: readonly LiveDocument[], fixture: Fixture = {}): 
       space: { Workspace: 'core:space:Workspace' }
     },
     SortingOrder: { Ascending: 1, Descending: -1 },
+    getCurrentAccount: (): object => ({ uuid: 'account' }),
     toIdMap
   })
   modules.set('@hcengineering/presentation', {
     ActionContext: empty,
     createQuery: (): LiveQuery => liveQuery(results, log, fixture.withhold === true),
-    getClient: (): object => client
+    getClient: (): object => client,
+    getCurrentWorkspaceUrl: (): string => 'workspace'
   })
   modules.set('@hcengineering/task', {
     default: { statusCategory: { Active: ACTIVE, Lost: LOST, Won: WON } },

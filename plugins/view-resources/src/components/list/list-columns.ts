@@ -52,6 +52,8 @@ const CONTROLS_WIDTH = 32
 const COLUMN_GAP = 8
 const ROW_PADDING = 24
 const MORE_BUTTON_WIDTH = 28
+const ROW_BORDER = 2
+const MIN_FLEXIBLE_WIDTH = 120
 
 /**
  * Splits the columns with content into those that fit next to the title and those for the "Show more" panel.
@@ -68,7 +70,7 @@ export function splitColumns (
     const index = layout.importance.indexOf(columnKey(field))
     return index === -1 ? layout.importance.length : index
   }
-  let width = CONTROLS_WIDTH + ROW_PADDING
+  let width = CONTROLS_WIDTH + ROW_PADDING + ROW_BORDER
   for (const field of filled) width += columnWidth(columnKey(field), layout) + COLUMN_GAP
   if (width <= layout.available) return { shown: filled, overflow: [] }
 
@@ -146,9 +148,15 @@ export function columnFlex (key: string, layout: ListColumnLayout): boolean {
   return key === layout.flexibleKey && (layout.compact || layout.widths[key] === undefined)
 }
 
+/** The title gives way last: only after no other column can leave the row does it get narrower than its default. */
+export function minimumColumnWidth (key: string, layout: ListColumnLayout): number {
+  const width = columnWidth(key, layout)
+  return columnFlex(key, layout) ? Math.min(width, MIN_FLEXIBLE_WIDTH) : width
+}
+
 export function minimumRowWidth (columns: AttributeModel[], layout: ListColumnLayout, overflow: boolean): string {
-  const widths = columns.reduce((sum, field) => sum + columnWidth(columnKey(field), layout), 0)
-  return `calc(${widths + CONTROLS_WIDTH}px + ${(overflow ? 3.25 : 1.5) + columns.length * 0.5}rem + 2px)`
+  const widths = columns.reduce((sum, field) => sum + minimumColumnWidth(columnKey(field), layout), 0)
+  return `calc(${widths + CONTROLS_WIDTH}px + ${(overflow ? 3.25 : 1.5) + columns.length * 0.5}rem + ${ROW_BORDER}px)`
 }
 
 /** @public */

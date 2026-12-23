@@ -13,6 +13,7 @@
     columnWidth,
     listColumns,
     MAX_COLUMN_WIDTH,
+    minimumColumnWidth,
     minimumRowWidth,
     MIN_COLUMN_WIDTH,
     splitColumns,
@@ -44,7 +45,13 @@
   {#each columns as field, index (field)}
     {@const key = columnKey(field)}
     {@const width = columnWidth(key, layout)}
-    <div class="heading" class:flexible={columnFlex(key, layout)} data-column-key={key} style:min-width={`${width}px`}>
+    <div
+      class="heading"
+      class:compact={layout.compact}
+      class:flexible={columnFlex(key, layout)}
+      data-column-key={key}
+      style:min-width={`${minimumColumnWidth(key, layout)}px`}
+    >
       <span id={`${id}-${index}`} use:tooltip={{ label: columnLabel(field) }}><Label label={columnLabel(field)} /></span
       >
       {#if key !== '' && !layout.compact && layout.resize !== undefined}
@@ -87,6 +94,9 @@
     align-self: stretch;
     padding-right: 0.5rem;
 
+    &.compact {
+      padding-right: 0;
+    }
     &.flexible {
       flex-grow: 1;
     }

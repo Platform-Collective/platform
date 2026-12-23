@@ -9,6 +9,7 @@ import {
   listColumns,
   mergeColumnContent,
   mergeColumnModels,
+  minimumColumnWidth,
   splitColumns,
   type ListColumnLayout
 } from '../components/list/list-columns'
@@ -83,10 +84,10 @@ describe('list column layout', () => {
       return [shown.map(columnKey), overflow.map(columnKey)]
     }
     const all = ['identifier', 'due', 'summary', 'other', 'component']
-    // Controls and padding 56, columns 128 + 88 + 144 + 88 + 88, gaps 5 * 8.
-    expect(split(632)).toEqual([all, []])
+    // Controls, padding and border 58, columns 128 + 88 + 144 + 88 + 88, gaps 5 * 8.
+    expect(split(634)).toEqual([all, []])
     expect(split(undefined)).toEqual([all, []])
-    expect(split(631)).toEqual([['identifier', 'due', 'summary', 'component'], ['other']])
+    expect(split(633)).toEqual([['identifier', 'due', 'summary', 'component'], ['other']])
     expect(split(480)).toEqual([
       ['identifier', 'due', 'summary'],
       ['other', 'component']
@@ -108,6 +109,8 @@ describe('list column layout', () => {
     expect(columnWidth(columnKey(title), compact)).toBe(80)
     expect(columnWidth(columnKey(title), resized)).toBe(250)
     expect(columnFlex(columnKey(title), compact)).toBe(true)
+    expect(minimumColumnWidth(columnKey(title), layout)).toBe(120)
+    expect(minimumColumnWidth(columnKey(title), resized)).toBe(250)
     expect(columnFlex(columnKey(title), resized)).toBe(false)
   })
 })

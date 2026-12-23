@@ -75,6 +75,10 @@ test.describe('Tracker sub-issues tests', () => {
       { width: 960, height: 768 }
     ]) {
       await page.setViewportSize(viewport)
+      if (viewport.width === 1440) {
+        const cell = row.locator('.column-cell[data-column-key="subtitle"]')
+        await expect.poll(async () => (await cell.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(199)
+      }
       await group.screenshot({ path: testInfo.outputPath('sub-issues-' + viewport.width + '.png') })
     }
 
@@ -130,7 +134,7 @@ test.describe('Tracker sub-issues tests', () => {
     const settings = issuesDetailsPage.buttonAddSubIssue().locator('..').getByTestId('btn-viewSetting')
     await settings.click()
     const menu = page.locator('.viewlet-settings')
-    // Every column is enabled by default. A column without any value takes no space.
+    // Due date is enabled by default. A column without any value takes no space.
     await expect(group.locator('.column-header [data-column-key="subdueDate"]')).toHaveCount(0)
     await expect(menu.locator('.menu-item', { hasText: 'Due date' }).locator('input')).toBeChecked()
     await menu.locator('.menu-item', { hasText: 'Assignee' }).locator('label.toggle').click()
@@ -145,6 +149,9 @@ test.describe('Tracker sub-issues tests', () => {
     const compactHeading = compactGroup.locator(titleHeadingSelector)
     await expect(compactGroup.locator(compactRow).locator(childLink)).toBeVisible()
     await expect(compactHeading).toBeVisible()
+    const compactRowBox = await compactRow.boundingBox()
+    const compactGroupBox = await compactGroup.boundingBox()
+    expect(compactRowBox?.width).toBeLessThanOrEqual((compactGroupBox?.width ?? 0) + 1)
     await expect(compactHeading.getByRole('separator')).toHaveCount(0)
     const more = compactGroup.locator(compactRow).getByRole('button', { name: 'Show more', exact: true })
     await more.click()
