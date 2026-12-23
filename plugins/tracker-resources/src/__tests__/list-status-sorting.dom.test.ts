@@ -103,28 +103,28 @@ function mountList (projectStatuses?: ProjectType['statuses']): {
     query: (
       _class: Ref<Class<Doc>>,
       query: DocumentQuery<Doc>,
-      callback: (result: unknown[]) => void,
+      onResult: (result: unknown[]) => void,
       options?: FindOptions<Doc>
     ) => boolean
     unsubscribe: jest.Mock
   } {
     let signature: string | undefined
     return {
-      query: (_class, query, callback, options) => {
-        const nextSignature = JSON.stringify([_class, query, options, callback.toString()])
+      query: (_class, query, onResult, options) => {
+        const nextSignature = JSON.stringify([_class, query, options, onResult.toString()])
         if (nextSignature === signature) return false
         signature = nextSignature
         if (_class === ISSUE_CLASS) documentQueries.push({ query, options })
         queueMicrotask(() => {
           if (signature !== nextSignature) return
           if (_class === task.class.Project) {
-            callback([
+            onResult([
               {
                 $lookup: projectStatuses === undefined ? undefined : { type: { statuses: projectStatuses } }
               }
             ])
           } else {
-            callback([])
+            onResult([])
           }
         })
         return true
@@ -168,8 +168,8 @@ function mountList (projectStatuses?: ProjectType['statuses']): {
     buildConfigLookup: (_hierarchy: unknown, _class: unknown, _config: unknown, lookup: unknown) => lookup ?? {}
   })
   runtime.modules.set(resolve(source, '../../viewOptions'), {
-    getResultOptions: (options: unknown) => Promise.resolve(options),
-    getResultQuery: (_hierarchy: unknown, query: unknown) => Promise.resolve(query)
+    getResultOptions: async (options: unknown) => await Promise.resolve(options),
+    getResultQuery: async (_hierarchy: unknown, query: unknown) => await Promise.resolve(query)
   })
   runtime.modules.set(resolve(source, 'ListCategories.svelte'), { default: listCategories })
   runtime.modules.set(resolve(source, 'category-read-options'), { getCategoryReadOptions: () => ({}) })
