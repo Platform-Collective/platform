@@ -444,6 +444,47 @@ describe('memdb', () => {
     expect(result.map((it) => it.name)).toEqual(['Sp3', 'Sp4', 'Sp5', 'Sp1', 'Sp2'])
   })
 
+  it('sorts missing fields like null for inclusion rules with a secondary sort', async () => {
+    const { model } = await createModel()
+    const client = new TxOperations(model, core.account.System)
+    const values = [
+      ['Inclusion null Missing', undefined],
+      ['Inclusion null Null', null],
+      ['Inclusion null Other', 'other']
+    ] as const
+
+    for (const [name, description] of values) {
+      await client.createDoc(core.class.Space, core.space.Model, {
+        private: false,
+        name,
+        description: description as unknown as string,
+        members: [],
+        archived: false
+      })
+    }
+
+    const result = await client.findAll(
+      core.class.Space,
+      { name: { $like: 'Inclusion null %' } },
+      {
+        sort: {
+          description: {
+            order: SortingOrder.Ascending,
+            cases: [{ query: { $in: [null] }, index: 0 }],
+            default: 1
+          },
+          name: SortingOrder.Ascending
+        }
+      }
+    )
+
+    expect(result.map((it) => it.name)).toEqual([
+      'Inclusion null Missing',
+      'Inclusion null Null',
+      'Inclusion null Other'
+    ])
+  })
+
   it.each([SortingOrder.Ascending, SortingOrder.Descending])(
     'keeps ordinary ordering of null, text and missing fields in direction %s',
     async (order) => {

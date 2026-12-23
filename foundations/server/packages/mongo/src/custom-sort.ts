@@ -15,10 +15,10 @@ export function buildCustomSortBranches<T> (
     }
     if (typeof selector.query === 'object') {
       const q = selector.query as SortQuerySelector<T>
-      if (q.$in !== undefined) {
-        return { case: { $in: [`$${key}`, q.$in] }, then: selector.index }
-      }
       const field = { $ifNull: [`$${key}`, null] }
+      if (q.$in !== undefined) {
+        return { case: { $in: [field, q.$in] }, then: selector.index }
+      }
       if (q.$nin !== undefined) {
         return { case: { $not: [{ $in: [field, q.$nin] }] }, then: selector.index }
       }

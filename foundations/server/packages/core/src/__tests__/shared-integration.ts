@@ -397,6 +397,26 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
 
         expect(tasks.map((task) => task.name)).toEqual(['Z-Included', 'Missing', 'Null', 'Other', 'Excluded'])
       })
+
+      it('should sort missing fields like null with an $in null rule and a secondary sort', async () => {
+        const { client, taskPlugin } = getContext()
+        const tasks: any[] = await client.findAll(
+          taskPlugin.class.Task,
+          {},
+          {
+            sort: {
+              rate: {
+                order: SortingOrder.Ascending,
+                cases: [{ query: { $in: [null] }, index: 0 }],
+                default: 1
+              },
+              name: SortingOrder.Ascending
+            }
+          }
+        )
+
+        expect(tasks.map((task) => task.name)).toEqual(['Missing', 'Null', 'Excluded', 'Other', 'Z-Included'])
+      })
     })
 
     describe('Guarded exclusion queries', () => {

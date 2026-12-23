@@ -31,6 +31,16 @@ describe('Mongo custom sorting', () => {
     ])
   })
 
+  it('treats a missing value like null in inclusion rules', () => {
+    const rules: SortingRules<string | null> = {
+      order: SortingOrder.Ascending,
+      cases: [{ query: { $in: [null] }, index: 0 }]
+    }
+    const field = { $ifNull: ['$status', null] }
+
+    expect(buildCustomSortBranches(rules, 'status')).toEqual([{ case: { $in: [field, [null]] }, then: 0 }])
+  })
+
   it('builds aggregation expressions for inclusion and null or missing values', () => {
     const rules: SortingRules<string> = {
       order: SortingOrder.Ascending,
@@ -41,7 +51,7 @@ describe('Mongo custom sorting', () => {
     }
 
     expect(buildCustomSortBranches(rules, 'status')).toEqual([
-      { case: { $in: ['$status', ['open', 'active']] }, then: 0 },
+      { case: { $in: [{ $ifNull: ['$status', null] }, ['open', 'active']] }, then: 0 },
       {
         case: { $or: [{ $eq: ['$status', null] }, { $eq: [{ $type: '$status' }, 'missing'] }] },
         then: 1

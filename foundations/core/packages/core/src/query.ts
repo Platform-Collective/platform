@@ -83,7 +83,7 @@ function mapSortingValue (order: SortingOrder | SortingRules<any>, val: any): an
     }
     if (typeof r.query === 'object') {
       const q: SortQuerySelector<any> = r.query
-      if (q.$in?.includes(val) ?? false) {
+      if (q.$in?.includes(val ?? null) ?? false) {
         return r.index
       }
       if (q.$nin !== undefined && !(val == null ? q.$nin.some((value) => value == null) : q.$nin.includes(val))) {
