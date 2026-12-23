@@ -60,6 +60,7 @@ async function openMove (
   popups: Popup[]
   submit: () => Promise<unknown>
   choose: (value: unknown) => Promise<void>
+  updateMilestones: (milestones: TestDoc[]) => Promise<void>
   error: () => string | undefined
   moved: () => Record<string, Record<string, unknown>> | undefined
   move: jest.Mock
@@ -81,6 +82,7 @@ async function openMove (
   const card: { okAction?: () => Promise<void>, canSave?: boolean } = {}
   const selector: { readonly?: boolean } = {}
   let selectSpace: (id: string) => void = () => {}
+  let publishMilestones: (milestones: TestDoc[]) => void = () => {}
   const select = (clazz: string, query: { _id?: string | { $in: string[] }, space?: string }): TestDoc[] => {
     const docs: TestDoc[] = clazz === 'Project' ? projects : clazz === 'Milestone' ? milestones : []
     return docs.filter(
@@ -165,6 +167,7 @@ async function openMove (
     }),
     createQuery: () => ({
       query: (clazz: string, query: { _id?: string }, publish: (res: TestDoc[]) => void) => {
+        if (clazz === 'Milestone') publishMilestones = publish
         publish(select(clazz, query))
       }
     })
@@ -291,6 +294,11 @@ async function openMove (
       popups[popups.length - 1].close(value)
       await settle()
     },
+    updateMilestones: async (updated) => {
+      milestones.splice(0, milestones.length, ...updated)
+      publishMilestones(updated)
+      await settle()
+    },
     error: () => target.querySelector('[role="alert"]')?.textContent ?? undefined,
     moved: () => {
       if (move.mock.calls.length === 0) return undefined
@@ -391,6 +399,20 @@ it.each([
   expect(await dialog.submit()).toBeUndefined()
 
   expect(dialog.moved()).toEqual({ parent: { milestone: value }, child: { milestone: value } })
+})
+
+it('uses a newly unique equivalent when the selected duplicate disappears', async () => {
+  const duplicate = { ...firstRelease, _id: 'first-duplicate' }
+  const dialog = await openMove([release, firstRelease, duplicate])
+  await dialog.selectProject('first')
+  await dialog.choose(firstRelease._id)
+  expect(dialog.canSave()).toBe(true)
+
+  await dialog.updateMilestones([release, duplicate])
+
+  expect(dialog.canSave()).toBe(true)
+  expect(await dialog.submit()).toBeUndefined()
+  expect(dialog.moved()).toEqual({ parent: { milestone: duplicate._id }, child: { milestone: duplicate._id } })
 })
 
 it('uses the milestone of the last selected project', async () => {
