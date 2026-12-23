@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import { RestHttpError } from '@hcengineering/api-client'
 import cardPlugin, { Card } from '@hcengineering/card'
 import { CreateMessageEvent, MessageEventType } from '@hcengineering/communication-sdk-types'
 import { ActivityProcess, ActivityUpdateType, MessageType } from '@hcengineering/communication-types'
@@ -115,6 +116,10 @@ export async function messageHandler (record: ProcessMessage, ws: WorkspaceUuid,
     }
   } catch (error) {
     ctx.error('Error processing event', { error, ws, record })
+    if (error instanceof RestHttpError && error.outcomeUnknown === true) {
+      if (record._id !== undefined) processedMessages.delete(record._id)
+      throw error
+    }
   }
 }
 
