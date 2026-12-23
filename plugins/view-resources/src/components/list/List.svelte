@@ -143,7 +143,7 @@
     workflows = undefined
   }
 
-  function getProjectWorkflows (projectType: ProjectType): StatusSortModel['workflows'] {
+  function getProjectWorkflows(projectType: ProjectType): StatusSortModel['workflows'] {
     const workflows = new Map<Ref<TaskType>, Array<Ref<Status>>>()
     for (const status of projectType.statuses) {
       const workflow = workflows.get(status.taskType) ?? []

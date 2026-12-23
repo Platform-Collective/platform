@@ -92,7 +92,9 @@ function mountList (projectStatuses?: ProjectType['statuses']): {
     as: jest.fn(() => ({})),
     findAttribute: jest.fn(() => statusAttribute),
     getClass: jest.fn(() => ({})),
-    isDerived: jest.fn((value: unknown, base: unknown) => value === base || (value === STATUS_CLASS && base === core.class.Status))
+    isDerived: jest.fn(
+      (value: unknown, base: unknown) => value === base || (value === STATUS_CLASS && base === core.class.Status)
+    )
   } as unknown as Hierarchy
   const client = {
     getHierarchy: () => hierarchy,
