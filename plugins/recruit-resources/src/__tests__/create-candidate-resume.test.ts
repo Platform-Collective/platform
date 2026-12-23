@@ -296,17 +296,23 @@ it.each(['this', 'another'])('does not break a save when %s window discards the 
   expect(files).toEqual(['resume'])
 })
 
-it.each(['confirmed', 'denied', 'conflict'])('keeps changes made after reopening when the late answer is %s', async (late) => {
-  if (late === 'conflict') await openDialog(openWindow()).save('lost').catch(() => {})
-  const finish = await pause(holdAnswer, async () => {
-    await dialog.save(late === 'denied' ? 'denied' : 'confirmed')
-  })
-  openDialog(first).edit({ city: 'Vienna' })
-  await finish()
+it.each(['confirmed', 'denied', 'conflict'])(
+  'keeps changes made after reopening when the late answer is %s',
+  async (late) => {
+    if (late === 'conflict')
+      {await openDialog(openWindow())
+        .save('lost')
+        .catch(() => {})}
+    const finish = await pause(holdAnswer, async () => {
+      await dialog.save(late === 'denied' ? 'denied' : 'confirmed')
+    })
+    openDialog(first).edit({ city: 'Vienna' })
+    await finish()
 
-  expect(draftText()).toContain('Vienna')
-  expect(stored).toHaveLength(late === 'denied' ? 0 : 1)
-})
+    expect(draftText()).toContain('Vienna')
+    expect(stored).toHaveLength(late === 'denied' ? 0 : 1)
+  }
+)
 
 it('keeps the changes of another window when the save is confirmed', async () => {
   const other = openDialog(openWindow())
