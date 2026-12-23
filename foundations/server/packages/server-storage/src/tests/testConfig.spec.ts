@@ -10,7 +10,9 @@ describe('config-parse', () => {
     'minio|https://[?accessKey=synthetic-secret'
   ])('does not include rejected storage entries in diagnostics', (input) => {
     const cfg: StorageConfiguration = { default: '', storages: [] }
-    expect(() => parseStorageEnv(input, cfg)).toThrow()
+    expect(() => {
+      parseStorageEnv(input, cfg)
+    }).toThrow()
     try {
       parseStorageEnv(input, { default: '', storages: [] })
     } catch (error) {
