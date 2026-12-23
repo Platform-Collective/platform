@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import type { AvatarInfo, Employee, Person } from '@hcengineering/contact'
+import type { Client, Data, Ref } from '@hcengineering/core'
+import contact from '../plugin'
+
+interface AvatarEditor {
+  createAvatar: () => Promise<Data<AvatarInfo>>
+}
+
+export async function saveEmployeePerson (
+  client: Pick<Client, 'createDoc' | 'update'>,
+  existingPerson: Person | undefined,
+  person: Data<Person>,
+  avatarEditor: AvatarEditor,
+  id: Ref<Employee>,
+  _avatarChanged: boolean
+): Promise<void> {
+  const info = await avatarEditor.createAvatar()
+  person.avatar = info.avatar
+  person.avatarType = info.avatarType
+  person.avatarProps = info.avatarProps
+
+  if (existingPerson === undefined) {
+    await client.createDoc(contact.class.Person, contact.space.Contacts, person, id)
+  } else {
+    await client.update(existingPerson, person)
+  }
+}

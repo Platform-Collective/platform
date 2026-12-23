@@ -14,7 +14,6 @@
 -->
 <script lang="ts">
   import {
-    AvatarType,
     Channel,
     combineName,
     ContactEvents,
@@ -40,6 +39,7 @@
   import contact from '../plugin'
   import { employeeBySocialKeyStore, getAccountClient } from '../utils'
   import EditableAvatar from './EditableAvatar.svelte'
+  import { saveEmployeePerson } from './create-employee'
   import { Analytics } from '@hcengineering/analytics'
 
   export let canSave: boolean = true
@@ -61,8 +61,7 @@
 
   const person: Data<Person> = {
     name: '',
-    city: '',
-    avatarType: AvatarType.COLOR
+    city: ''
   }
 
   const dispatch = createEventDispatcher()
@@ -93,16 +92,7 @@
       const name = combineName(firstName, lastName)
       person.name = name
       person.personUuid = uuid
-      const info = await avatarEditor.createAvatar()
-      person.avatar = info.avatar
-      person.avatarType = info.avatarType
-      person.avatarProps = info.avatarProps
-
-      if (existingPerson === undefined) {
-        await client.createDoc(contact.class.Person, contact.space.Contacts, person, id)
-      } else {
-        await client.update(existingPerson, person)
-      }
+      await saveEmployeePerson(client, existingPerson, person, avatarEditor, id, true)
       const employeeRef = (existingPerson?._id as Ref<Employee>) ?? id
 
       await client.createMixin(employeeRef, contact.class.Person, contact.space.Contacts, contact.mixin.Employee, {
