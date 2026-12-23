@@ -29,7 +29,7 @@ describe('language preference synchronization', () => {
     })
   })
 
-  it('saves each selected language once and stops after unsubscribing', () => {
+  it('saves each selected language once and stops after unsubscribing', async () => {
     const setLocale = jest.fn().mockResolvedValue(undefined)
     jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
     const language = writable('')
@@ -40,6 +40,7 @@ describe('language preference synchronization', () => {
     language.set('en')
     unsubscribe()
     language.set('fr')
+    await new Promise<void>((resolve) => setImmediate(resolve))
 
     expect(setLocale.mock.calls).toEqual([['de'], ['en']])
     expect(getClient).toHaveBeenCalledWith('https://accounts.example.test', 'user-token')

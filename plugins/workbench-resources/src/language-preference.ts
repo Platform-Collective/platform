@@ -9,6 +9,7 @@ import type { Readable } from 'svelte/store'
 
 export function syncLanguagePreference (language: Readable<string>): () => void {
   let savedLocale: string | undefined
+  let pendingWrite = Promise.resolve()
 
   return language.subscribe((locale) => {
     if (locale === '' || locale === savedLocale) return
@@ -18,8 +19,10 @@ export function syncLanguagePreference (language: Readable<string>): () => void 
     const token = getMetadata(presentation.metadata.Token)
     if (accountsUrl === undefined || token === undefined) return
 
-    void getClient(accountsUrl, token)
-      .setLocale(locale)
+    pendingWrite = pendingWrite
+      .then(async () => {
+        await getClient(accountsUrl, token).setLocale(locale)
+      })
       .catch((err) => {
         Analytics.handleError(err)
       })
