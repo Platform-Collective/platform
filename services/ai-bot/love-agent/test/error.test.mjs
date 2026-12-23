@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: EPL-2.0
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { stripTypeScriptTypes } from 'node:module'
 import { test } from 'node:test'
-import { getSafeErrorDetails } from '../lib/error.js'
+
+// Load the source directly, so the test does not depend on a previous build.
+const source = stripTypeScriptTypes(await readFile(new URL('../src/error.ts', import.meta.url), 'utf8'))
+const { getSafeErrorDetails } = await import(
+  `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+)
 
 test('safe diagnostics omit synthetic credentials and bound causes', () => {
   const port = Object.assign(new Error('listen at 3000'), { code: 'EADDRINUSE' })
