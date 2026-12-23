@@ -463,6 +463,7 @@ sequenceDiagram
 - `LAST_NAME_FIRST`: `true` - Name formatting preference
 - `ACCOUNT_SIGNUP_MODE`: `invite_or_sso` blocks direct account provisioning, enabling guest access or guest signup, and public guest joins by URL for new accounts; invites and configured SSO remain available, existing accounts can still join a public workspace by URL, and login capabilities hide the signup link. Unset keeps existing behavior.
   Grant-based provisioning of new accounts is also blocked; existing accounts can still redeem grants.
+  Invitees can only sign up with a password in this mode, so deployments that invite users must keep local password login available.
   Enabling the mode does not reset existing `allowReadOnlyGuest` or `allowGuestSignUp` workspace flags. Existing guest
   access remains available, but guest signup cannot create new accounts; workspace owners can still disable both flags.
   `DISABLE_SIGNUP=true` still applies on top of this mode: without `ALLOW_PROVIDER_SIGNUP=true` it also blocks new
