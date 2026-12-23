@@ -832,7 +832,7 @@ export async function getSpaceAccessPublicLink (doc?: Doc | Doc[]): Promise<stri
   } catch (err) {
     if (err instanceof PlatformError && err.status.code === platform.status.AccessLinkAccountRequired) {
       await setPlatformStatus(err.status)
-      return ''
+      throw new DOMException('Access link creation cancelled', 'AbortError')
     }
     throw err
   }
