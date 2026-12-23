@@ -179,4 +179,24 @@ describe('prepareCommandAtEnd', () => {
       editor.destroy()
     }
   })
+
+  it('inserts a direct block before an existing empty trailing paragraph', () => {
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: [StarterKit],
+      content: '<pre><code>code</code></pre><p></p>'
+    })
+
+    try {
+      const { chain, pos } = prepareCommandAtEnd(editor)
+      expect(chain.insertContentAt(pos, { type: 'horizontalRule' }).run()).toBe(true)
+      expect(editor.state.doc.childCount).toBe(3)
+      expect(editor.state.doc.child(0).type.name).toBe('codeBlock')
+      expect(editor.state.doc.child(1).type.name).toBe('horizontalRule')
+      expect(editor.state.doc.lastChild?.type.name).toBe('paragraph')
+      expect(editor.state.doc.lastChild?.content.size).toBe(0)
+    } finally {
+      editor.destroy()
+    }
+  })
 })
