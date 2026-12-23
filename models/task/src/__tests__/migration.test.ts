@@ -12,10 +12,7 @@ describe('migrate_wrong_isdone migration', () => {
       const update = jest.fn().mockResolvedValue(undefined)
       const client = {
         migrateState: new Map([
-          [
-            taskId,
-            new Set(['migrate-tt-model-states', 'removeDeprecatedSpace', 'migrateRanks', 'migrateSequnce'])
-          ]
+          [taskId, new Set(['migrate-tt-model-states', 'removeDeprecatedSpace', 'migrateRanks', 'migrateSequnce'])]
         ]),
         logger: { log: jest.fn(), error: jest.fn() },
         model: {

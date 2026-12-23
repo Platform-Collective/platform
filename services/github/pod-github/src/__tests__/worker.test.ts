@@ -127,9 +127,9 @@ describe('GithubWorker.performExternalSync', () => {
     const { worker, findAll } = setup()
     findAll.mockResolvedValueOnce([])
 
-    await expect(
-      worker.performExternalSync({} as unknown as MeasureContext, [], [], field, 'current')
-    ).resolves.toBe(false)
+    await expect(worker.performExternalSync({} as unknown as MeasureContext, [], [], field, 'current')).resolves.toBe(
+      false
+    )
 
     expect(findAll).toHaveBeenCalledWith(
       github.class.DocSyncInfo,
