@@ -59,6 +59,7 @@ describe('language preference synchronization', () => {
     language.set('de')
     language.set('en')
 
+    await new Promise<void>((resolve) => setImmediate(resolve))
     expect(setLocale.mock.calls).toEqual([['de']])
     finishFirstWrite()
     await firstWrite
