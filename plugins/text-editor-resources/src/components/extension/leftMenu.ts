@@ -18,7 +18,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { type EditorView } from '@tiptap/pm/view'
 import { type Asset, getMetadata } from '@hcengineering/platform'
 import { SelectPopup, getEventPositionElement, showPopup } from '@hcengineering/ui'
-import { createEndZone, hasInsertSlotAtEnd } from './leftMenuEnd'
+import { createEndZone } from './leftMenuEnd'
 
 export interface LeftMenuOptions {
   width: number
@@ -127,7 +127,7 @@ function LeftMenu (options: LeftMenuOptions): Plugin {
   }
 
   function updateEndZone (view: EditorView): void {
-    const enabled = view.editable && options.items?.length > 0 && !hasInsertSlotAtEnd(view.state.doc)
+    const enabled = view.editable && options.items?.length > 0
     if (enabled && endZone.parentElement !== view.dom.parentElement) {
       // Keep the hover target out of native selections inside the editable document.
       view.dom.after(endZone)

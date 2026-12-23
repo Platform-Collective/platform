@@ -124,7 +124,7 @@ it('keeps the end hover target outside the editable selection and removes it whe
     expect(range.intersectsNode(zone()!)).toBe(false)
 
     editor.commands.setContent('<p>Existing description</p><p></p>')
-    expect(zone()).toBeNull()
+    expect(zone()).not.toBeNull()
     editor.commands.setContent('<p>Existing description</p>')
     expect(zone()).not.toBeNull()
     editor.setEditable(false)
