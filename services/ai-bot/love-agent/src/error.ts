@@ -93,22 +93,28 @@ function sanitizeErrorMessage (message: string): string {
     ranges.push([start, start + match[1].length, false])
   }
   for (const match of text.matchAll(/\S+/g)) {
-    const word = match[0], scheme = word.indexOf('://'), colon = word.indexOf(':'), at = word.lastIndexOf('@')
+    const word = match[0]
+    const scheme = word.indexOf('://')
+    const colon = word.indexOf(':')
+    const at = word.lastIndexOf('@')
     if (at > colon && colon >= 0) ranges.push([match.index + (scheme < 0 ? 0 : scheme + 3), match.index + at + 1, true])
     const query = word.search(/[?#]/)
     if (query >= 0 && word.includes('/')) ranges.push([match.index + query, match.index + word.length, true])
   }
   for (const match of text.matchAll(ERROR_JWT_PATTERN)) ranges.push([match.index, match.index + match[0].length, false])
-  const marks = new Int16Array(text.length + 1), erases = new Int16Array(text.length + 1)
+  const changes = [new Int16Array(text.length + 1), new Int16Array(text.length + 1)]
   for (const [start, end, erase] of ranges) {
-    const changes = erase ? erases : marks
-    changes[start]++
-    changes[end]--
+    changes[erase ? 1 : 0][start]++
+    changes[erase ? 1 : 0][end]--
   }
-  let result = '', cursor = 0, marked = false, activeMarks = 0, activeErases = 0
+  let result = ''
+  let cursor = 0
+  let marked = false
+  let activeMarks = 0
+  let activeErases = 0
   for (let i = 0; i <= text.length; i++) {
-    activeMarks += marks[i]
-    activeErases += erases[i]
+    activeMarks += changes[0][i]
+    activeErases += changes[1][i]
     if (activeMarks + activeErases > 0) {
       if (cursor >= 0) { result += text.slice(cursor, i); cursor = -1 }
       marked ||= activeMarks > 0 && activeErases === 0
