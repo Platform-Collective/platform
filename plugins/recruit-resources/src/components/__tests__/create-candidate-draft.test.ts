@@ -5,7 +5,6 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { runInNewContext } from 'vm'
 import * as ts from 'typescript'
-import presentation from '@hcengineering/presentation/src/plugin'
 
 interface CandidateTestDraft {
   _id: string
