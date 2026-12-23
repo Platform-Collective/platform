@@ -26,7 +26,7 @@ const CIRCULAR = '[Circular]'
 const REDACTED = '[REDACTED]'
 
 const MAX_ERROR_CAUSE_DEPTH = 4
-const SAFE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,64}$/
+const SAFE_CODE_PATTERN = /^(?:[A-Z][A-Z0-9_]{1,60}|HTTP_[A-Z0-9_]{57,60})$/
 const SAFE_NAME_PATTERN = /^(?:Error|[A-Za-z][A-Za-z0-9]{0,62}(?:Error|Exception))$/
 
 function readErrorField (error: object, key: string): unknown {
