@@ -373,8 +373,8 @@ it('moves with original attributes after choosing a replacement for an unmatched
   expect(await dialog.submit()).toBeUndefined()
 
   expect(dialog.moved()).toEqual({
-    parent: { milestone: 'first-other' },
-    child: { milestone: 'first-other' }
+    parent: { milestone: 'first-other', createComponent: false, useComponent: false },
+    child: { milestone: 'first-other', createComponent: false, useComponent: false }
   })
 })
 
