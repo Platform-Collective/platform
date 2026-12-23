@@ -12,12 +12,33 @@ interface TestAttachment {
 interface Harness {
   sendMsg: () => Promise<void>
   removeAttachment: (attachment: TestAttachment) => Promise<void>
+  close?: () => void
   attachment: TestAttachment
+  client: {
+    createDoc: jest.Mock
+    removeCollection: jest.Mock
+  }
   deleteFile: jest.Mock
   finishSend: (sending: Promise<void>) => Promise<void>
 }
 
-function loadActions (filename: string): { code: string } {
+interface MultipleMessagesHarness extends Harness {
+  close: () => void
+  client: {
+    createDoc: jest.Mock
+    removeCollection: jest.Mock
+    addCollection: jest.Mock
+  }
+  inboxClient: {
+    forceReadDoc: jest.Mock
+  }
+  templateProvider: {
+    fillTemplate: jest.Mock
+  }
+  channels: Array<{ attachedTo: string, value: string }>
+}
+
+function loadActions (filename: string, withClose: boolean = false): { code: string } {
   const source = readFileSync(join(__dirname, '..', 'components', filename), 'utf8')
   const script = source.match(/<script lang="ts">([\s\S]*?)<\/script>/)?.[1]
   if (script === undefined) throw new Error(`${filename} script not found`)
@@ -27,10 +48,18 @@ function loadActions (filename: string): { code: string } {
     if (action === undefined) throw new Error(`${name} not found in ${filename}`)
     return action.getText(ast)
   })
+  if (withClose) {
+    const closeHandler = source.match(/on:close=\{\(\) => \{([\s\S]*?)\n  \}\}/)?.[1]
+    if (closeHandler === undefined) throw new Error(`close handler not found in ${filename}`)
+    actions.push(`function close() {${closeHandler}}`)
+  }
   return {
-    code: ts.transpileModule(`${actions.join('\n')}\nmodule.exports = { sendMsg, removeAttachment }`, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
-    }).outputText
+    code: ts.transpileModule(
+      `${actions.join('\n')}\nmodule.exports = { sendMsg, removeAttachment${withClose ? ', close' : ''} }`,
+      {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+      }
+    ).outputText
   }
 }
 
@@ -89,6 +118,7 @@ function singleMessageHarness (): Harness {
   return {
     ...actions,
     attachment,
+    client,
     deleteFile,
     finishSend: async (sending) => {
       readComplete()
@@ -97,8 +127,8 @@ function singleMessageHarness (): Harness {
   }
 }
 
-function multipleMessagesHarness (): Harness {
-  const { code } = loadActions('NewMessages.svelte')
+function multipleMessagesHarness (): MultipleMessagesHarness {
+  const { code } = loadActions('NewMessages.svelte', true)
   const attachment = {
     _class: 'attachment',
     space: 'workspace',
@@ -108,7 +138,8 @@ function multipleMessagesHarness (): Harness {
     file: 'shared-file',
     name: 'shared.txt',
     type: 'text/plain',
-    size: 1
+    size: 1,
+    lastModified: 1
   }
   const deleteFile = jest.fn().mockResolvedValue(undefined)
   const client = {
@@ -129,6 +160,7 @@ function multipleMessagesHarness (): Harness {
     destroy: jest.fn()
   }
   const templateResource = 'template-provider'
+  const channels = [{ attachedTo: 'contact-id', value: 'recipient' }]
   const module = { exports: {} }
   runInNewContext(code, {
     module,
@@ -137,8 +169,11 @@ function multipleMessagesHarness (): Harness {
     templates: { function: { GetTemplateDataProvider: templateResource } },
     client,
     inboxClient,
-    channels: [{ attachedTo: 'contact-id', value: 'recipient' }],
-    contacts: [{ _id: 'contact-id' }],
+    channels,
+    contacts: [
+      { _id: 'contact-id' },
+      { _id: 'second-contact-id' }
+    ],
     contact: { class: { Contact: 'contact' } },
     selectedIntegration: { createdBy: 'sender' },
     subject: 'subject',
@@ -153,12 +188,17 @@ function multipleMessagesHarness (): Harness {
     attachments: [attachment],
     attachmentParentId: 'draft-id',
     dispatch: jest.fn(),
-    saved: false
+    saved: false,
+    sending: false
   })
-  const actions = module.exports as Pick<Harness, 'sendMsg' | 'removeAttachment'>
+  const actions = module.exports as Pick<MultipleMessagesHarness, 'sendMsg' | 'removeAttachment' | 'close'>
   return {
     ...actions,
     attachment,
+    client,
+    inboxClient,
+    templateProvider,
+    channels,
     deleteFile,
     finishSend: async (sending) => {
       readComplete()
@@ -187,5 +227,97 @@ describe.each([
     } finally {
       await harness.finishSend(sending)
     }
+  })
+})
+
+describe('NewMessages.svelte panel close', () => {
+  it('removes draft attachments without deleting shared files after a later recipient fails', async () => {
+    const harness = multipleMessagesHarness()
+    harness.channels.push({ attachedTo: 'second-contact-id', value: 'second-recipient' })
+    harness.inboxClient.forceReadDoc.mockResolvedValue(undefined)
+    harness.client.createDoc
+      .mockResolvedValueOnce('first-message-id')
+      .mockRejectedValueOnce(new Error('second recipient failed'))
+
+    await expect(harness.sendMsg()).rejects.toThrow('second recipient failed')
+    harness.close()
+    await settle()
+
+    expect(harness.client.removeCollection).toHaveBeenCalledWith(
+      'attachment',
+      'workspace',
+      'attachment-id',
+      'draft-id',
+      'new-message',
+      'attachments'
+    )
+    expect(harness.client.addCollection).toHaveBeenCalledWith(
+      'attachment',
+      'workspace',
+      'first-message-id',
+      'new-message',
+      'attachments',
+      {
+        name: 'shared.txt',
+        file: 'shared-file',
+        type: 'text/plain',
+        size: 1,
+        lastModified: 1
+      }
+    )
+    expect(harness.client.removeCollection).toHaveBeenCalledTimes(1)
+    expect(harness.deleteFile).not.toHaveBeenCalled()
+  })
+
+  it('keeps files available when closed while template filling is pending', async () => {
+    const harness = multipleMessagesHarness()
+    let finishTemplate: (content: string) => void = () => {}
+    harness.templateProvider.fillTemplate.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        finishTemplate = resolve
+      })
+    )
+
+    const sending = harness.sendMsg()
+    await settle()
+    expect(harness.templateProvider.fillTemplate).toHaveBeenCalled()
+    harness.close()
+    await settle()
+    finishTemplate('content')
+    await harness.finishSend(sending)
+
+    expect(harness.client.removeCollection).toHaveBeenCalledWith(
+      'attachment',
+      'workspace',
+      'attachment-id',
+      'draft-id',
+      'new-message',
+      'attachments'
+    )
+    expect(harness.client.addCollection).toHaveBeenCalledWith(
+      'attachment',
+      'workspace',
+      'message-id',
+      'new-message',
+      'attachments',
+      expect.objectContaining({ file: 'shared-file' })
+    )
+    expect(harness.deleteFile).not.toHaveBeenCalled()
+  })
+
+  it('removes draft attachments and deletes unused files without sending', async () => {
+    const harness = multipleMessagesHarness()
+    harness.close()
+    await settle()
+
+    expect(harness.client.removeCollection).toHaveBeenCalledWith(
+      'attachment',
+      'workspace',
+      'attachment-id',
+      'draft-id',
+      'new-message',
+      'attachments'
+    )
+    expect(harness.deleteFile).toHaveBeenCalledWith('shared-file')
   })
 })
