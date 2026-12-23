@@ -11,7 +11,8 @@ describe('findEnsuredPerson', () => {
     const findAllRaw = jest.fn().mockResolvedValue([stored])
     const session = { findAllRaw } as unknown as Session
 
-    await expect(findEnsuredPerson({} as ClientSessionCtx, session, 'person-uuid' as PersonUuid)).resolves.toBe(stored)
+    const ctx = {} as unknown as ClientSessionCtx
+    await expect(findEnsuredPerson(ctx, session, 'person-uuid' as PersonUuid)).resolves.toBe(stored)
     expect(findAllRaw).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
