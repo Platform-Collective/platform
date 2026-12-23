@@ -22,6 +22,8 @@ export { default as Theme } from './Theme.svelte'
 export { default as InvertedTheme } from './InvertedTheme.svelte'
 export { ThemeVariant, type ThemeVariantType } from './variants'
 
+export const LanguagePreferenceEvent = 'theme-language-preference'
+
 /**
  * @public
  */

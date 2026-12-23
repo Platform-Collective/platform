@@ -169,7 +169,7 @@
   const account = getCurrentAccount()
 
   migrateViewOpttions()
-  onDestroy(syncLanguagePreference(languageStore))
+  onDestroy(syncLanguagePreference(account.uuid))
 
   const excludedApps = getMetadata(workbench.metadata.ExcludedApplications) ?? []
   const isCommunicationEnabled = getMetadata(communication.metadata.Enabled) ?? false

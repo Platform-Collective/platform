@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { getClient } from '@hcengineering/account-client'
-import { getMetadata } from '@hcengineering/platform'
-import { writable } from 'svelte/store'
+import type { AccountUuid } from '@hcengineering/core'
+import { broadcastEvent, getMetadata } from '@hcengineering/platform'
+import { LanguagePreferenceEvent } from '@hcengineering/theme'
 import { syncLanguagePreference } from '../language-preference'
 
 jest.mock('@hcengineering/account-client', () => ({ getClient: jest.fn() }))
@@ -20,52 +21,81 @@ jest.mock('@hcengineering/platform', () => ({
   getMetadata: jest.fn()
 }))
 
+const ACCOUNT = 'first-account' as AccountUuid
+const SECOND_ACCOUNT = 'second-account' as AccountUuid
+const mockGetCurrentAccount = jest.fn()
+
+jest.mock('@hcengineering/core', () => ({
+  ...jest.requireActual('@hcengineering/core'),
+  getCurrentAccount: () => mockGetCurrentAccount()
+}))
+
 describe('language preference synchronization', () => {
+  let token = 'first-token'
+  let stopSync: (() => void) | undefined
+
   beforeEach(() => {
     jest.clearAllMocks()
+    localStorage.clear()
+    token = 'first-token'
+    mockGetCurrentAccount.mockReturnValue({ uuid: ACCOUNT })
     jest.mocked(getMetadata).mockImplementation((key: string) => {
       if (key.includes('AccountsUrl')) return 'https://accounts.example.test'
-      if (key.includes('Token')) return 'user-token'
+      if (key.includes('Token')) return token
     })
+    jest.mocked(getClient).mockReturnValue({
+      setLocale: jest.fn().mockResolvedValue(undefined)
+    } as unknown as ReturnType<typeof getClient>)
   })
 
-  it('saves each selected language once and stops after unsubscribing', async () => {
+  afterEach(() => {
+    stopSync?.()
+    stopSync = undefined
+  })
+
+  it('does not write an existing browser language when workbench loads', async () => {
+    localStorage.setItem('lang', 'de')
+
+    stopSync = syncLanguagePreference(ACCOUNT)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    expect(getClient).not.toHaveBeenCalled()
+  })
+
+  it('does not write a selection made before sign-in', async () => {
+    await broadcastEvent(LanguagePreferenceEvent, 'de')
+
+    expect(getClient).not.toHaveBeenCalled()
+  })
+
+  it('saves only explicit selections for the active account session', async () => {
     const setLocale = jest.fn().mockResolvedValue(undefined)
     jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    const language = writable('')
+    stopSync = syncLanguagePreference(ACCOUNT)
 
-    const unsubscribe = syncLanguagePreference(language)
-    language.set('de')
-    language.set('en')
-    language.set('en')
-    unsubscribe()
-    language.set('fr')
-    await new Promise<void>((resolve) => setImmediate(resolve))
+    await broadcastEvent(LanguagePreferenceEvent, 'de')
+    stopSync()
+    stopSync = syncLanguagePreference(SECOND_ACCOUNT)
+    token = 'second-token'
+    mockGetCurrentAccount.mockReturnValue({ uuid: SECOND_ACCOUNT })
+    await broadcastEvent(LanguagePreferenceEvent, 'fr')
 
-    expect(setLocale.mock.calls).toEqual([['de'], ['en']])
-    expect(getClient).toHaveBeenCalledWith('https://accounts.example.test', 'user-token')
+    expect(setLocale.mock.calls).toEqual([['de'], ['fr']])
+    expect(jest.mocked(getClient).mock.calls).toEqual([
+      ['https://accounts.example.test', 'first-token'],
+      ['https://accounts.example.test', 'second-token']
+    ])
   })
 
-  it('writes rapid language changes in selection order', async () => {
-    let finishFirstWrite: () => void = () => {}
-    const firstWrite = new Promise<void>((resolve) => {
-      finishFirstWrite = resolve
-    })
-    const setLocale = jest.fn().mockReturnValueOnce(firstWrite).mockResolvedValueOnce(undefined)
+  it('ignores selections after the session ends', async () => {
+    const setLocale = jest.fn().mockResolvedValue(undefined)
     jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    const language = writable('')
+    stopSync = syncLanguagePreference(ACCOUNT)
 
-    const unsubscribe = syncLanguagePreference(language)
-    language.set('de')
-    language.set('en')
+    stopSync()
+    stopSync = undefined
+    await broadcastEvent(LanguagePreferenceEvent, 'de')
 
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(setLocale.mock.calls).toEqual([['de']])
-    finishFirstWrite()
-    await firstWrite
-    await new Promise<void>((resolve) => setImmediate(resolve))
-
-    expect(setLocale.mock.calls).toEqual([['de'], ['en']])
-    unsubscribe()
+    expect(setLocale).not.toHaveBeenCalled()
   })
 })

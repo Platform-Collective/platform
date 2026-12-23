@@ -13,7 +13,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type IntlString, getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
+  import { type IntlString, broadcastEvent, getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
+  import { LanguagePreferenceEvent } from '@hcengineering/theme'
   import { getContext } from 'svelte'
   import { type Readable } from 'svelte/store'
 
@@ -122,6 +123,7 @@
   function selectLanguage(language: string): void {
     if ($currentLanguage === language) return
     setLanguage(language)
+    void broadcastEvent(LanguagePreferenceEvent, language)
   }
 
   const localWeekStart = getLocalWeekStart()
