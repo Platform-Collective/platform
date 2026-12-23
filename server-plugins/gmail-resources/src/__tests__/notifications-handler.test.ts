@@ -130,7 +130,9 @@ function makeNotification (id: string, type: string): TxCreateDoc<InboxNotificat
 function makeBasicControl (txs: Array<TxCreateDoc<InboxNotification>>): TriggerControl {
   return {
     ctx: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
-    contextCache: new Map([[CACHE_KEY, new Map(txs.map((tx) => [tx.objectId, [gmail.providers.EmailNotificationProvider]]))]]),
+    contextCache: new Map([
+      [CACHE_KEY, new Map(txs.map((tx) => [tx.objectId, [gmail.providers.EmailNotificationProvider]]))]
+    ]),
     lowLevel: {
       rawFindAll: jest.fn(async (_domain: string, query: Record<string, unknown>) => [
         { value: query.attachedTo === RECIPIENT ? EMAIL : SECOND_EMAIL }

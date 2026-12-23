@@ -184,7 +184,15 @@ async function notifyByEmail (
   let content = await getContentByTemplate(doc, senderName, type, control, '', data, message, language)
   if (content !== undefined && message !== undefined && data._class === notification.class.ActivityInboxNotification) {
     try {
-      const context = await buildIssueMailContext(control, doc, message, senderName, data.user, language, issueMailEvent)
+      const context = await buildIssueMailContext(
+        control,
+        doc,
+        message,
+        senderName,
+        data.user,
+        language,
+        issueMailEvent
+      )
       if (context !== undefined) {
         const mailSubjectKind =
           language === undefined ? undefined : control.modelDb.getObject(type)?.templates?.mailSubjectKind
@@ -374,25 +382,22 @@ async function getRecipientMailLocales (
 
   const abortController = new AbortController()
   let nextAccount = 0
-  const workers = Array.from(
-    { length: Math.min(RECIPIENT_LOCALE_LOOKUP_CONCURRENCY, pending.length) },
-    async () => {
-      while (!abortController.signal.aborted && nextAccount < pending.length) {
-        const account = pending[nextAccount++]
-        try {
-          const { locale } = await accountClient.getAccountInfo(account, abortController.signal)
-          if (abortController.signal.aborted) return
-          cache.set(account, { locale, expiresAt: Date.now() + RECIPIENT_LOCALE_CACHE_TTL_MS })
-          if (locale !== undefined) locales.set(account, locale)
-        } catch (err) {
-          cache.delete(account)
-          if (!abortController.signal.aborted) {
-            control.ctx.warn('NotificationsHandler: could not read recipient locale', { user: account, err })
-          }
+  const workers = Array.from({ length: Math.min(RECIPIENT_LOCALE_LOOKUP_CONCURRENCY, pending.length) }, async () => {
+    while (!abortController.signal.aborted && nextAccount < pending.length) {
+      const account = pending[nextAccount++]
+      try {
+        const { locale } = await accountClient.getAccountInfo(account, abortController.signal)
+        if (abortController.signal.aborted) return
+        cache.set(account, { locale, expiresAt: Date.now() + RECIPIENT_LOCALE_CACHE_TTL_MS })
+        if (locale !== undefined) locales.set(account, locale)
+      } catch (err) {
+        cache.delete(account)
+        if (!abortController.signal.aborted) {
+          control.ctx.warn('NotificationsHandler: could not read recipient locale', { user: account, err })
         }
       }
     }
-  )
+  })
 
   let timeout: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<void>((resolve) => {
