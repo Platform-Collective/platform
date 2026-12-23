@@ -50,6 +50,7 @@ async function openMove (
     validate?: () => void
     collect?: () => Array<typeof parent>
     read?: () => Promise<void>
+    load?: () => Promise<void>
     selected?: typeof parent
     realCard?: boolean
   } = {}
@@ -229,7 +230,10 @@ async function openMove (
   modules.set('../../../plugin', plugin)
   modules.set('../../projectPermissions', { canCreateProject: async () => true })
   modules.set('../../utils', {
-    collectIssues: async () => collect(),
+    collectIssues: async () => {
+      await options.load?.()
+      return collect()
+    },
     collectIssueMove: async () => ({ documents: collect(), issues: collect() }),
     moveIssueToSpace: move,
     validateIssueMoveAssignees: options.validate ?? (() => {})
@@ -517,6 +521,21 @@ it('checks the milestone of a sub-issue that was added while the dialog was open
 
   expect(dialog.move).not.toHaveBeenCalled()
   expect(dialog.choices()).toEqual(['Not selected'])
+})
+
+it('keeps Move disabled until the issues finish loading', async () => {
+  let finish: () => void = () => {}
+  const loading = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const dialog = await openMove([release, firstRelease], { load: async () => await loading })
+  await dialog.selectProject('first')
+
+  expect(dialog.canSave()).toBe(false)
+
+  finish()
+  await settle()
+  expect(dialog.canSave()).toBe(true)
 })
 
 it('moves issues without a milestone without reading milestones', async () => {
