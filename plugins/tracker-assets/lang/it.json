@@ -1,9 +1,5 @@
 {
   "string": {
-    "PanelSectionDetails": "Dettagli",
-    "PanelSectionPlanning": "Pianificazione",
-    "PanelSectionDates": "Date",
-    "PanelSectionAttributes": "Attributi",
     "Calendar": "Calendario",
     "ProjectsApplication": "Progetti",
     "GotoProjectsApplication": "Passa a Progetti",

@@ -1,9 +1,5 @@
 {
   "string": {
-    "PanelSectionDetails": "详情",
-    "PanelSectionPlanning": "计划",
-    "PanelSectionDates": "日期",
-    "PanelSectionAttributes": "属性",
     "Calendar": "日历",
     "ProjectsApplication": "项目",
     "GotoProjectsApplication": "切换到项目",

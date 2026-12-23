@@ -55,6 +55,7 @@
   okAction={onSave}
   {canSave}
   okLabel={tracker.string.CreateMilestone}
+  gap={'gapV-4'}
   on:close={() => dispatch('close', createdMilestone)}
   on:changeContent
 >
@@ -69,19 +70,16 @@
       defaultIcon={tracker.icon.Home}
     />
   </svelte:fragment>
-  <div class="m-3 clear-mins">
-    <EditBox
-      bind:value={object.label}
-      placeholder={tracker.string.MilestoneNamePlaceholder}
-      kind="large-style"
-      autoFocus
-      fullSize
-    />
-  </div>
+  <EditBox
+    bind:value={object.label}
+    placeholder={tracker.string.MilestoneNamePlaceholder}
+    kind={'large-style'}
+    autoFocus
+  />
   <StyledTextArea
     bind:content={object.description}
     placeholder={tracker.string.ComponentDescriptionPlaceholder}
-    kind="indented"
+    kind={'emphasized'}
     showButtons={false}
   />
   <svelte:fragment slot="pool">
