@@ -25,7 +25,7 @@ import morgan from 'morgan'
 
 import { type Config } from './config'
 import { type RequestWithAuth, errorHandler, keepAlive, withAuthorization } from './middleware'
-import { parseLinkPreviewDetails } from './parse'
+import { getLinkPreviewLogFields, parseLinkPreviewDetails } from './parse'
 
 const KEEP_ALIVE_TIMEOUT = 5 // seconds
 const KEEP_ALIVE_MAX = 1000
@@ -105,8 +105,8 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       try {
         const result = await parseLinkPreviewDetails(ctx, config, url)
         res.status(200).json(result)
-      } catch {
-        ctx.error('failed to parse link preview details')
+      } catch (error) {
+        ctx.error('failed to parse link preview details', getLinkPreviewLogFields(error, url))
         res.status(422).json({ message: 'Unprocessable Entity' })
       }
     })

@@ -30,7 +30,7 @@ jest.mock('@hcengineering/server-token', () => ({
 }))
 
 it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statistics'])(
-  'keeps private request diagnostics out of formatted output: %s',
+  'logs sanitized request diagnostics: %s',
   (route) => {
     const output: string[] = []
     jest.spyOn(console, 'error').mockImplementation((...args) => {
@@ -41,7 +41,10 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
     const previous = process.env.SERVER_SECRET
     process.env.SERVER_SECRET = 'synthetic-server-secret'
     jest.mocked(decodeToken).mockImplementation(() => {
-      throw new Error('test-private-diagnostic')
+      throw Object.assign(
+        new Error('Request failed for https://user:password@example.com/path?token=test-private-diagnostic'),
+        { code: 'ERR_REQUEST' }
+      )
     })
     try {
       serveStats(new MeasureMetricsContext('stats-test', {}))
@@ -55,8 +58,15 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
       mockHandlers.get(route)?.(req)
       expect(req.res.writeHead).toHaveBeenCalledWith(404, {})
       expect(output.join('\n')).not.toContain('test-private-diagnostic')
-      expect(output).toEqual(['Statistics request failed'])
-      expect(analytics).not.toHaveBeenCalled()
+      expect(output.join('\n')).not.toContain('user:password')
+      expect(output.join('\n')).not.toContain('?token=')
+      expect(output).toHaveLength(1)
+      expect(output[0]).toContain('Statistics request failed')
+      expect(output[0]).toContain('Error')
+      expect(output[0]).toContain('ERR_REQUEST')
+      expect(output[0]).toContain('Request failed for https://example.com/path')
+      if (route === 'GET /api/v1/statistics') expect(analytics).toHaveBeenCalledTimes(1)
+      else expect(analytics).not.toHaveBeenCalled()
     } finally {
       if (previous === undefined) delete process.env.SERVER_SECRET
       else process.env.SERVER_SECRET = previous

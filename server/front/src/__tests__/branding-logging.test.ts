@@ -9,7 +9,7 @@ jest.mock('fs', () => ({
   mkdtempSync: () => jest.requireActual('os').tmpdir()
 }))
 
-it('logs invalid branding configuration without the private input', () => {
+it('logs invalid branding errors without the private input', () => {
   jest.useFakeTimers()
   const output: string[] = []
   jest.spyOn(console, 'error').mockImplementation((...args) => {
@@ -34,7 +34,11 @@ it('logs invalid branding configuration without the private input', () => {
   try {
     shutdown = start(new MeasureMetricsContext('front-test', {}), config, 0)
     expect(output.join('\n')).not.toContain('test-private-branding')
-    expect(output).toEqual(['Invalid branding URL. Must be absolute URL.'])
+    expect(output).toHaveLength(1)
+    expect(output[0]).toContain('Invalid branding URL. Must be absolute URL.')
+    expect(output[0]).toContain('TypeError')
+    expect(output[0]).toContain('ERR_INVALID_URL')
+    expect(output[0]).toContain('Invalid URL')
   } finally {
     shutdown?.()
     jest.useRealTimers()

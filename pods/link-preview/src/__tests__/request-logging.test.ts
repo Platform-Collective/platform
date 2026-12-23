@@ -60,6 +60,13 @@ it.each([
     }
     expect(output.join('\n')).not.toContain('test-private-')
     expect(output.join('\n')).toContain(`GET /details HTTP/1.1 ${status}`)
+    if (status === 422) {
+      expect(output.join('\n')).toContain('"code":"INVALID_URL"')
+    }
+    if (status === 200) {
+      expect(output.join('\n')).toContain('"code":"FETCH_FAILED"')
+      expect(output.join('\n')).toContain('"hostname":"site.invalid"')
+    }
   } finally {
     server.close()
     await once(server, 'close')

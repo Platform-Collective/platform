@@ -14,6 +14,7 @@
 //
 
 import { runAgent } from './agent.js'
+import { getSafeErrorDetails } from './error.js'
 
 export const start = async (): Promise<void> => {
   console.log('Starting love worker')
@@ -23,10 +24,10 @@ export const start = async (): Promise<void> => {
 
   process.on('SIGINT', onClose)
   process.on('SIGTERM', onClose)
-  process.on('uncaughtException', () => {
-    console.error('Love worker uncaught exception')
+  process.on('uncaughtException', (error: unknown) => {
+    console.error('Love worker uncaught exception', getSafeErrorDetails(error))
   })
-  process.on('unhandledRejection', () => {
-    console.error('Love worker unhandled rejection')
+  process.on('unhandledRejection', (error: unknown) => {
+    console.error('Love worker unhandled rejection', getSafeErrorDetails(error))
   })
 }

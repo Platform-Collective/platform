@@ -230,6 +230,49 @@ export function redactUrl (url: string | undefined): string {
   return `${redactPath(url.slice(0, qIdx))}?${parts.join('&')}`
 }
 
+const URL_IN_TEXT_PATTERN = /[a-z][a-z0-9+.-]*:\/\/[^\s<>"']+/gi
+
+function stripUrlDetails (url: string): string {
+  const query = url.indexOf('?')
+  const fragment = url.indexOf('#')
+  const end = Math.min(...[query, fragment].filter((index) => index >= 0), url.length)
+  return redactPath(url.slice(0, end).replace(URL_USER_INFO_PATTERN, '$1'))
+}
+
+function sanitizeErrorText (text: string): string {
+  return text.replace(URL_IN_TEXT_PATTERN, stripUrlDetails)
+}
+
+function errorDetails (error: unknown, seen: Set<Error>): Record<string, unknown> {
+  if (!(error instanceof Error)) {
+    const message = typeof error === 'object' && error !== null ? '[object Object]' : String(error)
+    return { message: sanitizeErrorText(message) }
+  }
+
+  seen.add(error)
+  const result: Record<string, unknown> = {
+    name: sanitizeErrorText(error.name),
+    message: sanitizeErrorText(error.message)
+  }
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string' || typeof code === 'number') result.code = code
+
+  const cause = (error as { cause?: unknown }).cause
+  if (cause !== undefined) {
+    result.cause = cause instanceof Error && seen.has(cause) ? CIRCULAR : errorDetails(cause, seen)
+  }
+  return result
+}
+
+/**
+ * Returns error name, code and message for logging, with URL credentials and query strings removed.
+ * Nested causes are included without serializing arbitrary thrown objects.
+ * @public
+ */
+export function getSafeErrorDetails (error: unknown): Record<string, unknown> {
+  return errorDetails(error, new Set<Error>())
+}
+
 type HttpLogToken = (req: any, res: any, arg?: string) => string | undefined
 
 /**

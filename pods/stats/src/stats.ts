@@ -3,7 +3,7 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import { metricsAggregate, type MeasureContext } from '@hcengineering/core'
+import { getSafeErrorDetails, metricsAggregate, type MeasureContext } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import {
   getCPUInfo,
@@ -137,8 +137,8 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
         workspaces: allWorkspaces
       }
       req.body = dta
-    } catch {
-      ctx.error('Statistics request failed')
+    } catch (error) {
+      ctx.error('Statistics request failed', { error: getSafeErrorDetails(error) })
       req.res.writeHead(404, {})
       req.res.end()
     }
@@ -165,8 +165,9 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       const json = {}
       req.res.setHeader('Content-Type', 'application/json')
       req.body = json
-    } catch {
-      ctx.error('Statistics request failed')
+    } catch (error) {
+      Analytics.handleError(error)
+      ctx.error('Statistics request failed', { error: getSafeErrorDetails(error) })
       req.res.writeHead(404, {})
       req.res.end()
     }
@@ -186,8 +187,8 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       }
       req.res.writeHead(200)
       req.res.end()
-    } catch {
-      ctx.error('Statistics request failed')
+    } catch (error) {
+      ctx.error('Statistics request failed', { error: getSafeErrorDetails(error) })
       req.res.writeHead(404, {})
       req.res.end()
     }

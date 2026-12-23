@@ -19,6 +19,7 @@ import {
   MeasureContext,
   Blob as PlatformBlob,
   WorkspaceIds,
+  getSafeErrorDetails,
   metricsAggregate,
   redactUrl,
   safeHttpLogFormat,
@@ -416,8 +417,8 @@ export function start (
   if (config.brandingUrl !== undefined) {
     try {
       brandingUrl = new URL(config.brandingUrl)
-    } catch {
-      console.error('Invalid branding URL. Must be absolute URL.')
+    } catch (error) {
+      console.error('Invalid branding URL. Must be absolute URL.', getSafeErrorDetails(error))
     }
   }
 

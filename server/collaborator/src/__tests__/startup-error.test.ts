@@ -12,13 +12,27 @@ jest.mock('@hcengineering/server-storage', () => ({
   buildStorageFromConfig: jest.fn()
 }))
 
-it.each([false, true])('omits private startup diagnostics (storage allocated: %s)', async (allocated) => {
+it.each([false, true])('logs sanitized startup diagnostics (storage allocated: %s)', async (allocated) => {
   const adapter = new FallbackStorageAdapter([])
-  const close = jest.spyOn(adapter, 'close').mockRejectedValue(new Error('test-private-cleanup'))
-  jest.mocked(buildStorageFromConfig).mockReturnValue(adapter)
-  jest.mocked(start).mockRejectedValue(new Error('test-private-startup'))
+  const cleanupError = Object.assign(
+    new Error('Cleanup failed for https://user:password@example.com/path?token=test-private-cleanup'),
+    { code: 'ERR_CLEANUP' }
+  )
+  const startupError = Object.assign(
+    new Error('Startup failed for https://user:password@example.com/path?token=test-private-startup'),
+    { code: 'ERR_STARTUP' }
+  )
+  const close = jest.spyOn(adapter, 'close').mockRejectedValue(cleanupError)
+  if (allocated) {
+    jest.mocked(buildStorageFromConfig).mockReturnValue(adapter)
+  } else {
+    jest.mocked(buildStorageFromConfig).mockImplementation(() => {
+      throw startupError
+    })
+  }
+  jest.mocked(start).mockRejectedValue(startupError)
   const previousStorage = process.env.STORAGE_CONFIG
-  process.env.STORAGE_CONFIG = allocated ? 'minio|https://storage.invalid' : 'test-private-storage'
+  process.env.STORAGE_CONFIG = 'minio|https://storage.invalid'
   const output: string[] = []
   jest.spyOn(console, 'error').mockImplementation((...args) => {
     output.push(format(...args))
@@ -31,9 +45,17 @@ it.each([false, true])('omits private startup diagnostics (storage allocated: %s
     expect(exit).toHaveBeenCalledWith(1)
     expect(close).toHaveBeenCalledTimes(allocated ? 1 : 0)
     expect(output.join('\n')).not.toContain('test-private-')
-    const expected = ['Collaborator startup failed']
-    if (allocated) expected.push('Collaborator storage cleanup failed')
-    expect(output).toEqual(expected)
+    expect(output.join('\n')).not.toContain('user:password')
+    expect(output.join('\n')).not.toContain('?token=')
+    expect(output).toHaveLength(allocated ? 2 : 1)
+    expect(output[0]).toContain('Collaborator startup failed')
+    expect(output[0]).toContain('ERR_STARTUP')
+    expect(output[0]).toContain('Startup failed for https://example.com/path')
+    if (allocated) {
+      expect(output[1]).toContain('Collaborator storage cleanup failed')
+      expect(output[1]).toContain('ERR_CLEANUP')
+      expect(output[1]).toContain('Cleanup failed for https://example.com/path')
+    }
   } finally {
     if (previousStorage === undefined) delete process.env.STORAGE_CONFIG
     else process.env.STORAGE_CONFIG = previousStorage

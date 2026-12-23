@@ -105,6 +105,18 @@ export class LinkPreviewError extends Error {
   }
 }
 
+export function getLinkPreviewLogFields (error: unknown, url: string): Record<string, string> {
+  const fields: Record<string, string> = {}
+  if (error instanceof LinkPreviewError && error.code !== undefined) fields.code = error.code
+  try {
+    const hostname = new URL(url).hostname
+    if (hostname !== '') fields.hostname = hostname
+  } catch {
+    return fields
+  }
+  return fields
+}
+
 // ============================================================================
 // URL Validation
 // ============================================================================
@@ -390,7 +402,7 @@ async function fetchOEmbedData (
     }
 
     // Other oEmbed failures should fall back to OG parsing.
-    ctx.warn('failed to fetch oEmbed data')
+    ctx.warn('failed to fetch oEmbed data', getLinkPreviewLogFields(error, baseUrl))
     return null
   }
 }
@@ -595,9 +607,9 @@ async function loadImageSize (ctx: MeasureContext, url: string, config: Config):
     }
 
     return undefined
-  } catch {
+  } catch (error) {
     // Don't propagate image size errors - they're non-critical
-    ctx.warn('failed to get image size')
+    ctx.warn('failed to get image size', getLinkPreviewLogFields(error, url))
     return undefined
   }
 }

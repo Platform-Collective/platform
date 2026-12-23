@@ -15,6 +15,7 @@
 
 import { consoleLogger } from '../context'
 import {
+  getSafeErrorDetails,
   logReplacer,
   redactUrl,
   safeHttpLogFormat,
@@ -236,6 +237,52 @@ describe('redactUrl', () => {
   it('keeps URLs without credentials unchanged', () => {
     expect(redactUrl('/files/blob-id?workspace=w')).toBe('/files/blob-id?workspace=w')
     expect(redactUrl(undefined)).toBe('')
+  })
+})
+
+describe('getSafeErrorDetails', () => {
+  it('keeps error details and strips URL credentials and query strings', () => {
+    const error = Object.assign(
+      new TypeError('Request to https://user:password@example.com/path?token=secret&page=1 failed'),
+      { code: 'ERR_REQUEST' }
+    )
+
+    expect(getSafeErrorDetails(error)).toEqual({
+      name: 'TypeError',
+      code: 'ERR_REQUEST',
+      message: 'Request to https://example.com/path failed'
+    })
+  })
+
+  it('sanitizes nested causes without serializing their objects', () => {
+    const cause = Object.assign(new Error('Inner https://u:p@example.com/a?private=1'), { code: 503 })
+    const error = new Error('Outer https://u:p@example.com/b?private=2', { cause })
+
+    expect(getSafeErrorDetails(error)).toEqual({
+      name: 'Error',
+      message: 'Outer https://example.com/b',
+      cause: {
+        name: 'Error',
+        code: 503,
+        message: 'Inner https://example.com/a'
+      }
+    })
+  })
+
+  it.each([
+    { value: 'failed https://u:p@example.com/path?token=secret', message: 'failed https://example.com/path' },
+    { value: 42, message: '42' },
+    { value: null, message: 'null' },
+    { value: { secret: 'do-not-serialize' }, message: '[object Object]' }
+  ])('formats non-Error value $value without exposing object fields', ({ value, message }) => {
+    expect(getSafeErrorDetails(value)).toEqual({ message })
+  })
+
+  it('bounds cyclic causes', () => {
+    const error = new Error('outer')
+    Object.assign(error, { cause: error })
+
+    expect(getSafeErrorDetails(error)).toEqual({ name: 'Error', message: 'outer', cause: '[Circular]' })
   })
 })
 
