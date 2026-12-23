@@ -95,7 +95,6 @@ const RECIPIENT = 'recipient' as AccountUuid
 const SECOND_RECIPIENT = 'second-recipient' as AccountUuid
 const THIRD_RECIPIENT = 'third-recipient' as AccountUuid
 const EMAIL = 'recipient@example.test'
-const SECOND_RECIPIENT = 'second-recipient' as AccountUuid
 const SECOND_EMAIL = 'second@example.test'
 const PROJECT = 'project' as Ref<Space>
 const COMMENT_AUTHOR = 'comment-author'
