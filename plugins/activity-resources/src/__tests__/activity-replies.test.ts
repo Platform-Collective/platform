@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import activity, {
-  type ActivityMessage,
-  type DisplayActivityMessage
-} from '@hcengineering/activity'
+import activity, { type ActivityMessage, type DisplayActivityMessage } from '@hcengineering/activity'
 import { type Ref, SortingOrder, type Space } from '@hcengineering/core'
 import type { LiveQuery } from '@hcengineering/presentation'
 import { get } from 'svelte/store'
