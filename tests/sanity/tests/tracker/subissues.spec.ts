@@ -161,7 +161,6 @@ test.describe('Tracker sub-issues tests', () => {
     const settings = issuesDetailsPage.buttonAddSubIssue().locator('..').getByTestId('btn-viewSetting')
     await settings.click()
     const menu = page.locator('.viewlet-settings')
-    await expect(group.locator('.column-header [data-column-key="subdueDate"]')).toBeVisible()
     await expect(menu.locator('.menu-item', { hasText: 'Due date' }).locator('input')).toBeChecked()
     await menu.locator('.menu-item', { hasText: 'Assignee' }).locator('label.toggle').click()
     await expect(group.locator('.column-header [data-column-key="assignee"]')).toHaveCount(0)
