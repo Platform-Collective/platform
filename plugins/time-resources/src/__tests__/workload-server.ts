@@ -155,7 +155,7 @@ export class FakeServer {
         account,
         _class,
         query,
-        options: options as FindOptions<Doc> | undefined,
+        options,
         callback: callback as (result: FindResult<Doc>) => Promise<void> | void,
         active: true
       }
@@ -165,7 +165,7 @@ export class FakeServer {
         account: account.uuid,
         _class: subscription._class,
         query: subscription.query,
-        options: options as FindOptions<Doc> | undefined
+        options
       })
       this.deliver(subscription)
       return true
