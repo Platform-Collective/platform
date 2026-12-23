@@ -1,24 +1,38 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { spawnSync } from 'child_process'
-import { join } from 'path'
+import { start } from '../index'
+
+const message = 'SERVER_SECRET must be set to a non-empty value'
+
+afterEach(() => {
+  jest.restoreAllMocks()
+})
 
 it.each([
   ['missing', undefined],
   ['empty', ''],
   ['whitespace-only', '   ']
-])('exits with an error when SERVER_SECRET is %s', (_name, secret) => {
+])('rejects startup when SERVER_SECRET is %s', async (_name, secret) => {
   const env = { ...process.env }
   if (secret === undefined) delete env.SERVER_SECRET
   else env.SERVER_SECRET = secret
+  jest.replaceProperty(process, 'env', env)
 
-  const result = spawnSync(
-    process.execPath,
-    ['-r', 'ts-node/register/transpile-only', join(__dirname, '../__start__.ts')],
-    { env, encoding: 'utf8', timeout: 5000 }
-  )
+  await expect(start()).rejects.toThrow(message)
+})
 
-  expect(result.error).toBeUndefined()
-  expect(result.stderr).toContain('SERVER_SECRET must be set to a non-empty value')
-  expect(result.status).toBe(1)
+it('exits with an error when startup is rejected', async () => {
+  const error = new Error(message)
+  jest.doMock('../index', () => ({ start: jest.fn().mockRejectedValue(error) }))
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+  const exited = new Promise((resolve) => {
+    jest.spyOn(process, 'exit').mockImplementation(((code) => {
+      resolve(code)
+    }) as typeof process.exit)
+  })
+
+  await import('../__start__')
+
+  expect(await exited).toBe(1)
+  expect(log).toHaveBeenCalledWith('Failed to start rating service', error)
 })
