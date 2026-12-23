@@ -38,7 +38,7 @@ const mockRequestLock = jest.fn(async (name: string, callback: () => Promise<voi
     name,
     result.catch(() => {})
   )
-  return await result
+  await result
 })
 
 interface TestTab {

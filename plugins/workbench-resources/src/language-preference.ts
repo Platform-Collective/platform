@@ -51,13 +51,13 @@ export function syncLanguagePreference (account: AccountUuid): () => void {
     }
   }
 
-  const onLanguagePreference = (_event: string, locale: unknown): Promise<void> => {
-    if (!sessionIsActive() || typeof locale !== 'string' || locale === '') return Promise.resolve()
+  const onLanguagePreference = async (_event: string, locale: unknown): Promise<void> => {
+    if (!sessionIsActive() || typeof locale !== 'string' || locale === '') return
     try {
       localStorage.setItem(storageKey, locale)
     } catch (err) {
       Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-      return Promise.resolve()
+      return
     }
     if (navigator.locks === undefined) {
       queue = queue.then(write).catch((err) => {
@@ -68,7 +68,6 @@ export function syncLanguagePreference (account: AccountUuid): () => void {
         Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       })
     }
-    return Promise.resolve()
   }
 
   addEventListener(LanguagePreferenceEvent, onLanguagePreference)
