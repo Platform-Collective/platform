@@ -61,87 +61,72 @@ const MAX_ERROR_MESSAGE_LENGTH = 2048
 const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*/g
 const ERROR_AUTH_PATTERN = /\b(?:Bearer|Basic)\s+([^\s]+)/gi
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
-const ERROR_WORD_PATTERN = /\S+/g
 
-type Redaction = [start: number, end: number, erase: boolean]
-
-function assignmentEnd (message: string, start: number): number {
-  const quote = message[start]
+type Redaction = [number, number, boolean]
+function assignmentEnd (text: string, start: number): number {
+  const quote = text[start]
   if (quote === '"' || quote === "'") {
-    for (let i = start + 1; i < message.length; i++) {
-      if (message[i] === '\\') i++
-      else if (message[i] === quote) return i
+    for (let i = start + 1; i < text.length; i++) {
+      if (text[i] === '\\') i++
+      else if (text[i] === quote) return i
     }
-    return message.length
+    return text.length
   }
   let end = start
-  while (end < message.length && !/\s/.test(message[end])) end++
+  while (end < text.length && !/\s/.test(text[end])) end++
   return end
 }
 
 function sanitizeErrorMessage (message: string): string {
-  const bounded = message.length > MAX_ERROR_MESSAGE_LENGTH
+  const text = message.length > MAX_ERROR_MESSAGE_LENGTH
     ? message.slice(0, MAX_ERROR_MESSAGE_LENGTH).replace(/\s*\S*$/, '').trimEnd() || '[Truncated]'
     : message
   const ranges: Redaction[] = []
-  for (const match of bounded.matchAll(ERROR_KEY_PATTERN)) {
+  for (const match of text.matchAll(ERROR_KEY_PATTERN)) {
     const key = match[1]
     if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') continue
     let start = match.index + match[0].length
-    if (start >= bounded.length) continue
+    if (start >= text.length) continue
     if (/(?:authorization|cookie)$/.test(key.toLowerCase().replace(/[-_.]/g, ''))) {
-      let end = bounded.indexOf('\n', start)
-      if (end < 0) end = bounded.length
-      ranges.push([start, end, false])
+      const lineEnd = text.indexOf('\n', start)
+      ranges.push([start, lineEnd < 0 ? text.length : lineEnd, false])
     } else {
-      const end = assignmentEnd(bounded, start)
-      if (bounded[start] === '"' || bounded[start] === "'") start++
+      const end = assignmentEnd(text, start)
+      if (text[start] === '"' || text[start] === "'") start++
       if (end > start) ranges.push([start, end, false])
     }
   }
-  for (const match of bounded.matchAll(ERROR_AUTH_PATTERN)) {
+  for (const match of text.matchAll(ERROR_AUTH_PATTERN)) {
     const start = match.index + match[0].length - match[1].length
     ranges.push([start, start + match[1].length, false])
   }
-  for (const match of bounded.matchAll(ERROR_WORD_PATTERN)) {
-    const word = match[0]
-    const scheme = word.indexOf('://')
-    const colon = word.indexOf(':')
-    const at = word.lastIndexOf('@')
-    if (at > colon && colon >= 0) ranges.push([match.index + (scheme >= 0 ? scheme + 3 : 0), match.index + at + 1, true])
+  for (const match of text.matchAll(/\S+/g)) {
+    const word = match[0], scheme = word.indexOf('://'), colon = word.indexOf(':'), at = word.lastIndexOf('@')
+    if (at > colon && colon >= 0) ranges.push([match.index + (scheme < 0 ? 0 : scheme + 3), match.index + at + 1, true])
     const query = word.search(/[?#]/)
     if (query >= 0 && word.includes('/')) ranges.push([match.index + query, match.index + word.length, true])
   }
-  for (const match of bounded.matchAll(ERROR_JWT_PATTERN)) ranges.push([match.index, match.index + match[0].length, false])
-
-  const marks = new Int16Array(bounded.length + 1)
-  const erasures = new Int16Array(bounded.length + 1)
+  for (const match of text.matchAll(ERROR_JWT_PATTERN)) ranges.push([match.index, match.index + match[0].length, false])
+  const marks = new Int16Array(text.length + 1), erases = new Int16Array(text.length + 1)
   for (const [start, end, erase] of ranges) {
-    const changes = erase ? erasures : marks
+    const changes = erase ? erases : marks
     changes[start]++
     changes[end]--
   }
-  let result = ''
-  let cursor = 0
-  let marked = false
-  let activeMarks = 0
-  let activeErasures = 0
-  for (let i = 0; i <= bounded.length; i++) {
+  let result = '', cursor = 0, marked = false, activeMarks = 0, activeErases = 0
+  for (let i = 0; i <= text.length; i++) {
     activeMarks += marks[i]
-    activeErasures += erasures[i]
-    if (activeMarks + activeErasures > 0) {
-      if (cursor >= 0) {
-        result += bounded.slice(cursor, i)
-        cursor = -1
-      }
-      marked ||= activeMarks > 0
+    activeErases += erases[i]
+    if (activeMarks + activeErases > 0) {
+      if (cursor >= 0) { result += text.slice(cursor, i); cursor = -1 }
+      marked ||= activeMarks > 0 && activeErases === 0
     } else if (cursor < 0) {
       if (marked) result += REDACTED
       cursor = i
       marked = false
     }
   }
-  return result + bounded.slice(cursor)
+  return result + text.slice(cursor)
 }
 
 function errorDetails (error: unknown, seen: Set<object>, depth: number): Record<string, unknown> {
