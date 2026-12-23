@@ -934,7 +934,9 @@ describe('NotificationsHandler', () => {
     mockGetAccountInfo.mockImplementation(async (account: AccountUuid, signal?: AbortSignal) => {
       if (account === RECIPIENT) return { locale: 'de' }
       return await new Promise((resolve, reject) => {
-        signal?.addEventListener('abort', () => { reject(new Error('aborted')); })
+        signal?.addEventListener('abort', () => {
+          reject(new Error('aborted'))
+        })
       })
     })
     const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
