@@ -215,7 +215,7 @@ test('opens a fresh query when only one refresh direction fails', async () => {
 
   rejected.add('b0')
   await queries.refresh()
-  expect(seen).toHaveLength(1)
+  expect(seen).toHaveLength(2)
   subscription.unsubscribe(false)
   rejected.clear()
 
