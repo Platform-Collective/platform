@@ -334,6 +334,32 @@ describe('getSafeErrorDetails', () => {
   })
 })
 
+describe('error formatter review regressions', () => {
+  it('omits an incomplete trailing token at the message limit', () => {
+    const prefix = 'Request failed ' + ' '.repeat(2020)
+    for (const token of ['https://user:private@example.com/path', 'eyJhbGci.eyJwYXlsb2Fk.signature']) {
+      const message = String(getSafeErrorDetails(new Error(prefix + token)).message)
+      expect(message).not.toContain('private')
+      expect(message).not.toContain('eyJhbGci')
+      expect(message.trimEnd()).toBe('Request failed')
+    }
+    expect(getSafeErrorDetails('x'.repeat(2050)).message).toBe('[Truncated]')
+  })
+
+  it('masks normalized assignment keys in messages, causes and thrown strings', () => {
+    const input = 'secretKey=private apiKey:private client_secret=private x-api-key:private'
+    for (const error of [new Error(input), new Error('outer', { cause: input }), input]) {
+      expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('private')
+    }
+  })
+
+  it('keeps bounded diagnostic identifiers and rejects malformed codes', () => {
+    expect(getSafeErrorDetails({ code: 'UND_ERR_CONNECT_TIMEOUT' }).code).toBe('UND_ERR_CONNECT_TIMEOUT')
+    expect(getSafeErrorDetails({ code: 'bad-code' }).code).toBeUndefined()
+    expect(getSafeErrorDetails({ code: 'A'.repeat(65) }).code).toBeUndefined()
+  })
+})
+
 describe('safeHttpLogFormat', () => {
   it('formats like morgan short with redacted url', () => {
     const tokens = {

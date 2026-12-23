@@ -29,3 +29,20 @@ test('safe diagnostics retain bounded messages and mask credential forms', () =>
   assert.match(getSafeErrorDetails('String failure while opening socket').message, /opening socket/)
   assert.ok(getSafeErrorDetails(new Error('x'.repeat(1_000_000))).message.length < 2200)
 })
+
+test('error formatter review regressions', () => {
+  const prefix = 'Request failed ' + ' '.repeat(2020)
+  for (const token of ['https://user:private@example.com/path', 'eyJhbGci.eyJwYXlsb2Fk.signature']) {
+    const message = getSafeErrorDetails(new Error(prefix + token)).message
+    assert.doesNotMatch(message, /private|eyJhbGci/)
+    assert.equal(message.trimEnd(), 'Request failed')
+  }
+  assert.equal(getSafeErrorDetails('x'.repeat(2050)).message, '[Truncated]')
+  const input = 'secretKey=private apiKey:private client_secret=private x-api-key:private'
+  for (const error of [new Error(input), new Error('outer', { cause: input }), input]) {
+    assert.doesNotMatch(JSON.stringify(getSafeErrorDetails(error)), /private/)
+  }
+  assert.equal(getSafeErrorDetails({ code: 'UND_ERR_CONNECT_TIMEOUT' }).code, 'UND_ERR_CONNECT_TIMEOUT')
+  assert.equal(getSafeErrorDetails({ code: 'bad-code' }).code, undefined)
+  assert.equal(getSafeErrorDetails({ code: 'A'.repeat(65) }).code, undefined)
+})
