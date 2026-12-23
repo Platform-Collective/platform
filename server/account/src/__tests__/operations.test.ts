@@ -1692,9 +1692,7 @@ describe('account operations', () => {
           createAccessLink(mockCtx, mockDb, mockBranding, mockToken, {
             role: AccountRole.User
           })
-        ).rejects.toThrow(
-          new PlatformError(new Status(Severity.ERROR, platform.status.AccessLinkAccountRequired, {}))
-        )
+        ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.AccessLinkAccountRequired, {})))
 
         expect(mockDb.generatePersonUuid).not.toHaveBeenCalled()
       } finally {
