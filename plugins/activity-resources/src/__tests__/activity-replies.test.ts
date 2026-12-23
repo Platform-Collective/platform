@@ -185,7 +185,7 @@ describe('shared activity reply query', () => {
     controller.unsubscribe()
   })
 
-  it('keeps queries fixed across list changes and starts a new block for newly eligible messages', () => {
+  it('keeps queries fixed across list changes and fills the latest block with newly eligible messages', () => {
     const { factory, queries } = createQueryFactory()
     const controller = createController(factory)
     const first = parent('first')
@@ -206,10 +206,16 @@ describe('shared activity reply query', () => {
       collection: 'replies'
     })
     expect(initial[3]).toEqual(getActivityRepliesQueryOptions())
+    const firstReply = message('first-reply', 'first', 100)
+    const firstBlock = blockFor(controller, first)
+    initial[2]([firstReply])
 
     const withFirstReply = { ...empty, replies: 1 }
     controller.setMessages(objectId, [added, second, withFirstReply])
-    expect(queryCalls(queries)).toHaveLength(1)
+    expect(queryCalls(queries)).toHaveLength(2)
+    expect(get(firstBlock.replies).get(first._id)).toEqual([firstReply])
+    initial[2]([])
+    expect(get(firstBlock.replies).get(first._id)).toEqual([firstReply])
     controller.request(added)
     controller.request(withFirstReply)
     controller.request(second)
@@ -217,8 +223,9 @@ describe('shared activity reply query', () => {
     const calls = queryCalls(queries)
     expect(calls.map(([, query]) => query.attachedTo.$in)).toEqual([
       ['first', 'second'],
-      ['added', 'empty']
+      ['first', 'second', 'added', 'empty']
     ])
+    expect(queries).toHaveLength(1)
     expect(queries[0].unsubscribe).not.toHaveBeenCalled()
     controller.unsubscribe()
   })

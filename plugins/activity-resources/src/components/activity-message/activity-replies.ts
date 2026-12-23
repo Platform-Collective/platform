@@ -15,6 +15,7 @@ type ActivityRepliesByMessage = Map<Ref<ActivityMessage>, DisplayActivityMessage
 
 interface ReplyBlock {
   replies: Readable<ActivityRepliesByMessage>
+  add: (ids: Array<Ref<ActivityMessage>>) => void
   load: () => void
   expand: () => void
   unsubscribe: () => void
@@ -83,6 +84,11 @@ function createReplyBlock (
 
   return {
     replies: { subscribe: replies.subscribe },
+    add: (newIds) => {
+      if (closed) return
+      ids.push(...newIds)
+      if (query !== undefined) load()
+    },
     load: () => {
       if (!closed && query === undefined) load()
     },
@@ -102,6 +108,7 @@ function createReplyBlock (
 
 export function createActivityRepliesController (createQuery: () => LiveQuery): ActivityRepliesController {
   const assignments = new Map<Ref<Space>, Map<Ref<ActivityMessage>, ReplyBlock>>()
+  const latestSharedBlocks = new Map<Ref<Space>, { block: ReplyBlock, size: number }>()
   const blocks = new Set<ReplyBlock>()
   let currentObject: Ref<Doc> | undefined
 
@@ -109,6 +116,7 @@ export function createActivityRepliesController (createQuery: () => LiveQuery): 
     for (const block of blocks) block.unsubscribe()
     blocks.clear()
     assignments.clear()
+    latestSharedBlocks.clear()
   }
 
   function getBlock (message: ActivityMessage): ReplyBlock | undefined {
@@ -134,23 +142,36 @@ export function createActivityRepliesController (createQuery: () => LiveQuery): 
     for (const [space, messages] of unassigned) {
       const byId = assignments.get(space) ?? new Map<Ref<ActivityMessage>, ReplyBlock>()
       assignments.set(space, byId)
-      const shared: Array<Ref<ActivityMessage>> = []
 
-      function addBlock (ids: Array<Ref<ActivityMessage>>, limit?: number): void {
+      function addBlock (ids: Array<Ref<ActivityMessage>>, limit?: number): ReplyBlock {
         const block = createReplyBlock(createQuery, space, ids, limit)
         blocks.add(block)
         for (const id of ids) byId.set(id, block)
+        return block
       }
+
+      const shared: Array<Ref<ActivityMessage>> = []
+      const addedToLatest: Array<Ref<ActivityMessage>> = []
+      const latest = latestSharedBlocks.get(space)
 
       for (const message of messages.values()) {
         if ((message.replies ?? 0) > dedicatedPreviewThreshold) {
           addBlock([message._id], replyPreviewSize)
+        } else if (latest !== undefined && latest.size + addedToLatest.length < replyBlockSize) {
+          addedToLatest.push(message._id)
+          byId.set(message._id, latest.block)
         } else {
           shared.push(message._id)
         }
       }
+
+      if (latest !== undefined && addedToLatest.length > 0) {
+        latest.block.add(addedToLatest)
+        latest.size += addedToLatest.length
+      }
       for (let index = 0; index < shared.length; index += replyBlockSize) {
-        addBlock(shared.slice(index, index + replyBlockSize))
+        const ids = shared.slice(index, index + replyBlockSize)
+        latestSharedBlocks.set(space, { block: addBlock(ids), size: ids.length })
       }
     }
   }
