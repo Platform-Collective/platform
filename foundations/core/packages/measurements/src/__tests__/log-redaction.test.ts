@@ -313,6 +313,21 @@ describe('getSafeErrorDetails', () => {
       cause: { message: '[Circular]' }
     })
   })
+
+  it('keeps bounded operator diagnostics while masking credential forms', () => {
+    const secret = 'synthetic-private-value'
+    const message = `listen EADDRINUSE port 3000; https://user:${secret}@example.com/path?token=${secret}#${secret} '${secret}:not-a-url' password=${secret} secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} eyJhbGci.eyJwYXlsb2Fk.c2ln`
+    const error = Object.assign(new Error(message), { code: 'EADDRINUSE', cause: `Cause: user:${secret}@example.com/a?q=${secret}#${secret}` })
+    const result = JSON.stringify(getSafeErrorDetails(error))
+    expect(result).toContain('port 3000')
+    expect(result).toContain('example.com/path')
+    expect(result).not.toContain(secret)
+    expect(result).not.toContain('eyJhbGci.eyJwYXlsb2Fk.c2ln')
+    expect(getSafeErrorDetails(new Error('Unknown failure while reading index')).message).toContain('reading index')
+    expect(getSafeErrorDetails('String failure while opening socket').message).toContain('opening socket')
+    const long = getSafeErrorDetails(new Error('x'.repeat(1_000_000)))
+    expect(String(long.message).length).toBeLessThan(2200)
+  })
 })
 
 describe('safeHttpLogFormat', () => {

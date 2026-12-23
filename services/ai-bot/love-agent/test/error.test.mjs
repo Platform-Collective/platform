@@ -16,3 +16,16 @@ test('safe diagnostics omit synthetic credentials and bound causes', () => {
   for (let i = 0; i < 100; i++) nested = new Error('deep', { cause: nested })
   assert.ok(JSON.stringify(getSafeErrorDetails(nested)).length < 400)
 })
+
+test('safe diagnostics retain bounded messages and mask credential forms', () => {
+  const secret = 'synthetic-private-value'
+  const message = `listen EADDRINUSE port 3000 https://user:${secret}@example.com/path?token=${secret}#${secret} password=${secret} secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} eyJhbGci.eyJwYXlsb2Fk.c2ln`
+  const error = Object.assign(new Error(message), { code: 'EADDRINUSE', cause: `Cause: user:${secret}@example.com/a?q=${secret}#${secret}` })
+  const result = JSON.stringify(getSafeErrorDetails(error))
+  assert.match(result, /port 3000/)
+  assert.match(result, /example.com\/path/)
+  assert.doesNotMatch(result, /synthetic-private-value|eyJhbGci\.eyJwYXlsb2Fk\.c2ln/)
+  assert.match(getSafeErrorDetails(new Error('Unknown failure while reading index')).message, /reading index/)
+  assert.match(getSafeErrorDetails('String failure while opening socket').message, /opening socket/)
+  assert.ok(getSafeErrorDetails(new Error('x'.repeat(1_000_000))).message.length < 2200)
+})
