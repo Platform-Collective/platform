@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 const CIRCULAR = '[Circular]'
+const REDACTED = '[REDACTED]'
 
 const MAX_ERROR_CAUSE_DEPTH = 4
 const SAFE_CODE_PATTERN = /^(?:ERR_|HTTP_|E)[A-Z0-9_]{1,60}$/
