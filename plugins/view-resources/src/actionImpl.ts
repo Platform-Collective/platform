@@ -105,7 +105,6 @@ export async function copyText (text: any, contentType: string = 'text/plain'): 
       }
     }
   } catch (error) {
-    if (isAbortError(error)) return
     if (text instanceof Promise) {
       try {
         await text
