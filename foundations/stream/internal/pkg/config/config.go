@@ -16,6 +16,7 @@ package config
 
 import (
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -68,8 +69,8 @@ func FromEnv() (*Config, error) {
 		result.EndpointURL = nil
 	}
 
-	if !result.Insecure && result.ServerSecret == "" {
-		return nil, errors.New("server secret must be provided for secure confgiuration")
+	if !result.Insecure && strings.TrimSpace(result.ServerSecret) == "" {
+		return nil, errors.New("STREAM_SERVER_SECRET must be set to a non-empty value")
 	}
 
 	return &result, nil
