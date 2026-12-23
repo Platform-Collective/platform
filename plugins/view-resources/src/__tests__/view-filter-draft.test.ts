@@ -346,8 +346,7 @@ describe('view filter drafts', () => {
 
       draft.revert(scope.key)
       draft.dispose()
-      jest.runOnlyPendingTimers()
-      await Promise.resolve()
+      await jest.runOnlyPendingTimersAsync()
       expect(values.get(scope.key)).toBe(JSON.stringify(priority))
 
       const restore = jest.fn()

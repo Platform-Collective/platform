@@ -17,7 +17,10 @@ const user: Owner = { uuid: 'account-one' as AccountUuid, socialIds: ['person-on
 const other: Owner = { uuid: 'account-two' as AccountUuid, socialIds: ['person-two' as PersonId] }
 const value = '[{"index":1}]'
 
-function fixture (beforeUpdate: () => Promise<void> = async () => {}): {
+function fixture (
+  beforeUpdate: () => Promise<void> = async () => {},
+  beforeFind: () => Promise<void> = async () => {}
+): {
   profile: (account: Owner, legacy?: string) => ReturnType<typeof createViewFilterStorage>
   documents: Map<Ref<ViewFilterPreference>, ViewFilterPreference>
 } {
@@ -37,7 +40,10 @@ function fixture (beforeUpdate: () => Promise<void> = async () => {}): {
       const browser = new Map(legacy === undefined ? [] : [['filter/legacy', legacy]])
       const client = {
         client: {},
-        findOne: async (_class: string, query: PreferenceQuery) => find(query),
+        findOne: async (_class: string, query: PreferenceQuery) => {
+          await beforeFind()
+          return find(query)
+        },
         apply: () => ({
           notMatch: (_class: string, query: PreferenceQuery) => {
             let data: Pick<ViewFilterPreference, 'filters' | 'attachedTo'>
@@ -149,6 +155,84 @@ describe('server filter preferences', () => {
     } finally {
       finishUpdate()
       jest.useRealTimers()
+    }
+  })
+
+  it('restores the original draft before a normal view reads after a revert', async () => {
+    let release = (): void => {}
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let markStarted = (): void => {}
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let delay = false
+    let first = true
+    const { profile } = fixture(async () => {}, async () => {
+      if (delay && first) {
+        first = false
+        markStarted()
+        await blocked
+      }
+    })
+    const storage = profile(user)
+    await storage.write(scope, value)
+    delay = true
+    const restore = jest.fn()
+    const draft = createViewFilterDraft(storage, restore, jest.fn())
+
+    try {
+      draft.enter(scope, true)
+      draft.edit(scope.key, [])
+      await started
+      draft.revert(scope.key)
+      draft.enter(scope, false)
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(await storage.read(scope)).toBe(value)
+      expect(restore).toHaveBeenLastCalledWith([{ index: 1 }])
+    } finally {
+      release()
+      draft.dispose()
+    }
+  })
+
+  it('keeps a later clear behind a revert while the original read is pending', async () => {
+    let release = (): void => {}
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let markStarted = (): void => {}
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let delay = false
+    let first = true
+    const { profile } = fixture(async () => {}, async () => {
+      if (delay && first) {
+        first = false
+        markStarted()
+        await blocked
+      }
+    })
+    const storage = profile(user)
+    await storage.write(scope, value)
+    delay = true
+    const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
+
+    try {
+      draft.enter(scope, true)
+      draft.edit(scope.key, [])
+      await started
+      draft.revert(scope.key)
+      draft.edit(scope.key, [])
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(await storage.read(scope)).toBe('[]')
+    } finally {
+      release()
+      draft.dispose()
     }
   })
 
