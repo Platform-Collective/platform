@@ -154,6 +154,48 @@ describe('language preference synchronization', () => {
     expect(state.locale).toBe('en')
   })
 
+  it('saves German again when Automatic resolves to German after another tab saved English', async () => {
+    const { setLocale, state } = useDelayedServer({})
+    const first = await createTab()
+    const second = await createTab()
+
+    await first.select('de')
+    await settle()
+    await second.select('en')
+    await settle()
+    expect(state.locale).toBe('en')
+
+    // The German browser resolves the first tab's Automatic selection to German.
+    await first.select('de')
+    await settle()
+
+    expect(state.locale).toBe('de')
+    expect(setLocale.mock.calls).toEqual([['de'], ['en'], ['de']])
+  })
+
+  it('only writes the latest of two selections waiting for the account lock', async () => {
+    const { setLocale, state } = useDelayedServer({})
+    let releaseLock: () => void = () => {}
+    const blocked = new Promise<void>((resolve) => {
+      releaseLock = resolve
+    })
+    const blocking = mockRequestLock(LOCK_NAME, async () => {
+      await blocked
+    })
+    const first = await createTab()
+    const second = await createTab()
+
+    await first.select('de')
+    await second.select('en')
+    expect(setLocale).not.toHaveBeenCalled()
+    releaseLock()
+    await blocking
+    await settle()
+
+    expect(state.locale).toBe('en')
+    expect(setLocale.mock.calls).toEqual([['en']])
+  })
+
   it('discards a queued selection after an account change', async () => {
     const setLocale = jest.fn().mockResolvedValue(undefined)
     mockClient(setLocale)
@@ -195,7 +237,7 @@ describe('language preference synchronization', () => {
     expect(state.locale).toBe('de')
   })
 
-  it('stops after three failed attempts', async () => {
+  it('stops after three failed attempts and lets a fresh selection retry', async () => {
     const setLocale = jest.fn().mockRejectedValue(new Error('unavailable'))
     mockClient(setLocale)
     const tab = await createTab()
@@ -203,7 +245,13 @@ describe('language preference synchronization', () => {
     await tab.select('de')
     await settle()
 
-    expect(setLocale).toHaveBeenCalledTimes(3)
+    expect(setLocale.mock.calls).toEqual([['de'], ['de'], ['de']])
+
+    setLocale.mockResolvedValue(undefined)
+    await tab.select('de')
+    await settle()
+
+    expect(setLocale.mock.calls).toEqual([['de'], ['de'], ['de'], ['de']])
   })
 
   it('serializes rapid selections without navigator.locks', async () => {
@@ -220,16 +268,25 @@ describe('language preference synchronization', () => {
     expect(state.locale).toBe('en')
   })
 
-  it('does not repeat the last successfully saved selection', async () => {
-    const { setLocale, state } = useDelayedServer({ de: 0 })
-    const tab = await createTab()
+  it('does not retry a write superseded while awaiting the server', async () => {
+    let fail: (error: Error) => void = () => {}
+    const setLocale = jest
+      .fn()
+      .mockReturnValueOnce(
+        new Promise<void>((_resolve, reject) => {
+          fail = reject
+        })
+      )
+      .mockResolvedValue(undefined)
+    mockClient(setLocale)
+    const first = await createTab()
+    const second = await createTab()
 
-    await tab.select('de')
-    await settle()
-    await tab.select('de')
+    await first.select('de')
+    await second.select('en')
+    fail(new Error('unavailable'))
     await settle()
 
-    expect(setLocale).toHaveBeenCalledTimes(1)
-    expect(state.locale).toBe('de')
+    expect(setLocale.mock.calls).toEqual([['de'], ['en']])
   })
 })

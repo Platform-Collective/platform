@@ -6,19 +6,32 @@ import { writable } from 'svelte/store'
 import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const src = resolve(__dirname, '..')
+const themeSrc = resolve(src, '../../theme/src')
+
+function deferred (): { promise: Promise<void>, finish: () => void, fail: (error: Error) => void } {
+  let finish: () => void = () => {}
+  let fail: (error: Error) => void = () => {}
+  const promise = new Promise<void>((resolve, reject) => {
+    finish = resolve
+    fail = reject
+  })
+  return { promise, finish, fail }
+}
 
 type LanguageCallback = (id: string) => void
 
 interface SettingsFixture {
   broadcastEvent: jest.Mock
   choose: (id: string) => Promise<void>
-  currentLanguage: { set: (value: string) => void }
   destroy: () => void
-  setLanguage: jest.Mock
+  loadPluginStrings: jest.Mock
   setPlatformStatus: jest.Mock
 }
 
-function setup (current: string, preference: string | null, setLanguage: jest.Mock): SettingsFixture {
+async function setup (preference: string | null, browserLanguage = 'en'): Promise<SettingsFixture> {
+  const language = jest.spyOn(navigator, 'languages', 'get').mockReturnValue([browserLanguage])
+  localStorage.setItem('theme', 'theme-light')
+  if (preference !== null) localStorage.setItem('lang', preference)
   const runtime = componentRuntime()
   const empty = runtime.evaluate('', resolve(src, 'settings-popup-empty.svelte')).default
   const broadcastEvent = jest.fn().mockResolvedValue(undefined)
@@ -27,16 +40,19 @@ function setup (current: string, preference: string | null, setLanguage: jest.Mo
   const showPopup = jest.fn((_component: unknown, _props: unknown, _target: unknown, callback: LanguageCallback) => {
     languageCallback = callback
   })
-  const currentLanguage = writable(current)
-  const languagePreference = writable(preference)
+  const loadPluginStrings = jest.fn().mockResolvedValue(undefined)
 
   runtime.modules.set('@hcengineering/platform', {
     ...jest.requireActual<typeof platform>('@hcengineering/platform'),
     broadcastEvent,
     getEmbeddedLabel: (label: string) => label,
     getMetadata: () => ['en', 'de'],
+    loadPluginStrings,
     setPlatformStatus
   })
+  runtime.modules.set('@hcengineering/analytics', { Analytics: { setTag: jest.fn() } })
+  runtime.modules.set('@hcengineering/platform-rig/profiles/ui/svelte', {})
+  runtime.modules.set('theme-under-test', runtime.load(resolve(themeSrc, 'Theme.svelte')))
   runtime.modules.set(src, {
     default: { metadata: { Languages: 'ui:metadata:Languages' }, string: {} },
     Html: empty,
@@ -65,33 +81,23 @@ function setup (current: string, preference: string | null, setLanguage: jest.Mo
   )
   const Fixture = runtime.evaluate(
     `<script>
-      import { setContext } from 'svelte';
+      import Theme from 'theme-under-test';
       import SettingsPopup from 'settings-popup-under-test';
-      export let contexts;
-      for (const [key, value] of Object.entries(contexts)) setContext(key, value);
     </script>
-    <SettingsPopup />`,
+    <Theme><SettingsPopup /></Theme>`,
     resolve(src, 'settings-popup-context.svelte')
   ).default as ComponentConstructor
-  const component = new Fixture({
-    target: document.body,
-    props: {
-      contexts: {
-        fontsize: { currentFontSize: writable('normal-font'), setFontSize: jest.fn() },
-        theme: { currentTheme: writable('theme-system'), setTheme: jest.fn() },
-        lang: { currentLanguage, languagePreference, setLanguage },
-        emoji: { currentEmoji: writable('emoji-system'), setEmoji: jest.fn() }
-      }
-    }
-  })
+  const component = new Fixture({ target: document.body })
+  await runtime.tick()
+  loadPluginStrings.mockClear()
 
   return {
     broadcastEvent,
-    currentLanguage,
-    setLanguage,
+    loadPluginStrings,
     setPlatformStatus,
     destroy: () => {
       component.$destroy()
+      language.mockRestore()
     },
     choose: async (id) => {
       document.querySelectorAll('button')[2].click()
@@ -104,41 +110,41 @@ function setup (current: string, preference: string | null, setLanguage: jest.Mo
   }
 }
 
+async function settle (): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+}
+
 afterEach(() => {
   document.body.innerHTML = ''
+  localStorage.clear()
+  jest.restoreAllMocks()
 })
 
 it('broadcasts the selected language after the language change succeeds', async () => {
-  let finish: () => void = () => {}
-  const setLanguage = jest.fn().mockReturnValue(
-    new Promise<void>((resolve) => {
-      finish = resolve
-    })
-  )
-  const fixture = setup('en', null, setLanguage)
+  const change = deferred()
+  const fixture = await setup(null)
+  fixture.loadPluginStrings.mockReturnValueOnce(change.promise)
 
   try {
     await fixture.choose('de')
-    expect(fixture.setLanguage).toHaveBeenCalledWith('de')
+    expect(fixture.loadPluginStrings.mock.calls).toEqual([['de']])
     expect(fixture.broadcastEvent).not.toHaveBeenCalled()
 
-    fixture.currentLanguage.set('de')
-    finish()
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(fixture.broadcastEvent).toHaveBeenCalledWith(LanguagePreferenceEvent, 'de')
+    change.finish()
+    await settle()
+    expect(fixture.broadcastEvent.mock.calls).toEqual([[LanguagePreferenceEvent, 'de']])
   } finally {
     fixture.destroy()
   }
 })
 
 it('reports a failed language change without broadcasting a preference', async () => {
-  const setLanguage = jest.fn().mockRejectedValue(new Error('Language loading failed'))
-  const fixture = setup('en', null, setLanguage)
+  const fixture = await setup(null)
+  fixture.loadPluginStrings.mockRejectedValueOnce(new Error('Language loading failed'))
 
   try {
     await fixture.choose('de')
-    await Promise.resolve()
+    await settle()
     expect(fixture.setPlatformStatus).toHaveBeenCalledTimes(1)
     expect(fixture.broadcastEvent).not.toHaveBeenCalled()
   } finally {
@@ -146,32 +152,40 @@ it('reports a failed language change without broadcasting a preference', async (
   }
 })
 
-it('broadcasts the language resolved for automatic selection', async () => {
-  const setLanguage = jest.fn().mockResolvedValue(undefined)
-  const fixture = setup('en', 'en', setLanguage)
-  setLanguage.mockImplementation(async (preference: string | null) => {
-    if (preference === null) fixture.currentLanguage.set('de')
-  })
+it.each(['failure', 'success'])('waits for the latest selection before publishing on %s', async (outcome) => {
+  const first = deferred()
+  const second = deferred()
+  const fixture = await setup(null, 'de-AT')
+  fixture.loadPluginStrings.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
 
   try {
+    await fixture.choose('en')
     await fixture.choose('automatic')
-    await Promise.resolve()
-    expect(fixture.setLanguage).toHaveBeenCalledWith(null)
-    expect(fixture.broadcastEvent).toHaveBeenCalledWith(LanguagePreferenceEvent, 'de')
+    expect(fixture.loadPluginStrings.mock.calls).toEqual([['en'], ['de']])
+
+    first.finish()
+    await settle()
+    expect(fixture.broadcastEvent).not.toHaveBeenCalled()
+
+    if (outcome === 'success') second.finish()
+    else second.fail(new Error('Language loading failed'))
+    await settle()
+
+    expect(fixture.broadcastEvent.mock.calls).toEqual(outcome === 'success' ? [[LanguagePreferenceEvent, 'de']] : [])
+    expect(fixture.setPlatformStatus).toHaveBeenCalledTimes(outcome === 'failure' ? 1 : 0)
   } finally {
     fixture.destroy()
   }
 })
 
 it('saves the resolved language when automatic matches the previous fixed language', async () => {
-  const setLanguage = jest.fn().mockResolvedValue(undefined)
-  const fixture = setup('de', 'de', setLanguage)
+  const fixture = await setup('de', 'de-AT')
 
   try {
     await fixture.choose('automatic')
-    await Promise.resolve()
-    expect(fixture.setLanguage).toHaveBeenCalledWith(null)
-    expect(fixture.broadcastEvent).toHaveBeenCalledWith(LanguagePreferenceEvent, 'de')
+    await settle()
+    expect(fixture.loadPluginStrings.mock.calls).toEqual([['de']])
+    expect(fixture.broadcastEvent.mock.calls).toEqual([[LanguagePreferenceEvent, 'de']])
   } finally {
     fixture.destroy()
   }
@@ -181,12 +195,11 @@ it.each([
   ['de', 'de'],
   ['automatic', null]
 ])('does not write when the active setting %s is selected again', async (id, preference) => {
-  const setLanguage = jest.fn().mockResolvedValue(undefined)
-  const fixture = setup('de', preference, setLanguage)
+  const fixture = await setup(preference, 'de-AT')
 
   try {
     await fixture.choose(id)
-    expect(fixture.setLanguage).not.toHaveBeenCalled()
+    expect(fixture.loadPluginStrings).not.toHaveBeenCalled()
     expect(fixture.broadcastEvent).not.toHaveBeenCalled()
   } finally {
     fixture.destroy()
