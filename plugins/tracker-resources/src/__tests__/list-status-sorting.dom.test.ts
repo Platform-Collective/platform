@@ -139,7 +139,7 @@ function mountList (projectStatuses?: ProjectType['statuses']): {
     '<script>export let resultOptions; export let dragItem;</script><div class="list-categories">{JSON.stringify(resultOptions)}</div>',
     resolve(__dirname, 'ListCategoriesStub.svelte')
   ).default
-  runtime.modules.set('@hcengineering/core', { default: core, mergeQueries, RateLimiter })
+  runtime.modules.set('@hcengineering/core', { default: core, mergeQueries, RateLimiter, SortingOrder })
   runtime.modules.set('@hcengineering/platform', {})
   runtime.modules.set('@hcengineering/presentation', {
     createQuery,
