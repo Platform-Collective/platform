@@ -316,12 +316,13 @@ describe('getSafeErrorDetails', () => {
 
   it('keeps bounded operator diagnostics while masking credential forms', () => {
     const secret = 'synthetic-private-value'
-    const message = `listen EADDRINUSE port 3000; https://user:${secret}@example.com/path?token=${secret}#${secret} 'https://user:p'${secret}@quoted.example.com/a?x=${secret}' password=${secret} secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} eyJhbGci.eyJwYXlsb2Fk.c2ln localhost:3000/a?q=${secret} 127.0.0.1:8080/a#${secret} /local/path?q=${secret}`
+    const message = `listen EADDRINUSE port 3000; https://user:${secret}@example.com/path?token=${secret}#${secret} 'https://user:p'${secret}@quoted.example.com/a?x=${secret}' password=${secret},tail secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} eyJhbGci.eyJwYXlsb2Fk.c2ln localhost:3000/a?q=${secret} 127.0.0.1:8080/a#${secret} /local/path?q=${secret}`
     const error = Object.assign(new Error(message), { code: 'EADDRINUSE', cause: `Cause: user:${secret}@example.com/a?q=${secret}#${secret}` })
     const result = JSON.stringify(getSafeErrorDetails(error))
     expect(result).toContain('port 3000')
     expect(result).toContain('example.com/path')
     expect(result).not.toContain(secret)
+    expect(result).not.toContain('tail')
     expect(result).not.toContain('eyJhbGci.eyJwYXlsb2Fk.c2ln')
     expect(getSafeErrorDetails(new Error('Unknown failure while reading index')).message).toContain('reading index')
     expect(getSafeErrorDetails('String failure while opening socket').message).toContain('opening socket')

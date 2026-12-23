@@ -264,8 +264,8 @@ function safeErrorMessage (code: string | number | undefined): string {
 
 const MAX_ERROR_MESSAGE_LENGTH = 2048
 const ERROR_URL_PATTERN = /(?:[a-z][a-z0-9+.-]*:\/\/|\/\/|[^\s<>/?#:@]+:[^\s<>/?#@]+@|(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|localhost)(?::\d+)?(?=[/?#])|\/[^\s<>?#]*(?=[?#]))[^\s<>]*/gi
-const ERROR_AUTH_PATTERN = /\b(Bearer|Basic)\s+[^\s,;]+/gi
-const ERROR_KEY_PATTERN = /\b(password|secret|token|key|credential|authorization|accessKey)\s*[:=]\s*[^\s,;]+/gi
+const ERROR_AUTH_PATTERN = /\b(Bearer|Basic)\s+[^\s]+/gi
+const ERROR_KEY_PATTERN = /\b(password|secret|token|key|credential|authorization|accessKey)\s*[:=]\s*[^\s]+/gi
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
 
 function sanitizeErrorMessage (message: string): string {
