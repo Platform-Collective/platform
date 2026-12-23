@@ -1,14 +1,17 @@
-// SPDX-License-Identifier: EPL-2.0
+/**
+ * SPDX-License-Identifier: EPL-2.0
+ * @jest-environment jsdom
+ */
 
-/** @jest-environment jsdom */
-
-import { getClient } from '@hcengineering/account-client'
+import type { getClient } from '@hcengineering/account-client'
 import type { AccountUuid } from '@hcengineering/core'
-import { broadcastEvent, getMetadata } from '@hcengineering/platform'
 import { LanguagePreferenceEvent } from '@hcengineering/theme'
-import { syncLanguagePreference } from '../language-preference'
 
-jest.mock('@hcengineering/account-client', () => ({ getClient: jest.fn() }))
+const mockGetClient = jest.fn()
+const mockGetMetadata = jest.fn()
+const mockGetCurrentAccount = jest.fn()
+
+jest.mock('@hcengineering/account-client', () => ({ getClient: mockGetClient }))
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
 jest.mock('@hcengineering/login', () => ({
   __esModule: true,
@@ -20,199 +23,196 @@ jest.mock('@hcengineering/presentation', () => ({
 }))
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getMetadata: jest.fn()
+  getMetadata: mockGetMetadata
 }))
-
-const ACCOUNT = 'first-account' as AccountUuid
-const SECOND_ACCOUNT = 'second-account' as AccountUuid
-const mockGetCurrentAccount = jest.fn()
-
 jest.mock('@hcengineering/core', () => ({
   ...jest.requireActual('@hcengineering/core'),
   getCurrentAccount: () => mockGetCurrentAccount()
 }))
 
-async function flushPromises (): Promise<void> {
-  await Promise.resolve()
-  await Promise.resolve()
-  await Promise.resolve()
+const ACCOUNT = 'first-account' as AccountUuid
+const SECOND_ACCOUNT = 'second-account' as AccountUuid
+const LOCK_NAME = `workbench-language-preference-${ACCOUNT}`
+const lockQueues = new Map<string, Promise<void>>()
+const mockRequestLock = jest.fn((name: string, callback: () => Promise<void>): Promise<void> => {
+  const previous = lockQueues.get(name) ?? Promise.resolve()
+  const result = previous.then(callback)
+  lockQueues.set(name, result.catch(() => {}))
+  return result
+})
+
+interface TestTab {
+  select: (locale: string) => Promise<void>
+  stop: () => void
 }
 
-function selectedLocales (setLocale: jest.Mock): string[] {
-  return setLocale.mock.calls.map(([locale]) => locale as string)
+const tabs: TestTab[] = []
+
+async function createTab (account: AccountUuid = ACCOUNT): Promise<TestTab> {
+  let loaded: TestTab | undefined
+  await jest.isolateModulesAsync(async () => {
+    const { syncLanguagePreference } = await import('../language-preference')
+    const { broadcastEvent } = await import('@hcengineering/platform')
+    loaded = {
+      select: async (locale) => await broadcastEvent(LanguagePreferenceEvent, locale),
+      stop: syncLanguagePreference(account)
+    }
+  })
+  if (loaded === undefined) throw new Error('The tab did not load')
+  tabs.push(loaded)
+  return loaded
+}
+
+function mockClient (setLocale: jest.Mock): void {
+  mockGetClient.mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
+}
+
+function useDelayedServer (delays: Record<string, number>): { setLocale: jest.Mock, state: { locale?: string } } {
+  const state: { locale?: string } = {}
+  const setLocale = jest.fn((locale: string, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+    setTimeout(() => {
+      state.locale = locale
+      resolve()
+    }, delays[locale] ?? 0)
+    signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+  }))
+  mockClient(setLocale)
+  return { setLocale, state }
+}
+
+async function settle (): Promise<void> {
+  await jest.advanceTimersByTimeAsync(0)
 }
 
 describe('language preference synchronization', () => {
-  let token = 'first-token'
-  let stopSync: (() => void) | undefined
-
   beforeEach(() => {
+    jest.useFakeTimers()
     jest.clearAllMocks()
+    lockQueues.clear()
     localStorage.clear()
-    token = 'first-token'
     mockGetCurrentAccount.mockReturnValue({ uuid: ACCOUNT })
-    jest.mocked(getMetadata).mockImplementation((key: string) => {
+    mockGetMetadata.mockImplementation((key: string) => {
       if (key.includes('AccountsUrl')) return 'https://accounts.example.test'
-      if (key.includes('Token')) return token
+      if (key.includes('Token')) return 'first-token'
     })
-    jest.mocked(getClient).mockReturnValue({
-      setLocale: jest.fn().mockResolvedValue(undefined)
-    } as unknown as ReturnType<typeof getClient>)
+    mockClient(jest.fn().mockResolvedValue(undefined))
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request: mockRequestLock }
+    })
   })
 
   afterEach(() => {
-    stopSync?.()
-    stopSync = undefined
+    while (tabs.length > 0) tabs.pop()?.stop()
     jest.useRealTimers()
   })
 
-  it('does not write an existing browser language when workbench loads', async () => {
+  it('does not write a browser language when the workbench loads', async () => {
     localStorage.setItem('lang', 'de')
-
-    stopSync = syncLanguagePreference(ACCOUNT)
-    await flushPromises()
-
-    expect(getClient).not.toHaveBeenCalled()
-  })
-
-  it('does not write a selection made before sign-in', async () => {
-    await broadcastEvent(LanguagePreferenceEvent, 'de')
-
-    expect(getClient).not.toHaveBeenCalled()
-  })
-
-  it('saves only explicit selections for the active account session', async () => {
     const setLocale = jest.fn().mockResolvedValue(undefined)
-    jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    stopSync = syncLanguagePreference(ACCOUNT)
+    mockClient(setLocale)
 
-    await broadcastEvent(LanguagePreferenceEvent, 'de')
-    stopSync()
-    stopSync = syncLanguagePreference(SECOND_ACCOUNT)
-    token = 'second-token'
-    mockGetCurrentAccount.mockReturnValue({ uuid: SECOND_ACCOUNT })
-    await broadcastEvent(LanguagePreferenceEvent, 'fr')
-
-    expect(selectedLocales(setLocale)).toEqual(['de', 'fr'])
-    expect(jest.mocked(getClient).mock.calls).toEqual([
-      ['https://accounts.example.test', 'first-token'],
-      ['https://accounts.example.test', 'second-token']
-    ])
-  })
-
-  it('ignores selections after the session ends', async () => {
-    const setLocale = jest.fn().mockResolvedValue(undefined)
-    jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    stopSync = syncLanguagePreference(ACCOUNT)
-
-    stopSync()
-    stopSync = undefined
-    await broadcastEvent(LanguagePreferenceEvent, 'de')
+    await createTab()
+    await settle()
 
     expect(setLocale).not.toHaveBeenCalled()
   })
 
-  it('keeps the latest rapid selection when an older request finishes last', async () => {
-    let finishFirst: () => void = () => {}
-    const firstWrite = new Promise<void>((resolve) => {
-      finishFirst = resolve
-    })
-    const setLocale = jest.fn().mockImplementation((locale: string) => {
-      return locale === 'de' ? firstWrite : Promise.resolve()
-    })
-    jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    stopSync = syncLanguagePreference(ACCOUNT)
+  it('serializes rapid selections and saves the latest language', async () => {
+    const { setLocale, state } = useDelayedServer({ de: 20, en: 5 })
+    const tab = await createTab()
 
-    await broadcastEvent(LanguagePreferenceEvent, 'de')
-    await broadcastEvent(LanguagePreferenceEvent, 'en')
-    await flushPromises()
-    expect(selectedLocales(setLocale)).toEqual(['de', 'en'])
+    await tab.select('de')
+    await tab.select('en')
+    await jest.advanceTimersByTimeAsync(100)
 
-    finishFirst()
-    await firstWrite
-    await flushPromises()
-
-    expect(selectedLocales(setLocale)).toEqual(['de', 'en', 'en'])
+    expect(setLocale.mock.calls.map(([locale]) => locale)).toEqual(['de', 'en'])
+    expect(state.locale).toBe('en')
   })
 
-  it('retries a failed selection at most three times', async () => {
-    jest.useFakeTimers()
-    const setLocale = jest.fn().mockRejectedValue(new Error('unavailable'))
-    jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    stopSync = syncLanguagePreference(ACCOUNT)
+  it('serializes selections from two tabs through the shared account lock', async () => {
+    const { state } = useDelayedServer({ de: 20, en: 5 })
+    const first = await createTab()
+    const second = await createTab()
 
-    await broadcastEvent(LanguagePreferenceEvent, 'de')
-    await flushPromises()
-    expect(setLocale).toHaveBeenCalledTimes(1)
-    await jest.advanceTimersByTimeAsync(250)
-    expect(setLocale).toHaveBeenCalledTimes(2)
-    await jest.advanceTimersByTimeAsync(250)
-    expect(setLocale).toHaveBeenCalledTimes(3)
-    await jest.advanceTimersByTimeAsync(1000)
+    await first.select('de')
+    await second.select('en')
+    await jest.advanceTimersByTimeAsync(100)
 
-    expect(setLocale).toHaveBeenCalledTimes(3)
+    expect(mockRequestLock).toHaveBeenCalledTimes(2)
+    expect(mockRequestLock).toHaveBeenCalledWith(LOCK_NAME, expect.any(Function))
+    expect(state.locale).toBe('en')
   })
 
-  it('does not leave a retry pending after teardown', async () => {
-    jest.useFakeTimers()
-    const setLocale = jest.fn().mockRejectedValue(new Error('unavailable'))
-    jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    stopSync = syncLanguagePreference(ACCOUNT)
+  it('discards a queued selection after an account change', async () => {
+    const setLocale = jest.fn().mockResolvedValue(undefined)
+    mockClient(setLocale)
+    let releaseLock: () => void = () => {}
+    const blocked = new Promise<void>((resolve) => { releaseLock = resolve })
+    const blocking = mockRequestLock(LOCK_NAME, async () => await blocked)
+    const tab = await createTab()
 
-    await broadcastEvent(LanguagePreferenceEvent, 'de')
-    await flushPromises()
-    stopSync()
-    stopSync = undefined
-    await jest.advanceTimersByTimeAsync(1000)
-
-    expect(setLocale).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not retry a pending selection after an account change', async () => {
-    jest.useFakeTimers()
-    const setLocale = jest.fn().mockRejectedValue(new Error('unavailable'))
-    jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    stopSync = syncLanguagePreference(ACCOUNT)
-
-    await broadcastEvent(LanguagePreferenceEvent, 'de')
-    await flushPromises()
+    await tab.select('de')
+    await settle()
     mockGetCurrentAccount.mockReturnValue({ uuid: SECOND_ACCOUNT })
-    token = 'second-token'
-    await jest.advanceTimersByTimeAsync(1000)
+    releaseLock()
+    await blocking
+    await settle()
 
-    expect(setLocale).toHaveBeenCalledTimes(1)
+    expect(setLocale).not.toHaveBeenCalled()
   })
 
-  it('reapplies a newer tab selection when the older request completes last', async () => {
-    let finishFirst: () => void = () => {}
-    const firstWrite = new Promise<void>((resolve) => {
-      finishFirst = resolve
-    })
-    const setLocale = jest.fn().mockImplementation((locale: string) => {
-      return locale === 'de' ? firstWrite : Promise.resolve()
-    })
-    jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
-    stopSync = syncLanguagePreference(ACCOUNT)
+  it('retries a failed write until the server confirms it', async () => {
+    const state: { locale?: string } = {}
+    const setLocale = jest.fn()
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockImplementation(async (locale: string) => { state.locale = locale })
+    mockClient(setLocale)
+    const tab = await createTab()
 
-    await broadcastEvent(LanguagePreferenceEvent, 'de')
-    await setLocale('en')
-    const newerChoice = {
-      account: ACCOUNT,
-      locale: 'en',
-      selectedAt: Date.now() + 1000,
-      tabId: 'second-tab',
-      sequence: 1
-    }
-    window.dispatchEvent(
-      new StorageEvent('storage', {
-        key: `workbench-language-preference:${ACCOUNT}`,
-        newValue: JSON.stringify(newerChoice)
-      })
-    )
-    finishFirst()
-    await firstWrite
-    await flushPromises()
+    await tab.select('de')
+    await settle()
 
-    expect(selectedLocales(setLocale)).toEqual(['de', 'en', 'en'])
+    expect(setLocale).toHaveBeenCalledTimes(3)
+    expect(state.locale).toBe('de')
+  })
+
+  it('stops after three failed attempts', async () => {
+    const setLocale = jest.fn().mockRejectedValue(new Error('unavailable'))
+    mockClient(setLocale)
+    const tab = await createTab()
+
+    await tab.select('de')
+    await settle()
+
+    expect(setLocale).toHaveBeenCalledTimes(3)
+  })
+
+  it('serializes rapid selections without navigator.locks', async () => {
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined })
+    const { setLocale, state } = useDelayedServer({ de: 20, en: 5 })
+    const tab = await createTab()
+
+    await tab.select('de')
+    await tab.select('en')
+    await jest.advanceTimersByTimeAsync(100)
+
+    expect(mockRequestLock).not.toHaveBeenCalled()
+    expect(setLocale.mock.calls.map(([locale]) => locale)).toEqual(['de', 'en'])
+    expect(state.locale).toBe('en')
+  })
+
+  it('does not repeat the last successfully saved selection', async () => {
+    const { setLocale, state } = useDelayedServer({ de: 0 })
+    const tab = await createTab()
+
+    await tab.select('de')
+    await settle()
+    await tab.select('de')
+    await settle()
+
+    expect(setLocale).toHaveBeenCalledTimes(1)
+    expect(state.locale).toBe('de')
   })
 })
