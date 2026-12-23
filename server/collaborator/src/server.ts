@@ -47,7 +47,7 @@ export async function start (ctx: MeasureContext, config: Config, storageAdapter
   const retryCount = config.StorageRetryCount
   const retryInterval = config.StorageRetryInterval
 
-  ctx.info('Starting collaborator server', { config })
+  ctx.info('Starting collaborator server', { port })
 
   const app = express()
   app.use(cors())
