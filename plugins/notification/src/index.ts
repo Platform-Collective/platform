@@ -127,6 +127,7 @@ export interface NotificationTemplate {
   textTemplate: string
   htmlTemplate: string
   subjectTemplate: string
+  mailSubjectKind?: 'doc-updated' | 'issue-assigned'
 }
 
 /**

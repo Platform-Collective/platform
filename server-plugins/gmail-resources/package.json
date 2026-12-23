@@ -46,10 +46,12 @@
     "@hcengineering/gmail": "workspace:^0.7.0",
     "@hcengineering/notification": "workspace:^0.7.0",
     "@hcengineering/platform": "workspace:^0.7.20",
+    "@hcengineering/server-client": "workspace:^0.7.18",
     "@hcengineering/server-contact": "workspace:^0.7.0",
     "@hcengineering/server-core": "workspace:^0.7.19",
     "@hcengineering/server-notification": "workspace:^0.7.0",
     "@hcengineering/server-notification-resources": "workspace:^0.7.0",
+    "@hcengineering/server-token": "workspace:^0.7.18",
     "@hcengineering/tracker": "workspace:^0.7.0"
   }
 }

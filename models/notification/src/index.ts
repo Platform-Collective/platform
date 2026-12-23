@@ -889,7 +889,8 @@ export function generateClassNotificationTypes (
       templates: {
         textTemplate: '{body}',
         htmlTemplate: '<p>{body}</p><p>{link}</p>',
-        subjectTemplate: '{doc} updated'
+        subjectTemplate: '{doc} updated',
+        mailSubjectKind: 'doc-updated'
       },
       label: attribute.label
     }

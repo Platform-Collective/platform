@@ -30,10 +30,13 @@ import core, {
   TxProcessor,
   groupByArray,
   SocialIdType,
-  Domain
+  Domain,
+  systemAccountUuid
 } from '@hcengineering/core'
 import gmail, { Message } from '@hcengineering/gmail'
 import { TriggerControl } from '@hcengineering/server-core'
+import { getAccountClient } from '@hcengineering/server-client'
+import { generateToken } from '@hcengineering/server-token'
 import notification, {
   NotificationType,
   NOTIFICATION_PROVIDER_SUPPRESSIONS,
@@ -59,7 +62,7 @@ import { getEmployeeByAcc, getPerson } from '@hcengineering/server-contact'
 import { buildIssueMailContext } from './issue-mail-context'
 import { renderIssueMail } from './issue-mail-renderer'
 
-/** Optional, caller-supplied locale preferences for email rendering. */
+/** Locale preferences loaded from the account service for email rendering. */
 export interface NotificationMailControl extends TriggerControl {
   recipientMailLocales?: ReadonlyMap<AccountUuid, string>
 }
@@ -182,9 +185,9 @@ async function notifyByEmail (
     try {
       const context = await buildIssueMailContext(control, doc, message, senderName, data.user, language)
       if (context !== undefined) {
-        const template =
-          language === undefined ? undefined : control.modelDb.getObject(type)?.templates?.subjectTemplate
-        content = await renderIssueMail(context, content.subject, language, template)
+        const mailSubjectKind =
+          language === undefined ? undefined : control.modelDb.getObject(type)?.templates?.mailSubjectKind
+        content = await renderIssueMail(context, content.subject, language, mailSubjectKind)
       }
     } catch (err) {
       control.ctx.warn('Could not render issue mail context', { err })
@@ -317,6 +320,29 @@ function hasEmailProvider (n: InboxNotification, availableProviders: AvailablePr
   return providers?.find((p) => p === gmail.providers.EmailNotificationProvider) !== undefined
 }
 
+async function getRecipientMailLocales (
+  control: TriggerControl,
+  notifications: InboxNotification[]
+): Promise<ReadonlyMap<AccountUuid, string>> {
+  const locales = new Map<AccountUuid, string>()
+  const accountClient = getAccountClient(
+    generateToken(systemAccountUuid, control.workspace?.uuid, { service: 'workspace' })
+  )
+
+  await Promise.all(
+    [...new Set(notifications.map((notification) => notification.user))].map(async (account) => {
+      try {
+        const { locale } = await accountClient.getAccountInfo(account)
+        if (locale !== undefined) locales.set(account, locale)
+      } catch (err) {
+        control.ctx.warn('NotificationsHandler: could not read recipient locale', { user: account, err })
+      }
+    })
+  )
+
+  return locales
+}
+
 async function NotificationsHandler (
   txes: TxCreateDoc<InboxNotification>[],
   control: NotificationMailControl
@@ -386,6 +412,7 @@ async function NotificationsHandler (
     return []
   }
 
+  control.recipientMailLocales = await getRecipientMailLocales(control, notificationsWithEmail)
   const notificationsByDocId = groupByArray(notificationsWithEmail, (n) => n.objectId)
 
   await Promise.all(

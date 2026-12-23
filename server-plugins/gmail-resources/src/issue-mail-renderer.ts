@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import notification from '@hcengineering/notification'
+import notification, { type NotificationTemplate } from '@hcengineering/notification'
 import { translate } from '@hcengineering/platform'
 import type { Content } from '@hcengineering/server-notification-resources'
 import tracker from '@hcengineering/tracker'
@@ -22,7 +22,7 @@ export async function renderIssueMail (
   context: IssueMailContext,
   subject: string,
   locale?: string,
-  subjectTemplate?: string
+  mailSubjectKind?: NotificationTemplate['mailSubjectKind']
 ): Promise<Content> {
   const heading = `${context.identifier} · ${context.title}`
   const event = context.actor === '' ? context.event : `${context.event} · ${context.actor}`
@@ -59,11 +59,10 @@ export async function renderIssueMail (
     text.push('', `${open}: ${link}`)
     html.push(`<p><a href="${escapeMailHtml(link)}">${escapeMailHtml(open)}</a></p>`)
   }
-  // Recognize the complete built-in patterns so custom subject wording is preserved.
   if (locale !== undefined) {
-    if (subjectTemplate === '{doc} updated') {
+    if (mailSubjectKind === 'doc-updated') {
       subject = `${heading} · ${context.event}`
-    } else if (subjectTemplate === '{doc} was assigned to you') {
+    } else if (mailSubjectKind === 'issue-assigned') {
       const assigned = await translate(tracker.string.IssueAssignedToYou, {}, locale)
       subject = `${heading} · ${assigned}`
     }
