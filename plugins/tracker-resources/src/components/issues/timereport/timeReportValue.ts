@@ -25,7 +25,10 @@ export function parseTimeReportValue (
   hourUnits: string[] = [],
   minuteUnits: string[] = []
 ): number | undefined {
-  let text = (input ?? '').trim().toLowerCase().replace(/(\d),(?=\d)/g, '$1.')
+  let text = (input ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/(\d),(?=\d)/g, '$1.')
   let sign = 1
   if (text.startsWith('-')) {
     sign = -1
