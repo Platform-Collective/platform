@@ -908,7 +908,7 @@ describe('NotificationsHandler', () => {
     await resources.trigger.NotificationsHandler([tx], makeBasicControl([tx]))
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(mockGetContentByTemplate.mock.calls[0][6]).toBeUndefined()
+    expect(mockGetContentByTemplate.mock.calls[0][7]).toBeUndefined()
   })
 
   it('sends email with default preferences when a locale lookup rejects', async () => {
@@ -921,7 +921,7 @@ describe('NotificationsHandler', () => {
     await resources.trigger.NotificationsHandler([tx], makeBasicControl([tx]))
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(mockGetContentByTemplate.mock.calls[0][6]).toBeUndefined()
+    expect(mockGetContentByTemplate.mock.calls[0][7]).toBeUndefined()
   })
 
   it('sends with available preferences when another recipient lookup stalls', async () => {
@@ -951,9 +951,10 @@ describe('NotificationsHandler', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const languages = new Map(
-      mockGetContentByTemplate.mock.calls.map((call) => [call[5].user as AccountUuid, call[6] as string | undefined])
+      mockGetContentByTemplate.mock.calls.map((call) => [call[5].user as AccountUuid, call[7] as string | undefined])
     )
     expect(languages.get(RECIPIENT)).toBe('de')
+    expect(languages.has(SECOND_RECIPIENT)).toBe(true)
     expect(languages.get(SECOND_RECIPIENT)).toBeUndefined()
   })
 
