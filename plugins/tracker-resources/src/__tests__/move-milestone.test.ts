@@ -45,7 +45,12 @@ async function settle (): Promise<void> {
 /** Mount the real dialog and its replacement list; only the shared controls and services are substituted. */
 async function openMove (
   milestones: TestDoc[],
-  options: { validate?: () => void, collect?: () => Array<typeof parent>, read?: () => Promise<void> } = {}
+  options: {
+    validate?: () => void
+    collect?: () => Array<typeof parent>
+    read?: () => Promise<void>
+    selected?: typeof parent
+  } = {}
 ): Promise<{
   selectProject: (id: string) => Promise<void>
   click: (selector: string, index?: number) => Promise<void>
@@ -220,7 +225,7 @@ async function openMove (
   const Move = load(besideTest('../components/issues/Move.svelte')).default as ComponentConstructor
   const target = document.createElement('div')
   document.body.append(target)
-  mounted.push(new Move({ target, props: { selected: parent } }))
+  mounted.push(new Move({ target, props: { selected: options.selected ?? parent } }))
   await settle()
 
   return {
@@ -351,14 +356,26 @@ it('lets a single issue differ from the choice for all issues', async () => {
   expect(dialog.moved()).toEqual({ child: { milestone: null }, parent: { milestone: 'first-other' } })
 })
 
-it('asks for a milestone when the original attributes are kept', async () => {
-  const dialog = await openMove([release])
+it('moves with original attributes after choosing a replacement for an unmatched milestone', async () => {
+  const dialog = await openMove([release, firstOther])
   await dialog.selectProject('first')
   await dialog.click('.keep-original')
 
   expect(dialog.choices()).toEqual(['Not selected'])
-  await dialog.submit()
+  expect(dialog.canSave()).toBe(false)
+  expect(await dialog.submit()).toMatchObject({ status: { code: 'SelectReplacement' } })
   expect(dialog.move).not.toHaveBeenCalled()
+
+  await dialog.click('.choice', REPLACEMENT)
+  dialog.popups[0].close('first-other')
+  await settle()
+  expect(dialog.canSave()).toBe(true)
+  expect(await dialog.submit()).toBeUndefined()
+
+  expect(dialog.moved()).toEqual({
+    parent: { milestone: 'first-other' },
+    child: { milestone: 'first-other' }
+  })
 })
 
 it('clears the milestone when moving into a project created from the dialog', async () => {
@@ -507,12 +524,14 @@ it('drops a parent that stays behind and keeps one that joins the move before a 
 
 it('detaches a sub-issue whose parent is not moved', async () => {
   const dialog = await openMove([release, firstRelease], {
-    collect: () => [{ ...child, attachedTo: 'stays-behind' }, parent]
+    selected: child,
+    collect: () => [child]
   })
   await dialog.selectProject('first')
 
-  await dialog.submit()
+  expect(await dialog.submit()).toBeUndefined()
 
-  expect(dialog.moved()?.child).toMatchObject({ attachedTo: 'no-parent', attachedToClass: 'Issue' })
-  expect(dialog.moved()?.parent).not.toHaveProperty('attachedTo')
+  expect(dialog.moved()).toEqual({
+    child: { milestone: 'first-release', attachedTo: 'no-parent', attachedToClass: 'Issue' }
+  })
 })
