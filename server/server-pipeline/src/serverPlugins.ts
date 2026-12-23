@@ -29,6 +29,7 @@ import { serverTrainingId } from '@hcengineering/server-training'
 import { serverViewId } from '@hcengineering/server-view'
 import { serverAiBotId } from '@hcengineering/server-ai-bot'
 import { serverProcessId } from '@hcengineering/server-process'
+import { serverRatingId } from '@hcengineering/server-rating'
 import { registerExtraServerPlugins } from './extra'
 
 export function registerServerPlugins (): void {
@@ -62,5 +63,6 @@ export function registerServerPlugins (): void {
   addLocation(serverGithubId, () => import('@hcengineering/server-github-resources'))
   addLocation(serverAiBotId, () => import('@hcengineering/server-ai-bot-resources'))
   addLocation(serverProcessId, () => import('@hcengineering/server-process-resources'))
+  addLocation(serverRatingId, () => import('@hcengineering/server-rating-resources'))
   registerExtraServerPlugins()
 }
