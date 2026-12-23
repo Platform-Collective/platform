@@ -57,10 +57,7 @@ export class MessageSearch {
     const last = this.state.messages[this.state.messages.length - 1]
     if (last?.createdOn === undefined) return this.query
     const cursor: DocumentQuery<ChatMessage> = {
-      $or: [
-        { createdOn: { $lt: last.createdOn } },
-        { createdOn: last.createdOn, _id: { $lt: last._id } }
-      ]
+      $or: [{ createdOn: { $lt: last.createdOn } }, { createdOn: last.createdOn, _id: { $lt: last._id } }]
     }
     return { ...this.query, $and: [...(this.query.$and ?? []), cursor] }
   }

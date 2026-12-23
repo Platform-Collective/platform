@@ -17,10 +17,7 @@ const query: DocumentQuery<ChatMessage> = {
   createdBy: { $in: ['sender' as PersonId] }
 }
 interface CursorQuery {
-  $or: [
-    { createdOn: { $lt: number } },
-    { createdOn: number, _id: { $lt: string } }
-  ]
+  $or: [{ createdOn: { $lt: number } }, { createdOn: number, _id: { $lt: string } }]
 }
 const deferred = <T> (): { promise: Promise<T>, resolve: (value: T) => void, reject: (error: Error) => void } => {
   let resolve!: (value: T) => void
