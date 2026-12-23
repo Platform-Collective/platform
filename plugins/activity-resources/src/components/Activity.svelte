@@ -29,10 +29,7 @@
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
   import { getActivityNewestFirst, getMessageFromLoc, getSpace } from '../utils'
   import ActivityMessagePresenter from './activity-message/ActivityMessagePresenter.svelte'
-  import {
-    createActivityRepliesController,
-    setActivityRepliesController
-  } from './activity-message/activity-replies'
+  import { createActivityRepliesController, setActivityRepliesController } from './activity-message/activity-replies'
   import ActivityExtensionComponent from './ActivityExtension.svelte'
   import ActivityFilter from './ActivityFilter.svelte'
   import { Analytics } from '@hcengineering/analytics'

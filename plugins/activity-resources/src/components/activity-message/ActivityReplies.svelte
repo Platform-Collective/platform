@@ -6,11 +6,7 @@
 
   import activityResources from '../../plugin'
 
-  import {
-    emptyActivityReplies,
-    getActivityRepliesController,
-    getActivityRepliesPreview
-  } from './activity-replies'
+  import { emptyActivityReplies, getActivityRepliesController, getActivityRepliesPreview } from './activity-replies'
   import ActivityMessagePresenter from './ActivityMessagePresenter.svelte'
 
   export let message: ActivityMessage

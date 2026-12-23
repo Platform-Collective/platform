@@ -20,7 +20,7 @@ function comment (_id: string): Ref<ActivityMessage> {
   return _id as Ref<ActivityMessage>
 }
 
-function createQueryDouble(): { query: LiveQuery, queryFn: jest.Mock, unsubscribe: jest.Mock } {
+function createQueryDouble (): { query: LiveQuery, queryFn: jest.Mock, unsubscribe: jest.Mock } {
   const queryFn = jest.fn()
   const unsubscribe = jest.fn()
   const query = { query: queryFn, unsubscribe } as unknown as LiveQuery
