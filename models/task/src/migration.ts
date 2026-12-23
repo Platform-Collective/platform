@@ -574,7 +574,7 @@ export const taskOperation: MigrateOperation = {
             DOMAIN_TASK,
             {
               _class: { $in: client.hierarchy.getDescendants(task.class.Task) },
-              status: { $nin: statuses.map((it) => it._id) },
+              status: { $nin: statuses.map((it) => it._id), $exists: true },
               isDone: true
             },
             {

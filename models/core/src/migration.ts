@@ -1044,6 +1044,6 @@ async function retry<T> (retries: number, op: () => Promise<T>): Promise<T> {
 async function cleanOldModel (client: MigrationClient): Promise<void> {
   await client.deleteMany(DOMAIN_MODEL_TX, {
     modifiedBy: core.account.System,
-    objectClass: { $nin: ['core:class:Account', 'contact:class:PersonAccount'] }
+    objectClass: { $nin: ['core:class:Account', 'contact:class:PersonAccount'], $exists: true }
   })
 }
