@@ -80,6 +80,7 @@
   let sending = false
 
   async function sendMsg(): Promise<void> {
+    if (sending) return
     sending = true
     try {
       const templateProvider = (await getResource(templates.function.GetTemplateDataProvider))()
@@ -315,7 +316,7 @@
             label={plugin.string.Send}
             size={'small'}
             kind={'primary'}
-            disabled={channels.length === 0 || isEmptyMarkup(content)}
+            disabled={sending || channels.length === 0 || isEmptyMarkup(content)}
             on:click={sendMsg}
           />
         {/if}
