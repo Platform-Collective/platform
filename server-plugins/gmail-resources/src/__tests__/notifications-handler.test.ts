@@ -49,6 +49,7 @@ const mockGetNotificationProviderControl = jest.fn()
 const mockGetReceiversInfo = jest.fn()
 const mockGetEmployeeByAcc = jest.fn()
 const mockGetPerson = jest.fn()
+const mockGetAccountClient = jest.fn()
 const mockGetAccountInfo = jest.fn()
 
 jest.mock('@hcengineering/platform', () => ({
@@ -63,7 +64,7 @@ jest.mock('@hcengineering/server-contact', () => ({
 
 jest.mock(
   '@hcengineering/server-client',
-  () => ({ getAccountClient: () => ({ getAccountInfo: mockGetAccountInfo }) }),
+  () => ({ getAccountClient: (...args: unknown[]) => mockGetAccountClient(...args) }),
   { virtual: true }
 )
 
@@ -127,6 +128,21 @@ function makeNotification (id: string, type: string): TxCreateDoc<InboxNotificat
   )
 }
 
+function makeBasicControl (txs: Array<TxCreateDoc<InboxNotification>>): TriggerControl {
+  return {
+    ctx: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
+    contextCache: new Map([[CACHE_KEY, new Map(txs.map((tx) => [tx.objectId, [gmail.providers.EmailNotificationProvider]]))]]),
+    lowLevel: {
+      rawFindAll: jest.fn(async (_domain: string, query: Record<string, unknown>) => [
+        { value: query.attachedTo === RECIPIENT ? EMAIL : SECOND_EMAIL }
+      ])
+    },
+    findAll: jest.fn().mockResolvedValue([{ _id: ISSUE, _class: core.class.Doc }]),
+    hierarchy: { isDerived: (clazz: unknown, parent: unknown) => clazz === parent },
+    modelDb: { getObject: jest.fn() }
+  } as unknown as TriggerControl
+}
+
 addStringsLoader(notificationId, async (language) => (language === 'de' ? notificationDe : notificationEn))
 addStringsLoader(trackerId, async (language) => (language === 'de' ? trackerDe : trackerEn))
 
@@ -144,11 +160,13 @@ describe('NotificationsHandler', () => {
     mockGetReceiversInfo.mockReset().mockResolvedValue([{ account: RECIPIENT, socialIds: ['recipient-social'] }])
     mockGetEmployeeByAcc.mockReset().mockResolvedValue({ _id: 'employee' })
     mockGetPerson.mockReset().mockResolvedValue(undefined)
+    mockGetAccountClient.mockReset().mockReturnValue({ getAccountInfo: mockGetAccountInfo })
     mockGetAccountInfo.mockReset().mockResolvedValue({})
   })
 
   afterEach(() => {
     globalThis.fetch = originalFetch
+    jest.useRealTimers()
   })
 
   it('mails only the cascade summary when the due-date provider decision is cached without email', async () => {
@@ -618,6 +636,7 @@ describe('NotificationsHandler', () => {
 
         subjectTemplate = assignment ? '{doc} assignment wording changed' : '{doc} update wording changed'
         fetchMock.mockClear()
+        control.contextCache.clear()
         await notify([tx], control)
         expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).subject).toContain(
           assignment ? 'Ihnen zugewiesen' : 'Vorgang aktualisiert'
@@ -631,12 +650,14 @@ describe('NotificationsHandler', () => {
           html: '<p>Custom body</p>'
         })
         fetchMock.mockClear()
+        control.contextCache.clear()
         await notify([tx], control)
         expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).subject).toBe(subjectTemplate)
 
         for (const locale of ['', 'fr', 'de_DE', undefined]) {
           mockGetAccountInfo.mockResolvedValue({ locale })
           fetchMock.mockClear()
+          control.contextCache.clear()
           await notify([tx], control)
           expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
             subject: type,
@@ -666,6 +687,7 @@ describe('NotificationsHandler', () => {
           body: notification.string.MailIssueCommented
         })
         mockGetAccountInfo.mockResolvedValue({ locale: 'de' })
+        control.contextCache.clear()
         await notify([tx], {
           ...control,
           workspace: { ...control.workspace, url: 'workspace' },
@@ -871,6 +893,98 @@ describe('NotificationsHandler', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(mockGetAllowedProviders).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends email with default preferences when account client setup fails', async () => {
+    const tx = makeNotification('locale-setup-failure', DUE_DATE_TYPE)
+    mockGetAccountClient.mockImplementation(() => {
+      throw new Error('Missing account endpoint')
+    })
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler([tx], makeBasicControl([tx]))
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(mockGetContentByTemplate.mock.calls[0][6]).toBeUndefined()
+  })
+
+  it('sends email with default preferences when a locale lookup rejects', async () => {
+    const tx = makeNotification('locale-rejection', DUE_DATE_TYPE)
+    mockGetAccountInfo.mockRejectedValue(new Error('Account service unavailable'))
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler([tx], makeBasicControl([tx]))
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(mockGetContentByTemplate.mock.calls[0][6]).toBeUndefined()
+  })
+
+  it('sends with available preferences when another recipient lookup stalls', async () => {
+    const first = makeNotification('locale-success', DUE_DATE_TYPE)
+    const second = makeNotification('locale-stalled', DUE_DATE_TYPE)
+    second.attributes = { ...second.attributes, user: SECOND_RECIPIENT }
+    const recipients = [RECIPIENT, SECOND_RECIPIENT]
+    mockGetReceiversInfo.mockResolvedValue(recipients.map((account) => ({ account, socialIds: [`${account}-social`] })))
+    mockGetEmployeeByAcc.mockImplementation(async (_control: unknown, account: AccountUuid) => ({ _id: account }))
+    mockGetAccountInfo.mockImplementation(async (account: AccountUuid, signal?: AbortSignal) => {
+      if (account === RECIPIENT) return { locale: 'de' }
+      return await new Promise((resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      })
+    })
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+    jest.useFakeTimers()
+
+    const resources = await gmailResources()
+    const notificationPromise = resources.trigger.NotificationsHandler(
+      [first, second],
+      makeBasicControl([first, second])
+    )
+    await jest.advanceTimersByTimeAsync(3000)
+    await notificationPromise
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const languages = new Map(
+      mockGetContentByTemplate.mock.calls.map((call) => [call[5].user as AccountUuid, call[6] as string | undefined])
+    )
+    expect(languages.get(RECIPIENT)).toBe('de')
+    expect(languages.get(SECOND_RECIPIENT)).toBeUndefined()
+  })
+
+  it('bounds concurrent locale lookups and reuses fresh cached results', async () => {
+    const recipients = [RECIPIENT, ...Array.from({ length: 5 }, (_, index) => `account-${index}` as AccountUuid)]
+    const txs = recipients.map((account, index) => {
+      const tx = makeNotification(`locale-cache-${index}`, DUE_DATE_TYPE)
+      tx.attributes = { ...tx.attributes, user: account }
+      return tx
+    })
+    mockGetReceiversInfo.mockResolvedValue(recipients.map((account) => ({ account, socialIds: [`${account}-social`] })))
+    mockGetEmployeeByAcc.mockImplementation(async (_control: unknown, account: AccountUuid) => ({ _id: account }))
+    let active = 0
+    let maximumActive = 0
+    mockGetAccountInfo.mockImplementation(async () => {
+      active++
+      maximumActive = Math.max(maximumActive, active)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      active--
+      return { locale: 'en' }
+    })
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' })
+    globalThis.fetch = fetchMock
+    const control = makeBasicControl(txs)
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler(txs, control)
+    await resources.trigger.NotificationsHandler(txs, control)
+
+    expect(maximumActive).toBeLessThanOrEqual(4)
+    expect(mockGetAccountInfo).toHaveBeenCalledTimes(recipients.length)
+    expect(fetchMock).toHaveBeenCalledTimes(recipients.length * 2)
   })
 
   it('keeps a settings denial for an unmarked notification', async () => {

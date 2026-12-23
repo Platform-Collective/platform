@@ -330,25 +330,83 @@ function hasEmailProvider (n: InboxNotification, availableProviders: AvailablePr
   return providers?.find((p) => p === gmail.providers.EmailNotificationProvider) !== undefined
 }
 
+const RECIPIENT_LOCALE_CACHE_KEY = 'gmail:recipient-mail-locales'
+const RECIPIENT_LOCALE_CACHE_TTL_MS = 30_000
+const RECIPIENT_LOCALE_LOOKUP_TIMEOUT_MS = 3000
+const RECIPIENT_LOCALE_LOOKUP_CONCURRENCY = 4
+
+interface RecipientLocaleCacheEntry {
+  locale?: string
+  expiresAt: number
+}
+
 async function getRecipientMailLocales (
   control: TriggerControl,
   notifications: InboxNotification[]
 ): Promise<ReadonlyMap<AccountUuid, string>> {
   const locales = new Map<AccountUuid, string>()
-  const accountClient = getAccountClient(
-    generateToken(systemAccountUuid, control.workspace?.uuid, { service: 'workspace' })
+  const cache =
+    (control.contextCache.get(RECIPIENT_LOCALE_CACHE_KEY) as Map<AccountUuid, RecipientLocaleCacheEntry> | undefined) ??
+    new Map<AccountUuid, RecipientLocaleCacheEntry>()
+  control.contextCache.set(RECIPIENT_LOCALE_CACHE_KEY, cache)
+
+  const pending: AccountUuid[] = []
+  for (const account of new Set(notifications.map((notification) => notification.user))) {
+    const cached = cache.get(account)
+    if (cached !== undefined && cached.expiresAt > Date.now()) {
+      if (cached.locale !== undefined) locales.set(account, cached.locale)
+    } else {
+      cache.delete(account)
+      pending.push(account)
+    }
+  }
+  if (pending.length === 0) return locales
+
+  let accountClient: ReturnType<typeof getAccountClient>
+  try {
+    accountClient = getAccountClient(
+      generateToken(systemAccountUuid, control.workspace?.uuid, { service: 'workspace' })
+    )
+  } catch (err) {
+    control.ctx.warn('NotificationsHandler: could not initialize recipient locale lookup', { err })
+    return locales
+  }
+
+  const abortController = new AbortController()
+  let nextAccount = 0
+  const workers = Array.from(
+    { length: Math.min(RECIPIENT_LOCALE_LOOKUP_CONCURRENCY, pending.length) },
+    async () => {
+      while (!abortController.signal.aborted && nextAccount < pending.length) {
+        const account = pending[nextAccount++]
+        try {
+          const { locale } = await accountClient.getAccountInfo(account, abortController.signal)
+          if (abortController.signal.aborted) return
+          cache.set(account, { locale, expiresAt: Date.now() + RECIPIENT_LOCALE_CACHE_TTL_MS })
+          if (locale !== undefined) locales.set(account, locale)
+        } catch (err) {
+          cache.delete(account)
+          if (!abortController.signal.aborted) {
+            control.ctx.warn('NotificationsHandler: could not read recipient locale', { user: account, err })
+          }
+        }
+      }
+    }
   )
 
-  await Promise.all(
-    [...new Set(notifications.map((notification) => notification.user))].map(async (account) => {
-      try {
-        const { locale } = await accountClient.getAccountInfo(account)
-        if (locale !== undefined) locales.set(account, locale)
-      } catch (err) {
-        control.ctx.warn('NotificationsHandler: could not read recipient locale', { user: account, err })
-      }
-    })
-  )
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<void>((resolve) => {
+    timeout = setTimeout(() => {
+      abortController.abort()
+      resolve()
+    }, RECIPIENT_LOCALE_LOOKUP_TIMEOUT_MS)
+  })
+  try {
+    await Promise.race([Promise.all(workers), deadline])
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout)
+    abortController.abort()
+  }
 
   return locales
 }
