@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { AvatarInfo, AvatarType, Person } from '@hcengineering/contact'
-import type { Blob as PlatformBlob, Ref } from '@hcengineering/core'
+import type { Blob as PlatformBlob, Data, Ref } from '@hcengineering/core'
 import { compile, preprocess } from 'svelte/compiler'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
@@ -22,7 +22,7 @@ interface EmployeeClient {
 interface CreateEmployeeHarness {
   client: EmployeeClient
   save: () => Promise<void>
-  selectAvatar: (avatar: AvatarInfo) => void
+  selectAvatar: (avatar: Data<AvatarInfo>) => void
 }
 
 interface ComponentExports {
@@ -196,7 +196,7 @@ function renderCreateEmployee (existing?: Person): CreateEmployeeHarness {
   return {
     client,
     save,
-    selectAvatar: (info: AvatarInfo) => {
+    selectAvatar: (info: Data<AvatarInfo>) => {
       const setEditor = avatar.bindings.this
       if (setEditor === undefined) throw new Error('Avatar editor binding was not compiled')
       setEditor({ createAvatar: async () => await Promise.resolve(info) } as never)
