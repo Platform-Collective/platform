@@ -20,18 +20,15 @@
     FindOptions,
     RateLimiter,
     Ref,
-    SortingQuery,
     Space,
-    Status,
     mergeQueries
   } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
-  import task from '@hcengineering/task'
+  import task, { type Project, type ProjectType } from '@hcengineering/task'
   import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
-  import { BuildModelKey, OrderOption, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
+  import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher, onDestroy } from 'svelte'
-  import { getOrderBySorting } from '../../order-by-sorting'
   import { SelectionFocusProvider } from '../../selection'
   import { statusStore } from '../../status'
   import { claimResultCountOwner, releaseResultCountOwner, setResultCount } from '../../stores'
@@ -105,46 +102,35 @@
 
   $: orderBy = viewOptions.orderBy
 
-  // Use the configured presenter order when a status sort has project context.
-  let orderSort: SortingQuery<Doc> | undefined
-  let orderSortReady = false
-  let orderSortRequest = 0
-  const updateOrderBySorting = reduceCalls(async function (
-    request: number,
-    _class: Ref<Class<Doc>>,
-    orderBy: OrderOption | undefined,
-    space: Ref<Space> | undefined,
-    statuses: Status[],
-    statusesReady: boolean
-  ) {
-    if (request !== orderSortRequest) return
-    if (orderBy === undefined || (orderBy[0] === 'status' && space === undefined)) {
-      orderSort = undefined
-      orderSortReady = true
-      return
-    }
-    const sort = await getOrderBySorting(client, _class, orderBy, space, statuses, statusesReady)
-    if (request !== orderSortRequest || sort === undefined) return
-    orderSort = typeof sort[orderBy[0]] === 'object' ? sort : undefined
-    orderSortReady = true
-  })
-  $: {
-    const request = ++orderSortRequest
-    orderSortReady = false
-    void updateOrderBySorting(request, _class, orderBy, space, $statusStore.array, $statusStore.ready)
-  }
-
   const docsQuery = createQuery()
   const docsQuerySlow = createQuery()
 
   let configOptions: FindOptions<Doc> | undefined
   $: lookup = buildConfigLookup(client.getHierarchy(), _class, config, options?.lookup)
   $: configOptions = options
-  // Use the shared workflow ranking when no project-specific rules apply.
+  const projectTypeQuery = createQuery()
+  let projectType: ProjectType | undefined
+  let projectTypeReady = false
+  $: if (orderBy?.[0] === 'status' && space !== undefined) {
+    projectTypeReady = false
+    projectTypeQuery.query(
+      task.class.Project,
+      { _id: space as Ref<Project> },
+      (res) => {
+        projectType = res?.$lookup?.type
+        projectTypeReady = true
+      },
+      { lookup: { type: task.class.ProjectType } }
+    )
+  } else {
+    projectTypeQuery.unsubscribe()
+    projectType = undefined
+    projectTypeReady = true
+  }
+
   const workflowQuery = createQuery()
   let workflows: StatusSortModel['workflows'] | undefined
-  $: sortByWorkflow = orderBy?.[0] === 'status' && (space === undefined || (orderSortReady && orderSort === undefined))
-  $: if (sortByWorkflow) {
+  $: if (orderBy?.[0] === 'status' && space === undefined) {
     workflowQuery.query(task.class.TaskType, {}, (res) => {
       workflows = res.map((it) => it.statuses)
     })
@@ -152,17 +138,24 @@
     workflowQuery.unsubscribe()
     workflows = undefined
   }
+
   let statusSortModel: StatusSortModel | undefined
   $: statusSortModel =
-    sortByWorkflow && workflows !== undefined
+    orderBy?.[0] === 'status' &&
+    $statusStore.ready &&
+    (space === undefined ? workflows !== undefined : projectTypeReady)
       ? {
-          statuses: $statusStore.array,
+          statuses:
+            projectType === undefined
+              ? $statusStore.array
+              : $statusStore.array.filter((status) => projectType?.statuses.some((it) => it._id === status._id)),
           categories: client.getModel().findAllSync(core.class.StatusCategory, {}),
-          workflows
+          workflows:
+            space === undefined ? (workflows ?? []) : [(projectType?.statuses ?? []).map((status) => status._id)]
         }
       : undefined
 
-  $: sortReady = orderSortReady && (!sortByWorkflow || ($statusStore.ready && statusSortModel !== undefined))
+  $: sortReady = orderBy?.[0] !== 'status' || statusSortModel !== undefined
   let resultOptions: FindOptions<Doc> | undefined
   $: if (sortReady) {
     resultOptions = getListSortOptions(
@@ -171,7 +164,7 @@
       {
         ...configOptions,
         ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
-        ...(orderBy !== undefined ? { sort: orderSort ?? getListSorting(hierarchy, _class, orderBy) } : {})
+        ...(orderBy !== undefined ? { sort: getListSorting(hierarchy, _class, orderBy) } : {})
       },
       statusSortModel
     )
