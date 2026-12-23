@@ -160,39 +160,27 @@ describe('filter persistence', () => {
     expect(storage.getItem(key)).toBe(JSON.stringify(filters))
   })
 
-  it('restores the browser draft when a saved-view edit is reverted', () => {
+  it('restores the saved filters on reopen after discarding its browser draft', () => {
     const draft = [{ ...filters[0], value: ['draft'] }]
     const intermediate = [{ ...filters[0], value: ['intermediate'] }]
     const storage = createStorage()
+    const restore = jest.fn()
+    const persistence = createFilterPersistence(storage, restore)
+    const savedKey = makeFilterStorageKey({ ...location, query: { filterViewId: 'A' } }, 'issue')
     storage.setItem(key, JSON.stringify(draft))
-    const persistence = createFilterPersistence(storage, jest.fn())
-    persistence.load(key, true)
-    persistence.save(key, intermediate, false)
-    expect(storage.getItem(key)).toBe(JSON.stringify(intermediate))
-
-    persistence.revert(key)
+    persistence.load(savedKey, true)
+    persistence.load(savedKey, JSON.stringify(filters))
+    expect(restore).toHaveBeenLastCalledWith(filters)
+    persistence.save(savedKey, intermediate, false)
+    expect(storage.getItem(savedKey)).toBe(JSON.stringify(intermediate))
     expect(storage.getItem(key)).toBe(JSON.stringify(draft))
 
-    const restore = jest.fn()
+    persistence.revert(savedKey)
+    expect(storage.getItem(savedKey)).toBeNull()
+    createFilterPersistence(storage, restore).load(savedKey, JSON.stringify(filters))
+    expect(restore).toHaveBeenLastCalledWith(filters)
     createFilterPersistence(storage, restore).load(key, false)
     expect(restore).toHaveBeenLastCalledWith(draft)
-  })
-
-  it.each([true, false])('keeps a newer browser draft from another controller on revert (initial draft: %s)', (hasDraft) => {
-    const draft = [{ ...filters[0], value: ['draft'] }]
-    const intermediate = [{ ...filters[0], value: ['intermediate'] }]
-    const newer = [{ ...filters[0], value: ['newer'] }]
-    const storage = createStorage()
-    if (hasDraft) storage.setItem(key, JSON.stringify(draft))
-    const first = createFilterPersistence(storage, jest.fn())
-    first.load(key, true)
-    first.save(key, intermediate, false)
-    const second = createFilterPersistence(storage, jest.fn())
-    second.load(key, true)
-    second.save(key, newer, false)
-
-    first.revert(key)
-    expect(storage.getItem(key)).toBe(JSON.stringify(newer))
   })
 
   it('preserves a newer ordinary draft through a second saved-view edit and revert', () => {

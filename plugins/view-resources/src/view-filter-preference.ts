@@ -99,14 +99,10 @@ export function createViewFilterStorage (
         consumeLegacy(legacyKey)
       })
     },
-    async revert ({ key, legacyKey }, expected, original) {
-      await serialize(client.client, operationKey(key, legacyKey), async () => {
+    async remove ({ key }) {
+      await serialize(client.client, scopeFor(key), async () => {
         const current = await find(key)
-        if (current?.filters !== expected) return
-        const value = await original
-        if (value === null) return
-        const filters = value ?? '[]'
-        if (current.filters !== filters) await client.update(current, { filters })
+        if (current !== undefined) await client.remove(current)
       })
     }
   }

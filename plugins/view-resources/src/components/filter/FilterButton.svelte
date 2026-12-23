@@ -66,15 +66,21 @@
   $: if (_class !== undefined) {
     const override = takeNavigationFilters($resolvedLocationStore, _class, $navigationFilterStore)
     if (override !== undefined) selectedFilterStore.set(undefined)
+    const location = $resolvedLocationStore
+    const savedViewId = location.query?.filterViewId
+    const selected = $selectedFilterStore
     const savedView =
-      $resolvedLocationStore.query?.filterViewId != null ||
-      isSavedFilterLocation($selectedFilterStore, $resolvedLocationStore)
-    const legacyKey = getFilterKey(_class, $resolvedLocationStore)
-    legacy?.load(legacyKey, savedView, override, JSON.stringify($resolvedLocationStore.path))
+      savedViewId == null
+        ? false
+        : selected?._id === savedViewId && isSavedFilterLocation(selected, location)
+          ? selected.filters
+          : true
+    const legacyKey = getFilterKey(_class, location)
+    legacy?.load(legacyKey, savedView, override, JSON.stringify(location.path))
     draft?.enter(
       {
-        key: viewFilterKey($resolvedLocationStore, _class, space, draftView),
-        legacyKey: migrateLegacyDraft ? legacyKey : undefined
+        key: viewFilterKey(location, _class, space, draftView),
+        legacyKey: migrateLegacyDraft && savedViewId == null ? legacyKey : undefined
       },
       savedView,
       override
@@ -84,9 +90,13 @@
   onDestroy(
     onFilterEdit((filters) => {
       if (_class === undefined) return
-      const legacyKey = getFilterKey(_class)
-      const draftKey = viewFilterKey($resolvedLocationStore, _class, space, draftView)
-      if (isUnchangedSavedView($selectedFilterStore, $resolvedLocationStore, filters)) {
+      const location = $resolvedLocationStore
+      const savedViewId = location.query?.filterViewId
+      const selected = $selectedFilterStore
+      if (savedViewId != null && (selected?._id !== savedViewId || !isSavedFilterLocation(selected, location))) return
+      const legacyKey = getFilterKey(_class, location)
+      const draftKey = viewFilterKey(location, _class, space, draftView)
+      if (savedViewId != null && isUnchangedSavedView(selected, location, filters)) {
         legacy?.revert(legacyKey)
         draft?.revert(draftKey)
         return

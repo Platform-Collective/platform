@@ -29,6 +29,7 @@ function fixture (
   documents: Map<Ref<ViewFilterPreference>, ViewFilterPreference>
 } {
   const documents = new Map<Ref<ViewFilterPreference>, ViewFilterPreference>()
+  let nextId = 0
 
   function find (query: PreferenceQuery): ViewFilterPreference | undefined {
     return [...documents.values()].find(
@@ -57,7 +58,7 @@ function fixture (
               },
               commit: async () => {
                 if (find(query) !== undefined) return { result: false }
-                const id = `preference-${documents.size}` as Ref<ViewFilterPreference>
+                const id = `preference-${nextId++}` as Ref<ViewFilterPreference>
                 const doc: ViewFilterPreference = {
                   _id: id,
                   _class: view.class.ViewFilterPreference,
@@ -166,109 +167,37 @@ describe('server filter preferences', () => {
     }
   })
 
-  it('restores the original draft before a normal view reads after a revert', async () => {
+  it('orders a clear after a queued removal while the saved draft is loading', async () => {
     let release = (): void => {}
+    let start = (): void => {}
     const blocked = new Promise<void>((resolve) => {
       release = resolve
     })
-    let markStarted = (): void => {}
     const started = new Promise<void>((resolve) => {
-      markStarted = resolve
+      start = resolve
     })
     let delay = false
-    let first = true
     const { profile } = fixture(async () => {}, async () => {
-      if (delay && first) {
-        first = false
-        markStarted()
-        await blocked
-      }
+      if (!delay) return
+      delay = false
+      start()
+      await blocked
     })
     const storage = profile(user)
-    await storage.write(scope, value)
-    delay = true
-    const restore = jest.fn()
-    const draft = createViewFilterDraft(storage, restore, jest.fn())
-
-    try {
-      draft.enter(scope, true)
-      draft.edit(scope.key, [])
-      await started
-      draft.revert(scope.key)
-      draft.enter(scope, false)
-      release()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(await storage.read(scope)).toBe(value)
-      expect(restore).toHaveBeenLastCalledWith([{ index: 1 }])
-    } finally {
-      release()
-      draft.dispose()
-    }
-  })
-
-  it('keeps a later clear behind a revert while the original read is pending', async () => {
-    let release = (): void => {}
-    const blocked = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    let markStarted = (): void => {}
-    const started = new Promise<void>((resolve) => {
-      markStarted = resolve
-    })
-    let delay = false
-    let first = true
-    const { profile } = fixture(async () => {}, async () => {
-      if (delay && first) {
-        first = false
-        markStarted()
-        await blocked
-      }
-    })
-    const storage = profile(user)
-    await storage.write(scope, value)
-    delay = true
+    await storage.write(savedA, value)
     const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
 
     try {
-      draft.enter(scope, true)
-      draft.edit(scope.key, [])
+      delay = true
+      draft.enter(savedA, value)
       await started
-      draft.revert(scope.key)
-      draft.edit(scope.key, [])
+      draft.revert(savedA.key)
+      draft.edit(savedA.key, [])
       release()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(await storage.read(scope)).toBe('[]')
+      expect(await storage.read(savedA)).toBe('[]')
     } finally {
       release()
       draft.dispose()
-    }
-  })
-
-  it('keeps a newer draft written by another controller when an edit is reverted', async () => {
-    const { profile } = fixture()
-    const firstStorage = profile(user)
-    const secondStorage = profile(user)
-    await firstStorage.write(scope, value)
-    const first = createViewFilterDraft(firstStorage, jest.fn(), jest.fn())
-    const second = createViewFilterDraft(secondStorage, jest.fn(), jest.fn())
-
-    jest.useFakeTimers()
-    try {
-      first.enter(scope, true)
-      await Promise.resolve()
-      first.edit(scope.key, [{ index: 2 }] as Filter[])
-      await jest.advanceTimersByTimeAsync(500)
-      second.enter(scope, true)
-      second.edit(scope.key, [{ index: 3 }] as Filter[])
-      await jest.advanceTimersByTimeAsync(500)
-
-      first.revert(scope.key)
-      await jest.advanceTimersByTimeAsync(0)
-      expect(await firstStorage.read(scope)).toBe('[{"index":3}]')
-    } finally {
-      first.dispose()
-      second.dispose()
-      jest.useRealTimers()
     }
   })
 

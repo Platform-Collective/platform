@@ -3,9 +3,27 @@
 import type { Location } from '@hcengineering/ui'
 import type { Filter } from '@hcengineering/view'
 
-/** Unsaved filters are kept per view: the whole location path (without query and fragment) and class. */
+const BROWSER_DRAFT_PREFIX = 'filter/'
+const SAVED_VIEW_DRAFT_PREFIX = 'saved-filter/'
+
+/** Drafts use the location path and class, plus the saved view ID when present. */
 export function makeFilterStorageKey (location: Location, filterClass?: string): string {
-  return `filter/${location.path.map(encodeURIComponent).join('/')}${filterClass ?? ''}`
+  const savedViewId = location.query?.filterViewId
+  if (savedViewId != null) {
+    return SAVED_VIEW_DRAFT_PREFIX + JSON.stringify([location.path, filterClass ?? null, savedViewId])
+  }
+  return `${BROWSER_DRAFT_PREFIX}${location.path.map(encodeURIComponent).join('/')}${filterClass ?? ''}`
+}
+
+export function parseFilterDraft (value: string | null | undefined): Filter[] | undefined {
+  if (value == null) return undefined
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (Array.isArray(parsed)) return parsed
+  } catch {
+    // Invalid drafts must not prevent opening a view.
+  }
+  return undefined
 }
 
 const MAX_FILTER_DRAFTS = 100
@@ -13,16 +31,17 @@ const MAX_FILTER_DRAFTS = 100
 type FilterStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
 
 export interface FilterPersistence {
-  load: (key: string, savedView: boolean, override?: Filter[], location?: string) => void
+  load: (key: string, savedView: boolean | string, override?: Filter[], location?: string) => void
   save: (key: string, filters: Filter[], savedView: boolean) => void
   revert: (key: string) => void
 }
 
 function trimFilterDrafts (storage: FilterStorage, activeKey: string): void {
+  const prefix = activeKey.startsWith(SAVED_VIEW_DRAFT_PREFIX) ? SAVED_VIEW_DRAFT_PREFIX : BROWSER_DRAFT_PREFIX
   const draftKeys: string[] = []
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index)
-    if (key?.startsWith('filter/') === true && key !== activeKey) draftKeys.push(key)
+    if (key?.startsWith(prefix) === true && key !== activeKey) draftKeys.push(key)
   }
   const removeCount = draftKeys.length + 1 - MAX_FILTER_DRAFTS
   for (let index = 0; index < removeCount; index++) {
@@ -30,7 +49,7 @@ function trimFilterDrafts (storage: FilterStorage, activeKey: string): void {
   }
 }
 
-/** Keeps unsaved filters scoped to the current view and class, with at most 100 stored drafts. */
+/** Keeps at most 100 drafts each for ordinary and saved views. */
 export function createFilterPersistence (
   storage: FilterStorage,
   restore: (filters: Filter[]) => void
@@ -39,39 +58,28 @@ export function createFilterPersistence (
   let activeLocation: string | undefined
   let restoring = false
   let navigationFilters: Filter[] | undefined
-  let savedDraft: { value: string | null | undefined, written: string | null | undefined } | undefined
+  let waitingForView = false
 
   return {
     load (key, savedView, override, location = key) {
-      if (activeKey === key && activeLocation === location && override === undefined) {
-        if (savedView) {
-          if (savedDraft === undefined) savedDraft = { value: undefined, written: undefined }
-        } else {
-          savedDraft = undefined
-        }
-        return
-      }
+      if (activeKey === key && activeLocation === location && override === undefined && !waitingForView) return
       activeKey = key
       activeLocation = location
+      waitingForView = savedView === true && key.startsWith(SAVED_VIEW_DRAFT_PREFIX)
       navigationFilters = override
-      savedDraft = undefined
-      if (savedView && override === undefined) {
-        savedDraft = { value: undefined, written: undefined }
-        return
-      }
+      if (savedView === true && override === undefined) return
 
-      let filters: Filter[] = []
+      let filters: Filter[] | undefined
       try {
-        const items = storage.getItem(key)
-        const parsed: unknown = items === null ? [] : JSON.parse(items)
-        if (Array.isArray(parsed)) filters = parsed
+        filters = parseFilterDraft(storage.getItem(key))
       } catch {
-        // Invalid or unavailable browser storage must not prevent opening a view.
+        // Unavailable browser storage must not prevent opening a view.
       }
+      const defaults = typeof savedView === 'string' ? parseFilterDraft(savedView) : undefined
 
       restoring = true
       try {
-        restore(override ?? filters)
+        restore(override ?? filters ?? defaults ?? [])
       } finally {
         restoring = false
       }
@@ -80,32 +88,20 @@ export function createFilterPersistence (
       // Location changes can arrive before the component restores its new filters.
       if (restoring || key !== activeKey || savedView || filters === navigationFilters) return
       navigationFilters = undefined
-      if (savedDraft !== undefined && savedDraft.value === undefined) {
-        try {
-          savedDraft.value = storage.getItem(key)
-        } catch {
-          savedDraft = undefined
-        }
-      }
       try {
-        const value = filters.length === 0 ? null : JSON.stringify(filters)
-        if (value === null) storage.removeItem(key)
-        else storage.setItem(key, value)
-        if (savedDraft !== undefined) savedDraft.written = value
-        if (value !== null) trimFilterDrafts(storage, key)
+        if (filters.length === 0 && !key.startsWith(SAVED_VIEW_DRAFT_PREFIX)) storage.removeItem(key)
+        else {
+          storage.setItem(key, JSON.stringify(filters))
+          trimFilterDrafts(storage, key)
+        }
       } catch {
         // Filtering still works when storage is unavailable or its quota is exceeded.
       }
     },
     revert (key) {
-      if (key !== activeKey || savedDraft?.written === undefined) return
-      const draft = savedDraft
-      const expected = draft.written
-      draft.written = undefined
+      if (key !== activeKey || !key.startsWith(SAVED_VIEW_DRAFT_PREFIX)) return
       try {
-        if (storage.getItem(key) !== expected || draft.value === undefined) return
-        if (draft.value === null) storage.removeItem(key)
-        else storage.setItem(key, draft.value)
+        storage.removeItem(key)
       } catch {
         // Filtering still works when storage is unavailable or its quota is exceeded.
       }
