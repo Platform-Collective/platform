@@ -107,3 +107,19 @@ test('independent error redaction rules mask generated credential combinations',
   assert.match(getSafeErrorDetails('Failed at https://example.org:8443/path').message, /example.org:8443\/path/)
   assert.match(getSafeErrorDetails('A normal sentence remains readable').message, /normal sentence/)
 })
+
+
+test('remaining error credential forms', () => {
+  const inputs = [
+    '?code=private&state=ok',
+    'callback?name=private&state=ok',
+    ...['PLAIN', 'LOGIN', 'XOAUTH2', 'CRAM-MD5'].map((mechanism) => `AUTH ${mechanism} private`),
+    ...['accessKeyId', 'client_assertion', 'assertion', 'code_verifier', 'refresh_token',
+      'id_token', 'session', 'sessionId', 'signature', 'sas'].map((key) => `${key}=private`)
+  ]
+  for (const input of inputs) {
+    assert.doesNotMatch(String(getSafeErrorDetails(input).message), /private/, input)
+  }
+  assert.equal(getSafeErrorDetails('code: 500').message, 'code: 500')
+  assert.equal(getSafeErrorDetails('code=ECONNREFUSED').message, 'code=ECONNREFUSED')
+})

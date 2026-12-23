@@ -491,3 +491,24 @@ describe('independent error redaction rules', () => {
     expect(getSafeErrorDetails('A normal sentence remains readable').message).toContain('normal sentence')
   })
 })
+
+
+describe('remaining error credential forms', () => {
+  it('masks standalone queries, SMTP AUTH and named credentials', () => {
+    const inputs = [
+      '?code=private&state=ok',
+      'callback?name=private&state=ok',
+      ...['PLAIN', 'LOGIN', 'XOAUTH2', 'CRAM-MD5'].map((mechanism) => `AUTH ${mechanism} private`),
+      ...['accessKeyId', 'client_assertion', 'assertion', 'code_verifier', 'refresh_token',
+        'id_token', 'session', 'sessionId', 'signature', 'sas'].map((key) => `${key}=private`)
+    ]
+    for (const input of inputs) {
+      expect(String(getSafeErrorDetails(input).message)).not.toContain('private')
+    }
+  })
+
+  it('keeps ordinary code diagnostics readable', () => {
+    expect(getSafeErrorDetails('code: 500').message).toBe('code: 500')
+    expect(getSafeErrorDetails('code=ECONNREFUSED').message).toBe('code=ECONNREFUSED')
+  })
+})
