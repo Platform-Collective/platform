@@ -353,6 +353,52 @@ describe('memdb', () => {
     expect(withDefault.map((it) => it.name)).toEqual(['Sp2', 'Sp1'])
   })
 
+  it('sorting by inclusion and exclusion rules differs from alphabetical order', async () => {
+    const { model } = await createModel()
+    const client = new TxOperations(model, core.account.System)
+    const included = await client.createDoc(core.class.Space, core.space.Model, {
+      private: false,
+      name: 'Z-Included',
+      description: 'included',
+      members: [],
+      archived: false
+    })
+    const other = await client.createDoc(core.class.Space, core.space.Model, {
+      private: false,
+      name: 'Other',
+      description: 'other',
+      members: [],
+      archived: false
+    })
+    const excluded = await client.createDoc(core.class.Space, core.space.Model, {
+      private: false,
+      name: 'Excluded',
+      description: 'excluded',
+      members: [],
+      archived: false
+    })
+
+    const result = await client.findAll(
+      core.class.Space,
+      { _id: { $in: [included, other, excluded] } },
+      {
+        sort: {
+          description: {
+            order: SortingOrder.Ascending,
+            cases: [
+              { query: { $in: ['included'] }, index: 0 },
+              { query: { $nin: ['excluded'] }, index: 1 }
+            ],
+            default: 2
+          },
+          name: SortingOrder.Ascending
+        }
+      }
+    )
+
+    expect(result.map((it) => it.name)).toEqual(['Z-Included', 'Other', 'Excluded'])
+  })
+
   it('sorting by custom rules with a null case', async () => {
     const { model } = await createModel()
     const client = new TxOperations(model, core.account.System)
