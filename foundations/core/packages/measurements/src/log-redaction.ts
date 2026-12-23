@@ -265,7 +265,19 @@ function safeErrorMessage (code: string | number | undefined): string {
 const MAX_ERROR_MESSAGE_LENGTH = 2048
 const ERROR_KEY_PATTERN =
   /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*("(?:\\.|[^"\\])*(")?|'(?:\\.|[^'\\])*(')?|\S+)/g
-const ERROR_AUTH_PATTERN = /\b(?:Bearer|Basic)\s+([^\s]+)/gi
+const ERROR_AUTH_PATTERN = /\b(?:Bearer|Basic|AUTH\s+(?:PLAIN|LOGIN|XOAUTH2|CRAM-MD5))\s+([^\s]+)/gi
+const SENSITIVE_ERROR_KEYS = new Set([
+  'accesskeyid',
+  'clientassertion',
+  'assertion',
+  'codeverifier',
+  'refreshtoken',
+  'idtoken',
+  'session',
+  'sessionid',
+  'signature',
+  'sas'
+])
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
 type Redaction = [number, number, boolean]
 function sanitizeErrorMessage (message: string): string {
@@ -281,7 +293,8 @@ function sanitizeErrorMessage (message: string): string {
   for (let match = ERROR_KEY_PATTERN.exec(text); match !== null; match = ERROR_KEY_PATTERN.exec(text)) {
     const key = match[1]
     const value = match[2]
-    if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') {
+    const normalizedKey = key.toLowerCase().replace(/[-_.]/g, '')
+    if (!isSensitiveKey(key) && !SENSITIVE_ERROR_KEYS.has(normalizedKey) && key.toLowerCase() !== 'key') {
       ERROR_KEY_PATTERN.lastIndex = match.index + match[0].length - value.length
       continue
     }
@@ -306,7 +319,11 @@ function sanitizeErrorMessage (message: string): string {
     const at = word.lastIndexOf('@')
     if (at > colon && colon >= 0) ranges.push([match.index + (scheme < 0 ? 0 : scheme + 3), match.index + at + 1, true])
     const query = word.search(/[?#]/)
-    if (query >= 0 && word.includes('/')) ranges.push([match.index + query, match.index + word.length, true])
+    if (query >= 0) {
+      const queryWithoutPath =
+        word[query] === '?' && (query === 0 || /^\?[A-Za-z][A-Za-z0-9_.-]*=/.test(word.slice(query)))
+      if (word.includes('/') || queryWithoutPath) ranges.push([match.index + query, match.index + word.length, true])
+    }
   }
   for (const match of text.matchAll(ERROR_JWT_PATTERN)) ranges.push([match.index, match.index + match[0].length, false])
   const changes = [new Int16Array(text.length + 1), new Int16Array(text.length + 1)]
