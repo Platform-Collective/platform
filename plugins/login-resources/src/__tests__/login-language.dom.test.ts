@@ -61,8 +61,14 @@ describe('language selection on the login page', () => {
       if (language === 'de') await germanStrings
       return readStrings(path, language)
     }
-    platform.addStringsLoader(login.loginId, async (language) => await loadStrings('plugins/login-assets/lang', language))
-    platform.addStringsLoader('ui' as Platform.Plugin, async (language) => await loadStrings('packages/ui/lang', language))
+    platform.addStringsLoader(
+      login.loginId,
+      async (language) => await loadStrings('plugins/login-assets/lang', language)
+    )
+    platform.addStringsLoader(
+      'ui' as Platform.Plugin,
+      async (language) => await loadStrings('packages/ui/lang', language)
+    )
     theme.setDefaultLanguage('en', languages)
     if (languages !== undefined) {
       platform.setMetadata('ui:metadata:Languages' as Platform.Metadata<string[]>, languages)
