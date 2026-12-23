@@ -58,6 +58,7 @@ import {
   getPerson,
   getSocialIds,
   getAccountInfo,
+  setAccountLocale,
   createAccessLink,
   getSubscriptions,
   leaveWorkspace,
@@ -3560,6 +3561,22 @@ describe('account operations', () => {
         await expect(getPerson(mockCtx, mockDb, mockBranding, mockToken)).rejects.toThrow(
           new PlatformError(new Status(Severity.ERROR, platform.status.PersonNotFound, { person: mockAccountId }))
         )
+      })
+    })
+
+    describe('setAccountLocale', () => {
+      const callerAccount = 'caller-account-uuid' as AccountUuid
+      const otherAccount = 'other-account-uuid' as AccountUuid
+
+      test('updates only the account authenticated by the token', async () => {
+        const db = { account: { update: jest.fn() } } as unknown as AccountDB
+        const params = { accountId: otherAccount, locale: 'de' }
+        ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: callerAccount, extra: {} })
+
+        await setAccountLocale(mockCtx, db, mockBranding, mockToken, params)
+
+        expect(db.account.update).toHaveBeenCalledWith({ uuid: callerAccount }, { locale: 'de' })
+        expect(db.account.update).not.toHaveBeenCalledWith({ uuid: otherAccount }, expect.anything())
       })
     })
 
