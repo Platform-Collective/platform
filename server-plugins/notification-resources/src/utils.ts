@@ -48,11 +48,19 @@ import core, {
 } from '@hcengineering/core'
 import notification, {
   NotificationContent,
+  NOTIFICATION_PROVIDER_COVERAGE,
+  NOTIFICATION_PROVIDER_SUPPRESSIONS,
+  type InboxNotification,
+  type NotificationProviderCoverageMap,
+  type NotificationProviderSuppressions,
   notificationId,
   NotificationProvider,
   type NotificationProviderSetting,
   NotificationType,
-  type NotificationTypeSetting
+  type NotificationTypeSetting,
+  findWorkspaceNotificationTypeSetting,
+  resolveNotificationTypeEnabled,
+  type WorkspaceNotificationTypeSetting
 } from '@hcengineering/notification'
 import { getMetadata, getResource, IntlString, translate } from '@hcengineering/platform'
 import { getPersonSpaces } from '@hcengineering/server-contact'
@@ -69,7 +77,7 @@ import { extractReferences, markupToJSON, Reference } from '@hcengineering/text-
 import { encodeObjectURI } from '@hcengineering/view'
 import { workbenchId } from '@hcengineering/workbench'
 
-import { NotifyResult } from './types'
+import { AvailableProvidersCacheKey, type AvailableProvidersCache, type NotifyResult } from './types'
 
 /**
  * @public
@@ -197,18 +205,31 @@ export function isAllowed (
   const setting = (notificationControl.settingsByProvider.get(provider._id) ?? []).find(
     (it) => it.type === type._id && it.createdBy !== undefined && receiverIds.includes(it.createdBy)
   )
+  const workspaceSetting = findWorkspaceNotificationTypeSetting(
+    notificationControl.workspaceSettingsByProvider.get(provider._id) ?? [],
+    provider._id,
+    type._id
+  )
 
-  if (setting !== undefined) {
-    return setting.enabled
+  return resolveNotificationTypeEnabled(type, provider._id, setting, workspaceSetting, providerDefaults)
+}
+
+/** Cache routing and explicit coverage separately so legacy provider fallbacks remain valid. */
+export function cacheNotificationProviderDecision (
+  control: TriggerControl,
+  id: Ref<InboxNotification>,
+  result: NotifyResult
+): void {
+  const providers: AvailableProvidersCache = control.contextCache.get(AvailableProvidersCacheKey) ?? new Map()
+  providers.set(id, Array.from(result.keys()))
+  control.contextCache.set(AvailableProvidersCacheKey, providers)
+
+  if (result.coveredProviders !== undefined && result.coveredProviders.length > 0) {
+    const suppressed: NotificationProviderSuppressions =
+      control.contextCache.get(NOTIFICATION_PROVIDER_SUPPRESSIONS) ?? new Map()
+    suppressed.set(id, result.coveredProviders)
+    control.contextCache.set(NOTIFICATION_PROVIDER_SUPPRESSIONS, suppressed)
   }
-
-  if (providerDefaults.some((it) => it.provider === provider._id && it.enabledTypes.includes(type._id))) {
-    return true
-  }
-
-  if (type === undefined) return false
-
-  return type.defaultEnabled
 }
 
 export async function isShouldNotifyTx (
@@ -223,7 +244,10 @@ export async function isShouldNotifyTx (
 ): Promise<NotifyResult> {
   const types = getMatchedTypes(control, tx, isOwn, isSpace, docUpdateMessage?.attributeUpdates?.attrKey)
   const modifiedByPersonId = tx.modifiedBy
-  const result = new Map<Ref<NotificationProvider>, NotificationType[]>()
+  const result: NotifyResult = new Map()
+  const coverage: NotificationProviderCoverageMap | undefined = control.contextCache.get(NOTIFICATION_PROVIDER_COVERAGE)
+  const markers = coverage?.get(tx._id)
+  let coveredProviders: Set<Ref<NotificationProvider>> | undefined
   let providers: NotificationProvider[] = control.modelDb.findAllSync(notification.class.NotificationProvider, {})
 
   if (getMetadata(serverNotification.metadata.InboxOnlyNotifications) === true) {
@@ -249,13 +273,40 @@ export async function isShouldNotifyTx (
     for (const provider of providers) {
       const allowed = isAllowed(control, receiver.socialIds, type, provider, notificationControl)
 
-      if (allowed) {
+      if (!allowed) continue
+
+      const covered =
+        markers?.some((marker) => {
+          if (
+            marker.recipient !== receiver.account ||
+            marker.provider !== provider._id ||
+            marker.field !== type.field ||
+            !control.txes.some((summary) => summary._id === marker.summary)
+          ) {
+            return false
+          }
+
+          const summaryType = control.modelDb.findObject(marker.type)
+          return (
+            summaryType !== undefined &&
+            isAllowed(control, receiver.socialIds, summaryType, provider, notificationControl)
+          )
+        }) ?? false
+
+      if (covered) {
+        coveredProviders ??= new Set()
+        coveredProviders.add(provider._id)
+      } else {
         const cur = result.get(provider._id) ?? []
         result.set(provider._id, [...cur, type])
       }
     }
   }
 
+  // A provider still needed by another matched type must remain available.
+  if (coveredProviders !== undefined) {
+    result.coveredProviders = Array.from(coveredProviders).filter((provider) => !result.has(provider))
+  }
   return result
 }
 
@@ -629,16 +680,20 @@ export async function messageToMarkup (control: TriggerControl, message: Activit
 export class NotificationProviderControl {
   public byProvider: Map<Ref<NotificationProvider>, NotificationProviderSetting[]>
   public settingsByProvider: Map<Ref<NotificationProvider>, NotificationTypeSetting[]>
+  public workspaceSettingsByProvider: Map<Ref<NotificationProvider>, WorkspaceNotificationTypeSetting[]>
   constructor (
     readonly providersSettings: NotificationProviderSetting[],
-    readonly typesSettings: NotificationTypeSetting[]
+    readonly typesSettings: NotificationTypeSetting[],
+    readonly workspaceTypesSettings: WorkspaceNotificationTypeSetting[] = []
   ) {
     this.byProvider = groupByArray(providersSettings, (it) => it.attachedTo)
     this.settingsByProvider = groupByArray(typesSettings, (it) => it.attachedTo)
+    this.workspaceSettingsByProvider = groupByArray(workspaceTypesSettings, (it) => it.attachedTo)
   }
 }
 const notificationProvidersKey = 'notification_provider_settings'
 const typesSettingsKey = 'notification_type_settings'
+const workspaceTypesSettingsKey = 'notification_workspace_type_settings'
 export async function getNotificationProviderControl (
   ctx: MeasureContext,
   control: TriggerControl
@@ -657,7 +712,12 @@ export async function getNotificationProviderControl (
     })
     control.contextCache.set(typesSettingsKey, typesSettings)
   }
-  return new NotificationProviderControl(providersSettings, typesSettings)
+  let workspaceTypesSettings: WorkspaceNotificationTypeSetting[] = control.contextCache.get(workspaceTypesSettingsKey)
+  if (workspaceTypesSettings === undefined) {
+    workspaceTypesSettings = await control.queryFind(ctx, notification.class.WorkspaceNotificationTypeSetting, {})
+    control.contextCache.set(workspaceTypesSettingsKey, workspaceTypesSettings)
+  }
+  return new NotificationProviderControl(providersSettings, typesSettings, workspaceTypesSettings)
 }
 
 export async function getObjectSpace (control: TriggerControl, doc: Doc, cache: Map<Ref<Doc>, Doc>): Promise<Space> {

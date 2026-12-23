@@ -57,9 +57,14 @@
     "RectangleTool": "Прямоугольник",
     "EllipseTool": "Эллипс",
     "PaletteManagementMenu": "Управление цветовыми пресетами",
-    "BetaVersion": "Бета-версия"
+    "BetaVersion": "Бета-версия",
+    "LoadGif": "Загрузить GIF",
+    "ExternalGif": "GIF"
   },
   "status": {
-    "FileTooLarge": "Файл слишком большой"
+    "FileTooLarge": "Файл слишком большой",
+    "CreateAlreadyCommitted": "Уже создано. Проверьте существующие записи перед повторной попыткой.",
+    "CreateOutcomeUnknown": "Результат создания неизвестен. Проверьте записи перед повторной попыткой.",
+    "CreateNotCommitted": "Не создано. Попробуйте ещё раз."
   }
 }

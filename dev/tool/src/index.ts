@@ -63,7 +63,7 @@ import {
   registerTxAdapterFactory,
   setAdapterSecurity
 } from '@hcengineering/server-pipeline'
-import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
+import serverToken, { decodeToken, generateToken, requireTokenSecret } from '@hcengineering/server-token'
 import { createWorkspace, upgradeWorkspace } from '@hcengineering/workspace-service'
 
 import { faker } from '@faker-js/faker'
@@ -132,6 +132,7 @@ import { ensureMissingSocialIdentities } from './contact'
 import { performGithubAccountMigrations } from './github'
 import { performGmailAccountMigrations } from './gmail'
 import { getToolToken, getWorkspace, getWorkspaceTransactorEndpoint } from './utils'
+import { backfillWorkspaceAvatars } from './workspaceAvatar'
 
 import { createRestClient } from '@hcengineering/api-client'
 import { type CardID } from '@hcengineering/communication-types'
@@ -191,11 +192,7 @@ export function devTool (
   registerServerPlugins()
   registerStringLoaders()
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.error('please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   const accountsUrl = process.env.ACCOUNTS_URL
   if (accountsUrl === undefined) {
@@ -1303,6 +1300,26 @@ export function devTool (
       await ensureGlobalPersonsForLocalAccounts(toolCtx, dbUrl, accDb)
     }, dbUrl)
   })
+
+  program
+    .command('backfill-workspace-avatars')
+    .description('Copy existing WorkspaceSetting icons to the fixed workspace blob key "logo".')
+    .option('--force', 'Overwrite the "logo" blob when that key is already taken', false)
+    .option('--dry-run', 'Only log what would change, without writing blobs or workspace settings', false)
+    .option('--concurrency <concurrency>', 'Number of workspaces to process in parallel', '10')
+    .action(async (cmd: { force: boolean, dryRun: boolean, concurrency: string }) => {
+      const { dbUrl } = prepareTools()
+      const parsedConcurrency = Number(cmd.concurrency)
+      const concurrency = Number.isInteger(parsedConcurrency) ? parsedConcurrency : 10
+
+      await withAccountDatabase(async (accDb) => {
+        await backfillWorkspaceAvatars(toolCtx, accDb, {
+          force: cmd.force,
+          dryRun: cmd.dryRun,
+          concurrency
+        })
+      }, dbUrl)
+    })
 
   program.command('migrate-merged-accounts').action(async () => {
     const { dbUrl } = prepareTools()

@@ -203,47 +203,40 @@ export class NotificationQuery implements PagedQuery<Notification, NotificationQ
 
     const notification = NotificationProcessor.create(event)
 
-    const match = matchNotification(notification, { ...this.params, created: undefined })
-    if (!match) return
+    if (!matchNotification(notification, this.params)) return
 
-    const res =
-      this.params.order === SortingOrder.Ascending ? this.result.getResult() : this.result.getResult().reverse()
-    const first = res[0]
-    const last = res[res.length - 1]
+    const order = this.params.order ?? defaultQueryParams.order
+    const ascending = order === SortingOrder.Ascending
+    const result = this.result.getResult()
+    const first = result[0]
+    const last = result[result.length - 1]
+    const created = notification.created.getTime()
     const inRange =
-      first != null &&
-      last != null &&
-      notification.created.getTime() >= first.created.getTime() &&
-      notification.created.getTime() <= last.created.getTime()
+      first !== undefined &&
+      last !== undefined &&
+      created >= (ascending ? first : last).created.getTime() &&
+      created <= (ascending ? last : first).created.getTime()
 
-    if (!this.result.isTail() && !inRange) {
+    const limit = this.params.strict === true ? this.params.limit : undefined
+    if (this.params.total === true) {
+      this.result.setTotal(this.result.getTotal() + 1)
+    }
+    if (limit === undefined && !this.result.isTail() && !inRange) {
+      if (this.params.total === true) await this.notify()
       return
     }
 
-    if (this.params.total === true) {
-      const total = this.result.getTotal()
-      this.result.setTotal(total + 1)
-    }
-
-    if (inRange) {
-      this.result.push(notification)
-      this.result.sort((a, b) =>
-        this.params.order === SortingOrder.Ascending
-          ? a.created.getTime() - b.created.getTime()
-          : b.created.getTime() - a.created.getTime()
-      )
-    } else if (this.params.order === SortingOrder.Ascending) {
-      if (this.params.limit !== undefined && this.result.length === this.params.limit && this.params.strict === true) {
+    this.result.push(notification)
+    this.result.sort((a, b) =>
+      ascending ? a.created.getTime() - b.created.getTime() : b.created.getTime() - a.created.getTime()
+    )
+    if (limit !== undefined && this.result.length > limit) {
+      this.result.pop()
+      if (ascending) {
         this.result.setTail(false)
       } else {
-        this.result.push(notification)
-      }
-    } else {
-      if (this.params.limit !== undefined && this.result.length === this.params.limit && this.params.strict === true) {
-        this.result.pop()
         this.result.setHead(false)
       }
-      this.result.unshift(notification)
     }
 
     await this.notify()
@@ -377,7 +370,11 @@ export class NotificationQuery implements PagedQuery<Notification, NotificationQ
 
   private async reinit (limit: number): Promise<void> {
     if (this.result instanceof Promise) this.result = await this.result
-    this.result = this.find({ ...this.params, limit: limit + 1 }).then((res) => {
+    this.result = this.find({
+      ...this.params,
+      limit: limit + 1,
+      order: this.params.order ?? defaultQueryParams.order
+    }).then((res) => {
       const isTail = res.length <= limit
       const isHead = res.length <= limit
       if (res.length > limit) {

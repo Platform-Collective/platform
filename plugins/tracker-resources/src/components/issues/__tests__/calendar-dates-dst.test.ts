@@ -65,3 +65,24 @@ describe('moving ranges across DST', () => {
     expect(result.actual).toEqual(result.expected)
   })
 })
+
+describe('moving into a daylight saving gap', () => {
+  it.each([
+    ['due date', [2026, 2, 28, 2, 30], [2026, 2, 29, 12], null],
+    ['start date', [2026, 2, 29, 12], [2026, 2, 30, 12], [2026, 2, 28, 2, 30]]
+  ])('rejects a move if the %s would change local time', (_field, due, target, start) => {
+    const error = runInZone(
+      'Europe/Amsterdam',
+      `const dueDate = +new Date(...${JSON.stringify(due)})
+      const target = new Date(...${JSON.stringify(target)})
+      const start = ${JSON.stringify(start)}
+      try {
+        m.moveIssueToCalendarDay({ dueDate, startDate: start === null ? undefined : +new Date(...start) }, target)
+      } catch (error) {
+        return error.message
+      }
+      return null`
+    )
+    expect(error).toBe('The calendar move cannot preserve the date and time')
+  })
+})

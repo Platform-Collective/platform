@@ -332,7 +332,7 @@ sequenceDiagram
     Front->>Account: Authenticate
     Account->>CockroachDB: Verify Credentials
     CockroachDB-->>Account: User Record
-    Account->>Account: Generate JWT Token<br/>(SERVER_SECRET=secret)
+    Account->>Account: Generate JWT token<br/>with the configured SERVER_SECRET
     Account-->>Front: JWT Token
     Front-->>Client: Token + Workspace List
     
@@ -351,7 +351,7 @@ sequenceDiagram
     Transactor->>CockroachDB: Load User Permissions
     Transactor-->>Client: Connected
     
-    Note over Client,CockroachDB: All services share SERVER_SECRET=secret<br/>for internal authentication
+    Note over Client,CockroachDB: Token issuers and verifiers share an explicitly configured secret<br/>for internal authentication
 ```
 
 ---
@@ -474,6 +474,12 @@ sequenceDiagram
 ### Workspace Configuration
 - `WS_OPERATION`: `all+backup` - Operation mode
 - `WORKSPACE_LIMIT_PER_USER`: `10000`
+- `WORKSPACE_CREATION`: `all` (default) or `admin` - Set on the account service. With `admin`, only platform admins
+  (the signed token's `extra.admin` flag, issued for `ADMIN_EMAILS`) can create workspaces, including after SSO login.
+  Other users can still sign in and join existing workspaces by invitation. The login UI hides workspace creation
+  controls using the account service capabilities; no frontend environment variable is needed.
+  Values are case-insensitive; unset and empty values allow everyone, while unknown values restrict creation to admins
+  and emit a startup warning.
 - `REGION_INFO`: `cockroach|CockroachDB` - Available regions
 
 ### Backup Configuration

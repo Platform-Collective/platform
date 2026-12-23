@@ -57,9 +57,14 @@
     "RectangleTool": "Dikdörtgen",
     "EllipseTool": "Elips",
     "PaletteManagementMenu": "Renk önayarlarını yönet",
-    "BetaVersion": "Beta sürümü"
+    "BetaVersion": "Beta sürümü",
+    "LoadGif": "GIF yükle",
+    "ExternalGif": "GIF"
   },
   "status": {
-    "FileTooLarge": "Dosya çok büyük"
+    "FileTooLarge": "Dosya çok büyük",
+    "CreateAlreadyCommitted": "Zaten oluşturuldu. Yeniden denemeden önce mevcut kayıtları kontrol edin.",
+    "CreateOutcomeUnknown": "Oluşturma sonucu bilinmiyor. Yeniden denemeden önce kayıtları kontrol edin.",
+    "CreateNotCommitted": "Oluşturulmadı. Yeniden deneyebilirsiniz."
   }
 }

@@ -19,6 +19,7 @@
   import { Filter, FilterMode, FilteredView, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
   import { filterStore, removeFilter, selectedFilterStore, setFilters, updateFilter } from '../../filter'
+  import { sameFilters } from '../../filter/compare'
   import { makeFilterQuery } from '../../filter/query-builder'
   import view from '../../plugin'
   import { activeViewlet, getActiveViewletId, makeViewletKey } from '../../utils'
@@ -109,6 +110,27 @@
     visible = hierarchy.classHierarchyMixin(_class, view.mixin.ClassFilters) !== undefined
   }
 
+  // True when the open saved view no longer matches what is on screen
+  // (viewlet, filters or view options), whoever created it.
+  function selectedFilterModified(
+    selectedFilter: FilteredView | undefined,
+    filters: Filter[],
+    activeViewlet: Record<string, Ref<Viewlet> | null>,
+    viewOptionStore: Map<string, ViewOptions>
+  ): boolean {
+    if (selectedFilter === undefined) return false
+    const loc = getCurrentLocation()
+    const key = makeViewletKey(loc)
+    if (selectedFilter.viewletId !== activeViewlet[key]) return true
+    if (!sameFilters(selectedFilter.filters, filters)) return true
+    if (selectedFilter.viewletId !== null) {
+      const viewOptions = getViewOptions({ _id: selectedFilter.viewletId } as unknown as Viewlet, viewOptionStore)
+      if (JSON.stringify(selectedFilter.viewOptions) !== JSON.stringify(viewOptions)) return true
+    }
+    return false
+  }
+
+  // "Save" overwrites the saved view, so it is offered only to its creator.
   function selectedFilterChanged(
     selectedFilter: FilteredView | undefined,
     filters: Filter[],
@@ -117,24 +139,20 @@
   ): boolean {
     if (selectedFilter === undefined) return false
     if (!getCurrentAccount().socialIds.includes(selectedFilter.createdBy)) return false
-    const loc = getCurrentLocation()
-    const key = makeViewletKey(loc)
-    if (selectedFilter.viewletId !== activeViewlet[key]) return true
-    if (selectedFilter.filters !== JSON.stringify(filters)) return true
-    if (selectedFilter.viewletId !== null) {
-      const viewOptions = getViewOptions({ _id: selectedFilter.viewletId } as unknown as Viewlet, viewOptionStore)
-      if (JSON.stringify(selectedFilter.viewOptions) !== JSON.stringify(viewOptions)) return true
-    }
-    return false
+    return selectedFilterModified(selectedFilter, filters, activeViewlet, viewOptionStore)
   }
 
   $: hasFilters = $filterStore !== undefined && $filterStore.length > 0
+  // The SaveAs row takes a full-width band of its own, so it is shown only
+  // when there is something to save: one-off filters (no saved view open) or
+  // a saved view that has been changed. An unchanged saved view gets no row.
   $: showSaveRow =
     visible &&
     hasFilters &&
     !hideSaveButtons &&
     canSaveFilteredView &&
-    (hideChips || selectedFilterChanged($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore))
+    ($selectedFilterStore === undefined ||
+      selectedFilterModified($selectedFilterStore, $filterStore, $activeViewlet, $viewOptionStore))
   $: showChipRow = visible && hasFilters && !hideChips
 </script>
 
