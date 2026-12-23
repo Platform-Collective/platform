@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { AvatarInfo, AvatarType, Employee, Person } from '@hcengineering/contact'
-import type { Blob as PlatformBlob, Client, Data, PersonUuid, Ref } from '@hcengineering/core'
+import type { Blob as PlatformBlob, Data, PersonUuid, Ref, TxOperations } from '@hcengineering/core'
 import { saveEmployeePerson } from './create-employee'
 
 interface SaveHarness {
@@ -29,7 +29,7 @@ function existingPerson (): Person {
 function prepareSave (existing: Person | undefined, avatarChanged: boolean, info: Data<AvatarInfo>): SaveHarness {
   const update = jest.fn().mockResolvedValue({})
   const createDoc = jest.fn().mockResolvedValue('new-person')
-  const client = { update, createDoc } as unknown as Pick<Client, 'createDoc' | 'update'>
+  const client = { update, createDoc } as unknown as Pick<TxOperations, 'createDoc' | 'update'>
   const person: Data<Person> = {
     name: 'Test,Person',
     city: '',

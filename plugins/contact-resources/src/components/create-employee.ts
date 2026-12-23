@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { AvatarInfo, Employee, Person } from '@hcengineering/contact'
-import type { Client, Data, Ref } from '@hcengineering/core'
+import type { Data, Ref, TxOperations } from '@hcengineering/core'
 import contact from '../plugin'
 
 interface AvatarEditor {
@@ -9,7 +9,7 @@ interface AvatarEditor {
 }
 
 export async function saveEmployeePerson (
-  client: Pick<Client, 'createDoc' | 'update'>,
+  client: Pick<TxOperations, 'createDoc' | 'update'>,
   existingPerson: Person | undefined,
   person: Data<Person>,
   avatarEditor: AvatarEditor,
