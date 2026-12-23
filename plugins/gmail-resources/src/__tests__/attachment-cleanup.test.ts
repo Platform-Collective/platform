@@ -305,6 +305,36 @@ describe('NewMessages.svelte panel close', () => {
     expect(harness.deleteFile).not.toHaveBeenCalled()
   })
 
+  it('ignores a second send while template filling is pending, including after close', async () => {
+    const harness = multipleMessagesHarness()
+    let finishTemplate: (content: string) => void = () => {}
+    harness.templateProvider.fillTemplate
+      .mockReturnValueOnce(new Promise<string>((resolve) => { finishTemplate = resolve }))
+      .mockRejectedValueOnce(new Error('second send started'))
+
+    const sending = harness.sendMsg()
+    await settle()
+    const secondSend = harness.sendMsg().catch(() => {})
+    await secondSend
+    harness.close()
+    await settle()
+    finishTemplate('content')
+    await harness.finishSend(sending)
+
+    expect(harness.templateProvider.fillTemplate).toHaveBeenCalledTimes(1)
+    expect(harness.client.createDoc).toHaveBeenCalledTimes(1)
+    expect(harness.client.removeCollection).toHaveBeenCalledTimes(1)
+    expect(harness.client.addCollection).toHaveBeenCalledWith(
+      'attachment',
+      'workspace',
+      'message-id',
+      'new-message',
+      'attachments',
+      expect.objectContaining({ file: 'shared-file' })
+    )
+    expect(harness.deleteFile).not.toHaveBeenCalled()
+  })
+
   it('removes draft attachments and deletes unused files without sending', async () => {
     const harness = multipleMessagesHarness()
     harness.close()
