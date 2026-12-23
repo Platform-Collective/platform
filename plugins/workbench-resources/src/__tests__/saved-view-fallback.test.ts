@@ -2,11 +2,10 @@
 import core, { AccountRole, type AccountUuid } from '@hcengineering/core'
 import { location, navigate, setResolvedLocation, type Location } from '@hcengineering/ui'
 import view, { type Filter, type FilteredView } from '@hcengineering/view'
+import { FilterButton, filterStore, getFilterKey, setFilters, updateFilter } from '@hcengineering/view-resources'
 import { tick } from 'svelte'
 import { get, writable } from 'svelte/store'
 
-import FilterButton from '../../../view-resources/src/components/filter/FilterButton.svelte'
-import { filterStore, getFilterKey, setFilters, updateFilter } from '../../../view-resources/src/filter'
 import SavedView from '../components/SavedView.svelte'
 
 const account = 'account' as AccountUuid
@@ -32,7 +31,9 @@ jest.mock('@hcengineering/presentation', () => ({
 jest.mock('@hcengineering/ui', () => jest.requireActual('../../../../packages/ui/src/location'))
 jest.mock('../../../../packages/ui/src/popups', () => ({ closePopup: jest.fn() }))
 jest.mock('@hcengineering/view-resources', () => ({
-  ...jest.requireActual('../../../view-resources/src/filter'),
+  ...jest.requireActual<Record<string, unknown>>('../../../view-resources/src/filter'),
+  ...jest.requireActual<Record<string, unknown>>('../../../view-resources/src/filter/compare'),
+  FilterButton: jest.requireActual('../../../view-resources/src/components/filter/FilterButton.svelte').default,
   TreeNode: jest.requireActual('./SlotStub.svelte').default,
   TreeItem: jest.requireActual('./SlotStub.svelte').default,
   activeViewlet: writable({}),
