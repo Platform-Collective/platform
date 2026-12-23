@@ -21,11 +21,12 @@
     RateLimiter,
     Ref,
     Space,
+    Status,
     mergeQueries
   } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
-  import task, { type Project, type ProjectType } from '@hcengineering/task'
+  import task, { type Project, type ProjectType, type TaskType } from '@hcengineering/task'
   import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher, onDestroy } from 'svelte'
@@ -112,16 +113,19 @@
   let projectType: ProjectType | undefined
   let projectTypeReady = false
   $: if (orderBy?.[0] === 'status' && space !== undefined) {
-    projectTypeReady = false
-    projectTypeQuery.query(
-      task.class.Project,
-      { _id: space as Ref<Project> },
-      (res) => {
-        projectType = res[0]?.$lookup?.type
-        projectTypeReady = true
-      },
-      { lookup: { type: task.class.ProjectType } }
-    )
+    if (
+      projectTypeQuery.query(
+        task.class.Project,
+        { _id: space as Ref<Project> },
+        (res) => {
+          projectType = res[0]?.$lookup?.type
+          projectTypeReady = true
+        },
+        { lookup: { type: task.class.ProjectType } }
+      )
+    ) {
+      projectTypeReady = false
+    }
   } else {
     projectTypeQuery.unsubscribe()
     projectType = undefined
@@ -139,6 +143,17 @@
     workflows = undefined
   }
 
+  function getProjectWorkflows (projectType: ProjectType): StatusSortModel['workflows'] {
+    const workflows = new Map<Ref<TaskType>, Array<Ref<Status>>>()
+    for (const status of projectType.statuses) {
+      const workflow = workflows.get(status.taskType) ?? []
+      workflow.push(status._id)
+      workflows.set(status.taskType, workflow)
+    }
+    return [...workflows.values()]
+  }
+
+  $: projectStatusIds = new Set((projectType?.statuses ?? []).map((status) => status._id))
   let statusSortModel: StatusSortModel | undefined
   $: statusSortModel =
     orderBy?.[0] === 'status' &&
@@ -146,12 +161,14 @@
     (space === undefined ? workflows !== undefined : projectTypeReady)
       ? {
           statuses:
-            projectType === undefined
-              ? $statusStore.array
-              : $statusStore.array.filter((status) => projectType?.statuses.some((it) => it._id === status._id)),
+            space !== undefined && projectType === undefined
+              ? []
+              : projectType === undefined
+                ? $statusStore.array
+                : $statusStore.array.filter((status) => projectStatusIds.has(status._id)),
           categories: client.getModel().findAllSync(core.class.StatusCategory, {}),
           workflows:
-            space === undefined ? (workflows ?? []) : [(projectType?.statuses ?? []).map((status) => status._id)]
+            space === undefined ? (workflows ?? []) : projectType === undefined ? [] : getProjectWorkflows(projectType)
         }
       : undefined
 
