@@ -186,7 +186,7 @@ function mountList (projectStatuses?: ProjectType['statuses']): {
       config: [],
       configurations: undefined,
       listProvider: {},
-      viewOptions: { orderBy: ['status', SortingOrder.Ascending] }
+      viewOptions: { orderBy: ['status', SortingOrder.Ascending], groupBy: [] }
     }
   })
   return { component, documentQueries, target, tick: runtime.tick }
@@ -212,7 +212,7 @@ describe('project list status sorting', () => {
       await flush({ tick })
       expect((resultOptions(target).sort?.status as SortingRules<Ref<Status>>).order).toBe(SortingOrder.Ascending)
 
-      component.$set({ viewOptions: { orderBy: ['status', SortingOrder.Descending] } })
+      component.$set({ viewOptions: { orderBy: ['status', SortingOrder.Descending], groupBy: [] } })
       await flush({ tick })
       expect((resultOptions(target).sort?.status as SortingRules<Ref<Status>>).order).toBe(SortingOrder.Descending)
 
