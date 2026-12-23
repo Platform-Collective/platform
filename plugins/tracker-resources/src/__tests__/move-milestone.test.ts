@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
+import { resolve } from 'node:path'
 import { besideTest, componentRuntime, type ComponentConstructor, type MountedComponent } from './component-fixture'
 
 interface TestDoc {
@@ -126,7 +127,7 @@ async function openMove (
     unknownError: (error: { status?: unknown, message?: string }) =>
       error.status ?? { severity: 'ERROR', code: 'UnknownError', params: { message: error.message } }
   })
-  const presentationPath = besideTest('../../../../packages/presentation/src')
+  const presentationPath = resolve(besideTest('../../../../packages/presentation/src'))
   modules.set(presentationPath, { default: { string: { Create: 'Create' } } })
   modules.set(`${presentationPath}/components/icons/Forward.svelte`, { default: empty })
   modules.set('@hcengineering/presentation', {
