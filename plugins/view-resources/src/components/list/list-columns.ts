@@ -12,7 +12,7 @@ export interface ListColumnLayout {
   available?: number
   /** Column keys, the most important first. Unknown columns come last. */
   importance: readonly string[]
-  /** How many of the first columns in `importance` always stay in the row. */
+  /** How many of the first columns in `importance` stay in the row while their minimum widths fit. */
   required: number
   flexibleKey: string
   /** Column keys whose visible heading is replaced by an accessible name and tooltip. */
@@ -78,10 +78,19 @@ export function splitColumns (
 
   width += MORE_BUTTON_WIDTH
   const removed = new Set<AttributeModel>()
-  for (const field of [...filled].reverse().sort((a, b) => rank(b) - rank(a))) {
+  const byImportance = [...filled].reverse().sort((a, b) => rank(b) - rank(a))
+  for (const field of byImportance) {
     if (width <= layout.available || rank(field) < layout.required) break
     removed.add(field)
     width -= columnWidth(columnKey(field), layout) + COLUMN_GAP
+  }
+  if (layout.compact) {
+    for (const field of byImportance) {
+      const remaining = filled.filter((it) => !removed.has(it))
+      if (minimumRowWidthValue(remaining, layout, true) <= layout.available) break
+      if (columnKey(field) === layout.flexibleKey) continue
+      removed.add(field)
+    }
   }
   return { shown: filled.filter((it) => !removed.has(it)), overflow: filled.filter((it) => removed.has(it)) }
 }
@@ -150,10 +159,31 @@ export function columnFlex (key: string, layout: ListColumnLayout): boolean {
   return key === layout.flexibleKey && (layout.compact || layout.widths[key] === undefined)
 }
 
-/** The title gives way last: only after no other column can leave the row does it get narrower than its default. */
-export function minimumColumnWidth (key: string, layout: ListColumnLayout): number {
+function rowChromeWidth (columnCount: number, overflow: boolean): number {
+  return (
+    CONTROLS_WIDTH +
+    ROW_PADDING +
+    (overflow ? MORE_BUTTON_WIDTH : 0) +
+    columnCount * COLUMN_GAP +
+    ROW_BORDER
+  )
+}
+
+function baseMinimumColumnWidth (key: string, layout: ListColumnLayout): number {
   const width = columnWidth(key, layout)
   return columnFlex(key, layout) ? Math.min(width, MIN_FLEXIBLE_WIDTH) : width
+}
+
+function minimumRowWidthValue (columns: AttributeModel[], layout: ListColumnLayout, overflow: boolean): number {
+  const widths = columns.reduce((sum, field) => sum + baseMinimumColumnWidth(columnKey(field), layout), 0)
+  return widths + rowChromeWidth(columns.length, overflow)
+}
+
+/** The title gives way last: only after no other column can leave the row does it get narrower than its default. */
+export function minimumColumnWidth (key: string, layout: ListColumnLayout): number {
+  const minimum = baseMinimumColumnWidth(key, layout)
+  if (!layout.compact || layout.available === undefined || !columnFlex(key, layout)) return minimum
+  return Math.max(0, Math.min(minimum, layout.available - rowChromeWidth(1, true)))
 }
 
 export function minimumRowWidth (columns: AttributeModel[], layout: ListColumnLayout, overflow: boolean): string {
