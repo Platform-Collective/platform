@@ -80,7 +80,7 @@ export function createFilterPersistence (
       // Location changes can arrive before the component restores its new filters.
       if (restoring || key !== activeKey || savedView || filters === navigationFilters) return
       navigationFilters = undefined
-      if (savedDraft?.value === undefined) {
+      if (savedDraft !== undefined && savedDraft.value === undefined) {
         try {
           savedDraft.value = storage.getItem(key)
         } catch {

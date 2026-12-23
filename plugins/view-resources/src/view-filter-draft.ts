@@ -90,9 +90,9 @@ export function createViewFilterDraft (
     }
   }
 
-  function readOriginal (scope: ViewFilterScope): Promise<string | undefined | null> {
+  async function readOriginal (scope: ViewFilterScope): Promise<string | undefined | null> {
     try {
-      return storage.read(scope).then(
+      return await storage.read(scope).then(
         (value) => value,
         (error: unknown) => {
           reportError(error)
