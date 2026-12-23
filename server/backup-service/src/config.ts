@@ -14,6 +14,7 @@
 //
 
 import { type BackupConfig } from '@hcengineering/server-backup'
+import { requireTokenSecret } from '@hcengineering/server-token'
 
 interface Config extends Omit<BackupConfig, 'Token'> {
   AccountsURL: string
@@ -58,7 +59,6 @@ const envMap: { [key in keyof Config]: string } = {
 const required: Array<keyof Config> = [
   'AccountsURL',
   'AccountsDbURL',
-  'Secret',
   'ServiceID',
   'BucketName',
   'DbURL',
@@ -71,7 +71,7 @@ export const config: () => Config = () => {
     AccountsURL: process.env[envMap.AccountsURL],
     AccountsDbURL: process.env[envMap.AccountsDbURL],
     AccountsDbNS: process.env[envMap.AccountsDbNS],
-    Secret: process.env[envMap.Secret],
+    Secret: requireTokenSecret(process.env[envMap.Secret], envMap.Secret),
     BucketName: process.env[envMap.BucketName] ?? 'backups',
     ServiceID: process.env[envMap.ServiceID] ?? 'backup-service',
     Interval: parseInt(process.env[envMap.Interval] ?? '3600'),

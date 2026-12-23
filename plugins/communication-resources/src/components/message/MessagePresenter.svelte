@@ -17,12 +17,13 @@
   import { Person } from '@hcengineering/contact'
   import { employeeByPersonIdStore, getPersonByPersonId } from '@hcengineering/contact-resources'
   import { Card } from '@hcengineering/card'
-  import { getEventPositionElement, showPopup, Action, Menu } from '@hcengineering/ui'
+  import { ButtonIcon, getEventPositionElement, IconMoreH, showPopup, Action, Menu } from '@hcengineering/ui'
+  import view from '@hcengineering/view'
   import type { SocialID } from '@hcengineering/communication-types'
   import { Message, MessageType } from '@hcengineering/communication-types'
   import { getResource } from '@hcengineering/platform'
   import { MessageAction } from '@hcengineering/communication'
-  import { Ref } from '@hcengineering/core'
+  import { generateId, Ref } from '@hcengineering/core'
 
   import MessageActionsPanel from './MessageActionsPanel.svelte'
   import MessageBody from './MessageBody.svelte'
@@ -124,14 +125,12 @@
     }
   }
 
-  function handleContextMenu(event: MouseEvent): void {
-    const showCustomPopup = !isContentClicked(event.target as HTMLElement, event.clientX, event.clientY)
-    if (!showCustomPopup) return
+  let isActionsPanelOpened = false
+  let isTouchActionsMenuOpened = false
+  let touchActionsButton: HTMLButtonElement | undefined
 
-    event.preventDefault()
-    event.stopPropagation()
-
-    const contextMenuActions: Action[] = actions.map((action) => ({
+  function getContextMenuActions(event: MouseEvent): Action[] {
+    return actions.map((action) => ({
       label: action.label,
       icon: action.icon,
       action: async () => {
@@ -139,11 +138,53 @@
         await actionFn(message, card, event)
       }
     }))
-
-    showPopup(Menu, { actions: contextMenuActions }, getEventPositionElement(event), () => {})
   }
 
-  let isActionsPanelOpened = false
+  function showTouchActionsMenu(event: MouseEvent): void {
+    const trigger = touchActionsButton
+    if (trigger === undefined) return
+
+    const popupId = `message-actions-${generateId()}`
+    isTouchActionsMenuOpened = true
+
+    showPopup(
+      Menu,
+      { actions: getContextMenuActions(event) },
+      trigger,
+      () => {
+        isTouchActionsMenuOpened = false
+
+        const activeElement = document.activeElement
+        const menuElement = document.getElementById(popupId)
+        const focusWasCleared =
+          activeElement == null || activeElement === document.body || activeElement === document.documentElement
+        const focusIsInMenu = activeElement != null && menuElement?.contains(activeElement) === true
+
+        if (trigger.isConnected && (focusWasCleared || focusIsInMenu)) {
+          trigger.focus()
+        }
+      },
+      undefined,
+      { category: 'popup', overlay: true, id: popupId, refId: popupId }
+    )
+  }
+
+  function showActionsMenu(event: MouseEvent): void {
+    isActionsPanelOpened = true
+
+    showPopup(Menu, { actions: getContextMenuActions(event) }, getEventPositionElement(event), () => {
+      isActionsPanelOpened = false
+    })
+  }
+
+  function handleContextMenu(event: MouseEvent): void {
+    const showCustomPopup = !isContentClicked(event.target as HTMLElement, event.clientX, event.clientY)
+    if (!showCustomPopup) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    showActionsMenu(event)
+  }
 
   $: showActions = !isEditing && !readonly
 </script>
@@ -154,8 +195,9 @@
   class="message"
   id={`${message.id}`}
   on:contextmenu={showActions ? handleContextMenu : undefined}
-  class:active={isActionsPanelOpened && !isEditing}
+  class:active={(isActionsPanelOpened || isTouchActionsMenuOpened) && !isEditing}
   class:noHover={readonly}
+  class:hasTouchActions={showActions}
   style:padding
 >
   {#if message.type === MessageType.Activity}
@@ -176,6 +218,17 @@
   {/if}
 
   {#if showActions}
+    <div class="message__touch-menu">
+      <ButtonIcon
+        bind:element={touchActionsButton}
+        icon={IconMoreH}
+        iconSize="small"
+        size="small"
+        kind="tertiary"
+        tooltip={{ label: view.string.MoreActions, direction: 'bottom' }}
+        on:click={showTouchActionsMenu}
+      />
+    </div>
     <div class="message__actions" class:opened={isActionsPanelOpened}>
       <MessageActionsPanel
         {message}
@@ -204,10 +257,6 @@
 
     &:hover:not(.noHover) {
       background: var(--global-ui-BackgroundColor);
-
-      .message__actions {
-        visibility: visible;
-      }
     }
 
     &.active {
@@ -219,15 +268,35 @@
     visibility: visible;
   }
 
+  .message__touch-menu {
+    display: none;
+  }
+
   .message__actions {
     position: absolute;
     top: -0.75rem;
     right: 2.25rem;
     visibility: hidden;
     z-index: 2;
+  }
 
-    &.opened {
+  @media (hover: hover) {
+    .message:hover:not(.noHover) .message__actions,
+    .message__actions.opened {
       visibility: visible;
+    }
+  }
+
+  @media (hover: none) {
+    .message.hasTouchActions {
+      padding-right: 3.5rem;
+    }
+
+    .message__touch-menu {
+      display: block;
+      position: absolute;
+      top: 0.25rem;
+      right: 1rem;
     }
   }
 </style>
