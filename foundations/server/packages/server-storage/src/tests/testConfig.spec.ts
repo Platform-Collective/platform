@@ -6,7 +6,8 @@ import { parseStorageEnv } from '../starter'
 describe('config-parse', () => {
   it.each([
     'malformed-without-separator?accessKey=synthetic-secret',
-    'minio|localhost?accessKey=synthetic-secret;minio|otherhost?secretKey=synthetic-secret'
+    'minio|localhost?accessKey=synthetic-secret;minio|otherhost?secretKey=synthetic-secret',
+    'minio|https://[?accessKey=synthetic-secret'
   ])('does not include rejected storage entries in diagnostics', (input) => {
     const cfg: StorageConfiguration = { default: '', storages: [] }
     expect(() => parseStorageEnv(input, cfg)).toThrow()
