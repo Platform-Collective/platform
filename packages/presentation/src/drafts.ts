@@ -269,7 +269,6 @@ export class MultipleDraftController {
 
   hasNext (callback: (value: boolean) => void): Unsubscriber {
     const next = this.getNext()
-    // eslint-disable-next-line
     callback(next !== undefined)
     const draftSub = draftsStore.subscribe((drafts) => {
       const value = drafts[this.id] ?? []

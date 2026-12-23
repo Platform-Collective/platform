@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import presentation from '../plugin'
+import type * as mockStore from '../__mocks__/svelte-store'
 
 interface TestDraft {
   _id: string
@@ -23,9 +24,7 @@ interface DraftWindow {
   deliverStorage: (newValue: string) => void
 }
 
-jest.mock('svelte/store', () =>
-  jest.requireActual<typeof import('../__mocks__/svelte-store')>('../__mocks__/svelte-store')
-)
+jest.mock('svelte/store', () => jest.requireActual<typeof mockStore>('../__mocks__/svelte-store'))
 
 jest.mock('@hcengineering/ui', () => ({
   fetchMetadataLocalStorage: (id: string): unknown => {
