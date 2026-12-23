@@ -4,6 +4,18 @@ import type { StorageConfiguration } from '@hcengineering/server-core'
 import { parseStorageEnv } from '../starter'
 
 describe('config-parse', () => {
+  it.each([
+    'malformed-without-separator?accessKey=synthetic-secret',
+    'minio|localhost?accessKey=synthetic-secret;minio|otherhost?secretKey=synthetic-secret'
+  ])('does not include rejected storage entries in diagnostics', (input) => {
+    const cfg: StorageConfiguration = { default: '', storages: [] }
+    expect(() => parseStorageEnv(input, cfg)).toThrow()
+    try {
+      parseStorageEnv(input, { default: '', storages: [] })
+    } catch (error) {
+      expect(String(error)).not.toContain('synthetic-secret')
+    }
+  })
   it('single-minio', async () => {
     const cfg: StorageConfiguration = { default: '', storages: [] }
     parseStorageEnv('minio|localhost:9000?accessKey=minio&secretKey=minio2', cfg)

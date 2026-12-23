@@ -241,6 +241,16 @@ describe('redactUrl', () => {
 })
 
 describe('getSafeErrorDetails', () => {
+  it('omits arbitrary text, validates codes and bounds hostile causes', () => {
+    const error = Object.assign(new Error('Bearer synthetic-secret accessKey=synthetic-secret'), {
+      code: 'ERR_REQUEST synthetic-secret'
+    })
+    Object.defineProperty(error, 'cause', { get: () => { throw new Error('synthetic-secret') } })
+    expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('synthetic-secret')
+    let nested: Error = new Error('deep')
+    for (let i = 0; i < 100; i++) nested = new Error('deep', { cause: nested })
+    expect(JSON.stringify(getSafeErrorDetails(nested)).length).toBeLessThan(400)
+  })
   it('keeps error details and strips URL credentials and query strings', () => {
     const error = Object.assign(
       new TypeError('Request to https://user:password@example.com/path?token=secret&page=1 failed'),

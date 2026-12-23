@@ -66,7 +66,14 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
       expect(output[0]).toContain('Error')
       expect(output[0]).toContain('ERR_REQUEST')
       expect(output[0]).toContain('Request failed for https://example.com/path')
-      if (route === 'GET /api/v1/statistics') expect(analytics).toHaveBeenCalledTimes(1)
+      if (route === 'GET /api/v1/statistics') {
+        expect(analytics).toHaveBeenCalledTimes(1)
+        const reported = analytics.mock.calls[0][0]
+        expect(reported).toBeInstanceOf(Error)
+        expect(reported).not.toBe(jest.mocked(decodeToken).mock.results[0].value)
+        expect(`${reported.message}\n${reported.stack ?? ''}`).not.toContain('test-private-diagnostic')
+        expect(`${reported.message}\n${reported.stack ?? ''}`).not.toContain('user:password')
+      }
       else expect(analytics).not.toHaveBeenCalled()
     } finally {
       if (previous === undefined) delete process.env.SERVER_SECRET
