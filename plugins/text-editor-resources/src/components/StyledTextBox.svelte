@@ -28,10 +28,7 @@
   import { type FileAttachFunction } from './extension/types'
   import { isBlockCommandId, runBlockCommand } from './extension/block-commands'
   import { insertContentAtEnd, prepareCommandAtEnd } from './extension/leftMenuEnd'
-  import { inlineCommandsConfig } from './extensions'
-
-  const TODO_LIST_COMMANDS = ['todo-list'] as const
-  const IMAGE_COMMANDS = ['image'] as const
+  import { styledTextBoxInlineCommandsConfig } from './extensions'
 
   export let label: IntlString | undefined = undefined
   export let content: Markup
@@ -355,12 +352,10 @@
             getFileUrl
           }
         },
-        inlineCommands: inlineCommandsConfig(handleCommandSelected, [
-          'heading-1',
-          'drawing-board',
-          ...(enableTodoList ? [] : TODO_LIST_COMMANDS),
-          ...(attachFile == null ? IMAGE_COMMANDS : [])
-        ]),
+        inlineCommands: styledTextBoxInlineCommandsConfig(handleCommandSelected, {
+          enableTodoList,
+          canAttach: attachFile != null
+        }),
         ...kitOptions,
         leftMenu: {
           width: 20,
