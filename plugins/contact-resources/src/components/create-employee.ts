@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { AvatarInfo, Employee, Person } from '@hcengineering/contact'
-import type { Data, Ref, TxOperations } from '@hcengineering/core'
+import type { Data, DocumentUpdate, Ref, TxOperations } from '@hcengineering/core'
 import contact from '../plugin'
 
 interface AvatarEditor {
@@ -26,11 +26,12 @@ export async function saveEmployeePerson (
   if (existingPerson === undefined) {
     await client.createDoc(contact.class.Person, contact.space.Contacts, person, id)
   } else {
+    const update: DocumentUpdate<Person> = { ...person }
     if (!avatarChanged) {
-      delete person.avatar
-      delete person.avatarType
-      delete person.avatarProps
+      delete update.avatar
+      delete update.avatarType
+      delete update.avatarProps
     }
-    await client.update(existingPerson, person)
+    await client.update(existingPerson, update)
   }
 }
