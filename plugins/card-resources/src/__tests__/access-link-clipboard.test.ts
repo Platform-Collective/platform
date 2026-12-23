@@ -17,6 +17,7 @@ jest.mock('@hcengineering/account-client', () => ({
 }))
 
 jest.mock('@hcengineering/platform', () => ({
+  __esModule: true,
   ...jest.requireActual('@hcengineering/platform'),
   getMetadata: jest.fn(),
   getResource: jest.fn(),
