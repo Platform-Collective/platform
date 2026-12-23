@@ -4,6 +4,8 @@
 import { shouldShowArchived, type DocumentQuery, type Doc, type FindOptions } from '@hcengineering/core'
 import { readFileSync } from 'node:fs'
 import { resolve as resolvePath } from 'node:path'
+import { compile as compileSvelte } from 'svelte/compiler'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
 interface ComponentRuntime {
   modules: Map<string, unknown>
@@ -184,6 +186,34 @@ const { componentRuntime } = jest.requireActual<{ componentRuntime: () => Compon
   '../../../../../../../packages/ui/src/__test__/svelte-component'
 )
 
+const compiledComponents = new Map<string, string>()
+
+beforeAll(() => {
+  for (const filename of [
+    resolvePath(edit, 'SubIssueList.svelte'),
+    resolvePath(edit, 'QueryIssuesList.svelte'),
+    resolvePath(edit, 'SubIssues.svelte'),
+    resolvePath(edit, 'SubIssuesSelector.svelte')
+  ]) {
+    const source = readFileSync(filename, 'utf8')
+      .replace(
+        /<script lang="ts">([\s\S]*?)<\/script>/,
+        (_, script: string) =>
+          `<script>${
+            transpileModule(script, {
+              compilerOptions: {
+                module: ModuleKind.ESNext,
+                target: ScriptTarget.ES2022,
+                verbatimModuleSyntax: true
+              }
+            }).outputText
+          }</script>`
+      )
+      .replace(/<style[\s\S]*?<\/style>/g, '')
+    compiledComponents.set(filename, compileSvelte(source, { filename, generate: 'dom', css: 'external' }).js.code)
+  }
+}, 30000)
+
 function text (element: Element | null): string {
   return (element?.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
@@ -353,6 +383,9 @@ function createView (children: readonly LiveDocument[], fixture: Fixture = {}): 
   ]) {
     modules.set(file, { default: empty })
   }
+  for (const [filename, source] of compiledComponents) {
+    modules.set(filename, evaluate(source, `${filename}.js`))
+  }
 
   const settle = async (): Promise<void> => {
     for (let round = 0; round < 2; round++) {
@@ -366,7 +399,8 @@ function createView (children: readonly LiveDocument[], fixture: Fixture = {}): 
 }
 
 function mount (view: View, file: string, props: Record<string, unknown>): void {
-  const Component = view.runtime.load(file).default as ComponentConstructor
+  const module = view.runtime.modules.get(file) as Record<string, unknown>
+  const Component = module.default as ComponentConstructor
   componentsToDestroy.push(new Component({ target: view.target, props }))
 }
 
