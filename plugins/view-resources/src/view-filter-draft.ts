@@ -111,7 +111,7 @@ export function createViewFilterDraft (
       if (visit?.scope.key === scope.key && visit.override === override && override !== undefined) return
       // Queue the old visit's write before a later visit can read the same scope.
       flush()
-      const current = { scope, savedView, override, edited: false, written: false }
+      const current: Visit = { scope, savedView, override, edited: false, written: false }
       visit = current
       pending = undefined
       setLoading(!savedView && override === undefined)
