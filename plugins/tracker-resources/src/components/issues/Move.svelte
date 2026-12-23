@@ -240,6 +240,26 @@
   $: milestoneQuery.query(tracker.class.Milestone, {}, (res) => {
     milestones = res
   })
+  $: if (targetProject !== undefined) {
+    const available = new Set(milestones.filter((it) => it.space === targetProject._id).map((it) => it._id))
+    let changed = false
+    for (const [source, choice] of Object.entries(milestoneToUpdate)) {
+      if (choice != null && !available.has(choice)) {
+        delete milestoneToUpdate[source as Ref<Milestone>]
+        changed = true
+      }
+    }
+    for (const [issue, choice] of Object.entries(issueMilestoneChoices)) {
+      if (choice?.value != null && !available.has(choice.value)) {
+        delete issueMilestoneChoices[issue as Ref<Issue>]
+        changed = true
+      }
+    }
+    if (changed) {
+      milestoneToUpdate = { ...milestoneToUpdate }
+      issueMilestoneChoices = { ...issueMilestoneChoices }
+    }
+  }
   $: missingMilestones =
     targetProject !== undefined
       ? getMissingMoveReplacements(
