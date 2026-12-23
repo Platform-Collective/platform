@@ -15,6 +15,8 @@ export interface ListColumnLayout {
   /** How many of the first columns in `importance` always stay in the row. */
   required: number
   flexibleKey: string
+  /** Column keys whose visible heading is replaced by an accessible name and tooltip. */
+  hiddenHeaders?: readonly string[]
   defaults: Readonly<Record<string, number>>
   widths: Readonly<Record<string, number>>
   resize?: (key: string, width: number, commit: boolean) => void

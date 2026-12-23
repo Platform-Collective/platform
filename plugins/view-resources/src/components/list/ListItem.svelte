@@ -400,8 +400,40 @@
     flex: 0 0 0;
     overflow: hidden;
 
+    & > :global(*) {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    & :global(.with-margin),
+    & :global(.fix-margin) {
+      margin-left: 0 !important;
+    }
+
+    & :global(.antiButton),
+    & :global(.datetime-button),
+    & :global(.listitems-container),
+    & :global(.label-box) {
+      min-width: 0;
+      max-width: 100%;
+      flex-shrink: 1 !important;
+    }
+
     &.flexible {
       flex-grow: 1;
+
+      & > :global(.presenter-label) {
+        width: 100%;
+        min-width: 0 !important;
+      }
+
+      & :global(a) {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
     // Still rendered, so that the column appears as soon as a cell gets content or there is room for it.
     &.empty {

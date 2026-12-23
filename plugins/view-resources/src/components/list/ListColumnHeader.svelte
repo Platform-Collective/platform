@@ -51,9 +51,13 @@
       class:flexible={columnFlex(key, layout)}
       data-column-key={key}
       style:min-width={`${minimumColumnWidth(key, layout)}px`}
+      role="columnheader"
+      aria-labelledby={`${id}-${index}`}
+      use:tooltip={{ label: columnLabel(field) }}
     >
-      <span id={`${id}-${index}`} use:tooltip={{ label: columnLabel(field) }}><Label label={columnLabel(field)} /></span
-      >
+      <span id={`${id}-${index}`} class:hidden-label={layout.hiddenHeaders?.includes(key) ?? false}>
+        <Label label={columnLabel(field)} />
+      </span>
       {#if key !== '' && !layout.compact && layout.resize !== undefined}
         <ColumnResizeHandle
           {width}
@@ -104,6 +108,10 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+
+      &.hidden-label {
+        display: none;
+      }
     }
   }
 </style>

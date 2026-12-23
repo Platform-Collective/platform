@@ -55,7 +55,8 @@ test.describe('Tracker sub-issues tests', () => {
     const parent = { title: 'Column layout parent ' + generateId(), description: 'Sub-issue columns fixture' }
     const child = {
       title: 'Column layout child ' + generateId() + ' with a long title that uses the available space in the panel',
-      description: 'Sub-issue columns fixture'
+      description: 'Sub-issue columns fixture',
+      duedate: 'nextMonth'
     }
     await issuesPage.clickModelSelectorAll()
     await issuesPage.createNewIssue(parent)
@@ -78,6 +79,9 @@ test.describe('Tracker sub-issues tests', () => {
       if (viewport.width === 1440) {
         const cell = row.locator('.column-cell[data-column-key="subtitle"]')
         await expect.poll(async () => (await cell.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(199)
+        await expect.poll(async () => link.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+        await expect(link).toHaveCSS('overflow-x', 'hidden')
+        await expect(link).toHaveCSS('text-overflow', 'ellipsis')
       }
       await group.screenshot({ path: testInfo.outputPath('sub-issues-' + viewport.width + '.png') })
     }
@@ -93,8 +97,31 @@ test.describe('Tracker sub-issues tests', () => {
     await expect(titleLink.locator('..')).toHaveAttribute('title', child.title)
     const titleBox = await titleHeading.boundingBox()
     const cellBox = await titleCell.boundingBox()
+    const titleLinkBox = await titleLink.boundingBox()
     expect(titleBox?.width).toBeCloseTo(cellBox?.width ?? 0, 0)
     expect(titleBox?.width).toBeGreaterThan(200)
+    expect(titleLinkBox?.x).toBeCloseTo(titleBox?.x ?? 0, 0)
+
+    const statusHeading = group.locator('.column-header [data-column-key="substatus"]')
+    const statusIcon = row.locator('.column-cell[data-column-key="substatus"] .square-4')
+    const statusHeadingBox = await statusHeading.boundingBox()
+    const statusIconBox = await statusIcon.boundingBox()
+    expect(statusIconBox?.x).toBeCloseTo(statusHeadingBox?.x ?? 0, 0)
+
+    const dueCell = row.locator('.column-cell[data-column-key="subdueDate"]')
+    const dueBadge = dueCell.locator('.datetime-button')
+    await expect(dueBadge).toBeVisible()
+    const dueCellBox = await dueCell.boundingBox()
+    const dueBadgeBox = await dueBadge.boundingBox()
+    if (dueCellBox === null || dueBadgeBox === null) throw new Error('Due date badge is not measurable')
+    expect(dueBadgeBox.x).toBeGreaterThanOrEqual(dueCellBox.x)
+    expect(dueBadgeBox.x + dueBadgeBox.width).toBeLessThanOrEqual(dueCellBox.x + dueCellBox.width + 1)
+
+    const assigneeHeading = group.locator('.column-header [data-column-key="assignee"]')
+    await expect(assigneeHeading.locator('span').first()).toBeHidden()
+    await expect(group.getByRole('columnheader', { name: 'Assignee', exact: true })).toBeVisible()
+    await assigneeHeading.hover()
+    await expect(page.locator('.tooltip')).toHaveText('Assignee')
 
     const identifierSeparator = identifier.getByRole('separator')
     await expect(identifierSeparator).toBeVisible()
@@ -134,8 +161,7 @@ test.describe('Tracker sub-issues tests', () => {
     const settings = issuesDetailsPage.buttonAddSubIssue().locator('..').getByTestId('btn-viewSetting')
     await settings.click()
     const menu = page.locator('.viewlet-settings')
-    // Due date is enabled by default. A column without any value takes no space.
-    await expect(group.locator('.column-header [data-column-key="subdueDate"]')).toHaveCount(0)
+    await expect(group.locator('.column-header [data-column-key="subdueDate"]')).toBeVisible()
     await expect(menu.locator('.menu-item', { hasText: 'Due date' }).locator('input')).toBeChecked()
     await menu.locator('.menu-item', { hasText: 'Assignee' }).locator('label.toggle').click()
     await expect(group.locator('.column-header [data-column-key="assignee"]')).toHaveCount(0)

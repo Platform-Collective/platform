@@ -40,10 +40,14 @@ function layoutRow (available: number, keys: string[]): { shown: string[], title
 describe('sub-issue columns', () => {
   it('keeps room for the title and the most important columns at desktop widths', () => {
     expect(layoutRow(864, many)).toEqual({
-      shown: ['priority', 'subissue', 'substatus', 'subtitle', 'labels', 'subdueDate', 'assignee'],
-      title: 342
+      shown: ['priority', 'subissue', 'substatus', 'subtitle', 'subdueDate', 'assignee'],
+      title: 374
     })
     expect(layoutRow(864, few)).toEqual({ shown: few, title: 466 })
+    expect(layoutRow(753, many)).toEqual({
+      shown: ['priority', 'subissue', 'substatus', 'subtitle', 'assignee'],
+      title: 399
+    })
     expect(layoutRow(512, many)).toEqual({
       shown: ['priority', 'subissue', 'substatus', 'subtitle', 'assignee'],
       title: 200

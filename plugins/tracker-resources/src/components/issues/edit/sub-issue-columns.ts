@@ -16,7 +16,7 @@ const defaults = {
   labels: 80,
   submilestone: 88,
   subcomponent: 88,
-  subdueDate: 72,
+  subdueDate: 128,
   subpredecessors: 104,
   subestimation: 64,
   submodified: 64,
@@ -25,7 +25,7 @@ const defaults = {
 
 export const subIssueColumns: Pick<
   ListColumnLayout,
-  'defaults' | 'compactWidths' | 'importance' | 'required' | 'flexibleKey'
+  'defaults' | 'compactWidths' | 'importance' | 'required' | 'flexibleKey' | 'hiddenHeaders'
 > = {
   defaults,
   compactWidths: {
@@ -56,5 +56,6 @@ export const subIssueColumns: Pick<
     'subpredecessors'
   ],
   required: 3,
-  flexibleKey: 'subtitle'
+  flexibleKey: 'subtitle',
+  hiddenHeaders: ['assignee']
 }
