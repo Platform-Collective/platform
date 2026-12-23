@@ -13,11 +13,15 @@ export async function loadMilestoneIssues (
 ): Promise<Issue[]> {
   const statuses = await client.findAll(tracker.class.IssueStatus, { category: task.statusCategory.Won })
   if (statuses.length === 0) return []
-  return await client.findAll(tracker.class.Issue, {
-    space: milestone.space,
-    milestone: milestone._id,
-    status: { $in: statuses.map((status) => status._id) }
-  })
+  return await client.findAll(
+    tracker.class.Issue,
+    {
+      space: milestone.space,
+      milestone: milestone._id,
+      status: { $in: statuses.map((status) => status._id) }
+    },
+    { projection: { identifier: 1, number: 1, title: 1 } }
+  )
 }
 
 function plain (value: string): string {
