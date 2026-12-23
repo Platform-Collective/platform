@@ -115,10 +115,7 @@ describe('message search', () => {
       createdOn: 1000 + i,
       createdBy: 'sender'
     })) as ChatMessage[]
-    find.mockImplementation(async (_query, options) => ({
-      docs: [...available].reverse().slice(0, options.limit),
-      nextCursor: 'repeat'
-    }))
+    find.mockImplementation(async (_query, options) => page(available, options))
     await search.setQuery(query)
     let clicks = 0
     while (state.hasMore && clicks < 12) {
@@ -126,6 +123,10 @@ describe('message search', () => {
       clicks++
     }
     expect(state.messages).toHaveLength(1000)
+    expect(new Set(state.messages.map((it) => it._id)).size).toBe(1000)
+    expect(state.messages.map((it) => it._id)).toEqual(
+      [...available].reverse().slice(0, 1000).map((it) => it._id)
+    )
     expect(state.hasMore).toBe(false)
     expect(find).toHaveBeenCalledTimes(10)
   })
