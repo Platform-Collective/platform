@@ -338,7 +338,7 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
       beforeEach(async () => {
         const { operations, taskPlugin } = getContext()
         await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
-          name: 'Included',
+          name: 'Z-Included',
           description: 'Value in the inclusion list',
           rate: 20
         })
@@ -368,10 +368,10 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
         const tasks: any[] = await client.findAll(taskPlugin.class.Task, { rate: { $nin: [10] } })
 
         expect(tasks.map((task) => task.name).sort((a, b) => a.localeCompare(b))).toEqual([
-          'Included',
           'Missing',
           'Null',
-          'Other'
+          'Other',
+          'Z-Included'
         ])
       })
 
@@ -395,7 +395,7 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
           }
         )
 
-        expect(tasks.map((task) => task.name)).toEqual(['Included', 'Missing', 'Null', 'Other', 'Excluded'])
+        expect(tasks.map((task) => task.name)).toEqual(['Z-Included', 'Missing', 'Null', 'Other', 'Excluded'])
       })
     })
 
