@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: EPL-2.0
-import core, { AccountRole, type AccountUuid } from '@hcengineering/core'
+import core, { AccountRole, setCurrentAccount, type AccountUuid, type PersonId } from '@hcengineering/core'
 import { location, navigate, setResolvedLocation, type Location } from '@hcengineering/ui'
 import view, { type Filter, type FilteredView } from '@hcengineering/view'
 import { FilterButton, filterStore, getFilterKey, setFilters, updateFilter } from '@hcengineering/view-resources'
 import { tick } from 'svelte'
-import { get, writable } from 'svelte/store'
+import { get } from 'svelte/store'
 
 import SavedView from '../components/SavedView.svelte'
 
 const account = 'account' as AccountUuid
+const person = 'person' as PersonId
 const findOne = jest.fn()
 const viewQueries = new Map<string, (views: FilteredView[]) => void>()
 
-jest.mock('@hcengineering/core', () => ({
-  ...jest.requireActual<Record<string, unknown>>('@hcengineering/core'),
-  getCurrentAccount: () => ({ uuid: account, role: AccountRole.User, socialIds: [] })
-}))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
     query: (_class: string, query: { attachedTo?: string }, callback: (views: FilteredView[]) => void) => {
@@ -30,17 +27,20 @@ jest.mock('@hcengineering/presentation', () => ({
 }))
 jest.mock('@hcengineering/ui', () => jest.requireActual('../../../../packages/ui/src/location'))
 jest.mock('../../../../packages/ui/src/popups', () => ({ closePopup: jest.fn() }))
-jest.mock('@hcengineering/view-resources', () => ({
-  ...jest.requireActual<Record<string, unknown>>('../../../view-resources/src/filter'),
-  ...jest.requireActual<Record<string, unknown>>('../../../view-resources/src/filter/compare'),
-  FilterButton: jest.requireActual('../../../view-resources/src/components/filter/FilterButton.svelte').default,
-  TreeNode: jest.requireActual('./SlotStub.svelte').default,
-  TreeItem: jest.requireActual('./SlotStub.svelte').default,
-  activeViewlet: writable({}),
-  viewOptionStore: writable(new Map()),
-  setActiveViewletId: jest.fn(),
-  setViewOptions: jest.fn()
-}))
+jest.mock('@hcengineering/view-resources', () => {
+  const { writable } = jest.requireActual<typeof import('svelte/store')>('svelte/store')
+  return {
+    ...jest.requireActual<Record<string, unknown>>('../../../view-resources/src/filter'),
+    ...jest.requireActual<Record<string, unknown>>('../../../view-resources/src/filter/compare'),
+    FilterButton: jest.requireActual('../../../view-resources/src/components/filter/FilterButton.svelte').default,
+    TreeNode: jest.requireActual('./SlotStub.svelte').default,
+    TreeItem: jest.requireActual('./SlotStub.svelte').default,
+    activeViewlet: writable({}),
+    viewOptionStore: writable(new Map()),
+    setActiveViewletId: jest.fn(),
+    setViewOptions: jest.fn()
+  }
+})
 jest.mock('../../../view-resources/src/components/filter/FilterTypePopup.svelte', () => ({
   default: jest.requireActual('./SlotStub.svelte').default
 }))
@@ -73,8 +73,8 @@ function savedView (id: string, overrides: Partial<FilteredView> = {}): Filtered
     name: id,
     location: ordinary,
     filters: JSON.stringify([filter(id)]),
-    createdBy: 'person' as FilteredView['createdBy'],
-    modifiedBy: 'person' as FilteredView['modifiedBy'],
+    createdBy: person,
+    modifiedBy: person,
     modifiedOn: 0,
     users: [account],
     attachedTo: 'tracker',
@@ -92,6 +92,7 @@ let button: FilterButton
 let resolveLocation: () => void
 
 beforeEach(() => {
+  setCurrentAccount({ uuid: account, role: AccountRole.User, primarySocialId: person, socialIds: [person], fullSocialIds: [] })
   localStorage.clear()
   sessionStorage.clear()
   viewQueries.clear()

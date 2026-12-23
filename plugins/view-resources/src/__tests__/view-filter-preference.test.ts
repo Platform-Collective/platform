@@ -275,9 +275,11 @@ describe('server filter preferences', () => {
       await first.read(savedA)
       secondTab.edit(savedA.key, [{ index: 3 }] as Filter[])
       secondTab.dispose()
+      await second.read(savedA)
       expect(await first.read(savedA)).toBe(newer)
 
       firstTab.revert(savedA.key)
+      await first.read(savedA)
       expect(await second.read(savedA)).toBeUndefined()
     } finally {
       firstTab.dispose()
