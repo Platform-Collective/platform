@@ -254,7 +254,8 @@ describe('view filter drafts', () => {
     expect(restore).not.toHaveBeenCalled()
     draft.enter(other, false, saved)
     expect(restore).toHaveBeenLastCalledWith(saved)
-    expect(read).not.toHaveBeenCalled()
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(read).toHaveBeenCalledWith(scope)
     expect(write).not.toHaveBeenCalled()
   })
 
