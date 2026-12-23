@@ -380,6 +380,7 @@ export class RestClientImpl implements RestClient, BatchClient {
 
   private async sendWrite (requestUrl: string, body: string): Promise<WriteResponse> {
     let attempts = 0
+    const rateLimitRetryDeadline = Date.now() + defaultRateLimitRetryTimeout
     while (true) {
       attempts++
       let response: Response
@@ -395,7 +396,9 @@ export class RestClientImpl implements RestClient, BatchClient {
       }
       if (response.status === 429) {
         const delay = this.rateLimitDelay(response)
-        if (attempts === maxWriteAttempts) throw new RateLimitError(delay, false)
+        if (attempts === maxWriteAttempts || Date.now() + delay >= rateLimitRetryDeadline) {
+          throw new RateLimitError(delay, false)
+        }
         await new Promise((resolve) => setTimeout(resolve, delay))
         continue
       }

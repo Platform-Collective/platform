@@ -195,6 +195,34 @@ describe('REST HTTP errors', () => {
     )
   })
 
+  it('bounds write rate-limit retries by the 120-second budget', async () => {
+    jest.useFakeTimers()
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response('rate limited', {
+          status: 429,
+          headers: { 'Retry-After-ms': '60000' }
+        })
+    )
+    const client = publicApi.createRestClient(endpoint, 'workspace', token)
+    const rejected = jest.fn()
+
+    void client.tx(transaction).catch((error: unknown) => {
+      rejected(error)
+    })
+    await jest.advanceTimersByTimeAsync(120000)
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(rejected).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'RestHttpError',
+        httpStatus: 429,
+        retryAfterMs: 60000,
+        rejectedBeforeWrite: true
+      })
+    )
+  })
+
   it.each(['network', 'body', 500, 503])('never replays a v1 write after %s', async (failure) => {
     const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       if (failure === 'network') throw new Error('transport failure')
