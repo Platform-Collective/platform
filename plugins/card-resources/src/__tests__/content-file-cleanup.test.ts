@@ -43,7 +43,7 @@ it('keeps the stored file when detaching a blob from a card', async () => {
   })
 
   const show = module.exports as (
-    blob: typeof blob,
+    value: { file: string, name: string, type: string, size: number },
     event: { preventDefault: () => void, stopPropagation: () => void }
   ) => Promise<void>
   await show(blob, { preventDefault: jest.fn(), stopPropagation: jest.fn() })
