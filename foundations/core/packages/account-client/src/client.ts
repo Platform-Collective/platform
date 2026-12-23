@@ -245,7 +245,7 @@ export interface AccountClient {
   getIntegrationSecret: (integrationSecretKey: IntegrationSecretKey) => Promise<IntegrationSecret | null>
   listIntegrationsSecrets: (filter: Partial<IntegrationSecretKey>) => Promise<IntegrationSecret[]>
   getAccountInfo: (uuid: AccountUuid, signal?: AbortSignal) => Promise<AccountInfo>
-  setLocale: (locale: string) => Promise<void>
+  setLocale: (locale: string, signal?: AbortSignal) => Promise<void>
   canMergeSpecifiedPersons: (primaryPerson: PersonUuid, secondaryPerson: PersonUuid) => Promise<boolean>
   mergeSpecifiedPersons: (primaryPerson: PersonUuid, secondaryPerson: PersonUuid) => Promise<void>
   mergeSpecifiedAccounts: (primaryAccount: AccountUuid, secondaryAccount: AccountUuid) => Promise<void>
@@ -1229,13 +1229,13 @@ class AccountClientImpl implements AccountClient {
     return await (signal === undefined ? this.rpc(request) : this._rpc(request, signal))
   }
 
-  async setLocale (locale: string): Promise<void> {
+  async setLocale (locale: string, signal?: AbortSignal): Promise<void> {
     const request = {
       method: 'setAccountLocale' as const,
       params: { locale }
     }
 
-    await this.rpc(request)
+    await (signal === undefined ? this.rpc(request) : this._rpc(request, signal))
   }
 
   async canMergeSpecifiedPersons (primaryPerson: PersonUuid, secondaryPerson: PersonUuid): Promise<boolean> {

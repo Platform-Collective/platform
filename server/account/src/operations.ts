@@ -2608,6 +2608,8 @@ export async function getWorkspaceMembers (
   return await db.getWorkspaceMembers(workspace)
 }
 
+const MAX_ACCOUNT_LOCALE_LENGTH = 35
+
 export async function setAccountLocale (
   ctx: MeasureContext,
   db: AccountDB,
@@ -2618,6 +2620,17 @@ export async function setAccountLocale (
   const { account } = decodeTokenVerbose(ctx, token)
   const { locale } = params
   assertString(locale)
+  if (locale.length > MAX_ACCOUNT_LOCALE_LENGTH) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+  try {
+    Intl.getCanonicalLocales(locale)
+  } catch (err) {
+    if (err instanceof RangeError) {
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+    }
+    throw err
+  }
 
   await db.account.update({ uuid: account }, { locale })
 }
