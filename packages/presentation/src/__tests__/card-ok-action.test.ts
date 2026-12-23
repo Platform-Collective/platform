@@ -6,7 +6,10 @@ import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const presentation = resolve(__dirname, '..')
 
-function mountCard (okAction: () => Promise<void> | void): {
+function mountCard (
+  okAction: () => Promise<void> | void,
+  clearActionError?: (status: { params: { message?: string } }) => boolean
+): {
   close: jest.Mock
   submit: () => Promise<void>
   setCanSave: (canSave: boolean) => Promise<void>
@@ -39,7 +42,10 @@ function mountCard (okAction: () => Promise<void> | void): {
   runtime.modules.set(presentation, { default: { string: { Create: 'create' } } })
   runtime.modules.set(resolve(presentation, 'components/icons/Forward.svelte'), stub)
   const Card = runtime.load(resolve(presentation, 'components/Card.svelte')).default as ComponentConstructor
-  const card = new Card({ target: document.body, props: { label: 'card', okAction, canSave: true } })
+  const card = new Card({
+    target: document.body,
+    props: { label: 'card', okAction, canSave: true, clearActionError }
+  })
   const close = jest.fn()
   card.$on('close', close)
   return {
@@ -94,9 +100,9 @@ describe('Card ok action', () => {
     }
   })
 
-  it('clears an action error when saving becomes available again', async () => {
+  it('keeps an action error when saving becomes available again', async () => {
     const card = mountCard(async () => {
-      throw new Error('Choose a replacement')
+      throw new Error('Save failed')
     })
     try {
       await card.submit()
@@ -104,6 +110,26 @@ describe('Card ok action', () => {
 
       await card.setCanSave(false)
       expect(card.hasError()).toBe(true)
+      await card.setCanSave(true)
+
+      expect(card.hasError()).toBe(true)
+    } finally {
+      card.destroy()
+    }
+  })
+
+  it('clears a matching action error when saving becomes available again', async () => {
+    const card = mountCard(
+      async () => {
+        throw new Error('Choose a replacement')
+      },
+      (status) => status.params.message === 'Choose a replacement'
+    )
+    try {
+      await card.submit()
+      expect(card.hasError()).toBe(true)
+
+      await card.setCanSave(false)
       await card.setCanSave(true)
 
       expect(card.hasError()).toBe(false)

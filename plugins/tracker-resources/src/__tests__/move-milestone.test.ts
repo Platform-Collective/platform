@@ -50,6 +50,7 @@ async function openMove (
     collect?: () => Array<typeof parent>
     read?: () => Promise<void>
     selected?: typeof parent
+    realCard?: boolean
   } = {}
 ): Promise<{
   selectProject: (id: string) => Promise<void>
@@ -57,6 +58,8 @@ async function openMove (
   choices: () => string[]
   popups: Popup[]
   submit: () => Promise<unknown>
+  choose: (value: unknown) => Promise<void>
+  error: () => string | undefined
   moved: () => Record<string, Record<string, unknown>> | undefined
   move: jest.Mock
   createDoc: jest.Mock
@@ -119,8 +122,13 @@ async function openMove (
       constructor (readonly status: unknown) {
         super()
       }
-    }
+    },
+    unknownError: (error: { status?: unknown, message?: string }) =>
+      error.status ?? { severity: 'ERROR', code: 'UnknownError', params: { message: error.message } }
   })
+  const presentationPath = besideTest('../../../../packages/presentation/src')
+  modules.set(presentationPath, { default: { string: { Create: 'Create' } } })
+  modules.set(`${presentationPath}/components/icons/Forward.svelte`, { default: empty })
   modules.set('@hcengineering/presentation', {
     Card: stub(
       'Card',
@@ -166,9 +174,19 @@ async function openMove (
     Button: button,
     Grid: stub('Grid', '<div><slot /></div>'),
     IconArrowRight: empty,
+    IconBack: empty,
+    IconClose: empty,
     IconForward: empty,
     Label: text,
+    Scroller: stub('Scroller', '<slot />'),
     Spinner: empty,
+    Status: stub(
+      'Status',
+      '<script>export let status;</script><div role="alert">{status.code}:{status.params?.message ?? ""}</div>'
+    ),
+    deviceOptionsStore: store({ isMobile: false }),
+    getFocusManager: () => undefined,
+    resizeObserver: () => ({}),
     Toggle: stub(
       'Toggle',
       `<script>
@@ -183,6 +201,11 @@ async function openMove (
       popups.push({ props, close })
     }
   })
+  if (options.realCard === true) {
+    ;(modules.get('@hcengineering/presentation') as { Card: unknown }).Card = load(
+      `${presentationPath}/components/Card.svelte`
+    ).default
+  }
   modules.set('@hcengineering/view', { default: { string: { Move: 'Move' } } })
   modules.set('../../component', { componentStore: store({ get: () => undefined, filter: () => [] }) })
   const plugin = {
@@ -243,6 +266,13 @@ async function openMove (
         .filter((it) => it !== ''),
     popups,
     submit: async () => {
+      if (options.realCard === true) {
+        target.querySelector('form')?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })
+        )
+        await settle()
+        return undefined
+      }
       const error = await card.okAction?.().then(
         () => undefined,
         (err) => err
@@ -250,6 +280,17 @@ async function openMove (
       await settle()
       return error
     },
+    choose: async (value) => {
+      const option = Array.from(target.querySelectorAll<HTMLElement>('.choice')).find(
+        (it) => it.textContent?.trim() === 'Not selected'
+      )
+      if (option === undefined) throw new Error('Replacement choice not found')
+      option.click()
+      await settle()
+      popups[popups.length - 1].close(value)
+      await settle()
+    },
+    error: () => target.querySelector('[role="alert"]')?.textContent ?? undefined,
     moved: () => {
       if (move.mock.calls.length === 0) return undefined
       return Object.fromEntries(move.mock.calls[0][3] as Map<string, Record<string, unknown>>)
@@ -284,6 +325,42 @@ it('does not move an issue while its milestone has no replacement', async () => 
   expect(dialog.move).not.toHaveBeenCalled()
   expect(error).toMatchObject({ status: { code: 'SelectReplacement' } })
   expect(dialog.choices()).toEqual(['Not selected'])
+})
+
+it('clears a missing replacement error after a replacement is chosen', async () => {
+  const plain = { ...parent, milestone: null as unknown as string }
+  let issues = [plain]
+  const dialog = await openMove([release, firstOther], { collect: () => issues, realCard: true })
+  await dialog.selectProject('first')
+  issues = [parent]
+
+  await dialog.submit()
+  expect(dialog.error()).toBe('SelectReplacement:')
+
+  await dialog.choose('first-other')
+
+  expect(dialog.error()).toBeUndefined()
+})
+
+it('keeps an unrelated action error after a replacement is chosen', async () => {
+  const plain = { ...parent, milestone: null as unknown as string }
+  let issues = [plain]
+  const dialog = await openMove([release, firstOther], {
+    collect: () => issues,
+    realCard: true,
+    validate: () => {
+      throw new Error('assignee required')
+    }
+  })
+  await dialog.selectProject('first')
+  issues = [parent]
+
+  await dialog.submit()
+  expect(dialog.error()).toBe('UnknownError:assignee required')
+
+  await dialog.choose('first-other')
+
+  expect(dialog.error()).toBe('UnknownError:assignee required')
 })
 
 it('enables Move as soon as a missing milestone choice is made', async () => {
