@@ -10,9 +10,8 @@ import presentation from '@hcengineering/presentation'
 const MAX_WRITE_ATTEMPTS = 3
 
 export function syncLanguagePreference (account: AccountUuid): () => void {
-  const storageKey = `workbench-language-preference:${account}`
+  const storageKey = `workbench-language-selection:${account}`
   const lockName = `workbench-language-preference-${account}`
-  let lastWritten: string | undefined
   let queue = Promise.resolve()
 
   const sessionIsActive = (): boolean => {
@@ -24,49 +23,42 @@ export function syncLanguagePreference (account: AccountUuid): () => void {
     }
   }
 
-  const write = async (): Promise<void> => {
-    let locale: string | null
-    try {
-      locale = localStorage.getItem(storageKey)
-    } catch (err) {
-      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-      return
-    }
-    if (locale === null || locale === '' || locale === lastWritten) return
+  const reportError = (err: unknown): void => {
+    Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+  }
 
+  const write = async (selection: string, locale: string): Promise<void> => {
     for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
-      if (!sessionIsActive()) return
+      // Only the callback that published the current selection may save it.
+      if (!sessionIsActive() || localStorage.getItem(storageKey) !== selection) return
       const accountsUrl = getMetadata(login.metadata.AccountsUrl)
       const token = getMetadata(presentation.metadata.Token)
       if (accountsUrl === undefined || token == null) return
       try {
         await getClient(accountsUrl, token).setLocale(locale)
-        lastWritten = locale
         return
       } catch (err) {
-        if (attempt + 1 === MAX_WRITE_ATTEMPTS) {
-          Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-        }
+        if (attempt + 1 === MAX_WRITE_ATTEMPTS) reportError(err)
       }
     }
   }
 
   const onLanguagePreference = async (_event: string, locale: unknown): Promise<void> => {
     if (!sessionIsActive() || typeof locale !== 'string' || locale === '') return
+    const selection = crypto.getRandomValues(new Uint32Array(4)).join('-')
     try {
-      localStorage.setItem(storageKey, locale)
+      localStorage.setItem(storageKey, selection)
     } catch (err) {
-      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+      reportError(err)
       return
     }
+    const save = async (): Promise<void> => {
+      await write(selection, locale)
+    }
     if (navigator.locks === undefined) {
-      queue = queue.then(write).catch((err) => {
-        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-      })
+      queue = queue.then(save).catch(reportError)
     } else {
-      void navigator.locks.request(lockName, write).catch((err) => {
-        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
-      })
+      void navigator.locks.request(lockName, save).catch(reportError)
     }
   }
 
