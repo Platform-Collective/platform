@@ -54,6 +54,8 @@
     "RemovedAttachment": "Ek kaldırıldı",
     "ContentType": "İçerik türü",
     "OpenInWindow": "Pencerede aç",
-    "Embeddings": "Gömülü içerikler"
+    "Embeddings": "Gömülü içerikler",
+    "FileAlreadyAttached": "Bu dosya buraya zaten eklenmiş",
+    "AttachAnyway": "Yine de ekle"
   }
 }

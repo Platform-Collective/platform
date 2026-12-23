@@ -54,6 +54,8 @@
     "RemovedAttachment": "移除附件",
     "ContentType": "内容类型",
     "OpenInWindow": "在新窗口中打开",
-    "Embeddings": "嵌入"
+    "Embeddings": "嵌入",
+    "FileAlreadyAttached": "此文件已附加到此处",
+    "AttachAnyway": "仍然附加"
   }
 }

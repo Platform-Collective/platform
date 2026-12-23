@@ -15,7 +15,7 @@
 //
 
 import { type Attachment } from '@hcengineering/attachment'
-import {
+import core, {
   type BlobMetadata,
   type Blob,
   type Class,
@@ -29,9 +29,11 @@ import {
 } from '@hcengineering/core'
 import { getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
 import {
+  calculateContentSha256,
   type FileOrBlob,
   getClient,
   getPreviewAlignment,
+  MessageBox,
   uploadFile,
   UploadRestrictedError
 } from '@hcengineering/presentation'
@@ -57,6 +59,84 @@ export async function handleUploadError (err: unknown): Promise<void> {
     Analytics.handleEvent(UPLOAD_RESTRICTED_EVENT, { reason: err.reason })
   }
   await setPlatformStatus(unknownError(err))
+}
+
+function normalizeContentIdentifier (value: unknown): string | undefined {
+  return typeof value === 'string' ? value.trim().toLowerCase().replace(/^w\//, '').replace(/^"|"$/g, '') : undefined
+}
+
+export async function confirmAttachmentUpload (
+  client: Pick<Client, 'findAll'>,
+  file: File,
+  existing: Iterable<Pick<Attachment, 'file' | 'size' | 'metadata'>>,
+  pending: Iterable<File>,
+  signal: AbortSignal
+): Promise<boolean> {
+  try {
+    // Cache the digest on the original File even when there are no other candidates.
+    const digest = await calculateContentSha256(file, signal)
+    signal.throwIfAborted()
+    if (digest === undefined) return true
+
+    const candidates = Array.from(existing).filter((item) => item.size === file.size)
+    let duplicate = candidates.some((item) => normalizeContentIdentifier(item.metadata?.sha256) === digest)
+    if (!duplicate) {
+      for (const other of pending) {
+        if (other.size === file.size && (await calculateContentSha256(other, signal)) === digest) {
+          duplicate = true
+          break
+        }
+      }
+    }
+    if (!duplicate) {
+      const legacy = candidates.filter((item) => item.file.length > 0 && item.metadata?.sha256 === undefined)
+      if (legacy.length > 0) {
+        // Datalake derives its blob ETag from the first sixteen bytes of the SHA-256 digest.
+        const etag = digest.slice(0, 32).replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5')
+        const matches = (value: unknown): boolean => {
+          const identifier = normalizeContentIdentifier(value)
+          return identifier === digest || identifier === etag
+        }
+        duplicate = legacy.some((item) => matches(item.metadata?.etag))
+        if (!duplicate) {
+          const ids = [...new Set(legacy.map(({ file }) => file))]
+          const blobs = await client.findAll(core.class.Blob, { _id: { $in: ids } })
+          duplicate = blobs.some((blob) => blob.size === file.size && matches(blob.etag))
+        }
+      }
+    }
+    signal.throwIfAborted()
+    if (!duplicate) return true
+
+    let cancel: (() => void) | undefined
+    try {
+      return await new Promise<boolean>((resolve) => {
+        const popup = showPopup(
+          MessageBox,
+          {
+            label: attachment.string.Attachments,
+            message: attachment.string.FileAlreadyAttached,
+            okLabel: attachment.string.AttachAnyway
+          },
+          'top',
+          (result: unknown) => {
+            resolve(result === true && !signal.aborted)
+          }
+        )
+        cancel = () => {
+          resolve(false)
+          popup.close()
+        }
+        signal.addEventListener('abort', cancel, { once: true })
+        if (signal.aborted) cancel()
+      })
+    } finally {
+      if (cancel !== undefined) signal.removeEventListener('abort', cancel)
+    }
+  } catch (error) {
+    if (!signal.aborted) await handleUploadError(error)
+    return false
+  }
 }
 
 export async function createAttachments (

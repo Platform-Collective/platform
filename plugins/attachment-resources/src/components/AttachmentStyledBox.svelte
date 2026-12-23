@@ -43,8 +43,11 @@
   import { ButtonSize } from '@hcengineering/ui'
   import { type FileUploadCallbackParams, uploadFiles } from '@hcengineering/uploader'
   import { createEventDispatcher, onDestroy } from 'svelte'
+  import { get } from 'svelte/store'
 
+  import { draftUploadOwners, type DraftUploadOwner } from '../draft-upload-owners'
   import attachment from '../plugin'
+  import { confirmAttachmentUpload } from '../utils'
   import AttachmentsGrid from './AttachmentsGrid.svelte'
 
   export let objectId: Ref<Doc> | undefined = undefined
@@ -107,13 +110,71 @@
   let saved = false
 
   const client = getClient()
+  const owners = draftUploadOwners.get(client) ?? new Map<string, DraftUploadOwner>()
+  draftUploadOwners.set(client, owners)
+  let ownedDraft: string | undefined
+  let draftOwner: DraftUploadOwner | undefined
   const query = createQuery()
   let attachments: Map<Ref<Attachment>, Attachment> = new Map<Ref<Attachment>, Attachment>()
   let originalAttachments: Set<Ref<Attachment>> = new Set<Ref<Attachment>>()
   const newAttachments: Set<Ref<Attachment>> = new Set<Ref<Attachment>>()
   const removedAttachments: Set<Attachment> = new Set<Attachment>()
+  const submittedAttachments = new Set<Ref<Attachment>>()
+  const lifetime = new AbortController()
+  const uploading = new Map<File, number>()
+  const cleanedUpUploads = new Set<Ref<Blob>>()
+  let decisions = Promise.resolve()
+  let destroyed = false
+  let discardedDraft = false
+  let savingAttachments: Promise<void[]> | undefined
+  let deferredSubmission = false
 
   $: draftKey && updateAttachments(objectId, $draftsStore[draftKey])
+
+  $: setDraftOwner(shouldSaveDraft ? draftKey : undefined)
+
+  function removeUnusedOwner(key: string, entry: DraftUploadOwner): void {
+    if (entry.pending === 0 && entry.owner === undefined && owners.get(key) === entry) owners.delete(key)
+  }
+
+  function acceptsDraftUploads(): boolean {
+    return !destroyed && !discardedDraft && !deferredSubmission && savingAttachments === undefined
+  }
+
+  function setDraftOwner(key: string | undefined): void {
+    if (ownedDraft === key) return
+    if (ownedDraft !== undefined && draftOwner?.owner === acceptsDraftUploads) {
+      draftOwner.owner = undefined
+      removeUnusedOwner(ownedDraft, draftOwner)
+    }
+    ownedDraft = key
+    draftOwner = undefined
+    if (key !== undefined) {
+      draftOwner = owners.get(key) ?? { pending: 0 }
+      draftOwner.owner = acceptsDraftUploads
+      owners.set(key, draftOwner)
+    }
+  }
+
+  function trackDraftUpload(): { keep: () => boolean, merge: () => boolean, release: () => void } {
+    const key = ownedDraft
+    const owner = draftOwner
+    if (key !== undefined && owner !== undefined) owner.pending++
+    return {
+      keep: () =>
+        owner === undefined ||
+        (key !== undefined &&
+          owners.get(key) === owner &&
+          (owner.owner === acceptsDraftUploads || owner.owner?.() !== false)),
+      merge: () => owner !== undefined && owner.owner !== acceptsDraftUploads,
+      release: () => {
+        if (key !== undefined && owner !== undefined) {
+          owner.pending--
+          removeUnusedOwner(key, owner)
+        }
+      }
+    }
+  }
 
   async function updateAttachments(
     objectId: Ref<Doc> | undefined,
@@ -126,9 +187,9 @@
       Object.entries(draftAttachments).map((file) => {
         return attachments.set(file[0] as Ref<Attachment>, file[1])
       })
-      Object.entries(draftAttachments).map((file) => {
-        return newAttachments.add(file[0] as Ref<Attachment>)
-      })
+      for (const id of Object.keys(draftAttachments) as Array<Ref<Attachment>>) {
+        if (!submittedAttachments.has(id)) newAttachments.add(id)
+      }
       originalAttachments.clear()
       removedAttachments.clear()
       attachments = attachments
@@ -154,31 +215,122 @@
     }
   }
 
-  async function attachFile(file: File): Promise<{ file: Ref<Blob>, type: string } | undefined> {
+  function confirmUpload(file: File): Promise<boolean> {
+    const decision = decisions.then(async () => {
+      if (lifetime.signal.aborted) return false
+      if (!(await confirmAttachmentUpload(client, file, attachments.values(), uploading.keys(), lifetime.signal))) {
+        return false
+      }
+      if (lifetime.signal.aborted) return false
+      uploading.set(file, (uploading.get(file) ?? 0) + 1)
+      return true
+    })
+    decisions = decision.then(
+      () => {},
+      () => {}
+    )
+    return decision
+  }
+
+  function releaseUpload(file: File): void {
+    const count = uploading.get(file) ?? 0
+    if (count > 1) uploading.set(file, count - 1)
+    else uploading.delete(file)
+  }
+
+  function canKeepUpload(): () => boolean {
+    const target = { objectId, _class, space }
+    return () =>
+      !discardedDraft &&
+      (!destroyed || (shouldSaveDraft && !saved)) &&
+      target.objectId === objectId &&
+      target._class === _class &&
+      target.space === space
+  }
+
+  async function cleanupUploadedBlob(uuid: Ref<Blob>): Promise<void> {
+    if (cleanedUpUploads.has(uuid)) return
+    cleanedUpUploads.add(uuid)
     try {
-      const { uuid, metadata } = await uploadFile(file)
-      await createAttachment(uuid, file.name, file, metadata)
-      return { file: uuid, type: file.type }
-    } catch (err: any) {
-      await setPlatformStatus(unknownError(err))
+      await deleteFile(uuid)
+    } catch (error) {
+      cleanedUpUploads.delete(uuid)
+      throw error
     }
   }
 
-  async function onFileUploaded({ uuid, name, file, metadata }: FileUploadCallbackParams): Promise<void> {
-    await createAttachment(uuid, name, file, metadata)
+  async function attachFile(file: File): Promise<{ file: Ref<Blob>, type: string } | undefined> {
+    const canKeep = canKeepUpload()
+    try {
+      if (!(await confirmUpload(file))) return undefined
+      const draft = trackDraftUpload()
+      try {
+        if (!canKeep() || !draft.keep()) return undefined
+        const { uuid, metadata } = await uploadFile(file)
+        await savingAttachments?.catch(() => {})
+        if (!canKeep() || !draft.keep()) {
+          await cleanupUploadedBlob(uuid)
+          return undefined
+        }
+        createAttachment(uuid, file.name, file, metadata, draft.merge())
+        return destroyed || draft.merge() ? undefined : { file: uuid, type: file.type }
+      } finally {
+        draft.release()
+        releaseUpload(file)
+      }
+    } catch (error) {
+      await setPlatformStatus(unknownError(error))
+    }
   }
 
-  async function createAttachment(
+  async function attachFiles(files: File[] | FileList): Promise<void> {
+    const canKeep = canKeepUpload()
+    const accepted: File[] = []
+    try {
+      for (const file of Array.from(files)) {
+        if (await confirmUpload(file)) accepted.push(file)
+      }
+      if (accepted.length === 0 || !canKeep() || destroyed) return
+      const draft = trackDraftUpload()
+      try {
+        await uploadFiles(accepted, {
+          confirmFileUploaded: async ({ uuid, name, file, metadata }: FileUploadCallbackParams, signal) => {
+            await savingAttachments?.catch(() => {})
+            if (
+              signal.aborted ||
+              !canKeep() ||
+              !draft.keep() ||
+              space === undefined ||
+              objectId === undefined ||
+              _class === undefined
+            )
+              return false
+            createAttachment(uuid, name, file, metadata, draft.merge())
+            return true
+          }
+        })
+      } finally {
+        draft.release()
+      }
+    } catch (error) {
+      await setPlatformStatus(unknownError(error))
+    } finally {
+      for (const file of accepted) releaseUpload(file)
+    }
+  }
+
+  function createAttachment(
     uuid: Ref<Blob>,
     name: string,
     file: FileOrBlob,
-    metadata: BlobMetadata | undefined
-  ): Promise<void> {
+    metadata: BlobMetadata | undefined,
+    mergeDraft: boolean
+  ): void {
     if (space === undefined || objectId === undefined || _class === undefined) return
     try {
       const _id: Ref<Attachment> = generateId()
 
-      attachments.set(_id, {
+      const doc: Attachment = {
         _id,
         _class: attachment.class.Attachment,
         collection: 'attachments',
@@ -193,26 +345,33 @@
         size: file.size,
         lastModified: file instanceof File ? file.lastModified : Date.now(),
         metadata
-      })
-
+      }
+      if (mergeDraft && draftKey !== undefined) {
+        const current = get(draftsStore)[draftKey] as Record<Ref<Attachment>, Attachment> | undefined
+        DraftController.save(draftKey, { ...current, [_id]: doc })
+        return
+      }
+      attachments.set(_id, doc)
       newAttachments.add(_id)
       attachments = attachments
       saved = false
-      saveDraft()
-      dispatch('attach', { action: 'saved', value: attachments.size })
-      dispatch('attached', _id)
-
-      if (useDirectAttachDelete) {
-        saveNewAttachment(_id)
+      void saveDraft().catch((error: unknown) => setPlatformStatus(unknownError(error)))
+      if (!destroyed) {
+        dispatch('attach', { action: 'saved', value: attachments.size })
+        dispatch('attached', _id)
       }
-    } catch (err: any) {
-      setPlatformStatus(unknownError(err))
+      if (useDirectAttachDelete) {
+        void saveNewAttachment(_id).catch((error: unknown) => setPlatformStatus(unknownError(error)))
+      }
+    } catch (error) {
+      void setPlatformStatus(unknownError(error))
     }
   }
 
   async function saveAttachment(doc: Attachment, objectId: Ref<Doc> | undefined, op?: TxOperations): Promise<void> {
     if (space === undefined || objectId === undefined || _class === undefined) return
     newAttachments.delete(doc._id)
+    submittedAttachments.add(doc._id)
     await (op ?? client).addCollection(
       attachment.class.Attachment,
       space,
@@ -225,29 +384,39 @@
   }
 
   async function fileSelected(): Promise<void> {
-    progress = true
-    const list = inputFile.files
+    const input = inputFile
+    const list = input.files
     if (list === null || list.length === 0) return
-    await uploadFiles(list, { onFileUploaded })
-    inputFile.value = ''
-    progress = false
+    progress = true
+    try {
+      await attachFiles(list)
+    } finally {
+      input.value = ''
+      progress = false
+    }
   }
 
   export async function fileDrop(e: DragEvent): Promise<void> {
-    progress = true
     const list = e.dataTransfer?.files
     if (list === undefined || list.length === 0) return
-    await uploadFiles(list, { onFileUploaded })
-    progress = false
+    progress = true
+    try {
+      await attachFiles(list)
+    } finally {
+      progress = false
+    }
   }
 
   async function removeAttachment(attachment: Attachment): Promise<void> {
-    if (useDirectAttachDelete) {
+    const provisional = newAttachments.has(attachment._id) && !originalAttachments.has(attachment._id)
+    if (provisional) {
+      newAttachments.delete(attachment._id)
+    } else if (useDirectAttachDelete) {
       progressItems.push(attachment._id)
       progressItems = progressItems
       await deleteAttachment(attachment)
     }
-    removedAttachments.add(attachment)
+    if (!provisional) removedAttachments.add(attachment)
     attachments.delete(attachment._id)
     attachments = attachments
     refInput.removeAttachment(attachment.file)
@@ -255,6 +424,7 @@
     dispatch('detached', attachment._id)
 
     progressItems = progressItems.filter((it) => it !== attachment._id)
+    if (provisional) await cleanupUploadedBlob(attachment.file)
   }
 
   async function deleteAttachment(attachment: Attachment): Promise<void> {
@@ -269,31 +439,39 @@
         'attachments'
       )
       dispatch('detached', attachment._id)
-    } else {
-      await deleteFile(attachment.file)
     }
   }
 
   onDestroy(() => {
+    destroyed = true
+    setDraftOwner(undefined)
+    lifetime.abort()
     if (!saved && !shouldSaveDraft) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
-        if (attachment !== undefined) {
-          void deleteAttachment(attachment)
+        if (attachment !== undefined && !originalAttachments.has(p)) {
+          void cleanupUploadedBlob(attachment.file).catch((error: unknown) => setPlatformStatus(unknownError(error)))
         }
       })
     }
   })
 
   export function removeDraft(removeFiles: boolean) {
+    // When the parent clears a submitted draft, only files excluded from its transaction are provisional.
+    const discardPending = removeFiles || deferredSubmission
+    if (discardPending) {
+      discardedDraft = true
+      if (ownedDraft !== undefined && owners.get(ownedDraft) === draftOwner) owners.delete(ownedDraft)
+      lifetime.abort()
+    }
     if (draftKey) {
       DraftController.remove(draftKey)
     }
-    if (removeFiles) {
+    if (discardPending) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
-        if (attachment !== undefined) {
-          deleteFile(attachment.file)
+        if (attachment !== undefined && !originalAttachments.has(p)) {
+          void cleanupUploadedBlob(attachment.file).catch((error: unknown) => setPlatformStatus(unknownError(error)))
         }
       })
     }
@@ -318,7 +496,8 @@
       return
     }
     saved = true
-    const promises: Promise<any>[] = []
+    deferredSubmission = op !== undefined
+    const promises: Array<Promise<void>> = []
     newAttachments.forEach((p) => {
       const attachment = attachments.get(p)
       if (attachment !== undefined) {
@@ -328,10 +507,13 @@
     removedAttachments.forEach((p) => {
       promises.push(deleteAttachment(p))
     })
-    await Promise.all(promises)
-    removeDraft(false)
-    newAttachments.clear()
-    removedAttachments.clear()
+    savingAttachments = Promise.all(promises)
+    try {
+      await savingAttachments
+      if (!deferredSubmission) removeDraft(false)
+    } finally {
+      savingAttachments = undefined
+    }
   }
 
   function isAllowedPaste(evt: ClipboardEvent) {
@@ -369,7 +551,7 @@
     }
 
     if (files.length > 0) {
-      await uploadFiles(files, { onFileUploaded })
+      await attachFiles(files)
     }
   }
 

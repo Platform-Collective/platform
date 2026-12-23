@@ -54,6 +54,8 @@
     "RemovedAttachment": "Anexo removido",
     "ContentType": "Tipo de conteúdo",
     "OpenInWindow": "Abrir numa janela",
-    "Embeddings": "Incorporações"
+    "Embeddings": "Incorporações",
+    "FileAlreadyAttached": "Este ficheiro já está anexado aqui",
+    "AttachAnyway": "Anexar mesmo assim"
   }
 }

@@ -54,6 +54,8 @@
     "RemovedAttachment": "Allegato rimosso",
     "ContentType": "Tipo di contenuto",
     "OpenInWindow": "Apri in una nuova finestra",
-    "Embeddings": "Incorporamenti"
+    "Embeddings": "Incorporamenti",
+    "FileAlreadyAttached": "Questo file è già allegato qui",
+    "AttachAnyway": "Allega comunque"
   }
 }

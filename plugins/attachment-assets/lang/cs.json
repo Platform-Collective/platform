@@ -54,6 +54,8 @@
     "RemovedAttachment": "Příloha odstraněna",
     "ContentType": "Typ obsahu",
     "OpenInWindow": "Otevřít v okně",
-    "Embeddings": "Vnoření"
+    "Embeddings": "Vnoření",
+    "FileAlreadyAttached": "Tento soubor je zde již připojen",
+    "AttachAnyway": "Přesto připojit"
   }
 }
