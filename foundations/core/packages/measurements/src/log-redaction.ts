@@ -267,7 +267,23 @@ const ERROR_URL_PATTERN =
   /(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/|\/\/|(?<![^\s<>'"(])[^\s<>/?#:@]+:[^\s<>/?#@]+@|(?<![a-z0-9.-])(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|localhost)(?::\d+)?(?=[/?#])|\/[^\s<>?#]*(?=[?#]))[^\s<>]*/gi
 const ERROR_AUTH_PATTERN = /\b(Bearer|Basic)\s+[^\s]+/gi
 const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*/g
-const ERROR_VALUE_PATTERN = /^(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"'}\]]+)/
+function readAssignmentValue (message: string, start: number): string | undefined {
+  const quote = message[start]
+  if (quote === undefined || /\s/.test(quote)) return undefined
+  if (quote === '"' || quote === "'") {
+    for (let index = start + 1; index < message.length; index++) {
+      if (message[index] === '\\') {
+        index++
+      } else if (message[index] === quote) {
+        return message.slice(start, index + 1)
+      }
+    }
+    return message.slice(start)
+  }
+  let end = start
+  while (end < message.length && !/\s/.test(message[end])) end++
+  return message.slice(start, end)
+}
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
 
 function redactErrorAssignments (message: string): string {
@@ -278,7 +294,7 @@ function redactErrorAssignments (message: string): string {
     const key = match[1]
     if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') continue
     const valueStart = match.index + match[0].length
-    const value = ERROR_VALUE_PATTERN.exec(message.slice(valueStart))?.[0]
+    const value = readAssignmentValue(message, valueStart)
     if (value === undefined) continue
     const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
     result += message.slice(cursor, valueStart) + `${quote}${REDACTED}${quote}`
