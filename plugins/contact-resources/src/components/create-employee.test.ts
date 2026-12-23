@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { AvatarInfo, AvatarType, Employee, Person } from '@hcengineering/contact'
-import type { Blob as PlatformBlob, Client, Data, Ref } from '@hcengineering/core'
+import type { Blob as PlatformBlob, Client, Data, PersonUuid, Ref } from '@hcengineering/core'
 import { saveEmployeePerson } from './create-employee'
 
 interface SaveHarness {
@@ -33,7 +33,7 @@ function prepareSave (existing: Person | undefined, avatarChanged: boolean, info
   const person: Data<Person> = {
     name: 'Test,Person',
     city: '',
-    personUuid: 'person-uuid'
+    personUuid: 'person-uuid' as PersonUuid
   }
   const avatarEditor = { createAvatar: async () => await Promise.resolve(info) }
 
