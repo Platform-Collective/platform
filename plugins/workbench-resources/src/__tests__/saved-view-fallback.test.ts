@@ -92,7 +92,13 @@ let button: FilterButton
 let resolveLocation: () => void
 
 beforeEach(() => {
-  setCurrentAccount({ uuid: account, role: AccountRole.User, primarySocialId: person, socialIds: [person], fullSocialIds: [] })
+  setCurrentAccount({
+    uuid: account,
+    role: AccountRole.User,
+    primarySocialId: person,
+    socialIds: [person],
+    fullSocialIds: []
+  })
   localStorage.clear()
   sessionStorage.clear()
   viewQueries.clear()
@@ -112,32 +118,36 @@ afterEach(() => {
   resolveLocation()
 })
 
-test.each(['missing', 'inaccessible', 'deleted'])('falls back to the ordinary draft when a saved view is %s', async (kind) => {
-  const view = savedView(kind)
-  if (kind === 'deleted') {
-    viewQueries.get('tracker')?.([view])
-    open(kind)
+test.each(['missing', 'inaccessible', 'deleted'])(
+  'falls back to the ordinary draft when a saved view is %s',
+  async (kind) => {
+    const view = savedView(kind)
+    if (kind === 'deleted') {
+      viewQueries.get('tracker')?.([view])
+      open(kind)
+      await tick()
+      expect(get(filterStore)).toEqual([filter(kind)])
+    } else {
+      open(kind, { ...ordinary, fragment: 'details' })
+      await tick()
+      expect(get(location).query?.filterViewId).toBe(kind)
+    }
+
+    const historyLength = history.length
+    viewQueries.get('tracker')?.(kind === 'inaccessible' ? [{ ...view, users: [], sharable: false }] : [])
     await tick()
-    expect(get(filterStore)).toEqual([filter(kind)])
-  } else {
-    open(kind, { ...ordinary, fragment: 'details' })
-    await tick()
-    expect(get(location).query?.filterViewId).toBe(kind)
+
+    expect(get(location).query).toEqual({ mode: 'list' })
+    expect(window.location.search).toBe('?mode=list')
+    expect(window.location.hash).toBe(kind === 'deleted' ? '' : '#details')
+    expect(history.length).toBe(historyLength)
+    expect(get(filterStore)).toEqual([filter('ordinary')])
+
+    updateFilter(filter('edited'))
+    expect(localStorage.getItem(ordinaryKey)).toBe(JSON.stringify([filter('edited')]))
+  })
   }
-
-  const historyLength = history.length
-  viewQueries.get('tracker')?.(kind === 'inaccessible' ? [{ ...view, users: [], sharable: false }] : [])
-  await tick()
-
-  expect(get(location).query).toEqual({ mode: 'list' })
-  expect(window.location.search).toBe('?mode=list')
-  expect(window.location.hash).toBe(kind === 'deleted' ? '' : '#details')
-  expect(history.length).toBe(historyLength)
-  expect(get(filterStore)).toEqual([filter('ordinary')])
-
-  updateFilter(filter('edited'))
-  expect(localStorage.getItem(ordinaryKey)).toBe(JSON.stringify([filter('edited')]))
-})
+)
 
 test('drops a delayed viewlet response when switching to an unavailable view', async () => {
   const viewlet = Promise.withResolvers<undefined>()
