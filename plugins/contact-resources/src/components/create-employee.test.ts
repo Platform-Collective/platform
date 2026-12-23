@@ -193,14 +193,16 @@ function renderCreateEmployee (existing?: Person): CreateEmployeeHarness {
   lastName.bindings.value('Test' as never)
   email.bindings.value('person@example.com' as never)
   const save = card.okAction
+  const setEditor = avatar.bindings.this
+  if (setEditor === undefined) throw new Error('Avatar editor binding was not compiled')
+  const selectAvatar = (info: Data<AvatarInfo>): void => {
+    setEditor({ createAvatar: async () => await Promise.resolve(info) } as never)
+  }
+  selectAvatar({ avatar: null, avatarType: 'color' as AvatarType })
   return {
     client,
     save,
-    selectAvatar: (info: Data<AvatarInfo>) => {
-      const setEditor = avatar.bindings.this
-      if (setEditor === undefined) throw new Error('Avatar editor binding was not compiled')
-      setEditor({ createAvatar: async () => await Promise.resolve(info) } as never)
-    }
+    selectAvatar
   }
 }
 
@@ -240,8 +242,7 @@ describe('CreateEmployee avatar persistence', () => {
   })
 
   it('keeps the default color avatar for a new person', async () => {
-    const { client, save, selectAvatar } = renderCreateEmployee()
-    selectAvatar({ avatar: null, avatarType: 'color' as AvatarType })
+    const { client, save } = renderCreateEmployee()
 
     await save()
 
