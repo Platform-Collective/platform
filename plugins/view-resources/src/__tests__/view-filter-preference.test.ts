@@ -152,6 +152,34 @@ describe('server filter preferences', () => {
     }
   })
 
+  it('keeps a newer draft written by another controller when an edit is reverted', async () => {
+    const { profile } = fixture()
+    const firstStorage = profile(user)
+    const secondStorage = profile(user)
+    await firstStorage.write(scope, value)
+    const first = createViewFilterDraft(firstStorage, jest.fn(), jest.fn())
+    const second = createViewFilterDraft(secondStorage, jest.fn(), jest.fn())
+
+    jest.useFakeTimers()
+    try {
+      first.enter(scope, true)
+      await Promise.resolve()
+      first.edit(scope.key, [{ index: 2 }] as Filter[])
+      await jest.advanceTimersByTimeAsync(500)
+      second.enter(scope, true)
+      second.edit(scope.key, [{ index: 3 }] as Filter[])
+      await jest.advanceTimersByTimeAsync(500)
+
+      first.revert(scope.key)
+      await jest.advanceTimersByTimeAsync(0)
+      expect(await firstStorage.read(scope)).toBe('[{"index":3}]')
+    } finally {
+      first.dispose()
+      second.dispose()
+      jest.useRealTimers()
+    }
+  })
+
   it('keeps one preference when two profiles attempt the first import', async () => {
     const { profile, documents } = fixture()
     const first = profile(user, value)

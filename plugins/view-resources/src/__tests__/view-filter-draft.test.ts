@@ -48,6 +48,24 @@ function installLifecycle (): LifecycleMocks {
   }
 }
 
+function createMemoryStorage (values: Map<string, string>): {
+  read: jest.Mock<Promise<string | undefined>, [{ key: string }]>
+  write: jest.Mock<Promise<void>, [{ key: string }, string]>
+  revert: jest.Mock<Promise<void>, [{ key: string }, string, Promise<string | undefined | null>]>
+} {
+  return {
+    read: jest.fn(async ({ key }: { key: string }) => values.get(key)),
+    write: jest.fn(async ({ key }: { key: string }, value: string) => {
+      values.set(key, value)
+    }),
+    revert: jest.fn(async ({ key }: { key: string }, expected: string, original: Promise<string | undefined | null>) => {
+      if (values.get(key) !== expected) return
+      const value = await original
+      if (value !== null) values.set(key, value ?? '[]')
+    })
+  }
+}
+
 describe('view filter drafts', () => {
   it('keeps modes and projects independent and excludes transient URL state', () => {
     expect(scope.key).not.toBe(other.key)
@@ -63,7 +81,8 @@ describe('view filter drafts', () => {
     try {
       const storage = {
         read: jest.fn(async () => undefined),
-        write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {})
+        write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {}),
+        revert: jest.fn(async () => {})
       }
       const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
       draft.enter(scope, false)
@@ -86,7 +105,7 @@ describe('view filter drafts', () => {
     jest.useFakeTimers()
     try {
       const write = jest.fn(async () => {})
-      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
+      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write, revert: jest.fn(async () => {}) }, jest.fn(), jest.fn())
       draft.enter(scope, false)
       draft.edit(scope.key, [])
       expect(write).toHaveBeenCalledWith(scope, '[]')
@@ -102,7 +121,7 @@ describe('view filter drafts', () => {
     jest.useFakeTimers()
     try {
       const write = jest.fn(async () => {})
-      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
+      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write, revert: jest.fn(async () => {}) }, jest.fn(), jest.fn())
       draft.enter(scope, false)
       draft.edit(scope.key, priority)
       draft.edit(scope.key, [])
@@ -120,7 +139,7 @@ describe('view filter drafts', () => {
     const lifecycle = installLifecycle()
     try {
       const write = jest.fn(async () => {})
-      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
+      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write, revert: jest.fn(async () => {}) }, jest.fn(), jest.fn())
       draft.enter(scope, false)
       draft.edit(scope.key, priority)
       if (event === 'pagehide') {
@@ -146,7 +165,7 @@ describe('view filter drafts', () => {
     const lifecycle = installLifecycle()
     try {
       const write = jest.fn(async () => {})
-      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write }, jest.fn(), jest.fn())
+      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write, revert: jest.fn(async () => {}) }, jest.fn(), jest.fn())
       draft.enter(scope, false)
       draft.edit(scope.key, priority)
       draft.dispose()
@@ -171,7 +190,8 @@ describe('view filter drafts', () => {
     try {
       const storage = {
         read: jest.fn(async () => undefined),
-        write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {})
+        write: jest.fn<Promise<void>, [{ key: string }, string]>(async () => {}),
+        revert: jest.fn(async () => {})
       }
       const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
       draft.enter(scope, false)
@@ -194,12 +214,7 @@ describe('view filter drafts', () => {
 
   it('restores a draft read in a fresh controller and keeps the other project empty', async () => {
     const data = new Map<string, string>()
-    const storage = {
-      read: async ({ key }: { key: string }) => data.get(key),
-      write: async ({ key }: { key: string }, value: string) => {
-        data.set(key, value)
-      }
-    }
+    const storage = createMemoryStorage(data)
     const original = createViewFilterDraft(storage, jest.fn(), jest.fn())
     original.enter(scope, false)
     original.edit(scope.key, priority)
@@ -225,7 +240,7 @@ describe('view filter drafts', () => {
     )
     const write = jest.fn(async () => {})
     const restore = jest.fn()
-    const draft = createViewFilterDraft({ read, write }, restore, jest.fn())
+    const draft = createViewFilterDraft({ read, write, revert: jest.fn(async () => {}) }, restore, jest.fn())
 
     draft.enter(scope, false)
     const completeFirst = complete
@@ -245,28 +260,28 @@ describe('view filter drafts', () => {
     expect(write).toHaveBeenCalledWith(scope, JSON.stringify(saved))
   })
 
-  it('leaves the ordinary draft untouched when a saved view or a navigation override is applied', () => {
+  it('reads a saved-view draft on the first edit without replacing it on navigation', async () => {
     const read = jest.fn(async () => undefined)
     const write = jest.fn(async () => {})
     const restore = jest.fn()
-    const draft = createViewFilterDraft({ read, write }, restore, jest.fn())
+    const draft = createViewFilterDraft({ read, write, revert: jest.fn(async () => {}) }, restore, jest.fn())
     draft.enter(scope, true)
     expect(restore).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+    draft.edit(scope.key, saved)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(read).toHaveBeenCalledWith(scope)
+    draft.revert(scope.key)
+    await Promise.resolve()
     draft.enter(other, false, saved)
     expect(restore).toHaveBeenLastCalledWith(saved)
     expect(read).toHaveBeenCalledTimes(1)
-    expect(read).toHaveBeenCalledWith(scope)
     expect(write).not.toHaveBeenCalled()
   })
 
   it('persists clearing while a saved view is still selected across reloads', async () => {
     const values = new Map<string, string>()
-    const storage = {
-      read: jest.fn(async ({ key }: { key: string }) => values.get(key)),
-      write: jest.fn(async ({ key }: { key: string }, value: string) => {
-        values.set(key, value)
-      })
-    }
+    const storage = createMemoryStorage(values)
     const original = createViewFilterDraft(storage, jest.fn(), jest.fn())
     original.enter(scope, false)
     original.edit(scope.key, saved)
@@ -286,12 +301,7 @@ describe('view filter drafts', () => {
 
   it('keeps edits made on top of a saved view as the unsaved draft', async () => {
     const values = new Map<string, string>()
-    const storage = {
-      read: jest.fn(async ({ key }: { key: string }) => values.get(key)),
-      write: jest.fn(async ({ key }: { key: string }, value: string) => {
-        values.set(key, value)
-      })
-    }
+    const storage = createMemoryStorage(values)
     const edited = [...saved, { ...priority[0], index: 2, value: ['urgent'] }]
     const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
     draft.enter(scope, true)
@@ -306,12 +316,7 @@ describe('view filter drafts', () => {
 
   it('does not replace the ordinary draft when a saved view remains unchanged', async () => {
     const values = new Map<string, string>([[scope.key, JSON.stringify(priority)]])
-    const storage = {
-      read: jest.fn(async ({ key }: { key: string }) => values.get(key)),
-      write: jest.fn(async ({ key }: { key: string }, value: string) => {
-        values.set(key, value)
-      })
-    }
+    const storage = createMemoryStorage(values)
     const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
     draft.enter(scope, true)
     draft.dispose()
@@ -331,12 +336,7 @@ describe('view filter drafts', () => {
     try {
       const intermediate = [{ ...saved[0], value: ['medium'] }]
       const values = new Map<string, string>([[scope.key, JSON.stringify(priority)]])
-      const storage = {
-        read: jest.fn(async ({ key }: { key: string }) => values.get(key)),
-        write: jest.fn(async ({ key }: { key: string }, value: string) => {
-          values.set(key, value)
-        })
-      }
+      const storage = createMemoryStorage(values)
       const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
       draft.enter(scope, true)
       await Promise.resolve()

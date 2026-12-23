@@ -178,6 +178,23 @@ describe('filter persistence', () => {
     expect(restore).toHaveBeenLastCalledWith(draft)
   })
 
+  it.each([true, false])('keeps a newer browser draft from another controller on revert (initial draft: %s)', (hasDraft) => {
+    const draft = [{ ...filters[0], value: ['draft'] }]
+    const intermediate = [{ ...filters[0], value: ['intermediate'] }]
+    const newer = [{ ...filters[0], value: ['newer'] }]
+    const storage = createStorage()
+    if (hasDraft) storage.setItem(key, JSON.stringify(draft))
+    const first = createFilterPersistence(storage, jest.fn())
+    first.load(key, true)
+    first.save(key, intermediate, false)
+    const second = createFilterPersistence(storage, jest.fn())
+    second.load(key, true)
+    second.save(key, newer, false)
+
+    first.revert(key)
+    expect(storage.getItem(key)).toBe(JSON.stringify(newer))
+  })
+
   it('restores the draft when leaving a saved view within the same application and class', () => {
     const storage = createStorage()
     storage.setItem(key, JSON.stringify(filters))

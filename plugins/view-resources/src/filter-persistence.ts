@@ -39,21 +39,13 @@ export function createFilterPersistence (
   let activeLocation: string | undefined
   let restoring = false
   let navigationFilters: Filter[] | undefined
-  let savedDraft: { value: string | null, modified: boolean } | undefined
-
-  function rememberDraft (key: string): void {
-    try {
-      savedDraft = { value: storage.getItem(key), modified: false }
-    } catch {
-      savedDraft = undefined
-    }
-  }
+  let savedDraft: { value: string | null | undefined, written: string | null | undefined } | undefined
 
   return {
     load (key, savedView, override, location = key) {
       if (activeKey === key && activeLocation === location && override === undefined) {
         if (savedView) {
-          if (savedDraft === undefined) rememberDraft(key)
+          if (savedDraft === undefined) savedDraft = { value: undefined, written: undefined }
         } else {
           savedDraft = undefined
         }
@@ -64,7 +56,7 @@ export function createFilterPersistence (
       navigationFilters = override
       savedDraft = undefined
       if (savedView && override === undefined) {
-        rememberDraft(key)
+        savedDraft = { value: undefined, written: undefined }
         return
       }
 
@@ -88,24 +80,32 @@ export function createFilterPersistence (
       // Location changes can arrive before the component restores its new filters.
       if (restoring || key !== activeKey || savedView || filters === navigationFilters) return
       navigationFilters = undefined
-      if (savedDraft !== undefined) savedDraft.modified = true
-      try {
-        if (filters.length === 0) storage.removeItem(key)
-        else {
-          storage.setItem(key, JSON.stringify(filters))
-          trimFilterDrafts(storage, key)
+      if (savedDraft?.value === undefined) {
+        try {
+          savedDraft.value = storage.getItem(key)
+        } catch {
+          savedDraft = undefined
         }
+      }
+      try {
+        const value = filters.length === 0 ? null : JSON.stringify(filters)
+        if (value === null) storage.removeItem(key)
+        else storage.setItem(key, value)
+        if (savedDraft !== undefined) savedDraft.written = value
+        if (value !== null) trimFilterDrafts(storage, key)
       } catch {
         // Filtering still works when storage is unavailable or its quota is exceeded.
       }
     },
     revert (key) {
-      if (key !== activeKey || savedDraft?.modified !== true) return
-      const value = savedDraft.value
-      savedDraft.modified = false
+      if (key !== activeKey || savedDraft?.written === undefined) return
+      const draft = savedDraft
+      const expected = draft.written
+      draft.written = undefined
       try {
-        if (value === null) storage.removeItem(key)
-        else storage.setItem(key, value)
+        if (storage.getItem(key) !== expected || draft.value === undefined) return
+        if (draft.value === null) storage.removeItem(key)
+        else storage.setItem(key, draft.value)
       } catch {
         // Filtering still works when storage is unavailable or its quota is exceeded.
       }

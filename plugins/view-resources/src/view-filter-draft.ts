@@ -14,6 +14,7 @@ export interface ViewFilterScope {
 export interface ViewFilterStorage {
   read: (scope: ViewFilterScope) => Promise<string | undefined>
   write: (scope: ViewFilterScope, value: string) => Promise<void>
+  revert: (scope: ViewFilterScope, expected: string, original: Promise<string | undefined | null>) => Promise<void>
 }
 
 /** The server already scopes preferences to the workspace and account. */
@@ -52,7 +53,7 @@ interface Visit {
   override?: Filter[]
   original?: Promise<string | undefined | null>
   edited: boolean
-  written: boolean
+  written?: string
 }
 
 const WRITE_DELAY_MS = 500
@@ -89,12 +90,27 @@ export function createViewFilterDraft (
     }
   }
 
+  function readOriginal (scope: ViewFilterScope): Promise<string | undefined | null> {
+    try {
+      return storage.read(scope).then(
+        (value) => value,
+        (error: unknown) => {
+          reportError(error)
+          return null
+        }
+      )
+    } catch (error) {
+      reportError(error)
+      return Promise.resolve(null)
+    }
+  }
+
   function flush (): void {
     if (scheduled === undefined) return
     const { scope, value, timer } = scheduled
     scheduled = undefined
     clearTimeout(timer)
-    if (visit?.savedView === true && visit.scope.key === scope.key) visit.written = true
+    if (visit?.savedView === true && visit.scope.key === scope.key) visit.written = value
     write(scope, value)
   }
 
@@ -111,24 +127,11 @@ export function createViewFilterDraft (
       if (visit?.scope.key === scope.key && visit.override === override && override !== undefined) return
       // Queue the old visit's write before a later visit can read the same scope.
       flush()
-      const current: Visit = { scope, savedView, override, edited: false, written: false }
+      const current: Visit = { scope, savedView, override, edited: false }
       visit = current
       pending = undefined
       setLoading(!savedView && override === undefined)
-      if (savedView && override === undefined) {
-        try {
-          current.original = storage.read(scope).then(
-            (value) => value,
-            (error: unknown) => {
-              reportError(error)
-              return null
-            }
-          )
-        } catch (error) {
-          reportError(error)
-        }
-        return
-      }
+      if (savedView && override === undefined) return
       restore(override ?? [])
       if (override !== undefined) return
       pending = current
@@ -151,13 +154,14 @@ export function createViewFilterDraft (
       if (visit?.scope.key !== key) return
       pending = undefined
       setLoading(false)
+      if (visit.savedView && visit.original === undefined) visit.original = readOriginal(visit.scope)
       visit.edited = true
       try {
         const value = JSON.stringify(filters)
         clearTimeout(scheduled?.timer)
         scheduled = undefined
         if (filters.length === 0) {
-          visit.written = true
+          visit.written = value
           write(visit.scope, value)
         } else {
           scheduled = { scope: visit.scope, value, timer: setTimeout(flush, WRITE_DELAY_MS) }
@@ -172,11 +176,15 @@ export function createViewFilterDraft (
       current.edited = false
       clearTimeout(scheduled?.timer)
       scheduled = undefined
-      if (!current.written) return
-      current.written = false
-      void current.original?.then((value) => {
-        if (value !== null) write(current.scope, value ?? '[]')
-      })
+      const expected = current.written
+      const original = current.original
+      current.written = undefined
+      if (expected === undefined || original === undefined) return
+      try {
+        void storage.revert(current.scope, expected, original).catch(reportError)
+      } catch (error) {
+        reportError(error)
+      }
     },
     dispose () {
       eventWindow?.removeEventListener('pagehide', flush)
