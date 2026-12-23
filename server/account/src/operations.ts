@@ -2608,6 +2608,20 @@ export async function getWorkspaceMembers (
   return await db.getWorkspaceMembers(workspace)
 }
 
+export async function setAccountLocale (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string,
+  params: { locale: string }
+): Promise<void> {
+  const { account } = decodeTokenVerbose(ctx, token)
+  const { locale } = params
+  assertString(locale)
+
+  await db.account.update({ uuid: account }, { locale })
+}
+
 export async function getAccountInfo (
   ctx: MeasureContext,
   db: AccountDB,
@@ -3722,6 +3736,7 @@ export type AccountMethods =
   | 'getMailboxSecret'
   | 'deleteMailbox'
   | 'getAccountInfo'
+  | 'setAccountLocale'
   | 'isReadOnlyGuest'
   | 'addEmailSocialId'
   | 'addHulyAssistantSocialId'
@@ -3834,6 +3849,7 @@ export function getMethods (hasSignUp: boolean = true): Partial<Record<AccountMe
     getMailboxOptions: wrap(getMailboxOptions),
     getMailboxSecret: wrap(getMailboxSecret),
     getAccountInfo: wrap(getAccountInfo),
+    setAccountLocale: wrap(setAccountLocale),
     isReadOnlyGuest: wrap(isReadOnlyGuest),
 
     /* SERVICE METHODS */
