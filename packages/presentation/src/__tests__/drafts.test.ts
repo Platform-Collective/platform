@@ -23,6 +23,10 @@ interface DraftWindow {
   deliverStorage: (newValue: string) => void
 }
 
+jest.mock('svelte/store', () =>
+  jest.requireActual<typeof import('../__mocks__/svelte-store')>('../__mocks__/svelte-store')
+)
+
 jest.mock('@hcengineering/ui', () => ({
   fetchMetadataLocalStorage: (id: string): unknown => {
     const value = localStorage.getItem(id)
