@@ -470,7 +470,7 @@ describe('memdb', () => {
         sort: {
           description: {
             order: SortingOrder.Ascending,
-            cases: [{ query: { $in: [null] }, index: 0 }],
+            cases: [{ query: { $in: [null as unknown as string] }, index: 0 }],
             default: 1
           },
           name: SortingOrder.Ascending
