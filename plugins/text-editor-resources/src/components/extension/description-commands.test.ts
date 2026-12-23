@@ -19,12 +19,12 @@ jest.mock('../InlineCommandsList.svelte', () => ({ __esModule: true, default: {}
 jest.mock('../node-view', () => ({ SvelteRenderer: jest.fn() }))
 
 function descriptionConfig (): Partial<InlineCommandsOptions> {
-  const extensions = jest.requireActual('../extensions') as {
+  const extensions = jest.requireActual<{
     styledTextBoxInlineCommandsConfig?: (
       handleSelect: (id: string, pos: number, targetItem?: MouseEvent | HTMLElement) => Promise<void>,
       options: { enableTodoList: boolean, canAttach: boolean }
     ) => Partial<InlineCommandsOptions>
-  }
+  }>('../extensions')
   return extensions.styledTextBoxInlineCommandsConfig?.(jest.fn(), { enableTodoList: false, canAttach: true }) ?? {}
 }
 
