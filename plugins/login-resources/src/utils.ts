@@ -262,7 +262,10 @@ function getWorkspaceSize (it: Pick<WorkspaceInfoWithStatus, 'backupInfo'>): num
   return sz
 }
 
-export async function getWorkspaces (): Promise<WorkspaceInfoWithStatus[]> {
+/**
+ * @param opts.rethrow - report a failed request to the caller instead of returning an empty list.
+ */
+export async function getWorkspaces (opts?: { rethrow?: boolean }): Promise<WorkspaceInfoWithStatus[]> {
   const token = getMetadata(presentation.metadata.Token)
   if (token == null) {
     const loc = getCurrentLocation()
@@ -277,6 +280,9 @@ export async function getWorkspaces (): Promise<WorkspaceInfoWithStatus[]> {
   try {
     workspaces = await getAccountClient(token).getUserWorkspaces()
   } catch (err: any) {
+    if (opts?.rethrow === true) {
+      throw err
+    }
     workspaces = []
   }
 

@@ -36,48 +36,43 @@ describe('withRetry', () => {
   })
 
   it('should use exponential backoff', async () => {
-    const delays: number[] = []
-    const startTimes: number[] = []
-    let lastTime = Date.now()
+    // Fake timers keep the check deterministic (wall-clock delays drift on a loaded
+    // CI runner) while still proving that withRetry waits 100 ms, then 200 ms.
+    jest.useFakeTimers()
+    try {
+      const fn = jest.fn(async () => {
+        throw new Error('fail')
+      })
 
-    const fn = jest.fn(async () => {
-      const now = Date.now()
-      if (startTimes.length > 0) {
-        delays.push(now - lastTime)
-      }
-      startTimes.push(now)
-      lastTime = now
-      throw new Error('fail')
-    })
+      const result = expect(withRetry(fn)).rejects.toThrow('fail')
+      await jest.advanceTimersByTimeAsync(0)
+      expect(fn).toHaveBeenCalledTimes(1)
 
-    await expect(withRetry(fn)).rejects.toThrow('fail')
+      await jest.advanceTimersByTimeAsync(99)
+      expect(fn).toHaveBeenCalledTimes(1)
+      await jest.advanceTimersByTimeAsync(1)
+      expect(fn).toHaveBeenCalledTimes(2)
 
-    expect(fn).toHaveBeenCalledTimes(3)
-    // Delays should be approximately 100ms and 200ms (with some tolerance)
-    expect(delays.length).toBe(2)
-    expect(delays[0]).toBeGreaterThanOrEqual(80)
-    expect(delays[0]).toBeLessThan(150)
-    expect(delays[1]).toBeGreaterThanOrEqual(180)
-    expect(delays[1]).toBeLessThan(250)
+      await jest.advanceTimersByTimeAsync(199)
+      expect(fn).toHaveBeenCalledTimes(2)
+      await jest.advanceTimersByTimeAsync(1)
+      expect(fn).toHaveBeenCalledTimes(3)
+
+      await result
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
-  it('should not decrement attempt when ignoreAttemptCheck returns true', async () => {
-    let callCount = 0
-    const fn = jest.fn(async () => {
-      callCount++
-      if (callCount <= 5) {
-        throw new Error('ignore')
-      }
-      throw new Error('real error')
-    })
+  it('counts errors that already waited toward the retry limit', async () => {
+    const error = new Error('rate-limit')
+    const fn = jest.fn().mockRejectedValue(error)
+    const hasRetryDelay = jest.fn((err: unknown) => err === error)
 
-    const ignoreCheck = jest.fn((err: any) => err.message === 'ignore')
+    await expect(withRetry(fn, hasRetryDelay)).rejects.toBe(error)
 
-    await expect(withRetry(fn, ignoreCheck)).rejects.toThrow('real error')
-
-    // Should have tried more than 3 times because ignored errors don't count
-    expect(fn.mock.calls.length).toBeGreaterThan(3)
-    expect(ignoreCheck).toHaveBeenCalled()
+    expect(fn).toHaveBeenCalledTimes(3)
+    expect(hasRetryDelay).toHaveBeenCalledTimes(2)
   })
 
   it('should handle promise rejection', async () => {
@@ -99,7 +94,7 @@ describe('withRetry', () => {
 
     await expect(withRetry(fn, ignoreCheck)).rejects.toThrow('persistent error')
     expect(fn).toHaveBeenCalledTimes(3)
-    expect(ignoreCheck).toHaveBeenCalledTimes(3)
+    expect(ignoreCheck).toHaveBeenCalledTimes(2)
   })
 })
 

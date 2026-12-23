@@ -108,6 +108,7 @@
   } from '@hcengineering/workbench'
   import communication from '@hcengineering/communication'
   import { getContext, onDestroy, onMount, tick } from 'svelte'
+  import { mergeResolvedLocation } from '../locationMerge'
   import { subscribeMobile } from '../mobile'
   import workbench from '../plugin'
   import {
@@ -141,7 +142,8 @@
     selectTab,
     syncWorkbenchTab,
     tabIdStore,
-    tabsStore
+    tabsStore,
+    watchTabDocuments
   } from '../workbench'
   import { get } from 'svelte/store'
 
@@ -273,6 +275,7 @@
   }
 
   onMount(() => {
+    const unwatchTabDocuments = watchTabDocuments()
     pushRootBarComponent('right', view.component.SearchSelector)
     pushRootBarComponent('left', workbench.component.WorkbenchTabs, 30)
     void getResource(login.function.GetWorkspaces).then(async (getWorkspaceFn) => {
@@ -300,6 +303,7 @@
     window.addEventListener('focus', onVisible)
 
     return () => {
+      unwatchTabDocuments()
       clearInterval(refreshInterval)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
@@ -500,58 +504,7 @@
   }
 
   function mergeLoc(loc: Location, resolved: ResolvedLocation): Location {
-    const resolvedApp = resolved.loc.path[2]
-    const resolvedSpace = resolved.loc.path[3]
-    const resolvedSpecial = resolved.loc.path[4]
-    if (resolvedApp === undefined) {
-      if (currentAppAlias === undefined) {
-        loc.path = [loc.path[0], loc.path[1], ...resolved.defaultLocation.path.splice(2)]
-      } else {
-        const isSameApp = currentAppAlias === loc.path[2]
-        loc.path[2] = currentAppAlias ?? resolved.defaultLocation.path[2]
-        loc.path[3] = currentSpace ?? currentSpecial ?? resolved.defaultLocation.path[3]
-        if (loc.path[3] !== undefined && isSameApp) {
-          // setting space special/aside only if it belongs to the same app
-          if (currentSpace) {
-            loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-          } else if (currentSpecial) {
-            loc.path[4] = resolved.defaultLocation.path[4]
-          }
-        } else {
-          loc.path.length = 4
-        }
-      }
-    } else {
-      loc.path[2] = resolvedApp
-      if (resolvedSpace === undefined) {
-        loc.path[3] = currentSpace ?? currentSpecial ?? resolved.defaultLocation.path[3]
-        loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-      } else {
-        loc.path[3] = resolvedSpace
-        if (resolvedSpecial) {
-          loc.path[4] = resolvedSpecial
-        } else if (currentSpace) {
-          loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-        } else if (currentSpecial) {
-          loc.path[4] = resolved.defaultLocation.path[4]
-        } else {
-          loc.path.length = 4
-        }
-      }
-    }
-    for (let index = 0; index < loc.path.length; index++) {
-      const path = loc.path[index]
-      if (path === undefined) {
-        loc.path.length = index
-        break
-      }
-    }
-    loc.query = resolved.loc.query ?? loc.query ?? currentQuery ?? resolved.defaultLocation.query
-    loc.fragment =
-      (loc.fragment ?? '') !== '' && resolved.loc.fragment === resolved.defaultLocation.fragment
-        ? loc.fragment
-        : (resolved.loc.fragment ?? resolved.defaultLocation.fragment)
-    return loc
+    return mergeResolvedLocation(loc, resolved, { currentAppAlias, currentSpace, currentSpecial, currentQuery })
   }
 
   async function syncLoc(loc: Location): Promise<void> {
@@ -740,6 +693,7 @@
       case 3:
         if (currentSpace !== undefined) {
           specialComponent = undefined
+          currentSpecial = undefined
         }
     }
   }
@@ -759,7 +713,7 @@
   }
 
   function setSpaceSpecial(spaceSpecial: string | undefined): void {
-    if (currentSpecial !== undefined && spaceSpecial === currentSpecial) return
+    if (currentSpecial !== undefined && spaceSpecial === currentSpecial && specialComponent !== undefined) return
     clear(3)
     if (spaceSpecial === undefined) return
     specialComponent = getSpecialComponent(spaceSpecial)
@@ -1244,8 +1198,25 @@
               props={{ ...currentView.componentProps, currentSpace, currentView, workbenchWidth }}
             />
           {:else if $accessDeniedStore}
-            <div class="flex-center h-full">
-              <h2><Label label={workbench.string.AccessDenied} /></h2>
+            {@const accessDenied = typeof $accessDeniedStore === 'object' ? $accessDeniedStore : undefined}
+            <div class="flex-col-center justify-center flex-gap-4 h-full">
+              <h2>
+                <Label
+                  label={accessDenied?.label ?? workbench.string.AccessDenied}
+                  params={accessDenied?.params ?? {}}
+                />
+              </h2>
+              {#if accessDenied?.link !== undefined}
+                {@const link = accessDenied.link}
+                <Button
+                  label={link.label}
+                  labelParams={link.params ?? {}}
+                  kind={'primary'}
+                  on:click={() => {
+                    navigate(link.location)
+                  }}
+                />
+              {/if}
             </div>
           {:else}
             <SpaceView {currentSpace} {currentView} {createItemDialog} {createItemLabel} />
@@ -1443,16 +1414,22 @@
   }
 
   .cover {
-    position: fixed;
+    // Cover the main pane while keeping the adjacent sidebar interactive.
+    position: absolute;
+    inset: 0;
     display: none;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
     z-index: 10;
 
     &.shown {
       display: block;
+    }
+  }
+
+  @media (max-width: 480px) {
+    // The floating navigator spans the main pane in the mobile layout, so the cover has to reach
+    // the strip beside it to keep tap-outside-to-close working.
+    :global(.mobile-theme) .cover {
+      position: fixed;
     }
   }
 

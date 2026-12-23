@@ -66,6 +66,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   calcHashHash,
+  getDatabaseReadControl,
   type DbAdapter,
   type DbAdapterHandler,
   type DomainHelperOperations,
@@ -88,6 +89,8 @@ import {
   type UpdateFilter,
   type WithId
 } from 'mongodb'
+import { readBoundedCursor } from './bounded-read'
+import { isSupportedCombination, splitAtCombinedUpdates, toMongoUpdate } from './combined-update'
 import { DBCollectionHelper, getMongoClient, getWorkspaceMongoDB, type MongoClientReference } from './utils'
 
 function translateDoc (doc: Doc, hash: string): Doc {
@@ -913,17 +916,25 @@ abstract class MongoAdapterBase implements DbAdapter {
   ): Promise<Map<T, number>> {
     return ctx.with('groupBy', { domain }, async (ctx) => {
       const coll = this.collection(domain)
-      const grResult = await coll
-        .aggregate([
-          ...(query !== undefined ? [{ $match: query }] : []),
-          {
-            $group: {
-              _id: '$' + field,
-              count: { $sum: 1 }
-            }
-          }
-        ])
-        .toArray()
+      const pipeline = [
+        ...(query !== undefined ? [{ $match: query }] : []),
+        { $group: { _id: '$' + field, count: { $sum: 1 } } }
+      ]
+      const read = getDatabaseReadControl()
+      const grResult =
+        read === undefined
+          ? await coll.aggregate(pipeline).toArray()
+          : await readBoundedCursor(
+              this.db,
+              coll.collectionName,
+              {
+                aggregate: coll.collectionName,
+                pipeline,
+                cursor: {},
+                readConcern: this.db.readConcern
+              },
+              read
+            )
       return new Map(grResult.map((it) => [it._id as unknown as T, it.count]))
     })
   }
@@ -943,6 +954,35 @@ abstract class MongoAdapterBase implements DbAdapter {
       const st = platformNow()
       let result: FindResult<T>
       const domain = this.hierarchy.getDomain(_class)
+      const read = getDatabaseReadControl()
+      if (read !== undefined) {
+        if (
+          options?.lookup != null ||
+          options?.associations != null ||
+          options?.total === true ||
+          this.isEnumSort(_class, options) ||
+          this.isRulesSort(options)
+        ) {
+          throw new Error('This MongoDB find is outside the bounded read profile')
+        }
+        const { collectionName } = this.collection(domain)
+        const rows = await readBoundedCursor(
+          this.db,
+          collectionName,
+          {
+            find: collectionName,
+            filter: pageQuery,
+            limit: options?.limit,
+            sort: this.collectSort(options, _class),
+            projection: this.calcProjection(options, _class),
+            readConcern: this.db.readConcern
+          },
+          read
+        )
+        const docs = this.stripHash(rows as unknown as T[]) as T[]
+        this.handleEvent(domain, 'read', docs.length)
+        return toFindResult(docs, -1)
+      }
       if (
         options?.lookup != null ||
         options?.associations != null ||
@@ -1330,9 +1370,17 @@ class MongoAdapter extends MongoAdapterBase {
     const stTime = platformNow()
     const st = stTime
     let promises: Promise<any>[] = []
-    for (const [domain, txs] of byDomain) {
+    const parts = splitAtCombinedUpdates(byDomain, (tx) => {
+      const { _id, objectId, objectClass } = tx as TxCUD<Doc>
+      ctx.warn('unsupported combination of values and operators in an update', { _id, objectId, objectClass })
+    })
+    for (const { domain, txs, dependent } of parts) {
       if (domain === undefined) {
         continue
+      }
+      if (dependent && promises.length > 0) {
+        await Promise.all(promises)
+        promises.length = 0
       }
       const domainBulk: OperationBulk = {
         bulks: 1,
@@ -1491,6 +1539,10 @@ class MongoAdapter extends MongoAdapterBase {
       return
     }
     const update = { ...this.translateMixinAttrs(tx.mixin, tx.attributes), ...modifyOp }
+    if (isSupportedCombination(tx.attributes)) {
+      bulk.bulkOperations.push({ updateOne: { filter, update: toMongoUpdate(update) } })
+      return
+    }
 
     let upd = bulk.update.get(tx.objectId)
     if (upd === undefined) {
@@ -1602,19 +1654,24 @@ class MongoAdapter extends MongoAdapterBase {
         }
       }
     } else {
-      let upd = bulk.update.get(tx.objectId)
-      if (upd === undefined) {
-        upd = {}
-        bulk.update.set(tx.objectId, upd)
-      }
-
-      for (const [k, v] of Object.entries({
+      const update = {
         ...tx.operations,
         modifiedBy: tx.modifiedBy,
         modifiedOn: tx.modifiedOn,
         '%hash%': this.curHash()
-      })) {
-        ;(upd as any)[k] = v
+      }
+      if (isSupportedCombination(tx.operations)) {
+        bulk.bulkOperations.push({ updateOne: { filter: { _id: tx.objectId }, update: toMongoUpdate(update) } })
+      } else {
+        let upd = bulk.update.get(tx.objectId)
+        if (upd === undefined) {
+          upd = {}
+          bulk.update.set(tx.objectId, upd)
+        }
+
+        for (const [k, v] of Object.entries(update)) {
+          ;(upd as any)[k] = v
+        }
       }
 
       if (tx.retrieve === true) {

@@ -158,7 +158,7 @@ export async function attachCardToMessage (
 
 function createThreadTitle (message: Message, parent: Card): string {
   const markup = toMarkup(message.content)
-  const messageText = markupToText(markup).trim()
+  const messageText = markupToText(markup).replace(/\s+/g, ' ').trim()
 
   return messageText.length > 0 ? messageText : `Thread from ${parent.title}`
 }
