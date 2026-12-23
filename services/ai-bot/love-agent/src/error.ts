@@ -1,10 +1,32 @@
 // SPDX-License-Identifier: EPL-2.0
 
+const SENSITIVE_KEY_SUFFIXES = [
+  'token',
+  'secret',
+  'password',
+  'passwd',
+  'authorization',
+  'cookie',
+  'apikey',
+  'privatekey',
+  'secretkey',
+  'accesskey',
+  'credential',
+  'credentials',
+  'jwt'
+]
+
+function isSensitiveKey (key: string): boolean {
+  if (key === '') return false
+  const normalized = key.toLowerCase().replace(/[-_.]/g, '')
+  return SENSITIVE_KEY_SUFFIXES.some((suffix) => normalized.endsWith(suffix))
+}
+
 const CIRCULAR = '[Circular]'
 const REDACTED = '[REDACTED]'
 
 const MAX_ERROR_CAUSE_DEPTH = 4
-const SAFE_CODE_PATTERN = /^(?:ERR_|HTTP_|E)[A-Z0-9_]{1,60}$/
+const SAFE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,60}$/
 const SAFE_NAME_PATTERN = /^(?:Error|[A-Za-z][A-Za-z0-9]{0,62}(?:Error|Exception))$/
 
 function readErrorField (error: object, key: string): unknown {
@@ -36,14 +58,16 @@ function safeErrorMessage (code: string | number | undefined): string {
 }
 
 const MAX_ERROR_MESSAGE_LENGTH = 2048
-const ERROR_URL_PATTERN = /(?:[a-z][a-z0-9+.-]*:\/\/|\/\/|[^\s<>/?#:@]+:[^\s<>/?#@]+@|(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|localhost)(?::\d+)?(?=[/?#])|\/[^\s<>?#]*(?=[?#]))[^\s<>]*/gi
+const ERROR_URL_PATTERN = /(?<![^\s<>'"(])(?:[a-z][a-z0-9+.-]*:\/\/|\/\/|[^\s<>/?#:@]+:[^\s<>/?#@]+@|(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|localhost)(?::\d+)?(?=[/?#])|\/[^\s<>?#]*(?=[?#]))[^\s<>]*/gi
 const ERROR_AUTH_PATTERN = /\b(Bearer|Basic)\s+[^\s]+/gi
-const ERROR_KEY_PATTERN = /\b(password|secret|token|key|credential|authorization|accessKey)\s*[:=]\s*[^\s]+/gi
+const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})\s*[:=]\s*[^\s]+/g
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
 
 function sanitizeErrorMessage (message: string): string {
-  return message
-    .slice(0, MAX_ERROR_MESSAGE_LENGTH)
+  const bounded = message.length > MAX_ERROR_MESSAGE_LENGTH
+    ? message.slice(0, MAX_ERROR_MESSAGE_LENGTH).replace(/\s*\S*$/, '').trimEnd() || '[Truncated]'
+    : message
+  return bounded
     .replace(ERROR_URL_PATTERN, (url) => {
       const scheme = url.indexOf('://')
       const authorityStart = scheme >= 0 ? scheme + 3 : url.startsWith('//') ? 2 : 0
@@ -56,7 +80,7 @@ function sanitizeErrorMessage (message: string): string {
       return queryOrFragment < 0 ? withoutCredentials : withoutCredentials.slice(0, queryOrFragment)
     })
     .replace(ERROR_AUTH_PATTERN, '$1 [REDACTED]')
-    .replace(ERROR_KEY_PATTERN, '$1=[REDACTED]')
+    .replace(ERROR_KEY_PATTERN, (assignment, key: string) => isSensitiveKey(key) ? `${key}=[REDACTED]` : assignment)
     .replace(ERROR_JWT_PATTERN, REDACTED)
 }
 
