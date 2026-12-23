@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import type { Blob, Doc, Ref } from '@hcengineering/core'
+import type { Blob, Class, Doc, Ref } from '@hcengineering/core'
 
 /**
  * A GIF uploaded into the workspace's shared library.
@@ -47,6 +47,17 @@ export interface GifSettings extends Doc {
   enabled: boolean
   // true loads GIPHY GIFs in messages without asking, for workspaces whose privacy rules allow it.
   autoLoadExternal: boolean
+}
+
+/**
+ * Per-class switch, a mixin on the class. Chat inputs on objects of this class (or a subclass)
+ * show the plain emoji picker instead of the emoji/GIF picker when allowGifs is false. A class
+ * without the mixin allows GIFs; the workspace-wide GifSettings.enabled still applies on top.
+ *
+ * @public
+ */
+export interface ClassGifSettings extends Class<Doc> {
+  allowGifs: boolean
 }
 
 /** @public */

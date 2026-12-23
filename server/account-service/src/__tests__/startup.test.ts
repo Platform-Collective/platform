@@ -48,6 +48,15 @@ afterEach(() => {
   jest.useRealTimers()
 })
 
+it.each([undefined, '', '   '])('rejects startup with an invalid server secret (%s)', async (secret) => {
+  if (secret === undefined) delete process.env.SERVER_SECRET
+  else process.env.SERVER_SECRET = secret
+
+  await expect(serveAccount(ctx, {})).rejects.toThrow('SERVER_SECRET must be set to a non-empty value')
+  expect(getAccountDB).not.toHaveBeenCalled()
+  expect(listen).not.toHaveBeenCalled()
+})
+
 it.each(['postgresql://localhost/account', 'mongodb://localhost/account'])(
   'keeps HTTP and providers closed if migration fails for %s',
   async (url) => {
