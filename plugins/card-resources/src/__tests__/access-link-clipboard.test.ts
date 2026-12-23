@@ -99,14 +99,14 @@ Object.defineProperty(globalThis, 'localStorage', {
   value: { getItem: () => null, setItem: () => {} }
 })
 
-const { getSpaceAccessPublicLink } = jest.requireActual('../utils') as typeof import('../utils')
-const { actionImpl } = jest.requireActual('@hcengineering/view-resources/src/actionImpl') as {
-  actionImpl: CopyTextAction
-}
+const { getSpaceAccessPublicLink } = jest.requireActual<typeof import('../utils')>('../utils')
+const { actionImpl } = jest.requireActual<{ actionImpl: CopyTextAction }>(
+  '@hcengineering/view-resources/src/actionImpl'
+)
 
 const textProvider = 'card:function:GetSpaceAccessPublicLink' as Resource<TextProvider>
-const space = { _id: 'space-1' } as Doc
-const otherSpace = { _id: 'space-2' } as Doc
+const space = { _id: 'space-1' } as unknown as Doc
+const otherSpace = { _id: 'space-2' } as unknown as Doc
 const deniedStatus = new Status(Severity.ERROR, platform.status.AccessLinkAccountRequired, {})
 const createAccessLink = jest.fn()
 const write = jest.fn()
