@@ -133,8 +133,7 @@ function multipleMessagesHarness (): Harness {
   runInNewContext(code, {
     module,
     attachmentP: { class: { Attachment: 'attachment' }, helper: { DeleteFile: 'delete-file' } },
-    getResource: async (resource: string) =>
-      resource === templateResource ? () => templateProvider : deleteFile,
+    getResource: async (resource: string) => (resource === templateResource ? () => templateProvider : deleteFile),
     templates: { function: { GetTemplateDataProvider: templateResource } },
     client,
     inboxClient,
