@@ -7,6 +7,7 @@
     "Team": "团队",
     "TeamPlanner": "团队计划",
     "Workload": "工作负荷",
+    "WorkloadProjectOnly": "仅此项目的工时",
     "WorkloadWeek": "第 {week} 周",
     "WorkloadOverloaded": "超负荷",
     "WorkloadTotal": "合计",

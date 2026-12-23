@@ -215,7 +215,10 @@
 
 <div class="workload" data-id="workload-view">
   <Header adaptive="disabled">
-    <div class="heading-medium-20 line-height-auto overflow-label pl-2"><Label label={time.string.Workload} /></div>
+    <div class="pl-2">
+      <div class="heading-medium-20 line-height-auto overflow-label"><Label label={time.string.Workload} /></div>
+      <div class="project-only" data-id="workload-project-only"><Label label={time.string.WorkloadProjectOnly} /></div>
+    </div>
     <svelte:fragment slot="actions">
       <ButtonIcon
         icon={IconChevronLeft}
@@ -267,6 +270,11 @@
     flex-grow: 1;
     min-width: 0;
     min-height: 0;
+  }
+
+  .project-only {
+    font-size: 0.75rem;
+    color: var(--global-secondary-TextColor);
   }
 
   .message {

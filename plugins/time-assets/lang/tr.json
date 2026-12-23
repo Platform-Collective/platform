@@ -7,6 +7,7 @@
     "Team": "Takım",
     "TeamPlanner": "Takım Planlayıcısı",
     "Workload": "İş yükü",
+    "WorkloadProjectOnly": "Yalnızca bu projenin saatleri",
     "WorkloadWeek": "Hf. {week}",
     "WorkloadOverloaded": "Aşırı yük",
     "WorkloadTotal": "Toplam",

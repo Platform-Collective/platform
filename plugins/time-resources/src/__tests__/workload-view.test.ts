@@ -72,6 +72,12 @@ it('has one cell per person and week, with the hours and the level of the calcul
   expect(h.rows(view)).toEqual(ROWS)
 })
 
+it('says that the hours are for this project only', async () => {
+  const view = await shown()
+
+  expect(h.texts(view, '[data-id="workload-project-only"]')).toEqual(['Hours for this project only'])
+})
+
 it('asks only the five queries of the data store, for the chosen project', async () => {
   await shown()
 
@@ -338,6 +344,7 @@ it('shows the German texts of the language files', async () => {
   await h.settle()
 
   expect(h.texts(view, '.heading-medium-20')).toEqual(['Auslastung'])
+  expect(h.texts(view, '[data-id="workload-project-only"]')).toEqual(['Stunden nur für dieses Projekt'])
   expect(h.texts(view, '[data-id="workload-week"] .label')).toEqual([
     'KW 49',
     'KW 50',

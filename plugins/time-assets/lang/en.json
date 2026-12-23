@@ -7,6 +7,7 @@
     "Team": "Team",
     "TeamPlanner": "Team Planner",
     "Workload": "Workload",
+    "WorkloadProjectOnly": "Hours for this project only",
     "WorkloadWeek": "Week {week}",
     "WorkloadOverloaded": "Overloaded",
     "WorkloadTotal": "Total",

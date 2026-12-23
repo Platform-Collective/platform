@@ -7,6 +7,7 @@
     "Team": "Team",
     "TeamPlanner": "Pianificatore del Team",
     "Workload": "Carico di lavoro",
+    "WorkloadProjectOnly": "Ore solo per questo progetto",
     "WorkloadWeek": "Sett. {week}",
     "WorkloadOverloaded": "Sovraccarico",
     "WorkloadTotal": "Totale",
