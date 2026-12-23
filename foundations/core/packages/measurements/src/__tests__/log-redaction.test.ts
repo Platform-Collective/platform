@@ -453,3 +453,31 @@ describe('consoleLogger', () => {
     expect(printed).not.toContain('[UNSERIALIZABLE]')
   })
 })
+
+
+describe('independent error redaction rules', () => {
+  it('masks generated credential combinations without losing ordinary diagnostics', () => {
+    const prefixes = ['', 'Error: ', 'a: b: ']
+    for (let code = 33; code <= 126; code++) {
+      const character = String.fromCharCode(code)
+      const secret = `startPR363${character}endPR363`
+      const wrappers = [
+        `password=${secret}`, `password:${secret}`, `{"password":"${secret.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"}`,
+        `Bearer ${secret}`, `Basic ${secret}`, `Authorization: Bearer ${secret}`,
+        `https://user:${secret}@example.org/path`, `user:${secret}@example.org/path`,
+        `https://example.org/path?token=${secret}`
+      ]
+      for (const prefix of prefixes) {
+        for (const wrapper of wrappers) {
+          expect(String(getSafeErrorDetails(prefix + wrapper).message)).not.toContain('endPR363')
+        }
+        for (const wrapper of [`Authorization: Bearer ${secret} password=${secret}`, `https://user:${secret}@example.org/path?token=${secret}`]) {
+          expect(String(getSafeErrorDetails(prefix + wrapper).message)).not.toContain('endPR363')
+        }
+      }
+    }
+    expect(getSafeErrorDetails('Error: port: 3000').message).toContain('port: 3000')
+    expect(getSafeErrorDetails('Failed at https://example.org:8443/path').message).toContain('example.org:8443/path')
+    expect(getSafeErrorDetails('A normal sentence remains readable').message).toContain('normal sentence')
+  })
+})

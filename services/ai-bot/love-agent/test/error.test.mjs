@@ -81,3 +81,29 @@ test('assignment values mask every printable nonspace ASCII character', () => {
   assert.doesNotMatch(JSON.stringify(getSafeErrorDetails('password="abc def')), /def/)
   assert.doesNotMatch(JSON.stringify(getSafeErrorDetails("password='abc def")), /def/)
 })
+
+
+test('independent error redaction rules mask generated credential combinations', () => {
+  const prefixes = ['', 'Error: ', 'a: b: ']
+  for (let code = 33; code <= 126; code++) {
+    const character = String.fromCharCode(code)
+    const secret = `startPR363${character}endPR363`
+    const wrappers = [
+      `password=${secret}`, `password:${secret}`, `{"password":"${secret.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"}`,
+      `Bearer ${secret}`, `Basic ${secret}`, `Authorization: Bearer ${secret}`,
+      `https://user:${secret}@example.org/path`, `user:${secret}@example.org/path`,
+      `https://example.org/path?token=${secret}`
+    ]
+    for (const prefix of prefixes) {
+      for (const wrapper of wrappers) {
+        assert.doesNotMatch(getSafeErrorDetails(prefix + wrapper).message, /endPR363/, prefix + wrapper)
+      }
+      for (const wrapper of [`Authorization: Bearer ${secret} password=${secret}`, `https://user:${secret}@example.org/path?token=${secret}`]) {
+        assert.doesNotMatch(getSafeErrorDetails(prefix + wrapper).message, /endPR363/, prefix + wrapper)
+      }
+    }
+  }
+  assert.match(getSafeErrorDetails('Error: port: 3000').message, /port: 3000/)
+  assert.match(getSafeErrorDetails('Failed at https://example.org:8443/path').message, /example.org:8443\/path/)
+  assert.match(getSafeErrorDetails('A normal sentence remains readable').message, /normal sentence/)
+})
