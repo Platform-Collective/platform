@@ -18,7 +18,7 @@ import '@hcengineering/platform-rig/profiles/ui/svelte'
 import platform, { loadPluginStrings, setMetadata } from '@hcengineering/platform'
 import { derived, get, writable } from 'svelte/store'
 import { ThemeVariant, type ThemeVariantType } from './variants'
-import { DEFAULT_LANGUAGES, getBrowserLanguages, LanguagePreference } from './language'
+import { DEFAULT_LANGUAGES, getBrowserLanguages, LanguagePreference, resolveLanguage } from './language'
 
 export { default as Theme } from './Theme.svelte'
 export { default as InvertedTheme } from './InvertedTheme.svelte'
@@ -51,17 +51,16 @@ export const setLanguagePreference = (language: string | null): void => {
 /** Save an explicit preference and return its resolved locale after loading translations. @public */
 export async function selectLanguagePreference (language: string | null): Promise<string> {
   languagePreference.set(language)
-  return await loadLanguage()
+  return await loadLanguage(language)
 }
 
 /** Load the locale before rendering login, onboarding or the workbench. @public */
 export async function initializeLanguage (): Promise<void> {
-  await loadLanguage()
+  await loadLanguage(languagePreference.choice())
 }
 
-async function loadLanguage (): Promise<string> {
-  const language = getCurrentLanguage()
-  const preference = languagePreference.choice()
+async function loadLanguage (preference: string | null): Promise<string> {
+  const language = resolvePreferredLanguage(preference)
   const current = languageInitialization
   if (current?.language === language && current.preference === preference) {
     await current.promise
@@ -114,8 +113,11 @@ export const getCurrentFontSize = (): string =>
 /**
  * @public
  */
-export const getCurrentLanguage = (): string => {
-  const lang = languagePreference.get({
+export const getCurrentLanguage = (): string => resolvePreferredLanguage(languagePreference.choice())
+
+function resolvePreferredLanguage (preference: string | null): string {
+  const lang = resolveLanguage({
+    explicitLanguage: preference,
     defaultLanguage,
     supportedLanguages,
     browserLanguages: getBrowserLanguages(typeof navigator === 'undefined' ? undefined : navigator)
