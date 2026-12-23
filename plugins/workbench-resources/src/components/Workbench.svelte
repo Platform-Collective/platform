@@ -130,6 +130,7 @@
   import NavFooter from './NavFooter.svelte'
   import NavHeader from './NavHeader.svelte'
   import Navigator from './Navigator.svelte'
+  import SavedView from './SavedView.svelte'
   import SelectWorkspaceMenu from './SelectWorkspaceMenu.svelte'
   import SpaceView from './SpaceView.svelte'
   import TopMenu from './icons/TopMenu.svelte'
@@ -1155,6 +1156,8 @@
             separatorSize={0}
             short
           />
+        {:else if currentApplication !== undefined}
+          <SavedView alias={currentApplication.alias} showMenu={false} />
         {/if}
         <div
           bind:this={contentPanel}
