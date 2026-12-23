@@ -323,6 +323,7 @@
   okLabel={view.string.Move}
   okAction={moveAll}
   canSave={canMove}
+  clearActionError={(status) => status.code === tracker.string.SelectReplacement}
   onCancel={() => dispatch('close')}
   backAction={() => {
     showManageAttributes = !showManageAttributes
