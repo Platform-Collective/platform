@@ -5,6 +5,7 @@
     "InvalidId": "Geçersiz Id: {id}",
     "BadRequest": "Hatalı istek",
     "Forbidden": "Yasak",
+    "AccessLinkAccountRequired": "Bu erişim bağlantısı yeni bir hesap oluştururdu; bu işlem davet veya SSO modunda devre dışıdır.",
     "Conflict": "Çakışma",
     "ExpiredLink": "Bu davet bağlantısının süresi dolmuş",
     "Unauthorized": "Yetkisiz",

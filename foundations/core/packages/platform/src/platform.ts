@@ -140,6 +140,7 @@ export default plugin(platformId, {
 
     BadRequest: '' as StatusCode,
     Forbidden: '' as StatusCode, // 403
+    AccessLinkAccountRequired: '' as StatusCode,
     Unauthorized: '' as StatusCode, // 401
     TokenExpired: '' as StatusCode, // 401
     TokenNotActive: '' as StatusCode<{ notBefore: number }>, // 401

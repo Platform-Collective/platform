@@ -5,6 +5,7 @@
     "InvalidId": "Id non valido: {id}",
     "BadRequest": "Richiesta non valida",
     "Forbidden": "Proibito",
+    "AccessLinkAccountRequired": "Questo link di accesso creerebbe un nuovo account, operazione disattivata nella modalità invito o SSO.",
     "Conflict": "Conflitto",
     "ExpiredLink": "Questo link di invito è scaduto",
     "Unauthorized": "Non autorizzato",

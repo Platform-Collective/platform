@@ -939,6 +939,10 @@ export async function createAccessLink (
   verifyAllowedRole(callerRole, AccountRole.User, extra)
   verifyAllowedRole(callerRole, role, extra)
 
+  if (accountConfiguration.inviteOrSsoSignup) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.AccessLinkAccountRequired, {}))
+  }
+
   const newUuid = personalized ? await db.generatePersonUuid() : undefined
 
   const grant = {

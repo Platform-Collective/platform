@@ -1681,6 +1681,27 @@ describe('account operations', () => {
       )
     })
 
+    test('should reject access link creation for a new account in invite-or-SSO mode', async () => {
+      const restoreConfiguration = overrideAccountConfigurationForTests({ inviteOrSsoSignup: true })
+      try {
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
+        ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
+        ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.Maintainer)
+
+        await expect(
+          createAccessLink(mockCtx, mockDb, mockBranding, mockToken, {
+            role: AccountRole.User
+          })
+        ).rejects.toThrow(
+          new PlatformError(new Status(Severity.ERROR, platform.status.AccessLinkAccountRequired, {}))
+        )
+
+        expect(mockDb.generatePersonUuid).not.toHaveBeenCalled()
+      } finally {
+        restoreConfiguration()
+      }
+    })
+
     test('should create link with person info', async () => {
       ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
       ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
