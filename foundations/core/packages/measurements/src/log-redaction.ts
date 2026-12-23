@@ -263,7 +263,8 @@ function safeErrorMessage (code: string | number | undefined): string {
 }
 
 const MAX_ERROR_MESSAGE_LENGTH = 2048
-const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*("(?:\\.|[^"\\])*(")?|'(?:\\.|[^'\\])*(')?|\S+)/g
+const ERROR_KEY_PATTERN =
+  /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*("(?:\\.|[^"\\])*(")?|'(?:\\.|[^'\\])*(')?|\S+)/g
 const ERROR_AUTH_PATTERN = /\b(?:Bearer|Basic)\s+([^\s]+)/gi
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
 type Redaction = [number, number, boolean]
