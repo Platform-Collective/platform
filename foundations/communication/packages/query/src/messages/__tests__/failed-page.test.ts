@@ -161,7 +161,7 @@ test('retries a failed refresh for the next subscriber', async () => {
   expect(retried).toHaveLength(1)
   expect(retried[0].hasError()).toBe(false)
   expect(ids(retried[0])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
-  expect(seen).toHaveLength(2)
+  expect(seen).toHaveLength(1)
   expect(requests.filter((key) => key.endsWith('/b1'))).toHaveLength(3)
 })
 
@@ -175,17 +175,16 @@ test('reloads on a second refresh after a failure with an active subscriber', as
   rejected.add('b1')
   await queries.refresh()
 
-  expect(seen).toHaveLength(2)
-  expect(ids(seen[1])).toEqual([])
-  expect(seen[1].hasError()).toBe(true)
+  expect(seen).toHaveLength(1)
+  expect(ids(seen[0])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
 
   rejected.clear()
   await queries.refresh()
   await settle()
 
-  expect(seen).toHaveLength(3)
-  expect(seen[2].hasError()).toBe(false)
-  expect(ids(seen[2])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
+  expect(seen).toHaveLength(2)
+  expect(seen[1].hasError()).toBe(false)
+  expect(ids(seen[1])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
   expect(requests.filter((key) => key.endsWith('/b1'))).toHaveLength(3)
 })
 
@@ -216,7 +215,7 @@ test('opens a fresh query when only one refresh direction fails', async () => {
 
   rejected.add('b0')
   await queries.refresh()
-  expect(seen.at(-1)?.hasError()).toBe(true)
+  expect(seen).toHaveLength(1)
   subscription.unsubscribe(false)
   rejected.clear()
 

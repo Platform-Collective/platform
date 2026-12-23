@@ -937,7 +937,6 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
     } catch (err) {
       this.firstPage = 'failed'
       this.refreshFailed = true
-      this.callback?.(new WindowImpl<Message>([], 0, false, false, this, true))
       throw err
     }
 
