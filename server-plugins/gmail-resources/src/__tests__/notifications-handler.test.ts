@@ -972,7 +972,7 @@ describe('NotificationsHandler', () => {
     mockGetAccountInfo.mockImplementation(async () => {
       active++
       maximumActive = Math.max(maximumActive, active)
-      await new Promise<void>((resolve) => setImmediate(resolve))
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
       active--
       return { locale: 'en' }
     })
