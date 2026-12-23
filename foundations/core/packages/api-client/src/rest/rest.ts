@@ -85,6 +85,11 @@ interface WriteResponse {
   status: number
 }
 
+interface WriteRetryState {
+  attempts: number
+  rateLimitRetryDeadline: number
+}
+
 function isRecord (value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -378,11 +383,16 @@ export class RestClientImpl implements RestClient, BatchClient {
     return (await this.findAll(_class, query, { ...options, limit: 1 })).shift()
   }
 
-  private async sendWrite (requestUrl: string, body: string): Promise<WriteResponse> {
-    let attempts = 0
-    const rateLimitRetryDeadline = Date.now() + defaultRateLimitRetryTimeout
+  private async sendWrite (
+    requestUrl: string,
+    body: string,
+    retryState: WriteRetryState = {
+      attempts: 0,
+      rateLimitRetryDeadline: Date.now() + defaultRateLimitRetryTimeout
+    }
+  ): Promise<WriteResponse> {
     while (true) {
-      attempts++
+      retryState.attempts++
       let response: Response
       try {
         response = await fetch(requestUrl, {
@@ -396,7 +406,7 @@ export class RestClientImpl implements RestClient, BatchClient {
       }
       if (response.status === 429) {
         const delay = this.rateLimitDelay(response)
-        if (attempts === maxWriteAttempts || Date.now() + delay >= rateLimitRetryDeadline) {
+        if (retryState.attempts === maxWriteAttempts || Date.now() + delay >= retryState.rateLimitRetryDeadline) {
           throw new RateLimitError(delay, false)
         }
         await new Promise((resolve) => setTimeout(resolve, delay))
@@ -503,17 +513,23 @@ export class RestClientImpl implements RestClient, BatchClient {
     lastName: string,
     options?: EnsurePersonOptions
   ): Promise<{ uuid: PersonUuid, socialId: PersonId, localPerson: string }> {
-    let attempts = 0
+    const retryState: WriteRetryState = {
+      attempts: 0,
+      rateLimitRetryDeadline: Date.now() + defaultRateLimitRetryTimeout
+    }
     while (true) {
-      attempts++
       try {
-        const { value, status } = await this.v1Write('ensure-person', {
-          socialType,
-          socialValue,
-          firstName,
-          lastName,
-          options
-        })
+        const { value, status } = await this.v1Write(
+          'ensure-person',
+          {
+            socialType,
+            socialValue,
+            firstName,
+            lastName,
+            options
+          },
+          retryState
+        )
         if (
           !isRecord(value) ||
           !isIdentifier(value.uuid) ||
@@ -528,19 +544,19 @@ export class RestClientImpl implements RestClient, BatchClient {
           !(error instanceof RestHttpError) ||
           error.outcomeUnknown !== true ||
           (error.httpStatus !== undefined && error.httpStatus < 500) ||
-          attempts === maxWriteAttempts
+          retryState.attempts === maxWriteAttempts
         ) {
           throw error
         }
-        await new Promise((resolve) => setTimeout(resolve, Math.pow(2, attempts - 1) * 100))
+        await new Promise((resolve) => setTimeout(resolve, Math.pow(2, retryState.attempts - 1) * 100))
       }
     }
   }
 
-  private async v1Write (op: string, data: object): Promise<WriteResponse> {
+  private async v1Write (op: string, data: object, retryState?: WriteRetryState): Promise<WriteResponse> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/${op}/${this.workspace}`)
     await this.checkRate()
-    return await this.sendWrite(requestUrl, JSON.stringify(data))
+    return await this.sendWrite(requestUrl, JSON.stringify(data), retryState)
   }
 
   private async writeIdentifier<T extends Doc> (op: string, data: object): Promise<Ref<T>> {
