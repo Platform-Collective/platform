@@ -49,7 +49,7 @@ function loadActions (filename: string, withClose: boolean = false): { code: str
     return action.getText(ast)
   })
   if (withClose) {
-    const closeHandler = source.match(/on:close=\{\(\) => \{([\s\S]*?)\n  \}\}/)?.[1]
+    const closeHandler = source.match(/on:close=\{\(\) => \{([\s\S]*?)\n {2}\}\}/)?.[1]
     if (closeHandler === undefined) throw new Error(`close handler not found in ${filename}`)
     actions.push(`function close() {${closeHandler}}`)
   }
