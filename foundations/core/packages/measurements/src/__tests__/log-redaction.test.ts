@@ -244,7 +244,7 @@ describe('assignment value boundaries', () => {
   it('masks every printable nonspace ASCII character within unquoted and quoted values', () => {
     for (let code = 33; code <= 126; code++) {
       const character = String.fromCharCode(code)
-      for (const quote of ['', '\'', '"']) {
+      for (const quote of ['', "'", '"']) {
         const escaped = quote === '' ? character : character.replace(/\\/g, '\\\\').replace(quote, `\\${quote}`)
         const value = `${quote}abc${escaped}def${quote}`
         for (const input of [`password=${value}`, `password:${value}`, `Error: password=${value}`]) {
