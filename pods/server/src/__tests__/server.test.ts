@@ -14,9 +14,9 @@
 // limitations under the License.
 //
 
-import { UNAUTHORIZED } from '@hcengineering/platform'
+import { setMetadata, UNAUTHORIZED } from '@hcengineering/platform'
 import { RPCHandler, type Response } from '@hcengineering/rpc'
-import { generateToken } from '@hcengineering/server-token'
+import serverToken, { generateToken } from '@hcengineering/server-token'
 import WebSocket from 'ws'
 
 import {
@@ -41,12 +41,16 @@ import {
   type TxResult,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { startSessionManager, TSessionManager, type SessionManagerOptions } from '@hcengineering/server'
+import { startSessionManager, type TSessionManager, type SessionManagerOptions } from '@hcengineering/server'
 import { createDummyQueue, createDummyStorageAdapter } from '@hcengineering/server-core'
 import { startHttpServer } from '../server_http'
 import { genMinModel } from './minmodel'
 
 describe('server', () => {
+  beforeEach(() => {
+    setMetadata(serverToken.metadata.Secret, 'test-secret')
+  })
+
   const port = 10000
   const handler = new RPCHandler()
   async function getModelDb (): Promise<{ modelDb: ModelDb, hierarchy: Hierarchy }> {

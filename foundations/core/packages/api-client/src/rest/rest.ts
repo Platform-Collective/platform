@@ -55,16 +55,18 @@ import core, {
 } from '@hcengineering/core'
 import { PlatformError, type Status } from '@hcengineering/platform'
 
+import { BatchTransport, httpEndpoint } from '../batch-transport'
+import type { BatchClient } from '../batch'
 import { AuthOptions } from '../types'
 import { getWorkspaceToken } from '../utils'
 import type { EnsurePersonOptions, RestClient } from './types'
 import { extractJson, RateLimitError, RestHttpError, withRetry } from './utils'
 
-export function createRestClient (endpoint: string, workspaceId: string, token: string): RestClient {
+export function createRestClient (endpoint: string, workspaceId: string, token: string): RestClient & BatchClient {
   return new RestClientImpl(endpoint, workspaceId, token)
 }
 
-export async function connectRest (url: string, options: AuthOptions): Promise<RestClient> {
+export async function connectRest (url: string, options: AuthOptions): Promise<RestClient & BatchClient> {
   const { endpoint, token, workspaceId } = await getWorkspaceToken(url, options)
   return createRestClient(endpoint, workspaceId, token)
 }
@@ -98,7 +100,9 @@ function unknownWriteOutcome (status?: number, cause?: unknown): RestHttpError {
   return error
 }
 
-export class RestClientImpl implements RestClient {
+export class RestClientImpl implements RestClient, BatchClient {
+  readonly batch: BatchClient['batch']
+
   endpoint: string
 
   slowDownTimer = 0
@@ -111,7 +115,8 @@ export class RestClientImpl implements RestClient {
     readonly workspace: string,
     readonly token: string
   ) {
-    this.endpoint = endpoint.replace('ws', 'http')
+    this.endpoint = httpEndpoint(endpoint)
+    this.batch = new BatchTransport(() => this.endpoint, workspace, token).batch
   }
 
   jsonHeaders (): Record<string, string> {

@@ -18,11 +18,13 @@ import {
   createRestTxOperations,
   getWorkspaceToken,
   loadServerConfig,
+  type BatchRequest,
   type RestClient,
   type ServerConfig,
   type WorkspaceToken
 } from '@hcengineering/api-client'
 import core, {
+  BATCH_LIMITS,
   buildSocialIdString,
   concatLink,
   generateId,
@@ -39,7 +41,6 @@ import core, {
   type TxCreateDoc,
   type TxRemoveDoc,
   type TxOperations,
-  type BatchRequest,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import platform from '@hcengineering/platform'
@@ -157,7 +158,7 @@ describe('rest-api-server', () => {
 
   it.each(['default', 'cr'])('reads a batch through the workspace session (%s)', async (backend) => {
     const ws = backend === 'default' ? apiWorkspace1 : apiWorkspace2
-    const user = connect(ws)
+    const user = createRestClient(ws.endpoint, ws.workspaceId, ws.token)
     const system = connect(ws, true)
     const txFactory = new TxFactory(core.account.System)
     const visible = 'chunter:space:General' as Ref<Space>
@@ -208,11 +209,11 @@ describe('rest-api-server', () => {
         }
       ]
     })
-    const post = async (id: string): Promise<Response> =>
+    const post = async (body: BatchRequest): Promise<Response> =>
       await fetch(batchUrl, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json', 'If-None-Match': '*' },
-        body: JSON.stringify(request(id))
+        body: JSON.stringify(body)
       })
 
     try {
@@ -223,10 +224,11 @@ describe('rest-api-server', () => {
       expect(await user.findOne(core.class.Space, { _id: hidden })).toBeUndefined()
       const ordinary = await user.findAll(core.class.Space, { _id: multipleIds })
       expect(ordinary.map(({ _id }) => _id).sort()).toEqual(expectedIds)
-      const response = await post(visible)
+      const response = await post(request(visible))
       expect(response.status).toBe(200)
       expect(response.headers.get('cache-control')).toBe('no-store')
-      expect(await response.json()).toEqual({
+      const completed: unknown = await response.json()
+      expect(completed).toEqual({
         outcome: 'completed',
         results: [
           { id: 'first', index: 0, state: 'ok', value: { doc: { _id: visible } } },
@@ -235,9 +237,10 @@ describe('rest-api-server', () => {
           { id: 'multiple', index: 3, state: 'ok', value: { docs: expectedIds.map((_id) => ({ _id })) } }
         ]
       })
+      await expect(user.batch(request(visible))).resolves.toEqual(completed)
 
-      const hiddenResponse = await post(hidden)
-      const missingResponse = await post(missing)
+      const hiddenResponse = await post(request(hidden))
+      const missingResponse = await post(request(missing))
       expect(hiddenResponse.status).toBe(200)
       expect(missingResponse.status).toBe(200)
       const hiddenResult: unknown = await hiddenResponse.json()
@@ -251,6 +254,27 @@ describe('rest-api-server', () => {
           { id: 'multiple', index: 3, state: 'ok', value: { docs: expectedIds.map((_id) => ({ _id })) } }
         ]
       })
+      await expect(user.batch(request(hidden))).resolves.toEqual(hiddenResult)
+
+      const steps = Array.from({ length: BATCH_LIMITS.steps }, (_, index) => ({
+        id: `read-${index}`,
+        op: 'core.findOne' as const,
+        args: { class: core.class.Space, where: { _id: visible }, select: ['_id'] }
+      }))
+      await expect(user.batch({ version: 1, mode: 'bestEffort', steps })).resolves.toEqual({
+        outcome: 'completed',
+        results: steps.map(({ id }, index) => ({ id, index, state: 'ok', value: { doc: { _id: visible } } }))
+      })
+      const empty = await post({ version: 1, mode: 'bestEffort', steps: [] })
+      expect(empty.status).toBe(400)
+      expect(await empty.json()).toEqual({ error: { code: 'invalidBatch' } })
+      const aboveLimit = await post({
+        version: 1,
+        mode: 'bestEffort',
+        steps: [...steps, { ...steps[0], id: 'extra' }]
+      })
+      expect(aboveLimit.status).toBe(413)
+      expect(await aboveLimit.json()).toEqual({ error: { code: 'tooLarge' } })
     } finally {
       await system.tx(txFactory.createTxRemoveDoc(core.class.Space, core.space.Model, hidden))
       await system.tx(txFactory.createTxRemoveDoc(core.class.Space, core.space.Model, publicSpace))

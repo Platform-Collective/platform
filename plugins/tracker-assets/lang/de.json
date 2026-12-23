@@ -95,6 +95,7 @@
     "OpenParent": "Übergeordnete Aufgabe öffnen",
     "SubIssues": "Unteraufgaben",
     "SubIssuesList": "Unteraufgaben ({subIssues})",
+    "SubIssuesListProgress": "Unteraufgaben ({completed}/{total})",
     "OpenSubIssues": "Unteraufgaben öffnen",
     "AddSubIssues": "Unteraufgabe hinzufügen",
     "LinkExistingSubIssue": "Bestehende Aufgabe verknüpfen…",
@@ -322,6 +323,10 @@
     "PreviousWorkDay": "Vorheriger Arbeitstag",
     "TimeReportDayTypeLabel": "Art des Zeiterfassungstags auswählen",
     "DefaultAssignee": "Standardzuweisung für Aufgaben",
+    "RequireAssignee": "Zuweisung erforderlich",
+    "AssigneeRequired": "Eine Zuweisung ist erforderlich.",
+    "AssigneeRequiredForIssue": "Weisen Sie {issue} einer Person zu.",
+    "MoveIssuesFailed": "Issues konnten nicht verschoben werden. Die Projekteinstellungen wurden möglicherweise geändert. Versuchen Sie es erneut.",
 
     "SevenHoursLength": "Sieben Stunden",
     "EightHoursLength": "Acht Stunden",
