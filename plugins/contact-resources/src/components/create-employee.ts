@@ -26,6 +26,11 @@ export async function saveEmployeePerson (
   if (existingPerson === undefined) {
     await client.createDoc(contact.class.Person, contact.space.Contacts, person, id)
   } else {
+    if (!avatarChanged) {
+      delete person.avatar
+      delete person.avatarType
+      delete person.avatarProps
+    }
     await client.update(existingPerson, person)
   }
 }

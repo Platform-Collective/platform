@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
   import {
+    AvatarType,
     Channel,
     combineName,
     ContactEvents,
@@ -62,7 +63,8 @@
 
   const person: Data<Person> = {
     name: '',
-    city: ''
+    city: '',
+    avatarType: AvatarType.COLOR
   }
 
   const dispatch = createEventDispatcher()

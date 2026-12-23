@@ -33,6 +33,7 @@ function prepareSave (existing: Person | undefined, avatarChanged: boolean, info
   const person: Data<Person> = {
     name: 'Test,Person',
     city: '',
+    avatarType: 'color' as AvatarType,
     personUuid: 'person-uuid' as PersonUuid
   }
   const avatarEditor = { createAvatar: async () => await Promise.resolve(info) }
