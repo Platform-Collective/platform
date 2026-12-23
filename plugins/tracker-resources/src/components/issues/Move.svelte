@@ -275,6 +275,7 @@
   $: {
     const project = targetProject
     canMove =
+      !loading &&
       project !== undefined &&
       project._id === space &&
       docs[0]?.space !== space &&
