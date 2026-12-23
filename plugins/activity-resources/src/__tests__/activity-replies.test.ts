@@ -114,32 +114,46 @@ describe('activity reply preview', () => {
 })
 
 describe('shared activity reply query', () => {
-  it('reads every reply exactly once when 100 cards become visible separately', async () => {
+  it('keeps at most four live queries and reads every reply once as 100 cards become visible', async () => {
     const { factory, queries } = createQueryFactory()
     const controller = createController(factory)
+    const parents = Array.from({ length: 100 }, (_, index) => parent(`comment-${index}`))
+    const planned: ActivityRepliesController & {
+      setMessages?: (objectId: ActivityMessage['attachedTo'], messages: ActivityMessage[]) => void
+    } = controller
+    planned.setMessages?.(parents[0].attachedTo, parents)
+
     const requestedParents: string[] = []
     let deliveredRows = 0
+    let peakActive = 0
+    let processedCalls = 0
 
-    for (let index = 0; index < 100; index++) {
-      controller.request(parent(`comment-${index}`))
+    expect(queryCalls(queries)).toHaveLength(0)
+    for (const card of parents) {
+      controller.request(card)
       await Promise.resolve()
 
       const calls = queryCalls(queries)
-      const ids: string[] = calls[index][1].attachedTo.$in
-      requestedParents.push(...ids)
-      const replies = ids.flatMap((id) => [
-        message(`reply-${id}-1`, id, 100),
-        message(`reply-${id}-2`, id, 200),
-        message(`reply-${id}-3`, id, 300)
-      ])
-      const callback = calls[index][2]
-      callback(replies)
-      deliveredRows += replies.length
+      for (const [, query, callback] of calls.slice(processedCalls)) {
+        const ids = query.attachedTo.$in
+        requestedParents.push(...ids)
+        const replies = ids.flatMap((id) => [
+          message(`reply-${id}-3`, id, 300),
+          message(`reply-${id}-2`, id, 200),
+          message(`reply-${id}-1`, id, 100)
+        ])
+        callback(replies)
+        deliveredRows += replies.length
+      }
+      processedCalls = calls.length
+      peakActive = Math.max(peakActive, queries.filter(({ unsubscribe }) => unsubscribe.mock.calls.length === 0).length)
     }
 
     expect(requestedParents).toHaveLength(100)
     expect(new Set(requestedParents).size).toBe(100)
     expect(deliveredRows).toBe(300)
+    expect(peakActive).toBeLessThanOrEqual(4)
+    expect(processedCalls).toBeLessThanOrEqual(4)
     controller.unsubscribe()
   })
 
