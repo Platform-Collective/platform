@@ -90,6 +90,19 @@ describe('mouseAttractor', () => {
     expect(marked).toEqual(['c'])
   })
 
+  it('serves the row that the wheel brings under the pointer, until the next key', () => {
+    move(text(0), 30)
+    marked.length = 0
+    const rest = { screenX: 100, screenY: 30 }
+    text(0).dispatchEvent(new Event('wheel', { bubbles: true }))
+    enter(text(1), rest)
+    enter(text(2), rest)
+    expect(marked).toEqual(['b', 'c'])
+    text(2).dispatchEvent(new Event('keydown', { bubbles: true }))
+    enter(text(0), rest)
+    expect(marked).toEqual(['b', 'c'])
+  })
+
   it('serves one entry into a row once', () => {
     move(text(0), 30)
     expect(marked).toEqual(['a'])

@@ -165,6 +165,8 @@ let waitingHover: (PointerPosition & { node: Node, op: () => void, diff: number 
 // The element that was served last, and where: its other enter events of the same move are repeats.
 let servedHover: (PointerPosition & { node: EventTarget | null }) | undefined
 let trackingPointer = false
+// The wheel moves the content for the pointer: the element that comes under it is meant, as with a move.
+let scrolledByWheel = false
 
 function movedFrom (from: PointerPosition, evt: MouseEvent, diff: number): boolean {
   return Math.hypot(evt.screenX - from.x, evt.screenY - from.y) > diff
@@ -186,19 +188,25 @@ function trackPointer (evt: MouseEvent): void {
 /**
  * Wraps a handler of `mouseover` or `mouseenter`, so that it runs when the pointer moves onto the element, and not
  * when the element comes under a resting pointer, for example while the keyboard scrolls a list. In that case it
- * runs as soon as the pointer moves by more than `diff` pixels inside the element.
+ * runs as soon as the pointer moves by more than `diff` pixels inside the element. Content that the wheel moves
+ * under the pointer counts as a move.
  */
 export function mouseAttractor (op: () => void, diff = 2): (evt: MouseEvent) => void {
   if (!trackingPointer && typeof window !== 'undefined') {
     trackingPointer = true
-    window.addEventListener('mousemove', trackPointer, { capture: true, passive: true })
+    const options = { capture: true, passive: true }
+    window.addEventListener('mousemove', trackPointer, options)
+    window.addEventListener('wheel', () => { scrolledByWheel = true }, options)
+    for (const event of ['keydown', 'mousedown']) {
+      window.addEventListener(event, () => { scrolledByWheel = false }, options)
+    }
   }
   return (evt: MouseEvent) => {
     const { currentTarget, screenX: x, screenY: y } = evt
     if (servedHover !== undefined && servedHover.node === currentTarget && !movedFrom(servedHover, evt, 0)) return
     // `mouseover` comes before the `mousemove` of the same move, so `pointer` still holds the place before it.
     const from = waitingHover ?? pointer ?? { x, y }
-    if (movedFrom(from, evt, diff)) {
+    if (scrolledByWheel || movedFrom(from, evt, diff)) {
       waitingHover = undefined
       servedHover = { node: currentTarget, x, y }
       op()
