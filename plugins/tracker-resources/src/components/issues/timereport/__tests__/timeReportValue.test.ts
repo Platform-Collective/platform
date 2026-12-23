@@ -27,6 +27,7 @@ describe('parseTimeReportValue', () => {
     expect(parseTimeReportValue('1H 15M')).toBe(1.25)
     expect(parseTimeReportValue('2h')).toBe(2)
     expect(parseTimeReportValue('1.5h')).toBe(1.5)
+    expect(parseTimeReportValue('1,5h')).toBe(1.5)
     expect(parseTimeReportValue('2 hours 15 mins')).toBe(2.25)
     expect(parseTimeReportValue('1h30')).toBe(1.5)
   })
@@ -47,6 +48,12 @@ describe('parseTimeReportValue', () => {
     expect(parseTimeReportValue('1 Std 30 Min', ['Std'], ['Min'])).toBe(1.5)
     expect(parseTimeReportValue('2ч 15м', ['ч'], ['м'])).toBe(2.25)
     expect(parseTimeReportValue('1小时30分', ['小时'], ['分'])).toBe(1.5)
+  })
+
+  it('rejects a comma after a unit', () => {
+    expect(parseTimeReportValue('1h,30m')).toBeUndefined()
+    expect(parseTimeReportValue('1h, 30m')).toBeUndefined()
+    expect(parseTimeReportValue('1h ,30m')).toBeUndefined()
   })
 
   it('rejects empty and invalid input', () => {
