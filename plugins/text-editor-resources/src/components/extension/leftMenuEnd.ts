@@ -20,8 +20,7 @@ import { type Transaction } from '@tiptap/pm/state'
 export function prepareCommandAtEnd (editor: Editor): { chain: ChainedCommands, pos: number } {
   const { doc } = editor.state
   const lastChild = doc.lastChild
-  const pos =
-    lastChild !== null && hasInsertSlotAtEnd(doc) ? doc.content.size - lastChild.nodeSize : doc.content.size
+  const pos = lastChild !== null && hasInsertSlotAtEnd(doc) ? doc.content.size - lastChild.nodeSize : doc.content.size
   const chain = editor.chain().command(({ tr }) => {
     prepareInsertAtEnd(tr)
     return true
