@@ -146,19 +146,14 @@ it('says that loading takes long, hides incomplete sums and shows the cells afte
 })
 
 it('calculates again for a new day, another week and new data, and not for a tick of the clock', async () => {
-  let reads = 0
-  const issue = h.issues.find((it) => it._id === 'issue-a1') as Issue
-  Object.defineProperty(issue, 'estimation', {
-    get: () => {
-      reads += 1
-      return 12
-    }
-  })
+  const calculator = h.calc()
+  if (calculator === undefined) throw new Error('No workload calculator')
+  const calculation = jest.spyOn(calculator, 'calculateWorkload')
   /** Whether the hours were calculated again since the last call. */
   const calculated = async (): Promise<boolean> => {
     await h.settle()
-    const again = reads > 0
-    reads = 0
+    const again = calculation.mock.calls.length > 0
+    calculation.mockClear()
     return again
   }
   const view = await shown()
@@ -175,6 +170,7 @@ it('calculates again for a new day, another week and new data, and not for a tic
   expect(await calculated()).toBe(true)
   h.tick(NOW + 86_400_000)
   expect(await calculated()).toBe(true)
+  calculation.mockRestore()
 })
 
 it('moves the overdue work and the mark when Monday begins on the device', async () => {
