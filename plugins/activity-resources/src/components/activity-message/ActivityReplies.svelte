@@ -18,6 +18,9 @@
   let shouldLoad = false
   let showAll = false
 
+  $: block = controller?.getBlock(message)
+  $: repliesStore = block?.replies ?? emptyActivityReplies
+
   onMount(() => {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -37,8 +40,6 @@
     block?.expand()
   }
 
-  $: block = controller?.getBlock(message)
-  $: repliesStore = block?.replies ?? emptyActivityReplies
   $: if (shouldLoad) {
     controller?.request(message)
   }
