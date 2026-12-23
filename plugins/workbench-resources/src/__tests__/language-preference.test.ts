@@ -23,7 +23,7 @@ jest.mock('@hcengineering/presentation', () => ({
 }))
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getMetadata: mockGetMetadata
+  getMetadata: (...args: unknown[]) => mockGetMetadata(...args)
 }))
 jest.mock('@hcengineering/core', () => ({
   ...jest.requireActual('@hcengineering/core'),
