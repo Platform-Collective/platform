@@ -52,8 +52,10 @@
     Toggle
   } from '@hcengineering/ui'
   import settingsRes from '../plugin'
+  import SettingsRow from './SettingsRow.svelte'
   import WorkspacePermissionEditor from './WorkspacePermissionEditor.svelte'
   import WorkspaceIdentityColor from './WorkspaceIdentityColor.svelte'
+  import WorkspaceTheme from './WorkspaceTheme.svelte'
 
   let loading = true
   let isEditingName = false
@@ -184,7 +186,7 @@
   let disablePermissionsConfiguration: Configuration | undefined = undefined
   $: arePermissionsDisabled = disablePermissionsConfiguration?.enabled ?? false
 
-  $: permissionConfigurationQuery.query(
+  permissionConfigurationQuery.query(
     core.class.Configuration,
     { _id: settingsRes.ids.DisablePermissionsConfiguration },
     (result) => {
@@ -222,8 +224,8 @@
 </script>
 
 <div class="hulyComponent">
-  <Header adaptive={'disabled'}>
-    <Breadcrumb icon={settingsRes.icon.Setting} label={settingsRes.string.WorkspaceSettings} size={'large'} isCurrent />
+  <Header adaptive="disabled">
+    <Breadcrumb icon={settingsRes.icon.Setting} label={settingsRes.string.WorkspaceSettings} size="large" isCurrent />
   </Header>
   <div class="hulyComponent-content__column content">
     {#if loading}
@@ -231,10 +233,31 @@
         <Loading />
       </div>
     {:else}
-      <Scroller align={'center'} padding={'var(--spacing-3)'} bottomPadding={'var(--spacing-3)'}>
+      <Scroller align="center" padding="var(--spacing-3)" bottomPadding="var(--spacing-3)">
         <div class="hulyComponent-content flex-col flex-gap-4">
-          <div class="title"><Label label={settingsRes.string.Workspace} /></div>
-          <div class="ws">
+          <SettingsRow label={settingsRes.string.WorkspaceName} description={settingsRes.string.WorkspaceNameEffect}>
+            <div class="ws">
+              <div class="editBox">
+                <EditBox
+                  bind:value={name}
+                  placeholder={settingsRes.string.WorkspaceName}
+                  kind="ghost-large"
+                  disabled={!isEditingName}
+                />
+              </div>
+              <Button
+                icon={isEditingName ? IconCheckmark : IconEdit}
+                kind="ghost"
+                size="small"
+                disabled={editNameDisabled}
+                on:click={handleEditName}
+              />
+              {#if isEditingName}
+                <Button icon={IconClose} kind="ghost" size="small" on:click={handleCancelEditName} />
+              {/if}
+            </div>
+          </SettingsRow>
+          <SettingsRow label={settingsRes.string.WorkspaceImage} description={settingsRes.string.WorkspaceImageEffect}>
             <EditableAvatar
               person={{
                 avatarType: workspaceSettings?.icon != null ? AvatarType.IMAGE : AvatarType.COLOR,
@@ -248,26 +271,9 @@
               imageOnly
               lessCrop
             />
-            <div class="editBox">
-              <EditBox
-                bind:value={name}
-                placeholder={settingsRes.string.WorkspaceName}
-                kind="ghost-large"
-                disabled={!isEditingName}
-              />
-            </div>
-            <Button
-              icon={isEditingName ? IconCheckmark : IconEdit}
-              kind="ghost"
-              size="small"
-              disabled={editNameDisabled}
-              on:click={handleEditName}
-            />
-            {#if isEditingName}
-              <Button icon={IconClose} kind="ghost" size="small" on:click={handleCancelEditName} />
-            {/if}
-          </div>
+          </SettingsRow>
           <WorkspaceIdentityColor workspaceSetting={workspaceSettings} />
+          <WorkspaceTheme workspaceSetting={workspaceSettings} />
 
           <div class="flex-col flex-gap-4 mt-6">
             <div class="title"><Label label={settingsRes.string.PasswordAgingRule} /></div>
@@ -286,7 +292,7 @@
               {#if passwordAgingRule}
                 <div class="w-32">
                   <EditBox
-                    format={'number'}
+                    format="number"
                     minValue={1}
                     maxDigitsAfterPoint={0}
                     bind:value={passwordAgingRule}

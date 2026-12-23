@@ -13,18 +13,26 @@ import { compile, preprocess } from 'svelte/compiler'
 import ts from 'typescript'
 import { runInNewContext } from 'vm'
 import { fillIssueDefaults } from '../issue-defaults'
+import * as issueFieldRequirements from '../issue-field-requirements'
 import { saveSubIssues } from '../save-sub-issues'
 
 jest.mock('@hcengineering/presentation', () => ({ createMarkup: jest.fn() }), { virtual: true })
 jest.mock('@hcengineering/text', () => ({ isEmptyMarkup: () => true }))
+jest.mock('../utils', () => ({ createIssueTypeMixinDefaults: jest.fn().mockResolvedValue(undefined) }))
 
 interface SubIssuesMethods {
   save: (parents: IssueParentInfo[], id: Ref<Doc>) => Promise<void>
   load: (drafts: IssueDraft[]) => void
 }
 
+const optionalProject = {
+  _id: 'project',
+  identifier: 'TEST',
+  issueFieldRequirements: { assignee: false }
+} as unknown as Project
+
 /** Compile the real component and bind its public methods without rendering its child components. */
-async function loadSubIssues (client: object): Promise<SubIssuesMethods> {
+async function loadSubIssues (client: object, project: Project = optionalProject): Promise<SubIssuesMethods> {
   const filename = join(__dirname, '../components/SubIssues.svelte')
   const source = await preprocess(
     readFileSync(filename, 'utf8'),
@@ -40,7 +48,7 @@ async function loadSubIssues (client: object): Promise<SubIssuesMethods> {
   )
   const compiled = compile(source.code, { filename, generate: 'ssr' })
   const methods: Partial<SubIssuesMethods> = {}
-  const props = { projectId: 'project', project: { _id: 'project', identifier: 'TEST' } }
+  const props = { projectId: project._id, project }
   const bindings = {
     save: (save: SubIssuesMethods['save']) => {
       methods.save = save
@@ -61,6 +69,7 @@ async function loadSubIssues (client: object): Promise<SubIssuesMethods> {
     svelte: { onDestroy: () => {} },
     '@hcengineering/core': jest.requireActual('@hcengineering/core'),
     '@hcengineering/attachment': {},
+    '@hcengineering/platform': jest.requireActual('@hcengineering/platform'),
     '@hcengineering/presentation': {
       getClient: () => client,
       draftsStore: {},
@@ -74,6 +83,7 @@ async function loadSubIssues (client: object): Promise<SubIssuesMethods> {
     '@hcengineering/task-resources': { taskTypeStore: new Map() },
     '@hcengineering/view-resources': { statusStore: { byId: new Map() } },
     '../plugin': { __esModule: true, default: tracker },
+    '../issue-field-requirements': issueFieldRequirements,
     '../save-sub-issues': { saveSubIssues },
     './icons/Collapsed.svelte': {},
     './icons/Expanded.svelte': {},
@@ -153,6 +163,73 @@ function createDraft (): IssueDraft {
 }
 
 describe('issue creation defaults', () => {
+  it('rejects an unassigned draft sub-issue before any child writes', async () => {
+    const operations = {
+      addCollection: jest.fn().mockResolvedValue(undefined),
+      commit: jest.fn().mockResolvedValue({ result: true })
+    }
+    const client = {
+      getHierarchy: () => createHierarchy(),
+      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
+      apply: jest.fn(() => operations)
+    }
+    const requiredProject = { ...optionalProject, issueFieldRequirements: { assignee: true } }
+    const component = await loadSubIssues(client, requiredProject)
+    const parent = createDraft()
+    const parents: IssueParentInfo[] = [
+      {
+        parentId: parent._id,
+        parentTitle: parent.title,
+        space: parent.space,
+        identifier: 'TEST-0'
+      }
+    ]
+    component.load([{ ...createDraft(), title: 'Unassigned child' }])
+
+    await expect(component.save(parents, parent._id)).rejects.toMatchObject({
+      status: { code: 'tracker:string:AssigneeRequiredForIssue', params: { issue: 'Unassigned child' } }
+    })
+    expect(client.updateDoc).not.toHaveBeenCalled()
+    expect(client.apply).not.toHaveBeenCalled()
+    expect(operations.addCollection).not.toHaveBeenCalled()
+    expect(operations.commit).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['false', false]
+  ])('allows unassigned template children when the requirement is %s', async (_setting, assigneeRequirement) => {
+    const operations = {
+      addCollection: jest.fn().mockResolvedValue(undefined),
+      commit: jest.fn().mockResolvedValue({ result: true })
+    }
+    const client = {
+      getHierarchy: () => createHierarchy(),
+      updateDoc: jest.fn().mockResolvedValue({ object: { sequence: 2 } }),
+      apply: jest.fn(() => operations)
+    }
+    const project = {
+      ...optionalProject,
+      issueFieldRequirements: assigneeRequirement === undefined ? undefined : { assignee: assigneeRequirement }
+    }
+    const component = await loadSubIssues(client, project)
+    const parent = createDraft()
+    const parents: IssueParentInfo[] = [
+      {
+        parentId: parent._id,
+        parentTitle: parent.title,
+        space: parent.space,
+        identifier: 'TEST-0'
+      }
+    ]
+    component.load([{ ...createDraft(), title: 'Unassigned child' }])
+
+    await component.save(parents, parent._id)
+
+    expect(operations.addCollection).toHaveBeenCalledTimes(1)
+    expect(operations.commit).toHaveBeenCalledTimes(1)
+  })
+
   it('persists defaults and explicit custom values for sub-issues created in the same dialog', async () => {
     const hierarchy = createHierarchy()
     addAttribute(hierarchy, 'customEnum')

@@ -111,7 +111,7 @@ export class TTypeIssuePriority extends TType {}
  */
 
 export function TypeMilestoneStatus (): Type<MilestoneStatus> {
-  return { _class: tracker.class.TypeMilestoneStatus, label: tracker.string.Status }
+  return { _class: tracker.class.TypeMilestoneStatus, label: tracker.string.TypeMilestoneStatus }
 }
 /**
  * @public
@@ -139,6 +139,10 @@ export class TProject extends TTaskProject implements Project {
 
   @Prop(TypeRef(contact.mixin.Employee), tracker.string.DefaultAssignee)
   defaultAssignee!: Ref<Employee>
+
+  @Prop(TypeRecord(), tracker.string.Assignee)
+  @Hidden()
+  issueFieldRequirements?: Record<string, boolean>
 
   declare defaultTimeReportDay: TimeReportDayType
 

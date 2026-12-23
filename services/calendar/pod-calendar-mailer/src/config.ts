@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenvConfig } from 'dotenv'
 
 dotenvConfig()
@@ -24,7 +25,7 @@ interface Config {
 }
 
 const config: Config = {
-  secret: process.env.SECRET ?? 'secret',
+  secret: requireTokenSecret(process.env.SECRET),
   accountsUrl: process.env.ACCOUNTS_URL ?? 'http://localhost:3000',
   smtpUrl: process.env.SMTP_URL ?? 'http://localhost:8097',
   queueRegion: process.env.QUEUE_REGION ?? 'localhost'

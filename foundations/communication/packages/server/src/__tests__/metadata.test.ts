@@ -21,6 +21,7 @@ describe('metadata', () => {
   beforeEach(() => {
     // Save original environment
     originalEnv = { ...process.env }
+    process.env.SERVER_SECRET = 'test-secret'
   })
 
   afterEach(() => {
@@ -35,14 +36,9 @@ describe('metadata', () => {
       delete process.env.HULYLAKE_URL
       delete process.env.MESSAGES_PER_BLOB
 
-      const metadata = getMetadata()
-
-      expect(metadata).toEqual({
-        accountsUrl: '',
-        secret: 'secret',
-        hulylakeUrl: 'http://huly.local:8096',
-        messagesPerBlob: 200
-      })
+      expect(() => getMetadata()).toThrow('SERVER_SECRET must be set to a non-empty value')
+      process.env.SERVER_SECRET = '   '
+      expect(() => getMetadata()).toThrow('SERVER_SECRET must be set to a non-empty value')
     })
 
     it('should use ACCOUNTS_URL from environment', () => {

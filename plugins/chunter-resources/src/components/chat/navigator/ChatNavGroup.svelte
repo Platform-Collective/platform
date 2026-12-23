@@ -23,6 +23,13 @@
 
   import chunter from '../../../plugin'
   import { ChatGroup, ChatNavGroupModel } from '../types'
+  import {
+    DEFAULT_UNREAD_LIMIT,
+    getChatNavQueries,
+    mergeChatNavResults,
+    type ChatNavPart,
+    type ChatNavResult
+  } from './chat-nav-query'
   import ChatNavSection from './ChatNavSection.svelte'
   import { filterNavGroupContexts } from './navGroupContexts'
 
@@ -42,7 +49,18 @@
   const inboxClient = InboxNotificationsClientImpl.getClient()
   const contextsStore = inboxClient.contexts
   const contextByDocStore = inboxClient.contextByDoc
-  const objectsQueryByClass = new Map<Ref<Class<Doc>>, { query: LiveQuery, limit: number }>()
+  const objectsQueryByClass = new Map<
+    Ref<Class<Doc>>,
+    {
+      queries: Partial<Record<ChatNavPart, LiveQuery>>
+      results: Partial<Record<ChatNavPart, ChatNavResult>>
+      // Serialized query of each part, used to discard a result that belongs to an older query
+      queryKeys: Partial<Record<ChatNavPart, string>>
+      activeParts: ChatNavPart[]
+      limit: number
+      unreadLimit: number
+    }
+  >()
 
   let contexts: DocNotifyContext[] = []
   let objectsByClass = new Map<Ref<Class<Doc>>, { docs: Doc[], total: number }>()
@@ -77,30 +95,68 @@
 
     for (const [_class, ctx] of contextsByClass.entries()) {
       const isSpace = hierarchy.isDerived(_class, core.class.Space)
-      const ids = ctx.map(({ objectId }) => objectId)
-      const { query, limit } = objectsQueryByClass.get(_class) ?? {
-        query: createQuery(),
-        limit: isSpace ? -1 : (model.maxSectionItems ?? 5)
+      // The entry is mutated in place: callbacks of unchanged live queries are not replaced
+      // and must keep seeing the current per-part results
+      const entry = objectsQueryByClass.get(_class) ?? {
+        queries: {},
+        results: {},
+        queryKeys: {},
+        activeParts: [],
+        limit: isSpace ? -1 : (model.maxSectionItems ?? 5),
+        unreadLimit: DEFAULT_UNREAD_LIMIT
+      }
+      objectsQueryByClass.set(_class, entry)
+
+      const chatQueries = getChatNavQueries(ctx, isSpace, entry.limit, entry.unreadLimit)
+      const activeParts = chatQueries.map(({ part }) => part)
+      entry.activeParts = activeParts
+      let pruned = false
+      for (const part of ['unread', 'rest'] as const) {
+        if (!activeParts.includes(part)) {
+          pruned = pruned || entry.results[part] !== undefined
+          entry.queries[part]?.unsubscribe()
+          delete entry.queries[part]
+          delete entry.results[part]
+          delete entry.queryKeys[part]
+        }
+      }
+      if (pruned) {
+        // The remaining queries may be unchanged and will not report again, so refresh the section here
+        const merged = mergeChatNavResults(activeParts, entry.results)
+        if (merged !== undefined) {
+          objectsByClass = objectsByClass.set(_class, merged)
+        }
       }
 
-      objectsQueryByClass.set(_class, { query, limit: limit ?? model.maxSectionItems ?? 5 })
-
-      query.query(
-        _class,
-        {
-          _id: { $in: limit !== -1 ? ids.slice(0, limit) : ids },
-          ...(isSpace ? { space: core.space.Space, archived: false } : {})
-        },
-        (res) => {
-          objectsByClass = objectsByClass.set(_class, { docs: res, total: res.total })
-        },
-        { total: true }
-      )
+      for (const { part, query: objectQuery, options } of chatQueries) {
+        const liveQuery = entry.queries[part] ?? createQuery()
+        const queryKey = JSON.stringify([objectQuery, options])
+        if (entry.queryKeys[part] !== queryKey) {
+          // The old result may contain documents that moved to the other part; wait for the new one
+          delete entry.results[part]
+          entry.queryKeys[part] = queryKey
+        }
+        entry.queries[part] = liveQuery
+        liveQuery.query(
+          _class,
+          objectQuery,
+          (res) => {
+            entry.results[part] = { docs: res, total: res.total }
+            const merged = mergeChatNavResults(entry.activeParts, entry.results)
+            if (merged !== undefined) {
+              objectsByClass = objectsByClass.set(_class, merged)
+            }
+          },
+          options
+        )
+      }
     }
 
-    for (const [classRef, query] of objectsQueryByClass.entries()) {
+    for (const [classRef, { queries }] of objectsQueryByClass.entries()) {
       if (!contextsByClass.has(classRef)) {
-        query.query.unsubscribe()
+        Object.values(queries).forEach((it) => {
+          it.unsubscribe()
+        })
         objectsQueryByClass.delete(classRef)
         objectsByClass.delete(classRef)
       }
@@ -217,6 +273,7 @@
         const query = objectsQueryByClass.get(section._class)
         if (query !== undefined) {
           query.limit += 50
+          query.unreadLimit += 50
           loadObjects(contexts)
         }
       }

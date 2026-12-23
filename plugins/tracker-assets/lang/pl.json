@@ -95,6 +95,7 @@
     "OpenParent": "Otwórz zagadnienie nadrzędne",
     "SubIssues": "Podzagadnienia",
     "SubIssuesList": "Podzagadnienia ({subIssues})",
+    "SubIssuesListProgress": "Podzagadnienia ({completed}/{total})",
     "OpenSubIssues": "Otwórz podzagadnienia",
     "AddSubIssues": "Dodaj podzagadnienie",
     "BlockedBy": "Blokowane przez",
@@ -115,6 +116,7 @@
     "DocumentColor": "Kolor dokumentu",
     "Rank": "Ranga",
     "TypeIssuePriority": "Priorytet zadania",
+    "TypeMilestoneStatus": "Status kamienia milowego",
     "IssueTitlePlaceholder": "Tytuł zadania",
     "SubIssueTitlePlaceholder": "Tytuł podzagadnienia",
     "IssueDescriptionPlaceholder": "Dodaj opis zadania\u2026",
@@ -267,6 +269,8 @@
     "CapacityValue": "z {value, plural, =1 {1 dnia} other {# dni}}",
     "NewRelatedIssue": "Nowe powiązane zadanie",
     "RelatedIssuesNotFound": "Nie znaleziono powiązanych zadań",
+    "IssueNotFound": "Nie znaleziono zadania {id}. Mogło zostać usunięte lub nie masz uprawnień do jego wyświetlenia.",
+    "ShowProjectIssues": "Pokaż wszystkie zadania w {project}",
 
     "AddedReference": "Dodano powiązanie",
     "AddedAsBlocked": "Oznaczono jako blokowane",
@@ -285,6 +289,10 @@
     "PreviousWorkDay": "Poprzedni dzień roboczy",
     "TimeReportDayTypeLabel": "Wybierz typ dnia raportu czasu pracy",
     "DefaultAssignee": "Domyślny odpowiedzialny za zadania",
+    "RequireAssignee": "Wymagaj osoby przypisanej",
+    "AssigneeRequired": "Osoba przypisana jest wymagana.",
+    "AssigneeRequiredForIssue": "Przypisz osobę do {issue}.",
+    "MoveIssuesFailed": "Nie udało się przenieść zadań. Ustawienia projektu mogły się zmienić; spróbuj ponownie.",
 
     "SevenHoursLength": "Siedem godzin",
     "EightHoursLength": "Osiem godzin",
@@ -329,7 +337,12 @@
     "GanttMissingStartDates": "{count} zadań nie ma daty rozpoczęcia.",
     "GanttSetDatesHint": "Ustaw datę rozpoczęcia i termin zakończenia zadania, aby wyświetlić je na osi czasu.",
     "GanttHelpCalendarDaysDrag": "Przytrzymaj podczas przeciągania, aby ignorować dni robocze (dni kalendarzowe)",
-    "GanttDragCalendarDays": "Dni kalendarzowe"
+    "GanttDragCalendarDays": "Dni kalendarzowe",
+    "CreateIssueFromMessage": "Utwórz zadanie",
+    "SourceMessage": "Wiadomość źródłowa",
+    "CopyingAttachments": "Kopiowanie załączników… {current}/{total}",
+    "MessageAttachmentsTooLarge": "Załączniki większe niż {limit} MB nie zostały dołączone.",
+    "MessageAttachmentsNotCopied": "Niektórych załączników nie udało się skopiować i nie zostały dołączone: {names}."
   },
   "status": {}
 }

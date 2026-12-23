@@ -21,20 +21,15 @@ import { join } from 'path'
 
 import { getPlatformQueue } from '@hcengineering/kafka'
 import { setMetadata } from '@hcengineering/platform'
-import serverToken from '@hcengineering/server-token'
+import serverToken, { requireTokenSecret } from '@hcengineering/server-token'
 import { readFileSync } from 'fs'
 import { startIndexer as startRating } from './server'
 export * from './calculator'
 export * from './types'
 
 export async function start (): Promise<void> {
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
   const model = JSON.parse(readFileSync(process.env.MODEL_JSON ?? 'model.json').toString()) as Tx[]
-
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.info('Please provide server secret')
-    process.exit(1)
-  }
 
   setMetadata(serverToken.metadata.Secret, serverSecret)
   setMetadata(serverToken.metadata.Service, 'rating')
