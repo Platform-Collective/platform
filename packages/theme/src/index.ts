@@ -23,11 +23,7 @@ import { DEFAULT_LANGUAGES, getBrowserLanguages, LanguagePreference } from './la
 export { default as Theme } from './Theme.svelte'
 export { default as InvertedTheme } from './InvertedTheme.svelte'
 export { ThemeVariant, type ThemeVariantType } from './variants'
-<<<<<<< b60c4977687dd21d2a21911e7eb67add76db7079
-export { LanguagePreferenceEvent } from '@hcengineering/platform'
-=======
 export { DEFAULT_LANGUAGES } from './language'
->>>>>>> 4efa8e86d5987c96ed2aecf5440f0161905be83d
 
 const languagePreference = new LanguagePreference(() => localStorage)
 let defaultLanguage = 'en'

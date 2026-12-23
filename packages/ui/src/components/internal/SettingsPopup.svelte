@@ -15,18 +15,11 @@
 <script lang="ts">
   import {
     type IntlString,
-<<<<<<< b60c4977687dd21d2a21911e7eb67add76db7079
-    LanguagePreferenceEvent,
-    broadcastEvent,
-    getEmbeddedLabel,
-    getMetadata
-=======
     getEmbeddedLabel,
     getMetadata,
     PlatformError,
     setPlatformStatus,
     unknownError
->>>>>>> 4efa8e86d5987c96ed2aecf5440f0161905be83d
   } from '@hcengineering/platform'
   import { getContext } from 'svelte'
   import { type Readable } from 'svelte/store'
@@ -130,19 +123,12 @@
     setTheme(theme)
   }
 
-<<<<<<< b60c4977687dd21d2a21911e7eb67add76db7079
-  function selectLanguage(language: string): void {
-    if ($currentLanguage === language) return
-    setLanguage(language)
-    void broadcastEvent(LanguagePreferenceEvent, language)
-=======
   async function selectLanguage(language: string): Promise<void> {
     try {
       await setLanguage(language === 'automatic' ? null : language)
     } catch (error) {
       await setPlatformStatus(error instanceof PlatformError ? error.status : unknownError(error))
     }
->>>>>>> 4efa8e86d5987c96ed2aecf5440f0161905be83d
   }
 
   const localWeekStart = getLocalWeekStart()
