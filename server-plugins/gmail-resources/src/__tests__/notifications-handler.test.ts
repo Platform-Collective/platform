@@ -49,6 +49,7 @@ const mockGetNotificationProviderControl = jest.fn()
 const mockGetReceiversInfo = jest.fn()
 const mockGetEmployeeByAcc = jest.fn()
 const mockGetPerson = jest.fn()
+const mockGetAccountInfo = jest.fn()
 
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
@@ -59,6 +60,12 @@ jest.mock('@hcengineering/server-contact', () => ({
   getEmployeeByAcc: (...args: unknown[]) => mockGetEmployeeByAcc(...args),
   getPerson: (...args: unknown[]) => mockGetPerson(...args)
 }))
+
+jest.mock(
+  '@hcengineering/server-client',
+  () => ({ getAccountClient: () => ({ getAccountInfo: mockGetAccountInfo }) }),
+  { virtual: true }
+)
 
 jest.mock('@hcengineering/server-notification-resources', () => ({
   AvailableProvidersCacheKey: 'AvailableNotificationProviders',
@@ -135,6 +142,7 @@ describe('NotificationsHandler', () => {
     mockGetReceiversInfo.mockReset().mockResolvedValue([{ account: RECIPIENT, socialIds: ['recipient-social'] }])
     mockGetEmployeeByAcc.mockReset().mockResolvedValue({ _id: 'employee' })
     mockGetPerson.mockReset().mockResolvedValue(undefined)
+    mockGetAccountInfo.mockReset().mockResolvedValue({})
   })
 
   afterEach(() => {
@@ -221,6 +229,7 @@ describe('NotificationsHandler', () => {
       const assignment = recipientLocales === 'assignment'
       const type = assignment ? 'tracker:ids:AssigneeNotification' : 'tracker:notification:Issue_status'
       let subjectTemplate = assignment ? '{doc} was assigned to you' : '{doc} updated'
+      let mailSubjectKind: string | undefined = assignment ? 'issue-assigned' : 'doc-updated'
       const message = {
         _id: 'status-change',
         _class: commentEvent === true ? chunter.class.ChatMessage : activity.class.DocUpdateMessage,
@@ -317,7 +326,7 @@ describe('NotificationsHandler', () => {
         },
         modelDb: {
           getObject: () => ({
-            templates: { subjectTemplate, textTemplate: '{body}', htmlTemplate: '{body} {link}' }
+            templates: { subjectTemplate, mailSubjectKind, textTemplate: '{body}', htmlTemplate: '{body} {link}' }
           }),
           findAllSync: () => []
         }
@@ -326,7 +335,7 @@ describe('NotificationsHandler', () => {
       const resources = await gmailResources()
       const notify: (
         notifications: Array<TxCreateDoc<InboxNotification>>,
-        control: TriggerControl & { recipientMailLocales?: ReadonlyMap<AccountUuid, string> }
+        control: TriggerControl
       ) => Promise<unknown> = resources.trigger.NotificationsHandler
       if (recipientLocales !== undefined) {
         const second = makeNotification('second-status-notification', type)
@@ -345,13 +354,10 @@ describe('NotificationsHandler', () => {
             { value: query.attachedTo === RECIPIENT ? EMAIL : SECOND_EMAIL }
           ])
 
-        await notify([tx, second], {
-          ...control,
-          recipientMailLocales: new Map([
-            [RECIPIENT, 'DE-de'],
-            [SECOND_RECIPIENT, 'en']
-          ])
-        })
+        mockGetAccountInfo.mockImplementation(async (account: AccountUuid) => ({
+          locale: account === RECIPIENT ? 'DE-de' : 'en'
+        }))
+        await notify([tx, second], control)
 
         expect(fetchMock).toHaveBeenCalledTimes(2)
         const [german, english] = fetchMock.mock.calls.map(([, request]) => JSON.parse(request.body as string))
@@ -372,25 +378,28 @@ describe('NotificationsHandler', () => {
         expect(english.text).toContain('Issue updated')
         expect(english.html).toContain('Open issue</a>')
 
+        subjectTemplate = assignment ? '{doc} assignment wording changed' : '{doc} update wording changed'
+        fetchMock.mockClear()
+        await notify([tx], control)
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).subject).toContain(
+          assignment ? 'Ihnen zugewiesen' : 'Vorgang aktualisiert'
+        )
+
         subjectTemplate = 'Custom issue subject'
+        mailSubjectKind = undefined
         mockGetContentByTemplate.mockResolvedValueOnce({
           subject: subjectTemplate,
           text: 'Custom body',
           html: '<p>Custom body</p>'
         })
         fetchMock.mockClear()
-        await notify([tx], { ...control, recipientMailLocales: new Map([[RECIPIENT, 'de']]) })
+        await notify([tx], control)
         expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).subject).toBe(subjectTemplate)
 
-        for (const locales of [
-          new Map([[RECIPIENT, '']]),
-          new Map([[RECIPIENT, 'fr']]),
-          new Map([[RECIPIENT, 'de_DE']]),
-          // An unavailable preference is omitted by the caller.
-          new Map<AccountUuid, string>()
-        ]) {
+        for (const locale of ['', 'fr', 'de_DE', undefined]) {
+          mockGetAccountInfo.mockResolvedValue({ locale })
           fetchMock.mockClear()
-          await notify([tx], { ...control, recipientMailLocales: locales })
+          await notify([tx], control)
           expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
             subject: type,
             text: expect.stringContaining('Open issue: https://app.example.test')
@@ -408,6 +417,7 @@ describe('NotificationsHandler', () => {
         expect(mail.html).toBe('<p>email for tracker:notification:Issue_status</p>')
         fetchMock.mockClear()
         subjectTemplate = '{title}'
+        mailSubjectKind = undefined
         mockGetContentByTemplate.mockImplementationOnce(
           jest.requireActual<typeof import('@hcengineering/server-notification-resources')>(
             '@hcengineering/server-notification-resources'
@@ -417,11 +427,11 @@ describe('NotificationsHandler', () => {
           title: notification.string.MailIssueUpdated,
           body: notification.string.MailIssueCommented
         })
+        mockGetAccountInfo.mockResolvedValue({ locale: 'de' })
         await notify([tx], {
           ...control,
           workspace: { ...control.workspace, url: 'workspace' },
-          branding: { ...control.branding, front: 'https://app.example.test' },
-          recipientMailLocales: new Map([[RECIPIENT, 'de']])
+          branding: { ...control.branding, front: 'https://app.example.test' }
         })
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
