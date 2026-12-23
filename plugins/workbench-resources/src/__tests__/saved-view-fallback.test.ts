@@ -145,7 +145,6 @@ test.each(['missing', 'inaccessible', 'deleted'])(
 
     updateFilter(filter('edited'))
     expect(localStorage.getItem(ordinaryKey)).toBe(JSON.stringify([filter('edited')]))
-  })
   }
 )
 
