@@ -140,8 +140,8 @@
     if (project === undefined) {
       return
     }
-    const milestoneChoices = milestoneToUpdate
-    const issueChoices = issueMilestoneChoices
+    const milestoneChoices = { ...milestoneToUpdate }
+    const issueChoices = { ...issueMilestoneChoices }
     processing = true
     try {
       const collected = await collectIssueMove(client, docs)
@@ -241,7 +241,8 @@
     milestones = res
   })
   $: if (targetProject !== undefined) {
-    const available = new Set(milestones.filter((it) => it.space === targetProject._id).map((it) => it._id))
+    const projectId = targetProject._id
+    const available = new Set(milestones.filter((it) => it.space === projectId).map((it) => it._id))
     let changed = false
     for (const [source, choice] of Object.entries(milestoneToUpdate)) {
       if (choice != null && !available.has(choice)) {
