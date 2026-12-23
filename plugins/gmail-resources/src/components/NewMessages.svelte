@@ -77,50 +77,56 @@
   let content: Markup = EmptyMarkup
   let copy: string = ''
   let saved = false
+  let sending = false
 
   async function sendMsg(): Promise<void> {
-    const templateProvider = (await getResource(templates.function.GetTemplateDataProvider))()
-    if (templateProvider === undefined || selectedIntegration === undefined) return
-    for (const channel of channels) {
-      const target = contacts.find((p) => p._id === channel.attachedTo)
-      if (target === undefined) continue
-      templateProvider.set(contact.class.Contact, target)
-      const htmlContent = markupToHtml(markupToJSON(content))
-      const message = await templateProvider.fillTemplate(htmlContent)
-      const id = await client.createDoc(plugin.class.NewMessage, core.space.Workspace, {
-        subject,
-        content: message,
-        to: channel.value,
-        status: 'new',
-        from: selectedIntegration.createdBy,
-        copy: copy
-          .split(',')
-          .map((m) => m.trim())
-          .filter((m) => m.length)
-      })
-      saved = true
-      Analytics.handleEvent(GmailEvents.SentEmail, { to: channel.value })
-      await inboxClient.forceReadDoc(channel)
-      for (const attachment of attachments) {
-        await client.addCollection(
-          attachmentP.class.Attachment,
-          core.space.Workspace,
-          id,
-          plugin.class.NewMessage,
-          'attachments',
-          {
-            name: attachment.name,
-            file: attachment.file,
-            type: attachment.type,
-            size: attachment.size,
-            lastModified: attachment.lastModified
-          }
-        )
+    sending = true
+    try {
+      const templateProvider = (await getResource(templates.function.GetTemplateDataProvider))()
+      if (templateProvider === undefined || selectedIntegration === undefined) return
+      for (const channel of channels) {
+        const target = contacts.find((p) => p._id === channel.attachedTo)
+        if (target === undefined) continue
+        templateProvider.set(contact.class.Contact, target)
+        const htmlContent = markupToHtml(markupToJSON(content))
+        const message = await templateProvider.fillTemplate(htmlContent)
+        const id = await client.createDoc(plugin.class.NewMessage, core.space.Workspace, {
+          subject,
+          content: message,
+          to: channel.value,
+          status: 'new',
+          from: selectedIntegration.createdBy,
+          copy: copy
+            .split(',')
+            .map((m) => m.trim())
+            .filter((m) => m.length)
+        })
+        saved = true
+        Analytics.handleEvent(GmailEvents.SentEmail, { to: channel.value })
+        await inboxClient.forceReadDoc(channel)
+        for (const attachment of attachments) {
+          await client.addCollection(
+            attachmentP.class.Attachment,
+            core.space.Workspace,
+            id,
+            plugin.class.NewMessage,
+            'attachments',
+            {
+              name: attachment.name,
+              file: attachment.file,
+              type: attachment.type,
+              size: attachment.size,
+              lastModified: attachment.lastModified
+            }
+          )
+        }
+        templateProvider.destroy()
       }
-      templateProvider.destroy()
+      saved = true
+      dispatch('close')
+    } finally {
+      sending = false
     }
-    saved = true
-    dispatch('close')
   }
 
   const dispatch = createEventDispatcher()
@@ -180,7 +186,7 @@
       attachment.attachedToClass,
       'attachments'
     )
-    if (!saved) {
+    if (!saved && !sending) {
       const deleteFile = await getResource(attachmentP.helper.DeleteFile)
       await deleteFile(attachment.file)
     }
@@ -246,9 +252,7 @@
   isFullSize
   on:fullsize
   on:close={() => {
-    if (!saved) {
-      attachments.map((p) => removeAttachment(p))
-    }
+    attachments.map((p) => removeAttachment(p))
     dispatch('close')
   }}
 >
