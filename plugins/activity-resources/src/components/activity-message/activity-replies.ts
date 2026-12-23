@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import activity, { type ActivityMessage, type DisplayActivityMessage } from '@hcengineering/activity'
-import { type FindOptions, type Ref, SortingOrder, type Space } from '@hcengineering/core'
+import { type Doc, type FindOptions, type Ref, SortingOrder, type Space } from '@hcengineering/core'
 import type { LiveQuery } from '@hcengineering/presentation'
 import { getContext, setContext } from 'svelte'
 import { readable, writable, type Readable } from 'svelte/store'
@@ -23,6 +23,7 @@ export interface ActivityRepliesController {
 interface ReplyBatch {
   ids: Array<Ref<ActivityMessage>>
   query: LiveQuery
+  space: Ref<Space>
   dedicated: boolean
   expanded: boolean
   active: boolean
@@ -50,16 +51,14 @@ export function getActivityRepliesPreview (
   }
 }
 
-export function createActivityRepliesController (
-  createQuery: () => LiveQuery,
-  space: Ref<Space>
-): ActivityRepliesController {
+export function createActivityRepliesController (createQuery: () => LiveQuery): ActivityRepliesController {
   const requested = new Map<Ref<ActivityMessage>, ActivityMessage>()
   const assignments = new Map<Ref<ActivityMessage>, ReplyBatch>()
   const batches = new Set<ReplyBatch>()
-  const pending = new Map<Ref<ActivityMessage>, ActivityMessage>()
+  const pending = new Map<Ref<Space>, Map<Ref<ActivityMessage>, ActivityMessage>>()
   const results: ActivityRepliesByMessage = new Map()
   const { subscribe, set } = writable<ActivityRepliesByMessage>(new Map())
+  let currentObject: Ref<Doc> | undefined
   let scheduled = false
   let closed = false
 
@@ -81,7 +80,7 @@ export function createActivityRepliesController (
   function load (batch: ReplyBatch): void {
     batch.query.query(
       activity.class.ActivityMessage,
-      { attachedTo: { $in: batch.ids }, space, collection: 'replies' },
+      { attachedTo: { $in: batch.ids }, space: batch.space, collection: 'replies' },
       (result: DisplayActivityMessage[]): void => update(batch, result),
       getActivityRepliesQueryOptions(batch.dedicated && !batch.expanded ? replyPreviewSize : undefined)
     )
@@ -92,6 +91,7 @@ export function createActivityRepliesController (
     const batch: ReplyBatch = {
       ids: sorted.map((message) => message._id),
       query: createQuery(),
+      space: sorted[0].space,
       dedicated,
       expanded: false,
       active: true
@@ -107,10 +107,13 @@ export function createActivityRepliesController (
     scheduled = false
     if (closed) return
 
-    const messages = Array.from(pending.values()).filter((message) => requested.get(message._id) === message)
+    const groups = Array.from(pending.values())
     pending.clear()
-    if (messages.length > 0) {
-      createBatch(messages)
+    for (const group of groups) {
+      const messages = Array.from(group.values()).filter((message) => requested.get(message._id) === message)
+      if (messages.length > 0) {
+        createBatch(messages)
+      }
     }
   }
 
@@ -130,7 +133,12 @@ export function createActivityRepliesController (
   return {
     replies: { subscribe },
     request: (message) => {
-      if (closed || requested.has(message._id)) return
+      if (closed) return
+      if (currentObject !== undefined && currentObject !== message.attachedTo) {
+        clear()
+      }
+      currentObject = message.attachedTo
+      if (requested.has(message._id)) return
       requested.set(message._id, message)
 
       if ((message.replies ?? 0) > dedicatedPreviewThreshold) {
@@ -138,7 +146,9 @@ export function createActivityRepliesController (
         return
       }
 
-      pending.set(message._id, message)
+      const group = pending.get(message.space) ?? new Map<Ref<ActivityMessage>, ActivityMessage>()
+      group.set(message._id, message)
+      pending.set(message.space, group)
       if (!scheduled) {
         scheduled = true
         queueMicrotask(flush)
@@ -157,7 +167,11 @@ export function createActivityRepliesController (
       if (message === undefined) return
 
       requested.delete(id)
-      pending.delete(id)
+      const group = pending.get(message.space)
+      group?.delete(id)
+      if (group?.size === 0) {
+        pending.delete(message.space)
+      }
       results.delete(id)
       const batch = assignments.get(id)
       assignments.delete(id)

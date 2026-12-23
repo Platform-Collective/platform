@@ -53,7 +53,7 @@ function createQueryFactory (): { factory: () => LiveQuery, queries: ReturnType<
 }
 
 function createController (factory: () => LiveQuery): ActivityRepliesController {
-  return createActivityRepliesController(factory, space)
+  return createActivityRepliesController(factory)
 }
 
 type QueryCall = [
@@ -271,5 +271,62 @@ describe('shared activity reply query', () => {
     const activeQuery = queries.find(({ queryFn }) => queryFn.mock.calls.length > 0)
     expect(activeQuery?.unsubscribe).toHaveBeenCalledTimes(1)
     expect(queryCalls(queries)).toHaveLength(1)
+  })
+
+  it('separates cards requested in the same window by message space', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+    const otherSpace = 'space:other' as Ref<Space>
+
+    controller.request(parent('comment-a', 'object-a', space))
+    controller.request(parent('comment-b', 'object-a', otherSpace))
+    await Promise.resolve()
+
+    const calls = queryCalls(queries)
+    expect(calls).toHaveLength(2)
+    expect(calls[0][1]).toEqual({
+      attachedTo: { $in: ['comment-a'] },
+      space,
+      collection: 'replies'
+    })
+    expect(calls[1][1]).toEqual({
+      attachedTo: { $in: ['comment-b'] },
+      space: otherSpace,
+      collection: 'replies'
+    })
+    controller.unsubscribe()
+  })
+
+  it('clears previous results and uses the new message space when the object changes', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+    const otherSpace = 'space:other' as Ref<Space>
+    const parentA = parent('comment-a', 'object-a', space)
+    const parentB = parent('comment-b', 'object-b', otherSpace)
+    const repliesA = [message('reply-a', 'comment-a', 100)]
+    const repliesB = [message('reply-b', 'comment-b', 200)]
+
+    controller.request(parentA)
+    await Promise.resolve()
+    let calls = queryCalls(queries)
+    calls[0][2](repliesA)
+    expect(get(controller.replies).get(comment('comment-a'))).toEqual(repliesA)
+
+    controller.request(parentB)
+    await Promise.resolve()
+    calls = queryCalls(queries)
+    expect(get(controller.replies).size).toBe(0)
+    expect(calls[1][1]).toEqual({
+      attachedTo: { $in: ['comment-b'] },
+      space: otherSpace,
+      collection: 'replies'
+    })
+
+    calls[0][2](repliesA)
+    expect(get(controller.replies).size).toBe(0)
+    calls[1][2](repliesB)
+    expect(get(controller.replies).get(comment('comment-a'))).toBeUndefined()
+    expect(get(controller.replies).get(comment('comment-b'))).toEqual(repliesB)
+    controller.unsubscribe()
   })
 })

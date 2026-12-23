@@ -44,7 +44,7 @@
   const hierarchy = client.getHierarchy()
   const activityMessagesQuery = createQuery()
   const refsQuery = createQuery()
-  const activityReplies = createActivityRepliesController(() => createQuery(true), getSpace(object))
+  const activityReplies = createActivityRepliesController(() => createQuery(true))
   setActivityRepliesController(activityReplies)
 
   let extensions: ActivityExtension[] = []
