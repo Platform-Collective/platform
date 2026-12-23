@@ -234,6 +234,32 @@ it('a click on a cell opens the list of its issues at the cell, and the lines ad
   )
 })
 
+it('opens 100 projected issues with a cold link cache without per-issue reads and removes an issue on access loss', async () => {
+  const base = h.server.issues.find((it) => it._id === 'issue-a1') as Issue
+  h.server.issues = Array.from({ length: 100 }, (_, index) => ({
+    ...base,
+    _id: `issue-load-${index}` as Issue['_id'],
+    identifier: `LOAD-${index}`,
+    title: `Load issue ${index}`,
+    estimation: 1
+  }))
+  const view = await shown()
+  const readsBeforeOpening = h.server.calls.length
+
+  const list = await openedList(view, CELL_A)
+
+  expect(h.lines(list)?.lines).toHaveLength(100)
+  expect(h.server.calls.slice(readsBeforeOpening)).toEqual([])
+
+  h.server.issues[0].space = OTHER_PROJECT
+  h.server.touch(tracker.class.Issue)
+  await h.settle()
+
+  expect(h.lines(list)?.lines).toHaveLength(99)
+  expect(h.texts(list, '.identifier')).not.toContain('LOAD-0')
+  expect(h.server.calls.slice(readsBeforeOpening).every((call) => typeof call.query._id !== 'string')).toBe(true)
+})
+
 it('the cell is a button: it takes the focus, leaves Enter to the browser and opens the list when it is activated', async () => {
   const view = await shown()
   const cell = h.cell(view, PERSON_A, 1)

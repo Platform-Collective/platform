@@ -51,6 +51,7 @@ export interface Subscription {
   account: FakeAccount
   _class: Ref<Class<Doc>>
   query: DocumentQuery<Doc>
+  options?: FindOptions<Doc>
   callback: (result: FindResult<Doc>) => Promise<void> | void
   active: boolean
 }
@@ -110,9 +111,19 @@ export class FakeServer {
 
   /** The documents of a subscription's class its account may read and that match its query. */
   answer (subscription: Subscription): FindResult<Doc> {
-    return this.docsOf(subscription._class).filter(
+    const docs = this.docsOf(subscription._class).filter(
       (doc) => this.mayRead(subscription.account, doc) && matches(subscription.query, doc)
-    ) as FindResult<Doc>
+    )
+    const projection = subscription.options?.projection
+    if (projection === undefined) return docs as FindResult<Doc>
+    return docs.map((doc) => {
+      const projected = Object.fromEntries(
+        Object.entries(projection)
+          .filter(([, included]) => included === 1)
+          .map(([field]) => [field, Reflect.get(doc, field)])
+      )
+      return projected as unknown as Doc
+    }) as FindResult<Doc>
   }
 
   private deliver (subscription: Subscription): void {
@@ -144,6 +155,7 @@ export class FakeServer {
         account,
         _class,
         query,
+        options: options as FindOptions<Doc> | undefined,
         callback: callback as (result: FindResult<Doc>) => Promise<void> | void,
         active: true
       }

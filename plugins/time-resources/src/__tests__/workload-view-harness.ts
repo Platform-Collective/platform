@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import type { Doc, PersonId, Ref, Status } from '@hcengineering/core'
 import type { Person } from '@hcengineering/contact'
 import hr from '@hcengineering/hr'
@@ -221,7 +221,9 @@ const TEAM = resolve(SRC, 'components/team')
 const WORKLOAD = resolve(TEAM, 'workload')
 const STUBS = resolve(__dirname, 'workload-stubs')
 const UI = resolve(ROOT, 'packages/ui/src')
+const VIEW_RESOURCES = resolve(ROOT, 'plugins/view-resources/src')
 const UI_TEST_HELPER = resolve(UI, '__test__/svelte-component')
+const SVELTE_RUNTIME = resolve(dirname(require.resolve('svelte/package.json')), 'src/runtime/index.js')
 
 export const PROJECT = 'project-1' as Ref<Project>
 export const OTHER_PROJECT = 'project-2' as Ref<Project>
@@ -390,11 +392,15 @@ const FIXTURES: Record<string, string> = {
     export let value, shouldShowAvatar = true, maxWidth = ''
   </script>
   <span class="person" data-person={value} style:max-width={maxWidth} />`,
-  // The title as a link to the document.
-  DocNavLink: `<script>
-    export let object, title
+  // The navigation target of the real DocNavLink, without the browser routing around it.
+  NavLink: `<script>
+    export let href, title, disabled = false
   </script>
-  <a class="doc-link" href={'#' + object._id} {title}><slot /></a>`,
+  {#if disabled || href === undefined}
+    <span class="doc-link" {title}><slot /></span>
+  {:else}
+    <a class="doc-link" {href} {title}><slot /></a>
+  {/if}`,
   // A cell that tells the harness which element was activated.
   OpenedCell: `<script>
     import { report } from 'workload-harness'
@@ -448,19 +454,35 @@ function runtime (): ComponentRuntime {
   })
   result.modules.set('@hcengineering/contact', { default: { string: { Persons: 'contact:string:Persons' } } })
   result.modules.set('@hcengineering/contact-resources', { PersonPresenter: fixture(result, 'PersonPresenter') })
-  result.modules.set('@hcengineering/view-resources', { DocNavLink: fixture(result, 'DocNavLink') })
+  result.modules.set(resolve(VIEW_RESOURCES, 'plugin'), {
+    default: { component: { EditDoc: 'view:component:EditDoc' }, mixin: { ObjectPanel: 'view:mixin:ObjectPanel' } }
+  })
+  result.modules.set(resolve(VIEW_RESOURCES, 'utils'), {
+    getObjectLinkFragment: async (object: Doc) => ({ path: [], fragment: object._id }),
+    restrictionStore: writable({ readonly: false, disableComments: false, disableNavigation: false, disableActions: false })
+  })
   result.modules.set('@hcengineering/view', { default: { ids: { IconWithEmoji: 'view:ids:IconWithEmoji' } } })
   result.modules.set('@hcengineering/analytics', { Analytics: { handleEvent: () => {} } })
   result.modules.set('@hcengineering/presentation', {
     IconWithEmoji: 'presentation:component:IconWithEmoji',
+    MessageBox: 'presentation:component:MessageBox',
+    NavLink: fixture(result, 'NavLink'),
+    metadata: { FrontUrl: 'presentation:metadata:FrontUrl' },
     getClient: () => ({
       getHierarchy: () => ({
-        hasClass: (_class: Ref<Doc>) => active.hrModel && _class === hr.class.PublicHoliday
+        hasClass: (_class: Ref<Doc>) =>
+          _class === tracker.class.Issue || (active.hrModel && _class === hr.class.PublicHoliday),
+        classHierarchyMixin: () => undefined
       }),
       findOne: async () => active.project
     }),
-    // Every Live Query is a client of the fake server.
-    createQuery: () => active.server.client(active.viewer)
+    // Every Live Query is a client of the fake server and ends with its component.
+    createQuery: () => {
+      const client = active.server.client(active.viewer)
+      const { onDestroy } = result.load(SVELTE_RUNTIME) as { onDestroy: (callback: () => void) => void }
+      onDestroy(client.unsubscribe)
+      return client
+    }
   })
   const { showPopup, getPopupPositionElement } = result.load(resolve(UI, 'popups.ts')) as Pick<
     typeof UIApi,
@@ -504,6 +526,8 @@ function runtime (): ComponentRuntime {
       const alignment = getPopupPositionElement(element)
       return typeof alignment === 'object' && alignment !== null ? { ...alignment, element } : alignment
     },
+    getPanelURI: (_component: unknown, id: string) => id,
+    locationToUrl: (location: { fragment?: string }) => `#${location.fragment ?? ''}`,
     defineSeparators: () => {},
     deviceOptionsStore: writable({ navigator: { visible: true, float: false } }),
     themeStore: writable({ dark: false, language: 'en' }),
@@ -516,6 +540,9 @@ function runtime (): ComponentRuntime {
   result.modules.set(resolve(TEAM, 'agenda/Agenda.svelte'), { default: fixture(result, 'Agenda') })
   result.modules.set(resolve(TEAM, 'calendar/Calendar.svelte'), { default: fixture(result, 'Calendar') })
   result.modules.set(resolve(TEAM, '../../utils'), { teamSeparators: [] })
+  result.modules.set('@hcengineering/view-resources', {
+    DocNavLink: component(result.load(resolve(VIEW_RESOURCES, 'components/DocNavLink.svelte')))
+  })
   shared = result
   return result
 }
