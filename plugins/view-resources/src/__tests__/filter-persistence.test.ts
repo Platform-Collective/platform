@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Location } from '@hcengineering/ui'
-import type { Filter } from '@hcengineering/view'
-import { createFilterPersistence, makeFilterStorageKey, isSavedFilterLocation } from '../filter-persistence'
+import view, { type Filter } from '@hcengineering/view'
+import { createFilterPersistence, isSavedFilterLocation, makeFilterStorageKey } from '../filter-persistence'
+import { isUnchangedSavedView } from '../view-filter-draft'
 
 const location: Location = { path: ['workbench', 'workspace', 'tracker', 'all-issues'] }
 const key = makeFilterStorageKey(location, 'issue')
 const otherKey = makeFilterStorageKey({ path: ['workbench', 'workspace', 'recruit', 'talents'] }, 'issue')
-const filters = [{ index: 1, key: { key: 'status' }, value: ['open'], modes: [], mode: 'in' }] as unknown as Filter[]
+const filters = [
+  { index: 1, key: { key: 'status' }, value: ['open'], modes: [], mode: view.filter.FilterObjectIn }
+] as unknown as Filter[]
 
 function createStorage (): {
   getItem: jest.Mock<string | null, [string]>
@@ -248,5 +251,26 @@ describe('saved filter locations', () => {
     expect(isSavedFilterLocation(selected, { ...location, query: { mode: 'list' }, fragment: 'panel' })).toBe(true)
     expect(isSavedFilterLocation(selected, { path: [...location.path, 'other'] })).toBe(false)
     expect(isSavedFilterLocation(undefined, location)).toBe(false)
+  })
+})
+
+describe('unchanged saved views', () => {
+  const selected = { location, filters: JSON.stringify(filters) }
+
+  it('treats only the saved view filters at its path as unchanged', () => {
+    expect(isUnchangedSavedView(selected, location, filters)).toBe(true)
+    expect(isUnchangedSavedView(selected, { ...location, query: { mode: 'list' } }, filters)).toBe(true)
+    expect(isUnchangedSavedView(selected, location, [])).toBe(false)
+    expect(isUnchangedSavedView(selected, location, [{ ...filters[0], value: ['closed'] }])).toBe(false)
+    expect(isUnchangedSavedView(selected, { path: [...location.path, 'other'] }, filters)).toBe(false)
+    expect(isUnchangedSavedView(undefined, location, filters)).toBe(false)
+  })
+
+  it('ignores the order of set-like filter values', () => {
+    const saved = [{ ...filters[0], value: ['open', 'closed'] }]
+    const current = [{ ...filters[0], value: ['closed', 'open'] }]
+    expect(
+      isUnchangedSavedView({ location, filters: JSON.stringify(saved) }, location, current)
+    ).toBe(true)
   })
 })

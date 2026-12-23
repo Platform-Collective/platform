@@ -30,7 +30,7 @@
   } from '../../filter'
   import { createFilterPersistence, isSavedFilterLocation } from '../../filter-persistence'
   import view from '../../plugin'
-  import { createViewFilterDraft, viewFilterKey } from '../../view-filter-draft'
+  import { createViewFilterDraft, isUnchangedSavedView, viewFilterKey } from '../../view-filter-draft'
   import { createViewFilterStorage } from '../../view-filter-preference'
   import FilterTypePopup from './FilterTypePopup.svelte'
   import { onDestroy } from 'svelte'
@@ -84,6 +84,7 @@
   onDestroy(
     onFilterEdit((filters) => {
       if (_class === undefined) return
+      if (isUnchangedSavedView($selectedFilterStore, $resolvedLocationStore, filters)) return
       legacy?.save(getFilterKey(_class), filters, false)
       draft?.edit(viewFilterKey($resolvedLocationStore, _class, space, draftView), filters)
     })

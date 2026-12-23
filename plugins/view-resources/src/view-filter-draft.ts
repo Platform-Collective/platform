@@ -2,6 +2,8 @@
 
 import type { Location } from '@hcengineering/ui'
 import type { Filter } from '@hcengineering/view'
+import { sameFilters } from './filter/compare'
+import { isSavedFilterLocation } from './filter-persistence'
 
 export interface ViewFilterScope {
   key: string
@@ -17,6 +19,20 @@ export interface ViewFilterStorage {
 /** The server already scopes preferences to the workspace and account. */
 export function viewFilterKey (location: Location, objectClass: string, space?: string, view?: string): string {
   return JSON.stringify([location.path.slice(2), objectClass, space ?? null, view ?? null])
+}
+
+/** Whether the current filters are semantically unchanged from the selected saved view. */
+export function isUnchangedSavedView (
+  selected: { location: Location, filters: string } | undefined,
+  location: Location,
+  filters: Filter[]
+): boolean {
+  if (selected === undefined || !isSavedFilterLocation(selected, location)) return false
+  try {
+    return sameFilters(selected.filters, filters)
+  } catch {
+    return false
+  }
 }
 
 function parseDraft (value: string | undefined): Filter[] {

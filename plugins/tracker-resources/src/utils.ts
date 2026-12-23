@@ -38,7 +38,7 @@ import core, {
   getCurrentAccount,
   type WithLookup
 } from '@hcengineering/core'
-import { type IntlString } from '@hcengineering/platform'
+import { PlatformError, Severity, Status as PlatformStatus, type IntlString } from '@hcengineering/platform'
 import { createQuery, getClient, onClient } from '@hcengineering/presentation'
 import task, { getStatusIndex, makeRank, type TaskType, type ProjectType } from '@hcengineering/task'
 import {
@@ -61,6 +61,7 @@ import { areDatesEqual, isWeekend, PaletteColorIndexes } from '@hcengineering/ui
 import { type KeyFilter, type ViewletDescriptor } from '@hcengineering/view'
 import { CategoryQuery, ListSelectionProvider, statusStore, type SelectDirection } from '@hcengineering/view-resources'
 import { derived, get, writable } from 'svelte/store'
+import { hasIssueAssignee, isIssueFieldRequired } from './issue-field-requirements'
 import tracker from './plugin'
 import { defaultMilestoneStatuses, defaultPriorities } from './types'
 
@@ -511,66 +512,13 @@ export async function getPreviousAssignees (objectId: Ref<Issue> | undefined): P
 async function updateIssuesOnMove (
   client: TxOperations,
   applyOps: ApplyOperations,
-  doc: Doc,
-  space: Project,
-  extra: DocumentUpdate<any>,
-  updates: Map<Ref<Issue>, DocumentUpdate<Issue>>
-): Promise<void> {
-  const hierarchy = client.getHierarchy()
-  const attributes = hierarchy.getAllAttributes(doc._class)
-  for (const attribute of attributes.values()) {
-    if (hierarchy.isDerived(attribute.type._class, core.class.Collection)) {
-      const collection = attribute.type as Collection<AttachedDoc>
-      const allAttached = await client.findAll(collection.of, { attachedTo: doc._id })
-      for (const attached of allAttached) {
-        if (hierarchy.isDerived(collection.of, tracker.class.Issue)) {
-          const lastOne = await client.findOne(tracker.class.Issue, {}, { sort: { rank: SortingOrder.Descending } })
-          const incResult = await client.updateDoc(
-            tracker.class.Project,
-            core.space.Space,
-            space._id,
-            {
-              $inc: { sequence: 1 }
-            },
-            true
-          )
-          const number = (incResult as any).object.sequence
-          await updateIssuesOnMove(
-            client,
-            applyOps,
-            attached,
-            space,
-            {
-              ...updates.get(attached._id as Ref<Issue>),
-              rank: makeRank(lastOne?.rank, undefined),
-              number,
-              identifier: `${space.identifier}-${number}`
-            },
-            updates
-          )
-        } else {
-          await updateIssuesOnMove(client, applyOps, attached, space, {}, updates)
-        }
-      }
-    }
-  }
-  await applyOps.update(doc, {
-    space: space._id,
-    ...extra
-  })
-}
-
-/**
- * @public
- */
-export async function moveIssueToSpace (
-  client: TxOperations,
-  docs: Issue[],
+  documents: Doc[],
+  issues: Issue[],
   space: Project,
   updates: Map<Ref<Issue>, DocumentUpdate<Issue>>
 ): Promise<void> {
-  const applyOps = client.apply()
-  for (const doc of docs) {
+  const moveUpdates = new Map(updates)
+  for (const issue of issues) {
     const lastOne = await client.findOne(tracker.class.Issue, {}, { sort: { rank: SortingOrder.Descending } })
     const incResult = await client.updateDoc(
       tracker.class.Project,
@@ -582,34 +530,91 @@ export async function moveIssueToSpace (
       true
     )
     const number = (incResult as any).object.sequence
-    await updateIssuesOnMove(
-      client,
-      applyOps,
-      doc,
-      space,
-      {
-        ...updates.get(doc._id),
-        rank: makeRank(lastOne?.rank, undefined),
-        number,
-        identifier: `${space.identifier}-${number}`
-      },
-      updates
-    )
+    moveUpdates.set(issue._id, {
+      ...updates.get(issue._id),
+      rank: makeRank(lastOne?.rank, undefined),
+      number,
+      identifier: `${space.identifier}-${number}`
+    })
   }
-  await applyOps.commit()
+
+  const hierarchy = client.getHierarchy()
+  for (const doc of documents) {
+    const extra = hierarchy.isDerived(doc._class, tracker.class.Issue)
+      ? moveUpdates.get(doc._id as Ref<Issue>)
+      : undefined
+    await applyOps.update(doc, {
+      space: space._id,
+      ...extra
+    })
+  }
+}
+
+export function validateIssueMoveAssignees (
+  space: Project,
+  issues: Iterable<Issue>,
+  updates: ReadonlyMap<Ref<Issue>, DocumentUpdate<Issue>>
+): void {
+  if (!isIssueFieldRequired(space, 'assignee')) return
+  for (const issue of issues) {
+    const updateAssignee = updates.get(issue._id)?.assignee
+    const assignee = updateAssignee === undefined ? issue.assignee : updateAssignee
+    if (issue.space !== space._id && !hasIssueAssignee(assignee)) {
+      throw new PlatformError(
+        new PlatformStatus(Severity.ERROR, tracker.string.AssigneeRequiredForIssue, { issue: issue.identifier })
+      )
+    }
+  }
 }
 
 /**
  * @public
- *
- * Will collect all issues to be moved.
  */
-export async function collectIssues (client: TxOperations, docs: Doc[]): Promise<Issue[]> {
-  const result: Issue[] = []
+export async function moveIssueToSpace (
+  client: TxOperations,
+  docs: Issue[],
+  space: Project,
+  updates: Map<Ref<Issue>, DocumentUpdate<Issue>>
+): Promise<void> {
+  const { documents, issues } = await collectDocuments(client, docs)
+  validateIssueMoveAssignees(space, issues, updates)
+  const needsOptionalProjectGuard =
+    !isIssueFieldRequired(space, 'assignee') &&
+    issues.some((issue) => {
+      const updateAssignee = updates.get(issue._id)?.assignee
+      const assignee = updateAssignee === undefined ? issue.assignee : updateAssignee
+      return issue.space !== space._id && !hasIssueAssignee(assignee)
+    })
+  const applyOps = client.apply(space._id)
+  if (needsOptionalProjectGuard) {
+    applyOps.match(tracker.class.Project, {
+      _id: space._id,
+      'issueFieldRequirements.assignee': { $ne: true }
+    })
+  }
+  await updateIssuesOnMove(client, applyOps, documents, issues, space, updates)
+  const result = await applyOps.commit()
+  if (!result.result) {
+    throw new PlatformError(new PlatformStatus(Severity.ERROR, tracker.string.MoveIssuesFailed, {}))
+  }
+}
+
+interface CollectedDocuments {
+  documents: Doc[]
+  issues: Issue[]
+}
+
+async function collectDocuments (client: TxOperations, docs: Doc[]): Promise<CollectedDocuments> {
+  const documents: Doc[] = []
+  const issues: Issue[] = []
+  const visited = new Set<Ref<Doc>>()
   const hierarchy = client.getHierarchy()
-  for (const doc of docs) {
+
+  async function collect (doc: Doc): Promise<void> {
+    if (visited.has(doc._id)) return
+    visited.add(doc._id)
     if (hierarchy.isDerived(doc._class, tracker.class.Issue)) {
-      result.push(doc as Issue)
+      issues.push(doc as Issue)
     }
 
     const attributes = hierarchy.getAllAttributes(doc._class)
@@ -618,25 +623,26 @@ export async function collectIssues (client: TxOperations, docs: Doc[]): Promise
         const collection = attribute.type as Collection<AttachedDoc>
         const allAttached = await client.findAll(collection.of, { attachedTo: doc._id })
         for (const attached of allAttached) {
-          if (hierarchy.isDerived(collection.of, tracker.class.Issue)) {
-            if (result.find((it) => it._id === attached._id) === undefined) {
-              result.push(attached as Issue)
-            }
-          }
-
-          const subIssues = await collectIssues(client, [attached])
-          if (subIssues.length > 0) {
-            for (const s of subIssues) {
-              if (result.find((it) => it._id === s._id) === undefined) {
-                result.push(s)
-              }
-            }
-          }
+          await collect(attached)
         }
       }
     }
+    documents.push(doc)
   }
-  return result
+
+  for (const doc of docs) {
+    await collect(doc)
+  }
+  return { documents, issues }
+}
+
+/**
+ * @public
+ *
+ * Will collect all issues to be moved.
+ */
+export async function collectIssues (client: TxOperations, docs: Doc[]): Promise<Issue[]> {
+  return (await collectDocuments(client, docs)).issues
 }
 
 /**

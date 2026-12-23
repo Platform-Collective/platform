@@ -15,6 +15,7 @@
 
 import type {
   AccountRole,
+  BrandingTheme,
   Blob,
   Class,
   Configuration,
@@ -170,6 +171,7 @@ export interface WorkspaceSetting extends Doc {
   identificationColor?: string | null
   syncWorkspaceLogo?: boolean
   identificationColorEnabled?: boolean
+  theme?: string | null
 }
 
 export enum IntegrationError {
@@ -258,6 +260,9 @@ export default plugin(settingId, {
     Setting: '' as IntlString,
     Spaces: '' as IntlString,
     WorkspaceSettings: '' as IntlString,
+    WorkspaceTheme: '' as IntlString,
+    WorkspaceThemeDescription: '' as IntlString,
+    WorkspaceThemeDefault: '' as IntlString,
     IdentificationColor: '' as IntlString,
     SyncWorkspaceLogo: '' as IntlString,
     ColorDefault: '' as IntlString,
@@ -443,6 +448,7 @@ export default plugin(settingId, {
   },
   metadata: {
     BackupUrl: '' as Metadata<string>,
+    WorkspaceThemes: '' as Metadata<BrandingTheme[]>,
     DefaultInviteRole: '' as Metadata<string | undefined>,
     DefaultInviteLinkGeneratorRoles: '' as Metadata<string[] | undefined>
   },

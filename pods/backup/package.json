@@ -21,7 +21,7 @@
     "docker:abuild": "docker build -t platformcollective/backup . --platform=linux/arm64 && node ../../common/scripts/bash.js ../../common/scripts/docker_tag_push.sh platformcollective/backup",
     "docker:staging": "node ../../common/scripts/bash.js ../../common/scripts/docker_tag.sh platformcollective/backup staging",
     "docker:push": "node ../../common/scripts/bash.js ../../common/scripts/docker_tag.sh platformcollective/backup",
-    "run-local": "cross-env ACCOUNTS_URL=http://localhost:3000/ SECRET=secret MINIO_ACCESS_KEY=minioadmin MINIO_SECRET_KEY=minioadmin MINIO_ENDPOINT=localhost BUCKET_NAME=backups INTERVAL=30 ts-node src/index.ts",
+    "run-local": "cross-env ACCOUNTS_URL=http://localhost:3000/ SECRET=dev-only-token-secret-change-before-deployment MINIO_ACCESS_KEY=minioadmin MINIO_SECRET_KEY=minioadmin MINIO_ENDPOINT=localhost BUCKET_NAME=backups INTERVAL=30 ts-node src/index.ts",
     "format": "format src",
     "test": "jest --passWithNoTests --silent --forceExit",
     "_phase:build": "compile transpile src",

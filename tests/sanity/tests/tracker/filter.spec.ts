@@ -352,7 +352,9 @@ test.describe('Tracker filters tests', () => {
     await issuesPage.inputSearch().press('Escape')
     await issuesPage.checkFilter('Modified by', 'is')
 
-    for await (const issue of iterateLocator(issuesPage.issuesList())) {
+    const issueRows = issuesPage.issuesList()
+    await expect(issueRows.first()).toBeVisible()
+    for await (const issue of iterateLocator(issueRows)) {
       await issue.locator('span.list > a').click()
 
       await issuesDetailsPage.checkIfButtonCreatedByHaveRealName(modifierName)
