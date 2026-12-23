@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EPL-2.0
-import type { FindClient } from '@hcengineering/communication-sdk-types'
+import { type CreateMessageEvent, type FindClient, MessageEventType } from '@hcengineering/communication-sdk-types'
 import { MessageType, SortingOrder, type Message, type Window } from '@hcengineering/communication-types'
 import type { HulylakeWorkspaceClient } from '@hcengineering/hulylake-client'
 
@@ -14,13 +14,41 @@ const client = {
   unsubscribeCard: jest.fn(async () => {})
 } as unknown as FindClient
 
+interface Store {
+  queries: LiveQueries
+  rejected: Set<string>
+  requests: string[]
+  extraMessages: Array<{ id: string, created: Date }>
+  pause: (blob: string) => void
+  resume: (blob: string) => void
+}
+
+function messageDoc (id: string, created: Date): Record<string, unknown> {
+  return {
+    id,
+    cardId: 'card',
+    created,
+    creator: 'author',
+    type: MessageType.Text,
+    content: '',
+    extra: {},
+    reactions: {},
+    attachments: {},
+    threads: {}
+  }
+}
+
 /** Three blobs with ten messages each. Blobs in the returned set are rejected. */
-function createStore (): { queries: LiveQueries, rejected: Set<string>, requests: string[] } {
+function createStore (): Store {
   const rejected = new Set<string>()
   const requests: string[] = []
+  const extraMessages: Store['extraMessages'] = []
+  const holds = new Map<string, Promise<void>>()
+  const releases = new Map<string, () => void>()
   const getJson = async (key: string): Promise<{ body: unknown }> => {
     requests.push(key)
     const blob = key.split('/')[2]
+    await holds.get(blob)
     if (rejected.has(blob)) throw new Error('403')
     const body: Record<string, unknown> = {}
     if (blob === 'groups') {
@@ -32,22 +60,31 @@ function createStore (): { queries: LiveQueries, rejected: Set<string>, requests
     }
     const first = Number(blob.slice(1)) * perBlob
     for (let index = first; index < first + perBlob; index++) {
-      body[`m${index}`] = {
-        id: `m${index}`,
-        cardId: 'card',
-        created: time(index),
-        creator: 'author',
-        type: MessageType.Text,
-        content: '',
-        extra: {},
-        reactions: {},
-        attachments: {},
-        threads: {}
+      body[`m${index}`] = messageDoc(`m${index}`, time(index))
+    }
+    for (const message of extraMessages) {
+      if (message.created >= time(first) && message.created <= time(first + perBlob - 1)) {
+        body[message.id] = messageDoc(message.id, message.created)
       }
     }
     return { body: { cardId: 'card', messages: body } }
   }
-  return { queries: new LiveQueries(client, { getJson } as unknown as HulylakeWorkspaceClient), rejected, requests }
+  return {
+    queries: new LiveQueries(client, { getJson } as unknown as HulylakeWorkspaceClient),
+    rejected,
+    requests,
+    extraMessages,
+    pause: (blob) => {
+      holds.set(blob, new Promise<void>((resolve) => {
+        releases.set(blob, () => resolve())
+      }))
+    },
+    resume: (blob) => {
+      releases.get(blob)?.()
+      releases.delete(blob)
+      holds.delete(blob)
+    }
+  }
 }
 
 function paramsFrom (index: number): MessageQueryParams {
@@ -61,6 +98,7 @@ const ids = (window: Window<Message> | undefined): string[] | undefined => windo
 
 beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {})
+  jest.clearAllMocks()
 })
 afterEach(() => {
   jest.restoreAllMocks()
@@ -149,4 +187,88 @@ test('reloads on a second refresh after a failure with an active subscriber', as
   expect(seen[2].hasError()).toBe(false)
   expect(ids(seen[2])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
   expect(requests.filter((key) => key.endsWith('/b1'))).toHaveLength(3)
+})
+
+test('opens a fresh query when only one refresh direction fails', async () => {
+  const { queries, rejected, requests } = createStore()
+  const seen: Array<Window<Message>> = []
+  const subscription = queries.queryMessages(paramsFrom(10), (window) => seen.push(window))
+  await settle()
+  await seen.at(-1)?.loadPrevPage()
+  expect(ids(seen.at(-1))).toEqual(['m5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13', 'm14'])
+
+  rejected.add('b0')
+  await queries.refresh()
+  expect(seen.at(-1)?.hasError()).toBe(true)
+  subscription.unsubscribe(false)
+  rejected.clear()
+
+  const retried: Array<Window<Message>> = []
+  queries.queryMessages(paramsFrom(10), (window) => retried.push(window))
+  await settle()
+
+  expect(retried).toHaveLength(1)
+  expect(ids(retried[0])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
+  expect(requests.filter((key) => key.endsWith('/groups'))).toHaveLength(3)
+  expect(client.unsubscribeCard).toHaveBeenCalledTimes(1)
+})
+
+test('opens a fresh query when an older page completes after a failed refresh', async () => {
+  const { queries, rejected, requests, pause, resume } = createStore()
+  const seen: Array<Window<Message>> = []
+  const subscription = queries.queryMessages(paramsFrom(10), (window) => seen.push(window))
+  await settle()
+
+  pause('b0')
+  const oldPage = seen.at(-1)?.loadPrevPage()
+  rejected.add('b1')
+  await queries.refresh()
+  resume('b0')
+  await oldPage
+  subscription.unsubscribe(false)
+  rejected.clear()
+
+  const retried: Array<Window<Message>> = []
+  queries.queryMessages(paramsFrom(10), (window) => retried.push(window))
+  await settle()
+
+  expect(retried).toHaveLength(1)
+  expect(retried[0].hasError()).toBe(false)
+  expect(ids(retried[0])).toEqual(['m10', 'm11', 'm12', 'm13', 'm14'])
+  expect(requests.filter((key) => key.endsWith('/b1'))).toHaveLength(3)
+  expect(client.unsubscribeCard).toHaveBeenCalledTimes(1)
+})
+
+test('does not duplicate an event received during a failed refresh when reopening', async () => {
+  const { queries, rejected, requests, extraMessages } = createStore()
+  const seen: Array<Window<Message>> = []
+  const subscription = queries.queryMessages(paramsFrom(10), (window) => seen.push(window))
+  await settle()
+
+  rejected.add('b1')
+  await queries.refresh()
+  const created = new Date(time(10).getTime() + 30_000)
+  extraMessages.push({ id: 'new', created })
+  await queries.onEvent({
+    type: MessageEventType.CreateMessage,
+    cardId: 'card',
+    cardType: 'card',
+    messageId: 'new',
+    messageType: MessageType.Text,
+    content: '',
+    socialId: 'author',
+    date: created
+  } as CreateMessageEvent)
+  subscription.unsubscribe(false)
+  rejected.clear()
+
+  const retried: Array<Window<Message>> = []
+  queries.queryMessages(paramsFrom(10), (window) => retried.push(window))
+  await settle()
+
+  expect(retried).toHaveLength(1)
+  expect(ids(retried[0])).toEqual(['m10', 'new', 'm11', 'm12', 'm13'])
+  expect(ids(retried[0])?.filter((id) => id === 'new')).toHaveLength(1)
+  expect(requests.filter((key) => key.endsWith('/groups'))).toHaveLength(3)
+  expect(client.unsubscribeCard).toHaveBeenCalledTimes(1)
 })
