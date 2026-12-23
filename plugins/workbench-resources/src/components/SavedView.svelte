@@ -258,7 +258,7 @@
       // Changing the route lets FilterButton restore and edit the ordinary draft.
       const query = { ...loc.query }
       delete query.filterViewId
-      navigate({ ...loc, query }, true)
+      navigate({ ...loc, query: Object.keys(query).length > 0 ? query : undefined }, true)
     }
   }
 

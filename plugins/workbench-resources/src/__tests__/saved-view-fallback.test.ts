@@ -48,15 +48,27 @@ jest.mock('../../../view-resources/src/components/filter/FilterTypePopup.svelte'
 const ordinary: Location = { path: ['workbench', 'workspace', 'tracker', 'issues'], query: { mode: 'list' } }
 const _class = core.class.Doc
 const ordinaryKey = getFilterKey(_class, ordinary)
+const statusLabel = 'Status' as Filter['key']['label']
+const attribute: Filter['key']['attribute'] = {
+  _id: 'status' as Filter['key']['attribute']['_id'],
+  _class: core.class.Attribute,
+  attributeOf: _class,
+  name: 'status',
+  label: statusLabel,
+  space: core.space.Workspace,
+  type: { _class: core.class.TypeString, label: statusLabel },
+  modifiedOn: 0,
+  modifiedBy: person
+}
 
 function filter (value: string): Filter {
   return {
     key: {
       _class,
       key: 'status',
-      attribute: {} as Filter['key']['attribute'],
+      attribute,
       component: 'filter' as Filter['key']['component'],
-      label: 'Status' as Filter['key']['label']
+      label: statusLabel
     },
     mode: 'in' as Filter['mode'],
     modes: [],
