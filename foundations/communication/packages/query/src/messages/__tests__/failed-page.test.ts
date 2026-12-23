@@ -189,6 +189,23 @@ test('reloads on a second refresh after a failure with an active subscriber', as
   expect(requests.filter((key) => key.endsWith('/b1'))).toHaveLength(3)
 })
 
+test('keeps the visible messages when a descending refresh without from fails', async () => {
+  const { queries, rejected } = createStore()
+  const seen: Array<Window<Message>> = []
+  queries.queryMessages(
+    { cardId: 'card' as Message['cardId'], order: SortingOrder.Descending, limit: 5 },
+    (window) => seen.push(window)
+  )
+  await settle()
+  expect(ids(seen.at(-1))).toEqual(['m29', 'm28', 'm27', 'm26', 'm25'])
+
+  rejected.add('b2')
+  await queries.refresh()
+
+  expect(seen).toHaveLength(1)
+  expect(ids(seen[0])).toEqual(['m29', 'm28', 'm27', 'm26', 'm25'])
+})
+
 test('opens a fresh query when only one refresh direction fails', async () => {
   const { queries, rejected, requests } = createStore()
   const seen: Array<Window<Message>> = []
