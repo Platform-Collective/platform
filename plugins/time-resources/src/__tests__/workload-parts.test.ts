@@ -37,8 +37,8 @@ const WEEK_49: WorkloadWeek = {
 }
 /** Person B in week 49: 41 hours, and 8 hours over four of nine working days. */
 const B_IN_WEEK_49 = 41 + (8 * 4) / 9
-const B_FIRST_LINE = { identifier: 'SYN-5', title: 'Synthetic issue B1', href: '#issue-b1', hours: '41h' }
-const B_SECOND_LINE = { identifier: 'SYN-6', title: 'Synthetic issue B2', href: '#issue-b2', hours: '3.56h' }
+const B_FIRST_LINE = { identifier: 'SYN-5', title: 'Synthetic issue B1', href: 'http://localhost/#issue-b1', hours: '41h' }
+const B_SECOND_LINE = { identifier: 'SYN-6', title: 'Synthetic issue B2', href: 'http://localhost/#issue-b2', hours: '3.56h' }
 
 let h: WorkloadHarness
 
@@ -158,9 +158,9 @@ it('the lines add up to the sum as it is written when every line has to be round
 
   expect(h.lines(list)).toEqual({
     lines: [
-      { identifier: 'SYN-T1', title: 'Third 1', href: '#issue-t1', hours: '0.34h' },
-      { identifier: 'SYN-T2', title: 'Third 2', href: '#issue-t2', hours: '0.33h' },
-      { identifier: 'SYN-T3', title: 'Third 3', href: '#issue-t3', hours: '0.33h' }
+      { identifier: 'SYN-T1', title: 'Third 1', href: 'http://localhost/#issue-t1', hours: '0.34h' },
+      { identifier: 'SYN-T2', title: 'Third 2', href: 'http://localhost/#issue-t2', hours: '0.33h' },
+      { identifier: 'SYN-T3', title: 'Third 3', href: 'http://localhost/#issue-t3', hours: '0.33h' }
     ],
     sum: '1h'
   })

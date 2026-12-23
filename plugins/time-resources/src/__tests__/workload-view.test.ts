@@ -219,6 +219,7 @@ it('a click on a cell opens the list of its issues at the cell, and the lines ad
   ])
 
   const list = h.mountPopup()
+  await h.settle()
   expect(h.lines(list)).toEqual({
     lines: [
       { identifier: 'SYN-5', title: 'Synthetic issue B1', href: 'http://localhost/#issue-b1', hours: '41h' },
