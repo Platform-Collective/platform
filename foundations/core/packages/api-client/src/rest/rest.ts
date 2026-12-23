@@ -517,6 +517,7 @@ export class RestClientImpl implements RestClient, BatchClient {
       attempts: 0,
       rateLimitRetryDeadline: Date.now() + defaultRateLimitRetryTimeout
     }
+    let hadUnknownOutcome = false
     while (true) {
       try {
         const { value, status } = await this.v1Write(
@@ -540,6 +541,9 @@ export class RestClientImpl implements RestClient, BatchClient {
         }
         return { uuid: value.uuid as PersonUuid, socialId: value.socialId as PersonId, localPerson: value.localPerson }
       } catch (error) {
+        if (error instanceof RestHttpError && hadUnknownOutcome) {
+          error.outcomeUnknown = true
+        }
         if (
           !(error instanceof RestHttpError) ||
           error.outcomeUnknown !== true ||
@@ -548,6 +552,7 @@ export class RestClientImpl implements RestClient, BatchClient {
         ) {
           throw error
         }
+        hadUnknownOutcome = true
         await new Promise((resolve) => setTimeout(resolve, Math.pow(2, retryState.attempts - 1) * 100))
       }
     }
