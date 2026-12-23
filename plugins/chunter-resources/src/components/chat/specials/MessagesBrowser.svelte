@@ -34,7 +34,7 @@
   const client = getClient()
   let state: MessageSearchState = { messages: [], loading: false, hasMore: false }
   const results = new MessageSearch(
-    async (query, options) => await client.findAll(chunter.class.ChatMessage, query, options),
+    async (query, options) => await client.findAllPage(chunter.class.ChatMessage, query, options),
     (next) => (state = next),
     (error) => {
       void setPlatformStatus(unknownError(error))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { ChatMessage } from '@hcengineering/chunter'
-import { type DocumentQuery, type FindOptions, SortingOrder } from '@hcengineering/core'
+import { type DocumentQuery, type FindPageOptions, type FindPageResult, SortingOrder } from '@hcengineering/core'
 
 const PAGE_SIZE = 100
 const MAX_MESSAGES = 1000
@@ -14,12 +14,13 @@ export interface MessageSearchState {
 
 export type FindMessages = (
   query: DocumentQuery<ChatMessage>,
-  options: FindOptions<ChatMessage>
-) => Promise<ChatMessage[]>
+  options: FindPageOptions<ChatMessage>
+) => Promise<FindPageResult<ChatMessage>>
 
 export class MessageSearch {
   private version = 0
   private query: DocumentQuery<ChatMessage> = {}
+  private nextCursor: string | undefined
   private destroyed = false
   private state: MessageSearchState = { messages: [], loading: false, hasMore: false }
 
@@ -32,6 +33,7 @@ export class MessageSearch {
   async setQuery (query: DocumentQuery<ChatMessage>): Promise<void> {
     if (this.destroyed) return
     this.query = query
+    this.nextCursor = undefined
     this.version++
     this.setState({ messages: [], loading: false, hasMore: false })
     if (!Object.values(query).some((value) => value !== undefined)) return
@@ -40,26 +42,12 @@ export class MessageSearch {
 
   async loadMore (): Promise<void> {
     if (this.destroyed || this.state.loading || !this.state.hasMore) return
-    const last = this.state.messages[this.state.messages.length - 1]
-    if (last?.createdOn === undefined) {
-      this.setState({ ...this.state, hasMore: false })
-      return
-    }
     await this.load()
   }
 
   private setState (state: MessageSearchState): void {
     this.state = state
     this.publish(state)
-  }
-
-  private pageQuery (): DocumentQuery<ChatMessage> {
-    const last = this.state.messages[this.state.messages.length - 1]
-    if (last?.createdOn === undefined) return this.query
-    const cursor: DocumentQuery<ChatMessage> = {
-      $or: [{ createdOn: { $lt: last.createdOn } }, { createdOn: last.createdOn, _id: { $lt: last._id } }]
-    }
-    return { ...this.query, $and: [...(this.query.$and ?? []), cursor] }
   }
 
   private async load (): Promise<void> {
@@ -72,17 +60,18 @@ export class MessageSearch {
     }
     this.setState({ ...this.state, loading: true })
     try {
-      const messages = await this.find(this.pageQuery(), {
+      const result = await this.find(this.query, {
         sort: { createdOn: SortingOrder.Descending, _id: SortingOrder.Descending },
-        limit: limit + 1
+        limit,
+        cursor: this.nextCursor
       })
       if (this.destroyed || version !== this.version) return
-      const page = messages.slice(0, limit)
-      const total = offset + page.length
+      const total = offset + result.docs.length
+      this.nextCursor = result.nextCursor
       this.setState({
-        messages: [...this.state.messages, ...page],
+        messages: [...this.state.messages, ...result.docs],
         loading: false,
-        hasMore: total < MAX_MESSAGES && messages.length > limit
+        hasMore: total < MAX_MESSAGES && result.nextCursor !== undefined
       })
     } catch (error) {
       if (this.destroyed || version !== this.version) return
