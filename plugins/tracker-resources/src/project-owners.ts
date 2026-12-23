@@ -10,14 +10,14 @@ import tracker from './plugin'
 // caller's own documents), attached to the tracker application.
 export const navigatorPreferenceTarget = trackerId as unknown as Ref<Doc>
 
-/** Owners are shown unless the user switched them off. */
+/** Owners are hidden unless the user switched them on. */
 export function isShowingProjectOwners (
   preferences: Array<Pick<ProjectNavigatorPreference, 'showProjectOwners'>>
 ): boolean {
-  return preferences[0]?.showProjectOwners ?? true
+  return preferences[0]?.showProjectOwners ?? false
 }
 
-export const showProjectOwners = writable<boolean>(true)
+export const showProjectOwners = writable<boolean>(false)
 
 let watching = false
 /** Keeps `showProjectOwners` in sync with the account preference; safe to call from every navigator entry. */
