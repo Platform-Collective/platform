@@ -44,4 +44,26 @@ describe('language preference synchronization', () => {
     expect(setLocale.mock.calls).toEqual([['de'], ['en']])
     expect(getClient).toHaveBeenCalledWith('https://accounts.example.test', 'user-token')
   })
+
+  it('writes rapid language changes in selection order', async () => {
+    let finishFirstWrite: () => void = () => {}
+    const firstWrite = new Promise<void>((resolve) => {
+      finishFirstWrite = resolve
+    })
+    const setLocale = jest.fn().mockReturnValueOnce(firstWrite).mockResolvedValueOnce(undefined)
+    jest.mocked(getClient).mockReturnValue({ setLocale } as unknown as ReturnType<typeof getClient>)
+    const language = writable('')
+
+    const unsubscribe = syncLanguagePreference(language)
+    language.set('de')
+    language.set('en')
+
+    expect(setLocale.mock.calls).toEqual([['de']])
+    finishFirstWrite()
+    await firstWrite
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    expect(setLocale.mock.calls).toEqual([['de'], ['en']])
+    unsubscribe()
+  })
 })
