@@ -331,8 +331,7 @@
       { candidateId: _id }
     )
     // The draft may have been changed here, or after it was opened again, while the answer was pending
-    const removeDraft = isUnchanged(draftController.get())
-    if (removeDraft) draftController.remove()
+    const removeDraft = draftController.removeIfUnchanged(isUnchanged)
     if (!isUnchanged(object)) throw alreadySaved
     dispatch('close', _id)
     // Saving the empty form would remove a draft that has to stay

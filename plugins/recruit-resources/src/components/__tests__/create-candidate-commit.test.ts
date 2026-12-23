@@ -25,7 +25,7 @@ function createForm (commit: jest.Mock): {
   reset: jest.Mock
 } {
   const notify = jest.fn()
-  const removeDraft = jest.fn()
+  const removeDraft = jest.fn(() => true)
   const dispatch = jest.fn()
   const reset = jest.fn()
   const ops: any = { createDoc: jest.fn(), createMixin: jest.fn(), addCollection: jest.fn(), commit }
@@ -60,7 +60,7 @@ function createForm (commit: jest.Mock): {
     translate: async (text: string) => text,
     $themeStore: { language: 'en' },
     CandidateCreatedNotification: 'notification-component',
-    draftController: { get: jest.fn(), remove: removeDraft },
+    draftController: { get: jest.fn(), removeIfUnchanged: removeDraft },
     dispatch,
     resetObject: reset
   })

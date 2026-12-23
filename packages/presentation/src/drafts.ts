@@ -224,6 +224,16 @@ export class DraftController<T> {
       removeDraft(this.id, this.parentId)
     }
   }
+
+  removeIfUnchanged (isUnchanged: (value: T | undefined) => boolean): boolean {
+    if (this.id === undefined) return false
+    const storedDrafts = fetchMetadataLocalStorage(presentation.metadata.Draft) ?? {}
+    const storedDraft = storedDrafts[this.id]
+    if (storedDraft === undefined || !isUnchanged(storedDraft)) return false
+    drafts = storedDrafts
+    removeDraft(this.id, this.parentId)
+    return true
+  }
 }
 
 export class MultipleDraftController {
