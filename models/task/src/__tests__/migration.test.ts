@@ -6,7 +6,7 @@ import { DOMAIN_TASK } from '../index'
 import { taskOperation } from '../migration'
 
 describe('migrate_wrong_isdone migration', () => {
-  it('excludes tasks without a status when resetting isDone', async () => {
+  it.each([['done'], []])('excludes missing and null statuses with status list %j', async (statuses) => {
     const update = jest.fn().mockResolvedValue(undefined)
     const client = {
       migrateState: new Map([
@@ -17,7 +17,7 @@ describe('migrate_wrong_isdone migration', () => {
       ]),
       logger: { log: jest.fn(), error: jest.fn() },
       model: {
-        findAllSync: jest.fn().mockReturnValue([{ _id: 'done' }])
+        findAllSync: jest.fn().mockReturnValue(statuses.map((_id) => ({ _id })))
       },
       hierarchy: {
         getDescendants: jest.fn().mockReturnValue([task.class.Task])
@@ -33,7 +33,7 @@ describe('migrate_wrong_isdone migration', () => {
       DOMAIN_TASK,
       {
         _class: { $in: [task.class.Task] },
-        status: { $nin: ['done'], $exists: true },
+        status: { $nin: [...statuses, null] },
         isDone: true
       },
       { isDone: false }

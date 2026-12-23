@@ -399,6 +399,49 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
       })
     })
 
+    describe('Guarded exclusion queries', () => {
+      beforeEach(async () => {
+        const { operations, taskPlugin } = getContext()
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Missing',
+          description: 'Missing version fields'
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Null',
+          description: 'Null version fields',
+          externalVersion: null,
+          derivedVersion: null
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Excluded',
+          description: 'Excluded version fields',
+          externalVersion: 'current',
+          derivedVersion: 'current'
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Other',
+          description: 'Other version fields',
+          externalVersion: 'other',
+          derivedVersion: 'other'
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Empty',
+          description: 'Empty version fields',
+          externalVersion: '',
+          derivedVersion: ''
+        })
+      })
+
+      it.each(['externalVersion', 'derivedVersion'])('should exclude missing and null %s values', async (field) => {
+        const { client, taskPlugin } = getContext()
+        const tasks: any[] = await client.findAll(taskPlugin.class.Task, {
+          [field]: { $nin: ['current', null] }
+        })
+
+        expect(tasks.map((task) => task.name).sort((a, b) => a.localeCompare(b))).toEqual(['Empty', 'Other'])
+      })
+    })
+
     describe('Attachments and Collections', () => {
       it('should create and query attached documents', async () => {
         const { operations, client, taskPlugin } = getContext()

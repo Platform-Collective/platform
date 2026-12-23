@@ -1052,7 +1052,7 @@ export class GithubWorker implements IntegrationManager {
   ): Promise<boolean> {
     // Find all classes with e
     const query: DocumentQuery<DocSyncInfo> = {
-      [field]: { $nin: [version, '#'], $exists: true },
+      [field]: { $nin: [version, '#', null] },
       space: { $in: Array.from(projects.map((it) => it._id)) },
       repository: { $in: Array.from(repositories.map((it) => it._id)) },
       url: { $ne: '' }

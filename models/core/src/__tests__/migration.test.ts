@@ -5,7 +5,7 @@ import type { MigrationClient } from '@hcengineering/model'
 import { coreOperation } from '../migration'
 
 describe('clean-old-model migration', () => {
-  it('excludes transactions without an object class from deletion', async () => {
+  it('excludes transactions with a missing or null object class from deletion', async () => {
     const deleteMany = jest.fn().mockResolvedValue(undefined)
     const client = {
       migrateState: new Map([
@@ -37,8 +37,7 @@ describe('clean-old-model migration', () => {
     expect(deleteMany).toHaveBeenCalledWith(DOMAIN_MODEL_TX, {
       modifiedBy: core.account.System,
       objectClass: {
-        $nin: ['core:class:Account', 'contact:class:PersonAccount'],
-        $exists: true
+        $nin: ['core:class:Account', 'contact:class:PersonAccount', null]
       }
     })
   })

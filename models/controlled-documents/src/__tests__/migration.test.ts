@@ -6,7 +6,7 @@ import documents, { DOMAIN_DOCUMENTS } from '../index'
 import { documentsOperation } from '../migration'
 
 describe('migrateInvalidDocumentState migration', () => {
-  it('excludes documents without a state from controlled state cleanup', async () => {
+  it('excludes documents with a missing or null state from controlled state cleanup', async () => {
     const find = jest.fn().mockResolvedValue([])
     const client = {
       migrateState: new Map([
@@ -33,7 +33,7 @@ describe('migrateInvalidDocumentState migration', () => {
 
     expect(find).toHaveBeenCalledWith(DOMAIN_DOCUMENTS, {
       _class: documents.class.ControlledDocument,
-      state: { $nin: [DocumentState.Draft], $exists: true },
+      state: { $nin: [DocumentState.Draft, null] },
       controlledState: { $exists: true }
     })
   })

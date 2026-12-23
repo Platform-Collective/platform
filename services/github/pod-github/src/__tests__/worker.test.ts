@@ -63,7 +63,8 @@ function setup (cached?: Partial<GithubUserInfo>): {
     client: client as unknown as Client,
     _client: { ...client, createDoc, diffUpdate } as unknown as TxOperations,
     liveQuery: { findOne: jest.fn().mockResolvedValue(cached) },
-    accountMap: new Map()
+    accountMap: new Map(),
+    mappers: []
   })
   const container = { octokit: { graphql } } as unknown as IntegrationContainer
   return { worker, container, findOne, findAll, createDoc, diffUpdate, graphql }
@@ -122,21 +123,22 @@ describe('GithubWorker.getGithubLogin', () => {
 })
 
 describe('GithubWorker.performExternalSync', () => {
-  it('excludes sync info without an external version', async () => {
+  it.each(['externalVersion', 'derivedVersion'] as const)('excludes missing and null %s values', async (field) => {
     const { worker, findAll } = setup()
     findAll.mockResolvedValueOnce([])
 
     await expect(
-      worker.performExternalSync({} as unknown as MeasureContext, [], [], 'externalVersion', 'current')
+      worker.performExternalSync({} as unknown as MeasureContext, [], [], field, 'current')
     ).resolves.toBe(false)
 
     expect(findAll).toHaveBeenCalledWith(
       github.class.DocSyncInfo,
       {
-        externalVersion: { $nin: ['current', '#'], $exists: true },
+        [field]: { $nin: ['current', '#', null] },
         space: { $in: [] },
         repository: { $in: [] },
-        url: { $ne: '' }
+        url: { $ne: '' },
+        ...(field === 'derivedVersion' ? { objectClass: { $in: [] } } : {})
       },
       { limit: 50, sort: { modifiedOn: SortingOrder.Ascending } }
     )
