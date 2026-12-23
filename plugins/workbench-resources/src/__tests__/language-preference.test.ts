@@ -26,7 +26,6 @@ jest.mock('@hcengineering/platform', () => ({
   getMetadata: (...args: unknown[]) => mockGetMetadata(...args)
 }))
 jest.mock('@hcengineering/core', () => ({
-  ...jest.requireActual('@hcengineering/core'),
   getCurrentAccount: () => mockGetCurrentAccount()
 }))
 
