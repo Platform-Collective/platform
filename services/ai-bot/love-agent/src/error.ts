@@ -80,7 +80,7 @@ function sanitizeErrorMessage (message: string): string {
       return queryOrFragment < 0 ? withoutCredentials : withoutCredentials.slice(0, queryOrFragment)
     })
     .replace(ERROR_AUTH_PATTERN, '$1 [REDACTED]')
-    .replace(ERROR_KEY_PATTERN, (assignment, key: string) => isSensitiveKey(key) ? `${key}=[REDACTED]` : assignment)
+    .replace(ERROR_KEY_PATTERN, (assignment, key: string) => (isSensitiveKey(key) || key.toLowerCase() === 'key') ? `${key}=[REDACTED]` : assignment)
     .replace(ERROR_JWT_PATTERN, REDACTED)
 }
 
