@@ -61,6 +61,7 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
 
   private initialized = false
   private firstPage: 'loading' | 'loaded' | 'failed' = 'loading'
+  private refreshFailed = false
 
   nexLoadedPagesCount = 0
   prevLoadedPagesCount = 0
@@ -444,6 +445,10 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
     } else {
       void this.notify()
     }
+  }
+
+  isRefreshFailed (): boolean {
+    return this.refreshFailed
   }
 
   copyResult (): QueryResult<Message> | undefined {
@@ -931,10 +936,12 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
       }
     } catch (err) {
       this.firstPage = 'failed'
+      this.refreshFailed = true
       this.callback?.(new WindowImpl<Message>([], 0, false, false, this, true))
       throw err
     }
 
+    this.refreshFailed = false
     this.firstPage = 'loaded'
     await this.notify()
   }
