@@ -367,7 +367,12 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
         const { client, taskPlugin } = getContext()
         const tasks: any[] = await client.findAll(taskPlugin.class.Task, { rate: { $nin: [10] } })
 
-        expect(tasks.map((task) => task.name).sort()).toEqual(['Included', 'Missing', 'Null', 'Other'])
+        expect(tasks.map((task) => task.name).sort((a, b) => a.localeCompare(b))).toEqual([
+          'Included',
+          'Missing',
+          'Null',
+          'Other'
+        ])
       })
 
       it('should sort with $in and $nin rules including null and missing fields', async () => {
