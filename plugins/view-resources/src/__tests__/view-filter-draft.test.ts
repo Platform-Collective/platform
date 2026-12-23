@@ -106,7 +106,11 @@ describe('view filter drafts', () => {
     jest.useFakeTimers()
     try {
       const write = jest.fn(async () => {})
-      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write, remove: jest.fn(async () => {}) }, jest.fn(), jest.fn())
+      const draft = createViewFilterDraft(
+        { read: jest.fn(async () => undefined), write, remove: jest.fn(async () => {}) },
+        jest.fn(),
+        jest.fn()
+      )
       draft.enter(scope, false)
       draft.edit(scope.key, [])
       expect(write).toHaveBeenCalledWith(scope, '[]')
@@ -122,7 +126,11 @@ describe('view filter drafts', () => {
     jest.useFakeTimers()
     try {
       const write = jest.fn(async () => {})
-      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write, remove: jest.fn(async () => {}) }, jest.fn(), jest.fn())
+      const draft = createViewFilterDraft(
+        { read: jest.fn(async () => undefined), write, remove: jest.fn(async () => {}) },
+        jest.fn(),
+        jest.fn()
+      )
       draft.enter(scope, false)
       draft.edit(scope.key, priority)
       draft.edit(scope.key, [])
@@ -140,7 +148,11 @@ describe('view filter drafts', () => {
     const lifecycle = installLifecycle()
     try {
       const write = jest.fn(async () => {})
-      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write, remove: jest.fn(async () => {}) }, jest.fn(), jest.fn())
+      const draft = createViewFilterDraft(
+        { read: jest.fn(async () => undefined), write, remove: jest.fn(async () => {}) },
+        jest.fn(),
+        jest.fn()
+      )
       draft.enter(scope, false)
       draft.edit(scope.key, priority)
       if (event === 'pagehide') {
@@ -166,7 +178,11 @@ describe('view filter drafts', () => {
     const lifecycle = installLifecycle()
     try {
       const write = jest.fn(async () => {})
-      const draft = createViewFilterDraft({ read: jest.fn(async () => undefined), write, remove: jest.fn(async () => {}) }, jest.fn(), jest.fn())
+      const draft = createViewFilterDraft(
+        { read: jest.fn(async () => undefined), write, remove: jest.fn(async () => {}) },
+        jest.fn(),
+        jest.fn()
+      )
       draft.enter(scope, false)
       draft.edit(scope.key, priority)
       draft.dispose()

@@ -164,7 +164,7 @@
           const { protocol, hostname, port } = window.location
           const baseUrl = `${protocol}//${hostname}${port ? `:${port}` : ''}`
           const targetUrl = locationToUrl(savedViewLocation(filteredView))
-        copyTextToClipboard(baseUrl + targetUrl)
+          copyTextToClipboard(baseUrl + targetUrl)
         }
       }
     ]

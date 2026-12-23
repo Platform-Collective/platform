@@ -177,12 +177,15 @@ describe('server filter preferences', () => {
       start = resolve
     })
     let delay = false
-    const { profile } = fixture(async () => {}, async () => {
-      if (!delay) return
-      delay = false
-      start()
-      await blocked
-    })
+    const { profile } = fixture(
+      async () => {},
+      async () => {
+        if (!delay) return
+        delay = false
+        start()
+        await blocked
+      }
+    )
     const storage = profile(user)
     await storage.write(savedA, value)
     const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
