@@ -74,15 +74,11 @@
       const { uuid, socialId } = await accountClient.ensurePerson(SocialIdType.EMAIL, mail, firstName, lastName)
 
       const name = combineName(firstName, lastName)
-      const person: Data<Person> = {
-        name,
-        city: '',
-        avatarType: AvatarType.COLOR,
-        personUuid: uuid
-      }
+      const person = { name, city: '', personUuid: uuid }
 
       if (existingPerson === undefined) {
-        await client.createDoc(contact.class.Person, contact.space.Contacts, person, id)
+        const data: Data<Person> = { ...person, avatarType: AvatarType.COLOR }
+        await client.createDoc(contact.class.Person, contact.space.Contacts, data, id)
       } else {
         await client.update(existingPerson, person)
       }
