@@ -165,7 +165,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       const json = {}
       req.res.setHeader('Content-Type', 'application/json')
       req.body = json
-    } catch (error) {
+    } catch (error: any) {
       Analytics.handleError(error)
       ctx.error('Statistics request failed', { error: getSafeErrorDetails(error) })
       req.res.writeHead(404, {})
