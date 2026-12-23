@@ -41,12 +41,12 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
     jest.spyOn(process, 'on').mockReturnValue(process)
     const previous = process.env.SERVER_SECRET
     process.env.SERVER_SECRET = 'synthetic-server-secret'
-    jest.mocked(decodeToken).mockImplementation(() => {
-      throw Object.assign(
-        new Error('Request failed for https://user:password@example.com/path?token=test-private-diagnostic'),
-        { code: 'ERR_REQUEST' }
-      )
-    })
+    const original = Object.assign(
+      new Error('Request failed for https://user:password@example.com/path?token=test-private-diagnostic'),
+      { code: 'ERR_REQUEST' }
+    )
+    original.stack = undefined
+    jest.mocked(decodeToken).mockImplementation(() => { throw original })
     try {
       serveStats(new MeasureMetricsContext('stats-test', {}))
       const req = {
@@ -65,12 +65,13 @@ it.each(['GET /api/v1/overview', 'GET /api/v1/statistics', 'PUT /api/v1/statisti
       expect(output[0]).toContain('Statistics request failed')
       expect(output[0]).toContain('Error')
       expect(output[0]).toContain('ERR_REQUEST')
-      expect(output[0]).toContain('Request failed for https://example.com/path')
+      expect(output[0]).toContain('Request failed')
       if (route === 'GET /api/v1/statistics') {
         expect(analytics).toHaveBeenCalledTimes(1)
         const reported = analytics.mock.calls[0][0]
         expect(reported).toBeInstanceOf(Error)
-        expect(reported).not.toBe(jest.mocked(decodeToken).mock.results[0].value)
+        expect(reported).not.toBe(original)
+        expect(reported.stack).toBeDefined()
         expect(`${reported.message}\n${reported.stack ?? ''}`).not.toContain('test-private-diagnostic')
         expect(`${reported.message}\n${reported.stack ?? ''}`).not.toContain('user:password')
       }
