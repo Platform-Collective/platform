@@ -113,7 +113,8 @@
     try {
       creating = true
 
-      const cardTitle = title.trim().length > 0 ? title.trim() : markupToText(description).slice(0, 50)
+      const cardTitle =
+        title.trim().length > 0 ? title.trim() : markupToText(description).replace(/\s+/g, ' ').slice(0, 50)
       const data: Partial<Data<Card>> = {
         title: cardTitle
       }
