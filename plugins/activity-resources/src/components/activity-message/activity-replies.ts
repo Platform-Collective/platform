@@ -66,10 +66,13 @@ export function createActivityRepliesController (createQuery: () => LiveQuery): 
     if (closed || !batch.active || !batches.has(batch)) return
 
     for (const id of batch.ids) {
-      results.delete(id)
+      if (assignments.get(id) === batch) {
+        results.delete(id)
+      }
     }
     for (const reply of result) {
       const parent = reply.attachedTo as Ref<ActivityMessage>
+      if (assignments.get(parent) !== batch) continue
       const replies = results.get(parent) ?? []
       replies.push(reply)
       results.set(parent, replies)
@@ -81,7 +84,9 @@ export function createActivityRepliesController (createQuery: () => LiveQuery): 
     batch.query.query(
       activity.class.ActivityMessage,
       { attachedTo: { $in: batch.ids }, space: batch.space, collection: 'replies' },
-      (result: DisplayActivityMessage[]): void => update(batch, result),
+      (result: DisplayActivityMessage[]): void => {
+        update(batch, result)
+      },
       getActivityRepliesQueryOptions(batch.dedicated && !batch.expanded ? replyPreviewSize : undefined)
     )
   }
@@ -179,9 +184,6 @@ export function createActivityRepliesController (createQuery: () => LiveQuery): 
         batch.active = false
         batch.query.unsubscribe()
         batches.delete(batch)
-        for (const batchId of batch.ids) {
-          results.delete(batchId)
-        }
       }
       set(new Map(results))
     },

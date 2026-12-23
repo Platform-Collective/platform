@@ -41,8 +41,8 @@ function createQueryDouble (): { query: LiveQuery, queryFn: jest.Mock, unsubscri
   return { query, queryFn, unsubscribe }
 }
 
-function createQueryFactory (): { factory: () => LiveQuery, queries: ReturnType<typeof createQueryDouble>[] } {
-  const queries: ReturnType<typeof createQueryDouble>[] = []
+function createQueryFactory (): { factory: () => LiveQuery, queries: Array<ReturnType<typeof createQueryDouble>> } {
+  const queries: Array<ReturnType<typeof createQueryDouble>> = []
   const factory = (): LiveQuery => {
     const query = createQueryDouble()
     queries.push(query)
@@ -63,7 +63,7 @@ type QueryCall = [
   options: unknown
 ]
 
-function queryCalls (queries: ReturnType<typeof createQueryDouble>[]): QueryCall[] {
+function queryCalls (queries: Array<ReturnType<typeof createQueryDouble>>): QueryCall[] {
   return queries.flatMap(({ queryFn }) => queryFn.mock.calls) as QueryCall[]
 }
 
@@ -271,6 +271,39 @@ describe('shared activity reply query', () => {
     const activeQuery = queries.find(({ queryFn }) => queryFn.mock.calls.length > 0)
     expect(activeQuery?.unsubscribe).toHaveBeenCalledTimes(1)
     expect(queryCalls(queries)).toHaveLength(1)
+  })
+
+  it('does not let a shared batch overwrite released or re-requested cards', async () => {
+    const { factory, queries } = createQueryFactory()
+    const controller = createController(factory)
+    const parentA = parent('comment-a')
+    const parentB = parent('comment-b')
+    const staleA = [message('reply-a-stale', 'comment-a', 100)]
+    const freshA = [message('reply-a-fresh', 'comment-a', 300)]
+    const repliesB = [message('reply-b', 'comment-b', 200)]
+
+    controller.request(parentA)
+    controller.request(parentB)
+    await Promise.resolve()
+    let calls = queryCalls(queries)
+    const oldBatchCallback = calls[0][2]
+    oldBatchCallback([...staleA, ...repliesB])
+
+    controller.release(comment('comment-a'))
+    oldBatchCallback([...staleA, ...repliesB])
+    expect(get(controller.replies).get(comment('comment-a'))).toBeUndefined()
+
+    controller.request(parentA)
+    await Promise.resolve()
+    calls = queryCalls(queries)
+    expect(calls[1][1].attachedTo.$in).toEqual(['comment-a'])
+    calls[1][2](freshA)
+    oldBatchCallback([...staleA, ...repliesB])
+    expect(get(controller.replies).get(comment('comment-a'))).toEqual(freshA)
+
+    controller.release(comment('comment-b'))
+    expect(get(controller.replies).get(comment('comment-a'))).toEqual(freshA)
+    controller.unsubscribe()
   })
 
   it('separates cards requested in the same window by message space', async () => {
