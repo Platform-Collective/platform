@@ -907,6 +907,7 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
 
     this.result = new QueryResult([] as Message[], (x) => x.id)
     this.initialized = false
+    this.firstPage = 'loading'
 
     void this.subscribe()
 
@@ -916,18 +917,25 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
       this.result.setTail(this.params.from == null)
     }
 
-    for (let i = 0; i < nextPagesCount; i++) {
-      const { isDone } = await this.requestLoadNextPage(false)
-      this.initialized = true
-      if (!isDone) break
+    try {
+      for (let i = 0; i < nextPagesCount; i++) {
+        const { isDone } = await this.requestLoadNextPage(false)
+        this.initialized = true
+        if (!isDone) break
+      }
+
+      for (let i = 0; i < prevPagesCount; i++) {
+        const { isDone } = await this.requestLoadPrevPage(false)
+        this.initialized = true
+        if (!isDone) break
+      }
+    } catch (err) {
+      this.firstPage = 'failed'
+      this.callback?.(new WindowImpl<Message>([], 0, false, false, this, true))
+      throw err
     }
 
-    for (let i = 0; i < prevPagesCount; i++) {
-      const { isDone } = await this.requestLoadPrevPage(false)
-      this.initialized = true
-      if (!isDone) break
-    }
-
+    this.firstPage = 'loaded'
     await this.notify()
   }
 }
