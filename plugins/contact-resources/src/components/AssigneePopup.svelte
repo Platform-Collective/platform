@@ -34,7 +34,7 @@
     resizeObserver,
     tooltip
   } from '@hcengineering/ui'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { createEventDispatcher, onDestroy, tick } from 'svelte'
   import { AssigneeCategory } from '../assignee'
   import contact from '../plugin'
   import UserInfo from './UserInfo.svelte'
@@ -65,10 +65,9 @@
 
   let search: string = ''
   let contacts: Contact[] = []
-  let categorizedPersons = new Map<Ref<Person>, AssigneeCategory>()
   let dataLoading = true
   let loadFailed = false
-  let categoryGeneration = 0
+  let categoriesRun = 0
   let resultVersion = 0
   let queryResult: FindResult<Contact> | undefined
   let activeRequest: { filter: DocumentQuery<Contact>, options: FindOptions<Contact> } | undefined
@@ -78,7 +77,10 @@
   let selection = 0
   let list: ListView
 
-  const dispatch = createEventDispatcher<{ close: Contact | null, dismiss: void, changeContent: void }>()
+  // Label of the group each listed person is shown in
+  let personGroups = new Map<Ref<Person>, IntlString>()
+
+  const dispatch = createEventDispatcher<{ close: Contact | null | undefined, dismiss: void, changeContent: void }>()
   const client = getClient()
   const query = createQuery()
   $: compact = checkAdaptiveMatching($deviceOptionsStore.size, 'sm')
@@ -94,15 +96,13 @@
     },
     { ...(options ?? {}), limit: 200, sort: { name: 1 }, total: true }
   )
-  $: void loadCategories(queryResult, nameSearch.matches, searchField, categories, selected)
 
-  onDestroy(() => {
-    activeRequest = undefined
-    categoryGeneration++
-  })
+  // True until the query has answered for the current search
+  let queryPending = false
 
   function watchContacts(filter: DocumentQuery<Contact>, options: FindOptions<Contact>): void {
     const request = { filter, options }
+    const hadFailed = loadFailed || (queryResult?.total ?? 0) < 0
     if (
       query.query<Contact>(
         contact.mixin.Employee,
@@ -110,73 +110,128 @@
         (result) => {
           if (activeRequest !== request) return
           resultVersion++
+          queryPending = false
           queryResult = result
         },
         options
       )
     ) {
       activeRequest = request
-      queryResult = undefined
+      queryPending = true
+      loadFailed = false
+      if (hadFailed) queryResult = undefined
     }
   }
 
-  async function loadCategories(
+  // Filter outside of the query callback: the live query is not re-run when only the client side part changes
+  $: objects = (queryResult ?? []).filter((it) => {
+    const value = getObjectValue(searchField, it)
+    return nameSearch.matches(value) && (!queryPending || includesText(value, nameSearch.like.slice(1, -1)))
+  })
+
+  // While the query is pending its last result belongs to an older search, so the `%text%` pattern is checked here
+  function includesText(value: unknown, text: string): boolean {
+    return String(value ?? '')
+      .toLowerCase()
+      .includes(text.toLowerCase())
+  }
+
+  onDestroy(() => {
+    activeRequest = undefined
+    categoriesRun++
+  })
+
+  // Once someone points at the list, its rows must not move away from under the pointer until the next search
+  let keepOrder = false
+  $: allowReorder(search)
+  function allowReorder(_search: string): void {
+    keepOrder = false
+  }
+  function holdOrder(): void {
+    keepOrder = true
+  }
+
+  $: void updateCategories(queryResult, objects, categories, queryPending)
+
+  async function updateCategories(
     result: FindResult<Contact> | undefined,
-    matches: (value: unknown) => boolean,
-    searchField: string,
+    objects: Contact[],
     categories: AssigneeCategory[] | undefined,
-    selected: Ref<Person> | undefined
+    pending: boolean
   ): Promise<void> {
-    const generation = ++categoryGeneration
-    dataLoading = true
-    loadFailed = false
-    if (result === undefined) {
-      contacts = []
-      selection = 0
+    const run = ++categoriesRun
+    if (result !== undefined) loadFailed = false
+
+    // Both request paths ask for a total. A negative total therefore signals a failed read.
+    if (result !== undefined && result.total < 0) {
+      showContacts([], [])
+      loadFailed = true
+      dataLoading = false
+      return
+    }
+    if (result === undefined && loadFailed && !pending) {
+      showContacts([], [])
+      dataLoading = false
       return
     }
 
-    try {
-      // Both request paths ask for a total. A negative total therefore signals a failed read.
-      if (result.total < 0) {
-        contacts = []
-        loadFailed = true
-        return
-      }
+    const refs = objects.map((e) => e._id)
+    const suggestions: Array<[IntlString, Ref<Person>[]]> = []
 
-      const byRef = new Map(
-        result.filter((person) => matches(getObjectValue(searchField, person))).map((person) => [person._id, person])
-      )
-      const refs = [...byRef.keys()]
-      const categorized = new Map<Ref<Person>, AssigneeCategory>()
-      const ordered: Contact[] = []
-      const assigned: AssigneeCategory = {
-        label: contact.string.Assigned,
-        func: async () => (selected !== undefined ? [selected] : [])
+    // Suggestions can take a while, people matching the search have to be selectable right away
+    showContacts(objects, suggestions)
+    dataLoading = true
+    if (pending && objects.length === 0) return
+    for (const category of categories ?? []) {
+      try {
+        suggestions.push([category.label, await category.func(refs)])
+      } catch (err) {
+        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       }
-      for (const category of [currentUserCategory, assigned, ...(categories ?? []), otherCategory]) {
-        const members = await category.func(refs)
-        if (generation !== categoryGeneration) return
-        for (const ref of members) {
-          const person = byRef.get(ref)
-          if (person === undefined || categorized.has(ref)) continue
-          categorized.set(ref, category)
-          ordered.push(person)
-        }
+      if (run !== categoriesRun) return
+    }
+    showContacts(objects, suggestions)
+    dataLoading = pending
+  }
+
+  function showContacts(objects: Contact[], suggestions: Array<[IntlString, Ref<Person>[]]>): void {
+    const byId = new Map(objects.map((e) => [e._id, e]))
+    const groups = new Map<Ref<Person>, IntlString>()
+    for (const [label, refs] of [
+      [contact.string.CategoryCurrentUser, [getCurrentEmployee()]],
+      [contact.string.Assigned, selected ? [selected] : []],
+      ...suggestions,
+      [contact.string.CategoryOther, [...byId.keys()]]
+    ] as Array<[IntlString, Ref<Person>[]]>) {
+      for (const ref of refs) {
+        if (byId.has(ref) && !groups.has(ref)) groups.set(ref, label)
       }
-      const focusedOption = popupElement?.querySelector<HTMLButtonElement>('.menu-item:focus')
-      const focusedId = focusedOption?.dataset.assignee
-      if (focusedId !== undefined && !ordered.some((person) => person._id === focusedId)) searchInput.focus()
-      categorizedPersons = categorized
-      contacts = ordered
-      selection = Math.max(0, Math.min(selection, ordered.length - 1))
-    } catch (error) {
-      if (generation !== categoryGeneration) return
-      contacts = []
-      loadFailed = true
-      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
-    } finally {
-      if (generation === categoryGeneration) dataLoading = false
+    }
+
+    let order: Ref<Person>[] = [...groups.keys()]
+    if (keepOrder) {
+      const shown = contacts.map((e) => e._id).filter((ref) => groups.has(ref))
+      for (const ref of shown) groups.set(ref, personGroups.get(ref) ?? contact.string.CategoryOther)
+      order = [...new Set([...shown, ...order])]
+    }
+
+    const highlighted = contacts[selection]?._id
+    const focusedOption = popupElement?.querySelector<HTMLButtonElement>('.menu-item:focus')
+    const focusedId = focusedOption?.dataset.assignee
+    personGroups = groups
+    contacts = order.flatMap((ref) => byId.get(ref) ?? [])
+    if (focusedId !== undefined && !contacts.some((person) => person._id === focusedId)) searchInput.focus()
+
+    // Keep the highlighted person, not the row number
+    const index = Math.max(
+      contacts.findIndex((e) => e._id === highlighted),
+      0
+    )
+    if (index !== selection) {
+      selection = index
+      void tick().then(() => {
+        if (contacts.length > 0) list?.select(selection)
+      })
     }
   }
 
@@ -185,41 +240,31 @@
     if (request === undefined) return
     searchInput.focus()
     const version = resultVersion
+    queryPending = true
+    loadFailed = false
     queryResult = undefined
     try {
       // The live query can still cache the failed result. Bypass that cache for the retry
       // while keeping the subscription for changes to eligible employees.
       const result = await client.client.findAll(contact.mixin.Employee, request.filter, request.options)
-      if (request === activeRequest && version === resultVersion) queryResult = result
+      if (request === activeRequest && version === resultVersion) {
+        queryPending = false
+        queryResult = result
+      }
     } catch (error) {
       if (request !== activeRequest || version !== resultVersion) return
+      queryPending = false
       dataLoading = false
       loadFailed = true
       Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
     }
   }
 
-  const currentUserCategory: AssigneeCategory = {
-    label: contact.string.CategoryCurrentUser,
-    func: async () => {
-      const employee = getCurrentEmployee()
-      return [employee]
-    }
-  }
-
-  const otherCategory: AssigneeCategory = {
-    label: contact.string.CategoryOther,
-    func: async (val: Ref<Contact>[]) => {
-      return val
-    }
-  }
-
-  $: optionKey = contacts.map((person) => person._id)
-
   function handleSelection(index: number): void {
-    if (dataLoading || loading || contacts[index] === undefined) return
+    if (loading || (queryPending && contacts[index] === undefined)) return
+    // null clears the assignee, undefined means "cancelled"
     const result = resolveAssigneeSelection(contacts[index], selected, allowDeselect)
-    if (result !== undefined) dispatch('close', result)
+    dispatch('close', result)
   }
 
   function onKeydown(key: KeyboardEvent): void {
@@ -274,18 +319,25 @@
       on:change
     />
   </div>
-  <div class="scroll">
+  <div class="scroll" on:pointermove={holdOrder} on:pointerdown={holdOrder} on:focusin={holdOrder}>
     <div class="box">
-      <ListView bind:this={list} count={contacts.length} getKey={(index) => optionKey[index]} bind:selection>
+      <!-- Rows follow the person, so a press never ends on someone who took over the row -->
+      <ListView
+        bind:this={list}
+        count={contacts.length}
+        items={contacts}
+        getKey={(row) => contacts[row]._id}
+        bind:selection
+      >
         <svelte:fragment slot="category" let:item>
           {#if showCategories}
-            {@const category = categorizedPersons.get(contacts[item]._id)}
-            {#if category !== undefined && (item === 0 || categorizedPersons.get(contacts[item - 1]._id) !== category)}
+            {@const group = personGroups.get(contacts[item]._id)}
+            {#if group !== undefined && (item === 0 || personGroups.get(contacts[item - 1]._id) !== group)}
               <!--Category for first item-->
               {#if item > 0}<div class="menu-separator" />{/if}
               <div class="menu-group__header flex-row-center category-box">
                 <span class="overflow-label">
-                  <Label label={category.label} />
+                  <Label label={group} />
                 </span>
               </div>
             {/if}
