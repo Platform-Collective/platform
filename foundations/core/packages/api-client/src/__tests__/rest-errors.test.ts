@@ -464,27 +464,36 @@ describe('REST HTTP errors', () => {
       }
     )
 
-    it.each(['transport', 'malformed', 500])('does not replay an unknown outcome after %s', async (failure) => {
+    it.each(['transport', 500])('retries an unknown outcome after %s', async (failure) => {
       jest.useFakeTimers()
       const cause = new Error('ordinary mock transport failure')
-      const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const fetch = jest.spyOn(globalThis, 'fetch')
+      fetch.mockImplementationOnce(async () => {
         if (failure === 'transport') throw cause
-        if (failure === 'malformed') return new Response('invalid JSON', { status: 200 })
         return new Response('failure', { status: failure as number })
+      })
+      fetch.mockImplementationOnce(async () => Response.json(ensured))
+      const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+      const result = ensurePerson(client)
+      await jest.runAllTimersAsync()
+
+      await expect(result).resolves.toEqual(ensured)
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(fetch.mock.calls[0][1]?.body).toBe(fetch.mock.calls[1][1]?.body)
+    })
+
+    it('does not replay a malformed successful acknowledgment', async () => {
+      const cause = new Error('ordinary mock body failure')
+      const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        const response = new Response('invalid JSON', { status: 200 })
+        jest.spyOn(response, 'text').mockRejectedValue(cause)
+        return response
       })
       const client = publicApi.createRestClient(endpoint, 'workspace', token)
 
-      const result = ensurePerson(client).catch((error: unknown) => error)
-      await jest.runAllTimersAsync()
-      const error: unknown = await result
-
+      await expect(ensurePerson(client)).rejects.toMatchObject({ httpStatus: 200, outcomeUnknown: true, cause })
       expect(fetch).toHaveBeenCalledTimes(1)
-      expect(error).toBeInstanceOf(publicApi.RestHttpError)
-      expect(error).toMatchObject({
-        httpStatus: failure === 'transport' ? undefined : failure === 'malformed' ? 200 : 500,
-        outcomeUnknown: true
-      })
-      if (failure !== 500) expect(error).toHaveProperty('cause')
     })
   })
 })

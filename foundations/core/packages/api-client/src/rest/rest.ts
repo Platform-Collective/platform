@@ -500,22 +500,38 @@ export class RestClientImpl implements RestClient, BatchClient {
     lastName: string,
     options?: EnsurePersonOptions
   ): Promise<{ uuid: PersonUuid, socialId: PersonId, localPerson: string }> {
-    const { value, status } = await this.v1Write('ensure-person', {
-      socialType,
-      socialValue,
-      firstName,
-      lastName,
-      options
-    })
-    if (
-      !isRecord(value) ||
-      !isIdentifier(value.uuid) ||
-      !isIdentifier(value.socialId) ||
-      !isIdentifier(value.localPerson)
-    ) {
-      throw unknownWriteOutcome(status)
+    let attempts = 0
+    while (true) {
+      attempts++
+      try {
+        const { value, status } = await this.v1Write('ensure-person', {
+          socialType,
+          socialValue,
+          firstName,
+          lastName,
+          options
+        })
+        if (
+          !isRecord(value) ||
+          !isIdentifier(value.uuid) ||
+          !isIdentifier(value.socialId) ||
+          !isIdentifier(value.localPerson)
+        ) {
+          throw unknownWriteOutcome(status)
+        }
+        return { uuid: value.uuid as PersonUuid, socialId: value.socialId as PersonId, localPerson: value.localPerson }
+      } catch (error) {
+        if (
+          !(error instanceof RestHttpError) ||
+          error.outcomeUnknown !== true ||
+          (error.httpStatus !== undefined && error.httpStatus < 500) ||
+          attempts === maxWriteAttempts
+        ) {
+          throw error
+        }
+        await new Promise((resolve) => setTimeout(resolve, Math.pow(2, attempts - 1) * 100))
+      }
     }
-    return { uuid: value.uuid as PersonUuid, socialId: value.socialId as PersonId, localPerson: value.localPerson }
   }
 
   private async v1Write (op: string, data: object): Promise<WriteResponse> {
