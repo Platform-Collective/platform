@@ -458,7 +458,8 @@ describe.each(backends)('bulk write with the database of %s', (name, dbUrl) => {
 
     // The move dialog updates the document first and then all documents below it in one apply.
     const factory = new TxFactory(SOCIAL_ID)
-    await submit(factory.createTxUpdateDoc(DOCUMENT, teamspace, top, { space: otherTeamspace, parent: ROOT }))
+    const target = { space: otherTeamspace, parent: ROOT }
+    await submit(factory.createTxUpdateDoc(DOCUMENT, teamspace, top, target))
     const updates = [child, grandchild].map((id) =>
       factory.createTxUpdateDoc(DOCUMENT, teamspace, id, { space: otherTeamspace })
     )
