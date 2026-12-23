@@ -26,7 +26,7 @@ const CIRCULAR = '[Circular]'
 const REDACTED = '[REDACTED]'
 
 const MAX_ERROR_CAUSE_DEPTH = 4
-const SAFE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,60}$/
+const SAFE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,64}$/
 const SAFE_NAME_PATTERN = /^(?:Error|[A-Za-z][A-Za-z0-9]{0,62}(?:Error|Exception))$/
 
 function readErrorField (error: object, key: string): unknown {
@@ -60,14 +60,32 @@ function safeErrorMessage (code: string | number | undefined): string {
 const MAX_ERROR_MESSAGE_LENGTH = 2048
 const ERROR_URL_PATTERN = /(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/|\/\/|(?<![^\s<>'"(])[^\s<>/?#:@]+:[^\s<>/?#@]+@|(?<![a-z0-9.-])(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|localhost)(?::\d+)?(?=[/?#])|\/[^\s<>?#]*(?=[?#]))[^\s<>]*/gi
 const ERROR_AUTH_PATTERN = /\b(Bearer|Basic)\s+[^\s]+/gi
-const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})\s*[:=]\s*[^\s]+/g
+const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*/g
+const ERROR_VALUE_PATTERN = /^(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"'}\]]+)/
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
+
+function redactErrorAssignments (message: string): string {
+  let result = ''
+  let cursor = 0
+  for (const match of message.matchAll(ERROR_KEY_PATTERN)) {
+    if (match.index < cursor) continue
+    const key = match[1]
+    if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') continue
+    const valueStart = match.index + match[0].length
+    const value = ERROR_VALUE_PATTERN.exec(message.slice(valueStart))?.[0]
+    if (value === undefined) continue
+    const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
+    result += message.slice(cursor, valueStart) + `${quote}${REDACTED}${quote}`
+    cursor = valueStart + value.length
+  }
+  return result + message.slice(cursor)
+}
 
 function sanitizeErrorMessage (message: string): string {
   const bounded = message.length > MAX_ERROR_MESSAGE_LENGTH
     ? message.slice(0, MAX_ERROR_MESSAGE_LENGTH).replace(/\s*\S*$/, '').trimEnd() || '[Truncated]'
     : message
-  return bounded
+  const withoutUrls = bounded
     .replace(ERROR_URL_PATTERN, (url) => {
       const scheme = url.indexOf('://')
       const authorityStart = scheme >= 0 ? scheme + 3 : url.startsWith('//') ? 2 : 0
@@ -80,8 +98,7 @@ function sanitizeErrorMessage (message: string): string {
       return queryOrFragment < 0 ? withoutCredentials : withoutCredentials.slice(0, queryOrFragment)
     })
     .replace(ERROR_AUTH_PATTERN, '$1 [REDACTED]')
-    .replace(ERROR_KEY_PATTERN, (assignment, key: string) => (isSensitiveKey(key) || key.toLowerCase() === 'key') ? `${key}=[REDACTED]` : assignment)
-    .replace(ERROR_JWT_PATTERN, REDACTED)
+  return redactErrorAssignments(withoutUrls).replace(ERROR_JWT_PATTERN, REDACTED)
 }
 
 function errorDetails (error: unknown, seen: Set<object>, depth: number): Record<string, unknown> {
