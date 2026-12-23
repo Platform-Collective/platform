@@ -60,9 +60,10 @@ function queryCalls (queries: Array<ReturnType<typeof createQueryDouble>>): Quer
   return queries.flatMap(({ queryFn }) => queryFn.mock.calls) as QueryCall[]
 }
 
-function blockFor (controller: ActivityRepliesController, message: ActivityMessage): NonNullable<
-  ReturnType<ActivityRepliesController['getBlock']>
-> {
+function blockFor (
+  controller: ActivityRepliesController,
+  message: ActivityMessage
+): NonNullable<ReturnType<ActivityRepliesController['getBlock']>> {
   const block = controller.getBlock(message)
   if (block === undefined) throw new Error(`Missing reply block for ${message._id}`)
   return block
