@@ -223,9 +223,10 @@
     }
   }
 
-  function setLastOpened(id: Ref<FilteredView>): void {
+  function setLastOpened(id: Ref<FilteredView> | undefined): void {
     try {
-      sessionStorage.setItem(LAST_OPENED_KEY, id)
+      if (id === undefined) sessionStorage.removeItem(LAST_OPENED_KEY)
+      else sessionStorage.setItem(LAST_OPENED_KEY, id)
     } catch {
       // Storage unavailable: the view is still selected until the next reload.
     }
@@ -253,8 +254,8 @@
       if (target !== undefined) void load(target, currentRequest).catch(Analytics.handleError)
     }
     if (fallback) {
+      setLastOpened(undefined)
       // Changing the route lets FilterButton restore and edit the ordinary draft.
-      setFilters([])
       const query = { ...loc.query }
       delete query.filterViewId
       navigate({ ...loc, query }, true)
