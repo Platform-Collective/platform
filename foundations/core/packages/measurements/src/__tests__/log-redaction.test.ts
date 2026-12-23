@@ -335,6 +335,24 @@ describe('getSafeErrorDetails', () => {
 })
 
 describe('error formatter review regressions', () => {
+  it('masks sensitive assignments after prefixes and preserves ordinary values', () => {
+    const inputs = [
+      'Error: password=example',
+      'Error: client_secret=example',
+      'a: b: token=x',
+      'Error: password= example',
+      'Error: "password=example"',
+      'Error: {"password":"example"}'
+    ]
+    for (const input of inputs) {
+      for (const error of [new Error(input), new Error('outer', { cause: input }), input]) {
+        expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('example')
+        expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('token=x')
+      }
+    }
+    expect(getSafeErrorDetails('Error: port: 3000').message).toContain('port: 3000')
+    expect(getSafeErrorDetails({ code: `HTTP_${'A'.repeat(60)}` }).code).toBe(`HTTP_${'A'.repeat(60)}`)
+  })
   it('omits an incomplete trailing token at the message limit', () => {
     const prefix = 'Request failed ' + ' '.repeat(2020)
     for (const token of ['https://user:private@example.com/path', 'eyJhbGci.eyJwYXlsb2Fk.signature']) {

@@ -48,3 +48,21 @@ test('error formatter review regressions', () => {
   assert.equal(getSafeErrorDetails({ code: 'bad-code' }).code, undefined)
   assert.equal(getSafeErrorDetails({ code: 'A'.repeat(65) }).code, undefined)
 })
+
+test('prefixed assignments are masked in messages, causes and thrown strings', () => {
+  const inputs = [
+    'Error: password=example',
+    'Error: client_secret=example',
+    'a: b: token=x',
+    'Error: password= example',
+    'Error: "password=example"',
+    'Error: {"password":"example"}'
+  ]
+  for (const input of inputs) {
+    for (const error of [new Error(input), new Error('outer', { cause: input }), input]) {
+      assert.doesNotMatch(JSON.stringify(getSafeErrorDetails(error)), /example|token=x/)
+    }
+  }
+  assert.match(getSafeErrorDetails('Error: port: 3000').message, /port: 3000/)
+  assert.equal(getSafeErrorDetails({ code: `HTTP_${'A'.repeat(60)}` }).code, `HTTP_${'A'.repeat(60)}`)
+})
