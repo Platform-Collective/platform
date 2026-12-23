@@ -76,6 +76,21 @@ export function workloadIssuesQuery (
   return query
 }
 
+const WORKLOAD_ISSUE_PROJECTION: FindOptions<Issue>['projection'] = {
+  _id: 1,
+  _class: 1,
+  space: 1,
+  status: 1,
+  assignee: 1,
+  estimation: 1,
+  reportedTime: 1,
+  startDate: 1,
+  dueDate: 1,
+  parents: 1,
+  identifier: 1,
+  title: 1
+}
+
 /**
  * Ids of the statuses that close an issue. The rule is the one of `calculateWorkload`: the category is "won" or
  * "lost". An issue with any other status is asked for; an issue with a status that is not known stays open there.
@@ -227,7 +242,8 @@ export class WorkloadDataStore {
       workloadIssuesQuery(this.scope, closedStatuses(this.statuses)),
       (res) => {
         this.issues = res
-      }
+      },
+      { projection: WORKLOAD_ISSUE_PROJECTION }
     )
   }
 
@@ -235,18 +251,24 @@ export class WorkloadDataStore {
     slot: Slot,
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
-    receive: (result: FindResult<T>) => void
+    receive: (result: FindResult<T>) => void,
+    options?: FindOptions<T>
   ): void {
     const target = this.q[slot]
     target.unsubscribe()
     const token = ++this.token[slot]
     this.answered[slot] = false
-    target.query(_class, query, (result) => {
-      if (token !== this.token[slot]) return
-      this.answered[slot] = true
-      receive(result)
-      this.publish()
-    })
+    target.query(
+      _class,
+      query,
+      (result) => {
+        if (token !== this.token[slot]) return
+        this.answered[slot] = true
+        receive(result)
+        this.publish()
+      },
+      options
+    )
   }
 
   /** Ends the query of a slot; nothing of it is pending after that. */

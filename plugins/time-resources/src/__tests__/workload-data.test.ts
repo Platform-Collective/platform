@@ -207,6 +207,30 @@ describe('WorkloadDataStore', () => {
     expect(server.asked(ANNA, tracker.class.Issue)).toEqual([{ space: { $in: [P1, P2] } }])
   })
 
+  it('loads only the issue fields used by the calculation and the list', async () => {
+    const server = new FakeServer()
+    server.projects.push(project(P1, [ANNA]))
+    opened(server, ANNA, [P1])
+    await settle()
+
+    expect(server.calls.find((call) => call._class === tracker.class.Issue)?.options).toEqual({
+      projection: {
+        _id: 1,
+        _class: 1,
+        space: 1,
+        status: 1,
+        assignee: 1,
+        estimation: 1,
+        reportedTime: 1,
+        startDate: 1,
+        dueDate: 1,
+        parents: 1,
+        identifier: 1,
+        title: 1
+      }
+    })
+  })
+
   it('reports loading until every query has answered', async () => {
     const server = new FakeServer()
     server.projects.push(project(P1, [ANNA]))

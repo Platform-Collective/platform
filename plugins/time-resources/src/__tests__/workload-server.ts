@@ -6,6 +6,7 @@ import core, {
   type Class,
   type Doc,
   type DocumentQuery,
+  type FindOptions,
   type FindResult,
   type Ref,
   type Space
@@ -43,6 +44,7 @@ export interface Call {
   account: AccountUuid
   _class: Ref<Class<Doc>>
   query: DocumentQuery<Doc>
+  options?: FindOptions<Doc>
 }
 
 export interface Subscription {
@@ -137,7 +139,7 @@ export class FakeServer {
   /** A client that asks this server, with the interface the store uses. */
   client (account: FakeAccount): WorkloadQuery {
     const mine: Subscription[] = []
-    const query: WorkloadQuery['query'] = (_class, query, callback) => {
+    const query: WorkloadQuery['query'] = (_class, query, callback, options) => {
       const subscription: Subscription = {
         account,
         _class,
@@ -147,7 +149,12 @@ export class FakeServer {
       }
       mine.push(subscription)
       this.subscriptions.push(subscription)
-      this.calls.push({ account: account.uuid, _class: subscription._class, query: subscription.query })
+      this.calls.push({
+        account: account.uuid,
+        _class: subscription._class,
+        query: subscription.query,
+        options: options as FindOptions<Doc> | undefined
+      })
       this.deliver(subscription)
       return true
     }
