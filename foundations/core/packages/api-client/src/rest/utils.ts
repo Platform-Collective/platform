@@ -36,7 +36,7 @@ export class RateLimitError extends RestHttpError {
     retryAfterMs: number,
     readonly deadlineExceeded: boolean
   ) {
-    super(429, 'rate-limit')
+    super(429)
     this.retryAfterMs = retryAfterMs
     this.rejectedBeforeWrite = true
   }

@@ -392,7 +392,7 @@ describe('REST HTTP errors', () => {
 
     expect(failure).toHaveProperty('httpStatus', 429)
     expect(failure).toBeInstanceOf(Reflect.get(publicApi, 'RestHttpError'))
-    expect((failure as Error).message).toBe('rate-limit')
+    expect((failure as Error).message).toBe('HTTP error 429')
     expect(failure).toHaveProperty('retryAfterMs', 100)
     expect(failure).toHaveProperty('rejectedBeforeWrite', true)
     expect(log).not.toHaveBeenCalled()
