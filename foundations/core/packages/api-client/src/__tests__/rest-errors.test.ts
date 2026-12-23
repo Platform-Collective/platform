@@ -515,6 +515,22 @@ describe('REST HTTP errors', () => {
       expect(error).toMatchObject({ httpStatus: 429, rejectedBeforeWrite: true })
     })
 
+    it('preserves an earlier unknown outcome when the final response is 429', async () => {
+      jest.useFakeTimers()
+      const fetch = jest.spyOn(globalThis, 'fetch')
+      fetch.mockImplementationOnce(async () => new Response('failure', { status: 503 }))
+      fetch.mockImplementation(
+        async () => new Response('rate limited', { status: 429, headers: { 'Retry-After-ms': '100' } })
+      )
+      const client = publicApi.createRestClient(endpoint, 'workspace', token)
+
+      const result = ensurePerson(client).catch((error: unknown) => error)
+      await jest.runAllTimersAsync()
+      const error: unknown = await result
+
+      expect(error).toMatchObject({ httpStatus: 429, rejectedBeforeWrite: true, outcomeUnknown: true })
+    })
+
     it.each([null, {}, { uuid: 'person-uuid', socialId: 'social-id' }])(
       'rejects incomplete ensurePerson acknowledgments without replay (%j)',
       async (result) => {
