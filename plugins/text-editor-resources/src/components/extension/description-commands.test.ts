@@ -1,9 +1,11 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
-import { inlineCommandsConfig } from '../extensions'
+import { type InlineCommandId, inlineCommandsConfig } from '../extensions'
 import { type InlineCommandsOptions } from './inlineCommands'
 
 jest.mock('@hcengineering/text-editor', () => ({
@@ -23,6 +25,17 @@ function descriptionConfig (): Partial<InlineCommandsOptions> {
     ) => Partial<InlineCommandsOptions>
   }
   return extensions.styledTextBoxInlineCommandsConfig?.(jest.fn(), { enableTodoList: false, canAttach: true }) ?? {}
+}
+
+function commentConfig (componentPath: string): Partial<InlineCommandsOptions> {
+  const source = readFileSync(join(__dirname, componentPath), 'utf8')
+  const field = source.match(/<AttachmentStyledBox\s[\s\S]*?>/)?.[0] ?? ''
+  const exclusions = field.match(/excludedCommands=\{(\[[^\]]*\])\}/)?.[1] ?? ''
+  const excludedCommands = Array.from(
+    exclusions.matchAll(/['"]([a-z0-9-]+)['"]/g),
+    (match) => match[1] as InlineCommandId
+  )
+  return inlineCommandsConfig(jest.fn(), excludedCommands)
 }
 
 let editor: Editor
@@ -46,6 +59,19 @@ it('offers and executes H1 in description fields', async () => {
 
 it('keeps H1 hidden and blocked with compact exclusions', async () => {
   const config = inlineCommandsConfig(jest.fn(), ['heading-1'])
+  const items = await config.suggestion?.items?.({ editor, query: '' })
+  expect(items?.map((item) => item.id)).not.toContain('heading-1')
+
+  config.suggestion?.command?.({ editor, range: { from: 1, to: 9 }, props: { id: 'heading-1' } })
+  expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+  expect(editor.state.doc.textContent).toBe('/Heading')
+})
+
+it.each([
+  ['application comment', '../../../../recruit-resources/src/components/CreateApplication.svelte'],
+  ['thread comment', '../../../../card-resources/src/components/NewCardForm.svelte']
+])('hides and blocks H1 using the %s field configuration', async (_name, componentPath) => {
+  const config = commentConfig(componentPath)
   const items = await config.suggestion?.items?.({ editor, query: '' })
   expect(items?.map((item) => item.id)).not.toContain('heading-1')
 
