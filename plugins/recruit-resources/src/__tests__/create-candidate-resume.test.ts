@@ -299,10 +299,11 @@ it.each(['this', 'another'])('does not break a save when %s window discards the 
 it.each(['confirmed', 'denied', 'conflict'])(
   'keeps changes made after reopening when the late answer is %s',
   async (late) => {
-    if (late === 'conflict')
-      {await openDialog(openWindow())
+    if (late === 'conflict') {
+      await openDialog(openWindow())
         .save('lost')
-        .catch(() => {})}
+        .catch(() => {})
+    }
     const finish = await pause(holdAnswer, async () => {
       await dialog.save(late === 'denied' ? 'denied' : 'confirmed')
     })
