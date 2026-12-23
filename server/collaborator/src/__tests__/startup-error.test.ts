@@ -80,7 +80,7 @@ it('sanitizes process error handlers after startup', async () => {
       expect(handler).toBeDefined()
       handler?.(new Error('Failure at https://user:synthetic-secret@example.com/path?token=synthetic-secret'))
     }
-    expect(output.join('\n')).toContain('Failure at example.com/path')
+    expect(output.join('\n')).toContain('Failure at https://example.com/path')
     expect(output.join('\n')).not.toContain('synthetic-secret')
   } finally {
     if (previousStorage === undefined) delete process.env.STORAGE_CONFIG
