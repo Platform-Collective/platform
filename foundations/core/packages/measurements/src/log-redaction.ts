@@ -263,11 +263,10 @@ function safeErrorMessage (code: string | number | undefined): string {
 }
 
 const MAX_ERROR_MESSAGE_LENGTH = 2048
-const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*/g
+const ERROR_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{0,80})(?:["'])?\s*[:=]\s*("(?:\\.|[^"\\])*(")?|'(?:\\.|[^'\\])*(')?|\S+)/g
 const ERROR_AUTH_PATTERN = /\b(?:Bearer|Basic)\s+([^\s]+)/gi
 const ERROR_JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
 type Redaction = [number, number, boolean]
-const ERROR_VALUE_PATTERN = /"(?:\\.|[^"\\])*(")?|'(?:\\.|[^'\\])*(')?|\S+/y
 function sanitizeErrorMessage (message: string): string {
   const text =
     message.length > MAX_ERROR_MESSAGE_LENGTH
@@ -277,23 +276,17 @@ function sanitizeErrorMessage (message: string): string {
           .trimEnd() || '[Truncated]'
       : message
   const ranges: Redaction[] = []
-  let previousEnd = 0
   for (const match of text.matchAll(ERROR_KEY_PATTERN)) {
     const key = match[1]
     if (!isSensitiveKey(key) && key.toLowerCase() !== 'key') continue
-    let start = match.index + match[0].length
-    if (start >= text.length || start < previousEnd) continue
+    const value = match[2]
+    let start = match.index + match[0].length - value.length
     if (/(?:authorization|cookie)$/.test(key.toLowerCase().replace(/[-_.]/g, ''))) {
       const lineEnd = text.indexOf('\n', start)
-      previousEnd = lineEnd < 0 ? text.length : lineEnd
-      ranges.push([start, previousEnd, false])
+      ranges.push([start, lineEnd < 0 ? text.length : lineEnd, false])
     } else {
-      ERROR_VALUE_PATTERN.lastIndex = start
-      const value = ERROR_VALUE_PATTERN.exec(text)
-      if (value === null) continue
-      previousEnd = ERROR_VALUE_PATTERN.lastIndex
-      if (text[start] === '"' || text[start] === "'") start++
-      const end = previousEnd - (value[1] !== undefined || value[2] !== undefined ? 1 : 0)
+      if (value[0] === '"' || value[0] === "'") start++
+      const end = match.index + match[0].length - (match[3] || match[4] ? 1 : 0)
       if (end > start) ranges.push([start, end, false])
     }
   }
