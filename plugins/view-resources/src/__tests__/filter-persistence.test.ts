@@ -160,6 +160,24 @@ describe('filter persistence', () => {
     expect(storage.getItem(key)).toBe(JSON.stringify(filters))
   })
 
+  it('restores the browser draft when a saved-view edit is reverted', () => {
+    const draft = [{ ...filters[0], value: ['draft'] }]
+    const intermediate = [{ ...filters[0], value: ['intermediate'] }]
+    const storage = createStorage()
+    storage.setItem(key, JSON.stringify(draft))
+    const persistence = createFilterPersistence(storage, jest.fn())
+    persistence.load(key, true)
+    persistence.save(key, intermediate, false)
+    expect(storage.getItem(key)).toBe(JSON.stringify(intermediate))
+
+    persistence.revert(key)
+    expect(storage.getItem(key)).toBe(JSON.stringify(draft))
+
+    const restore = jest.fn()
+    createFilterPersistence(storage, restore).load(key, false)
+    expect(restore).toHaveBeenLastCalledWith(draft)
+  })
+
   it('restores the draft when leaving a saved view within the same application and class', () => {
     const storage = createStorage()
     storage.setItem(key, JSON.stringify(filters))

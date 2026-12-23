@@ -321,4 +321,40 @@ describe('view filter drafts', () => {
     await Promise.resolve()
     expect(restore).toHaveBeenLastCalledWith(priority)
   })
+
+  it.each([
+    { timing: 'before the write delay', elapsed: 0 },
+    { timing: 'after the write delay', elapsed: 500 }
+  ])('restores the ordinary draft when a saved-view edit is reverted $timing', async ({ elapsed }) => {
+    jest.useFakeTimers()
+    try {
+      const intermediate = [{ ...saved[0], value: ['medium'] }]
+      const values = new Map<string, string>([[scope.key, JSON.stringify(priority)]])
+      const storage = {
+        read: jest.fn(async ({ key }: { key: string }) => values.get(key)),
+        write: jest.fn(async ({ key }: { key: string }, value: string) => {
+          values.set(key, value)
+        })
+      }
+      const draft = createViewFilterDraft(storage, jest.fn(), jest.fn())
+      draft.enter(scope, true)
+      await Promise.resolve()
+      draft.edit(scope.key, intermediate)
+      jest.advanceTimersByTime(elapsed)
+      expect(values.get(scope.key)).toBe(JSON.stringify(elapsed === 0 ? priority : intermediate))
+
+      draft.revert(scope.key)
+      draft.dispose()
+      jest.runOnlyPendingTimers()
+      await Promise.resolve()
+      expect(values.get(scope.key)).toBe(JSON.stringify(priority))
+
+      const restore = jest.fn()
+      createViewFilterDraft(storage, restore, jest.fn()).enter(scope, false)
+      await Promise.resolve()
+      expect(restore).toHaveBeenLastCalledWith(priority)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
 })

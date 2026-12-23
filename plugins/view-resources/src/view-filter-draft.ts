@@ -50,6 +50,9 @@ interface Visit {
   scope: ViewFilterScope
   savedView: boolean
   override?: Filter[]
+  original?: Promise<string | undefined | null>
+  edited: boolean
+  written: boolean
 }
 
 const WRITE_DELAY_MS = 500
@@ -69,6 +72,7 @@ export function createViewFilterDraft (
 ): {
   enter: (scope: ViewFilterScope, savedView: boolean, override?: Filter[]) => void
   edit: (key: string, filters: Filter[]) => void
+  revert: (key: string) => void
   dispose: () => void
 } {
   let visit: Visit | undefined
@@ -90,6 +94,7 @@ export function createViewFilterDraft (
     const { scope, value, timer } = scheduled
     scheduled = undefined
     clearTimeout(timer)
+    if (visit?.savedView === true && visit.scope.key === scope.key) visit.written = true
     write(scope, value)
   }
 
@@ -106,11 +111,24 @@ export function createViewFilterDraft (
       if (visit?.scope.key === scope.key && visit.override === override && override !== undefined) return
       // Queue the old visit's write before a later visit can read the same scope.
       flush()
-      const current = { scope, savedView, override }
+      const current = { scope, savedView, override, edited: false, written: false }
       visit = current
       pending = undefined
       setLoading(!savedView && override === undefined)
-      if (savedView && override === undefined) return
+      if (savedView && override === undefined) {
+        try {
+          current.original = storage.read(scope).then(
+            (value) => value,
+            (error: unknown) => {
+              reportError(error)
+              return null
+            }
+          )
+        } catch (error) {
+          reportError(error)
+        }
+        return
+      }
       restore(override ?? [])
       if (override !== undefined) return
       pending = current
@@ -133,11 +151,13 @@ export function createViewFilterDraft (
       if (visit?.scope.key !== key) return
       pending = undefined
       setLoading(false)
+      visit.edited = true
       try {
         const value = JSON.stringify(filters)
         clearTimeout(scheduled?.timer)
         scheduled = undefined
         if (filters.length === 0) {
+          visit.written = true
           write(visit.scope, value)
         } else {
           scheduled = { scope: visit.scope, value, timer: setTimeout(flush, WRITE_DELAY_MS) }
@@ -145,6 +165,18 @@ export function createViewFilterDraft (
       } catch (error) {
         reportError(error)
       }
+    },
+    revert (key) {
+      const current = visit
+      if (current?.scope.key !== key || !current.savedView || !current.edited) return
+      current.edited = false
+      clearTimeout(scheduled?.timer)
+      scheduled = undefined
+      if (!current.written) return
+      current.written = false
+      void current.original?.then((value) => {
+        if (value !== null) write(current.scope, value ?? '[]')
+      })
     },
     dispose () {
       eventWindow?.removeEventListener('pagehide', flush)

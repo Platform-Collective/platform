@@ -15,6 +15,7 @@ type FilterStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' 
 export interface FilterPersistence {
   load: (key: string, savedView: boolean, override?: Filter[], location?: string) => void
   save: (key: string, filters: Filter[], savedView: boolean) => void
+  revert: (key: string) => void
 }
 
 function trimFilterDrafts (storage: FilterStorage, activeKey: string): void {
@@ -38,14 +39,34 @@ export function createFilterPersistence (
   let activeLocation: string | undefined
   let restoring = false
   let navigationFilters: Filter[] | undefined
+  let savedDraft: { value: string | null, modified: boolean } | undefined
+
+  function rememberDraft (key: string): void {
+    try {
+      savedDraft = { value: storage.getItem(key), modified: false }
+    } catch {
+      savedDraft = undefined
+    }
+  }
 
   return {
     load (key, savedView, override, location = key) {
-      if (activeKey === key && activeLocation === location && override === undefined) return
+      if (activeKey === key && activeLocation === location && override === undefined) {
+        if (savedView) {
+          if (savedDraft === undefined) rememberDraft(key)
+        } else {
+          savedDraft = undefined
+        }
+        return
+      }
       activeKey = key
       activeLocation = location
       navigationFilters = override
-      if (savedView && override === undefined) return
+      savedDraft = undefined
+      if (savedView && override === undefined) {
+        rememberDraft(key)
+        return
+      }
 
       let filters: Filter[] = []
       try {
@@ -67,12 +88,24 @@ export function createFilterPersistence (
       // Location changes can arrive before the component restores its new filters.
       if (restoring || key !== activeKey || savedView || filters === navigationFilters) return
       navigationFilters = undefined
+      if (savedDraft !== undefined) savedDraft.modified = true
       try {
         if (filters.length === 0) storage.removeItem(key)
         else {
           storage.setItem(key, JSON.stringify(filters))
           trimFilterDrafts(storage, key)
         }
+      } catch {
+        // Filtering still works when storage is unavailable or its quota is exceeded.
+      }
+    },
+    revert (key) {
+      if (key !== activeKey || savedDraft?.modified !== true) return
+      const value = savedDraft.value
+      savedDraft.modified = false
+      try {
+        if (value === null) storage.removeItem(key)
+        else storage.setItem(key, value)
       } catch {
         // Filtering still works when storage is unavailable or its quota is exceeded.
       }

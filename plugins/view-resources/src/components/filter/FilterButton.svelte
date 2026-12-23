@@ -84,9 +84,15 @@
   onDestroy(
     onFilterEdit((filters) => {
       if (_class === undefined) return
-      if (isUnchangedSavedView($selectedFilterStore, $resolvedLocationStore, filters)) return
-      legacy?.save(getFilterKey(_class), filters, false)
-      draft?.edit(viewFilterKey($resolvedLocationStore, _class, space, draftView), filters)
+      const legacyKey = getFilterKey(_class)
+      const draftKey = viewFilterKey($resolvedLocationStore, _class, space, draftView)
+      if (isUnchangedSavedView($selectedFilterStore, $resolvedLocationStore, filters)) {
+        legacy?.revert(legacyKey)
+        draft?.revert(draftKey)
+        return
+      }
+      legacy?.save(legacyKey, filters, false)
+      draft?.edit(draftKey, filters)
     })
   )
   onDestroy(() => draft?.dispose())
