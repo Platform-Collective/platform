@@ -17,15 +17,15 @@ export function buildCustomSortBranches<T> (
       const q = selector.query as SortQuerySelector<T>
       const field = { $ifNull: [`$${key}`, null] }
       if (q.$in !== undefined) {
-        return { case: { $in: [field, q.$in] }, then: selector.index }
+        return { case: { $in: [field, { $literal: q.$in }] }, then: selector.index }
       }
       if (q.$nin !== undefined) {
-        return { case: { $not: [{ $in: [field, q.$nin] }] }, then: selector.index }
+        return { case: { $not: [{ $in: [field, { $literal: q.$nin }] }] }, then: selector.index }
       }
       if (q.$ne !== undefined) {
-        return { case: { $ne: [field, q.$ne] }, then: selector.index }
+        return { case: { $ne: [field, { $literal: q.$ne }] }, then: selector.index }
       }
     }
-    return { case: { $eq: [`$${key}`, selector.query] }, then: selector.index }
+    return { case: { $eq: [`$${key}`, { $literal: selector.query }] }, then: selector.index }
   })
 }

@@ -11,7 +11,12 @@ describe('Mongo custom sorting', () => {
     }
 
     expect(buildCustomSortBranches(rules, 'status')).toEqual([
-      { case: { $not: [{ $in: [{ $ifNull: ['$status', null] }, ['archived', 'deleted']] }] }, then: 0 }
+      {
+        case: {
+          $not: [{ $in: [{ $ifNull: ['$status', null] }, { $literal: ['archived', 'deleted'] }] }]
+        },
+        then: 0
+      }
     ])
   })
 
@@ -26,8 +31,8 @@ describe('Mongo custom sorting', () => {
     const field = { $ifNull: ['$status', null] }
 
     expect(buildCustomSortBranches(rules, 'status')).toEqual([
-      { case: { $not: [{ $in: [field, [null, 'archived']] }] }, then: 0 },
-      { case: { $ne: [field, null] }, then: 1 }
+      { case: { $not: [{ $in: [field, { $literal: [null, 'archived'] }] }] }, then: 0 },
+      { case: { $ne: [field, { $literal: null }] }, then: 1 }
     ])
   })
 
@@ -38,7 +43,29 @@ describe('Mongo custom sorting', () => {
     }
     const field = { $ifNull: ['$status', null] }
 
-    expect(buildCustomSortBranches(rules, 'status')).toEqual([{ case: { $in: [field, [null]] }, then: 0 }])
+    expect(buildCustomSortBranches(rules, 'status')).toEqual([
+      { case: { $in: [field, { $literal: [null] }] }, then: 0 }
+    ])
+  })
+
+  it('quotes constant operands with dollar-prefixed values as literals', () => {
+    const rules: SortingRules<string> = {
+      order: SortingOrder.Ascending,
+      cases: [
+        { query: { $in: ['$name'] }, index: 0 },
+        { query: { $nin: ['$name'] }, index: 1 },
+        { query: { $ne: '$name' }, index: 2 },
+        { query: '$name', index: 3 }
+      ]
+    }
+    const field = { $ifNull: ['$status', null] }
+
+    expect(buildCustomSortBranches(rules, 'status')).toEqual([
+      { case: { $in: [field, { $literal: ['$name'] }] }, then: 0 },
+      { case: { $not: [{ $in: [field, { $literal: ['$name'] }] }] }, then: 1 },
+      { case: { $ne: [field, { $literal: '$name' }] }, then: 2 },
+      { case: { $eq: ['$status', { $literal: '$name' }] }, then: 3 }
+    ])
   })
 
   it('builds aggregation expressions for inclusion and null or missing values', () => {
@@ -51,7 +78,7 @@ describe('Mongo custom sorting', () => {
     }
 
     expect(buildCustomSortBranches(rules, 'status')).toEqual([
-      { case: { $in: [{ $ifNull: ['$status', null] }, ['open', 'active']] }, then: 0 },
+      { case: { $in: [{ $ifNull: ['$status', null] }, { $literal: ['open', 'active'] }] }, then: 0 },
       {
         case: { $or: [{ $eq: ['$status', null] }, { $eq: [{ $type: '$status' }, 'missing'] }] },
         then: 1
