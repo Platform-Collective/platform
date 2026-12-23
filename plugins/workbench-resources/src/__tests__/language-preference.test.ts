@@ -7,6 +7,14 @@ import { syncLanguagePreference } from '../language-preference'
 
 jest.mock('@hcengineering/account-client', () => ({ getClient: jest.fn() }))
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
+jest.mock('@hcengineering/login', () => ({
+  __esModule: true,
+  default: { metadata: { AccountsUrl: 'login:metadata:AccountsUrl' } }
+}))
+jest.mock('@hcengineering/presentation', () => ({
+  __esModule: true,
+  default: { metadata: { Token: 'presentation:metadata:Token' } }
+}))
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
   getMetadata: jest.fn()
