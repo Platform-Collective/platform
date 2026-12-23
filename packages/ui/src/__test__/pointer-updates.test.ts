@@ -13,6 +13,9 @@ type Attractor = (op: () => void, diff?: number) => (event: MouseEvent) => void
 
 describe('mouseAttractor', () => {
   const runtime = componentRuntime()
+  runtime.modules.set('@hcengineering/core', {})
+  runtime.modules.set('@hcengineering/platform', {})
+  runtime.modules.set('autolinker', { default: {} })
   runtime.modules.set('.', {})
   runtime.modules.set('..', { default: {} })
   runtime.modules.set('./components/RootStatusComponent.svelte', { default: undefined })
@@ -97,6 +100,7 @@ describe('tooltips and the rest of the page', () => {
   it('reports a tooltip to the tooltips and not to the popups', () => {
     const runtime = componentRuntime()
     runtime.modules.set('@hcengineering/analytics', { Analytics: {} })
+    runtime.modules.set('@hcengineering/platform', {})
     runtime.modules.set('./overlay', { setOverlayPopupReconciler: () => {} })
     const { modalStore } = runtime.load(resolve(source, 'modals.ts')) as {
       modalStore: { set: (value: unknown[]) => void, update: (change: (value: unknown[]) => unknown[]) => void }
