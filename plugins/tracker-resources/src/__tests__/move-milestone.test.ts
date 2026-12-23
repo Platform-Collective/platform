@@ -555,7 +555,11 @@ it('keeps Move disabled until the issues finish loading', async () => {
   const loading = new Promise<void>((resolve) => {
     finish = resolve
   })
-  const dialog = await openMove([release, firstRelease], { load: async () => await loading })
+  const dialog = await openMove([release, firstRelease], {
+    load: async () => {
+      await loading
+    }
+  })
   await dialog.selectProject('first')
 
   expect(dialog.canSave()).toBe(false)
