@@ -101,7 +101,7 @@ export function createViewFilterDraft (
       )
     } catch (error) {
       reportError(error)
-      return Promise.resolve(null)
+      return null
     }
   }
 
