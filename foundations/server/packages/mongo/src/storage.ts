@@ -50,6 +50,7 @@ import core, {
   type QueryUpdate,
   type Ref,
   type ReverseLookups,
+  type SortQuerySelector,
   type SortingQuery,
   type SortingRules,
   type StorageIterator,
@@ -91,7 +92,6 @@ import {
 import { readBoundedCursor } from './bounded-read'
 import { isSupportedCombination, splitAtCombinedUpdates, toMongoUpdate } from './combined-update'
 import { DBCollectionHelper, getMongoClient, getWorkspaceMongoDB, type MongoClientReference } from './utils'
-import { buildCustomSortBranches } from './custom-sort'
 
 function translateDoc (doc: Doc, hash: string): Doc {
   return { ...doc, '%hash%': hash } as any
@@ -1875,7 +1875,21 @@ function fillCustomSort<T extends Doc> (
   options: FindOptions<Doc>,
   _key: string
 ): void {
-  const branches = buildCustomSortBranches(rules, key)
+  const branches = rules.cases.map((selector) => {
+    if (typeof selector.query === 'object') {
+      const q = selector.query as SortQuerySelector<T>
+      if (q.$in !== undefined) {
+        return { case: { $in: { [key]: q.$in } }, then: selector.index }
+      }
+      if (q.$nin !== undefined) {
+        return { case: { $nin: { [key]: q.$in } }, then: selector.index }
+      }
+      if (q.$ne !== undefined) {
+        return { case: { $ne: [`$${key}`, q.$ne] }, then: selector.index }
+      }
+    }
+    return { case: { $eq: [`$${key}`, selector.query] }, then: selector.index }
+  })
   pipeline.push({
     $addFields: {
       [`sort_${key}`]: {
