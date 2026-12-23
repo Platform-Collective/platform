@@ -13,7 +13,6 @@
 // limitations under the License.
 //
 
-import { RestHttpError } from '@hcengineering/api-client'
 import cardPlugin, { Card } from '@hcengineering/card'
 import { CreateMessageEvent, MessageEventType } from '@hcengineering/communication-sdk-types'
 import { ActivityProcess, ActivityUpdateType, MessageType } from '@hcengineering/communication-types'
@@ -38,7 +37,6 @@ import { getResource } from '@hcengineering/platform'
 import process, {
   Execution,
   ExecutionError,
-  ExecutionLog,
   ExecutionLogAction,
   ExecutionStatus,
   isUpdateTx,
@@ -73,10 +71,6 @@ const activeExecutions = new Set<Ref<Execution>>()
 const processedMessages = new Map<string, number>()
 const MAX_PROCESSED_MESSAGES = 1000
 
-function isUnknownWriteOutcome (error: unknown): error is RestHttpError {
-  return error instanceof RestHttpError && error.outcomeUnknown === true
-}
-
 export async function messageHandler (record: ProcessMessage, ws: WorkspaceUuid, ctx: MeasureContext): Promise<void> {
   if (record.account === core.account.ConfigUser) return
   if (record._id !== undefined) {
@@ -101,7 +95,6 @@ export async function messageHandler (record: ProcessMessage, ws: WorkspaceUuid,
         collaboratorFactory: () => createCollaboratorClient(ws),
         cache: new Map<string, any>(),
         messageContext: record.context,
-        messageId: record._id,
         workspace: ws,
         modifiedBy: record.account,
         modifiedOn: record.createdOn
@@ -122,10 +115,6 @@ export async function messageHandler (record: ProcessMessage, ws: WorkspaceUuid,
     }
   } catch (error) {
     ctx.error('Error processing event', { error, ws, record })
-    if (isUnknownWriteOutcome(error)) {
-      if (record._id !== undefined) processedMessages.delete(record._id)
-      throw error
-    }
   }
 }
 
@@ -289,7 +278,6 @@ async function executeResultSet (
     const res = await f(params, execution, control, undefined)
     return res
   } catch (err) {
-    if (isUnknownWriteOutcome(err)) throw err
     if (err instanceof ProcessError) {
       if (err.shouldLog) {
         control.ctx.error(err.message, { props: err.props })
@@ -386,13 +374,12 @@ async function execute (execution: Execution, transition: Transition, control: P
       execution: execution._id,
       transition: transition._id
     })
-    if (isUnknownWriteOutcome(err)) throw err
   } finally {
     activeExecutions.delete(execution._id)
   }
 }
 
-export async function executeTransition (
+async function executeTransition (
   execution: Execution,
   _transition: Transition,
   control: ProcessControl
@@ -414,22 +401,6 @@ export async function executeTransition (
       await control.client.update(execution, { error: [error] })
       return
     }
-    const client = control.client
-    const executionLogId =
-      control.messageId !== undefined
-        ? (`${control.messageId}_${execution._id}_${transition._id}_${deep}` as Ref<ExecutionLog>)
-        : undefined
-    if (
-      executionLogId !== undefined &&
-      (await client.findOne(process.class.ExecutionLog, { _id: executionLogId })) !== undefined
-    ) {
-      control.ctx.info('Skipping transition already processed for message', {
-        execution: execution._id,
-        transition: transition._id,
-        messageId: control.messageId
-      })
-      break
-    }
     const trigger = control.client.getModel().findObject(transition.trigger)
     if (trigger === undefined) return
     const rollback: Tx[] = []
@@ -439,6 +410,7 @@ export async function executeTransition (
     if (triggerRollback !== undefined) {
       rollback.push(triggerRollback)
     }
+    const client = control.client
     const res: Tx[] = []
     const _process = client.getModel().findObject(execution.process)
     if (_process === undefined) return
@@ -531,18 +503,13 @@ export async function executeTransition (
     executionUpdate.rollback = execution.rollback.length > 30 ? execution.rollback.slice(-30) : execution.rollback
     res.push(client.txFactory.createTxUpdateDoc(execution._class, execution.space, execution._id, executionUpdate))
     res.push(
-      client.txFactory.createTxCreateDoc(
-        process.class.ExecutionLog,
-        execution.space,
-        {
-          execution: execution._id,
-          process: execution.process,
-          card: execution.card,
-          transition: transition._id,
-          action: transition.from === null ? ExecutionLogAction.Started : ExecutionLogAction.Transition
-        },
-        executionLogId ?? generateId<ExecutionLog>()
-      )
+      client.txFactory.createTxCreateDoc(process.class.ExecutionLog, execution.space, {
+        execution: execution._id,
+        process: execution.process,
+        card: execution.card,
+        transition: transition._id,
+        action: transition.from === null ? ExecutionLogAction.Started : ExecutionLogAction.Transition
+      })
     )
     if (errors.length === 0) {
       try {
@@ -550,7 +517,7 @@ export async function executeTransition (
           core.space.Tx,
           `${execution._id}_${transition._id}`,
           [{ _class: process.class.Execution, query: { _id: execution._id, currentState: execution.currentState } }],
-          executionLogId !== undefined ? [{ _class: process.class.ExecutionLog, query: { _id: executionLogId } }] : [],
+          [],
           res as TxCUD<Doc>[],
           'process',
           true
@@ -575,7 +542,6 @@ export async function executeTransition (
           await setNextTimers(control, execution)
         }
       } catch (err) {
-        if (isUnknownWriteOutcome(err)) throw err
         const errorId = generateId()
         control.ctx.error(err instanceof Error ? err.message : String(err), { errorId })
         const e = parseError(processError(process.error.InternalServerError, { errorId }), currTransition._id)
@@ -778,7 +744,6 @@ async function executeAction<T extends Doc> (
     }
     return res
   } catch (err) {
-    if (isUnknownWriteOutcome(err)) throw err
     if (err instanceof ProcessError) {
       if (err.shouldLog) {
         control.ctx.error(err.message, { props: err.props })
