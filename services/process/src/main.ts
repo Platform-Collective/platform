@@ -550,9 +550,7 @@ export async function executeTransition (
           core.space.Tx,
           `${execution._id}_${transition._id}`,
           [{ _class: process.class.Execution, query: { _id: execution._id, currentState: execution.currentState } }],
-          executionLogId !== undefined
-            ? [{ _class: process.class.ExecutionLog, query: { _id: executionLogId } }]
-            : [],
+          executionLogId !== undefined ? [{ _class: process.class.ExecutionLog, query: { _id: executionLogId } }] : [],
           res as TxCUD<Doc>[],
           'process',
           true
