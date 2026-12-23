@@ -164,9 +164,9 @@ export function inlineCommandsConfig (
 
 export function styledTextBoxInlineCommandsConfig (
   handleSelect: (id: string, pos: number, targetItem?: MouseEvent | HTMLElement) => Promise<void>,
-  options: { enableTodoList: boolean, canAttach: boolean }
+  options: { enableTodoList: boolean, canAttach: boolean, excludedCommands?: InlineCommandId[] }
 ): Partial<InlineCommandsOptions> {
-  const excludedCommands: InlineCommandId[] = ['drawing-board']
+  const excludedCommands: InlineCommandId[] = ['drawing-board', ...(options.excludedCommands ?? [])]
   if (!options.enableTodoList) excludedCommands.push('todo-list')
   if (!options.canAttach) excludedCommands.push('image')
   return inlineCommandsConfig(handleSelect, excludedCommands)

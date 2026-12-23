@@ -238,6 +238,7 @@
       alwaysEdit
       showButtons={true}
       bind:content={description}
+      excludedCommands={['heading-1']}
       placeholder={card.string.CardContent}
       kind="indented"
       maxHeight="limited"

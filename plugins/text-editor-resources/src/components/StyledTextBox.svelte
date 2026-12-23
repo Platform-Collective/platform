@@ -28,7 +28,7 @@
   import { type FileAttachFunction } from './extension/types'
   import { isBlockCommandId, runBlockCommand } from './extension/block-commands'
   import { insertContentAtEnd, prepareCommandAtEnd } from './extension/leftMenuEnd'
-  import { styledTextBoxInlineCommandsConfig } from './extensions'
+  import { type InlineCommandId, styledTextBoxInlineCommandsConfig } from './extensions'
 
   export let label: IntlString | undefined = undefined
   export let content: Markup
@@ -51,6 +51,7 @@
   export let boundary: HTMLElement | undefined = undefined
   export let readonly: boolean = false
   export let kitOptions: Partial<EditorKitOptions> = {}
+  export let excludedCommands: InlineCommandId[] = []
 
   export let attachFile: FileAttachFunction | undefined = undefined
 
@@ -354,7 +355,8 @@
         },
         inlineCommands: styledTextBoxInlineCommandsConfig(handleCommandSelected, {
           enableTodoList,
-          canAttach: attachFile != null
+          canAttach: attachFile != null,
+          excludedCommands
         }),
         ...kitOptions,
         leftMenu: {

@@ -361,6 +361,7 @@
       showButtons={false}
       kind={'emphasized'}
       bind:content={_comment}
+      excludedCommands={['heading-1']}
       placeholder={recruit.string.Description}
       on:changeSize={() => dispatch('changeContent')}
       on:attach={(ev) => {
