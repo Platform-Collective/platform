@@ -196,9 +196,21 @@ export function mouseAttractor (op: () => void, diff = 2): (evt: MouseEvent) => 
     trackingPointer = true
     const options = { capture: true, passive: true }
     window.addEventListener('mousemove', trackPointer, options)
-    window.addEventListener('wheel', () => { scrolledByWheel = true }, options)
+    window.addEventListener(
+      'wheel',
+      () => {
+        scrolledByWheel = true
+      },
+      options
+    )
     for (const event of ['keydown', 'mousedown']) {
-      window.addEventListener(event, () => { scrolledByWheel = false }, options)
+      window.addEventListener(
+        event,
+        () => {
+          scrolledByWheel = false
+        },
+        options
+      )
     }
   }
   return (evt: MouseEvent) => {

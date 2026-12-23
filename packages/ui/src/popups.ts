@@ -45,7 +45,7 @@ export interface PopupResult {
   update: (props: Record<string, any>) => void
 }
 
-const sameItems = <T>(left: T[], right: T[]): boolean =>
+const sameItems = <T> (left: T[], right: T[]): boolean =>
   left.length === right.length && left.every((item, index) => item === right[index])
 
 /**

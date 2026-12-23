@@ -119,12 +119,15 @@ describe('tooltips and the rest of the page', () => {
       modalStore: { set: (value: unknown[]) => void, update: (change: (value: unknown[]) => unknown[]) => void }
     }
     const { popupstore, dockStore } = runtime.load(resolve(source, 'popups.ts')) as Record<
-    'popupstore' | 'dockStore',
-    { subscribe: (run: (value: any) => void) => () => void }
+      'popupstore' | 'dockStore',
+      { subscribe: (run: (value: any) => void) => () => void }
     >
     const seen: unknown[][] = []
     const docked: unknown[] = []
-    const stops = [popupstore.subscribe((value) => seen.push(value)), dockStore.subscribe((value) => docked.push(value))]
+    const stops = [
+      popupstore.subscribe((value) => seen.push(value)),
+      dockStore.subscribe((value) => docked.push(value))
+    ]
     expect(seen).toEqual([[]])
 
     const tooltip = { type: 'tooltip', label: 'Title' }
@@ -156,9 +159,9 @@ describe('tooltips and the rest of the page', () => {
   it('does not lay out a scroller again for each tooltip and still closes the tooltip on scroll', async () => {
     const runtime = componentRuntime()
     const stub = { default: runtime.evaluate('', 'empty.svelte').default }
-    const { writable } = runtime.load(
-      resolve(__dirname, '../../node_modules/svelte/src/runtime/store/index.js')
-    ) as { writable: <T>(value: T) => { set: (value: T) => void, subscribe: (run: (value: T) => void) => () => void } }
+    const { writable } = runtime.load(resolve(__dirname, '../../node_modules/svelte/src/runtime/store/index.js')) as {
+      writable: <T>(value: T) => { set: (value: T) => void, subscribe: (run: (value: T) => void) => () => void }
+    }
     const tooltipstore = writable<Record<string, unknown>>({})
     const closeTooltip = jest.fn()
     runtime.modules.set('@hcengineering/theme', { themeStore: writable({ fontSize: 16 }) })
