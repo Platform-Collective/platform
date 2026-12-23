@@ -79,8 +79,9 @@ beforeAll(() => {
 
 function compileForm (): ComponentConstructor {
   const runtime = componentRuntime()
+  const { evaluate: compile } = runtime
   const stub = (name: string, source: string): unknown =>
-    runtime.evaluate(source, resolve(__dirname, `CreateProjectSave${name}.svelte`)).default
+    compile(source, resolve(__dirname, `CreateProjectSave${name}.svelte`)).default
   const Empty = stub('Empty', '<span />')
   const Slot = stub('Slot', '<slot />')
   const Label = stub('Label', '<script>export let label</script>{label}')
