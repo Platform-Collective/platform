@@ -4,6 +4,7 @@ import type { AttributeModel } from '@hcengineering/view'
 import {
   columnKey,
   columnWidth,
+  minimumRowWidth,
   splitColumns,
   type ListColumnLayout
 } from '@hcengineering/view-resources/src/components/list/list-columns'
@@ -37,6 +38,12 @@ function layoutRow (available: number, keys: string[]): { shown: string[], title
   return { shown: shown.map(columnKey), title: available - used }
 }
 
+function cssPixels (value: string): number {
+  const match = /^calc\((\d+(?:\.\d+)?)px \+ (\d+(?:\.\d+)?)rem \+ (\d+(?:\.\d+)?)px\)$/.exec(value)
+  if (match === null) throw new Error(`Unexpected CSS width: ${value}`)
+  return Number(match[1]) + Number(match[2]) * 16 + Number(match[3])
+}
+
 describe('sub-issue columns', () => {
   it('keeps room for the title and the most important columns at desktop widths', () => {
     expect(layoutRow(864, many)).toEqual({
@@ -64,6 +71,17 @@ describe('sub-issue columns', () => {
         expect(layoutRow(available, keys).title).toBeGreaterThanOrEqual(available <= 600 ? 200 : 320)
       }
     }
+  })
+
+  it('fits a compact row into a very narrow panel', () => {
+    const available = 200
+    const layout: ListColumnLayout = { ...subIssueColumns, compact: true, widths: {}, available }
+    const columns = many.map((key) => ({ key: '', displayProps: { key } }) as unknown as AttributeModel)
+    const { shown, overflow } = splitColumns(columns, layout)
+
+    expect(shown.map(columnKey)).toEqual(['subtitle'])
+    expect(overflow.length).toBeGreaterThan(0)
+    expect(cssPixels(minimumRowWidth(shown, layout, true))).toBe(available)
   })
 
   it('shows every column when the panel is wide enough', () => {
