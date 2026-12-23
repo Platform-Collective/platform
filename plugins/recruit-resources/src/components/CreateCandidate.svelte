@@ -208,7 +208,7 @@
       JSON.stringify(value, (key, val) => (key === 'tag' ? undefined : val))
     const text = toText(object)
     const { avatar } = object
-    return (value) => toText(value) === text && value?.avatar === avatar
+    return (value) => toText(value) === text && object.avatar === avatar
   }
 
   async function createCandidate(): Promise<void> {
