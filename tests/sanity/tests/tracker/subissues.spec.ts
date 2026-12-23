@@ -79,7 +79,9 @@ test.describe('Tracker sub-issues tests', () => {
       if (viewport.width === 1440) {
         const cell = row.locator('.column-cell[data-column-key="subtitle"]')
         await expect.poll(async () => (await cell.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(199)
-        await expect.poll(async () => await link.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+        await expect
+          .poll(async () => await link.evaluate((element) => element.scrollWidth > element.clientWidth))
+          .toBe(true)
         await expect(link).toHaveCSS('overflow-x', 'hidden')
         await expect(link).toHaveCSS('text-overflow', 'ellipsis')
       }
