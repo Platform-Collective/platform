@@ -1,23 +1,17 @@
 {
   "repository": "Platform-Collective/platform",
   "branch": "develop",
-  "since": "2026-11-24T00:00:00.000Z",
-  "until": "2026-12-23T10:16:08.313Z",
-  "generatedAt": "2026-12-23T10:16:08.313Z",
+  "since": "2026-11-25T00:00:00.000Z",
+  "until": "2026-12-24T10:32:14.238Z",
+  "generatedAt": "2026-12-24T10:32:14.238Z",
   "totals": {
     "commits": 208,
-    "pullRequestsOpened": 225,
+    "pullRequestsOpened": 233,
     "pullRequestsClosed": 210,
-    "issuesOpened": 8,
+    "issuesOpened": 10,
     "issuesClosed": 3
   },
   "daily": [
-    {
-      "date": "2026-11-24",
-      "commits": 0,
-      "pullRequests": 2,
-      "issues": 0
-    },
     {
       "date": "2026-11-25",
       "commits": 5,
@@ -189,7 +183,13 @@
     {
       "date": "2026-12-23",
       "commits": 15,
-      "pullRequests": 13,
+      "pullRequests": 18,
+      "issues": 2
+    },
+    {
+      "date": "2026-12-24",
+      "commits": 0,
+      "pullRequests": 5,
       "issues": 0
     }
   ],
@@ -197,8 +197,8 @@
     {
       "name": "MichaelUray",
       "commits": 165,
-      "pullRequests": 177,
-      "issues": 2
+      "pullRequests": 187,
+      "issues": 3
     },
     {
       "name": "ArtyomSavchenko",
@@ -213,14 +213,14 @@
       "issues": 0
     },
     {
-      "name": "ahmadoqsrawi",
-      "commits": 0,
-      "pullRequests": 2,
-      "issues": 0
-    },
-    {
       "name": "fdzalex",
       "commits": 1,
+      "pullRequests": 0,
+      "issues": 1
+    },
+    {
+      "name": "chiefghost47",
+      "commits": 0,
       "pullRequests": 0,
       "issues": 1
     },
