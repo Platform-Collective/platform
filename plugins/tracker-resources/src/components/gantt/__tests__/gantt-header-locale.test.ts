@@ -72,7 +72,9 @@ test('updates week dates after language and date notation changes without remoun
     }
   })
 
-  expect(weekDate()).toBe(new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date))
+  expect(weekDate()).toBe(
+    new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date)
+  )
 
   themeStore.set({ language: 'de' })
   await tick()
@@ -80,7 +82,9 @@ test('updates week dates after language and date notation changes without remoun
   expect(document.querySelector('.tick-label-secondary')?.textContent?.trim()).toBe(
     new Intl.DateTimeFormat('de', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
   )
-  expect(weekDate()).toBe(new Intl.DateTimeFormat('de', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date))
+  expect(weekDate()).toBe(
+    new Intl.DateTimeFormat('de', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date)
+  )
 
   workspaceDateNotationStore.set('iso')
   await tick()

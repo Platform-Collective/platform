@@ -366,7 +366,8 @@
             {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
               {@const range = groupRanges.get(row.groupKey)}
               <span class="gantt-group-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
-                {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ?? ''}{/key}
+                {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ??
+                    ''}{/key}
               </span>
             {/if}
           </div>
@@ -458,7 +459,8 @@
           {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
             {@const range = groupRanges.get(row.groupKey)}
             <span class="gantt-group-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
-              {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ?? ''}{/key}
+              {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ??
+                  ''}{/key}
             </span>
           {/if}
         </div>
