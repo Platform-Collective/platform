@@ -14,7 +14,10 @@ module.exports = {
         '.*gifSettings\\.test\\.ts$',
         '.*markup-images\\.test\\.ts$',
         '.*html-image-viewer\\.test\\.ts$'
-      ]
+      ],
+      moduleNameMapper: {
+        '^@hcengineering/platform$': '<rootDir>/node_modules/@hcengineering/platform/src/index.ts'
+      }
     },
     // Mount the production markup viewers, including their recursive Svelte node tree.
     {
