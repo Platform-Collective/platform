@@ -360,7 +360,7 @@
             <span class="gantt-group-count">{row.groupCount ?? 0}</span>
             {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
               {@const range = groupRanges.get(row.groupKey)}
-              <span class="gantt-group-dates">
+              <span class="gantt-group-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
                 {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due) ?? ''}{/key}
               </span>
             {/if}
@@ -452,7 +452,7 @@
           <span class="gantt-group-count">{row.groupCount ?? 0}</span>
           {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
             {@const range = groupRanges.get(row.groupKey)}
-            <span class="gantt-group-dates">
+            <span class="gantt-group-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
               {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due) ?? ''}{/key}
             </span>
           {/if}
@@ -591,7 +591,7 @@
               <span class="cell-title" />
             {/if}
           {/if}
-          <span class="cell-dates">
+          <span class="cell-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
             {#key $workspaceDateNotationStore}
               {#if row.issue !== null}
                 {@const dates = formatDates(row.issue.startDate, row.issue.dueDate)}
@@ -736,6 +736,9 @@
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .cell-dates.iso {
+    flex-basis: 132px;
   }
   .cell-id {
     flex: 0 0 80px;
@@ -969,11 +972,14 @@
   }
   .sidebar-row.gantt-group-header .gantt-group-dates {
     /* The compact issue rows reserve a 28px jump cell and two 8px gaps
-       after dates. Match that inset and the 110px date column exactly. */
+       after dates. Match that inset and the date column exactly. */
     flex: 0 0 110px;
     margin-right: 36px;
     overflow: hidden;
     text-overflow: ellipsis;
     text-align: left;
+  }
+  .sidebar-row.gantt-group-header .gantt-group-dates.iso {
+    flex-basis: 132px;
   }
 </style>

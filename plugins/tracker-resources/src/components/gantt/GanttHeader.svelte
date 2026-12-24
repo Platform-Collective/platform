@@ -77,7 +77,7 @@
     <text x={x + 4} y={height - 8} class="tick-label tick-label-{tick.level}" fill="var(--theme-content-color)">
       {tick.label}
     </text>
-    {#if zoom === 'week' && nextX - x >= 80}
+    {#if zoom === 'week' && nextX - x >= ($workspaceDateNotationStore === 'iso' ? 112 : 80)}
       <text x={x + 42} y={height - 8} class="tick-label tick-label-week-date" fill="var(--theme-dark-color)"
         >{#key $workspaceDateNotationStore}{weekStart(tick.date)}{/key}</text
       >
