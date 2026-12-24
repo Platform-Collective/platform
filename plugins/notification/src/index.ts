@@ -526,6 +526,7 @@ const notification = plugin(notificationId, {
     ArchiveAllConfirmationMessage: '' as IntlString,
     YouAddedCollaborators: '' as IntlString,
     YouRemovedCollaborators: '' as IntlString,
+    ReactedToYourMessage: '' as IntlString,
     Push: '' as IntlString,
     General: '' as IntlString,
     InboxNotificationsDescription: '' as IntlString,

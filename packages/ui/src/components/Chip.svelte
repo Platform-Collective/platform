@@ -15,6 +15,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
   import { IconClose, ButtonIcon, LabelAndProps, tooltip as tp } from '..'
+  import ui from '../plugin'
 
   export let label: string
   export let size: 'small' | 'min' = 'small'
@@ -51,6 +52,7 @@
       size="min"
       icon={IconClose}
       inheritColor={true}
+      ariaLabel={ui.string.Remove}
       on:click={() => dispatch('remove')}
       on:keydown={handleBackspace}
     />
