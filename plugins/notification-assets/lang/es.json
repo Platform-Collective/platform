@@ -20,6 +20,7 @@
     "AddedRemoved": "Añadido/Eliminado",
     "YouAddedCollaborators": "Se le ha añadido a colaboradores",
     "YouRemovedCollaborators": "Se le ha eliminado de colaboradores",
+    "ReactedToYourMessage": "reaccionó a tu mensaje",
     "YouHaveJoinedTheConversation": "Te has unido a la conversación",
     "ChangeCollaborators": "colaboradores cambiados",
     "Activity": "Actividad",
@@ -54,7 +55,7 @@
     "PushNotificationsDescription": "Reciba notificaciones personales en el escritorio.",
     "Sound": "Sonido",
     "SoundNotificationsDescription": "Reciba notificaciones de sonido para eventos.",
-    "CommonNotificationCollectionAdded": "{senderName} añadió {collection}",
+    "CommonNotificationCollectionAdded":  "{senderName} añadió {collection}",
     "CommonNotificationCollectionRemoved": "{senderName} eliminó {collection}",
     "NoAccessToObject": "Ya no tienes acceso a este objeto",
     "ViewIn": "Ver en {app}",
@@ -75,6 +76,7 @@
     "PushNotSupported": "No compatible con este navegador",
     "PushDenied": "Las notificaciones están bloqueadas en la configuración del navegador",
     "WorkspaceDefaults": "Valores predeterminados del espacio de trabajo",
+    "WorkspaceDefaultsDescription": "Esta configuración se aplica a todos los usuarios del espacio de trabajo que no la hayan cambiado ellos mismos. Los usuarios aún pueden anularla en su propia configuración. Los usuarios que ya cambiaron una notificación en su propia configuración conservan su propio valor para ella.",
     "WorkspaceDefault": "Valor predeterminado del espacio de trabajo",
     "Personal": "Personal",
     "ModelDefault": "Predeterminado",
@@ -83,7 +85,6 @@
     "ResetNotificationGroup": "Restablecer valores predeterminados",
     "ResetNotificationGroupConfirmation": "¿Restablecer los valores predeterminados de las notificaciones de esta página?",
     "ResetAllNotificationSettings": "Restablecer todos los ajustes de notificaciones",
-    "ResetAllNotificationSettingsConfirmation": "¿Restablecer los valores predeterminados de {count} ajustes de notificaciones guardados?",
-    "WorkspaceDefaultsDescription": "Esta configuración se aplica a todos los usuarios del espacio de trabajo que no la hayan cambiado ellos mismos. Los usuarios aún pueden anularla en su propia configuración. Los usuarios que ya cambiaron una notificación en su propia configuración conservan su propio valor para ella."
+    "ResetAllNotificationSettingsConfirmation": "¿Restablecer los valores predeterminados de {count} ajustes de notificaciones guardados?"
   }
 }

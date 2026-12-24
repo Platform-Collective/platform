@@ -20,6 +20,7 @@
     "AddedRemoved": "Adicionado/Removido",
     "YouAddedCollaborators": "Foi adicionado a colaboradores",
     "YouRemovedCollaborators": "Foi removido de colaboradores",
+    "ReactedToYourMessage": "reagiu à sua mensagem",
     "YouHaveJoinedTheConversation": "Você se juntou à conversa",
     "ChangeCollaborators": "Colaboradores Alterados",
     "Activity": "Atividade",
@@ -54,7 +55,7 @@
     "PushNotificationsDescription": "Receba notificações pessoais no desktop.",
     "Sound": "Som",
     "SoundNotificationsDescription": "Receba notificações sonoras para eventos.",
-    "CommonNotificationCollectionAdded": "{senderName} adicionou {collection}",
+    "CommonNotificationCollectionAdded":  "{senderName} adicionou {collection}",
     "CommonNotificationCollectionRemoved": "{senderName} removeu {collection}",
     "NoAccessToObject": "Você não tem mais acesso a este objeto",
     "ViewIn": "Ver em {app}",
@@ -75,6 +76,7 @@
     "PushNotSupported": "Não compatível com este navegador",
     "PushDenied": "As notificações estão bloqueadas nas configurações do navegador",
     "WorkspaceDefaults": "Padrões do espaço de trabalho",
+    "WorkspaceDefaultsDescription": "Essas configurações se aplicam a todos os usuários do espaço de trabalho que não as alteraram. Os usuários ainda podem substituí-las em suas próprias configurações. Os usuários que já alteraram uma notificação em suas próprias configurações mantêm o próprio valor para ela.",
     "WorkspaceDefault": "Padrão do espaço de trabalho",
     "Personal": "Preferência pessoal",
     "ModelDefault": "Padrão",
@@ -83,7 +85,6 @@
     "ResetNotificationGroup": "Restaurar padrões",
     "ResetNotificationGroupConfirmation": "Restaurar as configurações de notificação desta página para os padrões?",
     "ResetAllNotificationSettings": "Redefinir todas as configurações de notificação",
-    "ResetAllNotificationSettingsConfirmation": "Restaurar os valores padrão de {count} configurações de notificação salvas?",
-    "WorkspaceDefaultsDescription": "Essas configurações se aplicam a todos os usuários do espaço de trabalho que não as alteraram. Os usuários ainda podem substituí-las em suas próprias configurações. Os usuários que já alteraram uma notificação em suas próprias configurações mantêm o próprio valor para ela."
+    "ResetAllNotificationSettingsConfirmation": "Restaurar os valores padrão de {count} configurações de notificação salvas?"
   }
 }

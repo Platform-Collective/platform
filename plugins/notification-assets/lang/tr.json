@@ -20,6 +20,7 @@
     "AddedRemoved": "Eklendi/Kaldırıldı",
     "YouAddedCollaborators": "İşbirlikçilere eklendiniz",
     "YouRemovedCollaborators": "İşbirlikçilerden kaldırıldınız",
+    "ReactedToYourMessage": "mesajınıza tepki verdi",
     "YouHaveJoinedTheConversation": "Sohbete katıldınız",
     "ChangeCollaborators": "işbirlikçileri değiştirdi",
     "Activity": "Aktivite",
@@ -75,6 +76,7 @@
     "PushNotSupported": "Bu tarayıcı tarafından desteklenmiyor",
     "PushDenied": "Bildirimler tarayıcı ayarlarında engellenmiş",
     "WorkspaceDefaults": "Çalışma alanı varsayılanları",
+    "WorkspaceDefaultsDescription": "Bu ayarlar, bunları kendisi değiştirmemiş olan tüm çalışma alanı kullanıcılarına uygulanır. Kullanıcılar bunları kendi ayarlarında yine de geçersiz kılabilir. Bir bildirimi daha önce kendi ayarlarında değiştirmiş olan kullanıcılar, bu bildirim için kendi değerlerini korur.",
     "WorkspaceDefault": "Çalışma alanı varsayılanı",
     "Personal": "Kişisel tercih",
     "ModelDefault": "Varsayılan",
@@ -83,7 +85,6 @@
     "ResetNotificationGroup": "Varsayılanlara sıfırla",
     "ResetNotificationGroupConfirmation": "Bu sayfadaki bildirim ayarları varsayılanlarına sıfırlansın mı?",
     "ResetAllNotificationSettings": "Tüm bildirim ayarlarını sıfırla",
-    "ResetAllNotificationSettingsConfirmation": "Kaydedilmiş {count} bildirim ayarı varsayılanlarına sıfırlansın mı?",
-    "WorkspaceDefaultsDescription": "Bu ayarlar, bunları kendisi değiştirmemiş olan tüm çalışma alanı kullanıcılarına uygulanır. Kullanıcılar bunları kendi ayarlarında yine de geçersiz kılabilir. Bir bildirimi daha önce kendi ayarlarında değiştirmiş olan kullanıcılar, bu bildirim için kendi değerlerini korur."
+    "ResetAllNotificationSettingsConfirmation": "Kaydedilmiş {count} bildirim ayarı varsayılanlarına sıfırlansın mı?"
   }
 }

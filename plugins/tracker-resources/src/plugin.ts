@@ -160,6 +160,7 @@ export default mergeIds(trackerId, tracker, {
     AssignedTo: '' as IntlString,
     SubIssues: '' as IntlString,
     SubIssuesList: '' as IntlString,
+    SubIssuesListProgress: '' as IntlString,
     SetParent: '' as IntlString,
     ChangeParent: '' as IntlString,
     RemoveParent: '' as IntlString,
@@ -330,6 +331,10 @@ export default mergeIds(trackerId, tracker, {
     PreviousWorkDay: '' as IntlString,
     TimeReportDayTypeLabel: '' as IntlString,
     DefaultAssignee: '' as IntlString,
+    RequireAssignee: '' as IntlString,
+    AssigneeRequired: '' as IntlString,
+    AssigneeRequiredForIssue: '' as IntlString,
+    MoveIssuesFailed: '' as IntlString,
 
     SevenHoursLength: '' as IntlString,
     EightHoursLength: '' as IntlString,

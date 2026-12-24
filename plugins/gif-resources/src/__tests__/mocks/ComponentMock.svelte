@@ -13,8 +13,20 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { createEventDispatcher, onMount } from 'svelte'
+
   export let is: string
   export let props: Record<string, unknown> = {}
+
+  const dispatch = createEventDispatcher<{ close: { emoji: string } }>()
+  let root: HTMLDivElement
+
+  // Tests simulate the child component closing by firing a DOM "mockclose" event with a detail.
+  onMount(() => {
+    root.addEventListener('mockclose', (evt) => {
+      dispatch('close', (evt as CustomEvent).detail)
+    })
+  })
 </script>
 
-<div class="componentMock" data-is={is} data-embedded={String(props.embedded)} />
+<div class="componentMock" bind:this={root} data-is={is} data-embedded={String(props.embedded)} />

@@ -20,6 +20,7 @@
     "AddedRemoved": "Добавлено/удалено",
     "YouAddedCollaborators": "Вы были добавлены как участник",
     "YouRemovedCollaborators": "Вы были удалены из участников",
+    "ReactedToYourMessage": "отреагировал(а) на ваше сообщение",
     "YouHaveJoinedTheConversation": "Вы присоединились к диалогу",
     "ChangeCollaborators": "изменил(а) участники",
     "Activity": "Активность",
@@ -54,7 +55,7 @@
     "PushNotificationsDescription": "Получайте персональные уведомления на рабочий стол.",
     "Sound": "Звук",
     "SoundNotificationsDescription": "Получайте звуковые уведомления о событиях.",
-    "CommonNotificationCollectionAdded": "{senderName} добавил {collection}",
+    "CommonNotificationCollectionAdded":  "{senderName} добавил {collection}",
     "CommonNotificationCollectionRemoved": "{senderName} удалил {collection}",
     "NoAccessToObject": "У вас больше нет доступа к этому объекту",
     "ViewIn": "Посмотреть в {app}",
@@ -75,6 +76,7 @@
     "PushNotSupported": "Не поддерживается этим браузером",
     "PushDenied": "Уведомления заблокированы в настройках браузера",
     "WorkspaceDefaults": "Настройки по умолчанию для рабочего пространства",
+    "WorkspaceDefaultsDescription": "Эти настройки применяются ко всем пользователям рабочего пространства, которые не изменили их сами. Пользователи по-прежнему могут переопределить их в своих настройках. Пользователи, которые ранее изменили уведомление в своих настройках, сохраняют для него собственное значение.",
     "WorkspaceDefault": "Настройка рабочего пространства по умолчанию",
     "Personal": "Личная настройка",
     "ModelDefault": "По умолчанию",
@@ -83,7 +85,6 @@
     "ResetNotificationGroup": "Восстановить настройки по умолчанию",
     "ResetNotificationGroupConfirmation": "Восстановить настройки уведомлений по умолчанию на этой странице?",
     "ResetAllNotificationSettings": "Сбросить все настройки уведомлений",
-    "ResetAllNotificationSettingsConfirmation": "Восстановить значения по умолчанию для сохранённых настроек уведомлений ({count})?",
-    "WorkspaceDefaultsDescription": "Эти настройки применяются ко всем пользователям рабочего пространства, которые не изменили их сами. Пользователи по-прежнему могут переопределить их в своих настройках. Пользователи, которые ранее изменили уведомление в своих настройках, сохраняют для него собственное значение."
+    "ResetAllNotificationSettingsConfirmation": "Восстановить значения по умолчанию для сохранённых настроек уведомлений ({count})?"
   }
 }

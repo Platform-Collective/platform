@@ -20,6 +20,7 @@
     "AddedRemoved": "Aggiunto/rimosso",
     "YouAddedCollaborators": "Sei stato aggiunto ai collaboratori",
     "YouRemovedCollaborators": "Sei stato rimosso dai collaboratori",
+    "ReactedToYourMessage": "ha reagito al tuo messaggio",
     "YouHaveJoinedTheConversation": "Ti sei unito alla conversazione",
     "ChangeCollaborators": "cambiati collaboratori",
     "Activity": "Attività",
@@ -75,6 +76,7 @@
     "PushNotSupported": "Non supportato da questo browser",
     "PushDenied": "Le notifiche sono bloccate nelle impostazioni del browser",
     "WorkspaceDefaults": "Impostazioni predefinite dello spazio di lavoro",
+    "WorkspaceDefaultsDescription": "Queste impostazioni si applicano a tutti gli utenti dello spazio di lavoro che non le hanno modificate personalmente. Gli utenti possono comunque sovrascriverle nelle proprie impostazioni. Gli utenti che hanno già modificato una notifica nelle proprie impostazioni mantengono il proprio valore per essa.",
     "WorkspaceDefault": "Impostazione predefinita dello spazio di lavoro",
     "Personal": "Preferenza personale",
     "ModelDefault": "Predefinito",
@@ -83,7 +85,6 @@
     "ResetNotificationGroup": "Ripristina impostazioni predefinite",
     "ResetNotificationGroupConfirmation": "Ripristinare le impostazioni di notifica predefinite di questa pagina?",
     "ResetAllNotificationSettings": "Ripristina tutte le impostazioni di notifica",
-    "ResetAllNotificationSettingsConfirmation": "Ripristinare i valori predefiniti di {count} impostazioni di notifica salvate?",
-    "WorkspaceDefaultsDescription": "Queste impostazioni si applicano a tutti gli utenti dello spazio di lavoro che non le hanno modificate personalmente. Gli utenti possono comunque sovrascriverle nelle proprie impostazioni. Gli utenti che hanno già modificato una notifica nelle proprie impostazioni mantengono il proprio valore per essa."
+    "ResetAllNotificationSettingsConfirmation": "Ripristinare i valori predefiniti di {count} impostazioni di notifica salvate?"
   }
 }

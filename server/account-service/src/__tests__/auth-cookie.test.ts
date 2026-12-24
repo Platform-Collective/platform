@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { AccountRole, type AccountUuid, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
-import { decodeToken, generateToken, TokenError } from '@hcengineering/server-token'
+import { setMetadata } from '@hcengineering/platform'
+import serverToken, { decodeToken, generateToken, TokenError } from '@hcengineering/server-token'
 import { createAuthCookie } from '../auth-cookie'
 
 const account = '11111111-1111-4111-8111-111111111111' as AccountUuid
@@ -9,6 +10,7 @@ const workspace = '22222222-2222-4222-8222-222222222222' as WorkspaceUuid
 const ctx = { warn: jest.fn() } as unknown as MeasureContext
 
 beforeEach(() => {
+  setMetadata(serverToken.metadata.Secret, 'test-secret')
   jest.useFakeTimers()
   jest.setSystemTime(1700000000123)
 })

@@ -18,6 +18,7 @@ import {
   type Account,
   type Class,
   type Client,
+  type ClientConnectEvent,
   type Data,
   type Doc,
   type DocumentQuery,
@@ -30,6 +31,7 @@ import {
   type Ref,
   type IterateOptions,
   type Space,
+  type Tx,
   type TxResult,
   type WithLookup,
   AttachedData,
@@ -45,6 +47,8 @@ import {
 } from '@hcengineering/core'
 import { addLocation, getResource } from '@hcengineering/platform'
 
+import type { BatchClient } from './batch'
+import { BatchTransport } from './batch-transport'
 import { type ServerConfig, loadServerConfig } from './config'
 import {
   type MarkupFormat,
@@ -53,13 +57,14 @@ import {
   MarkupContent,
   createMarkupOperations
 } from './markup'
+import { type ConnectionEventListener, type TxListener, type Unsubscribe, ListenerSet } from './subscriptions'
 import { type ConnectOptions, type PlatformClient, WithMarkup } from './types'
 import { getWorkspaceToken } from './utils'
 
 /**
  * Create platform client
  * @public */
-export async function connect (url: string, options: ConnectOptions): Promise<PlatformClient> {
+export async function connect (url: string, options: ConnectOptions): Promise<PlatformClient & BatchClient> {
   const config = await loadServerConfig(url)
 
   const { endpoint, token } = await getWorkspaceToken(url, options, config)
@@ -90,13 +95,12 @@ async function createClient (
   account: Account,
   config: ServerConfig,
   options: ConnectOptions
-): Promise<PlatformClient> {
+): Promise<PlatformClient & BatchClient> {
   addLocation(clientId, () => {
     // In Node/Jest environments, dynamic import callbacks can fail without
     // --experimental-vm-modules. Use require there and keep dynamic import
     // for browser/bundler environments.
     if (typeof window === 'undefined') {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       return Promise.resolve(require('@hcengineering/client-resources'))
     }
     return import(/* webpackChunkName: "client" */ '@hcengineering/client-resources')
@@ -104,18 +108,30 @@ async function createClient (
 
   const { socketFactory, connectionTimeout } = options
 
+  // The factory needs the handler before the connection exists.
+  const connectionListeners = new ListenerSet<ClientConnectEvent>('connection event')
+  const batch = new BatchTransport(() => endpoint, workspaceUuid, token)
+
   const clientFactory = await getResource(client.function.GetClient)
   const connection = await clientFactory(token, endpoint, {
     socketFactory,
-    connectionTimeout
+    connectionTimeout,
+    onConnect: async (event) => {
+      // First, so a listener that sends a batch does not use stale capabilities.
+      batch.invalidate()
+      connectionListeners.emit(event)
+    }
   })
 
-  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account)
+  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account, batch, connectionListeners)
 }
 
-class PlatformClientImpl implements PlatformClient {
+class PlatformClientImpl implements PlatformClient, BatchClient {
+  readonly batch: BatchClient['batch']
+
   private readonly client: TxOperations
   private readonly markup: MarkupOperations
+  private readonly txListeners = new ListenerSet<Tx[]>('tx', (txes) => [...txes])
 
   constructor (
     private readonly url: string,
@@ -123,10 +139,18 @@ class PlatformClientImpl implements PlatformClient {
     private readonly token: string,
     private readonly config: ServerConfig,
     private readonly connection: Client,
-    private readonly account: Account
+    private readonly account: Account,
+    private readonly batchTransport: BatchTransport,
+    private readonly connectionListeners: ListenerSet<ClientConnectEvent>
   ) {
+    this.batch = batchTransport.batch
     this.client = new TxOperations(connection, account.primarySocialId)
     this.markup = createMarkupOperations(url, workspace, token, config)
+
+    // Called with the transactions received from the server.
+    connection.notify = (...txes: Tx[]) => {
+      this.txListeners.emit(txes)
+    }
   }
 
   // Client
@@ -176,7 +200,22 @@ class PlatformClientImpl implements PlatformClient {
   }
 
   async close (): Promise<void> {
+    // Stop delivery before closing.
+    this.txListeners.close()
+    this.connectionListeners.close()
+    this.connection.notify = undefined
+    this.batchTransport.close()
     await this.connection.close()
+  }
+
+  // SubscriptionOperations
+
+  onTx (listener: TxListener): Unsubscribe {
+    return this.txListeners.add(listener)
+  }
+
+  onConnectionEvent (listener: ConnectionEventListener): Unsubscribe {
+    return this.connectionListeners.add(listener)
   }
 
   private async processMarkup<T> (

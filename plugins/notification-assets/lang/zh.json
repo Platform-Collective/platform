@@ -20,6 +20,7 @@
     "AddedRemoved": "添加/移除",
     "YouAddedCollaborators": "您已被添加为合作者",
     "YouRemovedCollaborators": "您已被移除为合作者",
+    "ReactedToYourMessage": "对您的消息做出了反应",
     "YouHaveJoinedTheConversation": "您已加入对话",
     "ChangeCollaborators": "更改合作者",
     "Activity": "活动",
@@ -54,7 +55,7 @@
     "PushNotificationsDescription": "在桌面上接收個人通知。",
     "Sound": "声音",
     "SoundNotificationsDescription": "接收事件的声音通知。",
-    "CommonNotificationCollectionAdded": "{senderName} 添加了 {collection}",
+    "CommonNotificationCollectionAdded":  "{senderName} 添加了 {collection}",
     "CommonNotificationCollectionRemoved": "{senderName} 移除了 {collection}",
     "NoAccessToObject": "您不再可以访问此对象",
     "ViewIn": "在 {app} 中查看",
@@ -75,6 +76,7 @@
     "PushNotSupported": "此浏览器不支持",
     "PushDenied": "通知已在浏览器设置中被屏蔽",
     "WorkspaceDefaults": "工作区默认设置",
+    "WorkspaceDefaultsDescription": "这些设置适用于工作区中所有未自行更改它们的用户。用户仍可在自己的设置中覆盖它们。之前已在自己的设置中更改过某个通知的用户，将保留其对该通知的自定义值。",
     "WorkspaceDefault": "工作区默认值",
     "Personal": "个人设置",
     "ModelDefault": "默认",
@@ -83,7 +85,6 @@
     "ResetNotificationGroup": "恢复默认设置",
     "ResetNotificationGroupConfirmation": "将此页面的通知设置恢复为默认值？",
     "ResetAllNotificationSettings": "重置所有通知设置",
-    "ResetAllNotificationSettingsConfirmation": "将已保存的 {count} 项通知设置恢复为默认值？",
-    "WorkspaceDefaultsDescription": "这些设置适用于工作区中所有未自行更改它们的用户。用户仍可在自己的设置中覆盖它们。之前已在自己的设置中更改过某个通知的用户，将保留其对该通知的自定义值。"
+    "ResetAllNotificationSettingsConfirmation": "将已保存的 {count} 项通知设置恢复为默认值？"
   }
 }

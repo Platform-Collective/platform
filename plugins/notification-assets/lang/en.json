@@ -20,6 +20,7 @@
     "AddedRemoved": "Added/removed",
     "YouAddedCollaborators": "You have been added to collaborators",
     "YouRemovedCollaborators": "You have been removed from collaborators",
+    "ReactedToYourMessage": "reacted to your message",
     "YouHaveJoinedTheConversation": "You have joined the conversation",
     "ChangeCollaborators": "changed collaborators",
     "Activity": "Activity",
@@ -52,7 +53,7 @@
     "General": "General",
     "InboxNotificationsDescription": "Receive personal notifications in your Huly inbox.",
     "PushNotificationsDescription": "Receive personal notifications on desktop.",
-    "CommonNotificationCollectionAdded": "{senderName} added {collection}",
+    "CommonNotificationCollectionAdded":  "{senderName} added {collection}",
     "CommonNotificationCollectionRemoved": "{senderName} removed {collection}",
     "Sound": "Sound",
     "SoundNotificationsDescription": "Receive sound notifications for events.",
@@ -75,6 +76,7 @@
     "PushNotSupported": "Not supported by this browser",
     "PushDenied": "Notifications are blocked in browser settings",
     "WorkspaceDefaults": "Workspace defaults",
+    "WorkspaceDefaultsDescription": "These settings apply to all users of the workspace who have not changed them themselves. Users can still override them in their own settings. Users who changed a notification in their own settings before keep their own value for it.",
     "WorkspaceDefault": "Workspace default",
     "Personal": "Personal",
     "ModelDefault": "Default",
@@ -83,7 +85,6 @@
     "ResetNotificationGroup": "Reset to defaults",
     "ResetNotificationGroupConfirmation": "Reset the notification settings on this page to their defaults?",
     "ResetAllNotificationSettings": "Reset all notification settings",
-    "ResetAllNotificationSettingsConfirmation": "Reset {count} saved notification settings to their defaults?",
-    "WorkspaceDefaultsDescription": "These settings apply to all users of the workspace who have not changed them themselves. Users can still override them in their own settings. Users who changed a notification in their own settings before keep their own value for it."
+    "ResetAllNotificationSettingsConfirmation": "Reset {count} saved notification settings to their defaults?"
   }
 }
