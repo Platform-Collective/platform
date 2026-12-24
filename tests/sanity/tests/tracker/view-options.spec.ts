@@ -7,8 +7,8 @@ import { navigate } from './tracker.utils'
 
 test.use({
   storageState: PlatformSetting,
-  // Without a saved choice the interface follows the browser language.
-  locale: 'de-DE'
+  // Without a saved choice the interface follows the browser language. The test branding has no German.
+  locale: 'fr-FR'
 })
 
 test('keeps localized view option controls inside a narrow menu', async ({ page }) => {
@@ -33,7 +33,7 @@ test('keeps localized view option controls inside a narrow menu', async ({ page 
 
   const longLabel = menu
     .locator('.viewoption-other > .overflow-label')
-    .filter({ hasText: 'Summe der Schätzungen in Gruppen anzeigen' })
+    .filter({ hasText: 'Afficher la somme des estimations dans les groupes' })
   await expect(longLabel).toBeVisible()
   await expect
     .poll(async () => await longLabel.evaluate((element) => element.getBoundingClientRect().height))
