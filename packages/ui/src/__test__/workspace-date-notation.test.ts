@@ -29,6 +29,12 @@ test('uses browser-style formatting when the workspace setting is missing', () =
   expect(getFormattedDate(date.getTime())).toBe('Apr 5')
 })
 
+test('uses the application locale when the workspace setting is missing', () => {
+  setWorkspaceDateNotation(undefined)
+
+  expect(getFormattedDate(date.getTime(), { month: 'short', day: 'numeric' }, 'de')).toBe('5. Apr.')
+})
+
 test('uses ISO calendar dates and follows workspace changes', () => {
   setWorkspaceDateNotation('iso')
 
