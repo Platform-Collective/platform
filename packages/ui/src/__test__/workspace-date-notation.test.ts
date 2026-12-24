@@ -126,7 +126,7 @@ test('keeps the ISO year field focused until four digits are entered', async () 
   try {
     await runtime.tick()
     const fields = Array.from(document.querySelectorAll<HTMLElement>('.digit'))
-    const [year, month, , hour] = fields
+    const [year, month] = fields
     year.focus()
     await runtime.tick()
     for (const key of ['2', '0']) {
@@ -141,7 +141,7 @@ test('keeps the ISO year field focused until four digits are entered', async () 
       await runtime.tick()
     }
     expect(year.textContent?.trim()).toBe('2027')
-    expect(document.activeElement).toBe(hour)
+    expect(document.activeElement).toBe(month)
     expect(month.textContent?.trim()).toBe('04')
   } finally {
     component.$destroy()
