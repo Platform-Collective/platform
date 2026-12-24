@@ -6,14 +6,13 @@ import { PlatformSetting } from '../utils'
 import { navigate } from './tracker.utils'
 
 test.use({
-  storageState: PlatformSetting
+  storageState: PlatformSetting,
+  // Without a saved choice the interface follows the browser language.
+  locale: 'de-DE'
 })
 
 test('keeps localized view option controls inside a narrow menu', async ({ page }) => {
   await page.setViewportSize({ width: 280, height: 640 })
-  await page.addInitScript(() => {
-    window.localStorage.setItem('lang', 'de')
-  })
   await navigate(page)
 
   const issuesPage = new IssuesPage(page)
