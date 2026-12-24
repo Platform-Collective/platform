@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { DateRangeMode, type DateNotationFormat } from '@hcengineering/core'
+import { type DateNotationFormat } from '@hcengineering/core'
 import * as dateFnsTz from 'date-fns-tz'
-import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { get } from 'svelte/store'
 import { daysInMonth, formatDate, getFormattedDate } from '../components/calendar/internal/DateUtils'
@@ -15,7 +14,6 @@ jest.mock('..', () => ({
 
 const src = resolve(__dirname, '..')
 const dateInputPath = resolve(src, 'components/calendar/DateInputBox.svelte')
-const dateRangePath = resolve(src, 'components/calendar/DateRangePresenter.svelte')
 const date = new Date(2026, 3, 5, 12)
 
 beforeEach(() => {
@@ -95,60 +93,6 @@ test.each([
     await runtime.tick()
     const fields = Array.from(document.querySelectorAll<HTMLElement>('.digit'))
     expect(fields.map((field) => field.textContent?.trim())).toEqual(expected)
-  } finally {
-    component.$destroy()
-  }
-})
-
-test('keeps the ISO year field focused until four digits are entered', async () => {
-  setWorkspaceDateNotation('iso')
-  const runtime = componentRuntime()
-  const empty = runtime.evaluate('', resolve(src, 'empty-date-notation-fixture.svelte'))
-  for (const component of ['Icon.svelte', 'Label.svelte', 'icons/Close.svelte']) {
-    runtime.modules.set(resolve(src, 'components', component), empty)
-  }
-  for (const component of ['DatePopup.svelte', 'icons/DPCalendar.svelte', 'icons/DPCalendarOver.svelte']) {
-    runtime.modules.set(resolve(src, 'components/calendar', component), empty)
-  }
-  runtime.modules.set('@hcengineering/core', { DateRangeMode })
-  runtime.modules.set(resolve(src, 'popups'), { showPopup: jest.fn() })
-  runtime.modules.set(resolve(src, 'plugin'), {
-    default: { string: { NoDate: 'No date', DD: 'DD', MM: 'MM', YYYY: 'YYYY', HH: 'HH' } }
-  })
-  runtime.modules.set(resolve(src, 'components/calendar/internal/DateUtils'), { daysInMonth, formatDate })
-  runtime.modules.set(resolve(src, 'workspace-date-notation'), {
-    setWorkspaceDateNotation,
-    workspaceDateNotationStore
-  })
-  const original = readFileSync(dateRangePath, 'utf8')
-  const source = original.replace('let edit: boolean = false', 'let edit: boolean = true')
-  expect(source).not.toBe(original)
-  const DateRangePresenter = runtime.evaluate(source, dateRangePath).default as ComponentConstructor
-  const component = new DateRangePresenter({
-    target: document.body,
-    props: { value: date.getTime(), mode: DateRangeMode.DATETIME, editable: true }
-  })
-
-  try {
-    await runtime.tick()
-    const fields = Array.from(document.querySelectorAll<HTMLElement>('.digit'))
-    const [year, month] = fields
-    year.focus()
-    await runtime.tick()
-    for (const key of ['2', '0']) {
-      year.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-      await runtime.tick()
-    }
-
-    expect(document.activeElement).toBe(year)
-
-    for (const key of ['2', '7']) {
-      year.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-      await runtime.tick()
-    }
-    expect(year.textContent?.trim()).toBe('2027')
-    expect(document.activeElement).toBe(month)
-    expect(month.textContent?.trim()).toBe('04')
   } finally {
     component.$destroy()
   }

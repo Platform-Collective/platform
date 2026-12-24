@@ -18,7 +18,6 @@ import core, {
   getDisplayTime,
   type AnyAttribute,
   type Class,
-  type DateNotationFormat,
   type Doc,
   type Hierarchy,
   type PersonId,
@@ -27,13 +26,7 @@ import core, {
 import { translate, type IntlString } from '@hcengineering/platform'
 import { markupToJSON } from '@hcengineering/text'
 import { markupToMarkdown } from '@hcengineering/text-markdown'
-import { getFormattedDate, workspaceDateNotationStore } from '@hcengineering/ui'
 import { loadPersonNameByRef } from '../data/personLoader'
-
-let dateNotation: DateNotationFormat = 'regional'
-workspaceDateNotationStore.subscribe((value) => {
-  dateNotation = value
-})
 
 export enum DocumentAttributeKey {
   CreatedBy = 'createdBy',
@@ -69,9 +62,7 @@ export function formatDateValue (
     day: DateFormatOption.Numeric
   }
 
-  return dateNotation === 'iso'
-    ? getFormattedDate(parsedDate.getTime(), options)
-    : parsedDate.toLocaleDateString(language ?? 'default', options)
+  return parsedDate.toLocaleDateString(language ?? 'default', options)
 }
 
 /**

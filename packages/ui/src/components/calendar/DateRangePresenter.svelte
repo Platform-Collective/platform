@@ -16,7 +16,6 @@
   import { DateRangeMode } from '@hcengineering/core'
   import type { IntlString } from '@hcengineering/platform'
   import { afterUpdate, createEventDispatcher } from 'svelte'
-  import { get } from 'svelte/store'
   import ui from '../../plugin'
   import { showPopup } from '../../popups'
   import Icon from '../Icon.svelte'
@@ -56,11 +55,10 @@
   const getIndex = (id: TEdits): number => editsType.indexOf(id)
   const today = new Date()
   const startDate = new Date(0)
-  let defaultSelected: TEdits
+  const defaultSelected: TEdits = mode === DateRangeMode.TIME ? 'hour' : 'day'
 
   let currentDate: Date | null = null
-  let selected: TEdits =
-    mode === DateRangeMode.TIME ? 'hour' : get(workspaceDateNotationStore) === 'iso' ? 'year' : 'day'
+  let selected: TEdits = defaultSelected
 
   let edit: boolean = false
   let opened: boolean = false
@@ -74,15 +72,6 @@
 
   $: withTime = mode !== DateRangeMode.DATE
   $: withDate = mode !== DateRangeMode.TIME
-  $: defaultSelected = mode === DateRangeMode.TIME ? 'hour' : $workspaceDateNotationStore === 'iso' ? 'year' : 'day'
-  let dateEditsType: TEdits[]
-  let visibleEditsType: TEdits[]
-  $: dateEditsType = $workspaceDateNotationStore === 'iso' ? ['year', 'month', 'day'] : ['day', 'month', 'year']
-  $: visibleEditsType =
-    mode === DateRangeMode.TIME
-      ? ['hour', 'min']
-      : [...dateEditsType, ...(withTime ? (['hour', 'min'] as TEdits[]) : [])]
-  $: if (!edit) selected = defaultSelected
   let formattedDate = ''
   $: {
     void $workspaceDateNotationStore
@@ -200,12 +189,10 @@
       }
       edits = edits
 
-      const dateIndex = dateEditsType.indexOf(selected)
-      if (mode !== DateRangeMode.TIME && dateIndex !== -1) {
-        const shouldAdvance =
-          selected === 'year' ? edits[index].value > 999 : edits[index].value > getMaxValue(date, selected) / 10
-        if (shouldAdvance) selected = dateEditsType[dateIndex + 1] ?? (withTime ? 'hour' : selected)
-      } else if (selected === 'hour' && (edits[index].value > 2 || !startTyping)) selected = 'min'
+      if (selected === 'day' && edits[0].value > getMaxValue(date, 'day') / 10) selected = 'month'
+      else if (selected === 'month' && edits[1].value > 1) selected = 'year'
+      else if (selected === 'year' && withTime && edits[2].value > 999) selected = 'hour'
+      else if (selected === 'hour' && (edits[3].value > 2 || !startTyping)) selected = 'min'
       startTyping = false
     }
     if (ev.code === 'Enter') saveDate()
@@ -222,13 +209,26 @@
         }
       }
     }
-    if ((ev.code === 'ArrowLeft' || ev.code === 'ArrowRight') && edits[index].el) {
-      const visibleIndex = visibleEditsType.indexOf(ed)
-      const offset = ev.code === 'ArrowLeft' ? -1 : 1
-      selected = visibleEditsType[(visibleIndex + offset + visibleEditsType.length) % visibleEditsType.length]
+    if (ev.code === 'ArrowLeft' && edits[index].el) {
+      if (mode === DateRangeMode.TIME) {
+        selected = index === 3 ? edits[4].id : edits[index - 1].id
+      } else if (mode === DateRangeMode.DATETIME) {
+        selected = index === 0 ? edits[4].id : edits[index - 1].id
+      } else {
+        selected = index === 0 ? edits[2].id : edits[index - 1].id
+      }
+    }
+    if (ev.code === 'ArrowRight' && edits[index].el) {
+      if (mode === DateRangeMode.TIME) {
+        selected = index === 4 ? edits[3].id : edits[index + 1].id
+      } else if (mode === DateRangeMode.DATETIME) {
+        selected = index === 4 ? edits[0].id : edits[index + 1].id
+      } else {
+        selected = index === 2 ? edits[0].id : edits[index + 1].id
+      }
     }
     if (ev.code === 'Tab') {
-      if (ed === visibleEditsType[visibleEditsType.length - 1]) closeDP()
+      if ((ed === 'year' && !withTime) || (ed === 'min' && withTime)) closeDP()
     }
   }
 
@@ -352,33 +352,68 @@
   >
     {#if edit}
       {#if withDate}
-        {#each dateEditsType as id, dateIndex (id)}
-          <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
-          <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <span
-            bind:this={edits[getIndex(id)].el}
-            class="digit"
-            tabindex="0"
-            on:keydown={(ev) => {
-              keyDown(ev, id)
-            }}
-            on:focus={() => {
-              focused(id)
-            }}
-            on:blur={(ev) => {
-              unfocus(ev, id)
-            }}
-          >
-            {#if edits[getIndex(id)].value > -1}
-              {edits[getIndex(id)].value.toString().padStart(id === 'year' ? 4 : 2, '0')}
-            {:else}
-              <Label label={id === 'day' ? ui.string.DD : id === 'month' ? ui.string.MM : ui.string.YYYY} />
-            {/if}
-          </span>
-          {#if dateIndex < dateEditsType.length - 1}
-            <span class="separator">{$workspaceDateNotationStore === 'iso' ? '-' : '.'}</span>
-          {/if}
-        {/each}
+        <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <span
+          bind:this={edits[0].el}
+          class="digit"
+          tabindex="0"
+          on:keydown={(ev) => {
+            keyDown(ev, edits[0].id)
+          }}
+          on:focus={() => {
+            focused(edits[0].id)
+          }}
+          on:blur={(ev) => {
+            unfocus(ev, edits[0].id)
+          }}
+        >
+          {#if edits[0].value > -1}
+            {edits[0].value.toString().padStart(2, '0')}
+          {:else}<Label label={ui.string.DD} />{/if}
+        </span>
+        <span class="separator">.</span>
+        <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <span
+          bind:this={edits[1].el}
+          class="digit"
+          tabindex="0"
+          on:keydown={(ev) => {
+            keyDown(ev, edits[1].id)
+          }}
+          on:focus={() => {
+            focused(edits[1].id)
+          }}
+          on:blur={(ev) => {
+            unfocus(ev, edits[1].id)
+          }}
+        >
+          {#if edits[1].value > -1}
+            {edits[1].value.toString().padStart(2, '0')}
+          {:else}<Label label={ui.string.MM} />{/if}
+        </span>
+        <span class="separator">.</span>
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+        <span
+          bind:this={edits[2].el}
+          class="digit"
+          tabindex="0"
+          on:keydown={(ev) => {
+            keyDown(ev, edits[2].id)
+          }}
+          on:focus={() => {
+            focused(edits[2].id)
+          }}
+          on:blur={(ev) => {
+            unfocus(ev, edits[2].id)
+          }}
+        >
+          {#if edits[2].value > -1}
+            {edits[2].value.toString().padStart(4, '0')}
+          {:else}<Label label={ui.string.YYYY} />{/if}
+        </span>
       {/if}
       {#if withTime}
         {#if mode === DateRangeMode.DATETIME}
@@ -439,7 +474,7 @@
             startTyping = true
             value = null
             setEmptyEdits()
-            const newFocusElement = edits[getIndex(visibleEditsType[0])].el
+            const newFocusElement = edits[mode === DateRangeMode.TIME ? 2 : 0].el
             if (newFocusElement) newFocusElement.focus()
           }}
           on:blur={(ev) => {

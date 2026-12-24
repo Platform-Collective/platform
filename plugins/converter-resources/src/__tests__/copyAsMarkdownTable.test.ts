@@ -55,12 +55,6 @@ jest.mock('@hcengineering/view-resources', () => ({
 
 jest.mock('@hcengineering/ui', () => ({
   addNotification: jest.fn(),
-  workspaceDateNotationStore: {
-    subscribe: (subscriber: (value: 'regional') => void) => {
-      subscriber('regional')
-      return jest.fn()
-    }
-  },
   NotificationSeverity: { Success: 'success', Error: 'error' },
   locationToUrl: jest.fn((loc: unknown) => {
     if (loc != null && typeof loc === 'object' && 'path' in loc && Array.isArray((loc as { path: string[] }).path)) {

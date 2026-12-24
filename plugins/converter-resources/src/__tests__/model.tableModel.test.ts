@@ -16,15 +16,6 @@
 import type { AttributeModel } from '@hcengineering/view'
 import { modelToConfig } from '../model/tableModel'
 
-jest.mock('@hcengineering/ui', () => ({
-  workspaceDateNotationStore: {
-    subscribe: (subscriber: (value: 'regional') => void) => {
-      subscriber('regional')
-      return jest.fn()
-    }
-  }
-}))
-
 jest.mock('@hcengineering/presentation', () => ({
   getClient: jest.fn(() => ({
     getModel: jest.fn(() => ({
