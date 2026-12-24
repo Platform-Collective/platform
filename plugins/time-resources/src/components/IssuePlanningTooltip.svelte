@@ -10,9 +10,7 @@
   $: {
     void $workspaceDateNotationStore
     formattedStartDate =
-      startDate === undefined
-        ? ''
-        : getFormattedDate(startDate, { day: 'numeric', month: 'numeric', year: 'numeric' })
+      startDate === undefined ? '' : getFormattedDate(startDate, { day: 'numeric', month: 'numeric', year: 'numeric' })
   }
 </script>
 
@@ -24,9 +22,6 @@
     <Label label={ui.string.MoreCount} params={{ count: blockers.length - 3 }} />
   {/if}
   {#if startDate !== undefined}
-    <Label
-      label={time.string.StartsOn}
-      params={{ date: formattedStartDate }}
-    />
+    <Label label={time.string.StartsOn} params={{ date: formattedStartDate }} />
   {/if}
 </div>

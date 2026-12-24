@@ -13,13 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import ui, {
-    ButtonBase,
-    DatePopup,
-    getFormattedDate,
-    showPopup,
-    workspaceDateNotationStore
-  } from '@hcengineering/ui'
+  import ui, { ButtonBase, DatePopup, getFormattedDate, showPopup, workspaceDateNotationStore } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import time from '../plugin'
 
@@ -32,9 +26,7 @@
   let buttonTitle: string | undefined
   $: {
     void $workspaceDateNotationStore
-    buttonTitle = value
-      ? getFormattedDate(value, { day: 'numeric', month: 'numeric', year: 'numeric' })
-      : undefined
+    buttonTitle = value ? getFormattedDate(value, { day: 'numeric', month: 'numeric', year: 'numeric' }) : undefined
   }
   $: buttonLabel = buttonTitle === undefined ? ui.string.DueDate : undefined
 

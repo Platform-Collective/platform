@@ -203,9 +203,7 @@
       const dateIndex = dateEditsType.indexOf(selected)
       if (mode !== DateRangeMode.TIME && dateIndex !== -1) {
         const shouldAdvance =
-          selected === 'year'
-            ? edits[index].value > 999
-            : edits[index].value > getMaxValue(date, selected) / 10
+          selected === 'year' ? edits[index].value > 999 : edits[index].value > getMaxValue(date, selected) / 10
         if (shouldAdvance) selected = dateEditsType[dateIndex + 1] ?? (withTime ? 'hour' : selected)
       } else if (selected === 'hour' && (edits[index].value > 2 || !startTyping)) selected = 'min'
       startTyping = false

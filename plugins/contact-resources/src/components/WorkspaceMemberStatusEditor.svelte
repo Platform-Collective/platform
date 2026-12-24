@@ -140,9 +140,7 @@
   $: {
     void $workspaceDateNotationStore
     untilPickerDateLabel =
-      clearAt !== undefined
-        ? getFormattedDate(clearAt, { day: 'numeric', month: 'numeric', year: 'numeric' })
-        : ''
+      clearAt !== undefined ? getFormattedDate(clearAt, { day: 'numeric', month: 'numeric', year: 'numeric' }) : ''
   }
 
   $: untilPickerTimeInputValue =

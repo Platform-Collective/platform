@@ -453,8 +453,8 @@
           {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
             {@const range = groupRanges.get(row.groupKey)}
             <span class="gantt-group-dates">
-                {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due) ?? ''}{/key}
-              </span>
+              {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due) ?? ''}{/key}
+            </span>
           {/if}
         </div>
       {:else}

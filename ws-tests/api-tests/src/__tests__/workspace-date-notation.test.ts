@@ -22,11 +22,7 @@ describe('workspace date notation persistence', () => {
 
   beforeAll(async () => {
     const config = await loadServerConfig(frontUrl)
-    workspace = await getWorkspaceToken(
-      frontUrl,
-      { email: 'user1', password: '1234', workspace: 'api-tests' },
-      config
-    )
+    workspace = await getWorkspaceToken(frontUrl, { email: 'user1', password: '1234', workspace: 'api-tests' }, config)
     writer = createRestClient(
       workspace.endpoint,
       workspace.workspaceId,
@@ -55,12 +51,7 @@ describe('workspace date notation persistence', () => {
     member = createRestClient(memberWorkspace.endpoint, memberWorkspace.workspaceId, memberWorkspace.token)
     original = await writer.findOne(setting.class.WorkspaceSetting, { _id: setting.ids.WorkspaceSetting })
     if (original === undefined) {
-      await writer.createDoc(
-        setting.class.WorkspaceSetting,
-        core.space.Workspace,
-        {},
-        setting.ids.WorkspaceSetting
-      )
+      await writer.createDoc(setting.class.WorkspaceSetting, core.space.Workspace, {}, setting.ids.WorkspaceSetting)
     } else {
       await writer.update(original, { dateNotation: undefined })
     }
