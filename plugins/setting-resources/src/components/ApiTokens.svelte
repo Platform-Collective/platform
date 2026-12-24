@@ -23,6 +23,7 @@
     Scroller,
     getFormattedDate,
     showPopup,
+    themeStore,
     workspaceDateNotationStore
   } from '@hcengineering/ui'
   import { MessageBox } from '@hcengineering/presentation'
@@ -90,7 +91,7 @@
   }
 
   function formatDate(ts: number): string {
-    return getFormattedDate(ts, { month: 'short', day: 'numeric', year: 'numeric' })
+    return getFormattedDate(ts, { month: 'short', day: 'numeric', year: 'numeric' }, $themeStore.language)
   }
 
   function getStatus(token: ApiTokenInfo): 'active' | 'expiring' | 'revoked' | 'expired' {

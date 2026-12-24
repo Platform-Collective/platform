@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte'
-  import { Button, getFormattedDate, Label, workspaceDateNotationStore } from '@hcengineering/ui'
+  import { Button, getFormattedDate, Label, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import type { Issue } from '@hcengineering/tracker'
   import type { PrimaryEdit, CascadeShift } from './lib/types'
   import { computeCascadeBodyHeight } from '@hcengineering/gantt'
@@ -142,7 +142,7 @@
   }
 
   function fmtTick(t: number): string {
-    return getFormattedDate(t, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    return getFormattedDate(t, { month: 'short', day: 'numeric', timeZone: 'UTC' }, $themeStore.language)
   }
 
   function ticks(): number[] {

@@ -97,12 +97,16 @@
 
   function dateLabel(value: string): string {
     if (value === '') return ''
-    return getFormattedDate(new Date(`${value}T00:00:00Z`).getTime(), {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC'
-    })
+    return getFormattedDate(
+      new Date(`${value}T00:00:00Z`).getTime(),
+      {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC'
+      },
+      $themeStore.language
+    )
   }
   function openDatePicker(e: MouseEvent): void {
     const currentDate = snap.datePickerValue === '' ? null : new Date(`${snap.datePickerValue}T00:00:00`)

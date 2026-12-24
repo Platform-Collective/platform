@@ -14,6 +14,7 @@
     IconChevronRight,
     Label,
     getFormattedDate,
+    themeStore,
     tooltip,
     workspaceDateNotationStore
   } from '@hcengineering/ui'
@@ -263,9 +264,9 @@
   function formatDates(start: number | null | undefined, due: number | null | undefined): string | null {
     if (start == null && due == null) return null
     const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' }
-    if (start == null) return getFormattedDate(due ?? null, options)
-    if (due == null || due === start) return getFormattedDate(start, options)
-    return `${getFormattedDate(start, options)} – ${getFormattedDate(due, options)}`
+    if (start == null) return getFormattedDate(due ?? null, options, $themeStore.language)
+    if (due == null || due === start) return getFormattedDate(start, options, $themeStore.language)
+    return `${getFormattedDate(start, options, $themeStore.language)} – ${getFormattedDate(due, options, $themeStore.language)}`
   }
 
   function rowJumpTarget(row: LayoutRow): { startDate: number | null, dueDate: number | null } | null {

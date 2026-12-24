@@ -2,7 +2,7 @@
 // Copyright © 2026 Hardcore Engineering Inc.
 -->
 <script lang="ts">
-  import { getFormattedDate, workspaceDateNotationStore } from '@hcengineering/ui'
+  import { getFormattedDate, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import { type TimeScale } from '@hcengineering/gantt'
 
   export let timeScale: TimeScale
@@ -18,7 +18,7 @@
   let dateLabel = ''
   $: {
     void $workspaceDateNotationStore
-    dateLabel = getFormattedDate(today, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    dateLabel = getFormattedDate(today, { day: 'numeric', month: 'short', timeZone: 'UTC' }, $themeStore.language)
   }
 </script>
 

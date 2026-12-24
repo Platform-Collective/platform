@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import ui, { getFormattedDate, Label, workspaceDateNotationStore } from '@hcengineering/ui'
+  import ui, { getFormattedDate, Label, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import time from '../plugin'
 
   export let blockers: string[] = []
@@ -10,7 +10,13 @@
   $: {
     void $workspaceDateNotationStore
     formattedStartDate =
-      startDate === undefined ? '' : getFormattedDate(startDate, { day: 'numeric', month: 'numeric', year: 'numeric' })
+      startDate === undefined
+        ? ''
+        : getFormattedDate(
+            startDate,
+            { day: 'numeric', month: 'numeric', year: 'numeric' },
+            $themeStore.language
+          )
   }
 </script>
 

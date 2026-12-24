@@ -19,7 +19,11 @@
   const DAY_MS = 86_400_000
 
   function fmt(ts: number): string {
-    return getFormattedDate(ts, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    return getFormattedDate(
+      ts,
+      { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' },
+      $themeStore.language
+    )
   }
 
   function originGeometry(state: DragState): { x: number, w: number } | null {

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: EPL-2.0
 -->
 <script lang="ts">
-  import { Button, getFormattedDate, Label, workspaceDateNotationStore } from '@hcengineering/ui'
+  import { Button, getFormattedDate, Label, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import { type Issue } from '@hcengineering/tracker'
   import { createEventDispatcher } from 'svelte'
   import view from '@hcengineering/view'
@@ -26,7 +26,11 @@
   const dispatch = createEventDispatcher<{ close: boolean }>()
 
   function fmt(ts: number): string {
-    return getFormattedDate(ts, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    return getFormattedDate(
+      ts,
+      { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' },
+      $themeStore.language
+    )
   }
 </script>
 

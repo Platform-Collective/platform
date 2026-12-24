@@ -25,7 +25,7 @@
     return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
   }
   function weekStart(date: number): string {
-    return getFormattedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    return getFormattedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' }, $themeStore.language)
   }
 </script>
 

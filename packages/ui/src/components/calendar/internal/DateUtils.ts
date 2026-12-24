@@ -179,13 +179,17 @@ function formatIsoDate (date: Date, timeZone?: string): string {
   return `${values.year}-${values.month}-${values.day}`
 }
 
-export function getFormattedDate (value: number | null, options?: Intl.DateTimeFormatOptions): string {
+export function getFormattedDate (
+  value: number | null,
+  options?: Intl.DateTimeFormatOptions,
+  locale = 'default'
+): string {
   if (value === null) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
   return get(workspaceDateNotationStore) === 'iso'
     ? formatIsoDate(date, options?.timeZone)
-    : date.toLocaleString('default', options ?? { month: 'short', day: 'numeric' })
+    : date.toLocaleString(locale, options ?? { month: 'short', day: 'numeric' })
 }
 
 export function formatDate (date: Date, showYear: boolean): string {
