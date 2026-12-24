@@ -40,6 +40,7 @@
     favicon = createWorkspaceFavicon()
     theme = createWorkspaceTheme()
     return (): void => {
+      setWorkspaceDateNotation(undefined)
       favicon?.dispose()
       theme?.dispose()
     }
