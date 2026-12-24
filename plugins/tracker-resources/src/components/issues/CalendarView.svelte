@@ -231,40 +231,40 @@
       {#key $workspaceDateNotationStore}
         <div
           class="calendar-day"
-        class:wrong-month={wrongMonth}
-        class:drop-target={draggedIssue !== undefined && dropTargetDay === getCalendarDayKey(date)}
-        role="region"
+          class:wrong-month={wrongMonth}
+          class:drop-target={draggedIssue !== undefined && dropTargetDay === getCalendarDayKey(date)}
+          role="region"
           aria-label={getFormattedDate(date.getTime())}
-        on:dragover={(event) => {
-          dragOver(event, date)
-        }}
-        on:dragleave={(event) => {
-          dragLeave(event, date)
-        }}
-        on:drop={(event) => void dropIssue(event, date)}
-      >
-        <span class="day-number" class:today>{date.getDate()}</span>
-        <div class="day-issues">
-          {#each issuesByDay.get(getCalendarDayKey(date)) ?? [] as issue (issue._id)}
-            <button
-              class="calendar-issue"
-              type="button"
-              title={`${issue.identifier} ${issue.title}`}
-              draggable={!saving && !$restrictionStore.readonly && editable.get(issue._id) === true}
-              aria-disabled={$restrictionStore.disableNavigation}
-              on:dragstart={(event) => {
-                startDrag(event, issue)
-              }}
-              on:dragend={endDrag}
-              on:click|stopPropagation={() => {
-                openIssue(issue)
-              }}
-            >
-              <span class="issue-code">{issue.identifier}</span>
-              {issue.title}
-            </button>
-          {/each}
-        </div>
+          on:dragover={(event) => {
+            dragOver(event, date)
+          }}
+          on:dragleave={(event) => {
+            dragLeave(event, date)
+          }}
+          on:drop={(event) => void dropIssue(event, date)}
+        >
+          <span class="day-number" class:today>{date.getDate()}</span>
+          <div class="day-issues">
+            {#each issuesByDay.get(getCalendarDayKey(date)) ?? [] as issue (issue._id)}
+              <button
+                class="calendar-issue"
+                type="button"
+                title={`${issue.identifier} ${issue.title}`}
+                draggable={!saving && !$restrictionStore.readonly && editable.get(issue._id) === true}
+                aria-disabled={$restrictionStore.disableNavigation}
+                on:dragstart={(event) => {
+                  startDrag(event, issue)
+                }}
+                on:dragend={endDrag}
+                on:click|stopPropagation={() => {
+                  openIssue(issue)
+                }}
+              >
+                <span class="issue-code">{issue.identifier}</span>
+                {issue.title}
+              </button>
+            {/each}
+          </div>
         </div>
       {/key}
     </svelte:fragment>
