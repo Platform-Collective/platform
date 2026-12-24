@@ -13,7 +13,10 @@ module.exports = {
         '.*externalGif\\.test\\.ts$',
         '.*gifSettings\\.test\\.ts$',
         '.*nav-link-selection\\.test\\.ts$'
-      ]
+      ],
+      moduleNameMapper: {
+        '^@hcengineering/platform$': '<rootDir>/node_modules/@hcengineering/platform/src/index.ts'
+      }
     },
     // configuration for drawing tests (jsdom environment)
     {
