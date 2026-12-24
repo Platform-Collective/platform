@@ -93,6 +93,7 @@
     "WorkspaceTheme": "Тема рабочего пространства",
     "WorkspaceThemeDescription": "Выберите таблицу стилей для этого рабочего пространства.",
     "WorkspaceThemeDefault": "Тема по умолчанию",
+    "WorkspaceDateNotationDescription": "Выберите, как даты отображаются в этом рабочем пространстве.",
     "Select": "Выбрать",
     "AddOwner": "Добавить владельца",
     "ReadonlyGuest": "Гость с доступом только для чтения",

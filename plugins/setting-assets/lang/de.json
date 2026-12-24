@@ -88,6 +88,7 @@
     "WorkspaceTheme": "Arbeitsbereich-Design",
     "WorkspaceThemeDescription": "Wählt das Stylesheet für diesen Arbeitsbereich.",
     "WorkspaceThemeDefault": "Standarddesign",
+    "WorkspaceDateNotationDescription": "Legt fest, wie Datumsangaben in diesem Arbeitsbereich angezeigt werden.",
     "Select": "Auswählen",
     "AddOwner": "Eigentümer hinzufügen",
     "ReadonlyGuest": "Gast mit Leserechten",
