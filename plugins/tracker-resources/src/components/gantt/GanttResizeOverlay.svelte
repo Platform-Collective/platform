@@ -18,12 +18,8 @@
 
   const DAY_MS = 86_400_000
 
-  function fmt(ts: number): string {
-    return getFormattedDate(
-      ts,
-      { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' },
-      $themeStore.language
-    )
+  function fmt(ts: number, locale: string): string {
+    return getFormattedDate(ts, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, locale)
   }
 
   function originGeometry(state: DragState): { x: number, w: number } | null {
@@ -145,7 +141,7 @@
   <g transform="translate({gx}, 0)" class="date-pill" pointer-events="none">
     <rect x={-44} y={2} width={88} height={18} rx={9} ry={9} fill="var(--theme-state-info-color, #6366f1)" />
     <text x={0} y={15} text-anchor="middle" fill="white" class="date-pill-text">
-      {#key $workspaceDateNotationStore}{fmt(pd)}{/key}
+      {#key $workspaceDateNotationStore}{fmt(pd, $themeStore.language)}{/key}
     </text>
   </g>
 {/if}

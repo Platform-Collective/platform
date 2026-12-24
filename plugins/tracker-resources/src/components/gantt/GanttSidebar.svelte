@@ -261,12 +261,16 @@
     return null
   }
 
-  function formatDates(start: number | null | undefined, due: number | null | undefined): string | null {
+  function formatDates(
+    start: number | null | undefined,
+    due: number | null | undefined,
+    locale: string
+  ): string | null {
     if (start == null && due == null) return null
     const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' }
-    if (start == null) return getFormattedDate(due ?? null, options, $themeStore.language)
-    if (due == null || due === start) return getFormattedDate(start, options, $themeStore.language)
-    return `${getFormattedDate(start, options, $themeStore.language)} – ${getFormattedDate(due, options, $themeStore.language)}`
+    if (start == null) return getFormattedDate(due ?? null, options, locale)
+    if (due == null || due === start) return getFormattedDate(start, options, locale)
+    return `${getFormattedDate(start, options, locale)} – ${getFormattedDate(due, options, locale)}`
   }
 
   function rowJumpTarget(row: LayoutRow): { startDate: number | null, dueDate: number | null } | null {
@@ -362,7 +366,7 @@
             {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
               {@const range = groupRanges.get(row.groupKey)}
               <span class="gantt-group-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
-                {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due) ?? ''}{/key}
+                {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ?? ''}{/key}
               </span>
             {/if}
           </div>
@@ -454,7 +458,7 @@
           {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
             {@const range = groupRanges.get(row.groupKey)}
             <span class="gantt-group-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
-              {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due) ?? ''}{/key}
+              {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ?? ''}{/key}
             </span>
           {/if}
         </div>
@@ -595,10 +599,10 @@
           <span class="cell-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
             {#key $workspaceDateNotationStore}
               {#if row.issue !== null}
-                {@const dates = formatDates(row.issue.startDate, row.issue.dueDate)}
+                {@const dates = formatDates(row.issue.startDate, row.issue.dueDate, $themeStore.language)}
                 {#if dates === null}<Label label={tracker.string.GanttNotScheduled} />{:else}{dates}{/if}
               {:else if row.milestone !== null}
-                {formatDates(row.milestone.startDate, row.milestone.targetDate) ?? ''}
+                {formatDates(row.milestone.startDate, row.milestone.targetDate, $themeStore.language) ?? ''}
               {/if}
             {/key}
           </span>

@@ -95,7 +95,7 @@
     snap.onZoomDropdownSelected(new CustomEvent('selected', { detail: id }))
   }
 
-  function dateLabel(value: string): string {
+  function dateLabel(value: string, locale: string): string {
     if (value === '') return ''
     return getFormattedDate(
       new Date(`${value}T00:00:00Z`).getTime(),
@@ -105,7 +105,7 @@
         year: 'numeric',
         timeZone: 'UTC'
       },
-      $themeStore.language
+      locale
     )
   }
   function openDatePicker(e: MouseEvent): void {
@@ -234,7 +234,7 @@
         <Icon icon={IconCalendar} size="small" />
         {#if snap.datePickerValue === ''}<Label label={tracker.string.GanttJumpToDate} />
         {:else}
-          {#key $workspaceDateNotationStore}{dateLabel(snap.datePickerValue)}{/key}
+          {#key $workspaceDateNotationStore}{dateLabel(snap.datePickerValue, $themeStore.language)}{/key}
         {/if}
       </button>
       <button

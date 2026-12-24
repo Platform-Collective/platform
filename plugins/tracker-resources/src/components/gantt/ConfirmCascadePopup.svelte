@@ -141,8 +141,8 @@
     return ((t - dateRange.min) / span) * barAreaWidth
   }
 
-  function fmtTick(t: number): string {
-    return getFormattedDate(t, { month: 'short', day: 'numeric', timeZone: 'UTC' }, $themeStore.language)
+  function fmtTick(t: number, locale: string): string {
+    return getFormattedDate(t, { month: 'short', day: 'numeric', timeZone: 'UTC' }, locale)
   }
 
   function ticks(): number[] {
@@ -236,7 +236,7 @@
           stroke-width="1"
         />
         <text x={LABEL_WIDTH + xOf(t)} y={BAR_TOP_PADDING - 8} text-anchor="middle" font-size="10" fill="#6b7280"
-          >{#key $workspaceDateNotationStore}{fmtTick(t)}{/key}</text
+          >{#key $workspaceDateNotationStore}{fmtTick(t, $themeStore.language)}{/key}</text
         >
       {/each}
 

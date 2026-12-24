@@ -24,8 +24,8 @@
   function monthHeading(date: number, locale: string): string {
     return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
   }
-  function weekStart(date: number): string {
-    return getFormattedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' }, $themeStore.language)
+  function weekStart(date: number, locale: string): string {
+    return getFormattedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' }, locale)
   }
 </script>
 
@@ -79,7 +79,7 @@
     </text>
     {#if zoom === 'week' && nextX - x >= ($workspaceDateNotationStore === 'iso' ? 112 : 80)}
       <text x={x + 42} y={height - 8} class="tick-label tick-label-week-date" fill="var(--theme-dark-color)"
-        >{#key $workspaceDateNotationStore}{weekStart(tick.date)}{/key}</text
+        >{#key $workspaceDateNotationStore}{weekStart(tick.date, $themeStore.language)}{/key}</text
       >
     {/if}
   {/each}

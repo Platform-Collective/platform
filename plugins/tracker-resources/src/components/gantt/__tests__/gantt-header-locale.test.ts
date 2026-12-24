@@ -3,7 +3,7 @@
 
 import type { TimeScale } from '@hcengineering/gantt'
 import { tick } from 'svelte'
-import type { Writable } from 'svelte/store'
+import type * as svelteStore from 'svelte/store'
 import GanttHeader from '../GanttHeader.svelte'
 
 jest.mock('@hcengineering/gantt', () => ({
@@ -11,7 +11,7 @@ jest.mock('@hcengineering/gantt', () => ({
 }))
 
 jest.mock('@hcengineering/ui', () => {
-  const { get, writable } = jest.requireActual<typeof import('svelte/store')>('svelte/store')
+  const { get, writable } = jest.requireActual<typeof svelteStore>('svelte/store')
   const themeStore = writable({ language: 'en' })
   const workspaceDateNotationStore = writable<'regional' | 'iso'>('regional')
   return {
@@ -32,8 +32,8 @@ jest.mock('@hcengineering/ui', () => {
 })
 
 interface GanttUiMocks {
-  themeStore: Writable<{ language: string }>
-  workspaceDateNotationStore: Writable<'regional' | 'iso'>
+  themeStore: svelteStore.Writable<{ language: string }>
+  workspaceDateNotationStore: svelteStore.Writable<'regional' | 'iso'>
 }
 
 const { themeStore, workspaceDateNotationStore } = jest.requireMock<GanttUiMocks>('@hcengineering/ui')

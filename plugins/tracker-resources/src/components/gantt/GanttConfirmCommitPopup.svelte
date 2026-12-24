@@ -25,12 +25,8 @@
 
   const dispatch = createEventDispatcher<{ close: boolean }>()
 
-  function fmt(ts: number): string {
-    return getFormattedDate(
-      ts,
-      { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' },
-      $themeStore.language
-    )
+  function fmt(ts: number, locale: string): string {
+    return getFormattedDate(ts, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, locale)
   }
 </script>
 
@@ -46,8 +42,8 @@
         label={kind === 'move' ? tracker.string.GanttConfirmMoveBody : tracker.string.GanttConfirmResizeBody}
         params={{
           title: issue.title,
-          start: fmt(newStart),
-          due: fmt(newDue)
+          start: fmt(newStart, $themeStore.language),
+          due: fmt(newDue, $themeStore.language)
         }}
       />
     {/key}
