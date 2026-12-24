@@ -96,7 +96,8 @@ describe('createEndZone', () => {
     expect(zone.style.position).toBe('relative')
     expect(zone.style.width).toBe('100%')
     expect(zone.style.height).toBe('20px')
-    expect(zone.contentEditable).toBe('false')
+    // The zone sits outside the editor, so it must not look like a second editable element.
+    expect(zone.hasAttribute('contenteditable')).toBe(false)
   })
 })
 

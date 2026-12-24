@@ -43,7 +43,6 @@ export function createEndZone (height: number): HTMLElement {
   // Reserve space for the hover area so it cannot cover controls after the editor.
   const zone = document.createElement('div')
   zone.classList.add(endZoneClassName)
-  zone.contentEditable = 'false'
   zone.style.position = 'relative'
   zone.style.width = '100%'
   zone.style.height = `${height}px`
