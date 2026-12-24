@@ -196,7 +196,9 @@
           {#if subscription.endpoint === currentEndpoint}(<Label label={notification.string.Current} />){/if}
         </span>
         {#key $workspaceDateNotationStore}
-          <span class="description">{getFormattedDate(subscription.createdOn ?? 0)}</span>
+          <span class="description">
+            {getFormattedDate(subscription.createdOn ?? 0, { day: 'numeric', month: 'numeric', year: 'numeric' })}
+          </span>
         {/key}
       </div>
       <ModernToggle size="small" checked={getEnabled(subscription)} on:change={() => toggle(subscription)} />

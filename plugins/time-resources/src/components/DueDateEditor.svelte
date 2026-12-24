@@ -32,7 +32,9 @@
   let buttonTitle: string | undefined
   $: {
     void $workspaceDateNotationStore
-    buttonTitle = value ? getFormattedDate(value) : undefined
+    buttonTitle = value
+      ? getFormattedDate(value, { day: 'numeric', month: 'numeric', year: 'numeric' })
+      : undefined
   }
   $: buttonLabel = buttonTitle === undefined ? ui.string.DueDate : undefined
 

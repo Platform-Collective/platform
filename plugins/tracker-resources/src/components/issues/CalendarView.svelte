@@ -234,7 +234,7 @@
           class:wrong-month={wrongMonth}
           class:drop-target={draggedIssue !== undefined && dropTargetDay === getCalendarDayKey(date)}
           role="region"
-          aria-label={getFormattedDate(date.getTime())}
+          aria-label={getFormattedDate(date.getTime(), { day: 'numeric', month: 'numeric', year: 'numeric' })}
           on:dragover={(event) => {
             dragOver(event, date)
           }}

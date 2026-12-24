@@ -9,7 +9,10 @@
   let formattedStartDate = ''
   $: {
     void $workspaceDateNotationStore
-    formattedStartDate = startDate === undefined ? '' : getFormattedDate(startDate)
+    formattedStartDate =
+      startDate === undefined
+        ? ''
+        : getFormattedDate(startDate, { day: 'numeric', month: 'numeric', year: 'numeric' })
   }
 </script>
 
