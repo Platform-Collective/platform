@@ -26,6 +26,15 @@ jest.mock('@hcengineering/platform', () => {
   }
 })
 
+jest.mock('@hcengineering/ui', () => ({
+  workspaceDateNotationStore: {
+    subscribe: (subscriber: (value: 'regional') => void) => {
+      subscriber('regional')
+      return jest.fn()
+    }
+  }
+}))
+
 jest.mock('@hcengineering/presentation', () => ({
   getClient: jest.fn()
 }))
