@@ -15,7 +15,6 @@
 -->
 <script lang="ts">
   import type { IntlString, Status as ActionStatus } from '@hcengineering/platform'
-  import { executeCardAction } from '../card-error'
   import {
     Button,
     IconClose,
@@ -29,11 +28,14 @@
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation from '..'
+  import { executeCardAction } from '../card-error'
   import IconForward from './icons/Forward.svelte'
 
   export let label: IntlString
   export let labelProps: any | undefined = undefined
   export let okAction: () => Promise<void> | void
+  // Prevent dismissing an in-flight action when its caller retains transient state until it settles.
+  export let preventCloseWhileProcessing = false
   // Opt out when the action closes the card itself only after a successful submission.
   export let closeOnSave: boolean = true
   export let canSave: boolean = false
@@ -81,19 +83,21 @@
   }
 
   function handleOkClick(): void {
-    if (canSave) {
-      if (okProcessing) {
-        return
-      }
-      actionError = undefined
-      executeCardAction(okAction, {
-        onProcessing: (processing) => (okProcessing = processing),
-        onClose: () => {
-          if (closeOnSave) dispatch('close')
-        },
-        onError: (status) => (actionError = status)
-      })
-    }
+    if (!canSave || okProcessing) return
+    actionError = undefined
+    executeCardAction(okAction, {
+      onProcessing: (processing) => (okProcessing = processing),
+      onClose: () => {
+        if (closeOnSave) dispatch('close')
+      },
+      onError: (status) => (actionError = status)
+    })
+  }
+
+  function handleCancel(): void {
+    if (preventCloseWhileProcessing && okProcessing) return
+    if (onCancel) onCancel()
+    else dispatch('close')
   }
 </script>
 
@@ -140,13 +144,8 @@
           iconProps={{ size: 'medium', fill: 'var(--theme-dark-color)' }}
           kind={'ghost'}
           size={'small'}
-          on:click={() => {
-            if (onCancel) {
-              onCancel()
-            } else {
-              dispatch('close')
-            }
-          }}
+          disabled={preventCloseWhileProcessing && okProcessing}
+          on:click={handleCancel}
         />
       </div>
     {/if}
