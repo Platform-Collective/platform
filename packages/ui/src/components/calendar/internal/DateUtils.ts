@@ -12,7 +12,9 @@
 // limitations under the License.
 
 import { utcToZonedTime, zonedTimeToUtc } from 'date-fns-tz'
+import { get } from 'svelte/store'
 import { type TimeZone, capitalizeFirstLetter } from '../../..'
+import { workspaceDateNotationStore } from '../../../workspace-date-notation'
 
 export const DAYS_IN_WEEK = 7
 
@@ -163,8 +165,27 @@ export const getDueDateIconModifier = (
   return 'normal'
 }
 
+function formatIsoDate (date: Date, timeZone?: string): string {
+  if (timeZone === undefined) {
+    return [date.getFullYear(), addZero(date.getMonth() + 1), addZero(date.getDate())].join('-')
+  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date)
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
 export function getFormattedDate (value: number | null, options?: Intl.DateTimeFormatOptions): string {
-  return value === null ? '' : new Date(value).toLocaleString('default', options ?? { month: 'short', day: 'numeric' })
+  if (value === null) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return get(workspaceDateNotationStore) === 'iso'
+    ? formatIsoDate(date, options?.timeZone)
+    : date.toLocaleString('default', options ?? { month: 'short', day: 'numeric' })
 }
 
 export function formatDate (date: Date, showYear: boolean): string {
@@ -173,6 +194,7 @@ export function formatDate (date: Date, showYear: boolean): string {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
     return ''
   }
+  if (get(workspaceDateNotationStore) === 'iso') return formatIsoDate(date)
   const options: Intl.DateTimeFormatOptions = showYear
     ? { year: 'numeric', month: 'short', day: 'numeric' }
     : { month: 'short', day: 'numeric' }
