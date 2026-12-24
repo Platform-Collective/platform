@@ -10,7 +10,7 @@
 
   const client = getClient()
   const role = getCurrentAccount().role
-  const canEdit = role === AccountRole.Owner || role === AccountRole.Admin
+  const canEdit = role === AccountRole.Owner
   const items: DropdownIntlItem[] = [
     { id: 'iso', label: ui.string.DateNotationIso },
     { id: 'regional', label: ui.string.DateNotationRegional }
