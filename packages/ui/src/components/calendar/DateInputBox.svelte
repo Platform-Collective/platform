@@ -39,9 +39,10 @@
   let edits: IEdits[] = editsType.map((edit) => {
     return { id: edit, value: -1 }
   })
-  $: dateEditsType: TEdits[] =
-    $workspaceDateNotationStore === 'iso' ? ['year', 'month', 'day'] : ['day', 'month', 'year']
-  $: visibleEditsType: TEdits[] = [...dateEditsType, ...(withTime ? (['hour', 'min'] as TEdits[]) : [])]
+  let dateEditsType: TEdits[]
+  let visibleEditsType: TEdits[]
+  $: dateEditsType = $workspaceDateNotationStore === 'iso' ? ['year', 'month', 'day'] : ['day', 'month', 'year']
+  $: visibleEditsType = [...dateEditsType, ...(withTime ? (['hour', 'min'] as TEdits[]) : [])]
   let selected: TEdits | null = get(workspaceDateNotationStore) === 'iso' ? 'year' : 'day'
   let startTyping: boolean = false
 
