@@ -4,7 +4,17 @@
   import { mergeQueries, SortingOrder, type DocumentQuery, type Ref } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import type { Issue, Project } from '@hcengineering/tracker'
-  import ui, { Button, IconBack, IconForward, Label, MonthCalendar, showPanel, themeStore } from '@hcengineering/ui'
+  import ui, {
+    Button,
+    IconBack,
+    IconForward,
+    Label,
+    MonthCalendar,
+    getFormattedDate,
+    showPanel,
+    themeStore,
+    workspaceDateNotationStore
+  } from '@hcengineering/ui'
   import {
     claimResultCountOwner,
     releaseResultCountOwner,
@@ -218,12 +228,13 @@
   {/if}
   <MonthCalendar {currentDate} cellHeight="9rem">
     <svelte:fragment slot="cell" let:date let:today let:wrongMonth>
-      <div
-        class="calendar-day"
+      {#key $workspaceDateNotationStore}
+        <div
+          class="calendar-day"
         class:wrong-month={wrongMonth}
         class:drop-target={draggedIssue !== undefined && dropTargetDay === getCalendarDayKey(date)}
         role="region"
-        aria-label={date.toLocaleDateString($themeStore.language)}
+          aria-label={getFormattedDate(date.getTime())}
         on:dragover={(event) => {
           dragOver(event, date)
         }}
@@ -254,7 +265,8 @@
             </button>
           {/each}
         </div>
-      </div>
+        </div>
+      {/key}
     </svelte:fragment>
   </MonthCalendar>
 </div>

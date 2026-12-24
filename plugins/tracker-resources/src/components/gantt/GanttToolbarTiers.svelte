@@ -37,9 +37,11 @@
     Label,
     SimpleDatePopup,
     eventToHTMLElement,
+    getFormattedDate,
     showPopup,
     themeStore,
-    tooltip
+    tooltip,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
   import tracker from '../../plugin'
   import { GROUP_BY_KEYS } from './lib/group-by'
@@ -93,9 +95,9 @@
     snap.onZoomDropdownSelected(new CustomEvent('selected', { detail: id }))
   }
 
-  function dateLabel(value: string, locale: string): string {
+  function dateLabel(value: string): string {
     if (value === '') return ''
-    return new Date(`${value}T00:00:00Z`).toLocaleDateString(locale, {
+    return getFormattedDate(new Date(`${value}T00:00:00Z`).getTime(), {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -227,7 +229,9 @@
       >
         <Icon icon={IconCalendar} size="small" />
         {#if snap.datePickerValue === ''}<Label label={tracker.string.GanttJumpToDate} />
-        {:else}{dateLabel(snap.datePickerValue, $themeStore.language)}{/if}
+        {:else}
+          {#key $workspaceDateNotationStore}{dateLabel(snap.datePickerValue)}{/key}
+        {/if}
       </button>
       <button
         type="button"

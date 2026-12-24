@@ -5,7 +5,7 @@
 <script lang="ts">
   import { writable, type Writable } from 'svelte/store'
   import { translate } from '@hcengineering/platform'
-  import { themeStore } from '@hcengineering/ui'
+  import { getFormattedDate, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import type { DragState } from './lib/types'
   import type { TimeScale } from '@hcengineering/gantt'
   import tracker from '../../plugin'
@@ -18,8 +18,8 @@
 
   const DAY_MS = 86_400_000
 
-  function fmt(ts: number, locale: string): string {
-    return new Date(ts).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  function fmt(ts: number): string {
+    return getFormattedDate(ts, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   }
 
   function originGeometry(state: DragState): { x: number, w: number } | null {
@@ -140,7 +140,9 @@
 {#if pd !== null && gx !== null}
   <g transform="translate({gx}, 0)" class="date-pill" pointer-events="none">
     <rect x={-44} y={2} width={88} height={18} rx={9} ry={9} fill="var(--theme-state-info-color, #6366f1)" />
-    <text x={0} y={15} text-anchor="middle" fill="white" class="date-pill-text">{fmt(pd, $themeStore.language)}</text>
+    <text x={0} y={15} text-anchor="middle" fill="white" class="date-pill-text">
+      {#key $workspaceDateNotationStore}{fmt(pd)}{/key}
+    </text>
   </g>
 {/if}
 

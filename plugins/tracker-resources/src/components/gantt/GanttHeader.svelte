@@ -3,7 +3,7 @@
 -->
 <script lang="ts">
   import { type TimeScale, type ZoomLevel } from '@hcengineering/gantt'
-  import { themeStore } from '@hcengineering/ui'
+  import { getFormattedDate, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import { computeTickViewport } from '@hcengineering/gantt'
 
   export let timeScale: TimeScale
@@ -24,8 +24,8 @@
   function monthHeading(date: number, locale: string): string {
     return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
   }
-  function weekStart(date: number, locale: string): string {
-    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date)
+  function weekStart(date: number): string {
+    return getFormattedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
   }
 </script>
 
@@ -79,7 +79,7 @@
     </text>
     {#if zoom === 'week' && nextX - x >= 80}
       <text x={x + 42} y={height - 8} class="tick-label tick-label-week-date" fill="var(--theme-dark-color)"
-        >{weekStart(tick.date, $themeStore.language)}</text
+        >{#key $workspaceDateNotationStore}{weekStart(tick.date)}{/key}</text
       >
     {/if}
   {/each}

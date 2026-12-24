@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: EPL-2.0
 -->
 <script lang="ts">
-  import { Button, Label, themeStore } from '@hcengineering/ui'
+  import { Button, getFormattedDate, Label, workspaceDateNotationStore } from '@hcengineering/ui'
   import { type Issue } from '@hcengineering/tracker'
   import { createEventDispatcher } from 'svelte'
   import view from '@hcengineering/view'
@@ -25,8 +25,8 @@
 
   const dispatch = createEventDispatcher<{ close: boolean }>()
 
-  function fmt(ts: number, locale: string): string {
-    return new Date(ts).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  function fmt(ts: number): string {
+    return getFormattedDate(ts, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   }
 </script>
 
@@ -37,14 +37,16 @@
     </span>
   </div>
   <div class="body">
-    <Label
-      label={kind === 'move' ? tracker.string.GanttConfirmMoveBody : tracker.string.GanttConfirmResizeBody}
-      params={{
-        title: issue.title,
-        start: fmt(newStart, $themeStore.language),
-        due: fmt(newDue, $themeStore.language)
-      }}
-    />
+    {#key $workspaceDateNotationStore}
+      <Label
+        label={kind === 'move' ? tracker.string.GanttConfirmMoveBody : tracker.string.GanttConfirmResizeBody}
+        params={{
+          title: issue.title,
+          start: fmt(newStart),
+          due: fmt(newDue)
+        }}
+      />
+    {/key}
   </div>
   <div class="footer">
     <Button kind={'regular'} label={view.string.Cancel} on:click={() => dispatch('close', false)} />

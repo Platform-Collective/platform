@@ -34,8 +34,10 @@
     Scroller,
     defaultSP,
     deviceOptionsStore as deviceInfo,
+    getFormattedDate,
     ticker,
-    todosSP
+    todosSP,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
   import { statusStore } from '@hcengineering/view-resources'
   import view from '@hcengineering/view-resources/src/plugin'
@@ -344,7 +346,7 @@
     return Array.from(groups)
   }
   const getDateStr = (date: Date): string => {
-    return date.toLocaleDateString('default', { month: 'long', day: 'numeric', year: 'numeric' })
+    return getFormattedDate(date.getTime(), { month: 'long', day: 'numeric', year: 'numeric' })
   }
   $: filteredGroups = groups.filter(
     (gr) =>
@@ -365,7 +367,7 @@
     />
     <div class="heading-bold-20 ml-4">
       {#if mode === 'date'}
-        {getDateStr(currentDate)}
+        {#key $workspaceDateNotationStore}{getDateStr(currentDate)}{/key}
       {:else}
         <Label
           label={mode === 'all'

@@ -23,8 +23,10 @@
     ModernToggle,
     desktopPlatform,
     getCurrentLocation,
+    getFormattedDate,
     showPopup,
-    tooltip
+    tooltip,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
 
   import { getPushPublicKey, parseUserAgent, subscribePush } from '../../utils'
@@ -193,7 +195,9 @@
           </span>
           {#if subscription.endpoint === currentEndpoint}(<Label label={notification.string.Current} />){/if}
         </span>
-        <span class="description">{new Date(subscription.createdOn ?? 0).toLocaleDateString()}</span>
+        {#key $workspaceDateNotationStore}
+          <span class="description">{getFormattedDate(subscription.createdOn ?? 0)}</span>
+        {/key}
       </div>
       <ModernToggle size="small" checked={getEnabled(subscription)} on:change={() => toggle(subscription)} />
       <Button kind="dangerous" label={notification.string.RemoveWebpush} on:click={() => remove(subscription)} />

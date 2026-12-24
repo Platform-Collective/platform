@@ -25,7 +25,8 @@
     Header,
     getFormattedDate,
     resizeObserver,
-    deviceOptionsStore as deviceInfo
+    deviceOptionsStore as deviceInfo,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
   import { ToDo, WorkSlot } from '@hcengineering/time'
   import tracker, { type Issue } from '@hcengineering/tracker'
@@ -161,7 +162,7 @@
     if (areDatesEqual(day, tomorrow)) return time.string.Tomorrow
     const isCurrentYear = day.getFullYear() === new Date().getFullYear()
     return getEmbeddedLabel(
-      day.toLocaleDateString('default', {
+      getFormattedDate(day.getTime(), {
         month: 'long',
         day: 'numeric',
         year: isCurrentYear ? undefined : 'numeric'
@@ -280,7 +281,8 @@
 >
   <Header adaptive={'disabled'}>
     <div class="heading-medium-20 line-height-auto overflow-label">
-      <Label label={time.string.Schedule} />: <Label label={getTitle(currentDate, $ticker)} />
+      <Label label={time.string.Schedule} />:
+      {#key $workspaceDateNotationStore}<Label label={getTitle(currentDate, $ticker)} />{/key}
     </div>
     <svelte:fragment slot="actions">
       <ButtonIcon

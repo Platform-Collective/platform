@@ -26,6 +26,8 @@ import core, {
 import { translate, type IntlString } from '@hcengineering/platform'
 import { markupToJSON } from '@hcengineering/text'
 import { markupToMarkdown } from '@hcengineering/text-markdown'
+import { getFormattedDate, workspaceDateNotationStore } from '@hcengineering/ui'
+import { get } from 'svelte/store'
 import { loadPersonNameByRef } from '../data/personLoader'
 
 export enum DocumentAttributeKey {
@@ -62,7 +64,9 @@ export function formatDateValue (
     day: DateFormatOption.Numeric
   }
 
-  return parsedDate.toLocaleDateString(language ?? 'default', options)
+  return get(workspaceDateNotationStore) === 'iso'
+    ? getFormattedDate(parsedDate.getTime(), options)
+    : parsedDate.toLocaleDateString(language ?? 'default', options)
 }
 
 /**

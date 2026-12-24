@@ -8,7 +8,15 @@
   import type { IntlString } from '@hcengineering/platform'
   import type { Issue, IssueRelation, Milestone } from '@hcengineering/tracker'
   import { formatPredecessors, resolveIssueNumber } from './lib/predecessor-format'
-  import { Icon, IconChevronDown, IconChevronRight, Label, themeStore, tooltip } from '@hcengineering/ui'
+  import {
+    Icon,
+    IconChevronDown,
+    IconChevronRight,
+    Label,
+    getFormattedDate,
+    tooltip,
+    workspaceDateNotationStore
+  } from '@hcengineering/ui'
   import tracker from '../../plugin'
   import type { DragState, LayoutRow } from './lib/types'
   import type { TimeScale, SidebarColumnKey } from '@hcengineering/gantt'
@@ -252,16 +260,12 @@
     return null
   }
 
-  function formatDates(
-    start: number | null | undefined,
-    due: number | null | undefined,
-    locale: string
-  ): string | null {
+  function formatDates(start: number | null | undefined, due: number | null | undefined): string | null {
     if (start == null && due == null) return null
-    const format = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    if (start == null) return format.format(due as number)
-    if (due == null || due === start) return format.format(start)
-    return `${format.format(start)} – ${format.format(due)}`
+    const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' }
+    if (start == null) return getFormattedDate(due ?? null, options)
+    if (due == null || due === start) return getFormattedDate(start, options)
+    return `${getFormattedDate(start, options)} – ${getFormattedDate(due, options)}`
   }
 
   function rowJumpTarget(row: LayoutRow): { startDate: number | null, dueDate: number | null } | null {
@@ -356,7 +360,9 @@
             <span class="gantt-group-count">{row.groupCount ?? 0}</span>
             {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
               {@const range = groupRanges.get(row.groupKey)}
-              <span class="gantt-group-dates">{formatDates(range?.start, range?.due, $themeStore.language) ?? ''}</span>
+              <span class="gantt-group-dates">
+                {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due) ?? ''}{/key}
+              </span>
             {/if}
           </div>
         {:else}
@@ -446,7 +452,9 @@
           <span class="gantt-group-count">{row.groupCount ?? 0}</span>
           {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
             {@const range = groupRanges.get(row.groupKey)}
-            <span class="gantt-group-dates">{formatDates(range?.start, range?.due, $themeStore.language) ?? ''}</span>
+            <span class="gantt-group-dates">
+                {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due) ?? ''}{/key}
+              </span>
           {/if}
         </div>
       {:else}
@@ -584,12 +592,14 @@
             {/if}
           {/if}
           <span class="cell-dates">
-            {#if row.issue !== null}
-              {@const dates = formatDates(row.issue.startDate, row.issue.dueDate, $themeStore.language)}
-              {#if dates === null}<Label label={tracker.string.GanttNotScheduled} />{:else}{dates}{/if}
-            {:else if row.milestone !== null}
-              {formatDates(row.milestone.startDate, row.milestone.targetDate, $themeStore.language) ?? ''}
-            {/if}
+            {#key $workspaceDateNotationStore}
+              {#if row.issue !== null}
+                {@const dates = formatDates(row.issue.startDate, row.issue.dueDate)}
+                {#if dates === null}<Label label={tracker.string.GanttNotScheduled} />{:else}{dates}{/if}
+              {:else if row.milestone !== null}
+                {formatDates(row.milestone.startDate, row.milestone.targetDate) ?? ''}
+              {/if}
+            {/key}
           </span>
           <span class="cell-jump">
             {#if dir !== null && jumpX !== null}

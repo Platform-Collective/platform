@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
   import type { SharedTelegramMessage } from '@hcengineering/telegram'
+  import { getFormattedDate, workspaceDateNotationStore } from '@hcengineering/ui'
 
   export let message: SharedTelegramMessage
 
@@ -29,10 +30,15 @@
       year: '2-digit'
     }
   }
+  let formattedDate = ''
+  $: {
+    void $workspaceDateNotationStore
+    formattedDate = getFormattedDate(message.sendOn, options)
+  }
 </script>
 
 <div class="datetime-container">
-  {new Intl.DateTimeFormat('default', options).format(message.sendOn)}
+  {formattedDate}
 </div>
 
 <style lang="scss">
