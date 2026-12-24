@@ -12,11 +12,7 @@
     formattedStartDate =
       startDate === undefined
         ? ''
-        : getFormattedDate(
-            startDate,
-            { day: 'numeric', month: 'numeric', year: 'numeric' },
-            $themeStore.language
-          )
+        : getFormattedDate(startDate, { day: 'numeric', month: 'numeric', year: 'numeric' }, $themeStore.language)
   }
 </script>
 

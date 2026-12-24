@@ -109,11 +109,7 @@
   $: monthLabel = currentDate.toLocaleDateString($themeStore.language, { month: 'long', year: 'numeric' })
   $: dayLabel = (date: Date): string => {
     void $workspaceDateNotationStore
-    return getFormattedDate(
-      date.getTime(),
-      { day: 'numeric', month: 'numeric', year: 'numeric' },
-      $themeStore.language
-    )
+    return getFormattedDate(date.getTime(), { day: 'numeric', month: 'numeric', year: 'numeric' }, $themeStore.language)
   }
 
   function navigate(date: Date): void {

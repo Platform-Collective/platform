@@ -105,12 +105,7 @@ function dateNotationTransactions (): Tx[] {
     { $rename: { identificationColor: 'dateNotation' } }
   ]
   return [
-    factory.createTxCreateDoc(
-      WORKSPACE_SETTING,
-      core.space.Workspace,
-      { dateNotation: 'iso' },
-      WORKSPACE_SETTING_ID
-    ),
+    factory.createTxCreateDoc(WORKSPACE_SETTING, core.space.Workspace, { dateNotation: 'iso' }, WORKSPACE_SETTING_ID),
     factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, { dateNotation: 'iso' }),
     ...operatorUpdates.map((operations) =>
       Object.assign(factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {}), {
