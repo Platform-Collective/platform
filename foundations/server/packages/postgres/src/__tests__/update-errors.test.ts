@@ -113,18 +113,33 @@ describe('postgres update errors', () => {
     expect(await stored()).toEqual(unchanged)
   })
 
-  it('stores nothing when another update is rejected', async () => {
+  it('stores nothing when another update in the same statement or transaction is rejected', async () => {
     const rejected = [
-      // Same fields, different fields, and an operator on another document
+      // Same fields, and an operator on another document
       [update('a', { name: 'New', space }), update('b', { name: 'New', ...invalid })],
-      [update('a', { name: 'New' }), update('b', { name: 'New', ...invalid })],
       [update('a', { $inc: { rate: 1 } }), update('b', invalid)],
-      [update('a', { name: 'New', space }), derived('b', { name: 'New', space }), update('c', invalid)],
       [derived('a', { $inc: { rate: 1 } }), derived('b', { name: 'New' }), derived('c', invalid)]
     ]
     for (const txes of rejected) {
       await expect(adapter.tx(ctx, ...txes)).rejects.toEqual(failed)
       expect(await stored()).toEqual(unchanged)
+    }
+  })
+
+  it('keeps earlier independent statements when a later statement is rejected', async () => {
+    const rejected = [
+      {
+        txes: [update('a', { name: 'New' }), update('b', { name: 'New', ...invalid })],
+        expected: { ...unchanged, a: 'New 1' }
+      },
+      {
+        txes: [update('a', { name: 'New', space }), derived('b', { name: 'New', space }), update('c', invalid)],
+        expected: { a: 'New 1', b: 'New 1', c: 'Task 1' }
+      }
+    ]
+    for (const { txes, expected } of rejected) {
+      await expect(adapter.tx(ctx, ...txes)).rejects.toEqual(failed)
+      expect(await stored()).toEqual(expected)
     }
   })
 
@@ -176,6 +191,48 @@ describe('postgres update errors', () => {
     const objects = result.map((it) => (it as { object: Doc }).object as Task)
     expect(objects.map((it) => `${it._id} ${it.name} ${it.rate ?? '-'}`).sort()).toEqual(['a New 1', 'b New 2'])
   })
+
+  it('stores a large plain batch while a writer updates shared documents', async () => {
+    const ids = Array.from({ length: 2000 }, (_, index) => `concurrent-${index}` as Ref<Task>)
+    await adapter.tx(ctx, ...ids.map(create))
+
+    const writerCtx = new MeasureMetricsContext('concurrent-writer', {})
+    const writerIds = ids.slice(0, 20).reverse()
+    let stop = false
+    let writes = 0
+    let failure: unknown
+    let signalFirstWrite = (): void => {}
+    const firstWrite = new Promise<void>((resolve) => {
+      signalFirstWrite = resolve
+    })
+    const running = (async () => {
+      try {
+        for (;;) {
+          if (stop) break
+          await adapter.tx(writerCtx, ...writerIds.map((id) => update(id, { description: `writer-${writes}` })))
+          writes++
+          if (writes === 1) signalFirstWrite()
+        }
+      } catch (err) {
+        failure = err
+        signalFirstWrite()
+      }
+    })()
+
+    await firstWrite
+    if (failure !== undefined) throw failure
+    try {
+      await adapter.tx(ctx, ...ids.map((id) => update(id, { name: 'updated' })))
+    } finally {
+      stop = true
+      await running
+    }
+    if (failure !== undefined) throw failure
+
+    const stored = await adapter.findAll<Task>(ctx, taskPlugin.class.Task, { _id: { $in: ids } })
+    expect(stored).toHaveLength(ids.length)
+    expect(stored.every((doc) => doc.name === 'updated')).toBe(true)
+  }, 60000)
 
   it('stores concurrent updates of the same documents', async () => {
     const ids = ['a', 'b', 'c']

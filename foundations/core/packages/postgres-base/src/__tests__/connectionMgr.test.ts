@@ -3,7 +3,10 @@
 import { ConnectionMgr, type DBClient } from '..'
 
 /** Fake pool: reserve() waits for a free connection, like postgres.js. */
-function createPool (max: number): {
+function createPool (
+  max: number,
+  onExecute: (query: string) => void = () => {}
+): {
   client: DBClient
   stats: { reserved: number, maxReserved: number, totalReserves: number, overlaps: number }
 } {
@@ -25,6 +28,7 @@ function createPool (max: number): {
         } else if (query.startsWith('COMMIT') || query.startsWith('ROLLBACK')) {
           inTx = false
         }
+        onExecute(query)
         return await execute()
       },
       raw: () => undefined as any,
@@ -236,6 +240,42 @@ describe('ConnectionMgr managed contexts', () => {
     } finally {
       mgr.release('req')
     }
+  })
+
+  it.each(['work', 'commit'] as const)(
+    'repeats the whole write when a serialization failure lasts five attempts: %s',
+    async (stage) => {
+      const serializationError = Object.assign(new Error('Serialization failure'), { code: '40001' })
+      let attempts = 0
+      const { client } = createPool(1, (query) => {
+        if (query === (stage === 'work' ? 'work' : 'COMMIT;') && attempts <= 5) {
+          throw serializationError
+        }
+      })
+      const mgr = new ConnectionMgr(client)
+
+      await mgr.write(undefined, 'm', async (c) => {
+        attempts++
+        await c.execute('work')
+      })
+
+      expect(attempts).toBe(6)
+    }
+  )
+
+  it('reports a commit serialization failure after ten attempts', async () => {
+    const serializationError = Object.assign(new Error('Commit serialization failure'), { code: '40001' })
+    const { client } = createPool(1, (query) => {
+      if (query === 'COMMIT;') throw serializationError
+    })
+    const mgr = new ConnectionMgr(client)
+    const work = jest.fn(async (c: DBClient) => {
+      await c.execute('work')
+    })
+
+    await expect(mgr.write(undefined, 'm', work)).rejects.toBe(serializationError)
+
+    expect(work).toHaveBeenCalledTimes(10)
   })
 
   it('returns the connection after the running action when released mid-flight', async () => {

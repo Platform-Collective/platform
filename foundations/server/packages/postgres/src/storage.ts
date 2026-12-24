@@ -2077,11 +2077,12 @@ export class PostgresAdapter extends PostgresAdapterBase {
     const toRetrieve = plain.filter((it) => it.some((tx) => tx.retrieve === true))
     const statements = this.buildPlainUpdates(domain, plain, schemaFields)
 
-    if (statements.length === 1 && withOperator.length === 0 && toRetrieve.length === 0) {
-      const { query, params } = statements[0]
-      await ctx.with('bulk-update', {}, (ctx) =>
-        this.mgr.retry(ctx.id, this.mgrId, (client) => client.execute(query, params))
-      )
+    if (withOperator.length === 0 && toRetrieve.length === 0) {
+      for (const { query, params } of statements) {
+        await ctx.with('bulk-update', {}, (ctx) =>
+          this.mgr.retry(ctx.id, this.mgrId, (client) => client.execute(query, params))
+        )
+      }
       return []
     }
 
@@ -2202,6 +2203,7 @@ export class PostgresAdapter extends PostgresAdapterBase {
     const schema = getSchema(domain)
     const result: { query: string, params: any[] }[] = []
     for (const groupedOps of groupByArray(operations, (it) => it.fields.join(',')).values()) {
+      groupedOps.sort((a, b) => a.objectId.localeCompare(b.objectId))
       for (let i = 0; i < groupedOps.length; i += 200) {
         const part = groupedOps.slice(i, i + 200)
         let idx = 1
