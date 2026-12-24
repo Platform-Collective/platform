@@ -45,6 +45,11 @@
   }
 
   const todayDate = new Date()
+  let todayTitle = ''
+  $: {
+    void $workspaceDateNotationStore
+    todayTitle = getFormattedDate(todayDate.getTime(), { weekday: 'short', day: 'numeric' })
+  }
   $: isToday = areDatesEqual(currentDate, new Date($ticker))
 </script>
 
@@ -67,7 +72,7 @@
     <ButtonBase
       icon={IconSun}
       label={!doubleRow ? time.string.TodayColon : undefined}
-      title={!doubleRow ? getFormattedDate(todayDate.getTime(), { weekday: 'short', day: 'numeric' }) : undefined}
+      title={!doubleRow ? todayTitle : undefined}
       type={!doubleRow ? 'type-button' : 'type-button-icon'}
       kind={'secondary'}
       size={'small'}

@@ -170,6 +170,12 @@
     )
   }
 
+  let todayTitle = ''
+  $: {
+    void $workspaceDateNotationStore
+    todayTitle = getFormattedDate(todayDate.getTime(), { weekday: 'short', day: 'numeric' })
+  }
+
   const dragItemId = 'drag_item' as Ref<WorkSlot>
 
   function updateDragDuration(issue: Issue | undefined, workslots: WorkSlot[]): void {
@@ -296,7 +302,7 @@
       <ButtonBase
         icon={IconSun}
         label={showLabel ? time.string.TodayColon : undefined}
-        title={showLabel ? getFormattedDate(todayDate.getTime(), { weekday: 'short', day: 'numeric' }) : undefined}
+        title={showLabel ? todayTitle : undefined}
         type={showLabel ? 'type-button' : 'type-button-icon'}
         kind={'secondary'}
         size={'small'}
