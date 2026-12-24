@@ -21,6 +21,7 @@ import {
   type AccountUuid,
   type Blob,
   type ClassCollaborators,
+  type DateNotationFormat,
   type Ref,
   type IntegrationKind
 } from '@hcengineering/core'
@@ -140,6 +141,7 @@ export class TWorkspaceSetting extends TDoc implements WorkspaceSetting {
   syncWorkspaceLogo?: boolean
   identificationColorEnabled?: boolean
   theme?: string | null
+  dateNotation?: DateNotationFormat
 }
 
 @Mixin(setting.mixin.SpaceTypeEditor, core.class.Class)
