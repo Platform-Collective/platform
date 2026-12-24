@@ -103,14 +103,16 @@ test('lets an owner save ISO formatting', async () => {
   expect(mockClient.update).toHaveBeenCalledWith(existing, { dateNotation: 'iso' })
 })
 
-test('lets an administrator save regional formatting', async () => {
+test('disables selection and prevents writes for an administrator', async () => {
   setRole(AccountRole.Admin)
   const adminSetting: WorkspaceSetting = { ...existing, dateNotation: 'iso' }
   mockClient.findOne.mockResolvedValue(adminSetting)
   render(adminSetting)
   await choose('regional')
 
-  expect(mockClient.update).toHaveBeenCalledWith(adminSetting, { dateNotation: 'regional' })
+  expect(document.querySelector<HTMLButtonElement>('[data-choice="regional"]')?.disabled).toBe(true)
+  expect(mockClient.findOne).not.toHaveBeenCalled()
+  expect(mockClient.update).not.toHaveBeenCalled()
 })
 
 test('disables selection and prevents writes for a member', async () => {
