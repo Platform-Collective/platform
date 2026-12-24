@@ -37,6 +37,7 @@
     )
   }
 
+  let title: IntlString
   $: {
     void $workspaceDateNotationStore
     title = getTitle(day, $ticker)

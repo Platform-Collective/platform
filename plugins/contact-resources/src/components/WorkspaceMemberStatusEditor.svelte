@@ -136,6 +136,7 @@
 
   $: clearModeLabel = CLEAR_MODE_LABEL[clearMode]
 
+  let untilPickerDateLabel = ''
   $: {
     void $workspaceDateNotationStore
     untilPickerDateLabel = clearAt !== undefined ? getFormattedDate(clearAt) : ''

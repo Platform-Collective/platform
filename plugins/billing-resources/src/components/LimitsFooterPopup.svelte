@@ -27,6 +27,7 @@
   $: subState = $subscriptionStore
 
   $: gracePeriodEndsAtDate = rState.gracePeriodEndsAt !== undefined ? new Date(rState.gracePeriodEndsAt) : undefined
+  let formattedDate = ''
   $: {
     void $workspaceDateNotationStore
     formattedDate =

@@ -29,6 +29,7 @@
 
   let opened: boolean = false
 
+  let buttonTitle: string | undefined
   $: {
     void $workspaceDateNotationStore
     buttonTitle = value ? getFormattedDate(value) : undefined

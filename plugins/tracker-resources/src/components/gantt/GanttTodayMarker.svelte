@@ -15,6 +15,7 @@
 
   $: today = Date.now()
   $: x = timeScale.toX(today)
+  let dateLabel = ''
   $: {
     void $workspaceDateNotationStore
     dateLabel = getFormattedDate(today, { day: 'numeric', month: 'short', timeZone: 'UTC' })
