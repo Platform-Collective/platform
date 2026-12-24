@@ -4,7 +4,7 @@ import { type DateNotationFormat } from '@hcengineering/core'
 import * as dateFnsTz from 'date-fns-tz'
 import { resolve } from 'node:path'
 import { get } from 'svelte/store'
-import { daysInMonth, formatDate, getFormattedDate } from '../components/calendar/internal/DateUtils'
+import { formatDate, getFormattedDate } from '../components/calendar/internal/DateUtils'
 import { setWorkspaceDateNotation, workspaceDateNotationStore } from '../workspace-date-notation'
 import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
