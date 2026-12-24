@@ -242,11 +242,10 @@
 <div class="datetime-input {kind}">
   <div class="flex-row-center">
     {#each dateEditsType as id, dateIndex (id)}
-      {@const edit = edits[getIndex(id)]}
       <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
       <!-- svelte-ignore a11y-no-static-element-interactions -->
       <span
-        bind:this={edit.el}
+        bind:this={edits[getIndex(id)].el}
         class="digit"
         tabindex="0"
         on:keydown={(ev) => {
@@ -257,8 +256,8 @@
         }}
         on:blur={() => (selected = null)}
       >
-        {#if edit.value > -1}
-          {edit.value.toString().padStart(id === 'year' ? 4 : 2, '0')}
+        {#if edits[getIndex(id)].value > -1}
+          {edits[getIndex(id)].value.toString().padStart(id === 'year' ? 4 : 2, '0')}
         {:else}
           <Label label={id === 'day' ? ui.string.DD : id === 'month' ? ui.string.MM : ui.string.YYYY} />
         {/if}
