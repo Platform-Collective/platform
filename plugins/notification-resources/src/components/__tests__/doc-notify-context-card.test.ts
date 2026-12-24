@@ -141,8 +141,10 @@ async function mountCard (): Promise<MountedCard> {
     Label: label,
     Loading: blank,
     Spinner: blank,
-    showPopup: jest.fn()
+    showPopup: jest.fn(),
+    tooltip: () => ({})
   })
+  runtime.modules.set('@hcengineering/view', { default: { string: { Archive: 'Archive', UnArchive: 'Unarchive' } } })
   runtime.modules.set('@hcengineering/view-resources', {
     Menu: blank,
     getDocIdentifier: async (): Promise<string> => {
