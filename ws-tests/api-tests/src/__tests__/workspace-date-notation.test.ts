@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { getAccountClient } from '@hcengineering/account-client'
+import { getClient as getAccountClient } from '@hcengineering/account-client'
 import {
   createRestClient,
   getWorkspaceToken,
