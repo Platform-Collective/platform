@@ -89,6 +89,7 @@ function remove (by: PersonId, it: DocReaction): Tx {
 
 class Harness {
   readonly docs = new Map<Ref<Doc>, Doc>()
+  readonly queries: Array<Record<string, unknown>> = []
   // Stands for another domain, where the same id is a different document.
   readonly otherDocs = new Map<Ref<Doc>, Doc>()
 
@@ -105,10 +106,12 @@ class Harness {
         for (const tx of txes) harness.apply(tx as TxCUD<Doc>)
         return {}
       },
-      findAll: async (_ctx: MeasureContext, _class: Ref<Class<Doc>>, query: Record<string, unknown>) =>
-        [...harness.docs.values()]
+      findAll: async (_ctx: MeasureContext, _class: Ref<Class<Doc>>, query: Record<string, unknown>) => {
+        if (_class === rating.class.DocReaction) harness.queries.push(query)
+        return [...harness.docs.values()]
           .filter((doc) => doc._class === _class)
           .filter((doc) => Object.entries(query).every(([key, value]) => (doc as any)[key] === value))
+      }
     } as unknown as Middleware
     const context: any = {
       hierarchy: { hasClass: () => false, isDerived: (a: string, b: string) => a === b },
@@ -228,6 +231,59 @@ describe('validateRatings reactions', () => {
     it('rejects a reaction in the name of somebody else', async () => {
       const h = await Harness.create()
       await h.expectRejected(aliceAccount, [{ ...create(alice, emoji('👍')), createdBy: bob }], forbidden)
+    })
+  })
+
+  describe('uniqueness queries', () => {
+    it('limits star lookups to the same reaction type', async () => {
+      const h = await Harness.create()
+      await h.tx(aliceAccount, create(alice, star(1)))
+      expect(h.queries).toEqual([
+        {
+          attachedTo: target,
+          attachedToClass: targetClass,
+          reactionType: ReactionKind.Star
+        }
+      ])
+    })
+
+    it('limits emoji lookups to the same reaction type and emoji', async () => {
+      const h = await Harness.create()
+      await h.tx(aliceAccount, create(alice, emoji('👍')))
+      expect(h.queries).toEqual([
+        {
+          attachedTo: target,
+          attachedToClass: targetClass,
+          reactionType: ReactionKind.Emoji,
+          emoji: '👍'
+        }
+      ])
+    })
+
+    it('uses the changed emoji and keeps following batch reactions distinct', async () => {
+      const own = stored(alice, emoji('👍'))
+      const h = await Harness.create(own)
+      await h.tx(
+        aliceAccount,
+        update(alice, own, { value: 0, emoji: '🎉' }),
+        create(alice, emoji('🚀'))
+      )
+      expect(h.queries).toEqual([
+        { _id: own._id },
+        {
+          attachedTo: target,
+          attachedToClass: targetClass,
+          reactionType: ReactionKind.Emoji,
+          emoji: '🎉'
+        },
+        {
+          attachedTo: target,
+          attachedToClass: targetClass,
+          reactionType: ReactionKind.Emoji,
+          emoji: '🚀'
+        }
+      ])
+      expect([...h.docs.values()]).toMatchObject([{ emoji: '🎉' }, { emoji: '🚀' }])
     })
   })
 
