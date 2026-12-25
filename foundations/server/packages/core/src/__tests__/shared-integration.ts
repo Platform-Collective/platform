@@ -424,6 +424,134 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
       }, 180000)
     })
 
+    describe('Exclusion and Custom Sorting', () => {
+      beforeEach(async () => {
+        const { operations, taskPlugin } = getContext()
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Z-Included',
+          description: 'Value in the inclusion list',
+          rate: 20
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Excluded',
+          description: 'Value in the exclusion list',
+          rate: 10
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Other',
+          description: 'Value outside both lists',
+          rate: 40
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Null',
+          description: 'Explicit null value',
+          rate: null
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Missing',
+          description: 'Missing rate field'
+        })
+      })
+
+      it('should match null and missing fields with $nin', async () => {
+        const { client, taskPlugin } = getContext()
+        const tasks: any[] = await client.findAll(taskPlugin.class.Task, { rate: { $nin: [10] } })
+
+        expect(tasks.map((task) => task.name).sort((a, b) => a.localeCompare(b))).toEqual([
+          'Missing',
+          'Null',
+          'Other',
+          'Z-Included'
+        ])
+      })
+
+      it('should sort with $in and $nin rules including null and missing fields', async () => {
+        const { client, taskPlugin } = getContext()
+        const tasks: any[] = await client.findAll(
+          taskPlugin.class.Task,
+          {},
+          {
+            sort: {
+              rate: {
+                order: SortingOrder.Ascending,
+                cases: [
+                  { query: { $in: [20] }, index: 0 },
+                  { query: { $nin: [10] }, index: 1 }
+                ],
+                default: 2
+              },
+              name: SortingOrder.Ascending
+            }
+          }
+        )
+
+        expect(tasks.map((task) => task.name)).toEqual(['Z-Included', 'Missing', 'Null', 'Other', 'Excluded'])
+      })
+
+      it('should sort missing fields like null with an $in null rule and a secondary sort', async () => {
+        const { client, taskPlugin } = getContext()
+        const tasks: any[] = await client.findAll(
+          taskPlugin.class.Task,
+          {},
+          {
+            sort: {
+              rate: {
+                order: SortingOrder.Ascending,
+                cases: [{ query: { $in: [null] }, index: 0 }],
+                default: 1
+              },
+              name: SortingOrder.Ascending
+            }
+          }
+        )
+
+        expect(tasks.map((task) => task.name)).toEqual(['Missing', 'Null', 'Excluded', 'Other', 'Z-Included'])
+      })
+    })
+
+    describe('Guarded exclusion queries', () => {
+      beforeEach(async () => {
+        const { operations, taskPlugin } = getContext()
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Missing',
+          description: 'Missing version fields'
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Null',
+          description: 'Null version fields',
+          externalVersion: null,
+          derivedVersion: null
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Excluded',
+          description: 'Excluded version fields',
+          externalVersion: 'current',
+          derivedVersion: 'current'
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Other',
+          description: 'Other version fields',
+          externalVersion: 'other',
+          derivedVersion: 'other'
+        })
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+          name: 'Empty',
+          description: 'Empty version fields',
+          externalVersion: '',
+          derivedVersion: ''
+        })
+      })
+
+      it.each(['externalVersion', 'derivedVersion'])('should exclude missing and null %s values', async (field) => {
+        const { client, taskPlugin } = getContext()
+        const tasks: any[] = await client.findAll(taskPlugin.class.Task, {
+          [field]: { $nin: ['current', null] }
+        })
+
+        expect(tasks.map((task) => task.name).sort((a, b) => a.localeCompare(b))).toEqual(['Empty', 'Other'])
+      })
+    })
+
     describe('Attachments and Collections', () => {
       it('should create and query attached documents', async () => {
         const { operations, client, taskPlugin } = getContext()

@@ -91,7 +91,7 @@
           const key = storedLoc.path?.[0]
           if (Array.from(routes.values()).includes(key) || Array.from(routes.keys()).includes(key)) {
             useDefault = false
-            navigate(storedLoc)
+            navigate(storedLoc, true)
           }
         }
         if (useDefault) {
@@ -99,7 +99,7 @@
           if (application !== undefined) {
             const loc = getCurrentLocation()
             loc.path = [application]
-            navigate(loc)
+            navigate(loc, true)
           }
         }
       }
