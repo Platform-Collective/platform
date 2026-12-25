@@ -2,7 +2,7 @@
 
 import type { AvatarInfo, AvatarType, Employee, Person } from '@hcengineering/contact'
 import type { Blob as PlatformBlob, Data, PersonUuid, Ref, TxOperations } from '@hcengineering/core'
-import { saveEmployeePerson } from './create-employee'
+import { saveEmployeePerson } from '../create-employee'
 
 interface SaveHarness {
   save: () => Promise<void>

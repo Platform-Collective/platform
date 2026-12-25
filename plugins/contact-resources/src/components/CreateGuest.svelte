@@ -13,16 +13,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { AvatarType, Channel, combineName, ContactEvents, Person, SocialIdentityRef } from '@hcengineering/contact'
-  import {
-    AccountRole,
-    AttachedData,
-    buildSocialIdString,
-    Data,
-    generateId,
-    Ref,
-    SocialIdType
-  } from '@hcengineering/core'
+  import { Channel, combineName, ContactEvents, Person, SocialIdentityRef } from '@hcengineering/contact'
+  import { AccountRole, AttachedData, buildSocialIdString, generateId, Ref, SocialIdType } from '@hcengineering/core'
   import login from '@hcengineering/login'
   import { getResource } from '@hcengineering/platform'
   import { Card, getClient } from '@hcengineering/presentation'
@@ -30,6 +22,7 @@
   import { createEventDispatcher } from 'svelte'
   import { ChannelsDropdown, employeeBySocialKeyStore } from '..'
   import contact from '../plugin'
+  import { saveGuestPerson } from './create-guest'
   import { getAccountClient } from '../utils'
   import { Analytics } from '@hcengineering/analytics'
 
@@ -76,12 +69,7 @@
       const name = combineName(firstName, lastName)
       const person = { name, city: '', personUuid: uuid }
 
-      if (existingPerson === undefined) {
-        const data: Data<Person> = { ...person, avatarType: AvatarType.COLOR }
-        await client.createDoc(contact.class.Person, contact.space.Contacts, data, id)
-      } else {
-        await client.update(existingPerson, { name, personUuid: uuid })
-      }
+      await saveGuestPerson(client, existingPerson, person, id)
       const personRef = existingPerson?._id ?? id
 
       await client.createMixin(personRef, contact.class.Person, contact.space.Contacts, contact.mixin.Employee, {
