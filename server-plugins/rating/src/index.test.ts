@@ -64,6 +64,19 @@ describe('validateRatings', () => {
     await expect(validateRatings([tx], control([reaction()]))).resolves.toBeUndefined()
   })
 
+  it('checks a changed emoji against the current reaction', async () => {
+    const stored = reaction()
+    const current = { ...stored, emoji: '🎉' }
+    const duplicate = { ...reaction(), _id: 'other' as DocReaction['_id'] }
+    const validatorControl = control([stored, duplicate])
+    validatorControl.current = async () => current
+    const tx = factory.createTxUpdateDoc(rating.class.DocReaction, core.space.Workspace, stored._id, {
+      value: 0,
+      emoji: '👍'
+    })
+    await expect(validateRatings([tx], validatorControl)).rejects.toThrow('Duplicate reaction is not allowed.')
+  })
+
   it('rejects reaction type changes', async () => {
     const tx = factory.createTxUpdateDoc(rating.class.DocReaction, core.space.Workspace, reaction()._id, {
       reactionType: ReactionKind.Star

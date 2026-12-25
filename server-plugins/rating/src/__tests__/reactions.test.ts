@@ -215,6 +215,13 @@ describe('validateRatings reactions', () => {
       await h.expectRejected(bobAccount, [create(bob, emoji('👍'))], duplicate)
     })
 
+    it('allows changes by the author after another person modified the reaction', async () => {
+      const own = stored(alice, star(1), { modifiedBy: bob })
+      const h = await Harness.create(own)
+      await h.tx(aliceAccount, update(alice, own, { value: 0 }))
+      expect(h.docs.get(own._id)).toMatchObject({ value: 0, createdBy: alice, modifiedBy: alice })
+    })
+
     it.each([undefined, null])('falls back to the modifier when createdBy is %s', async (createdBy) => {
       const h = await Harness.create(stored(alice, emoji('👍'), { createdBy }))
       await h.expectRejected(aliceAccount, [create(alice, emoji('👍'))], duplicate)
