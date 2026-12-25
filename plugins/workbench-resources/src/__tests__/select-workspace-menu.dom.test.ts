@@ -6,6 +6,7 @@
 import { resolve } from 'node:path'
 import type { Location } from '@hcengineering/ui'
 import { isSameSegments } from '@hcengineering/ui/src/location'
+import type * as SvelteStore from 'svelte/store'
 
 interface MountedComponent {
   $destroy: () => void
@@ -48,7 +49,7 @@ test('opens the remembered location when switching to another workspace', async 
     fragment: 'issue|KR-2|tracker:class:Issue'
   }
   localStorage.setItem('platform_last_loc_target-workspace', JSON.stringify(remembered))
-  const { writable } = jest.requireActual<typeof import('svelte/store')>('svelte/store')
+  const { writable } = jest.requireActual<typeof SvelteStore>('svelte/store')
   const runtime = componentRuntime()
   const empty = runtime.evaluate('', 'empty.svelte').default
   const workspaces = [
