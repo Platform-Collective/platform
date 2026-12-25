@@ -6,6 +6,8 @@
   import { getClient, createQuery } from '@hcengineering/presentation'
   import type { Project } from '@hcengineering/task'
   import type { Project as TrackerProject } from '@hcengineering/tracker'
+  import { activeProjects } from '@hcengineering/tracker-resources'
+  import { statusStore } from '@hcengineering/view-resources'
   import {
     ButtonBase,
     ButtonIcon,
@@ -65,8 +67,6 @@
   // Every slot gets a Live Query of its own: the store asks a slot again while the others keep running.
   const store = new WorkloadDataStore(
     {
-      projects: createQuery(),
-      statuses: createQuery(),
       issues: createQuery(),
       departments: createQuery(),
       holidays: createQuery()
@@ -210,6 +210,8 @@
   // A list that is open shows its cell as the view calculated it last.
   $: list = followList(list, result)
 
+  $: store.setAvailableProjects($activeProjects)
+  $: store.setStatuses($statusStore.array)
   $: showProject(space)
 </script>
 

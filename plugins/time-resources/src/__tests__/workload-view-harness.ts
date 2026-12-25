@@ -16,7 +16,14 @@ import type {
   WorkloadResult,
   WorkloadWeek
 } from '../workload/calc'
-import { FakeServer, modelStatus, type FakeAccount, type FakeIssue, type FakeProject } from './workload-server'
+import {
+  FakeServer,
+  modelStatus,
+  type FakeAccount,
+  type FakeIssue,
+  type FakeProject,
+  type FakeStatus
+} from './workload-server'
 
 /**
  * The team planner and its workload view with the real components, the real data store and the real calculation.
@@ -39,6 +46,29 @@ interface Store<T> {
 interface Writable<T> extends Store<T> {
   set: (value: T) => void
   update: (write: (current: T) => T) => void
+}
+
+interface StatusStoreValue {
+  byId: Map<Ref<Status>, Status>
+  array: Status[]
+}
+
+function statusValue (statuses: FakeStatus[]): StatusStoreValue {
+  const array = statuses as unknown as Status[]
+  return { array, byId: new Map(array.map((status) => [status._id, status])) }
+}
+
+function projectValue (server: FakeServer, viewer: FakeAccount): Map<Ref<Project>, Project> {
+  return new Map(
+    server.projects
+      .filter(
+        (project) =>
+          !project.archived &&
+          (project._class === tracker.class.Project || project._class === DERIVED_PROJECT) &&
+          server.mayRead(viewer, project as unknown as Doc)
+      )
+      .map((project) => [project._id, project as unknown as Project])
+  )
 }
 
 function writable<T> (initial: T): Writable<T> {
@@ -185,6 +215,12 @@ export interface WorkloadHarness {
   closedPopups: () => number
   /** Chooses a project in the navigator of the team planner. */
   selectProject: (id: Ref<Project>) => void
+  /** Updates the shared status store the view reads. */
+  setStatuses: (statuses: FakeStatus[]) => void
+  /** Refreshes the shared active-project store from the fake server. */
+  refreshProjects: () => void
+  /** Number of the two shared-store subscriptions that are still active. */
+  storeSubscriptions: () => number
   /** Holds a project lookup until the returned release function is called. */
   holdProject: (id: Ref<Project>) => () => void
   /** The modes the team planner offers, with their labels. */
@@ -341,6 +377,9 @@ interface State {
   hrModel: boolean
   language: Language
   projectHolds: Map<Ref<Project>, Promise<void>>
+  statuses: Writable<StatusStoreValue>
+  projects: Writable<Map<Ref<Project>, Project>>
+  storeSubscriptions: number
   popups: HarnessPopup[]
   closed: number
   mounted: Mounted[]
@@ -413,6 +452,20 @@ function actual<T extends object> (id: string): T {
   return jest.requireActual<T>(id)
 }
 
+function sharedStore<T> (store: (state: State) => Writable<T>): Store<T> {
+  return {
+    subscribe: (run) => {
+      const state = active
+      state.storeSubscriptions += 1
+      const unsubscribe = store(state).subscribe(run)
+      return () => {
+        unsubscribe()
+        state.storeSubscriptions -= 1
+      }
+    }
+  }
+}
+
 /** One runtime for all harnesses of a test file: its modules read the harness that is active. */
 function runtime (): ComponentRuntime {
   if (shared !== undefined) return shared
@@ -435,10 +488,10 @@ function runtime (): ComponentRuntime {
     result.modules.set(id, actual<Record<string, unknown>>(id))
   }
   // The two helpers the calendar takes from the tracker, without the components of its package.
-  result.modules.set(
-    '@hcengineering/tracker-resources',
-    actual<Record<string, unknown>>(resolve(ROOT, 'plugins/tracker-resources/src/components/gantt/lib/hr-holidays'))
-  )
+  result.modules.set('@hcengineering/tracker-resources', {
+    ...actual<Record<string, unknown>>(resolve(ROOT, 'plugins/tracker-resources/src/components/gantt/lib/hr-holidays')),
+    activeProjects: sharedStore((state) => state.projects)
+  })
   result.modules.set('@hcengineering/time', {
     timeId: 'time',
     default: {
@@ -557,6 +610,7 @@ function runtime (): ComponentRuntime {
   result.modules.set(resolve(TEAM, '../../utils'), { teamSeparators: [] })
   result.modules.set('@hcengineering/view-resources', {
     ...viewUtils,
+    statusStore: sharedStore((state) => state.statuses),
     DocNavLink: component(result.load(resolve(VIEW_RESOURCES, 'components/DocNavLink.svelte')))
   })
   shared = result
@@ -644,6 +698,9 @@ export function createHarness (options: { language?: Language, hrModel?: boolean
     hrModel: options.hrModel ?? true,
     language: options.language ?? 'en',
     projectHolds: new Map(),
+    statuses: writable<StatusStoreValue>({ byId: new Map(), array: [] }),
+    projects: writable<Map<Ref<Project>, Project>>(new Map()),
+    storeSubscriptions: 0,
     popups: [],
     closed: 0,
     mounted: [],
@@ -654,6 +711,8 @@ export function createHarness (options: { language?: Language, hrModel?: boolean
   const chosen = project(PROJECT, [viewer])
   state.server.projects.push(chosen, project(OTHER_PROJECT, []))
   state.server.statuses.push(modelStatus(OPEN, task.statusCategory.Active), modelStatus(DONE, task.statusCategory.Won))
+  state.statuses.set(statusValue(state.server.statuses))
+  state.projects.set(projectValue(state.server, viewer))
   state.server.issues.push(...(issues as unknown as FakeIssue[]))
   active = state
   clock.set(NOW)
@@ -698,6 +757,13 @@ export function createHarness (options: { language?: Language, hrModel?: boolean
     popups: state.popups,
     popup: (index) => state.popups.find((_, position) => position === index),
     closedPopups: () => state.closed,
+    setStatuses: (statuses) => {
+      state.statuses.set(statusValue(statuses))
+    },
+    refreshProjects: () => {
+      state.projects.set(projectValue(state.server, viewer))
+    },
+    storeSubscriptions: () => state.storeSubscriptions,
     holdProject: (id) => {
       let release: () => void = () => {}
       state.projectHolds.set(

@@ -12,8 +12,6 @@ import {
   WorkloadDataStore,
   closedStatuses,
   workloadIssuesQuery,
-  workloadProjectsQuery,
-  workloadStatusesQuery,
   type WorkloadData
 } from '../workload/data'
 import {
@@ -105,6 +103,14 @@ function ids (projects: readonly Project[]): Array<Ref<Project>> {
   return projects.map((it) => it._id)
 }
 
+function availableProjects (server: FakeServer, account: FakeAccount): Map<Ref<Project>, Project> {
+  return new Map(
+    server.projects
+      .filter((project) => !project.archived && server.mayRead(account, project as unknown as Doc))
+      .map((project) => [project._id, project as unknown as Project])
+  )
+}
+
 function opened (
   server: FakeServer,
   account: FakeAccount,
@@ -113,8 +119,6 @@ function opened (
 ): WorkloadDataStore {
   const store = new WorkloadDataStore(
     {
-      projects: server.client(account),
-      statuses: server.client(account),
       issues: server.client(account),
       departments: server.client(account),
       holidays: server.client(account)
@@ -123,6 +127,8 @@ function opened (
     () => {}
   )
   store.start()
+  store.setAvailableProjects(availableProjects(server, account))
+  store.setStatuses(server.statuses)
   store.setProjects(projects)
   return store
 }
@@ -139,14 +145,6 @@ function calendarServer (): FakeServer {
 }
 
 describe('workload queries', () => {
-  it('asks for the chosen projects in their order', () => {
-    expect(workloadProjectsQuery([P2, P1])).toEqual({ _id: { $in: [P2, P1] } })
-  })
-
-  it('asks for the statuses without naming a project', () => {
-    expect(workloadStatusesQuery()).toEqual({})
-  })
-
   it('asks for the issues of the scope without the closing statuses', () => {
     expect(workloadIssuesQuery([P1, P2], [DONE])).toEqual({ space: { $in: [P1, P2] }, status: { $nin: [DONE] } })
   })
@@ -175,7 +173,7 @@ afterAll(() => {
 })
 
 describe('WorkloadDataStore', () => {
-  it('asks five queries, however many projects and issues there are', async () => {
+  it('asks three queries, however many projects and issues there are', async () => {
     const server = new FakeServer()
     for (const id of [P1, P2, P3]) {
       server.projects.push(project(id, [ANNA]))
@@ -189,8 +187,6 @@ describe('WorkloadDataStore', () => {
     expect(server.calls.map((call) => call._class)).toEqual([
       hr.class.Department,
       hr.class.PublicHoliday,
-      tracker.class.Project,
-      tracker.class.IssueStatus,
       tracker.class.Issue
     ])
     expect(store.snapshot.state).toBe('ready')
@@ -203,8 +199,44 @@ describe('WorkloadDataStore', () => {
     const store = opened(server, ANNA, [P1, P2])
     expect(store.snapshot.state).toBe('loading')
     await settle()
-    expect(server.asked(ANNA, tracker.class.IssueStatus)).toEqual([{}])
+    expect(server.asked(ANNA, tracker.class.IssueStatus)).toEqual([])
+    expect(server.asked(ANNA, tracker.class.Project)).toEqual([])
     expect(server.asked(ANNA, tracker.class.Issue)).toEqual([{ space: { $in: [P1, P2] } }])
+  })
+
+  it('waits for the shared statuses before asking for issues', async () => {
+    const server = new FakeServer()
+    server.projects.push(project(P1, [ANNA]))
+    server.issues.push(issue('one', P1, { estimation: 5 }))
+    const store = opened(server, ANNA, [P1])
+    await settle()
+
+    expect(store.snapshot.state).toBe('loading')
+    expect(server.asked(ANNA, tracker.class.Issue)).toEqual([])
+
+    server.statuses.push(modelStatus(OPEN, task.statusCategory.Active), modelStatus(DONE, task.statusCategory.Won))
+    store.setStatuses(server.statuses)
+    await settle()
+    expect(server.asked(ANNA, tracker.class.Issue)).toEqual([
+      { space: { $in: [P1] }, status: { $nin: [DONE] } }
+    ])
+    expect(store.snapshot.state).toBe('ready')
+  })
+
+  it('is ready without issues when the selected project is archived', async () => {
+    const server = new FakeServer()
+    const archived = project(P1, [ANNA])
+    archived.archived = true
+    server.projects.push(archived)
+    server.statuses.push(modelStatus(OPEN, task.statusCategory.Active))
+    server.issues.push(issue('one', P1, { estimation: 5 }))
+    const store = opened(server, ANNA, [P1])
+    await settle()
+
+    expect(store.snapshot.state).toBe('ready')
+    expect(store.snapshot.projects).toEqual([])
+    expect(store.snapshot.issues).toEqual([])
+    expect(server.asked(ANNA, tracker.class.Issue)).toEqual([])
   })
 
   it('loads only the issue fields used by the calculation and the list', async () => {
@@ -237,8 +269,6 @@ describe('WorkloadDataStore', () => {
     const changes: WorkloadData[] = []
     const store = new WorkloadDataStore(
       {
-        projects: server.client(ANNA),
-        statuses: server.client(ANNA),
         issues: server.client(ANNA),
         departments: server.client(ANNA),
         holidays: server.client(ANNA)
@@ -249,6 +279,8 @@ describe('WorkloadDataStore', () => {
       }
     )
     store.start()
+    store.setAvailableProjects(availableProjects(server, ANNA))
+    store.setStatuses(server.statuses)
     store.setProjects([P1])
     expect(changes[changes.length - 1].state).toBe('loading')
     await settle()
@@ -307,7 +339,7 @@ describe('WorkloadDataStore', () => {
     expect(store.snapshot.issues.map((it) => it._id).sort()).toEqual(['one', 'two'])
     // P2 is no longer returned, as after the account lost the membership of it.
     server.projects = [server.projects[0]]
-    server.touch(tracker.class.Project)
+    store.setAvailableProjects(availableProjects(server, ANNA))
     await Promise.resolve()
     expect(ids(store.snapshot.projects)).toEqual([P1])
     expect(store.snapshot.issues).toEqual([])
@@ -347,11 +379,7 @@ describe('WorkloadDataStore', () => {
     server.projects.push(project(P1, [ANNA]))
     const store = opened(server, ANNA, [P1], false)
     await settle()
-    expect(server.calls.map((call) => call._class)).toEqual([
-      tracker.class.Project,
-      tracker.class.IssueStatus,
-      tracker.class.Issue
-    ])
+    expect(server.calls.map((call) => call._class)).toEqual([tracker.class.Issue])
     expect(store.snapshot.state).toBe('ready')
     expect(store.snapshot.calendars).toEqual([{ workingDaysConfig: undefined, hoursPerDay: undefined, holidays: [] }])
     expect(store.snapshot.rootHolidays).toEqual([])
@@ -363,8 +391,6 @@ describe('WorkloadDataStore', () => {
     const changes: WorkloadData[] = []
     const store = new WorkloadDataStore(
       {
-        projects: server.client(ANNA),
-        statuses: server.client(ANNA),
         issues: server.client(ANNA),
         departments: server.client(ANNA),
         holidays: server.client(ANNA)
@@ -375,6 +401,8 @@ describe('WorkloadDataStore', () => {
       }
     )
     store.start()
+    store.setAvailableProjects(availableProjects(server, ANNA))
+    store.setStatuses(server.statuses)
     store.setProjects([P1])
     await settle()
     store.stop()
@@ -404,12 +432,7 @@ describe('a query that gets no answer', () => {
     return server
   }
 
-  it.each<Ref<Class<Doc>>>([
-    hr.class.PublicHoliday,
-    tracker.class.Project,
-    tracker.class.IssueStatus,
-    tracker.class.Issue
-  ])('is delayed after a while and still takes a late answer (%s)', async (silent) => {
+  it.each<Ref<Class<Doc>>>([hr.class.PublicHoliday, tracker.class.Issue])('is delayed after a while and still takes a late answer (%s)', async (silent) => {
     const server = silentServer(silent)
     const store = opened(server, ANNA, [P1])
     await settle()
@@ -604,7 +627,7 @@ describe('statuses in the model', () => {
     expect(weekHours(store.snapshot)).toBe(0)
   })
 
-  it('asks for the statuses once; a new choice asks for the issues only', async () => {
+  it('uses the shared statuses without a query; a new choice asks for the issues only', async () => {
     const server = new FakeServer()
     server.projects.push(project(P1, [ANNA]), project(P2, [ANNA]))
     server.statuses.push(...classicStatuses())
@@ -612,7 +635,7 @@ describe('statuses in the model', () => {
     await settle()
     store.setProjects([P2])
     await settle()
-    expect(server.asked(ANNA, tracker.class.IssueStatus)).toEqual([{}])
+    expect(server.asked(ANNA, tracker.class.IssueStatus)).toEqual([])
     expect(server.asked(ANNA, tracker.class.Issue)).toEqual([
       { space: { $in: [P1] }, status: { $nin: [DONE, CANCELED] } },
       { space: { $in: [P2] }, status: { $nin: [DONE, CANCELED] } }
@@ -638,7 +661,7 @@ describe('statuses in the model', () => {
     expect(store.snapshot.issues.map((it) => it._id)).toEqual(['open', 'reviewed'])
     // The status becomes one that closes, as when a task type is changed.
     review.category = task.statusCategory.Won
-    server.touch(tracker.class.IssueStatus)
+    store.setStatuses(server.statuses)
     await settle()
     expect(server.asked(ANNA, tracker.class.Issue)).toEqual([
       { space: { $in: [P1] }, status: { $nin: [DONE] } },
@@ -647,7 +670,7 @@ describe('statuses in the model', () => {
     expect(store.snapshot.issues.map((it) => it._id)).toEqual(['open'])
   })
 
-  it('asks again for a new choice after stop, the statuses too', async () => {
+  it('asks for a new choice after stop without another status query', async () => {
     const server = new FakeServer()
     server.projects.push(project(P1, [ANNA]), project(P2, [ANNA]))
     server.statuses.push(...classicStatuses())
@@ -657,7 +680,7 @@ describe('statuses in the model', () => {
     store.setProjects([P2])
     expect(store.snapshot.state).toBe('loading')
     await settle()
-    expect(server.asked(ANNA, tracker.class.IssueStatus)).toHaveLength(2)
+    expect(server.asked(ANNA, tracker.class.IssueStatus)).toHaveLength(0)
     expect(store.snapshot.state).toBe('ready')
     expect(store.snapshot.projects.map((it) => it._id)).toEqual([P2])
   })

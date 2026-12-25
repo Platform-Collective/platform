@@ -78,17 +78,16 @@ it('says that the hours are for this project only', async () => {
   expect(h.texts(view, '[data-id="workload-project-only"]')).toEqual(['Hours for this project only'])
 })
 
-it('asks only the five queries of the data store, for the chosen project', async () => {
+it('asks only the three queries of the data store, for the chosen project', async () => {
   await shown()
 
   expect(h.server.calls.map((call) => call._class)).toEqual([
     hr.class.Department,
     hr.class.PublicHoliday,
-    tracker.class.Project,
-    tracker.class.IssueStatus,
     tracker.class.Issue
   ])
-  expect(h.server.asked(h.viewer, tracker.class.Project)).toEqual([{ _id: { $in: [PROJECT] } }])
+  expect(h.server.asked(h.viewer, tracker.class.Project)).toEqual([])
+  expect(h.server.asked(h.viewer, tracker.class.IssueStatus)).toEqual([])
   expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
     { space: { $in: [PROJECT] }, status: { $nin: [DONE] } }
   ])
@@ -100,11 +99,7 @@ it('asks nothing of HR without the HR model', async () => {
   const view = h.mountView()
   await h.settle()
 
-  expect(h.server.calls.map((call) => call._class)).toEqual([
-    tracker.class.Project,
-    tracker.class.IssueStatus,
-    tracker.class.Issue
-  ])
+  expect(h.server.calls.map((call) => call._class)).toEqual([tracker.class.Issue])
   expect(h.rows(view)).toEqual(ROWS)
 })
 
@@ -118,6 +113,33 @@ it('shows a loading sign until the queries have answered, then the cells', async
 
   expect(h.texts(view, '[data-id="workload-loading"]')).toEqual([])
   expect(h.rows(view)).toEqual(ROWS)
+})
+
+it('waits for the shared statuses instead of asking for every issue', async () => {
+  h.setStatuses([])
+  const view = h.mountView()
+  await h.settle()
+
+  expect(h.texts(view, '[data-id="workload-loading"]')).toEqual([''])
+  expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([])
+
+  h.setStatuses(h.server.statuses)
+  await h.settle()
+  expect(h.rows(view)).toEqual(ROWS)
+  expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
+    { space: { $in: [PROJECT] }, status: { $nin: [DONE] } }
+  ])
+})
+
+it('shows an empty workload for an archived selected project', async () => {
+  h.server.projects[0].archived = true
+  h.refreshProjects()
+  const view = await shown()
+
+  expect(h.texts(view, '[data-id="workload-loading"]')).toEqual([])
+  expect(h.texts(view, '[data-id="workload-empty"]')).toEqual(['No workload to show'])
+  expect(h.rows(view)).toEqual([])
+  expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([])
 })
 
 it('says that loading takes long, hides incomplete sums and shows the cells after a late answer', async () => {
@@ -324,7 +346,7 @@ it('marks the column of the current week', async () => {
   expect(h.texts(view, 'td.current [data-id="workload-cell"]')).toHaveLength(2)
 })
 
-it('asks for another project when the space changes and ends the list of the earlier one', async () => {
+it('loads another project when the space changes and ends the list of the earlier one', async () => {
   const view = await shown()
   h.click(view, CELL_A)
   await h.settle()
@@ -334,11 +356,8 @@ it('asks for another project when the space changes and ends the list of the ear
   await h.settle()
 
   expect(h.closedPopups()).toBe(1)
-  expect(h.server.asked(h.viewer, tracker.class.Project)).toEqual([
-    { _id: { $in: [PROJECT] } },
-    { _id: { $in: [OTHER_PROJECT] } }
-  ])
-  // The server returns no project to a non-member, so no issue is asked for.
+  expect(h.server.asked(h.viewer, tracker.class.Project)).toEqual([])
+  // The shared active projects do not include a project the viewer cannot read, so no issue is asked for.
   expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
     { space: { $in: [PROJECT] }, status: { $nin: [DONE] } }
   ])
@@ -349,12 +368,14 @@ it('ends its queries and its list with the view', async () => {
   const view = await shown()
   h.click(view, CELL_A)
   await h.settle()
-  expect(h.server.subscriptions.filter((it) => it.active)).toHaveLength(5)
+  expect(h.server.subscriptions.filter((it) => it.active)).toHaveLength(3)
+  expect(h.storeSubscriptions()).toBe(2)
 
   view?.$destroy()
 
   expect(h.closedPopups()).toBe(1)
   expect(h.server.subscriptions.filter((it) => it.active)).toEqual([])
+  expect(h.storeSubscriptions()).toBe(0)
 })
 
 it('shows the German texts of the language files', async () => {

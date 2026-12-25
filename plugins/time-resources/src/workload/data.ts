@@ -48,23 +48,11 @@ export interface WorkloadData {
   rootHolidays: readonly number[]
 }
 
-type Slot = 'projects' | 'statuses' | 'issues' | 'departments' | 'holidays'
+type QuerySlot = 'issues' | 'departments' | 'holidays'
+type Slot = 'projects' | 'statuses' | QuerySlot
 
 const ALL_SLOTS: readonly Slot[] = ['projects', 'statuses', 'issues', 'departments', 'holidays']
-
-/** Query for the chosen projects. The server leaves out the ones the account may not read. */
-export function workloadProjectsQuery (projects: ReadonlyArray<Ref<Project>>): DocumentQuery<Project> {
-  return { _id: { $in: [...projects] } }
-}
-
-/**
- * Query for the issue statuses. It names no project: the tracker keeps the statuses in the model, not in the
- * projects (`models/tracker/src/index.ts`, `classicIssueTaskStatuses`). The server leaves out those the account
- * may not read, as with every query.
- */
-export function workloadStatusesQuery (): DocumentQuery<IssueStatus> {
-  return {}
-}
+const QUERY_SLOTS: readonly QuerySlot[] = ['issues', 'departments', 'holidays']
 
 /** Query for the issues of the projects in `scope` that are not closed by one of `closed`. */
 export function workloadIssuesQuery (
@@ -96,11 +84,11 @@ const WORKLOAD_ISSUE_PROJECTION: FindOptions<Issue>['projection'] = {
  * "lost". An issue with any other status is asked for; an issue with a status that is not known stays open there.
  */
 export function closedStatuses (
-  statuses: ReadonlyArray<Pick<IssueStatus, '_id' | 'category'>>
+  statuses: ReadonlyArray<Pick<Status, '_id' | 'category'>>
 ): Array<Ref<IssueStatus>> {
   return statuses
     .filter((status) => status.category === task.statusCategory.Won || status.category === task.statusCategory.Lost)
-    .map((status) => status._id)
+    .map((status) => status._id as Ref<IssueStatus>)
 }
 
 /** How long the queries may take before the data counts as delayed. */
@@ -114,33 +102,30 @@ function record<T> (value: T): Record<Slot, T> {
   return { projects: value, statuses: value, issues: value, departments: value, holidays: value }
 }
 
+function queryRecord<T> (value: T): Record<QuerySlot, T> {
+  return { issues: value, departments: value, holidays: value }
+}
+
 /**
- * Loads what the workload needs for the chosen projects with a fixed number of Live Queries, however many issues
- * there are:
- *
- * 1. The projects. The answer is the scope: only in the projects the server returned are issues asked for. A
- *    chosen project the account may not read is left out by the server and stays out of every result.
- * 2. The statuses, once and for no project in particular, then the issues of the scope that are not closed. The
- *    query for the issues keeps the filter to the scope and leaves out the statuses of the categories "won" and
- *    "lost".
- * 3. The public holidays, independent of the projects.
- *
- * The queries for the statuses and the holidays stay until {@link WorkloadDataStore.stop}, also over an empty choice.
+ * Loads the workload with three Live Queries: issues, departments and public holidays. The tracker supplies the
+ * active projects and the view supplies the shared statuses. Only projects in that active set become the issue scope;
+ * archived or unreadable selections stay empty. Issue reads wait until the initially empty status store has values,
+ * then leave out statuses of the categories "won" and "lost".
  *
  * Everything comes from the ordinary read path, so the account gets nothing it may not read. A sum over the issues
  * here is a sum over issues the account may read; it does not tell how much work is hidden from the account.
  *
- * Framework-free: the queries are passed in, the result is read from `snapshot` or received in `onChange`.
+ * Framework-free: the queries and shared values are passed in, the result is read from `snapshot` or received in
+ * `onChange`.
  */
 export class WorkloadDataStore {
   /** The chosen projects. */
   private wanted: Array<Ref<Project>> = []
-  /** Ids of the chosen projects the server returned. */
+  /** Ids of the chosen projects the shared active-project store contains. */
   private scope: Array<Ref<Project>> = []
-  /** Whether the query for the statuses runs. It is asked once: the statuses do not depend on the choice. */
-  private statusesAsked = false
+  private availableProjects: ReadonlyMap<Ref<Project>, Project> = new Map()
   private projects: Project[] = []
-  private statuses: IssueStatus[] = []
+  private statuses: Array<Pick<Status, '_id' | 'category'>> = []
   private issues: Issue[] = []
   private departments = new Map<Ref<Department>, Department>()
   private holidays: PublicHoliday[] = []
@@ -150,14 +135,16 @@ export class WorkloadDataStore {
   private timer: ReturnType<typeof setTimeout> | undefined
   private delayed = false
   /** Changes when a slot is asked again or silenced; a callback of an earlier subscription is ignored. */
-  private readonly token = record(0)
+  private readonly token = queryRecord(0)
   private data: WorkloadData
 
   constructor (
-    private readonly q: Record<Slot, WorkloadQuery>,
+    private readonly q: Record<QuerySlot, WorkloadQuery>,
     private readonly hrModelPresent: boolean,
     private readonly onChange: (data: WorkloadData) => void = () => {}
   ) {
+    this.answered.projects = false
+    this.answered.statuses = false
     if (hrModelPresent) {
       this.answered.departments = false
       this.answered.holidays = false
@@ -183,8 +170,7 @@ export class WorkloadDataStore {
 
   /** Ends every query. */
   stop (): void {
-    for (const slot of ALL_SLOTS) this.silence(slot)
-    this.statusesAsked = false
+    for (const slot of QUERY_SLOTS) this.silence(slot)
     this.endWait()
   }
 
@@ -199,17 +185,29 @@ export class WorkloadDataStore {
     this.projects = []
     this.scope = []
     this.endWait()
-    if (wanted.length === 0) {
-      this.silence('projects')
-    } else {
-      this.listen('projects', tracker.class.Project, workloadProjectsQuery(wanted), (res) => {
-        const byId = new Map(res.map((project) => [project._id, project]))
-        this.projects = wanted.flatMap((id) => byId.get(id) ?? [])
-        this.syncScope()
-      })
-      this.listenStatuses()
-    }
+    this.syncProjects()
     this.publish()
+  }
+
+  /** Uses the active projects shared by the tracker, including updates to their calendars and membership. */
+  setAvailableProjects (projects: ReadonlyMap<Ref<Project>, Project>): void {
+    this.availableProjects = projects
+    this.answered.projects = true
+    this.syncProjects()
+    this.publish()
+  }
+
+  /** Uses the shared statuses. The initially empty store is not an answer: issue reads wait for real statuses. */
+  setStatuses (statuses: ReadonlyArray<Pick<Status, '_id' | 'category'>>): void {
+    this.statuses = [...statuses]
+    this.answered.statuses = statuses.length > 0
+    this.listenIssues()
+    this.publish()
+  }
+
+  private syncProjects (): void {
+    this.projects = this.wanted.flatMap((id) => this.availableProjects.get(id) ?? [])
+    this.syncScope()
   }
 
   /** Asks for the issues of the scope, when the scope has changed. */
@@ -218,16 +216,6 @@ export class WorkloadDataStore {
     if (sameIds(scope, this.scope)) return
     this.scope = scope
     this.listenIssues()
-  }
-
-  /** Asks for the statuses once. A new choice leaves the query running, so the choice does not wait for them. */
-  private listenStatuses (): void {
-    if (this.statusesAsked) return
-    this.statusesAsked = true
-    this.listen('statuses', tracker.class.IssueStatus, workloadStatusesQuery(), (res) => {
-      this.statuses = res
-      this.listenIssues()
-    })
   }
 
   /** Asks for the issues of the scope that are not closed. They wait for the scope and for the statuses. */
@@ -248,7 +236,7 @@ export class WorkloadDataStore {
   }
 
   private listen<T extends Doc> (
-    slot: Slot,
+    slot: QuerySlot,
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
     receive: (result: FindResult<T>) => void,
@@ -272,7 +260,7 @@ export class WorkloadDataStore {
   }
 
   /** Ends the query of a slot; nothing of it is pending after that. */
-  private silence (slot: Slot): void {
+  private silence (slot: QuerySlot): void {
     this.q[slot].unsubscribe()
     this.token[slot]++
     this.answered[slot] = true
@@ -310,7 +298,7 @@ export class WorkloadDataStore {
       state: this.isAnswered() ? 'ready' : this.delayed ? 'delayed' : 'loading',
       projects: this.projects,
       issues: this.issues,
-      statuses: new Map(this.statuses.map((status) => [status._id, { category: status.category }])),
+      statuses: new Map(this.statuses.map((status) => [status._id as Ref<IssueStatus>, { category: status.category }])),
       calendars,
       rootHolidays
     }

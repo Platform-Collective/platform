@@ -136,14 +136,12 @@ it('shows the hours of every person and week as the calculation gives them, and 
   expect(h.weeks(team)).toHaveLength(WEEK_COUNT)
 })
 
-it('asks only the five queries of the store for the chosen project, and ends them when the view is left', async () => {
+it('asks only the three queries of the store for the chosen project, and ends them when the view is left', async () => {
   const team = await opened('workload')
 
   expect(h.server.calls.map((call) => call._class)).toEqual([
     hr.class.Department,
     hr.class.PublicHoliday,
-    tracker.class.Project,
-    tracker.class.IssueStatus,
     tracker.class.Issue
   ])
   expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
