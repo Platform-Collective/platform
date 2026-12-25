@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import hr from '@hcengineering/hr'
+import task from '@hcengineering/task'
 import tracker from '@hcengineering/tracker'
 import {
+  DERIVED_PROJECT,
   DONE,
+  OTHER_PROJECT,
   PERSON_A,
   PERSON_B,
   PROJECT,
@@ -43,20 +46,81 @@ async function opened (mode: string): Promise<Mounted | undefined> {
   const team = h.mountTeam()
   await h.settle()
   h.selectProject(PROJECT)
+  await h.settle()
   h.selectMode(team, mode)
   await h.settle()
   return team
 }
 
-it('offers the workload view beside the agenda and the calendar', async () => {
+it('offers the workload view only after the selected tracker project has loaded', async () => {
+  const release = h.holdProject(PROJECT)
   const team = h.mountTeam()
   await h.settle()
+  h.selectProject(PROJECT)
+  await h.settle()
+
+  expect(h.modes(team)).toEqual([
+    ['agenda', 'Agenda'],
+    ['calendar', 'Calendar']
+  ])
+
+  release()
+  await h.settle()
+  expect(h.modes(team)).toEqual([
+    ['agenda', 'Agenda'],
+    ['calendar', 'Calendar'],
+    ['workload', 'Workload']
+  ])
+})
+
+it('offers the workload view for a class derived from a tracker project', async () => {
+  h.server.projects[0]._class = DERIVED_PROJECT
+  const team = await opened('workload')
 
   expect(h.modes(team)).toEqual([
     ['agenda', 'Agenda'],
     ['calendar', 'Calendar'],
     ['workload', 'Workload']
   ])
+  expect(h.rows(team)).toHaveLength(2)
+})
+
+it('falls back to the agenda when the selected project is not a tracker project', async () => {
+  const team = await opened('workload')
+  const other = h.server.projects.find((project) => project._id === OTHER_PROJECT)
+  if (other === undefined) throw new Error('No other project')
+  other._class = task.class.Project as unknown as typeof tracker.class.Project
+
+  h.selectProject(OTHER_PROJECT)
+  await h.settle()
+
+  expect(h.modes(team)).toEqual([
+    ['agenda', 'Agenda'],
+    ['calendar', 'Calendar']
+  ])
+  expect(h.texts(team, '[data-id="agenda-view"]')).toEqual([''])
+  expect(h.texts(team, '[data-id="workload-view"]')).toEqual([])
+})
+
+it('ignores a late tracker project answer after another kind of project was selected', async () => {
+  const release = h.holdProject(PROJECT)
+  const other = h.server.projects.find((project) => project._id === OTHER_PROJECT)
+  if (other === undefined) throw new Error('No other project')
+  other._class = task.class.Project as unknown as typeof tracker.class.Project
+  const team = h.mountTeam()
+  await h.settle()
+  h.selectProject(PROJECT)
+  await h.settle()
+  h.selectProject(OTHER_PROJECT)
+  await h.settle()
+
+  release()
+  await h.settle()
+  expect(h.modes(team)).toEqual([
+    ['agenda', 'Agenda'],
+    ['calendar', 'Calendar']
+  ])
+  expect(h.texts(team, '[data-id="agenda-view"]')).toEqual([''])
 })
 
 it('shows the hours of every person and week as the calculation gives them, and the closed issue brings none', async () => {

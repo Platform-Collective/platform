@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import type { Doc, PersonId, Ref, Status } from '@hcengineering/core'
+import type { Class, Doc, PersonId, Ref, Status } from '@hcengineering/core'
 import type { Person } from '@hcengineering/contact'
 import hr from '@hcengineering/hr'
 import task from '@hcengineering/task'
@@ -185,6 +185,8 @@ export interface WorkloadHarness {
   closedPopups: () => number
   /** Chooses a project in the navigator of the team planner. */
   selectProject: (id: Ref<Project>) => void
+  /** Holds a project lookup until the returned release function is called. */
+  holdProject: (id: Ref<Project>) => () => void
   /** The modes the team planner offers, with their labels. */
   modes: (team: Mounted | undefined) => Array<[string, string]> | undefined
   /** Chooses a mode of the team planner. */
@@ -228,6 +230,7 @@ const SVELTE_RUNTIME = resolve(dirname(require.resolve('svelte/package.json')), 
 
 export const PROJECT = 'project-1' as Ref<Project>
 export const OTHER_PROJECT = 'project-2' as Ref<Project>
+export const DERIVED_PROJECT = 'derived-project' as Ref<Class<Project>>
 export const PERSON_A = 'person-a' as Ref<Person>
 export const PERSON_B = 'person-b' as Ref<Person>
 export const OPEN = 'open' as Ref<IssueStatus>
@@ -337,7 +340,7 @@ interface State {
   viewer: FakeAccount
   hrModel: boolean
   language: Language
-  project: FakeProject | undefined
+  projectHolds: Map<Ref<Project>, Promise<void>>
   popups: HarnessPopup[]
   closed: number
   mounted: Mounted[]
@@ -528,9 +531,16 @@ function runtime (): ComponentRuntime {
       getHierarchy: () => ({
         hasClass: (_class: Ref<Doc>) =>
           _class === tracker.class.Issue || (active.hrModel && _class === hr.class.PublicHoliday),
+        isDerived: (_class: Ref<Class<Doc>>, base: Ref<Class<Doc>>) =>
+          base === tracker.class.Project && (_class === tracker.class.Project || _class === DERIVED_PROJECT),
         classHierarchyMixin: () => undefined
       }),
-      findOne: async () => active.project
+      findOne: async (_class: Ref<Class<Doc>>, query: { _id?: Ref<Project> }) => {
+        const id = query._id
+        const found = active.server.projects.find((project) => project._id === id)
+        if (id !== undefined) await active.projectHolds.get(id)
+        return found
+      }
     }),
     // Every Live Query is a client of the fake server and ends with its component.
     createQuery: () => {
@@ -633,7 +643,7 @@ export function createHarness (options: { language?: Language, hrModel?: boolean
     viewer,
     hrModel: options.hrModel ?? true,
     language: options.language ?? 'en',
-    project: undefined,
+    projectHolds: new Map(),
     popups: [],
     closed: 0,
     mounted: [],
@@ -643,7 +653,6 @@ export function createHarness (options: { language?: Language, hrModel?: boolean
   const issues = stock(now)
   const chosen = project(PROJECT, [viewer])
   state.server.projects.push(chosen, project(OTHER_PROJECT, []))
-  state.project = chosen
   state.server.statuses.push(modelStatus(OPEN, task.statusCategory.Active), modelStatus(DONE, task.statusCategory.Won))
   state.server.issues.push(...(issues as unknown as FakeIssue[]))
   active = state
@@ -689,6 +698,19 @@ export function createHarness (options: { language?: Language, hrModel?: boolean
     popups: state.popups,
     popup: (index) => state.popups.find((_, position) => position === index),
     closedPopups: () => state.closed,
+    holdProject: (id) => {
+      let release: () => void = () => {}
+      state.projectHolds.set(
+        id,
+        new Promise<void>((resolve) => {
+          release = resolve
+        })
+      )
+      return () => {
+        state.projectHolds.delete(id)
+        release()
+      }
+    },
     selectProject: (id): void => {
       state.selectProject(id)
     },
