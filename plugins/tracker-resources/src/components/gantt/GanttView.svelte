@@ -4155,10 +4155,9 @@
               {#if showStatus}<span class="col-status" />{/if}
               {#if showIssueCode}<span class="col-id"><Label label={tracker.string.Issue} /></span>{/if}
               {#if showTitle}<span class="col-title"><Label label={tracker.string.Title} /></span>{/if}
-              <span
-                class="col-dates"
-                style="flex-basis: {GANTT_COMPACT_DATE_WIDTH[$workspaceDateNotationStore]}px;"
-              ><Label label={tracker.string.GanttDates} /></span>
+              <span class="col-dates" style="flex-basis: {GANTT_COMPACT_DATE_WIDTH[$workspaceDateNotationStore]}px;"
+                ><Label label={tracker.string.GanttDates} /></span
+              >
               <span class="col-jump" />
             </div>
           {/if}
