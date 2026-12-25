@@ -18,6 +18,9 @@ import { type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
 export interface PreviewFile {
   filePath: string
   mimeType: string
+  // Image dimensions, when known
+  width?: number
+  height?: number
 }
 
 export interface ThumbnailPreviewMetadata {
@@ -31,6 +34,10 @@ export interface PreviewMetadata {
 }
 
 export interface PreviewProvider {
+  // When true the provider limits its own concurrency,
+  // so the service must not hold a shared limiter slot while calling it.
+  readonly selfLimited?: boolean
+
   supports: (contentType: string) => boolean
 
   metadata: (
@@ -41,4 +48,17 @@ export interface PreviewProvider {
   ) => Promise<PreviewMetadata>
 
   image: (ctx: MeasureContext, workspace: WorkspaceUuid, name: string, contentType: string) => Promise<PreviewFile>
+
+  // Blobs larger than this size (in bytes) are too expensive to generate a preview for
+  readonly maxBlobSize?: number
+
+  // Cheap low resolution preview stored inside of the blob itself, if any.
+  // Unlike `image` it must not require downloading and converting the whole blob.
+  embeddedThumbnail?: (
+    ctx: MeasureContext,
+    workspace: WorkspaceUuid,
+    name: string,
+    contentType: string,
+    size: number
+  ) => Promise<PreviewFile | undefined>
 }
