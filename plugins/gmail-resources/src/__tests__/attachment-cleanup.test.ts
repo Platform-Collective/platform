@@ -354,10 +354,13 @@ it('allows single-message attachment removal after message creation fails', asyn
   expect(store.triggerRemovals).toEqual(['single-file'])
 })
 
-it.each(['NewMessage.svelte', 'NewMessages.svelte'])('%s hides attachment removal while saving or sending', (filename) => {
-  const source = readFileSync(join(__dirname, '..', 'components', filename), 'utf8')
-  expect(source).toContain('removable={!saved && !sending}')
-})
+it.each(['NewMessage.svelte', 'NewMessages.svelte'])(
+  '%s hides attachment removal while saving or sending',
+  (filename) => {
+    const source = readFileSync(join(__dirname, '..', 'components', filename), 'utf8')
+    expect(source).toContain('removable={!saved && !sending}')
+  }
+)
 
 it('disables the single-message send button while sending', () => {
   const source = readFileSync(join(__dirname, '..', 'components', 'NewMessage.svelte'), 'utf8')
