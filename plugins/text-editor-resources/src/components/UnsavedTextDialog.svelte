@@ -68,7 +68,7 @@
     flex-direction: column;
     padding: 1.75rem;
     width: 32rem;
-    max-width: 100%;
+    max-width: calc(100vw - 2rem);
     color: var(--theme-content-color);
     background: var(--theme-popup-color);
     border-radius: 0.5rem;
