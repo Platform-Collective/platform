@@ -4,7 +4,6 @@ import { concatLink, type Doc, type Hierarchy } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import presentation from '@hcengineering/presentation'
 import { locationToUrl, type AnyComponent } from '@hcengineering/ui'
-import view from '../plugin'
 import { getObjectLinkFragment } from '../utils'
 
 /** Absolute href of a document panel, with the same link providers and fallbacks as DocNavLink. */
