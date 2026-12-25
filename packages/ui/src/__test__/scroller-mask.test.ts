@@ -7,7 +7,7 @@ const source = resolve(__dirname, '..')
 describe('Scroller masks', () => {
   let component: MountedComponent | undefined
 
-  async function mountScroller(horizontal: boolean): Promise<HTMLElement> {
+  async function mountScroller (horizontal: boolean): Promise<HTMLElement> {
     const runtime = componentRuntime()
     const stub = { default: runtime.evaluate('', 'empty.svelte').default }
     const { writable } = runtime.load(resolve(__dirname, '../../node_modules/svelte/src/runtime/store/index.js')) as {
