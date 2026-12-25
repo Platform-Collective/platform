@@ -55,7 +55,7 @@
   import { filterActions, getSelection, normalizeActionContext } from '../actions'
   import { withCurrentSpace } from '../actionSpace'
   import view from '../plugin'
-  import { focusStore, selectionStore } from '../selection'
+  import { focusStore, selectionStore, type FocusSelection, type SelectionStore } from '../selection'
   import { openDoc } from '../utils'
   import ObjectPresenter from './ObjectPresenter.svelte'
 
@@ -138,6 +138,10 @@
       fActions = fActions.filter((it) => !overrideRemove.includes(it._id))
     }
     fActions = await filterVisibleActions(fActions, docs)
+    // The popup of a focus action works on a single document.
+    if (docs.length > 1) {
+      fActions = fActions.filter((it) => it.input !== 'focus' || it.actionPopup === undefined)
+    }
     // Sort by category.
     supportedActions = fActions.sort((a, b) => a.category.localeCompare(b.category))
   })
@@ -174,6 +178,11 @@
     activeAction = undefined
     await tick()
     textHTML?.focus()
+  }
+
+  function getPopupValue(action: Action, focus: FocusSelection, selection: SelectionStore): Doc | Doc[] | undefined {
+    const docs = getSelection(focus, selection)
+    return action.input === 'focus' ? normalizeActionContext(docs) : docs
   }
 
   async function handleSelection(evt: Event, selection: number): Promise<void> {
@@ -373,7 +382,7 @@
       is={activeAction?.actionPopup}
       props={{
         ...activeAction.actionProps,
-        value: getSelection($focusStore, $selectionStore),
+        value: getPopupValue(activeAction, $focusStore, $selectionStore),
         width: 'full',
         size: 'medium',
         embedded: true
