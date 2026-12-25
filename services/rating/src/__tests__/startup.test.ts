@@ -21,9 +21,10 @@ it.each([
   await expect(start()).rejects.toThrow(message)
 })
 
-it('exits with an error when startup is rejected', async () => {
-  const error = new Error(message)
-  jest.doMock('../index', () => ({ start: jest.fn().mockRejectedValue(error) }))
+it('exits with an error when the entry point starts without SERVER_SECRET', async () => {
+  const env = { ...process.env }
+  delete env.SERVER_SECRET
+  jest.replaceProperty(process, 'env', env)
   const log = jest.spyOn(console, 'error').mockImplementation(() => {})
   const exited = new Promise((resolve) => {
     jest.spyOn(process, 'exit').mockImplementation(((code) => {
@@ -31,8 +32,10 @@ it('exits with an error when startup is rejected', async () => {
     }) as typeof process.exit)
   })
 
-  await import('../__start__')
+  await jest.isolateModulesAsync(async () => {
+    await import('../__start__')
+  })
 
   expect(await exited).toBe(1)
-  expect(log).toHaveBeenCalledWith('Failed to start rating service', error)
+  expect(log).toHaveBeenCalledWith('Failed to start rating service', expect.objectContaining({ message }))
 })
