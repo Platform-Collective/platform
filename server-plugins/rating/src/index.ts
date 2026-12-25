@@ -83,7 +83,7 @@ async function validateReaction (
     return
   }
 
-  const current = await findReaction(cud.objectId, control, pending)
+  const current = await findReaction(cud, control)
   if (current !== undefined) {
     checkOwn(current, control)
   }
@@ -114,17 +114,11 @@ function validateReactionUpdate (update: TxUpdateDoc<DocReaction>, current: DocR
   return TxProcessor.updateDoc2Doc(clone(current), update)
 }
 
-/**
- * Uses only changes of reactions: other documents in the batch may have the same id in another domain.
- */
 async function findReaction (
-  _id: Ref<DocReaction>,
-  control: TxValidatorControl,
-  pending: PendingReactions
+  cud: TxCUD<DocReaction>,
+  control: TxValidatorControl
 ): Promise<DocReaction | undefined> {
-  const changed = pending.get(_id)
-  if (changed !== undefined) return changed ?? undefined
-  return (await control.findAllUnfiltered(control.ctx, rating.class.DocReaction, { _id }, { limit: 1 })).shift()
+  return (await control.current(cud)) as DocReaction | undefined
 }
 
 async function checkUnique (
