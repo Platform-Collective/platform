@@ -18,6 +18,7 @@ import { encodeDocumentId } from '@hcengineering/collaborator-client'
 import { OK, Severity, Status, getMetadata, setPlatformStatus } from '@hcengineering/platform'
 import presentation from '@hcengineering/presentation'
 import { desktopPlatform } from '@hcengineering/ui'
+import { get } from 'svelte/store'
 import { Doc as Ydoc } from 'yjs'
 
 import plugin from '../plugin'
@@ -81,10 +82,16 @@ export function createRemoteProvider (
   })
 
   // Electron does not ask. It would keep the window open without a word, so the user could not quit.
-  if (isText && !desktopPlatform) warnBeforeUnload(provider.unsavedChanges)
+  const stopUnloadWarning = isText && !desktopPlatform ? warnBeforeUnload(provider.unsavedChanges) : undefined
+  provider.onShutdown = () => {
+    if (!get(provider.unsavedChanges)) stopUnloadWarning?.()
+  }
 
   provider.onChangesLost = (discard) => {
-    offerRefusedText(documentId, ydoc, provider.unsavedChanges, discard)
+    offerRefusedText(documentId, ydoc, provider.unsavedChanges, () => {
+      discard()
+      stopUnloadWarning?.()
+    })
   }
   offerRefusedTextsAgain(documentId)
 

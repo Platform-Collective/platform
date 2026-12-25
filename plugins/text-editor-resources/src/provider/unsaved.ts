@@ -53,9 +53,9 @@ function askBeforeUnload (event: BeforeUnloadEvent): void {
 }
 
 /** Lets the browser ask before the page is left while the document has unsaved changes. */
-export function warnBeforeUnload (unsaved: Readable<boolean>): void {
+export function warnBeforeUnload (unsaved: Readable<boolean>): () => void {
   let counted = false
-  unsaved.subscribe((value) => {
+  const unsubscribe = unsaved.subscribe((value) => {
     if (value === counted) return
     counted = value
     unsavedDocuments += value ? 1 : -1
@@ -63,4 +63,11 @@ export function warnBeforeUnload (unsaved: Readable<boolean>): void {
     if (unsavedDocuments > 0) window.addEventListener('beforeunload', askBeforeUnload)
     else window.removeEventListener('beforeunload', askBeforeUnload)
   })
+  return () => {
+    unsubscribe()
+    if (!counted) return
+    counted = false
+    unsavedDocuments--
+    if (unsavedDocuments === 0) window.removeEventListener('beforeunload', askBeforeUnload)
+  }
 }

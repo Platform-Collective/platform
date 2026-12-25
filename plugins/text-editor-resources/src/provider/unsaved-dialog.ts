@@ -17,7 +17,7 @@ interface RefusedText {
   shown: boolean
 }
 
-/** Texts of closed editors that the server refused. The user has not copied or discarded them yet. */
+/** Texts of closed editors that could not be saved. The user has not copied or discarded them yet. */
 const refusedTexts = new Set<RefusedText>()
 
 function getText (ydoc: YDoc): string {
@@ -56,7 +56,7 @@ function offerAfterStaying (): void {
   }, 0)
 }
 
-/** Offers the text of a closed editor that the server refused, until the user copies or discards it. */
+/** Offers the text of a closed editor that could not be saved, until the user copies or discards it. */
 export function offerRefusedText (
   documentId: string,
   ydoc: YDoc,

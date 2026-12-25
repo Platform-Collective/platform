@@ -42,10 +42,12 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
   private lossReported = false
   private closeTimeout?: ReturnType<typeof setTimeout>
   private stopped = false
-  /** The server refuses the last changes of a closed editor. The document is kept until `discard` is called. */
+  /** The last changes of a closed editor could not be saved. The document is kept until `discard` is called. */
   onChangesLost: (discard: () => void) => void = (discard) => {
     discard()
   }
+  /** Called after the provider has disconnected and released its resources. */
+  onShutdown: () => void = () => {}
 
   constructor (configuration: HocuspocusCollabProviderConfiguration) {
     const parameters: Record<string, any> = {}
@@ -145,5 +147,6 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
     this.closeTimeout = undefined
     super.destroy()
     this.configuration.websocketProvider.destroy()
+    this.onShutdown()
   }
 }
