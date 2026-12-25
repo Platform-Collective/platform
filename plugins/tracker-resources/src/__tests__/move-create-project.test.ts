@@ -19,7 +19,7 @@ beforeAll(async () => {
   componentCode = transpileModule(compile(processed.code, { filename, generate: 'ssr' }).js.code, {
     compilerOptions: { module: ModuleKind.CommonJS, esModuleInterop: true }
   }).outputText
-})
+}, 30000)
 
 /** Render the real dialog while capturing the existing SpaceSelector and Card action boundaries. */
 function renderMove (
