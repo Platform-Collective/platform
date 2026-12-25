@@ -92,20 +92,7 @@
         templateProvider.set(contact.class.Contact, target)
         const htmlContent = markupToHtml(markupToJSON(content))
         const message = await templateProvider.fillTemplate(htmlContent)
-        const id = await client.createDoc(plugin.class.NewMessage, core.space.Workspace, {
-          subject,
-          content: message,
-          to: channel.value,
-          status: 'new',
-          from: selectedIntegration.createdBy,
-          copy: copy
-            .split(',')
-            .map((m) => m.trim())
-            .filter((m) => m.length)
-        })
-        saved = true
-        Analytics.handleEvent(GmailEvents.SentEmail, { to: channel.value })
-        await inboxClient.forceReadDoc(channel)
+        const id = generateId()
         for (const attachment of messageAttachments) {
           await client.addCollection(
             attachmentP.class.Attachment,
@@ -122,6 +109,26 @@
             }
           )
         }
+        await client.createDoc(
+          plugin.class.NewMessage,
+          core.space.Workspace,
+          {
+            subject,
+            content: message,
+            to: channel.value,
+            status: 'new',
+            attachments: messageAttachments.length,
+            from: selectedIntegration.createdBy,
+            copy: copy
+              .split(',')
+              .map((m) => m.trim())
+              .filter((m) => m.length)
+          },
+          id
+        )
+        saved = true
+        Analytics.handleEvent(GmailEvents.SentEmail, { to: channel.value })
+        await inboxClient.forceReadDoc(channel)
         templateProvider.destroy()
       }
       dispatch('close')

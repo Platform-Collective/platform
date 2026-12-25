@@ -244,6 +244,7 @@ async function multipleMessagesHarness (): Promise<MultipleHarness> {
     destroy: jest.fn()
   }
   const templateResource = 'template-provider'
+  let messageIds = 0
   const channels = [
     { attachedTo: 'first-contact', value: 'first-recipient' },
     { attachedTo: 'second-contact', value: 'second-recipient' }
@@ -270,6 +271,7 @@ async function multipleMessagesHarness (): Promise<MultipleHarness> {
     markupToHtml: (value: string) => value,
     plugin: { class: { NewMessage: gmail.class.NewMessage } },
     core,
+    generateId: () => `message-${messageIds++}`,
     Analytics: { handleEvent: jest.fn() },
     GmailEvents: { SentEmail: 'sent' },
     attachments: [draft],
@@ -373,7 +375,7 @@ it('keeps the shared file and drafts after a later recipient fails', async () =>
   actions.close()
   await settle()
 
-  expect(attachments(store).filter((item) => item.attachedTo !== draft.attachedTo)).toHaveLength(1)
+  expect(attachments(store).filter((item) => item.attachedTo !== draft.attachedTo)).toHaveLength(2)
   expect(store.docs.has(draft._id)).toBe(true)
   expect(store.files.has('shared-file')).toBe(true)
   expect(store.triggerRemovals).toEqual([])
@@ -401,6 +403,21 @@ it('leaves draft records and files alone when removed after the first recipient 
     secondFill.resolve('second content')
     await sending
   }
+})
+
+it('creates attachment records before each message with their initial count', async () => {
+  const { actions, store } = await multipleMessagesHarness()
+  const attachmentsAtCreate: number[] = []
+  store.hooks.beforeCreateMessage = async (id) => {
+    attachmentsAtCreate.push(attachments(store).filter((item) => item.attachedTo === id).length)
+    await Promise.resolve(undefined)
+  }
+
+  await actions.sendMsg()
+
+  expect(attachmentsAtCreate).toEqual([1, 1])
+  const messages = [...store.docs.values()].filter((doc): doc is NewMessage => doc._class === gmail.class.NewMessage)
+  expect(messages.map((message) => message.attachments)).toEqual([1, 1])
 })
 
 it('keeps every sent attachment when closed during sending and the live list changes', async () => {
