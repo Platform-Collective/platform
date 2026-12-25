@@ -141,7 +141,7 @@ it('falls back to the agenda when the selected project is not a tracker project'
   const team = await opened('workload')
   const other = h.server.projects.find((project) => project._id === OTHER_PROJECT)
   if (other === undefined) throw new Error('No other project')
-  other._class = task.class.Project as unknown as typeof tracker.class.Project
+  other._class = task.class.Project
 
   h.selectProject(OTHER_PROJECT)
   await h.settle()
@@ -158,7 +158,7 @@ it('ignores a late tracker project answer after another kind of project was sele
   const release = h.holdProject(PROJECT)
   const other = h.server.projects.find((project) => project._id === OTHER_PROJECT)
   if (other === undefined) throw new Error('No other project')
-  other._class = task.class.Project as unknown as typeof tracker.class.Project
+  other._class = task.class.Project
   const team = h.mountTeam()
   await h.settle()
   h.selectProject(PROJECT)
