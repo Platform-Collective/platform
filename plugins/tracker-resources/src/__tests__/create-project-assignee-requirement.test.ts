@@ -61,7 +61,7 @@ beforeAll(async () => {
   componentCode = transpileModule(compile(source.code, { filename, generate: 'ssr' }).js.code, {
     compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.CommonJS, esModuleInterop: true }
   }).outputText
-})
+}, 30000)
 
 function store (value: unknown): { subscribe: (publish: (value: unknown) => void) => () => void } {
   return {

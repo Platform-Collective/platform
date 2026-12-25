@@ -13,6 +13,7 @@
   "type": "module",
   "scripts": {
     "build": "node esbuild.config.js",
+    "test": "node --test test/*.test.mjs",
     "docker:build": "node ../../../common/scripts/bash.js ../../../common/scripts/docker_build.sh platformcollective/love-agent",
     "docker:push": "node ../../../common/scripts/bash.js ../../../common/scripts/docker_tag.sh platformcollective/love-agent",
     "lint": "eslint src/**/*.ts",
