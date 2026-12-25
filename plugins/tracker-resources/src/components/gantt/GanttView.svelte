@@ -1758,6 +1758,7 @@
   }
 
   function onIssueOpen(e: CustomEvent<{ issue: { _id: string, _class: string } }>): void {
+    if (layoutMode === 'phone') mobileDrawerOpen = false
     showPanel(
       tracker.component.EditIssue,
       e.detail.issue._id as Ref<Doc>,
