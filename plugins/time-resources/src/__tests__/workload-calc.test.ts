@@ -51,14 +51,35 @@ function six (value: number): number {
 
 /** Wednesday of week 49 of 2026 (30 November to 6 December). */
 const NOW = day(2026, 12, 2)
-const previousTimeZone = process.env.TZ
-beforeAll(() => {
-  process.env.TZ = 'Europe/Vienna'
-})
-afterAll(() => {
-  if (previousTimeZone === undefined) delete process.env.TZ
-  else process.env.TZ = previousTimeZone
-})
+
+/** Runs a calculation with the local date getters resolved in one explicit timezone. */
+function inZone<T> (zone: string, fn: () => T): T {
+  const formatter = new Intl.DateTimeFormat('en-US-u-ca-iso8601', {
+    timeZone: zone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric'
+  })
+  const part = (date: Date, type: 'year' | 'month' | 'day'): number =>
+    Number(formatter.formatToParts(date).find((entry) => entry.type === type)?.value)
+  const year = jest.spyOn(Date.prototype, 'getFullYear').mockImplementation(function (this: Date): number {
+    return part(this, 'year')
+  })
+  const month = jest.spyOn(Date.prototype, 'getMonth').mockImplementation(function (this: Date): number {
+    return part(this, 'month') - 1
+  })
+  const date = jest.spyOn(Date.prototype, 'getDate').mockImplementation(function (this: Date): number {
+    return part(this, 'day')
+  })
+  try {
+    return fn()
+  } finally {
+    year.mockRestore()
+    month.mockRestore()
+    date.mockRestore()
+  }
+}
+
 const ANNA = 'anna' as Ref<Person>
 const BEN = 'ben' as Ref<Person>
 const OPEN = 'open' as Ref<IssueStatus>
@@ -1172,29 +1193,52 @@ describe('local calendar days', () => {
 
       expect(planned(result)).toEqual(expected)
     })
+
+    it('keeps a Gantt day on Monday at UTC midnight west of UTC', () => {
+      inZone('America/Los_Angeles', () => {
+        const result = run([issue({ dueDate: Date.UTC(2026, 11, 7) })])
+
+        expect(planned(result)).toEqual([0, 10, 0])
+      })
+    })
   })
 
   it('counts a timestamp by its local calendar day', () => {
-    // Sunday 23:30 UTC is Monday 0:30 in the local Vienna timezone.
-    const result = run([issue({ dueDate: Date.UTC(2026, 11, 6, 23, 30) })])
+    inZone('Europe/Vienna', () => {
+      // Sunday 23:30 UTC is Monday 0:30 in the local Vienna timezone.
+      const result = run([issue({ dueDate: Date.UTC(2026, 11, 6, 23, 30) })])
 
-    expect(labels(result)).toEqual(['2026-W49', '2026-W50', '2026-W51'])
-    expect(planned(result)).toEqual([0, 10, 0])
+      expect(labels(result)).toEqual(['2026-W49', '2026-W50', '2026-W51'])
+      expect(planned(result)).toEqual([0, 10, 0])
+    })
   })
 
   it('uses the local week of now across a day boundary', () => {
-    // Sunday 23:30 UTC is already Monday locally, so the due day is in the current week.
-    const result = run([issue({ dueDate: day(2026, 12, 7) })], { now: Date.UTC(2026, 11, 6, 23, 30) })
+    inZone('Europe/Vienna', () => {
+      // Sunday 23:30 UTC is already Monday locally, so the due day is in the current week.
+      const result = run([issue({ dueDate: day(2026, 12, 7) })], { now: Date.UTC(2026, 11, 6, 23, 30) })
 
-    expect(labels(result)).toEqual(['2026-W50', '2026-W51', '2026-W52'])
-    expect(planned(result)).toEqual([10, 0, 0])
+      expect(labels(result)).toEqual(['2026-W50', '2026-W51', '2026-W52'])
+      expect(planned(result)).toEqual([10, 0, 0])
+    })
   })
 
   it('uses the local day at a UTC midnight', () => {
-    // 0:00 UTC is 1:00 on the same Monday in Vienna.
-    const monday = Date.UTC(2026, 11, 7)
+    inZone('Europe/Vienna', () => {
+      // 0:00 UTC is 1:00 on the same Monday in Vienna.
+      const monday = Date.UTC(2026, 11, 7)
 
-    expect(labels(run([], { now: monday }))[0]).toBe('2026-W50')
+      expect(labels(run([], { now: monday }))[0]).toBe('2026-W50')
+    })
+  })
+
+  it('uses the previous local day at 1:00 UTC west of UTC', () => {
+    inZone('America/Los_Angeles', () => {
+      // Monday 1:00 UTC is still Sunday in Los Angeles, so the due day belongs to week 49.
+      const result = run([issue({ dueDate: Date.UTC(2026, 11, 7, 1) })])
+
+      expect(planned(result)).toEqual([10, 0, 0])
+    })
   })
 
   it.each([
@@ -1211,11 +1255,13 @@ describe('local calendar days', () => {
       labels: ['2026-W43', '2026-W44', '2026-W45']
     }
   ])('$name does not move a day', ({ before, after, labels: expectedLabels }) => {
-    // Both instants are the same Sunday in Vienna: one hour before the clocks are changed and one hour after.
-    const issues = [issue({ dueDate: before }), issue({ estimation: 4, dueDate: after })]
+    inZone('Europe/Vienna', () => {
+      // Both instants are the same Sunday in Vienna: one hour before the clocks are changed and one hour after.
+      const issues = [issue({ dueDate: before }), issue({ estimation: 4, dueDate: after })]
 
-    expect(labels(run(issues, { now: before }))).toEqual(expectedLabels)
-    expect(planned(run(issues, { now: before }))).toEqual([14, 0, 0])
-    expect(planned(run(issues, { now: after }))).toEqual([14, 0, 0])
+      expect(labels(run(issues, { now: before }))).toEqual(expectedLabels)
+      expect(planned(run(issues, { now: before }))).toEqual([14, 0, 0])
+      expect(planned(run(issues, { now: after }))).toEqual([14, 0, 0])
+    })
   })
 })
