@@ -82,9 +82,7 @@ const WORKLOAD_ISSUE_PROJECTION: FindOptions<Issue>['projection'] = {
  * Ids of the statuses that close an issue. The rule is the one of `calculateWorkload`: the category is "won" or
  * "lost". An issue with any other status is asked for; an issue with a status that is not known stays open there.
  */
-export function closedStatuses (
-  statuses: ReadonlyArray<Pick<Status, '_id' | 'category'>>
-): Array<Ref<IssueStatus>> {
+export function closedStatuses (statuses: ReadonlyArray<Pick<Status, '_id' | 'category'>>): Array<Ref<IssueStatus>> {
   return statuses
     .filter((status) => status.category === task.statusCategory.Won || status.category === task.statusCategory.Lost)
     .map((status) => status._id as Ref<IssueStatus>)

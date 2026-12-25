@@ -144,9 +144,7 @@ it('asks only the three queries of the store for the chosen project, and ends th
     hr.class.PublicHoliday,
     tracker.class.Issue
   ])
-  expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
-    { space: PROJECT, status: { $nin: [DONE] } }
-  ])
+  expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([{ space: PROJECT, status: { $nin: [DONE] } }])
 
   h.selectMode(team, 'agenda')
   await h.settle()

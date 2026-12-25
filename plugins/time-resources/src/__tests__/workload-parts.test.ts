@@ -129,9 +129,9 @@ it('the list names the identifier of each issue, links its title and shows its h
   expect(h.lines(list)).toEqual({ lines: [B_FIRST_LINE, B_SECOND_LINE], sum: '44.56h' })
   expect(h.texts(list, '[data-id="workload-list"] .header .label')).toEqual(['Week 49'])
   expect(h.texts(list, '[data-id="workload-list-level"]')).toEqual(['Overloaded'])
-  expect(h.element(list, '[data-id="workload-list-level"] [data-id="icon-info"]')?.classList.contains('svg-small')).toBe(
-    true
-  )
+  expect(
+    h.element(list, '[data-id="workload-list-level"] [data-id="icon-info"]')?.classList.contains('svg-small')
+  ).toBe(true)
   expect(h.element(list, '[data-id="workload-list-level"] [data-id="icon-info"]')?.getAttribute('fill')).toBe(
     'currentColor'
   )

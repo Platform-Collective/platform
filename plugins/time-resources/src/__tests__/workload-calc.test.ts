@@ -1089,10 +1089,7 @@ describe('local calendar days', () => {
   })
 
   it('puts the Sunday and Monday days of the date picker in their own weeks', () => {
-    const issues = [
-      issue({ dueDate: day(2026, 12, 6) }),
-      issue({ assignee: BEN, dueDate: day(2026, 12, 7) })
-    ]
+    const issues = [issue({ dueDate: day(2026, 12, 6) }), issue({ assignee: BEN, dueDate: day(2026, 12, 7) })]
     const result = run(issues)
 
     expect(planned(result)).toEqual([10, 0, 0])
@@ -1175,7 +1172,6 @@ describe('local calendar days', () => {
 
       expect(planned(result)).toEqual(expected)
     })
-
   })
 
   it('counts a timestamp by its local calendar day', () => {
