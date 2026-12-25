@@ -339,8 +339,8 @@
   // pan the canvas like empty-space drags.
   // GanttCanvas / GanttSidebar / GanttResizeOverlay subscribe to this store;
   // the reducer in lib/drag-controller.ts mutates it.
-  // editableIssueIds gates the resize handles + the Set-start-date menu entry
-  // per issue based on canEditIssue() (utils.ts:280).
+  // editableIssueIds gates the issue editing controls based on
+  // canEditIssue() (utils.ts:280).
   const activeDrag = writable<DragState>({ kind: 'idle' })
 
   /**

@@ -31,7 +31,7 @@
   export let statusCategory: string | null = null
 
   // Edit-mode props. dragTarget carries the discriminated drag subject
-  // (Issue or Milestone); editable gates body selection
+  // (Issue or Milestone); editable gates body dragging
   // and dependency connector controls. activeDrag is the shared store written
   // by the drag-controller reducer. issueRef is kept for the legacy active-drag
   // highlight check below; it still works for both Issue and Milestone _id
