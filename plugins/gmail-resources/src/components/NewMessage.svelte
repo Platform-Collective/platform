@@ -42,7 +42,6 @@
   let objectId = generateId()
 
   let progress = false
-  let saved = false
 
   let copy: string = ''
 
@@ -83,7 +82,6 @@
       },
       objectId
     )
-    saved = true
     Analytics.handleEvent(GmailEvents.SentEmail, { to: channel.value })
     await inboxClient.forceReadDoc(channel)
     objectId = generateId()
@@ -145,6 +143,7 @@
   const query = createQuery()
 
   async function removeAttachment(attachment: Attachment): Promise<void> {
+    const deleteFile = await getResource(attachmentP.helper.DeleteFile)
     await client.removeCollection(
       attachment._class,
       attachment.space,
@@ -153,10 +152,7 @@
       attachment.attachedToClass,
       'attachments'
     )
-    if (!saved) {
-      const deleteFile = await getResource(attachmentP.helper.DeleteFile)
-      await deleteFile(attachment.file)
-    }
+    await deleteFile(attachment.file)
   }
 
   let attachments: Attachment[] = []
