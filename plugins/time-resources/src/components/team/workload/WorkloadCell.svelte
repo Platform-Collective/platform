@@ -1,11 +1,10 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import ui, { Label } from '@hcengineering/ui'
+  import ui, { IconInfo, Label } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import type { WorkloadLevel } from '../../../workload/calc'
   import { formatWorkloadHours } from '../../../workload/view'
   import time from '../../../plugin'
-  import Warning from '../../icons/Warning.svelte'
 
   export let hours: number
   export let level: WorkloadLevel
@@ -34,7 +33,7 @@
     <Label label={ui.string.HoursShort} params={{ value: formatWorkloadHours(hours) }} />
   </span>
   {#if overloaded}
-    <span class="mark"><Warning size="small" /></span>
+    <span class="mark"><IconInfo size="small" /></span>
     <span class="sr-only"><Label label={time.string.WorkloadOverloaded} /></span>
   {:else}
     <span class="mark" />

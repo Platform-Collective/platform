@@ -410,6 +410,11 @@ const FIXTURES: Record<string, string> = {
   </script>
   <button type="button" class="button-base" data-id={dataId} {disabled} title={tooltip?.label} on:click>{text(label, {})}</button>`,
   Loading: '<div class="loading" data-id="workload-loading"></div>',
+  IconInfo: `<script>
+    export let size
+    export let fill = 'currentColor'
+  </script>
+  <svg data-id="icon-info" class="svg-{size}" {fill} />`,
   // The modes as buttons, as the selector offers them.
   ModeSelector: `<script>
     import { text } from 'workload-harness'
@@ -534,6 +539,7 @@ function runtime (): ComponentRuntime {
     ButtonIcon: fixture(result, 'ButtonIcon'),
     ButtonBase: fixture(result, 'ButtonBase'),
     Loading: fixture(result, 'Loading'),
+    IconInfo: fixture(result, 'IconInfo'),
     ModeSelector: fixture(result, 'ModeSelector'),
     Separator: fixture(result, 'Separator'),
     Breadcrumbs: fixture(result, 'Breadcrumbs'),

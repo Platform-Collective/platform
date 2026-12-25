@@ -106,6 +106,8 @@ it('the cell shows the hours with their unit; an overloaded cell also names its 
   // The level is said for screen readers and drawn as a mark for the eye, so the color is not its only sign.
   expect(h.element(overloaded, cell)?.textContent?.trim()).toMatch(/^44[.,]56h\s+Overloaded$/)
   expect(h.element(overloaded, 'svg')).toBeDefined()
+  expect(h.element(overloaded, '[data-id="icon-info"]')?.classList.contains('svg-small')).toBe(true)
+  expect(h.element(overloaded, '[data-id="icon-info"]')?.getAttribute('fill')).toBe('currentColor')
 
   expect(h.hours(h.element(empty, cell))).toBe('0h')
 })
@@ -126,6 +128,12 @@ it('the list names the identifier of each issue, links its title and shows its h
   expect(h.lines(list)).toEqual({ lines: [B_FIRST_LINE, B_SECOND_LINE], sum: '44.56h' })
   expect(h.texts(list, '[data-id="workload-list"] .header .label')).toEqual(['Week 49'])
   expect(h.texts(list, '[data-id="workload-list-level"]')).toEqual(['Overloaded'])
+  expect(h.element(list, '[data-id="workload-list-level"] [data-id="icon-info"]')?.classList.contains('svg-small')).toBe(
+    true
+  )
+  expect(h.element(list, '[data-id="workload-list-level"] [data-id="icon-info"]')?.getAttribute('fill')).toBe(
+    'currentColor'
+  )
   expect(h.element(list, 'a')?.getAttribute('title')).toBe('Synthetic issue B1')
   // The list takes the focus when it opens.
   expect(h.element(list, '[data-id="workload-list"]')).toBe(document.activeElement)

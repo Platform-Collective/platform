@@ -5,7 +5,7 @@
   import { PersonPresenter } from '@hcengineering/contact-resources'
   import { getMetadata } from '@hcengineering/platform'
   import presentation, { getClient, NavLink } from '@hcengineering/presentation'
-  import ui, { Label, locationToUrl } from '@hcengineering/ui'
+  import ui, { IconInfo, Label, locationToUrl } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { getObjectLinkFragment, restrictionStore } from '@hcengineering/view-resources'
   import { onMount } from 'svelte'
@@ -18,7 +18,6 @@
     type WorkloadListIssue
   } from '../../../workload/view'
   import time from '../../../plugin'
-  import Warning from '../../icons/Warning.svelte'
 
   export let person: Ref<Person>
   export let week: WorkloadWeek
@@ -64,7 +63,7 @@
   </div>
   {#if overloaded}
     <div class="level" data-id="workload-list-level">
-      <Warning size="small" /><Label label={time.string.WorkloadOverloaded} />
+      <IconInfo size="small" /><Label label={time.string.WorkloadOverloaded} />
     </div>
   {/if}
   <div class="lines">
