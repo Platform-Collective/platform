@@ -258,6 +258,16 @@ async function getFile (
  * @public
  * @param port -
  */
+export function resolveBrandingPathname (rawUrl: string | undefined): string | undefined {
+  if (rawUrl === undefined || rawUrl.trim() === '') return undefined
+  try {
+    return new URL(rawUrl.trim(), 'http://localhost').pathname.toLowerCase()
+  } catch (error) {
+    console.error('Invalid branding URL.', getSafeErrorDetails(error))
+    return undefined
+  }
+}
+
 export function start (
   ctx: MeasureContext,
   config: {
@@ -413,14 +423,7 @@ export function start (
   const dist = resolve(process.env.PUBLIC_DIR ?? cwd(), 'dist')
   console.log('serving static files from', dist)
 
-  let brandingUrl: URL | undefined
-  if (config.brandingUrl !== undefined) {
-    try {
-      brandingUrl = new URL(config.brandingUrl)
-    } catch (error) {
-      console.error('Invalid branding URL. Must be absolute URL.', getSafeErrorDetails(error))
-    }
-  }
+  const brandingPath = resolveBrandingPathname(config.brandingUrl)
 
   app.use(
     expressStaticGzip(dist, {
@@ -434,7 +437,7 @@ export function start (
         setHeaders (res, path) {
           if (
             path.toLowerCase().includes('index.html') ||
-            (brandingUrl !== undefined && path.toLowerCase().includes(brandingUrl.pathname))
+            (brandingPath !== undefined && path.toLowerCase().includes(brandingPath))
           ) {
             res.setHeader('Cache-Control', cacheControlNoCache)
           }
