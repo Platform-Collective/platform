@@ -53,10 +53,10 @@
   import { Action, ActionCategory, ViewContext } from '@hcengineering/view'
   import { createEventDispatcher, onMount, tick } from 'svelte'
   import { filterActions, getSelection, normalizeActionContext } from '../actions'
-  import { filterActionsByInput, getActionPopupValue } from '../actionContext'
+  import { filterActionsByInput } from '../actionContext'
   import { withCurrentSpace } from '../actionSpace'
   import view from '../plugin'
-  import { focusStore, selectionStore } from '../selection'
+  import { focusStore, selectionStore, type FocusSelection, type SelectionStore } from '../selection'
   import { openDoc } from '../utils'
   import ObjectPresenter from './ObjectPresenter.svelte'
 
@@ -194,6 +194,11 @@
   let activeAction: ActiveAction | undefined
   $: displayedFocus = activeAction === undefined ? $focusStore.focus : activeAction.docs[0]
   $: selectedCount = activeAction?.selectedCount ?? $selectionStore.docs.length
+
+  function getPopupValue(action: Action, focus: FocusSelection, selection: SelectionStore): Doc | Doc[] | undefined {
+    const docs = getSelection(focus, selection)
+    return action.input === 'focus' ? normalizeActionContext(docs) : docs
+  }
 
   async function handleSelection(evt: Event, selection: number): Promise<void> {
     const item = items[selection]
@@ -399,7 +404,7 @@
       is={activeAction.action.actionPopup}
       props={{
         ...activeAction.action.actionProps,
-        value: getActionPopupValue(activeAction.docs),
+        value: getPopupValue(activeAction.action, { focus: activeAction.docs[0] }, { docs: activeAction.docs }),
         width: 'full',
         size: 'medium',
         embedded: true

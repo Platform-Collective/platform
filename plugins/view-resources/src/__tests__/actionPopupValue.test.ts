@@ -2,7 +2,7 @@
 
 import core, { type Doc, type Ref } from '@hcengineering/core'
 
-import { filterActionsByInput, getActionPopupValue } from '../actionContext'
+import { filterActionsByInput } from '../actionContext'
 
 function document (id: string): Doc {
   return {
@@ -13,26 +13,6 @@ function document (id: string): Doc {
     modifiedOn: 0
   }
 }
-
-describe('getActionPopupValue', () => {
-  it('passes a single focused document as a single action context', () => {
-    const focus = document('focused')
-
-    expect(getActionPopupValue([focus])).toBe(focus)
-  })
-
-  it('passes a single selected document as a single action context', () => {
-    const selected = document('selected')
-
-    expect(getActionPopupValue([selected])).toBe(selected)
-  })
-
-  it('preserves multiple selected documents', () => {
-    const docs = [document('first'), document('second')]
-
-    expect(getActionPopupValue(docs)).toBe(docs)
-  })
-})
 
 describe('filterActionsByInput', () => {
   const actions = [

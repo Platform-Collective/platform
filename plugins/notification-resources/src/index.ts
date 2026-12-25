@@ -97,9 +97,15 @@ export default async (): Promise<Resources> => ({
     UnReadNotifyContext: unReadNotifyContext,
     ArchiveContextNotifications: archiveContextNotifications,
     UnarchiveContextNotifications: unarchiveContextNotifications,
-    ArchiveAll: archiveAll,
-    ReadAll: readAll,
-    UnreadAll: unreadAll
+    ArchiveAll: async () => {
+      await archiveAll()
+    },
+    ReadAll: async () => {
+      await readAll()
+    },
+    UnreadAll: async () => {
+      await unreadAll()
+    }
   },
   resolver: {
     Location: resolveLocation

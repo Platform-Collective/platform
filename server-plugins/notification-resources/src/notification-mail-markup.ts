@@ -24,6 +24,9 @@ export function notificationMailMarkupToText (markup: Markup): string {
       case MarkupNodeType.paragraph:
         fragments.push('\n\n')
         break
+      case MarkupNodeType.hard_break:
+        fragments.push('\n')
+        break
       case MarkupNodeType.emoji:
         fragments.push(emojiLabel(node))
         return false

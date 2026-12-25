@@ -15,10 +15,6 @@ export function normalizeActionContext<T extends Doc> (doc: T | T[] | undefined)
   return doc
 }
 
-export function getActionPopupValue (docs: Doc[]): Doc | Doc[] {
-  return normalizeActionContext(docs) ?? []
-}
-
 export function filterActionsByInput<T extends { input: ViewActionInput }> (
   actions: readonly T[],
   doc: Doc | Doc[]
