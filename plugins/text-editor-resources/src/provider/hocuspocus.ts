@@ -18,6 +18,9 @@ import { get, readonly, writable } from 'svelte/store'
 import { type Provider } from './types'
 import { UnsavedChanges } from './unsaved'
 
+/** A closed editor gets one minute to save its remaining changes before the text is offered to the user. */
+const CLOSED_EDITOR_SAVE_TIMEOUT_MS = 60_000
+
 export type HocuspocusCollabProviderConfiguration = HocuspocusProviderConfiguration &
   Required<Pick<HocuspocusProviderConfiguration, 'token'>> &
   Omit<HocuspocusProviderConfiguration, 'parameters'> & {
@@ -37,6 +40,8 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
   readonly saveRefused = readonly(this.refused)
   private closing = false
   private lossReported = false
+  private closeTimeout?: ReturnType<typeof setTimeout>
+  private stopped = false
   /** The server refuses the last changes of a closed editor. The document is kept until `discard` is called. */
   onChangesLost: (discard: () => void) => void = (discard) => {
     discard()
@@ -110,6 +115,10 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
     // The editor is closed, but the server does not have its last changes yet. Stay connected until it does.
     this.closing = true
     this.awareness?.setLocalState(null)
+    this.closeTimeout = setTimeout(() => {
+      this.shutdown()
+      this.reportLoss()
+    }, CLOSED_EDITOR_SAVE_TIMEOUT_MS)
     if (get(this.refused)) this.reportLoss()
   }
 
@@ -130,6 +139,10 @@ export class HocuspocusCollabProvider extends HocuspocusProvider implements Prov
   }
 
   private shutdown (): void {
+    if (this.stopped) return
+    this.stopped = true
+    clearTimeout(this.closeTimeout)
+    this.closeTimeout = undefined
     super.destroy()
     this.configuration.websocketProvider.destroy()
   }

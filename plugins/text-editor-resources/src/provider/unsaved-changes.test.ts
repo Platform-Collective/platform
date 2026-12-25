@@ -436,6 +436,68 @@ describe('text typed while the connection is lost', () => {
     expect(server.sockets.size).toBe(0)
     expect(asksBeforeLeaving()).toBe(false)
   })
+
+  it('offers the text and stops reconnecting when a closed editor cannot save for a minute', async () => {
+    const { provider, type } = await open()
+    server.goOffline()
+    type('offline')
+    void provider.destroy()
+    await wait(59000)
+    expect(mockOfferRefusedText).not.toHaveBeenCalled()
+
+    await wait(2000)
+    expect(mockOfferRefusedText).toHaveBeenCalledTimes(1)
+    const [doc, discard] = mockOfferRefusedText.mock.calls[0]
+    expect(doc.getText('content').toString()).toBe('offline')
+    expect(server.sockets.size).toBe(0)
+    expect(asksBeforeLeaving()).toBe(true)
+
+    server.online = true
+    await wait(60000)
+    expect(mockOfferRefusedText).toHaveBeenCalledTimes(1)
+    expect(server.text()).toBe('')
+    expect(server.sockets.size).toBe(0)
+    discard()
+    expect(asksBeforeLeaving()).toBe(false)
+  })
+
+  it('offers the texts of multiple closed editors independently', async () => {
+    const first = await open()
+    const second = await open()
+    server.goOffline()
+    first.type('first')
+    second.type('second')
+    void first.provider.destroy()
+    void second.provider.destroy()
+
+    await wait(61000)
+    expect(mockOfferRefusedText).toHaveBeenCalledTimes(2)
+    expect(mockOfferRefusedText.mock.calls.map(([doc]) => doc.getText('content').toString())).toEqual([
+      'first',
+      'second'
+    ])
+    expect(server.sockets.size).toBe(0)
+    for (const [, discard] of mockOfferRefusedText.mock.calls) discard()
+  })
+
+  it('saves without offering the text when the connection returns just before the deadline', async () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0)
+    const { provider, type } = await open()
+    server.goOffline()
+    type('offline')
+    void provider.destroy()
+    await wait(55000)
+
+    server.online = true
+    await wait(4000)
+    expect(server.text()).toBe('offline')
+    expect(server.sockets.size).toBe(0)
+    expect(mockOfferRefusedText).not.toHaveBeenCalled()
+    expect(asksBeforeLeaving()).toBe(false)
+
+    await wait(10000)
+    expect(mockOfferRefusedText).not.toHaveBeenCalled()
+  })
 })
 
 describe('notice about unsaved text', () => {
