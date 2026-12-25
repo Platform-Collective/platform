@@ -214,7 +214,7 @@
   }
 
   function onBarClick(evt: MouseEvent): void {
-    if (!editable || dragTarget === undefined) return
+    if (dragTarget === undefined) return
     if (evt.button !== 0) return
     dispatch('barClick', {
       target: dragTarget,
