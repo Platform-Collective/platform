@@ -226,7 +226,8 @@
       icon: setting.icon.Signout,
       label: hasAccountRole(account, AccountRole.DocGuest) ? setting.string.Signout : login.string.LogIn,
       action: async () => {
-        await logOut()
+        const fn = (await getResource(workbench.function.LogOut).catch(() => undefined)) ?? logOut
+        await fn()
         navigate({ path: [loginId] })
         Analytics.handleEvent('workbench.SignOut')
         Analytics.logout()
