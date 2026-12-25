@@ -114,7 +114,11 @@ class Harness {
       }
     } as unknown as Middleware
     const context: any = {
-      hierarchy: { hasClass: () => false, isDerived: (a: string, b: string) => a === b },
+      hierarchy: {
+        hasClass: () => false,
+        isDerived: (a: string, b: string) => a === b,
+        findDomain: (_class: string) => (_class === rating.class.DocReaction ? 'rating' : 'other')
+      },
       modelDb: {
         findAllSync: () => [
           {
