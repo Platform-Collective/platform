@@ -459,6 +459,12 @@
         min-width: 0;
         max-width: 900px;
 
+        @media screen {
+          // The header has 1.25rem padding on each side; add it so that the title lines up with the body.
+          width: calc(100% - (var(--theme-detail-panel-content-gutters, 7.5rem) - 2.5rem));
+          max-width: calc(var(--theme-detail-panel-content-max-width, calc(900px - 2.5rem)) + 2.5rem);
+        }
+
         &.max {
           max-width: 100%;
         }
