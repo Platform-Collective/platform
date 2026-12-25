@@ -8,7 +8,7 @@ import contact from '../plugin'
 export async function saveGuestPerson (
   client: Pick<TxOperations, 'createDoc' | 'update'>,
   existingPerson: Person | undefined,
-  person: Data<Person>,
+  person: Omit<Data<Person>, 'avatarType'>,
   id: Ref<Person>
 ): Promise<void> {
   if (existingPerson === undefined) {

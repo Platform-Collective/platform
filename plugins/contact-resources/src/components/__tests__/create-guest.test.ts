@@ -30,7 +30,7 @@ function prepareSave (existing: Person | undefined): SaveHarness {
   const update = jest.fn().mockResolvedValue({})
   const createDoc = jest.fn().mockResolvedValue('new-person')
   const client = { update, createDoc } as unknown as Pick<TxOperations, 'createDoc' | 'update'>
-  const person: Data<Person> = {
+  const person: Omit<Data<Person>, 'avatarType'> = {
     name: 'Doe,Jane',
     city: '',
     personUuid: 'person-uuid' as PersonUuid
