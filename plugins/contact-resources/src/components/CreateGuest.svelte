@@ -80,7 +80,7 @@
         const data: Data<Person> = { ...person, avatarType: AvatarType.COLOR }
         await client.createDoc(contact.class.Person, contact.space.Contacts, data, id)
       } else {
-        await client.update(existingPerson, person)
+        await client.update(existingPerson, { name, personUuid: uuid })
       }
       const personRef = existingPerson?._id ?? id
 
