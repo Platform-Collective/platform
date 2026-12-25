@@ -103,11 +103,16 @@
     value: ValueType,
     defaultStatus: Ref<IssueStatus> | undefined
   ): WithLookup<IssueStatus> | undefined {
+    if (statuses === undefined || statuses.length === 0) {
+      return undefined
+    }
+
     if (value.status !== undefined) {
-      const current = statuses?.find((status) => status._id === value.status)
+      const current = statuses.find((status) => status._id === value.status)
       if (current != null) {
         return current
       }
+      return undefined
     }
 
     if (defaultIssueStatus !== undefined) {
