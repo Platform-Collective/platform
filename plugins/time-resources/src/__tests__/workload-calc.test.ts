@@ -23,21 +23,21 @@ const MONDAY_TO_SATURDAY = 0b0011111 | 0b0100000
 const MILLION = 1e6
 
 /** A date without a time, as the date picker stores it: the calendar day at 12:00 UTC. */
-function day (year: number, month: number, date: number): number {
+function day(year: number, month: number, date: number): number {
   return Date.UTC(year, month - 1, date, 12)
 }
 
 /** A day as the Gantt stores it: what the Gantt makes of a date of the picker, the calendar day at 0:00 UTC. */
-function ganttDay (year: number, month: number, date: number): number {
+function ganttDay(year: number, month: number, date: number): number {
   return snapToUtcMidnight(day(year, month, date))
 }
 
 /** A public holiday, as HR delivers it: the calendar day at 0:00 UTC. */
-function holiday (year: number, month: number, date: number): number {
+function holiday(year: number, month: number, date: number): number {
   return Date.UTC(year, month - 1, date)
 }
 
-function calendar (
+function calendar(
   holidays: readonly number[] = [],
   weekdayMask: number = MONDAY_TO_FRIDAY,
   hoursPerDay: number = 8
@@ -45,7 +45,7 @@ function calendar (
   return { weekdayMask, holidays: [...holidays], hoursPerDay }
 }
 
-function six (value: number): number {
+function six(value: number): number {
   return Math.round(value * MILLION) / MILLION
 }
 
@@ -53,7 +53,7 @@ function six (value: number): number {
 const NOW = day(2026, 12, 2)
 
 /** Runs a calculation with the local date getters resolved in one explicit timezone. */
-function inZone<T> (zone: string, fn: () => T): T {
+function inZone<T>(zone: string, fn: () => T): T {
   const formatter = new Intl.DateTimeFormat('en-US-u-ca-iso8601', {
     timeZone: zone,
     year: 'numeric',
@@ -95,7 +95,7 @@ const STATUSES = new Map<Ref<IssueStatus>, Pick<Status, 'category'>>([
 let issueCount = 0
 
 /** An open issue of Anna: 10 hours to do, no dates. */
-function issue (fields: Partial<WorkloadIssue> = {}): WorkloadIssue {
+function issue(fields: Partial<WorkloadIssue> = {}): WorkloadIssue {
   issueCount += 1
   return {
     _id: `issue-${issueCount}` as Ref<Issue>,
@@ -111,7 +111,7 @@ function issue (fields: Partial<WorkloadIssue> = {}): WorkloadIssue {
 }
 
 /** An issue below `parent`. Like stored issues it lists every issue above itself in `parents`. */
-function below (parent: WorkloadIssue, fields: Partial<WorkloadIssue> = {}): WorkloadIssue {
+function below(parent: WorkloadIssue, fields: Partial<WorkloadIssue> = {}): WorkloadIssue {
   const parentId = parent._id
   return issue({
     ...fields,
@@ -123,12 +123,12 @@ function below (parent: WorkloadIssue, fields: Partial<WorkloadIssue> = {}): Wor
 }
 
 /** An open issue of Anna with this id: 10 hours to do, no dates. */
-function named (id: string, fields: Partial<WorkloadIssue> = {}): WorkloadIssue {
+function named(id: string, fields: Partial<WorkloadIssue> = {}): WorkloadIssue {
   return issue({ _id: id as Ref<Issue>, ...fields })
 }
 
 /** Calculates for the current week and the two weeks after it, or for the weeks asked for. */
-function run (
+function run(
   issues: readonly WorkloadIssue[],
   options: Partial<WorkloadOptions> = {},
   cal: WorkloadCalendar = calendar()
@@ -136,31 +136,31 @@ function run (
   return calculateWorkload(issues, cal, { now: NOW, statuses: STATUSES, weeks: 3, ...options })
 }
 
-function rowOf (result: WorkloadResult, assignee: Ref<Person>): WorkloadRow {
+function rowOf(result: WorkloadResult, assignee: Ref<Person>): WorkloadRow {
   const found = result.rows.find((candidate) => candidate.assignee === assignee)
   if (found === undefined) throw new Error(`no row for ${assignee}`)
   return found
 }
 
 /** Planned hours per week of a row, rounded to six decimals. */
-function planned (result: WorkloadResult, assignee: Ref<Person> = ANNA): number[] {
+function planned(result: WorkloadResult, assignee: Ref<Person> = ANNA): number[] {
   return rowOf(result, assignee).cells.map((cell) => six(cell.plannedHours))
 }
 
-function levels (result: WorkloadResult): WorkloadLevel[] {
+function levels(result: WorkloadResult): WorkloadLevel[] {
   return rowOf(result, ANNA).cells.map((cell) => cell.level)
 }
 
-function labels (result: WorkloadResult): string[] {
+function labels(result: WorkloadResult): string[] {
   return result.weeks.map((week) => `${week.year}-W${week.week}`)
 }
 
-function capacities (result: WorkloadResult): number[] {
+function capacities(result: WorkloadResult): number[] {
   return result.weeks.map((week) => week.capacityHours)
 }
 
 /** The shares of every cell of a row as text: the id and the hours of every issue in the order of the cell. */
-function shares (result: WorkloadResult, assignee: Ref<Person> = ANNA): string[] {
+function shares(result: WorkloadResult, assignee: Ref<Person> = ANNA): string[] {
   return rowOf(result, assignee).cells.map((cell) =>
     cell.shares.map((share) => `${share.issue}: ${six(share.hours)}`).join(', ')
   )
@@ -819,7 +819,7 @@ describe('persons', () => {
 
   it('accepts issues as they are stored', () => {
     // Compiles only when a stored issue carries everything the calculation reads.
-    function calculateStored (issues: Issue[]): WorkloadResult {
+    function calculateStored(issues: Issue[]): WorkloadResult {
       return calculateWorkload(issues, calendar(), { now: NOW, statuses: STATUSES })
     }
     const stored: unknown = issue({ dueDate: day(2026, 12, 4) })

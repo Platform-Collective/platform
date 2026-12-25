@@ -41,14 +41,14 @@ const NOW = Date.UTC(2026, 11, 2, 12)
 const ANNA = account('anna')
 const BEN = account('ben')
 
-function account (name: string): FakeAccount {
+function account(name: string): FakeAccount {
   return {
     uuid: `${name}-account` as AccountUuid,
     person: name as Ref<Person>
   }
 }
 
-function project (
+function project(
   _id: Ref<Project>,
   members: FakeAccount[],
   calendar: Pick<FakeProject, 'workingDaysConfig' | 'hoursPerDay'> = {}
@@ -64,7 +64,7 @@ function project (
   }
 }
 
-function issue (_id: string, space: Ref<Project>, fields: Partial<FakeIssue> = {}): FakeIssue {
+function issue(_id: string, space: Ref<Project>, fields: Partial<FakeIssue> = {}): FakeIssue {
   const stored: FakeIssue = {
     _id: _id as Ref<Issue>,
     _class: tracker.class.Issue,
@@ -77,13 +77,13 @@ function issue (_id: string, space: Ref<Project>, fields: Partial<FakeIssue> = {
   return stored
 }
 
-function department (_id: string, parent?: string): FakeDepartment {
+function department(_id: string, parent?: string): FakeDepartment {
   const stored: FakeDepartment = { _id: _id as Ref<Department>, _class: hr.class.Department }
   if (parent !== undefined) stored.parent = parent as Ref<Department>
   return stored
 }
 
-function holiday (_id: string, date: number, department: string): FakeHoliday {
+function holiday(_id: string, date: number, department: string): FakeHoliday {
   const stored: FakeHoliday = {
     _id: _id as Ref<PublicHoliday>,
     _class: hr.class.PublicHoliday,
@@ -98,7 +98,7 @@ function holiday (_id: string, date: number, department: string): FakeHoliday {
   return stored
 }
 
-function availableProjects (server: FakeServer, account: FakeAccount): Map<Ref<Project>, Project> {
+function availableProjects(server: FakeServer, account: FakeAccount): Map<Ref<Project>, Project> {
   return new Map(
     server.projects
       .filter((project) => !project.archived && server.mayRead(account, project as unknown as Doc))
@@ -106,7 +106,7 @@ function availableProjects (server: FakeServer, account: FakeAccount): Map<Ref<P
   )
 }
 
-function opened (
+function opened(
   server: FakeServer,
   account: FakeAccount,
   project: Ref<Project>,
@@ -136,7 +136,7 @@ const ROOT = 'root'
 const TEAM = 'team'
 
 /** A server with a company calendar: the root has a holiday, and the team below it another one. */
-function calendarServer (): FakeServer {
+function calendarServer(): FakeServer {
   const server = new FakeServer()
   server.departments = [department(ROOT), department(TEAM, ROOT)]
   server.holidays = [holiday('h-root', Date.UTC(2026, 11, 8), ROOT), holiday('h-team', Date.UTC(2026, 11, 9), TEAM)]
@@ -398,7 +398,7 @@ describe('a query that gets no answer', () => {
     jest.useRealTimers()
   })
 
-  function silentServer (silent: Ref<Class<Doc>>): FakeServer {
+  function silentServer(silent: Ref<Class<Doc>>): FakeServer {
     const server = new FakeServer()
     server.projects.push(project(P1, [ANNA]), project(P2, [ANNA]))
     server.issues.push(issue('one', P1, { estimation: 5 }), issue('two', P2, { estimation: 7 }))
@@ -452,7 +452,7 @@ describe('a query that gets no answer', () => {
 })
 
 /** The departments and holidays of `calendarServer()` the way the store hands them to the resolution. */
-function holidaysOf (departments: FakeDepartment[]): WorkloadHolidays {
+function holidaysOf(departments: FakeDepartment[]): WorkloadHolidays {
   const loaded = {
     departments: new Map(departments.map((it) => [it._id, it])),
     holidays: calendarServer().holidays,
@@ -536,7 +536,7 @@ describe('workload data in the calculation', () => {
  * The statuses the tracker model creates (`models/tracker/src/index.ts`, `classicIssueTaskStatuses`): five, in the
  * model space. Done closes an issue as won, Canceled as lost.
  */
-function classicStatuses (): FakeStatus[] {
+function classicStatuses(): FakeStatus[] {
   return [
     modelStatus('backlog', task.statusCategory.UnStarted),
     modelStatus(OPEN, task.statusCategory.ToDo),
@@ -547,7 +547,7 @@ function classicStatuses (): FakeStatus[] {
 }
 
 /** Planned hours of the week of `NOW`: of every person, added up. */
-function weekHours (data: WorkloadData): number {
+function weekHours(data: WorkloadData): number {
   const result = calculateWorkload(data.issues, resolveWorkloadCalendar(data.calendar), {
     now: NOW,
     statuses: data.statuses
