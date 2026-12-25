@@ -71,6 +71,11 @@ afterEach(async () => {
   expect(field()).toBeNull()
 })
 
+it('focuses the text instead of Copy when opened', () => {
+  expect(document.activeElement).toBe(field())
+  expect(document.activeElement).not.toBe(document.querySelector('button[data-label="Copy"]'))
+})
+
 it.each([
   [
     'Escape or a click outside',

@@ -1,3 +1,6 @@
+import { type CollaborativeDoc } from '@hcengineering/core'
+import { Doc } from 'yjs'
+
 import { createRemoteProvider } from './utils'
 
 const baseDestroy = jest.fn()
@@ -139,6 +142,22 @@ describe('createRemoteProvider reconnect grace behavior', () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(platformMock.setPlatformStatus).toHaveBeenCalledTimes(1)
     expect(platformMock.setPlatformStatus).toHaveBeenCalledWith({ code: 'OK' })
+
+    errorSpy.mockRestore()
+  })
+
+  it('clears pending error timer on provider shutdown', () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const provider = createRemoteProvider(new Doc(), 'doc-1' as unknown as CollaborativeDoc, null) as unknown as {
+      onShutdown: () => void
+    }
+
+    lastConfig.onClose({ event: { code: 1006 } })
+    provider.onShutdown()
+    jest.advanceTimersByTime(RECONNECT_GRACE_MS + 1000)
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(platformMock.setPlatformStatus).not.toHaveBeenCalled()
 
     errorSpy.mockRestore()
   })

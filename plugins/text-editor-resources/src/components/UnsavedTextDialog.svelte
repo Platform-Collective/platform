@@ -2,7 +2,7 @@
 <script lang="ts">
   import presentation from '@hcengineering/presentation'
   import { Button, Label } from '@hcengineering/ui'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount } from 'svelte'
 
   import plugin from '../plugin'
 
@@ -12,6 +12,10 @@
   const dispatch = createEventDispatcher<{ close: boolean }>()
   let field: HTMLTextAreaElement
   let copyFailed = false
+
+  onMount(() => {
+    field.focus()
+  })
 
   async function writeToClipboard(): Promise<boolean> {
     try {
@@ -39,7 +43,7 @@
     <div class="error mb-4" role="alert"><Label label={plugin.string.CopyTextFailed} /></div>
   {/if}
   <div class="footer">
-    <Button focus label={presentation.string.Copy} size="large" kind="primary" on:click={copy} />
+    <Button label={presentation.string.Copy} size="large" kind="primary" on:click={copy} />
     <Button
       label={plugin.string.DiscardText}
       size="large"

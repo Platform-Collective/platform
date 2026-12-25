@@ -84,6 +84,7 @@ export function createRemoteProvider (
   // Electron does not ask. It would keep the window open without a word, so the user could not quit.
   const stopUnloadWarning = isText && !desktopPlatform ? warnBeforeUnload(provider.unsavedChanges) : undefined
   provider.onShutdown = () => {
+    clearReconnectGrace()
     if (!get(provider.unsavedChanges)) stopUnloadWarning?.()
   }
 

@@ -85,7 +85,7 @@
     "ChangesNotSavedYet": "Connessione interrotta. Le ultime modifiche non sono ancora state salvate. Tieni aperta questa finestra finché questo messaggio non scompare.",
     "ChangesRefused": "Non è stato possibile salvare le ultime modifiche. Copia il testo prima di chiudere o ricaricare questa pagina.",
     "ClosedTextNotSaved": "Testo non salvato",
-    "ClosedTextNotSavedMessage": "Il server non accetta più modifiche a un testo che hai chiuso. Non è stato possibile salvare le ultime modifiche. Copia il testo o scartalo. Fino ad allora è conservato solo in questa finestra.",
+    "ClosedTextNotSavedMessage": "Non è stato possibile salvare le ultime modifiche a un testo che hai chiuso. Copia il testo o scartalo. Fino ad allora, viene conservato solo in questa finestra.",
     "DiscardText": "Scarta testo",
     "CopyTextFailed": "Copia non riuscita. Seleziona il testo e copialo manualmente.",
     "SourceURL": "URL di origine",

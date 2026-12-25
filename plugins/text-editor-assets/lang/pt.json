@@ -85,7 +85,7 @@
     "ChangesNotSavedYet": "Ligação interrompida. As suas últimas alterações ainda não foram guardadas. Mantenha esta janela aberta até esta mensagem desaparecer.",
     "ChangesRefused": "Não foi possível guardar as suas últimas alterações. Copie o texto antes de fechar ou recarregar esta página.",
     "ClosedTextNotSaved": "Texto não guardado",
-    "ClosedTextNotSavedMessage": "O servidor já não aceita alterações num texto que fechou. Não foi possível guardar as suas últimas alterações. Copie o texto ou descarte-o. Até lá, fica apenas nesta janela.",
+    "ClosedTextNotSavedMessage": "Não foi possível guardar as suas últimas alterações num texto que fechou. Copie o texto ou descarte-o. Até lá, fica apenas nesta janela.",
     "DiscardText": "Descartar texto",
     "CopyTextFailed": "Não foi possível copiar. Selecione o texto e copie-o manualmente.",
     "SourceURL": "URL de origem",
