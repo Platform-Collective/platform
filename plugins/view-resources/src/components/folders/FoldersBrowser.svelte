@@ -14,7 +14,7 @@
 -->
 
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
 
   import { Class, Doc, DocumentQuery, Ref, SortingOrder } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
@@ -22,7 +22,7 @@
   import { getResource, type Resource } from '@hcengineering/platform'
   import { IntlString, Asset } from '@hcengineering/platform'
 
-  import { createFoldersStore, FoldersState, emptyFoldersState, getFoldersManager } from './store/folderStore'
+  import { createFoldersStore, getFoldersManager } from './store/folderStore'
   import FolderTreeLevel from './FolderTreeLevel.svelte'
   import { TreeNode, TreeItem, getActions as getContributedActions } from '../../index'
 
@@ -47,20 +47,17 @@
   const client = getClient()
 
   const foldersStore = createFoldersStore()
-  let foldersState: FoldersState = emptyFoldersState()
 
   const foldersManager = getFoldersManager(foldersStore, titleKey, parentKey, noParentId, plainList)
 
-  foldersStore.subscribe((newState) => {
-    foldersState = newState
-  })
-
   let selected: Ref<Doc> = getFolderId()
-  let visibleItem: Doc | undefined = foldersState.folderById.get(selected)
-  location.subscribe(() => {
-    selected = getFolderId()
-    visibleItem = foldersState.folderById.get(selected)
-  })
+  let visibleItem: Doc | undefined = $foldersStore.folderById.get(selected)
+  onDestroy(
+    location.subscribe(() => {
+      selected = getFolderId()
+      visibleItem = $foldersStore.folderById.get(selected)
+    })
+  )
 
   const q = createQuery()
   q.query(
@@ -68,9 +65,9 @@
     query ?? {},
     async (result) => {
       foldersManager.setFolders(result)
-      if (plainList && foldersState.folders?.length > 0) {
+      if (plainList && $foldersStore.folders?.length > 0) {
         if (selected === undefined) {
-          await handleFolderSelected(foldersState.folders[0])
+          await handleFolderSelected($foldersStore.folders[0])
         }
       }
     },
@@ -124,15 +121,15 @@
       label={allObjectsLabel}
       selected={selected === noParentId}
       type={'nested-selectable'}
-      empty={foldersState?.folders?.length === 0}
+      empty={$foldersStore.folders?.length === 0}
       actions={() => getRootActions()}
       {forciblyCollapsed}
       on:click={handleAllItemsSelected}
     >
       <FolderTreeLevel
-        folders={foldersState.folders}
-        descendants={foldersState.descendants}
-        folderById={foldersState.folderById}
+        folders={$foldersStore.folders}
+        descendants={$foldersStore.descendants}
+        folderById={$foldersStore.folderById}
         {selected}
         on:selected={async (ev) => {
           await handleFolderSelected(ev.detail)
@@ -158,9 +155,9 @@
     </TreeNode>
   {:else}
     <FolderTreeLevel
-      folders={foldersState.folders}
-      descendants={foldersState.descendants}
-      folderById={foldersState.folderById}
+      folders={$foldersStore.folders}
+      descendants={$foldersStore.descendants}
+      folderById={$foldersStore.folderById}
       {selected}
       on:selected={async (ev) => {
         await handleFolderSelected(ev.detail)

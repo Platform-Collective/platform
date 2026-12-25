@@ -76,11 +76,7 @@
   let element: HTMLDivElement | undefined = undefined
   let isActionsOpened = false
 
-  let isSaved = false
-
-  savedMessagesStore.subscribe((saved) => {
-    isSaved = saved.some((savedMessage) => savedMessage.attachedTo === message._id)
-  })
+  $: isSaved = $savedMessagesStore.some((savedMessage) => savedMessage.attachedTo === message._id)
 
   $: withActions &&
     getActions(client, message, activity.class.ActivityMessage).then((res) => {
