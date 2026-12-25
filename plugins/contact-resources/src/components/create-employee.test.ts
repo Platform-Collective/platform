@@ -47,8 +47,8 @@ function prepareSave (existing: Person | undefined, avatarChanged: boolean, info
   }
 }
 
-describe('CreateEmployee avatar persistence', () => {
-  it('keeps all avatar fields out of an unchanged existing person update', async () => {
+describe('CreateEmployee person persistence', () => {
+  it('keeps unchanged avatar and city fields out of an existing person update', async () => {
     const existing = existingPerson()
     const { update, save } = prepareSave(existing, false, { avatar: null, avatarType: 'color' as AvatarType })
 
@@ -56,7 +56,6 @@ describe('CreateEmployee avatar persistence', () => {
 
     expect(update).toHaveBeenCalledWith(existing, {
       name: 'Test,Person',
-      city: '',
       personUuid: 'person-uuid'
     })
   })
@@ -73,7 +72,6 @@ describe('CreateEmployee avatar persistence', () => {
 
     expect(update).toHaveBeenCalledWith(existing, {
       name: 'Test,Person',
-      city: '',
       personUuid: 'person-uuid',
       avatar: 'new-picture',
       avatarType: 'image',
