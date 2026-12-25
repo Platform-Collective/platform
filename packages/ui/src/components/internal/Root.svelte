@@ -23,6 +23,7 @@
   import Settings from './Settings.svelte'
   import { isAppFocusedStore } from '../../stores'
   import { loadFirstDayOfWeek, resolveFirstDayOfWeek } from '../../firstDayOfWeek'
+  import { observeViewport } from '../../viewport'
 
   let application: AnyComponent | undefined
 
@@ -60,6 +61,8 @@
     window.addEventListener('blur', handleWindowBlur)
     window.addEventListener('beforeunload', handleWindowBeforeUnload)
   })
+
+  onMount(() => observeViewport(window, deviceInfo))
 
   onDestroy(() => {
     document.removeEventListener('visibilitychange', visibilityChangeHandler)

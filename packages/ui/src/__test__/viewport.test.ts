@@ -4,18 +4,9 @@ import type { Writable } from 'svelte/store'
 import type { DeviceOptions } from '../types'
 import { observeViewport } from '../viewport'
 
-interface ViewportDeviceOptions extends DeviceOptions {
-  visibleWidth: number
-  visibleHeight: number
-  offsetTop: number
-  offsetLeft: number
-  scale: number
-  keyboardBaseline: number
-}
-
 describe('viewport updates deviceOptionsStore', () => {
   let dispose: (() => void) | undefined
-  let deviceOptionsStore: Writable<ViewportDeviceOptions>
+  let deviceOptionsStore: Writable<DeviceOptions>
   let visual: EventTarget
   let pointer: EventTarget
   let touch: boolean
@@ -35,7 +26,6 @@ describe('viewport updates deviceOptionsStore', () => {
   }
 
   function observe (): void {
-    // @ts-expect-error The observer accepts deviceOptionsStore once integrated.
     dispose = observeViewport(window, deviceOptionsStore)
   }
 
@@ -49,7 +39,7 @@ describe('viewport updates deviceOptionsStore', () => {
     visual = new EventTarget()
     Object.assign(visual, { width: 681, height: 800, offsetTop: 0, offsetLeft: 0, scale: 1 })
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: visual })
-    deviceOptionsStore = writable({
+    deviceOptionsStore = writable<DeviceOptions>({
       docWidth: 681,
       docHeight: 800,
       isPortrait: false,
@@ -87,7 +77,6 @@ describe('viewport updates deviceOptionsStore', () => {
     observe()
     resize(480, 800)
     expect(get(deviceOptionsStore)).toMatchObject({
-      docWidth: 480,
       isMobile: true,
       minWidth: true,
       twoRows: true

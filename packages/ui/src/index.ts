@@ -53,8 +53,6 @@ export { themeStore, languageStore } from '@hcengineering/theme'
 // export { applicationShortcutKey } from './utils'
 export { getCurrentLocation, locationToUrl, navigate, location, setLocationStorageKey } from './location'
 export { isAppFocusedStore, printModeStore } from './stores'
-export { observeViewport, viewportStore } from './viewport'
-export type { ViewportState } from './viewport'
 
 export { default as EditBox } from './components/EditBox.svelte'
 export { default as Label } from './components/Label.svelte'
@@ -356,6 +354,12 @@ addLocation(uiId, async () => ({ default: async () => ({}) }))
 export const deviceOptionsStore = writable<DeviceOptions>({
   docWidth: 0,
   docHeight: 0,
+  visibleWidth: 0,
+  visibleHeight: 0,
+  offsetTop: 0,
+  offsetLeft: 0,
+  scale: 1,
+  keyboardBaseline: 0,
   isPortrait: false,
   isMobile: false,
   navigator: { visible: true, float: false, direction: 'vertical' },

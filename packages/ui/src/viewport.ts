@@ -1,38 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
-import { writable } from 'svelte/store'
-import type { Readable } from 'svelte/store'
-import { deviceWidths } from './types'
+import type { Writable } from 'svelte/store'
+import type { DeviceOptions } from './types'
 
-/** Layout geometry stays stable while the visible viewport follows the keyboard and zoom. */
-export interface ViewportState {
-  layoutWidth: number
-  layoutHeight: number
+interface ViewportState {
+  visibleWidth: number
   visibleHeight: number
   offsetTop: number
   offsetLeft: number
   scale: number
-  compact: boolean
+  keyboardBaseline: number
 }
 
-const viewport = writable<ViewportState>({
-  layoutWidth: 0,
-  layoutHeight: 0,
-  visibleHeight: 0,
-  offsetTop: 0,
-  offsetLeft: 0,
-  scale: 1,
-  compact: false
-})
-
-/** Shared geometry, populated by an active viewport observer. */
-export const viewportStore: Readable<ViewportState> = { subscribe: viewport.subscribe }
-
-interface ViewportObserver {
-  consumers: number
-  dispose: () => void
-}
-
-const observers = new WeakMap<Window, ViewportObserver>()
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number'])
 
 function isEditingText (document: Document): boolean {
@@ -49,80 +27,72 @@ function isEditingText (document: Document): boolean {
   )
 }
 
-/** Observe layout and visible geometry; each consumer must dispose its observation. */
-export function observeViewport (win: Window): () => void {
-  let observer = observers.get(win)
-  if (observer === undefined) {
-    const visual = win.visualViewport
-    const pointer = win.matchMedia?.('(any-pointer: coarse)')
-    let layoutWidth = 0
-    let layoutHeight = 0
-    let keyboardResize = false
+/** Update shared device geometry and return a cleanup function. */
+export function observeViewport (win: Window, deviceOptionsStore: Writable<DeviceOptions>): () => void {
+  const visual = win.visualViewport
+  const pointer = win.matchMedia?.('(any-pointer: coarse)')
+  let layoutWidth = 0
+  let layoutHeight = 0
+  let keyboardResize = false
 
-    const hasTouch = (): boolean => win.navigator.maxTouchPoints > 0 || pointer?.matches
+  const hasTouch = (): boolean => win.navigator.maxTouchPoints > 0 || pointer?.matches === true
 
-    const publish = (): void => {
-      const touch = hasTouch()
-      viewport.set({
-        layoutWidth,
-        layoutHeight,
-        visibleHeight: visual?.height ?? win.innerHeight,
-        offsetTop: visual?.offsetTop ?? 0,
-        offsetLeft: visual?.offsetLeft ?? 0,
-        scale: visual?.scale ?? 1,
-        compact:
-          layoutWidth <= deviceWidths[1] || (touch && layoutWidth > layoutHeight && layoutHeight <= deviceWidths[0])
-      })
+  const publish = (): void => {
+    const next: ViewportState = {
+      visibleWidth: visual?.width ?? win.innerWidth,
+      visibleHeight: visual?.height ?? win.innerHeight,
+      offsetTop: visual?.offsetTop ?? 0,
+      offsetLeft: visual?.offsetLeft ?? 0,
+      scale: visual?.scale ?? 1,
+      keyboardBaseline: layoutHeight
     }
-
-    const measure = (rotated = false): void => {
-      const width = win.document.documentElement.clientWidth || win.innerWidth
-      const height = win.document.documentElement.clientHeight || win.innerHeight
-      if (!hasTouch() || rotated || width !== layoutWidth || height >= layoutHeight) {
-        keyboardResize = false
-        layoutHeight = height
-      } else if (isEditingText(win.document) || keyboardResize) {
-        // On touch devices, keep the baseline through blur and the keyboard closing animation.
-        keyboardResize = true
-      } else {
-        layoutHeight = height
+    deviceOptionsStore.update((current) => {
+      if (
+        current.visibleWidth === next.visibleWidth &&
+        current.visibleHeight === next.visibleHeight &&
+        current.offsetTop === next.offsetTop &&
+        current.offsetLeft === next.offsetLeft &&
+        current.scale === next.scale &&
+        current.keyboardBaseline === next.keyboardBaseline
+      ) {
+        return current
       }
-      layoutWidth = width
-      publish()
-    }
-    const resize = (): void => {
-      measure()
-    }
-    const rotate = (): void => {
-      measure(true)
-    }
-    win.addEventListener('resize', resize)
-    win.addEventListener('orientationchange', rotate)
-    visual?.addEventListener('resize', publish)
-    visual?.addEventListener('scroll', publish)
-    pointer?.addEventListener('change', resize)
-    measure()
-    observer = {
-      consumers: 0,
-      dispose: () => {
-        win.removeEventListener('resize', resize)
-        win.removeEventListener('orientationchange', rotate)
-        visual?.removeEventListener('resize', publish)
-        visual?.removeEventListener('scroll', publish)
-        pointer?.removeEventListener('change', resize)
-      }
-    }
-    observers.set(win, observer)
+      return { ...current, ...next }
+    })
   }
-  const current = observer
-  current.consumers++
-  let disposed = false
-  return () => {
-    if (disposed) return
-    disposed = true
-    if (--current.consumers === 0) {
-      current.dispose()
-      observers.delete(win)
+
+  const measure = (rotated = false): void => {
+    const width = win.document.documentElement.clientWidth || win.innerWidth
+    const height = win.document.documentElement.clientHeight || win.innerHeight
+    if (!hasTouch() || rotated || width !== layoutWidth || height >= layoutHeight) {
+      keyboardResize = false
+      layoutHeight = height
+    } else if (isEditingText(win.document) || keyboardResize) {
+      // On touch devices, keep the baseline through blur and the keyboard closing animation.
+      keyboardResize = true
+    } else {
+      layoutHeight = height
     }
+    layoutWidth = width
+    publish()
+  }
+  const resize = (): void => {
+    measure()
+  }
+  const rotate = (): void => {
+    measure(true)
+  }
+  win.addEventListener('resize', resize)
+  win.addEventListener('orientationchange', rotate)
+  visual?.addEventListener('resize', publish)
+  visual?.addEventListener('scroll', publish)
+  pointer?.addEventListener('change', resize)
+  measure()
+  return () => {
+    win.removeEventListener('resize', resize)
+    win.removeEventListener('orientationchange', rotate)
+    visual?.removeEventListener('resize', publish)
+    visual?.removeEventListener('scroll', publish)
+    pointer?.removeEventListener('change', resize)
   }
 }
