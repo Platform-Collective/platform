@@ -2,7 +2,7 @@
 
 import type { PersonId, Ref } from '@hcengineering/core'
 import tracker, { MilestoneStatus, type Milestone, type Project } from '@hcengineering/tracker'
-import { getMilestoneMoveUpdate, getMissingMoveReplacements } from './replacement'
+import { getMilestoneMoveUpdate, getMissingMoveReplacements } from '../replacement'
 
 const sourceProject = 'source-project' as Ref<Project>
 const targetProject = 'target-project' as Ref<Project>

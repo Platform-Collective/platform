@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { besideTest, componentRuntime, type ComponentConstructor } from '../../../__tests__/component-fixture'
+import { besideTest, componentRuntime, type ComponentConstructor } from '../../../../__tests__/component-fixture'
 
 const targetProject = { _id: 'target-project' }
 const issues = [{ _id: 'issue', space: 'source-project', component: 'source-component', milestone: 'source-milestone' }]
@@ -49,7 +49,7 @@ function mountSelectReplacement (props: Record<string, unknown> = {}): {
   modules.set('./ComponentReplacementPopup.svelte', passthrough)
   modules.set('./MilestoneReplacementPopup.svelte', passthrough)
 
-  const SelectReplacement = load(besideTest('SelectReplacement.svelte')).default as ComponentConstructor
+  const SelectReplacement = load(besideTest('../SelectReplacement.svelte')).default as ComponentConstructor
   const target = document.createElement('div')
   const component = new SelectReplacement({
     target,

@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { besideTest, componentRuntime, type ComponentConstructor } from '../../../__tests__/component-fixture'
+import { besideTest, componentRuntime, type ComponentConstructor } from '../../../../__tests__/component-fixture'
 
 const replacement = { _id: 'target-milestone', label: 'Target milestone' }
 
@@ -25,7 +25,7 @@ function mountPopup (milestones = [replacement]): {
   modules.set('../../../plugin', { default: { string: { NoMilestone: 'No Milestone', Replacement: 'Replacement' } } })
   modules.set('../../milestones/MilestonePresenter.svelte', presenter)
 
-  const Popup = load(besideTest('MilestoneReplacementPopup.svelte')).default as ComponentConstructor
+  const Popup = load(besideTest('../MilestoneReplacementPopup.svelte')).default as ComponentConstructor
   const target = document.createElement('div')
   const popup = new Popup({ target, props: { milestones, selected: undefined } })
   const close = jest.fn()
