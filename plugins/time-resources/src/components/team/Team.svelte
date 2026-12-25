@@ -77,7 +77,7 @@
     } else items = [teamBreadcrumb]
   }
   $: updateSpace(space)
-  $: trackerProject = space !== undefined && $activeProjects.has(space)
+  $: trackerProject = space !== undefined && $activeProjects.has(space as Ref<Proj>)
 
   function changeMode(_mode: string): void {
     mode = _mode
