@@ -135,7 +135,9 @@ async function checkUnique (
   if (isSystem(control)) return
   const stored = await control.findAllUnfiltered(control.ctx, rating.class.DocReaction, {
     attachedTo: reaction.attachedTo,
-    attachedToClass: reaction.attachedToClass
+    attachedToClass: reaction.attachedToClass,
+    reactionType: reaction.reactionType,
+    ...(reaction.reactionType === ReactionKind.Emoji ? { emoji: reaction.emoji } : {})
   })
   // The batch overrides the stored state, so a removed reaction can be added again.
   const others = [...stored.filter((it) => !pending.has(it._id)), ...pending.values()]
