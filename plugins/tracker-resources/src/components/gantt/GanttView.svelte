@@ -1917,7 +1917,7 @@
     // (no modifiers) and only when the user has flipped the ViewOption.
     if (quickInfoOnClick && e.detail.target.kind === 'issue') {
       const issueDoc = e.detail.target.doc
-      showPopup(GanttQuickInfoPopup, { issue: issueDoc }, 'top', (result?: 'openFull') => {
+      showPopup(GanttQuickInfoPopup, { issue: issueDoc, editable: editableIssueIds.has(idStr) }, 'top', (result?: 'openFull') => {
         // Mobile-A11Y: the quick-info popover is the canonical
         // "open issue" entry point on phones (double-tap conflicts with
         // iOS/Android system zoom). When the user clicks "Open full
