@@ -67,6 +67,7 @@ function matches (query: DocumentQuery<Doc>, doc: Doc): boolean {
     const { $in, $nin } = (condition ?? {}) as Condition
     if ($in !== undefined && !$in.some((id) => id === value)) return false
     if ($nin !== undefined && $nin.some((id) => id === value)) return false
+    if ($in === undefined && $nin === undefined && value !== condition) return false
   }
   return true
 }

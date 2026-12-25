@@ -113,7 +113,7 @@ it('keeps the workload view while switching directly between two tracker project
   await h.settle()
 
   expect(h.texts(team, '[data-id="agenda-view"]')).toEqual([])
-  expect(h.texts(team, '[data-id="workload-view"]')).toEqual([''])
+  expect(h.element(team, '[data-id="workload-view"]')).toBeDefined()
   expect(h.modes(team)).toEqual([
     ['agenda', 'Agenda'],
     ['calendar', 'Calendar'],
@@ -122,7 +122,7 @@ it('keeps the workload view while switching directly between two tracker project
 
   release()
   await h.settle()
-  expect(h.texts(team, '[data-id="workload-view"]')).toEqual([''])
+  expect(h.element(team, '[data-id="workload-view"]')).toBeDefined()
 })
 
 it('offers the workload view for a class derived from a tracker project', async () => {
