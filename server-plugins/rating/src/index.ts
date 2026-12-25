@@ -114,10 +114,7 @@ function validateReactionUpdate (update: TxUpdateDoc<DocReaction>, current: DocR
   return TxProcessor.updateDoc2Doc(clone(current), update)
 }
 
-async function findReaction (
-  cud: TxCUD<DocReaction>,
-  control: TxValidatorControl
-): Promise<DocReaction | undefined> {
+async function findReaction (cud: TxCUD<DocReaction>, control: TxValidatorControl): Promise<DocReaction | undefined> {
   return (await control.current(cud)) as DocReaction | undefined
 }
 

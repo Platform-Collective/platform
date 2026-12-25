@@ -274,11 +274,7 @@ describe('validateRatings reactions', () => {
     it('uses the changed emoji and keeps following batch reactions distinct', async () => {
       const own = stored(alice, emoji('👍'))
       const h = await Harness.create(own)
-      await h.tx(
-        aliceAccount,
-        update(alice, own, { value: 0, emoji: '🎉' }),
-        create(alice, emoji('🚀'))
-      )
+      await h.tx(aliceAccount, update(alice, own, { value: 0, emoji: '🎉' }), create(alice, emoji('🚀')))
       expect(h.queries).toEqual([
         { _id: own._id },
         {
