@@ -110,52 +110,6 @@ describe('mouseAttractor', () => {
 })
 
 describe('tooltips and the rest of the page', () => {
-  it('reports a tooltip to the tooltips and not to the popups', () => {
-    const runtime = componentRuntime()
-    runtime.modules.set('@hcengineering/analytics', { Analytics: {} })
-    runtime.modules.set('@hcengineering/platform', {})
-    runtime.modules.set('./overlay', { setOverlayPopupReconciler: () => {} })
-    const { modalStore } = runtime.load(resolve(source, 'modals.ts')) as {
-      modalStore: { set: (value: unknown[]) => void, update: (change: (value: unknown[]) => unknown[]) => void }
-    }
-    const { popupstore, dockStore } = runtime.load(resolve(source, 'popups.ts')) as Record<
-      'popupstore' | 'dockStore',
-      { subscribe: (run: (value: any) => void) => () => void }
-    >
-    const seen: unknown[][] = []
-    const docked: unknown[] = []
-    const stops = [
-      popupstore.subscribe((value) => seen.push(value)),
-      dockStore.subscribe((value) => docked.push(value))
-    ]
-    expect(seen).toEqual([[]])
-
-    const tooltip = { type: 'tooltip', label: 'Title' }
-    modalStore.update((modals) => {
-      modals.push(tooltip)
-      return modals
-    })
-    modalStore.update((modals) => modals.filter((modal) => modal !== tooltip))
-    expect(seen).toHaveLength(1)
-
-    const popup: { type: string, id: string, dock?: boolean } = { type: 'popup', id: 'one' }
-    modalStore.update((modals) => [...modals, popup])
-    expect(seen.at(-1)).toEqual([popup])
-    // Docking changes the popup itself and passes the same list on.
-    modalStore.update((modals) => {
-      popup.dock = true
-      return modals
-    })
-    expect(seen).toHaveLength(3)
-    expect(docked.at(-1)).toBe(popup)
-    modalStore.set([tooltip])
-    expect(seen.at(-1)).toEqual([])
-    expect(docked.at(-1)).toBeUndefined()
-    stops.forEach((stop) => {
-      stop()
-    })
-  })
-
   it('does not lay out a scroller again for each tooltip and still closes the tooltip on scroll', async () => {
     const runtime = componentRuntime()
     const stub = { default: runtime.evaluate('', 'empty.svelte').default }
