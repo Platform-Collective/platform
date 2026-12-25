@@ -43,6 +43,8 @@
     "MarkUnreadAll": "すべて未読にする",
     "ArchiveAllConfirmationTitle": "すべての通知をアーカイブしますか？",
     "ArchiveAllConfirmationMessage": "本当にすべての通知をアーカイブしますか？この操作は元に戻せません。",
+    "ArchiveFilteredConfirmationTitle": "{count, plural, other {#件の会話}}をアーカイブしますか？",
+    "ArchiveFilteredConfirmationMessage": "現在のフィルターで表示されている会話のすべての通知が、既読のものも含めてアーカイブされます。他の会話は変更されません。この操作は元に戻せません。",
     "StarDocument": "ドキュメントにスターを付ける",
     "UnstarDocument": "ドキュメントのスターを解除",
     "Unsubscribe": "購読解除",

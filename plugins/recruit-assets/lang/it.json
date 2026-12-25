@@ -128,6 +128,7 @@
   "status": {
     "ApplicationExists": "La candidatura esiste già",
     "TalentRequired": "Seleziona un candidato",
+    "TalentAlreadySaved": "Da questa bozza è già stato salvato un candidato. Apri il candidato e controllalo, poi elimina la bozza.",
     "VacancyRequired": "Seleziona una posizione aperta"
   }
 }

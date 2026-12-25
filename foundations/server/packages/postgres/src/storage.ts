@@ -1515,7 +1515,8 @@ abstract class PostgresAdapterBase implements DbAdapter {
                 res.push(`(${tlkey} != ALL(${vars.addArray(val, valType)}) AND ${tkey} IS NOT NULL)`)
               }
             } else if (Array.isArray(val) && val.length > 0) {
-              res.push(`${tlkey} != ALL(${vars.addArray(val, valType)})`)
+              const excluded = `${tlkey} != ALL(${vars.addArray(val, valType)})`
+              res.push(type === 'common' ? `(${excluded} OR ${tkey} IS NULL)` : excluded)
             }
             break
           case '$like':

@@ -278,6 +278,33 @@ describe('ConnectionMgr managed contexts', () => {
     expect(work).toHaveBeenCalledTimes(10)
   })
 
+  it.each(['retry', 'write'] as const)('repeats a %s that the database cancels to break a deadlock', async (method) => {
+    const { client } = createPool(1)
+    const mgr = new ConnectionMgr(client)
+    let attempts = 0
+
+    await mgr[method](undefined, 'm', async (c) => {
+      attempts++
+      if (attempts === 1) throw Object.assign(new Error('deadlock detected'), { code: '40P01' })
+      await c.execute('q')
+    })
+
+    expect(attempts).toBe(2)
+  })
+
+  it('reports a deadlock that persists after all attempts', async () => {
+    const { client } = createPool(1)
+    const mgr = new ConnectionMgr(client)
+    const deadlock = Object.assign(new Error('deadlock detected'), { code: '40P01' })
+    const work = jest.fn(async () => {
+      throw deadlock
+    })
+
+    await expect(mgr.write(undefined, 'm', work)).rejects.toBe(deadlock)
+
+    expect(work).toHaveBeenCalledTimes(10)
+  })
+
   it('returns the connection after the running action when released mid-flight', async () => {
     const { client, stats } = createPool(2)
     const mgr = new ConnectionMgr(client)
