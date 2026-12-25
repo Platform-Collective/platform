@@ -14,6 +14,8 @@ import {
   type MeasureLogLevel,
   type Metrics,
   type ParamsType,
+  safeLogStringify,
+  sanitizeForLog,
   sanitizeLogFields,
   type WithOptions
 } from '@hcengineering/measurements'
@@ -42,6 +44,7 @@ import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { NodeSDK } from '@opentelemetry/sdk-node'
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-node'
+import { RedactingSpanExporter } from './span-redaction'
 
 class MetricsContext {
   counters = new Map<string, { counter: Gauge, value: 0 }>()
@@ -226,7 +229,7 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
             const fParams = typeof fullParams === 'function' ? fullParams() : fullParams
             const spanParams = [...Object.entries(params), ...Object.entries(fParams ?? {})]
             for (const [k, v] of spanParams) {
-              span?.setAttribute(k, typeof v === 'object' ? JSON.stringify(v) : v)
+              span?.setAttribute(k, typeof v === 'object' ? safeLogStringify(v, k) : v)
             }
           }
           c.end()
@@ -272,7 +275,7 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
         severityNumber: SeverityNumber.ERROR,
         severityText: 'error',
         context: this.context,
-        body: message,
+        body: sanitizeForLog(message),
         attributes: {
           'service.name': sdkServiceName,
           ...sanitizeLogFields(args)
@@ -288,7 +291,7 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
         context: this.context,
         severityNumber: SeverityNumber.INFO,
         severityText: 'info',
-        body: message,
+        body: sanitizeForLog(message),
         attributes: {
           'service.name': sdkServiceName,
           ...sanitizeLogFields(args)
@@ -304,7 +307,7 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
         severityNumber: SeverityNumber.WARN,
         severityText: 'warn',
         context: this.context,
-        body: message,
+        body: sanitizeForLog(message),
         attributes: {
           'service.name': sdkServiceName,
           ...sanitizeLogFields(args)
@@ -321,7 +324,7 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
         severityNumber: SeverityNumber.DEBUG,
         severityText: 'debug',
         context: this.context,
-        body: message,
+        body: sanitizeForLog(message),
         attributes: {
           'service.name': sdkServiceName,
           ...sanitizeLogFields(args)
@@ -411,7 +414,7 @@ export function initOpenTelemetrySDK (serviceName: string, version: string): boo
 
   const traceHeaders = parseTraceExporterHeaders()
 
-  const exporter = new OTLPTraceExporter({
+  const otlpExporter = new OTLPTraceExporter({
     url: tracesUrl,
     headers: traceHeaders,
     compression:
@@ -420,6 +423,7 @@ export function initOpenTelemetrySDK (serviceName: string, version: string): boo
       CompressionAlgorithm.GZIP,
     keepAlive: true
   })
+  const exporter = new RedactingSpanExporter(otlpExporter)
 
   const batchSpanProcessor = new BatchSpanProcessor(exporter, {
     maxExportBatchSize: parseInt(process.env.OTEL_EXPORTER_OTLP_TRACES_MAX_EXPORT_BATCH_SIZE ?? '1000'),
@@ -508,13 +512,13 @@ export function reportOTELError (error: Error, attributes?: Record<string, any>)
     otlpLogger?.emit({
       severityNumber: SeverityNumber.ERROR,
       severityText: 'error',
-      body: error.message,
+      body: sanitizeForLog(error.message),
       context: context.active(),
       attributes: {
         ...sanitizeLogFields(attributes),
         'service.name': sdkServiceName,
         'service.version': sdkServiceVersion,
-        'error.stack': error.stack
+        'error.stack': sanitizeForLog(error.stack)
       }
     })
   }
@@ -530,7 +534,7 @@ export function reportOTEL (
     const otlpLogger = loggerProvider?.getLogger(sdkServiceName, sdkServiceVersion)
     otlpLogger?.emit({
       severityNumber: severity === 'info' ? SeverityNumber.INFO : SeverityNumber.WARN,
-      body: message,
+      body: sanitizeForLog(message),
       severityText: severity,
       timestamp: time,
       context: context.active(),

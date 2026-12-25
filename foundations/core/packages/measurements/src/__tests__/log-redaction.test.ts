@@ -52,7 +52,10 @@ describe('logReplacer', () => {
     'jwt',
     'sessionToken',
     'workspaceToken',
-    'credentials'
+    'credentials',
+    'OpenAIKey',
+    'pwd',
+    'passphrase'
   ])('masks value of %s', (key) => {
     expect(logReplacer(key, 'value')).toBe('[REDACTED]')
   })
@@ -69,6 +72,60 @@ describe('logReplacer', () => {
 
   it('does not mask the root value', () => {
     expect(logReplacer('', 'value')).toBe('value')
+  })
+
+  it.each([
+    ['postgresql://root:pa55@db:26257/x?sslmode=disable', 'postgresql://root:[REDACTED]@db:26257/x?sslmode=disable'],
+    ['postgresql://root:p@55@db/x', 'postgresql://root:[REDACTED]@db/x'],
+    ['postgresql://root:p/a#s?5@db/x', 'postgresql://root:[REDACTED]@db/x'],
+    ['postgresql://root:123/ss@db/x', 'postgresql://root:[REDACTED]@db/x'],
+    ['https://user:12345@host/x', 'https://[REDACTED]@host/x'],
+    ['a://u:p1@h1,b://u:p2@h2', 'a://u:[REDACTED]@h1,b://u:[REDACTED]@h2'],
+    ['minio|minio:9000?accessKey=AK&secretKey=SK', 'minio|minio:9000?accessKey=[REDACTED]&secretKey=[REDACTED]'],
+    ['https://h/a?refresh_token=T&x=1', 'https://h/a?refresh_token=[REDACTED]&x=1'],
+    ['redis://:pa55@cache:6379', 'redis://:[REDACTED]@cache:6379'],
+    ['mongodb://u:pa55@h1:27017,h2:27017/db', 'mongodb://u:[REDACTED]@h1:27017,h2:27017/db'],
+    ['postgres://db/x?user=u&password=pa55&ssl=true', 'postgres://db/x?user=u&password=[REDACTED]&ssl=true'],
+    ['failed: a://u:p1@h/x and b://u:p2@h/y', 'failed: a://u:[REDACTED]@h/x and b://u:[REDACTED]@h/y']
+  ])('masks secrets in URL %s', (url, expected) => {
+    expect(logReplacer('dbUrl', url)).toBe(expected)
+  })
+
+  it.each([
+    'http://localhost:3000/path',
+    'http://host:8080/users/a@b.c',
+    'http://host:8080?email=a@b.c',
+    'http://[::1]:8080/users/a@b.c',
+    'https://h/a?tokenCount=1&key=k',
+    'user:name@example.com'
+  ])('keeps %s without password unchanged', (url) => {
+    expect(logReplacer('url', url)).toBe(url)
+  })
+
+  it.each(['url', 'message'])('masks a token in user info of web URLs logged as %s', (key) => {
+    expect(logReplacer(key, 'https://TOKEN@host/repo')).toBe('https://[REDACTED]@host/repo')
+    expect(logReplacer(key, 'https://TOKEN:x-oauth-basic@host/repo')).toBe('https://[REDACTED]@host/repo')
+  })
+
+  it('masks a user name without a password under URL-like keys', () => {
+    expect(logReplacer('url', 'amqp://TOKEN@host/x')).toBe('amqp://[REDACTED]@host/x')
+  })
+
+  it('masks URL passwords in error message and stack', () => {
+    const printed = safeLogStringify({ err: new Error('connect postgresql://root:pa55@db/x') })
+    expect(printed).not.toContain('pa55')
+    expect(printed).toContain('postgresql://root:[REDACTED]@db/x')
+  })
+
+  it('masks the input of an invalid URL error', () => {
+    const error = Object.assign(new TypeError('Invalid URL'), {
+      code: 'ERR_INVALID_URL',
+      input: 'postgresql://root:pa/55@db/x'
+    })
+    expect(JSON.parse(safeLogStringify({ error }) ?? '').error).toMatchObject({
+      code: 'ERR_INVALID_URL',
+      input: 'postgresql://root:[REDACTED]@db/x'
+    })
   })
 
   it('drops request and response details from HTTP client errors', () => {
@@ -230,7 +287,8 @@ describe('redactUrl', () => {
 
   it('masks user info in absolute URLs', () => {
     expect(redactUrl('https://user:password@host/path?x=1')).toBe('https://[REDACTED]@host/path?x=1')
-    expect(redactUrl('postgres://u:p@ss@db:5432/name')).toBe('postgres://[REDACTED]@db:5432/name')
+    expect(redactUrl('postgres://u:p@ss@db:5432/name')).toBe('postgres://u:[REDACTED]@db:5432/name')
+    expect(redactUrl('postgres://u:p w@db/name')).toBe('postgres://[REDACTED]@db/name')
     expect(redactUrl('https://host/path?email=a@b.c')).toBe('https://host/path?email=a@b.c')
   })
 
