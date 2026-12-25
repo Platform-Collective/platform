@@ -138,6 +138,33 @@ it('shows an empty workload for an archived selected project', async () => {
   expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([])
 })
 
+it('recalculates the capacity when the hours per day of the open project change', async () => {
+  const view = await shown()
+  expect(h.rows(view)?.[0].levels).toEqual(NORMAL)
+
+  h.server.projects[0].hoursPerDay = 4
+  h.refreshProjects()
+  await h.settle()
+
+  expect(h.rows(view)?.[0].hours).toEqual(HOURS_A)
+  expect(h.rows(view)?.[0].levels).toEqual(['normal', 'overloaded', ...NORMAL.slice(2)])
+})
+
+it('clears the open workload when its project is archived without the HR model', async () => {
+  h.destroy()
+  h = createHarness({ hrModel: false })
+  const view = await shown()
+  expect(h.rows(view)).toEqual(ROWS)
+
+  h.server.projects[0].archived = true
+  h.refreshProjects()
+  await h.settle()
+
+  expect(h.texts(view, '[data-id="workload-loading"]')).toEqual([])
+  expect(h.texts(view, '[data-id="workload-empty"]')).toEqual(['No workload to show'])
+  expect(h.rows(view)).toEqual([])
+})
+
 it('says that loading takes long, hides incomplete sums and shows the cells after a late answer', async () => {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] })
   try {

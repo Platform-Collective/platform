@@ -84,6 +84,10 @@
   $: today = new Date(day)
   /** The week of the current date in whole weeks from the week of today; negative when it lies before it. */
   $: offset = workloadWeekOffset(today, currentDate)
+  $: store.setAvailableProjects($activeProjects)
+  $: store.setStatuses($statusStore.array)
+  $: showProject(space)
+
   // The view starts with the week of the current date. The calculation counts from the week of today whatever week
   // that is, so work that is overdue lies in the week of today and a week has the same hours wherever the view
   // starts. There is no result while queries are waited for: incomplete sums are not shown.
@@ -209,10 +213,6 @@
 
   // A list that is open shows its cell as the view calculated it last.
   $: list = followList(list, result)
-
-  $: store.setAvailableProjects($activeProjects)
-  $: store.setStatuses($statusStore.array)
-  $: showProject(space)
 </script>
 
 <div class="workload" data-id="workload-view">
