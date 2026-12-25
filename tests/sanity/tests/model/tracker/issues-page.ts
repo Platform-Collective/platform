@@ -1,6 +1,6 @@
 import { expect, type Locator } from '@playwright/test'
 import path from 'path'
-import { createIssue, toTime } from '../../tracker/tracker.utils'
+import { createIssue, fillRequiredAssignee, toTime } from '../../tracker/tracker.utils'
 import { attachScreenshot, iterateLocator } from '../../utils'
 import { CommonTrackerPage } from './common-tracker-page'
 import { NewIssue } from './types'
@@ -56,7 +56,7 @@ export class IssuesPage extends CommonTrackerPage {
   linkSidebarAll = (): Locator => this.page.locator('a[href$="all-issues"]')
   linkSidebarMyIssue = (): Locator => this.page.locator('a[href$="my-issues"]')
   buttonClearFilers = (): Locator => this.page.getByRole('button', { name: 'Clear filters' })
-  issuesList = (): Locator => this.page.locator('div.listGrid')
+  issuesList = (): Locator => this.page.locator('div.listGrid:not(.showMore)')
   buttonPopupCreateNewIssueParent = (): Locator => this.page.locator('div#parentissue-editor button')
   buttonPopupCreateNewIssueTemplate = (): Locator =>
     this.page.locator('form[id="tracker:string:NewIssue"] div[class*="title"] > div > button')
@@ -222,6 +222,7 @@ export class IssuesPage extends CommonTrackerPage {
   }
 
   async clickButtonCreateIssue (): Promise<void> {
+    await fillRequiredAssignee(this.page)
     await this.buttonCreateIssue().click()
   }
 

@@ -2,6 +2,7 @@
 
 import core, {
   coreId,
+  DOMAIN_MODEL_TX,
   DOMAIN_SPACE,
   type Hierarchy,
   ModelDb,
@@ -31,7 +32,8 @@ const priorStates = [
   'collaborative-docs-to-json',
   'accounts-to-social-ids',
   'clean-old-model',
-  'reindex-after-elastic-mapping-change'
+  'reindex-after-elastic-mapping-change',
+  'reindex-after-word-delimiter-analyzer'
 ]
 
 const base: Omit<TypedSpace, '_id'> = {
@@ -208,4 +210,43 @@ it('loads relocated custom roles and preserves a revocation during a direct upgr
     expect(client.move).toHaveBeenCalledTimes(pendingMove ? 1 : 0)
     expect(logger.error).not.toHaveBeenCalled()
   }
+})
+
+describe('clean-old-model migration', () => {
+  it('excludes transactions with a missing or null object class from deletion', async () => {
+    const deleteMany = jest.fn().mockResolvedValue(undefined)
+    const client = {
+      migrateState: new Map([
+        [
+          coreId,
+          new Set([
+            'statuses-to-model',
+            'all-space-to-typed',
+            'add-spaces-owner-v1',
+            'old-statuses-transactions',
+            'collaborative-content-to-storage',
+            'fix-backups-hash-timestamp-v2',
+            'remove-collection-txes',
+            'move-model-txes',
+            'collaborative-docs-to-json',
+            'accounts-to-social-ids',
+            'reindex-after-elastic-mapping-change',
+            'reindex-after-word-delimiter-analyzer'
+          ])
+        ]
+      ]),
+      logger: { log: jest.fn(), error: jest.fn() },
+      deleteMany,
+      create: jest.fn().mockResolvedValue(undefined)
+    } as unknown as MigrationClient
+
+    await coreOperation.migrate(client, 'upgrade')
+
+    expect(deleteMany).toHaveBeenCalledWith(DOMAIN_MODEL_TX, {
+      modifiedBy: core.account.System,
+      objectClass: {
+        $nin: ['core:class:Account', 'contact:class:PersonAccount', null]
+      }
+    })
+  })
 })

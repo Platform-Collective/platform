@@ -15,10 +15,12 @@
 <script lang="ts">
   import attachment, { Attachment } from '@hcengineering/attachment'
   import { Doc, Ref } from '@hcengineering/core'
+  import { PlatformError, Severity, Status } from '@hcengineering/platform'
   import { DraftController, draftsStore, getClient, deleteFile } from '@hcengineering/presentation'
   import { Component, Issue, IssueDraft, IssueParentInfo, Milestone, Project } from '@hcengineering/tracker'
   import { Button, ExpandCollapse, Scroller } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
+  import { findUnassignedDraftChild, isIssueFieldRequired } from '../issue-field-requirements'
   import tracker from '../plugin'
   import { saveSubIssues } from '../save-sub-issues'
   import Collapsed from './icons/Collapsed.svelte'
@@ -59,6 +61,14 @@
   // TODO: move to utils
   export async function save(parents: IssueParentInfo[], _id: Ref<Doc>) {
     if (project === undefined) return
+    if (isIssueFieldRequired(project, 'assignee')) {
+      const unassigned = findUnassignedDraftChild(subIssues)
+      if (unassigned !== undefined) {
+        throw new PlatformError(
+          new Status(Severity.ERROR, tracker.string.AssigneeRequiredForIssue, { issue: unassigned.title })
+        )
+      }
+    }
     saved = true
     const statuses = subIssues.length > 0 ? getTaskTypeStates(subIssues[0].kind, $taskTypeStore, $statusStore.byId) : []
     await saveSubIssues(client, project, subIssues, parents, _id, statuses)
@@ -130,6 +140,7 @@
         <DraftIssueChildList
           {component}
           {milestone}
+          assigneeRequired={isIssueFieldRequired(project, 'assignee')}
           bind:issues={subIssues}
           project={projectId}
           on:move={handleIssueSwap}

@@ -19,6 +19,7 @@
   import Label from '../Label.svelte'
   import IconClose from '../icons/Close.svelte'
   import { daysInMonth, fromCurrentToTz, getUserTimezone, stepDateInputDay } from './internal/DateUtils'
+  import { dateInputWallClock, dateInputWallClockToInstant } from './internal/date-input-wall-clock'
 
   export let currentDate: Date | null
   export let withTime: boolean = false
@@ -80,20 +81,38 @@
     }
   }
 
-  const getValue = (date: Date, id: TEdits): number => {
-    const val = timeZone ? fromCurrentToTz(date, timeZone) : date
+  function getValue(date: Date, id: TEdits): number {
+    const zoned = timeZone ? dateInputWallClock(date, timeZone) : date
     switch (id) {
       case 'day':
-        return val.getDate()
+        return timeZone ? zoned.getUTCDate() : zoned.getDate()
       case 'month':
-        return val.getMonth() + 1
+        return (timeZone ? zoned.getUTCMonth() : zoned.getMonth()) + 1
       case 'year':
-        return val.getFullYear()
+        return timeZone ? zoned.getUTCFullYear() : zoned.getFullYear()
       case 'hour':
-        return val.getHours()
+        return timeZone ? zoned.getUTCHours() : zoned.getHours()
       case 'min':
-        return val.getMinutes()
+        return timeZone ? zoned.getUTCMinutes() : zoned.getMinutes()
     }
+  }
+
+  function stepValue(date: Date, id: TEdits, offset: number, value: number): Date {
+    if (!timeZone) return setValue(value, date, id)
+    if (id === 'hour' || id === 'min') return new Date(date.getTime() + offset * (id === 'hour' ? 3600000 : 60000))
+    const zoned = dateInputWallClock(date, timeZone)
+    switch (id) {
+      case 'day':
+        zoned.setUTCDate(value)
+        break
+      case 'month':
+        zoned.setUTCMonth(value - 1)
+        break
+      case 'year':
+        zoned.setUTCFullYear(value)
+        break
+    }
+    return dateInputWallClockToInstant(zoned, timeZone)
   }
 
   const dateToEdits = (currentDate: Date | null): void => {
@@ -163,12 +182,13 @@
       }
       if (ev.code === 'ArrowUp' || (ev.code === 'ArrowDown' && edits[index].el)) {
         if (edits[index].value !== -1) {
-          const val = ev.code === 'ArrowUp' ? edits[index].value + 1 : edits[index].value - 1
+          const offset = ev.code === 'ArrowUp' ? 1 : -1
+          const val = edits[index].value + offset
           if (currentDate) {
             if (ed === 'day' && !withTime) {
               currentDate = stepDateInputDay(currentDate, val, timeZone)
             } else {
-              currentDate = setValue(val, currentDate, ed)
+              currentDate = stepValue(currentDate, ed, offset, val)
             }
             dateToEdits(currentDate)
           }

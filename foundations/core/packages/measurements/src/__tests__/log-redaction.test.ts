@@ -15,6 +15,7 @@
 
 import { consoleLogger } from '../context'
 import {
+  getSafeErrorDetails,
   logReplacer,
   redactUrl,
   safeHttpLogFormat,
@@ -239,6 +240,170 @@ describe('redactUrl', () => {
   })
 })
 
+describe('assignment value boundaries', () => {
+  it('masks every printable nonspace ASCII character within unquoted and quoted values', () => {
+    for (let code = 33; code <= 126; code++) {
+      const character = String.fromCharCode(code)
+      for (const quote of ['', "'", '"']) {
+        const escaped = quote === '' ? character : character.replace(/\\/g, '\\\\').replace(quote, `\\${quote}`)
+        const value = `${quote}abc${escaped}def${quote}`
+        for (const input of [`password=${value}`, `password:${value}`, `Error: password=${value}`]) {
+          expect(JSON.stringify(getSafeErrorDetails(input))).not.toContain('def')
+        }
+      }
+    }
+  })
+
+  it('masks an unterminated quoted value through the end', () => {
+    expect(JSON.stringify(getSafeErrorDetails('password="abc def'))).not.toContain('def')
+    expect(JSON.stringify(getSafeErrorDetails("password='abc def"))).not.toContain('def')
+  })
+})
+
+describe('getSafeErrorDetails', () => {
+  it('distinguishes port and storage failures using safe diagnostic fields', () => {
+    const port = Object.assign(new Error('listen at 3000'), { code: 'EADDRINUSE' })
+    const storage = Object.assign(new Error('accessKey=synthetic-secret'), { code: 'ERR_STORAGE_CONFIG' })
+    expect(getSafeErrorDetails(port)).toEqual({ name: 'Error', code: 'EADDRINUSE', message: 'listen at 3000' })
+    expect(getSafeErrorDetails(storage)).toEqual({
+      name: 'Error',
+      code: 'ERR_STORAGE_CONFIG',
+      message: 'accessKey=[REDACTED]'
+    })
+  })
+  it('omits arbitrary text, validates codes and bounds hostile causes', () => {
+    const error = Object.assign(new Error('Bearer synthetic-secret accessKey=synthetic-secret'), {
+      code: 'ERR_REQUEST synthetic-secret'
+    })
+    expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('synthetic-secret')
+    Object.defineProperty(error, 'cause', {
+      get: () => {
+        throw new Error('synthetic-secret')
+      }
+    })
+    expect(() => getSafeErrorDetails(error)).not.toThrow()
+    let nested: Error = new Error('deep')
+    for (let i = 0; i < 100; i++) nested = new Error('deep', { cause: nested })
+    expect(JSON.stringify(getSafeErrorDetails(nested)).length).toBeLessThan(400)
+  })
+  it('keeps error details and strips URL credentials and query strings', () => {
+    const error = Object.assign(
+      new TypeError('Request to https://user:password@example.com/path?token=secret&page=1 failed'),
+      { code: 'ERR_REQUEST' }
+    )
+
+    expect(getSafeErrorDetails(error)).toEqual({
+      name: 'TypeError',
+      code: 'ERR_REQUEST',
+      message: 'Request to https://example.com/path failed'
+    })
+  })
+
+  it('sanitizes nested causes without serializing their objects', () => {
+    const cause = Object.assign(new Error('Inner https://u:p@example.com/a?private=1'), { code: 503 })
+    const error = new Error('Outer https://u:p@example.com/b?private=2', { cause })
+
+    expect(getSafeErrorDetails(error)).toEqual({
+      name: 'Error',
+      message: 'Outer https://example.com/b',
+      cause: {
+        name: 'Error',
+        code: 503,
+        message: 'Inner https://example.com/a'
+      }
+    })
+  })
+
+  it.each([
+    { value: 'failed https://u:p@example.com/path?token=secret', message: 'failed https://example.com/path' },
+    { value: 42, message: 'Operation failed' },
+    { value: null, message: 'Operation failed' },
+    { value: { secret: 'do-not-serialize' }, message: 'Operation failed' }
+  ])('formats non-Error value $value without exposing object fields', ({ value, message }) => {
+    expect(getSafeErrorDetails(value)).toEqual({ message })
+  })
+
+  it('bounds cyclic causes', () => {
+    const error = new Error('outer')
+    Object.assign(error, { cause: error })
+
+    expect(getSafeErrorDetails(error)).toEqual({
+      name: 'Error',
+      message: 'outer',
+      cause: { message: '[Circular]' }
+    })
+  })
+
+  it('keeps bounded operator diagnostics while masking credential forms', () => {
+    const secret = 'synthetic-private-value'
+    const message = `listen EADDRINUSE port 3000; https://user:${secret}@example.com/path?token=${secret}#${secret} 'https://user:p'${secret}@quoted.example.com/a?x=${secret}' password=${secret},tail secret:${secret} token=${secret} key:${secret} credential:${secret} authorization:${secret} accessKey:${secret} Bearer ${secret} Basic ${secret} eyJhbGci.eyJwYXlsb2Fk.c2ln localhost:3000/a?q=${secret} 127.0.0.1:8080/a#${secret} /local/path?q=${secret}`
+    const error = Object.assign(new Error(message), {
+      code: 'EADDRINUSE',
+      cause: `Cause: user:${secret}@example.com/a?q=${secret}#${secret}`
+    })
+    const result = JSON.stringify(getSafeErrorDetails(error))
+    expect(result).toContain('port 3000')
+    expect(result).toContain('example.com/path')
+    expect(result).not.toContain(secret)
+    expect(result).not.toContain('tail')
+    expect(result).not.toContain('eyJhbGci.eyJwYXlsb2Fk.c2ln')
+    expect(getSafeErrorDetails(new Error('Unknown failure while reading index')).message).toContain('reading index')
+    expect(getSafeErrorDetails('String failure while opening socket').message).toContain('opening socket')
+    const long = getSafeErrorDetails(new Error('x'.repeat(1_000_000)))
+    expect(String(long.message).length).toBeLessThan(2200)
+  })
+})
+
+describe('error formatter review regressions', () => {
+  it('masks sensitive assignments after prefixes and preserves ordinary values', () => {
+    const inputs = [
+      'Error: password=example',
+      'Error: client_secret=example',
+      'a: b: token=x',
+      'Error: password= example',
+      'Error: "password=example"',
+      'Error: {"password":"example"}'
+    ]
+    for (const input of inputs) {
+      for (const error of [new Error(input), new Error('outer', { cause: input }), input]) {
+        expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('example')
+        expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('token=x')
+      }
+    }
+    expect(getSafeErrorDetails('Error: port: 3000').message).toContain('port: 3000')
+    expect(getSafeErrorDetails({ code: `HTTP_${'A'.repeat(60)}` }).code).toBe(`HTTP_${'A'.repeat(60)}`)
+  })
+  it('omits an incomplete trailing token at the message limit', () => {
+    const prefix = 'Request failed ' + ' '.repeat(2020)
+    for (const token of ['https://user:private@example.com/path', 'eyJhbGci.eyJwYXlsb2Fk.signature']) {
+      const message = String(getSafeErrorDetails(new Error(prefix + token)).message)
+      expect(message).not.toContain('private')
+      expect(message).not.toContain('eyJhbGci')
+      expect(message.trimEnd()).toBe('Request failed')
+    }
+    expect(getSafeErrorDetails('x'.repeat(2050)).message).toBe('[Truncated]')
+  })
+
+  it('masks URL credentials after an assignment delimiter', () => {
+    expect(getSafeErrorDetails('details=https://user:private@example.com/path').message).toBe(
+      'details=https://example.com/path'
+    )
+  })
+
+  it('masks normalized assignment keys in messages, causes and thrown strings', () => {
+    const input = 'secretKey=private apiKey:private client_secret=private x-api-key:private'
+    for (const error of [new Error(input), new Error('outer', { cause: input }), input]) {
+      expect(JSON.stringify(getSafeErrorDetails(error))).not.toContain('private')
+    }
+  })
+
+  it('keeps bounded diagnostic identifiers and rejects malformed codes', () => {
+    expect(getSafeErrorDetails({ code: 'UND_ERR_CONNECT_TIMEOUT' }).code).toBe('UND_ERR_CONNECT_TIMEOUT')
+    expect(getSafeErrorDetails({ code: 'bad-code' }).code).toBeUndefined()
+    expect(getSafeErrorDetails({ code: 'A'.repeat(65) }).code).toBeUndefined()
+  })
+})
+
 describe('safeHttpLogFormat', () => {
   it('formats like morgan short with redacted url', () => {
     const tokens = {
@@ -286,5 +451,73 @@ describe('consoleLogger', () => {
     const printed = error.mock.calls[0].join(' ')
     expect(printed).toContain('"message":"boom"')
     expect(printed).not.toContain('[UNSERIALIZABLE]')
+  })
+})
+
+describe('independent error redaction rules', () => {
+  it('masks generated credential combinations without losing ordinary diagnostics', () => {
+    const prefixes = ['', 'Error: ', 'a: b: ']
+    for (let code = 33; code <= 126; code++) {
+      const character = String.fromCharCode(code)
+      const secret = `beginSecret${character}endSecret`
+      const wrappers = [
+        `password=${secret}`,
+        `password:${secret}`,
+        `{"password":"${secret.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"}`,
+        `Bearer ${secret}`,
+        `Basic ${secret}`,
+        `Authorization: Bearer ${secret}`,
+        `Proxy-Authorization: Basic ${secret}`,
+        `Cookie: sid=${secret} other=${secret}`,
+        `Authorization: Bearer ${secret} scope=${secret}\nport: 3000`,
+        `https://user:${secret}@example.org/path`,
+        `user:${secret}@example.org/path`,
+        `https://example.org/path?token=${secret}`
+      ]
+      for (const prefix of prefixes) {
+        for (const wrapper of wrappers) {
+          expect(String(getSafeErrorDetails(prefix + wrapper).message)).not.toContain('endSecret')
+        }
+        for (const wrapper of [
+          `Authorization: Bearer ${secret} password=${secret}`,
+          `https://user:${secret}@example.org/path?token=${secret}`
+        ]) {
+          expect(String(getSafeErrorDetails(prefix + wrapper).message)).not.toContain('endSecret')
+        }
+      }
+    }
+    expect(getSafeErrorDetails('Error: port: 3000').message).toContain('port: 3000')
+    expect(getSafeErrorDetails('Failed at https://example.org:8443/path').message).toContain('example.org:8443/path')
+    expect(getSafeErrorDetails('A normal sentence remains readable').message).toContain('normal sentence')
+  })
+})
+
+describe('remaining error credential forms', () => {
+  it('masks standalone queries, SMTP AUTH and named credentials', () => {
+    const inputs = [
+      '?code=private&state=ok',
+      'callback?name=private&state=ok',
+      ...['PLAIN', 'LOGIN', 'XOAUTH2', 'CRAM-MD5'].map((mechanism) => `AUTH ${mechanism} private`),
+      ...[
+        'accessKeyId',
+        'client_assertion',
+        'assertion',
+        'code_verifier',
+        'refresh_token',
+        'id_token',
+        'session',
+        'sessionId',
+        'signature',
+        'sas'
+      ].map((key) => `${key}=private`)
+    ]
+    for (const input of inputs) {
+      expect(String(getSafeErrorDetails(input).message)).not.toContain('private')
+    }
+  })
+
+  it('keeps ordinary code diagnostics readable', () => {
+    expect(getSafeErrorDetails('code: 500').message).toBe('code: 500')
+    expect(getSafeErrorDetails('code=ECONNREFUSED').message).toBe('code=ECONNREFUSED')
   })
 })

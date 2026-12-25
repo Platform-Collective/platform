@@ -13,12 +13,13 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
 import type { Metadata } from './types'
 
 export function getMetadata (): Metadata {
   return {
     accountsUrl: process.env.ACCOUNTS_URL ?? '',
-    secret: process.env.SERVER_SECRET ?? 'secret',
+    secret: requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET'),
     hulylakeUrl: process.env.HULYLAKE_URL ?? 'http://huly.local:8096',
     messagesPerBlob: Number(process.env.MESSAGES_PER_BLOB ?? '200')
   }
