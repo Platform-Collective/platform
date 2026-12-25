@@ -106,7 +106,16 @@ function availableProjects (server: FakeServer, account: FakeAccount): Map<Ref<P
   )
 }
 
-function opened (server: FakeServer, account: FakeAccount, project: Ref<Project>, hrModel = true): WorkloadDataStore {
+function opened (
+  server: FakeServer,
+  account: FakeAccount,
+  project: Ref<Project>,
+  hrModel = true,
+  withStatus = true
+): WorkloadDataStore {
+  if (withStatus && server.statuses.length === 0) {
+    server.statuses.push(modelStatus(OPEN, task.statusCategory.Active))
+  }
   const store = new WorkloadDataStore(
     {
       issues: server.client(account),
@@ -196,7 +205,7 @@ describe('WorkloadDataStore', () => {
     const server = new FakeServer()
     server.projects.push(project(P1, [ANNA]))
     server.issues.push(issue('one', P1, { estimation: 5 }))
-    const store = opened(server, ANNA, P1)
+    const store = opened(server, ANNA, P1, true, false)
     await settle()
 
     expect(store.snapshot.state).toBe('loading')
@@ -252,6 +261,7 @@ describe('WorkloadDataStore', () => {
   it('reports loading until every query has answered', async () => {
     const server = new FakeServer()
     server.projects.push(project(P1, [ANNA]))
+    server.statuses.push(modelStatus(OPEN, task.statusCategory.Active))
     const changes: WorkloadData[] = []
     const store = new WorkloadDataStore(
       {
@@ -341,7 +351,7 @@ describe('WorkloadDataStore', () => {
   it('without the HR model asks nothing of HR and has no holidays', async () => {
     const server = calendarServer()
     server.projects.push(project(P1, [ANNA]))
-    const store = opened(server, ANNA, [P1], false)
+    const store = opened(server, ANNA, P1, false)
     await settle()
     expect(server.calls.map((call) => call._class)).toEqual([tracker.class.Issue])
     expect(store.snapshot.state).toBe('ready')
@@ -351,6 +361,7 @@ describe('WorkloadDataStore', () => {
   it('stop ends every query', async () => {
     const server = calendarServer()
     server.projects.push(project(P1, [ANNA]))
+    server.statuses.push(modelStatus(OPEN, task.statusCategory.Active))
     const changes: WorkloadData[] = []
     const store = new WorkloadDataStore(
       {
@@ -432,7 +443,7 @@ describe('a query that gets no answer', () => {
   })
 
   it('leaves no timer behind after stop', async () => {
-    const store = opened(silentServer(tracker.class.Issue), ANNA, [P1])
+    const store = opened(silentServer(tracker.class.Issue), ANNA, P1)
     await settle()
     expect(jest.getTimerCount()).toBe(1)
     store.stop()
