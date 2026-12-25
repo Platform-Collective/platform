@@ -132,12 +132,42 @@ export function markupToJSON (markup: Markup): MarkupNode {
         mark.type = stripHash(mark.type) as MarkupMarkType
       })
       return json
+    } else if (HTML_TAG_START_RE.test(markup.trimStart())) {
+      return parseSimpleHtmlToMarkupNode(markup)
     } else {
       return nodeDoc(nodeParagraph(nodeText(markup)))
     }
   } catch (error) {
     return emptyMarkupNode()
   }
+}
+
+const HTML_TAG_START_RE = /^<\/?(?:p|div|br|span|b|i|u|strong|em|ul|ol|li|h[1-6]|a|table|tr|td|th|blockquote|pre|code|html|body|script|style|iframe|object|embed)\b/i
+
+function decodeBasicHtmlEntities (text: string): string {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&amp;/gi, '&')
+}
+
+function parseSimpleHtmlToMarkupNode (raw: string): MarkupNode {
+  const withoutUnsafe = raw
+    .replace(/<(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6]|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+  const lines = decodeBasicHtmlEntities(withoutUnsafe)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  if (lines.length === 0) {
+    return emptyMarkupNode()
+  }
+  return nodeDoc(...lines.map((line) => nodeParagraph(nodeText(line))))
 }
 
 // UTILS
