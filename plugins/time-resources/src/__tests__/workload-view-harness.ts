@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import type { Class, Doc, PersonId, Ref, Status } from '@hcengineering/core'
+import type { Class, Doc, Hierarchy, PersonId, Ref, Status } from '@hcengineering/core'
 import type { Person } from '@hcengineering/contact'
 import hr from '@hcengineering/hr'
 import task from '@hcengineering/task'
@@ -120,6 +120,20 @@ export interface ComponentRuntime {
   tick: () => Promise<void>
 }
 
+interface HrefModule {
+  getHref: (
+    hierarchy: Hierarchy,
+    object: Doc,
+    props: Record<string, unknown>,
+    component: UIApi.AnyComponent,
+    query?: Record<string, string>
+  ) => Promise<string>
+}
+
+interface PresentationModule {
+  getClient: () => { getHierarchy: () => Hierarchy }
+}
+
 /** What the view asked the popup layer to show. Its `props` are the ones the popup has now: an update changes them. */
 export interface ShownPopup {
   component: unknown
@@ -198,6 +212,13 @@ export interface WorkloadHarness {
   calc: () => Calculator | undefined
   /** The view model of `src/workload/view.ts`. `undefined` while it does not exist. */
   viewModel: () => ViewModel | undefined
+  /** The shared href helper beside DocNavLink, when it exists. */
+  docHref: (
+    object: Doc,
+    props: Record<string, unknown>,
+    component: UIApi.AnyComponent,
+    query?: Record<string, string>
+  ) => Promise<string> | undefined
   /** The instant the synthetic stock is laid out for: its week is the first week with hours. */
   now: number
   /** The issues of the synthetic stock. */
@@ -615,6 +636,7 @@ function runtime (): ComponentRuntime {
   result.modules.set(resolve(TEAM, 'calendar/Calendar.svelte'), { default: fixture(result, 'Calendar') })
   result.modules.set(resolve(TEAM, '../../utils'), { teamSeparators: [] })
   result.modules.set('@hcengineering/view-resources', {
+    ...result.load(resolve(VIEW_RESOURCES, 'components/DocNavLinkHref.ts')),
     ...viewUtils,
     statusStore: sharedStore((state) => state.statuses),
     DocNavLink: component(result.load(resolve(VIEW_RESOURCES, 'components/DocNavLink.svelte')))
@@ -751,6 +773,13 @@ export function createHarness (options: { language?: Language, hrModel?: boolean
     modalTypes: () => modals(runtime()).map(({ type }) => type),
     calc: () => moduleOf<Calculator>('calc.ts'),
     viewModel: () => moduleOf<ViewModel>('view.ts'),
+    docHref: (object, props, component, query) => {
+      const filename = resolve(VIEW_RESOURCES, 'components/DocNavLinkHref.ts')
+      if (!existsSync(filename)) return undefined
+      const helper = runtime().load(filename) as unknown as HrefModule
+      const presentation = runtime().modules.get('@hcengineering/presentation') as PresentationModule
+      return helper.getHref(presentation.getClient().getHierarchy(), object, props, component, query)
+    },
     now,
     issues,
     delivered: issues.filter((it) => state.server.mayRead(viewer, it as unknown as Doc)),

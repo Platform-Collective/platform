@@ -1,13 +1,12 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import { concatLink, type Ref } from '@hcengineering/core'
+  import type { Ref } from '@hcengineering/core'
   import type { Person } from '@hcengineering/contact'
   import { PersonPresenter } from '@hcengineering/contact-resources'
-  import { getMetadata } from '@hcengineering/platform'
-  import presentation, { getClient, NavLink } from '@hcengineering/presentation'
-  import ui, { IconInfo, Label, locationToUrl } from '@hcengineering/ui'
+  import { getClient, NavLink } from '@hcengineering/presentation'
+  import ui, { IconInfo, Label } from '@hcengineering/ui'
   import view from '@hcengineering/view'
-  import { getObjectLinkFragment, restrictionStore } from '@hcengineering/view-resources'
+  import { getHref as docHref, restrictionStore } from '@hcengineering/view-resources'
   import { onMount } from 'svelte'
   import type { WorkloadLevel, WorkloadWeek } from '../../../workload/calc'
   import {
@@ -35,9 +34,7 @@
   async function getHref(object: WorkloadListIssue): Promise<string> {
     const panelComponent = hierarchy.classHierarchyMixin(object._class, view.mixin.ObjectPanel)
     const component = panelComponent?.component ?? view.component.EditDoc
-    const loc = await getObjectLinkFragment(hierarchy, object, {}, component)
-    const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
-    return concatLink(frontUrl, locationToUrl(loc))
+    return await docHref(hierarchy, object, {}, component)
   }
 
   // The list takes the focus when it opens, so that the keyboard reaches its links and Escape closes it.

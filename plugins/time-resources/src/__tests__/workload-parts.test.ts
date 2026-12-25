@@ -5,6 +5,7 @@ import type { Ref, Status } from '@hcengineering/core'
 import type { Person } from '@hcengineering/contact'
 import task from '@hcengineering/task'
 import tracker, { type Issue, type IssueStatus } from '@hcengineering/tracker'
+import view from '@hcengineering/view'
 import type { WorkloadCalendar, WorkloadIssue, WorkloadResult, WorkloadWeek } from '../workload/calc'
 import {
   DONE,
@@ -142,6 +143,14 @@ it('the list names the identifier of each issue, links its title and shows its h
       ?.rows.find((it) => it.assignee === PERSON_B)
       ?.cells.at(0)?.plannedHours
   ).toBeCloseTo(44.56, 2)
+})
+
+it('shares DocNavLink href generation with its panel props and query string', async () => {
+  const object = h.delivered[0]
+
+  expect(
+    await h.docHref(object, { source: 'workload' }, view.component.EditDoc, { tab: 'issues', sort: 'due date' })
+  ).toBe('http://localhost/#issue-a1?tab=issues&sort=due+date')
 })
 
 it('the list of a cell without hours says that nothing is planned and has no sum', () => {
