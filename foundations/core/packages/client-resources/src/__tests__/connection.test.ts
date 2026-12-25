@@ -372,3 +372,96 @@ describe('connect function', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
   })
 })
+
+describe('foreground heartbeat', () => {
+  let tab: EventTarget
+  let visibilityState: DocumentVisibilityState
+
+  const hello = JSON.stringify({ id: -1, result: 'hello', binary: false, useCompression: false })
+
+  function setVisibility (state: DocumentVisibilityState): void {
+    visibilityState = state
+    tab.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    visibilityState = 'visible'
+    tab = new EventTarget()
+    Object.defineProperty(tab, 'visibilityState', { get: () => visibilityState })
+    Object.defineProperty(globalThis, 'document', { value: tab, configurable: true })
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, 'document')
+    jest.useRealTimers()
+  })
+
+  it.each(['late pong', 'no pong', 'hidden again'])('allows a full interval after tab return (%s)', async (mode) => {
+    const ping = jest.fn()
+    const sockets: MockWebSocket[] = []
+    const socketFactory = jest.fn((url: string) => {
+      const socket = new MockWebSocket(url)
+      const send = socket.send.bind(socket)
+      jest.spyOn(socket, 'send').mockImplementation((data) => {
+        if (typeof data === 'string' && data.includes('"method":"hello"')) {
+          socket.simulateMessage(hello)
+        } else if (data === pingConst) {
+          ping()
+        } else {
+          send(data)
+        }
+      })
+      sockets.push(socket)
+      return socket
+    })
+    const client = connect('ws://localhost:3333', jest.fn(), 'ws' as WorkspaceUuid, 'u' as PersonUuid, {
+      socketFactory
+    })
+    try {
+      await jest.advanceTimersByTimeAsync(20)
+      expect(client.isConnected()).toBe(true)
+      setVisibility('hidden')
+      await jest.advanceTimersByTimeAsync(200)
+      setVisibility('visible')
+      expect(ping).toHaveBeenCalledTimes(1)
+      await jest.advanceTimersByTimeAsync(1500)
+      expect(socketFactory).toHaveBeenCalledTimes(1)
+      if (mode === 'late pong') sockets[0].simulateMessage(pongConst)
+      if (mode === 'hidden again') setVisibility('hidden')
+      await jest.advanceTimersByTimeAsync(8500)
+      expect(socketFactory).toHaveBeenCalledTimes(mode === 'no pong' ? 2 : 1)
+    } finally {
+      await client.close()
+      for (const socket of sockets) socket.clearAllTimers()
+    }
+  })
+
+  it('lets an in-flight handshake finish when the tab becomes visible', async () => {
+    const send = jest.fn()
+    const sockets: MockWebSocket[] = []
+    const socketFactory = jest.fn((url: string) => {
+      const socket = new MockWebSocket(url)
+      jest.spyOn(socket, 'send').mockImplementation(send)
+      sockets.push(socket)
+      return socket
+    })
+    const client = connect('ws://localhost:3333', jest.fn(), 'ws' as WorkspaceUuid, 'u' as PersonUuid, {
+      socketFactory
+    })
+    try {
+      await jest.advanceTimersByTimeAsync(20)
+      expect(sockets[0].readyState).toBe(ClientSocketReadyState.OPEN)
+      expect(send).toHaveBeenCalledWith(expect.stringContaining('"method":"hello"'))
+      expect(client.isConnected()).toBe(false)
+      setVisibility('hidden')
+      setVisibility('visible')
+      expect(socketFactory).toHaveBeenCalledTimes(1)
+      sockets[0].simulateMessage(hello)
+      expect(client.isConnected()).toBe(true)
+    } finally {
+      await client.close()
+      for (const socket of sockets) socket.clearAllTimers()
+    }
+  })
+})
