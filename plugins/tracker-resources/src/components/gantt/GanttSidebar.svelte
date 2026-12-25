@@ -27,6 +27,7 @@
   import GanttSidebarColumn from './GanttSidebarColumn.svelte'
   import { activeDragTargetId, sliceVisibleRows, DEFAULT_COLUMNS, DEFAULT_WIDTHS } from '@hcengineering/gantt'
   import type { GanttSortState, SortDirection } from './lib/sidebar-sort'
+  import { GANTT_COMPACT_DATE_WIDTH } from './lib/date-layout'
 
   export let rows: LayoutRow[]
   $: groupRanges = (() => {
@@ -42,6 +43,7 @@
     return ranges
   })()
   export let width: number = 280
+  $: compactDateWidth = GANTT_COMPACT_DATE_WIDTH[$workspaceDateNotationStore]
   export let timeScale: TimeScale | undefined = undefined
   export let viewportLeft: number = 0
   export let viewportRight: number = 0
@@ -458,7 +460,7 @@
           <span class="gantt-group-count">{row.groupCount ?? 0}</span>
           {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
             {@const range = groupRanges.get(row.groupKey)}
-            <span class="gantt-group-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
+            <span class="gantt-group-dates" style="flex-basis: {compactDateWidth}px;">
               {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ??
                   ''}{/key}
             </span>
@@ -598,7 +600,7 @@
               <span class="cell-title" />
             {/if}
           {/if}
-          <span class="cell-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
+          <span class="cell-dates" style="flex-basis: {compactDateWidth}px;">
             {#key $workspaceDateNotationStore}
               {#if row.issue !== null}
                 {@const dates = formatDates(row.issue.startDate, row.issue.dueDate, $themeStore.language)}
@@ -743,9 +745,6 @@
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-  }
-  .cell-dates.iso {
-    flex-basis: 132px;
   }
   .cell-id {
     flex: 0 0 80px;
@@ -985,8 +984,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     text-align: left;
-  }
-  .sidebar-row.gantt-group-header .gantt-group-dates.iso {
-    flex-basis: 132px;
   }
 </style>

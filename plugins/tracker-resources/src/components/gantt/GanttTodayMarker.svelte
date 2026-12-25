@@ -4,6 +4,7 @@
 <script lang="ts">
   import { getFormattedDate, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import { type TimeScale } from '@hcengineering/gantt'
+  import { GANTT_TODAY_LABEL_WIDTH } from './lib/date-layout'
 
   export let timeScale: TimeScale
   export let canvasHeight: number
@@ -15,6 +16,7 @@
 
   $: today = Date.now()
   $: x = timeScale.toX(today)
+  $: todayLabelWidth = GANTT_TODAY_LABEL_WIDTH[$workspaceDateNotationStore]
   let dateLabel = ''
   $: {
     void $workspaceDateNotationStore
@@ -34,7 +36,15 @@
 />
 <!-- Date-pill label at the top of the today line -->
 <g transform="translate({x},0)" class="today-label">
-  <rect x={-22} y={2} width={44} height={16} rx={8} ry={8} fill="var(--theme-state-warning-color, #dc2626)" />
+  <rect
+    x={-todayLabelWidth / 2}
+    y={2}
+    width={todayLabelWidth}
+    height={16}
+    rx={8}
+    ry={8}
+    fill="var(--theme-state-warning-color, #dc2626)"
+  />
   <text x={0} y={13} text-anchor="middle" fill="white" class="today-label-text">{dateLabel}</text>
 </g>
 

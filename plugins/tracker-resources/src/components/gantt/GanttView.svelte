@@ -132,7 +132,8 @@
     getEventPositionElement,
     showPanel,
     showPopup,
-    tooltip
+    tooltip,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
   import { translate, translateCB, type IntlString } from '@hcengineering/platform'
   import { type FilteredView, type Viewlet, type ViewOptions } from '@hcengineering/view'
@@ -158,6 +159,7 @@
   import GanttHeader from './GanttHeader.svelte'
   import GanttSaveViewPopup from './GanttSaveViewPopup.svelte'
   import GanttSidebar from './GanttSidebar.svelte'
+  import { GANTT_COMPACT_DATE_WIDTH } from './lib/date-layout'
   import { filterGanttFilteredViews } from './lib/saved-views'
   import { cycleSort, comparatorFor, parseSortState, type GanttSortState } from './lib/sidebar-sort'
   import { GROUP_BY_KEYS, type GroupByKey } from './lib/group-by'
@@ -4153,7 +4155,10 @@
               {#if showStatus}<span class="col-status" />{/if}
               {#if showIssueCode}<span class="col-id"><Label label={tracker.string.Issue} /></span>{/if}
               {#if showTitle}<span class="col-title"><Label label={tracker.string.Title} /></span>{/if}
-              <span class="col-dates"><Label label={tracker.string.GanttDates} /></span>
+              <span
+                class="col-dates"
+                style="flex-basis: {GANTT_COMPACT_DATE_WIDTH[$workspaceDateNotationStore]}px;"
+              ><Label label={tracker.string.GanttDates} /></span>
               <span class="col-jump" />
             </div>
           {/if}

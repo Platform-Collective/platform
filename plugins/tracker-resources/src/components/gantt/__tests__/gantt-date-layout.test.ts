@@ -116,7 +116,7 @@ function weeklyTimeScale (weekWidth: number): TimeScale {
   const pxPerDay = weekWidth / 7
   return {
     pxPerDay,
-    toX: (value) => ((value - date) / dayMs) * pxPerDay,
+    toX: (value) => Math.round(((value - date) / dayMs) * pxPerDay),
     fromX: (value) => date + (value / pxPerDay) * dayMs,
     ticks: () => [
       { date, label: 'W51', level: 'minor' },
@@ -184,20 +184,24 @@ describe('today marker', () => {
   it.each([
     { notation: 'regional' as const, width: 44 },
     { notation: 'iso' as const, width: 56 }
-  ])('centers a $width px pill with $notation dates at either canvas edge', ({ notation, width }) => {
+  ])('centers a $width px pill with $notation dates at both canvas edges', async ({ notation, width }) => {
     jest.spyOn(Date, 'now').mockReturnValue(date)
     workspaceDateNotationStore.set(notation)
-    mounted.push(
-      new GanttTodayMarker({
-        target: document.body,
-        props: { timeScale: weeklyTimeScale(112), canvasHeight: 100, viewport: { left: 0, right: 390 } }
-      })
-    )
+    const timeScale = weeklyTimeScale(112)
+    const component = new GanttTodayMarker({
+      target: document.body,
+      props: { timeScale, canvasHeight: 100, viewport: { left: 0, right: 390 } }
+    })
+    mounted.push(component)
 
     const rect = document.querySelector('.today-label rect')
     expect(rect?.getAttribute('width')).toBe(String(width))
     expect(rect?.getAttribute('x')).toBe(String(-width / 2))
     expect(document.querySelector('.today-label')?.getAttribute('transform')).toBe('translate(0,0)')
+
+    component.$set({ timeScale: { ...timeScale, toX: () => 390 } })
+    await tick()
+    expect(document.querySelector('.today-label')?.getAttribute('transform')).toBe('translate(390,0)')
   })
 })
 
@@ -212,6 +216,6 @@ describe('week date threshold', () => {
     workspaceDateNotationStore.set(notation)
     mountHeader(weekWidth)
 
-    expect(document.querySelector('.tick-label-week-date') !== null).toBe(visible)
+    expect(document.querySelector('.tick-label-week-date[x="42"]') !== null).toBe(visible)
   })
 })
