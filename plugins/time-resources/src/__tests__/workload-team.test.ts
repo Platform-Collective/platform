@@ -52,7 +52,7 @@ async function opened (mode: string): Promise<Mounted | undefined> {
   return team
 }
 
-it('offers the workload view only after the selected tracker project has loaded', async () => {
+it('offers the workload view for an active tracker project before its breadcrumb has loaded', async () => {
   const release = h.holdProject(PROJECT)
   const team = h.mountTeam()
   await h.settle()
@@ -61,7 +61,8 @@ it('offers the workload view only after the selected tracker project has loaded'
 
   expect(h.modes(team)).toEqual([
     ['agenda', 'Agenda'],
-    ['calendar', 'Calendar']
+    ['calendar', 'Calendar'],
+    ['workload', 'Workload']
   ])
 
   release()
@@ -71,6 +72,57 @@ it('offers the workload view only after the selected tracker project has loaded'
     ['calendar', 'Calendar'],
     ['workload', 'Workload']
   ])
+})
+
+it('falls back to the agenda while the active-project store is initially empty', async () => {
+  const projects = h.server.projects
+  h.server.projects = []
+  h.refreshProjects()
+  const team = h.mountTeam()
+  await h.settle()
+  h.selectProject(PROJECT)
+  await h.settle()
+
+  expect(h.modes(team)).toEqual([
+    ['agenda', 'Agenda'],
+    ['calendar', 'Calendar']
+  ])
+  expect(h.texts(team, '[data-id="agenda-view"]')).toEqual([''])
+  expect(h.texts(team, '[data-id="workload-empty"]')).toEqual([])
+
+  h.server.projects = projects
+  h.refreshProjects()
+  await h.settle()
+  expect(h.modes(team)).toEqual([
+    ['agenda', 'Agenda'],
+    ['calendar', 'Calendar'],
+    ['workload', 'Workload']
+  ])
+  expect(h.texts(team, '[data-id="agenda-view"]')).toEqual([''])
+})
+
+it('keeps the workload view while switching directly between two tracker projects', async () => {
+  const other = h.server.projects.find((project) => project._id === OTHER_PROJECT)
+  if (other === undefined) throw new Error('No other project')
+  other.members = [h.viewer.uuid]
+  h.refreshProjects()
+  const team = await opened('workload')
+  const release = h.holdProject(OTHER_PROJECT)
+
+  h.selectProject(OTHER_PROJECT)
+  await h.settle()
+
+  expect(h.texts(team, '[data-id="agenda-view"]')).toEqual([])
+  expect(h.texts(team, '[data-id="workload-view"]')).toEqual([''])
+  expect(h.modes(team)).toEqual([
+    ['agenda', 'Agenda'],
+    ['calendar', 'Calendar'],
+    ['workload', 'Workload']
+  ])
+
+  release()
+  await h.settle()
+  expect(h.texts(team, '[data-id="workload-view"]')).toEqual([''])
 })
 
 it('offers the workload view for a class derived from a tracker project', async () => {

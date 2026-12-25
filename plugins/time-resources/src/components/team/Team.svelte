@@ -38,7 +38,8 @@
   import { IconWithEmoji, getClient } from '@hcengineering/presentation'
   import view from '@hcengineering/view'
   import { Analytics } from '@hcengineering/analytics'
-  import tracker, { Project as Proj } from '@hcengineering/tracker'
+  import type { Project as Proj } from '@hcengineering/tracker'
+  import { activeProjects } from '@hcengineering/tracker-resources'
   import { TimeEvents } from '@hcengineering/time'
 
   const client = getClient()
@@ -49,20 +50,17 @@
   const teamBreadcrumb: BreadcrumbItem = { icon: time.icon.Team, label: time.string.Team }
   let items: BreadcrumbItem[]
   let replacedPanel: HTMLElement
-  let trackerProject: boolean | undefined
+  let trackerProject = false
   let spaceRequest = 0
 
   async function updateSpace(space?: Ref<Project>): Promise<void> {
     const request = ++spaceRequest
-    trackerProject = undefined
     if (space === undefined) {
-      trackerProject = false
       items = [teamBreadcrumb]
       return
     }
     const _space = await client.findOne(task.class.Project, { _id: space })
     if (request !== spaceRequest) return
-    trackerProject = _space !== undefined && client.getHierarchy().isDerived(_space._class, tracker.class.Project)
     if (_space) {
       const project = _space as Proj
       const icon = project.icon === view.ids.IconWithEmoji ? IconWithEmoji : (project.icon ?? undefined)
@@ -79,6 +77,7 @@
     } else items = [teamBreadcrumb]
   }
   $: updateSpace(space)
+  $: trackerProject = space !== undefined && $activeProjects.has(space)
 
   function changeMode(_mode: string): void {
     mode = _mode
@@ -93,8 +92,8 @@
   ]
 
   let mode = config[0][0]
-  $: visibleConfig = trackerProject === true ? config : config.filter(([id]) => id !== 'workload')
-  $: if (trackerProject === false && mode === 'workload') mode = 'agenda'
+  $: visibleConfig = trackerProject ? config : config.filter(([id]) => id !== 'workload')
+  $: if (!trackerProject && mode === 'workload') mode = 'agenda'
 
   defineSeparators('team', teamSeparators)
   $: $deviceInfo.replacedPanel = replacedPanel
@@ -131,7 +130,7 @@
     {#if space}
       {#if mode === 'calendar'}
         <Calendar {space} bind:currentDate />
-      {:else if mode === 'workload' && trackerProject === true}
+      {:else if mode === 'workload' && trackerProject}
         <Workload {space} bind:currentDate />
       {:else}
         <Agenda {space} bind:currentDate />
