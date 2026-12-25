@@ -14,7 +14,7 @@ import {
 import task from '@hcengineering/task'
 import tracker, { type Issue, type IssueStatus, type Project } from '@hcengineering/tracker'
 import type { WorkloadProjectCalendar } from './calc'
-import { resolveWorkloadCalendars } from './calendar'
+import { resolveWorkloadProjectCalendar } from './calendar'
 
 /** The part of a Live Query (`createQuery()` of the presentation package) the store uses. */
 export interface WorkloadQuery {
@@ -28,8 +28,8 @@ export interface WorkloadQuery {
 }
 
 /**
- * What the store has loaded: the chosen projects with their open issues and calendars, and the statuses. Nothing of
- * it is stored at the server.
+ * What the store has loaded: the selected project with its open issues and calendar, and the shared statuses. Nothing
+ * of it is stored at the server.
  */
 export interface WorkloadData {
   /**
@@ -37,15 +37,14 @@ export interface WorkloadData {
    * not say that its read failed, so a failed read shows as `delayed` too.
    */
   state: 'loading' | 'delayed' | 'ready'
-  /** The chosen projects the account may read, in the order they were chosen. */
-  projects: readonly Project[]
-  /** Issues of these projects whose status does not close them, as the query delivered them. */
+  /** The selected project when it is active and the account may read it. */
+  project: Project | undefined
+  /** Issues of this project whose status does not close them, as the query delivered them. */
   issues: readonly Issue[]
   /** The statuses the account may read, by id. They lie in the model and not in a project. */
   statuses: ReadonlyMap<Ref<IssueStatus>, Pick<Status, 'category'>>
-  /** Calendar of each of the projects, and the holidays of the root department; see `resolveWorkloadCalendar`. */
-  calendars: readonly WorkloadProjectCalendar[]
-  rootHolidays: readonly number[]
+  /** Calendar of the selected project; see `resolveWorkloadCalendar`. */
+  calendar: WorkloadProjectCalendar
 }
 
 type QuerySlot = 'issues' | 'departments' | 'holidays'
@@ -54,12 +53,12 @@ type Slot = 'projects' | 'statuses' | QuerySlot
 const ALL_SLOTS: readonly Slot[] = ['projects', 'statuses', 'issues', 'departments', 'holidays']
 const QUERY_SLOTS: readonly QuerySlot[] = ['issues', 'departments', 'holidays']
 
-/** Query for the issues of the projects in `scope` that are not closed by one of `closed`. */
+/** Query for the issues of `project` that are not closed by one of `closed`. */
 export function workloadIssuesQuery (
-  scope: ReadonlyArray<Ref<Project>>,
+  project: Ref<Project>,
   closed: ReadonlyArray<Ref<IssueStatus>>
 ): DocumentQuery<Issue> {
-  const query: DocumentQuery<Issue> = { space: { $in: [...scope] } }
+  const query: DocumentQuery<Issue> = { space: project }
   if (closed.length > 0) query.status = { $nin: [...closed] }
   return query
 }
@@ -94,10 +93,6 @@ export function closedStatuses (
 /** How long the queries may take before the data counts as delayed. */
 export const WORKLOAD_DELAY_MS = 15_000
 
-function sameIds (a: ReadonlyArray<Ref<Project>>, b: ReadonlyArray<Ref<Project>>): boolean {
-  return a.length === b.length && a.every((id, index) => id === b[index])
-}
-
 function record<T> (value: T): Record<Slot, T> {
   return { projects: value, statuses: value, issues: value, departments: value, holidays: value }
 }
@@ -119,12 +114,12 @@ function queryRecord<T> (value: T): Record<QuerySlot, T> {
  * `onChange`.
  */
 export class WorkloadDataStore {
-  /** The chosen projects. */
-  private wanted: Array<Ref<Project>> = []
-  /** Ids of the chosen projects the shared active-project store contains. */
-  private scope: Array<Ref<Project>> = []
+  /** The selected project. */
+  private wanted: Ref<Project> | undefined
+  /** The selected project when the shared active-project store contains it. */
+  private scope: Ref<Project> | undefined
   private availableProjects: ReadonlyMap<Ref<Project>, Project> = new Map()
-  private projects: Project[] = []
+  private project: Project | undefined
   private statuses: Array<Pick<Status, '_id' | 'category'>> = []
   private issues: Issue[] = []
   private departments = new Map<Ref<Department>, Department>()
@@ -156,7 +151,7 @@ export class WorkloadDataStore {
     return this.data
   }
 
-  /** Asks for the public holidays. Call it once, before or after {@link WorkloadDataStore.setProjects}. */
+  /** Asks for the public holidays. Call it once, before or after {@link WorkloadDataStore.setProject}. */
   start (): void {
     if (!this.hrModelPresent) return
     this.listen('departments', hr.class.Department, {}, (res) => {
@@ -174,18 +169,17 @@ export class WorkloadDataStore {
     this.endWait()
   }
 
-  /** Chooses the projects. An empty choice loads nothing. */
-  setProjects (projects: ReadonlyArray<Ref<Project>>): void {
-    const wanted: Array<Ref<Project>> = [...new Set(projects)]
-    if (sameIds(wanted, this.wanted)) return
-    this.wanted = wanted
+  /** Chooses the project. */
+  setProject (project: Ref<Project>): void {
+    if (project === this.wanted) return
+    this.wanted = project
     // Nothing of the earlier choice stays: a snapshot never mixes two choices, not even while loading.
     this.silence('issues')
     this.issues = []
-    this.projects = []
-    this.scope = []
+    this.project = undefined
+    this.scope = undefined
     this.endWait()
-    this.syncProjects()
+    this.syncProject()
     this.publish()
   }
 
@@ -193,7 +187,7 @@ export class WorkloadDataStore {
   setAvailableProjects (projects: ReadonlyMap<Ref<Project>, Project>): void {
     this.availableProjects = projects
     this.answered.projects = true
-    this.syncProjects()
+    this.syncProject()
     this.publish()
   }
 
@@ -205,25 +199,20 @@ export class WorkloadDataStore {
     this.publish()
   }
 
-  private syncProjects (): void {
-    this.projects = this.wanted.flatMap((id) => this.availableProjects.get(id) ?? [])
-    this.syncScope()
-  }
-
-  /** Asks for the issues of the scope, when the scope has changed. */
-  private syncScope (): void {
-    const scope = this.projects.map((project) => project._id)
-    if (sameIds(scope, this.scope)) return
+  private syncProject (): void {
+    this.project = this.wanted === undefined ? undefined : this.availableProjects.get(this.wanted)
+    const scope = this.project?._id
+    if (scope === this.scope) return
     this.scope = scope
     this.listenIssues()
   }
 
-  /** Asks for the issues of the scope that are not closed. They wait for the scope and for the statuses. */
+  /** Asks for the issues of the selected project that are not closed. They wait for the statuses. */
   private listenIssues (): void {
-    // The issues of the earlier scope or statuses do not stay, not until the new query has answered.
+    // The issues of the earlier project or statuses do not stay, not until the new query has answered.
     this.silence('issues')
     this.issues = []
-    if (this.scope.length === 0 || !this.answered.statuses) return
+    if (this.scope === undefined || !this.answered.statuses) return
     this.listen(
       'issues',
       tracker.class.Issue,
@@ -293,14 +282,14 @@ export class WorkloadDataStore {
     const holidays = this.hrModelPresent
       ? { departments: this.departments, holidays: this.holidays, head: hr.ids.Head }
       : undefined
-    const { calendars, rootHolidays } = resolveWorkloadCalendars(this.projects, holidays)
+    const calendar: WorkloadProjectCalendar =
+      this.project === undefined ? { holidays: [] } : resolveWorkloadProjectCalendar(this.project, holidays)
     return {
       state: this.isAnswered() ? 'ready' : this.delayed ? 'delayed' : 'loading',
-      projects: this.projects,
+      project: this.project,
       issues: this.issues,
       statuses: new Map(this.statuses.map((status) => [status._id as Ref<IssueStatus>, { category: status.category }])),
-      calendars,
-      rootHolidays
+      calendar
     }
   }
 

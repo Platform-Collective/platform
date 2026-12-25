@@ -12,51 +12,34 @@ export interface WorkloadHolidays {
   departments: ReadonlyMap<Ref<Department>, Department>
   /** Every public holiday the account may read. */
   holidays: readonly PublicHoliday[]
-  /** The root department. Its holidays apply to a project without a department and to several projects together. */
+  /** The root department. Its holidays apply to a project without a known department. */
   head: Ref<Department>
 }
 
-/** The settings of a project the calendars are built from. A legacy `null` counts as not set. */
+/** The settings of a project the calendar is built from. A legacy `null` counts as not set. */
 export interface WorkloadProjectSettings {
   workingDaysConfig?: WorkingDaysConfig | null
   hoursPerDay?: number | null
 }
 
-export interface WorkloadCalendars {
-  /** Calendar of each project, in the order of the projects. */
-  calendars: WorkloadProjectCalendar[]
-  /** Public holidays of the root department. */
-  rootHolidays: number[]
-}
-
 /**
- * Working days, hours per day and public holidays of each project, for {@link resolveWorkloadCalendar}.
+ * Working days, hours per day and public holidays of one project, for {@link resolveWorkloadCalendar}.
  *
  * A project takes the holidays of its holiday department and of every department above it, as the Gantt does. A
  * project without a department, or with a department that is not known, takes the holidays of the root department.
- * Without holidays no project has any.
  */
-export function resolveWorkloadCalendars (
-  projects: readonly WorkloadProjectSettings[],
+export function resolveWorkloadProjectCalendar (
+  project: WorkloadProjectSettings,
   holidays?: WorkloadHolidays
-): WorkloadCalendars {
-  if (holidays === undefined) {
-    return {
-      calendars: projects.map((project) => ({ ...calendarSettings(project), holidays: [] })),
-      rootHolidays: []
-    }
-  }
-  const departments = new Map(holidays.departments)
-  const rootScope = new Set<Ref<Department>>([holidays.head])
+): WorkloadProjectCalendar {
+  if (holidays === undefined) return { ...calendarSettings(project), holidays: [] }
+  const department = project.workingDaysConfig?.holidayDepartment as Ref<Department> | undefined
   return {
-    calendars: projects.map((project) => {
-      const department = project.workingDaysConfig?.holidayDepartment as Ref<Department> | undefined
-      return {
-        ...calendarSettings(project),
-        holidays: resolveHrHolidays([...holidays.holidays], resolveHolidayScope(department, holidays.head, departments))
-      }
-    }),
-    rootHolidays: resolveHrHolidays([...holidays.holidays], rootScope)
+    ...calendarSettings(project),
+    holidays: resolveHrHolidays(
+      [...holidays.holidays],
+      resolveHolidayScope(department, holidays.head, new Map(holidays.departments))
+    )
   }
 }
 

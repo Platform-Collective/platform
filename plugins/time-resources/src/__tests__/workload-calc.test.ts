@@ -49,9 +49,16 @@ function six (value: number): number {
   return Math.round(value * MILLION) / MILLION
 }
 
-const ZONE = 'Europe/Vienna'
 /** Wednesday of week 49 of 2026 (30 November to 6 December). */
 const NOW = day(2026, 12, 2)
+const previousTimeZone = process.env.TZ
+beforeAll(() => {
+  process.env.TZ = 'Europe/Vienna'
+})
+afterAll(() => {
+  if (previousTimeZone === undefined) delete process.env.TZ
+  else process.env.TZ = previousTimeZone
+})
 const ANNA = 'anna' as Ref<Person>
 const BEN = 'ben' as Ref<Person>
 const OPEN = 'open' as Ref<IssueStatus>
@@ -105,7 +112,7 @@ function run (
   options: Partial<WorkloadOptions> = {},
   cal: WorkloadCalendar = calendar()
 ): WorkloadResult {
-  return calculateWorkload(issues, cal, { now: NOW, timeZone: ZONE, statuses: STATUSES, weeks: 3, ...options })
+  return calculateWorkload(issues, cal, { now: NOW, statuses: STATUSES, weeks: 3, ...options })
 }
 
 function rowOf (result: WorkloadResult, assignee: Ref<Person>): WorkloadRow {
@@ -333,7 +340,6 @@ describe('spread over the weeks', () => {
     ]
     const result = calculateWorkload(issues, calendar([holiday(2026, 12, 8)]), {
       now: day(2026, 11, 28),
-      timeZone: ZONE,
       statuses: STATUSES
     })
 
@@ -516,13 +522,10 @@ describe('level of a week', () => {
 
 describe('calendar of the calculation', () => {
   const HOLIDAY = holiday(2026, 12, 8)
-  const PROJECT_HOLIDAY = holiday(2026, 12, 7)
-  const ROOT_HOLIDAY = holiday(2026, 12, 24)
 
   interface ChoiceCase {
     name: string
-    projects: WorkloadProjectCalendar[]
-    rootHolidays?: number[]
+    projects: [WorkloadProjectCalendar]
     expected: WorkloadCalendar
   }
 
@@ -561,55 +564,32 @@ describe('calendar of the calculation', () => {
       name: 'hours per day that are not a number mean 8',
       projects: [{ hoursPerDay: NaN, holidays: [] }],
       expected: { weekdayMask: MONDAY_TO_FRIDAY, hoursPerDay: 8, holidays: [] }
-    },
-    {
-      name: 'several projects: Monday to Friday, 8 hours and the holidays of the root department',
-      projects: [
-        { workingDaysConfig: { weekdayMask: MONDAY_TO_SATURDAY }, hoursPerDay: 7.5, holidays: [HOLIDAY] },
-        { holidays: [PROJECT_HOLIDAY] }
-      ],
-      rootHolidays: [ROOT_HOLIDAY],
-      expected: { weekdayMask: MONDAY_TO_FRIDAY, hoursPerDay: 8, holidays: [ROOT_HOLIDAY] }
-    },
-    {
-      name: 'no project: the holidays of the root department',
-      projects: [],
-      rootHolidays: [ROOT_HOLIDAY],
-      expected: { weekdayMask: MONDAY_TO_FRIDAY, hoursPerDay: 8, holidays: [ROOT_HOLIDAY] }
-    },
-    {
-      name: 'no project and no root holidays',
-      projects: [],
-      expected: { weekdayMask: MONDAY_TO_FRIDAY, hoursPerDay: 8, holidays: [] }
     }
   ]
 
-  it.each(cases)('$name', ({ projects, rootHolidays, expected }) => {
-    expect(resolveWorkloadCalendar(projects, rootHolidays)).toEqual(expected)
+  it.each(cases)('$name', ({ projects, expected }) => {
+    expect(resolveWorkloadCalendar(projects[0])).toEqual(expected)
   })
 
   it('gives the calendar its own list of holidays', () => {
     const holidays = [HOLIDAY]
 
-    const result = resolveWorkloadCalendar([{ holidays }])
+    const result = resolveWorkloadCalendar({ holidays })
 
     expect(result.holidays).not.toBe(holidays)
     expect(result.holidays).toEqual(holidays)
   })
 
-  it('lowers the capacity with the holidays of the chosen project only', () => {
-    const projects: WorkloadProjectCalendar[] = [
-      { workingDaysConfig: { weekdayMask: MONDAY_TO_SATURDAY }, hoursPerDay: 6, holidays: [HOLIDAY] },
-      { hoursPerDay: 4, holidays: [holiday(2026, 12, 7), holiday(2026, 12, 9)] }
-    ]
+  it('lowers the capacity with the holidays of the chosen project', () => {
+    const project: WorkloadProjectCalendar = {
+      workingDaysConfig: { weekdayMask: MONDAY_TO_SATURDAY },
+      hoursPerDay: 6,
+      holidays: [HOLIDAY]
+    }
     const issues = [issue({ dueDate: day(2026, 11, 30) })]
 
     // Six days a week with six hours; Tuesday of week 50 is a holiday.
-    expect(capacities(run(issues, { weeks: 4 }, resolveWorkloadCalendar([projects[0]])))).toEqual([36, 30, 36, 36])
-    // Several projects: the common calendar with the holiday of the root department in week 52.
-    expect(capacities(run(issues, { weeks: 4 }, resolveWorkloadCalendar(projects, [ROOT_HOLIDAY])))).toEqual([
-      40, 40, 40, 32
-    ])
+    expect(capacities(run(issues, { weeks: 4 }, resolveWorkloadCalendar(project)))).toEqual([36, 30, 36, 36])
   })
 })
 
@@ -819,7 +799,7 @@ describe('persons', () => {
   it('accepts issues as they are stored', () => {
     // Compiles only when a stored issue carries everything the calculation reads.
     function calculateStored (issues: Issue[]): WorkloadResult {
-      return calculateWorkload(issues, calendar(), { now: NOW, timeZone: ZONE, statuses: STATUSES })
+      return calculateWorkload(issues, calendar(), { now: NOW, statuses: STATUSES })
     }
     const stored: unknown = issue({ dueDate: day(2026, 12, 4) })
 
@@ -1100,54 +1080,29 @@ describe('weeks of the result', () => {
   })
 })
 
-describe('time zones', () => {
-  const ZONES = [
-    'UTC',
-    'Europe/Vienna',
-    'America/Los_Angeles',
-    'Pacific/Pago_Pago',
-    'America/St_Johns',
-    'Asia/Kolkata',
-    'Australia/Adelaide',
-    'Pacific/Auckland',
-    'Pacific/Kiritimati'
-  ]
-
-  interface ZoneCase {
-    name: string
-    timeZone: string
-    now: number
-    dueDate: number
-    labels: string[]
-    planned: number[]
-  }
-
-  it.each(ZONES)('a stored day is in the same week in %s', (timeZone) => {
-    const result = run([issue({ dueDate: day(2026, 12, 8) })], { timeZone })
+describe('local calendar days', () => {
+  it('keeps a stored day in its week', () => {
+    const result = run([issue({ dueDate: day(2026, 12, 8) })])
 
     expect(labels(result)).toEqual(['2026-W49', '2026-W50', '2026-W51'])
     expect(planned(result)).toEqual([0, 10, 0])
   })
 
-  it.each(ZONES)('the days the date picker stores for Sunday and Monday lie in their weeks in %s', (timeZone) => {
-    // The picker stores 12:00 UTC of the day. From UTC+12 on this is the next local day, so there it stores 12:00 UTC
-    // of the day before, which is shown as the chosen day.
-    const ahead = timeZone === 'Pacific/Auckland' || timeZone === 'Pacific/Kiritimati' ? 1 : 0
+  it('puts the Sunday and Monday days of the date picker in their own weeks', () => {
     const issues = [
-      issue({ dueDate: day(2026, 12, 6 - ahead) }),
-      issue({ assignee: BEN, dueDate: day(2026, 12, 7 - ahead) })
+      issue({ dueDate: day(2026, 12, 6) }),
+      issue({ assignee: BEN, dueDate: day(2026, 12, 7) })
     ]
-    const result = run(issues, { timeZone })
+    const result = run(issues)
 
     expect(planned(result)).toEqual([10, 0, 0])
     expect(planned(result, BEN)).toEqual([0, 10, 0])
   })
 
   describe('days as the Gantt stores them', () => {
-    // The Gantt counts in days at 0:00 UTC and stores the days of a bar that way. West of UTC, 0:00 UTC is the
-    // evening before, so the local day of such a value would be one day early. It is the day of the Gantt in
-    // every zone.
-    it.each(ZONES)('a one-day bar dragged onto Monday of week 50 is in week 50 in %s', (timeZone) => {
+    // The Gantt counts in days at 0:00 UTC and stores the days of a bar that way. It is the day of the Gantt rather
+    // than the previous local day.
+    it('puts a one-day bar dragged onto Monday of week 50 in week 50', () => {
       // The bar lies on Wednesday of week 49 and moves five days. The Gantt stores the days of the preview as they are.
       const wednesday = ganttDay(2026, 12, 2)
       const timeScale = createTimeScale('week', wednesday)
@@ -1165,9 +1120,7 @@ describe('time zones', () => {
       )
       const moved = reduce(pressed, { type: 'mousemove', cursorX: 200 + 5 * timeScale.pxPerDay }, timeScale)
       if (moved.kind !== 'dragging-body') throw new Error('the drag did not start')
-      const result = run([issue({ estimation: 8, startDate: moved.previewStart, dueDate: moved.previewEnd })], {
-        timeZone
-      })
+      const result = run([issue({ estimation: 8, startDate: moved.previewStart, dueDate: moved.previewEnd })])
 
       expect(planned(result)).toEqual([0, 8, 0])
     })
@@ -1217,96 +1170,35 @@ describe('time zones', () => {
       { name: 'due on Monday of the next week', dueDate: ganttDay(2026, 12, 7), planned: [0, 10, 0] }
     ]
 
-    describe.each(ZONES)('in %s', (timeZone) => {
-      it.each(cases)('$name', ({ startDate, dueDate, planned: expected }) => {
-        const result = run([issue({ startDate, dueDate })], { timeZone })
+    it.each(cases)('$name', ({ startDate, dueDate, planned: expected }) => {
+      const result = run([issue({ startDate, dueDate })])
 
-        expect(planned(result)).toEqual(expected)
-      })
+      expect(planned(result)).toEqual(expected)
     })
 
-    it('counts a time of day by its local day, also one hour after a day of the Gantt', () => {
-      // Monday of week 50 at 1:00 UTC is still Sunday in Los Angeles.
-      const issues = [
-        issue({ startDate: ganttDay(2026, 12, 7), dueDate: ganttDay(2026, 12, 7) }),
-        issue({ assignee: BEN, dueDate: Date.UTC(2026, 11, 7, 1) })
-      ]
-      const result = run(issues, { timeZone: 'America/Los_Angeles' })
-
-      expect(planned(result)).toEqual([0, 10, 0])
-      expect(planned(result, BEN)).toEqual([10, 0, 0])
-    })
   })
 
-  const stampCases: ZoneCase[] = [
-    {
-      name: 'UTC',
-      timeZone: 'UTC',
-      now: NOW,
-      dueDate: Date.UTC(2026, 11, 6, 23, 30),
-      labels: ['2026-W49', '2026-W50', '2026-W51'],
-      planned: [10, 0, 0]
-    },
-    {
-      name: 'seven and a half hours behind',
-      timeZone: 'America/Los_Angeles',
-      now: NOW,
-      dueDate: Date.UTC(2026, 11, 6, 23, 30),
-      labels: ['2026-W49', '2026-W50', '2026-W51'],
-      planned: [10, 0, 0]
-    },
-    {
-      name: 'one hour ahead',
-      timeZone: 'Europe/Vienna',
-      now: NOW,
-      dueDate: Date.UTC(2026, 11, 6, 23, 30),
-      labels: ['2026-W49', '2026-W50', '2026-W51'],
-      planned: [0, 10, 0]
-    },
-    {
-      name: 'thirteen hours ahead',
-      timeZone: 'Pacific/Auckland',
-      now: NOW,
-      dueDate: Date.UTC(2026, 11, 6, 23, 30),
-      labels: ['2026-W49', '2026-W50', '2026-W51'],
-      planned: [0, 10, 0]
-    }
-  ]
+  it('counts a timestamp by its local calendar day', () => {
+    // Sunday 23:30 UTC is Monday 0:30 in the local Vienna timezone.
+    const result = run([issue({ dueDate: Date.UTC(2026, 11, 6, 23, 30) })])
 
-  it.each(stampCases)(
-    'a timestamp with a time counts by its day in its zone, $name',
-    ({ timeZone, now, dueDate, labels: expectedLabels, planned: expected }) => {
-      const result = run([issue({ dueDate })], { timeZone, now })
+    expect(labels(result)).toEqual(['2026-W49', '2026-W50', '2026-W51'])
+    expect(planned(result)).toEqual([0, 10, 0])
+  })
 
-      expect(labels(result)).toEqual(expectedLabels)
-      expect(planned(result)).toEqual(expected)
-    }
-  )
+  it('uses the local week of now across a day boundary', () => {
+    // Sunday 23:30 UTC is already Monday locally, so the due day is in the current week.
+    const result = run([issue({ dueDate: day(2026, 12, 7) })], { now: Date.UTC(2026, 11, 6, 23, 30) })
 
-  it.each([
-    {
-      name: 'one hour ahead',
-      timeZone: 'Europe/Vienna',
-      labels: ['2026-W50', '2026-W51', '2026-W52'],
-      planned: [10, 0, 0]
-    },
-    { name: 'at UTC', timeZone: 'UTC', labels: ['2026-W49', '2026-W50', '2026-W51'], planned: [0, 10, 0] }
-  ])(
-    'the current week is the week of now in its zone, $name',
-    ({ timeZone, labels: expectedLabels, planned: expected }) => {
-      // Sunday 23:30 UTC is Monday 0:30 in Vienna.
-      const result = run([issue({ dueDate: day(2026, 12, 7) })], { timeZone, now: Date.UTC(2026, 11, 6, 23, 30) })
+    expect(labels(result)).toEqual(['2026-W50', '2026-W51', '2026-W52'])
+    expect(planned(result)).toEqual([10, 0, 0])
+  })
 
-      expect(labels(result)).toEqual(expectedLabels)
-      expect(planned(result)).toEqual(expected)
-    }
-  )
-
-  it('now is a local day also at 0:00 UTC, which is still Sunday in New York', () => {
+  it('uses the local day at a UTC midnight', () => {
+    // 0:00 UTC is 1:00 on the same Monday in Vienna.
     const monday = Date.UTC(2026, 11, 7)
 
-    expect(labels(run([], { now: monday, timeZone: 'America/New_York' }))[0]).toBe('2026-W49')
-    expect(labels(run([], { now: monday, timeZone: 'UTC' }))[0]).toBe('2026-W50')
+    expect(labels(run([], { now: monday }))[0]).toBe('2026-W50')
   })
 
   it.each([
@@ -1329,14 +1221,5 @@ describe('time zones', () => {
     expect(labels(run(issues, { now: before }))).toEqual(expectedLabels)
     expect(planned(run(issues, { now: before }))).toEqual([14, 0, 0])
     expect(planned(run(issues, { now: after }))).toEqual([14, 0, 0])
-    expect(planned(run(issues, { timeZone: 'UTC', now: before }))).toEqual([14, 0, 0])
-  })
-
-  it('counts in the zone of the device when no zone is given', () => {
-    const issues = [issue({ dueDate: Date.UTC(2026, 11, 6, 23, 30) })]
-    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone
-
-    expect(planned(run(issues, { timeZone: zone }))).toEqual(planned(run(issues, { timeZone: undefined })))
-    expect(labels(run(issues, { timeZone: zone }))).toEqual(labels(run(issues, { timeZone: undefined })))
   })
 })

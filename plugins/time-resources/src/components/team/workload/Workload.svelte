@@ -89,7 +89,7 @@
   // starts. There is no result while queries are waited for: incomplete sums are not shown.
   $: result =
     data.state === 'ready'
-      ? calculateWorkload(data.issues, resolveWorkloadCalendar(data.calendars, data.rootHolidays), {
+      ? calculateWorkload(data.issues, resolveWorkloadCalendar(data.calendar), {
           now: day,
           statuses: data.statuses,
           offset,
@@ -145,7 +145,7 @@
     // A list that is open shows the project it was opened for.
     endList()
     // The store asks for a project of the tracker. A project of another kind is not found and has no rows.
-    store.setProjects([project as Ref<TrackerProject>])
+    store.setProject(project as Ref<TrackerProject>)
   }
 
   /** The current date moved by whole days. */

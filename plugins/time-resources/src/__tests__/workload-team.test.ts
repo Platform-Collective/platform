@@ -145,7 +145,7 @@ it('asks only the three queries of the store for the chosen project, and ends th
     tracker.class.Issue
   ])
   expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
-    { space: { $in: [PROJECT] }, status: { $nin: [DONE] } }
+    { space: PROJECT, status: { $nin: [DONE] } }
   ])
 
   h.selectMode(team, 'agenda')

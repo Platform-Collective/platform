@@ -89,7 +89,7 @@ it('asks only the three queries of the data store, for the chosen project', asyn
   expect(h.server.asked(h.viewer, tracker.class.Project)).toEqual([])
   expect(h.server.asked(h.viewer, tracker.class.IssueStatus)).toEqual([])
   expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
-    { space: { $in: [PROJECT] }, status: { $nin: [DONE] } }
+    { space: PROJECT, status: { $nin: [DONE] } }
   ])
 })
 
@@ -127,7 +127,7 @@ it('waits for the shared statuses instead of asking for every issue', async () =
   await h.settle()
   expect(h.rows(view)).toEqual(ROWS)
   expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
-    { space: { $in: [PROJECT] }, status: { $nin: [DONE] } }
+    { space: PROJECT, status: { $nin: [DONE] } }
   ])
 })
 
@@ -359,7 +359,7 @@ it('loads another project when the space changes and ends the list of the earlie
   expect(h.server.asked(h.viewer, tracker.class.Project)).toEqual([])
   // The shared active projects do not include a project the viewer cannot read, so no issue is asked for.
   expect(h.server.asked(h.viewer, tracker.class.Issue)).toEqual([
-    { space: { $in: [PROJECT] }, status: { $nin: [DONE] } }
+    { space: PROJECT, status: { $nin: [DONE] } }
   ])
   expect(h.texts(view, '[data-id="workload-empty"]')).toEqual(['No workload to show'])
 })

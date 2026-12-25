@@ -67,8 +67,6 @@ export interface WorkloadOptions {
   now: Timestamp
   /** Known statuses by id. An issue counts while the category of its status is neither "won" nor "lost". */
   statuses: ReadonlyMap<Ref<IssueStatus>, Pick<Status, 'category'>>
-  /** Time zone (IANA name) the days are counted in. The zone of the device when missing. */
-  timeZone?: string
   /** First week of the result, in weeks from the current week; negative before it. 0 when missing. */
   offset?: number
   /** Number of weeks of the result. 6 when missing. */
@@ -123,24 +121,16 @@ export interface WorkloadResult {
   rows: WorkloadRow[]
 }
 
-/**
- * Calendar of the calculation. Exactly one project brings its own working days, its hours per day and its holidays.
- * With several projects, or none, the calendar is Monday to Friday with 8 hours and the holidays of the root
- * department.
- */
-export function resolveWorkloadCalendar (
-  projects: readonly WorkloadProjectCalendar[],
-  rootHolidays: readonly number[] = []
-): WorkloadCalendar {
-  const project = projects.length === 1 ? projects[0] : undefined
-  const hoursPerDay = project?.hoursPerDay
+/** Calendar of the one project in view. */
+export function resolveWorkloadCalendar (project: WorkloadProjectCalendar): WorkloadCalendar {
+  const hoursPerDay = project.hoursPerDay
   return {
-    weekdayMask: project?.workingDaysConfig?.weekdayMask ?? DEFAULT_WEEKDAY_MASK,
+    weekdayMask: project.workingDaysConfig?.weekdayMask ?? DEFAULT_WEEKDAY_MASK,
     hoursPerDay:
       hoursPerDay !== null && hoursPerDay !== undefined && hoursPerDay > 0 && hoursPerDay <= HOURS_PER_DAY_MAX
         ? hoursPerDay
         : DEFAULT_HOURS_PER_DAY,
-    holidays: [...(project?.holidays ?? rootHolidays)]
+    holidays: [...project.holidays]
   }
 }
 
@@ -150,33 +140,21 @@ export function workloadLevel (plannedHours: number, capacityHours: number): Wor
   return plannedHours - capacityHours > HOUR_EPSILON ? 'overloaded' : 'normal'
 }
 
-const dayFormatters = new Map<string, Intl.DateTimeFormat>()
-
-/** The local day of an instant in the time zone, as UTC midnight of that calendar day. */
-function localDay (time: Timestamp, timeZone: string | undefined): number {
+/** The local day of an instant, as UTC midnight of that calendar day. */
+function localDay (time: Timestamp): number {
   const date = new Date(time)
-  if (timeZone === undefined) return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-  let formatter = dayFormatters.get(timeZone)
-  if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' })
-    dayFormatters.set(timeZone, formatter)
-  }
-  const parts: Record<string, number> = {}
-  for (const part of formatter.formatToParts(date)) {
-    if (part.type !== 'literal') parts[part.type] = Number(part.value)
-  }
-  return Date.UTC(parts.year, parts.month - 1, parts.day)
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
 /**
  * Calendar day of a date field, as UTC midnight of that day; missing when the issue has no such date.
  *
  * The Gantt stores the days of a bar as 0:00 UTC and shows them as this day, so they are this day in every time
- * zone. Any other timestamp, also a date of the date picker, has the day it falls on in the time zone.
+ * zone. Any other timestamp, also a date of the date picker, has the day it falls on locally.
  */
-function dateDay (time: Timestamp | null | undefined, timeZone: string | undefined): number | undefined {
+function dateDay (time: Timestamp | null | undefined): number | undefined {
   if (time === null || time === undefined) return undefined
-  return time % DAY_MS === 0 ? time : localDay(time, timeZone)
+  return time % DAY_MS === 0 ? time : localDay(time)
 }
 
 /** Monday of the week of a calendar day. */
@@ -335,7 +313,7 @@ export function calculateWorkload (
 ): WorkloadResult {
   const offset = options.offset ?? 0
   const count = options.weeks ?? DEFAULT_WEEKS
-  const current = weekStart(localDay(options.now, options.timeZone))
+  const current = weekStart(localDay(options.now))
   const first = current + offset * WEEK_MS
   const workingDays = workingDaysOf(calendar)
   const weeks: WorkloadWeek[] = []
@@ -371,8 +349,8 @@ export function calculateWorkload (
     }
     const hours = remainingHours(issue)
     if (hours === 0) continue
-    const start = dateDay(issue.startDate, options.timeZone)
-    const due = dateDay(issue.dueDate, options.timeZone)
+    const start = dateDay(issue.startDate)
+    const due = dateDay(issue.dueDate)
     if (start !== undefined || due !== undefined) spreadHours(shares, context, issue._id, hours, start, due)
   }
 
