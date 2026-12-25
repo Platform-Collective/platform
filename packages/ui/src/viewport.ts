@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EPL-2.0
+import { get } from 'svelte/store'
 import type { Writable } from 'svelte/store'
 import type { DeviceOptions } from './types'
 
@@ -35,7 +36,7 @@ export function observeViewport (win: Window, deviceOptionsStore: Writable<Devic
   let layoutHeight = 0
   let keyboardResize = false
 
-  const hasTouch = (): boolean => win.navigator.maxTouchPoints > 0 || pointer?.matches === true
+  const hasTouch = (): boolean => win.navigator.maxTouchPoints > 0 || (pointer?.matches ?? false)
 
   const publish = (): void => {
     const next: ViewportState = {
@@ -46,19 +47,18 @@ export function observeViewport (win: Window, deviceOptionsStore: Writable<Devic
       scale: visual?.scale ?? 1,
       keyboardBaseline: layoutHeight
     }
-    deviceOptionsStore.update((current) => {
-      if (
-        current.visibleWidth === next.visibleWidth &&
-        current.visibleHeight === next.visibleHeight &&
-        current.offsetTop === next.offsetTop &&
-        current.offsetLeft === next.offsetLeft &&
-        current.scale === next.scale &&
-        current.keyboardBaseline === next.keyboardBaseline
-      ) {
-        return current
-      }
-      return { ...current, ...next }
-    })
+    const current = get(deviceOptionsStore)
+    if (
+      current.visibleWidth === next.visibleWidth &&
+      current.visibleHeight === next.visibleHeight &&
+      current.offsetTop === next.offsetTop &&
+      current.offsetLeft === next.offsetLeft &&
+      current.scale === next.scale &&
+      current.keyboardBaseline === next.keyboardBaseline
+    ) {
+      return
+    }
+    deviceOptionsStore.set({ ...current, ...next })
   }
 
   const measure = (rotated = false): void => {
@@ -88,7 +88,10 @@ export function observeViewport (win: Window, deviceOptionsStore: Writable<Devic
   visual?.addEventListener('scroll', publish)
   pointer?.addEventListener('change', resize)
   measure()
+  let disposed = false
   return () => {
+    if (disposed) return
+    disposed = true
     win.removeEventListener('resize', resize)
     win.removeEventListener('orientationchange', rotate)
     visual?.removeEventListener('resize', publish)
