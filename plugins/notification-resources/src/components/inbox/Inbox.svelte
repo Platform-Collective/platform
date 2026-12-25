@@ -149,7 +149,8 @@
     }
   }
 
-  $: filteredData = filterData(filter, selectedTabId, inboxData)
+  $: filteredData = filterData(filter, selectedTabId, inboxData, $contextByIdStore, selectedContext?._id)
+  $: filteredContexts = filter === 'all' && selectedTabId === allTab.id ? undefined : [...filteredData.keys()]
 
   const unsubscribeLoc = locationStore.subscribe((newLocation) => {
     void syncLocation(newLocation)
@@ -327,7 +328,9 @@
   function filterData(
     filter: InboxNotificationsFilter,
     selectedTabId: string | number,
-    inboxData: InboxData
+    inboxData: InboxData,
+    contextById: ReadonlyMap<Ref<DocNotifyContext>, DocNotifyContext>,
+    selectedId: Ref<DocNotifyContext> | undefined
   ): InboxData {
     if (selectedTabId === allTab.id && filter === 'all') {
       return inboxData
@@ -336,7 +339,7 @@
     const result = new Map()
 
     for (const [key, notifications] of inboxData) {
-      if (filter === 'unread' && key !== selectedContext?._id && !notifications.some(({ isViewed }) => !isViewed)) {
+      if (filter === 'unread' && key !== selectedId && !notifications.some(({ isViewed }) => !isViewed)) {
         continue
       }
 
@@ -349,7 +352,7 @@
         continue
       }
 
-      const context = $contextByIdStore.get(key)
+      const context = contextById.get(key)
 
       if (context === undefined) {
         continue
@@ -450,7 +453,9 @@
           <span class="overflow-label"><Label label={notification.string.Inbox} /></span>
           <div class="flex-row-center flex-gap-2">
             <SettingsButton {items} />
-            <InboxMenuButton />
+            {#if !showArchive}
+              <InboxMenuButton {filteredContexts} />
+            {/if}
           </div>
         </div>
 

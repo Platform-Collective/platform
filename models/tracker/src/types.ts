@@ -141,6 +141,10 @@ export class TProject extends TTaskProject implements Project {
   @Prop(TypeRef(contact.mixin.Employee), tracker.string.DefaultAssignee)
   defaultAssignee!: Ref<Employee>
 
+  @Prop(TypeRecord(), tracker.string.Assignee)
+  @Hidden()
+  issueFieldRequirements?: Record<string, boolean>
+
   declare defaultTimeReportDay: TimeReportDayType
 
   @Prop(Collection(tracker.class.RelatedIssueTarget), tracker.string.RelatedIssues)
