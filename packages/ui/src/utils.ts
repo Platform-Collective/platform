@@ -164,7 +164,6 @@ let pointer: PointerPosition | undefined
 let waitingHover: (PointerPosition & { node: Node, op: () => void, diff: number }) | undefined
 // The element that was served last, and where: its other enter events of the same move are repeats.
 let servedHover: (PointerPosition & { node: EventTarget | null }) | undefined
-let trackingPointer = false
 // The wheel moves the content for the pointer: the element that comes under it is meant, as with a move.
 let scrolledByWheel = false
 
@@ -185,6 +184,28 @@ function trackPointer (evt: MouseEvent): void {
   }
 }
 
+// From the start of the page: the first element that the pointer enters needs the place before it, too.
+if (typeof window !== 'undefined') {
+  const options = { capture: true, passive: true }
+  window.addEventListener('mousemove', trackPointer, options)
+  window.addEventListener(
+    'wheel',
+    () => {
+      scrolledByWheel = true
+    },
+    options
+  )
+  for (const event of ['keydown', 'mousedown']) {
+    window.addEventListener(
+      event,
+      () => {
+        scrolledByWheel = false
+      },
+      options
+    )
+  }
+}
+
 /**
  * Wraps a handler of `mouseover` or `mouseenter`, so that it runs when the pointer moves onto the element, and not
  * when the element comes under a resting pointer, for example while the keyboard scrolls a list. In that case it
@@ -192,27 +213,6 @@ function trackPointer (evt: MouseEvent): void {
  * under the pointer counts as a move.
  */
 export function mouseAttractor (op: () => void, diff = 2): (evt: MouseEvent) => void {
-  if (!trackingPointer && typeof window !== 'undefined') {
-    trackingPointer = true
-    const options = { capture: true, passive: true }
-    window.addEventListener('mousemove', trackPointer, options)
-    window.addEventListener(
-      'wheel',
-      () => {
-        scrolledByWheel = true
-      },
-      options
-    )
-    for (const event of ['keydown', 'mousedown']) {
-      window.addEventListener(
-        event,
-        () => {
-          scrolledByWheel = false
-        },
-        options
-      )
-    }
-  }
   return (evt: MouseEvent) => {
     const { currentTarget, screenX: x, screenY: y } = evt
     if (servedHover !== undefined && servedHover.node === currentTarget && !movedFrom(servedHover, evt, 0)) return

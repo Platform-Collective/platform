@@ -15,7 +15,6 @@
 <script lang="ts">
   import { themeStore as themeOptions } from '@hcengineering/theme'
   import { afterUpdate, beforeUpdate, createEventDispatcher, onDestroy, onMount } from 'svelte'
-  import { get } from 'svelte/store'
   import { resizeObserver } from '../resize'
   import { closeTooltip, tooltipstore } from '../tooltips'
   import type { FadeOptions, ScrollParams, MouseTargetEvent } from '../types'
@@ -68,12 +67,6 @@
       if (top !== 0) divScroll.scrollBy({ top, left: 0, behavior })
       if (left !== 0 || left !== undefined) divScroll.scrollBy({ top: 0, left, behavior })
     }
-  }
-
-  // Read when needed: a subscription would update every scroller of the page with each tooltip.
-  function closeTooltipOnScroll(): void {
-    const { label, component, kind } = get(tooltipstore)
-    if (label !== undefined || (component !== undefined && kind !== 'submenu')) closeTooltip()
   }
 
   const dispatch = createEventDispatcher()
@@ -619,7 +612,12 @@
         if (onScroll) {
           onScroll({ autoScrolling: autoscroll && scrolling })
         }
-        closeTooltipOnScroll()
+        if (
+          $tooltipstore.label !== undefined ||
+          ($tooltipstore.component !== undefined && $tooltipstore.kind !== 'submenu')
+        ) {
+          closeTooltip()
+        }
         clearTimeout(scrollTimer)
         isScrolling = true
         scrollTimer = setTimeout(() => {

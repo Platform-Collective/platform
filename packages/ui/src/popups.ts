@@ -90,9 +90,7 @@ function wrapPopupCallback (
 
   return (result) => {
     void Promise.resolve()
-      .then(async () => {
-        await callback(result)
-      })
+      .then(() => callback(result))
       .catch((err) => {
         Analytics.handleError(err)
         console.error(err)
