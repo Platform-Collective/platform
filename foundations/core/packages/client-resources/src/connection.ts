@@ -70,6 +70,8 @@ const dialTimeout = 30 * SECOND
 const maxSlowDownMs = 500
 // Jitter window for reconnect resend storm.
 const reconnectJitterMs = 300
+// Jitter window for accelerating a pending reconnect when the browser returns online.
+const reconnectReturnJitterMs = 250
 // Throttle window for noisy diagnostics logs in hot paths.
 const diagLogThrottleMs = 5 * SECOND
 
@@ -88,7 +90,7 @@ class RequestPromise {
   readonly promise: Promise<any>
   resolve!: (value?: any) => void
   reject!: (reason?: any) => void
-  reconnect?: () => void
+  reconnect?: (socketId: number) => void
 
   // Required to properly handle rate limits
   sendData: () => void = () => {}
@@ -138,8 +140,16 @@ class Connection implements ClientConnection {
 
   private account: Account | undefined
 
-  private visibilityHandler?: () => void
+  private visibilityHandler?: (event: Event) => void
+  private resumeHandler?: () => void
+  private onlineHandler?: () => void
+  private freezeHandler?: () => void
+  private pageShowHandler?: (event: PageTransitionEvent) => void
   private visibilityProbe?: ReturnType<typeof setTimeout>
+  private hiddenAt: number | undefined
+  private recovery: 'idle' | 'pending' | 'started' = 'idle'
+  // Set while a recovery that began offline has not reached the server or seen the browser return online.
+  private offlineRecovery = false
   private lastReconnectAt: number = 0
   private lastVisibilityLogAt: number = 0
 
@@ -186,45 +196,165 @@ class Connection implements ClientConnection {
     this.scheduleOpen(this.ctx, false)
   }
 
+  private clearVisibilityProbe (): void {
+    clearTimeout(this.visibilityProbe)
+    this.visibilityProbe = undefined
+  }
+
+  private isBrowserOffline (): boolean {
+    if (typeof navigator === 'undefined') return false
+    const browserNavigator: Partial<Navigator> = navigator
+    return browserNavigator.onLine === false
+  }
+
+  private startDialTimer (): void {
+    this.dialTimer = setTimeout(() => {
+      this.dialTimer = undefined
+      if (!this.closed) {
+        // The callback can reload the page. Hold it during an outage, the next dial starts another deadline.
+        if (!this.offlineRecovery || !this.isBrowserOffline()) {
+          void this.opt?.onDialTimeout?.()?.catch((err) => {
+            this.ctx.error('failed to handle dial timeout', { err })
+          })
+        }
+        this.scheduleOpen(this.ctx, true)
+      }
+    }, dialTimeout)
+  }
+
+  private probeOpenSocket (): void {
+    // Let an in-flight handshake finish on its own and keep the deadline of a running probe.
+    if (!this.isConnected() || this.visibilityProbe !== undefined) return
+
+    const now = platformNow()
+    const sinceLastPong = now - this.pingResponse
+    const pendingCount = this.requests.size
+    if (now - this.lastVisibilityLogAt > diagLogThrottleMs) {
+      this.lastVisibilityLogAt = now
+      console.log('[conn] visibility=visible', {
+        readyState: this.websocket?.readyState,
+        pendingCount,
+        sinceLastPong,
+        helloReceived: this.helloReceived,
+        workspace: this.workspace
+      })
+    }
+    // Give a healthy open socket a full heartbeat interval to answer the probe.
+    const probeStart = now
+    const probeSocket = this.websocket
+    void this.sendRequest({ method: pingConst, params: [], once: true }).catch(() => {})
+    this.visibilityProbe = setTimeout(() => {
+      this.visibilityProbe = undefined
+      if (this.closed || this.upgrading || this.websocket !== probeSocket || document.visibilityState !== 'visible') {
+        return
+      }
+      if (this.pingResponse < probeStart) {
+        console.log('[conn] visibility probe timeout -> force reconnect', {
+          probeTimeout: pingTimeout,
+          pendingCount: this.requests.size
+        })
+        // This replacement completes the interruption, so a later online event must not replace it again.
+        this.hiddenAt = undefined
+        if (this.recovery === 'pending') this.recovery = 'started'
+        this.offlineRecovery = this.isBrowserOffline()
+        this.scheduleOpen(this.ctx, true)
+      }
+    }, pingTimeout)
+  }
+
   private installVisibilityHandler (): void {
     if (typeof document === 'undefined') return
-    this.visibilityHandler = () => {
-      clearTimeout(this.visibilityProbe)
-      this.visibilityProbe = undefined
-      if (this.closed || document.visibilityState !== 'visible' || !this.isConnected() || this.upgrading) return
-      const sinceLastPong = platformNow() - this.pingResponse
-      const pendingCount = this.requests.size
-      const readyState = this.websocket?.readyState
-      const now = platformNow()
-      if (now - this.lastVisibilityLogAt > diagLogThrottleMs) {
-        this.lastVisibilityLogAt = now
-        console.log('[conn] visibility=visible', {
-          readyState,
-          pendingCount,
-          sinceLastPong,
-          helloReceived: this.helloReceived,
-          workspace: this.workspace
-        })
+    this.resumeHandler = () => {
+      if (this.closed || document.visibilityState !== 'visible' || this.upgrading) return
+      if (this.isBrowserOffline()) {
+        // `onLine` is only a hint and can be wrong, so check an open socket instead of trusting it.
+        if (this.isConnected()) this.probeOpenSocket()
+        else this.clearVisibilityProbe()
+        return
       }
-      // Let the pending dial finish on its own and give an open socket a full heartbeat interval.
-      const probeStart = platformNow()
-      const probeSocket = this.websocket
-      void this.sendRequest({ method: pingConst, params: [], once: true }).catch(() => {})
-      this.visibilityProbe = setTimeout(() => {
-        this.visibilityProbe = undefined
-        if (this.closed || this.upgrading || this.websocket !== probeSocket || document.visibilityState !== 'visible') {
-          return
-        }
-        if (this.pingResponse < probeStart) {
-          console.log('[conn] visibility probe timeout -> force reconnect', {
-            probeTimeout: pingTimeout,
-            pendingCount: this.requests.size
-          })
-          this.scheduleOpen(this.ctx, true)
-        }
-      }, pingTimeout)
+
+      const now = platformNow()
+      const wasHidden = this.hiddenAt !== undefined
+      const hiddenFor = this.hiddenAt === undefined ? 0 : now - this.hiddenAt
+      this.hiddenAt = undefined
+      const staleFor = now - this.pingResponse
+      const suspended =
+        this.recovery === 'pending' || (wasHidden && hiddenFor >= pingTimeout && staleFor >= pingTimeout)
+      const missedHeartbeats = !wasHidden && this.helloReceived && staleFor >= pingTimeout * 2
+      if (suspended) {
+        this.recovery = 'started'
+        this.scheduleOpen(this.ctx, true)
+        return
+      }
+      if (missedHeartbeats && this.openAction === undefined) {
+        this.scheduleOpen(this.ctx, true)
+        return
+      }
+      const readyState = this.websocket?.readyState
+      if (readyState === undefined) {
+        this.scheduleOpen(this.ctx, false)
+        return
+      }
+      if (readyState === ClientSocketReadyState.CLOSING || readyState === ClientSocketReadyState.CLOSED) {
+        this.scheduleOpen(this.ctx, true)
+        return
+      }
+      this.probeOpenSocket()
+    }
+    this.visibilityHandler = (event) => {
+      if (event.type === 'pagehide' || document.visibilityState === 'hidden') {
+        if (this.recovery === 'started') this.recovery = 'idle'
+        this.hiddenAt ??= platformNow()
+        this.clearVisibilityProbe()
+        return
+      }
+      this.resumeHandler?.()
     }
     document.addEventListener('visibilitychange', this.visibilityHandler)
+    document.addEventListener('resume', this.resumeHandler)
+    this.freezeHandler = () => {
+      this.recovery = 'pending'
+      this.clearVisibilityProbe()
+    }
+    document.addEventListener('freeze', this.freezeHandler)
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.visibilityHandler)
+      window.addEventListener('focus', this.resumeHandler)
+      this.onlineHandler = () => {
+        if (this.offlineRecovery) {
+          this.offlineRecovery = false
+          // Dials that failed during the outage must not use up the deadline for reaching the endpoint online.
+          if (this.dialTimer !== undefined) {
+            clearTimeout(this.dialTimer)
+            this.startDialTimer()
+          }
+        }
+        if (
+          !this.closed &&
+          !this.upgrading &&
+          document.visibilityState === 'visible' &&
+          this.websocket === null &&
+          this.openAction !== undefined
+        ) {
+          clearTimeout(this.openAction)
+          this.openAction = undefined
+          this.scheduleOpen(this.ctx, false, Math.floor(Math.random() * reconnectReturnJitterMs))
+          // This dial completes the recovery, so a forced reconnect must not push it back to the full backoff.
+          this.hiddenAt = undefined
+          if (this.recovery === 'pending') this.recovery = 'started'
+          return
+        }
+        this.resumeHandler?.()
+      }
+      window.addEventListener('online', this.onlineHandler)
+      this.pageShowHandler = (event) => {
+        // A visibility change or resume can start recovery before pageshow arrives.
+        if (!event.persisted || this.recovery === 'started') return
+        this.recovery = 'pending'
+        this.resumeHandler?.()
+      }
+      window.addEventListener('pageshow', this.pageShowHandler)
+    }
   }
 
   pushHandler (handler: TxHandler): void {
@@ -299,12 +429,26 @@ class Connection implements ClientConnection {
     this.closed = true
     clearTimeout(this.openAction)
     clearTimeout(this.dialTimer)
-    clearTimeout(this.visibilityProbe)
+    this.clearVisibilityProbe()
     clearInterval(this.interval)
-    if (this.visibilityHandler !== undefined && typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', this.visibilityHandler)
-      this.visibilityHandler = undefined
+    if (typeof document !== 'undefined') {
+      if (this.visibilityHandler !== undefined) {
+        document.removeEventListener('visibilitychange', this.visibilityHandler)
+      }
+      if (this.resumeHandler !== undefined) document.removeEventListener('resume', this.resumeHandler)
+      if (this.freezeHandler !== undefined) document.removeEventListener('freeze', this.freezeHandler)
     }
+    if (typeof window !== 'undefined') {
+      if (this.visibilityHandler !== undefined) window.removeEventListener('pagehide', this.visibilityHandler)
+      if (this.resumeHandler !== undefined) window.removeEventListener('focus', this.resumeHandler)
+      if (this.onlineHandler !== undefined) window.removeEventListener('online', this.onlineHandler)
+      if (this.pageShowHandler !== undefined) window.removeEventListener('pageshow', this.pageShowHandler)
+    }
+    this.visibilityHandler = undefined
+    this.resumeHandler = undefined
+    this.onlineHandler = undefined
+    this.freezeHandler = undefined
+    this.pageShowHandler = undefined
     for (const handler of this.onConnectHandlers) {
       handler.reject(new Error('Connection closed'))
     }
@@ -344,15 +488,17 @@ class Connection implements ClientConnection {
     )
   }
 
-  scheduleOpen (ctx: MeasureContext, force: boolean): void {
+  scheduleOpen (ctx: MeasureContext, force: boolean, openDelay?: number): void {
     if (force) {
-      clearTimeout(this.visibilityProbe)
-      this.visibilityProbe = undefined
+      // A replacement starts a new dial deadline. Ordinary retries share the current one.
+      clearTimeout(this.dialTimer)
+      this.dialTimer = undefined
+      this.clearVisibilityProbe()
       ctx.withSync('close-ws', {}, () => {
-        if (this.websocket !== null) {
-          this.websocket.close()
-          this.websocket = null
-        }
+        const websocket = this.websocket
+        this.websocket = null
+        this.helloReceived = false
+        websocket?.close()
       })
       clearTimeout(this.openAction)
       this.openAction = undefined
@@ -362,13 +508,16 @@ class Connection implements ClientConnection {
       if (this.websocket === null) {
         const socketId = ++this.sockets
         // Re create socket in case of error, if not closed
-        if (this.delay === 0) {
+        if (this.delay === 0 && openDelay === undefined) {
           this.openConnection(ctx, socketId)
         } else {
-          this.openAction = setTimeout(() => {
-            this.openAction = undefined
-            this.openConnection(ctx, socketId)
-          }, this.delay * 1000)
+          this.openAction = setTimeout(
+            () => {
+              this.openAction = undefined
+              this.openConnection(ctx, socketId)
+            },
+            openDelay ?? this.delay * 1000
+          )
         }
       }
     }
@@ -425,7 +574,8 @@ class Connection implements ClientConnection {
       }
 
       if (resp.id !== undefined) {
-        const promise = this.requests.get(resp.id)
+        const id = resp.id
+        const promise = this.requests.get(id)
 
         // Support rate limits
         if (resp.rateLimit !== undefined) {
@@ -433,7 +583,9 @@ class Connection implements ClientConnection {
           if (remaining === 0) {
             void new Promise((resolve) => setTimeout(resolve, retryAfter ?? 1)).then(() => {
               // Retry after a while, so rate limits allow to call more.
-              promise?.sendData()
+              if (!this.closed && socketId === this.sockets && this.requests.get(id) === promise) {
+                promise?.sendData()
+              }
             })
             return
           }
@@ -478,6 +630,7 @@ class Connection implements ClientConnection {
         }
         this.account = helloResp.account
         this.helloReceived = true
+        this.offlineRecovery = false
         if (this.upgrading) {
           // We need to call upgrade since connection is upgraded
           this.opt?.onUpgrade?.()
@@ -501,15 +654,8 @@ class Connection implements ClientConnection {
           })
         }
         // Jitter resend to avoid burst on recovered slow mobile networks.
-        for (const v of pendingReqs) {
-          const delay = Math.floor(Math.random() * reconnectJitterMs)
-          if (delay === 0) {
-            v.reconnect?.()
-          } else {
-            setTimeout(() => {
-              if (!this.closed) v.reconnect?.()
-            }, delay)
-          }
+        for (const request of pendingReqs) {
+          request.reconnect?.(socketId)
         }
 
         void this.onConnect?.(
@@ -672,17 +818,7 @@ class Connection implements ClientConnection {
       return
     }
     this.websocket = wsocket
-    if (this.dialTimer === undefined) {
-      this.dialTimer = setTimeout(() => {
-        this.dialTimer = undefined
-        if (!this.closed) {
-          void this.opt?.onDialTimeout?.()?.catch((err) => {
-            this.ctx.error('failed to handle dial timeout', { err })
-          })
-          this.scheduleOpen(this.ctx, true)
-        }
-      }, dialTimeout)
-    }
+    if (this.dialTimer === undefined) this.startDialTimer()
 
     wsocket.onmessage = (event: MessageEvent) => {
       if (this.closed) {
@@ -708,6 +844,7 @@ class Connection implements ClientConnection {
         void event.data
           .arrayBuffer()
           .then((data) => {
+            if (this.closed || this.websocket !== wsocket || socketId !== this.sockets) return
             if (this.checkArrayBufferPing(data, wsocket)) {
               // Support ping/pong
               return
@@ -773,7 +910,10 @@ class Connection implements ClientConnection {
         pendingCount: this.requests.size,
         workspace: this.workspace
       })
-      this.scheduleOpen(this.ctx, true)
+      this.clearVisibilityProbe()
+      this.websocket = null
+      this.helloReceived = false
+      this.scheduleOpen(this.ctx, false)
     }
     wsocket.onopen = () => {
       if (this.websocket !== wsocket) {
@@ -856,8 +996,10 @@ class Connection implements ClientConnection {
         if (data.method !== pingConst) {
           this.requests.set(id, promise)
         }
+        let lastReplaySocketId: number | undefined
         promise.sendData = (): void => {
-          if (this.websocket?.readyState === ClientSocketReadyState.OPEN) {
+          if (this.isConnected()) {
+            lastReplaySocketId = this.sockets
             promise.startTime = platformNow()
 
             if (data.method !== pingConst) {
@@ -879,13 +1021,26 @@ class Connection implements ClientConnection {
           }
         }
         if (data.allowReconnect ?? true) {
-          promise.reconnect = () => {
-            setTimeout(async () => {
-              // In case we don't have response yet.
-              if (this.requests.has(id) && ((await data.retry?.()) ?? true)) {
-                promise.sendData()
-              }
-            }, 50)
+          promise.reconnect = (socketId) => {
+            if (lastReplaySocketId === socketId) return
+            lastReplaySocketId = socketId
+            const isCurrent = (): boolean =>
+              !this.closed && socketId === this.sockets && this.isConnected() && this.requests.get(id) === promise
+            setTimeout(
+              async () => {
+                if (!isCurrent()) return
+                try {
+                  const retry = (await data.retry?.()) ?? true
+                  if (retry && isCurrent()) promise.sendData()
+                } catch (err) {
+                  if (isCurrent()) {
+                    this.requests.delete(id)
+                    promise.reject(err)
+                  }
+                }
+              },
+              50 + Math.floor(Math.random() * reconnectJitterMs)
+            )
           }
         }
         promise.sendData()
