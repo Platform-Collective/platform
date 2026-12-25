@@ -20,6 +20,10 @@ Changelog.
   port are explicitly allowed. Inline `data:` and `blob:` images remain supported.
 - File preview availability checkers must resolve to `true`; `undefined`, `false`, missing resources, and failures
   make that viewer unavailable and allow the next matching viewer to be selected.
+- PostgreSQL and CockroachDB: `$nin` queries on ordinary (non-array) fields, including "is not" filters, now also
+  return documents where the field is missing or `null`, as MongoDB already did. Add `null` to the list to keep
+  excluding them. Saved views and API queries that use such filters can return more results. No migration is required.
+  During a rolling upgrade, old and new servers can return different results for the same query.
 
 ## [0.7.423] - 2026-05-10
 
