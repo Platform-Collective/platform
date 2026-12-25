@@ -62,7 +62,7 @@ afterEach(() => {
 })
 
 /** The calculation of the stock for week 49 and the two weeks after. */
-function calculated(): WorkloadResult | undefined {
+function calculated (): WorkloadResult | undefined {
   return h.calc()?.calculateWorkload(h.delivered, CALENDAR, { now: NOW, statuses: STATUSES, weeks: 3 })
 }
 
@@ -70,7 +70,7 @@ function calculated(): WorkloadResult | undefined {
  * What the view hands the list for a person and a week, built as the view builds it. `stock` is what the
  * calculation counts, `issues` what it asks for the identifiers and the titles.
  */
-function listProps(
+function listProps (
   person: Ref<Person>,
   week: number,
   issues: Issue[] = h.delivered,
@@ -161,7 +161,7 @@ it('the list of a cell without hours says that nothing is planned and has no sum
 })
 
 /** An open issue of person B: one hour from the Friday of week 49 to the Tuesday of the week after. */
-function thirdOfAnHour(name: string, index: number): Issue {
+function thirdOfAnHour (name: string, index: number): Issue {
   return {
     _id: `issue-${name}` as Ref<Issue>,
     _class: tracker.class.Issue,

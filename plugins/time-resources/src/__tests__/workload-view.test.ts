@@ -57,7 +57,7 @@ afterEach(() => {
 })
 
 /** Mounts the view and lets the server answer. */
-async function shown(): Promise<ReturnType<WorkloadHarness['mountView']>> {
+async function shown (): Promise<ReturnType<WorkloadHarness['mountView']>> {
   const view = h.mountView()
   await h.settle()
   return view
@@ -431,12 +431,12 @@ const LINES_B_WEEK_49 = [
 ]
 
 /** An issue of the synthetic stock, by the name of its id: the object the server has. */
-function issueOf(name: string): Issue | undefined {
+function issueOf (name: string): Issue | undefined {
   return h.issues.find((it) => it._id === `issue-${name}`)
 }
 
 /** Opens the list of the first cell a selector matches and mounts the list, as the popup layer does. */
-async function openedList(view: Mounted | undefined, selector: string): Promise<Mounted | undefined> {
+async function openedList (view: Mounted | undefined, selector: string): Promise<Mounted | undefined> {
   h.click(view, selector)
   await h.settle()
   const list = h.mountPopup()
@@ -445,7 +445,7 @@ async function openedList(view: Mounted | undefined, selector: string): Promise<
 }
 
 /** Closes every issue of a person on the server, as somebody does while the list of a cell is open. */
-function closeIssuesOf(person: string): void {
+function closeIssuesOf (person: string): void {
   for (const issue of h.server.issues) {
     if (issue.assignee === person) issue.status = DONE
   }
@@ -569,7 +569,7 @@ describe('a list that is open while the queries answer again', () => {
 })
 
 /** Leaves one open issue on the server: person A has `hours` to do on an issue due on the Friday of a week. */
-function oneOpenIssue(hours: number, week: number): void {
+function oneOpenIssue (hours: number, week: number): void {
   const issue = issueOf('a1') as Issue
   issue.estimation = hours
   // A date without a time, as the date picker stores it. `week` counts from week 49 of 2026, the week of today.
@@ -636,7 +636,7 @@ describe('the view moves by weeks', () => {
 })
 
 /** Puts three issues of person B on the server: one hour each, over three working days of which one lies in week 49. */
-function thirdsOfAnHour(): void {
+function thirdsOfAnHour (): void {
   const base = issueOf('b1') as Issue
   h.server.issues = [
     ...h.server.issues.filter((it) => it.assignee !== PERSON_B),

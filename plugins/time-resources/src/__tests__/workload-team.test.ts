@@ -42,7 +42,7 @@ afterEach(() => {
 })
 
 /** Opens the team planner, chooses the project and a mode. */
-async function opened(mode: string): Promise<Mounted | undefined> {
+async function opened (mode: string): Promise<Mounted | undefined> {
   const team = h.mountTeam()
   await h.settle()
   h.selectProject(PROJECT)
