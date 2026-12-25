@@ -9,10 +9,7 @@ interface MountedComponent {
   $on: (event: string, callback: (event: CustomEvent) => void) => void
 }
 
-type ComponentConstructor = new (options: {
-  target: HTMLElement
-  props?: Record<string, unknown>
-}) => MountedComponent
+type ComponentConstructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => MountedComponent
 
 const { componentRuntime } = require('../../../../../../packages/ui/src/__test__/svelte-component') as {
   componentRuntime: () => {

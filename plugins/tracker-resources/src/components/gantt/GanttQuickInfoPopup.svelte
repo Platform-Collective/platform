@@ -58,12 +58,12 @@
 
   <div class="quick-info__row">
     <span class="label"><Label label={tracker.string.IssueStartDate} /></span>
-    <StartDateEditor value={issueWithLookup} width="100%" editable={editable} />
+    <StartDateEditor value={issueWithLookup} width="100%" {editable} />
   </div>
 
   <div class="quick-info__row">
     <span class="label"><Label label={tracker.string.DueDate} /></span>
-    <DueDateEditor value={issueWithLookup} width="100%" editable={editable} />
+    <DueDateEditor value={issueWithLookup} width="100%" {editable} />
   </div>
 
   <!-- The quick-info popover surfaces Status / Priority / Assignee /

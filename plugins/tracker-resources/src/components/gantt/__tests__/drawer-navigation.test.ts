@@ -38,9 +38,12 @@ function openIssue (layoutMode: 'phone' | 'desktop'): OpenIssueResult {
 it.each([
   { layoutMode: 'phone' as const, expectedDrawerOpen: false },
   { layoutMode: 'desktop' as const, expectedDrawerOpen: true }
-])('opens the issue panel in $layoutMode layout with the correct drawer state', ({ layoutMode, expectedDrawerOpen }) => {
-  const result = openIssue(layoutMode)
+])(
+  'opens the issue panel in $layoutMode layout with the correct drawer state',
+  ({ layoutMode, expectedDrawerOpen }) => {
+    const result = openIssue(layoutMode)
 
-  expect(result.panel).toEqual(['edit-issue', 'issue-1', 'issue-class', 'content'])
-  expect(result.mobileDrawerOpen).toBe(expectedDrawerOpen)
-})
+    expect(result.panel).toEqual(['edit-issue', 'issue-1', 'issue-class', 'content'])
+    expect(result.mobileDrawerOpen).toBe(expectedDrawerOpen)
+  }
+)
