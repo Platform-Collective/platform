@@ -5,7 +5,6 @@ import type { Attachment } from '@hcengineering/attachment'
 import type { Blob as PlatformBlob, Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import { draftsStore } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
-import { ReadableStream } from 'node:stream/web'
 import type { writable } from 'svelte/store'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 
@@ -68,14 +67,18 @@ const mockFetch = jest.fn(async (id: string) => {
   const file = mockStoredFiles.get(id)
   if (file === undefined) return { ok: false, body: null }
   const bytes = new Uint8Array(await readBytes(file))
+  const chunks = [bytes.subarray(0, 1), bytes.subarray(1)]
   return {
     ok: true,
-    body: new ReadableStream<Uint8Array>({
-      start (controller) {
-        controller.enqueue(bytes)
-        controller.close()
-      }
-    })
+    body: {
+      getReader: () => ({
+        read: async () => {
+          const value = chunks.shift()
+          return { done: value === undefined, value }
+        },
+        cancel: async () => {}
+      })
+    }
   }
 })
 

@@ -79,12 +79,8 @@
   let draftKey = objectId != null ? `${objectId as string}_attachments` : undefined
   $: draftKey = objectId ? `${objectId}_attachments` : undefined
 
-  const dispatch = createEventDispatcher<{
-    attach: { action: 'saved', value: number }
-    attached: Ref<Attachment>
-    detached: Ref<Attachment>
-    attachments: { size: number, values: true | Map<Ref<Attachment>, Attachment> }
-  }>()
+  // eslint-disable-next-line svelte/require-event-dispatcher-types -- Preserve the shared component's legacy event types.
+  const dispatch = createEventDispatcher()
 
   export function focus(): void {
     refInput.focus()
