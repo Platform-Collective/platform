@@ -297,6 +297,8 @@
     "AddedAsBlocking": "Marked as blocking",
 
     "IssueTemplate": "Template",
+    "TemplateDeleteEffect": "{count, plural, =1 {Delete this template from its project? It will no longer be available for new issues. Issues already created are kept.} other {Delete # selected templates from their projects? They will no longer be available for new issues. Issues already created are kept.}}",
+    "TemplateLinkedDeleteEffect": "{count, plural, =1 {Delete this template from its project? It will no longer be available for new issues. Issues already created are kept. New vacancies of a linked type will also stop creating issues from this template.} other {Delete # selected templates from their projects? They will no longer be available for new issues. Issues already created are kept. New vacancies of linked types will stop creating issues from these deleted templates.}}",
     "IssueTemplates": "Templates",
     "NewProcess": "New template",
     "SaveProcess": "Save template",
