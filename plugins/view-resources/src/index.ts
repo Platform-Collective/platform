@@ -156,7 +156,7 @@ import {
   canLeaveSpace,
   isClipboardAvailable
 } from './visibilityTester'
-export { getActions, getContextActions, invokeAction, showMenu } from './actions'
+export { filterAvailableActions, getActions, getContextActions, invokeAction, showMenu } from './actions'
 export { default as ActionButton } from './components/ActionButton.svelte'
 export { default as ActionHandler } from './components/ActionHandler.svelte'
 export { default as BaseDocPresenter } from './components/BaseDocPresenter.svelte'
@@ -230,6 +230,9 @@ export {
   setActiveViewletId,
   type LoadingProps
 } from './utils'
+export { applyColumnSettings, resizeColumn, serializeColumnSettings } from './column-settings'
+export type { ColumnSetting } from './column-settings'
+export { moveEmptyValuesLast } from './table-sorting'
 export * from './viewOptions'
 export * from './viewletContextStore'
 export { getViewletSpecialActions } from './viewletUtils'

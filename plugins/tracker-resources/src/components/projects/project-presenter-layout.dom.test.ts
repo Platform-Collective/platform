@@ -84,6 +84,16 @@ function navigatorRuntime (): ReturnType<typeof componentRuntime> {
     }
   }
 
+  runtime.modules.set(resolve(__dirname, '../../project-owners'), {
+    showProjectOwners: {
+      subscribe: (run: (value: boolean) => void): (() => void) => {
+        run(false)
+        return jest.fn()
+      }
+    },
+    watchProjectOwnersPreference: jest.fn()
+  })
+  runtime.modules.set(resolve(__dirname, 'ProjectOwners.svelte'), { default: empty })
   runtime.modules.set('@hcengineering/core', {})
   runtime.modules.set('@hcengineering/platform', { getEmbeddedLabel: (label: string) => label, getResource: jest.fn() })
   runtime.modules.set('@hcengineering/tracker', {})
