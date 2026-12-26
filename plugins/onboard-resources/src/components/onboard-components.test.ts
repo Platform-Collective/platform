@@ -14,10 +14,7 @@ interface ComponentRuntime {
   tick: () => Promise<void>
 }
 
-type ComponentConstructor = new (options: {
-  target: HTMLElement
-  props?: Record<string, unknown>
-}) => MountedComponent
+type ComponentConstructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => MountedComponent
 
 const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
   '../../../../packages/ui/src/__test__/svelte-component'
@@ -74,7 +71,8 @@ test('pressing enter in the onboarding form performs the action when the input i
   const empty = stub('empty', '')
   modules.set('@hcengineering/core', {
     // Mirrors reduceCalls: the operation is scheduled and the caller is not kept waiting.
-    reduceCalls: (operation: (...args: unknown[]) => Promise<void>) =>
+    reduceCalls:
+      (operation: (...args: unknown[]) => Promise<void>) =>
       async (...args: unknown[]) => {
         void operation(...args)
       }
@@ -116,6 +114,7 @@ test('pressing enter in the onboarding form performs the action when the input i
   const element: HTMLElement | null = document.querySelector('form')
   expect(element).not.toBeNull()
   element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  element?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   await settle()
   expect(perform).toHaveBeenCalledTimes(1)
   form.$destroy()
@@ -150,9 +149,9 @@ test('a login info request hands the onboard auth page over to the login auth pa
 })
 
 test.each([
-  [{ account: 'account-uuid', name: 'Jane' }, 'Jane'],
-  [{ account: 'account-uuid' }, undefined]
-])('the onboard user form uses only the account name as subtitle (%o)', async (account, subtitle) => {
+  { account: { account: 'account-uuid', name: 'Jane' }, subtitle: 'Jane' },
+  { account: { account: 'account-uuid' }, subtitle: undefined }
+])('the onboard user form uses only the account name as subtitle ($subtitle)', async ({ account, subtitle }) => {
   const runtime = componentRuntime()
   const { modules, evaluate, load } = runtime
   const subtitles: unknown[] = []

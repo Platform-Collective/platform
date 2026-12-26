@@ -102,6 +102,8 @@
   let inAction = false
 
   function performAction(action: Action): void {
+    if (inAction) return
+
     for (const field of fields) {
       trim(field.name)
     }
