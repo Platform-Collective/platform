@@ -38020,6 +38020,9 @@ importers:
       '@hcengineering/account-client':
         specifier: workspace:^0.7.25
         version: link:../../foundations/core/packages/account-client
+      '@hcengineering/api-client':
+        specifier: workspace:^0.7.0
+        version: link:../../foundations/core/packages/api-client
       '@hcengineering/model':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/model

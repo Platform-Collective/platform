@@ -7,6 +7,7 @@ import actionRequest, {
   type ActionRequestReminderMessage,
   type ActionRequestReminderSettings
 } from '@hcengineering/action-request'
+import { createRestTxOperations } from '@hcengineering/api-client'
 import chunter, { type ChatMessage, type ThreadMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person, type SocialIdentity } from '@hcengineering/contact'
 import core, {
@@ -17,6 +18,7 @@ import core, {
   TxOperations,
   TxProcessor,
   matchQuery,
+  systemAccount,
   systemAccountUuid,
   toFindResult,
   type Account,
@@ -37,6 +39,7 @@ import core, {
   type SessionData,
   type SpaceType,
   type Tx,
+  type TxApplyIf,
   type TxCUD,
   type TxCreateDoc,
   type TxMixin,
@@ -45,7 +48,7 @@ import core, {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import buildModel from '@hcengineering/model-all'
-import platform from '@hcengineering/platform'
+import platform, { PlatformError } from '@hcengineering/platform'
 import { randomUUID } from 'node:crypto'
 import { createMongoAdapter, createMongoTxAdapter, getMongoClient, shutdownMongo } from '@hcengineering/mongo'
 import { createPostgresAdapter, createPostgresTxAdapter } from '@hcengineering/postgres'
@@ -836,6 +839,74 @@ describe('action request notifications through the production pipeline', () => {
 
     const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
     expect(reminders.map(({ _id }) => _id)).toEqual([`actionRequestReminderInbox:${manual.id}`])
+  })
+
+  it.each([
+    { kind: 'scheduled', delay: 0, delivered: 1 },
+    { kind: 'expired', delay: 31 * 60_000, delivered: 0 },
+    { kind: 'Follow up now', delay: 31 * 60_000, delivered: 1 }
+  ])('persists $kind once through REST after a lost response', async ({ kind, delay, delivered }) => {
+    const [message] = kind === 'Follow up now' ? await followUpTimers() : await upcomingTimers()
+    const actor = { ...systemAccount, primarySocialId: core.account.System }
+    const p = current()
+    const results: Array<{ status: number, tx: TxApplyIf }> = []
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input))
+      const route = url.pathname.split('/')[3]
+      switch (route) {
+        case 'account':
+          return Response.json(actor)
+        case 'load-model':
+          return Response.json(buildModel().getTxes())
+        case 'find-all': {
+          const cls = url.searchParams.get('class') as Ref<Class<Doc>>
+          const query = JSON.parse(url.searchParams.get('query') ?? '{}') as DocumentQuery<Doc>
+          const options = JSON.parse(url.searchParams.get('options') ?? '{}') as FindOptions<Doc>
+          return Response.json(await p.findAll(ctxFor(actor), cls, query, options))
+        }
+        case 'tx': {
+          const tx = JSON.parse(String(init?.body)) as TxApplyIf
+          const ctx = ctxFor(actor)
+          try {
+            await p.tx(ctx, [tx])
+          } catch (err) {
+            if (!(err instanceof PlatformError) || err.status.code !== platform.status.BadRequest) throw err
+            results.push({ status: 400, tx })
+            return Response.json({ message: 'Invalid tx', error: err.status }, { status: 400, statusText: 'Bad Request' })
+          }
+          results.push({ status: 502, tx })
+          return new Response(null, { status: 502, statusText: 'Bad Gateway' })
+        }
+        default:
+          throw new Error(`Unexpected REST route: ${route}`)
+      }
+    })
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(message.targetDate + delay)
+    try {
+      const client = await createRestTxOperations('http://workspace.test', p.context.workspace.uuid, 'test')
+      const deliver = async (): Promise<void> => await deliverActionRequestReminder(client, message, async () => {})
+      await expect(deliver()).rejects.toBeInstanceOf(PlatformError)
+      expect(results).toHaveLength(3)
+      expect(results.map(({ status, tx }) => ({
+        status,
+        modifiedBy: tx.modifiedBy,
+        childAuthors: tx.txes.map(({ modifiedBy }) => modifiedBy)
+      }))).toEqual(Array(3).fill({
+        status: 502,
+        modifiedBy: core.account.System,
+        childAuthors: expect.arrayContaining([core.account.System])
+      }))
+      await deliver()
+      expect(results).toHaveLength(3)
+      const [request] = await p.findAll(ctxFor(actor), actionRequest.class.ActionRequest, { _id: message.requestId })
+      expect(request).toMatchObject({ reminderAttempts: 1, lastReminderAttemptOn: message.targetDate })
+      expect(request.remindersSent ?? 0).toBe(delivered)
+      const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
+      expect(reminders.map(({ _id }) => _id)).toEqual(delivered === 1 ? [`actionRequestReminderInbox:${message.id}`] : [])
+    } finally {
+      clock.mockRestore()
+      fetch.mockRestore()
+    }
   })
 
   it('recovers the manual follow-up when a later timer reaches a second worker first', async () => {
