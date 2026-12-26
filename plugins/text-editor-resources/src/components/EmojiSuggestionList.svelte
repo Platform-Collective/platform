@@ -18,6 +18,7 @@
   import { ListView, showPopup, resizeObserver, deviceOptionsStore as deviceInfo, PopupResult } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
   import DummyPopup from './DummyPopup.svelte'
+  import { getSuggestionStyle } from './suggestion-placement'
 
   export let items: ExtendedEmoji[] = []
   export let query: string = ''
@@ -87,25 +88,11 @@
   function updateStyle(): void {
     const rect = clientRect?.()
     if (popup == null || rect == null) return
-    const wDoc = $deviceInfo.docWidth
-    const hDoc = $deviceInfo.docHeight
-    let tempStyle = ''
-    if (rect.top < hDoc - rect.bottom) {
-      const maxH: number = hDoc - rect.bottom - 40 >= 320 ? 320 : hDoc - rect.bottom - 40
-      tempStyle = `top: calc(${rect.bottom}px + .75rem); max-height: ${maxH}px; `
-    } else {
-      const maxH: number = rect.top - 40 >= 320 ? 320 : rect.top - 40
-      tempStyle = `bottom: calc(${hDoc - rect.top}px + .75rem); max-height: ${maxH}px; `
-    }
-    if (rect.left + wPopup > wDoc - 16) {
-      tempStyle += 'right: 1rem;'
-    } else {
-      tempStyle += `left: ${rect.left}px;`
-    }
-    style = tempStyle
+    style = getSuggestionStyle(rect, $deviceInfo.docWidth, $deviceInfo.docHeight, wPopup, 320)
   }
 
   let style = 'visibility: hidden'
+
   let wPopup: number = 0
 </script>
 
@@ -183,7 +170,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    max-width: 20rem;
+    max-width: min(20rem, var(--suggestion-safe-width, 20rem));
     z-index: 10001;
   }
 

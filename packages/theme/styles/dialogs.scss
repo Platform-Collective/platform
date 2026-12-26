@@ -277,7 +277,13 @@
   }
   &.mobile {
     width: 90vw;
-    max-width: 90vw;
+    max-width: min(
+      90vw,
+      calc(
+        100vw - var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) -
+          var(--safe-area-inset-right, env(safe-area-inset-right, 0px))
+      )
+    );
     max-height: 90vh;
 
     @media screen and (max-width: 480px) {

@@ -28,6 +28,8 @@
   import { resizeObserver } from '../resize'
   import { closeTooltip, tooltipstore as tooltip } from '../tooltips'
   import { modalStore as modals } from '../modals'
+  import { placeSubmenu } from '../placement'
+  import { getSafeInsets } from '../safe-area'
   import type { TooltipAlignment } from '../types'
   import Component from './Component.svelte'
   import Label from './Label.svelte'
@@ -60,6 +62,7 @@
     width: string
     height: string
     maxWidth: string
+    maxHeight?: string
     transform: string
     visibility: string
     classList: string
@@ -242,24 +245,14 @@
       if ($tooltip.element) {
         rect = $tooltip.element.getBoundingClientRect()
         const rectP = tooltipHTML.getBoundingClientRect()
-        const dirH =
-          docWidth - rect.right - rectP.width - 16 > 0 ? 'right' : rect.left > docWidth - rect.right ? 'left' : 'right'
-        const dirV =
-          docHeight - rect.top - rectP.height - 16 > 0
-            ? 'bottom'
-            : rect.bottom > docHeight - rect.top
-              ? 'top'
-              : 'bottom'
-        if (dirH === 'right') {
-          options.left = rect.right - 4 + 'px'
-        } else {
-          options.right = docWidth - rect.left - 4 + 'px'
-        }
-        if (dirV === 'bottom') {
-          options.top = rect.top - 4 + 'px'
-        } else {
-          options.bottom = docHeight - rect.bottom - 4 + 'px'
-        }
+        const { direction, ...placement } = placeSubmenu(
+          'tooltip',
+          rect,
+          rectP,
+          { width: docWidth, height: docHeight },
+          getSafeInsets()
+        )
+        Object.assign(options, placement)
         options.visibility = 'visible'
       }
     } else if (tooltipHTML) {
@@ -452,6 +445,7 @@
   {:else if $tooltip.kind === 'submenu'}
     <div
       class="submenu-container {dir ?? ''} {options.classList}"
+      class:limited={Boolean(options.maxHeight)}
       use:resizeObserver={(element) => {
         clWidth = element.clientWidth
       }}
@@ -461,6 +455,7 @@
       style:right={options.right}
       style:width={options.width}
       style:height={options.height}
+      style:max-height={options.maxHeight}
       style:transform={options.transform}
       style:z-index={($modals.findIndex((t) => t.type === 'tooltip') ?? 1) + 10000}
       bind:this={tooltipHTML}
@@ -488,6 +483,13 @@
     width: auto;
     height: auto;
     border-radius: 0.5rem;
+
+    // The content shrinks and scrolls by itself, or the container scrolls.
+    &.limited {
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
   }
   .popup-tooltip {
     overflow: hidden;
