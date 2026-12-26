@@ -20,13 +20,14 @@
     "WorkspaceRateLimit": "El servidor está ocupado. Espere un momento e inténtelo de nuevo",
     "AccountAlreadyConfirmed": "La cuenta ya está confirmada",
     "WorkspaceAlreadyExists": "El espacio de trabajo ya existe",
-        "InvalidOtp": "Código inválido",
+    "InvalidOtp": "Código inválido",
     "OtpLocked": "Demasiados códigos incorrectos. Espere un momento y solicite un código nuevo.",
     "PasswordLoginLocked": "El inicio de sesión con contraseña está bloqueado debido a demasiados intentos fallidos. Use el método de inicio de sesión OTP para desbloquear su cuenta.",
     "InviteNotFound": "Invitación con correo electrónico:{email} no encontrada.",
     "WorkspaceLimitReached": "Ha alcanzado el límite de espacios de trabajo. Póngase en contacto con nosotros...",
     "ReadOnlyAccount": "Demo de invitado anónimo",
     "SystemAccount": "Cuenta del sistema",
-    "SocialIdAlreadyExists": "El ID social ya existe"
+    "SocialIdAlreadyExists": "El ID social ya existe",
+    "EmailVerificationUnavailable": "Las invitaciones limitadas a dominios de correo requieren verificar el correo electrónico. Configure un servicio de correo en este servidor o elimine la restricción de dominios."
   }
 }
