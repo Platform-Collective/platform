@@ -16,7 +16,7 @@ type TimeMachineMessage = ActionRequestReminderTimer | { type: 'cancel', id: str
 
 export async function cancelActionRequestReminders (control: TriggerControl, request: ActionRequest): Promise<void> {
   const revision = request.reminderScheduleId
-  if (revision === undefined) return
+  if (revision === undefined || request.nextReminderOn == null) return
   const producer = control.queue?.getProducer<TimeMachineMessage>(control.ctx, QueueTopic.TimeMachine)
   try {
     await producer?.send(control.ctx, control.workspace.uuid, [

@@ -781,7 +781,7 @@ describe('action request notifications through the production pipeline', () => {
     const [first, second] = await upcomingTimers()
     expect(first).toBeDefined()
     expect(second).toBeDefined()
-    const afterOutage = second.targetDate + 11 * 60_000
+    const afterOutage = second.targetDate + 3 * 60_000
     await deliverAt(second, afterOutage)
     await deliverAt(first, afterOutage)
 

@@ -169,7 +169,7 @@
       bind:interval={reminderInterval}
       bind:unit={reminderIntervalUnit}
       bind:limit={reminderLimit}
-      showScheduleHint
+      showScheduleHint={getActionRequestReminderAttemptCount(request) === 0}
       on:change={() => void updateReminders()}
     />
   {/if}

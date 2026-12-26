@@ -633,7 +633,14 @@ async function onRequestUpdate (
   if (request === undefined) return []
   await cancelActionRequestReminders(control, request)
   if (tx.operations.status === undefined) {
-    return [systemUpdate(request, await reminderScheduleFields(control, request, tx._id, tx.modifiedOn))]
+    const reminderRequestedOn = typeof tx.operations.reminderRequestedOn === 'number' ? tx.modifiedOn : null
+    const schedule = await reminderScheduleFields(
+      control,
+      { ...request, reminderRequestedOn },
+      tx._id,
+      tx.modifiedOn
+    )
+    return [systemUpdate(request, { ...schedule, reminderRequestedOn })]
   }
 
   const operations: DocumentUpdate<ActionRequest> = {}

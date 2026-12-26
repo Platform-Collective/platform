@@ -26,7 +26,7 @@ import {
 import tracker, { type Issue, type Project } from '@hcengineering/tracker'
 import { hasWorkspaceProjectAccess } from './guard'
 
-const DELIVERY_GRACE_MS = 10 * 60 * 1000
+const DELIVERY_GRACE_MS = 2 * 60 * 1000
 
 interface ReminderRecipient {
   account: AccountUuid

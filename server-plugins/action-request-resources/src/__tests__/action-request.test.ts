@@ -779,7 +779,7 @@ describe('action request counters and update bookkeeping', () => {
   })
 
   it('reschedules a new due date while leaving System updates alone', async () => {
-    const request = makeRequest('request')
+    const request = makeRequest('request', { reminderEnabled: true })
     const { control, factory } = makeWorkspace({ requests: [request] })
     const changes = await applyPostedUpdate(control, factory, request, { dueDate: 123 }, requesterSocial)
     expect(changes).toEqual([

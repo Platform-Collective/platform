@@ -3,6 +3,8 @@
 import actionRequest, {
   actionRequestId,
   ActionRequestStatus,
+  getActionRequestReminderAttemptCount,
+  resolveActionRequestReminderSettings,
   type ActionRequest,
   type ActionRequestReminderSettings
 } from '@hcengineering/action-request'
@@ -41,6 +43,7 @@ const createFields = new Set([
   'dueDate',
   ...reminderFields
 ])
+const editableFields = new Set(['status', 'dueDate', 'reminderRequestedOn', ...reminderFields])
 const counterFields = new Set(['actionRequests', 'openActionRequests'])
 const counterMixin = actionRequest.mixin.ActionRequestTarget as string
 
@@ -334,10 +337,9 @@ class ActionRequestGuard {
     const unset = (operations.$unset as Record<string, unknown> | undefined) ?? {}
     const plainKeys = keys.filter((key) => !key.startsWith('$'))
     const touched = [...plainKeys, ...Object.keys(unset)]
-    const editable = new Set(['status', 'dueDate', 'reminderRequestedOn', ...reminderFields])
     if (
       keys.some((key) => key.startsWith('$') && key !== '$unset') ||
-      touched.some((key) => !editable.has(key)) ||
+      touched.some((key) => !editableFields.has(key)) ||
       Object.keys(unset).some((key) => key === 'status')
     ) {
       this.forbidden(ctx, 'Only status, due date and reminder settings can be changed')
@@ -377,6 +379,16 @@ class ActionRequestGuard {
     const updated = { ...request }
     TxProcessor.updateDoc2Doc(updated, tx)
     if (!validReminderSettings(updated)) this.forbidden(ctx, 'Invalid action request reminder settings')
+    if (typeof operations.reminderRequestedOn === 'number') {
+      const settings = resolveActionRequestReminderSettings(updated)
+      if (
+        updated.status !== ActionRequestStatus.Pending ||
+        !settings.reminderEnabled ||
+        getActionRequestReminderAttemptCount(updated) >= settings.reminderLimit
+      ) {
+        this.forbidden(ctx, 'This action request cannot send another reminder')
+      }
+    }
     current.set(request._id, updated)
   }
 
