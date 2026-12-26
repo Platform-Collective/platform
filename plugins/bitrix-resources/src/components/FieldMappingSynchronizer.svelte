@@ -10,7 +10,7 @@
     toClassRef
   } from '@hcengineering/bitrix'
   import contact from '@hcengineering/contact'
-  import core, { Class, Doc, generateId, Ref, Space, WithLookup } from '@hcengineering/core'
+  import core, { Class, Doc, generateId, getCurrentAccount, Ref, Space, WithLookup } from '@hcengineering/core'
   import { getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
   import presentation, { getClient, SpaceSelect } from '@hcengineering/presentation'
   import {
@@ -70,10 +70,10 @@
         limit,
         space,
         mapping,
+        // The synchronization only authenticates requests with the token.
         loginInfo: {
           token,
-          email: '',
-          endpoint: ''
+          account: getCurrentAccount().uuid
         },
         frontUrl,
         monitor: (total: number) => {
@@ -156,10 +156,10 @@
       bind:selected={direction}
     />
     <NumberEditor
-      kind={'button'}
+      kind={'regular'}
       value={syncPeriod}
       autoFocus={false}
-      placeholder={getEmbeddedLabel('Period')}
+      label={getEmbeddedLabel('Period')}
       onChange={(val) => {
         if (val) {
           syncPeriod = val
@@ -168,10 +168,10 @@
     />
     <div class="fs-title">
       <NumberEditor
-        kind={'button'}
+        kind={'regular'}
         value={limit}
         autoFocus={false}
-        placeholder={getEmbeddedLabel('Limit')}
+        label={getEmbeddedLabel('Limit')}
         onChange={(val) => {
           if (val) {
             limit = val

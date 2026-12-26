@@ -31,7 +31,7 @@
 
   import { Data, Doc, Ref } from '@hcengineering/core'
   import { getEmbeddedLabel } from '@hcengineering/platform'
-  import { bitrixQueue } from '../queue'
+  import { runInBitrixQueue } from '../queue'
   import CreateMapping from './CreateMapping.svelte'
   import EntityMapping from './EntityMapping.svelte'
 
@@ -39,7 +39,7 @@
 
   const dispatch = createEventDispatcher()
 
-  const bitrixClient = new BitrixClient(integration.value, (op) => bitrixQueue.add(op))
+  const bitrixClient = new BitrixClient(integration.value, runInBitrixQueue)
 
   let profile: BitrixProfile | undefined
 

@@ -13,7 +13,7 @@
   <div class="pattern flex-row-center gap-2">
     {mapping.bitrixFields[op.vacancyField]?.filterLabel} -> {mapping.bitrixFields[op.stateField]?.filterLabel}
     <span class="p-1">-></span>
-    <ObjectPresenter objectId={op.defaultTemplate} _class={task.class.KanbanTemplate} />
+    <ObjectPresenter objectId={op.defaultTemplate} _class={task.class.ProjectType} />
   </div>
 </div>
 

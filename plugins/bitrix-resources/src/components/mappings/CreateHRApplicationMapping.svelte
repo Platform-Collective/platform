@@ -104,7 +104,7 @@
           label={getEmbeddedLabel('Template')}
           searchField={'title'}
           _class={task.class.ProjectType}
-          docQuery={{ category: recruit.category.VacancyTypeCategories }}
+          docQuery={{ descriptor: recruit.descriptors.VacancyType }}
           bind:value={defaultTemplate}
         />
       </div>

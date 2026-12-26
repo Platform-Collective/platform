@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Analytics } from '@hcengineering/analytics'
   import { BitrixEntityMapping, BitrixFieldMapping, MappingOperation } from '@hcengineering/bitrix'
   import { AnyAttribute } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'

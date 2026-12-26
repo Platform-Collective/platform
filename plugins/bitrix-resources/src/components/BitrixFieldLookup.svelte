@@ -59,7 +59,7 @@
                 showPopup(
                   setting.component.EditEnum,
                   {
-                    name: 'Bitrix:' + field.formLabel ?? field.title,
+                    name: 'Bitrix:' + (field.formLabel ?? field.title),
                     values: field.items?.map((it) => it.VALUE) ?? [],
                     value: existingEnum
                   },

@@ -6,7 +6,7 @@
   import { Label } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import bitrix from '../plugin'
-  import { bitrixQueue } from '../queue'
+  import { runInBitrixQueue } from '../queue'
   import FieldMappingSynchronizer from './FieldMappingSynchronizer.svelte'
 
   const mappingQuery = createQuery()
@@ -37,8 +37,7 @@
     integration = res.shift()
   })
 
-  $: bitrixClient =
-    integration !== undefined ? new BitrixClient(integration.value, (op) => bitrixQueue.add(op)) : undefined
+  $: bitrixClient = integration !== undefined ? new BitrixClient(integration.value, runInBitrixQueue) : undefined
   let loading = false
 </script>
 
