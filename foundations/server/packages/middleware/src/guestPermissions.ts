@@ -169,17 +169,45 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
   private async processUserTx (ctx: MeasureContext<SessionData>, tx: Tx): Promise<void> {
     if (tx._class === core.class.TxApplyIf) {
       const applyTx = tx as TxApplyIf
+      const pendingPersons = new Map<Ref<Person>, Person>()
       for (const t of applyTx.txes) {
-        await this.processUserTx(ctx, t)
+        await this.processUserApplyTx(ctx, t, pendingPersons)
       }
+      return
+    }
+
+    await this.processUserApplyTx(ctx, tx)
+  }
+
+  private async processUserApplyTx (
+    ctx: MeasureContext<SessionData>,
+    tx: Tx,
+    pendingPersons?: Map<Ref<Person>, Person>
+  ): Promise<void> {
+    if (tx._class === core.class.TxApplyIf) {
+      await this.processUserTx(ctx, tx)
       return
     }
 
     if (!TxProcessor.isExtendsCUD(tx._class)) return
 
     const { account } = ctx.contextData
-    if (await this.isForbiddenUserContactTx(ctx, tx as TxCUD<Doc>, account)) {
+    const cudTx = tx as TxCUD<Doc>
+    if (await this.isForbiddenUserContactTx(ctx, cudTx, account, pendingPersons)) {
       throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    }
+    if (pendingPersons !== undefined && this.context.hierarchy.isDerived(cudTx.objectClass, contact.class.Person)) {
+      const personId = cudTx.objectId as Ref<Person>
+      const pending = pendingPersons.get(personId)
+      if (cudTx._class === core.class.TxCreateDoc) {
+        pendingPersons.set(personId, TxProcessor.createDoc2Doc(cudTx as TxCreateDoc<Person>))
+      } else if (pending !== undefined && cudTx._class === core.class.TxUpdateDoc) {
+        pendingPersons.set(personId, TxProcessor.updateDoc2Doc({ ...pending }, cudTx as TxUpdateDoc<Person>))
+      } else if (pending !== undefined && cudTx._class === core.class.TxMixin) {
+        pendingPersons.set(personId, TxProcessor.updateMixin4Doc({ ...pending }, cudTx as TxMixin<Person, Person>))
+      } else if (cudTx._class === core.class.TxRemoveDoc) {
+        pendingPersons.delete(personId)
+      }
     }
   }
 
@@ -191,15 +219,26 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
   private async isForbiddenUserContactTx (
     ctx: MeasureContext<SessionData>,
     tx: TxCUD<Doc>,
-    account: Account
+    account: Account,
+    pendingPersons?: ReadonlyMap<Ref<Person>, Person>
   ): Promise<boolean> {
     const h = this.context.hierarchy
 
     if (h.isDerived(tx.objectClass, contact.class.Person)) {
-      if (tx._class === core.class.TxCreateDoc) return false
+      if (tx._class === core.class.TxCreateDoc) {
+        if (pendingPersons === undefined) return false
+        if (pendingPersons.has(tx.objectId as Ref<Person>)) return true
+        const existing = await this.findAll(
+          ctx,
+          contact.class.Person,
+          { _id: tx.objectId as Ref<Person> },
+          { limit: 1 }
+        )
+        return existing.length > 0
+      }
 
       const persons = await this.findAll(ctx, contact.class.Person, { _id: tx.objectId as Ref<Person> }, { limit: 1 })
-      const person = persons[0]
+      const person = persons[0] ?? pendingPersons?.get(tx.objectId as Ref<Person>)
       if (person === undefined) return true
       if (
         tx._class === core.class.TxMixin &&
@@ -215,7 +254,7 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
       const parentPersonIds = await this.getChannelParentPersonIds(ctx, tx)
       for (const parentPersonId of parentPersonIds) {
         const persons = await this.findAll(ctx, contact.class.Person, { _id: parentPersonId }, { limit: 1 })
-        const person = persons[0]
+        const person = persons[0] ?? pendingPersons?.get(parentPersonId)
         if (person === undefined || !this.canUserEditPersonContactDetails(person, account)) return true
       }
     }
