@@ -135,9 +135,10 @@
   }
 
   onMount(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       if (type === undefined && descriptor === undefined) $deviceInfo.navigator.visible = true
     }, 500)
+    return (): void => clearTimeout(timer)
   })
 </script>
 
