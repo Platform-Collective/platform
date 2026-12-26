@@ -212,19 +212,7 @@ abstract class MongoAdapterBase implements DbAdapter {
   private translateRawQuery<T extends Doc> (query: DocumentQuery<T>): Filter<Document> {
     const translated: any = {}
     for (const key in query) {
-      const value = (query as any)[key]
-      if (value !== null && typeof value === 'object') {
-        const keys = Object.keys(value)
-        if (keys[0] === '$like') {
-          const pattern = value.$like as string
-          translated[key] = {
-            $regex: `^${pattern.split('%').join('.*')}$`,
-            $options: 'i'
-          }
-          continue
-        }
-      }
-      translated[key] = value
+      addCondition(translated, key, (query as any)[key])
     }
     return translated
   }
@@ -308,15 +296,7 @@ abstract class MongoAdapterBase implements DbAdapter {
 
       const tkey = this.translateKey(key, clazz, mixins)
 
-      const translated = tkey.lookup ? translatedLookup : translatedBase
-      if (value !== null && typeof value === 'object') {
-        const keys = Object.keys(value)
-        if (keys[0] === '$like') {
-          translated[tkey.key] = translateLikeQuery(value.$like as string)
-          continue
-        }
-      }
-      translated[tkey.key] = value
+      addCondition(tkey.lookup ? translatedLookup : translatedBase, tkey.key, value)
     }
     if (options?.skipSpace === true) {
       delete translatedBase.space
@@ -1890,6 +1870,29 @@ function fillCustomSort<T extends Doc> (
     options.sort = {}
   }
   sort[`sort_${key}`] = rules.order === SortingOrder.Ascending ? 1 : -1
+}
+
+/**
+ * Adds the condition of one field to a MongoDB filter. A pattern next to other conditions becomes a separate condition,
+ * so it cannot replace an explicit `$regex` or its `$options`.
+ */
+function addCondition (filter: Filter<Document>, key: string, value: any): void {
+  if (key === '$and' && Array.isArray(value)) {
+    filter.$and = [...(filter.$and ?? []), ...value]
+    return
+  }
+  if (value === null || typeof value !== 'object' || value.$like === undefined) {
+    filter[key] = value
+    return
+  }
+  const { $like, ...others } = value
+  const pattern = translateLikeQuery($like)
+  if (Object.keys(others).length === 0) {
+    filter[key] = pattern
+  } else {
+    filter[key] = others
+    filter.$and = [...(filter.$and ?? []), { [key]: pattern }]
+  }
 }
 
 function translateLikeQuery (pattern: string): { $regex: string, $options: string } {
