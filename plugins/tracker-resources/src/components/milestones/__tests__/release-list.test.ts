@@ -30,7 +30,11 @@ describe('milestone release list', () => {
     expect(await loadMilestoneIssues({ findAll } as unknown as Client, milestone)).toEqual(rows)
     expect(findAll.mock.calls).toEqual([
       [tracker.class.IssueStatus, { category: task.statusCategory.Won }],
-      [tracker.class.Issue, { space: 'project', milestone: 'release', status: { $in: ['won-a', 'won-b'] } }]
+      [
+        tracker.class.Issue,
+        { space: 'project', milestone: 'release', status: { $in: ['won-a', 'won-b'] } },
+        { projection: { identifier: 1, number: 1, title: 1 } }
+      ]
     ])
   })
 

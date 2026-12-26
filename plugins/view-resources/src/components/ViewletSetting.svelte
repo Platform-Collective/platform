@@ -535,8 +535,10 @@
   }
 
   async function save(viewletId: Ref<Viewlet>, items: Array<Config | AttributeConfig>): Promise<void> {
-    const config = serializeColumnSettings(items)
     const selectedViewlet = viewlets.find((it) => it._id === viewletId)
+    const serialized = serializeColumnSettings(items)
+    const defaults = defaultConfig ?? selectedViewlet?.config ?? viewlet.config
+    const config = columnPreferencePolicy?.serialize?.(serialized, defaults) ?? serialized
     const previousSourceConfig =
       preferences.find((p) => p.attachedTo === viewletId)?.config ?? selectedViewlet?.config ?? []
 

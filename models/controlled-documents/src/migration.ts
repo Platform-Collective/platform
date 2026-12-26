@@ -452,7 +452,7 @@ async function migrateDocumentMetaInternalCode (client: MigrationClient): Promis
 async function migrateInvalidDocumentState (client: MigrationClient): Promise<void> {
   const docs = await client.find<ControlledDocument>(DOMAIN_DOCUMENTS, {
     _class: documents.class.ControlledDocument,
-    state: { $nin: [DocumentState.Draft] },
+    state: { $nin: [DocumentState.Draft, null as unknown as DocumentState] },
     controlledState: { $exists: true }
   })
 

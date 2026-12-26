@@ -2,7 +2,6 @@
 <script lang="ts">
   import core, {
     getCurrentAccount,
-    getObjectValue,
     SortingOrder,
     type AccountUuid,
     type Ref,
@@ -10,11 +9,12 @@
   } from '@hcengineering/core'
   import { translateCB, type Asset, type IntlString } from '@hcengineering/platform'
   import preference, { type SpacePreference } from '@hcengineering/preference'
-  import { createQuery, getClient, MessageBox } from '@hcengineering/presentation'
+  import { createQuery, getClient, getCurrentWorkspaceUuid, MessageBox } from '@hcengineering/presentation'
   import type { Project } from '@hcengineering/tracker'
-  import {
+  import ui, {
     Breadcrumb,
     Button,
+    DropdownLabelsIntl,
     Header,
     Icon,
     IconAdd,
@@ -27,36 +27,38 @@
     resizeObserver,
     showPopup,
     themeStore,
-    tooltip,
-    type AnyComponent
+    type AnyComponent,
+    type DropdownIntlItem
   } from '@hcengineering/ui'
-  import view, {
-    type AttributeModel,
-    type ViewOptions,
-    type Viewlet,
-    type ViewletPreference
-  } from '@hcengineering/view'
+  import view, { type ViewOptions, type Viewlet, type ViewletPreference } from '@hcengineering/view'
   import {
+    ListView,
+    TableBrowser,
     ViewletSelector,
     ViewletSettingButton,
+    buildConfigAssociation,
     buildConfigLookup,
-    buildModel,
     getDefaultViewOptions,
     getViewOptions,
-    setViewOptions,
+    moveEmptyValuesLast,
     showMenu,
     viewOptionStore
   } from '@hcengineering/view-resources'
-  import { onDestroy, onMount } from 'svelte'
+  import { onMount } from 'svelte'
   import {
-    filterProjects,
+    getOwnProjectQueries,
+    getProjectDefaultViewOptions,
+    getProjectQuery,
+    getProjectSortKey,
     groupProjects,
+    hasProjectGrouping,
+    isOptionalProjectSortKey,
     normalizeProjectColumns,
     projectColumnId,
-    projectFilterCounts,
-    resizeProjectColumn,
-    sortProjects,
-    type ProjectColumn,
+    readProjectArchiveFilter,
+    serializeProjectColumns,
+    writeProjectArchiveFilter,
+    type ProjectArchiveFilter,
     type ProjectFilter,
     type ProjectGroup
   } from '../../all-projects'
@@ -75,101 +77,167 @@
   const hierarchy = client.getHierarchy()
   const account = getCurrentAccount()
   const me: AccountUuid = account.uuid
+  const workspace = getCurrentWorkspaceUuid()
   const projectQuery = createQuery()
   const favoritesQuery = createQuery()
+  const memberIdsQuery = createQuery()
+  const ownedIdsQuery = createQuery()
+  const allCountQuery = createQuery()
+  const mineCountQuery = createQuery()
+  const notJoinedCountQuery = createQuery()
+  const archivedCountQuery = createQuery()
 
   let projects: Project[] = []
   let projectsTotal = 0
+  let memberIds: Array<Ref<Project>> | undefined
+  let ownedIds: Array<Ref<Project>> | undefined
+  let allCount = 0
+  let mineCount = 0
+  let notJoinedCount = 0
+  let archivedCount = 0
   let loaded = false
+  let projectLimit = 200
+  let previousProjectQueryKey = ''
   let preferences: SpacePreference[] = []
   let viewlet: WithLookup<Viewlet> | undefined
   let viewletPreference: ViewletPreference | undefined
   let viewOptions: ViewOptions | undefined
   let filter: ProjectFilter = 'all'
+  let archiveFilter = readProjectArchiveFilter(undefined, me, workspace)
   let search = ''
-  let models: AttributeModel[] = []
-  let modelsLoading = true
   let contentWidth: number | undefined
   let collapsedGroups = new Set<ProjectGroup>()
   let canCreate = false
-  let modelGeneration = 0
   let createTitle = ''
   let pageAriaLabel = ''
-  let resizeAriaLabel = ''
-  let normalizingPreference: Ref<ViewletPreference> | undefined
-  let preferenceWrites = Promise.resolve()
   let pendingColumnWrites = 0
-  const columnPreferencePolicy = { getId: projectColumnId, normalize: normalizeProjectColumns }
+  const columnPreferencePolicy = {
+    getId: projectColumnId,
+    normalize: normalizeProjectColumns,
+    serialize: serializeProjectColumns
+  }
   $: translateCB(createLabel, {}, $themeStore.language, (value) => {
     createTitle = value
   })
   $: translateCB(label, {}, $themeStore.language, (value) => {
     pageAriaLabel = value
   })
-  $: translateCB(tracker.string.ResizeProjectColumn, {}, $themeStore.language, (value) => {
-    resizeAriaLabel = value
-  })
-
   $: rawConfig =
     (viewletPreference?.attachedTo === viewlet?._id ? viewletPreference?.config : undefined) ?? viewlet?.config ?? []
   $: currentConfig = viewlet === undefined ? [] : normalizeProjectColumns(rawConfig, viewlet.config)
-  $: if (
-    viewlet !== undefined &&
-    viewletPreference?.attachedTo === viewlet._id &&
-    currentConfig !== rawConfig &&
-    normalizingPreference !== viewletPreference._id
-  ) {
-    normalizingPreference = viewletPreference._id
-    updateColumnPreference(viewlet, (config) => config)
-  }
   $: lookup = buildConfigLookup(hierarchy, tracker.class.Project, currentConfig)
-  $: projectQuery.query<Project>(
+  $: associations = buildConfigAssociation(currentConfig)
+  const ownQueries = getOwnProjectQueries(me)
+  memberIdsQuery.query<Project>(
     tracker.class.Project,
-    {},
+    ownQueries.member,
     (result) => {
-      projects = result
-      projectsTotal = result.total
-      loaded = true
+      memberIds = result.map((project) => project._id)
     },
-    { limit: 1000, showArchived: true, total: true, sort: { name: SortingOrder.Ascending }, lookup }
+    { showArchived: true, projection: { _id: 1, members: 1 } }
+  )
+  ownedIdsQuery.query<Project>(
+    tracker.class.Project,
+    ownQueries.owned,
+    (result) => {
+      ownedIds = result.map((project) => project._id)
+    },
+    { showArchived: true, projection: { _id: 1, owners: 1 } }
+  )
+  $: ownProjects =
+    memberIds === undefined || ownedIds === undefined ? undefined : { member: memberIds, owned: ownedIds }
+  $: resultQuery =
+    filter !== 'all' && ownProjects === undefined
+      ? undefined
+      : getProjectQuery(filter, archiveFilter, search, ownProjects)
+  $: projectQueryKey = JSON.stringify([filter, archiveFilter, search.trim()])
+  $: if (projectQueryKey !== previousProjectQueryKey) {
+    previousProjectQueryKey = projectQueryKey
+    projectLimit = 200
+    loaded = false
+  }
+  $: if (usesExternalRows && resultQuery !== undefined) {
+    projectQuery.query<Project>(
+      tracker.class.Project,
+      resultQuery,
+      (result) => {
+        projects = emptyValuesLast ? moveEmptyValuesLast(result, orderBy[0]) : result
+        projectsTotal = result.total
+        loaded = true
+      },
+      {
+        limit: emptyValuesLast ? undefined : projectLimit,
+        showArchived: true,
+        total: true,
+        sort: { [getProjectSortKey(orderBy[0])]: orderBy[1] },
+        lookup,
+        associations
+      }
+    )
+  } else {
+    projectQuery.unsubscribe()
+    projects = []
+    projectsTotal = 0
+    loaded = false
+  }
+  $: allCountQuery.query<Project>(
+    tracker.class.Project,
+    getProjectQuery('all', archiveFilter, ''),
+    (result) => {
+      allCount = result.total
+    },
+    { limit: 1, showArchived: true, total: true }
+  )
+  $: if (ownProjects !== undefined) {
+    mineCountQuery.query<Project>(
+      tracker.class.Project,
+      getProjectQuery('mine', archiveFilter, '', ownProjects),
+      (result) => {
+        mineCount = result.total
+      },
+      { limit: 1, showArchived: true, total: true }
+    )
+  }
+  $: if (ownProjects !== undefined) {
+    notJoinedCountQuery.query<Project>(
+      tracker.class.Project,
+      getProjectQuery('not-joined', archiveFilter, '', ownProjects),
+      (result) => {
+        notJoinedCount = result.total
+      },
+      { limit: 1, showArchived: true, total: true }
+    )
+  }
+  $: archivedCountQuery.query<Project>(
+    tracker.class.Project,
+    getProjectQuery('all', 'archived', ''),
+    (result) => {
+      archivedCount = result.total
+    },
+    { limit: 1, showArchived: true, total: true }
   )
   favoritesQuery.query(preference.class.SpacePreference, {}, (result) => {
     preferences = result
   })
   $: favoriteIds = new Set(preferences.map((item) => item.attachedTo as Ref<Project>))
-  $: counts = projectFilterCounts(projects, me)
-  $: filteredProjects = filterProjects(projects, filter, search, me)
+  $: counts = { all: allCount, mine: mineCount, 'not-joined': notJoinedCount, archived: archivedCount }
+  $: defaultViewOptions =
+    viewlet === undefined ? undefined : getProjectDefaultViewOptions(getDefaultViewOptions(viewlet.viewOptions))
   $: viewOptions =
     viewlet === undefined
       ? undefined
-      : getViewOptions(viewlet, $viewOptionStore, getDefaultViewOptions(viewlet.viewOptions))
+      : getViewOptions(
+          viewlet,
+          $viewOptionStore,
+          getProjectDefaultViewOptions(getDefaultViewOptions(viewlet.viewOptions))
+        )
   $: orderBy = viewOptions?.orderBy ?? (['name', SortingOrder.Ascending] as const)
-  $: sortedProjects = sortProjects(filteredProjects, orderBy[0], orderBy[1])
-  $: sections = groupProjects(sortedProjects, me, favoriteIds)
+  $: emptyValuesLast = isOptionalProjectSortKey(orderBy[0])
+  $: sections = groupProjects(projects, me, favoriteIds)
   $: grouped = viewlet?.descriptor === view.viewlet.List
+  $: hasExplicitGrouping = hasProjectGrouping(viewOptions?.groupBy)
   $: compact = $deviceInfo.isMobile || (contentWidth !== undefined && contentWidth < 700)
-
-  $: tableMinWidth = models.reduce((width, attribute) => width + (columnWidth(attribute) || 180), 24)
-
-  $: if (viewlet !== undefined) void updateModels(viewlet, currentConfig, lookup)
-
-  async function updateModels(
-    selectedViewlet: NonNullable<typeof viewlet>,
-    config: ProjectColumn[],
-    currentLookup: Parameters<typeof buildModel>[0]['lookup']
-  ): Promise<void> {
-    const generation = ++modelGeneration
-    modelsLoading = true
-    try {
-      const result = await buildModel({ client, _class: tracker.class.Project, keys: config, lookup: currentLookup })
-      if (generation !== modelGeneration || viewlet?._id !== selectedViewlet._id) return
-      models = result
-    } catch {
-      if (generation === modelGeneration) showError()
-    } finally {
-      if (generation === modelGeneration) modelsLoading = false
-    }
-  }
+  $: usesExternalRows = grouped || compact || hasExplicitGrouping
 
   onMount(() => {
     void canCreateProject()
@@ -206,143 +274,19 @@
     }
   }
 
+  function onToggleFavorite(project: Project): void {
+    void toggleFavorite(project)
+  }
+
+  $: presenterProps = { favoriteIds, onToggleFavorite }
+
+  function selectArchiveFilter(event: CustomEvent<ProjectArchiveFilter>): void {
+    archiveFilter = event.detail
+    writeProjectArchiveFilter(undefined, archiveFilter, me, workspace)
+  }
+
   function createProject(): void {
     if (createComponent !== undefined) showPopup(createComponent, {}, 'top')
-  }
-
-  function changeSort(attribute: AttributeModel): void {
-    const key = Array.isArray(attribute.sortingKey) ? attribute.sortingKey[0] : attribute.sortingKey
-    if (key === '' || viewlet === undefined) return
-    const order =
-      orderBy[0] === key
-        ? orderBy[1] === SortingOrder.Ascending
-          ? SortingOrder.Descending
-          : SortingOrder.Ascending
-        : SortingOrder.Ascending
-    setViewOptions(viewlet, { ...(viewOptions ?? getDefaultViewOptions(viewlet.viewOptions)), orderBy: [key, order] })
-  }
-
-  function columnId(attribute: AttributeModel): string {
-    return attribute.displayProps?.key ?? (attribute.key === '' ? 'project' : attribute.key)
-  }
-
-  function columnValue(attribute: AttributeModel, project: Project): unknown {
-    if (attribute.key === '') return project
-    const cast = attribute.castRequest
-    return cast === undefined
-      ? getObjectValue(attribute.key, project)
-      : getObjectValue(attribute.key.substring(cast.length + 1), hierarchy.as(project, cast))
-  }
-
-  function columnWidth(attribute: AttributeModel): number {
-    return attribute.displayProps?.columnWidth ?? (columnId(attribute) === 'project' ? 0 : 160)
-  }
-
-  function columnStyle(attribute: AttributeModel): string {
-    const width = columnWidth(attribute)
-    return width === 0 ? 'flex: 1 1 240px; min-width: 180px' : `flex: 0 0 ${width}px; min-width: 80px`
-  }
-
-  function updateColumnPreference(
-    selectedViewlet: Viewlet,
-    update: (config: ProjectColumn[]) => ProjectColumn[]
-  ): void {
-    pendingColumnWrites++
-    preferenceWrites = preferenceWrites
-      .then(async () => {
-        const identity = { attachedTo: selectedViewlet._id, space: core.space.Workspace }
-        const updateExisting = async (preference: ViewletPreference): Promise<void> => {
-          const config = update(normalizeProjectColumns(preference.config, selectedViewlet.config))
-          if (config !== preference.config) await client.update(preference, { config })
-        }
-        const preference = await client.findOne(view.class.ViewletPreference, identity)
-        if (preference !== undefined) {
-          await updateExisting(preference)
-          return
-        }
-
-        const config = update(selectedViewlet.config)
-        if (config === selectedViewlet.config) return
-
-        const scope = JSON.stringify(['viewlet-preference', me, selectedViewlet._id, null])
-        const operations = client.apply(scope).notMatch(view.class.ViewletPreference, identity)
-        await operations.createDoc(view.class.ViewletPreference, core.space.Workspace, {
-          attachedTo: selectedViewlet._id,
-          config
-        })
-        if (!(await operations.commit()).result) {
-          const winner = await client.findOne(view.class.ViewletPreference, identity)
-          if (winner === undefined) throw new Error('Viewlet preference creation was not committed')
-          await updateExisting(winner)
-        }
-      })
-      .catch(showError)
-      .finally(() => {
-        pendingColumnWrites--
-      })
-  }
-
-  function saveColumnWidth(attribute: AttributeModel, width: number): void {
-    if (viewlet === undefined) return
-    const id = columnId(attribute)
-    updateColumnPreference(viewlet, (config) => resizeProjectColumn(config, id, width))
-  }
-
-  let stopResize: (() => void) | undefined
-  onDestroy(() => stopResize?.())
-
-  function resizeColumn(event: PointerEvent, attribute: AttributeModel): void {
-    event.preventDefault()
-    stopResize?.()
-    const viewletId = viewlet?._id
-    const startX = event.clientX
-    const startWidth = renderedColumnWidth(event, attribute)
-    let finalWidth = startWidth
-    const move = (moveEvent: PointerEvent): void => {
-      finalWidth = Math.max(80, startWidth + moveEvent.clientX - startX)
-      models = models.map((item) =>
-        columnId(item) === columnId(attribute)
-          ? { ...item, displayProps: { ...item.displayProps, columnWidth: finalWidth } }
-          : item
-      )
-    }
-    const up = (): void => {
-      stopResize?.()
-      if (finalWidth !== startWidth && viewletId === viewlet?._id) saveColumnWidth(attribute, finalWidth)
-    }
-    stopResize = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      stopResize = undefined
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-  }
-
-  function renderedColumnWidth(event: Event, attribute: AttributeModel): number {
-    return (event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().width ?? columnWidth(attribute)
-  }
-
-  function resizeColumnWithKeyboard(event: KeyboardEvent, attribute: AttributeModel): void {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-    event.preventDefault()
-    const width = Math.max(80, renderedColumnWidth(event, attribute) + (event.key === 'ArrowRight' ? 16 : -16))
-    models = models.map((item) =>
-      columnId(item) === columnId(attribute)
-        ? { ...item, displayProps: { ...item.displayProps, columnWidth: width } }
-        : item
-    )
-    saveColumnWidth(attribute, width)
-  }
-
-  function pointerResizer(attribute: AttributeModel): (event: PointerEvent) => void {
-    return (event) => resizeColumn(event, attribute)
-  }
-
-  function keyboardResizer(attribute: AttributeModel): (event: KeyboardEvent) => void {
-    return (event) => resizeColumnWithKeyboard(event, attribute)
   }
 
   function toggleGroup(group: ProjectGroup): void {
@@ -367,13 +311,17 @@
   const filters: Array<{ id: ProjectFilter, label: IntlString }> = [
     { id: 'all', label: tracker.string.AllProjectsFilterAll },
     { id: 'mine', label: tracker.string.AllProjectsFilterMine },
-    { id: 'not-joined', label: tracker.string.AllProjectsFilterNotJoined },
-    { id: 'archived', label: tracker.string.AllProjectsFilterArchived }
+    { id: 'not-joined', label: tracker.string.AllProjectsFilterNotJoined }
+  ]
+  const archiveFilters: DropdownIntlItem[] = [
+    { id: 'active', label: tracker.string.Active },
+    { id: 'archived', label: tracker.string.ArchivedProjects },
+    { id: 'all', label: tracker.string.All }
   ]
 </script>
 
 <div class="all-projects">
-  <Header adaptive="doubleRow" freezeBefore>
+  <Header adaptive="disabled">
     <Breadcrumb {icon} {label} size="large" isCurrent />
     <svelte:fragment slot="actions">
       <ViewletSelector
@@ -385,10 +333,10 @@
       />
       <ViewletSettingButton
         {viewlet}
-        showViewOptions={grouped || compact}
-        showConfigureColumns={!grouped && !compact}
+        showConfigureColumns={!grouped && !compact && !hasExplicitGrouping}
         disableConfigureColumns={pendingColumnWrites > 0}
         {columnPreferencePolicy}
+        {defaultViewOptions}
         defaultConfig={viewlet?.config}
       />
       {#if canCreate && createComponent !== undefined}
@@ -420,156 +368,140 @@
           }}
         />
       {/each}
+      <DropdownLabelsIntl
+        items={archiveFilters}
+        selected={archiveFilter}
+        label={tracker.string.AllProjects}
+        kind="ghost"
+        size="small"
+        dataId="project-archive-filter"
+        on:selected={selectArchiveFilter}
+      />
     </div>
     <SearchInput bind:value={search} placeholder={tracker.string.SearchProjects} width="min(20rem, 100%)" />
   </div>
 
   <div class="content" use:resizeObserver={(event) => (contentWidth = event.clientWidth)}>
-    {#if !loaded || viewlet === undefined || modelsLoading}
+    {#if viewlet === undefined || resultQuery === undefined || (usesExternalRows && !loaded)}
       <Loading />
-    {:else}
+    {:else if usesExternalRows && projects.length === 0}
+      <div class="empty"><Label label={tracker.string.NoProjectsFound} /></div>
+    {:else if hasExplicitGrouping && viewOptions !== undefined}
+      <ListView
+        _class={tracker.class.Project}
+        query={{ _id: { $in: projects.map((project) => project._id) } }}
+        options={{ showArchived: true }}
+        {viewlet}
+        config={currentConfig}
+        {viewOptions}
+        props={presenterProps}
+        configurations={undefined}
+        createItemDialog={undefined}
+        createItemLabel={undefined}
+        createItemEvent={undefined}
+      />
+    {:else if grouped || compact}
       <Scroller horizontal>
-        {#if sortedProjects.length === 0}
-          <div class="empty"><Label label={tracker.string.NoProjectsFound} /></div>
-        {:else if grouped || compact}
-          <div class="cards" class:grouped>
-            {#if grouped}
-              {#each sections as section (section.id)}
-                <button
-                  type="button"
-                  class="group-header"
-                  aria-expanded={!collapsedGroups.has(section.id)}
-                  on:click={() => toggleGroup(section.id)}
-                >
-                  <Icon icon={IconCollapseArrow} size="small" />
-                  <Label label={groupLabel(section.id)} />
-                  <span class="group-count">{section.projects.length}</span>
-                </button>
-                {#if !collapsedGroups.has(section.id)}
-                  {#each section.projects as project (project._id)}
-                    <div
-                      class="project-card"
-                      data-id="project-overview-row"
-                      on:contextmenu={(event) => openContextMenu(event, project)}
-                    >
-                      <AllProjectsProjectPresenter
-                        object={project}
-                        {favoriteIds}
-                        showDescription
-                        on:toggleFavorite={(event) => void toggleFavorite(event.detail)}
-                      />
-                      <div class="card-details">
-                        <AllProjectsMembersPresenter object={project} />
-                        <AllProjectsMembershipPresenter object={project} />
-                      </div>
-                    </div>
-                  {/each}
-                {/if}
-              {/each}
-            {:else}
-              {#each sortedProjects as project (project._id)}
-                <div
-                  class="project-card"
-                  data-id="project-overview-row"
-                  on:contextmenu={(event) => openContextMenu(event, project)}
-                >
-                  <AllProjectsProjectPresenter
-                    object={project}
-                    {favoriteIds}
-                    showDescription
-                    on:toggleFavorite={(event) => void toggleFavorite(event.detail)}
-                  />
-                  <div class="card-details">
-                    <AllProjectsMembersPresenter object={project} />
-                    <AllProjectsMembershipPresenter object={project} />
-                  </div>
-                </div>
-              {/each}
-            {/if}
-          </div>
-        {:else}
-          <div
-            class="project-table"
-            role="table"
-            aria-label={pageAriaLabel}
-            style:min-width={`max(100%, ${tableMinWidth}px)`}
-          >
-            <div class="project-row project-header" role="row">
-              {#each models as attribute (columnId(attribute))}
-                {@const sortKey = Array.isArray(attribute.sortingKey) ? attribute.sortingKey[0] : attribute.sortingKey}
-                <div
-                  class="project-column"
-                  role="columnheader"
-                  aria-sort={orderBy[0] === sortKey
-                    ? orderBy[1] === SortingOrder.Ascending
-                      ? 'ascending'
-                      : 'descending'
-                    : 'none'}
-                  data-column-key={columnId(attribute)}
-                  style={columnStyle(attribute)}
-                >
-                  <button
-                    type="button"
-                    class="column-label"
-                    disabled={sortKey === ''}
-                    on:click={() => changeSort(attribute)}
+        <div class="cards" class:grouped>
+          {#if grouped}
+            {#each sections as section (section.id)}
+              <button
+                type="button"
+                class="group-header"
+                aria-expanded={!collapsedGroups.has(section.id)}
+                on:click={() => toggleGroup(section.id)}
+              >
+                <Icon icon={IconCollapseArrow} size="small" />
+                <Label label={groupLabel(section.id)} />
+                <span class="group-count">{section.projects.length}</span>
+              </button>
+              {#if !collapsedGroups.has(section.id)}
+                {#each section.projects as project (project._id)}
+                  <div
+                    class="project-card"
+                    data-id="project-overview-row"
+                    on:contextmenu={(event) => openContextMenu(event, project)}
                   >
-                    {#if attribute.label}<Label label={attribute.label} />{/if}
-                    {#if orderBy[0] === sortKey}<span aria-hidden="true"
-                        >{orderBy[1] === SortingOrder.Ascending ? '↑' : '↓'}</span
-                      >{/if}
-                  </button>
-                  <span
-                    class="column-resizer"
-                    role="separator"
-                    tabindex="0"
-                    aria-label={resizeAriaLabel}
-                    use:tooltip={{ label: tracker.string.ResizeProjectColumn }}
-                    on:pointerdown={pointerResizer(attribute)}
-                    on:keydown={keyboardResizer(attribute)}
-                  />
-                </div>
-              {/each}
-            </div>
-            {#each sortedProjects as project (project._id)}
+                    <AllProjectsProjectPresenter
+                      object={project}
+                      {favoriteIds}
+                      showDescription
+                      on:toggleFavorite={(event) => void toggleFavorite(event.detail)}
+                    />
+                    <div class="card-details">
+                      <AllProjectsMembersPresenter object={project} />
+                      <AllProjectsMembershipPresenter object={project} />
+                    </div>
+                  </div>
+                {/each}
+              {/if}
+            {/each}
+          {:else}
+            {#each projects as project (project._id)}
               <div
-                class="project-row"
-                role="row"
+                class="project-card"
                 data-id="project-overview-row"
                 on:contextmenu={(event) => openContextMenu(event, project)}
               >
-                {#each models as attribute (columnId(attribute))}
-                  <div class="project-column project-value" role="cell" style={columnStyle(attribute)}>
-                    <svelte:component
-                      this={attribute.presenter}
-                      value={columnValue(attribute, project)}
-                      object={project}
-                      type={attribute.attribute?.type}
-                      space={project.space}
-                      {favoriteIds}
-                      {...attribute.props}
-                      readonly
-                      disabled
-                      on:toggleFavorite={(event) => void toggleFavorite(event.detail)}
-                    />
-                  </div>
-                {/each}
+                <AllProjectsProjectPresenter
+                  object={project}
+                  {favoriteIds}
+                  showDescription
+                  on:toggleFavorite={(event) => void toggleFavorite(event.detail)}
+                />
+                <div class="card-details">
+                  <AllProjectsMembersPresenter object={project} />
+                  <AllProjectsMembershipPresenter object={project} />
+                </div>
               </div>
             {/each}
-          </div>
-        {/if}
+          {/if}
+        </div>
       </Scroller>
+    {:else}
+      <TableBrowser
+        _class={tracker.class.Project}
+        query={resultQuery}
+        config={rawConfig}
+        options={{ showArchived: true }}
+        {viewlet}
+        {viewOptions}
+        preference={viewletPreference}
+        defaultConfig={viewlet.config}
+        {columnPreferencePolicy}
+        enableChecking={false}
+        showTotal={search.trim() !== ''}
+        resizable
+        resizeLabel={tracker.string.ResizeProjectColumn}
+        tableAriaLabel={pageAriaLabel}
+        rowDataId="project-overview-row"
+        readOnlyCells
+        passRowObject
+        getServerSortKey={getProjectSortKey}
+        sortsEmptyLast={isOptionalProjectSortKey}
+        {presenterProps}
+        bind:savingColumns={pendingColumnWrites}
+        on:error={showError}
+      />
     {/if}
   </div>
 
   <div class="footer">
-    <Label label={tracker.string.ProjectFooterCount} params={{ count: sortedProjects.length }} />
+    <Label label={tracker.string.ProjectFooterCount} params={{ count: counts[filter] }} />
     <Label label={tracker.string.ProjectFooterMembers} params={{ count: counts.all - counts['not-joined'] }} />
-    {#if filter !== 'archived' && counts.archived > 0}
+    {#if archiveFilter === 'active' && counts.archived > 0}
       <Label label={tracker.string.ProjectFooterArchived} params={{ count: counts.archived }} />
     {/if}
-    {#if projectsTotal > projects.length}
+    {#if usesExternalRows && projectsTotal > projects.length}
       <Label label={tracker.string.ProjectFooterLimited} params={{ shown: projects.length, total: projectsTotal }} />
+      <Button
+        label={ui.string.ShowMore}
+        kind="ghost"
+        size="small"
+        on:click={() => {
+          projectLimit += 100
+        }}
+      />
     {/if}
   </div>
 </div>
@@ -600,60 +532,6 @@
     flex: 1;
     min-height: 0;
   }
-  .project-table {
-    min-width: 100%;
-    padding: 0 0.75rem;
-  }
-  .project-row {
-    display: flex;
-    align-items: stretch;
-    min-width: 100%;
-    min-height: 2.5rem;
-    border-bottom: 1px solid var(--theme-divider-color);
-  }
-  .project-header {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    min-height: 2.25rem;
-    background: var(--theme-bg-color);
-  }
-  .project-column {
-    position: relative;
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    overflow: hidden;
-  }
-  .project-value {
-    padding-right: 0.75rem;
-  }
-  .column-label {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    min-width: 0;
-    padding: 0.5rem 0.75rem 0.5rem 0;
-    border: 0;
-    background: transparent;
-    color: var(--theme-content-color);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-  .column-label:disabled {
-    cursor: default;
-  }
-  .column-resizer {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 0.5rem;
-    height: 100%;
-    border-right: 1px solid var(--theme-divider-color);
-    cursor: col-resize;
-    touch-action: none;
-  }
   .cards {
     padding: 0 0.75rem;
   }
@@ -679,6 +557,7 @@
     z-index: 1;
     display: flex;
     align-items: center;
+    justify-content: flex-start;
     gap: 0.5rem;
     width: 100%;
     min-height: 2.5rem;

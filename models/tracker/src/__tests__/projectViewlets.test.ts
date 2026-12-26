@@ -38,6 +38,14 @@ describe('All projects column selection', () => {
     }
   )
 
+  it.each([tracker.viewlet.ProjectList, tracker.viewlet.ProjectListGrouped])(
+    '%s keeps creator and modifier grouping available',
+    (id) => {
+      const viewlet = createDoc.mock.calls.find((call) => call[3] === id)?.[2] as Viewlet
+      expect(viewlet.viewOptions?.groupBy).toEqual(expect.arrayContaining(['createdBy', 'modifiedBy']))
+    }
+  )
+
   it('uses the compact configurable table by default and keeps grouped as a second view', () => {
     const table = createDoc.mock.calls.find((call) => call[3] === tracker.viewlet.ProjectList)?.[2] as Viewlet
     const grouped = createDoc.mock.calls.find((call) => call[3] === tracker.viewlet.ProjectListGrouped)?.[2] as Viewlet

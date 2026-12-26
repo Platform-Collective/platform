@@ -55,7 +55,7 @@ export class LoginPage {
   async login (email: string, password: string): Promise<void> {
     await this.inputEmail().fill(email)
     await this.inputPassword().fill(password)
-    expect(await this.buttonLogin().isEnabled()).toBe(true)
+    await expect(this.buttonLogin()).toBeEnabled()
     await this.buttonLogin().click()
   }
 

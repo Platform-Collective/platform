@@ -796,7 +796,6 @@ const pluginState = plugin(trackerId, {
     AllProjectsFilterAll: '' as IntlString,
     AllProjectsFilterMine: '' as IntlString,
     AllProjectsFilterNotJoined: '' as IntlString,
-    AllProjectsFilterArchived: '' as IntlString,
     FavoriteProjects: '' as IntlString,
     MyProjects: '' as IntlString,
     OtherProjects: '' as IntlString,

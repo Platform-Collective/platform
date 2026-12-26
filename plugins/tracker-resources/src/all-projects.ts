@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { getObjectValue, SortingOrder, type AccountUuid, type Ref } from '@hcengineering/core'
+import type { AccountUuid, DocumentQuery, Ref, WorkspaceUuid } from '@hcengineering/core'
 import type { Project } from '@hcengineering/tracker'
-import type { BuildModelKey } from '@hcengineering/view'
+import type { BuildModelKey, ViewOptions } from '@hcengineering/view'
 
 export type ProjectColumn = string | BuildModelKey
 
@@ -14,111 +14,144 @@ export function projectColumnId (column: ProjectColumn): string {
     : (column.displayProps?.key ?? (column.key === '' ? 'project' : column.key))
 }
 
-/** Upgrade the legacy project presenter while preserving column selection and order. */
+/** Upgrade portable project presenters while preserving column selection and order. */
 export function normalizeProjectColumns (config: ProjectColumn[], defaults: ProjectColumn[]): ProjectColumn[] {
-  const projectColumn = defaults.find((entry) => projectColumnId(entry) === 'project')
-  const membersColumn = defaults.find((entry) => projectColumnId(entry) === 'members')
-  if (projectColumn === undefined || typeof projectColumn === 'string') return config
+  let changed = false
+  const normalized = config.map((entry) => {
+    const id = projectColumnId(entry)
+    const replacement = defaults.find((value) => projectColumnId(value) === id)
+    if (replacement === undefined || typeof replacement === 'string') return entry
 
-  const legacy = config.find(
-    (entry) => entry === '' || (typeof entry !== 'string' && entry.key === '' && entry.displayProps?.key === undefined)
-  )
-  if (legacy === undefined) return config
-  return config.map((entry) => {
-    if (entry === legacy) {
-      return {
-        ...projectColumn,
-        displayProps: {
-          ...projectColumn.displayProps,
-          ...(typeof entry === 'string' ? undefined : entry.displayProps)
-        }
+    const legacyProject =
+      id === 'project' &&
+      (entry === '' || (typeof entry !== 'string' && entry.key === '' && entry.displayProps?.key === undefined))
+    const missingPresenter =
+      replacement.presenter !== undefined && (typeof entry === 'string' || entry.presenter === undefined)
+    if (!legacyProject && !missingPresenter) return entry
+
+    changed = true
+    return {
+      ...replacement,
+      ...(typeof entry === 'string' || legacyProject ? {} : entry),
+      displayProps: {
+        ...replacement.displayProps,
+        ...(typeof entry === 'string' ? undefined : entry.displayProps)
       }
     }
-    return entry === 'members' && membersColumn !== undefined ? membersColumn : entry
   })
+  return changed ? normalized : config
 }
 
-export function resizeProjectColumn (config: ProjectColumn[], id: string, width: number): ProjectColumn[] {
+export function serializeProjectColumns (config: ProjectColumn[], defaults: ProjectColumn[]): ProjectColumn[] {
   return config.map((entry) => {
-    if (projectColumnId(entry) !== id) return entry
-    const value: BuildModelKey = typeof entry === 'string' ? { key: entry } : entry
-    return { ...value, displayProps: { ...value.displayProps, columnWidth: Math.max(80, Math.round(width)) } }
+    if (typeof entry === 'string') return entry
+    const replacement = defaults.find((value) => projectColumnId(value) === projectColumnId(entry))
+    if (replacement === undefined || typeof replacement === 'string' || replacement.presenter === undefined) {
+      return entry
+    }
+
+    const displayProps = { ...entry.displayProps }
+    if (projectColumnId(entry) === 'project') delete displayProps.key
+    const portable: BuildModelKey = { key: entry.key }
+    if (Object.keys(displayProps).length > 0) portable.displayProps = displayProps
+    return portable
   })
 }
 
-export type ProjectFilter = 'all' | 'mine' | 'not-joined' | 'archived'
+export type ProjectFilter = 'all' | 'mine' | 'not-joined'
+export type ProjectArchiveFilter = 'active' | 'archived' | 'all'
 export type ProjectGroup = 'favorites' | 'mine' | 'other' | 'archived'
 
-export interface ProjectFilterCounts extends Record<ProjectFilter, number> {}
+export interface OwnProjectIds {
+  member: Array<Ref<Project>>
+  owned: Array<Ref<Project>>
+}
+
+export function getOwnProjectQueries (account: AccountUuid): Record<keyof OwnProjectIds, DocumentQuery<Project>> {
+  return { member: { members: account }, owned: { owners: account } }
+}
+
+/** Database adapters support neither a top-level `$or` nor `$ne` on arrays, so membership is matched by project ids. */
+export function getProjectQuery (
+  filter: ProjectFilter,
+  archiveFilter: ProjectArchiveFilter,
+  search: string,
+  own: OwnProjectIds = { member: [], owned: [] }
+): DocumentQuery<Project> {
+  const query: DocumentQuery<Project> = {}
+  if (archiveFilter === 'active') query.archived = { $ne: true }
+  if (archiveFilter === 'archived') query.archived = true
+  if (filter === 'mine') query._id = { $in: Array.from(new Set([...own.member, ...own.owned])) }
+  if (filter === 'not-joined') query._id = { $nin: own.member }
+  const normalizedSearch = search.trim()
+  if (normalizedSearch !== '') query.$search = normalizedSearch
+  return query
+}
+
+export function getProjectDefaultViewOptions (options: ViewOptions): ViewOptions {
+  return { ...options, groupBy: ['#no_category'] }
+}
+
+export function hasProjectGrouping (groupBy: string[] | undefined): boolean {
+  return groupBy?.some((key) => key !== '#no_category') ?? false
+}
+
+const PROJECT_ARCHIVE_FILTER_KEY = 'tracker.allProjects.archiveFilter'
+
+export function getProjectArchiveFilterKey (account: AccountUuid, workspace: WorkspaceUuid): string {
+  return `${PROJECT_ARCHIVE_FILTER_KEY}:${account}:${workspace}`
+}
+
+export function readProjectArchiveFilter (
+  storage?: Pick<Storage, 'getItem' | 'setItem'>,
+  account?: AccountUuid,
+  workspace?: WorkspaceUuid
+): ProjectArchiveFilter {
+  try {
+    const key =
+      account !== undefined && workspace !== undefined
+        ? getProjectArchiveFilterKey(account, workspace)
+        : PROJECT_ARCHIVE_FILTER_KEY
+    const value = (storage ?? window.localStorage).getItem(key)
+    return value === 'archived' || value === 'all' ? value : 'active'
+  } catch {
+    return 'active'
+  }
+}
+
+export function writeProjectArchiveFilter (
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined,
+  filter: ProjectArchiveFilter,
+  account?: AccountUuid,
+  workspace?: WorkspaceUuid
+): void {
+  try {
+    const target = storage ?? window.localStorage
+    const key =
+      account !== undefined && workspace !== undefined
+        ? getProjectArchiveFilterKey(account, workspace)
+        : PROJECT_ARCHIVE_FILTER_KEY
+    target.setItem(key, filter)
+  } catch {}
+}
 
 export interface ProjectSection {
   id: ProjectGroup
   projects: Project[]
 }
 
-function isProjectMember (project: Project, account: AccountUuid): boolean {
-  return (project.members ?? []).includes(account)
-}
-
 function isMyProject (project: Project, account: AccountUuid): boolean {
-  return isProjectMember(project, account) || (project.owners ?? []).includes(account)
+  return (project.members ?? []).includes(account) || (project.owners ?? []).includes(account)
 }
 
-export function projectFilterCounts (projects: Project[], account: AccountUuid): ProjectFilterCounts {
-  return {
-    all: projects.filter((project) => !project.archived).length,
-    mine: projects.filter((project) => !project.archived && isMyProject(project, account)).length,
-    'not-joined': projects.filter((project) => !project.archived && !isProjectMember(project, account)).length,
-    archived: projects.filter((project) => project.archived).length
-  }
+export function getProjectSortKey (key: string): string {
+  return key === 'members' || key === 'owners' ? `${key}.length` : key
 }
 
-export function projectMatchesSearch (project: Project, search: string): boolean {
-  const query = search.normalize('NFKC').toLocaleLowerCase().trim()
-  if (query === '') return true
-  return [project.name, project.identifier, project.description].some((value) =>
-    (value ?? '').normalize('NFKC').toLocaleLowerCase().includes(query)
-  )
-}
+const REQUIRED_SORT_KEYS = ['name', 'identifier', 'members', 'owners', 'createdOn', 'modifiedOn']
 
-export function filterProjects (
-  projects: Project[],
-  filter: ProjectFilter,
-  search: string,
-  account: AccountUuid
-): Project[] {
-  return projects.filter((project) => {
-    if (filter === 'archived' ? !project.archived : project.archived) return false
-    if (filter === 'mine' && !isMyProject(project, account)) return false
-    if (filter === 'not-joined' && isProjectMember(project, account)) return false
-    return projectMatchesSearch(project, search)
-  })
-}
-
-function compareValues (left: unknown, right: unknown): number {
-  if (left == null && right == null) return 0
-  if (left == null) return 1
-  if (right == null) return -1
-  if (typeof left === 'number' && typeof right === 'number') return left - right
-  if (typeof left === 'boolean' && typeof right === 'boolean') return Number(left) - Number(right)
-  if (Array.isArray(left) && Array.isArray(right)) return left.length - right.length
-  if (typeof left === 'object' && left !== null && 'name' in left) {
-    left = (left as { name?: unknown }).name
-  }
-  if (typeof right === 'object' && right !== null && 'name' in right) {
-    right = (right as { name?: unknown }).name
-  }
-  return String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: 'base' })
-}
-
-export function sortProjects (projects: Project[], key: string, order: SortingOrder): Project[] {
-  const direction = order === SortingOrder.Descending ? -1 : 1
-  const valueKey = key.endsWith('.length') ? key.slice(0, -7) : key
-  return [...projects].sort((left, right) => {
-    const a = getObjectValue(valueKey, left)
-    const b = getObjectValue(valueKey, right)
-    return direction * compareValues(a, b) || left.name.localeCompare(right.name)
-  })
+export function isOptionalProjectSortKey (key: string): boolean {
+  return !REQUIRED_SORT_KEYS.includes(key.replace(/\.length$/, ''))
 }
 
 export function groupProjects (

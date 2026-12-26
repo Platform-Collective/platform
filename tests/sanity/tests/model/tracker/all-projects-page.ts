@@ -31,24 +31,26 @@ export class AllProjectsPage extends CommonTrackerPage {
   }
 
   async checkColumnWidthAfterReload (): Promise<void> {
-    const project = this.page.locator('[role="columnheader"][data-column-key="project"]')
-    const createdBy = this.page.locator('[role="columnheader"][data-column-key="createdBy"]')
+    const project = this.page.locator('th[data-column-key="project"]')
+    const createdBy = this.page.locator('th[data-column-key="createdBy"]')
     const settings = this.page.locator('.viewlet-settings')
     const configButton = this.page.getByTestId('btn-viewSetting')
     const createdByToggle = settings
       .locator('.menu-item')
       .filter({ has: this.page.getByText('Created by', { exact: true }) })
       .locator('label.toggle')
+    await expect(project).toBeVisible()
+    await expect(createdBy).toBeVisible()
     const width = await project.evaluate((element) => Math.round(element.getBoundingClientRect().width) + 16)
 
     try {
       await project.getByRole('separator').press('ArrowRight')
-      await expect(project).toHaveCSS('flex-basis', `${width}px`)
+      await expect(project).toHaveCSS('width', `${width}px`)
       await configButton.click()
       await createdByToggle.click()
       await expect(createdBy).toBeHidden()
       await this.page.reload()
-      await expect(project).toHaveCSS('flex-basis', `${width}px`)
+      await expect(project).toHaveCSS('width', `${width}px`)
       await expect(createdBy).toBeHidden()
     } finally {
       if (!(await settings.isVisible())) await configButton.click()
@@ -57,12 +59,21 @@ export class AllProjectsPage extends CommonTrackerPage {
     }
   }
 
+  private async selectArchiveFilter (label: 'Active' | 'Archived' | 'All'): Promise<void> {
+    await this.page.locator('[data-id="project-archive-filter"]').click()
+    await this.page.locator('.popup').getByRole('button', { name: label, exact: true }).click()
+  }
+
   async showArchivedProjects (): Promise<void> {
-    await this.page.locator('[data-id="project-filter-archived"]').click()
+    await this.selectArchiveFilter('Archived')
   }
 
   async showActiveProjects (): Promise<void> {
-    await this.page.locator('[data-id="project-filter-all"]').click()
+    await this.selectArchiveFilter('Active')
+  }
+
+  async selectMembershipFilter (filter: 'all' | 'mine' | 'not-joined'): Promise<void> {
+    await this.page.getByTestId(`project-filter-${filter}`).click()
   }
 
   async joinProject (title: string): Promise<void> {

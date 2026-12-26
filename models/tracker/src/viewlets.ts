@@ -978,7 +978,7 @@ export function defineViewlets (builder: Builder): void {
   )
 
   const projectListOptions: ViewOptionsModel = {
-    groupBy: [],
+    groupBy: ['createdBy', 'modifiedBy'],
     orderBy: [
       ['name', SortingOrder.Ascending],
       ['identifier', SortingOrder.Ascending],
@@ -1010,16 +1010,16 @@ export function defineViewlets (builder: Builder): void {
       label: tracker.string.ProjectResponsible,
       presenter: tracker.component.AllProjectsOwnerPresenter,
       sortingKey: 'owners',
-      displayProps: { columnWidth: 200 }
+      displayProps: { columnWidth: 160 }
     },
     {
       key: 'defaultAssignee',
       props: { kind: 'list' },
-      displayProps: { columnWidth: 176 }
+      displayProps: { columnWidth: 216 }
     },
     {
       key: 'createdBy',
-      displayProps: { columnWidth: 176 }
+      displayProps: { columnWidth: 160 }
     },
     {
       key: '',

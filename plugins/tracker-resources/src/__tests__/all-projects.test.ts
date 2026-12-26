@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { SortingOrder, type AccountUuid } from '@hcengineering/core'
+import { SortingOrder, type AccountUuid, type WorkspaceUuid } from '@hcengineering/core'
 import type { Project } from '@hcengineering/tracker'
-import { applyColumnSettings, serializeColumnSettings, type ColumnSetting } from '@hcengineering/view-resources'
+import type { AnyComponent } from '@hcengineering/ui'
+import {
+  applyColumnSettings,
+  resizeColumn,
+  serializeColumnSettings,
+  type ColumnSetting
+} from '@hcengineering/view-resources'
 
 import {
-  filterProjects,
+  getProjectArchiveFilterKey,
+  getProjectDefaultViewOptions,
+  getProjectQuery,
   groupProjects,
+  hasProjectGrouping,
   normalizeProjectColumns,
   projectColumnId,
-  projectFilterCounts,
-  projectMatchesSearch,
-  resizeProjectColumn,
-  sortProjects,
+  readProjectArchiveFilter,
+  serializeProjectColumns,
+  writeProjectArchiveFilter,
   type ProjectColumn
 } from '../all-projects'
 
@@ -20,6 +28,7 @@ import {
 jest.mock('@hcengineering/view-resources', () => jest.requireActual('../../../view-resources/src/column-settings'))
 
 const ME = 'me' as AccountUuid
+const anyComponent = (value: string): AnyComponent => value as AnyComponent
 
 function project (id: string, values: Partial<Project> = {}): Project {
   const value = {
@@ -43,47 +52,79 @@ const archived = project('archived', { archived: true, members: [ME] })
 const projects = [mine, other, favorite, archived]
 
 describe('all projects filtering', () => {
-  it('counts filters and hides archived projects by default', () => {
-    expect(projectFilterCounts(projects, ME)).toEqual({ all: 3, mine: 2, 'not-joined': 1, archived: 1 })
-    expect(filterProjects(projects, 'all', '', ME)).toEqual([mine, other, favorite])
-    expect(filterProjects(projects, 'mine', '', ME)).toEqual([mine, favorite])
-    expect(filterProjects(projects, 'not-joined', '', ME)).toEqual([other])
-    expect(filterProjects(projects, 'archived', '', ME)).toEqual([archived])
-  })
-
-  it('includes owned projects in Mine and uses membership for Not joined', () => {
-    const owned = project('owned', { owners: [ME] })
-    expect(filterProjects([owned], 'mine', '', ME)).toEqual([owned])
-    expect(filterProjects([owned], 'not-joined', '', ME)).toEqual([owned])
-  })
-
-  it('searches name, identifier and description without case sensitivity', () => {
-    const value = project('Alpha', { identifier: 'XYZ', description: 'Bürogebäude' })
-    expect(projectMatchesSearch(value, 'alpha')).toBe(true)
-    expect(projectMatchesSearch(value, 'xy')).toBe(true)
-    expect(projectMatchesSearch(value, 'BÜRO')).toBe(true)
-    expect(projectMatchesSearch(value, 'missing')).toBe(false)
-    expect(filterProjects(projects, 'all', 'OTHER', ME)).toEqual([other])
+  it('applies membership and archive predicates to the server query', () => {
+    const own = { member: [mine._id, favorite._id], owned: [other._id, mine._id] }
+    expect(getProjectQuery('mine', 'archived', '', own)).toEqual({
+      archived: true,
+      _id: { $in: ['mine', 'favorite', 'other'] }
+    })
+    expect(getProjectQuery('not-joined', 'all', '', own)).toEqual({ _id: { $nin: ['mine', 'favorite'] } })
   })
 })
 
-describe('all projects sorting and grouping', () => {
-  it('sorts strings, numbers, dates, arrays and empty values deterministically', () => {
-    expect(sortProjects([other, mine], 'name', SortingOrder.Ascending).map((p) => p._id)).toEqual(['mine', 'other'])
-    expect(sortProjects([mine, other], 'name', SortingOrder.Descending).map((p) => p._id)).toEqual(['other', 'mine'])
-    expect(sortProjects([other, mine], 'members.length', SortingOrder.Descending).map((p) => p._id)).toEqual([
-      'mine',
-      'other'
-    ])
-    expect(
-      sortProjects(
-        [project('old', { modifiedOn: 10 }), project('new', { modifiedOn: 20 })],
-        'modifiedOn',
-        SortingOrder.Descending
-      ).map((p) => p._id)
-    ).toEqual(['new', 'old'])
+describe('project archive filter persistence', () => {
+  function storage (): Pick<Storage, 'getItem' | 'setItem'> {
+    const values = new Map<string, string>()
+    return {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value)
+      }
+    }
+  }
+
+  it('restores a valid selection through a new storage reader', () => {
+    const value = storage()
+    expect(readProjectArchiveFilter(value)).toBe('active')
+    writeProjectArchiveFilter(value, 'archived')
+    expect(readProjectArchiveFilter(value)).toBe('archived')
+    writeProjectArchiveFilter(value, 'all')
+    expect(readProjectArchiveFilter(value)).toBe('all')
   })
 
+  it('uses active projects for missing and invalid values', () => {
+    expect(readProjectArchiveFilter(storage())).toBe('active')
+    expect(readProjectArchiveFilter({ getItem: () => 'invalid', setItem: () => {} })).toBe('active')
+  })
+
+  it('keeps the active default when storage is unavailable', () => {
+    const value = {
+      getItem: () => {
+        throw new Error('Storage unavailable')
+      },
+      setItem: () => {
+        throw new Error('Storage unavailable')
+      }
+    }
+    expect(readProjectArchiveFilter(value)).toBe('active')
+    expect(() => {
+      writeProjectArchiveFilter(value, 'archived')
+    }).not.toThrow()
+  })
+
+  it('separates archive selections by account and workspace', () => {
+    const first = getProjectArchiveFilterKey(ME, 'workspace-1' as WorkspaceUuid)
+    const otherWorkspace = getProjectArchiveFilterKey(ME, 'workspace-2' as WorkspaceUuid)
+    const otherAccount = getProjectArchiveFilterKey('other' as AccountUuid, 'workspace-1' as WorkspaceUuid)
+    expect(new Set([first, otherWorkspace, otherAccount]).size).toBe(3)
+  })
+})
+
+describe('all projects view grouping', () => {
+  it('keeps no grouping as the default while preserving the default order', () => {
+    expect(getProjectDefaultViewOptions({ groupBy: ['createdBy'], orderBy: ['name', SortingOrder.Ascending] })).toEqual(
+      { groupBy: ['#no_category'], orderBy: ['name', SortingOrder.Ascending] }
+    )
+  })
+
+  it('distinguishes an explicit person group from the no-grouping placeholder', () => {
+    expect(hasProjectGrouping(['#no_category'])).toBe(false)
+    expect(hasProjectGrouping(['createdBy'])).toBe(true)
+    expect(hasProjectGrouping(['modifiedBy', '#no_category'])).toBe(true)
+  })
+})
+
+describe('all projects grouping', () => {
   it('places favorites first and does not duplicate membership groups', () => {
     const grouped = groupProjects([...projects], ME, new Set([favorite._id, other._id]))
     expect(grouped.map((group) => [group.id, group.projects.map((p) => p._id)])).toEqual([
@@ -110,6 +151,66 @@ describe('project column preference migration', () => {
     ])
     expect(normalizeProjectColumns(migrated, defaults)).toBe(migrated)
   })
+
+  it('replaces the presenter of the previous default project column', () => {
+    const defaults: ProjectColumn[] = [
+      { key: '', presenter: anyComponent('new-presenter'), sortingKey: 'name', displayProps: { key: 'project' } }
+    ]
+    const saved: ProjectColumn[] = [
+      {
+        key: '',
+        presenter: anyComponent('old-presenter'),
+        props: { openIssues: true },
+        displayProps: { columnWidth: 250 }
+      }
+    ]
+    expect(normalizeProjectColumns(saved, defaults)).toStrictEqual([
+      {
+        key: '',
+        presenter: anyComponent('new-presenter'),
+        sortingKey: 'name',
+        displayProps: { key: 'project', columnWidth: 250 }
+      }
+    ])
+  })
+
+  it('serializes custom presenters portably and restores them in memory', () => {
+    const defaults: ProjectColumn[] = [
+      { key: '', presenter: anyComponent('project-presenter'), displayProps: { key: 'project', columnWidth: 0 } },
+      { key: 'members', presenter: anyComponent('members-presenter'), displayProps: { columnWidth: 144 } },
+      { key: 'owners', presenter: anyComponent('owners-presenter'), displayProps: { columnWidth: 200 } },
+      {
+        key: '',
+        presenter: anyComponent('membership-presenter'),
+        displayProps: { key: 'membership', columnWidth: 120 }
+      }
+    ]
+    const current: ProjectColumn[] = [
+      { key: 'createdBy', displayProps: { columnWidth: 176 } },
+      { key: '', presenter: anyComponent('project-presenter'), displayProps: { key: 'project', columnWidth: 280 } },
+      { key: 'members', presenter: anyComponent('members-presenter'), displayProps: { columnWidth: 160 } },
+      { key: 'owners', presenter: anyComponent('owners-presenter'), displayProps: { columnWidth: 220 } },
+      {
+        key: '',
+        presenter: anyComponent('membership-presenter'),
+        displayProps: { key: 'membership', columnWidth: 140 }
+      }
+    ]
+
+    const portable = serializeProjectColumns(current, defaults)
+    expect(portable).toEqual([
+      { key: 'createdBy', displayProps: { columnWidth: 176 } },
+      { key: '', displayProps: { columnWidth: 280 } },
+      { key: 'members', displayProps: { columnWidth: 160 } },
+      { key: 'owners', displayProps: { columnWidth: 220 } },
+      { key: '', displayProps: { key: 'membership', columnWidth: 140 } }
+    ])
+    expect(portable.every((entry) => typeof entry === 'string' || entry.presenter === undefined)).toBe(true)
+
+    const reopened = normalizeProjectColumns(portable, defaults)
+    expect(reopened).toEqual(current)
+    expect(normalizeProjectColumns(reopened, defaults)).toBe(reopened)
+  })
 })
 
 describe('saving project column settings', () => {
@@ -121,7 +222,7 @@ describe('saving project column settings', () => {
     { name: 'current', savedProject: projectColumn },
     { name: 'legacy', savedProject: { key: '' } }
   ])('keeps the $name project column after toggling Created by and reopening settings', ({ savedProject }) => {
-    const saved = resizeProjectColumn([membershipColumn, savedProject, 'createdBy'], 'project', 280)
+    const saved = resizeColumn([membershipColumn, savedProject, 'createdBy'], 'project', 280, projectColumnId)
     const open = (config: ProjectColumn[]): ColumnSetting[] =>
       applyColumnSettings(
         defaults.map((value) => ({ type: 'attribute', value, enabled: true })),
