@@ -12,6 +12,7 @@ import core, {
   type Data,
   type Doc,
   type DocumentUpdate,
+  type Domain,
   type PersonId,
   type Ref,
   type SessionData,
@@ -127,6 +128,54 @@ describe('TxValidatorMiddleware', () => {
 
     await expect(middleware.tx(makeCtx(), [createTx()])).rejects.toMatchObject({ status })
     expect(next.tx).not.toHaveBeenCalled()
+  })
+
+  it('runs validator finalizers only after the downstream transaction completes', async () => {
+    const finalize = jest.fn()
+    validate.mockResolvedValueOnce(finalize as never)
+    const { middleware, next } = await makeMiddleware([makeValidator()])
+    next.tx.mockImplementation(async () => {
+      expect(finalize).not.toHaveBeenCalled()
+      return {}
+    })
+
+    await middleware.tx(makeCtx(), [createTx()])
+
+    expect(finalize).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs validator finalizers when the downstream transaction fails', async () => {
+    const finalize = jest.fn()
+    const failure = new Error('storage failed')
+    validate.mockResolvedValueOnce(finalize as never)
+    const { middleware, next } = await makeMiddleware([makeValidator()])
+    next.tx.mockRejectedValueOnce(failure)
+
+    await expect(middleware.tx(makeCtx(), [createTx()])).rejects.toBe(failure)
+
+    expect(finalize).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs every finalizer and preserves storage failure when a finalizer fails', async () => {
+    const finalizerFailure = new Error('cleanup failed')
+    const storageFailure = new Error('storage failed')
+    const first = jest.fn(() => {
+      throw finalizerFailure
+    })
+    const second = jest.fn()
+    validate.mockResolvedValueOnce(first as never)
+    validate.mockResolvedValueOnce(second as never)
+    const secondValidator = { ...makeValidator(), _id: 'test:validator:Two' as Ref<TxValidator> }
+    const { middleware, next } = await makeMiddleware([makeValidator(), secondValidator])
+    next.tx.mockRejectedValueOnce(storageFailure)
+    const ctx = makeCtx()
+    const log = jest.spyOn(ctx, 'error').mockImplementation(() => {})
+
+    await expect(middleware.tx(ctx, [createTx()])).rejects.toBe(storageFailure)
+
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledWith('Transaction validator finalizer failed', { err: finalizerFailure })
   })
 
   it('passes deeply frozen transaction copies to validators', async () => {
@@ -445,12 +494,17 @@ describe('TxValidatorMiddleware', () => {
   describe('classes created at runtime', () => {
     const root = 'test:class:Root' as Ref<Class<Doc>>
 
-    function addClass (hierarchy: Hierarchy, _id: Ref<Class<Doc>>, extendsClass?: Ref<Class<Doc>>): void {
+    function addClass (
+      hierarchy: Hierarchy,
+      _id: Ref<Class<Doc>>,
+      extendsClass?: Ref<Class<Doc>>,
+      domain?: Domain
+    ): void {
       hierarchy.tx(
         factory.createTxCreateDoc(
           core.class.Class,
           core.space.Model,
-          { extends: extendsClass, kind: ClassifierKind.CLASS } as unknown as Data<Class<Doc>>,
+          { extends: extendsClass, kind: ClassifierKind.CLASS, domain } as unknown as Data<Class<Doc>>,
           _id
         )
       )
@@ -504,6 +558,26 @@ describe('TxValidatorMiddleware', () => {
       await middleware.tx(makeCtx(), [createIn(unrelated)])
 
       expect(validate).not.toHaveBeenCalled()
+    })
+
+    it('applies the domain filter to existing and later classes', async () => {
+      const validator = { ...makeValidator(), objectClass: root, domain: 'validated' as Domain }
+      const { middleware, hierarchy } = await makeMiddleware([validator])
+      addClass(hierarchy, root)
+      const stored = 'test:class:Stored' as Ref<Class<Doc>>
+      const inherited = 'test:class:Inherited' as Ref<Class<Doc>>
+      const outside = 'test:class:Outside' as Ref<Class<Doc>>
+      addClass(hierarchy, stored, root, 'validated' as Domain)
+      addClass(hierarchy, outside, root, 'other' as Domain)
+      await middleware.tx(makeCtx(), [createIn(outside), createIn(root)])
+      expect(validate).not.toHaveBeenCalled()
+
+      addClass(hierarchy, inherited, stored)
+      const txes = [createIn(stored), createIn(inherited)]
+      await middleware.tx(makeCtx(), txes)
+
+      expect(validate).toHaveBeenCalledTimes(1)
+      expect(validate).toHaveBeenCalledWith(txes, expect.anything())
     })
 
     it('follows a class that is moved below the validated class', async () => {

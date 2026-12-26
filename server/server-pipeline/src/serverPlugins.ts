@@ -19,6 +19,7 @@ import { serverLoveId } from '@hcengineering/server-love'
 import { serverNotificationId } from '@hcengineering/server-notification'
 import { serverRecruitId } from '@hcengineering/server-recruit'
 import { serverRequestId } from '@hcengineering/server-request'
+import { serverActionRequestId } from '@hcengineering/server-action-request'
 import { serverSettingId } from '@hcengineering/server-setting'
 import { serverTagsId } from '@hcengineering/server-tags'
 import { serverTaskId } from '@hcengineering/server-task'
@@ -51,6 +52,7 @@ export function registerServerPlugins (): void {
   addLocation(serverGmailId, () => import('@hcengineering/server-gmail-resources'))
   addLocation(serverTelegramId, () => import('@hcengineering/server-telegram-resources'))
   addLocation(serverRequestId, () => import('@hcengineering/server-request-resources'))
+  addLocation(serverActionRequestId, () => import('@hcengineering/server-action-request-resources'))
   addLocation(serverViewId, () => import('@hcengineering/server-view-resources'))
   addLocation(serverHrId, () => import('@hcengineering/server-hr-resources'))
   addLocation(serverLoveId, () => import('@hcengineering/server-love-resources'))

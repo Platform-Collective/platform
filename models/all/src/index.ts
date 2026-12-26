@@ -42,6 +42,11 @@ import rating, { ratingId, createModel as ratingModel } from '@hcengineering/mod
 import { recorderId, createModel as recorderModel } from '@hcengineering/model-recorder'
 import recruit, { recruitId, createModel as recruitModel } from '@hcengineering/model-recruit'
 import { requestId, createModel as requestModel } from '@hcengineering/model-request'
+import actionRequest, { actionRequestId, createModel as actionRequestModel } from '@hcengineering/model-action-request'
+import {
+  serverActionRequestId,
+  createModel as serverActionRequestModel
+} from '@hcengineering/model-server-action-request'
 import { serverActivityId, createModel as serverActivityModel } from '@hcengineering/model-server-activity'
 import { serverAiBotId, createModel as serverAiBotModel } from '@hcengineering/model-server-ai-bot'
 import { serverAttachmentId, createModel as serverAttachmentModel } from '@hcengineering/model-server-attachment'
@@ -369,6 +374,18 @@ export default function buildModel (): Builder {
       }
     ],
     [timeModel, timeId],
+    [
+      actionRequestModel,
+      actionRequestId,
+      {
+        label: actionRequest.string.ActionRequests,
+        enabled: false,
+        beta: false,
+        hidden: false,
+        icon: actionRequest.icon.ActionRequests,
+        classFilter: [...defaultFilter, workbench.class.ApplicationNavModel]
+      }
+    ],
     [supportModel, supportId],
     [desktopPreferencesModel, desktopPreferencesId],
     [desktopDownloadsModel, desktopDownloadsId],
@@ -556,6 +573,7 @@ export default function buildModel (): Builder {
     [serverHrModel, serverHrId],
     [serverNotificationModel, serverNotificationId],
     [serverRequestModel, serverRequestId],
+    [serverActionRequestModel, serverActionRequestId],
     [serverRatingModel, serverRatingId],
     [serverViewModel, serverViewId],
     [serverActivityModel, serverActivityId],

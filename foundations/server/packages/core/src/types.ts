@@ -339,6 +339,8 @@ export interface Trigger extends Doc {
 export interface TxValidator extends Doc {
   validator: Resource<TxValidatorFunc>
   objectClass: Ref<Class<Doc>>
+  /** Limits the validator to classes stored in this domain. */
+  domain?: Domain
   txMatch?: DocumentQuery<Tx>
   includeSystem?: boolean
   includeDerived?: boolean
@@ -353,7 +355,12 @@ export interface TxValidatorControl {
   current: (tx: TxCUD<Doc>) => Promise<Doc | undefined>
 }
 
-export type TxValidatorFunc = (txes: TxCUD<Doc>[], control: TxValidatorControl) => Promise<void>
+export type TxValidatorFinalizer = () => void
+
+export type TxValidatorFunc = (
+  txes: TxCUD<Doc>[],
+  control: TxValidatorControl
+) => Promise<void> | Promise<TxValidatorFinalizer | undefined>
 
 /**
  * @public

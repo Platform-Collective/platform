@@ -21,9 +21,10 @@
   export let on: boolean = false
   export let disabled: boolean = false
   export let inputLabelledBy: string | undefined = undefined
+  export let inputDescribedBy: string | undefined = undefined
   export let showTooltip: LabelAndProps | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ change: boolean }>()
 </script>
 
 <label {id} class="toggle" use:tooltip={showTooltip} class:disabled {...$$restProps}>
@@ -32,6 +33,7 @@
     type="checkbox"
     {disabled}
     aria-labelledby={inputLabelledBy}
+    aria-describedby={inputDescribedBy}
     bind:checked={on}
     on:change={(e) => {
       dispatch('change', on)
