@@ -50,8 +50,11 @@ import {
   TxMiddleware,
   TxOrderingMiddleware,
   UserStatusMiddleware,
-  TransientMiddleware
+  TransientMiddleware,
+  TxValidatorMiddleware
 } from '@hcengineering/middleware'
+import { GifMiddleware } from '@hcengineering/server-gif'
+import { ProjectIssueSummariesMiddleware } from '@hcengineering/server-tracker-resources'
 import { WorkspaceNotificationDefaultsMiddleware } from '@hcengineering/server-notification-resources'
 import {
   createBenchmarkAdapter,
@@ -73,9 +76,6 @@ import {
 import { generateToken } from '@hcengineering/server-token'
 import { createStorageDataAdapter } from './blobStorage'
 import { CommunicationMiddleware, type CommunicationApiFactory } from './communication'
-
-import { GifMiddleware } from '@hcengineering/server-gif'
-import { RatingMiddleware } from '@hcengineering/server-rating'
 
 /**
  * @public
@@ -149,12 +149,14 @@ export function createServerPipeline (
       ModifiedMiddleware.create,
       RankMiddleware.create,
       FindSecurityMiddleware.create,
+      ProjectIssueSummariesMiddleware.create,
       PluginConfigurationMiddleware.create,
       PrivateMiddleware.create,
       (ctx: MeasureContext, context: PipelineContext, next?: Middleware) =>
         SpaceSecurityMiddleware.create(opt.adapterSecurity ?? false, ctx, context, next),
       SpacePermissionsMiddleware.create,
       GuestPermissionsMiddleware.create,
+      TxValidatorMiddleware.create,
       ConfigurationMiddleware.create,
       ContextNameMiddleware.create,
       MarkDerivedEntryMiddleware.create,
@@ -165,7 +167,7 @@ export function createServerPipeline (
       ApplyTxMiddleware.create, // Extract apply
       VersioningMiddleware.create,
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
-      RatingMiddleware.create, // Rating editing restrictions
+      TxValidatorMiddleware.createDerived,
       GifMiddleware.create, // GIF library removal rule
       WorkspaceNotificationDefaultsMiddleware.create, // Workspace notification defaults editing restrictions
       TransientMiddleware.create,

@@ -32,6 +32,14 @@ import type { OutgoingHttpHeaders } from 'http2'
 
 import { readLimitedJson } from './utils'
 
+const READ_OPERATIONS = ['core.findOne', 'core.findAll'] as const
+
+export const READ_BATCH_CAPABILITY = {
+  version: 1,
+  operations: READ_OPERATIONS.map((name) => ({ name, modes: ['bestEffort'], classProfile: 'scalarProjection' })),
+  limits: BATCH_LIMITS
+}
+
 const IDENTIFIER_FIELDS = new Set(['_id', '_class', 'space'])
 const SCALAR_TYPES = new Set<string>([
   core.class.TypeString,
@@ -52,7 +60,7 @@ function isField (value: unknown): value is string {
 
 function createFindOperation (hierarchy: Hierarchy, list: boolean): BatchOperation {
   return {
-    name: list ? 'core.findAll' : 'core.findOne',
+    name: READ_OPERATIONS[list ? 1 : 0],
     prepare (input, { identifier, limits }) {
       if (
         !isBatchRecord(input) ||

@@ -40,10 +40,11 @@ import {
 } from '../project-owners'
 
 describe('project owners in the navigator', () => {
-  it('shows owners until the account switched them off', () => {
-    expect(isShowingProjectOwners([])).toBe(true)
+  it('hides owners by default and preserves the account choice', () => {
+    expect(isShowingProjectOwners([])).toBe(false)
     expect(isShowingProjectOwners([{ showProjectOwners: false }])).toBe(false)
     expect(isShowingProjectOwners([{ showProjectOwners: true }])).toBe(true)
+    expect(get(showProjectOwners)).toBe(false)
   })
 
   it('stores the first choice as a private preference of the account', async () => {

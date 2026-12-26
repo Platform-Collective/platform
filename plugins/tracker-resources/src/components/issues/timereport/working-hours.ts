@@ -36,23 +36,36 @@ export interface TimeParts {
  * to whole minutes so rounding (e.g. 0.999h) never yields "60m".
  */
 export function splitTime (value: number, hoursPerDay: number = DEFAULT_HOURS_PER_DAY, hoursOnly = false): TimeParts {
-  const total = Math.round(value * MINUTES_PER_HOUR)
+  const sign = value < 0 ? -1 : 1
+  const applySign = (part: number): number => (part === 0 ? 0 : sign * part)
+  const absoluteValue = Math.abs(value)
+  const total = Math.round(absoluteValue * MINUTES_PER_HOUR)
   if (!Number.isFinite(total) || total <= 0) return { days: 0, hours: 0, minutes: 0 }
-  if (hoursOnly) return { days: 0, hours: Math.floor(total / MINUTES_PER_HOUR), minutes: total % MINUTES_PER_HOUR }
+  if (hoursOnly) {
+    return {
+      days: 0,
+      hours: applySign(Math.floor(total / MINUTES_PER_HOUR)),
+      minutes: applySign(total % MINUTES_PER_HOUR)
+    }
+  }
   const dayHours = normalizeHoursPerDay(hoursPerDay) ?? DEFAULT_HOURS_PER_DAY
-  const quotient = value / dayHours
+  const quotient = absoluteValue / dayHours
   const nearestDay = Math.round(quotient)
   // Decimal inputs can place an exact multiple one floating-point step below
   // its integer boundary. Resolve that boundary before rounding the minutes.
   const tolerance = Number.EPSILON * Math.max(1, quotient) * 2
   const wholeDays = Math.abs(quotient - nearestDay) <= tolerance ? nearestDay : quotient
   let days = Math.floor(wholeDays)
-  let rest = Math.max(0, Math.round((value - days * dayHours) * MINUTES_PER_HOUR))
+  let rest = Math.max(0, Math.round((absoluteValue - days * dayHours) * MINUTES_PER_HOUR))
   if (rest >= dayHours * MINUTES_PER_HOUR) {
     days++
     rest = 0
   }
-  return { days, hours: Math.floor(rest / MINUTES_PER_HOUR), minutes: rest % MINUTES_PER_HOUR }
+  return {
+    days: applySign(days),
+    hours: applySign(Math.floor(rest / MINUTES_PER_HOUR)),
+    minutes: applySign(rest % MINUTES_PER_HOUR)
+  }
 }
 
 /**

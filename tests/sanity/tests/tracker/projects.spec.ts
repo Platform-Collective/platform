@@ -51,6 +51,15 @@ test.describe('Tracker Projects tests', () => {
       await allProjectsPage.checkProjectExistInTable(newProjectData.title)
     })
 
+    await test.step('Membership filters show the created project as mine only', async () => {
+      await allProjectsPage.selectMembershipFilter('mine')
+      await allProjectsPage.checkProjectExistInTable(newProjectData.title)
+      await allProjectsPage.selectMembershipFilter('not-joined')
+      await allProjectsPage.checkProjectNotExistInTable(newProjectData.title)
+      await allProjectsPage.selectMembershipFilter('all')
+      await allProjectsPage.checkProjectExistInTable(newProjectData.title)
+    })
+
     await test.step('Column settings keep the resized project column after reload', async () => {
       await allProjectsPage.checkColumnWidthAfterReload()
     })

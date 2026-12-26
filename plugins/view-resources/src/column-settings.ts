@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { BuildModelKey } from '@hcengineering/view'
+import type { BuildModelKey, Viewlet, ViewletPreference } from '@hcengineering/view'
 import { deepEqual } from 'fast-equals'
 
 type Column = string | BuildModelKey
@@ -8,6 +8,35 @@ type Column = string | BuildModelKey
 export interface ColumnPreferencePolicy {
   getId: (column: Column) => string
   normalize: (config: Column[], defaults: Column[]) => Column[]
+  serialize?: (config: Column[], defaults: Column[]) => Column[]
+}
+
+export function resolveColumnConfig (
+  config: Column[],
+  viewlet: Viewlet | undefined,
+  preference: ViewletPreference | undefined,
+  defaultConfig?: Column[],
+  columnPreferencePolicy?: ColumnPreferencePolicy
+): Column[] {
+  const source = preference !== undefined && preference.attachedTo === viewlet?._id ? preference.config : config
+  return columnPreferencePolicy?.normalize(source, defaultConfig ?? viewlet?.config ?? config) ?? source
+}
+
+function defaultColumnId (column: Column): string {
+  return typeof column === 'string' ? column : (column.displayProps?.key ?? column.key)
+}
+
+export function resizeColumn (
+  config: Column[],
+  id: string,
+  width: number,
+  getColumnId: (column: Column) => string = defaultColumnId
+): Column[] {
+  return config.map((entry) => {
+    if (getColumnId(entry) !== id) return entry
+    const value: BuildModelKey = typeof entry === 'string' ? { key: entry } : entry
+    return { ...value, displayProps: { ...value.displayProps, columnWidth: Math.max(80, Math.round(width)) } }
+  })
 }
 
 export interface ColumnSetting {
@@ -53,11 +82,12 @@ export function serializeColumnSettings (items: ColumnSetting[]): Column[] {
       ((p.type === 'divider' && typeof p.value === 'object' && p.value.displayProps?.grow) ||
         (p.type === 'attribute' && p.enabled === true))
   )
-  return configValues.map((p) => {
-    const value = p.value as string | BuildModelKey
+  return configValues.flatMap((p): Column[] => {
+    const value = p.value
+    if (value === undefined) return []
     if (typeof value === 'string' && value.startsWith('custom')) {
-      return { key: value, displayProps: { optional: true } }
+      return [{ key: value, displayProps: { optional: true } }]
     }
-    return value
+    return [value]
   })
 }

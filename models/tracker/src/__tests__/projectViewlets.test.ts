@@ -44,9 +44,20 @@ describe('All projects column selection', () => {
       const viewlet = createDoc.mock.calls.find((call) => call[3] === id)?.[2] as Viewlet
       for (const key of ['totalIssues', 'lastActivity']) {
         expect(viewlet.config).toContainEqual(
-          expect.objectContaining({ sortingKey: key, displayProps: expect.objectContaining({ key }) })
+          expect.objectContaining({
+            sortingKey: key,
+            displayProps: expect.objectContaining({ key, defaultHidden: true })
+          })
         )
       }
+    }
+  )
+
+  it.each([tracker.viewlet.ProjectList, tracker.viewlet.ProjectListGrouped])(
+    '%s keeps creator and modifier grouping available',
+    (id) => {
+      const viewlet = createDoc.mock.calls.find((call) => call[3] === id)?.[2] as Viewlet
+      expect(viewlet.viewOptions?.groupBy).toEqual(expect.arrayContaining(['createdBy', 'modifiedBy']))
     }
   )
 
@@ -60,10 +71,17 @@ describe('All projects column selection', () => {
       expect(table.configOptions?.hiddenKeys ?? []).not.toContain(field)
     }
     expect(
-      table.config
-        .filter((entry) => typeof entry === 'string' || entry.displayProps?.defaultHidden !== true)
-        .map((entry) => (typeof entry === 'string' ? entry : (entry.displayProps?.key ?? entry.key)))
-    ).toEqual(['project', 'members', 'owners', 'defaultAssignee', 'createdBy', 'membership'])
+      table.config.map((entry) => (typeof entry === 'string' ? entry : (entry.displayProps?.key ?? entry.key)))
+    ).toEqual([
+      'project',
+      'members',
+      'totalIssues',
+      'lastActivity',
+      'owners',
+      'defaultAssignee',
+      'createdBy',
+      'membership'
+    ])
     expect(table.config.every((entry) => typeof entry !== 'string' && entry.key !== 'modifiedOn')).toBe(true)
   })
 })

@@ -3,7 +3,7 @@
 import { SortingOrder, type Client, type DocumentQuery, type FindOptions, type Ref } from '@hcengineering/core'
 import type { Issue, Project } from '@hcengineering/tracker'
 import { sortProjects } from '../all-projects'
-import { loadProjectIssueSummaries, type ProjectIssueSummary } from '../all-projects-issues'
+import { isSummaryReloadDue, loadProjectIssueSummaries, type ProjectIssueSummary } from '../all-projects-issues'
 
 const populated = 'populated' as Ref<Project>
 const empty = 'empty' as Ref<Project>
@@ -56,6 +56,62 @@ it('preserves query failures as unknown counts and skips work for superseded req
   expect(await loadProjectIssueSummaries(client, projects, () => false)).toEqual(new Map())
   expect(findAll).not.toHaveBeenCalled()
   expect(await loadProjectIssueSummaries(client, [empty], () => true)).toEqual(new Map([[empty, { state: 'error' }]]))
+})
+
+it('uses server totals without downloading issues', async () => {
+  const project = 'summary-project' as Ref<Project>
+  const findAll = jest.fn()
+  const domainRequest = jest.fn().mockResolvedValue({
+    value: [{ project, count: 100_000, modifiedOn: 75 }]
+  })
+  const client = { findAll, domainRequest } as unknown as Pick<Client, 'findAll'>
+
+  expect(await loadProjectIssueSummaries(client, [project], () => true)).toEqual(
+    new Map([[project, { state: 'exact', count: 100_000, timestamp: 75 }]])
+  )
+  expect(findAll).not.toHaveBeenCalled()
+  expect(domainRequest).toHaveBeenCalledTimes(1)
+})
+
+it('requests 1,000 projects in two batches and marks omitted projects as hidden', async () => {
+  const ids = Array.from({ length: 1_000 }, (_, index) => `project-${index}` as Ref<Project>)
+  const findAll = jest.fn()
+  const domainRequest = jest.fn(
+    async (_domain: unknown, request: Record<string, { params: { projects: Array<Ref<Project>> } }>) => {
+      const batch = request['project-issue-summaries'].params.projects
+      return { value: [{ project: batch[0], count: 100_000, modifiedOn: 95 }] }
+    }
+  )
+  const client = { findAll, domainRequest } as unknown as Pick<Client, 'findAll'>
+  const result = await loadProjectIssueSummaries(client, ids, () => true)
+
+  expect(domainRequest).toHaveBeenCalledTimes(2)
+  expect(domainRequest.mock.calls.map((call) => call[1]['project-issue-summaries'].params.projects.length)).toEqual([
+    500, 500
+  ])
+  expect(findAll).not.toHaveBeenCalled()
+  expect(result.get(ids[0])).toEqual({ state: 'exact', count: 100_000, timestamp: 95 })
+  expect(result.get(ids[1])).toEqual({ state: 'hidden' })
+  expect(result.get(ids[500])).toEqual({ state: 'exact', count: 100_000, timestamp: 95 })
+})
+
+it('falls back to issue reads when the server does not provide summaries', async () => {
+  const findAll = jest.fn().mockResolvedValue(Object.assign([issue(populated, 10)], { total: 1 }))
+  const domainRequest = jest.fn().mockResolvedValue({ value: undefined })
+  const client = { findAll, domainRequest } as unknown as Pick<Client, 'findAll'>
+
+  expect(await loadProjectIssueSummaries(client, [populated], () => true)).toEqual(
+    new Map([[populated, { state: 'exact', count: 1, timestamp: 10 }]])
+  )
+  expect(domainRequest).toHaveBeenCalledTimes(1)
+  expect(findAll).toHaveBeenCalledTimes(1)
+})
+
+it('limits return-to-tab reloads to one per minute', () => {
+  expect(isSummaryReloadDue(false, undefined, 1_000)).toBe(false)
+  expect(isSummaryReloadDue(true, undefined, 1_000)).toBe(true)
+  expect(isSummaryReloadDue(true, 1_000, 60_999)).toBe(false)
+  expect(isSummaryReloadDue(true, 1_000, 61_000)).toBe(true)
 })
 
 function skewedProjects (): { rows: Project[], findAll: jest.Mock, client: Pick<Client, 'findAll'> } {

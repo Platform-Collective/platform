@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
-// TypeScript mock for .svelte components
-
-export default 'div' // mock as a simple div element
+// Svelte components are constructors and can be subclassed.
+export default function MockSvelteComponent (): void {
+  // The drawing tests load component constructors without mounting them.
+}

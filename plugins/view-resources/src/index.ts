@@ -196,6 +196,7 @@ export { canArchiveSpace, canDeleteObject, canDeleteSpace, canEditSpace } from '
 
 export * from './filter'
 export { makeFilterQuery } from './filter/query-builder'
+export { filtersKey, sameFilters } from './filter/compare'
 export {
   resultIssueCountStore,
   rawSearchTextStore,
@@ -229,8 +230,9 @@ export {
   setActiveViewletId,
   type LoadingProps
 } from './utils'
-export { applyColumnSettings, serializeColumnSettings } from './column-settings'
+export { applyColumnSettings, resizeColumn, serializeColumnSettings } from './column-settings'
 export type { ColumnSetting } from './column-settings'
+export { moveEmptyValuesLast } from './table-sorting'
 export * from './viewOptions'
 export * from './viewletContextStore'
 export { getViewletSpecialActions } from './viewletUtils'

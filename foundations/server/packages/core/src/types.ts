@@ -45,6 +45,7 @@ import {
   type Space,
   type Timestamp,
   type Tx,
+  type TxCUD,
   type TxFactory,
   type TxResult,
   type UserStatus,
@@ -80,6 +81,16 @@ export interface ServerFindOptions<T extends Doc> extends FindOptions<T> {
 
   // A validated keyset position used by database adapters.
   pagination?: FindPagination
+
+  /** Group a server initiated findAll by space after applying the usual read rules. */
+  summarizeSpaces?: { spaceClass: Ref<Class<Space>>, account: AccountUuid }
+}
+
+/** A count and the latest modification in one readable space. */
+export interface SpaceSummary {
+  space: Ref<Space>
+  count: number
+  modifiedOn?: number
 }
 
 export interface FindPaginationField {
@@ -333,6 +344,26 @@ export interface Trigger extends Doc {
   // We should match transaction
   txMatch?: DocumentQuery<Tx>
 }
+
+/** A server-side check executed before matching transactions are stored. */
+export interface TxValidator extends Doc {
+  validator: Resource<TxValidatorFunc>
+  objectClass: Ref<Class<Doc>>
+  txMatch?: DocumentQuery<Tx>
+  includeSystem?: boolean
+  includeDerived?: boolean
+}
+
+export interface TxValidatorControl {
+  ctx: MeasureContext<SessionData>
+  account: Account
+  hierarchy: Hierarchy
+  modelDb: ModelDb
+  findAllUnfiltered: SessionFindAll
+  current: (tx: TxCUD<Doc>) => Promise<Doc | undefined>
+}
+
+export type TxValidatorFunc = (txes: TxCUD<Doc>[], control: TxValidatorControl) => Promise<void>
 
 /**
  * @public

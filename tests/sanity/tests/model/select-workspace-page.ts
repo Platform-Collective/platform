@@ -37,12 +37,12 @@ export class SelectWorkspacePage extends CommonPage {
     if (worskpaceNew) {
       await this.buttonCreateWorkspace().waitFor({ state: 'visible' })
       await this.enterWorkspaceName(workspaceName)
-      expect(await this.buttonCreateNewWorkspace().isEnabled()).toBe(true)
+      await expect(this.buttonCreateNewWorkspace()).toBeEnabled()
       await this.buttonCreateNewWorkspace().click()
     } else {
       await this.createAnotherWorkspace().click()
       await this.enterWorkspaceName(workspaceName)
-      expect(await this.buttonCreateNewWorkspace().isEnabled()).toBe(true)
+      await expect(this.buttonCreateNewWorkspace()).toBeEnabled()
       await this.buttonCreateNewWorkspace().click()
     }
   }

@@ -32,7 +32,8 @@ import {
   Type,
   type Permission,
   type SortingRules,
-  type AccountUuid
+  type AccountUuid,
+  type OperationDomain
 } from '@hcengineering/core'
 import { Asset, IntlString, Plugin, Resource, plugin } from '@hcengineering/platform'
 import { CommonInboxNotification, type NotificationType } from '@hcengineering/notification'
@@ -52,6 +53,16 @@ import { AnyComponent, ComponentExtensionId, Location, ResolvedLocation } from '
 import { Action, ActionCategory, IconProps } from '@hcengineering/view'
 
 export * from './analytics'
+
+export const trackerOperationDomain = 'tracker' as OperationDomain
+export const projectIssueSummariesOperation = 'project-issue-summaries'
+export const maxProjectIssueSummaries = 500
+
+export interface ProjectIssueTotals {
+  project: Ref<Project>
+  count: number
+  modifiedOn?: Timestamp
+}
 
 /**
  * @public
@@ -804,7 +815,6 @@ const pluginState = plugin(trackerId, {
     AllProjectsFilterAll: '' as IntlString,
     AllProjectsFilterMine: '' as IntlString,
     AllProjectsFilterNotJoined: '' as IntlString,
-    AllProjectsFilterArchived: '' as IntlString,
     FavoriteProjects: '' as IntlString,
     MyProjects: '' as IntlString,
     OtherProjects: '' as IntlString,

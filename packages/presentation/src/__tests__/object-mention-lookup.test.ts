@@ -14,8 +14,8 @@ it('only shows the denial after an empty mention lookup result', async () => {
   const hierarchy = { hasClass: () => true, findClass: () => ({}), isDerived: () => false }
 
   runtime.modules.set('@hcengineering/core', {})
+  runtime.modules.set('@hcengineering/platform', {})
   runtime.modules.set('@hcengineering/ui', {
-    Component: stub.default,
     Icon: stub.default,
     Label: stub.default,
     showPopup

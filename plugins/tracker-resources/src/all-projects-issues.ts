@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { SortingOrder, type Client, type Ref } from '@hcengineering/core'
-import type { Issue, Project } from '@hcengineering/tracker'
-import tracker from '@hcengineering/tracker'
+import type { Issue, Project, ProjectIssueTotals } from '@hcengineering/tracker'
+import tracker, {
+  maxProjectIssueSummaries,
+  projectIssueSummariesOperation,
+  trackerOperationDomain
+} from '@hcengineering/tracker'
 
 interface ProjectIssueMetrics {
   state: 'exact'
@@ -16,21 +20,57 @@ export type ProjectIssueSummary =
   | { state: 'hidden', timestamp?: never }
 
 const MAX_BATCH_REQUESTS = 31
+const RELOAD_INTERVAL = 60_000
 
-/** Load total counts and latest issue activity in the same projected query. */
+export function isSummaryReloadDue (visible: boolean, lastRequested: number | undefined, now: number): boolean {
+  return visible && (lastRequested === undefined || now - lastRequested >= RELOAD_INTERVAL)
+}
+
+async function loadServerSummaries (
+  client: Partial<Pick<Client, 'domainRequest'>>,
+  projects: Array<Ref<Project>>,
+  isCurrent: () => boolean,
+  summaries: Map<Ref<Project>, ProjectIssueSummary>
+): Promise<Array<Ref<Project>>> {
+  if (client.domainRequest === undefined) return projects
+  for (let index = 0; index < projects.length && isCurrent(); index += maxProjectIssueSummaries) {
+    const batch = projects.slice(index, index + maxProjectIssueSummaries)
+    try {
+      const response = await client.domainRequest<ProjectIssueTotals[] | null | undefined>(trackerOperationDomain, {
+        [projectIssueSummariesOperation]: { params: { projects: batch } }
+      })
+      if (!isCurrent()) return []
+      if (!Array.isArray(response.value)) return projects.slice(index)
+      const values = new Map(response.value.map((row) => [row.project, row]))
+      for (const id of batch) {
+        const row = values.get(id)
+        summaries.set(
+          id,
+          row === undefined ? { state: 'hidden' } : { state: 'exact', count: row.count, timestamp: row.modifiedOn }
+        )
+      }
+    } catch {
+      if (!isCurrent()) return []
+      for (const id of batch) summaries.set(id, { state: 'error' })
+    }
+  }
+  return []
+}
+
+/** Load metrics from the server, or from issue pages when connected to an older server. */
 export async function loadProjectIssueSummaries (
-  client: Pick<Client, 'findAll'>,
+  client: Pick<Client, 'findAll'> & Partial<Pick<Client, 'domainRequest'>>,
   projects: Array<Ref<Project>>,
   isCurrent: () => boolean,
   limit = 2000,
   onProgress?: (summaries: Map<Ref<Project>, ProjectIssueSummary>) => void
 ): Promise<Map<Ref<Project>, ProjectIssueSummary>> {
   const summaries = new Map<Ref<Project>, ProjectIssueSummary>()
-  const pending = [projects]
+  const pending = [await loadServerSummaries(client, projects, isCurrent, summaries)]
   let requests = 0
   for (let batch = pending.pop(); batch !== undefined && isCurrent(); batch = pending.pop()) {
     if (batch.length === 0) continue
-    // Keep requests bounded when many projects exceed the limit even after splitting.
+    // Let the page update and allow cancellation between rounds of legacy requests.
     if (requests === MAX_BATCH_REQUESTS) {
       onProgress?.(new Map(summaries))
       await new Promise<void>((resolve) => setTimeout(resolve, 0))

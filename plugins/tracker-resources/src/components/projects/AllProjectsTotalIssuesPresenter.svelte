@@ -3,16 +3,21 @@
   import { Icon, Label, tooltip } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import type { ProjectIssueSummary } from '../../all-projects-issues'
+  import type { Project } from '@hcengineering/tracker'
   import tracker from '../../plugin'
 
   export let summary: ProjectIssueSummary | undefined = undefined
+  export let object: Project | undefined = undefined
+  export let getIssueSummary: ((project: Project) => ProjectIssueSummary | undefined) | undefined = undefined
+
+  $: value = summary ?? (object === undefined ? undefined : getIssueSummary?.(object))
 
   $: tooltipLabel =
-    summary?.state === 'exact'
+    value?.state === 'exact'
       ? tracker.string.TotalIssuesExactTooltip
-      : summary?.state === 'hidden'
+      : value?.state === 'hidden'
         ? tracker.string.ProjectIssuesNotVisible
-        : summary?.state === 'error'
+        : value?.state === 'error'
           ? tracker.string.IssueSummaryFailed
           : view.string.Loading
 </script>
@@ -21,7 +26,7 @@
   <span class="card-label">
     <Icon icon={tracker.icon.Issues} size="small" /><Label label={tracker.string.TotalIssues} />
   </span>
-  {#if summary?.state === 'exact'}{summary.count}{:else}–{/if}
+  {#if value?.state === 'exact'}{value.count}{:else}–{/if}
 </span>
 
 <style lang="scss">

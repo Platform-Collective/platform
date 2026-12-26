@@ -23,6 +23,7 @@
   export let object: Project
   export let favoriteIds: Set<Ref<Project>> = new Set()
   export let showDescription = false
+  export let onToggleFavorite: ((project: Project) => void) | undefined = undefined
 
   const dispatch = createEventDispatcher<{ toggleFavorite: Project }>()
   $: favorite = favoriteIds.has(object._id)
@@ -33,6 +34,7 @@
   })
 
   function emitToggleFavorite(): void {
+    onToggleFavorite?.(object)
     dispatch('toggleFavorite', object)
   }
 </script>
@@ -127,6 +129,8 @@
   .project-name :global(a) {
     min-width: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .identifier {
     flex-shrink: 0;

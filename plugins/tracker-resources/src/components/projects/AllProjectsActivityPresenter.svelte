@@ -4,21 +4,25 @@
   import { Label, themeStore, tooltip } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import type { ProjectIssueSummary } from '../../all-projects-issues'
+  import type { Project } from '@hcengineering/tracker'
   import tracker from '../../plugin'
 
   export let summary: ProjectIssueSummary | undefined = undefined
+  export let object: Project | undefined = undefined
+  export let getIssueSummary: ((project: Project) => ProjectIssueSummary | undefined) | undefined = undefined
 
-  $: timestamp = summary?.timestamp
+  $: value = summary ?? (object === undefined ? undefined : getIssueSummary?.(object))
+  $: timestamp = value?.timestamp
   $: date = timestamp === undefined ? undefined : new Date(timestamp)
   $: language = $themeStore.language || undefined
   $: tooltipLabel =
     date !== undefined
       ? getEmbeddedLabel(date.toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }))
-      : summary?.state === 'hidden'
+      : value?.state === 'hidden'
         ? tracker.string.ProjectIssuesNotVisible
-        : summary?.state === 'error'
+        : value?.state === 'error'
           ? tracker.string.IssueSummaryFailed
-          : summary?.state === 'exact'
+          : value?.state === 'exact'
             ? undefined
             : view.string.Loading
 </script>
@@ -26,7 +30,7 @@
 <span class="activity" data-testid="project-last-activity" use:tooltip={{ label: tooltipLabel }}>
   {#if date !== undefined}
     <time datetime={date.toISOString()}>{date.toLocaleDateString(language, { dateStyle: 'medium' })}</time>
-  {:else if summary?.state === 'exact' && summary.count === 0}
+  {:else if value?.state === 'exact' && value.count === 0}
     <Label label={tracker.string.NoIssues} />
   {:else}
     –

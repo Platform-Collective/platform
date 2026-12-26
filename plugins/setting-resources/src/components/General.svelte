@@ -55,6 +55,7 @@
   import SettingsRow from './SettingsRow.svelte'
   import WorkspacePermissionEditor from './WorkspacePermissionEditor.svelte'
   import WorkspaceIdentityColor from './WorkspaceIdentityColor.svelte'
+  import WorkspaceTheme from './WorkspaceTheme.svelte'
 
   let loading = true
   let isEditingName = false
@@ -185,7 +186,7 @@
   let disablePermissionsConfiguration: Configuration | undefined = undefined
   $: arePermissionsDisabled = disablePermissionsConfiguration?.enabled ?? false
 
-  $: permissionConfigurationQuery.query(
+  permissionConfigurationQuery.query(
     core.class.Configuration,
     { _id: settingsRes.ids.DisablePermissionsConfiguration },
     (result) => {
@@ -223,8 +224,8 @@
 </script>
 
 <div class="hulyComponent">
-  <Header adaptive={'disabled'}>
-    <Breadcrumb icon={settingsRes.icon.Setting} label={settingsRes.string.WorkspaceSettings} size={'large'} isCurrent />
+  <Header adaptive="disabled">
+    <Breadcrumb icon={settingsRes.icon.Setting} label={settingsRes.string.WorkspaceSettings} size="large" isCurrent />
   </Header>
   <div class="hulyComponent-content__column content">
     {#if loading}
@@ -232,7 +233,7 @@
         <Loading />
       </div>
     {:else}
-      <Scroller align={'center'} padding={'var(--spacing-3)'} bottomPadding={'var(--spacing-3)'}>
+      <Scroller align="center" padding="var(--spacing-3)" bottomPadding="var(--spacing-3)">
         <div class="hulyComponent-content flex-col flex-gap-4">
           <SettingsRow label={settingsRes.string.WorkspaceName} description={settingsRes.string.WorkspaceNameEffect}>
             <div class="ws">
@@ -272,6 +273,7 @@
             />
           </SettingsRow>
           <WorkspaceIdentityColor workspaceSetting={workspaceSettings} />
+          <WorkspaceTheme workspaceSetting={workspaceSettings} />
 
           <div class="flex-col flex-gap-4 mt-6">
             <div class="title"><Label label={settingsRes.string.PasswordAgingRule} /></div>
@@ -290,7 +292,7 @@
               {#if passwordAgingRule}
                 <div class="w-32">
                   <EditBox
-                    format={'number'}
+                    format="number"
                     minValue={1}
                     maxDigitsAfterPoint={0}
                     bind:value={passwordAgingRule}

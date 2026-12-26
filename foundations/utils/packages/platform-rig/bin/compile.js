@@ -175,6 +175,10 @@ switch (args[0]) {
   }
 }
 async function performESBuild(filesToTranspile) {
+  if (filesToTranspile.some((file) => file.endsWith('.svelte'))) {
+    await performESBuildWithSvelte(filesToTranspile, args[1] ?? 'src')
+    return
+  }
   await esbuild.build({
     entryPoints: filesToTranspile,
     bundle: false,
@@ -200,7 +204,7 @@ async function performESBuild(filesToTranspile) {
   })
 }
 
-async function performESBuildWithSvelte(filesToTranspile) {
+async function performESBuildWithSvelte(filesToTranspile, sourceDir = 'src') {
   // Separate Svelte and non-Svelte files
   const svelteFiles = filesToTranspile.filter((f) => f.endsWith('.svelte'))
   const nonSvelteFiles = filesToTranspile.filter((f) => !f.endsWith('.svelte'))
@@ -212,7 +216,7 @@ async function performESBuildWithSvelte(filesToTranspile) {
       bundle: false,
       minify: false,
       outdir: 'lib',
-      outbase: 'src',
+      outbase: sourceDir,
       keepNames: true,
       logLevel: 'error',
       sourcemap: 'linked',
@@ -223,7 +227,7 @@ async function performESBuildWithSvelte(filesToTranspile) {
         copy({
           resolveFrom: 'cwd',
           assets: {
-            from: ['src/**/*.json'],
+            from: [sourceDir + '/**/*.json'],
             to: ['./lib']
           },
           watch: false
@@ -239,7 +243,7 @@ async function performESBuildWithSvelte(filesToTranspile) {
       bundle: false,
       minify: false,
       outdir: 'lib',
-      outbase: 'src',
+      outbase: sourceDir,
       outExtension: { '.js': '.svelte.js' },
       keepNames: true,
       sourcemap: 'linked',
