@@ -140,7 +140,11 @@ describe('ImageUploadExtension pasted inline images', () => {
       await Promise.resolve()
       await Promise.resolve()
       expect(state.doc.textContent).toBe(`typed Beforebetween${placeholders?.[1]}after`)
-      expect(state.doc.firstChild?.child(0).marks[0]?.type.name).toBe('strong')
+      let boldText = ''
+      state.doc.descendants((node) => {
+        if (node.isText && node.marks.some((mark) => mark.type.name === 'strong')) boldText += node.text ?? ''
+      })
+      expect(boldText).toContain('Before')
     } finally {
       global.fetch = originalFetch
     }
