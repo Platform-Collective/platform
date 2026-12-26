@@ -301,7 +301,23 @@ test.describe('Tracker issue tests', () => {
     await attachScreenshot('activity-mixed-events-desktop-1440x900.png', page)
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await issuesDetailsPage.focusActivityCardMoreActions(commentText)
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    await expect.poll(async () => await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true)
+    for (const message of [card, replies.last()]) {
+      const header = message.locator('> .message-content > .header')
+      const timestamp = header.locator('.timestamp')
+      const actions = message.locator('> .actions')
+      await expect(timestamp).toBeVisible()
+      await expect(actions).toHaveCSS('opacity', '1')
+      await expect
+        .poll(async () => {
+          const headerBox = await header.boundingBox()
+          const actionBox = await actions.boundingBox()
+          return headerBox != null && actionBox != null && headerBox.y + headerBox.height <= actionBox.y
+        })
+        .toBe(true)
+    }
     await attachScreenshot('activity-mixed-events-mobile-390x844.png', page)
   })
 

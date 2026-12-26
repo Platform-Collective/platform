@@ -629,6 +629,57 @@
     }
   }
 
+  @media (hover: none) and (max-width: 480px) {
+    .activityMessage.card,
+    .activityMessage.reply {
+      > .message-content {
+        > .header {
+          grid-column: 2 / -1;
+          padding-inline-end: 0.5rem;
+
+          > :global(span[title]),
+          > :global(span.header) {
+            max-width: calc(100% - 0.25rem);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+
+          > :global(span[title]) {
+            display: flex;
+          }
+
+          > :global(span[title] > *) {
+            max-width: 100%;
+          }
+
+          > :global(span.header) {
+            display: block;
+          }
+
+          > :global(span.header > * + *) {
+            margin-inline-start: var(--spacing-0_5);
+          }
+        }
+
+        > .message-body {
+          grid-row: 3;
+        }
+      }
+
+      > .actions {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-self: end;
+
+        &.pending,
+        &:not(:has(button)) {
+          display: none;
+        }
+      }
+    }
+  }
+
   .activityMessage.timeline-event {
     display: grid;
     grid-template-columns: 1.5rem minmax(0, 1fr) auto;
