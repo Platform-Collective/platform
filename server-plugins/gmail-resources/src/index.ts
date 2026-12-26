@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import contact, { Channel, formatName, Person, SocialIdentity } from '@hcengineering/contact'
 import core, {
   PersonId,
+  type AccountUuid,
   Class,
   concatLink,
   Doc,
@@ -30,10 +30,13 @@ import core, {
   TxProcessor,
   groupByArray,
   SocialIdType,
-  Domain
+  Domain,
+  systemAccountUuid
 } from '@hcengineering/core'
 import gmail, { Message } from '@hcengineering/gmail'
 import { TriggerControl } from '@hcengineering/server-core'
+import { getAccountClient } from '@hcengineering/server-client'
+import { generateToken } from '@hcengineering/server-token'
 import notification, {
   NotificationType,
   NOTIFICATION_PROVIDER_SUPPRESSIONS,
@@ -47,6 +50,7 @@ import {
   AvailableProvidersCache,
   AvailableProvidersCacheKey,
   getContentByTemplate,
+  mailTranslationLanguage,
   getNotificationProviderControl,
   getReceiversInfo,
   getAllowedProviders,
@@ -55,6 +59,13 @@ import {
 import { getMetadata } from '@hcengineering/platform'
 import activity, { ActivityMessage } from '@hcengineering/activity'
 import { getEmployeeByAcc, getPerson } from '@hcengineering/server-contact'
+import { buildIssueMailContext, type IssueMailEventCache } from './issue-mail-context'
+import { renderIssueMail } from './issue-mail-renderer'
+
+/** Locale preferences loaded from the account service for email rendering. */
+export interface NotificationMailControl extends TriggerControl {
+  recipientMailLocales?: ReadonlyMap<AccountUuid, string>
+}
 
 /**
  * @public
@@ -155,20 +166,42 @@ export async function sendEmailNotification (
 }
 
 async function notifyByEmail (
-  control: TriggerControl,
+  control: NotificationMailControl,
   type: Ref<NotificationType>,
   doc: Doc,
   sender: Person | undefined,
   senderSocialId: PersonId,
   email: string,
   data: InboxNotification,
-  message?: ActivityMessage
+  message?: ActivityMessage,
+  issueMailEvent?: IssueMailEventCache
 ): Promise<void> {
   let senderName = sender !== undefined ? formatName(sender.name, control.branding?.lastNameFirst) : ''
   if (senderName === '' && senderSocialId === core.account.System) {
     senderName = 'System'
   }
-  const content = await getContentByTemplate(doc, senderName, type, control, '', data, message)
+  const language = mailTranslationLanguage(control.recipientMailLocales?.get(data.user))
+  let content = await getContentByTemplate(doc, senderName, type, control, '', data, message, language)
+  if (content !== undefined && message !== undefined && data._class === notification.class.ActivityInboxNotification) {
+    try {
+      const context = await buildIssueMailContext(
+        control,
+        doc,
+        message,
+        senderName,
+        data.user,
+        language,
+        issueMailEvent
+      )
+      if (context !== undefined) {
+        const mailSubjectKind =
+          language === undefined ? undefined : control.modelDb.getObject(type)?.templates?.mailSubjectKind
+        content = await renderIssueMail(context, content.subject, language, mailSubjectKind)
+      }
+    } catch (err) {
+      control.ctx.warn('Could not render issue mail context', { err })
+    }
+  }
 
   if (content !== undefined) {
     await sendEmailNotification(control.ctx, content.text, content.html, content.subject, email)
@@ -217,6 +250,7 @@ async function processEmailNotifications (control: TriggerControl, notifications
   const { hierarchy } = control
 
   const senders = new Map<PersonId, Person>()
+  const issueMailEvents = new Map<Ref<ActivityMessage>, IssueMailEventCache>()
 
   for (const n of notifications) {
     const type = (n.types ?? [])[0]
@@ -287,7 +321,15 @@ async function processEmailNotifications (control: TriggerControl, notifications
       type,
       notificationClass: n._class
     })
-    await notifyByEmail(control, type, doc, sender, senderSocialId, emails[0].value, n, message)
+    let issueMailEvent: IssueMailEventCache | undefined
+    if (message !== undefined) {
+      issueMailEvent = issueMailEvents.get(message._id)
+      if (issueMailEvent === undefined) {
+        issueMailEvent = {}
+        issueMailEvents.set(message._id, issueMailEvent)
+      }
+    }
+    await notifyByEmail(control, type, doc, sender, senderSocialId, emails[0].value, n, message, issueMailEvent)
   }
 }
 
@@ -296,7 +338,88 @@ function hasEmailProvider (n: InboxNotification, availableProviders: AvailablePr
   return providers?.find((p) => p === gmail.providers.EmailNotificationProvider) !== undefined
 }
 
-async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], control: TriggerControl): Promise<Tx[]> {
+const RECIPIENT_LOCALE_CACHE_KEY = 'gmail:recipient-mail-locales'
+const RECIPIENT_LOCALE_CACHE_TTL_MS = 30_000
+const RECIPIENT_LOCALE_LOOKUP_TIMEOUT_MS = 3000
+const RECIPIENT_LOCALE_LOOKUP_CONCURRENCY = 4
+
+interface RecipientLocaleCacheEntry {
+  locale?: string
+  expiresAt: number
+}
+
+async function getRecipientMailLocales (
+  control: TriggerControl,
+  notifications: InboxNotification[]
+): Promise<ReadonlyMap<AccountUuid, string>> {
+  const locales = new Map<AccountUuid, string>()
+  const cache =
+    (control.contextCache.get(RECIPIENT_LOCALE_CACHE_KEY) as Map<AccountUuid, RecipientLocaleCacheEntry> | undefined) ??
+    new Map<AccountUuid, RecipientLocaleCacheEntry>()
+  control.contextCache.set(RECIPIENT_LOCALE_CACHE_KEY, cache)
+
+  const pending: AccountUuid[] = []
+  for (const account of new Set(notifications.map((notification) => notification.user))) {
+    const cached = cache.get(account)
+    if (cached !== undefined && cached.expiresAt > Date.now()) {
+      if (cached.locale !== undefined) locales.set(account, cached.locale)
+    } else {
+      cache.delete(account)
+      pending.push(account)
+    }
+  }
+  if (pending.length === 0) return locales
+
+  let accountClient: ReturnType<typeof getAccountClient>
+  try {
+    accountClient = getAccountClient(
+      generateToken(systemAccountUuid, control.workspace?.uuid, { service: 'workspace' })
+    )
+  } catch (err) {
+    control.ctx.warn('NotificationsHandler: could not initialize recipient locale lookup', { err })
+    return locales
+  }
+
+  const abortController = new AbortController()
+  let nextAccount = 0
+  const workers = Array.from({ length: Math.min(RECIPIENT_LOCALE_LOOKUP_CONCURRENCY, pending.length) }, async () => {
+    while (!abortController.signal.aborted && nextAccount < pending.length) {
+      const account = pending[nextAccount++]
+      try {
+        const { locale } = await accountClient.getAccountInfo(account, abortController.signal)
+        if (abortController.signal.aborted) return
+        cache.set(account, { locale, expiresAt: Date.now() + RECIPIENT_LOCALE_CACHE_TTL_MS })
+        if (locale !== undefined) locales.set(account, locale)
+      } catch (err) {
+        cache.delete(account)
+        if (!abortController.signal.aborted) {
+          control.ctx.warn('NotificationsHandler: could not read recipient locale', { user: account, err })
+        }
+      }
+    }
+  })
+
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<void>((resolve) => {
+    timeout = setTimeout(() => {
+      abortController.abort()
+      resolve()
+    }, RECIPIENT_LOCALE_LOOKUP_TIMEOUT_MS)
+  })
+  try {
+    await Promise.race([Promise.all(workers), deadline])
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout)
+    abortController.abort()
+  }
+
+  return locales
+}
+
+async function NotificationsHandler (
+  txes: TxCreateDoc<InboxNotification>[],
+  control: NotificationMailControl
+): Promise<Tx[]> {
   control.ctx.info('NotificationsHandler: received InboxNotification txes', {
     count: txes.length,
     workspace: control.workspace?.url,
@@ -362,6 +485,7 @@ async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], con
     return []
   }
 
+  control.recipientMailLocales = await getRecipientMailLocales(control, notificationsWithEmail)
   const notificationsByDocId = groupByArray(notificationsWithEmail, (n) => n.objectId)
 
   await Promise.all(

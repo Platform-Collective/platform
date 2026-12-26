@@ -159,7 +159,8 @@ function defineNotifications (builder: Builder): void {
       templates: {
         textTemplate: '{doc} was assigned to you by {sender}',
         htmlTemplate: '<p>{doc} was assigned to you by {sender}</p>',
-        subjectTemplate: '{doc} was assigned to you'
+        subjectTemplate: '{doc} was assigned to you',
+        mailSubjectKind: 'issue-assigned'
       },
       defaultEnabled: true
     },

@@ -110,6 +110,7 @@
   import { getContext, onDestroy, onMount, tick } from 'svelte'
   import { mergeResolvedLocation } from '../locationMerge'
   import { subscribeMobile } from '../mobile'
+  import { syncLanguagePreference } from '../language-preference'
   import workbench from '../plugin'
   import {
     buildNavModel,
@@ -169,6 +170,7 @@
   const account = getCurrentAccount()
 
   migrateViewOpttions()
+  onDestroy(syncLanguagePreference(account.uuid))
 
   const excludedApps = getMetadata(workbench.metadata.ExcludedApplications) ?? []
   const isCommunicationEnabled = getMetadata(communication.metadata.Enabled) ?? false

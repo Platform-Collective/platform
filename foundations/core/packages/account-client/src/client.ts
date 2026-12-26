@@ -244,7 +244,8 @@ export interface AccountClient {
   deleteIntegrationSecret: (integrationSecretKey: IntegrationSecretKey) => Promise<void>
   getIntegrationSecret: (integrationSecretKey: IntegrationSecretKey) => Promise<IntegrationSecret | null>
   listIntegrationsSecrets: (filter: Partial<IntegrationSecretKey>) => Promise<IntegrationSecret[]>
-  getAccountInfo: (uuid: AccountUuid) => Promise<AccountInfo>
+  getAccountInfo: (uuid: AccountUuid, signal?: AbortSignal) => Promise<AccountInfo>
+  setLocale: (locale: string) => Promise<void>
   canMergeSpecifiedPersons: (primaryPerson: PersonUuid, secondaryPerson: PersonUuid) => Promise<boolean>
   mergeSpecifiedPersons: (primaryPerson: PersonUuid, secondaryPerson: PersonUuid) => Promise<void>
   mergeSpecifiedAccounts: (primaryAccount: AccountUuid, secondaryAccount: AccountUuid) => Promise<void>
@@ -336,7 +337,7 @@ class AccountClientImpl implements AccountClient {
     })()
   }
 
-  private async _rpc<T> (request: Request): Promise<T> {
+  private async _rpc<T> (request: Request, signal?: AbortSignal): Promise<T> {
     const timezone = getClientTimezone()
     const meta: Record<string, string> = timezone !== undefined ? { 'x-timezone': timezone } : {}
     const response = await fetch(this.url, {
@@ -348,7 +349,8 @@ class AccountClientImpl implements AccountClient {
         ...meta
       },
       method: 'POST',
-      body: JSON.stringify(request)
+      body: JSON.stringify(request),
+      signal
     })
 
     if (!response.ok) {
@@ -1218,13 +1220,22 @@ class AccountClientImpl implements AccountClient {
     return await this.rpc(request)
   }
 
-  async getAccountInfo (uuid: AccountUuid): Promise<AccountInfo> {
+  async getAccountInfo (uuid: AccountUuid, signal?: AbortSignal): Promise<AccountInfo> {
     const request = {
       method: 'getAccountInfo' as const,
       params: { accountId: uuid }
     }
 
-    return await this.rpc(request)
+    return await (signal === undefined ? this.rpc(request) : this._rpc(request, signal))
+  }
+
+  async setLocale (locale: string): Promise<void> {
+    const request = {
+      method: 'setAccountLocale' as const,
+      params: { locale }
+    }
+
+    await this.rpc(request)
   }
 
   async canMergeSpecifiedPersons (primaryPerson: PersonUuid, secondaryPerson: PersonUuid): Promise<boolean> {

@@ -127,6 +127,7 @@ export interface NotificationTemplate {
   textTemplate: string
   htmlTemplate: string
   subjectTemplate: string
+  mailSubjectKind?: 'doc-updated' | 'issue-assigned'
 }
 
 /**
@@ -504,6 +505,18 @@ const notification = plugin(notificationId, {
     InboxNotification: '' as Asset
   },
   string: {
+    MailStatus: '' as IntlString,
+    MailIssueCreated: '' as IntlString,
+    MailIssueUpdated: '' as IntlString,
+    MailIssueCommented: '' as IntlString,
+    MailChangeModified: '' as IntlString,
+    MailEarlierActivity: '' as IntlString,
+    MailOpenIssue: '' as IntlString,
+    MailPriorityNoPriority: '' as IntlString,
+    MailPriorityUrgent: '' as IntlString,
+    MailPriorityHigh: '' as IntlString,
+    MailPriorityMedium: '' as IntlString,
+    MailPriorityLow: '' as IntlString,
     Notification: '' as IntlString,
     Notifications: '' as IntlString,
     DontTrack: '' as IntlString,
