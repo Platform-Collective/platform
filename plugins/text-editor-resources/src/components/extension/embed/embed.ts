@@ -18,6 +18,7 @@ import { type ActionContext, copyTextToClipboard } from '@hcengineering/presenta
 import { EmbedNode as BaseEmbedNode } from '@hcengineering/text'
 import textEditor from '@hcengineering/text-editor'
 import { type Editor, type Range } from '@tiptap/core'
+import { isAllowedUri } from '@tiptap/extension-link'
 import { Fragment, type Node, type ResolvedPos, Slice } from '@tiptap/pm/model'
 import { type EditorState, Plugin, PluginKey, Selection, type Transaction } from '@tiptap/pm/state'
 import { AddMarkStep } from '@tiptap/pm/transform'
@@ -334,6 +335,13 @@ function resolveCursor (props: ResolveCursorProps): EmbedCursor | null {
   }
 }
 
+/** Toolbar cursor for links in editors without embed support, such as message composers. */
+export function resolveLinkCursor (props: ResolveCursorProps): EmbedCursor | null {
+  const cursor = resolveCursor(props)
+  if (cursor === null || cursor.nodes[0].node.type.name !== 'text') return null
+  return { ...cursor, tag: 'link' }
+}
+
 function isLink (node: Node, strict: boolean = false): boolean {
   if (node.type.name === 'text') {
     const mark = node.marks.find((m) => m.type.name === 'link')
@@ -464,6 +472,25 @@ export async function copyPreviewLinkAction (editor: Editor, event: MouseEvent):
   if (typeof src !== 'string') return
 
   await copyTextToClipboard(src)
+}
+
+function getOpenableLink (editor: Editor): string | undefined {
+  const cursor = getToolbarCursor<EmbedCursorProps>(editor.state)
+  if (cursor?.tag !== 'embed' && cursor?.tag !== 'link') return
+  if (cursor.nodes[0]?.node.type.name !== 'text') return
+
+  const { src } = cursor.props
+  return src !== '' && isAllowedUri(src) !== null ? src : undefined
+}
+
+export async function shouldShowOpenLinkAction (editor: Editor): Promise<boolean> {
+  // A plain click already opens the link in read-only text.
+  return editor.isEditable && getOpenableLink(editor) !== undefined
+}
+
+export async function openLinkAction (editor: Editor): Promise<void> {
+  const src = getOpenableLink(editor)
+  if (src !== undefined) window.open(src, '_blank')
 }
 
 export async function convertToLinkPreviewActionIsActive (editor: Editor): Promise<boolean> {

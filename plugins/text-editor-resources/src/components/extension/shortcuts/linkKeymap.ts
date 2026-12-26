@@ -16,7 +16,8 @@
 import { showPopup } from '@hcengineering/ui'
 import { Extension } from '@tiptap/core'
 
-import { hideTextEditorToolbar } from '../toolbar/toolbar'
+import { resolveLinkCursor } from '../embed/embed'
+import { hideTextEditorToolbar, registerToolbarProvider } from '../toolbar/toolbar'
 import { type MarkType } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import LinkPopup from '../../LinkPopup.svelte'
@@ -58,8 +59,17 @@ interface LinkClickHandlerPluginOptions {
 export function LinkClickHandlerPlugin (options: LinkClickHandlerPluginOptions): Plugin {
   return new Plugin({
     key: new PluginKey('handleClickLink'),
+    view (view) {
+      // The embed provider has a higher priority and adds its own actions where embeds are supported.
+      registerToolbarProvider(view, { name: 'link', resolveCursor: resolveLinkCursor, priority: 45 })
+      return {}
+    },
     props: {
       handleClick: (view, pos, event) => {
+        // In an editable editor a plain click places the caret, so the link can be edited or removed.
+        // Cmd/Ctrl + click opens the link.
+        if (view.editable && !event.metaKey && !event.ctrlKey) return false
+
         const $pos = view.state.doc.resolve(pos)
         const link = options.type.isInSet($pos.marks())
         if (typeof link?.attrs.href === 'string') {

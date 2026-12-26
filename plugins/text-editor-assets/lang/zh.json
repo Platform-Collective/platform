@@ -9,6 +9,7 @@
     "Italic": "斜体",
     "Strikethrough": "删除线",
     "Link": "链接",
+    "OpenLink": "打开链接（Ctrl/Cmd+单击）",
     "Save": "保存",
     "OrderedList": "有序列表",
     "BulletedList": "无序列表",

@@ -9,6 +9,7 @@
     "Italic": "Курсив",
     "Strikethrough": "Зачеркнутый",
     "Link": "Ссылка",
+    "OpenLink": "Открыть ссылку (Ctrl/Cmd+щелчок)",
     "Save": "Сохранить",
     "OrderedList": "Упорядоченный список",
     "BulletedList": "Маркированный список",

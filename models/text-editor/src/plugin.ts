@@ -59,6 +59,9 @@ export default mergeIds(textEditorId, textEditor, {
     ShouldShowCopyPreviewLinkAction: '' as Resource<TextActionVisibleFunction>,
     CopyPreviewLinkAction: '' as Resource<TextActionFunction>,
 
+    ShouldShowOpenLinkAction: '' as Resource<TextActionVisibleFunction>,
+    OpenLinkAction: '' as Resource<TextActionFunction>,
+
     SetBackgroundColor: '' as Resource<TextActionFunction>,
     SetTextColor: '' as Resource<TextActionFunction>,
 

@@ -9,6 +9,7 @@
     "Italic": "Italique",
     "Strikethrough": "Barré",
     "Link": "Lien",
+    "OpenLink": "Ouvrir le lien (Ctrl/Cmd+clic)",
     "Save": "Enregistrer",
     "OrderedList": "Liste ordonnée",
     "BulletedList": "Liste à puces",
