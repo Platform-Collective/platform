@@ -96,6 +96,7 @@ export class TActionRequest extends TAttachedDoc implements ActionRequest {
   reminderAttempts?: number
 
   reminderScheduleId?: string
+  reminderModuleModifiedOn?: Timestamp
 
   lastReminderAttemptOn?: Timestamp | null
 

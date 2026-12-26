@@ -160,7 +160,7 @@ export type SortQuerySelector<T> = {
 /**
  * @public
  */
-export type SortRuleQueryType<T> = (T extends Array<infer U> ? U | U[] : T) | SortQuerySelector<T>
+export type SortRuleQueryType<T> = (T extends Array<infer U> ? U | U[] : T) | SortQuerySelector<T> | null
 
 /**
  * @public
@@ -272,7 +272,6 @@ export interface DomainResult<T = any> {
 /**
  * @public
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface TxResult {}
 
 /**

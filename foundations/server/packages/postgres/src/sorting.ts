@@ -9,7 +9,13 @@ export function buildSortingRules<T> (
   value: (value: string | number) => string
 ): string {
   const branches = rules.cases.map(({ query, index }) => {
-    const predicate = condition(query)
+    const emptyExclusion =
+      query !== null &&
+      typeof query === 'object' &&
+      '$nin' in query &&
+      Array.isArray(query.$nin) &&
+      query.$nin.length === 0
+    const predicate = condition(query) ?? (emptyExclusion ? 'TRUE' : undefined)
     if (predicate === undefined) {
       throw new Error('Unsupported sorting rule query')
     }

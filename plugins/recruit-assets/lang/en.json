@@ -131,6 +131,7 @@
   "status": {
     "ApplicationExists": "Application already exists",
     "TalentRequired": "Please select talent",
+    "TalentAlreadySaved": "A talent was already saved from this draft. Open the talent and check it, then discard the draft.",
     "VacancyRequired": "Please select vacancy"
   }
 }

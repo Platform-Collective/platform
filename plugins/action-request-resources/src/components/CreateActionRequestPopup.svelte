@@ -157,6 +157,7 @@
       bind:interval={reminderInterval}
       bind:unit={reminderIntervalUnit}
       bind:limit={reminderLimit}
+      showScheduleHint
     />
   {/if}
 </Card>

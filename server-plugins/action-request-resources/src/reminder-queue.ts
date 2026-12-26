@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import actionRequest, {
+  actionRequestId,
   actionRequestReminderPrefix,
   actionRequestReminderTimers,
   getActionRequestReminderSchedule,
@@ -13,19 +14,16 @@ import { QueueTopic, type TriggerControl } from '@hcengineering/server-core'
 
 type TimeMachineMessage = ActionRequestReminderTimer | { type: 'cancel', id: string }
 
-function cancelMessage (requestId: Ref<ActionRequest>): TimeMachineMessage {
-  return { type: 'cancel', id: `${actionRequestReminderPrefix(requestId)}%` }
-}
-
-export async function cancelActionRequestReminders (
-  control: TriggerControl,
-  requestId: Ref<ActionRequest>
-): Promise<void> {
+export async function cancelActionRequestReminders (control: TriggerControl, request: ActionRequest): Promise<void> {
+  const revision = request.reminderScheduleId
+  if (revision === undefined) return
   const producer = control.queue?.getProducer<TimeMachineMessage>(control.ctx, QueueTopic.TimeMachine)
   try {
-    await producer?.send(control.ctx, control.workspace.uuid, [cancelMessage(requestId)])
+    await producer?.send(control.ctx, control.workspace.uuid, [
+      { type: 'cancel', id: `${actionRequestReminderPrefix(request._id, revision)}%` }
+    ])
   } catch (error) {
-    control.ctx.error('Could not cancel action request timers', { error, requestId })
+    control.ctx.error('Could not cancel action request timers', { error, requestId: request._id })
   }
 }
 
@@ -33,20 +31,25 @@ export async function reminderScheduleFields (
   control: TriggerControl,
   request: ActionRequest,
   scheduleId: string,
-  now: number
+  now: number,
+  useWorkspaceDefaults = false
 ): Promise<Partial<ActionRequest>> {
-  const workspace = (
-    await control.findAll(
-      control.ctx,
-      actionRequest.class.WorkspaceActionRequestSettings,
-      { _id: actionRequest.ids.WorkspaceActionRequestSettings },
-      { limit: 1 }
-    )
-  )[0]
+  const workspace = useWorkspaceDefaults
+    ? (
+        await control.findAll(
+          control.ctx,
+          actionRequest.class.WorkspaceActionRequestSettings,
+          { _id: actionRequest.ids.WorkspaceActionRequestSettings },
+          { limit: 1 }
+        )
+      )[0]
+    : undefined
   const settings = resolveActionRequestReminderSettings(request, workspace)
+  const configuration = control.modelDb.findAllSync(core.class.PluginConfiguration, { pluginId: actionRequestId })[0]
   return {
     ...settings,
     reminderScheduleId: scheduleId,
+    reminderModuleModifiedOn: configuration.modifiedOn,
     nextReminderOn: getActionRequestReminderSchedule({ ...request, ...settings }, undefined, now)[0]?.targetDate ?? null
   }
 }
@@ -62,7 +65,7 @@ export async function onReminderScheduleChanged (txes: Tx[], control: TriggerCon
     )[0]
     if (request?.reminderScheduleId !== tx._id) continue
     const timers = actionRequestReminderTimers(request, undefined, tx.modifiedOn)
-    await producer.send(control.ctx, control.workspace.uuid, [cancelMessage(id), ...timers])
+    if (timers.length > 0) await producer.send(control.ctx, control.workspace.uuid, timers)
   }
   return []
 }

@@ -31,7 +31,7 @@ export interface ActionRequestReminderSettings {
 export interface WorkspaceActionRequestSettings extends Configuration, ActionRequestReminderSettings {}
 
 export const DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS: Required<ActionRequestReminderSettings> = {
-  reminderEnabled: true,
+  reminderEnabled: false,
   reminderInterval: 2,
   reminderIntervalUnit: 'days',
   reminderLimit: 3
@@ -56,6 +56,7 @@ export interface ActionRequest extends AttachedDoc, ActionRequestReminderSetting
   dueDate?: Timestamp | null
   reminderAttempts?: number
   reminderScheduleId?: string
+  reminderModuleModifiedOn?: Timestamp
   lastReminderAttemptOn?: Timestamp | null
   remindersSent?: number
   lastReminderOn?: Timestamp | null
@@ -166,6 +167,7 @@ const actionRequest = plugin(actionRequestId, {
     ReminderInterval: '' as IntlString,
     ReminderLimit: '' as IntlString,
     ReminderEnabled: '' as IntlString,
+    ReminderScheduleHint: '' as IntlString,
     ReminderDisabled: '' as IntlString,
     LastReminder: '' as IntlString,
     RemindersRemaining: '' as IntlString,

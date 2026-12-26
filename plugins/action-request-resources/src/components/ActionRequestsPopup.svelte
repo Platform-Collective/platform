@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
   import actionRequest, { type ActionRequest } from '@hcengineering/action-request'
-  import type { Person } from '@hcengineering/contact'
+  import type { Employee, Person } from '@hcengineering/contact'
+  import { employeeByIdStore } from '@hcengineering/contact-resources'
+  import type { AccountUuid, IdMap, Ref } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import type { Issue } from '@hcengineering/tracker'
+  import tracker, { type Issue } from '@hcengineering/tracker'
   import { Label, Modal, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
   import { createEventDispatcher, onMount } from 'svelte'
   import { isOpenActionRequest } from '../permissions'
@@ -16,8 +18,10 @@
   const client = getClient()
   const dispatch = createEventDispatcher<{ close: undefined }>()
   const query = createQuery()
+  const projectQuery = createQuery()
   let requests: ActionRequest[] = []
   let currentPerson: Person['_id'] | undefined
+  let members: AccountUuid[] | undefined
 
   $: query.query(
     actionRequest.class.ActionRequest,
@@ -27,8 +31,17 @@
     },
     { sort: { createdOn: -1 } }
   )
+  $: projectQuery.query(tracker.class.Project, { _id: issue.space }, (result) => {
+    members = result[0]?.members
+  })
   $: openRequests = requests.filter(isOpenActionRequest)
   $: closedRequests = requests.filter((request) => !isOpenActionRequest(request))
+
+  function isMember(person: Ref<Person>, members: AccountUuid[] | undefined, employees: IdMap<Employee>): boolean {
+    if (members === undefined) return true
+    const account = employees.get(person as Ref<Employee>)?.personUuid
+    return account !== undefined && members.includes(account)
+  }
 
   onMount(async () => {
     try {
@@ -60,7 +73,13 @@
     <section>
       <h3><Label label={actionRequest.string.ClosedRequests} params={{ count: closedRequests.length }} /></h3>
       {#each closedRequests as request (request._id)}
-        <ActionRequestRow {request} {issue} {currentPerson} on:navigate={() => dispatch('close')} />
+        <ActionRequestRow
+          {request}
+          {issue}
+          {currentPerson}
+          recipientIsMember={isMember(request.assignee, members, $employeeByIdStore)}
+          on:navigate={() => dispatch('close')}
+        />
       {:else}
         <p class="empty"><Label label={actionRequest.string.NoClosedRequests} /></p>
       {/each}

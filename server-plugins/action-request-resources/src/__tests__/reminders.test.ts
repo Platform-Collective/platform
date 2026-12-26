@@ -5,7 +5,8 @@ import actionRequest, {
   type ActionRequest,
   type ActionRequestReminderSettings
 } from '@hcengineering/action-request'
-import type { Ref, Space } from '@hcengineering/core'
+import type { Person } from '@hcengineering/contact'
+import type { Doc, PersonId, Ref, Space } from '@hcengineering/core'
 import { getActionRequestReminderSchedule } from '../reminders'
 
 const day = 24 * 60 * 60 * 1000
@@ -21,15 +22,15 @@ function request (overrides: Partial<ActionRequest> = {}): ActionRequest {
     _id: 'request' as Ref<ActionRequest>,
     _class: actionRequest.class.ActionRequest,
     space: 'project' as Ref<Space>,
-    attachedTo: 'issue' as Ref<any>,
+    attachedTo: 'issue' as Ref<Doc>,
     attachedToClass: actionRequest.mixin.ActionRequestTarget,
     collection: 'actionRequests',
     kind: 'response',
-    requester: 'requester' as Ref<any>,
-    assignee: 'assignee' as Ref<any>,
+    requester: 'requester' as Ref<Person>,
+    assignee: 'assignee' as Ref<Person>,
     status: ActionRequestStatus.Pending,
     viaMention: false,
-    modifiedBy: 'requester-social' as any,
+    modifiedBy: 'requester-social' as PersonId,
     modifiedOn: 0,
     createdOn: 0,
     ...overrides
@@ -86,11 +87,11 @@ describe('action request reminder schedule', () => {
     ])
   })
 
-  it('moves an overdue first reminder to now without scheduling a catch-up burst', () => {
+  it('waits a full interval before reminding about an already overdue request', () => {
     expect(getActionRequestReminderSchedule(request({ createdOn: -10 * day }), settings, 0)).toEqual([
-      { sequence: 1, targetDate: 0 },
-      { sequence: 2, targetDate: 2 * day },
-      { sequence: 3, targetDate: 4 * day }
+      { sequence: 1, targetDate: 2 * day },
+      { sequence: 2, targetDate: 4 * day },
+      { sequence: 3, targetDate: 6 * day }
     ])
   })
 })

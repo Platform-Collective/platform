@@ -10,14 +10,6 @@ export async function handleActionRequestReminder (
   message: ActionRequestReminderMessage,
   heartbeat: () => Promise<void>
 ): Promise<void> {
-  const { client, accountClient } = await getClient(workspace)
-  await deliverActionRequestReminder(
-    {
-      client,
-      accountFor: async (identity) => await accountClient.findPersonBySocialId(identity, true),
-      recipientFor: async (identity) => (await getClient(workspace, identity)).client
-    },
-    message,
-    heartbeat
-  )
+  const { client } = await getClient(workspace)
+  await deliverActionRequestReminder(client, message, heartbeat)
 }

@@ -13,6 +13,7 @@ import core, {
   type Data,
   type Doc,
   type DocumentUpdate,
+  type PullArray,
   type Ref,
   type Space,
   type Tx,
@@ -43,11 +44,17 @@ import {
   nodeText
 } from '@hcengineering/text-core'
 import tracker, { type Issue } from '@hcengineering/tracker'
-import { hasWorkspaceProjectAccess } from './guard'
+import {
+  hasWorkspaceProjectAccess,
+  isActionRequestEnabled,
+  validateActionRequestCounters,
+  validateActionRequests
+} from './guard'
+
 import { cancelActionRequestReminders, onReminderScheduleChanged, reminderScheduleFields } from './reminder-queue'
 
 export { deliverActionRequestReminder } from './deliver-reminder'
-export { ActionRequestGuardMiddleware, clearWorkspaceRoleCache } from './guard'
+export { validateActionRequestCounters, validateActionRequests } from './guard'
 
 type NotificationTargets = Map<string, AccountUuid>
 
@@ -97,7 +104,8 @@ function cancellation (
   return systemUpdate(request, {
     status: ActionRequestStatus.Cancelled,
     cancelReason: reason,
-    resolvedOn: modifiedOn
+    resolvedOn: modifiedOn,
+    nextReminderOn: null
   })
 }
 
@@ -110,7 +118,7 @@ async function cancellationTxes (
   excluded: Set<Ref<ActionRequest>>
 ): Promise<Tx[]> {
   excluded.add(request._id)
-  await cancelActionRequestReminders(control, request._id)
+  await cancelActionRequestReminders(control, request)
   return [
     cancellation(request, reason, modifiedOn),
     await openCounterUpdate(control, request, excluded),
@@ -156,7 +164,7 @@ async function notify (
   allowAuthor = false
 ): Promise<Tx[]> {
   const receiver = await receiverInfo(control, receiverPerson)
-  if (receiver === undefined || !(await hasWorkspaceProjectAccess(control.ctx, space, receiver.account))) return []
+  if (receiver === undefined || !hasWorkspaceProjectAccess(space, receiver.account)) return []
   if (!allowAuthor && receiver.socialIds.includes(originTx.modifiedBy)) return []
 
   const type = control.modelDb.findAllSync(notification.class.NotificationType, { _id: typeId })[0]
@@ -308,7 +316,7 @@ async function onCreate (
     ))
   ]
 
-  if (account === undefined || !(await hasWorkspaceProjectAccess(control.ctx, space, account))) {
+  if (account === undefined || !hasWorkspaceProjectAccess(space, account)) {
     return await noAccess()
   }
 
@@ -366,7 +374,7 @@ async function onCreate (
       targets
     ))
   )
-  result.push(systemUpdate(canonical, await reminderScheduleFields(control, canonical, tx._id, tx.modifiedOn)))
+  result.push(systemUpdate(canonical, await reminderScheduleFields(control, canonical, tx._id, tx.modifiedOn, true)))
   return result
 }
 
@@ -391,13 +399,14 @@ async function onReply (
   for (const request of requests) {
     const target = await issueAndSpace(control, request)
     if (target === undefined) continue
-    await cancelActionRequestReminders(control, request._id)
+    await cancelActionRequestReminders(control, request)
 
     result.push(
       systemUpdate(request, {
         status: ActionRequestStatus.Responded,
         response: reply._id,
         respondedOn: tx.modifiedOn,
+        nextReminderOn: null,
         resolvedOn: null
       }),
       systemUpdate(request, { $unset: { cancelReason: true } })
@@ -538,15 +547,17 @@ async function onIssueMove (
       const requesterHasAccess =
         requesterAccount !== undefined &&
         targetSpace !== undefined &&
-        (await hasWorkspaceProjectAccess(control.ctx, targetSpace, requesterAccount))
+        hasWorkspaceProjectAccess(targetSpace, requesterAccount)
       const assigneeHasAccess =
         assigneeAccount !== undefined &&
         targetSpace !== undefined &&
-        (await hasWorkspaceProjectAccess(control.ctx, targetSpace, assigneeAccount))
+        hasWorkspaceProjectAccess(targetSpace, assigneeAccount)
       if (!requesterHasAccess || !assigneeHasAccess) {
         operations.status = ActionRequestStatus.Cancelled
         operations.cancelReason = 'noAccess'
         operations.resolvedOn = tx.modifiedOn
+        operations.nextReminderOn = null
+        await cancelActionRequestReminders(control, request)
         excluded.add(request._id)
       }
     }
@@ -558,6 +569,49 @@ async function onIssueMove (
   }
   // One recount per moved issue, after all cancellations of this batch are known
   if (moved !== undefined) result.push(await openCounterUpdate(control, moved, excluded, space))
+  return result
+}
+
+async function onProjectUpdate (
+  tx: TxUpdateDoc<Space>,
+  control: TriggerControl,
+  excluded: Set<Ref<ActionRequest>>
+): Promise<Tx[]> {
+  const members = tx.operations.members
+  const pulled = tx.operations.$pull?.members
+  if (members === undefined && pulled === undefined) return []
+
+  const requests = await control.findAll<ActionRequest>(control.ctx, actionRequest.class.ActionRequest, {
+    space: tx.objectId,
+    status: { $in: [ActionRequestStatus.Pending, ActionRequestStatus.Responded] }
+  })
+  if (requests.length === 0) return []
+  const space = (await control.findAll<Space>(control.ctx, core.class.Space, { _id: tx.objectId }, { limit: 1 }))[0]
+  if (space === undefined) return []
+
+  const removedMembers =
+    typeof pulled === 'string' ? [pulled] : ((pulled as PullArray<AccountUuid> | undefined)?.$in ?? [])
+  const retainsMembership = (account: AccountUuid | undefined): boolean =>
+    account !== undefined && (members ?? space.members).includes(account) && !removedMembers.includes(account)
+  const result: Tx[] = []
+  for (const request of requests) {
+    if (control.removedMap.has(request._id) || control.removedMap.has(request.attachedTo)) continue
+    const [requesterAccount, assigneeAccount] = await Promise.all([
+      accountFor(control, request.requester),
+      accountFor(control, request.assignee)
+    ])
+    if (retainsMembership(requesterAccount) && retainsMembership(assigneeAccount)) continue
+    const issue = (
+      await control.findAll<Issue>(
+        control.ctx,
+        tracker.class.Issue,
+        { _id: request.attachedTo as Ref<Issue> },
+        { limit: 1 }
+      )
+    )[0]
+    if (issue === undefined) continue
+    result.push(...(await cancellationTxes(control, request, 'noAccess', tx.modifiedOn, issue, excluded)))
+  }
   return result
 }
 
@@ -577,6 +631,7 @@ async function onRequestUpdate (
     )
   )[0]
   if (request === undefined) return []
+  await cancelActionRequestReminders(control, request)
   if (tx.operations.status === undefined) {
     return [systemUpdate(request, await reminderScheduleFields(control, request, tx._id, tx.modifiedOn))]
   }
@@ -620,14 +675,16 @@ async function onRequestRemove (
   control: TriggerControl,
   excluded: Set<Ref<ActionRequest>>
 ): Promise<Tx[]> {
-  await cancelActionRequestReminders(control, tx.objectId)
   const request = control.removedMap.get(tx.objectId) as unknown as ActionRequest | undefined
-  if (request === undefined || control.removedMap.has(request.attachedTo)) return []
+  if (request === undefined) return []
+  await cancelActionRequestReminders(control, request)
+  if (control.removedMap.has(request.attachedTo)) return []
   excluded.add(request._id)
   return [await openCounterUpdate(control, request, excluded)]
 }
 
 export async function OnActionRequest (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
+  if (!isActionRequestEnabled(control)) return []
   const result: Tx[] = []
   const targets: NotificationTargets = new Map()
   const collaboratorAdditions = new Set<string>()
@@ -655,14 +712,24 @@ export async function OnActionRequest (txes: Tx[], control: TriggerControl): Pro
       }
     } else if (control.hierarchy.isDerived(cud.objectClass, chunter.class.ThreadMessage)) {
       if (cud._class === core.class.TxCreateDoc) {
-        result.push(...(await onReply(cud as TxCreateDoc<ThreadMessage>, control, targets, excluded)))
+        const reply = cud as TxCreateDoc<ThreadMessage>
+        if (!control.hierarchy.isDerived(reply.attributes.objectClass, tracker.class.Issue)) continue
+        result.push(...(await onReply(reply, control, targets, excluded)))
       }
     } else if (control.hierarchy.isDerived(cud.objectClass, chunter.class.ChatMessage)) {
+      const removed = control.removedMap.get(cud.objectId) as unknown as ChatMessage | undefined
+      const attachedToClass = cud.attachedToClass ?? removed?.attachedToClass
+      if (attachedToClass === undefined || !control.hierarchy.isDerived(attachedToClass, tracker.class.Issue)) continue
       if (cud._class === core.class.TxUpdateDoc) {
         result.push(...(await onMessageUpdate(cud as TxUpdateDoc<ChatMessage>, control, excluded)))
       } else if (cud._class === core.class.TxRemoveDoc) {
         result.push(...(await onMessageRemove(cud as TxRemoveDoc<ChatMessage>, control, excluded)))
       }
+    } else if (
+      control.hierarchy.isDerived(cud.objectClass, tracker.class.Project) &&
+      cud._class === core.class.TxUpdateDoc
+    ) {
+      result.push(...(await onProjectUpdate(cud as TxUpdateDoc<Space>, control, excluded)))
     } else if (
       control.hierarchy.isDerived(cud.objectClass, tracker.class.Issue) &&
       cud._class === core.class.TxUpdateDoc
@@ -689,6 +756,10 @@ export function suppressGenericNotification (): boolean {
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export default async () => ({
+  validator: {
+    ValidateActionRequests: validateActionRequests,
+    ValidateActionRequestCounters: validateActionRequestCounters
+  },
   function: {
     SuppressGenericNotification: suppressGenericNotification
   },

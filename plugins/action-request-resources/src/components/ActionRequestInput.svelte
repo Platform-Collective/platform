@@ -1,16 +1,22 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import actionRequest from '@hcengineering/action-request'
+  import actionRequest, {
+    DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS,
+    resolveActionRequestReminderSettings,
+    type ActionRequestReminderSettings
+  } from '@hcengineering/action-request'
   import type { ChatMessage, ChatMessageCreatedEvent, RegisterChatMessageCreatedHandler } from '@hcengineering/chunter'
   import contact, { type Person } from '@hcengineering/contact'
-  import { generateId, type Doc, type Markup, type Ref, type Timestamp } from '@hcengineering/core'
+  import { generateId, type Doc, type Markup, type Ref, type Space, type Timestamp } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import tracker from '@hcengineering/tracker'
   import { DatePresenter, IconInfo, Label, Toggle, tooltip, deviceOptionsStore } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
-  import { consumeResponseRequest, retryResponseRequest } from '../input-state'
-  import { showActionRequestError } from '../errors'
+  import { consumeResponseRequest, retryResponseRequest, type ConsumedResponseRequest } from '../input-state'
+  import { showActionRequestError, showExcludedRecipients } from '../errors'
+  import { findEligibleRecipients, type EligibleRecipients } from '../recipients'
   import { createActionRequests, getCurrentPersonRef, getMentionedPersons } from '../utils'
+  import ReminderSettingsEditor from './ReminderSettingsEditor.svelte'
 
   export let object: Doc
   export let content: Markup
@@ -28,18 +34,84 @@
   let required = false
   let dueDate: Timestamp | null = null
   let targetId = object._id
+  let eligible: EligibleRecipients = { recipients: [], excluded: 0 }
+  let eligibleKey = ''
+  let reminderDefaults = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS
+  let reminderSettings = { ...reminderDefaults }
+  let loadingReminderDefaults = false
+  let reminderDefaultsLoaded = false
 
   $: visible = chatMessage === undefined && hierarchy.isDerived(object._class, tracker.class.Issue)
-  $: recipients =
+  $: mentioned =
     requester === undefined
       ? []
       : getMentionedPersons(content, (objectClass) => hierarchy.isDerived(objectClass, contact.class.Person), [
           requester
         ])
+  $: if (required) {
+    void updateEligible(object.space, mentioned)
+    void loadReminderDefaults()
+  }
   $: if (object._id !== targetId) {
     targetId = object._id
     required = false
     dueDate = null
+    reminderSettings = { ...reminderDefaults }
+  }
+
+  async function updateEligible(space: Ref<Space>, persons: Array<Ref<Person>>): Promise<void> {
+    // The content changes on every keystroke, the mentioned people rarely do.
+    const key = [space, ...persons].join()
+    if (key === eligibleKey) return
+    eligibleKey = key
+    try {
+      const result = await findEligibleRecipients(client, space, persons)
+      if (key === eligibleKey) eligible = result
+    } catch (error: unknown) {
+      if (key === eligibleKey) eligibleKey = ''
+      await showActionRequestError(actionRequest.string.LoadFailed, error)
+    }
+  }
+
+  async function loadReminderDefaults(): Promise<void> {
+    if (reminderDefaultsLoaded || loadingReminderDefaults) return
+    loadingReminderDefaults = true
+    try {
+      const workspace = await client.findOne(actionRequest.class.WorkspaceActionRequestSettings, {
+        _id: actionRequest.ids.WorkspaceActionRequestSettings
+      })
+      reminderDefaults = resolveActionRequestReminderSettings({}, workspace)
+      reminderSettings = { ...reminderDefaults }
+      reminderDefaultsLoaded = true
+    } catch (error: unknown) {
+      await showActionRequestError(actionRequest.string.LoadFailed, error)
+    } finally {
+      loadingReminderDefaults = false
+    }
+  }
+
+  async function requestResponses(
+    consumed: ConsumedResponseRequest,
+    from: Ref<Person>,
+    settings: ActionRequestReminderSettings
+  ): Promise<void> {
+    const persons = getMentionedPersons(
+      consumed.message,
+      (objectClass) => hierarchy.isDerived(objectClass, contact.class.Person),
+      [from]
+    )
+    const { recipients, excluded } = await findEligibleRecipients(client, consumed.issue.space, persons)
+    await createActionRequests(
+      client,
+      consumed.issue,
+      consumed.messageId,
+      from,
+      recipients,
+      recipients,
+      consumed.dueDate,
+      settings
+    )
+    if (excluded > 0) await showExcludedRecipients()
   }
 
   void getCurrentPersonRef(client)
@@ -58,25 +130,14 @@
     if (consumed === undefined) return
     const currentRequester = requester
     if (currentRequester === undefined) return
-    const assignees = getMentionedPersons(
-      consumed.message,
-      (objectClass) => hierarchy.isDerived(objectClass, contact.class.Person),
-      [currentRequester]
-    )
-    if (assignees.length === 0) return
-    void createActionRequests(
-      client,
-      consumed.issue,
-      consumed.messageId,
-      currentRequester,
-      assignees,
-      assignees,
-      consumed.dueDate
-    ).catch((error: unknown) => {
+    const submittedSettings = { ...reminderSettings }
+    reminderSettings = { ...reminderDefaults }
+    void requestResponses(consumed, currentRequester, submittedSettings).catch((error: unknown) => {
       if (object._id === consumed.issue._id) {
         const retry = retryResponseRequest(consumed)
         required = retry.required
         dueDate = retry.dueDate
+        reminderSettings = submittedSettings
       }
       void showActionRequestError(actionRequest.string.CreateFailed, error)
     })
@@ -88,7 +149,12 @@
 {#if visible}
   <div class="action-request-input">
     <div class="response-row">
-      <div class="response-required" use:tooltip={{ label: actionRequest.string.ResponseRequiredTooltip }}>
+      <div
+        class="response-required"
+        use:tooltip={{
+          label: $deviceOptionsStore.minWidth ? undefined : actionRequest.string.ResponseRequiredTooltip
+        }}
+      >
         <span id={labelId}><Label label={actionRequest.string.ResponseRequired} /></span>
         <span id={hintId} hidden><Label label={actionRequest.string.ResponseRequiredTooltip} /></span>
         <Toggle inputLabelledBy={labelId} inputDescribedBy={hintId} bind:on={required} />
@@ -114,7 +180,7 @@
     {#if required}
       <div class="options">
         <span class="recipients">
-          <Label label={actionRequest.string.MentionedRecipients} params={{ count: recipients.length }} />
+          <Label label={actionRequest.string.MentionedRecipients} params={{ count: eligible.recipients.length }} />
         </span>
         <DatePresenter
           bind:value={dueDate}
@@ -124,6 +190,19 @@
           size="small"
         />
       </div>
+      <ReminderSettingsEditor
+        bind:enabled={reminderSettings.reminderEnabled}
+        bind:interval={reminderSettings.reminderInterval}
+        bind:unit={reminderSettings.reminderIntervalUnit}
+        bind:limit={reminderSettings.reminderLimit}
+        disabled={loadingReminderDefaults}
+        showScheduleHint
+      />
+      {#if eligible.excluded > 0}
+        <div class="recipients warning" role="status">
+          <Label label={actionRequest.string.RecipientsWithoutAccess} />
+        </div>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -216,5 +295,9 @@
     color: var(--theme-dark-color);
     font-size: 0.75rem;
     overflow-wrap: anywhere;
+  }
+
+  .warning {
+    color: var(--theme-warning-color);
   }
 </style>

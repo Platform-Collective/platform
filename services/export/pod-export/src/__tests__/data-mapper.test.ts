@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import actionRequest from '@hcengineering/action-request'
 import {
   type Class,
   type Doc,
@@ -656,5 +657,25 @@ describe('DataMapper - generateCode', () => {
 
     expect(result.seqNumber).toBe(1)
     expect(result.code).toBe('DOC-TEST-1')
+  })
+})
+
+describe('DataMapper - prepareDocumentData', () => {
+  it('leaves action request counters out of the copy and keeps other mixin data', async () => {
+    const context = { info: jest.fn(), warn: jest.fn() } as unknown as MeasureContext
+    const state: ExportState = { idMapping: new Map() } as unknown as ExportState
+    const dataMapper = new DataMapper(context, createMockTxOperations(), state, {}, undefined)
+    const doc = {
+      _id: generateId(),
+      _class: mockDocClass,
+      space: mockSpaceId,
+      title: 'Copied',
+      'test:mixin:Other': { value: 1 },
+      [actionRequest.mixin.ActionRequestTarget]: { actionRequests: 2, openActionRequests: 1 }
+    } as unknown as Doc
+
+    const data = await dataMapper.prepareDocumentData(doc, mockSpaceId, false)
+
+    expect(data).toEqual({ title: 'Copied', 'test:mixin:Other': { value: 1 } })
   })
 })

@@ -41,7 +41,7 @@
     showMenu(e, { object: request })
   }
 
-  $: description = shouldShowDescription ? jsonToText(markupToJSON(request.description)) : ''
+  $: description = shouldShowDescription ? jsonToText(markupToJSON(request.description)).trim() : ''
 </script>
 
 {#await getType(request) then type}

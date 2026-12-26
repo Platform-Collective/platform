@@ -218,9 +218,12 @@ export class NotificationQuery implements PagedQuery<Notification, NotificationQ
       created <= (ascending ? last : first).created.getTime()
 
     const limit = this.params.strict === true ? this.params.limit : undefined
-    if (limit === undefined && !this.result.isTail() && !inRange) return
     if (this.params.total === true) {
       this.result.setTotal(this.result.getTotal() + 1)
+    }
+    if (limit === undefined && !this.result.isTail() && !inRange) {
+      if (this.params.total === true) await this.notify()
+      return
     }
 
     this.result.push(notification)

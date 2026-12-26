@@ -5,8 +5,8 @@ import actionRequest from '@hcengineering/action-request'
 import core, { type Doc, type Ref } from '@hcengineering/core'
 import tracker from '@hcengineering/tracker'
 import type * as ui from '@hcengineering/ui'
-import { deviceOptionsStore } from '@hcengineering/ui'
-import type { Writable } from 'svelte/store'
+import { closeTooltip, deviceOptionsStore, tooltipstore } from '@hcengineering/ui'
+import { get, type Writable } from 'svelte/store'
 import { tick } from 'svelte'
 import type * as svelteStore from 'svelte/store'
 
@@ -77,6 +77,22 @@ describe('response required explanation', () => {
       expect(target.querySelector('button')).toBeNull()
     } finally {
       destroy()
+    }
+  })
+
+  it('leaves the explanation to the info button on phones, where a tap would keep the tooltip open', () => {
+    jest.useFakeTimers()
+    compact.set({ minWidth: true })
+    const { target, destroy } = mount()
+    try {
+      const toggle = target.querySelector('input[type="checkbox"]')!.closest('label')!
+      toggle.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+      jest.runOnlyPendingTimers()
+      expect(get(tooltipstore).label).toBeUndefined()
+    } finally {
+      closeTooltip()
+      destroy()
+      jest.useRealTimers()
     }
   })
 

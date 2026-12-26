@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import actionRequest, {
+  actionRequestId,
   ActionRequestStatus,
   type ActionRequest,
   getActionRequestReminderSchedule,
@@ -10,8 +11,6 @@ import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type PersonSpace } from '@hcengineering/contact'
 import core, {
   type AccountUuid,
-  type PersonId,
-  type PersonUuid,
   type Ref,
   type TxOperations
 } from '@hcengineering/core'
@@ -24,47 +23,48 @@ import {
   nodeParagraph,
   nodeText
 } from '@hcengineering/text-core'
-import tracker, { type Issue } from '@hcengineering/tracker'
+import tracker, { type Issue, type Project } from '@hcengineering/tracker'
+import { hasWorkspaceProjectAccess } from './guard'
 
-interface ReminderClients {
-  client: TxOperations
-  accountFor: (identity: PersonId) => Promise<PersonUuid | undefined>
-  recipientFor: (identity: PersonId) => Promise<TxOperations>
-}
+const DELIVERY_GRACE_MS = 10 * 60 * 1000
 
 interface ReminderRecipient {
   account: AccountUuid
+  requesterAccount: AccountUuid
   issue: Issue
+  project: Project
+  source?: ChatMessage
   receiverSpace: PersonSpace
 }
 
-async function resolveRecipient (
-  { client, accountFor, recipientFor }: ReminderClients,
-  request: ActionRequest
-): Promise<ReminderRecipient | undefined> {
-  const employee = await client.findOne(contact.mixin.Employee, {
-    _id: request.assignee as Ref<Employee>,
-    active: true
-  })
+async function resolveRecipient (client: TxOperations, request: ActionRequest): Promise<ReminderRecipient | undefined> {
+  const [employee, requester, project, issue] = await Promise.all([
+    client.findOne(contact.mixin.Employee, { _id: request.assignee as Ref<Employee>, active: true }),
+    client.findOne(contact.mixin.Employee, { _id: request.requester as Ref<Employee>, active: true }),
+    client.findOne(tracker.class.Project, { _id: request.space as Ref<Project> }),
+    client.findOne(tracker.class.Issue, { _id: request.attachedTo as Ref<Issue>, space: request.space })
+  ])
   const account = employee?.personUuid
-  if (account === undefined) return
-  const identity = await client.findOne(contact.class.SocialIdentity, {
-    attachedTo: request.assignee,
-    verifiedOn: { $gt: 0 },
-    isDeleted: { $ne: true }
-  })
-  if (identity === undefined || (await accountFor(identity._id)) !== account) return
-  const recipient = await recipientFor(identity._id)
-  const issue = await recipient.findOne(tracker.class.Issue, { _id: request.attachedTo as Ref<Issue> })
-  if (issue === undefined || issue.space !== request.space) return
+  const requesterAccount = requester?.personUuid
+  if (
+    issue === undefined ||
+    project === undefined ||
+    account === undefined ||
+    requesterAccount === undefined ||
+    !hasWorkspaceProjectAccess(project, account) ||
+    !hasWorkspaceProjectAccess(project, requesterAccount)
+  ) {
+    return
+  }
+  let source: ChatMessage | undefined
   if (request.message !== undefined) {
-    const source = await recipient.findOne(chunter.class.ChatMessage, { _id: request.message as Ref<ChatMessage> })
+    source = await client.findOne(chunter.class.ChatMessage, { _id: request.message as Ref<ChatMessage> })
     if (source?.attachedTo !== issue._id || source.space !== issue.space) return
     if (
       request.viaMention &&
       !extractReferences(markupToJSON(source.message)).some(
         (reference) =>
-          recipient.getHierarchy().isDerived(reference.objectClass, contact.class.Person) &&
+          client.getHierarchy().isDerived(reference.objectClass, contact.class.Person) &&
           reference.objectId === request.assignee
       )
     ) {
@@ -72,26 +72,35 @@ async function resolveRecipient (
     }
   }
   const receiverSpace = await client.findOne(contact.class.PersonSpace, { person: request.assignee })
-  return receiverSpace === undefined ? undefined : { account, issue, receiverSpace }
+  return receiverSpace === undefined ? undefined : { account, requesterAccount, issue, project, source, receiverSpace }
 }
 
 /** @public */
 export async function deliverActionRequestReminder (
-  clients: ReminderClients,
+  client: TxOperations,
   message: ActionRequestReminderMessage,
   heartbeat: () => Promise<void>
 ): Promise<void> {
-  const { client } = clients
   await heartbeat()
   const request = await client.findOne(actionRequest.class.ActionRequest, { _id: message.requestId })
   if (request?.status !== ActionRequestStatus.Pending || request.reminderScheduleId !== message.scheduleId) return
-  const settings = await client.findOne(actionRequest.class.WorkspaceActionRequestSettings, {
-    _id: actionRequest.ids.WorkspaceActionRequestSettings
-  })
-  const schedule = getActionRequestReminderSchedule(request, settings, message.targetDate)
-  const slot = schedule[0]
-  if (request.nextReminderOn != null && request.nextReminderOn !== message.targetDate) return
-  if (slot?.sequence !== message.sequence || slot.targetDate !== message.targetDate) return
+  const configuration = await client.findOne(core.class.PluginConfiguration, { pluginId: actionRequestId })
+  if (
+    configuration?.enabled !== true ||
+    configuration.modifiedOn !== request.reminderModuleModifiedOn ||
+    request.nextReminderOn == null
+  ) {
+    return
+  }
+
+  const now = Date.now()
+  if (message.targetDate > now) return
+  const schedule = getActionRequestReminderSchedule(request, undefined, now, request.nextReminderOn)
+  const index = schedule.findIndex(({ sequence, targetDate }) => sequence === message.sequence && targetDate === message.targetDate)
+  if (index < 0) return
+  const slot = schedule[index]
+  // A later slot can arrive first after an outage. Its earlier slots have already expired.
+  const expired = now - slot.targetDate > DELIVERY_GRACE_MS
 
   await heartbeat()
   const id = `actionRequestReminderInbox:${message.id}` as Ref<CommonInboxNotification>
@@ -102,19 +111,31 @@ export async function deliverActionRequestReminder (
     status: ActionRequestStatus.Pending,
     modifiedOn: request.modifiedOn,
     reminderScheduleId: message.scheduleId ?? { $exists: false },
+    nextReminderOn: request.nextReminderOn,
+    reminderEnabled: true,
     reminderAttempts: request.reminderAttempts ?? { $exists: false },
     remindersSent: request.remindersSent ?? { $exists: false }
   })
+  claim.match(core.class.PluginConfiguration, {
+    _id: configuration._id,
+    enabled: true,
+    modifiedOn: configuration.modifiedOn
+  })
   const inboxEvent = await client.findOne(notification.class.CommonInboxNotification, { _id: id })
-  const target = inboxEvent === undefined ? await resolveRecipient(clients, request) : undefined
+  const target = inboxEvent === undefined && !expired ? await resolveRecipient(client, request) : undefined
   if (inboxEvent === undefined) {
     claim.notMatch(notification.class.CommonInboxNotification, { _id: id })
   } else {
     claim.match(notification.class.CommonInboxNotification, { _id: id })
   }
   if (target !== undefined) {
-    const { account, issue, receiverSpace } = target
+    const { account, requesterAccount, issue, project, source, receiverSpace } = target
     claim.match(tracker.class.Issue, { _id: issue._id, space: issue.space })
+    claim.match(tracker.class.Project, { _id: project._id, members: { $in: [account] } })
+    claim.match(tracker.class.Project, { _id: project._id, members: { $in: [requesterAccount] } })
+    if (source !== undefined) {
+      claim.match(chunter.class.ChatMessage, { _id: source._id, space: source.space, modifiedOn: source.modifiedOn })
+    }
     const existing = await client.findOne(notification.class.DocNotifyContext, { objectId: issue._id, user: account })
     const context =
       existing?._id ??
@@ -162,15 +183,19 @@ export async function deliverActionRequestReminder (
       reminderAttempts: slot.sequence,
       lastReminderAttemptOn: slot.targetDate,
       reminderRequestedOn: null,
-      nextReminderOn: schedule[1]?.targetDate ?? null
+      nextReminderOn: schedule[index + 1]?.targetDate ?? null
     },
     undefined,
     undefined,
     core.account.System
   )
+  await heartbeat()
   if (!(await claim.commit()).result) {
     const latest = await client.findOne(actionRequest.class.ActionRequest, { _id: request._id })
+    const currentConfiguration = await client.findOne(core.class.PluginConfiguration, { _id: configuration._id })
     if (
+      currentConfiguration?.enabled === true &&
+      currentConfiguration.modifiedOn === configuration.modifiedOn &&
       latest?.status === ActionRequestStatus.Pending &&
       latest.reminderScheduleId === message.scheduleId &&
       latest.reminderAttempts === request.reminderAttempts &&

@@ -84,10 +84,16 @@ describe('splitTime', () => {
     expect(splitTime(1 / 15)).toEqual({ days: 0, hours: 0, minutes: 4 })
   })
 
-  it('returns zero for empty or negative values', () => {
+  it('returns zero for empty and non-finite values', () => {
     expect(splitTime(0)).toEqual({ days: 0, hours: 0, minutes: 0 })
-    expect(splitTime(-3)).toEqual({ days: 0, hours: 0, minutes: 0 })
     expect(splitTime(NaN)).toEqual({ days: 0, hours: 0, minutes: 0 })
+  })
+
+  it('preserves the sign of negative legacy values', () => {
+    expect(splitTime(-3)).toEqual({ days: 0, hours: -3, minutes: 0 })
+    expect(splitTime(-1.5)).toEqual({ days: 0, hours: -1, minutes: -30 })
+    expect(splitTime(-12)).toEqual({ days: -1, hours: -4, minutes: 0 })
+    expect(splitTime(-12, 8, true)).toEqual({ days: 0, hours: -12, minutes: 0 })
   })
 
   it('ignores an invalid day length', () => {

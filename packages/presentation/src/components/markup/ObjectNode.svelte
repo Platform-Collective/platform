@@ -14,7 +14,8 @@
 -->
 <script lang="ts">
   import { Class, Doc, Ref } from '@hcengineering/core'
-  import { Component, Icon, Label, showPopup } from '@hcengineering/ui'
+  import { getResourceP } from '@hcengineering/platform'
+  import { ErrorBoundary, ErrorPresenter, Icon, Label, showPopup } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import contact from '@hcengineering/contact'
 
@@ -35,6 +36,7 @@
   let doc: Doc | undefined = undefined
   let broken: boolean = false
   let loading = false
+  let renderError: unknown = undefined
   const withoutDoc: Ref<Doc>[] = [contact.mention.Here, contact.mention.Everyone]
   const iconSeparator = ' '
 
@@ -70,6 +72,10 @@
     loading = false
   }
 
+  $: if (doc === undefined) {
+    renderError = undefined
+  }
+
   function onBrokenLinkClick(): void {
     if (loading || (_id !== undefined && withoutDoc.includes(_id))) return
     showPopup(MessageBox, {
@@ -94,13 +100,16 @@
       >{:else}{title}{/if}
   </span>
 {:else if doc}
-  <Component
-    is={view.component.ObjectMention}
-    showLoading={false}
-    props={{
-      object: doc,
-      title,
-      transparent
-    }}
-  />
+  <!-- Render the mention directly so only the surrounding markup supplies spacing. -->
+  {#if renderError != null}
+    <pre style="max-height: 140px; overflow: auto;"><ErrorPresenter error={renderError} /></pre>
+  {:else}
+    {#await getResourceP(view.component.ObjectMention) then Mention}
+      <ErrorBoundary bind:error={renderError}>
+        <svelte:component this={Mention} object={doc} {title} {transparent} inline={false} disabled={false} />
+      </ErrorBoundary>
+    {:catch error}
+      <pre style="max-height: 140px; overflow: auto;"><ErrorPresenter {error} /></pre>
+    {/await}
+  {/if}
 {/if}

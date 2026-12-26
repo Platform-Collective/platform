@@ -1,14 +1,18 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import actionRequest, { type ActionRequestReminderUnit } from '@hcengineering/action-request'
+  import actionRequest, {
+    DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS,
+    type ActionRequestReminderUnit
+  } from '@hcengineering/action-request'
   import { DropdownLabelsIntl, Label, NumberInput, ToggleWithLabel, type DropdownIntlItem } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
 
-  export let enabled = true
-  export let interval = 2
-  export let unit: ActionRequestReminderUnit = 'days'
-  export let limit = 3
+  export let enabled = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderEnabled
+  export let interval = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderInterval
+  export let unit: ActionRequestReminderUnit = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderIntervalUnit
+  export let limit = DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderLimit
   export let disabled = false
+  export let showScheduleHint = false
 
   const dispatch = createEventDispatcher<{ change: undefined }>()
   const units: DropdownIntlItem[] = [
@@ -24,6 +28,9 @@
 <div class="reminder-settings">
   <ToggleWithLabel label={actionRequest.string.ReminderEnabled} bind:on={enabled} {disabled} on:change={changed} />
   {#if enabled}
+    {#if showScheduleHint}
+      <span class="schedule-hint"><Label label={actionRequest.string.ReminderScheduleHint} /></span>
+    {/if}
     <div class="fields">
       <div>
         <Label label={actionRequest.string.ReminderInterval} />
@@ -58,6 +65,11 @@
     flex-direction: column;
     gap: 0.75rem;
     width: 100%;
+  }
+
+  .schedule-hint {
+    font-size: 0.75rem;
+    color: var(--theme-dark-color);
   }
 
   .fields {

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import actionRequest, {
+  actionRequestId,
   ActionRequestStatus,
   type ActionRequest,
-  type ActionRequestReminderMessage
+  type ActionRequestReminderMessage,
+  type ActionRequestReminderSettings
 } from '@hcengineering/action-request'
 import chunter, { type ChatMessage, type ThreadMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person, type SocialIdentity } from '@hcengineering/contact'
@@ -30,6 +32,7 @@ import core, {
   type Hierarchy,
   type MeasureContext,
   type PersonId,
+  type PluginConfiguration,
   type Ref,
   type SessionData,
   type SpaceType,
@@ -78,17 +81,6 @@ const kind = 'action-request-test:kind' as Issue['kind']
 const status = 'action-request-test:status' as Ref<IssueStatus>
 
 const roles = new Map<AccountUuid, AccountRole>()
-
-jest.mock(
-  '@hcengineering/account-client',
-  () => ({
-    getClient: () => ({
-      getWorkspaceMembers: async () => Array.from(roles, ([person, role]) => ({ person, role }))
-    })
-  }),
-  { virtual: true }
-)
-jest.mock('@hcengineering/server-token', () => ({ generateToken: () => 'synthetic' }))
 
 function cast<T> (value: unknown): T {
   return value as T
@@ -288,10 +280,19 @@ describe('action request notifications through the production pipeline', () => {
         }
       }
     }
+    const model = buildModel().getTxes()
+    model.push(
+      new TxFactory(core.account.System).createTxUpdateDoc(
+        core.class.PluginConfiguration,
+        core.space.Model,
+        `plugin-configuration-${actionRequestId}` as Ref<PluginConfiguration>,
+        { enabled: true }
+      )
+    )
     pipeline = await createServerPipeline(
       ctx,
       dbUrl,
-      buildModel().getTxes(),
+      model,
       {
         usePassedCtx: true,
         externalStorage: new DummyStorageAdapter(),
@@ -482,14 +483,22 @@ describe('action request notifications through the production pipeline', () => {
     expect(ctx.contextData.asyncRequests ?? []).toHaveLength(0)
   }
 
-  function createRequest (recipient: Ref<Person>, id = 'action-request-test:request'): TxCUD<ActionRequest> {
-    const factory = new TxFactory(social(requesterAccount))
+  function createRequest (
+    recipient: Ref<Person>,
+    id = 'action-request-test:request',
+    requesterPerson: Ref<Person> = requester,
+    reminderSettings: ActionRequestReminderSettings = {}
+  ): TxCUD<ActionRequest> {
+    const requestingAccount =
+      requesterPerson === requester ? requesterAccount : requesterPerson === assignee ? assigneeAccount : guestAccount
+    const factory = new TxFactory(social(requestingAccount))
     const created = factory.createTxCreateDoc(
       actionRequest.class.ActionRequest,
       projectId,
       {
+        ...reminderSettings,
         kind: 'response',
-        requester,
+        requester: requesterPerson,
         assignee: recipient,
         status: ActionRequestStatus.Pending,
         message: commentId,
@@ -598,6 +607,36 @@ describe('action request notifications through the production pipeline', () => {
     })
   })
 
+  it.each(['create', 'update'] as const)(
+    'rejects read-only guest project members before request %s',
+    async (operation) => {
+      const readonly = ctxFor(account(guestAccount, AccountRole.ReadOnlyGuest))
+      const requesterContext = ctxFor(account(requesterAccount, AccountRole.User))
+      const tx =
+        operation === 'create'
+          ? createRequest(assignee, 'action-request-test:readonly-create', guest)
+          : new TxFactory(social(guestAccount)).createTxUpdateDoc(
+              actionRequest.class.ActionRequest,
+              projectId,
+              'action-request-test:request' as Ref<ActionRequest>,
+              { status: ActionRequestStatus.Responded }
+            )
+      if (operation === 'update') await current().tx(requesterContext, [createRequest(guest)])
+
+      await expect(current().tx(readonly, [tx])).rejects.toMatchObject({
+        status: { code: platform.status.Forbidden }
+      })
+
+      const requests = await current().findAll(
+        ctxFor(account(systemAccountUuid, AccountRole.Owner)),
+        actionRequest.class.ActionRequest,
+        {}
+      )
+      if (operation === 'create') expect(requests).toHaveLength(0)
+      else expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Pending })
+    }
+  )
+
   it('delivers exactly one creation notification to the recipient and none to the requester', async () => {
     const actor = ctxFor(account(requesterAccount, AccountRole.User))
     expect(current().context.hierarchy.findDomain(actionRequest.mixin.ActionRequestTarget)).toBe('task')
@@ -638,6 +677,28 @@ describe('action request notifications through the production pipeline', () => {
     return new TxOperations(cast<Client>(adapter), actor.primarySocialId)
   }
 
+  async function deliverAt (message: ActionRequestReminderMessage, at = message.targetDate): Promise<void> {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(at)
+    try {
+      await deliverActionRequestReminder(operationsFor(account(systemAccountUuid, AccountRole.Owner)), message, async () => {})
+    } finally {
+      clock.mockRestore()
+    }
+  }
+
+  async function upcomingTimers (): Promise<ActionRequestReminderMessage[]> {
+    const actor = ctxFor(account(requesterAccount, AccountRole.User))
+    const tx = createRequest(assignee, undefined, requester, {
+      reminderEnabled: true,
+      reminderInterval: 1,
+      reminderIntervalUnit: 'hours',
+      reminderLimit: 2
+    })
+    await current().tx(actor, [tx])
+    await drain(actor)
+    return sendTimers.mock.calls.flatMap(([, , messages]) => messages.flatMap(({ data }) => data === undefined ? [] : [data]))
+  }
+
   it('delivers one scheduled inbox reminder across redelivery and cancels the next slot when disabled', async () => {
     const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
     const factory = new TxFactory(core.account.System)
@@ -663,28 +724,24 @@ describe('action request notifications through the production pipeline', () => {
     const [request] = await current().findAll(system, actionRequest.class.ActionRequest, { _id: requestId })
     expect(request).toMatchObject({ reminderInterval: 1, reminderIntervalUnit: 'hours', reminderLimit: 2 })
     expect(sendTimers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), [
-      expect.objectContaining({ type: 'cancel' }),
       expect.objectContaining({ data: expect.objectContaining({ kind: 'actionRequestReminder', sequence: 1 }) }),
       expect.objectContaining({ data: expect.objectContaining({ kind: 'actionRequestReminder', sequence: 2 }) })
     ])
 
     const timers = sendTimers.mock.lastCall?.[2]
-    const first = timers?.[1]?.data
-    const next = timers?.[2]?.data
+    const first = timers?.[0]?.data
+    const next = timers?.[1]?.data
     if (first === undefined || next === undefined) throw new Error('Expected two scheduled reminders')
-    const deliver = async (message: ActionRequestReminderMessage): Promise<void> => {
-      await deliverActionRequestReminder(
-        {
-          client: operationsFor(account(systemAccountUuid, AccountRole.Owner)),
-          accountFor: async (identity) => (identity === social(assigneeAccount) ? assigneeAccount : undefined),
-          recipientFor: async () => operationsFor(account(assigneeAccount, AccountRole.User))
-        },
-        message,
-        async () => {}
-      )
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(first.targetDate)
+    try {
+      await Promise.all([
+        deliverActionRequestReminder(operationsFor(account(systemAccountUuid, AccountRole.Owner)), first, async () => {}),
+        deliverActionRequestReminder(operationsFor(account(systemAccountUuid, AccountRole.Owner)), first, async () => {})
+      ])
+    } finally {
+      clock.mockRestore()
     }
-    await deliver(first)
-    await deliver(first)
+    await deliverAt(first)
     const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
     expect(reminders).toHaveLength(1)
     expect(reminders[0].types).toBeUndefined()
@@ -694,11 +751,11 @@ describe('action request notifications through the production pipeline', () => {
       edit.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, requestId, { reminderInterval: 3 })
     ])
     await drain(actor)
-    const rescheduled = sendTimers.mock.lastCall?.[2][1]?.data
+    const rescheduled = sendTimers.mock.lastCall?.[2][0]?.data
     if (rescheduled === undefined) throw new Error('Expected the edited schedule')
     expect(rescheduled).toMatchObject({ sequence: 2, targetDate: first.targetDate + 3 * 3_600_000 })
     expect(rescheduled.id).not.toBe(next.id)
-    await deliver(next)
+    await deliverAt(next)
 
     await current().tx(actor, [
       edit.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, requestId, { reminderEnabled: false })
@@ -707,7 +764,7 @@ describe('action request notifications through the production pipeline', () => {
     expect(sendTimers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), [
       expect.objectContaining({ type: 'cancel' })
     ])
-    await deliver(rescheduled)
+    await deliverAt(rescheduled)
     await current().tx(actor, [
       edit.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, requestId, {
         status: ActionRequestStatus.Completed
@@ -720,46 +777,97 @@ describe('action request notifications through the production pipeline', () => {
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(1)
   })
 
-  it('delivers the second reminder after project access returns', async () => {
+  it('skips overdue slots when queued reminders arrive after an outage', async () => {
+    const [first, second] = await upcomingTimers()
+    expect(first).toBeDefined()
+    expect(second).toBeDefined()
+    const afterOutage = second.targetDate + 11 * 60_000
+    await deliverAt(second, afterOutage)
+    await deliverAt(first, afterOutage)
+
+    const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
+    const [request] = await current().findAll(system, actionRequest.class.ActionRequest, {})
+    expect(request).toMatchObject({ reminderAttempts: 2, nextReminderOn: null })
+    expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
+  })
+
+  it.each([requesterAccount, assigneeAccount])('never delivers after project member %s leaves', async (leaver) => {
+    const [first, second] = await upcomingTimers()
+    expect(second).toBeDefined()
+    const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
+    const factory = new TxFactory(core.account.System)
+    const members = [requesterAccount, assigneeAccount, guestAccount]
+    for (const updatedMembers of [members.filter((member) => member !== leaver), members]) {
+      await current().tx(system, [
+        factory.createTxUpdateDoc(tracker.class.Project, core.space.Space, projectId, { members: updatedMembers })
+      ])
+      await drain(system)
+      await deliverAt(updatedMembers === members ? second : first)
+    }
+
+    const [request] = await current().findAll(system, actionRequest.class.ActionRequest, {})
+    expect(request).toMatchObject({ status: ActionRequestStatus.Cancelled, cancelReason: 'noAccess', nextReminderOn: null })
+    expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
+  })
+
+  it('suppresses queued reminders when the module is disabled and after it is enabled again', async () => {
+    const [first, second] = await upcomingTimers()
+    expect(second).toBeDefined()
+    const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
+    const configId = `plugin-configuration-${actionRequestId}` as Ref<PluginConfiguration>
+    const factory = new TxFactory(core.account.System)
+    for (const enabled of [false, true]) {
+      const message = enabled ? second : first
+      await current().tx(system, [
+        factory.createTxUpdateDoc(core.class.PluginConfiguration, core.space.Model, configId, { enabled }, message.targetDate)
+      ])
+      await drain(system)
+      await deliverAt(message)
+    }
+    expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
+  })
+
+  it('notifies an offline project member without withdrawing the request', async () => {
+    roles.delete(assigneeAccount)
     const actor = ctxFor(account(requesterAccount, AccountRole.User))
+
     await current().tx(actor, [createRequest(assignee)])
     await drain(actor)
 
-    const first = sendTimers.mock.lastCall?.[2][1]?.data
-    const second = sendTimers.mock.lastCall?.[2][2]?.data
-    if (first === undefined || second === undefined) throw new Error('Expected two reminder slots')
+    const notifications = await inbox()
+    expect(notifications).toHaveLength(1)
+    expect(notifications[0]).toMatchObject({
+      user: assigneeAccount,
+      types: [actionRequest.ids.ResponseRequested],
+      message: actionRequest.string.ResponseRequested
+    })
+    const requests = await current().findAll(
+      ctxFor(account(systemAccountUuid, AccountRole.Owner)),
+      actionRequest.class.ActionRequest,
+      {}
+    )
+    expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Pending })
+  })
 
+  it('withdraws an open request when the recipient loses project membership', async () => {
+    const actor = ctxFor(account(requesterAccount, AccountRole.User))
+    await current().tx(actor, [createRequest(assignee)])
+    await drain(actor)
     const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
-    const factory = new TxFactory(core.account.System)
-    const setMembers = async (members: AccountUuid[]): Promise<void> => {
-      await current().tx(system, [
-        factory.createTxUpdateDoc(tracker.class.Project, core.space.Space, projectId, { members })
-      ])
-      await drain(system)
-    }
-    const deliver = async (message: ActionRequestReminderMessage): Promise<void> => {
-      await deliverActionRequestReminder(
-        {
-          client: operationsFor(account(systemAccountUuid, AccountRole.Owner)),
-          accountFor: async (identity) => (identity === social(assigneeAccount) ? assigneeAccount : undefined),
-          recipientFor: async () => operationsFor(account(assigneeAccount, AccountRole.User))
-        },
-        message,
-        async () => {}
-      )
-    }
-    const reminders = async (): Promise<InboxNotification[]> =>
-      (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
 
-    await setMembers([requesterAccount])
-    await deliver(first)
-    expect(await reminders()).toHaveLength(0)
-    await setMembers([requesterAccount, assigneeAccount])
-    await deliver(second)
-    await deliver(second)
-    expect((await reminders()).map(({ _id }) => _id)).toEqual([`actionRequestReminderInbox:${second.id}`])
-    const [request] = await current().findAll(system, actionRequest.class.ActionRequest, {})
-    expect(request).toMatchObject({ reminderAttempts: 2, remindersSent: 1 })
+    await current().tx(system, [
+      new TxFactory(core.account.System).createTxUpdateDoc(tracker.class.Project, core.space.Space, projectId, {
+        members: [requesterAccount, guestAccount]
+      })
+    ])
+    await drain(system)
+
+    const requests = await current().findAll(system, actionRequest.class.ActionRequest, {})
+    expect(requests[0]).toMatchObject({
+      status: ActionRequestStatus.Cancelled,
+      cancelReason: 'noAccess',
+      resolvedOn: expect.any(Number)
+    })
   })
 
   it('notifies the requester exactly once when the recipient answers in the thread', async () => {
@@ -800,7 +908,7 @@ describe('action request notifications through the production pipeline', () => {
     expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Responded })
   })
 
-  it('keeps a reply out of the former requester’s inbox after project access is revoked', async () => {
+  it('cancels the request and keeps a reply out of the former requester’s inbox after membership removal', async () => {
     const actor = ctxFor(account(requesterAccount, AccountRole.User))
     await current().tx(actor, [createRequest(assignee)])
     await drain(actor)
@@ -844,7 +952,7 @@ describe('action request notifications through the production pipeline', () => {
       actionRequest.class.ActionRequest,
       { _id: 'action-request-test:request' as Ref<ActionRequest> }
     )
-    expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Responded })
+    expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Cancelled, cancelReason: 'noAccess' })
   })
 
   it('does not notify a guest without project access', async () => {

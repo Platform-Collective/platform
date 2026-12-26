@@ -5,6 +5,7 @@ import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person } from '@hcengineering/contact'
 import core, {
   AccountRole,
+  ClassifierKind,
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
@@ -48,19 +49,23 @@ import {
   SpacePermissionsMiddleware,
   SpaceSecurityMiddleware,
   TriggersMiddleware,
+  TxValidatorMiddleware,
   aiBotAccountEmail
 } from '@hcengineering/middleware'
 import platform from '@hcengineering/platform'
-import { ActionRequestGuardMiddleware, clearWorkspaceRoleCache } from '@hcengineering/server-action-request-resources'
-import {
+import buildModel from '@hcengineering/model-all'
+import serverCore, {
   BaseMiddleware,
   createPipeline,
   type Middleware,
   type Pipeline,
   type PipelineContext,
-  type TxMiddlewareResult
+  type TxMiddlewareResult,
+  type TxValidator
 } from '@hcengineering/server-core'
+import lead, { type Lead } from '@hcengineering/lead'
 import tracker, { type Issue } from '@hcengineering/tracker'
+import { registerServerPlugins } from '../serverPlugins'
 
 const mockGetWorkspaceMembers = jest.fn()
 jest.mock('@hcengineering/account-client', () => ({
@@ -151,6 +156,7 @@ class StorageMiddleware extends BaseMiddleware {
 interface Harness {
   pipeline: Pipeline
   context: PipelineContext
+  modelHierarchy: Hierarchy
   storage: StorageMiddleware
   ctxFor: (account: Account) => MeasureContext<SessionData>
   seedRequest: (id?: string, overrides?: Partial<ActionRequest>) => ActionRequest
@@ -198,15 +204,12 @@ function createRequestTx (
   ) as TxCreateDoc<ActionRequest>
 }
 
-async function setup (withTriggers = false): Promise<Harness> {
-  process.env.ACCOUNTS_URL = 'http://accounts.test'
-  clearWorkspaceRoleCache()
+async function setup (withTriggers = false, actionRequestsEnabled = true): Promise<Harness> {
+  registerServerPlugins()
   mockGetWorkspaceMembers.mockReset()
-  mockGetWorkspaceMembers.mockResolvedValue([
-    { person: requesterAccount, role: AccountRole.User },
-    { person: assigneeAccount, role: AccountRole.User },
-    { person: otherAccount, role: AccountRole.User }
-  ])
+  const modelTxes = buildModel().getTxes()
+  const modelHierarchy = new Hierarchy()
+  for (const tx of modelTxes) modelHierarchy.tx(tx)
   const hierarchy = new Hierarchy()
   jest
     .spyOn(hierarchy, 'isDerived')
@@ -214,11 +217,13 @@ async function setup (withTriggers = false): Promise<Harness> {
       (actual, parent) =>
         actual === parent ||
         parent === core.class.Doc ||
+        (parent === core.class.Tx && actual.startsWith(core.class.Tx)) ||
         (actual === tracker.class.Project && parent === core.class.Space)
     )
-  jest.spyOn(hierarchy, 'getAncestors').mockImplementation((_class) => [_class])
+  jest.spyOn(hierarchy, 'hasClass').mockReturnValue(true)
+  jest.spyOn(hierarchy, 'getAncestors').mockImplementation((_class) => modelHierarchy.getAncestors(_class))
   jest.spyOn(hierarchy, 'getDomain').mockReturnValue('test' as ReturnType<Hierarchy['getDomain']>)
-  jest.spyOn(hierarchy, 'findDomain').mockReturnValue('test' as ReturnType<Hierarchy['findDomain']>)
+  jest.spyOn(hierarchy, 'findDomain').mockImplementation((_class) => modelHierarchy.findDomain(_class))
   jest
     .spyOn(hierarchy, 'getBaseClass')
     .mockImplementation((_class) => (_class === actionRequest.mixin.ActionRequestTarget ? tracker.class.Issue : _class))
@@ -250,6 +255,19 @@ async function setup (withTriggers = false): Promise<Harness> {
     branding: null,
     contextVars: {}
   }
+  const validators = modelTxes
+    .filter(
+      (tx): tx is TxCreateDoc<TxValidator> =>
+        tx._class === core.class.TxCreateDoc && (tx as TxCreateDoc<Doc>).objectClass === serverCore.class.TxValidator
+    )
+    .map((tx) => TxProcessor.createDoc2Doc(tx))
+  jest.spyOn(context.modelDb, 'findAllSync').mockImplementation((clazz) => {
+    if (clazz === serverCore.class.TxValidator) return toFindResult<Doc>(validators)
+    if (clazz === core.class.PluginConfiguration) {
+      return toFindResult([{ enabled: actionRequestsEnabled }] as unknown as Doc[])
+    }
+    return toFindResult<Doc>([])
+  })
   if (withTriggers) {
     context.storageAdapter = Object.create(null)
     context.lowLevelStorage = Object.create(null)
@@ -345,9 +363,10 @@ async function setup (withTriggers = false): Promise<Harness> {
       async (ctx, context, next) => await GuestPermissionsMiddleware.create(ctx, context, next),
       async (ctx, context, next) => await ConfigurationMiddleware.create(ctx, context, next),
       async (ctx, context, next) => await ContextNameMiddleware.create(ctx, context, next),
-      async (ctx, context, next) => await ActionRequestGuardMiddleware.create(ctx, context, next),
+      async (ctx, context, next) => await TxValidatorMiddleware.create(ctx, context, next),
       async (ctx, context, next) => await MarkDerivedEntryMiddleware.create(ctx, context, next),
       async (ctx, context, next) => await ApplyTxMiddleware.create(ctx, context, next),
+      async (ctx, context, next) => await TxValidatorMiddleware.createDerived(ctx, context, next),
       ...(withTriggers
         ? [
             async (ctx: MeasureContext, context: PipelineContext, next?: Middleware) =>
@@ -362,6 +381,7 @@ async function setup (withTriggers = false): Promise<Harness> {
   return {
     pipeline,
     context,
+    modelHierarchy,
     storage,
     ctxFor,
     seedRequest: (id = 'request', overrides = {}) => {
@@ -407,6 +427,17 @@ describe('ActionRequestGuardMiddleware pipeline', () => {
     })
     expect(storage.storedTxes).toMatchObject([{ ...tx, modifiedOn: expect.any(Number) }])
     expect(ctx.contextData.broadcast.txes).toMatchObject([{ ...tx, modifiedOn: expect.any(Number) }])
+  })
+
+  it('rejects request creation while the workspace feature is disabled', async () => {
+    const { pipeline, storage, ctxFor } = await setup(false, false)
+    const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
+    const tx = createRequestTx(requesterSocial)
+
+    await expectForbidden(pipeline.tx(ctx, [tx]))
+
+    expect(storage.requests.size).toBe(0)
+    expect(storage.storedTxes).toHaveLength(0)
   })
 
   it('shows requests only to accounts that can read their project', async () => {
@@ -761,14 +792,45 @@ describe('ActionRequestGuardMiddleware pipeline', () => {
     const first = updateRequest(request._id, requesterSocial, { status: ActionRequestStatus.Completed })
     const second = updateRequest(request._id, requesterSocial, { status: ActionRequestStatus.Cancelled })
     const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
+    const originalWrite = storage.tx.bind(storage)
+    const write = jest.spyOn(storage, 'tx')
+    let releaseFirstWrite!: () => void
+    let markFirstWriteStarted!: () => void
+    const firstWriteStarted = new Promise<void>((resolve) => {
+      markFirstWriteStarted = resolve
+    })
+    const firstWriteBlocked = new Promise<void>((resolve) => {
+      releaseFirstWrite = resolve
+    })
+    let blockWrite = true
+    write.mockImplementation(async (writeCtx, txes) => {
+      if (blockWrite) {
+        blockWrite = false
+        markFirstWriteStarted()
+        await firstWriteBlocked
+      }
+      return await originalWrite(writeCtx, txes)
+    })
 
-    const results = await Promise.allSettled([pipeline.tx(ctx, [first]), pipeline.tx(ctx, [second])])
+    const firstResult = pipeline.tx(ctx, [first])
+    await firstWriteStarted
+    const secondResult = pipeline.tx(ctx, [second])
+    try {
+      for (let index = 0; index < 20; index++) await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(write).toHaveBeenCalledTimes(1)
+    } finally {
+      releaseFirstWrite()
+    }
+    const results = await Promise.allSettled([firstResult, secondResult])
 
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
-    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
-    expect([ActionRequestStatus.Completed, ActionRequestStatus.Cancelled]).toContain(
-      storage.requests.get(request._id)?.status
-    )
+    expect(results).toMatchObject([
+      { status: 'fulfilled' },
+      {
+        status: 'rejected',
+        reason: expect.objectContaining({ message: expect.stringContaining(platform.status.Forbidden) })
+      }
+    ])
+    expect(storage.requests.get(request._id)?.status).toBe(ActionRequestStatus.Completed)
     expect(storage.storedTxes).toHaveLength(1)
   })
 })
@@ -873,122 +935,47 @@ describe('ActionRequest actor identity', () => {
   })
 })
 
-describe('ActionRequest workspace guest access', () => {
+describe('ActionRequest project membership access', () => {
   afterEach(() => {
     jest.restoreAllMocks()
   })
 
-  it('rejects a public-project recipient whose workspace role is Guest despite Employee.role USER', async () => {
+  it.each([
+    { visibility: 'public', private: false, role: AccountRole.User },
+    { visibility: 'private', private: true, role: AccountRole.User },
+    { visibility: 'public', private: false, role: AccountRole.Guest },
+    { visibility: 'private', private: true, role: AccountRole.Guest }
+  ])('allows an offline $role member in a $visibility project', async ({ private: isPrivate, role }) => {
     const { pipeline, storage, ctxFor } = await setup()
     const projectSpace = storage.fixtures
       .get(core.class.Space)
       ?.find((space) => space._id === project) as unknown as Space
-    projectSpace.private = false
-    projectSpace.members = [requesterAccount]
-    const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
-    ctx.contextData.socialStringsToUsers.set(assigneeSocial, {
-      accontUuid: assigneeAccount,
-      role: AccountRole.Guest
-    })
-    const tx = createRequestTx(requesterSocial, 'guest-request')
-
-    await expectForbidden(pipeline.tx(ctx, [tx]))
-
-    expect(storage.storedTxes).toHaveLength(0)
-    expect(projectSpace.members).toEqual([requesterAccount])
-  })
-
-  it('allows an offline User in a public project using the account service role', async () => {
-    const { pipeline, storage, ctxFor } = await setup()
-    const projectSpace = storage.fixtures
-      .get(core.class.Space)
-      ?.find((space) => space._id === project) as unknown as Space
-    projectSpace.private = false
-    projectSpace.members = [requesterAccount]
+    projectSpace.private = isPrivate
+    const employee = storage.fixtures.get(contact.mixin.Employee)?.find((person) => person._id === assignee) as Employee
+    employee.role = role as Employee['role']
     const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
     ctx.contextData.socialStringsToUsers.delete(assigneeSocial)
-    const tx = createRequestTx(requesterSocial, 'offline-user-request')
+    const tx = createRequestTx(requesterSocial, `offline-${role}-${isPrivate}-request`)
 
     await pipeline.tx(ctx, [tx])
 
-    expect(storage.requests.has(tx.objectId)).toBe(true)
-    expect(mockGetWorkspaceMembers).toHaveBeenCalled()
-    expect(projectSpace.members).toEqual([requesterAccount])
-  })
-
-  it('rejects an offline guest outside a public project', async () => {
-    const { pipeline, storage, ctxFor } = await setup()
-    mockGetWorkspaceMembers.mockResolvedValue([
-      { person: requesterAccount, role: AccountRole.User },
-      { person: assigneeAccount, role: AccountRole.Guest }
-    ])
-    const projectSpace = storage.fixtures
-      .get(core.class.Space)
-      ?.find((space) => space._id === project) as unknown as Space
-    projectSpace.private = false
-    projectSpace.members = [requesterAccount]
-    const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
-    ctx.contextData.socialStringsToUsers.delete(assigneeSocial)
-    const tx = createRequestTx(requesterSocial, 'offline-guest-request')
-
-    await expectForbidden(pipeline.tx(ctx, [tx]))
-
-    expect(storage.storedTxes).toHaveLength(0)
-  })
-
-  it('applies guest restrictions and caches nothing when the account service fails', async () => {
-    const { pipeline, storage, ctxFor } = await setup()
-    mockGetWorkspaceMembers.mockRejectedValue(new Error('unreachable'))
-    const projectSpace = storage.fixtures
-      .get(core.class.Space)
-      ?.find((space) => space._id === project) as unknown as Space
-    projectSpace.private = false
-    projectSpace.members = [requesterAccount]
-    const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
-    ctx.contextData.socialStringsToUsers.delete(assigneeSocial)
-    await expectForbidden(pipeline.tx(ctx, [createRequestTx(requesterSocial, 'failed-lookup-request')]))
-    expect(storage.storedTxes).toHaveLength(0)
-
-    mockGetWorkspaceMembers.mockResolvedValue([
-      { person: requesterAccount, role: AccountRole.User },
-      { person: assigneeAccount, role: AccountRole.User }
-    ])
-    const retry = createRequestTx(requesterSocial, 'retried-lookup-request')
-    await pipeline.tx(ctx, [retry])
-
-    expect(storage.requests.has(retry.objectId)).toBe(true)
-    expect(mockGetWorkspaceMembers.mock.calls.length).toBeGreaterThanOrEqual(2)
-  })
-
-  it('applies guest restrictions when the account service url is missing', async () => {
-    const { pipeline, storage, ctxFor } = await setup()
-    delete process.env.ACCOUNTS_URL
-    const projectSpace = storage.fixtures
-      .get(core.class.Space)
-      ?.find((space) => space._id === project) as unknown as Space
-    projectSpace.private = false
-    projectSpace.members = [requesterAccount]
-    const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
-    ctx.contextData.socialStringsToUsers.delete(assigneeSocial)
-    await expectForbidden(pipeline.tx(ctx, [createRequestTx(requesterSocial, 'no-url-request')]))
-
-    expect(storage.storedTxes).toHaveLength(0)
+    expect(storage.requests.get(tx.objectId)).toMatchObject({ assignee, status: ActionRequestStatus.Pending })
     expect(mockGetWorkspaceMembers).not.toHaveBeenCalled()
   })
 
-  it('rejects an account that is not a workspace member', async () => {
+  it('rejects a non-member recipient in a public project', async () => {
     const { pipeline, storage, ctxFor } = await setup()
-    mockGetWorkspaceMembers.mockResolvedValue([{ person: requesterAccount, role: AccountRole.User }])
     const projectSpace = storage.fixtures
       .get(core.class.Space)
       ?.find((space) => space._id === project) as unknown as Space
     projectSpace.private = false
     projectSpace.members = [requesterAccount]
     const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
-    ctx.contextData.socialStringsToUsers.delete(assigneeSocial)
+
     await expectForbidden(pipeline.tx(ctx, [createRequestTx(requesterSocial, 'non-member-request')]))
 
     expect(storage.storedTxes).toHaveLength(0)
+    expect(mockGetWorkspaceMembers).not.toHaveBeenCalled()
   })
 })
 
@@ -1015,6 +1002,38 @@ describe('ActionRequest update access and errors', () => {
     expect(storage.storedTxes).toHaveLength(0)
   })
 
+  it.each([
+    { status: ActionRequestStatus.Completed, cancelReason: undefined },
+    { status: ActionRequestStatus.Cancelled, cancelReason: 'manual' as const }
+  ])('rejects reopening a $status request whose recipient left the project', async (closed) => {
+    const { pipeline, storage, ctxFor, seedRequest } = await setup()
+    const request = seedRequest('request', closed)
+    const projectSpace = storage.fixtures
+      .get(core.class.Space)
+      ?.find((space) => space._id === project) as unknown as Space
+    projectSpace.members = projectSpace.members.filter((member) => member !== assigneeAccount)
+    const tx = updateRequest(request._id, requesterSocial, { status: ActionRequestStatus.Pending })
+
+    await expectForbidden(pipeline.tx(ctxFor(accountFor(requesterAccount, requesterSocial)), [tx]))
+
+    expect(storage.requests.get(request._id)?.status).toBe(closed.status)
+    expect(storage.storedTxes).toHaveLength(0)
+  })
+
+  it('lets the requester complete a request after its recipient left the project', async () => {
+    const { pipeline, storage, ctxFor, seedRequest } = await setup()
+    const request = seedRequest('request', { status: ActionRequestStatus.Responded })
+    const projectSpace = storage.fixtures
+      .get(core.class.Space)
+      ?.find((space) => space._id === project) as unknown as Space
+    projectSpace.members = projectSpace.members.filter((member) => member !== assigneeAccount)
+    const tx = updateRequest(request._id, requesterSocial, { status: ActionRequestStatus.Completed })
+
+    await pipeline.tx(ctxFor(accountFor(requesterAccount, requesterSocial)), [tx])
+
+    expect(storage.requests.get(request._id)?.status).toBe(ActionRequestStatus.Completed)
+  })
+
   it('rejects missing updates and conflicting object ids', async () => {
     const { pipeline, storage, ctxFor, seedRequest } = await setup()
     const request = seedRequest()
@@ -1032,6 +1051,51 @@ describe('ActionRequest update access and errors', () => {
     await expectForbidden(pipeline.tx(ctx, [missing]))
     await expectForbidden(pipeline.tx(ctx, [conflicting]))
     expect(storage.storedTxes).toHaveLength(0)
+  })
+})
+
+describe('ActionRequest subclasses', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('finishes writes to a request of a derived class', async () => {
+    const { pipeline, context, storage, ctxFor, seedRequest, modelHierarchy } = await setup()
+    const derived = 'test:class:DerivedRequest' as Ref<Class<ActionRequest>>
+    modelHierarchy.tx(
+      new TxFactory(core.account.System).createTxCreateDoc(
+        core.class.Class,
+        core.space.Model,
+        { extends: actionRequest.class.ActionRequest, kind: ClassifierKind.CLASS } as unknown as Data<Class<Doc>>,
+        derived
+      )
+    )
+    jest
+      .spyOn(context.hierarchy, 'isDerived')
+      .mockImplementation((_class, from) => modelHierarchy.isDerived(_class, from))
+    const request = seedRequest('request', { _class: derived })
+    const factory = new TxFactory(requesterSocial)
+    const complete = factory.createTxCollectionCUD(
+      actionRequest.mixin.ActionRequestTarget,
+      issueId,
+      project,
+      'actionRequests',
+      factory.createTxUpdateDoc(derived, project, request._id, { status: ActionRequestStatus.Completed })
+    )
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('The write did not finish'))
+      }, 1000)
+    })
+
+    try {
+      await Promise.race([pipeline.tx(ctxFor(accountFor(requesterAccount, requesterSocial)), [complete]), timeout])
+    } finally {
+      clearTimeout(timer)
+    }
+
+    expect(storage.requests.get(request._id)?.status).toBe(ActionRequestStatus.Completed)
   })
 })
 
@@ -1054,6 +1118,75 @@ describe('ActionRequest counter hardening', () => {
 
     expect(storage.storedTxes).toHaveLength(0)
     expect(ctx.contextData.broadcast.txes).toHaveLength(0)
+  })
+
+  it('checks counter fields for every task class', async () => {
+    const { pipeline, storage, ctxFor, modelHierarchy } = await setup()
+    const domain = modelHierarchy.getDomain(tracker.class.Issue)
+    const taskClasses = modelHierarchy
+      .getDescendants(core.class.Doc)
+      .filter((_class) => modelHierarchy.findDomain(_class) === domain)
+    expect(taskClasses).toEqual(
+      expect.arrayContaining([tracker.class.Issue, actionRequest.mixin.ActionRequestTarget, lead.class.Lead])
+    )
+    const factory = new TxFactory(requesterSocial)
+    const counters = { openActionRequests: 99 }
+    const accepted: string[] = []
+    for (const objectClass of taskClasses) {
+      const id = `document-${objectClass}` as Ref<Doc>
+      const writes = [
+        factory.createTxUpdateDoc<Doc>(objectClass, project, id, {
+          [actionRequest.mixin.ActionRequestTarget]: counters
+        }),
+        factory.createTxMixin<Doc, Doc>(id, objectClass, project, actionRequest.mixin.ActionRequestTarget, counters)
+      ]
+      for (const tx of writes) {
+        await pipeline.tx(ctxFor(accountFor(requesterAccount, requesterSocial)), [tx]).then(
+          () => accepted.push(`${objectClass} ${tx._class}`),
+          (err) => {
+            expect(err).toMatchObject({ status: { code: platform.status.Forbidden } })
+          }
+        )
+      }
+    }
+
+    expect(accepted).toEqual([])
+    expect(storage.storedTxes).toHaveLength(0)
+  })
+
+  it.each([
+    'actionRequests',
+    'openActionRequests',
+    `${actionRequest.mixin.ActionRequestTarget}.actionRequests`,
+    `${actionRequest.mixin.ActionRequestTarget}.openActionRequests`
+  ])('reserves the collection name %s', async (collection) => {
+    const { pipeline, storage, ctxFor } = await setup()
+    const factory = new TxFactory(requesterSocial)
+    const create = factory.createTxCollectionCUD(
+      tracker.class.Issue,
+      issueId,
+      project,
+      collection,
+      factory.createTxCreateDoc(chunter.class.ChatMessage, project, { message: '' } as unknown as Data<ChatMessage>)
+    )
+    const move = factory.createTxUpdateDoc(chunter.class.ChatMessage, project, commentId, { collection })
+    const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
+
+    await expectForbidden(pipeline.tx(ctx, [create]))
+    await expectForbidden(pipeline.tx(ctx, [move]))
+
+    expect(storage.storedTxes).toHaveLength(0)
+  })
+
+  it('leaves ordinary writes to other tasks alone', async () => {
+    const { pipeline, storage, ctxFor } = await setup()
+    const tx = new TxFactory(requesterSocial).createTxUpdateDoc(lead.class.Lead, project, 'lead' as Ref<Lead>, {
+      title: 'Renamed'
+    })
+
+    await pipeline.tx(ctxFor(accountFor(requesterAccount, requesterSocial)), [tx])
+
+    expect(storage.storedTxes).toHaveLength(1)
   })
 
   it.each([
@@ -1091,7 +1224,7 @@ describe('ActionRequest counter hardening', () => {
   })
 
   it('rejects a direct counter TxMixin before trigger processing and logs the reason', async () => {
-    const { context, storage, ctxFor } = await setup(true)
+    const { pipeline, storage, ctxFor } = await setup(true)
     const tx = new TxFactory(requesterSocial).createTxMixin(
       issueId,
       tracker.class.Issue,
@@ -1100,12 +1233,15 @@ describe('ActionRequest counter hardening', () => {
       { actionRequests: 99 }
     )
     const ctx = ctxFor(accountFor(requesterAccount, requesterSocial))
-    const guard = await ActionRequestGuardMiddleware.create(ctx, context, storage)
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await expectForbidden(guard.tx(ctx, [tx]))
+    await expectForbidden(pipeline.tx(ctx, [tx]))
 
     expect(storage.storedTxes).toHaveLength(0)
-    expect(warn).toHaveBeenCalledWith('Action request rejected', 'reason="Action request counters are server-owned"')
+    expect(warn).toHaveBeenCalledWith(
+      'Action request rejected',
+      'source="test"',
+      'reason="Action request counters are server-owned"'
+    )
   })
 })

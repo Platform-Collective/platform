@@ -36,8 +36,9 @@ function encodeTimerSegment (value: string): string {
     .join('')
 }
 
-export function actionRequestReminderPrefix (requestId: Ref<ActionRequest>): string {
-  return `actionRequestReminder:${encodeTimerSegment(requestId)}:`
+export function actionRequestReminderPrefix (requestId: Ref<ActionRequest>, revision?: string): string {
+  const request = `actionRequestReminder:${encodeTimerSegment(requestId)}:`
+  return revision === undefined ? request : `${request}${encodeTimerSegment(revision)}:`
 }
 
 export function actionRequestReminderTimers (
@@ -47,7 +48,7 @@ export function actionRequestReminderTimers (
 ): ActionRequestReminderTimer[] {
   return getActionRequestReminderSchedule(request, workspace, now).map(({ sequence, targetDate }) => {
     const revision = request.reminderScheduleId
-    const id = `${actionRequestReminderPrefix(request._id)}${revision === undefined ? '' : encodeTimerSegment(revision) + ':'}${sequence}:${targetDate}`
+    const id = `${actionRequestReminderPrefix(request._id, revision)}${sequence}:${targetDate}`
     return {
       type: 'schedule',
       id,
@@ -100,7 +101,8 @@ export function getActionRequestReminderAttemptCount (
 export function getActionRequestReminderSchedule (
   request: ActionRequest,
   workspace: ActionRequestReminderSettings | undefined,
-  now: number
+  now: number,
+  scheduledOn?: number
 ): ActionRequestReminderSlot[] {
   if (request.status !== ActionRequestStatus.Pending) return []
   const settings = resolveActionRequestReminderSettings(request, workspace)
@@ -110,15 +112,11 @@ export function getActionRequestReminderSchedule (
   if (attempts >= settings.reminderLimit) return []
   const interval = actionRequestReminderInterval(settings)
   const createdOn = request.createdOn ?? request.modifiedOn
-  let firstTarget: number
-  if (request.reminderRequestedOn !== undefined && request.reminderRequestedOn !== null) {
-    firstTarget = Math.max(now, request.reminderRequestedOn)
-  } else if (attempts === 0) {
-    firstTarget = Math.max(now, request.dueDate ?? createdOn + interval)
-  } else {
-    const lastAttemptOn = request.lastReminderAttemptOn ?? request.lastReminderOn ?? request.dueDate ?? createdOn
-    firstTarget = Math.max(now, lastAttemptOn + interval)
-  }
+  const lastAttemptOn = request.lastReminderAttemptOn ?? request.lastReminderOn ?? request.dueDate ?? createdOn
+  const planned = attempts === 0 ? (request.dueDate ?? createdOn + interval) : lastAttemptOn + interval
+  const requested = request.reminderRequestedOn
+  const firstTarget =
+    scheduledOn ?? (requested != null ? Math.max(now, requested) : planned > now ? planned : now + interval)
 
   const result: ActionRequestReminderSlot[] = []
   for (let sequence = attempts + 1; sequence <= settings.reminderLimit; sequence++) {

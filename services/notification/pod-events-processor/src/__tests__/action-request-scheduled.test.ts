@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import contact from '@hcengineering/contact'
-import { MeasureMetricsContext, type WorkspaceUuid } from '@hcengineering/core'
+import core, { MeasureMetricsContext, type WorkspaceUuid } from '@hcengineering/core'
 import notification from '@hcengineering/notification'
 import type { ConsumerControl } from '@hcengineering/server-core'
 import { getClient } from '../client'
@@ -12,16 +12,21 @@ jest.mock('../client', () => ({ getClient: jest.fn() }))
 
 it('commits one in-app event for the same action request slot across redelivery', async () => {
   const requestClass = 'action-request:class:ActionRequest'
+  const targetDate = Date.now() - 1
   const request = {
     _id: 'request',
     _class: requestClass,
     attachedTo: 'issue',
     assignee: 'employee',
+    requester: 'requester',
     status: 'pending',
     space: 'project',
     createdOn: 0,
     modifiedOn: 0,
     reminderScheduleId: 'schedule',
+    reminderModuleModifiedOn: 123,
+    reminderEnabled: true,
+    nextReminderOn: targetDate,
     reminderLimit: 2,
     reminderInterval: 1,
     reminderIntervalUnit: 'hours',
@@ -51,12 +56,14 @@ it('commits one in-app event for the same action request slot across redelivery'
     apply: jest.fn(() => claim),
     findOne: jest.fn(async (klass: string) => {
       switch (klass) {
+        case core.class.PluginConfiguration:
+          return { _id: 'configuration', enabled: true, modifiedOn: 123 }
+        case 'tracker:class:Project':
+          return { _id: 'project', members: ['receiver'] }
         case requestClass:
           return { ...request }
         case contact.mixin.Employee:
           return { personUuid: 'receiver' }
-        case contact.class.SocialIdentity:
-          return { _id: 'verified-identity' }
         case contact.class.PersonSpace:
           return { _id: 'receiver-space' }
         case 'tracker:class:Issue':
@@ -67,8 +74,7 @@ it('commits one in-app event for the same action request slot across redelivery'
     })
   }
   jest.mocked(getClient).mockResolvedValue({
-    client,
-    accountClient: { findPersonBySocialId: async () => 'receiver' }
+    client
   } as unknown as Awaited<ReturnType<typeof getClient>>)
 
   const ctx = new MeasureMetricsContext('action-request-reminder', {})
@@ -79,7 +85,7 @@ it('commits one in-app event for the same action request slot across redelivery'
     requestId: 'request',
     scheduleId: 'schedule',
     sequence: 1,
-    targetDate: 3_600_000
+    targetDate
   } as unknown as ScheduledNotificationMessage
   await handleScheduledNotification(ctx, 'workspace' as WorkspaceUuid, message, control)
   await handleScheduledNotification(ctx, 'workspace' as WorkspaceUuid, message, control)

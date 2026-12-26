@@ -39,15 +39,15 @@
   async function getLabel(days: number, hours: number, minutes: number, language: string): Promise<void> {
     try {
       const res: string[] = []
-      if (days > 0) {
+      if (days !== 0) {
         const d = await translate(tracker.string.TimeSpendDays, { value: days }, language)
         res.push(d)
       }
-      if (hours > 0) {
+      if (hours !== 0) {
         const h = await translate(tracker.string.TimeSpendHours, { value: hours }, language)
         res.push(h)
       }
-      if (minutes > 0) {
+      if (minutes !== 0) {
         const m = await translate(tracker.string.TimeSpendMinutes, { value: minutes }, language)
         res.push(m)
       }

@@ -90,6 +90,7 @@ function matches (doc: object, query: Record<string, unknown>): boolean {
 }
 
 interface WorkspaceOptions {
+  enabled?: boolean
   role?: AccountRole
   private?: boolean
   members?: AccountUuid[]
@@ -196,6 +197,7 @@ function makeWorkspace (options: WorkspaceOptions = {}): {
     },
     modelDb: {
       findAllSync: (clazz: Ref<Class<Doc>>, query: Record<string, unknown>) => {
+        if (clazz === core.class.PluginConfiguration) return [{ enabled: options.enabled ?? true }]
         if (clazz !== notification.class.NotificationType) return []
         return [{ _id: actionRequest.ids.ResponseRequested }, { _id: actionRequest.ids.ResponseGiven }].filter((type) =>
           matches(type, query)
@@ -308,6 +310,14 @@ describe('action request create follow-up', () => {
     jest.clearAllMocks()
   })
 
+  it('does no follow-up queries while the workspace feature is disabled', async () => {
+    const { control, factory } = makeWorkspace({ enabled: false })
+    const tx = createRequestTx(makeRequest('new'), factory)
+
+    expect(await OnActionRequest([tx], control)).toEqual([])
+    expect(control.findAll).not.toHaveBeenCalled()
+  })
+
   it('cancels a request for a non-member of a private project', async () => {
     const { control, factory } = makeWorkspace({ members: [requesterAccount] })
     const txes = await OnActionRequest([createRequestTx(makeRequest('new'), factory)], control)
@@ -342,14 +352,14 @@ describe('action request create follow-up', () => {
   })
 
   it('keeps public project membership unchanged', async () => {
-    const { control, factory } = makeWorkspace({ private: false, members: [requesterAccount] })
+    const { control, factory } = makeWorkspace({ private: false })
     const txes = await OnActionRequest([createRequestTx(makeRequest('new'), factory)], control)
 
     expect(txes.some((tx) => (tx as TxCUD<Doc>).objectClass === tracker.class.Project)).toBe(false)
     expect(txes).toContainEqual(expect.objectContaining({ objectClass: core.class.Collaborator }))
   })
 
-  it('does not auto-add a guest recipient to a public project', async () => {
+  it('cancels a non-member recipient in a public project without adding members', async () => {
     const { control, factory } = makeWorkspace({
       private: false,
       members: [requesterAccount],
@@ -370,7 +380,6 @@ describe('action request create follow-up', () => {
     const second = makeRequest('second', { message: 'comment-2' as Ref<ChatMessage> })
     const { control, factory } = makeWorkspace({
       private: false,
-      members: [requesterAccount],
       requests: [first, second]
     })
     const txes = await OnActionRequest([createRequestTx(first, factory), createRequestTx(second, factory)], control)
@@ -434,6 +443,45 @@ describe('action request create follow-up', () => {
         operations: { viaMention: true }
       })
     )
+  })
+})
+
+describe('unrelated chat transactions', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('does not query requests for a thread reply outside an issue', async () => {
+    const { control, factory } = makeWorkspace()
+    const tx = factory.createTxCreateDoc(chunter.class.ThreadMessage, project, {
+      attachedTo: commentId,
+      attachedToClass: chunter.class.ChatMessage,
+      collection: 'replies',
+      objectId: other,
+      objectClass: contact.class.Person,
+      message: EmptyMarkup
+    })
+
+    expect(await OnActionRequest([tx], control)).toEqual([])
+    expect(control.findAll).not.toHaveBeenCalled()
+  })
+
+  it('does not query requests for a chat edit without issue attachment metadata', async () => {
+    const { control, factory } = makeWorkspace()
+    const tx = factory.createTxUpdateDoc(chunter.class.ChatMessage, project, commentId, { message: EmptyMarkup })
+
+    expect(await OnActionRequest([tx], control)).toEqual([])
+    expect(control.findAll).not.toHaveBeenCalled()
+  })
+
+  it('does not query requests for a chat removal without issue attachment metadata', async () => {
+    const { control, factory, message } = makeWorkspace()
+    const removed: ChatMessage = { ...message, attachedToClass: contact.class.Person }
+    control.removedMap.set(message._id, removed)
+    const tx = factory.createTxRemoveDoc(chunter.class.ChatMessage, project, commentId)
+
+    expect(await OnActionRequest([tx], control)).toEqual([])
+    expect(control.findAll).not.toHaveBeenCalled()
   })
 })
 
@@ -513,8 +561,9 @@ describe('action request comment lifecycle follow-up', () => {
       makeRequest('responded', { status: ActionRequestStatus.Responded })
     ]
     const { control, factory, message } = makeWorkspace({ requests })
-    const tx = updateTx(factory, chunter.class.ChatMessage, commentId, { message: EmptyMarkup })
-    TxProcessor.updateDoc2Doc(message, tx)
+    const update = updateTx(factory, chunter.class.ChatMessage, commentId, { message: EmptyMarkup })
+    const tx = factory.createTxCollectionCUD(tracker.class.Issue, issueId, project, 'comments', update)
+    TxProcessor.updateDoc2Doc(message, tx as TxUpdateDoc<ChatMessage>)
     const txes = await OnActionRequest([tx], control)
 
     expect(txes[0]).toEqual(
@@ -538,8 +587,9 @@ describe('action request comment lifecycle follow-up', () => {
 
   it('keeps a via-mention request while its recipient remains mentioned', async () => {
     const { control, factory, message } = makeWorkspace({ requests: [makeRequest('request')] })
-    const tx = updateTx(factory, chunter.class.ChatMessage, commentId, { message: mentionMarkup() })
-    TxProcessor.updateDoc2Doc(message, tx)
+    const update = updateTx(factory, chunter.class.ChatMessage, commentId, { message: mentionMarkup() })
+    const tx = factory.createTxCollectionCUD(tracker.class.Issue, issueId, project, 'comments', update)
+    TxProcessor.updateDoc2Doc(message, tx as TxUpdateDoc<ChatMessage>)
     expect(await OnActionRequest([tx], control)).toEqual([])
   })
 
@@ -549,7 +599,8 @@ describe('action request comment lifecycle follow-up', () => {
       makeRequest('responded', { status: ActionRequestStatus.Responded }),
       makeRequest('completed', { status: ActionRequestStatus.Completed })
     ]
-    const { control, factory } = makeWorkspace({ requests })
+    const { control, factory, message } = makeWorkspace({ requests })
+    control.removedMap.set(message._id, message)
     const tx = factory.createTxRemoveDoc(chunter.class.ChatMessage, project, commentId)
     const txes = await OnActionRequest([tx], control)
     const updates = txes.filter((tx) => tx._class === core.class.TxUpdateDoc) as TxUpdateDoc<ActionRequest>[]
@@ -570,8 +621,9 @@ describe('action request comment lifecycle follow-up', () => {
 
   it('does not emit cancellation updates during issue deletion', async () => {
     const request = makeRequest('pending')
-    const { control, factory, issue } = makeWorkspace({ requests: [request] })
+    const { control, factory, issue, message } = makeWorkspace({ requests: [request] })
     control.removedMap.set(issue._id, issue)
+    control.removedMap.set(message._id, message)
     const tx = factory.createTxRemoveDoc(chunter.class.ChatMessage, project, commentId)
 
     expect(await OnActionRequest([tx], control)).toEqual([])
@@ -595,6 +647,23 @@ describe('action request issue move follow-up', () => {
     expect(updates.every((tx) => tx.operations.space === targetSpace)).toBe(true)
     expect(counterValues(txes)).toEqual([2])
     expect(totalCounterValues(txes)).toEqual([2])
+  })
+
+  it('moves requests without cancellation when a project member is offline', async () => {
+    const request = makeRequest('pending')
+    const { control, factory } = makeWorkspace({ requests: [request], targetPrivate: false })
+    control.ctx.contextData.socialStringsToUsers.delete(assigneeSocial)
+    const targetSpace = 'target-project' as Issue['space']
+
+    const txes = await OnActionRequest(
+      [updateTx(factory, tracker.class.Issue, issueId, { space: targetSpace })],
+      control
+    )
+    const updates = txes.filter((tx) => tx._class === core.class.TxUpdateDoc) as TxUpdateDoc<ActionRequest>[]
+
+    expect(updates).toHaveLength(1)
+    expect(updates[0].operations).toEqual({ space: targetSpace })
+    expect(counterValues(txes)).toEqual([1])
   })
 
   it('cancels open requests when a party has no access to the target project', async () => {

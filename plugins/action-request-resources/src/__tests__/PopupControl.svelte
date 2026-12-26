@@ -9,7 +9,7 @@
   export let label = ''
 </script>
 
-{#if kind === 'primary' || kind === 'ghost'}
+{#if kind === 'primary' || kind === 'secondary' || kind === 'ghost'}
   <button disabled={disabled || loading} data-kind={kind} on:click>{label}</button>
 {:else if label === actionRequest.string.Assignee}
   <input
