@@ -355,6 +355,12 @@ addLocation(uiId, async () => ({ default: async () => ({}) }))
 export const deviceOptionsStore = writable<DeviceOptions>({
   docWidth: 0,
   docHeight: 0,
+  visibleWidth: 0,
+  visibleHeight: 0,
+  offsetTop: 0,
+  offsetLeft: 0,
+  scale: 1,
+  keyboardBaseline: 0,
   isPortrait: false,
   isMobile: false,
   navigator: { visible: true, float: false, direction: 'vertical' },

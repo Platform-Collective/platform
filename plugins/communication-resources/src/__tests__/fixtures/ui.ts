@@ -31,6 +31,12 @@ export const checkAdaptiveMatching = (): boolean => false
 export const deviceOptionsStore = writable<Ui.DeviceOptions>({
   docWidth: window.innerWidth,
   docHeight: window.innerHeight,
+  visibleWidth: window.innerWidth,
+  visibleHeight: window.innerHeight,
+  offsetTop: 0,
+  offsetLeft: 0,
+  scale: 1,
+  keyboardBaseline: window.innerHeight,
   isPortrait: window.innerHeight >= window.innerWidth,
   isMobile: false,
   navigator: { visible: true, float: false, direction: 'vertical' },
