@@ -7,8 +7,8 @@ import { DOMParser as ProseMirrorDOMParser, Schema, Slice } from '@tiptap/pm/mod
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { type EditorProps, type EditorView } from '@tiptap/pm/view'
 
-import { ImageUploadExtension } from '../imageUpload'
 import { type FileAttachFunction } from '../../types'
+import { ImageUploadExtension } from '../imageUpload'
 
 let mockNextId = 0
 
@@ -86,7 +86,6 @@ describe('ImageUploadExtension handleDrop', () => {
   })
 })
 
-
 describe('ImageUploadExtension pasted inline images', () => {
   it.each(['cancel', 'error'])('removes only the affected placeholder on %s', async (outcome) => {
     let finish: ((value: undefined) => void) | undefined
@@ -95,9 +94,7 @@ describe('ImageUploadExtension pasted inline images', () => {
       finish = resolve
       fail = reject
     })
-    const attachFile: FileAttachFunction = jest.fn()
-      .mockReturnValueOnce(pending)
-      .mockReturnValueOnce(new Promise(() => {}))
+    const attachFile: FileAttachFunction = jest.fn().mockReturnValueOnce(pending).mockReturnValueOnce(new Promise(() => {}))
     const extension = ImageUploadExtension.configure({ attachFile, getFileUrl: () => '' })
     const addPlugins = extension.config.addProseMirrorPlugins
     if (addPlugins === undefined) throw new Error('Missing image upload plugin')
@@ -120,14 +117,23 @@ describe('ImageUploadExtension pasted inline images', () => {
       marks: { strong: { parseDOM: [{ tag: 'strong' }], toDOM: () => ['strong', 0] } }
     })
     let state = EditorState.create({ schema })
-    const view = {
-      get state () { return state },
-      dispatch: (transaction: Transaction) => { state = state.apply(transaction) }
-    } as EditorView
+    const partialView = {
+      get state () {
+        return state
+      },
+      dispatch: (transaction: Transaction) => {
+        state = state.apply(transaction)
+      }
+    }
+    const view = partialView as EditorView
     const originalFetch = global.fetch
     global.fetch = jest.fn().mockResolvedValue({ blob: async () => new Blob(['image'], { type: 'image/png' }) })
     try {
-      const html = transform.call(plugin, '<p><strong>Before</strong><img src="data:image/png;base64,AA==">between<img src="data:image/png;base64,AQ==">after</p>', view)
+      const html = transform.call(
+        plugin,
+        '<p><strong>Before</strong><img src="data:image/png;base64,AA==">between<img src="data:image/png;base64,AQ==">after</p>',
+        view
+      )
       const element = document.createElement('div')
       element.innerHTML = html
       state = EditorState.create({ schema, doc: ProseMirrorDOMParser.fromSchema(schema).parse(element) })
