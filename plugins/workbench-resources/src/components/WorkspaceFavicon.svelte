@@ -9,6 +9,7 @@
     withBlobVersion
   } from '@hcengineering/presentation'
   import setting, { type WorkspaceSetting } from '@hcengineering/setting'
+  import { setWorkspaceDateNotation } from '@hcengineering/ui'
   import { onMount } from 'svelte'
 
   let workspaceSetting: WorkspaceSetting | undefined
@@ -19,6 +20,7 @@
   const query = createQuery()
   query.query(setting.class.WorkspaceSetting, { _id: setting.ids.WorkspaceSetting }, (result) => {
     workspaceSetting = result[0]
+    setWorkspaceDateNotation(workspaceSetting?.dateNotation)
     settingsLoaded = true
   })
   // The logo blob key never changes, so version the URL by modifiedOn to pick up a new logo.
@@ -38,6 +40,7 @@
     favicon = createWorkspaceFavicon()
     theme = createWorkspaceTheme()
     return (): void => {
+      setWorkspaceDateNotation(undefined)
       favicon?.dispose()
       theme?.dispose()
     }

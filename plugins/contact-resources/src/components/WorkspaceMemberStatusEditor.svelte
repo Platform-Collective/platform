@@ -29,8 +29,10 @@
     SelectPopup,
     type SelectPopupValueType,
     eventToHTMLElement,
+    getFormattedDate,
     showPopup,
-    closePopup
+    closePopup,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
 
   import contactPlugin from '../plugin'
@@ -134,7 +136,12 @@
 
   $: clearModeLabel = CLEAR_MODE_LABEL[clearMode]
 
-  $: untilPickerDateLabel = clearAt !== undefined ? new Date(clearAt).toLocaleDateString() : ''
+  let untilPickerDateLabel = ''
+  $: {
+    void $workspaceDateNotationStore
+    untilPickerDateLabel =
+      clearAt !== undefined ? getFormattedDate(clearAt, { day: 'numeric', month: 'numeric', year: 'numeric' }) : ''
+  }
 
   $: untilPickerTimeInputValue =
     clearAt === undefined

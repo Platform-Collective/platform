@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
-  import { Button, Label } from '@hcengineering/ui'
+  import { Button, getFormattedDate, Label, workspaceDateNotationStore } from '@hcengineering/ui'
   import billing from '../plugin'
   import { restrictionStore } from '../stores/restriction'
   import { subscriptionStore } from '../stores/subscription'
@@ -27,10 +27,14 @@
   $: subState = $subscriptionStore
 
   $: gracePeriodEndsAtDate = rState.gracePeriodEndsAt !== undefined ? new Date(rState.gracePeriodEndsAt) : undefined
-  $: formattedDate =
-    gracePeriodEndsAtDate !== undefined
-      ? gracePeriodEndsAtDate.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-      : ''
+  let formattedDate = ''
+  $: {
+    void $workspaceDateNotationStore
+    formattedDate =
+      gracePeriodEndsAtDate !== undefined
+        ? getFormattedDate(gracePeriodEndsAtDate.getTime(), { day: 'numeric', month: 'short', year: 'numeric' })
+        : ''
+  }
 
   function handleUpgrade(): void {
     dispatch('close')

@@ -37,9 +37,11 @@
     Label,
     SimpleDatePopup,
     eventToHTMLElement,
+    getFormattedDate,
     showPopup,
     themeStore,
-    tooltip
+    tooltip,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
   import tracker from '../../plugin'
   import { GROUP_BY_KEYS } from './lib/group-by'
@@ -95,12 +97,16 @@
 
   function dateLabel(value: string, locale: string): string {
     if (value === '') return ''
-    return new Date(`${value}T00:00:00Z`).toLocaleDateString(locale, {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC'
-    })
+    return getFormattedDate(
+      new Date(`${value}T00:00:00Z`).getTime(),
+      {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC'
+      },
+      locale
+    )
   }
   function openDatePicker(e: MouseEvent): void {
     const currentDate = snap.datePickerValue === '' ? null : new Date(`${snap.datePickerValue}T00:00:00`)
@@ -227,7 +233,9 @@
       >
         <Icon icon={IconCalendar} size="small" />
         {#if snap.datePickerValue === ''}<Label label={tracker.string.GanttJumpToDate} />
-        {:else}{dateLabel(snap.datePickerValue, $themeStore.language)}{/if}
+        {:else}
+          {#key $workspaceDateNotationStore}{dateLabel(snap.datePickerValue, $themeStore.language)}{/key}
+        {/if}
       </button>
       <button
         type="button"

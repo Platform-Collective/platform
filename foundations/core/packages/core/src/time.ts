@@ -14,6 +14,9 @@
 //
 import type { Timestamp } from './classes'
 
+/** Calendar date notation selected for a workspace. @public */
+export type DateNotationFormat = 'regional' | 'iso'
+
 export function getDay (time: Timestamp): Timestamp {
   const date: Date = new Date(time)
   return convertToDay(date).getTime()

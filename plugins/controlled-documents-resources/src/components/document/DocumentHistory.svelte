@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { type Ref } from '@hcengineering/core'
-  import { Label, Scroller } from '@hcengineering/ui'
+  import { getFormattedDate, Label, Scroller, workspaceDateNotationStore } from '@hcengineering/ui'
   import { getClient } from '@hcengineering/presentation'
   import documents, { type ChangeControl } from '@hcengineering/controlled-documents'
   import { getCurrentEmployee } from '@hcengineering/contact'
@@ -79,11 +79,9 @@
               </div>
               {#if version.effectiveDate !== undefined}
                 <div class="date">
-                  {new Date(version.effectiveDate).toLocaleDateString('default', {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric'
-                  })}
+                  {#key $workspaceDateNotationStore}
+                    {getFormattedDate(version.effectiveDate, { year: 'numeric', month: 'short', day: 'numeric' })}
+                  {/key}
                 </div>
               {/if}
             </div>

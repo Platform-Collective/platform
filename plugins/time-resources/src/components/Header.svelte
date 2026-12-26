@@ -10,7 +10,8 @@
     ButtonBase,
     IconChevronLeft,
     IconChevronRight,
-    getFormattedDate
+    getFormattedDate,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
   import IconSun from './icons/Sun.svelte'
   import time from '../plugin'
@@ -35,7 +36,7 @@
     // if (areDatesEqual(day, tomorrow)) return time.string.Tomorrow
     const isCurrentYear = day.getFullYear() === new Date().getFullYear()
     return getEmbeddedLabel(
-      day.toLocaleDateString('default', {
+      getFormattedDate(day.getTime(), {
         month: 'long',
         day: 'numeric',
         year: isCurrentYear ? undefined : 'numeric'
@@ -44,12 +45,17 @@
   }
 
   const todayDate = new Date()
+  let todayTitle = ''
+  $: {
+    void $workspaceDateNotationStore
+    todayTitle = getFormattedDate(todayDate.getTime(), { weekday: 'short', day: 'numeric' })
+  }
   $: isToday = areDatesEqual(currentDate, new Date($ticker))
 </script>
 
 <Header adaptive={'disabled'}>
   <div class="heading-medium-20 line-height-auto overflow-label pl-2">
-    <Label label={getTitle(currentDate, $ticker)} />
+    {#key $workspaceDateNotationStore}<Label label={getTitle(currentDate, $ticker)} />{/key}
   </div>
 
   <svelte:fragment slot="actions" let:doubleRow>
@@ -66,7 +72,7 @@
     <ButtonBase
       icon={IconSun}
       label={!doubleRow ? time.string.TodayColon : undefined}
-      title={!doubleRow ? getFormattedDate(todayDate.getTime(), { weekday: 'short', day: 'numeric' }) : undefined}
+      title={!doubleRow ? todayTitle : undefined}
       type={!doubleRow ? 'type-button' : 'type-button-icon'}
       kind={'secondary'}
       size={'small'}

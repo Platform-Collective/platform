@@ -2,8 +2,9 @@
 // Copyright © 2026 Hardcore Engineering Inc.
 -->
 <script lang="ts">
-  import { themeStore } from '@hcengineering/ui'
+  import { getFormattedDate, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import { type TimeScale } from '@hcengineering/gantt'
+  import { GANTT_TODAY_LABEL_WIDTH } from './lib/date-layout'
 
   export let timeScale: TimeScale
   export let canvasHeight: number
@@ -15,11 +16,12 @@
 
   $: today = Date.now()
   $: x = timeScale.toX(today)
-  $: dateLabel = new Date(today).toLocaleDateString($themeStore.language, {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC'
-  })
+  $: todayLabelWidth = GANTT_TODAY_LABEL_WIDTH[$workspaceDateNotationStore]
+  let dateLabel = ''
+  $: {
+    void $workspaceDateNotationStore
+    dateLabel = getFormattedDate(today, { day: 'numeric', month: 'short', timeZone: 'UTC' }, $themeStore.language)
+  }
 </script>
 
 <line
@@ -34,7 +36,15 @@
 />
 <!-- Date-pill label at the top of the today line -->
 <g transform="translate({x},0)" class="today-label">
-  <rect x={-22} y={2} width={44} height={16} rx={8} ry={8} fill="var(--theme-state-warning-color, #dc2626)" />
+  <rect
+    x={-todayLabelWidth / 2}
+    y={2}
+    width={todayLabelWidth}
+    height={16}
+    rx={8}
+    ry={8}
+    fill="var(--theme-state-warning-color, #dc2626)"
+  />
   <text x={0} y={13} text-anchor="middle" fill="white" class="today-label-text">{dateLabel}</text>
 </g>
 

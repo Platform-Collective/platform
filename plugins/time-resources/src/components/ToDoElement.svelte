@@ -16,7 +16,17 @@
   import type { WithLookup } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import tags from '@hcengineering/tags'
-  import { Component, IconInfo, IconMoreV2, Spinner, showPanel, Icon, tooltip } from '@hcengineering/ui'
+  import {
+    Component,
+    getFormattedDate,
+    IconInfo,
+    IconMoreV2,
+    Spinner,
+    showPanel,
+    Icon,
+    tooltip,
+    workspaceDateNotationStore
+  } from '@hcengineering/ui'
   import { showMenu } from '@hcengineering/view-resources'
   import type { ToDo, WorkSlot } from '@hcengineering/time'
   import time from '@hcengineering/time'
@@ -35,6 +45,11 @@
 
   const client = getClient()
   $: isUnavailable = constraints !== undefined
+  let dueDateLabel = ''
+  $: {
+    void $workspaceDateNotationStore
+    dueDateLabel = todo.dueDate === undefined ? '' : getFormattedDate(todo.dueDate, { month: 'short', day: 'numeric' })
+  }
 
   let updating: Promise<any> | undefined = undefined
 
@@ -112,7 +127,7 @@
     {/if}
     {#if todo.dueDate}
       <span class="font-regular-12 secondary-textColor">
-        {new Date(todo.dueDate).toLocaleDateString('default', { month: 'short', day: 'numeric' })}
+        {dueDateLabel}
       </span>
     {/if}
   </div>

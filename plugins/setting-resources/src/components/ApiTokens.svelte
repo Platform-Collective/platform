@@ -13,14 +13,25 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Breadcrumb, Header, IconAdd, Label, Loading, ModernButton, Scroller, showPopup } from '@hcengineering/ui'
+  import {
+    Breadcrumb,
+    Header,
+    IconAdd,
+    Label,
+    Loading,
+    ModernButton,
+    Scroller,
+    getFormattedDate,
+    showPopup,
+    themeStore,
+    workspaceDateNotationStore
+  } from '@hcengineering/ui'
   import { MessageBox } from '@hcengineering/presentation'
   import setting from '@hcengineering/setting'
   import { Analytics } from '@hcengineering/analytics'
   import { type ApiTokenInfo } from '@hcengineering/account-client'
   import { getAccountClient } from '../utils'
   import { onMount } from 'svelte'
-  import { themeStore } from '@hcengineering/theme'
   import ApiTokenCreatePopup from './ApiTokenCreatePopup.svelte'
   import ApiDocsSection from './ApiDocsSection.svelte'
 
@@ -80,11 +91,7 @@
   }
 
   function formatDate(ts: number): string {
-    return new Date(ts).toLocaleDateString($themeStore.language ?? 'en', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    })
+    return getFormattedDate(ts, { month: 'short', day: 'numeric', year: 'numeric' }, $themeStore.language)
   }
 
   function getStatus(token: ApiTokenInfo): 'active' | 'expiring' | 'revoked' | 'expired' {
@@ -155,8 +162,10 @@
                 <tr class="antiGrid-row">
                   <td class="overflow-label font-medium-14">{token.name}</td>
                   <td class="overflow-label">{token.workspaceName}</td>
-                  <td>{formatDate(token.createdOn)}</td>
-                  <td>{token.revoked ? '—' : formatDate(token.expiresOn)}</td>
+                  {#key $workspaceDateNotationStore}
+                    <td>{formatDate(token.createdOn)}</td>
+                    <td>{token.revoked ? '—' : formatDate(token.expiresOn)}</td>
+                  {/key}
                   <td>
                     <span
                       class="tag-item"

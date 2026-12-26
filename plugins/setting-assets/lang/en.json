@@ -88,6 +88,7 @@
     "WorkspaceTheme": "Workspace theme",
     "WorkspaceThemeDescription": "Choose the stylesheet used for this workspace.",
     "WorkspaceThemeDefault": "Default theme",
+    "WorkspaceDateNotationDescription": "Choose how dates are displayed in this workspace.",
     "Select": "Select",
     "AddOwner": "Add owner",
     "ReadonlyGuest": "Read-only guest",

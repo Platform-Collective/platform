@@ -82,6 +82,7 @@
     "WorkspaceTheme": "Motiv pracovního prostoru",
     "WorkspaceThemeDescription": "Vyberte šablonu stylů pro tento pracovní prostor.",
     "WorkspaceThemeDefault": "Výchozí motiv",
+    "WorkspaceDateNotationDescription": "Vyberte, jak se mají v tomto pracovním prostoru zobrazovat data.",
     "Select": "Vybrat",
     "AddOwner": "Přidat vlastníka",
     "ReadonlyGuest": "Host pouze pro čtení",

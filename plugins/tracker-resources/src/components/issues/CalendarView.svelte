@@ -4,7 +4,17 @@
   import { mergeQueries, SortingOrder, type DocumentQuery, type Ref } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import type { Issue, Project } from '@hcengineering/tracker'
-  import ui, { Button, IconBack, IconForward, Label, MonthCalendar, showPanel, themeStore } from '@hcengineering/ui'
+  import ui, {
+    Button,
+    IconBack,
+    IconForward,
+    Label,
+    MonthCalendar,
+    getFormattedDate,
+    showPanel,
+    themeStore,
+    workspaceDateNotationStore
+  } from '@hcengineering/ui'
   import {
     claimResultCountOwner,
     releaseResultCountOwner,
@@ -97,6 +107,10 @@
   $: issuesByDay = groupIssuesByCalendarDay(issues, calendarWindow)
   $: void updatePermissions(issues)
   $: monthLabel = currentDate.toLocaleDateString($themeStore.language, { month: 'long', year: 'numeric' })
+  $: dayLabel = (date: Date): string => {
+    void $workspaceDateNotationStore
+    return getFormattedDate(date.getTime(), { day: 'numeric', month: 'numeric', year: 'numeric' }, $themeStore.language)
+  }
 
   function navigate(date: Date): void {
     currentDate = date
@@ -223,7 +237,7 @@
         class:wrong-month={wrongMonth}
         class:drop-target={draggedIssue !== undefined && dropTargetDay === getCalendarDayKey(date)}
         role="region"
-        aria-label={date.toLocaleDateString($themeStore.language)}
+        aria-label={dayLabel(date)}
         on:dragover={(event) => {
           dragOver(event, date)
         }}

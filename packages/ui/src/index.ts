@@ -321,6 +321,7 @@ export * from './lazy'
 export * from './stores'
 export * from './media'
 export * from './workspace'
+export * from './workspace-date-notation'
 
 export function createApp (target: HTMLElement): SvelteComponent {
   return new Root({ target })

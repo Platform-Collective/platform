@@ -16,6 +16,7 @@
 import core, {
   AccountRole,
   type Doc,
+  type DateNotationFormat,
   DOMAIN_CONFIGURATION,
   type MeasureContext,
   type Tx,
@@ -35,8 +36,9 @@ import {
   type PipelineContext
 } from '@hcengineering/server-core'
 
-interface WorkspaceThemeDoc extends Doc {
+interface WorkspaceSettingDoc extends Doc {
   theme?: string | null
+  dateNotation?: DateNotationFormat
 }
 
 export const configurationAccountEmail = '#configurator@hc.engineering'
@@ -61,25 +63,27 @@ export class ConfigurationMiddleware extends BaseMiddleware implements Middlewar
     return new ConfigurationMiddleware(context, next)
   }
 
-  private isWorkspaceThemeChange (tx: TxCUD<Doc>): boolean {
+  private isProtectedWorkspaceSettingChange (tx: TxCUD<Doc>): boolean {
     if (tx.objectClass !== 'setting:class:WorkspaceSetting') return false
     if (tx._class === core.class.TxRemoveDoc) return true
     if (tx._class === core.class.TxCreateDoc) {
-      return (tx as TxCreateDoc<WorkspaceThemeDoc>).attributes.theme !== undefined
+      const attributes = (tx as TxCreateDoc<WorkspaceSettingDoc>).attributes
+      return attributes.theme !== undefined || attributes.dateNotation !== undefined
     }
     if (tx._class === core.class.TxUpdateDoc) {
-      const update = tx as TxUpdateDoc<WorkspaceThemeDoc> & { operations: { $rename?: Record<string, string> } }
-      return (
-        TxProcessor.txHasUpdate(update, 'theme') || Object.values(update.operations.$rename ?? {}).includes('theme')
+      const update = tx as TxUpdateDoc<WorkspaceSettingDoc> & { operations: { $rename?: Record<string, string> } }
+      return ['theme', 'dateNotation'].some(
+        (field) =>
+          TxProcessor.txHasUpdate(update, field) || Object.values(update.operations.$rename ?? {}).includes(field)
       )
     }
     return false
   }
 
-  private checkThemeAuthorization (ctx: MeasureContext<SessionData>, tx: Tx): void {
+  private checkWorkspaceSettingAuthorization (ctx: MeasureContext<SessionData>, tx: Tx): void {
     if (!TxProcessor.isExtendsCUD(tx._class)) return
     const txCUD = tx as TxCUD<Doc>
-    if (!this.isWorkspaceThemeChange(txCUD)) return
+    if (!this.isProtectedWorkspaceSettingChange(txCUD)) return
     const account = ctx.contextData.account
     if (account.role !== AccountRole.Owner && account.uuid !== systemAccountUuid && ctx.contextData.admin !== true) {
       throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
@@ -98,10 +102,10 @@ export class ConfigurationMiddleware extends BaseMiddleware implements Middlewar
           }
         }
       }
-      this.checkThemeAuthorization(ctx, tx)
+      this.checkWorkspaceSettingAuthorization(ctx, tx)
       if (tx._class === core.class.TxApplyIf) {
         for (const child of (tx as TxApplyIf).txes) {
-          this.checkThemeAuthorization(ctx, child)
+          this.checkWorkspaceSettingAuthorization(ctx, child)
         }
       }
     }
