@@ -23,6 +23,7 @@
     getCurrentAccount,
     hasAccountRole,
     Ref,
+    type ModulePermissionGroup,
     type RefTo,
     SortingOrder,
     Space
@@ -104,11 +105,14 @@
     NavigatorModel,
     SpecialNavModel,
     ViewConfiguration,
-    WorkbenchTab
+    WorkbenchTab,
+    WorkspaceNavigation
   } from '@hcengineering/workbench'
   import communication from '@hcengineering/communication'
   import { getContext, onDestroy, onMount, tick } from 'svelte'
+  import { orderedApplications } from '../application-order'
   import { mergeResolvedLocation } from '../locationMerge'
+  import { resolveStartApplication } from '../workspace-navigation'
   import { subscribeMobile } from '../mobile'
   import workbench from '../plugin'
   import {
@@ -175,10 +179,11 @@
 
   const client = getClient()
 
-  const apps: Application[] = client
+  const startApps: Application[] = client
     .getModel()
-    .findAllSync<Application>(workbench.class.Application, { hidden: false, _id: { $nin: excludedApps } })
+    .findAllSync<Application>(workbench.class.Application, { _id: { $nin: excludedApps } })
     .filter((it) => isAllowedToRole(it.accessLevel, account))
+  const apps = startApps.filter((app) => !app.hidden)
 
   let panelInstance: PanelInstance
   let popupInstance: Popup
@@ -207,7 +212,9 @@
   }
 
   let tabs: WorkbenchTab[] = []
-  let areTabsLoaded = false
+  let tabsReceived = false
+  let currentTabInitialized = false
+  let noStartApplication = false
 
   const query = createQuery()
   $: query.query(
@@ -216,11 +223,8 @@
     (res) => {
       tabs = res
       tabsStore.set(tabs)
-      if (account.role === AccountRole.ReadOnlyGuest) return
-      if (!areTabsLoaded) {
-        void initCurrentTab(tabs)
-        areTabsLoaded = true
-      }
+      tabsReceived = true
+      maybeInitCurrentTab()
     },
     {
       sort: {
@@ -230,9 +234,16 @@
     }
   )
 
-  async function initCurrentTab(tabs: WorkbenchTab[]): Promise<void> {
-    const tab = tabs.find((t) => t._id === $tabIdStore)
+  function maybeInitCurrentTab(): void {
+    if (!tabsReceived || currentTabInitialized || account.role === AccountRole.ReadOnlyGuest) return
     const loc = getCurrentLocation()
+    if (loc.path[1] !== workspaceId || (loc.path[2] === undefined && !noStartApplication)) return
+    currentTabInitialized = true
+    void initCurrentTab(tabs, loc)
+  }
+
+  async function initCurrentTab(tabs: WorkbenchTab[], loc: Location): Promise<void> {
+    const tab = tabs.find((t) => t._id === $tabIdStore)
     const tabLoc = tab ? getTabLocation(tab) : undefined
     const isLocEqual = tabLoc ? areLocationsEqual(loc, tabLoc) : false
     if (!isLocEqual) {
@@ -443,8 +454,59 @@
     closePopup()
 
     await syncLoc(loc)
+    maybeInitCurrentTab()
     await updateWindowTitle(loc)
     checkOnHide()
+  })
+
+  let workspaceNavigation: WorkspaceNavigation | undefined
+  let hiddenApplicationIds: Array<Ref<Application>> = []
+  let disabledApplications = new Set<Ref<Application>>()
+  let navigationLoaded = false
+  let hiddenApplicationsLoaded = false
+  let modulePermissionsLoaded = false
+
+  function navigationStateReady(): boolean {
+    return navigationLoaded && hiddenApplicationsLoaded && modulePermissionsLoaded
+  }
+
+  function retryDefaultLocation(): void {
+    if (navigationStateReady() && $location.path[2] === undefined) void doSyncLoc($location)
+  }
+
+  const navigationQuery = createQuery()
+  navigationQuery.query(
+    workbench.class.WorkspaceNavigation,
+    { _id: workbench.ids.WorkspaceNavigation },
+    (res) => {
+      workspaceNavigation = res[0]
+      navigationLoaded = true
+      retryDefaultLocation()
+    },
+    { limit: 1 }
+  )
+
+  const hiddenApplicationsQuery = createQuery()
+  hiddenApplicationsQuery.query(workbench.class.HiddenApplication, { space: core.space.Workspace }, (res) => {
+    hiddenApplicationIds = res.map((item) => item.attachedTo)
+    hiddenApplicationsLoaded = true
+    retryDefaultLocation()
+  })
+
+  const modulePermissionGroupsQuery = createQuery()
+  modulePermissionGroupsQuery.query(core.class.ModulePermissionGroup, {}, (res) => {
+    const groups = res as ModulePermissionGroup[]
+    disabledApplications = new Set<Ref<Application>>(
+      groups
+        .filter((group) => {
+          if (group.enabled ?? true) return false
+          if (account.role === group.role) return true
+          return account.role === AccountRole.DocGuest && group.role === AccountRole.Guest
+        })
+        .map((group) => group.application as Ref<Application>)
+    )
+    modulePermissionsLoaded = true
+    retryDefaultLocation()
   })
 
   onDestroy(
@@ -509,6 +571,7 @@
 
   async function syncLoc(loc: Location): Promise<void> {
     accessDeniedStore.set(false)
+    if (loc.path[2] === undefined && !navigationStateReady()) return
     const originalLoc = JSON.stringify(loc)
     const sourceLoc = loc
     // Redirects below replace the current history entry, so they must be skipped
@@ -538,26 +601,44 @@
     const fragment = loc.fragment
     let navigateDone = false
     if (app === undefined) {
+      let lastValue: Location | undefined
       const last = localStorage.getItem(`${locationStorageKeyId}_${loc.path[1]}`)
       if (last != null) {
-        const lastValue = JSON.parse(last)
-
-        if (isSameSegments(lastValue, loc, 2)) {
-          navigateDone = navigate(lastValue, true)
-          if (navigateDone) {
-            return
-          }
-        }
+        const stored: Location = JSON.parse(last)
+        if (isSameSegments(stored, loc, 2)) lastValue = stored
       }
-      if (app === undefined && !navigateDone) {
-        const appShort = getMetadata(workbench.metadata.DefaultApplication) as Ref<Application>
-        if (appShort == null) return
+      const excluded =
+        account.role === AccountRole.ReadOnlyGuest || account.role === AccountRole.Guest
+          ? (getMetadata(workbench.metadata.ExcludedApplicationsForAnonymous) ?? [])
+          : []
+      const startApplication = resolveStartApplication(
+        orderedApplications(startApps, workspaceNavigation?.order ?? undefined),
+        {
+          account,
+          personal: lastValue?.path[2],
+          workspace: workspaceNavigation?.startApplication,
+          deployment: getMetadata(workbench.metadata.DefaultApplication),
+          hidden: hiddenApplicationIds,
+          disabled: [...disabledApplications],
+          excluded
+        }
+      )
+      if (startApplication === undefined) {
+        noStartApplication = true
+        return
+      }
+      if (lastValue !== undefined && startApplication.alias === lastValue.path[2]) {
+        if (isOutdated()) return
+        navigateDone = navigate(lastValue, true)
+        if (navigateDone) return
+      }
+      if (!navigateDone) {
         const spaceRef = getMetadata(workbench.metadata.DefaultSpace) as Ref<Space>
         const specialRef = getMetadata(workbench.metadata.DefaultSpecial) as Ref<Space>
         const loc = getCurrentLocation()
         // Be sure URI is not yet changed
         if (loc.path[2] === undefined && loc.path[0] === 'workbench') {
-          loc.path[2] = appShort
+          loc.path[2] = startApplication.alias
           let len = 3
           if (spaceRef !== undefined && specialRef !== undefined) {
             const spaceObj = await client.findOne<Space>(core.class.Space, { _id: spaceRef })
