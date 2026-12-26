@@ -78,6 +78,7 @@
     "NoGrouping": "No grouping",
     "Grouping": "Grouping",
     "Ordering": "Ordering",
+    "InitialListSize": "Initial list size",
     "Manual": "Manual",
     "Ascending": "Ascending",
     "Descending": "Descending",

@@ -53,6 +53,7 @@
    * is hidden).
    */
   export let hideKeys: string[] = []
+  export let allowInitialListSize = true
 
   /**
    * When false, the Configure-columns ButtonIcon is hidden. List mode keeps
@@ -86,7 +87,15 @@
 
 {#if viewlet}
   {#if viewOptions && showViewOptions}
-    <ViewOptionsButton {viewlet} {kind} {viewOptions} {viewOptionsConfig} {hideGroupingAndOrdering} {hideKeys} />
+    <ViewOptionsButton
+      {viewlet}
+      {kind}
+      {viewOptions}
+      {viewOptionsConfig}
+      {hideGroupingAndOrdering}
+      {hideKeys}
+      {allowInitialListSize}
+    />
   {/if}
   {#if showConfigureColumns}
     <!-- Configure-columns button gets its own IntlString so the tooltip differs

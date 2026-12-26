@@ -75,6 +75,7 @@
     "NoGrouping": "Pas de regroupement",
     "Grouping": "Regroupement",
     "Ordering": "Ordonnancement",
+    "InitialListSize": "Taille initiale de la liste",
     "Manual": "Manuel",
     "Ascending": "Croissant",
     "Descending": "Décroissant",
