@@ -2112,7 +2112,10 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
             await blocker.unsafe(`SELECT 1 FROM "${translateDomain(domain)}" WHERE _id = ANY($1::text[]) FOR UPDATE`, [
               [gate1, gate2]
             ])
-            writers = Promise.allSettled([write('first', [a, gate1, b]), write('second', [b, gate2, a])])
+            writers = Promise.allSettled([
+              write('first', [a, gate1, b]),
+              write('second', kind === 'bulk update' ? [a, gate2, b] : [b, gate2, a])
+            ])
             for (let i = 0; ; i++) {
               const [{ waiting }] = await sql`
               SELECT count(*)::int AS waiting FROM pg_stat_activity

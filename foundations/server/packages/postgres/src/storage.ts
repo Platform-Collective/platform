@@ -1922,7 +1922,7 @@ function hasOperator (operations: DocumentUpdate<Doc>): boolean {
 const initRateLimit = new RateLimiter(1)
 
 export class PostgresAdapter extends PostgresAdapterBase {
-  private isCockroachDB = false
+  private useBulkUpdateSubquery = false
 
   async init (
     ctx: MeasureContext,
@@ -1939,7 +1939,9 @@ export class PostgresAdapter extends PostgresAdapterBase {
       await createTables(ctx, this.client.raw(), url, resultDomains)
     })
     const [server] = await this.client.execute('SELECT version() AS version')
-    this.isCockroachDB = String(server?.version).startsWith('CockroachDB')
+    const version: unknown = server?.version
+    // Keep the existing query for unrecognized versions. A failed version query still fails init.
+    this.useBulkUpdateSubquery = typeof version === 'string' && /^PostgreSQL 18\.[01](?:\s|$)/.test(version)
     this._helper.domains = new Set(resultDomains as Domain[])
   }
 
@@ -2225,18 +2227,17 @@ export class PostgresAdapter extends PostgresAdapterBase {
         }
         const fields = part[0].fields
         // PostgreSQL 18.0 and 18.1 can silently skip rows when VALUES is joined by UPDATE.
-        // CockroachDB needs the join for large concurrent batches.
-        const query = this.isCockroachDB
-          ? `UPDATE ${translateDomain(domain)} SET ${fields.map((it) => (it === 'data' ? 'data = COALESCE(data || update_data._data)' : `"${it}" = update_data."_${it}"`)).join(', ')}
-            FROM (VALUES ${indexes.join(',')}) AS update_data(__id, ${fields.map((it) => `"_${it}"`).join(',')})
-            WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id`
-          : `UPDATE ${translateDomain(domain)} AS target
+        const query = this.useBulkUpdateSubquery
+          ? `UPDATE ${translateDomain(domain)} AS target
             SET (${fields.map((it) => `"${it}"`).join(', ')}) = (
               SELECT ${fields.map((it) => (it === 'data' ? 'COALESCE(target.data || update_data._data)' : `update_data."_${it}"`)).join(', ')}
               FROM (VALUES ${indexes.join(',')}) AS update_data(__id, ${fields.map((it) => `"_${it}"`).join(',')})
               WHERE update_data.__id = target._id
             )
             WHERE target."workspaceId" = $1::uuid AND target._id IN (${ids.join(', ')})`
+          : `UPDATE ${translateDomain(domain)} SET ${fields.map((it) => (it === 'data' ? 'data = COALESCE(data || update_data._data)' : `"${it}" = update_data."_${it}"`)).join(', ')}
+            FROM (values ${indexes.join(',')}) AS update_data(__id, ${fields.map((it) => `"_${it}"`).join(',')})
+            WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id`
         result.push({ query, params })
       }
     }
