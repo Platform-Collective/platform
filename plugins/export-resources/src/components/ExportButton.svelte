@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Class, Doc, Ref } from '@hcengineering/core'
+  import { Class, Doc, DocumentQuery, Ref } from '@hcengineering/core'
   import { Button, showPopup } from '@hcengineering/ui'
   import { getMetadata } from '@hcengineering/platform'
   import presentation, { MessageBox } from '@hcengineering/presentation'
@@ -21,7 +21,7 @@
   import plugin from '../plugin'
 
   export let _class: Ref<Class<Doc>>
-  export let query: string = ''
+  export let query: DocumentQuery<Doc> = {}
   export let visible: boolean = false
   export let config: TransformConfig = {}
 
