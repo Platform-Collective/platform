@@ -8,11 +8,11 @@ import { type EditorProps, type EditorView } from '@tiptap/pm/view'
 import { ImageUploadExtension } from '../imageUpload'
 import { type FileAttachFunction } from '../../types'
 
-let nextId = 0
+let mockNextId = 0
 
 jest.mock('@hcengineering/core', () => ({
   __esModule: true,
-  generateId: () => `generated-id-${++nextId}`
+  generateId: () => `generated-id-${++mockNextId}`
 }))
 
 jest.mock('@hcengineering/platform', () => ({
