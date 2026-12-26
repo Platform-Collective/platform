@@ -112,7 +112,10 @@
       if (current != null) {
         return current
       }
-      return undefined
+      // Never change a saved issue only because its status is not in the list. Drafts still need a valid status.
+      if ('_class' in value) {
+        return undefined
+      }
     }
 
     if (defaultIssueStatus !== undefined) {
