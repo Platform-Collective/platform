@@ -122,6 +122,7 @@
   class:compactMode
   class:column-layout={$columnLayout !== undefined}
   class:compact-columns={hasOverflow}
+  class:overflow-open={showOverflow && overflowFields.length > 0}
   class:checking={checked}
   class:mListGridSelected={selected}
   class:last
@@ -207,18 +208,20 @@
         <span class="overflow-label"><Label label={ui.string.ShowMore} /></span>
       </button>
       <div class="hidden-panel compact-panel" class:shown={showOverflow} hidden={!showOverflow}>
-        <div class="scroll-box gap-2">
+        <div class="overflow-fields flex-gap-2">
           {#each showOverflow ? overflowFields : [] as attributeModel (attributeModel)}
-            <ListPresenter
-              {docObject}
-              {attributeModel}
-              {props}
-              {readonly}
-              value={getObjectValue(attributeModel.key, docObject)}
-              onChange={getOnChange(docObject, attributeModel)}
-              hideDivider
-              useFixedColumn={false}
-            />
+            <div class="overflow-field">
+              <ListPresenter
+                {docObject}
+                {attributeModel}
+                {props}
+                {readonly}
+                value={getObjectValue(attributeModel.key, docObject)}
+                onChange={getOnChange(docObject, attributeModel)}
+                hideDivider
+                useFixedColumn={false}
+              />
+            </div>
           {/each}
         </div>
       </div>
@@ -367,6 +370,20 @@
     }
   }
 
+  .column-layout.listGrid.overflow-open {
+    height: auto;
+    padding: 0 2rem 0 0;
+
+    > .selection-cell,
+    > .column-cell {
+      display: none;
+    }
+
+    > .compact-trigger {
+      height: var(--theme-list-row-height, 2.75rem);
+    }
+  }
+
   .column-layout .compact-trigger {
     width: 1.75rem;
     opacity: 1;
@@ -380,10 +397,59 @@
   }
 
   .column-layout .compact-panel.shown {
-    width: calc(100% - 2rem);
-    right: 2rem;
+    position: static;
+    width: 100%;
+    height: auto;
+    min-height: calc(var(--theme-list-row-height, 2.75rem) - 1px);
     opacity: 1;
     pointer-events: auto;
+  }
+
+  .overflow-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .overflow-field {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+
+    &:empty {
+      display: none;
+    }
+
+    > :global(*) {
+      min-width: 0 !important;
+      max-width: 100%;
+    }
+
+    :global(a),
+    :global(.datetime-button) {
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    :global(.datetime-button > .btn-icon) {
+      display: inline-flex;
+      vertical-align: middle;
+    }
+
+    :global(a > *),
+    :global(.antiButton),
+    :global(.listitems-container),
+    :global(.label-box) {
+      min-width: 0;
+      max-width: 100%;
+    }
   }
 
   .overflow-label {
