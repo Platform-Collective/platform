@@ -18,6 +18,7 @@ import {
   type Account,
   type Class,
   type Client,
+  type ClientConnectEvent,
   type Data,
   type Doc,
   type DocumentQuery,
@@ -30,6 +31,7 @@ import {
   type Ref,
   type IterateOptions,
   type Space,
+  type Tx,
   type TxResult,
   type WithLookup,
   AttachedData,
@@ -55,6 +57,7 @@ import {
   MarkupContent,
   createMarkupOperations
 } from './markup'
+import { type ConnectionEventListener, type TxListener, type Unsubscribe, ListenerSet } from './subscriptions'
 import { type ConnectOptions, type PlatformClient, WithMarkup } from './types'
 import { getWorkspaceToken } from './utils'
 
@@ -105,17 +108,22 @@ async function createClient (
 
   const { socketFactory, connectionTimeout } = options
 
+  // The factory needs the handler before the connection exists.
+  const connectionListeners = new ListenerSet<ClientConnectEvent>('connection event')
   const batch = new BatchTransport(() => endpoint, workspaceUuid, token)
+
   const clientFactory = await getResource(client.function.GetClient)
   const connection = await clientFactory(token, endpoint, {
     socketFactory,
     connectionTimeout,
-    async onConnect () {
+    onConnect: async (event) => {
+      // First, so a listener that sends a batch does not use stale capabilities.
       batch.invalidate()
+      connectionListeners.emit(event)
     }
   })
 
-  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account, batch)
+  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account, batch, connectionListeners)
 }
 
 class PlatformClientImpl implements PlatformClient, BatchClient {
@@ -123,6 +131,7 @@ class PlatformClientImpl implements PlatformClient, BatchClient {
 
   private readonly client: TxOperations
   private readonly markup: MarkupOperations
+  private readonly txListeners = new ListenerSet<Tx[]>('tx', (txes) => [...txes])
 
   constructor (
     private readonly url: string,
@@ -131,11 +140,17 @@ class PlatformClientImpl implements PlatformClient, BatchClient {
     private readonly config: ServerConfig,
     private readonly connection: Client,
     private readonly account: Account,
-    private readonly batchTransport: BatchTransport
+    private readonly batchTransport: BatchTransport,
+    private readonly connectionListeners: ListenerSet<ClientConnectEvent>
   ) {
     this.batch = batchTransport.batch
     this.client = new TxOperations(connection, account.primarySocialId)
     this.markup = createMarkupOperations(url, workspace, token, config)
+
+    // Called with the transactions received from the server.
+    connection.notify = (...txes: Tx[]) => {
+      this.txListeners.emit(txes)
+    }
   }
 
   // Client
@@ -185,8 +200,22 @@ class PlatformClientImpl implements PlatformClient, BatchClient {
   }
 
   async close (): Promise<void> {
+    // Stop delivery before closing.
+    this.txListeners.close()
+    this.connectionListeners.close()
+    this.connection.notify = undefined
     this.batchTransport.close()
     await this.connection.close()
+  }
+
+  // SubscriptionOperations
+
+  onTx (listener: TxListener): Unsubscribe {
+    return this.txListeners.add(listener)
+  }
+
+  onConnectionEvent (listener: ConnectionEventListener): Unsubscribe {
+    return this.connectionListeners.add(listener)
   }
 
   private async processMarkup<T> (

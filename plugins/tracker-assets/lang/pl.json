@@ -95,6 +95,7 @@
     "OpenParent": "Otwórz zagadnienie nadrzędne",
     "SubIssues": "Podzagadnienia",
     "SubIssuesList": "Podzagadnienia ({subIssues})",
+    "SubIssuesListProgress": "Podzagadnienia ({completed}/{total})",
     "OpenSubIssues": "Otwórz podzagadnienia",
     "AddSubIssues": "Dodaj podzagadnienie",
     "BlockedBy": "Blokowane przez",

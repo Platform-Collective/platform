@@ -2,6 +2,7 @@
   "compilerOptions": {
     "outDir": "./dist/",
     "noImplicitAny": true,
+    "strictNullChecks": true,
     "module": "esnext",
     "target": "es2021",
     "allowJs": true,
@@ -12,11 +13,6 @@
     "declarationDir": "./types",
     "verbatimModuleSyntax": true,
     "allowSyntheticDefaultImports": true,
-    "lib": [
-      "es2023",
-      "dom",
-      "ES2021.String",
-      "ESNext.Array"
-    ]
+    "lib": ["es2023", "dom", "ES2021.String", "ESNext.Array"]
   }
 }

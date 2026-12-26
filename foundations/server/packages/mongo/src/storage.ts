@@ -50,7 +50,6 @@ import core, {
   type QueryUpdate,
   type Ref,
   type ReverseLookups,
-  type SortQuerySelector,
   type SortingQuery,
   type SortingRules,
   type StorageIterator,
@@ -90,7 +89,9 @@ import {
   type WithId
 } from 'mongodb'
 import { readBoundedCursor } from './bounded-read'
+import { isSupportedCombination, splitAtCombinedUpdates, toMongoUpdate } from './combined-update'
 import { DBCollectionHelper, getMongoClient, getWorkspaceMongoDB, type MongoClientReference } from './utils'
+import { buildCustomSortBranches } from './custom-sort'
 
 function translateDoc (doc: Doc, hash: string): Doc {
   return { ...doc, '%hash%': hash } as any
@@ -1369,9 +1370,17 @@ class MongoAdapter extends MongoAdapterBase {
     const stTime = platformNow()
     const st = stTime
     let promises: Promise<any>[] = []
-    for (const [domain, txs] of byDomain) {
+    const parts = splitAtCombinedUpdates(byDomain, (tx) => {
+      const { _id, objectId, objectClass } = tx as TxCUD<Doc>
+      ctx.warn('unsupported combination of values and operators in an update', { _id, objectId, objectClass })
+    })
+    for (const { domain, txs, dependent } of parts) {
       if (domain === undefined) {
         continue
+      }
+      if (dependent && promises.length > 0) {
+        await Promise.all(promises)
+        promises.length = 0
       }
       const domainBulk: OperationBulk = {
         bulks: 1,
@@ -1530,6 +1539,10 @@ class MongoAdapter extends MongoAdapterBase {
       return
     }
     const update = { ...this.translateMixinAttrs(tx.mixin, tx.attributes), ...modifyOp }
+    if (isSupportedCombination(tx.attributes)) {
+      bulk.bulkOperations.push({ updateOne: { filter, update: toMongoUpdate(update) } })
+      return
+    }
 
     let upd = bulk.update.get(tx.objectId)
     if (upd === undefined) {
@@ -1641,19 +1654,24 @@ class MongoAdapter extends MongoAdapterBase {
         }
       }
     } else {
-      let upd = bulk.update.get(tx.objectId)
-      if (upd === undefined) {
-        upd = {}
-        bulk.update.set(tx.objectId, upd)
-      }
-
-      for (const [k, v] of Object.entries({
+      const update = {
         ...tx.operations,
         modifiedBy: tx.modifiedBy,
         modifiedOn: tx.modifiedOn,
         '%hash%': this.curHash()
-      })) {
-        ;(upd as any)[k] = v
+      }
+      if (isSupportedCombination(tx.operations)) {
+        bulk.bulkOperations.push({ updateOne: { filter: { _id: tx.objectId }, update: toMongoUpdate(update) } })
+      } else {
+        let upd = bulk.update.get(tx.objectId)
+        if (upd === undefined) {
+          upd = {}
+          bulk.update.set(tx.objectId, upd)
+        }
+
+        for (const [k, v] of Object.entries(update)) {
+          ;(upd as any)[k] = v
+        }
       }
 
       if (tx.retrieve === true) {
@@ -1857,21 +1875,7 @@ function fillCustomSort<T extends Doc> (
   options: FindOptions<Doc>,
   _key: string
 ): void {
-  const branches = rules.cases.map((selector) => {
-    if (typeof selector.query === 'object') {
-      const q = selector.query as SortQuerySelector<T>
-      if (q.$in !== undefined) {
-        return { case: { $in: { [key]: q.$in } }, then: selector.index }
-      }
-      if (q.$nin !== undefined) {
-        return { case: { $nin: { [key]: q.$in } }, then: selector.index }
-      }
-      if (q.$ne !== undefined) {
-        return { case: { $ne: [`$${key}`, q.$ne] }, then: selector.index }
-      }
-    }
-    return { case: { $eq: [`$${key}`, selector.query] }, then: selector.index }
-  })
+  const branches = buildCustomSortBranches(rules, key)
   pipeline.push({
     $addFields: {
       [`sort_${key}`]: {

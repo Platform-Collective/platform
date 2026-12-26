@@ -567,6 +567,7 @@ export class ConnectionMgr {
     return (
       err.code === '40001' || // Retry transaction
       err.code === '55P03' || // Lock not available
+      err.code === '40P01' || // Deadlock detected. Like 40001, the database has already aborted this transaction.
       err.code === 'CONNECTION_CLOSED' || // This error is thrown if the connection was closed without an error.
       err.code === 'CONNECTION_DESTROYED' || // This error is thrown for any queries that were pending when the timeout to sql.end({ timeout: X }) was reached. If the DB client is being closed completely retry will result in CONNECTION_ENDED which is not retried so should be fine.
       msg.includes('RETRY_SERIALIZABLE')

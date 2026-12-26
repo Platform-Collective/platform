@@ -139,6 +139,7 @@ export class TWorkspaceSetting extends TDoc implements WorkspaceSetting {
   identificationColor?: string | null
   syncWorkspaceLogo?: boolean
   identificationColorEnabled?: boolean
+  theme?: string | null
 }
 
 @Mixin(setting.mixin.SpaceTypeEditor, core.class.Class)

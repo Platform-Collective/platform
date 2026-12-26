@@ -42,6 +42,8 @@
   export let inheritColor: boolean = false
   export let inheritFont: boolean = false
   export let tooltip: LabelAndProps | undefined = undefined
+  // Names an icon-only button that shows no tooltip.
+  export let ariaLabel: IntlString | undefined = undefined
   export let element: HTMLButtonElement | undefined = undefined
   export let shape: 'rectangle' | 'round' = 'rectangle'
   export let id: string | undefined = undefined
@@ -76,7 +78,8 @@
     label === undefined &&
     !(hasSlottedContent ?? $$slots.default !== undefined) &&
     icon !== undefined
-  $: translateTooltip(hasIconOnlyName ? tooltip : undefined, $themeStore.language)
+  $: accessibleName = ariaLabel !== undefined ? { label: ariaLabel } : tooltip
+  $: translateTooltip(hasIconOnlyName ? accessibleName : undefined, $themeStore.language)
 
   export function focus() {
     element?.focus()
