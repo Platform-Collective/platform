@@ -289,7 +289,8 @@ describe('ImageUploadExtension pasted inline images', () => {
         outcome === 'attach' ? '/files/attached' : undefined
       )
       if (outcome === 'attach') {
-        expect(local.state.doc.nodeAt(1 + 'start Before'.length)?.type.name).toBe('image')
+        // The peer's combined edit replaces the left neighbor in Yjs. The image stays next to the surviving text.
+        expect(local.state.doc.nodeAt(1 + 'start Beforepeer '.length)?.type.name).toBe('image')
       }
     } finally {
       local.destroy()

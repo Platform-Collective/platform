@@ -27,6 +27,7 @@ import {
   ySyncPluginKey
 } from 'y-prosemirror'
 import {
+  compareRelativePositions,
   createAbsolutePositionFromRelativePosition,
   createRelativePositionFromTypeIndex,
   type RelativePosition
@@ -39,6 +40,11 @@ interface InlineImageAnchor {
   id: number
   position: number
   assoc: -1 | 1
+}
+
+interface CollaborativeAnchor {
+  preferred: RelativePosition
+  alternate: RelativePosition
 }
 
 interface InlineImageUpdate {
@@ -60,15 +66,23 @@ function getBinding (state: EditorState): ProsemirrorBinding | undefined {
   return syncState?.binding
 }
 
-function resolveRemoteAnchor (binding: ProsemirrorBinding, relative: RelativePosition): number | null {
-  try {
-    const absolute = createAbsolutePositionFromRelativePosition(relative, binding.doc)
-    if (absolute === null || absolute.type._item?.deleted === true) return null
-    return relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
-  } catch {
-    // A peer can remove the container while the upload is pending.
-    return null
+function resolveRemoteAnchor (binding: ProsemirrorBinding, anchor: CollaborativeAnchor): number | null {
+  for (const relative of [anchor.preferred, anchor.alternate]) {
+    try {
+      const absolute = createAbsolutePositionFromRelativePosition(relative, binding.doc)
+      if (absolute === null || absolute.type._item?.deleted === true) continue
+
+      // Yjs may replace a span containing one neighbor when a peer makes several edits at once.
+      // Prefer the other neighbor over the position at which the deleted span collapsed.
+      const current = createRelativePositionFromTypeIndex(absolute.type, absolute.index, relative.assoc)
+      if (compareRelativePositions(relative, current)) {
+        return relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
+      }
+    } catch {
+      // The collaboration binding can no longer resolve this neighbor if its container was removed.
+    }
   }
+  return null
 }
 
 function canInsertInline (tr: Transaction, position: number): boolean {
@@ -115,7 +129,7 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
     const attachFile = this.options.attachFile
     const getFileUrl = this.options.getFileUrl
 
-    const relativeAnchors = new Map<number, RelativePosition>()
+    const relativeAnchors = new Map<number, CollaborativeAnchor>()
     let nextImageId = 0
 
     const rememberAnchors = (view: EditorView): void => {
@@ -129,7 +143,10 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
           const relative = absolutePositionToRelativePosition(position, binding.type, binding.mapping)
           const absolute = createAbsolutePositionFromRelativePosition(relative, binding.doc)
           if (absolute !== null) {
-            relativeAnchors.set(id, createRelativePositionFromTypeIndex(absolute.type, absolute.index, assoc))
+            relativeAnchors.set(id, {
+              preferred: createRelativePositionFromTypeIndex(absolute.type, absolute.index, assoc),
+              alternate: createRelativePositionFromTypeIndex(absolute.type, absolute.index, -assoc)
+            })
           }
         } catch {
           // Keep the locally mapped position until the collaboration binding can resolve it.
