@@ -7,8 +7,10 @@ describe('resolveBrandingPathname', () => {
     expect(resolveBrandingPathname('https://example.com/custom/branding.json')).toBe('/custom/branding.json')
   })
 
-  it('returns undefined for empty or undefined values', () => {
+  it('returns undefined for empty, undefined, or root-only paths', () => {
     expect(resolveBrandingPathname(undefined)).toBeUndefined()
     expect(resolveBrandingPathname('   ')).toBeUndefined()
+    expect(resolveBrandingPathname('/')).toBeUndefined()
+    expect(resolveBrandingPathname('https://example.com')).toBeUndefined()
   })
 })
