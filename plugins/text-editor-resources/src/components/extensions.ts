@@ -22,6 +22,8 @@ import { type InlineCommandsOptions } from './extension/inlineCommands'
 import type { SuggestionKeyDownProps, SuggestionProps } from './extension/suggestion'
 import InlineCommandsList from './InlineCommandsList.svelte'
 import { SvelteRenderer } from './node-view'
+import { type BlockCommandId } from './extension/block-commands'
+import { withBlockCommands } from './extension/block-commands-config'
 
 export const mInsertTable = [
   {
@@ -94,15 +96,18 @@ export type InlineCommandId =
   | 'todo-list'
   | 'drawing-board'
   | 'mermaid'
+  | BlockCommandId
 
 /**
  * @public
  */
 export function inlineCommandsConfig (
   handleSelect: (id: string, pos: number, targetItem?: MouseEvent | HTMLElement) => Promise<void>,
-  excludedCommands: InlineCommandId[] = []
+  excludedCommands: InlineCommandId[] | (() => InlineCommandId[]) = []
 ): Partial<InlineCommandsOptions> {
-  return {
+  const getExcludedCommands = (): InlineCommandId[] =>
+    typeof excludedCommands === 'function' ? excludedCommands() : excludedCommands
+  const config: Partial<InlineCommandsOptions> = {
     suggestion: {
       items: () => {
         return [
@@ -113,7 +118,7 @@ export function inlineCommandsConfig (
           { id: 'todo-list', label: textEditor.string.TodoItem, icon: view.icon.TodoList },
           { id: 'drawing-board', label: textEditor.string.DrawingBoard, icon: IconScribble as any },
           { id: 'mermaid', label: textEditor.string.MermaidDiargram, icon: view.icon.Model }
-        ].filter(({ id }) => !excludedCommands.includes(id as InlineCommandId))
+        ].filter(({ id }) => !getExcludedCommands().includes(id as InlineCommandId))
       },
       command: ({ editor, range, props }: { editor: Editor, range: Range, props: any }) => {
         editor.commands.deleteRange(range)
@@ -156,4 +161,23 @@ export function inlineCommandsConfig (
       }
     }
   }
+  return withBlockCommands(config, getExcludedCommands)
+}
+
+export function styledTextBoxInlineCommandsConfig (
+  handleSelect: (id: string, pos: number, targetItem?: MouseEvent | HTMLElement) => Promise<void>,
+  options: {
+    enableTodoList: boolean
+    canAttach: boolean
+    excludedCommands?: InlineCommandId[] | (() => InlineCommandId[])
+  }
+): Partial<InlineCommandsOptions> {
+  const excludedCommands: InlineCommandId[] = ['drawing-board']
+  if (!options.enableTodoList) excludedCommands.push('todo-list')
+  if (!options.canAttach) excludedCommands.push('image')
+  return inlineCommandsConfig(handleSelect, () => {
+    const currentExcludedCommands =
+      typeof options.excludedCommands === 'function' ? options.excludedCommands() : options.excludedCommands
+    return [...excludedCommands, ...(currentExcludedCommands ?? [])]
+  })
 }

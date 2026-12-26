@@ -39,7 +39,12 @@
   } from '@hcengineering/presentation'
   import { EmptyMarkup } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
-  import { AttachIcon, EditorKitOptions, StyledTextBox } from '@hcengineering/text-editor-resources'
+  import {
+    AttachIcon,
+    EditorKitOptions,
+    type InlineCommandId,
+    StyledTextBox
+  } from '@hcengineering/text-editor-resources'
   import { ButtonSize } from '@hcengineering/ui'
   import { type FileUploadCallbackParams, uploadFiles } from '@hcengineering/uploader'
   import { createEventDispatcher, onDestroy } from 'svelte'
@@ -67,6 +72,7 @@
   export let enableTodoList: boolean = false
   export let isScrollable = true
   export let kitOptions: Partial<EditorKitOptions> = {}
+  export let excludedCommands: InlineCommandId[] = []
   export let fullWidth = false
 
   export let useDirectAttachDelete = false
@@ -484,6 +490,7 @@
     {focusable}
     {kind}
     {kitOptions}
+    {excludedCommands}
     {isScrollable}
     {boundary}
     {extraActions}
