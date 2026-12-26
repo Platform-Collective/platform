@@ -23,6 +23,7 @@
   } from '@hcengineering/ui'
   import { onDestroy, onMount } from 'svelte'
   import DummyPopup from './DummyPopup.svelte'
+  import { getSuggestionStyle } from './suggestion-placement'
 
   export let items: any[]
   export let clientRect: () => ClientRect
@@ -59,29 +60,13 @@
   export function done(): void {}
 
   function updateStyle(): void {
-    const rect = clientRect()
-    const wDoc = $deviceInfo.docWidth
-    const hDoc = $deviceInfo.docHeight
-    let tempStyle = ''
-    if (rect.top < hDoc - rect.bottom) {
-      // 20rem - 1.75rem
-      const maxH: number = hDoc - rect.bottom - 40 >= 480 ? 480 : hDoc - rect.bottom - 40
-      tempStyle = `top: calc(${rect.bottom}px + .75rem); max-height: ${maxH}px; `
-    } else {
-      const maxH: number = rect.top - 40 >= 480 ? 480 : rect.top - 40
-      tempStyle = `bottom: calc(${hDoc - rect.top}px + .75rem); max-height: ${maxH}px; `
-    }
-    if (rect.left + wPopup > wDoc - 16) {
-      // 30rem - 1.75rem
-      tempStyle += 'right: 1rem;'
-    } else {
-      tempStyle += `left: ${rect.left}px;`
-    }
-    style = tempStyle
+    const rect = clientRect?.()
+    if (popup == null || rect == null) return
+    style = getSuggestionStyle(rect, $deviceInfo.docWidth, $deviceInfo.docHeight, wPopup, 480)
   }
 
   let style = 'visibility: hidden'
-  $: if (popup !== undefined && popup !== null) {
+  $: if (popup != null) {
     updateStyle()
   }
 
@@ -132,7 +117,12 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    max-width: var(--suggestion-safe-width, none);
     min-height: 0;
     z-index: 10001;
+
+    > :global(.selectPopup) {
+      min-width: min(12.5rem, var(--suggestion-safe-width, 12.5rem));
+    }
   }
 </style>
