@@ -9,7 +9,7 @@ import actionRequest, {
   type ActionRequest,
   type ActionRequestReminderTimer
 } from '@hcengineering/action-request'
-import core, { type Ref, type Tx, type TxCUD } from '@hcengineering/core'
+import core, { type Tx, type TxCUD } from '@hcengineering/core'
 import { QueueTopic, type TriggerControl } from '@hcengineering/server-core'
 
 type TimeMachineMessage = ActionRequestReminderTimer | { type: 'cancel', id: string }

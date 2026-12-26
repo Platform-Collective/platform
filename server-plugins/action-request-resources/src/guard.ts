@@ -134,7 +134,8 @@ async function acquire (ctx: MeasureContext<SessionData>, objectIds: Ref<Doc>[])
 }
 
 export function isActionRequestEnabled (control: Pick<TxValidatorControl, 'modelDb'>): boolean {
-  return control.modelDb.findAllSync(core.class.PluginConfiguration, { pluginId: actionRequestId })[0]?.enabled === true
+  const [configuration] = control.modelDb.findAllSync(core.class.PluginConfiguration, { pluginId: actionRequestId })
+  return configuration?.enabled ?? false
 }
 
 class ActionRequestGuard {
