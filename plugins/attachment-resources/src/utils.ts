@@ -117,22 +117,24 @@ async function isDuplicateAttachment (
   }
   if (queued.length === 0 && stored.size === 0) return false
 
+  const comparisonSignal = AbortSignal.any([signal, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)])
+  comparisonSignal.throwIfAborted()
   const bytes = new Uint8Array(await file.arrayBuffer())
   for (const other of queued) {
-    signal.throwIfAborted()
+    comparisonSignal.throwIfAborted()
     const candidate = new Uint8Array(await other.arrayBuffer())
     if (candidate.length === bytes.length && bytesMatch(bytes, candidate)) return true
   }
   let digest: string | undefined
   for (const item of stored.values()) {
-    signal.throwIfAborted()
+    comparisonSignal.throwIfAborted()
     const checksum = item.metadata?.sha256
     if (typeof checksum === 'string' && /^[a-f0-9]{64}$/i.test(checksum) && globalThis.crypto?.subtle !== undefined) {
       digest ??= Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)), (byte) =>
         byte.toString(16).padStart(2, '0')
       ).join('')
       if (checksum.toLowerCase() === digest) return true
-    } else if (await matchesStoredFile(item.file, bytes, signal)) {
+    } else if (await matchesStoredFile(item.file, bytes, comparisonSignal)) {
       return true
     }
   }
@@ -146,8 +148,7 @@ export async function confirmAttachmentUpload (
   signal: AbortSignal
 ): Promise<boolean> {
   try {
-    const comparisonSignal = AbortSignal.any([signal, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)])
-    const duplicate = await isDuplicateAttachment(file, existing, pending, comparisonSignal).catch(() => false)
+    const duplicate = await isDuplicateAttachment(file, existing, pending, signal).catch(() => false)
     signal.throwIfAborted()
     if (!duplicate) return true
 
