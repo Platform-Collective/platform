@@ -182,6 +182,49 @@ describe('ImageUploadExtension pasted inline images', () => {
     }
   })
 
+  it('keeps adjacent images in paste order when the second upload finishes first', async () => {
+    const first = pendingUpload()
+    const second = pendingUpload()
+    const attachFile: FileAttachFunction = jest.fn().mockReturnValueOnce(first.result).mockReturnValueOnce(second.result)
+    const view = makeView([imageUploadPlugin(attachFile), history()])
+    try {
+      paste(view, `<p>Before${image}${image}after</p>`)
+      await settle()
+      second.complete({ ...attached, file: 'second' as AttachedFile['file'] })
+      await settle()
+      first.complete({ ...attached, file: 'first' as AttachedFile['file'] })
+      await settle()
+
+      expect(Array.from(view.dom.querySelectorAll('img'), (img) => img.getAttribute('src'))).toEqual([
+        '/files/first',
+        '/files/second'
+      ])
+      expect(view.state.doc.textContent).toBe('Beforeafter')
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('keeps ordinary text that matches a pending upload label', async () => {
+    const pending = pendingUpload()
+    const view = makeView([imageUploadPlugin(() => pending.result), history()])
+    try {
+      paste(view, `<p>Before${image}after</p>`)
+      await settle()
+      const label = view.dom.textContent?.match(/\[Uploading image[^\]]*\]/)?.[0]
+      if (label === undefined) throw new Error('Pending upload label is missing')
+      const foreign = schema.nodes.paragraph.create(null, schema.text(label))
+      view.dispatch(view.state.tr.insert(view.state.doc.content.size, foreign))
+      pending.complete('cancel')
+      await settle()
+
+      expect(view.state.doc.firstChild?.textContent).toBe('Beforeafter')
+      expect(view.state.doc.lastChild?.textContent).toBe(label)
+    } finally {
+      view.destroy()
+    }
+  })
+
   it.each([false, true])('does not restore a pending image on undo/redo (collaborative: %s)', async (collaborative) => {
     const pending = pendingUpload()
     const ydoc = new Doc()
@@ -230,6 +273,9 @@ describe('ImageUploadExtension pasted inline images', () => {
       expect(peer.state.doc.eq(local.state.doc)).toBe(true)
       expect(local.dom.textContent).toBe('start Beforepeer after')
       expect(local.dom.querySelector('img')?.getAttribute('src')).toBe(outcome === 'attach' ? '/files/attached' : undefined)
+      if (outcome === 'attach') {
+        expect(local.state.doc.nodeAt(1 + 'start Before'.length)?.type.name).toBe('image')
+      }
     } finally {
       local.destroy()
       peer.destroy()
