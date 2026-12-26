@@ -340,7 +340,7 @@ export class StripeProvider implements PaymentProvider {
     }
 
     // Update the subscription to the new price
-    const updatedSub = await this.stripe.updateSubscription(ctx, subscriptionId, priceId)
+    const updatedSub = await this.stripe.updateSubscription(ctx, subscriptionId, priceId, newPlan)
 
     // Transform and return the updated subscription data
     const subscriptionData = transformStripeSubscriptionToData(ctx, updatedSub)

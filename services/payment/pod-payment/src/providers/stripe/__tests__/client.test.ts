@@ -21,6 +21,7 @@ test('updates plan metadata when switching prices', async () => {
     with: jest.fn(async (_name: string, _params: Record<string, unknown>, fn: () => Promise<unknown>) => await fn())
   } as unknown as MeasureContext
   const client = new StripeClient('api-key')
+  // eslint-disable-next-line @typescript-eslint/unbound-method
   const update = client.updateSubscription as (
     ctx: MeasureContext,
     subscriptionId: string,
@@ -35,7 +36,10 @@ test('updates plan metadata when switching prices', async () => {
     expect.objectContaining({
       items: [{ id: 'item-1', price: 'price-2' }],
       metadata: {
-        workspaceUuid: 'workspace-1', accountUuid: 'account-1', subscriptionType: 'tier', subscriptionPlan: 'rare'
+        workspaceUuid: 'workspace-1',
+        accountUuid: 'account-1',
+        subscriptionType: 'tier',
+        subscriptionPlan: 'rare'
       }
     })
   )
