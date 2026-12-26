@@ -13,10 +13,20 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import calendar, { Calendar } from '@hcengineering/calendar'
+  import calendar, { AccessLevel, Calendar } from '@hcengineering/calendar'
   import type { Organization, Person } from '@hcengineering/contact'
   import contact, { getCurrentEmployee } from '@hcengineering/contact'
-  import core, { Class, Client, DateRangeMode, Doc, generateId, Markup, PersonId, Ref } from '@hcengineering/core'
+  import core, {
+    Class,
+    Client,
+    DateRangeMode,
+    Doc,
+    generateId,
+    getCurrentAccount,
+    Markup,
+    PersonId,
+    Ref
+  } from '@hcengineering/core'
   import { getResource, OK, Resource, Severity, Status } from '@hcengineering/platform'
   import { Card, getClient } from '@hcengineering/presentation'
   import { UserBox, UserBoxList } from '@hcengineering/contact-resources'
@@ -65,8 +75,11 @@
     modifiedOn: Date.now(),
     modifiedBy: '' as PersonId,
     date: 0,
-    access: 'reader',
+    access: AccessLevel.Reader,
     allDay: false,
+    // A review is an event of the current user that blocks time, like any other event with a time.
+    user: getCurrentAccount().primarySocialId,
+    blockTime: true,
     description,
     application,
     company,
@@ -125,8 +138,10 @@
         company,
         application,
         location,
-        access: 'reader',
+        access: AccessLevel.Reader,
         allDay: false,
+        user: doc.user,
+        blockTime: doc.blockTime,
         eventId: '',
         calendar: '' as Ref<Calendar>
       }
