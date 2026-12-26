@@ -64,6 +64,8 @@ async function mockDigest (file: Blob): Promise<string> {
   return createHash('sha256').update(blobText).digest('hex')
 }
 
+const mockCompareDigest = jest.fn(mockDigest)
+
 jest.mock('@hcengineering/core', () => ({
   __esModule: true,
   default: { class: { Blob: 'Blob' } },
@@ -77,7 +79,7 @@ jest.mock('@hcengineering/platform', () => ({
 jest.mock('@hcengineering/presentation', () => {
   const store = jest.requireActual<{ writable: typeof writable }>('svelte/store').writable<Record<string, unknown>>({})
   return {
-    calculateContentSha256: mockDigest,
+    calculateContentSha256: (file: Blob) => mockCompareDigest(file),
     getClient: () => mockClient,
     uploadFile: async (file: File) => await mockInline(file),
     createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
@@ -445,6 +447,36 @@ test('keeps a late inline upload in the retained draft without an open editor', 
   const reopened = mountBox(true)
   try {
     expect(attachmentsOf(reopened).map(({ file }) => file)).toEqual(['retained-inline'])
+    expect(mockDeleteFile).not.toHaveBeenCalled()
+  } finally {
+    reopened.$destroy()
+  }
+})
+
+test('uploads a file with no same-size candidate without reading a checksum', async () => {
+  const box = mountBox()
+  try {
+    await drop(box, [new File(['one'], 'original.txt')])
+    await drop(box, [new File(['longer'], 'other.txt')])
+
+    expect(attachmentsOf(box)).toHaveLength(2)
+    expect(mockCompareDigest).not.toHaveBeenCalled()
+  } finally {
+    box.$destroy()
+  }
+})
+
+test('keeps restored file content when discarding its draft', async () => {
+  const original = mountBox(true)
+  await drop(original, [new File(['one'], 'shared.txt')])
+  const [shared] = attachmentsOf(original)
+  original.$destroy()
+
+  const reopened = mountBox(true)
+  try {
+    expect(attachmentsOf(reopened).map(({ file }) => file)).toEqual([shared.file])
+    reopened.removeDraft(true)
+
     expect(mockDeleteFile).not.toHaveBeenCalled()
   } finally {
     reopened.$destroy()

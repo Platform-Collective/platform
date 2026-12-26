@@ -144,40 +144,23 @@ test.each([false, true])('discards a failed or rejected confirmation (retry: %s)
   }
 })
 
-test('hashes the original file once and aborts that hash on cancel', async () => {
+test('finishes a Drive-style upload without hashing its contents', async () => {
+  jest.useFakeTimers()
   jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('file-id')
-  const uploadFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
-  const deleteFile = jest.fn(async () => {})
-  mockStorage(uploadFile, deleteFile)
-  let entered = (): void => {}
-  const hashing = new Promise<void>((resolve) => {
-    entered = resolve
-  })
-  jest.mocked(calculateContentSha256).mockImplementationOnce(async (_file, signal) => {
-    entered()
-    return await new Promise<string>((_resolve, reject) => {
-      signal?.addEventListener(
-        'abort',
-        () => {
-          reject(new DOMException('Aborted', 'AbortError'))
-        },
-        { once: true }
-      )
-    })
-  })
+  const storeFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
+  mockStorage(storeFile, jest.fn(async () => {}))
   const file = new File(['content'], 'file.txt', { type: 'text/plain' })
   const onFileUploaded = jest.fn(async () => {})
-  const pending = uploadFiles([file], { onFileUploaded })
-  await hashing
 
-  jest.mocked(trackUpload).mock.calls[0][0].files.get('file-id')?.cancel?.()
-  await pending
+  try {
+    await uploadFiles([file], { onFileUploaded })
 
-  expect(calculateContentSha256).toHaveBeenCalledTimes(1)
-  expect(calculateContentSha256).toHaveBeenCalledWith(file, expect.objectContaining({ aborted: true }))
-  expect(uploadFile.mock.calls[0][3]).not.toBe(file)
-  expect(onFileUploaded).not.toHaveBeenCalled()
-  expect(deleteFile).toHaveBeenCalledWith('workspace', 'workspace', 'file-id')
+    expect(onFileUploaded).toHaveBeenCalledTimes(1)
+    expect(calculateContentSha256).not.toHaveBeenCalled()
+  } finally {
+    jest.runOnlyPendingTimers()
+    jest.useRealTimers()
+  }
 })
 
 test('cancels a queued file without touching the file already being uploaded', async () => {
