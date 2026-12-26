@@ -26,7 +26,11 @@ import {
   relativePositionToAbsolutePosition,
   ySyncPluginKey
 } from 'y-prosemirror'
-import { createAbsolutePositionFromRelativePosition, createRelativePositionFromTypeIndex, type RelativePosition } from 'yjs'
+import {
+  createAbsolutePositionFromRelativePosition,
+  createRelativePositionFromTypeIndex,
+  type RelativePosition
+} from 'yjs'
 
 import { getChangedRange } from '../collaboration'
 import { type FileAttachFunction } from '../types'
@@ -263,7 +267,9 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
           apply (tr, anchors, oldState) {
             const update = tr.getMeta(inlineImageKey) as InlineImageUpdate | undefined
             if (!tr.docChanged && update === undefined) return anchors
-            const sync = tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean, isUndoRedoOperation?: boolean } | undefined
+            const sync = tr.getMeta(ySyncPluginKey) as
+              | { isChangeOrigin?: boolean, isUndoRedoOperation?: boolean }
+              | undefined
             const binding = sync?.isChangeOrigin === true ? getBinding(oldState) : undefined
             const undone =
               sync?.isUndoRedoOperation === true &&
@@ -280,9 +286,12 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
                 // Yjs replaces the entire ProseMirror document for peer edits.
                 if (undone !== null && anchor.position >= undone.from && anchor.position <= undone.to) continue
                 const relative = relativeAnchors.get(anchor.id)
-                position = relative !== undefined
-                  ? resolveRemoteAnchor(binding, relative)
-                  : (oldState.doc.textContent === '' ? anchor.position : null)
+                position =
+                  relative !== undefined
+                    ? resolveRemoteAnchor(binding, relative)
+                    : oldState.doc.textContent === ''
+                      ? anchor.position
+                      : null
               } else {
                 // If adjacent images share an anchor, keep their original order as each upload completes.
                 const assoc = anchor.position === finished?.position ? (anchor.id < finished.id ? -1 : 1) : anchor.assoc
@@ -307,17 +316,29 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
         props: {
           decorations (state) {
             const anchors = inlineImageKey.getState(state) ?? []
-            return DecorationSet.create(state.doc, anchors.map(({ id, position }) =>
-              Decoration.widget(position, () => {
-                const label = document.createElement('span')
-                label.textContent = '[Uploading image …]'
-                return label
-              }, { key: String(id), side: id })
-            ))
+            return DecorationSet.create(
+              state.doc,
+              anchors.map(({ id, position }) =>
+                Decoration.widget(
+                  position,
+                  () => {
+                    const label = document.createElement('span')
+                    label.textContent = '[Uploading image …]'
+                    return label
+                  },
+                  { key: String(id), side: id }
+                )
+              )
+            )
           },
           handlePaste (view, event, slice) {
             if (attachFile !== undefined && containsDataImage(slice)) {
-              if (insertPastedImages(view, view.state.tr.replaceSelection(slice).setMeta('paste', true).setMeta('uiEvent', 'paste'))) {
+              if (
+                insertPastedImages(
+                  view,
+                  view.state.tr.replaceSelection(slice).setMeta('paste', true).setMeta('uiEvent', 'paste')
+                )
+              ) {
                 return true
               }
             }
@@ -338,7 +359,12 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
               const location = view.posAtCoords({ left: event.x, top: event.y })
               if (location !== null) {
                 const position = dropPoint(view.state.doc, location.pos, slice) ?? location.pos
-                if (insertPastedImages(view, view.state.tr.replaceRange(position, position, slice).setMeta('uiEvent', 'drop'))) {
+                if (
+                  insertPastedImages(
+                    view,
+                    view.state.tr.replaceRange(position, position, slice).setMeta('uiEvent', 'drop')
+                  )
+                ) {
                   return true
                 }
               }

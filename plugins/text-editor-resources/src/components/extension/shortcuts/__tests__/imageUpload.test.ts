@@ -156,7 +156,10 @@ describe('ImageUploadExtension pasted inline images', () => {
   it.each(['cancel', 'error'] as const)('preserves edits and the other image on %s', async (outcome) => {
     const first = pendingUpload()
     const second = pendingUpload()
-    const attachFile: FileAttachFunction = jest.fn().mockReturnValueOnce(first.result).mockReturnValueOnce(second.result)
+    const attachFile: FileAttachFunction = jest
+      .fn()
+      .mockReturnValueOnce(first.result)
+      .mockReturnValueOnce(second.result)
     const view = makeView([imageUploadPlugin(attachFile), history()])
     try {
       paste(view, `<p><strong>Before</strong>${image}between${image}after</p>`)
@@ -185,7 +188,10 @@ describe('ImageUploadExtension pasted inline images', () => {
   it('keeps adjacent images in paste order when the second upload finishes first', async () => {
     const first = pendingUpload()
     const second = pendingUpload()
-    const attachFile: FileAttachFunction = jest.fn().mockReturnValueOnce(first.result).mockReturnValueOnce(second.result)
+    const attachFile: FileAttachFunction = jest
+      .fn()
+      .mockReturnValueOnce(first.result)
+      .mockReturnValueOnce(second.result)
     const view = makeView([imageUploadPlugin(attachFile), history()])
     try {
       paste(view, `<p>Before${image}${image}after</p>`)
@@ -260,7 +266,10 @@ describe('ImageUploadExtension pasted inline images', () => {
     peerDoc.on('update', (update: Uint8Array) => {
       applyUpdate(localDoc, update, peerDoc)
     })
-    const local = makeView([ySyncPlugin(localDoc.getXmlFragment('document')), imageUploadPlugin(async () => await pending.result)])
+    const local = makeView([
+      ySyncPlugin(localDoc.getXmlFragment('document')),
+      imageUploadPlugin(async () => await pending.result)
+    ])
     const peer = makeView([ySyncPlugin(peerDoc.getXmlFragment('document'))])
     try {
       paste(local, `<p><strong>Before</strong>${image}after</p>`)
@@ -276,7 +285,9 @@ describe('ImageUploadExtension pasted inline images', () => {
       expect(local.state.doc.textContent).toBe('start Beforepeer after')
       expect(peer.state.doc.eq(local.state.doc)).toBe(true)
       expect(local.dom.textContent).toBe('start Beforepeer after')
-      expect(local.dom.querySelector('img')?.getAttribute('src')).toBe(outcome === 'attach' ? '/files/attached' : undefined)
+      expect(local.dom.querySelector('img')?.getAttribute('src')).toBe(
+        outcome === 'attach' ? '/files/attached' : undefined
+      )
       if (outcome === 'attach') {
         expect(local.state.doc.nodeAt(1 + 'start Before'.length)?.type.name).toBe('image')
       }
