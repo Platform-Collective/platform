@@ -113,6 +113,12 @@ const workspace = {
   name: 'workspace',
   label: 'setting:string:Workspace' as IntlString
 } as unknown as SettingsCategory
+const notifications = {
+  ...profile,
+  _id: 'setting:category:Notifications',
+  name: 'notifications',
+  label: 'setting:string:Notifications' as IntlString
+} as unknown as SettingsCategory
 
 interface PendingTranslation {
   key: IntlString
@@ -122,6 +128,7 @@ interface PendingTranslation {
 
 let pending: PendingTranslation[] = []
 let settings: Settings | undefined
+let updateSettings: ((categories: SettingsCategory[]) => void) | undefined
 
 async function resolveTranslations (language: string, labels: ReadonlyMap<IntlString, string>): Promise<void> {
   const requests = pending.filter((entry) => entry.language === language)
@@ -143,6 +150,7 @@ async function setSearch (value: string): Promise<void> {
 
 beforeEach(() => {
   pending = []
+  updateSettings = undefined
   jest.clearAllMocks()
   jest.requireMock('@hcengineering/theme').themeStore.set({ language: 'en' })
   jest.mocked(queryWorkspaceCategories).mockImplementation((onResult) => {
@@ -151,6 +159,7 @@ beforeEach(() => {
   jest.mocked(createQuery).mockReturnValue({
     query: jest.fn(
       (_class: string, _query: Record<string, unknown>, onResult: (categories: SettingsCategory[]) => void) => {
+        updateSettings = onResult
         onResult([profile])
       }
     ),
@@ -193,4 +202,24 @@ it('ignores translations from an older language request', async () => {
 
   expect(document.querySelector('[data-label="setting:string:Profile"]')).not.toBeNull()
   expect(document.querySelector('[role="status"]')).toBeNull()
+})
+
+it('keeps search results filtered while labels reload after a category update', async () => {
+  settings = new Settings({ target: document.body })
+  await resolveTranslations('en', new Map([[profile.label, 'Profile']]))
+  await setSearch('profile')
+
+  if (updateSettings === undefined) throw new Error('Missing settings category update callback')
+  updateSettings([profile, notifications])
+  await tick()
+
+  expect(document.querySelector('[data-label="setting:string:Profile"]')).not.toBeNull()
+  expect(document.querySelector('[data-label="setting:string:Notifications"]')).toBeNull()
+
+  await resolveTranslations('en', new Map([[notifications.label, 'Notifications']]))
+  expect(document.querySelector('[data-label="setting:string:Notifications"]')).toBeNull()
+
+  await setSearch('notifications')
+  expect(document.querySelector('[data-label="setting:string:Profile"]')).toBeNull()
+  expect(document.querySelector('[data-label="setting:string:Notifications"]')).not.toBeNull()
 })

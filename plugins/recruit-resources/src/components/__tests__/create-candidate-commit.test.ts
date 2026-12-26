@@ -4,6 +4,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { runInNewContext } from 'vm'
 import * as ts from 'typescript'
+import { PlatformError, Severity, Status } from '@hcengineering/platform'
 
 const source = readFileSync(join(__dirname, '..', 'CreateCandidate.svelte'), 'utf8')
 const script = source.match(/<script lang="ts">([\s\S]*?)<\/script>/)?.[1]
@@ -24,23 +25,32 @@ function createForm (commit: jest.Mock): {
   reset: jest.Mock
 } {
   const notify = jest.fn()
-  const removeDraft = jest.fn()
+  const removeDraft = jest.fn(() => true)
   const dispatch = jest.fn()
   const reset = jest.fn()
-  const ops = { createDoc: jest.fn(), createMixin: jest.fn(), addCollection: jest.fn(), commit }
+  const ops: any = { createDoc: jest.fn(), createMixin: jest.fn(), addCollection: jest.fn(), commit }
+  ops.notMatch = () => ops
   const module = { exports: {} }
   runInNewContext(code, {
     module,
-    generateId: () => 'talent-id',
+    PlatformError,
+    Severity,
+    Status,
+    draftComparer: () => () => true,
+    getClientWithTxErrors: () => ({ apply: () => ops }),
     combineName: () => 'Doe,Jane',
     formatName: () => 'Jane Doe',
-    object: { firstName: 'Jane', lastName: 'Doe', channels: [], skills: [] },
+    object: { _id: 'talent-id', firstName: 'Jane', lastName: 'Doe', channels: [], skills: [] },
     avatarEditor: { createAvatar: async () => ({ avatarType: 'color' }) },
     AvatarType: { COLOR: 'color' },
     hierarchy: { findAttribute: () => undefined },
-    client: { apply: () => ops, findAll: async () => [] },
+    client: { findAll: async () => [] },
     contact: { class: { Person: 'person' }, space: { Contacts: 'contacts' } },
-    recruit: { mixin: { Candidate: 'candidate' }, string: { TalentCreated: 'Talent created' } },
+    recruit: {
+      mixin: { Candidate: 'candidate' },
+      status: { TalentAlreadySaved: 'already saved' },
+      string: { TalentCreated: 'Talent created' }
+    },
     tags: { class: { TagCategory: 'category', TagElement: 'tag' } },
     getCandidateIdentifier: (id: string) => id,
     Analytics: { handleEvent: jest.fn() },
@@ -50,7 +60,7 @@ function createForm (commit: jest.Mock): {
     translate: async (text: string) => text,
     $themeStore: { language: 'en' },
     CandidateCreatedNotification: 'notification-component',
-    draftController: { remove: removeDraft },
+    draftController: { get: jest.fn(), removeIfUnchanged: removeDraft },
     dispatch,
     resetObject: reset
   })
@@ -60,7 +70,7 @@ function createForm (commit: jest.Mock): {
 describe('CreateCandidate commit result', () => {
   it('keeps the draft and form open without a success notification when the batch is rejected', async () => {
     const { save, notify, removeDraft, dispatch, reset } = createForm(jest.fn().mockResolvedValue({ result: false }))
-    await save()
+    await expect(save()).rejects.toThrow('already saved')
     expect(notify).not.toHaveBeenCalled()
     expect(removeDraft).not.toHaveBeenCalled()
     expect(dispatch).not.toHaveBeenCalled()
