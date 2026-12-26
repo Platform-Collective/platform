@@ -205,6 +205,12 @@
     dispatch('row-focus', object)
   }
 
+  // `mouseover` also comes from every element inside the row; the row that has the focus needs no other update.
+  const handleRowHovered = (object: Doc): void => {
+    if ($focusStore.focus === object && $focusStore.provider === listProvider) return
+    handleRowFocused(object)
+  }
+
   $: limited = limitGroup(items, limit)
 
   $: selectedObjectIdsSet = new Set<Ref<Doc>>(selectedObjectIds.map((it) => it._id))
@@ -637,10 +643,7 @@
                 }}
                 on:focus={() => {}}
                 on:mouseover={mouseAttractor(() => {
-                  handleRowFocused(docObject)
-                })}
-                on:mouseenter={mouseAttractor(() => {
-                  handleRowFocused(docObject)
+                  handleRowHovered(docObject)
                 })}
                 {props}
                 {compactMode}

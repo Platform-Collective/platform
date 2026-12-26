@@ -153,25 +153,77 @@ export function tableToCSV (tableId: string, separator = ','): string {
   return csv.join('\n')
 }
 
-let attractorMx: number | undefined
-let attractorMy: number | undefined
+interface PointerPosition {
+  x: number
+  y: number
+}
+
+// Where the pointer was at its last move. An event at this place comes from content that moved under it.
+let pointer: PointerPosition | undefined
+// The element that came under the pointer before the pointer had moved far enough.
+let waitingHover: (PointerPosition & { node: Node, op: () => void, diff: number }) | undefined
+// The element that was served last, and where: its other enter events of the same move are repeats.
+let servedHover: (PointerPosition & { node: EventTarget | null }) | undefined
+// The wheel moves the content for the pointer: the element that comes under it is meant, as with a move.
+let scrolledByWheel = false
+
+function movedFrom (from: PointerPosition, evt: MouseEvent, diff: number): boolean {
+  return Math.hypot(evt.screenX - from.x, evt.screenY - from.y) > diff
+}
+
+function trackPointer (evt: MouseEvent): void {
+  pointer = { x: evt.screenX, y: evt.screenY }
+  const waiting = waitingHover
+  if (waiting === undefined) return
+  if (!(evt.target instanceof Node) || !waiting.node.contains(evt.target)) {
+    waitingHover = undefined
+  } else if (movedFrom(waiting, evt, waiting.diff)) {
+    waitingHover = undefined
+    servedHover = { node: waiting.node, x: evt.screenX, y: evt.screenY }
+    waiting.op()
+  }
+}
+
+// From the start of the page: the first element that the pointer enters needs the place before it, too.
+if (typeof window !== 'undefined') {
+  const options = { capture: true, passive: true }
+  window.addEventListener('mousemove', trackPointer, options)
+  window.addEventListener(
+    'wheel',
+    () => {
+      scrolledByWheel = true
+    },
+    options
+  )
+  for (const event of ['keydown', 'mousedown']) {
+    window.addEventListener(
+      event,
+      () => {
+        scrolledByWheel = false
+      },
+      options
+    )
+  }
+}
 
 /**
- * perform mouse movement checks and call method if they was
+ * Wraps a handler of `mouseover` or `mouseenter`, so that it runs when the pointer moves onto the element, and not
+ * when the element comes under a resting pointer, for example while the keyboard scrolls a list. In that case it
+ * runs as soon as the pointer moves by more than `diff` pixels inside the element. Content that the wheel moves
+ * under the pointer counts as a move.
  */
 export function mouseAttractor (op: () => void, diff = 2): (evt: MouseEvent) => void {
   return (evt: MouseEvent) => {
-    if (attractorMy !== undefined && attractorMx !== undefined) {
-      const dx = evt.screenX - attractorMx
-      const dy = evt.screenY - attractorMy
-      if (Math.sqrt(dx * dx + dy * dy) > diff) {
-        op()
-        attractorMx = undefined
-        attractorMy = undefined
-      }
-    } else {
-      attractorMx = evt.screenX
-      attractorMy = evt.screenY
+    const { currentTarget, screenX: x, screenY: y } = evt
+    if (servedHover !== undefined && servedHover.node === currentTarget && !movedFrom(servedHover, evt, 0)) return
+    // `mouseover` comes before the `mousemove` of the same move, so `pointer` still holds the place before it.
+    const from = waitingHover ?? pointer ?? { x, y }
+    if (scrolledByWheel || movedFrom(from, evt, diff)) {
+      waitingHover = undefined
+      servedHover = { node: currentTarget, x, y }
+      op()
+    } else if (currentTarget instanceof Node) {
+      waitingHover = { node: currentTarget, op, diff, x: from.x, y: from.y }
     }
   }
 }
