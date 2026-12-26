@@ -21,6 +21,7 @@
     "Talent": "Talent",
     "TalentCreateLabel": "Talent",
     "CreateTalent": "Nový talent",
+    "TalentCreated": "Talent vytvořen",
     "CreateTalentDialogClose": "Chcete zavřít toto dialogové okno?",
     "CreateTalentDialogCloseNote": "Všechny změny budou ztraceny",
     "ResumeDraft": "Obnovit koncept",
@@ -130,6 +131,7 @@
   "status": {
     "ApplicationExists": "Přihláška již existuje",
     "TalentRequired": "Vyberte talent",
+    "TalentAlreadySaved": "Z tohoto konceptu již byl uložen talent. Otevřete talent a zkontrolujte ho, poté koncept zahoďte.",
     "VacancyRequired": "Vyberte pozici"
   }
 }

@@ -21,6 +21,7 @@
     "Talent": "人材",
     "TalentCreateLabel": "人材",
     "CreateTalent": "新規人材",
+    "TalentCreated": "人材を作成しました",
     "CreateTalentDialogClose": "このダイアログを閉じますか？",
     "CreateTalentDialogCloseNote": "すべての変更は失われます",
     "ResumeDraft": "履歴書の下書き",
@@ -127,6 +128,7 @@
   "status": {
     "ApplicationExists": "応募はすでに存在します",
     "TalentRequired": "人材を選択してください",
+    "TalentAlreadySaved": "この下書きからは既に人材が保存されています。人材を開いて確認してから、下書きを破棄してください。",
     "VacancyRequired": "求人を選択してください"
   }
 }

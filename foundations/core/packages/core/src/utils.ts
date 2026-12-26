@@ -51,7 +51,7 @@ import core from './component'
 import { type Hierarchy } from './hierarchy'
 import { type TxOperations } from './operations'
 import { isPredicate } from './predicate'
-import { type Branding, type BrandingMap } from './server'
+import { type Branding, type BrandingMap, type BrandingTheme } from './server'
 import { type DocumentQuery, type FindResult } from './storage'
 import { DOMAIN_TX, type Tx, type TxCreateDoc, type TxCUD, TxProcessor, type TxUpdateDoc } from './tx'
 
@@ -808,6 +808,14 @@ export function getBranding (brandings: BrandingMap, key: string | undefined): B
   return Object.values(brandings).find((branding) => branding.key === key) ?? null
 }
 
+export function resolveBrandingTheme (
+  themes: BrandingTheme[] | undefined,
+  selected: string | null | undefined
+): BrandingTheme | undefined {
+  if (selected == null || selected === '') return undefined
+  return themes?.find((theme) => theme.id === selected)
+}
+
 export function fillConfiguration (systemTx: Tx[], configs: Map<Ref<PluginConfiguration>, PluginConfiguration>): void {
   for (const t of systemTx) {
     if (t._class === core.class.TxCreateDoc) {
@@ -992,7 +1000,16 @@ export function unique<T> (arr: T[]): T[] {
 export function uniqueNotEmpty<T extends NonNullable<unknown>> (arr: Array<T | undefined | null>): T[] {
   return unique(arr).filter(notEmpty)
 }
-export { platformNow, platformNowDiff } from '@hcengineering/measurements'
+export {
+  platformNow,
+  platformNowDiff,
+  logReplacer,
+  redactUrl,
+  safeHttpLogFormat,
+  safeLogStringify,
+  sanitizeForLog,
+  sanitizeLogFields
+} from '@hcengineering/measurements'
 
 export interface PermissionsGrant {
   spaces?: Ref<Space>[]

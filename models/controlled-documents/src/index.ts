@@ -27,6 +27,7 @@ import documentsPlugin, {
   type DocumentRequest
 } from '@hcengineering/controlled-documents'
 import exportPlugin from '@hcengineering/export'
+import gifPlugin from '@hcengineering/gif'
 import { type Builder } from '@hcengineering/model'
 import chunter from '@hcengineering/model-chunter'
 import core from '@hcengineering/model-core'
@@ -1191,6 +1192,15 @@ export function defineNotifications (builder: Builder): void {
     ofClass: documents.class.DocumentComment,
     components: { input: { component: chunter.component.ChatMessageInput } }
   })
+
+  // Controlled documents are formal records: the comment input keeps the plain emoji picker.
+  for (const _class of [
+    documents.class.DocumentCategory,
+    documents.class.ControlledDocument,
+    documents.class.DocumentComment
+  ]) {
+    builder.mixin(_class, core.class.Class, gifPlugin.mixin.ClassGifSettings, { allowGifs: false })
+  }
 
   builder.createDoc<ClassCollaborators<Document>>(core.class.ClassCollaborators, core.space.Model, {
     attachedTo: documents.class.Document,

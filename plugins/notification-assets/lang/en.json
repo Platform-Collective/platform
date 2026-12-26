@@ -20,6 +20,7 @@
     "AddedRemoved": "Added/removed",
     "YouAddedCollaborators": "You have been added to collaborators",
     "YouRemovedCollaborators": "You have been removed from collaborators",
+    "ReactedToYourMessage": "reacted to your message",
     "YouHaveJoinedTheConversation": "You have joined the conversation",
     "ChangeCollaborators": "changed collaborators",
     "Activity": "Activity",
@@ -42,6 +43,8 @@
     "MarkUnreadAll": "Mark all as unread",
     "ArchiveAllConfirmationTitle": "Archive all notifications?",
     "ArchiveAllConfirmationMessage": "Are you sure you want to archive all notifications? This operation cannot be undone.",
+    "ArchiveFilteredConfirmationTitle": "Archive {count, plural, one {# conversation} other {# conversations}}?",
+    "ArchiveFilteredConfirmationMessage": "All notifications in the conversations shown by the current filter will be archived, including read ones. Other conversations are not affected. This operation cannot be undone.",
     "StarDocument": "Star document",
     "UnstarDocument": "Unstar document",
     "Unsubscribe": "Unsubscribe",
@@ -67,11 +70,14 @@
     "PushSubscribeError": "Could not subscribe to push notifications. Please try again.",
     "PushSubscribeErrorPermissionDenied": "Notification permission was denied. Allow notifications for this site in your browser settings.",
     "PushSubscribeErrorNetwork": "Could not reach the push service. Check your connection and try again.",
+    "PushSubscribeErrorBrowserBrave": "Brave couldn’t complete push setup. In Brave on desktop, go to Settings → Privacy and security to check “Use Google services for push messaging”. If it’s off, turn it on, restart Brave, and try again. If the option is missing or already on, check your internet connection and try again.",
     "PushSubscribeErrorNotSupported": "Push notifications are not supported by this browser.",
     "PushOnDesktop": "Not available in the desktop app",
     "AlreadySubscribed": "This browser is already subscribed",
     "PushNotConfigured": "Push notifications are not configured on this server",
     "PushNotSupported": "Not supported by this browser",
-    "PushDenied": "Notifications are blocked in browser settings"
+    "PushDenied": "Notifications are blocked in browser settings",
+    "WorkspaceDefaults": "Workspace defaults",
+    "WorkspaceDefaultsDescription": "These settings apply to all users of the workspace who have not changed them themselves. Users can still override them in their own settings. Users who changed a notification in their own settings before keep their own value for it."
   }
 }

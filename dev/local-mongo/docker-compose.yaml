@@ -39,8 +39,11 @@ services:
       - ../branding.json:/var/cfg/branding.json
     environment:
       - ACCOUNT_PORT=3000
-      - SERVER_SECRET=secret
-      - MONGO_URL=mongodb://huly.local:27017?compressors=snappy
+      - SERVER_SECRET=dev-only-token-secret-change-before-deployment
+      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
+      - DB_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
+      - OLD_ACCOUNTS_URL=${OLD_ACCOUNTS_URL:-${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}}
+      - PROCEED_V7_MONGO=${PROCEED_V7_MONGO:-true}
       - TRANSACTOR_URL=ws://transactor:3333;ws://localhost:3333
       - MAIL_URL=
       - STORAGE_CONFIG=${STORAGE_CONFIG}
@@ -61,10 +64,10 @@ services:
       - 3078:3078
     environment:
       - COLLABORATOR_PORT=3078
-      - SECRET=secret
+      - SECRET=dev-only-token-secret-change-before-deployment
       - ACCOUNTS_URL=http://account:3000
       - UPLOAD_URL=/files
-      - MONGO_URL=mongodb://huly.local:27017?compressors=snappy
+      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
       - 'MONGO_OPTIONS={"appName":"collaborator","maxPoolSize":2}'
       - STORAGE_CONFIG=${STORAGE_CONFIG}
     restart: unless-stopped
@@ -81,8 +84,8 @@ services:
     environment:
       - UV_THREADPOOL_SIZE=10
       - SERVER_PORT=8080
-      - SERVER_SECRET=secret
-      - MONGO_URL=mongodb://huly.local:27017?compressors=snappy
+      - SERVER_SECRET=dev-only-token-secret-change-before-deployment
+      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
       - 'MONGO_OPTIONS={"appName":"front","maxPoolSize":1}'
       - ACCOUNTS_URL=http://localhost:3000
       - UPLOAD_URL=/files
@@ -117,9 +120,9 @@ services:
       # - UWS_HTTP_MAX_HEADERS_SIZE="32768"
       - UV_THREADPOOL_SIZE=10
       - SERVER_PORT=3333
-      - SERVER_SECRET=secret
+      - SERVER_SECRET=dev-only-token-secret-change-before-deployment
       - ENABLE_COMPRESSION=true
-      - MONGO_URL=mongodb://huly.local:27017?compressors=snappy
+      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
       - 'MONGO_OPTIONS={"appName": "transactor", "maxPoolSize": 10}'
       - METRICS_CONSOLE=false
       - METRICS_FILE=metrics.txt
@@ -149,8 +152,8 @@ services:
     ports:
       - 4005:4005
     environment:
-      - SECRET=secret
-      - MONGO_URL=mongodb://huly.local:27017?compressors=snappy
+      - SECRET=dev-only-token-secret-change-before-deployment
+      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
       - 'MONGO_OPTIONS={"appName":"print","maxPoolSize":1}'
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - FRONT_URL=http://huly.local:8087
@@ -167,8 +170,8 @@ services:
       - ../../services/sign/pod-sign/debug/certificate.p12:/var/cfg/certificate.p12
       - ../../services/sign/pod-sign/debug/branding.json:/var/cfg/branding.json
     environment:
-      - SECRET=secret
-      - MONGO_URL=mongodb://huly.local:27017
+      - SECRET=dev-only-token-secret-change-before-deployment
+      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
       - 'MONGO_OPTIONS={"appName":"sign","maxPoolSize":1}'
       - MINIO_ENDPOINT=minio
       - MINIO_ACCESS_KEY=minioadmin
@@ -181,28 +184,28 @@ services:
       resources:
         limits:
           memory: 300M
-#  analytics:
-#    image: platformcollective/analytics-collector
-#    restart: unless-stopped
-#    ports:
-#      - 4007:4007
-#    environment:
-#      - SECRET=secret
-#      - PORT=4007
-#      - MONGO_URL=mongodb://huly.local:27017
-#      - 'MONGO_OPTIONS={"appName":"analytics","maxPoolSize":1}'
-#      - SERVICE_ID=analytics-collector-service
-#      - ACCOUNTS_URL=http://account:3000
-#    deploy:
-#      resources:
-#        limits:
-#          memory: 300M
+  #  analytics:
+  #    image: platformcollective/analytics-collector
+  #    restart: unless-stopped
+  #    ports:
+  #      - 4007:4007
+  #    environment:
+  #      - SECRET=dev-only-token-secret-change-before-deployment
+  #      - PORT=4007
+  #      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
+  #      - 'MONGO_OPTIONS={"appName":"analytics","maxPoolSize":1}'
+  #      - SERVICE_ID=analytics-collector-service
+  #      - ACCOUNTS_URL=http://account:3000
+  #    deploy:
+  #      resources:
+  #        limits:
+  #          memory: 300M
   aiBot:
     image: platformcollective/ai-bot
     restart: unless-stopped
     environment:
-      - SERVER_SECRET=secret
-      - MONGO_URL=mongodb://huly.local:27017
+      - SERVER_SECRET=dev-only-token-secret-change-before-deployment
+      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
       - ACCOUNTS_URL=http://account:3000
       - FIRST_NAME=Jolie
       - LAST_NAME=AI
@@ -219,9 +222,9 @@ services:
 #    environment:
 #      - PORT=4020
 #      - BOT_TOKEN=token
-#      - MONGO_URL=mongodb://huly.local:27017
+#      - MONGO_URL=${LOCAL_MONGO_URL:-mongodb://huly.local:27017/?compressors=snappy&directConnection=true}
 #      - MONGO_DB=telegram-bot
-#      - SECRET=secret
+#      - SECRET=dev-only-token-secret-change-before-deployment
 #      - DOMAIN=domain
 #      - ACCOUNTS_URL=http://account:3000
 #      - SERVICE_ID=telegram-bot-service

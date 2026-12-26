@@ -21,6 +21,7 @@
     "Talent": "Talent",
     "TalentCreateLabel": "Talent",
     "CreateTalent": "Nowy talent",
+    "TalentCreated": "Talent utworzony",
     "CreateTalentDialogClose": "Czy chcesz zamknąć to okno?",
     "CreateTalentDialogCloseNote": "Wszystkie zmiany zostaną utracone",
     "ResumeDraft": "Szkic CV",
@@ -130,6 +131,7 @@
   "status": {
     "ApplicationExists": "Aplikacja już istnieje",
     "TalentRequired": "Wybierz talent",
+    "TalentAlreadySaved": "Z tego szkicu zapisano już talent. Otwórz talent i sprawdź go, a następnie odrzuć szkic.",
     "VacancyRequired": "Wybierz wolne stanowisko"
   }
 }

@@ -21,6 +21,7 @@
         "Talent": "인재",
         "TalentCreateLabel": "인재",
         "CreateTalent": "새 인재",
+        "TalentCreated": "인재가 생성되었습니다",
         "CreateTalentDialogClose": "이 대화 상자를 닫으시겠습니까?",
         "CreateTalentDialogCloseNote": "모든 변경 사항이 사라집니다",
         "ResumeDraft": "이력서 초안",
@@ -127,6 +128,7 @@
     "status": {
         "ApplicationExists": "이미 존재하는 지원입니다",
         "TalentRequired": "인재를 선택하세요",
+        "TalentAlreadySaved": "이 초안으로 이미 인재가 저장되었습니다. 인재를 열어 확인한 다음 초안을 삭제하세요.",
         "VacancyRequired": "채용 공고를 선택하세요"
     }
 }

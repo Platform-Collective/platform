@@ -21,6 +21,7 @@
     "Talent": "Yetenek",
     "TalentCreateLabel": "Yetenek",
     "CreateTalent": "Yeni Yetenek",
+    "TalentCreated": "Yetenek oluşturuldu",
     "CreateTalentDialogClose": "Bu diyalogu kapatmak istiyor musunuz?",
     "CreateTalentDialogCloseNote": "Tüm değişiklikler kaybolacak",
     "ResumeDraft": "Özgeçmiş taslağı",
@@ -127,6 +128,7 @@
   "status": {
     "ApplicationExists": "Başvuru zaten mevcut",
     "TalentRequired": "Lütfen yetenek seçin",
+    "TalentAlreadySaved": "Bu taslaktan zaten bir yetenek kaydedildi. Yeteneği açıp kontrol edin, ardından taslağı silin.",
     "VacancyRequired": "Lütfen ilan seçin"
   }
 }

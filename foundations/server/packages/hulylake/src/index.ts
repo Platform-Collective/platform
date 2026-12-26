@@ -23,7 +23,6 @@ import core, {
   withContext
 } from '@hcengineering/core'
 import { type HulylakeClient, type PutOptions, getClient } from '@hcengineering/hulylake-client'
-import { getMetadata } from '@hcengineering/platform'
 import {
   type BlobStorageIterator,
   type BucketInfo,
@@ -32,7 +31,7 @@ import {
   type StorageConfiguration,
   type UploadedObjectInfo
 } from '@hcengineering/server-core'
-import serverToken, { generateToken } from '@hcengineering/server-token'
+import { generateToken } from '@hcengineering/server-token'
 import { Readable } from 'stream'
 import { NotFoundError } from './error'
 
@@ -73,10 +72,6 @@ export class HulylakeService implements StorageAdapter {
     readonly cfg: HulylakeConfig,
     readonly options: HulylakeClientOptions = {}
   ) {
-    const secret = getMetadata(serverToken.metadata.Secret)
-    if (secret === undefined) {
-      console.warn('Server secret not set, hulylake storage adapter initialized with default secret')
-    }
     const token = generateToken(systemAccountUuid, undefined)
     this.client = createHulylakeClient(cfg, token)
     this.retryCount = options.retryCount ?? 5

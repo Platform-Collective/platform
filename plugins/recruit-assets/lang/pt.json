@@ -21,6 +21,7 @@
     "Talent": "Talento",
     "TalentCreateLabel": "Talento",
     "CreateTalent": "Novo talento",
+    "TalentCreated": "Talento criado",
     "CreateTalentDialogClose": "Deseja fechar esta caixa de diálogo?",
     "CreateTalentDialogCloseNote": "Todas as alterações serão perdidas",
     "ResumeDraft": "Rascunho do currículo",
@@ -127,6 +128,7 @@
   "status": {
     "ApplicationExists": "A candidatura já existe",
     "TalentRequired": "Selecione um talento",
+    "TalentAlreadySaved": "Já foi guardado um talento a partir deste rascunho. Abra o talento e verifique-o; depois, elimine o rascunho.",
     "VacancyRequired": "Selecione uma vaga"
   }
 }

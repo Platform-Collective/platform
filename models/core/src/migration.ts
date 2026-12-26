@@ -981,6 +981,14 @@ export const coreOperation: MigrateOperation = {
         func: async (client) => {
           await client.fullReindex()
         }
+      },
+      {
+        // Elastic index v3 uses the word_delimiter_graph analyzer; repopulate the new index.
+        state: 'reindex-after-word-delimiter-analyzer',
+        mode: 'upgrade',
+        func: async (client) => {
+          await client.fullReindex()
+        }
       }
       // ,
       // {
@@ -1036,6 +1044,6 @@ async function retry<T> (retries: number, op: () => Promise<T>): Promise<T> {
 async function cleanOldModel (client: MigrationClient): Promise<void> {
   await client.deleteMany(DOMAIN_MODEL_TX, {
     modifiedBy: core.account.System,
-    objectClass: { $nin: ['core:class:Account', 'contact:class:PersonAccount'] }
+    objectClass: { $nin: ['core:class:Account', 'contact:class:PersonAccount', null] }
   })
 }

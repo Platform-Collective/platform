@@ -30,6 +30,7 @@ export default mergeIds(recruitId, recruit, {
   status: {
     ApplicationExists: '' as StatusCode,
     TalentRequired: '' as StatusCode,
+    TalentAlreadySaved: '' as StatusCode,
     VacancyRequired: '' as StatusCode
   },
   string: {
@@ -52,6 +53,7 @@ export default mergeIds(recruitId, recruit, {
     SelectVacancy: '' as IntlString,
     TalentCreateLabel: '' as IntlString,
     CreateTalent: '' as IntlString,
+    TalentCreated: '' as IntlString,
     CreateTalentDialogClose: '' as IntlString,
     CreateTalentDialogCloseNote: '' as IntlString,
     ResumeDraft: '' as IntlString,

@@ -21,6 +21,7 @@
     ChannelProvider,
     combineName,
     findContacts,
+    formatName,
     Person
   } from '@hcengineering/contact'
   import { ChannelsDropdown, EditableAvatar, PersonPresenter } from '@hcengineering/contact-resources'
@@ -39,14 +40,23 @@
     type Blob,
     type PersonId
   } from '@hcengineering/core'
-  import { getMetadata, getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
+  import platform, {
+    getMetadata,
+    getResource,
+    PlatformError,
+    setPlatformStatus,
+    Severity,
+    Status,
+    translate,
+    unknownError
+  } from '@hcengineering/platform'
   import presentation, {
     Card,
     createQuery,
-    deleteFile,
     DraftController,
     FilePreviewPopup,
     getClient,
+    getClientWithTxErrors,
     InlineAttributeBar,
     KeyedAttribute,
     MessageBox,
@@ -56,6 +66,7 @@
   import { recognizeDocument } from '@hcengineering/rekoni'
   import tags, { findTagCategory, TagElement, TagReference } from '@hcengineering/tags'
   import {
+    addNotification,
     Button,
     Component,
     createFocusManager,
@@ -69,11 +80,13 @@
     MiniToggle,
     showPopup,
     Spinner,
-    ActionIcon
+    ActionIcon,
+    themeStore
   } from '@hcengineering/ui'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import recruit from '../plugin'
   import { getCandidateIdentifier } from '../utils'
+  import CandidateCreatedNotification from './CandidateCreatedNotification.svelte'
   import YesNo from './YesNo.svelte'
   import IconShuffle from './icons/Shuffle.svelte'
 
@@ -189,8 +202,19 @@
     )
   })
 
+  /** Tells whether the draft still equals its current state. Saving itself may replace the tag of a skill. */
+  function draftComparer(): (value: CandidateDraft | undefined) => boolean {
+    const toText = (value: CandidateDraft | undefined): string | undefined =>
+      JSON.stringify(value, (key, val) => (key === 'tag' ? undefined : val))
+    const text = toText(object)
+    const { avatar } = object
+    return (value) => toText(value) === text && object.avatar === avatar
+  }
+
   async function createCandidate(): Promise<void> {
-    const _id: Ref<Person> = generateId()
+    // The server creates only one candidate for a draft, whichever window or attempt sends it first
+    const _id: Ref<Person> = object._id
+    const isUnchanged = draftComparer()
     const candidate: Data<Person> = {
       name: combineName(object.firstName ?? '', object.lastName ?? ''),
       city: object.city,
@@ -225,7 +249,7 @@
       }
     }
 
-    const applyOps = client.apply(undefined, 'create-candidate')
+    const applyOps = getClientWithTxErrors().apply(_id, 'create-candidate').notMatch(contact.class.Person, { _id })
 
     await applyOps.createDoc(contact.class.Person, contact.space.Contacts, candidate, _id)
     await applyOps.createMixin(
@@ -295,10 +319,23 @@
       })
     }
 
-    await applyOps.commit()
-    draftController.remove()
+    const { result } = await applyOps.commit()
+    const alreadySaved = new PlatformError(new Status(Severity.WARNING, recruit.status.TalentAlreadySaved, {}))
+    if (result === false) throw alreadySaved
+    // The client answers a denied change without a result
+    if (!result) throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    addNotification(
+      await translate(recruit.string.TalentCreated, {}, $themeStore.language),
+      formatName(candidate.name),
+      CandidateCreatedNotification,
+      { candidateId: _id }
+    )
+    // The draft may have been changed here, or after it was opened again, while the answer was pending
+    const removeDraft = draftController.removeIfUnchanged(isUnchanged)
+    if (!isUnchanged(object)) throw alreadySaved
     dispatch('close', _id)
-    resetObject()
+    // Saving the empty form would remove a draft that has to stay
+    if (removeDraft) resetObject()
   }
 
   function isUndef(value?: string): boolean {
@@ -460,16 +497,6 @@
     }
   }
 
-  async function deleteResume(): Promise<void> {
-    if (object.resumeUuid) {
-      try {
-        await deleteFile(object.resumeUuid)
-      } catch (err: any) {
-        Analytics.handleError(err)
-      }
-    }
-  }
-
   async function createAttachment(file: File) {
     loading = true
     try {
@@ -563,7 +590,7 @@
           label: recruit.string.CreateTalentDialogClose,
           message: recruit.string.CreateTalentDialogCloseNote,
           action: async () => {
-            await deleteResume()
+            // The uploaded resume is kept, another window may have saved it with a candidate
             resetObject()
             draftController.remove()
           }

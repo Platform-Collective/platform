@@ -57,9 +57,14 @@
     "RectangleTool": "Retângulo",
     "EllipseTool": "Elipse",
     "PaletteManagementMenu": "Gerenciar predefinições de cor",
-    "BetaVersion": "Versão beta"
+    "BetaVersion": "Versão beta",
+    "LoadGif": "Carregar GIF",
+    "ExternalGif": "GIF"
   },
   "status": {
-    "FileTooLarge": "Arquivo muito grande"
+    "FileTooLarge": "Arquivo muito grande",
+    "CreateAlreadyCommitted": "Já criado. Verifique os registros existentes antes de tentar novamente.",
+    "CreateOutcomeUnknown": "Resultado da criação desconhecido. Verifique os registros antes de repetir.",
+    "CreateNotCommitted": "Não criado. Você pode tentar novamente."
   }
 }

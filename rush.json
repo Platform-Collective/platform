@@ -16,7 +16,7 @@
    * path segment in the "$schema" field for all your Rush config files.  This will ensure
    * correct error-underlining and tab-completion for editors such as VS Code.
    */
-  "rushVersion": "5.178.1",
+  "rushVersion": "5.182.1",
 
   /**
    * The next field selects which package manager should be installed and determines its version.
@@ -598,6 +598,11 @@
     {
       "packageName": "@hcengineering/api-tests",
       "projectFolder": "ws-tests/api-tests",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/perf-tests",
+      "projectFolder": "ws-tests/perf",
       "shouldPublish": false
     },
     {
@@ -2612,6 +2617,26 @@
       "shouldPublish": true
     },
     {
+      "packageName": "@hcengineering/gif",
+      "projectFolder": "plugins/gif",
+      "shouldPublish": true
+    },
+    {
+      "packageName": "@hcengineering/gif-assets",
+      "projectFolder": "plugins/gif-assets",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/gif-resources",
+      "projectFolder": "plugins/gif-resources",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/model-gif",
+      "projectFolder": "models/gif",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/emoji-assets",
       "projectFolder": "plugins/emoji-assets",
       "shouldPublish": false
@@ -2727,13 +2752,28 @@
       "shouldPublish": false
     },
     {
+      "packageName": "@hcengineering/server-gif",
+      "projectFolder": "server-plugins/gif",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/server-rating",
       "projectFolder": "server-plugins/rating",
       "shouldPublish": false
     },
     {
+      "packageName": "@hcengineering/server-rating-resources",
+      "projectFolder": "server-plugins/rating-resources",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/model-rating",
       "projectFolder": "models/rating",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/model-server-rating",
+      "projectFolder": "models/server-rating",
       "shouldPublish": false
     },
     {

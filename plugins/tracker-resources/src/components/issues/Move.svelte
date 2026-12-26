@@ -14,15 +14,23 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { Analytics } from '@hcengineering/analytics'
   import { Ref } from '@hcengineering/core'
   import { Card, SpaceSelector, createQuery, getClient } from '@hcengineering/presentation'
   import { Component, Issue, Milestone, Project } from '@hcengineering/tracker'
   import ui, { Button, IconForward, Label, Spinner, Toggle, tooltip } from '@hcengineering/ui'
   import view from '@hcengineering/view'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount } from 'svelte'
   import { componentStore } from '../../component'
   import tracker from '../../plugin'
-  import { ComponentToUpdate, IssueToUpdate, collectIssues, moveIssueToSpace } from '../../utils'
+  import { canCreateProject } from '../../projectPermissions'
+  import {
+    ComponentToUpdate,
+    IssueToUpdate,
+    collectIssues,
+    moveIssueToSpace,
+    validateIssueMoveAssignees
+  } from '../../utils'
   import ProjectPresenter from '../projects/ProjectPresenter.svelte'
   import IssuePresenter from './IssuePresenter.svelte'
   import PriorityEditor from './PriorityEditor.svelte'
@@ -36,6 +44,15 @@
   const client = getClient()
   const dispatch = createEventDispatcher()
   const hierarchy = client.getHierarchy()
+
+  let canCreate = false
+  onMount(() => {
+    void canCreateProject()
+      .then((allowed) => {
+        canCreate = allowed
+      })
+      .catch(Analytics.handleError)
+  })
 
   let targetProject: Project | undefined
   let originProject: Project | undefined
@@ -74,29 +91,33 @@
       return
     }
     processing = true
-    for (const issue of toMove) {
-      const upd = issueToUpdate.get(issue._id) ?? {}
+    try {
+      validateIssueMoveAssignees(targetProject, toMove, issueToUpdate)
+      for (const issue of toMove) {
+        const upd = issueToUpdate.get(issue._id) ?? {}
 
-      if (issue.component !== undefined && issue.component !== null) {
-        if (!upd.useComponent) {
-          const newComponent = componentToUpdate[issue.component]
-          if (newComponent !== undefined) {
-            if (newComponent.create) {
-              await createMissingComponent(newComponent.ref)
+        if (issue.component !== undefined && issue.component !== null) {
+          if (!upd.useComponent) {
+            const newComponent = componentToUpdate[issue.component]
+            if (newComponent !== undefined) {
+              if (newComponent.create) {
+                await createMissingComponent(newComponent.ref)
+              }
+              upd.component = newComponent.ref
             }
-            upd.component = newComponent.ref
+          } else if (upd.createComponent) {
+            await createMissingComponent(issue.component)
           }
-        } else if (upd.createComponent) {
-          await createMissingComponent(issue.component)
         }
+
+        issueToUpdate.set(issue._id, upd)
       }
 
-      issueToUpdate.set(issue._id, upd)
+      await moveIssueToSpace(client, docs, targetProject, issueToUpdate)
+      dispatch('close')
+    } finally {
+      processing = false
     }
-
-    await moveIssueToSpace(client, docs, targetProject, issueToUpdate)
-    processing = false
-    dispatch('close')
   }
 
   const targetSpaceQuery = createQuery()
@@ -258,6 +279,13 @@
           query={spaceQuery}
           label={hierarchy.getClass(tracker.class.Project).label}
           bind:space
+          create={canCreate && originProject !== undefined
+            ? {
+                component: tracker.component.CreateProject,
+                label: tracker.string.CreateNewProject,
+                props: { fixedProjectType: originProject.type }
+              }
+            : undefined}
           kind={'regular'}
           size={'large'}
           component={ProjectPresenter}

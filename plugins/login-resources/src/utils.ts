@@ -81,20 +81,28 @@ export function getAccountClient (
 
 /**
  * Queries the account service for login affordance flags. Used by the login UI
- * to hide the Sign Up tab and "Continue as guest" button when those flows are
- * disabled server-side. Falls back to both available on any error to preserve
+ * to hide controls when those flows are disabled server-side. Pass the account
+ * token to query workspace creation permission. Falls back to available on error to preserve
  * backwards compatibility with account services that do not implement this
  * endpoint yet.
  */
-export async function fetchLoginCapabilities (): Promise<{
+export async function fetchLoginCapabilities (token: string | null = null): Promise<{
   signUpEnabled: boolean
   guestLoginAvailable: boolean
+  otpLoginEnabled: boolean
+  workspaceCreationAllowed: boolean
 }> {
   try {
-    const accountClient = getAccountClient(null)
-    return await accountClient.getLoginCapabilities()
+    const accountClient = getAccountClient(token)
+    const capabilities = await accountClient.getLoginCapabilities()
+    return {
+      ...capabilities,
+      // Older account services do not report otpLoginEnabled: OTP login is on there.
+      otpLoginEnabled: capabilities.otpLoginEnabled !== false,
+      workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true
+    }
   } catch {
-    return { signUpEnabled: true, guestLoginAvailable: true }
+    return { signUpEnabled: true, guestLoginAvailable: true, otpLoginEnabled: true, workspaceCreationAllowed: true }
   }
 }
 
@@ -243,7 +251,10 @@ function getWorkspaceSize (it: Pick<WorkspaceInfoWithStatus, 'backupInfo'>): num
   return sz
 }
 
-export async function getWorkspaces (): Promise<WorkspaceInfoWithStatus[]> {
+/**
+ * @param opts.rethrow - report a failed request to the caller instead of returning an empty list.
+ */
+export async function getWorkspaces (opts?: { rethrow?: boolean }): Promise<WorkspaceInfoWithStatus[]> {
   const token = getMetadata(presentation.metadata.Token)
   if (token == null) {
     const loc = getCurrentLocation()
@@ -258,6 +269,9 @@ export async function getWorkspaces (): Promise<WorkspaceInfoWithStatus[]> {
   try {
     workspaces = await getAccountClient(token).getUserWorkspaces()
   } catch (err: any) {
+    if (opts?.rethrow === true) {
+      throw err
+    }
     workspaces = []
   }
 
@@ -537,6 +551,18 @@ export function setLoginInfo (loginInfo: WorkspaceLoginInfo): void {
   setMetadataLocalStorage(login.metadata.LastAccount, loginInfo.account)
 }
 
+/** Last visited location of the workspace. Missing, malformed and foreign values count as none. */
+function getLastWorkspaceLocation (workspaceUrl: string): Location | undefined {
+  try {
+    const last = JSON.parse(localStorage.getItem(`${locationStorageKeyId}_${workspaceUrl}`) ?? 'null')
+    if (Array.isArray(last?.path) && last.path[0] === workbenchId && last.path[1] === workspaceUrl) {
+      return last
+    }
+  } catch (err: any) {
+    // Json parse error could be ignored
+  }
+}
+
 export function navigateToWorkspace (
   workspaceUrl: string,
   loginInfo: WorkspaceLoginInfo | null,
@@ -564,19 +590,8 @@ export function navigateToWorkspace (
       // Json parse error could be ignored
     }
   }
-  const newLoc: Location = { path: [workbenchId, workspaceUrl] }
-  let last: Location | undefined
-  try {
-    last = JSON.parse(localStorage.getItem(`${locationStorageKeyId}_${workspaceUrl}`) ?? '')
-  } catch (err: any) {
-    // Ignore
-  }
-  if (last != null && isSameSegments(last, newLoc, 2)) {
-    // If last location in our workspace path, use it.
-    navigate(last, replace)
-  } else {
-    navigate(newLoc, replace)
-  }
+  // If the last location is in our workspace path, use it.
+  navigate(getLastWorkspaceLocation(workspaceUrl) ?? { path: [workbenchId, workspaceUrl] }, replace)
 }
 
 export async function checkJoined (inviteId: string): Promise<WorkspaceLoginInfo | undefined> {
@@ -914,7 +929,8 @@ export function getHref (path: Pages): string {
 export async function afterConfirm (clearQuery = false): Promise<void> {
   const joinedWS = await getWorkspaces()
   if (joinedWS.length === 0) {
-    goTo('createWorkspace', clearQuery)
+    const { workspaceCreationAllowed } = await fetchLoginCapabilities(getMetadata(presentation.metadata.Token))
+    goTo(workspaceCreationAllowed ? 'createWorkspace' : 'selectWorkspace', clearQuery)
   } else if (joinedWS.length === 1) {
     const result = (await selectWorkspace(joinedWS[0].url, null))[1]
     if (result != null) {

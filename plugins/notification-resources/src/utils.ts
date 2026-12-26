@@ -48,6 +48,9 @@ import notification, {
   type NotificationProviderSetting,
   type NotificationType,
   type NotificationTypeSetting,
+  type WorkspaceNotificationTypeSetting,
+  findWorkspaceNotificationTypeSetting,
+  resolveNotificationTypeEnabled,
   type ReactionInboxNotification
 } from '@hcengineering/notification'
 import { getMetadata, getResource } from '@hcengineering/platform'
@@ -67,15 +70,18 @@ import { getObjectLinkId, parseLinkId } from '@hcengineering/view-resources'
 import type { LocationData } from '@hcengineering/workbench'
 import { get, writable } from 'svelte/store'
 
+import { isBravePushRegistrationFailure } from './brave-push'
 import { isDesktopClient } from './desktop'
 import { InboxNotificationsClientImpl } from './inboxNotificationsClient'
 import { type InboxData, type InboxNotificationsFilter } from './types'
 
 export const providersSettings = writable<NotificationProviderSetting[]>([])
 export const typesSettings = writable<NotificationTypeSetting[]>([])
+export const workspaceTypesSettings = writable<WorkspaceNotificationTypeSetting[]>([])
 
 const providerSettingsQuery = createQuery(true)
 const typeSettingsQuery = createQuery(true)
+const workspaceTypeSettingsQuery = createQuery(true)
 
 export function loadNotificationSettings (): void {
   providerSettingsQuery.query(
@@ -88,6 +94,10 @@ export function loadNotificationSettings (): void {
 
   typeSettingsQuery.query(notification.class.NotificationTypeSetting, { space: core.space.Workspace }, (res) => {
     typesSettings.set(res)
+  })
+
+  workspaceTypeSettingsQuery.query(notification.class.WorkspaceNotificationTypeSetting, {}, (res) => {
+    workspaceTypesSettings.set(res)
   })
 }
 
@@ -309,32 +319,42 @@ export async function unpinDocNotifyContext (object: DocNotifyContext): Promise<
   })
 }
 
-export async function archiveAll (): Promise<void> {
+export async function archiveAll (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
+
+  if (scope?.length === 0) return
 
   showPopup(
     MessageBox,
     {
-      label: notification.string.ArchiveAllConfirmationTitle,
-      message: notification.string.ArchiveAllConfirmationMessage,
+      ...(scope === undefined
+        ? {
+            label: notification.string.ArchiveAllConfirmationTitle,
+            message: notification.string.ArchiveAllConfirmationMessage
+          }
+        : {
+            label: notification.string.ArchiveFilteredConfirmationTitle,
+            labelProps: { count: scope.length },
+            message: notification.string.ArchiveFilteredConfirmationMessage
+          }),
       action: async () => {
-        await client.archiveAllNotifications()
+        await client.archiveAllNotifications(scope)
       }
     },
     'top'
   )
 }
 
-export async function readAll (): Promise<void> {
+export async function readAll (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
 
-  await client.readAllNotifications()
+  await client.readAllNotifications(scope)
 }
 
-export async function unreadAll (): Promise<void> {
+export async function unreadAll (scope?: ReadonlyArray<Ref<DocNotifyContext>>): Promise<void> {
   const client = InboxNotificationsClientImpl.getClient()
 
-  await client.unreadAllNotifications()
+  await client.unreadAllNotifications(scope)
 }
 
 export function isActivityNotification (doc?: InboxNotification): doc is ActivityInboxNotification {
@@ -403,6 +423,7 @@ export function getDisplayInboxNotifications (
 
       const displayNotification = {
         ...activityNotification,
+        isViewed: combined.every(({ isViewed }) => isViewed),
         combinedIds: combined.map(({ _id }) => _id),
         combinedMessages: combined
           .map((a) => a.$lookup?.attachedTo)
@@ -758,7 +779,12 @@ export function pushAvailable (): boolean {
   )
 }
 
-export type PushSubscribeResult = 'success' | 'permission_denied' | 'network_error' | 'not_supported'
+export type PushSubscribeResult =
+  | 'success'
+  | 'permission_denied'
+  | 'network_error'
+  | 'not_supported'
+  | 'brave_registration_error'
 
 export async function subscribePush (): Promise<PushSubscribeResult> {
   if (isDesktopClient()) {
@@ -793,10 +819,20 @@ export async function subscribePush (): Promise<PushSubscribeResult> {
           pushAllowed.set(false)
           return 'permission_denied'
         }
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey)
-        })
+        const subscription = await registration.pushManager
+          .subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey)
+          })
+          .catch(async (error: unknown): Promise<undefined> => {
+            if (!(await isBravePushRegistrationFailure(error, navigator))) throw error
+            console.error('Service Worker registration failed:', error)
+            return undefined
+          })
+        if (subscription === undefined) {
+          pushAllowed.set(false)
+          return 'brave_registration_error'
+        }
         await client.createDoc(notification.class.PushSubscription, core.space.Workspace, {
           user: getCurrentAccount().uuid,
           endpoint: subscription.endpoint,
@@ -944,16 +980,9 @@ export function isNotificationAllowed (type: NotificationType, providerId: Ref<N
   }
 
   const setting = get(typesSettings).find((it) => it.attachedTo === provider._id && it.type === type._id)
+  const workspaceSetting = findWorkspaceNotificationTypeSetting(get(workspaceTypesSettings), provider._id, type._id)
 
-  if (setting !== undefined) {
-    return setting.enabled
-  }
-
-  if (providerDefaults.some((it) => it.provider === provider._id && it.enabledTypes.includes(type._id))) {
-    return true
-  }
-
-  return type.defaultEnabled
+  return resolveNotificationTypeEnabled(type, provider._id, setting, workspaceSetting, providerDefaults)
 }
 
 export async function locationDataResolver (loc: Location): Promise<LocationData> {

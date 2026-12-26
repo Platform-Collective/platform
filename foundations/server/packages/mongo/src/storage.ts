@@ -50,7 +50,6 @@ import core, {
   type QueryUpdate,
   type Ref,
   type ReverseLookups,
-  type SortQuerySelector,
   type SortingQuery,
   type SortingRules,
   type StorageIterator,
@@ -66,6 +65,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   calcHashHash,
+  getDatabaseReadControl,
   type DbAdapter,
   type DbAdapterHandler,
   type DomainHelperOperations,
@@ -88,7 +88,10 @@ import {
   type UpdateFilter,
   type WithId
 } from 'mongodb'
+import { readBoundedCursor } from './bounded-read'
+import { isSupportedCombination, splitAtCombinedUpdates, toMongoUpdate } from './combined-update'
 import { DBCollectionHelper, getMongoClient, getWorkspaceMongoDB, type MongoClientReference } from './utils'
+import { buildCustomSortBranches } from './custom-sort'
 
 function translateDoc (doc: Doc, hash: string): Doc {
   return { ...doc, '%hash%': hash } as any
@@ -634,12 +637,18 @@ abstract class MongoAdapterBase implements DbAdapter {
   ): void {
     if (options?.sort !== undefined) {
       const sort = {} as any
+      const arraySortFields: string[] = []
       for (const _key in options.sort) {
         const { key } = this.translateKey(_key, clazz)
 
         if (typeof options.sort[_key] === 'object') {
           const rules = options.sort[_key] as SortingRules<T>
           fillCustomSort(rules, key, pipeline, sort, options, _key)
+        } else if (this.isArrayLengthSort(clazz, _key)) {
+          const field = `sort_length_${arraySortFields.length}`
+          pipeline.push({ $addFields: { [field]: { $size: { $ifNull: [`$${key.slice(0, -7)}`, []] } } } })
+          sort[field] = options.sort[_key] === SortingOrder.Ascending ? 1 : -1
+          arraySortFields.push(field)
         } else if (this.isDate(clazz, _key)) {
           fillDateSort(key, pipeline, sort, options, _key)
         } else {
@@ -654,6 +663,9 @@ abstract class MongoAdapterBase implements DbAdapter {
         }
       }
       pipeline.push({ $sort: sort })
+      if (arraySortFields.length > 0) {
+        pipeline.push({ $unset: arraySortFields })
+      }
     }
   }
 
@@ -885,6 +897,16 @@ abstract class MongoAdapterBase implements DbAdapter {
     return false
   }
 
+  private isArrayLengthSort<T extends Doc> (clazz: Ref<Class<T>>, key: string): boolean {
+    if (!key.endsWith('.length')) return false
+    const arrayKey = key.slice(0, -7)
+    const [mixin, ...path] = arrayKey.split('.')
+    const attr = this.hierarchy.isMixin(mixin as Ref<Class<Doc>>)
+      ? this.hierarchy.findAttribute(mixin as Ref<Class<Doc>>, path.join('.'))
+      : this.hierarchy.findAttribute(clazz, arrayKey)
+    return attr?.type._class === core.class.ArrOf
+  }
+
   @withContext('groupBy')
   groupBy<T, D extends Doc = Doc> (
     ctx: MeasureContext,
@@ -894,17 +916,25 @@ abstract class MongoAdapterBase implements DbAdapter {
   ): Promise<Map<T, number>> {
     return ctx.with('groupBy', { domain }, async (ctx) => {
       const coll = this.collection(domain)
-      const grResult = await coll
-        .aggregate([
-          ...(query !== undefined ? [{ $match: query }] : []),
-          {
-            $group: {
-              _id: '$' + field,
-              count: { $sum: 1 }
-            }
-          }
-        ])
-        .toArray()
+      const pipeline = [
+        ...(query !== undefined ? [{ $match: query }] : []),
+        { $group: { _id: '$' + field, count: { $sum: 1 } } }
+      ]
+      const read = getDatabaseReadControl()
+      const grResult =
+        read === undefined
+          ? await coll.aggregate(pipeline).toArray()
+          : await readBoundedCursor(
+              this.db,
+              coll.collectionName,
+              {
+                aggregate: coll.collectionName,
+                pipeline,
+                cursor: {},
+                readConcern: this.db.readConcern
+              },
+              read
+            )
       return new Map(grResult.map((it) => [it._id as unknown as T, it.count]))
     })
   }
@@ -924,11 +954,41 @@ abstract class MongoAdapterBase implements DbAdapter {
       const st = platformNow()
       let result: FindResult<T>
       const domain = this.hierarchy.getDomain(_class)
+      const read = getDatabaseReadControl()
+      if (read !== undefined) {
+        if (
+          options?.lookup != null ||
+          options?.associations != null ||
+          options?.total === true ||
+          this.isEnumSort(_class, options) ||
+          this.isRulesSort(options)
+        ) {
+          throw new Error('This MongoDB find is outside the bounded read profile')
+        }
+        const { collectionName } = this.collection(domain)
+        const rows = await readBoundedCursor(
+          this.db,
+          collectionName,
+          {
+            find: collectionName,
+            filter: pageQuery,
+            limit: options?.limit,
+            sort: this.collectSort(options, _class),
+            projection: this.calcProjection(options, _class),
+            readConcern: this.db.readConcern
+          },
+          read
+        )
+        const docs = this.stripHash(rows as unknown as T[]) as T[]
+        this.handleEvent(domain, 'read', docs.length)
+        return toFindResult(docs, -1)
+      }
       if (
         options?.lookup != null ||
         options?.associations != null ||
         this.isEnumSort(_class, options) ||
-        this.isRulesSort(options)
+        this.isRulesSort(options) ||
+        Object.keys(options?.sort ?? {}).some((key) => this.isArrayLengthSort(_class, key))
       ) {
         return await this.findWithPipeline(ctx, domain, _class, query, options ?? {}, stTime)
       }
@@ -1310,9 +1370,17 @@ class MongoAdapter extends MongoAdapterBase {
     const stTime = platformNow()
     const st = stTime
     let promises: Promise<any>[] = []
-    for (const [domain, txs] of byDomain) {
+    const parts = splitAtCombinedUpdates(byDomain, (tx) => {
+      const { _id, objectId, objectClass } = tx as TxCUD<Doc>
+      ctx.warn('unsupported combination of values and operators in an update', { _id, objectId, objectClass })
+    })
+    for (const { domain, txs, dependent } of parts) {
       if (domain === undefined) {
         continue
+      }
+      if (dependent && promises.length > 0) {
+        await Promise.all(promises)
+        promises.length = 0
       }
       const domainBulk: OperationBulk = {
         bulks: 1,
@@ -1471,6 +1539,10 @@ class MongoAdapter extends MongoAdapterBase {
       return
     }
     const update = { ...this.translateMixinAttrs(tx.mixin, tx.attributes), ...modifyOp }
+    if (isSupportedCombination(tx.attributes)) {
+      bulk.bulkOperations.push({ updateOne: { filter, update: toMongoUpdate(update) } })
+      return
+    }
 
     let upd = bulk.update.get(tx.objectId)
     if (upd === undefined) {
@@ -1582,19 +1654,24 @@ class MongoAdapter extends MongoAdapterBase {
         }
       }
     } else {
-      let upd = bulk.update.get(tx.objectId)
-      if (upd === undefined) {
-        upd = {}
-        bulk.update.set(tx.objectId, upd)
-      }
-
-      for (const [k, v] of Object.entries({
+      const update = {
         ...tx.operations,
         modifiedBy: tx.modifiedBy,
         modifiedOn: tx.modifiedOn,
         '%hash%': this.curHash()
-      })) {
-        ;(upd as any)[k] = v
+      }
+      if (isSupportedCombination(tx.operations)) {
+        bulk.bulkOperations.push({ updateOne: { filter: { _id: tx.objectId }, update: toMongoUpdate(update) } })
+      } else {
+        let upd = bulk.update.get(tx.objectId)
+        if (upd === undefined) {
+          upd = {}
+          bulk.update.set(tx.objectId, upd)
+        }
+
+        for (const [k, v] of Object.entries(update)) {
+          ;(upd as any)[k] = v
+        }
       }
 
       if (tx.retrieve === true) {
@@ -1798,21 +1875,7 @@ function fillCustomSort<T extends Doc> (
   options: FindOptions<Doc>,
   _key: string
 ): void {
-  const branches = rules.cases.map((selector) => {
-    if (typeof selector.query === 'object') {
-      const q = selector.query as SortQuerySelector<T>
-      if (q.$in !== undefined) {
-        return { case: { $in: { [key]: q.$in } }, then: selector.index }
-      }
-      if (q.$nin !== undefined) {
-        return { case: { $nin: { [key]: q.$in } }, then: selector.index }
-      }
-      if (q.$ne !== undefined) {
-        return { case: { $ne: [`$${key}`, q.$ne] }, then: selector.index }
-      }
-    }
-    return { case: { $eq: [`$${key}`, selector.query] }, then: selector.index }
-  })
+  const branches = buildCustomSortBranches(rules, key)
   pipeline.push({
     $addFields: {
       [`sort_${key}`]: {

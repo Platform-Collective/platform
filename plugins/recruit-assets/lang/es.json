@@ -21,6 +21,7 @@
     "Talent": "Talento",
     "TalentCreateLabel": "Talento",
     "CreateTalent": "Nuevo talento",
+    "TalentCreated": "Talento creado",
     "CreateTalentDialogClose": "¿Quieres cerrar este diálogo?",
     "CreateTalentDialogCloseNote": "Se perderán todos los cambios",
     "ResumeDraft": "Borrador de currículum",
@@ -127,6 +128,7 @@
   "status": {
     "ApplicationExists": "La solicitud ya existe",
     "TalentRequired": "Seleccione un talento",
+    "TalentAlreadySaved": "Ya se guardó un talento a partir de este borrador. Abra el talento y revíselo; después, descarte el borrador.",
     "VacancyRequired": "Seleccione una vacante"
   }
 }
