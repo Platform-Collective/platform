@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import actionRequest from '@hcengineering/action-request'
+import actionRequest, { type ActionRequestReminderSettings } from '@hcengineering/action-request'
 import chunter, { type ChatMessageCreatedEvent } from '@hcengineering/chunter'
 import contact from '@hcengineering/contact'
 import {
@@ -31,27 +31,27 @@ const employees = [
 ]
 const commit = jest.fn(async () => ({ result: true }))
 const addCollection = jest.fn(async (..._args: unknown[]) => 'request')
+let workspaceReminders: ActionRequestReminderSettings | undefined
 const client = {
   getHierarchy: () => ({ isDerived: (actual: string, parent: string) => actual === parent }),
-  findOne: jest.fn(async (cls: string) =>
-    cls === contact.class.Person
-      ? { _id: 'requester' }
-      : { _id: 'project', private: false, members: ['requester-account', 'anna-account', 'carl-account'] }
-  ),
+  findOne: jest.fn(async (cls: string) => {
+    if (cls === actionRequest.class.WorkspaceActionRequestSettings) return workspaceReminders
+    if (cls === contact.class.Person) return { _id: 'requester' }
+    return { _id: 'project', private: false, members: ['requester-account', 'anna-account', 'carl-account'] }
+  }),
   findAll: jest.fn(async (_cls: string, query: DocumentQuery<Doc>) =>
     employees.filter(({ _id }) => (query._id as unknown as { $in: string[] }).$in.includes(_id))
   ),
   apply: () => ({ addCollection, commit })
 }
 
-jest.mock('../components/ReminderSettingsEditor.svelte', () => ({
-  __esModule: true,
-  default: jest.requireActual('./ReminderControlStub.svelte').default
-}))
 jest.mock('@hcengineering/presentation', () => ({ getClient: () => client }))
 jest.mock('../errors', () => ({ showActionRequestError: jest.fn(), showExcludedRecipients: jest.fn() }))
 jest.mock('@hcengineering/ui', () => ({
   tooltip: () => ({ destroy: () => {} }),
+  DropdownLabelsIntl: Frame,
+  NumberInput: Frame,
+  ToggleWithLabel: Frame,
   deviceOptionsStore: jest.requireActual('svelte/store').writable({ minWidth: false }),
   get Toggle () {
     return jest.requireActual<{ default: typeof ui.Toggle }>('../../../../packages/ui/src/components/Toggle.svelte')
@@ -137,6 +137,7 @@ describe('response required composer', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    workspaceReminders = undefined
     setCurrentAccount({
       uuid: 'requester-account' as AccountUuid,
       role: AccountRole.User,
@@ -161,6 +162,21 @@ describe('response required composer', () => {
     expect(commit).toHaveBeenCalledTimes(1)
     expect(showExcludedRecipients).toHaveBeenCalledTimes(1)
     expect(showActionRequestError).not.toHaveBeenCalled()
+  })
+
+  it('shows the reminder schedule before sending and saves the displayed workspace defaults', async () => {
+    workspaceReminders = {
+      reminderEnabled: true,
+      reminderLimit: 2,
+      reminderInterval: 3,
+      reminderIntervalUnit: 'hours'
+    }
+    const content = mention('anna')
+    const { target, send } = await compose(content)
+
+    expect(target.textContent).toContain(actionRequest.string.ReminderScheduleHint)
+    await send(content)
+    expect(addCollection.mock.calls.map((call) => call[5])).toEqual([expect.objectContaining(workspaceReminders)])
   })
 
   it('creates nothing but still informs the author when nobody mentioned is a project member', async () => {
