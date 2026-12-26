@@ -99,15 +99,37 @@ export class TxValidatorMiddleware extends BaseMiddleware implements Middleware 
     return records
   }
 
-  async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
-    const cudTxes: TxCUD<Doc>[] = []
-    for (const tx of txes) {
+  /**
+   * Collects the CUD transactions of all apply levels, depth-first in list order.
+   * Storage applies an object as often as it is listed, so every occurrence is kept. A repeated one is a
+   * copy, which lets current() tell the occurrences apart by identity.
+   */
+  private collectCUDs (txes: Tx[]): TxCUD<Doc>[] {
+    const result: TxCUD<Doc>[] = []
+    const collected = new WeakSet<Tx>()
+    // Only the applies being visited: this guards against cycles without hiding repeated batches.
+    const path = new Set<Tx>()
+    const visit = (tx: Tx): void => {
       if (TxProcessor.isExtendsCUD(tx._class)) {
-        cudTxes.push(tx as TxCUD<Doc>)
-      } else if (tx._class === core.class.TxApplyIf) {
-        cudTxes.push(...(tx as TxApplyIf).txes.filter((it): it is TxCUD<Doc> => TxProcessor.isExtendsCUD(it._class)))
+        const cud = tx as TxCUD<Doc>
+        result.push(collected.has(cud) ? { ...cud } : cud)
+        collected.add(cud)
+      } else if (this.isApply(tx) && !path.has(tx)) {
+        path.add(tx)
+        for (const nested of (tx as TxApplyIf).txes) visit(nested)
+        path.delete(tx)
       }
     }
+    for (const tx of txes) visit(tx)
+    return result
+  }
+
+  private isApply (tx: Tx): boolean {
+    return tx._class === core.class.TxApplyIf || this.context.hierarchy.isDerived(tx._class, core.class.TxApplyIf)
+  }
+
+  async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
+    const cudTxes = this.collectCUDs(txes)
 
     const isSystem = ctx.contextData.account.uuid === systemAccountUuid
     if (!isSystem && cudTxes.some((tx) => this.isValidatorWrite(tx))) {
@@ -193,6 +215,14 @@ export class TxValidatorMiddleware extends BaseMiddleware implements Middleware 
     )
   }
 
+  /** An id is unique within its domain only. */
+  private isSameObject (a: TxCUD<Doc>, b: TxCUD<Doc>): boolean {
+    if (a.objectId !== b.objectId) return false
+    if (a.objectClass === b.objectClass) return true
+    const domain = this.context.hierarchy.findDomain(a.objectClass)
+    return domain !== undefined && domain === this.context.hierarchy.findDomain(b.objectClass)
+  }
+
   private async current (
     ctx: MeasureContext<SessionData>,
     txes: TxCUD<Doc>[],
@@ -202,7 +232,7 @@ export class TxValidatorMiddleware extends BaseMiddleware implements Middleware 
     let loaded = false
     const index = txes.indexOf(tx)
     for (const previous of index < 0 ? txes : txes.slice(0, index)) {
-      if (previous.objectId !== tx.objectId) continue
+      if (!this.isSameObject(previous, tx)) continue
       if (previous._class === core.class.TxCreateDoc) {
         current = TxProcessor.createDoc2Doc(previous as TxCreateDoc<Doc>)
         loaded = true

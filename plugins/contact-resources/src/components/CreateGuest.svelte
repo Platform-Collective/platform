@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { Channel, combineName, ContactEvents, Person, SocialIdentityRef } from '@hcengineering/contact'
-  import { AccountRole, AttachedData, buildSocialIdString, generateId, Ref, SocialIdType } from '@hcengineering/core'
+  import { AccountRole, AttachedData, generateId, Ref, SocialIdType } from '@hcengineering/core'
   import login from '@hcengineering/login'
   import { getResource } from '@hcengineering/platform'
   import { Card, getClient } from '@hcengineering/presentation'
@@ -22,8 +22,9 @@
   import { createEventDispatcher } from 'svelte'
   import { ChannelsDropdown, employeeBySocialKeyStore } from '..'
   import contact from '../plugin'
-  import { saveGuestPerson } from './create-guest'
   import { getAccountClient } from '../utils'
+  import { completeContactCreation, emailSocialKeys, findExistingContact, normalizeEmail } from './create-contact'
+  import { saveGuestPerson } from './create-guest'
   import { Analytics } from '@hcengineering/analytics'
 
   export let canSave: boolean = true
@@ -49,69 +50,45 @@
     try {
       saving = true
       changeEmail()
-      const mail = email.trim()
-      const socialString = buildSocialIdString({
-        type: SocialIdType.EMAIL,
-        value: mail
-      })
+      const mail = normalizeEmail(email)
+      const { uuid, socialId } = await accountClient.ensurePerson(SocialIdType.EMAIL, mail, firstName, lastName)
 
-      const existingId = await client.findOne(contact.class.SocialIdentity, { key: socialString })
-      const existingPerson =
-        existingId !== undefined
-          ? await client.findOne(contact.class.Person, { _id: existingId.attachedTo })
-          : undefined
+      const {
+        identity: existingId,
+        person: existingPerson,
+        personRef
+      } = await findExistingContact(client, socialId as SocialIdentityRef, email, id)
       if (existingPerson !== undefined && client.getHierarchy().hasMixin(existingPerson, contact.mixin.Employee)) {
         return
       }
 
-      const { uuid, socialId } = await accountClient.ensurePerson(SocialIdType.EMAIL, mail, firstName, lastName)
-
       const name = combineName(firstName, lastName)
       const person = { name, city: '', personUuid: uuid }
 
-      await saveGuestPerson(client, existingPerson, person, id)
-      const personRef = existingPerson?._id ?? id
+      await saveGuestPerson(client, existingPerson, person, personRef)
 
       await client.createMixin(personRef, contact.class.Person, contact.space.Contacts, contact.mixin.Employee, {
         active: true,
         role: AccountRole.Guest
       })
 
-      await client.addCollection(
-        contact.class.SocialIdentity,
-        contact.space.Contacts,
+      const sendInvite = await getResource(login.function.SendInvite)
+      await completeContactCreation(
+        client,
         personRef,
-        contact.class.Person,
-        'socialIds',
-        {
-          type: SocialIdType.EMAIL,
-          value: mail,
-          key: socialString
-        },
-        socialId as SocialIdentityRef
+        existingId,
+        socialId as SocialIdentityRef,
+        mail,
+        AccountRole.Guest,
+        channels,
+        sendInvite
       )
 
-      const sendInvite = await getResource(login.function.SendInvite)
-      await sendInvite(mail, AccountRole.Guest)
-
-      for (const channel of channels) {
-        await client.addCollection(
-          contact.class.Channel,
-          contact.space.Contacts,
-          id,
-          contact.class.Person,
-          'channels',
-          {
-            value: channel.value,
-            provider: channel.provider
-          }
-        )
-      }
       if (onCreate != null) {
         await onCreate(personRef)
       }
-      Analytics.handleEvent(ContactEvents.PersonCreated, { id, email: mail })
-      dispatch('close', id)
+      Analytics.handleEvent(ContactEvents.PersonCreated, { id: personRef, email: mail })
+      dispatch('close', personRef)
     } finally {
       saving = false
     }
@@ -119,22 +96,18 @@
 
   let channels: AttachedData<Channel>[] = []
 
-  $: emailSocialString = buildSocialIdString({
-    type: SocialIdType.EMAIL,
-    value: email.trim()
-  })
-  $: exists = $employeeBySocialKeyStore.get(emailSocialString) !== undefined
+  $: exists = emailSocialKeys(email).some((key) => $employeeBySocialKeyStore.has(key))
 
   const manager = createFocusManager()
 
   function changeEmail(): void {
     const index = channels.findIndex((p) => p.provider === contact.channelProvider.Email)
     if (index !== -1) {
-      channels[index].value = email.trim()
+      channels[index].value = normalizeEmail(email)
     } else {
       channels.push({
         provider: contact.channelProvider.Email,
-        value: email.trim()
+        value: normalizeEmail(email)
       })
     }
     channels = channels

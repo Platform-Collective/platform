@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import type { AvatarInfo, Employee, Person } from '@hcengineering/contact'
+import type { AvatarInfo, Person } from '@hcengineering/contact'
 import type { Data, DocumentUpdate, Ref, TxOperations } from '@hcengineering/core'
 import contact from '../plugin'
 
@@ -13,7 +13,7 @@ export async function saveEmployeePerson (
   existingPerson: Person | undefined,
   person: Data<Person>,
   avatarEditor: AvatarEditor,
-  id: Ref<Employee>,
+  id: Ref<Person>,
   avatarChanged: boolean
 ): Promise<void> {
   const info = await avatarEditor.createAvatar()

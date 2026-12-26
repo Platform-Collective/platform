@@ -18,6 +18,7 @@
   import presentation from '@hcengineering/presentation'
   import {
     Label,
+    LanguageSelector,
     Location,
     Popup,
     Scroller,
@@ -183,6 +184,7 @@
           </div>
         {/if}
       </div>
+      <LanguageSelector />
     </div>
 
     <Popup />

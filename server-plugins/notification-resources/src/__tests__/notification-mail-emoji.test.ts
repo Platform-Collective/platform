@@ -103,3 +103,22 @@ it('keeps emoji labels when the mention supplies the message markup', async () =
     html: '<p>Done 👩🏽‍💻 :party_parrot: :emoji: today</p>'
   })
 })
+
+it('keeps lines apart that are separated by a line break', async () => {
+  const comment: ChatMessage = {
+    ...doc,
+    _id: 'comment' as Ref<ChatMessage>,
+    _class: chunter.class.ChatMessage,
+    attachedTo: doc._id,
+    attachedToClass: doc._class,
+    collection: 'comments',
+    message: jsonToMarkup(
+      nodeDoc(nodeParagraph(nodeText('first'), { type: MarkupNodeType.hard_break }, nodeText('second')))
+    )
+  }
+
+  await expect(getContentByTemplate(doc, 'Sender', type, control, '', undefined, comment)).resolves.toMatchObject({
+    text: 'first\nsecond',
+    html: '<p>first\nsecond</p>'
+  })
+})

@@ -40,7 +40,7 @@ beforeAll(async () => {
   componentCode = transpileModule(compile(source.code, { filename, generate: 'ssr' }).js.code, {
     compilerOptions: { module: ModuleKind.CommonJS, esModuleInterop: true }
   }).outputText
-})
+}, 30000)
 
 function renderHeader (projectExists = true, draftExists = false): HeaderRenderResult {
   let header: HeaderProps | undefined

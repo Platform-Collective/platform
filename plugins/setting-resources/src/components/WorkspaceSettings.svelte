@@ -30,30 +30,29 @@
   export let kind: 'navigation' | 'content' | undefined
   export let categoryName: string
   export let matchingCategoryNames: string[] | undefined = undefined
+  export let categories: SettingsCategory[] | undefined = undefined
 
   let category: SettingsCategory | undefined
   let categoryId: string = ''
 
-  let categories: SettingsCategory[] = []
-  queryWorkspaceCategories((result) => {
-    categories = result
-    category = findCategory(categoryId)
-  })
+  let loadedCategories: SettingsCategory[] = []
+  if (categories === undefined) {
+    queryWorkspaceCategories((result) => {
+      loadedCategories = result
+    })
+  }
 
+  $: resolvedCategories = categories ?? loadedCategories
+  $: category = resolvedCategories.find((entry) => entry.name === categoryId)
   $: visibleCategories =
     matchingCategoryNames === undefined
-      ? categories
-      : categories.filter((entry) => matchingCategoryNames?.includes(entry.name) === true)
-
-  function findCategory(name: string): SettingsCategory | undefined {
-    return categories.find((x) => x.name === name)
-  }
+      ? resolvedCategories
+      : resolvedCategories.filter((entry) => matchingCategoryNames?.includes(entry.name) === true)
 
   onDestroy(
     resolvedLocationStore.subscribe((loc) => {
       void (async (loc: Location): Promise<void> => {
         categoryId = loc.path[4]
-        category = findCategory(categoryId)
       })(loc)
     })
   )

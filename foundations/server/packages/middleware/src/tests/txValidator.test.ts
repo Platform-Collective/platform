@@ -271,6 +271,60 @@ describe('TxValidatorMiddleware', () => {
     expect(next.tx).toHaveBeenCalled()
   })
 
+  describe('current with equal ids', () => {
+    const otherClass = 'test:class:Other' as Ref<Class<TestDoc>>
+    const subclass = 'test:class:ValidatedSub' as Ref<Class<TestDoc>>
+    const id = 'same-id' as Ref<TestDoc>
+
+    async function currentFor (batch: TxCUD<Doc>[], stored?: TestDoc): Promise<Doc | undefined> {
+      let current: Doc | undefined
+      validate.mockImplementationOnce(async (txes, control) => {
+        current = await control.current(txes[txes.length - 1])
+      })
+      const { middleware, next, hierarchy } = await makeMiddleware([makeValidator()])
+      const classes = [
+        [testClass, { domain: 'validated' }],
+        [otherClass, { domain: 'other' }],
+        [subclass, { extends: testClass }]
+      ] as const
+      for (const [_id, attributes] of classes) {
+        const data = { ...attributes, kind: ClassifierKind.CLASS } as unknown as Data<Class<Doc>>
+        hierarchy.tx(factory.createTxCreateDoc(core.class.Class, core.space.Model, data, _id))
+      }
+      next.findAll.mockImplementation(async (_ctx, _class) =>
+        stored !== undefined && _class === stored._class ? [stored] : []
+      )
+      await middleware.tx(makeCtx(), batch)
+      expect(validate).toHaveBeenCalledTimes(1)
+      return current
+    }
+
+    const stored: TestDoc = {
+      _id: id,
+      _class: testClass,
+      space: core.space.Workspace,
+      modifiedBy: 'somebody' as PersonId,
+      modifiedOn: 0,
+      name: 'stored'
+    }
+    const update = factory.createTxUpdateDoc(testClass, core.space.Workspace, id, { name: 'updated' })
+
+    it('does not use a document created in another domain', async () => {
+      const create = factory.createTxCreateDoc(otherClass, core.space.Workspace, { name: 'other' }, id)
+      expect(await currentFor([create, update], stored)).toEqual(stored)
+    })
+
+    it('does not apply a removal from another domain', async () => {
+      const remove = factory.createTxRemoveDoc(otherClass, core.space.Workspace, id)
+      expect(await currentFor([remove, update], stored)).toEqual(stored)
+    })
+
+    it('applies an earlier change made through another class of the same domain', async () => {
+      const create = factory.createTxCreateDoc(subclass, core.space.Workspace, { name: 'created' }, id)
+      expect(await currentFor([create, update])).toMatchObject({ _class: subclass, name: 'created' })
+    })
+  })
+
   it.each(['create', 'update', 'remove'] as const)('rejects client %s of validator documents', async (operation) => {
     const { middleware, next } = await makeMiddleware()
     const validator = makeValidator()
