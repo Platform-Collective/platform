@@ -52,6 +52,15 @@ import { AnyComponent, ComponentExtensionId, Location, ResolvedLocation } from '
 import { Action, ActionCategory, IconProps } from '@hcengineering/view'
 
 export * from './analytics'
+export { reviewIssueImport } from './issue-import-draft'
+export type {
+  IssueImportCatalog,
+  IssueImportDraft,
+  IssueImportProblem,
+  IssueImportProject,
+  IssueImportReview,
+  IssueImportRow
+} from './issue-import-draft'
 
 /**
  * @public
