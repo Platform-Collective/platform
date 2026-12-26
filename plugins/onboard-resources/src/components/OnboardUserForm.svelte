@@ -51,7 +51,7 @@
 
 <Form
   caption={onboard.string.FillInProfile}
-  subtitle={account.email}
+  subtitle={account.name}
   {status}
   {fields}
   {object}
