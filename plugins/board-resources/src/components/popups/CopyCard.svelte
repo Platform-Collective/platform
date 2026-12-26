@@ -74,7 +74,7 @@
     return await impl(value, client)
   }
 
-  async function validate(doc: Doc, _class: Ref<Class<Doc>>): Promise<void> {
+  async function validate(doc: Card, _class: Ref<Class<Doc>>): Promise<void> {
     const clazz = hierarchy.getClass(_class)
     const validatorMixin = hierarchy.as(clazz, view.mixin.ObjectValidator)
     if (validatorMixin?.validator != null) {
