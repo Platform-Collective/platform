@@ -28,6 +28,7 @@ import {
   type FindResult,
   Hierarchy,
   ModelDb,
+  systemAccountUuid,
   type IterateOptions,
   type OperationDomain,
   type Ref,
@@ -53,7 +54,8 @@ export async function createRestTxOperations (
   const account = await restClient.getAccount()
   const { hierarchy, model } = await restClient.getModel(fullModel)
 
-  return new TxOperations(new RestTxClient(restClient, hierarchy, model, account), account.socialIds[0])
+  const author = account.uuid === systemAccountUuid ? account.primarySocialId : account.socialIds[0]
+  return new TxOperations(new RestTxClient(restClient, hierarchy, model, account), author)
 }
 
 class RestTxClient implements Client {
