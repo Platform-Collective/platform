@@ -8,6 +8,7 @@ import { workbenchId } from '@hcengineering/workbench'
 import { writable } from 'svelte/store'
 import { getIssueIdentifierPrefix } from './issueIdentifier'
 import tracker from './plugin'
+import { findIssueByIdentifier } from './issue-identifiers'
 
 export const activeComponent = writable<Ref<Component> | undefined>(undefined)
 export const activeMilestone = writable<Ref<Milestone> | undefined>(undefined)
@@ -73,7 +74,7 @@ export function generateIssueShortLink (issueId: string): string {
 
 export async function generateIssueLocation (loc: Location, issueId: string): Promise<ResolvedLocation | undefined> {
   const client = getClient()
-  const issue = await client.findOne(tracker.class.Issue, { identifier: issueId }, { showArchived: true })
+  const issue = await findIssueByIdentifier(client, issueId)
   const appComponent = loc.path[0] ?? ''
   const workspace = loc.path[1] ?? ''
   if (issue === undefined) {
@@ -145,7 +146,7 @@ export async function updateIssueRelation (
 export async function getIssueIdByIdentifier (identifier: string): Promise<Ref<Issue> | undefined> {
   if (!isIssueId(identifier)) return
   const client = getClient()
-  const issue = await client.findOne(tracker.class.Issue, { identifier })
+  const issue = await findIssueByIdentifier(client, identifier)
 
   return issue?._id
 }
