@@ -148,7 +148,9 @@ const extensionContentTypes: Record<string, string> = {
   json: 'application/json',
   md: 'text/markdown',
   csv: 'text/csv',
-  xml: 'text/xml'
+  xml: 'text/xml',
+  msg: 'application/vnd.ms-outlook',
+  oft: 'application/vnd.ms-outlook'
 }
 
 /**
