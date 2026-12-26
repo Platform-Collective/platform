@@ -872,7 +872,10 @@ describe('action request notifications through the production pipeline', () => {
           } catch (err) {
             if (!(err instanceof PlatformError) || err.status.code !== platform.status.BadRequest) throw err
             results.push({ status: 400, tx })
-            return Response.json({ message: 'Invalid tx', error: err.status }, { status: 400, statusText: 'Bad Request' })
+            return Response.json(
+              { message: 'Invalid tx', error: err.status },
+              { status: 400, statusText: 'Bad Request' }
+            )
           }
           results.push({ status: 502, tx })
           return new Response(null, { status: 502, statusText: 'Bad Gateway' })
@@ -887,22 +890,28 @@ describe('action request notifications through the production pipeline', () => {
       const deliver = async (): Promise<void> => await deliverActionRequestReminder(client, message, async () => {})
       await expect(deliver()).rejects.toBeInstanceOf(PlatformError)
       expect(results).toHaveLength(3)
-      expect(results.map(({ status, tx }) => ({
-        status,
-        modifiedBy: tx.modifiedBy,
-        childAuthors: tx.txes.map(({ modifiedBy }) => modifiedBy)
-      }))).toEqual(Array(3).fill({
-        status: 502,
-        modifiedBy: core.account.System,
-        childAuthors: expect.arrayContaining([core.account.System])
-      }))
+      expect(
+        results.map(({ status, tx }) => ({
+          status,
+          modifiedBy: tx.modifiedBy,
+          childAuthors: tx.txes.map(({ modifiedBy }) => modifiedBy)
+        }))
+      ).toEqual(
+        Array(3).fill({
+          status: 502,
+          modifiedBy: core.account.System,
+          childAuthors: expect.arrayContaining([core.account.System])
+        })
+      )
       await deliver()
       expect(results).toHaveLength(3)
       const [request] = await p.findAll(ctxFor(actor), actionRequest.class.ActionRequest, { _id: message.requestId })
       expect(request).toMatchObject({ reminderAttempts: 1, lastReminderAttemptOn: message.targetDate })
       expect(request.remindersSent ?? 0).toBe(delivered)
       const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
-      expect(reminders.map(({ _id }) => _id)).toEqual(delivered === 1 ? [`actionRequestReminderInbox:${message.id}`] : [])
+      expect(reminders.map(({ _id }) => _id)).toEqual(
+        delivered === 1 ? [`actionRequestReminderInbox:${message.id}`] : []
+      )
     } finally {
       clock.mockRestore()
       fetch.mockRestore()
