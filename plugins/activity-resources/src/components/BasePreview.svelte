@@ -130,7 +130,7 @@
           {/if}
         {/if}
       </div>
-      •
+      <span class="separator">•</span>
     {/if}
 
     {#if text || intlLabel}
@@ -278,6 +278,75 @@
     }
     &.contentOnly {
       margin-left: 0;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .root:not(.contentOnly) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--spacing-1);
+      row-gap: var(--spacing-0_5);
+      height: auto;
+      min-height: 2.375rem;
+      padding-top: var(--spacing-0_5);
+      padding-bottom: var(--spacing-0_5);
+
+      .left {
+        display: contents;
+      }
+
+      .header {
+        grid-column: 1;
+        grid-row: 1;
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+
+        .icon + :global(*) {
+          min-width: 0;
+        }
+      }
+
+      .right {
+        grid-column: 2;
+        grid-row: 1;
+        margin-left: 0;
+      }
+
+      .separator {
+        display: none;
+      }
+
+      // Text and slotted content occupy their own rows across both columns.
+      .left > :global(:not(.header):not(.separator)) {
+        grid-column: 1 / -1;
+        justify-self: start;
+        min-width: 0;
+        max-width: 100%;
+        max-height: none;
+        margin-left: 0;
+        overflow: hidden;
+        white-space: normal;
+        word-break: normal;
+        overflow-wrap: anywhere;
+      }
+
+      .textContent {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+      }
+
+      // The message viewer gives paragraphs their own single-line overflow style.
+      // Their lines count towards the clamp above only while their overflow is visible.
+      .textContent :global(p) {
+        overflow: visible;
+        white-space: normal;
+        word-break: normal;
+        overflow-wrap: anywhere;
+      }
     }
   }
 </style>
