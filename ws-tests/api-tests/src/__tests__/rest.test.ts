@@ -362,6 +362,47 @@ describe('rest-api-server', () => {
     }
   })
 
+  it.each(['default', 'cr'])(
+    'reports an unreadable create acknowledgment without replaying the write (%s)',
+    async (backend) => {
+      const ws = backend === 'default' ? apiWorkspace1 : apiWorkspace2
+      const client = connect(ws, true)
+      const id = generateId<Space>()
+      const name = `ws-rest-ack-${id}`
+      const fetch = globalThis.fetch
+      const acknowledgment = jest.spyOn(globalThis, 'fetch').mockImplementationOnce(async (input, init) => {
+        const actual = await fetch(input, init)
+        return actual.ok ? new Response('null', { status: actual.status }) : actual
+      })
+      try {
+        await expect(
+          client.createDoc(
+            core.class.Space,
+            core.space.Model,
+            {
+              name,
+              description: '',
+              private: true,
+              archived: false,
+              members: [],
+              autoJoin: false
+            },
+            id
+          )
+        ).rejects.toMatchObject({ name: 'RestHttpError', httpStatus: 200, outcomeUnknown: true })
+        expect(acknowledgment).toHaveBeenCalledTimes(1)
+        acknowledgment.mockRestore()
+
+        const stored = await client.findOne(core.class.Space, { _id: id })
+        expect(stored?.name).toBe(name)
+      } finally {
+        acknowledgment.mockRestore()
+        const stored = await client.findOne(core.class.Space, { _id: id })
+        if (stored !== undefined) await client.remove(stored)
+      }
+    }
+  )
+
   it('get-model', async () => {
     const conn = connect()
     const { hierarchy, model } = await conn.getModel()
