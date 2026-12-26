@@ -139,10 +139,6 @@ describe('table presenter updates', () => {
     runtime.modules.set(resolve(__dirname, '../../../../view-resources/src/permissions'), {
       canChangeAttribute: () => true
     })
-    runtime.modules.set(
-      resolve(__dirname, '../../../../view-resources/src/table-sorting'),
-      jest.requireActual('../../../../view-resources/src/table-sorting')
-    )
     runtime.modules.set(resolve(__dirname, '../../../../view-resources/src/table-presenter'), {
       joinTablePresenterProps: (
         _attribute: unknown,
