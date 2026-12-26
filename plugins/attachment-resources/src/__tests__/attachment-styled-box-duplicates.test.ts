@@ -63,7 +63,7 @@ async function readBytes (file: Blob): Promise<ArrayBuffer> {
   })
 }
 
-const mockFetch = jest.fn(async (id: string) => {
+const mockFetch = jest.fn(async (id: string, _request: RequestInit) => {
   const file = mockStoredFiles.get(id)
   if (file === undefined) return { ok: false, body: null }
   const bytes = new Uint8Array(await readBytes(file))
@@ -88,12 +88,17 @@ jest.mock('@hcengineering/core', () => ({
   toIdMap: () => new Map()
 }))
 jest.mock('@hcengineering/platform', () => ({
+  getMetadata: () => 'test-token',
+  plugin: (_id: string, value: unknown) => value,
   setPlatformStatus: jest.fn(async () => {}),
   unknownError: jest.fn()
 }))
 jest.mock('@hcengineering/presentation', () => {
   const store = jest.requireActual<{ writable: typeof writable }>('svelte/store').writable<Record<string, unknown>>({})
   return {
+    __esModule: true,
+    default: { metadata: { Token: 'Token' } },
+    authorizationHeaders: jest.requireActual('@hcengineering/presentation/src/file-blob').authorizationHeaders,
     getClient: () => mockClient,
     getFileUrl: (id: string) => id,
     uploadFile: async (
@@ -228,6 +233,11 @@ test('asks about identical bytes under another name and accepts different bytes 
     }
 
     expect(attachmentsOf(box).map(({ name }) => name)).toEqual(['same.txt', 'same.txt'])
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } })
+    )
+    expect(mockFetch.mock.calls[0][1].credentials).not.toBe('include')
     expect(mockDeleteFile).not.toHaveBeenCalled()
   } finally {
     box.$destroy()
@@ -259,6 +269,71 @@ test('closing a draft dismisses a pending duplicate choice and retains the origi
     if (!destroyed) box.$destroy()
   }
 })
+
+test.each(['comparison', 'transfer', 'transfer from a previous editor'])(
+  'submits the selected file while its %s is in progress',
+  async (phase) => {
+    const reopened = phase === 'transfer from a previous editor'
+    let box = mountBox(reopened)
+    let started = (): void => {}
+    let release = (): void => {}
+    const reachedPhase = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let comparisonAborted = false
+    try {
+      await drop(box, [new File(['one'], 'original.txt')])
+      if (phase === 'comparison') {
+        mockFetch.mockImplementationOnce(async (_id, request) => {
+          request.signal?.addEventListener(
+            'abort',
+            () => {
+              comparisonAborted = true
+              release()
+            },
+            { once: true }
+          )
+          started()
+          await blocked
+          return { ok: false, body: null }
+        })
+      } else {
+        mockBeforeCompletion = async () => {
+          started()
+          await blocked
+        }
+      }
+      const pending = drop(box, [new File([phase === 'comparison' ? 'one' : 'different'], 'selected.txt')])
+      try {
+        await reachedPhase
+        if (reopened) {
+          box.$destroy()
+          box = mountBox(true)
+        }
+        const submit = box.createAttachments()
+        // Let the save continue until it is waiting for the selected file.
+        await Promise.resolve()
+        await Promise.resolve()
+        release()
+        await submit
+        expect(mockAddCollection.mock.calls.map((call) => (call[5] as Attachment).name)).toEqual([
+          'original.txt',
+          'selected.txt'
+        ])
+        expect(comparisonAborted).toBe(phase === 'comparison')
+        expect(mockChoices).toHaveLength(0)
+      } finally {
+        release()
+        await pending
+      }
+    } finally {
+      box.$destroy()
+    }
+  }
+)
 
 test('detaches a staged attachment and retains its file without trying to save it', async () => {
   const box = mountBox()
