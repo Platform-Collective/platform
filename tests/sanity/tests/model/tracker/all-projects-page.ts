@@ -49,6 +49,7 @@ export class AllProjectsPage extends CommonTrackerPage {
       await configButton.click()
       await createdByToggle.click()
       await expect(createdBy).toBeHidden()
+      await expect(project).toHaveCSS('width', `${width}px`)
       await this.page.reload()
       await expect(project).toHaveCSS('width', `${width}px`)
       await expect(createdBy).toBeHidden()

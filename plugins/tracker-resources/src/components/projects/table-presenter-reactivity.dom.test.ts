@@ -28,12 +28,22 @@ function readable<T> (value: T): { subscribe: (run: (value: T) => void) => () =>
   }
 }
 
+interface Column {
+  key: string
+  displayProps?: { key?: string, columnWidth?: number }
+}
+
 describe('table presenter updates', () => {
-  // Rows in the order the database returns them, with the empty value first.
+  interface Column {
+    key: string
+    displayProps?: { key?: string, columnWidth?: number }
+  }
+
+  // Rows in database order, with the empty value first.
   const row = { _id: 'project-1', _class: 'class:Project', space: 'project-1' }
   const assignedRow = { _id: 'project-2', _class: 'class:Project', space: 'project-2', defaultAssignee: 'person' }
 
-  it('updates star and unstar props without changing the rows', async () => {
+  function createTableFixture () {
     const runtime = componentRuntime()
     const empty = runtime.evaluate('<span />', resolve(__dirname, 'TableTestEmpty.svelte')).default
     const presenter = runtime.evaluate(
@@ -111,7 +121,8 @@ describe('table presenter updates', () => {
     runtime.modules.set(resolve(__dirname, '../../../../view-resources/src/utils'), {
       buildConfigAssociation: () => undefined,
       buildConfigLookup: () => ({}),
-      buildModel: async () => [attribute],
+      buildModel: async ({ keys }: { keys: Column[] }) =>
+        keys.map(({ key, displayProps }) => ({ ...attribute, key, displayProps })),
       restrictionStore: readable({ readonly: false })
     })
     runtime.modules.set(resolve(__dirname, '../../../../view-resources/src/viewOptions'), {
@@ -144,6 +155,20 @@ describe('table presenter updates', () => {
 
     const tableFilename = resolve(__dirname, '../../../../view-resources/src/components/Table.svelte')
     const Table = runtime.load(tableFilename).default as TableConstructor
+    const flush = async (): Promise<void> => {
+      for (let index = 0; index < 5; index++) await Promise.resolve()
+      await runtime.tick()
+    }
+
+    const setTotal = (value: number): void => {
+      total = value
+    }
+
+    return { Table, flush, queries, setTotal }
+  }
+
+  it('updates star and unstar props without changing the rows', async () => {
+    const { Table, flush, queries, setTotal } = createTableFixture()
     const target = document.createElement('div')
     document.body.append(target)
     const component = new Table({
@@ -151,17 +176,12 @@ describe('table presenter updates', () => {
       props: {
         _class: 'class:Project',
         query: {},
-        config: [''],
+        config: [{ key: '' }],
         passRowObject: true,
         readOnlyCells: true,
         presenterProps: { favoriteIds: new Set() }
       }
     })
-
-    const flush = async (): Promise<void> => {
-      for (let index = 0; index < 5; index++) await Promise.resolve()
-      await runtime.tick()
-    }
 
     try {
       await flush()
@@ -182,7 +202,7 @@ describe('table presenter updates', () => {
         props: {
           _class: 'class:Project',
           query: {},
-          config: [''],
+          config: [{ key: '' }],
           passRowObject: true,
           presenterProps: { favoriteIds: new Set() },
           getServerSortKey: (key: string) => (key === 'members' ? 'members.length' : key),
@@ -209,7 +229,7 @@ describe('table presenter updates', () => {
         props: {
           _class: 'class:Project',
           query: {},
-          config: [''],
+          config: [{ key: '' }],
           passRowObject: true,
           presenterProps: { favoriteIds: new Set() },
           sortsEmptyLast: (key: string) => key === 'defaultAssignee',
@@ -228,7 +248,7 @@ describe('table presenter updates', () => {
       }
 
       const footerText = async (props: Record<string, unknown>, rowTotal: number): Promise<string | undefined> => {
-        total = rowTotal
+        setTotal(rowTotal)
         const footerTarget = document.createElement('div')
         document.body.append(footerTarget)
         const footerTable = new Table({
@@ -236,7 +256,7 @@ describe('table presenter updates', () => {
           props: {
             _class: 'class:Project',
             query: {},
-            config: [''],
+            config: [{ key: '' }],
             passRowObject: true,
             presenterProps: { favoriteIds: new Set() },
             showFooter: true,
@@ -258,6 +278,48 @@ describe('table presenter updates', () => {
     } finally {
       component.$destroy()
       target.remove()
+    }
+  })
+
+  it('reserves spare space for fixed widths as columns are hidden, shown and restored', async () => {
+    const { Table, flush } = createTableFixture()
+    const target = document.createElement('div')
+    const project = { key: '', displayProps: { key: 'project', columnWidth: 249 } }
+    const automatic = { ...project, displayProps: { ...project.displayProps, columnWidth: 0 } }
+    const createdBy = { key: 'createdBy', displayProps: { columnWidth: 160 } }
+    const members = { key: 'members', displayProps: { columnWidth: 144 } }
+    const mount = (config: Column[]): MountedTable =>
+      new Table({ target, props: { _class: 'class:Project', query: {}, config, resizable: true } })
+    const checkFixedColumns = async (count: number): Promise<void> => {
+      await flush()
+      expect(target.querySelector<HTMLTableCellElement>('th[data-column-key="project"]')?.style.width).toBe('249px')
+      expect(target.querySelector('colgroup > col:first-child')?.getAttribute('span')).toBe(String(count))
+      expect(target.querySelectorAll('colgroup > col')).toHaveLength(2)
+    }
+
+    let component = mount([automatic, createdBy, members])
+    try {
+      await flush()
+      expect(target.querySelector('colgroup')).toBeNull()
+
+      component.$set({ config: [project, createdBy, members] })
+      await checkFixedColumns(3)
+      component.$set({ config: [project, members] })
+      await checkFixedColumns(2)
+
+      for (let reload = 0; reload < 2; reload++) {
+        component.$destroy()
+        component = mount([project, members])
+        await checkFixedColumns(2)
+      }
+
+      component.$set({ config: [project, createdBy, members] })
+      await checkFixedColumns(3)
+      component.$set({ config: [automatic, createdBy, members] })
+      await flush()
+      expect(target.querySelector('colgroup')).toBeNull()
+    } finally {
+      component.$destroy()
     }
   })
 })
