@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import type { Attachment } from '@hcengineering/attachment'
 import type { Class, Doc, Ref, Space } from '@hcengineering/core'
 import { tick } from 'svelte'
 import type * as svelteCompiler from 'svelte/compiler'
@@ -23,30 +24,19 @@ const objectRef: Ref<Doc> = 'object' as Ref<Doc>
 const spaceRef: Ref<Space> = 'space' as Ref<Space>
 const classRef: Ref<Class<Doc>> = 'class' as Ref<Class<Doc>>
 
-interface PreviewDocument {
-  _id: string
-  _class: string
-  collection: string
-  space: string
-  attachedTo: string
-  attachedToClass: string
-  type: string
-  name: string
-  file: string
-  metadata?: { url?: string, title?: string }
-}
-
 interface MockState {
   sequence: number
   draft: boolean
-  initial: PreviewDocument[]
-  callbacks: Array<(docs: PreviewDocument[]) => void>
+  initial: Attachment[]
+  callbacks: Array<(docs: Attachment[]) => void>
   fetchDetails: jest.MockedFunction<(url: string) => Promise<typeof details>>
   upload: jest.MockedFunction<UploadFn>
   updateCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
   addCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
-  saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
+  removeCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
+  saveDraft: jest.MockedFunction<(draft: Record<string, Attachment>) => void>
   queryOptions: unknown[]
+  queryResults: boolean[]
 }
 
 type UploadFn = (file?: File) => Promise<{ uuid: string, metadata?: Record<string, unknown> }>
@@ -70,7 +60,7 @@ function mockComponent (source: string): unknown {
 jest.mock('@hcengineering/attachment', () => ({}))
 jest.mock('@hcengineering/core', () => ({
   generateId: () => 'attachment-' + ++mockState.sequence,
-  toIdMap: (docs: PreviewDocument[]) => new Map(docs.map((doc) => [doc._id, doc])),
+  toIdMap: (docs: Attachment[]) => new Map(docs.map((doc) => [doc._id, doc])),
   SortingOrder: { Ascending: 1, Descending: -1 },
   RateLimiter: class {
     async add (fn: () => Promise<void>): Promise<void> {
@@ -90,27 +80,36 @@ jest.mock('@hcengineering/presentation', () => ({
   getClient: () => ({
     updateCollection: async (...args: unknown[]): Promise<void> => {
       await mockState.updateCollection(...args)
-    },
+    }
+  }),
+  getClientWithTxErrors: () => ({
     addCollection: async (...args: unknown[]): Promise<void> => {
       await mockState.addCollection(...args)
+    },
+    removeCollection: async (...args: unknown[]): Promise<void> => {
+      await mockState.removeCollection(...args)
     }
   }),
   getFileUrl: (file: string) => '/files/' + file,
+  getCurrentWorkspaceUuid: () => 'workspace',
+  getFileUploadContext: () => ({ token: 'token', workspace: 'workspace' }),
   createQuery: () => ({
-    query: (_class: unknown, _query: unknown, callback: (docs: PreviewDocument[]) => void, options?: unknown) => {
-      mockState.callbacks.push(callback)
+    query: (_class: unknown, _query: unknown, callback: (docs: Attachment[]) => void, options?: unknown) => {
+      const accepted = mockState.queryResults.shift() ?? true
+      if (accepted) mockState.callbacks.push(callback)
       mockState.queryOptions.push(options)
+      return accepted
     },
     unsubscribe: () => {}
   }),
   DraftController: class {
-    save (draft: Record<string, PreviewDocument>): void {
+    save (draft: Record<string, Attachment>): void {
       mockState.saveDraft(draft)
     }
     remove (): void {}
   },
   draftsStore: {
-    subscribe: (fn: (value: Record<string, Record<string, PreviewDocument>>) => void): (() => void) => {
+    subscribe: (fn: (value: Record<string, Record<string, Attachment>>) => void): (() => void) => {
       fn(mockState.draft ? { object_attachments: Object.fromEntries(mockState.initial.map((a) => [a._id, a])) } : {})
       return () => {}
     }
@@ -205,11 +204,15 @@ interface Composer {
   fetchStored: jest.MockedFunction<StoredFetch>
   updateCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
   addCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
+  removeCollection: jest.MockedFunction<(...args: unknown[]) => Promise<void>>
+  deleteFile: jest.Mock
   queryOptions: () => unknown[]
   names: () => Array<string | null>
   selectFiles: (files: File[]) => void
   createAttachments: () => Promise<void>
-  saveDraft: jest.MockedFunction<(draft: Record<string, PreviewDocument>) => void>
+  resolveExisting: (docs: Attachment[], refresh?: boolean, answer?: boolean) => Promise<void>
+  destroy: () => void
+  saveDraft: jest.MockedFunction<(draft: Record<string, Attachment>) => void>
   switchObject: (next: Ref<Doc>) => Promise<void>
   platform: { setPlatformStatus: jest.Mock }
 }
@@ -221,7 +224,7 @@ afterEach((): void => {
 })
 
 async function composer (
-  initial: PreviewDocument[] = [],
+  initial: Attachment[] = [],
   draft = false,
   stored: StoredFetch = async () => ({ ok: true, json: async () => details })
 ): Promise<Composer> {
@@ -231,7 +234,8 @@ async function composer (
   }))
   const updateCollection = jest.fn(async (..._args: unknown[]) => {})
   const addCollection = jest.fn(async (..._args: unknown[]) => {})
-  const saveDraft = jest.fn((_draft: Record<string, PreviewDocument>) => {})
+  const removeCollection = jest.fn(async (..._args: unknown[]) => {})
+  const saveDraft = jest.fn((_draft: Record<string, Attachment>) => {})
   mockState = {
     sequence: 0,
     draft,
@@ -241,10 +245,13 @@ async function composer (
     upload,
     updateCollection,
     addCollection,
+    removeCollection,
     saveDraft,
-    queryOptions: []
+    queryOptions: [],
+    queryResults: []
   }
   const fetchStored = jest.fn(stored)
+  jest.requireMock<{ deleteFile: jest.Mock }>('@hcengineering/presentation').deleteFile.mockClear()
   const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch')
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetchStored })
   const target = document.createElement('div')
@@ -315,6 +322,7 @@ async function composer (
     input.dispatchEvent(new Event('change'))
   }
   const platform = jest.requireMock<{ setPlatformStatus: jest.Mock }>('@hcengineering/platform')
+  const deleteFile = jest.requireMock<{ deleteFile: jest.Mock }>('@hcengineering/presentation').deleteFile
   return {
     state,
     update,
@@ -324,11 +332,27 @@ async function composer (
     fetchStored,
     updateCollection,
     addCollection,
+    removeCollection,
+    deleteFile,
     queryOptions: () => mockState.queryOptions,
     names,
     selectFiles,
     createAttachments: async () => {
-      await (component as unknown as { createAttachments: () => Promise<void> }).createAttachments()
+      await component.createAttachments()
+    },
+    resolveExisting: async (docs: Attachment[], refresh = false, answer = true) => {
+      component.$set({ attachments: new Map(mockState.initial.map((doc) => [doc._id, doc])) })
+      await tick()
+      if (refresh) {
+        component.$set({ attachments: new Map(mockState.initial.map((doc) => [doc._id, doc])) })
+        await tick()
+      }
+      const callback = mockState.callbacks[mockState.callbacks.length - 1]
+      if (callback === undefined) throw new Error('Missing existing attachment query')
+      if (answer) callback(docs)
+    },
+    destroy: () => {
+      component.$destroy()
     },
     saveDraft,
     switchObject,
@@ -336,18 +360,33 @@ async function composer (
   }
 }
 
-function preview (source = url): PreviewDocument {
+function preview (source = url): Attachment {
   return {
-    _id: 'saved',
-    _class: 'attachment',
+    _id: 'saved' as Ref<Attachment>,
+    _class: 'attachment' as Ref<Class<Attachment>>,
     collection: 'attachments',
-    space: 'space',
-    attachedTo: 'object',
-    attachedToClass: 'class',
+    space: spaceRef,
+    attachedTo: objectRef,
+    attachedToClass: classRef,
+    modifiedOn: 0,
+    modifiedBy: '' as Attachment['modifiedBy'],
+    size: 0,
+    lastModified: 0,
     type: 'application/link-preview',
     name: 'opaque-file-id',
-    file: 'saved-blob',
+    file: 'saved-blob' as Attachment['file'],
     metadata: { url: source }
+  }
+}
+
+function fileAttachment (id: string): Attachment {
+  return {
+    ...preview(),
+    _id: id as Ref<Attachment>,
+    type: 'image/webp',
+    name: `${id}.webp`,
+    file: `${id}-blob` as Attachment['file'],
+    metadata: undefined
   }
 }
 
@@ -447,7 +486,7 @@ describe('AttachmentRefInput URL preview lifecycle', () => {
 })
 
 describe('legacy preview source restoration', () => {
-  function legacy (): PreviewDocument {
+  function legacy (): Attachment {
     return { ...preview(), metadata: { title: 'Legacy' } }
   }
 
@@ -623,5 +662,82 @@ describe('AttachmentRefInput file order', () => {
     const savedNames = c.addCollection.mock.calls.map((call) => (call[5] as { name: string }).name)
     expect(savedNames).toEqual(['first.txt', 'second.txt', 'third.txt'])
     expect(c.platform.setPlatformStatus).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('AttachmentRefInput restored draft ownership', () => {
+  it('resolves restored IDs before retrying a partial save', async () => {
+    const first = fileAttachment('first')
+    const second = fileAttachment('second')
+    const c = await composer([first, second], true)
+
+    const saving = c.createAttachments()
+    await c.settle()
+    await c.resolveExisting([first])
+    await saving
+
+    expect(c.addCollection.mock.calls.map((call) => call[6])).toEqual([second._id])
+  })
+
+  it('keeps waiting for an active restored-ID query across binding refreshes', async () => {
+    const first = fileAttachment('first')
+    const second = fileAttachment('second')
+    const c = await composer([first, second], true)
+    const saving = c.createAttachments()
+    await c.settle()
+    mockState.queryResults.push(true, false)
+
+    await c.resolveExisting([], true, false)
+    await c.settle()
+    expect(c.addCollection).not.toHaveBeenCalled()
+    mockState.callbacks[mockState.callbacks.length - 1]([first])
+    await saving
+
+    expect(c.addCollection.mock.calls.map((call) => call[6])).toEqual([second._id])
+  })
+
+  it('cancels a restored save on destroy while ownership is unresolved', async () => {
+    const c = await composer([fileAttachment('first'), fileAttachment('second')], true)
+    const saving = c.createAttachments()
+    await c.settle()
+
+    c.destroy()
+    await saving
+
+    expect(c.addCollection).not.toHaveBeenCalled()
+  })
+
+  it('cancels an unresolved restored removal on destroy', async () => {
+    const stored = fileAttachment('stored')
+    const c = await composer([stored], true)
+    await c.state().removeAttachment(stored)
+    const saving = c.createAttachments()
+    await c.settle()
+
+    c.destroy()
+    await saving
+
+    expect(c.removeCollection).not.toHaveBeenCalled()
+    expect(c.deleteFile).not.toHaveBeenCalled()
+  })
+
+  it('removes a restored stored record instead of deleting only its blob', async () => {
+    const stored = fileAttachment('stored')
+    const c = await composer([stored], true)
+    await c.resolveExisting([stored])
+    await c.settle()
+
+    await c.state().removeAttachment(stored)
+    await c.createAttachments()
+
+    expect(c.removeCollection).toHaveBeenCalledWith(
+      stored._class,
+      stored.space,
+      stored._id,
+      stored.attachedTo,
+      stored.attachedToClass,
+      'attachments'
+    )
+    expect(c.deleteFile).not.toHaveBeenCalledWith(stored.file)
   })
 })

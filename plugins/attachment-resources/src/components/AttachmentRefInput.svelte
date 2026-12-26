@@ -12,6 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 -->
+<script context="module" lang="ts">
+  import type { Attachment as AttachmentDoc } from '@hcengineering/attachment'
+  import type { Ref as DocRef } from '@hcengineering/core'
+
+  interface AttachmentRemoval {
+    id: DocRef<AttachmentDoc>
+    remove: () => Promise<void>
+    running?: boolean
+  }
+
+  // Composers for the same parent can retry cleanup even after an edit closes.
+  type RemovalQueue = Map<DocRef<AttachmentDoc>, AttachmentRemoval>
+  const removalQueues = new Map<string, RemovalQueue>()
+</script>
+
 <script lang="ts">
   import { Attachment, AttachmentMetadata } from '@hcengineering/attachment'
   import {
@@ -38,13 +53,19 @@
     draftsStore,
     fetchLinkPreviewDetails,
     getClient,
+    getClientWithTxErrors,
+    getCurrentWorkspaceUuid,
     getFileUrl,
+    getFileUploadContext,
+    getImageWidth,
+    isInlineImageType,
     isLinkPreviewEnabled,
     uploadFile,
     LinkPreviewAttachmentMetadata,
-    generateFileId
+    generateFileId,
+    type FileUploadContext
   } from '@hcengineering/presentation'
-  import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
+  import { EmptyMarkup, isEmptyMarkup, jsonToMarkup, MarkupNodeType } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
   import { AttachIcon, ReferenceInput } from '@hcengineering/text-editor-resources'
   import { Loading, type AnySvelteComponent } from '@hcengineering/ui'
@@ -56,6 +77,7 @@
   import { createEventDispatcher, onDestroy, tick } from 'svelte'
   import attachment from '../plugin'
   import { diffLinkPreviewUrls, getLinkPreviewUrls } from '../linkPreviewUrls'
+  import { getInlineImageFiles, getVisibleAttachments, reconcileInlineAttachments } from '../attachment-files'
   import AttachmentPresenter from './AttachmentPresenter.svelte'
 
   export let objectId: Ref<Doc>
@@ -71,13 +93,17 @@
   export let focusable = false
   export let shouldSaveDraft: boolean = false
   export let attachments: IdMap<Attachment> = new Map()
+  export let confirmMessage: ((data: { message: Markup, attachments: number }) => Promise<boolean>) | undefined =
+    undefined
   export let loading = false
+  export let inlineImages = false
   export let focusIndex: number = -1
   export let autofocus = false
   export function submit(): void {
     refInput.submit()
   }
   export function appendMarkup(markup: Markup): void {
+    if (loading || submitting) return
     refInput.appendMarkup(markup)
   }
   export let placeholder: IntlString | undefined = undefined
@@ -91,9 +117,15 @@
 
   let inputFile: HTMLInputElement
   let saved = false
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    update: { message: Markup, attachments: number }
+    message: { message: Markup, attachments: number }
+    focus: void
+  }>()
 
   const client = getClient()
+  const writeClient = getClientWithTxErrors()
+  const localRemovals: RemovalQueue = new Map()
   const query = createQuery()
 
   $: draftKey = `${objectId}_attachments`
@@ -113,22 +145,60 @@
   let previewTextKnown = false
   let previewObjectId: Ref<Doc> | undefined
 
-  let progress = false
+  let fileUploads = 0
+  let disposed = false
+  let submitting = false
+  const savedDuringEdit = new Set<Ref<Attachment>>()
+  const knownInlineFiles = new Set<Ref<PlatformBlob>>()
+  const uploadContexts = new Map<Ref<PlatformBlob>, FileUploadContext>()
+
   let loadingLinks = false
 
   let refContainer: HTMLElement
 
   const existingAttachmentsQuery = createQuery()
   let existingAttachments: Ref<Attachment>[] = []
+  let existingAttachmentsReady: Promise<void> = Promise.resolve()
+  let finishExistingAttachmentsQuery: (() => void) | undefined
+  const unresolvedDraftAttachments = new Set<Ref<Attachment>>()
 
-  $: if (Array.from(attachments.keys()).length > 0) {
-    existingAttachmentsQuery.query(
+  function markExistingAttachments(ids: Iterable<Ref<Attachment>>): void {
+    for (const id of ids) {
+      if (unresolvedDraftAttachments.delete(id)) {
+        originalAttachments.add(id)
+        newAttachments.delete(id)
+      }
+    }
+  }
+
+  async function resolveDraftAttachment(id: Ref<Attachment>): Promise<boolean> {
+    if (!unresolvedDraftAttachments.has(id)) return true
+    while (unresolvedDraftAttachments.has(id) && !disposed) {
+      await tick()
+      await existingAttachmentsReady
+    }
+    return !unresolvedDraftAttachments.has(id)
+  }
+
+  $: if (
+    Array.from(new Set([...attachments.keys(), ...Array.from(removedAttachments).map((item) => item._id)])).length > 0
+  ) {
+    const previousReady = existingAttachmentsReady
+    const previousFinish = finishExistingAttachmentsQuery
+    let finish = (): void => {}
+    existingAttachmentsReady = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    finishExistingAttachmentsQuery = finish
+    const queried = existingAttachmentsQuery.query(
       attachment.class.Attachment,
       {
         space,
         attachedTo: objectId,
         attachedToClass: _class,
-        _id: { $in: Array.from(attachments.keys()) }
+        _id: {
+          $in: Array.from(new Set([...attachments.keys(), ...Array.from(removedAttachments).map((item) => item._id)]))
+        }
       },
       (res) => {
         existingAttachments = res.map((p) => {
@@ -137,10 +207,29 @@
           }
           return p._id
         })
+        markExistingAttachments(existingAttachments)
+        unresolvedDraftAttachments.clear()
+        finish()
+        if (finishExistingAttachmentsQuery === finish) finishExistingAttachmentsQuery = undefined
       }
     )
+    if (queried === false) {
+      existingAttachmentsReady = previousReady
+      finishExistingAttachmentsQuery = previousFinish
+      if (previousFinish === undefined) {
+        markExistingAttachments(existingAttachments)
+        unresolvedDraftAttachments.clear()
+        existingAttachmentsReady = Promise.resolve()
+      }
+    } else {
+      previousFinish?.()
+    }
   } else {
     existingAttachments = []
+    unresolvedDraftAttachments.clear()
+    finishExistingAttachmentsQuery?.()
+    finishExistingAttachmentsQuery = undefined
+    existingAttachmentsReady = Promise.resolve()
     existingAttachmentsQuery.unsubscribe()
   }
 
@@ -215,10 +304,16 @@
   }
 
   $: objectId && updateAttachments(objectId)
+  // Declared after the attachment update above, so a draft restored in the same flush is visible.
+  $: inlineFiles = inlineImages ? getInlineImageFiles(content) : new Set<Ref<PlatformBlob>>()
+  $: inlineFiles.forEach((file) => knownInlineFiles.add(file))
+  $: visibleAttachments = getVisibleAttachments(attachments.values(), inlineFiles, inlineImages)
 
   async function updateAttachments(objectId: Ref<Doc>): Promise<void> {
+    unresolvedDraftAttachments.clear()
     if (previewObjectId !== objectId) {
       previewObjectId = objectId
+      saved = false
       previewRestores.clear()
       previewTextKnown = false
       previewUrls.clear()
@@ -229,10 +324,12 @@
     if (draftAttachments && shouldSaveDraft) {
       attachments = new Map()
       newAttachments.clear()
+      unresolvedDraftAttachments.clear()
       Object.entries(draftAttachments).map((file) => {
         return attachments.set(file[0] as Ref<Attachment>, file[1])
       })
       Object.entries(draftAttachments).map((file) => {
+        unresolvedDraftAttachments.add(file[0] as Ref<Attachment>)
         return newAttachments.add(file[0] as Ref<Attachment>)
       })
       originalAttachments.clear()
@@ -250,9 +347,25 @@
         },
         (res) => {
           if (previewObjectId !== objectId) return
-          originalAttachments = new Set(res.map((p) => p._id))
-          attachments = toIdMap(res)
-          restoreLinkPreviewUrls(res)
+          const refreshed = toIdMap(res)
+          const original = new Set(res.map((item) => item._id))
+          if (inlineImages) {
+            for (const item of attachments.values()) {
+              if (item.attachedTo !== objectId) continue
+              if (newAttachments.has(item._id) || (savedDuringEdit.has(item._id) && !refreshed.has(item._id))) {
+                refreshed.set(item._id, item)
+              }
+              if (savedDuringEdit.has(item._id)) original.add(item._id)
+            }
+            for (const item of removedAttachments) {
+              if (item.attachedTo !== objectId) continue
+              if (savedDuringEdit.has(item._id) || originalAttachments.has(item._id)) original.add(item._id)
+              refreshed.delete(item._id)
+            }
+          }
+          originalAttachments = original
+          attachments = refreshed
+          restoreLinkPreviewUrls(attachments.values())
         },
         { sort: { createdOn: SortingOrder.Ascending, _id: SortingOrder.Ascending } }
       )
@@ -277,9 +390,48 @@
 
   async function createAttachment(file: File, meta?: AttachmentMetadata): Promise<Ref<Attachment> | undefined> {
     try {
-      const { uuid, metadata } = await uploadFile(file)
+      const context = getFileUploadContext()
+      const { uuid, metadata } = await uploadFile(file, undefined, context)
+      uploadContexts.set(uuid, context)
       return await _createAttachment(uuid, file.name, file, meta ?? metadata)
     } catch (err: any) {
+      void setPlatformStatus(unknownError(err))
+    }
+  }
+
+  async function deleteUploadedFile(file: Ref<PlatformBlob>): Promise<void> {
+    const context = uploadContexts.get(file)
+    await deleteFile(file, context?.workspace, context?.token)
+    uploadContexts.delete(file)
+  }
+
+  async function insertInlineImage(
+    uuid: Ref<PlatformBlob>,
+    file: File,
+    metadata: BlobMetadata | undefined,
+    width: number | undefined
+  ): Promise<void> {
+    try {
+      const _id = await _createAttachment(uuid, file.name, file, { ...metadata, inlineImage: true })
+      if (_id === undefined) {
+        await deleteUploadedFile(uuid)
+        return
+      }
+      if (disposed) return
+      refInput.insertMarkup(
+        jsonToMarkup({
+          type: MarkupNodeType.image,
+          attrs: {
+            'file-id': uuid,
+            'data-file-type': file.type,
+            alt: file.name,
+            title: file.name,
+            width
+          }
+        })
+      )
+      await tick()
+    } catch (err) {
       void setPlatformStatus(unknownError(err))
     }
   }
@@ -320,68 +472,46 @@
     }
   }
 
-  async function saveAttachment(doc: Attachment): Promise<void> {
-    if (!existingAttachments.includes(doc._id)) {
-      await client.addCollection(attachment.class.Attachment, space, objectId, _class, 'attachments', doc, doc._id)
-      newAttachments.delete(doc._id)
+  async function saveAttachment(doc: Attachment): Promise<boolean> {
+    if (!(await resolveDraftAttachment(doc._id))) return false
+    if (existingAttachments.includes(doc._id)) {
+      originalAttachments.add(doc._id)
+    } else {
+      await writeClient.addCollection(attachment.class.Attachment, space, objectId, _class, 'attachments', doc, doc._id)
     }
+    uploadContexts.delete(doc.file)
+    newAttachments.delete(doc._id)
+    return true
   }
 
-  /**
-   * Uploads files in parallel, but adds them to the input in the order they were selected,
-   * so the attachment order does not depend on which upload finishes first.
-   */
-  async function createAttachmentsInOrder(list: FileList): Promise<void> {
+  function toFiles(list: FileList | null | undefined): File[] {
     const files: File[] = []
+    if (list == null) return files
     for (let index = 0; index < list.length; index++) {
-      const file = list.item(index)
-      if (file !== null) files.push(file)
+      const file = list[index] ?? list.item(index)
+      if (file != null) files.push(file)
     }
-    const limiter = new RateLimiter(10)
-    const uploads = files.map(async (file) => {
-      try {
-        return await limiter.exec(async () => await uploadFile(file))
-      } catch (err: any) {
-        void setPlatformStatus(unknownError(err))
-        return undefined
-      }
-    })
-    for (let index = 0; index < files.length; index++) {
-      const uploaded = await uploads[index]
-      if (uploaded !== undefined) {
-        await _createAttachment(uploaded.uuid, files[index].name, files[index], uploaded.metadata)
-      }
-    }
+    return files
   }
 
   async function fileSelected(): Promise<void> {
-    progress = true
-    await tick()
-    const list = inputFile.files
-    if (list === null || list.length === 0) {
-      progress = false
-      return
-    }
     try {
-      await createAttachmentsInOrder(list)
+      await loadFiles(toFiles(inputFile.files))
     } finally {
       inputFile.value = ''
-      progress = false
     }
   }
 
   async function fileDrop(e: DragEvent): Promise<void> {
-    const list = e.dataTransfer?.files
-    if (list === undefined || list.length === 0) return
-    progress = true
-    try {
-      await createAttachmentsInOrder(list)
-    } finally {
-      progress = false
-    }
+    const files = toFiles(e.dataTransfer?.files)
+    if (files.length === 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    await loadFiles(files)
   }
 
   async function removeAttachment(attachment: Attachment): Promise<void> {
+    if (inlineFiles.has(attachment.file)) return
     removedAttachments.add(attachment)
     attachments.delete(attachment._id)
     attachments = attachments
@@ -389,33 +519,50 @@
     dispatch('update', { message: content, attachments: attachments.size })
   }
 
-  async function deleteAttachment(attachment: Attachment): Promise<void> {
-    if (attachment.type === 'application/link-preview') {
-      urlSet.delete(getUrlKey(attachment.name))
-    }
-    if (originalAttachments.has(attachment._id)) {
-      await client.removeCollection(
-        attachment._class,
-        attachment.space,
-        attachment._id,
-        attachment.attachedTo,
-        attachment.attachedToClass,
-        'attachments'
-      )
-    } else {
-      await deleteFile(attachment.file)
+  async function deleteAttachment(attachment: Attachment): Promise<boolean> {
+    if (!(await resolveDraftAttachment(attachment._id))) return false
+    await captureRemoval(attachment).remove()
+    return true
+  }
+
+  function captureRemoval(doc: Attachment): AttachmentRemoval {
+    const { _id, _class, space, attachedTo, attachedToClass, file } = doc
+    const stored = originalAttachments.has(_id)
+    const context = stored ? undefined : (uploadContexts.get(file) ?? getFileUploadContext())
+    return {
+      id: _id,
+      remove: async () => {
+        if (stored) {
+          await writeClient.removeCollection(_class, space, _id, attachedTo, attachedToClass, 'attachments')
+        } else {
+          await deleteFile(file, context?.workspace, context?.token)
+        }
+        uploadContexts.delete(file)
+      }
     }
   }
 
-  onDestroy(() => {
-    if (!saved && !shouldSaveDraft) {
-      newAttachments.forEach((p) => {
-        const attachment = attachments.get(p)
-        if (attachment !== undefined) {
-          void deleteAttachment(attachment)
-        }
-      })
+  function discardUnsavedEdit(): void {
+    if (saved || shouldSaveDraft) return
+    for (const id of new Set([...newAttachments, ...savedDuringEdit])) {
+      const attachment = attachments.get(id)
+      if (attachment !== undefined) void deleteAttachment(attachment).catch(reportAttachmentError)
     }
+    for (const attachment of removedAttachments) {
+      if (savedDuringEdit.has(attachment._id) || !originalAttachments.has(attachment._id)) {
+        void deleteAttachment(attachment).catch(reportAttachmentError)
+      }
+    }
+  }
+
+  function reportAttachmentError(error: unknown): void {
+    void setPlatformStatus(unknownError(error))
+  }
+
+  onDestroy(() => {
+    disposed = true
+    finishExistingAttachmentsQuery?.()
+    if (!submitting) discardUnsavedEdit()
   })
 
   export function removeDraft(removeFiles: boolean): void {
@@ -424,50 +571,142 @@
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
         if (attachment !== undefined) {
-          void deleteFile(attachment.file)
+          void deleteUploadedFile(attachment.file).catch(reportAttachmentError)
         }
       })
     }
   }
 
   export function isEmptyDraft(): boolean {
-    return attachments.size === 0 && isEmptyMarkup(content)
+    return visibleAttachments.length === 0 && isEmptyMarkup(content)
   }
 
-  export async function createAttachments(): Promise<void> {
-    if (saved) {
-      return
+  async function captureRemovedAttachments(): Promise<AttachmentRemoval[] | undefined> {
+    const removals: AttachmentRemoval[] = []
+    for (const doc of removedAttachments) {
+      if (!(await resolveDraftAttachment(doc._id))) return undefined
+      removals.push(captureRemoval(doc))
     }
-    saved = true
-    // Save new attachments one by one in input order: the server assigns createdOn on arrival,
-    // and attachments are displayed sorted by createdOn.
-    for (const [id, attachment] of attachments) {
-      if (newAttachments.has(id)) {
-        try {
-          await saveAttachment(attachment)
-        } catch (err: any) {
-          void setPlatformStatus(unknownError(err))
-        }
-      }
+    return removals
+  }
+
+  async function commitRemovedAttachments(
+    removals: AttachmentRemoval[],
+    workspace: ReturnType<typeof getCurrentWorkspaceUuid>
+  ): Promise<boolean> {
+    const key = docId !== undefined ? `${workspace}/${space}/${docId}` : undefined
+    const queue: RemovalQueue = key === undefined ? localRemovals : (removalQueues.get(key) ?? new Map())
+    if (key !== undefined && removals.length > 0) removalQueues.set(key, queue)
+    for (const removal of removals) {
+      if (!queue.has(removal.id)) queue.set(removal.id, removal)
     }
+    removedAttachments.clear()
+
     const limiter = new RateLimiter(10)
-    removedAttachments.forEach((p) => {
-      void limiter.add(() => deleteAttachment(p))
-    })
-    await limiter.waitProcessing()
+    await Promise.all(
+      Array.from(queue.values(), async (removal) => {
+        if (removal.running === true) return
+        removal.running = true
+        try {
+          await limiter.exec(async () => {
+            if (getCurrentWorkspaceUuid() !== workspace) return
+            await removal.remove()
+            queue.delete(removal.id)
+          })
+        } catch (error) {
+          reportAttachmentError(error)
+        } finally {
+          removal.running = false
+        }
+      })
+    )
+    if (key !== undefined && queue.size === 0 && removalQueues.get(key) === queue) removalQueues.delete(key)
+    return queue.size === 0
+  }
+
+  function finishSaving(): void {
     newAttachments.clear()
+    savedDuringEdit.clear()
     urlSet.clear()
     previewUrls.clear()
     previewRequests.clear()
-    removedAttachments.clear()
+    saved = true
     saveDraft()
   }
 
-  async function onMessage(event: CustomEvent): Promise<void> {
-    loading = true
-    await createAttachments()
-    loading = false
-    dispatch('message', { message: event.detail, attachments: attachments.size })
+  async function persistAttachments(message: Markup): Promise<boolean> {
+    if (saved) return true
+    if (disposed) return false
+    if (inlineImages) {
+      reconcileInlineAttachments(message, attachments, removedAttachments, knownInlineFiles)
+      attachments = attachments
+    }
+    // Save new attachments one by one in input order: the server assigns createdOn on arrival,
+    // and attachments are displayed sorted by createdOn.
+    for (const [id, attachment] of attachments) {
+      if (inlineImages && disposed) return false
+      if (newAttachments.has(id)) {
+        try {
+          if (!(await saveAttachment(attachment))) return false
+          if (inlineImages) {
+            originalAttachments.add(id)
+            savedDuringEdit.add(id)
+          }
+        } catch (error) {
+          reportAttachmentError(error)
+          if (inlineImages) return false
+        }
+      }
+    }
+
+    if (inlineImages && disposed) return false
+    return true
+  }
+
+  export async function createAttachments(message: Markup = content): Promise<boolean> {
+    if (submitting) return false
+    submitting = true
+    try {
+      if (!(await persistAttachments(message))) return false
+      const removals = await captureRemovedAttachments()
+      if (removals === undefined) return false
+      const cleaned = await commitRemovedAttachments(removals, getCurrentWorkspaceUuid())
+      if (inlineImages && disposed) return false
+      finishSaving()
+      return cleaned
+    } catch (error) {
+      reportAttachmentError(error)
+      return false
+    } finally {
+      submitting = false
+      if (disposed) discardUnsavedEdit()
+    }
+  }
+
+  async function onMessage(event: CustomEvent<Markup>): Promise<void> {
+    if (loading || submitting) return
+    submitting = true
+    try {
+      if (!(await persistAttachments(event.detail)) || disposed) return
+      const removals = await captureRemovedAttachments()
+      if (removals === undefined || disposed) return
+      // Counters track persisted attachments, including inline images.
+      const workspace = getCurrentWorkspaceUuid()
+      const data = { message: event.detail, attachments: attachments.size }
+      if (confirmMessage !== undefined && !(await confirmMessage(data))) return
+      finishSaving()
+      const cleanup = commitRemovedAttachments(removals, workspace)
+      if (!disposed) {
+        dispatch('message', data)
+        if (inlineImages) content = EmptyMarkup
+      }
+      await cleanup
+    } catch (error) {
+      reportAttachmentError(error)
+    } finally {
+      submitting = false
+      if (disposed) discardUnsavedEdit()
+    }
   }
 
   function updateLinkPreview(): void {
@@ -552,15 +791,47 @@
     loadingLinks = false
   }
 
-  async function loadFiles(evt: ClipboardEvent): Promise<void> {
-    progress = true
-    const files = (evt.clipboardData?.files ?? []) as File[]
-
-    for (const file of files) {
-      await createAttachment(file)
+  /**
+   * Uploads files in parallel, but adds them to the input in the order they were selected,
+   * so the attachment and inline image order does not depend on which upload finishes first.
+   * With inline images enabled, images the browser can display are inserted into the text;
+   * other files, including image types browsers cannot show (HEIC, TIFF, ...), stay attachments.
+   */
+  async function loadFiles(files: File[]): Promise<void> {
+    if (files.length === 0 || loading || submitting) return
+    const target = objectId
+    const context = getFileUploadContext()
+    const workspace = context.workspace
+    fileUploads++
+    try {
+      const limiter = new RateLimiter(10)
+      const uploads = files.map(async (file) => {
+        try {
+          return await limiter.exec(async () => await uploadFile(file, undefined, context))
+        } catch (err: any) {
+          void setPlatformStatus(unknownError(err))
+          return undefined
+        }
+      })
+      for (const [index, file] of files.entries()) {
+        const uploaded = await uploads[index]
+        if (uploaded === undefined) continue
+        const inline = inlineImages && isInlineImageType(file.type)
+        const width = inline ? await getImageWidth(file) : undefined
+        if (disposed || loading || submitting || objectId !== target || getCurrentWorkspaceUuid() !== workspace) {
+          await deleteFile(uploaded.uuid, workspace, context.token).catch(reportAttachmentError)
+        } else {
+          uploadContexts.set(uploaded.uuid, context)
+          if (inline) {
+            await insertInlineImage(uploaded.uuid, file, uploaded.metadata, width)
+          } else {
+            await _createAttachment(uploaded.uuid, file.name, file, uploaded.metadata)
+          }
+        }
+      }
+    } finally {
+      fileUploads--
     }
-
-    progress = false
   }
 
   function pasteAction(_: any, evt: ClipboardEvent): boolean {
@@ -578,18 +849,33 @@
     if (!allowed) {
       return false
     }
-    const hasFiles = Array.from(evt.clipboardData?.items ?? []).some((i) => i.kind === 'file')
+    const files = toFiles(evt.clipboardData?.files)
 
-    if (hasFiles) {
-      void loadFiles(evt)
+    if (files.length > 0) {
+      void loadFiles(files)
       return true
     }
 
     return false
   }
 
-  async function onFileUploaded({ uuid, name, file, metadata }: FileUploadCallbackParams): Promise<void> {
+  async function onFileUploaded(
+    { uuid, name, file, metadata }: FileUploadCallbackParams,
+    context: FileUploadContext,
+    targetObjectId: Ref<Doc>
+  ): Promise<void> {
     try {
+      if (
+        disposed ||
+        loading ||
+        submitting ||
+        objectId !== targetObjectId ||
+        getCurrentWorkspaceUuid() !== context.workspace
+      ) {
+        await deleteFile(uuid, context.workspace, context.token).catch(reportAttachmentError)
+        return
+      }
+      uploadContexts.set(uuid, context)
       await updateAttachments(objectId)
       await _createAttachment(uuid, name, file, metadata)
     } catch (err: any) {
@@ -598,9 +884,15 @@
   }
 
   async function uploadWith(uploader: UploadHandlerDefinition): Promise<void> {
+    if (loading || submitting) return
+    const context = getFileUploadContext()
+    const attachmentObjectId = objectId
     const upload = await getResource(uploader.handler)
     const target = { objectId: docId ?? objectId, objectClass: docClass ?? _class }
-    await upload({ onFileUploaded, target })
+    await upload({
+      onFileUploaded: async (params) => await onFileUploaded(params, context, attachmentObjectId),
+      target
+    })
   }
 
   let uploadActionIndex = 1000
@@ -626,12 +918,18 @@
     style="display: none"
     on:change={fileSelected}
   />
+  <!-- Route file drops from the editor and the attachment header through the same upload flow. -->
   <!-- svelte-ignore a11y-no-static-element-interactions -->
   <div
     class="flex-col"
     on:dragover|preventDefault={() => {}}
     on:dragleave={() => {}}
-    on:drop|preventDefault|stopPropagation={fileDrop}
+    on:drop|capture={(event) => {
+      if (inlineImages) void fileDrop(event)
+    }}
+    on:drop|preventDefault|stopPropagation={(event) => {
+      if (!inlineImages) void fileDrop(event)
+    }}
   >
     <ReferenceInput
       {focusIndex}
@@ -643,7 +941,8 @@
       {showActions}
       {focusable}
       autofocus={autofocus ? 'end' : false}
-      loading={loading || progress || loadingLinks}
+      loading={loading || submitting || fileUploads > 0 || loadingLinks}
+      readonly={loading || submitting}
       {boundary}
       {docClass}
       objectSpace={space}
@@ -653,16 +952,18 @@
         {
           label: textEditor.string.Attach,
           icon: AttachIcon,
+          disabled: loading || submitting,
           action: () => {
             dispatch('focus')
             inputFile.click()
           },
           order: 1001
         },
-        ...uploadActions
+        ...uploadActions.map((action) => ({ ...action, disabled: loading || submitting }))
       ]}
-      showHeader={attachments.size > 0 || progress}
-      haveAttachment={attachments.size > 0}
+      showHeader={visibleAttachments.length > 0 || fileUploads > 0}
+      haveAttachment={visibleAttachments.length > 0}
+      clearOnSubmit={!inlineImages}
       on:focus
       on:blur
       on:message={onMessage}
@@ -672,26 +973,26 @@
       {placeholder}
       kitOptions={{
         file: false,
-        image: false,
+        image: inlineImages,
         gif: true
       }}
     >
       <div slot="header">
-        {#if attachments.size > 0 || progress}
+        {#if visibleAttachments.length > 0 || fileUploads > 0}
           <div class="flex-row-center list scroll-divider-color">
-            {#if progress}
+            {#if fileUploads > 0}
               <div class="flex p-3">
                 <Loading />
               </div>
             {/if}
-            {#each Array.from(attachments.values()) as attachment}
+            {#each visibleAttachments as attachment (attachment._id)}
               <div class="item flex">
                 <AttachmentPresenter
                   value={attachment}
                   showPreview
-                  removable
-                  on:remove={(result) => {
-                    if (result !== undefined) void removeAttachment(attachment)
+                  removable={!loading && !submitting}
+                  on:remove={() => {
+                    if (!loading && !submitting) void removeAttachment(attachment)
                   }}
                 />
               </div>

@@ -48,11 +48,13 @@
   export let kindSend: ButtonKind = 'ghost'
   export let kindCancel: ButtonKind = 'ghost'
   export let haveAttachment = false
+  export let clearOnSubmit = true
   export let placeholder: IntlString | undefined = undefined
   export let extraActions: RefAction[] = []
   // Lets a consumer swap the emoji button for another picker (the chat input uses the emoji/GIF picker)
   export let emojiAction: RefAction | undefined = undefined
   export let loading: boolean = false
+  export let readonly: boolean = false
   export let focusable: boolean = false
   export let noborder: boolean = false
   export let boundary: HTMLElement | undefined = undefined
@@ -64,7 +66,7 @@
   export let kitOptions: Partial<EditorKitOptions> = {}
   export let onKeyDown: ((view: EditorView, event: KeyboardEvent) => boolean) | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ message: Markup, update: Markup, focus: void, blur: void }>()
   const buttonSize = 'medium'
 
   let editor: TextEditor | undefined = undefined
@@ -72,6 +74,7 @@
   let isEmpty = true
 
   $: setContent(content)
+  $: editor?.setEditable(!readonly)
   $: devSize = $deviceInfo.size
   $: shrinkButtons = checkAdaptiveMatching(devSize, 'sm')
 
@@ -82,36 +85,44 @@
     editor?.setContent(content)
   }
 
-  const editorHandler: TextEditorHandler = {
-    insertText: (text) => {
-      editor?.insertText(text)
-    },
-    insertGif: (attrs: { 'file-id'?: Ref<Blob>, src?: string, width?: number, height?: number, alt?: string }) => {
-      editor?.insertGif(attrs)
-    },
-    insertEmoji: (text: string, image?: Ref<Blob>) => {
-      editor?.insertEmoji(text, image)
-    },
-    insertMarkup: (markup) => {
-      editor?.insertMarkup(markup)
-    },
-    insertTemplate: (name, markup) => {
-      editor?.insertMarkup(markup)
-    },
-    insertTable(options: { rows?: number, cols?: number, withHeaderRow?: boolean }) {
-      editor?.insertTable(options)
-    },
-    insertCodeBlock: () => {
-      editor?.insertCodeBlock()
-    },
-    insertSeparatorLine: () => {
-      editor?.insertSeparatorLine()
-    },
-    insertContent: (content) => {
-      editor?.insertContent(content)
-    },
-    focus: () => {
-      editor?.focus()
+  let actionGeneration = 0
+  // Invalidate pickers opened before the save, even if they return after it finishes.
+  $: if (readonly) actionGeneration += 1
+
+  function createActionHandler(): TextEditorHandler {
+    const generation = actionGeneration
+    const canRun = (): boolean => !readonly && generation === actionGeneration
+    return {
+      insertText: (text) => {
+        if (canRun()) editor?.insertText(text)
+      },
+      insertGif: (attrs: { 'file-id'?: Ref<Blob>, src?: string, width?: number, height?: number, alt?: string }) => {
+        if (canRun()) editor?.insertGif(attrs)
+      },
+      insertEmoji: (text: string, image?: Ref<Blob>) => {
+        if (canRun()) editor?.insertEmoji(text, image)
+      },
+      insertMarkup: (markup) => {
+        if (canRun()) editor?.insertMarkup(markup)
+      },
+      insertTemplate: (name, markup) => {
+        if (canRun()) editor?.insertMarkup(markup)
+      },
+      insertTable(options: { rows?: number, cols?: number, withHeaderRow?: boolean }) {
+        if (canRun()) editor?.insertTable(options)
+      },
+      insertCodeBlock: () => {
+        if (canRun()) editor?.insertCodeBlock()
+      },
+      insertSeparatorLine: () => {
+        if (canRun()) editor?.insertSeparatorLine()
+      },
+      insertContent: (content) => {
+        if (canRun()) editor?.insertContent(content)
+      },
+      focus: () => {
+        if (canRun()) editor?.focus()
+      }
     }
   }
 
@@ -129,16 +140,23 @@
     .concat(...modelActions)
     .sort((a, b) => a.order - b.order)
 
+  /** Insert markup at the current editor selection. */
+  export function insertMarkup(markup: Markup): void {
+    editor?.insertMarkup(markup)
+  }
+
   export function submit(): void {
     editor?.submit()
   }
 
   export function appendMarkup(markup: Markup): void {
+    if (readonly) return
     editor?.getEditor()?.chain().focus('end').insertContent(markupToJSON(markup)).run()
   }
 
   function handleAction(a: RefAction, evt?: Event): void {
-    a.action(evt?.target as HTMLElement, editorHandler)
+    if (readonly) return
+    a.action(evt?.target as HTMLElement, createActionHandler())
   }
 
   // Focusable control with index
@@ -177,8 +195,10 @@
       on:content={(ev) => {
         if (canSubmit) {
           dispatch('message', ev.detail)
-          content = EmptyMarkup
-          editor?.clear?.()
+          if (clearOnSubmit) {
+            content = EmptyMarkup
+            editor?.clear?.()
+          }
         }
       }}
       on:blur={() => {
@@ -222,7 +242,7 @@
               <div class="buttons-divider" />
             {/if}
             <Button
-              disabled={a.disabled}
+              disabled={readonly || a.disabled}
               icon={a.icon}
               iconProps={{ size: buttonSize }}
               kind="ghost"
