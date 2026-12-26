@@ -35,6 +35,8 @@ test.describe('OTP login', () => {
   }
 
   test('sign up and log in with an email code', async ({ page, browser, request }) => {
+    test.setTimeout(90_000)
+
     const mailpit = new Mailpit(request, MailpitURL as string)
     const email = `otp-${Date.now()}-${Math.floor(Math.random() * 1e6)}@huly.local`
 
@@ -58,7 +60,6 @@ test.describe('OTP login', () => {
       const context = await browser.newContext()
       try {
         const loginPageTab = await context.newPage()
-        const known = await mailpit.messageIds(email)
         await (await loginPageTab.goto(`${PlatformOtpURI}/login/login`))?.finished()
 
         const loginPage = new LoginPage(loginPageTab)
@@ -67,6 +68,11 @@ test.describe('OTP login', () => {
 
         const otpPage = new OtpPage(loginPageTab)
         await otpPage.waitForForm(email)
+        // The confirmation code was consumed, but the delivery cooldown still applies.
+        const resend = loginPageTab.getByRole('link', { name: 'Resend code', exact: true })
+        await expect(resend).toBeVisible({ timeout: 35_000 })
+        const known = await mailpit.messageIds(email)
+        await resend.click()
         await otpPage.enterCode(await mailpit.waitForOtpCode(email, known))
         await expectLoggedInWithoutWorkspace(loginPageTab)
       } finally {
