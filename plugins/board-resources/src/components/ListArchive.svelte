@@ -4,6 +4,7 @@
   import { Button, Label } from '@hcengineering/ui'
   import board from '../plugin'
 
+  // Older board statuses can still carry list archive metadata.
   interface ArchivedList extends Status {
     isArchived?: boolean
     rank?: string

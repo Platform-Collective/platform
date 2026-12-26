@@ -13,10 +13,14 @@
   let spaces: DropdownTextItem[] = []
   const spacesQuery = createQuery()
   spacesQuery.query(board.class.Board, {}, async (result) => {
-    spaces = result.map(({ _id, name }) => ({ id: _id, label: name }))
-    const current = spaces.find(({ id }) => id === object.space)
+    const options = result.map(({ _id, name }) => ({ id: _id, label: name }))
+    spaces = options
+    const current = options.find(({ id }) => id === object.space)
     if (current !== undefined) {
-      current.label = await translate(board.string.Current, { label: current.label }, $themeStore.language)
+      const label = await translate(board.string.Current, { label: current.label }, $themeStore.language)
+      if (spaces === options) {
+        spaces = options.map((item) => (item.id === current.id ? { ...item, label } : item))
+      }
     }
   })
 </script>

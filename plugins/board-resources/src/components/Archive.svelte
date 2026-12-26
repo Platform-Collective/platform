@@ -9,7 +9,7 @@
 
   let isCardArchive = true
   let search: string = ''
-  $: query = { space, title: { $like: '%' + search + '%' } }
+  $: searchPattern = { $like: '%' + search + '%' }
   $: label = isCardArchive ? board.string.SwitchToLists : board.string.SwitchToCards
 </script>
 
@@ -26,7 +26,7 @@
   </div>
 </div>
 {#if isCardArchive}
-  <CardsArchive {query} />
+  <CardsArchive query={{ space, title: searchPattern }} />
 {:else}
-  <ListArchive {query} />
+  <ListArchive query={{ space, name: searchPattern }} />
 {/if}
