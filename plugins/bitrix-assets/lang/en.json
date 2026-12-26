@@ -13,6 +13,9 @@
     "BitrixImport": "Synchronize with Bitrix",
     "AddMapping": "Add entity mapping",
     "ConfigLabel": "Bitrix24",
+    "SyncProgress": "Processed: {processed}/{total}",
+    "SyncSummary": "Synchronized: {synchronized} · Failed: {failed}",
+    "SyncPartial": "Partial import · Synchronized: {synchronized} · Failed: {failed}",
     "ConfigDescription": "Extension for Bitrix 24 integration"
   }
 }

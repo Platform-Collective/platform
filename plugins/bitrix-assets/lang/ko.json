@@ -13,6 +13,9 @@
         "BitrixImport": "Bitrix와 동기화",
         "AddMapping": "엔티티 매핑 추가",
         "ConfigLabel": "Bitrix24",
+        "SyncProgress": "처리됨: {processed}/{total}",
+        "SyncSummary": "동기화됨: {synchronized} · 실패: {failed}",
+        "SyncPartial": "부분 가져오기 · 동기화됨: {synchronized} · 실패: {failed}",
         "ConfigDescription": "Bitrix 24 연동 확장 기능"
     }
 }
