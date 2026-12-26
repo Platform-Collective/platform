@@ -35,7 +35,11 @@ import { getResource } from '@hcengineering/platform'
 import chunter, { type ThreadMessage } from '@hcengineering/chunter'
 import { isActivityMessageClass, messageInFocus } from '@hcengineering/activity-resources'
 import { getClient } from '@hcengineering/presentation'
-import { isMentionNotification, isReactionNotification } from '@hcengineering/notification-resources'
+import {
+  isActivityNotification,
+  isMentionNotification,
+  isReactionNotification
+} from '@hcengineering/notification-resources'
 import { type NavigationItem } from './type'
 
 // Url: /inbox/{_class}&{_id}/{thread}?message={messageId}
@@ -80,6 +84,29 @@ export function getMessageInfoFromLocation (loc: Location):
   }
 }
 
+// Counts the selections made in the Inbox, so that one still waiting for a lookup can tell that a newer one replaced it.
+let currentSelection = 0
+
+/** Finds the message in the activity of the document that the notification points to. */
+function getTargetMessage (notification?: InboxNotification): Ref<ActivityMessage> | undefined {
+  if (isActivityNotification(notification) || isReactionNotification(notification)) {
+    return notification.attachedTo
+  }
+  if (isMentionNotification(notification) && isActivityMessageClass(notification.mentionedInClass)) {
+    return notification.mentionedIn as Ref<ActivityMessage>
+  }
+}
+
+/** Brings the message of the notification that is already selected back into view. */
+export function repeatSelection (context: DocNotifyContext, notification?: InboxNotification): void {
+  const message = getTargetMessage(notification)
+  if (message === undefined) return
+
+  const { _id, objectId, objectClass } = context
+  const thread = isActivityMessageClass(objectClass) ? (objectId as Ref<ActivityMessage>) : undefined
+  void navigateToInboxDoc(++currentSelection, _id, objectId, objectClass, thread, message)
+}
+
 export function navigateToDoc (
   navItem: NavigationItem,
   doc: Doc,
@@ -90,6 +117,7 @@ export function navigateToDoc (
     return
   }
 
+  currentSelection++
   const loc = getCurrentResolvedLocation()
 
   loc.path[2] = inboxId
@@ -114,6 +142,7 @@ export function navigateToDoc (
 }
 
 export function closeDoc (): void {
+  currentSelection++
   const loc = getCurrentResolvedLocation()
 
   loc.path[2] = inboxId
@@ -130,6 +159,7 @@ export function closeDoc (): void {
 }
 
 async function navigateToInboxDoc (
+  selection: number,
   context: Ref<DocNotifyContext>,
   _id: Ref<Doc>,
   _class: Ref<Class<Doc>>,
@@ -148,6 +178,7 @@ async function navigateToInboxDoc (
     loc.path[4] = thread
     loc.path.length = 5
     const fn = await getResource(chunter.function.OpenThreadInSidebar)
+    if (selection !== currentSelection) return
     void fn(thread, undefined, undefined, message, { autofocus: false })
   } else {
     loc.path[4] = ''
@@ -164,6 +195,7 @@ export async function selectInboxContext (
   doc?: Doc,
   notification?: WithLookup<InboxNotification>
 ): Promise<void> {
+  const selection = ++currentSelection
   const client = getClient()
   const hierarchy = client.getHierarchy()
   const { objectId, objectClass } = context
@@ -173,6 +205,7 @@ export async function selectInboxContext (
     const selectedMsg = notification.mentionedIn as Ref<ActivityMessage>
 
     void navigateToInboxDoc(
+      selection,
       context._id,
       objectId,
       objectClass,
@@ -188,6 +221,7 @@ export async function selectInboxContext (
       ? context.objectId
       : undefined
     const reactedTo = await client.findOne(activity.class.ActivityMessage, { _id: notification.attachedTo })
+    if (selection !== currentSelection) return
     const isThread = reactedTo != null && hierarchy.isDerived(reactedTo._class, chunter.class.ThreadMessage)
     const channelId = isThread ? (reactedTo as ThreadMessage)?.objectId : (reactedTo?.attachedTo ?? objectId)
     const channelClass = isThread
@@ -195,6 +229,7 @@ export async function selectInboxContext (
       : (reactedTo?.attachedToClass ?? objectClass)
 
     void navigateToInboxDoc(
+      selection,
       context._id,
       channelId,
       channelClass,
@@ -218,8 +253,10 @@ export async function selectInboxContext (
               },
               { projection: { _id: 1, attachedTo: 1 } }
             )
+      if (selection !== currentSelection) return
 
       void navigateToInboxDoc(
+        selection,
         context._id,
         thread?.objectId ?? objectId,
         thread?.objectClass ?? objectClass,
@@ -235,6 +272,7 @@ export async function selectInboxContext (
     const channelClass = (doc as ActivityMessage)?.attachedToClass ?? message?.attachedToClass ?? objectClass
 
     void navigateToInboxDoc(
+      selection,
       context._id,
       channelId,
       channelClass,
@@ -245,6 +283,7 @@ export async function selectInboxContext (
   }
 
   void navigateToInboxDoc(
+    selection,
     context._id,
     objectId,
     objectClass,

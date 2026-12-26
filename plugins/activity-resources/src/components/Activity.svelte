@@ -22,12 +22,18 @@
   } from '@hcengineering/activity'
   import { Class, Doc, getCurrentAccount, Ref, SortingOrder } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { Grid, Lazy, location, Section, Spinner } from '@hcengineering/ui'
-  import { onDestroy, onMount } from 'svelte'
+  import { Grid, Lazy, type Location, location, Section, Spinner } from '@hcengineering/ui'
+  import { onDestroy, onMount, tick } from 'svelte'
 
   import { editingMessageStore, messageInFocus } from '../activity'
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
-  import { canGroupMessages, getActivityNewestFirst, getMessageFromLoc, getSpace } from '../utils'
+  import {
+    canGroupMessages,
+    getActivityNewestFirst,
+    getMessageFromLoc,
+    getSpace,
+    isClearedMessageTarget
+  } from '../utils'
   import ActivityMessagePresenter from './activity-message/ActivityMessagePresenter.svelte'
   import ActivityExtensionComponent from './ActivityExtension.svelte'
   import ActivityFilter from './ActivityFilter.svelte'
@@ -38,6 +44,7 @@
   export let transparent: boolean = false
   export let focusIndex: number = -1
   export let boundary: HTMLElement | undefined = undefined
+  export let resetBoundaryOnNavigation = true
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -56,45 +63,67 @@
 
   let activityBox: HTMLElement | undefined
   let selectedMessageId: Ref<ActivityMessage> | undefined = undefined
+  let pendingFocus: Ref<ActivityMessage> | undefined
+  let focusedMessageId: Ref<ActivityMessage> | undefined
+  let rowObserver: MutationObserver | undefined
+  let previousLocation: Location | undefined
 
   let shouldScroll = true
   let isAutoScroll = false
   let prevScrollTimestamp = 0
-  let timer: any
+  let timer: ReturnType<typeof setTimeout> | undefined
 
   let prevContainerHeight = -1
   let prevContainerWidth = -1
 
+  function stopObservingRow(): void {
+    rowObserver?.disconnect()
+    rowObserver = undefined
+  }
+
+  function requestFocus(id: Ref<ActivityMessage> | undefined): void {
+    // The Inbox selection, its route and the resolved alias can all name the same row.
+    if (id === selectedMessageId) return
+    stopObservingRow()
+    clearTimeout(timer)
+    selectedMessageId = id
+    pendingFocus = id
+  }
+
   const unsubscribe = messageInFocus.subscribe((id) => {
     if (id !== undefined) {
-      selectedMessageId = id
-      shouldScroll = true
-      void scrollToMessage(id)
+      if (id === selectedMessageId && pendingFocus === undefined) {
+        // Selecting the current message again asks for it to be brought back into view.
+        clearTimeout(timer)
+        pendingFocus = id
+        void observePendingFocus(boundary == null ? undefined : activityBox, id, filteredMessages)
+      } else {
+        requestFocus(id)
+      }
       messageInFocus.set(undefined)
     }
   })
 
   const unsubscribeLocation = location.subscribe((loc) => {
     const id = getMessageFromLoc(loc)
-
-    if (id === undefined) {
-      boundary?.scrollTo({ top: 0 })
-      selectedMessageId = undefined
+    if (id === undefined && !isClearedMessageTarget(previousLocation, loc)) {
+      if (resetBoundaryOnNavigation) boundary?.scrollTo({ top: 0 })
+      focusedMessageId = undefined
     }
 
-    messageInFocus.set(id)
+    previousLocation = loc
+    requestFocus(id)
   })
 
   onMount(() => {
-    if (!boundary) {
-      return
+    const scrollBoundary = boundary
+    if (scrollBoundary == null) return
+
+    const onWheel = (): void => {
+      shouldScroll = false
     }
 
-    boundary.addEventListener('wheel', () => {
-      shouldScroll = false
-    })
-
-    boundary.addEventListener('scroll', (a) => {
+    const onScroll = (a: Event): void => {
       const diff = a.timeStamp - prevScrollTimestamp
 
       if (!isAutoScroll) {
@@ -103,52 +132,70 @@
 
       isAutoScroll = isAutoScroll ? diff < 100 || prevScrollTimestamp === 0 : false
       prevScrollTimestamp = a.timeStamp
-    })
+    }
+
+    scrollBoundary.addEventListener('wheel', onWheel)
+    scrollBoundary.addEventListener('scroll', onScroll)
+    return () => {
+      scrollBoundary.removeEventListener('wheel', onWheel)
+      scrollBoundary.removeEventListener('scroll', onScroll)
+    }
   })
 
   onDestroy(() => {
+    pendingFocus = undefined
+    stopObservingRow()
+    clearTimeout(timer)
     unsubscribe()
     unsubscribeLocation()
   })
 
-  function restartAnimation(el: HTMLElement): void {
-    el.style.animation = 'none'
-    el.focus()
-    el.style.animation = ''
+  async function observePendingFocus(
+    box: HTMLElement | undefined,
+    id: Ref<ActivityMessage> | undefined,
+    visibleMessages: DisplayActivityMessage[]
+  ): Promise<void> {
+    stopObservingRow()
+    if (box == null || id === undefined || pendingFocus !== id) return
+    if (!visibleMessages.some((message) => message._id === id)) return
+
+    function reveal(): boolean {
+      if (pendingFocus !== id || !scrollToMessage(id)) return false
+      focusedMessageId = id
+      pendingFocus = undefined
+      return true
+    }
+
+    await tick()
+    if (pendingFocus !== id || activityBox !== box) return
+    stopObservingRow()
+    if (reveal()) return
+    // A message can arrive in the live query before its presenter creates the row.
+    const observer = new MutationObserver(() => {
+      if (reveal()) observer.disconnect()
+    })
+    observer.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['id'] })
+    rowObserver = observer
   }
 
-  function tryScrollToMessage(delay: number = 100): void {
-    if (timer) {
-      clearTimeout(timer)
-    }
-    timer = setTimeout(() => {
-      void scrollToMessage(selectedMessageId)
-    }, delay)
-  }
+  function scrollToMessage(id: Ref<ActivityMessage> | undefined, withoutAnimation = false): boolean {
+    if (id === undefined || boundary == null || activityBox == null) return false
 
-  async function scrollToMessage(id?: Ref<ActivityMessage>, withoutAnimation?: boolean): Promise<void> {
-    if (!id || boundary == null || activityBox == null) {
-      return
-    }
-
-    const messagesElements = activityBox.getElementsByClassName('activityMessage')
-    const msgElement = messagesElements[id as any] as HTMLElement | undefined
-
-    if (msgElement == null && filteredMessages.some((msg) => msg._id === id)) {
-      tryScrollToMessage()
-      return
-    } else if (msgElement == null) {
-      return
-    }
+    const row = activityBox.getElementsByClassName('activityMessage').namedItem(id)
+    if (!(row instanceof HTMLElement)) return false
 
     shouldScroll = true
     isAutoScroll = true
     prevScrollTimestamp = 0
 
     if (!withoutAnimation) {
-      restartAnimation(msgElement)
+      if (!row.hasAttribute('tabindex')) row.tabIndex = -1
+      row.style.animation = 'none'
+      row.focus({ preventScroll: true })
+      row.style.animation = ''
     }
-    msgElement.scrollIntoView({ behavior: 'instant' })
+    row.scrollIntoView({ behavior: 'instant' })
+    return true
   }
 
   export function onContainerResized(container: HTMLElement): void {
@@ -160,12 +207,16 @@
     }
 
     if (
-      selectedMessageId &&
+      selectedMessageId !== undefined &&
+      pendingFocus === undefined &&
       container.clientHeight !== prevContainerHeight &&
       container.clientHeight > prevContainerHeight
     ) {
       // A little delay to avoid a lot of jumping/twitching
-      tryScrollToMessage(300)
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (shouldScroll) scrollToMessage(selectedMessageId, true)
+      }, 300)
     }
 
     prevContainerHeight = container.clientHeight
@@ -243,12 +294,7 @@
   }
 
   $: isLoading = isMessagesLoading || isRefsLoading
-  $: areMessagesLoaded = !isLoading && filteredMessages.length > 0
-
-  $: if (activityBox && areMessagesLoaded) {
-    shouldScroll = true
-    void scrollToMessage(selectedMessageId)
-  }
+  $: void observePendingFocus(boundary == null ? undefined : activityBox, selectedMessageId, filteredMessages)
 
   $: updateActivityMessages(object._id, isNewestFirst ? SortingOrder.Descending : SortingOrder.Ascending)
 
@@ -275,7 +321,7 @@
     if (lastMessage == null) return
     editingMessageStore.set(lastMessage._id)
 
-    void scrollToMessage(lastMessage._id, true)
+    scrollToMessage(lastMessage._id, true)
   }
 
   function handleKeyDown(e: KeyboardEvent): void {
@@ -325,7 +371,7 @@
         <Grid column={1} rowGap={0}>
           {#each filteredMessages as message, index (message._id)}
             {@const canGroup = canGroupMessages(message, filteredMessages[index - 1])}
-            {#if selectedMessageId}
+            {#if selectedMessageId !== undefined || focusedMessageId === message._id}
               <ActivityMessagePresenter
                 value={message}
                 doc={object}

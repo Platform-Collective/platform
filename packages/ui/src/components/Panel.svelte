@@ -58,6 +58,7 @@
   export let hideExtra: boolean = false
   export let overflowExtra: boolean = false
   export let element: HTMLElement | undefined = undefined
+  export let mobileScrollElement: HTMLElement | undefined | null = undefined
 
   export function getAside(): string | boolean {
     if (customAside) return selectedAside
@@ -277,7 +278,7 @@
           innerWidth = element.clientWidth
         }}
       >
-        <Scroller horizontal padding={'.5rem .75rem'}>
+        <Scroller bind:divScroll={mobileScrollElement} horizontal padding=".5rem .75rem">
           {#if $$slots.header && isHeader}
             <div class="popupPanel-body__header mobile bottom-divider" class:max={useMaxWidth}>
               <slot name="header" />
