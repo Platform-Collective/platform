@@ -78,6 +78,15 @@
     "PushNotSupported": "Bu tarayıcı tarafından desteklenmiyor",
     "PushDenied": "Bildirimler tarayıcı ayarlarında engellenmiş",
     "WorkspaceDefaults": "Çalışma alanı varsayılanları",
-    "WorkspaceDefaultsDescription": "Bu ayarlar, bunları kendisi değiştirmemiş olan tüm çalışma alanı kullanıcılarına uygulanır. Kullanıcılar bunları kendi ayarlarında yine de geçersiz kılabilir. Bir bildirimi daha önce kendi ayarlarında değiştirmiş olan kullanıcılar, bu bildirim için kendi değerlerini korur."
+    "WorkspaceDefaultsDescription": "Bu ayarlar, bunları kendisi değiştirmemiş olan tüm çalışma alanı kullanıcılarına uygulanır. Kullanıcılar bunları kendi ayarlarında yine de geçersiz kılabilir. Bir bildirimi daha önce kendi ayarlarında değiştirmiş olan kullanıcılar, bu bildirim için kendi değerlerini korur.",
+    "WorkspaceDefault": "Çalışma alanı varsayılanı",
+    "Personal": "Kişisel tercih",
+    "ModelDefault": "Varsayılan",
+    "OnlyChangedNotifications": "Yalnızca varsayılandan farklı olanlar",
+    "ResetToWorkspaceDefault": "Çalışma alanı varsayılanına sıfırla",
+    "ResetNotificationGroup": "Varsayılanlara sıfırla",
+    "ResetNotificationGroupConfirmation": "Bu sayfadaki bildirim ayarları varsayılanlarına sıfırlansın mı?",
+    "ResetAllNotificationSettings": "Tüm bildirim ayarlarını sıfırla",
+    "ResetAllNotificationSettingsConfirmation": "Kaydedilmiş {count} bildirim ayarı varsayılanlarına sıfırlansın mı?"
   }
 }

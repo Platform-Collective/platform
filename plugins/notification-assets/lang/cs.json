@@ -78,6 +78,15 @@
     "PushNotSupported": "Tento prohlížeč to nepodporuje",
     "PushDenied": "Oznámení jsou blokována v nastavení prohlížeče",
     "WorkspaceDefaults": "Výchozí nastavení pracovního prostoru",
-    "WorkspaceDefaultsDescription": "Tato nastavení platí pro všechny uživatele pracovního prostoru, kteří je sami nezměnili. Uživatelé je mohou ve svém nastavení stále přepsat. Uživatelé, kteří dříve změnili oznámení ve svém nastavení, si pro něj ponechají svou vlastní hodnotu."
+    "WorkspaceDefaultsDescription": "Tato nastavení platí pro všechny uživatele pracovního prostoru, kteří je sami nezměnili. Uživatelé je mohou ve svém nastavení stále přepsat. Uživatelé, kteří dříve změnili oznámení ve svém nastavení, si pro něj ponechají svou vlastní hodnotu.",
+    "WorkspaceDefault": "Výchozí nastavení pracovního prostoru",
+    "Personal": "Osobní nastavení",
+    "ModelDefault": "Výchozí",
+    "OnlyChangedNotifications": "Pouze změněné oproti výchozímu nastavení",
+    "ResetToWorkspaceDefault": "Obnovit výchozí nastavení pracovního prostoru",
+    "ResetNotificationGroup": "Obnovit výchozí nastavení",
+    "ResetNotificationGroupConfirmation": "Obnovit výchozí nastavení oznámení na této stránce?",
+    "ResetAllNotificationSettings": "Obnovit všechna nastavení oznámení",
+    "ResetAllNotificationSettingsConfirmation": "Obnovit výchozí hodnoty uložených nastavení oznámení ({count})?"
   }
 }

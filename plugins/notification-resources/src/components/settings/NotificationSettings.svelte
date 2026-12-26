@@ -23,9 +23,10 @@
     WorkspaceNotificationTypeSetting
   } from '@hcengineering/notification'
   import { getResource } from '@hcengineering/platform'
-  import { getClient, isDisabled } from '@hcengineering/presentation'
+  import { getClient, isDisabled, MessageBox } from '@hcengineering/presentation'
   import {
     Breadcrumb,
+    Button,
     defineSeparators,
     getCurrentResolvedLocation,
     Header,
@@ -38,11 +39,13 @@
     resolvedLocationStore,
     Scroller,
     Separator,
+    showPopup,
     twoPanelsSeparators
   } from '@hcengineering/ui'
 
   import notification from '../../plugin'
   import NotificationGroupSetting from './NotificationGroupSetting.svelte'
+  import { resetNotificationOverrides } from './reset-notification-overrides'
   import { providersSettings, typesSettings, workspaceTypesSettings } from '../../utils'
 
   const client = getClient()
@@ -57,6 +60,33 @@
   // Only workspace owners may edit workspace-wide defaults (enforced on the server as well)
   const isOwner = hasAccountRole(getCurrentAccount(), AccountRole.Owner)
   let workspaceMode = false
+  let resetting = false
+  let group: Ref<NotificationGroup> | undefined = undefined
+  let currentPreferenceGroup: NotificationPreferencesGroup | undefined = undefined
+
+  $: allOverrides = [...$typesSettings, ...$providersSettings]
+  $: isGeneralPreferences = currentPreferenceGroup?.presenter === notification.component.GeneralPreferencesGroup
+
+  function confirmReset(all: boolean): void {
+    const overrides = all ? allOverrides : $providersSettings
+    const label = all ? notification.string.ResetAllNotificationSettings : notification.string.ResetNotificationGroup
+    showPopup(MessageBox, {
+      label,
+      message: all
+        ? notification.string.ResetAllNotificationSettingsConfirmation
+        : notification.string.ResetNotificationGroupConfirmation,
+      params: { count: overrides.length },
+      action: async () => {
+        if (resetting || workspaceMode || (!all && !isGeneralPreferences)) return
+        resetting = true
+        try {
+          await resetNotificationOverrides(client, overrides)
+        } finally {
+          resetting = false
+        }
+      }
+    })
+  }
 
   let isProviderSettingLoading = true
   let isTypeSettingLoading = true
@@ -105,9 +135,6 @@
     }
   }
 
-  let group: Ref<NotificationGroup> | undefined = undefined
-  let currentPreferenceGroup: NotificationPreferencesGroup | undefined = undefined
-
   $: if (!group && !currentPreferenceGroup) {
     if (preferencesGroups.length > 0 && !workspaceMode) {
       currentPreferenceGroup = preferencesGroups[0]
@@ -133,11 +160,11 @@
 </script>
 
 <div class="hulyComponent">
-  <Header adaptive={'disabled'}>
+  <Header adaptive="disabled">
     <Breadcrumb
       icon={notification.icon.Notifications}
       label={notification.string.Notifications}
-      size={'large'}
+      size="large"
       isCurrent
     />
     <svelte:fragment slot="actions">
@@ -151,10 +178,19 @@
       {/if}
     </svelte:fragment>
   </Header>
+  {#if !workspaceMode && !loading && allOverrides.length > 0}
+    <div class="reset-all">
+      <Button
+        label={notification.string.ResetAllNotificationSettings}
+        disabled={resetting}
+        on:click={() => confirmReset(true)}
+      />
+    </div>
+  {/if}
   <div class="hulyComponent-content__container columns">
     <div class="hulyComponent-content__column navigation py-2">
       <Scroller shrink>
-        {#each workspaceMode ? [] : preferencesGroups as preferenceGroup}
+        {#each workspaceMode ? [] : preferencesGroups as preferenceGroup (preferenceGroup._id)}
           <NavItem
             icon={preferenceGroup.icon}
             label={preferenceGroup.label}
@@ -171,7 +207,7 @@
         {#if !workspaceMode && preferencesGroups.length > 0 && groups.length > 0}
           <div class="antiNav-divider line" />
         {/if}
-        {#each groups as gr}
+        {#each groups as gr (gr._id)}
           {#if !isDisabled(gr._id)}
             <NavItem
               icon={gr.icon}
@@ -186,9 +222,9 @@
         <div class="antiNav-space" />
       </Scroller>
     </div>
-    <Separator name="notificationSettings" index={0} color={'var(--theme-divider-color)'} />
+    <Separator name="notificationSettings" index={0} color="var(--theme-divider-color)" />
     <div class="hulyComponent-content__column content">
-      <Scroller align={'center'} padding={'var(--spacing-3)'} bottomPadding={'var(--spacing-3)'}>
+      <Scroller align="center" padding="var(--spacing-3)" bottomPadding="var(--spacing-3)">
         <div class="hulyComponent-content">
           {#if loading}
             <Loading />
@@ -199,11 +235,20 @@
               </div>
             {/if}
             {#if group}
-              <NotificationGroupSetting {group} {settings} {workspaceSettings} {workspaceMode} />
+              <NotificationGroupSetting {group} {settings} {workspaceSettings} {workspaceMode} bind:resetting />
             {/if}
             {#if currentPreferenceGroup && !workspaceMode}
               {#await getResource(currentPreferenceGroup.presenter) then presenter}
                 <svelte:component this={presenter} />
+                {#if isGeneralPreferences && $providersSettings.length > 0}
+                  <div class="mt-4">
+                    <Button
+                      label={notification.string.ResetNotificationGroup}
+                      disabled={resetting}
+                      on:click={() => confirmReset(false)}
+                    />
+                  </div>
+                {/if}
               {/await}
             {/if}
           {/if}
@@ -212,3 +257,11 @@
     </div>
   </div>
 </div>
+
+<style>
+  .reset-all {
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--spacing-2) var(--spacing-3);
+  }
+</style>
