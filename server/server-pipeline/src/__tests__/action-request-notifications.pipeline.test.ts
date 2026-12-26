@@ -993,7 +993,9 @@ describe('action request notifications through the production pipeline', () => {
     expect(updated).toMatchObject({ reminderEnabled: false, nextReminderOn: null })
 
     await current().tx(owner, [
-      factory.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, first.requestId, { reminderEnabled: true })
+      factory.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, first.requestId, {
+        reminderEnabled: true
+      })
     ])
     await drain(owner)
     const [enabled] = await current().findAll(owner, actionRequest.class.ActionRequest, { _id: first.requestId })

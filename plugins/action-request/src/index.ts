@@ -173,6 +173,7 @@ const actionRequest = plugin(actionRequestId, {
     ReminderScheduleHint: '' as IntlString,
     ReminderDisabled: '' as IntlString,
     LastReminder: '' as IntlString,
+    LastReminderSkipped: '' as IntlString,
     RemindersRemaining: '' as IntlString,
     RemindNow: '' as IntlString,
     DisableReminders: '' as IntlString,

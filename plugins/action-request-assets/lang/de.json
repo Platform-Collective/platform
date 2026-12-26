@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "Solange die Anfrage offen ist, gehen Erinnerungen an den Posteingang des Empfängers. Die erste kommt zum Fälligkeitstermin, wenn er in der Zukunft liegt, oder nach dem eingestellten Intervall.",
     "ReminderDisabled": "Erinnerungen deaktiviert",
     "LastReminder": "Zuletzt erinnert",
+    "LastReminderSkipped": "Übersprungen am",
     "RemindersRemaining": "{count, plural, one {# Erinnerung verbleibend} other {# Erinnerungen verbleibend}}",
     "RemindNow": "Jetzt nachfassen",
     "DisableReminders": "Erinnerungen deaktivieren",

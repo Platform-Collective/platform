@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "请求待回复期间，提醒将发送到收件人的收件箱。若截止日期尚未到来，首次提醒会在截止日期发送，否则会在此处所示的间隔后发送。",
     "ReminderDisabled": "提醒已禁用",
     "LastReminder": "上次提醒",
+    "LastReminderSkipped": "跳过时间",
     "RemindersRemaining": "剩余 {count} 次提醒",
     "RemindNow": "立即催复",
     "DisableReminders": "禁用提醒",

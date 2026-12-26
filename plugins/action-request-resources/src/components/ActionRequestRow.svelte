@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
   import actionRequest, {
+    actionRequestId,
     ActionRequestStatus,
     DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS,
     getActionRequestReminderAttemptCount,
@@ -9,7 +10,7 @@
   } from '@hcengineering/action-request'
   import type { Person } from '@hcengineering/contact'
   import { PersonRefPresenter } from '@hcengineering/contact-resources'
-  import { getClient } from '@hcengineering/presentation'
+  import { getClient, pluginConfigurationStore } from '@hcengineering/presentation'
   import type { Issue } from '@hcengineering/tracker'
   import { Button, DatePresenter, Icon, Label } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
@@ -42,7 +43,16 @@
     (request.reminderLimit ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderLimit) -
       getActionRequestReminderAttemptCount(request)
   )
-  $: reminderEnabled = request.reminderEnabled ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderEnabled
+  $: skippedReminderOn =
+    actions.canEditDueDate && request.lastReminderAttemptOn !== request.lastReminderOn
+      ? request.lastReminderAttemptOn
+      : undefined
+  $: reminderConfiguration = $pluginConfigurationStore.configuration.get(actionRequestId)
+  $: remindersActive =
+    request.reminderEnabled === true &&
+    reminderConfiguration?.enabled === true &&
+    reminderConfiguration.modifiedOn === request.reminderModuleModifiedOn
+  $: reminderEnabled = remindersActive
   $: reminderInterval = request.reminderInterval ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderInterval
   $: reminderIntervalUnit =
     request.reminderIntervalUnit ?? DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS.reminderIntervalUnit
@@ -155,11 +165,17 @@
         <DatePresenter value={request.lastReminderOn} kind="link-bordered" size="small" />
       </span>
     {/if}
-    {#if reminderEnabled && request.status === ActionRequestStatus.Pending}
+    {#if skippedReminderOn != null}
+      <span class="status-detail">
+        <Label label={actionRequest.string.LastReminderSkipped} />
+        <DatePresenter value={skippedReminderOn} kind="link-bordered" size="small" />
+      </span>
+    {/if}
+    {#if remindersActive && request.status === ActionRequestStatus.Pending}
       <span class="status-detail">
         <Label label={actionRequest.string.RemindersRemaining} params={{ count: remindersRemaining }} />
       </span>
-    {:else}
+    {:else if canManageReminders}
       <span class="status-detail"><Label label={actionRequest.string.ReminderDisabled} /></span>
     {/if}
   </div>
@@ -177,7 +193,7 @@
     {#if canJump}
       <Button label={actionRequest.string.GoToComment} kind="secondary" size="small" on:click={jump} />
     {/if}
-    {#if canManageReminders && reminderEnabled && remindersRemaining > 0}
+    {#if canManageReminders && remindersActive && remindersRemaining > 0}
       <Button label={actionRequest.string.RemindNow} kind="secondary" size="small" on:click={() => void remindNow()} />
       <Button
         label={actionRequest.string.DisableReminders}

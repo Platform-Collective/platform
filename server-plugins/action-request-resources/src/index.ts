@@ -374,7 +374,12 @@ async function onCreate (
       targets
     ))
   )
-  result.push(systemUpdate(canonical, await reminderScheduleFields(control, canonical, tx._id, tx.modifiedOn, true)))
+  result.push(
+    systemUpdate(
+      canonical,
+      await reminderScheduleFields(control, canonical, tx._id, tx.modifiedOn, { useWorkspaceDefaults: true })
+    )
+  )
   return result
 }
 
@@ -634,7 +639,9 @@ async function onRequestUpdate (
   await cancelActionRequestReminders(control, request)
   if (tx.operations.status === undefined) {
     const reminderRequestedOn = typeof tx.operations.reminderRequestedOn === 'number' ? tx.modifiedOn : null
-    const schedule = await reminderScheduleFields(control, { ...request, reminderRequestedOn }, tx._id, tx.modifiedOn)
+    const schedule = await reminderScheduleFields(control, { ...request, reminderRequestedOn }, tx._id, tx.modifiedOn, {
+      enableReminders: tx.operations.reminderEnabled === true
+    })
     return [systemUpdate(request, { ...schedule, reminderRequestedOn })]
   }
 

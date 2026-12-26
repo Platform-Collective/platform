@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "İstek beklemedeyken hatırlatmalar alıcının gelen kutusuna gider. İlki, son tarih gelecekteyse o tarihte, değilse burada gösterilen süre sonunda gelir.",
     "ReminderDisabled": "Hatırlatmalar devre dışı",
     "LastReminder": "Son hatırlatma",
+    "LastReminderSkipped": "Atlandığı tarih",
     "RemindersRemaining": "{count, plural, one {# hatırlatma kaldı} other {# hatırlatma kaldı}}",
     "RemindNow": "Şimdi yanıt iste",
     "DisableReminders": "Hatırlatmaları devre dışı bırak",

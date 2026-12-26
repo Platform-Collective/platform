@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "Mientras la solicitud esté pendiente, los recordatorios llegan a la bandeja de entrada del destinatario. El primero llega en la fecha límite si aún no ha pasado, o tras el intervalo indicado.",
     "ReminderDisabled": "Recordatorios desactivados",
     "LastReminder": "Último recordatorio",
+    "LastReminderSkipped": "Omitido el",
     "RemindersRemaining": "{count, plural, one {# recordatorio restante} other {# recordatorios restantes}}",
     "RemindNow": "Volver a solicitar ahora",
     "DisableReminders": "Desactivar recordatorios",

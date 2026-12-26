@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "Enquanto a solicitação estiver pendente, os lembretes chegam à caixa de entrada do destinatário. O primeiro chega na data de vencimento, se for futura, ou após o intervalo indicado.",
     "ReminderDisabled": "Lembretes desativados",
     "LastReminder": "Último lembrete",
+    "LastReminderSkipped": "Ignorado em",
     "RemindersRemaining": "{count, plural, one {# lembrete restante} other {# lembretes restantes}}",
     "RemindNow": "Cobrar resposta agora",
     "DisableReminders": "Desativar lembretes",

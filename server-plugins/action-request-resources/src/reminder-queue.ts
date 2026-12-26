@@ -27,25 +27,38 @@ export async function cancelActionRequestReminders (control: TriggerControl, req
   }
 }
 
+interface ScheduleOptions {
+  useWorkspaceDefaults?: boolean
+  enableReminders?: boolean
+}
+
 export async function reminderScheduleFields (
   control: TriggerControl,
   request: ActionRequest,
   scheduleId: string,
   now: number,
-  useWorkspaceDefaults = false
+  options: ScheduleOptions = {}
 ): Promise<Partial<ActionRequest>> {
-  const workspace = useWorkspaceDefaults
-    ? (
-        await control.findAll(
-          control.ctx,
-          actionRequest.class.WorkspaceActionRequestSettings,
-          { _id: actionRequest.ids.WorkspaceActionRequestSettings },
-          { limit: 1 }
-        )
-      )[0]
-    : undefined
+  const workspace =
+    options.useWorkspaceDefaults === true
+      ? (
+          await control.findAll(
+            control.ctx,
+            actionRequest.class.WorkspaceActionRequestSettings,
+            { _id: actionRequest.ids.WorkspaceActionRequestSettings },
+            { limit: 1 }
+          )
+        )[0]
+      : undefined
   const settings = resolveActionRequestReminderSettings(request, workspace)
   const configuration = control.modelDb.findAllSync(core.class.PluginConfiguration, { pluginId: actionRequestId })[0]
+  if (
+    options.useWorkspaceDefaults !== true &&
+    options.enableReminders !== true &&
+    request.reminderModuleModifiedOn !== configuration.modifiedOn
+  ) {
+    settings.reminderEnabled = false
+  }
   return {
     ...settings,
     reminderScheduleId: scheduleId,

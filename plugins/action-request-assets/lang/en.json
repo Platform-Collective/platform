@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "While the request is pending, reminders go to the recipient’s Inbox. The first is on the due date if it is in the future, or after the interval shown here.",
     "ReminderDisabled": "Reminders disabled",
     "LastReminder": "Last reminder",
+    "LastReminderSkipped": "Skipped on",
     "RemindersRemaining": "{count, plural, one {# reminder remaining} other {# reminders remaining}}",
     "RemindNow": "Follow up now",
     "DisableReminders": "Disable reminders",

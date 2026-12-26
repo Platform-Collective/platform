@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "Tant que la demande est en attente, les rappels arrivent dans la boîte de réception du destinataire. Le premier arrive à la date d’échéance si elle est à venir, ou après l’intervalle indiqué.",
     "ReminderDisabled": "Rappels désactivés",
     "LastReminder": "Dernier rappel",
+    "LastReminderSkipped": "Ignoré le",
     "RemindersRemaining": "{count, plural, one {# rappel restant} other {# rappels restants}}",
     "RemindNow": "Relancer maintenant",
     "DisableReminders": "Désactiver les rappels",

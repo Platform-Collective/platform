@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "Dokud žádost čeká na odpověď, příjemce dostává připomínky do doručené pošty. První přijde v budoucím termínu nebo po uplynutí nastaveného intervalu.",
     "ReminderDisabled": "Připomínky vypnuty",
     "LastReminder": "Poslední připomínka",
+    "LastReminderSkipped": "Přeskočeno dne",
     "RemindersRemaining": "{count, plural, one {Zbývá # připomínka} few {Zbývají # připomínky} many {Zbývá # připomínek} other {Zbývá # připomínek}}",
     "RemindNow": "Připomenout nyní",
     "DisableReminders": "Vypnout připomínky",

@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "요청이 대기 중이면 수신자의 받은 편지함으로 알림이 전송됩니다. 첫 알림은 마감일이 남아 있으면 해당 날짜에, 그렇지 않으면 여기에 표시된 간격이 지난 후에 전송됩니다.",
     "ReminderDisabled": "알림 사용 안 함",
     "LastReminder": "마지막 알림",
+    "LastReminderSkipped": "건너뛴 날짜",
     "RemindersRemaining": "알림 {count}회 남음",
     "RemindNow": "지금 다시 요청",
     "DisableReminders": "알림 사용 안 함",

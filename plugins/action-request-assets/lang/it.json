@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "Finché la richiesta è in attesa, i promemoria arrivano nella posta in arrivo del destinatario. Il primo arriva alla scadenza, se futura, o dopo l’intervallo indicato.",
     "ReminderDisabled": "Promemoria disattivati",
     "LastReminder": "Ultimo promemoria",
+    "LastReminderSkipped": "Saltato il",
     "RemindersRemaining": "{count, plural, one {# promemoria rimanente} other {# promemoria rimanenti}}",
     "RemindNow": "Sollecita ora",
     "DisableReminders": "Disattiva promemoria",

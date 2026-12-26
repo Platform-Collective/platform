@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "Dopóki prośba czeka na odpowiedź, przypomnienia trafiają do skrzynki odbiorcy. Pierwsze pojawia się w terminie, jeśli jeszcze nie minął, lub po upływie ustawionego odstępu.",
     "ReminderDisabled": "Przypomnienia wyłączone",
     "LastReminder": "Ostatnie przypomnienie",
+    "LastReminderSkipped": "Pominięto dnia",
     "RemindersRemaining": "{count, plural, one {Pozostało # przypomnienie} few {Pozostały # przypomnienia} many {Pozostało # przypomnień} other {Pozostało # przypomnienia}}",
     "RemindNow": "Przypomnij teraz",
     "DisableReminders": "Wyłącz przypomnienia",

@@ -21,6 +21,7 @@ let mockMembers: string[] = []
 
 jest.mock('@hcengineering/presentation', () => ({
   getClient: () => ({ update: jest.fn() }),
+  pluginConfigurationStore: jest.requireActual('svelte/store').writable({ configuration: new Map() }),
   createQuery: () => ({
     query: (_class: string, _query: unknown, onResult: (result: unknown[]) => void) => {
       onResult(_class === tracker.class.Project ? [{ _id: 'project', members: mockMembers }] : [mockRequest])

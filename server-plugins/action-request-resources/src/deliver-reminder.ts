@@ -2,9 +2,13 @@
 
 import actionRequest, {
   actionRequestId,
+  actionRequestReminderInterval,
+  actionRequestReminderPrefix,
   ActionRequestStatus,
   type ActionRequest,
+  getActionRequestReminderAttemptCount,
   getActionRequestReminderSchedule,
+  resolveActionRequestReminderSettings,
   type ActionRequestReminderMessage
 } from '@hcengineering/action-request'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
@@ -22,7 +26,8 @@ import {
 import tracker, { type Issue, type Project } from '@hcengineering/tracker'
 import { hasWorkspaceProjectAccess } from './guard'
 
-const DELIVERY_GRACE_MS = 2 * 60 * 1000
+const MAX_DELIVERY_GRACE_MS = 12 * 60 * 60 * 1000
+const CLOCK_SKEW_MS = 60 * 1000
 
 interface ReminderRecipient {
   account: AccountUuid
@@ -91,18 +96,30 @@ export async function deliverActionRequestReminder (
   }
 
   const now = Date.now()
-  if (message.targetDate > now) return
   const schedule = getActionRequestReminderSchedule(request, undefined, now, request.nextReminderOn)
   const index = schedule.findIndex(
     ({ sequence, targetDate }) => sequence === message.sequence && targetDate === message.targetDate
   )
   if (index < 0) return
-  const slot = schedule[index]
-  // A later slot can arrive first after an outage. Its earlier slots have already expired.
-  const expired = now - slot.targetDate > DELIVERY_GRACE_MS
+  if (message.targetDate - now > CLOCK_SKEW_MS) {
+    throw new Error('Action request reminder arrived before its scheduled time')
+  }
+
+  const manual = request.reminderRequestedOn != null
+  // A later timer can arrive first. Deliver the pending manual slot and consume the slots already due.
+  const slot = manual ? schedule[0] : schedule[index]
+  const through = Math.max(now, message.targetDate)
+  const nextIndex = manual ? schedule.filter(({ targetDate }) => targetDate <= through).length : index + 1
+  const lastAttempt = schedule[nextIndex - 1]
+  const interval = actionRequestReminderInterval(resolveActionRequestReminderSettings(request))
+  const expired = !manual && now - slot.targetDate > Math.min(interval / 2, MAX_DELIVERY_GRACE_MS)
 
   await heartbeat()
-  const id = `actionRequestReminderInbox:${message.id}` as Ref<CommonInboxNotification>
+  const timerId =
+    slot.sequence === message.sequence
+      ? message.id
+      : `${actionRequestReminderPrefix(request._id, message.scheduleId)}${slot.sequence}:${slot.targetDate}`
+  const id = `actionRequestReminderInbox:${timerId}` as Ref<CommonInboxNotification>
   const claim = client.apply(`actionRequestReminder:${request._id}`)
   claim.match(actionRequest.class.ActionRequest, {
     _id: request._id,
@@ -179,10 +196,10 @@ export async function deliverActionRequestReminder (
       ...(target !== undefined || inboxEvent !== undefined
         ? { remindersSent: (request.remindersSent ?? 0) + 1, lastReminderOn: slot.targetDate }
         : {}),
-      reminderAttempts: slot.sequence,
-      lastReminderAttemptOn: slot.targetDate,
+      reminderAttempts: lastAttempt.sequence,
+      lastReminderAttemptOn: lastAttempt.targetDate,
       reminderRequestedOn: null,
-      nextReminderOn: schedule[index + 1]?.targetDate ?? null
+      nextReminderOn: schedule[nextIndex]?.targetDate ?? null
     },
     undefined,
     undefined,
@@ -197,8 +214,9 @@ export async function deliverActionRequestReminder (
       currentConfiguration.modifiedOn === configuration.modifiedOn &&
       latest?.status === ActionRequestStatus.Pending &&
       latest.reminderScheduleId === message.scheduleId &&
-      latest.reminderAttempts === request.reminderAttempts &&
-      latest.remindersSent === request.remindersSent
+      latest.reminderEnabled === true &&
+      latest.nextReminderOn != null &&
+      getActionRequestReminderAttemptCount(latest) < message.sequence
     ) {
       throw new Error('Pending action request changed during reminder delivery')
     }

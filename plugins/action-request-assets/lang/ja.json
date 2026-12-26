@@ -68,6 +68,7 @@
     "ReminderScheduleHint": "リクエストが保留中は、リマインダーが受信者の受信トレイに届きます。初回は期限が未来ならその日、そうでなければここで指定した間隔の経過後に届きます。",
     "ReminderDisabled": "リマインダーは無効です",
     "LastReminder": "前回のリマインダー",
+    "LastReminderSkipped": "スキップ日時",
     "RemindersRemaining": "残り{count}回のリマインダー",
     "RemindNow": "今すぐ再通知",
     "DisableReminders": "リマインダーを無効化",
