@@ -22,10 +22,7 @@ interface TransformConfig {
   attributeTransforms?: Record<string, { operations: TransformOperation[] }>
 }
 
-type ComponentConstructor = new (options: {
-  target: HTMLElement
-  props?: Record<string, unknown>
-}) => MountedComponent
+type ComponentConstructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => MountedComponent
 
 const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
   '../../../../../packages/ui/src/__test__/svelte-component'
@@ -71,7 +68,9 @@ test('the organizations export only requests operations the export service imple
     SearchInput: stub('search', '<script>export let value</script>'),
     showPopup: () => {}
   })
-  modules.set('@hcengineering/view', { default: { viewlet: { Table: 'view:viewlet:Table', List: 'view:viewlet:List' } } })
+  modules.set('@hcengineering/view', {
+    default: { viewlet: { Table: 'view:viewlet:Table', List: 'view:viewlet:List' } }
+  })
   modules.set('@hcengineering/view-resources', {
     FilterBar: empty,
     FilterButton: empty,

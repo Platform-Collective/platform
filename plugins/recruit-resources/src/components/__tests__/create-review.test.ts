@@ -10,10 +10,9 @@ interface ComponentRuntime {
   tick: () => Promise<void>
 }
 
-type ComponentConstructor = new (options: {
-  target: HTMLElement
-  props?: Record<string, unknown>
-}) => { $destroy: () => void }
+type ComponentConstructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => {
+  $destroy: () => void
+}
 
 const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
   '../../../../../packages/ui/src/__test__/svelte-component'
@@ -40,7 +39,11 @@ test('a new recruit review is created for the current user as a time blocking ev
   modules.set('@hcengineering/analytics', { Analytics: { handleEvent: () => {} } })
   modules.set('@hcengineering/calendar', { default: { string: {} }, AccessLevel: { Reader: 'reader' } })
   modules.set('@hcengineering/contact', {
-    default: { class: { Organization: 'contact:class:Organization', Person: 'contact:class:Person' }, component: {}, string: {} },
+    default: {
+      class: { Organization: 'contact:class:Organization', Person: 'contact:class:Person' },
+      component: {},
+      string: {}
+    },
     getCurrentEmployee: () => 'employee-1'
   })
   modules.set('@hcengineering/contact-resources', { UserBox: empty, UserBoxList: empty })
@@ -79,7 +82,9 @@ test('a new recruit review is created for the current user as a time blocking ev
   })
   modules.set('@hcengineering/recruit', { RecruitEvents: { ReviewCreated: 'recruit:reviewCreated' } })
   modules.set('@hcengineering/text', { EmptyMarkup: '' })
-  modules.set('@hcengineering/text-editor-resources', { StyledTextArea: stub('area', '<script>export let content</script>') })
+  modules.set('@hcengineering/text-editor-resources', {
+    StyledTextArea: stub('area', '<script>export let content</script>')
+  })
   modules.set('@hcengineering/ui', {
     DateRangePresenter: stub('date', '<script>export let value</script>'),
     EditBox: stub('edit', '<script>export let value</script>'),

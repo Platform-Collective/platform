@@ -93,8 +93,10 @@
     selectedState = rawStates[0]
   }
 
+  // A status color may be a hash list; the platform palette uses its first entry.
   $: states = rawStates.map((s) => {
-    return { id: s._id, label: s.name, color: s.color ?? getColorNumberByText(s.name) }
+    const color = Array.isArray(s.color) ? s.color[0] : s.color
+    return { id: s._id, label: s.name, color: color ?? getColorNumberByText(s.name) }
   })
 
   const manager = createFocusManager()
