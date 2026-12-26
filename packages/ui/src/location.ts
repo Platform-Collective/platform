@@ -18,6 +18,7 @@ import { clone } from '@hcengineering/core'
 import { type Plugin } from '@hcengineering/platform'
 import { derived, get, writable } from 'svelte/store'
 
+import { handlePopupPopstate, navigatePopupHistory } from './popup-history'
 import { closePopup } from './popups'
 import { type Location as PlatformLocation } from './types'
 
@@ -146,6 +147,7 @@ console.log('desktopPlatform', window.desktopPlatform)
 
 if (!desktopPlatform) {
   window.addEventListener('popstate', () => {
+    if (handlePopupPopstate()) return
     locationWritable.set(getRawCurrentLocation())
   })
 } else {
@@ -212,22 +214,22 @@ function saveLastLocation (location: PlatformLocation): void {
 
 export function navigate (location: PlatformLocation, replace = false): boolean {
   closePopup()
-  const cur = locationToUrl(getCurrentLocation())
   const url = locationToUrl(location)
-  if (cur !== url) {
+  if (locationToUrl(getCurrentLocation()) === url) return false
+
+  navigatePopupHistory(replace, (replaceEntry) => {
     const data = !desktopPlatform ? null : { location }
-    const _url = !desktopPlatform ? url : undefined
-    if (replace) {
-      history.replaceState(data, '', _url)
+    const browserUrl = !desktopPlatform ? url : undefined
+    if (replaceEntry) {
+      history.replaceState(data, '', browserUrl)
     } else {
-      history.pushState(data, '', _url)
+      history.pushState(data, '', browserUrl)
     }
     saveLastLocation(location)
     locationWritable.set(location)
     Analytics.navigate(url)
-    return true
-  }
-  return false
+  })
+  return true
 }
 
 const COLLAPSED = 'COLLAPSED'

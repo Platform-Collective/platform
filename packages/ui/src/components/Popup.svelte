@@ -26,6 +26,9 @@
 <script lang="ts">
   import { popupstore as popups } from '../popups'
   import { modalStore as modals } from '../modals'
+  import { desktopPlatform } from '../location'
+  import { observePopupHistory } from '../popup-history'
+  import { deviceOptionsStore } from '..'
 
   import PopupInstance from './PopupInstance.svelte'
   import { onDestroy, onMount } from 'svelte'
@@ -42,6 +45,8 @@
   onMount(() => {
     if (fullScreen) setFullScreenMode(true)
   })
+  // Lets the browser Back button close popups while the screen is narrow.
+  onMount(() => observePopupHistory(window, deviceOptionsStore, desktopPlatform))
   onDestroy(() => {
     if (fullScreen) setFullScreenMode(false)
   })
