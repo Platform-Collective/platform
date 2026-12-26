@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte'
   import { Label, Status as StatusControl, TextArea } from '@hcengineering/ui'
-  import { Class, Client, Doc, Ref, generateId, AttachedData } from '@hcengineering/core'
+  import core, { Class, Client, Doc, Ref, generateId, AttachedData, Sequence } from '@hcengineering/core'
   import { getResource, OK, Resource, Status } from '@hcengineering/platform'
   import { Card as Popup, getClient } from '@hcengineering/presentation'
   import { Card } from '@hcengineering/board'
@@ -10,7 +10,6 @@
   import SpaceSelect from '../selectors/SpaceSelect.svelte'
   import StateSelect from '../selectors/StateSelect.svelte'
   import RankSelect from '../selectors/RankSelect.svelte'
-  import task from '@hcengineering/task'
 
   export let value: Card
   const client = getClient()
@@ -28,7 +27,7 @@
   }
 
   async function copyCard(): Promise<void> {
-    const newCardId = generateId()
+    const newCardId = generateId<Card>()
 
     const sequence = await client.findOne(core.class.Sequence, { attachedTo: board.class.Card })
     if (sequence === undefined) {
@@ -36,10 +35,13 @@
     }
 
     const incResult = await client.update(sequence, { $inc: { sequence: 1 } }, true)
+    const number = (incResult as { object: Sequence }).object.sequence
 
     const copy: AttachedData<Card> = {
       status: selected.status,
-      number: (incResult as any).object.sequence,
+      number,
+      identifier: `CARD-${number}`,
+      kind: value.kind,
       title,
       rank: selected.rank,
       assignee: null,
