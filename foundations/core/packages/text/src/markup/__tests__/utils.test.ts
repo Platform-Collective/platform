@@ -383,6 +383,17 @@ describe('jsonToText', () => {
     }
     expect(jsonToText(node)).toEqual('Hello world!')
   })
+  it('keeps lines apart that are separated by a line break', () => {
+    const node: MarkupNode = {
+      type: MarkupNodeType.paragraph,
+      content: [
+        { type: MarkupNodeType.text, text: 'first' },
+        { type: MarkupNodeType.hard_break },
+        { type: MarkupNodeType.text, text: 'second' }
+      ]
+    }
+    expect(jsonToText(node)).toEqual('first\nsecond')
+  })
   it('returns text for node with link', () => {
     const node: MarkupNode = {
       type: MarkupNodeType.paragraph,
