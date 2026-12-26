@@ -63,6 +63,16 @@ export default mergeIds(timeId, time, {
     MyWork: '' as IntlString,
     WorkSchedule: '' as IntlString,
     SummaryDuration: '' as IntlString,
-    TeamPlanner: '' as IntlString
+    TeamPlanner: '' as IntlString,
+    Workload: '' as IntlString,
+    WorkloadProjectOnly: '' as IntlString,
+    WorkloadWeek: '' as IntlString,
+    WorkloadOverloaded: '' as IntlString,
+    WorkloadTotal: '' as IntlString,
+    WorkloadNothingPlanned: '' as IntlString,
+    WorkloadNoRows: '' as IntlString,
+    WorkloadDelayed: '' as IntlString,
+    PreviousWeek: '' as IntlString,
+    NextWeek: '' as IntlString
   }
 })

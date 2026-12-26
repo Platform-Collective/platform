@@ -34,10 +34,12 @@
   import TeamNavigator from './TeamNavigator.svelte'
   import Agenda from './agenda/Agenda.svelte'
   import Calendar from './calendar/Calendar.svelte'
+  import Workload from './workload/Workload.svelte'
   import { IconWithEmoji, getClient } from '@hcengineering/presentation'
   import view from '@hcengineering/view'
   import { Analytics } from '@hcengineering/analytics'
-  import tracker, { Project as Proj } from '@hcengineering/tracker'
+  import type { Project as Proj } from '@hcengineering/tracker'
+  import { activeProjects } from '@hcengineering/tracker-resources'
   import { TimeEvents } from '@hcengineering/time'
 
   const client = getClient()
@@ -48,13 +50,17 @@
   const teamBreadcrumb: BreadcrumbItem = { icon: time.icon.Team, label: time.string.Team }
   let items: BreadcrumbItem[]
   let replacedPanel: HTMLElement
+  let trackerProject = false
+  let spaceRequest = 0
 
   async function updateSpace(space?: Ref<Project>): Promise<void> {
+    const request = ++spaceRequest
     if (space === undefined) {
       items = [teamBreadcrumb]
       return
     }
     const _space = await client.findOne(task.class.Project, { _id: space })
+    if (request !== spaceRequest) return
     if (_space) {
       const project = _space as Proj
       const icon = project.icon === view.ids.IconWithEmoji ? IconWithEmoji : (project.icon ?? undefined)
@@ -71,6 +77,7 @@
     } else items = [teamBreadcrumb]
   }
   $: updateSpace(space)
+  $: trackerProject = space !== undefined && $activeProjects.has(space as Ref<Proj>)
 
   function changeMode(_mode: string): void {
     mode = _mode
@@ -80,10 +87,13 @@
 
   const config: Array<[string, IntlString, object]> = [
     ['agenda', time.string.Agenda, {}],
-    ['calendar', time.string.Calendar, {}]
+    ['calendar', time.string.Calendar, {}],
+    ['workload', time.string.Workload, {}]
   ]
 
   let mode = config[0][0]
+  $: visibleConfig = trackerProject ? config : config.filter(([id]) => id !== 'workload')
+  $: if (!trackerProject && mode === 'workload') mode = 'agenda'
 
   defineSeparators('team', teamSeparators)
   $: $deviceInfo.replacedPanel = replacedPanel
@@ -111,7 +121,7 @@
           kind={'subtle'}
           props={{
             mode,
-            config,
+            config: visibleConfig,
             onChange: changeMode
           }}
         />
@@ -120,6 +130,8 @@
     {#if space}
       {#if mode === 'calendar'}
         <Calendar {space} bind:currentDate />
+      {:else if mode === 'workload' && trackerProject}
+        <Workload {space} bind:currentDate />
       {:else}
         <Agenda {space} bind:currentDate />
       {/if}
