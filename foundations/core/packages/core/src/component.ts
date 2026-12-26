@@ -24,6 +24,7 @@ import type {
   AttachedDoc,
   AttributePermission,
   Blob,
+  BulkCreate,
   Class,
   ClassCollaborators,
   ClassPermission,
@@ -201,6 +202,7 @@ export default plugin(coreId, {
     TypeCollection: '' as Asset
   },
   mixin: {
+    BulkCreate: '' as Ref<Mixin<BulkCreate>>,
     ConfigurationElement: '' as Ref<Mixin<ConfigurationElement>>,
     IndexConfiguration: '' as Ref<Mixin<IndexingConfiguration<Doc>>>,
     SpacesTypeData: '' as Ref<Mixin<Space>>,

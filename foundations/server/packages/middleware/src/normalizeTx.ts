@@ -34,13 +34,13 @@ import core, {
   type TxMixin,
   type Mixin
 } from '@hcengineering/core'
-import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import {
   BaseMiddleware,
   type Middleware,
   type TxMiddlewareResult,
   type PipelineContext
 } from '@hcengineering/server-core'
+import { TxPreWriteError } from './tx-pre-write-error'
 
 // Helper types to require update in validation after Tx types are changed
 type ExplicitUndefined<T> = { [P in keyof Required<T>]: Exclude<T[P], undefined> | Extract<T[P], undefined> }
@@ -69,7 +69,8 @@ export class NormalizeTxMiddleware extends BaseMiddleware implements Middleware 
     for (const tx of txes) {
       const parsedTx = this.parseTx(tx)
       if (parsedTx === undefined) {
-        throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+        const id = typeof tx === 'object' && tx !== null && '_id' in tx ? tx._id : undefined
+        throw new TxPreWriteError(typeof id === 'string' ? id : undefined, 'invalid')
       }
       parsedTxes.push(parsedTx)
     }

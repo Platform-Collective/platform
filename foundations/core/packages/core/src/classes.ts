@@ -638,6 +638,26 @@ export interface TxAccessLevel extends Class<Doc> {
 }
 
 /**
+ * Applied to a class to allow creating its documents through the bulk write endpoint.
+ * A subclass inherits the opt-in and can switch it off with its own `enabled: false`.
+ * @public
+ */
+export interface BulkCreate extends Class<Doc> {
+  enabled: boolean
+  // Accept only spaces of this class.
+  spaceClass?: Ref<Class<Space>>
+  // For documents that form a tree. The parent has to be the root or a document in the same space.
+  parent?: BulkCreateParent
+}
+
+/** @public */
+export interface BulkCreateParent {
+  attribute: string
+  class: Ref<Class<Doc>>
+  root: Ref<Doc>
+}
+
+/**
  * @public
  */
 export interface Person {
