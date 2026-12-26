@@ -207,6 +207,8 @@
     "AllFilters": "wszystkie filtry",
     "NoDescription": "Brak opisu",
     "SearchIssue": "Wyszukaj zadanie\u2026",
+    "ShowProjectOwners": "Pokaż właścicieli na pasku bocznym",
+    "HideProjectOwners": "Ukryj właścicieli na pasku bocznym",
     "SearchMilestone": "Wyszukaj cel\u2026",
 
     "StatusHistory": "Historia statusów",
@@ -342,7 +344,15 @@
     "SourceMessage": "Wiadomość źródłowa",
     "CopyingAttachments": "Kopiowanie załączników… {current}/{total}",
     "MessageAttachmentsTooLarge": "Załączniki większe niż {limit} MB nie zostały dołączone.",
-    "MessageAttachmentsNotCopied": "Niektórych załączników nie udało się skopiować i nie zostały dołączone: {names}."
+    "MessageAttachmentsNotCopied": "Niektórych załączników nie udało się skopiować i nie zostały dołączone: {names}.",
+    "CopyReleaseList": "Kopiuj listę wydań",
+    "ReleaseListLoading": "Ładowanie ukończonych zadań…",
+    "ReleaseListCount": "Ukończone zadania: {count}",
+    "ReleaseListEmpty": "Ten kamień milowy nie zawiera ukończonych zadań.",
+    "ReleaseListMarkdown": "Lista wydań (Markdown / zwykły tekst)",
+    "ReleaseListCopied": "Skopiowano listę wydań.",
+    "ReleaseListCopyFallback": "Nie udało się uzyskać dostępu do schowka. Tekst jest zaznaczony; skopiuj go za pomocą klawiatury lub menu kontekstowego.",
+    "ReleaseListLoadFailed": "Nie udało się załadować ukończonych zadań. Zamknij to okno dialogowe i spróbuj ponownie."
   },
   "status": {}
 }

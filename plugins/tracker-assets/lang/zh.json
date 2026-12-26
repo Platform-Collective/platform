@@ -210,6 +210,8 @@
     "AllFilters": "所有过滤器",
     "NoDescription": "无描述",
     "SearchIssue": "搜索任务…",
+    "ShowProjectOwners": "在侧边栏显示负责人",
+    "HideProjectOwners": "在侧边栏隐藏负责人",
     "SearchMilestone": "搜索里程碑…",
 
     "StatusHistory": "状态历史",
@@ -375,7 +377,15 @@
     "SourceMessage": "源消息",
     "CopyingAttachments": "正在复制附件… {current}/{total}",
     "MessageAttachmentsTooLarge": "未包含大于 {limit} MB 的附件。",
-    "MessageAttachmentsNotCopied": "部分附件无法复制，未包含：{names}。"
+    "MessageAttachmentsNotCopied": "部分附件无法复制，未包含：{names}。",
+    "CopyReleaseList": "复制发布列表",
+    "ReleaseListLoading": "正在加载已完成的问题…",
+    "ReleaseListCount": "已完成的问题：{count}",
+    "ReleaseListEmpty": "此里程碑没有已完成的问题。",
+    "ReleaseListMarkdown": "发布列表（Markdown / 纯文本）",
+    "ReleaseListCopied": "发布列表已复制。",
+    "ReleaseListCopyFallback": "无法访问剪贴板。文本已选中；请使用键盘或上下文菜单复制。",
+    "ReleaseListLoadFailed": "无法加载已完成的问题。请关闭此对话框后重试。"
   },
   "status": {}
 }

@@ -203,6 +203,8 @@
     "AllFilters": "tous les filtres",
     "NoDescription": "Pas de description",
     "SearchIssue": "Rechercher une tâche...",
+    "ShowProjectOwners": "Afficher les propriétaires dans la barre latérale",
+    "HideProjectOwners": "Masquer les propriétaires dans la barre latérale",
     "SearchMilestone": "Rechercher un jalon...",
     "StatusHistory": "Historique des statuts",
     "NewSubIssue": "Ajouter un sub-ssue...",
@@ -358,7 +360,15 @@
     "SourceMessage": "Message d’origine",
     "CopyingAttachments": "Copie des pièces jointes… {current}/{total}",
     "MessageAttachmentsTooLarge": "Les pièces jointes de plus de {limit} Mo n’ont pas été incluses.",
-    "MessageAttachmentsNotCopied": "Certaines pièces jointes n’ont pas pu être copiées et n’ont pas été incluses : {names}."
+    "MessageAttachmentsNotCopied": "Certaines pièces jointes n’ont pas pu être copiées et n’ont pas été incluses : {names}.",
+    "CopyReleaseList": "Copier la liste de versions",
+    "ReleaseListLoading": "Chargement des tickets terminés…",
+    "ReleaseListCount": "Tickets terminés : {count}",
+    "ReleaseListEmpty": "Ce jalon ne contient aucun ticket terminé.",
+    "ReleaseListMarkdown": "Liste de versions (Markdown / texte brut)",
+    "ReleaseListCopied": "Liste de versions copiée.",
+    "ReleaseListCopyFallback": "Impossible d’accéder au presse-papiers. Le texte est sélectionné ; copiez-le avec le clavier ou le menu contextuel.",
+    "ReleaseListLoadFailed": "Impossible de charger les tickets terminés. Fermez cette boîte de dialogue et réessayez."
   },
   "status": {}
 }
