@@ -88,6 +88,12 @@
     "ConvertToEmbedPreview": "Pokaż podgląd zawartości",
     "UnableToLoadEmbeddedContent": "Podgląd linku nie mógł zostać załadowany z powodu niewystarczających uprawnień lub nieobsługiwanej treści",
     "CannotConnectToCollaborationService": "Nie można połączyć się z modułem współpracy",
+    "ChangesNotSavedYet": "Połączenie zostało przerwane. Ostatnie zmiany nie są jeszcze zapisane. Nie zamykaj tego okna, dopóki ten komunikat nie zniknie.",
+    "ChangesRefused": "Nie udało się zapisać ostatnich zmian. Skopiuj tekst, zanim zamkniesz lub odświeżysz tę stronę.",
+    "ClosedTextNotSaved": "Tekst nie został zapisany",
+    "ClosedTextNotSavedMessage": "Nie udało się zapisać ostatnich zmian w zamkniętym tekście. Skopiuj tekst lub go odrzuć. Do tego czasu pozostanie tylko w tym oknie.",
+    "DiscardText": "Odrzuć tekst",
+    "CopyTextFailed": "Kopiowanie nie powiodło się. Zaznacz tekst i skopiuj go ręcznie.",
     "SourceURL": "Adres URL źródła",
     "SelectedDocuments": "Wybrane dokumenty ({count, plural, =1 {1 element} other {# elementów}})",
     "LatestVersion": "Najnowsza"

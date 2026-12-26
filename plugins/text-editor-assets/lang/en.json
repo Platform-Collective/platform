@@ -88,6 +88,12 @@
     "ConvertToEmbedPreview": "Show as a content preview",
     "UnableToLoadEmbeddedContent": "Link preview couldn't be loaded due to permission settings or unsupported content",
     "CannotConnectToCollaborationService": "Cannot connect to collaboration service",
+    "ChangesNotSavedYet": "Connection interrupted. Your latest changes are not saved yet. Keep this window open until this message disappears.",
+    "ChangesRefused": "Your latest changes could not be saved. Copy your text before you close or reload this page.",
+    "ClosedTextNotSaved": "Text not saved",
+    "ClosedTextNotSavedMessage": "Your latest changes to a text you have closed could not be saved. Copy the text or discard it. Until then, it is kept only in this window.",
+    "DiscardText": "Discard text",
+    "CopyTextFailed": "Copying failed. Select the text and copy it yourself.",
     "SourceURL": "Source URL",
     "SelectedDocuments": "Selected documents ({count, plural, =1 {1 item} other {# items}})",
     "LatestVersion": "Latest"

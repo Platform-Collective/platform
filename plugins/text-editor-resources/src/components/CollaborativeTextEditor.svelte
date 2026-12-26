@@ -47,6 +47,7 @@
     getPopupPositionElement,
     IconScribble,
     IconSize,
+    Label,
     Loading,
     PopupAlignment,
     themeStore,
@@ -68,6 +69,7 @@
   import { EditorKitOptions, getEditorKit } from '../../src/kits/editor-kit'
   import { deleteAttachment } from '../command/deleteAttachment'
   import { textEditorCommandHandler } from '../commands'
+  import plugin from '../plugin'
   import { observeContentNotices } from '../provider/notices'
   import { Provider } from '../provider/types'
   import { createRemoteProvider } from '../provider/utils'
@@ -128,6 +130,8 @@
   const contextProvider = getContext<Provider>(CollaborationIds.Provider)
 
   const provider = contextProvider ?? createRemoteProvider(ydoc, collaborativeDoc, content)
+  const saveDelayed = provider.saveDelayed
+  const saveRefused = provider.saveRefused
 
   let contentError = false
   let synced = false
@@ -144,6 +148,7 @@
   $: editable =
     !readonly &&
     !contentError &&
+    $saveRefused !== true &&
     synced &&
     editorReady &&
     (hasAccountRole(account, AccountRole.User) || canEditAsGuestCreator)
@@ -347,7 +352,7 @@
         objectId: id as Ref<Doc>,
         objectAttr: 'content'
       }
-      const remoteProvider = createRemoteProvider(ydoc, collabId, id as Ref<Blob>)
+      const remoteProvider = createRemoteProvider(ydoc, collabId, id as Ref<Blob>, false)
       savedBoards[id] = { ydoc, remoteProvider, remoteSynced: false }
       void remoteProvider.loaded.then(() => (savedBoards[id].remoteSynced = true))
       board = savedBoards[id]
@@ -528,6 +533,12 @@
     <div class="select-text" class:hidden={loading} style="width: 100%;" bind:this={element} />
   </div>
 
+  {#if $saveDelayed === true}
+    <div class="not-saved no-print" role="status" data-id="changes-not-saved">
+      <Label label={$saveRefused === true ? plugin.string.ChangesRefused : plugin.string.ChangesNotSavedYet} />
+    </div>
+  {/if}
+
   {#if refActions.length > 0}
     <div class="buttons-panel flex-between clear-mins no-print">
       <div class="buttons-group xsmall-gap mt-3">
@@ -588,6 +599,19 @@
         background-color: var(--theme-button-pressed);
       }
     }
+  }
+  .not-saved {
+    // Stays visible while a long text is scrolled.
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-top: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    overflow-wrap: anywhere;
+    color: var(--theme-caption-color);
+    background-color: var(--theme-popup-color);
+    border: 1px solid var(--theme-warning-color);
+    border-radius: 0.25rem;
   }
   .collaborationUsers-container {
     position: sticky;

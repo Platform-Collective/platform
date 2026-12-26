@@ -17,12 +17,16 @@ import { type Blob, type CollaborativeDoc, type Ref, generateId } from '@hcengin
 import { encodeDocumentId } from '@hcengineering/collaborator-client'
 import { OK, Severity, Status, getMetadata, setPlatformStatus } from '@hcengineering/platform'
 import presentation from '@hcengineering/presentation'
+import { desktopPlatform } from '@hcengineering/ui'
+import { get } from 'svelte/store'
 import { Doc as Ydoc } from 'yjs'
 
 import plugin from '../plugin'
 
 import { HocuspocusCollabProvider } from './hocuspocus'
 import { type Provider } from './types'
+import { warnBeforeUnload } from './unsaved'
+import { offerRefusedText, offerRefusedTextsAgain } from './unsaved-dialog'
 
 /** After idle/tab sleep the WS often closes with 1006; Hocuspocus reconnects. Defer user-visible errors. */
 const COLLABORATOR_RECONNECT_GRACE_MS = 5000
@@ -32,7 +36,13 @@ function getDocumentId (doc: CollaborativeDoc): string {
   return encodeDocumentId(workspace, doc)
 }
 
-export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content: Ref<Blob> | null): Provider {
+/** `isText` is false for documents without text, such as drawing boards. They do not ask before the page is left. */
+export function createRemoteProvider (
+  ydoc: Ydoc,
+  doc: CollaborativeDoc,
+  content: Ref<Blob> | null,
+  isText = true
+): Provider {
   const token = getMetadata(presentation.metadata.Token) ?? ''
   const collaboratorUrl = getMetadata(presentation.metadata.CollaboratorUrl) ?? ''
 
@@ -70,6 +80,21 @@ export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content
       }
     }
   })
+
+  // Electron does not ask. It would keep the window open without a word, so the user could not quit.
+  const stopUnloadWarning = isText && !desktopPlatform ? warnBeforeUnload(provider.unsavedChanges) : undefined
+  provider.onShutdown = () => {
+    clearReconnectGrace()
+    if (!get(provider.unsavedChanges)) stopUnloadWarning?.()
+  }
+
+  provider.onChangesLost = (discard) => {
+    offerRefusedText(documentId, ydoc, provider.unsavedChanges, () => {
+      discard()
+      stopUnloadWarning?.()
+    })
+  }
+  offerRefusedTextsAgain(documentId)
 
   const baseDestroy = provider.destroy.bind(provider)
   provider.destroy = (): void => {
