@@ -43,6 +43,8 @@
     "MarkUnreadAll": "Segna tutto come non letto",
     "ArchiveAllConfirmationTitle": "Archivia tutte le notifiche?",
     "ArchiveAllConfirmationMessage": "Sei sicuro di voler archiviare tutte le notifiche? Questa operazione non può essere annullata.",
+    "ArchiveFilteredConfirmationTitle": "Archiviare {count, plural, one {# conversazione} other {# conversazioni}}?",
+    "ArchiveFilteredConfirmationMessage": "Tutte le notifiche delle conversazioni mostrate dal filtro attuale verranno archiviate, comprese quelle già lette. Le altre conversazioni non cambieranno. Questa operazione non può essere annullata.",
     "StarDocument": "Aggiungi ai documenti importanti",
     "UnstarDocument": "Rimuovi dai documenti importanti",
     "Unsubscribe": "Annulla iscrizione",

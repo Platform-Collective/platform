@@ -523,6 +523,8 @@ const notification = plugin(notificationId, {
     MarkUnreadAll: '' as IntlString,
     ArchiveAllConfirmationTitle: '' as IntlString,
     ArchiveAllConfirmationMessage: '' as IntlString,
+    ArchiveFilteredConfirmationTitle: '' as IntlString,
+    ArchiveFilteredConfirmationMessage: '' as IntlString,
     YouAddedCollaborators: '' as IntlString,
     YouRemovedCollaborators: '' as IntlString,
     ReactedToYourMessage: '' as IntlString,
