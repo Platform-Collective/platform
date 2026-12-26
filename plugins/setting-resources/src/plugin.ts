@@ -168,6 +168,14 @@ export default mergeIds(settingId, setting, {
     LastOwnerLeaveTitle: '' as IntlString,
     LastOwnerLeaveMessage: '' as IntlString,
     OverrideAttribute: '' as IntlString,
-    Required: '' as IntlString
+    Required: '' as IntlString,
+    WorkspaceNavigation: '' as IntlString,
+    WorkspaceNavigationDescription: '' as IntlString,
+    WorkspaceNavigationDefault: '' as IntlString,
+    StartApplication: '' as IntlString,
+    ApplicationOrder: '' as IntlString,
+    MoveFirst: '' as IntlString,
+    MoveUp: '' as IntlString,
+    MoveDown: '' as IntlString
   }
 })

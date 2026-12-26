@@ -5,7 +5,7 @@
   import { Label } from '@hcengineering/ui'
   import setting from '../plugin'
 
-  export let label: IntlString
+  export let label: IntlString | undefined = undefined
   export let description: IntlString
   export let scope: IntlString = setting.string.AppliesToWorkspace
   export let labelledBy = `setting-${generateId()}`
@@ -16,7 +16,9 @@
 
 <div class="setting-row">
   <div class="setting-copy">
-    <div class="setting-name" id={labelledBy}><Label {label} /></div>
+    {#if label !== undefined}
+      <div class="setting-name" id={labelledBy}><Label {label} /></div>
+    {/if}
     <div class="content-dark-color" id={effectId}><Label label={description} /></div>
     <small class="content-dark-color" id={scopeId}><Label label={scope} /></small>
   </div>
