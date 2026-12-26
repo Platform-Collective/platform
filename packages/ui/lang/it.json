@@ -22,6 +22,7 @@
         "MinutesShort": "{value}m",
         "HoursShort": "{value}h",
         "DaysShort": "{value}g",
+        "MoreActions": "Altre azioni",
         "ShowMore": "Mostra di più",
         "ShowLess": "Mostra meno",
         "Search": "Cerca",
