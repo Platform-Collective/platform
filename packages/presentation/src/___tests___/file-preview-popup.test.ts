@@ -5,7 +5,10 @@ import { existsSync, readFileSync } from 'fs'
 import { dirname, extname, resolve } from 'path'
 import { compile } from 'svelte/compiler'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import type { LabelAndProps } from '@hcengineering/ui'
 import { concatLink } from '@hcengineering/core'
+import type { DrawingData, DrawingProps as CanvasProps } from '../drawing'
+import type { CommandUid, DrawLineCmd } from '../drawingCommand'
 import '@testing-library/jest-dom'
 
 interface TranslationCatalog {
@@ -25,8 +28,11 @@ type ComponentConstructor = new (options: { target: HTMLElement, props?: Record<
 interface PreviewFixture {
   popup: MountedComponent
   actionHandler: Pick<MountedComponent, '$destroy'>
+  cover: (entry?: object) => void
   modes: unknown[]
   actions: string[]
+  navigations: number[]
+  buttonTooltips: LabelAndProps[]
   pendingActions: PendingAction[]
   tick: () => Promise<void>
   fileUrls: jest.Mock<string, [string, string, string?]>
@@ -61,17 +67,22 @@ interface ContextStoreValue {
 
 interface DrawingProps {
   drawingAvailable: boolean
+  drawingEditable?: boolean
   createDrawing: (data: unknown) => Promise<unknown>
   drawings?: unknown[]
   loadDrawings?: () => Promise<unknown[]>
 }
 
 interface PreviewOptions {
+  contentType?: string
+  useDrawingBoard?: boolean
   omitTitle?: boolean
+  headerWidth?: number
   drawingProps?: DrawingProps
   name?: string
   showIcon?: boolean
   fullSize?: boolean
+  navigable?: boolean
   file?: string
   storage?: 'front' | 'datalake'
 }
@@ -93,11 +104,13 @@ function dependencySource (name: string, path: string): string {
 // Load the browser runtime together with compiled components, without replacing
 // their lifecycle or event forwarding.
 // This is a synthetic focus/action-dispatch fixture: actions and selection are
-// invented, most cases supply no file, and the drawing object tests only the callback
-// wrapper. Modal, ButtonIcon, ButtonBase and Label are real in the normal fixture.
+// invented, most cases supply no file, and most drawing object tests only exercise
+// the callback wrapper. Consecutive-save cases mount the real DrawingBoard and
+// command processor with a minimal button and synthetic canvas action.
+// Modal, ButtonIcon, ButtonBase and Label are real in the normal fixture.
 // Keyboard actions go through a stand-in for view-resources' ActionHandler (see below).
 // General Button, DownloadFileButton, FileTypeIcon, Header, Scroller, content and
-// extensions are slot replacements; registerFocus is stubbed. The missing-title
+// extensions are normally slot replacements; registerFocus is stubbed. The missing-title
 // case also replaces Modal to omit its title slot.
 // Storage cases additionally load real FilePreview, DownloadFileButton, FileTypeIcon,
 // presentation getFileUrl, FrontStorage/DatalakeStorage and path encoding. Metadata,
@@ -116,6 +129,8 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
   const storageClients = dependencySource('storage-client', 'src/client')
   const modes: unknown[] = []
   const actions: string[] = []
+  const navigations: number[] = []
+  const buttonTooltips: LabelAndProps[] = []
   const pendingActions: PendingAction[] = []
   const previewType = createDeferred<undefined>()
   let storage: PreviewStorage | undefined
@@ -131,6 +146,7 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
     '../focus',
     '../tooltips',
     '../filetypes',
+    '../drawing',
     '../preview',
     '../image',
     '../upload',
@@ -165,11 +181,25 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
       if (id.endsWith('/disclose-version')) return {}
       if (id === '../context') return load(resolve(components, '../context.ts'))
       if (id === '../file') return load(resolve(components, '../file.ts'))
+      if (id === 'yjs') return jest.requireActual<Record<string, unknown>>('yjs')
       if (id === './utils' && filename.startsWith(storageClients)) return load(resolve(storageClients, 'utils.ts'))
       if (id.startsWith('@hcengineering/') || mockedImports.includes(id)) return mocks
       if (id.endsWith('.svelte')) {
+        if (id === './FilePreview.svelte' && options.useDrawingBoard === true) {
+          return load(resolve(__dirname, 'PreviewDrawingBoard.svelte'))
+        }
+        if (id === './FilePreview.svelte' && options.drawingProps !== undefined && options.storage === undefined) {
+          return { default: drawingPreview }
+        }
+        if (id === '../components/DrawingBoard.svelte' && options.useDrawingBoard === true) {
+          return load(resolve(components, 'DrawingBoard.svelte'))
+        }
         if (['Modal', 'ButtonIcon', 'ButtonBase', 'Label'].some((name) => id === `./${name}.svelte`)) {
           return load(resolve(ui, id))
+        }
+        if (id === './Header.svelte' && options.headerWidth !== undefined) return load(resolve(ui, id))
+        if (id === './DownloadFileButton.svelte' && options.headerWidth !== undefined) {
+          return { default: downloadButton }
         }
         if (id === './ActionContext.svelte') return load(resolve(components, id))
         if (
@@ -211,13 +241,19 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
   }
 
   const slot = createSlot('<slot name="beforeTitle"/><slot name="title"/><slot name="actions"/><slot/>')
+  const drawingPreview = createSlot(
+    '<script>export let props;</script><div data-drawing-preview on:preview-props={(event) => event.detail(props)}></div>'
+  )
+  const downloadButton = createSlot('<button>Download</button>')
   const modalWithoutTitle = createSlot('<slot name="beforeTitle"/><slot name="actions"/><slot/>')
   const { writable, get } = load(resolve(svelteRoot, 'src/runtime/store/index.js')) as {
     writable: (value: unknown) => unknown
     get: (store: unknown) => unknown
   }
   const { tick } = load(resolve(svelteRoot, 'src/runtime/index.js')) as { tick: () => Promise<void> }
+  const modalStore = writable([]) as { set: (items: object[]) => void }
   const mocks = {
+    modalStore,
     default: {
       string: { DocumentPreview: 'DocumentPreview' },
       extension: {},
@@ -232,13 +268,40 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
       if (key === 'storage') return { getFileUrl: fileUrls }
       throw new Error(`Unexpected metadata key: ${key}`)
     },
+    // eslint-disable-next-line @typescript-eslint/promise-function-async
     getPreviewType: () => previewType.promise,
-    resizeObserver: () => ({}),
+    resizeObserver: (node: HTMLElement, resize: (element: HTMLElement) => void) => {
+      Object.defineProperty(node, 'clientWidth', { value: options.headerWidth ?? window.innerWidth })
+      resize(node)
+      return {}
+    },
     getEmbeddedLabel: (value: string) => value,
     translateCB: (label: string, _params: unknown, _language: string, callback: (value: string) => void) => {
       callback(english.string[label])
     },
-    tooltip: () => ({}),
+    drawing: (node: HTMLElement, drawingOptions: CanvasProps) => {
+      let current = drawingOptions
+      node.dataset.drawingBoard = ''
+      const draw = (event: Event): void => {
+        if (!current.readonly && current.cmdAdded !== undefined) {
+          current.cmdAdded((event as CustomEvent<DrawLineCmd>).detail)
+          event.preventDefault()
+        }
+      }
+      node.addEventListener('test-stroke', draw)
+      return {
+        update: (next: CanvasProps): void => {
+          current = next
+        },
+        destroy: (): void => {
+          node.removeEventListener('test-stroke', draw)
+        }
+      }
+    },
+    tooltip: (node: HTMLElement, options: LabelAndProps | undefined) => {
+      if (node instanceof HTMLButtonElement && options !== undefined) buttonTooltips.push(options)
+      return {}
+    },
     registerFocus: () => ({ idx: -1 }),
     themeStore: writable({ language: 'en' }),
     deviceOptionsStore: writable({ docHeight: 1000, fontSize: 16 }),
@@ -246,7 +309,10 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
     ComponentExtensions: slot,
     Component: slot,
     Loading: slot,
-    Button: slot,
+    IconScribble: 'draw',
+    get Button () {
+      return options.useDrawingBoard === true ? load(resolve(__dirname, 'PreviewButton.svelte')).default : slot
+    },
     get Label () {
       return load(resolve(ui, 'Label.svelte')).default
     },
@@ -323,17 +389,24 @@ function createPreview (options: PreviewOptions = {}): PreviewFixture {
       name: Object.prototype.hasOwnProperty.call(options, 'name') ? options.name : 'image.png',
       showIcon: options.showIcon ?? true,
       fullSize: options.fullSize ?? false,
-      contentType: 'image/png',
+      navigable: options.navigable ?? false,
+      contentType: options.contentType ?? 'image/png',
       metadata: undefined,
       file: options.file,
       props: options.drawingProps
     }
   })
+  popup.$on('navigate', (event) => navigations.push(event.detail))
   return {
     popup,
     actionHandler,
+    cover: (entry: object = {}) => {
+      modalStore.set([entry])
+    },
     modes,
     actions,
+    navigations,
+    buttonTooltips,
     pendingActions,
     tick,
     fileUrls,
@@ -371,9 +444,9 @@ describe('file preview keyboard focus', () => {
     await request.completed
   }
 
-  it('focuses the existing title on open and dispatches both arrow actions', async () => {
+  it('keeps browser arrow actions for non-image previews', async () => {
     const focus = jest.spyOn(HTMLElement.prototype, 'focus')
-    preview = createPreview()
+    preview = createPreview({ contentType: 'application/pdf' })
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })
     expect(document.activeElement?.classList.contains('antiTitle')).toBe(true)
     expect(document.querySelector('.hulyModal-container')?.parentElement).toBe(document.body)
@@ -383,7 +456,135 @@ describe('file preview keyboard focus', () => {
     expect(preview.actions).toEqual(['ArrowRight', 'ArrowLeft'])
   })
 
-  it('restores browser navigation after maximizing and minimizing', async () => {
+  it('recovers removed control focus and yields body arrows to a newer popup', async () => {
+    preview = createPreview()
+    const modal = document.querySelector('.hulyModal-container')
+    if (modal === null) throw new Error('Missing modal')
+    const button = modal.appendChild(document.createElement('button'))
+    button.focus()
+    button.remove()
+    await preview.tick()
+    expect(document.activeElement).toBe(document.querySelector('.antiTitle'))
+    const title = document.querySelector<HTMLElement>('.antiTitle')
+    title?.blur()
+    press('ArrowRight')
+    expect(preview.pendingActions).toHaveLength(0)
+    preview.cover()
+    await pressAction('ArrowRight')
+  })
+
+  it('keeps focus and body arrows in the preview under an ordinary tooltip', async () => {
+    preview = createPreview()
+    const modal = document.querySelector('.hulyModal-container')
+    if (modal === null) throw new Error('Missing modal')
+    const button = modal.appendChild(document.createElement('button'))
+    preview.cover({ type: 'tooltip', kind: 'tooltip' })
+    button.focus()
+    button.remove()
+    await preview.tick()
+    expect(document.activeElement).toBe(document.querySelector('.antiTitle'))
+
+    const title = document.querySelector<HTMLElement>('.antiTitle')
+    title?.blur()
+    press('ArrowDown')
+    expect(preview.pendingActions).toHaveLength(0)
+
+    preview.cover({ type: 'tooltip', kind: 'submenu' })
+    await pressAction('ArrowRight')
+  })
+
+  it('emits previous and next navigation without also running legacy arrow actions', async () => {
+    preview = createPreview({ navigable: true })
+    press('ArrowLeft')
+    press('ArrowRight')
+    await preview.tick()
+
+    expect(preview.navigations).toEqual([-1, 1])
+    expect(preview.actions).toEqual([])
+    expect(preview.pendingActions).toHaveLength(0)
+  })
+
+  it.each([false, true])('handles body arrow navigation with drawing edit mode %s', async (drawingEditable) => {
+    preview = createPreview({
+      navigable: true,
+      drawingProps: { drawingAvailable: true, drawingEditable, createDrawing: async () => undefined }
+    })
+    document.querySelector<HTMLElement>('.antiTitle')?.blur()
+    expect(document.activeElement).toBe(document.body)
+    press('ArrowRight')
+    expect(preview.navigations).toEqual(drawingEditable ? [] : [1])
+    expect(preview.pendingActions).toHaveLength(0)
+  })
+
+  it.each(['input', 'textarea', 'select'])('keeps arrow navigation out of %s controls', async (tagName) => {
+    preview = createPreview({ navigable: true })
+    const content = document.querySelector('.hulyModal-content')
+    if (content === null) throw new Error('Missing popup content')
+    const input = content.appendChild(document.createElement(tagName))
+    input.focus()
+    const onKey = jest.fn()
+    input.addEventListener('keydown', onKey)
+    const event = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })
+    input.dispatchEvent(event)
+    expect(onKey).toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+
+    expect(preview.navigations).toEqual([])
+    expect(preview.pendingActions).toHaveLength(0)
+  })
+
+  it('keeps image navigation inactive while drawing is editable', async () => {
+    preview = createPreview({
+      navigable: true,
+      drawingProps: { drawingAvailable: true, drawingEditable: true, createDrawing: async () => undefined }
+    })
+    press('ArrowLeft')
+    press('ArrowRight')
+    const buttons = document.querySelectorAll('.hulyModal-container button')
+    buttons[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    buttons[3]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await preview.tick()
+
+    expect(preview.navigations).toEqual([])
+    expect(preview.pendingActions).toHaveLength(0)
+  })
+
+  it.each([390, 1280])('keeps navigation controls available at %i px', (width) => {
+    window.innerWidth = width
+    preview = createPreview({ navigable: true })
+
+    expect(document.querySelectorAll('.hulyModal-container button')).toHaveLength(4)
+    expect(document.querySelector('.hulyModal-content')).not.toBeNull()
+  })
+
+  it('leaves room for an ellipsized filename on the 390 px header row with the navigation arrows', async () => {
+    const name = 'a-long-image-filename-that-needs-truncation.png'
+    preview = createPreview({ navigable: true, headerWidth: 390, name })
+    await preview.tick()
+
+    const header = document.querySelector('.hulyHeader-container')
+    expect(header?.querySelector('.hulyHeader-row:first-child .wrapped-title')).toHaveTextContent(name)
+    expect(header?.querySelectorAll('.hulyHeader-row:first-child button')).toHaveLength(4)
+    expect(header?.querySelector('.hulyHeader-row:nth-child(2) button')).toHaveTextContent('Download')
+  })
+
+  it('places the previous and next tooltips below their buttons', () => {
+    preview = createPreview({ navigable: true, headerWidth: 1440 })
+    expect(preview.buttonTooltips.map((tooltip) => tooltip.direction)).toEqual(['bottom', 'bottom'])
+  })
+
+  it('restores a full-size attachment popup to its initial size when fitting the image', () => {
+    preview = createPreview({ fullSize: true })
+    const sizes: boolean[] = []
+    preview.popup.$on('fullsize', (event) => sizes.push(event.detail))
+    const toggle = document.querySelectorAll('button')[1]
+    toggle.click()
+    expect(sizes).toEqual([true])
+    toggle.click()
+    expect(sizes).toEqual([true, true])
+  })
+
+  it('leaves arrow scrolling available after maximizing and minimizing', async () => {
     preview = createPreview()
     const sizes: boolean[] = []
     preview.popup.$on('fullsize', (event) => sizes.push(event.detail))
@@ -394,17 +595,21 @@ describe('file preview keyboard focus', () => {
       focus.mockClear()
       toggle.click()
       expect(focus).toHaveBeenCalledWith({ preventScroll: true })
-      await pressAction('ArrowRight')
-      await pressAction('ArrowLeft')
+      for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        document.activeElement?.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+      }
+      expect(preview.pendingActions).toHaveLength(0)
       expect(document.activeElement?.classList.contains('antiTitle')).toBe(true)
     }
     expect(sizes).toEqual([true, false])
-    expect(preview.actions).toEqual(['ArrowRight', 'ArrowLeft', 'ArrowRight', 'ArrowLeft'])
+    expect(preview.actions).toEqual([])
   })
 
-  it('preserves input mode for focused buttons, including after arrow navigation', async () => {
+  it('preserves input mode for focused buttons after a non-arrow action', async () => {
     preview = createPreview()
-    await pressAction('ArrowRight')
+    await pressAction('Enter')
     const close = document.querySelector('button')
     close?.focus()
     for (const key of ['Enter', ' ', 'ArrowRight', 'ArrowLeft']) {
@@ -413,22 +618,37 @@ describe('file preview keyboard focus', () => {
       expect(preview.pendingActions).toHaveLength(0)
     }
     expect(preview.modes).toEqual(['browser', 'input'])
-    expect(preview.actions).toEqual(['ArrowRight'])
+    expect(preview.actions).toEqual(['Enter'])
     expect(document.activeElement).toBe(close)
   })
+
+  function renderedDrawingProps (): DrawingProps {
+    let props: DrawingProps | undefined
+    document.querySelector('[data-drawing-preview]')?.dispatchEvent(
+      new CustomEvent('preview-props', {
+        detail: (value: DrawingProps) => {
+          props = value
+        }
+      })
+    )
+    if (props === undefined) throw new Error('Missing mounted drawing preview props')
+    return props
+  }
 
   it('initializes drawing support and handles both size changes without a title slot', async () => {
     const drawing = { _id: 'drawing' }
     const createDrawing = jest.fn<Promise<unknown>, [unknown]>().mockResolvedValue(drawing)
     const drawingProps: DrawingProps = { drawingAvailable: true, createDrawing }
-    preview = createPreview({ omitTitle: true, drawingProps })
+    preview = createPreview({ file: 'first', omitTitle: true, drawingProps })
     expect(document.querySelector('.antiTitle')).toBeNull()
-    expect(drawingProps.createDrawing).not.toBe(createDrawing)
+    expect(drawingProps.createDrawing).toBe(createDrawing)
+    expect(renderedDrawingProps().createDrawing).not.toBe(createDrawing)
 
     const data = { content: 'drawing data' }
-    await expect(drawingProps.createDrawing(data)).resolves.toBe(drawing)
+    await expect(renderedDrawingProps().createDrawing(data)).resolves.toBe(drawing)
     expect(createDrawing).toHaveBeenCalledWith(data)
-    expect(drawingProps.drawings).toEqual([drawing])
+    await preview.tick()
+    expect(renderedDrawingProps().drawings).toEqual([drawing])
 
     const sizes: boolean[] = []
     preview.popup.$on('fullsize', (event) => sizes.push(event.detail))
@@ -438,6 +658,114 @@ describe('file preview keyboard focus', () => {
     toggle.click()
     expect(sizes).toEqual([true, false])
     expect(document.activeElement).toBe(toggle)
+  })
+
+  it('keeps drawing state updates active after the preview props change', async () => {
+    const firstProps: DrawingProps = { drawingAvailable: true, createDrawing: async () => undefined, drawings: [] }
+    preview = createPreview({ file: 'first', drawingProps: firstProps })
+    const created = { content: 'second-drawing' }
+    const createDrawing = jest.fn<Promise<unknown>, [unknown]>().mockResolvedValue(created)
+    const secondProps: DrawingProps = { drawingAvailable: true, createDrawing, drawings: [] }
+
+    preview.popup.$set({ file: 'second', props: secondProps })
+    await preview.tick()
+    await renderedDrawingProps().createDrawing({ content: 'second-drawing' })
+
+    expect(createDrawing).toHaveBeenCalledWith({ content: 'second-drawing' })
+    await preview.tick()
+    expect(renderedDrawingProps().drawings).toEqual([created])
+  })
+
+  it('does not apply a deferred drawing save to a replacement image', async () => {
+    const saving = createDeferred<unknown>()
+    const createDrawing = jest.fn<Promise<unknown>, [unknown]>().mockReturnValue(saving.promise)
+    const firstProps: DrawingProps = { drawingAvailable: true, createDrawing, drawings: [] }
+    preview = createPreview({ file: 'first', drawingProps: firstProps })
+    const save = renderedDrawingProps().createDrawing({ content: 'first-drawing' })
+    const secondProps: DrawingProps = {
+      drawingAvailable: true,
+      createDrawing: async () => undefined,
+      drawings: []
+    }
+
+    preview.popup.$set({ file: 'second', props: secondProps })
+    await preview.tick()
+    saving.resolve({ content: 'first-drawing' })
+    await save
+
+    expect(createDrawing).toHaveBeenCalledWith({ content: 'first-drawing' })
+    await preview.tick()
+    expect(renderedDrawingProps().drawings).toEqual([])
+  })
+
+  it.each(['close', 'advance'])('saves a second stroke after the first save finishes before %s', async (exit) => {
+    const firstSave = createDeferred<DrawingData>()
+    const save = jest.fn<Promise<DrawingData>, [unknown]>().mockReturnValueOnce(firstSave.promise).mockResolvedValue({})
+    preview = createPreview({
+      file: 'first',
+      useDrawingBoard: true,
+      drawingProps: { drawingAvailable: true, createDrawing: save, drawings: [] }
+    })
+    preview.popup.$on('close', () => {
+      preview.popup.$destroy()
+    })
+
+    function draw (id: string): DrawLineCmd {
+      const command: DrawLineCmd = {
+        id: id as CommandUid,
+        type: 'line',
+        points: [],
+        lineWidth: 1,
+        erasing: false,
+        penColor: 'alpha'
+      }
+      const board = document.querySelector('[data-drawing-board]')
+      expect(board).toBeInTheDocument()
+      if (board === null) throw new Error('Missing drawing board')
+      expect(board.dispatchEvent(new CustomEvent('test-stroke', { detail: command, cancelable: true }))).toBe(false)
+      return command
+    }
+
+    function drawingToggle (): HTMLButtonElement {
+      const edit = document.querySelector<HTMLButtonElement>('[data-icon="draw"]')
+      if (edit === null) throw new Error('Missing drawing toggle')
+      return edit
+    }
+
+    async function toggleDrawing (): Promise<void> {
+      drawingToggle().click()
+      await preview.tick()
+    }
+
+    await toggleDrawing()
+    const first = draw('first')
+    await toggleDrawing()
+    expect(save).toHaveBeenNthCalledWith(1, { content: JSON.stringify([first]) })
+
+    const canEditDuringSave = !drawingToggle().disabled
+    await toggleDrawing()
+    let second = canEditDuringSave ? draw('second') : undefined
+    firstSave.resolve({ content: JSON.stringify([first]) })
+    await firstSave.promise
+    await preview.tick()
+    if (second === undefined) {
+      expect(drawingToggle().disabled).toBe(false)
+      await toggleDrawing()
+      second = draw('second')
+    }
+
+    if (exit === 'close') {
+      press('Escape')
+    } else {
+      preview.popup.$set({
+        file: 'next',
+        props: { drawings: [], drawingAvailable: true, createDrawing: jest.fn() }
+      })
+      await preview.tick()
+    }
+
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenNthCalledWith(2, { content: JSON.stringify([first, second]) })
   })
 
   it('keeps the current attachment drawings when an older load finishes later', async () => {
@@ -462,12 +790,12 @@ describe('file preview keyboard focus', () => {
     second.resolve(current)
     await second.promise
     await preview.tick()
-    expect(drawingProps.drawings).toBe(current)
+    expect(renderedDrawingProps().drawings).toBe(current)
 
     first.resolve([{ _id: 'old-drawing' }])
     await first.promise
     await preview.tick()
-    expect(drawingProps.drawings).toBe(current)
+    expect(renderedDrawingProps().drawings).toBe(current)
   })
 
   it('ignores drawing loads that finish after the popup is destroyed', async () => {
@@ -475,7 +803,7 @@ describe('file preview keyboard focus', () => {
     const drawingProps: DrawingProps = {
       drawingAvailable: true,
       createDrawing: async () => undefined,
-      loadDrawings: () => drawings.promise
+      loadDrawings: async () => await drawings.promise
     }
     preview = createPreview({ file: 'f', drawingProps })
     preview.popup.$destroy()
@@ -503,8 +831,8 @@ describe('file preview keyboard focus', () => {
       editor.focus()
       image.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
       expect(document.activeElement?.classList.contains('antiTitle')).toBe(true)
-      await pressAction('ArrowRight')
-      await pressAction('ArrowLeft')
+      press('ArrowRight')
+      press('ArrowLeft')
 
       const restore = jest.spyOn(editor, 'focus')
       if (closeWith === 'Escape') {
@@ -524,7 +852,7 @@ describe('file preview keyboard focus', () => {
       press('a')
       expect(typed).toEqual(['a'])
       expect(preview.pendingActions).toHaveLength(0)
-      expect(preview.actions).toEqual(['ArrowRight', 'ArrowLeft'])
+      expect(preview.actions).toEqual([])
     }
   )
 

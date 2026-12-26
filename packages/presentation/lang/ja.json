@@ -33,6 +33,7 @@
     "Selected": "選択中",
     "NoResults": "表示する結果がありません",
     "Next": "次へ",
+    "Previous": "前へ",
     "FailedToPreview": "プレビューに失敗しました",
     "ContentType": "コンテンツタイプ",
     "ContentTypeNotSupported": "このコンテンツタイプのプレビューは利用できません",

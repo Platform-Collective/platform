@@ -25,6 +25,8 @@ jest.mock('@hcengineering/ui', () => ({
 jest.mock('../utils', () => ({
   getType: (type: string) => type,
   isAttachment: () => false,
+  isSupportedImage: (type: string) => type === 'image/png',
+  normalizeImageContentType: (type: string) => type,
   openAttachmentInSidebar: jest.fn(),
   showAttachmentPreviewPopup: jest.fn()
 }))

@@ -33,6 +33,7 @@
     "Selected": "Selected",
     "NoResults": "No results to show",
     "Next": "Next",
+    "Previous": "Previous",
     "FailedToPreview": "Failed to preview",
     "ContentType": "Content type",
     "ContentTypeNotSupported": "Preview is not available for this content type",

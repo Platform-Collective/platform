@@ -105,10 +105,36 @@ export async function createAttachment (
   }
 }
 
+const supportedImageTypes = new Set([
+  'image/apng',
+  'image/avif',
+  'image/bmp',
+  'image/gif',
+  'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/png',
+  'image/svg+xml',
+  'image/webp',
+  'image/vnd.microsoft.icon',
+  'image/x-icon',
+  'image/x-ms-bmp',
+  'image/x-png'
+])
+
+export function normalizeImageContentType (type: string): string {
+  const mimeType = type.split(';', 1)[0].trim().toLowerCase()
+  return mimeType.startsWith('image/') ? mimeType : type
+}
+
+export function isSupportedImage (type: string): boolean {
+  return supportedImageTypes.has(normalizeImageContentType(type))
+}
+
 export function getType (
   type: string
 ): 'image' | 'text' | 'json' | 'video' | 'audio' | 'pdf' | 'link-preview' | 'other' {
-  if (type.startsWith('image/')) {
+  if (normalizeImageContentType(type).startsWith('image/')) {
     return 'image'
   }
   if (type.startsWith('audio/')) {
@@ -134,7 +160,7 @@ export function getType (
 
 export async function openAttachmentInSidebar (value: Attachment | BlobType): Promise<void> {
   closeTooltip()
-  await openFilePreviewInSidebar(value.file, value.name, value.type, value.metadata)
+  await openFilePreviewInSidebar(value.file, value.name, normalizeImageContentType(value.type), value.metadata)
 }
 
 export async function openFilePreviewInSidebar (
@@ -173,10 +199,16 @@ export function isAttachment (value: Attachment | BlobType): value is WithLookup
 
 export function showAttachmentPreviewPopup (
   value: WithLookup<Attachment> | BlobType,
-  fullSize: boolean = true
+  fullSize: boolean = true,
+  images: Array<WithLookup<Attachment> | BlobType> = [value],
+  imageIndex: number = 0
 ): PopupResult {
   closeTooltip()
-  return showPopup(AttachmentPreviewPopup, { value, fullSize }, getPreviewAlignment(value.type ?? ''))
+  return showPopup(
+    AttachmentPreviewPopup,
+    { value, fullSize, images, imageIndex },
+    getPreviewAlignment(normalizeImageContentType(value.type ?? ''))
+  )
 }
 
 export function getImageDimensions (

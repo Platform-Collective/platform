@@ -16,7 +16,12 @@
   import { type Attachment } from '@hcengineering/attachment'
   import type { BlobType, WithLookup } from '@hcengineering/core'
   import { getResource } from '@hcengineering/platform'
-  import presentation, { canPreviewFile, getFileUrl, previewTypes } from '@hcengineering/presentation'
+  import presentation, {
+    canPreviewFile,
+    type FilePreviewExtension,
+    getFileUrl,
+    previewTypes
+  } from '@hcengineering/presentation'
   import { IconMoreH, Menu, Action as UIAction, showPopup, tooltip } from '@hcengineering/ui'
   import view, { Action } from '@hcengineering/view'
   import workbench from '@hcengineering/workbench'
@@ -24,25 +29,34 @@
   import AttachmentAction from './AttachmentAction.svelte'
   import FileDownload from './icons/FileDownload.svelte'
   import attachmentPlugin from '../plugin'
-  import { isAttachment, openAttachmentInSidebar, showAttachmentPreviewPopup } from '../utils'
+  import {
+    isAttachment,
+    normalizeImageContentType,
+    openAttachmentInSidebar,
+    showAttachmentPreviewPopup
+  } from '../utils'
 
   export let attachment: WithLookup<Attachment> | BlobType
   export let isSaved = false
   export let removable = false
   export let hovered = false
+  export let openPreview: (() => void) | undefined = undefined
 
   let download: HTMLAnchorElement
 
-  $: contentType = attachment?.type ?? ''
+  $: contentType = normalizeImageContentType(attachment?.type ?? '')
 
   let canPreview: boolean = false
-  $: if (attachment !== undefined) {
-    void canPreviewFile(contentType, $previewTypes).then((res) => {
-      canPreview = res
-    })
-  } else {
+  let previewRequest = 0
+
+  async function updatePreview(type: string, types: FilePreviewExtension[]): Promise<void> {
+    const request = ++previewRequest
     canPreview = false
+    const available = await canPreviewFile(type, types)
+    if (request === previewRequest) canPreview = available
   }
+
+  $: void updatePreview(contentType, $previewTypes)
 
   function showPreview(e: MouseEvent): void {
     if (!canPreview) {
@@ -55,7 +69,11 @@
       window.open((e.target as HTMLAnchorElement).href, '_blank')
       return
     }
-    showAttachmentPreviewPopup(attachment)
+    if (openPreview !== undefined) {
+      openPreview()
+    } else {
+      showAttachmentPreviewPopup(attachment)
+    }
   }
 
   $: saveAttachmentAction = isSaved

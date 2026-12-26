@@ -14,24 +14,35 @@
 -->
 <script lang="ts">
   import attachment, { type Attachment, type Drawing } from '@hcengineering/attachment'
-  import core, { SortingOrder } from '@hcengineering/core'
+  import core, { type BlobType, SortingOrder, type WithLookup } from '@hcengineering/core'
   import { DrawingData, FilePreviewPopup, getClient } from '@hcengineering/presentation'
-  import { isAttachment } from '../utils'
+  import { getType, isAttachment, normalizeImageContentType } from '../utils'
 
-  export let value: Attachment
+  export let value: WithLookup<Attachment> | BlobType
+  export let images: Array<WithLookup<Attachment> | BlobType> = []
+  export let imageIndex = 0
 
   export let fullSize = false
   export let showIcon = true
 
-  $: drawingAvailable = value?.type?.startsWith('image/') && isAttachment(value)
+  const pendingDrawingSaves = new Map<Attachment['file'], Promise<DrawingData>>()
+
+  $: drawingAvailable = getType(value?.type ?? '') === 'image' && isAttachment(value)
 
   async function loadDrawings(): Promise<Drawing[]> {
+    const currentValue = value
+    if (!isAttachment(currentValue)) return []
+
+    // A replacement preview must load the saved drawing before offering edit again.
+    const pending = pendingDrawingSaves.get(currentValue.file)
+    if (pending !== undefined) await Promise.allSettled([pending])
+
     const client = getClient()
     const drawings = await client.findAll(
       attachment.class.Drawing,
       {
-        parent: value.file,
-        space: value.space
+        parent: currentValue.file,
+        space: currentValue.space
       },
       {
         sort: {
@@ -44,35 +55,64 @@
     return Array.from(drawings ?? [])
   }
 
-  async function createDrawing(data: DrawingData): Promise<DrawingData> {
-    const client = getClient()
-    const newId = await client.createDoc(attachment.class.Drawing, value.space, {
-      parent: value.file,
-      parentClass: core.class.Blob,
-      content: data.content
-    })
-    const newDrawing = await client.findOne(attachment.class.Drawing, { _id: newId })
-    if (newDrawing === undefined) {
-      throw new Error('Unable to find just created drawing')
+  async function createDrawing(
+    currentValue: WithLookup<Attachment> | BlobType,
+    data: DrawingData
+  ): Promise<DrawingData> {
+    if (!isAttachment(currentValue)) {
+      throw new Error('Drawings are only available for attachments')
     }
-    return newDrawing
+
+    const client = getClient()
+    const save = client
+      .createDoc(attachment.class.Drawing, currentValue.space, {
+        parent: currentValue.file,
+        parentClass: core.class.Blob,
+        content: data.content
+      })
+      .then(async (id) => {
+        const newDrawing = await client.findOne(attachment.class.Drawing, { _id: id })
+        if (newDrawing === undefined) throw new Error('Unable to find just created drawing')
+        return newDrawing
+      })
+
+    pendingDrawingSaves.set(currentValue.file, save)
+    try {
+      return await save
+    } finally {
+      if (pendingDrawingSaves.get(currentValue.file) === save) pendingDrawingSaves.delete(currentValue.file)
+    }
+  }
+
+  function navigate(offset: -1 | 1): void {
+    const nextIndex = imageIndex + offset
+    const nextImage = images[nextIndex]
+    if (nextIndex < 0 || nextIndex >= images.length || nextImage === undefined) return
+
+    imageIndex = nextIndex
+    value = nextImage
   }
 </script>
 
-<FilePreviewPopup
-  file={value.file}
-  name={value.name}
-  metadata={value.metadata}
-  contentType={value.type}
-  props={{
-    drawingAvailable,
-    loadDrawings,
-    createDrawing
-  }}
-  {fullSize}
-  {showIcon}
-  on:open
-  on:close
-  on:update
-  on:fullsize
-/>
+<!-- The outgoing board can still save during teardown. Keep its callback bound to its own attachment. -->
+{#key value}
+  <FilePreviewPopup
+    file={value.file}
+    name={value.name}
+    metadata={value.metadata}
+    contentType={normalizeImageContentType(value.type)}
+    props={{
+      drawingAvailable,
+      loadDrawings,
+      createDrawing: createDrawing.bind(null, value)
+    }}
+    {fullSize}
+    {showIcon}
+    navigable={images.length > 1}
+    on:navigate={(event) => navigate(event.detail)}
+    on:open
+    on:close
+    on:update
+    on:fullsize
+  />
+{/key}
