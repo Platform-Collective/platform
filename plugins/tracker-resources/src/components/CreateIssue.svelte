@@ -511,6 +511,7 @@
     // TODO: We need a measure client and mark all operations with it as measure under one root,
     // to prevent other operations to infer our measurement.
     try {
+      await descriptionBox?.finishPendingAttachments()
       const targetAssignee = object.assignee
       validateIssueDraftAssignees(currentProject, object)
       const copied = await copyMessageAttachments(

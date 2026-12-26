@@ -112,6 +112,7 @@
 
     try {
       creating = true
+      await descriptionBox?.finishPendingAttachments()
 
       const cardTitle =
         title.trim().length > 0 ? title.trim() : markupToText(description).replace(/\s+/g, ' ').slice(0, 50)

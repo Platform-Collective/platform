@@ -50,6 +50,12 @@
   import { confirmAttachmentUpload } from '../utils'
   import AttachmentsGrid from './AttachmentsGrid.svelte'
 
+  interface AttachmentUpload {
+    keep: () => boolean
+    merge: () => boolean
+    skipComparison: AbortSignal
+  }
+
   export let objectId: Ref<Doc> | undefined = undefined
   export let space: Ref<Space> | undefined = undefined
   export let _class: Ref<Class<Doc>> | undefined = undefined
@@ -123,6 +129,7 @@
   const submittedAttachments = new Set<Ref<Attachment>>()
   const lifetime = new AbortController()
   const uploading = new Map<File, number>()
+  const pendingUploads = new Map<AbortController, Promise<unknown>>()
   let decisions = Promise.resolve()
   let destroyed = false
   let discardedDraft = false
@@ -134,7 +141,7 @@
   $: setDraftOwner(shouldSaveDraft ? draftKey : undefined)
 
   function removeUnusedOwner(key: string, entry: DraftUploadOwner): void {
-    if (entry.pending === 0 && entry.owner === undefined && owners.get(key) === entry) owners.delete(key)
+    if (entry.pending.size === 0 && entry.owner === undefined && owners.get(key) === entry) owners.delete(key)
   }
 
   function acceptsDraftUploads(): boolean {
@@ -150,29 +157,40 @@
     ownedDraft = key
     draftOwner = undefined
     if (key !== undefined) {
-      draftOwner = owners.get(key) ?? { pending: 0 }
+      draftOwner = owners.get(key) ?? { pending: new Map() }
       draftOwner.owner = acceptsDraftUploads
       owners.set(key, draftOwner)
     }
   }
 
-  function trackDraftUpload(): { keep: () => boolean, merge: () => boolean, release: () => void } {
+  function trackAttachmentUpload<T> (upload: (draft: AttachmentUpload) => Promise<T>): Promise<T> {
     const key = ownedDraft
     const owner = draftOwner
-    if (key !== undefined && owner !== undefined) owner.pending++
-    return {
+    const pending = owner?.pending ?? pendingUploads
+    const comparison = new AbortController()
+    const completion = upload({
       keep: () =>
         owner === undefined ||
         (key !== undefined &&
           owners.get(key) === owner &&
           (owner.owner === acceptsDraftUploads || owner.owner?.() !== false)),
       merge: () => owner !== undefined && owner.owner !== acceptsDraftUploads,
-      release: () => {
-        if (key !== undefined && owner !== undefined) {
-          owner.pending--
-          removeUnusedOwner(key, owner)
-        }
-      }
+      skipComparison: comparison.signal
+    }).finally(() => {
+      pending.delete(comparison)
+      if (key !== undefined && owner !== undefined) removeUnusedOwner(key, owner)
+    })
+    pending.set(comparison, completion)
+    return completion
+  }
+
+  /** Skip outstanding duplicate checks and finish the selected uploads before taking a submission snapshot. */
+  export async function finishPendingAttachments(): Promise<void> {
+    const pending = draftOwner?.pending ?? pendingUploads
+    while (pending.size > 0) {
+      const uploads = Array.from(pending)
+      for (const [comparison] of uploads) comparison.abort()
+      await Promise.all(uploads.map(([, completion]) => completion))
     }
   }
 
@@ -215,11 +233,13 @@
     }
   }
 
-  function confirmUpload(file: File): Promise<boolean> {
+  function confirmUpload(file: File, skipComparison: AbortSignal): Promise<boolean> {
     const decision = decisions.then(async () => {
       if (lifetime.signal.aborted) return false
-      if (!(await confirmAttachmentUpload(file, attachments.values(), uploading.keys(), lifetime.signal))) {
-        return false
+      if (!skipComparison.aborted) {
+        const signal = AbortSignal.any([lifetime.signal, skipComparison])
+        const accepted = await confirmAttachmentUpload(file, attachments.values(), uploading.keys(), signal)
+        if (!accepted && !skipComparison.aborted) return false
       }
       if (lifetime.signal.aborted) return false
       uploading.set(file, (uploading.get(file) ?? 0) + 1)
@@ -248,43 +268,42 @@
       target.space === space
   }
 
-  async function attachFile(file: File): Promise<{ file: Ref<Blob>, type: string } | undefined> {
+  function attachFile(file: File): Promise<{ file: Ref<Blob>, type: string } | undefined> {
     const canKeep = canKeepUpload()
-    try {
-      if (!(await confirmUpload(file))) return undefined
-      const draft = trackDraftUpload()
+    return trackAttachmentUpload(async (draft) => {
       try {
-        if (!canKeep() || !draft.keep() || space === undefined || objectId === undefined || _class === undefined) {
-          return undefined
+        if (!(await confirmUpload(file, draft.skipComparison))) return undefined
+        try {
+          if (!canKeep() || !draft.keep() || space === undefined || objectId === undefined || _class === undefined) {
+            return undefined
+          }
+          let merged = false
+          const result = await uploadFile(file, undefined, async ({ uuid, metadata }) => {
+            await savingAttachments?.catch(() => {})
+            if (!canKeep() || !draft.keep()) return false
+            merged = draft.merge()
+            createAttachment(uuid, file.name, file, metadata, merged)
+            return true
+          })
+          return result === undefined || destroyed || merged ? undefined : { file: result.uuid, type: file.type }
+        } finally {
+          releaseUpload(file)
         }
-        let merged = false
-        const result = await uploadFile(file, undefined, async ({ uuid, metadata }) => {
-          await savingAttachments?.catch(() => {})
-          if (!canKeep() || !draft.keep()) return false
-          merged = draft.merge()
-          createAttachment(uuid, file.name, file, metadata, merged)
-          return true
-        })
-        return result === undefined || destroyed || merged ? undefined : { file: result.uuid, type: file.type }
-      } finally {
-        draft.release()
-        releaseUpload(file)
+      } catch (error) {
+        await setPlatformStatus(unknownError(error))
       }
-    } catch (error) {
-      await setPlatformStatus(unknownError(error))
-    }
+    })
   }
 
-  async function attachFiles(files: File[] | FileList): Promise<void> {
+  function attachFiles(files: File[] | FileList): Promise<void> {
     const canKeep = canKeepUpload()
-    const accepted: File[] = []
-    try {
-      for (const file of Array.from(files)) {
-        if (await confirmUpload(file)) accepted.push(file)
-      }
-      if (accepted.length === 0 || !canKeep() || destroyed) return
-      const draft = trackDraftUpload()
+    return trackAttachmentUpload(async (draft) => {
+      const accepted: File[] = []
       try {
+        for (const file of Array.from(files)) {
+          if (await confirmUpload(file, draft.skipComparison)) accepted.push(file)
+        }
+        if (accepted.length === 0 || !canKeep() || destroyed) return
         await uploadFiles(accepted, {
           confirmFileUploaded: async ({ uuid, name, file, metadata }: FileUploadCallbackParams, signal) => {
             await savingAttachments?.catch(() => {})
@@ -301,14 +320,12 @@
             return true
           }
         })
+      } catch (error) {
+        await setPlatformStatus(unknownError(error))
       } finally {
-        draft.release()
+        for (const file of accepted) releaseUpload(file)
       }
-    } catch (error) {
-      await setPlatformStatus(unknownError(error))
-    } finally {
-      for (const file of accepted) releaseUpload(file)
-    }
+    })
   }
 
   function createAttachment(
@@ -477,6 +494,7 @@
     if (useDirectAttachDelete || space === undefined || _id === undefined || _class === undefined) {
       throw new Error('Deferred attachments require a transaction and an attachment target')
     }
+    await finishPendingAttachments()
     return await prepareAttachmentTransaction(
       op,
       attachment.class.Attachment,
@@ -507,6 +525,7 @@
   }
 
   export async function createAttachments(_id: Ref<Doc> | undefined = objectId, op?: TxOperations): Promise<void> {
+    if (!useDirectAttachDelete) await finishPendingAttachments()
     if (saved) {
       return
     }

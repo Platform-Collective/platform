@@ -2,7 +2,7 @@
 
 export interface DraftUploadOwner {
   owner?: () => boolean
-  pending: number
+  pending: Map<AbortController, Promise<unknown>>
 }
 
 export const draftUploadOwners = new WeakMap<object, Map<string, DraftUploadOwner>>()

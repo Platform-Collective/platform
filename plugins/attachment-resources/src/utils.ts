@@ -27,8 +27,9 @@ import {
   type WithLookup,
   type BlobType
 } from '@hcengineering/core'
-import { getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
-import {
+import { getMetadata, getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
+import presentation, {
+  authorizationHeaders,
   type FileOrBlob,
   getClient,
   getFileUrl,
@@ -75,7 +76,10 @@ function bytesMatch (expected: Uint8Array, actual: Uint8Array, offset = 0): bool
 
 async function matchesStoredFile (file: Ref<Blob>, expected: Uint8Array, signal: AbortSignal): Promise<boolean> {
   try {
-    const response = await fetch(getFileUrl(file), { credentials: 'include', signal })
+    const response = await fetch(getFileUrl(file), {
+      headers: authorizationHeaders(getMetadata(presentation.metadata.Token)),
+      signal
+    })
     const reader = response.body?.getReader()
     if (reader === undefined) return false
     let offset = 0
@@ -97,7 +101,7 @@ async function matchesStoredFile (file: Ref<Blob>, expected: Uint8Array, signal:
 
 async function isDuplicateAttachment (
   file: File,
-  existing: Iterable<Pick<Attachment, 'file' | 'size' | 'metadata'>>,
+  existing: Iterable<Pick<Attachment, 'file' | 'size'>>,
   pending: Iterable<File>,
   signal: AbortSignal
 ): Promise<boolean> {
@@ -109,11 +113,11 @@ async function isDuplicateAttachment (
     if (other.size === file.size) queued.push(other)
     if (queued.length === limit) break
   }
-  const stored = new Map<Ref<Blob>, Pick<Attachment, 'file' | 'size' | 'metadata'>>()
+  const stored = new Set<Ref<Blob>>()
   for (const item of existing) {
     if (queued.length + stored.size === limit) break
     // A reference can also be an external link. Only request workspace file IDs here.
-    if (item.size === file.size && item.file !== '' && !item.file.includes('://')) stored.set(item.file, item)
+    if (item.size === file.size && item.file !== '' && !item.file.includes('://')) stored.add(item.file)
   }
   if (queued.length === 0 && stored.size === 0) return false
 
@@ -125,25 +129,16 @@ async function isDuplicateAttachment (
     const candidate = new Uint8Array(await other.arrayBuffer())
     if (candidate.length === bytes.length && bytesMatch(bytes, candidate)) return true
   }
-  let digest: string | undefined
-  for (const item of stored.values()) {
+  for (const id of stored) {
     comparisonSignal.throwIfAborted()
-    const checksum = item.metadata?.sha256
-    if (typeof checksum === 'string' && /^[a-f0-9]{64}$/i.test(checksum) && globalThis.crypto?.subtle !== undefined) {
-      digest ??= Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)), (byte) =>
-        byte.toString(16).padStart(2, '0')
-      ).join('')
-      if (checksum.toLowerCase() === digest) return true
-    } else if (await matchesStoredFile(item.file, bytes, comparisonSignal)) {
-      return true
-    }
+    if (await matchesStoredFile(id, bytes, comparisonSignal)) return true
   }
   return false
 }
 
 export async function confirmAttachmentUpload (
   file: File,
-  existing: Iterable<Pick<Attachment, 'file' | 'size' | 'metadata'>>,
+  existing: Iterable<Pick<Attachment, 'file' | 'size'>>,
   pending: Iterable<File>,
   signal: AbortSignal
 ): Promise<boolean> {
