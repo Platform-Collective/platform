@@ -37,6 +37,8 @@
   } from '@hcengineering/uploader'
   import { getCollaborationUser, getObjectId } from '@hcengineering/view-resources'
 
+  import { onDestroy } from 'svelte'
+  import { confirmAttachmentUpload } from '../utils'
   import AttachmentsGrid from './AttachmentsGrid.svelte'
 
   export let object: Doc
@@ -114,6 +116,9 @@
         .concat(uploadActions)
         .sort((a, b) => a.order - b.order)
 
+  const lifetime = new AbortController()
+  onDestroy(() => lifetime.abort())
+
   let progress = false
   let attachments: Attachment[] = []
 
@@ -150,24 +155,34 @@
     const list = inputFile.files
     if (list === null || list.length === 0) return
 
-    progress = true
-
-    await uploadFiles(list, { onFileUploaded })
-
-    inputFile.value = ''
-    progress = false
+    try {
+      await attachFiles(list)
+    } finally {
+      inputFile.value = ''
+    }
   }
 
   async function attachFiles(files: File[] | FileList): Promise<void> {
+    const objectId = object._id
+    const accepted: File[] = []
     progress = true
-    if (files.length > 0) {
-      await uploadFiles(files, { onFileUploaded })
+    try {
+      for (const file of Array.from(files)) {
+        if (await confirmAttachmentUpload(file, attachments, accepted, lifetime.signal)) accepted.push(file)
+      }
+      if (accepted.length > 0 && !readonly && object._id === objectId && !lifetime.signal.aborted) {
+        await uploadFiles(accepted, { onFileUploaded })
+      }
+    } finally {
+      progress = false
     }
-    progress = false
   }
 
   async function attachFile(file: File): Promise<{ file: Ref<Blob>, type: string } | undefined> {
+    const objectId = object._id
     try {
+      if (!(await confirmAttachmentUpload(file, attachments, [], lifetime.signal))) return undefined
+      if (readonly || object._id !== objectId || lifetime.signal.aborted) return undefined
       const { uuid, metadata } = await uploadFile(file)
       await createAttachment(uuid, file.name, file, metadata)
       return { file: uuid, type: file.type }

@@ -55,6 +55,7 @@
     "ContentType": "Тип контента",
     "OpenInWindow": "Открыть в окне",
     "FileAlreadyAttached": "Этот файл уже прикреплён здесь",
+    "AttachmentComparisonUnavailable": "Не удалось завершить проверку вложений на дубликаты перед загрузкой.",
     "AttachAnyway": "Всё равно прикрепить",
     "Embeddings": "Вложения"
   }

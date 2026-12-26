@@ -27,7 +27,7 @@ import {
   type WithLookup,
   type BlobType
 } from '@hcengineering/core'
-import { getMetadata, getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
+import { getMetadata, getResource, setPlatformStatus, Severity, Status, unknownError } from '@hcengineering/platform'
 import presentation, {
   authorizationHeaders,
   type FileOrBlob,
@@ -74,17 +74,21 @@ function bytesMatch (expected: Uint8Array, actual: Uint8Array, offset = 0): bool
   return true
 }
 
-async function matchesStoredFile (file: Ref<Blob>, expected: Uint8Array, signal: AbortSignal): Promise<boolean> {
+async function matchesStoredFile (
+  file: Ref<Blob>,
+  expected: Uint8Array,
+  signal: AbortSignal
+): Promise<boolean | undefined> {
   try {
     const response = await fetch(getFileUrl(file), {
       headers: authorizationHeaders(getMetadata(presentation.metadata.Token)),
       signal
     })
     const reader = response.body?.getReader()
-    if (reader === undefined) return false
+    if (reader === undefined) return undefined
     let offset = 0
     try {
-      if (!response.ok) return false
+      if (!response.ok) return undefined
       while (true) {
         const { done, value } = await reader.read()
         if (done) return offset === expected.length
@@ -95,7 +99,7 @@ async function matchesStoredFile (file: Ref<Blob>, expected: Uint8Array, signal:
       await reader.cancel().catch(() => {})
     }
   } catch {
-    return false
+    return undefined
   }
 }
 
@@ -104,22 +108,29 @@ async function isDuplicateAttachment (
   existing: Iterable<Pick<Attachment, 'file' | 'size'>>,
   pending: Iterable<File>,
   signal: AbortSignal
-): Promise<boolean> {
-  if (file.size > MAX_COMPARISON_BYTES) return false
-
+): Promise<boolean | undefined> {
   const limit = Math.min(MAX_COMPARISON_CANDIDATES, Math.floor(MAX_COMPARISON_BYTES / Math.max(1, file.size)))
   const queued: File[] = []
+  let incomplete = false
   for (const other of pending) {
-    if (other.size === file.size) queued.push(other)
-    if (queued.length === limit) break
+    if (other.size !== file.size) continue
+    if (queued.length === limit) {
+      incomplete = true
+      break
+    }
+    queued.push(other)
   }
   const stored = new Set<Ref<Blob>>()
   for (const item of existing) {
-    if (queued.length + stored.size === limit) break
     // A reference can also be an external link. Only request workspace file IDs here.
-    if (item.size === file.size && item.file !== '' && !item.file.includes('://')) stored.add(item.file)
+    if (item.size !== file.size || item.file === '' || item.file.includes('://') || stored.has(item.file)) continue
+    if (queued.length + stored.size === limit) {
+      incomplete = true
+      break
+    }
+    stored.add(item.file)
   }
-  if (queued.length === 0 && stored.size === 0) return false
+  if (queued.length === 0 && stored.size === 0) return incomplete ? undefined : false
 
   const comparisonSignal = AbortSignal.any([signal, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)])
   comparisonSignal.throwIfAborted()
@@ -131,9 +142,11 @@ async function isDuplicateAttachment (
   }
   for (const id of stored) {
     comparisonSignal.throwIfAborted()
-    if (await matchesStoredFile(id, bytes, comparisonSignal)) return true
+    const match = await matchesStoredFile(id, bytes, comparisonSignal)
+    if (match === true) return true
+    if (match === undefined) incomplete = true
   }
-  return false
+  return incomplete ? undefined : false
 }
 
 export async function confirmAttachmentUpload (
@@ -143,8 +156,14 @@ export async function confirmAttachmentUpload (
   signal: AbortSignal
 ): Promise<boolean> {
   try {
-    const duplicate = await isDuplicateAttachment(file, existing, pending, signal).catch(() => false)
+    const duplicate = await isDuplicateAttachment(file, existing, pending, signal).catch(() => undefined)
     signal.throwIfAborted()
+    if (duplicate === undefined) {
+      void setPlatformStatus(new Status(Severity.WARNING, attachment.string.AttachmentComparisonUnavailable, {})).catch(
+        () => {}
+      )
+      return true
+    }
     if (!duplicate) return true
 
     let cancel: (() => void) | undefined

@@ -55,6 +55,7 @@
     "ContentType": "コンテンツタイプ",
     "OpenInWindow": "新しいウィンドウで開く",
     "FileAlreadyAttached": "このファイルはすでにここに添付されています",
+    "AttachmentComparisonUnavailable": "アップロード前に添付ファイルの重複チェックを完了できませんでした。",
     "AttachAnyway": "それでも添付",
     "Embeddings": "埋め込みデータ"
   }

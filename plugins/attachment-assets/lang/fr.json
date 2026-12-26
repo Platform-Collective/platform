@@ -55,6 +55,7 @@
     "ContentType": "Type de contenu",
     "OpenInWindow": "Ouvrir dans une fenêtre",
     "FileAlreadyAttached": "Ce fichier est déjà joint ici",
+    "AttachmentComparisonUnavailable": "La recherche de pièces jointes en double n’a pas pu être terminée avant l’envoi.",
     "AttachAnyway": "Joindre quand même",
     "Embeddings": "Intégrations"
   }
