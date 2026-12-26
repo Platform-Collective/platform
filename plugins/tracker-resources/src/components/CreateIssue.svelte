@@ -256,6 +256,11 @@
 
   let currentProject: Project | undefined
 
+  let closed = false
+  onDestroy(() => {
+    closed = true
+  })
+
   let descriptionBox: AttachmentStyledBox | undefined
 
   $: updateIssueStatusId(object, currentProject)
@@ -512,6 +517,7 @@
     // to prevent other operations to infer our measurement.
     try {
       await descriptionBox?.finishPendingAttachments()
+      if (closed) return
       const targetAssignee = object.assignee
       validateIssueDraftAssignees(currentProject, object)
       const copied = await copyMessageAttachments(
