@@ -31,6 +31,7 @@
   import type { ButtonItem } from '@hcengineering/ui'
   import { getResource } from '@hcengineering/platform'
   import presence from '@hcengineering/presence'
+  import { createScrollHeightCheck } from '../scroll'
 
   export let title: string | undefined = undefined
   export let withoutActivity: boolean = false
@@ -81,36 +82,24 @@
   const dispatch = createEventDispatcher()
 
   let lastHref: string
-  let timer: any
-  let lastScrollHeight: number = -1
-  let count: number = 0
   let panel: Panel
 
   let activityRef: SvelteComponent | undefined
 
-  const waitCount = 10
   const PanelScrollTop: Writable<Record<string, number>> = writable<Record<string, number>>({})
 
-  const startScrollHeightCheck = () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => {
-      if (content == null) {
-        return
-      }
-      if (lastScrollHeight <= content?.scrollHeight && count <= waitCount) {
-        count = lastScrollHeight < content.scrollHeight ? 0 : count + 1
-        lastScrollHeight = content.scrollHeight
+  const scrollHeightCheck = createScrollHeightCheck(
+    () => content,
+    (element) => {
+      element.scrollTop = $PanelScrollTop[window.location.href]
+      $PanelScrollTop[window.location.href] = 0
+      lastHref = window.location.href
+    }
+  )
 
-        startScrollHeightCheck()
-      } else {
-        lastScrollHeight = -1
-        count = 0
-
-        content.scrollTop = $PanelScrollTop[window.location.href]
-        $PanelScrollTop[window.location.href] = 0
-        lastHref = window.location.href
-      }
-    }, 50)
+  const stopScrollHeightCheck = (): void => {
+    scrollHeightCheck.cancel()
+    lastHref = window.location.href
   }
 
   afterUpdate(async () => {
@@ -121,12 +110,20 @@
     }
 
     if (lastHref !== window.location.href) {
-      startScrollHeightCheck()
+      scrollHeightCheck.start()
     }
   })
 
   $: max = useMaxWidth === true || $printModeStore
 </script>
+
+<svelte:window
+  on:pointerdown|capture={stopScrollHeightCheck}
+  on:wheel|capture={stopScrollHeightCheck}
+  on:touchstart|capture={stopScrollHeightCheck}
+  on:keydown|capture={stopScrollHeightCheck}
+  on:focusin|capture={stopScrollHeightCheck}
+/>
 
 <Panel
   bind:this={panel}
