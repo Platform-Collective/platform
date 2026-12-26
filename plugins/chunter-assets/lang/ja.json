@@ -1,10 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "チャット",
-    "Drafts": "Drafts",
-    "Draft": "Draft",
-    "DraftsLocal": "Unsent messages saved in this browser only. Drafts for unavailable conversations are not shown.",
-    "NoDrafts": "No unsent drafts",
+    "Drafts": "下書き",
+    "Draft": "下書き",
+    "DraftsLocal": "未送信のメッセージはこのブラウザーにのみ保存されます。利用できない会話の下書きは表示されません。",
+    "NoDrafts": "未送信の下書きはありません",
+    "RetryDrafts": "下書きを読み込めませんでした。再試行",
     "LeftComment": "がコメント",
     "Channels": "チャンネル",
     "DirectMessages": "ダイレクトメッセージ",

@@ -1,10 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "Chat",
-    "Drafts": "Drafts",
-    "Draft": "Draft",
-    "DraftsLocal": "Unsent messages saved in this browser only. Drafts for unavailable conversations are not shown.",
-    "NoDrafts": "No unsent drafts",
+    "Drafts": "Koncepty",
+    "Draft": "Koncept",
+    "DraftsLocal": "Neodeslané zprávy uložené pouze v tomto prohlížeči. Koncepty pro nedostupné konverzace se nezobrazují.",
+    "NoDrafts": "Žádné neodeslané koncepty",
+    "RetryDrafts": "Koncepty se nepodařilo načíst. Zkusit znovu",
     "LeftComment": "zanechal komentář",
     "Channels": "Kanály",
     "DirectMessages": "Přímé zprávy",

@@ -4,7 +4,7 @@ import { type WorkspaceUuid } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import { type FileStorage } from '@hcengineering/storage-client'
 
-import { getFileUrl } from '../file'
+import { getFileUrl, setUploadGuard, uploadFile } from '../file'
 import plugin from '../plugin'
 
 jest.mock('../filetypes', () => ({ getFileMetadata: jest.fn() }))
@@ -25,8 +25,30 @@ describe('getFileUrl', () => {
   })
 
   afterEach(() => {
+    setUploadGuard(undefined)
+    setMetadata(plugin.metadata.Token, undefined)
     setMetadata(plugin.metadata.WorkspaceUuid, undefined)
     setMetadata(plugin.metadata.FileStorage, undefined)
+  })
+
+  it('keeps an upload in the session that selected the file while its guard runs', async () => {
+    let finishGuard: () => void = () => {}
+    setUploadGuard(async () => {
+      await new Promise<void>((resolve) => {
+        finishGuard = resolve
+      })
+    })
+    setMetadata(plugin.metadata.Token, 'original-token')
+    const file = new File(['draft attachment'], 'draft.txt', { type: 'text/plain' })
+    const pending = uploadFile(file)
+    expect(storage.uploadFile).not.toHaveBeenCalled()
+
+    setMetadata(plugin.metadata.Token, 'other-token')
+    setMetadata(plugin.metadata.WorkspaceUuid, 'other-workspace' as WorkspaceUuid)
+    finishGuard()
+    const { uuid } = await pending
+
+    expect(storage.uploadFile).toHaveBeenCalledWith('original-token', 'current-workspace', uuid, file)
   })
 
   it.each([

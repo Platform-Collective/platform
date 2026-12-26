@@ -1,3 +1,4 @@
+import { readOnlyGuestAccountUuid } from '@hcengineering/core'
 import { fetchMetadataLocalStorage, setMetadataLocalStorage } from '@hcengineering/ui'
 import { deepEqual } from 'fast-equals'
 import { type Unsubscriber, writable } from 'svelte/store'
@@ -139,6 +140,111 @@ function isEmptyDraft<T> (object: T, emptyObj: Partial<T> | undefined): boolean 
     }
   }
   return true
+}
+
+/** The authenticated session that owns a set of opt-in drafts. */
+export interface DraftScope {
+  readonly prefix: string
+}
+
+let currentScope: DraftScope | undefined
+const activeScope = writable<DraftScope | undefined>(undefined)
+const scopedDrafts = writable<Record<string, unknown>>({})
+export const draftScopeStore = { subscribe: activeScope.subscribe }
+export const scopedDraftsStore = { subscribe: scopedDrafts.subscribe }
+
+/** Bind the scope only after the account and workspace have been authenticated together. */
+export function setDraftScope (account?: string, workspace?: string): void {
+  const identified = account != null && account !== '' && account !== readOnlyGuestAccountUuid
+  const prefix =
+    identified && workspace != null && workspace !== ''
+      ? `${presentation.metadata.Draft}:scoped:${JSON.stringify([account, workspace])}:`
+      : undefined
+  if (prefix === currentScope?.prefix) return
+  const scope = prefix === undefined ? undefined : { prefix }
+  currentScope = scope
+  const entries: Array<[string, unknown]> = []
+  if (scope !== undefined) {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key !== null && key.startsWith(scope.prefix)) {
+        const value = readScopedDraft(key)
+        if (value !== undefined) entries.push([key.slice(scope.prefix.length), value])
+      }
+    }
+  }
+  scopedDrafts.set(Object.fromEntries(entries))
+  activeScope.set(scope)
+}
+
+/** Captured scopes become stale on logout or when another session takes over. */
+export function isCurrentDraftScope (scope: DraftScope): boolean {
+  return scope === currentScope
+}
+
+function readScopedDraft (key: string): unknown {
+  const value = localStorage.getItem(key)
+  if (value === null) return undefined
+  try {
+    return JSON.parse(value)
+  } catch {
+    return undefined
+  }
+}
+
+function updateScopedDraft (id: string, value: unknown): void {
+  scopedDrafts.update((drafts) => {
+    if (value === undefined) {
+      if (!Object.hasOwn(drafts, id)) return drafts
+      const next = { ...drafts }
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      delete next[id]
+      return next
+    }
+    return { ...drafts, [id]: value }
+  })
+}
+
+window.addEventListener('storage', (event) => {
+  const scope = currentScope
+  const key = event.key
+  if (scope === undefined || event.storageArea !== localStorage) return
+  if (key === null) {
+    scopedDrafts.set({})
+  } else if (key.startsWith(scope.prefix)) {
+    updateScopedDraft(key.slice(scope.prefix.length), readScopedDraft(key))
+  }
+})
+
+/** Drafts that opt into a session scope never read or write the legacy store. */
+export class ScopedDraftController<T> {
+  constructor (
+    private readonly scope: DraftScope,
+    private readonly id: string
+  ) {}
+
+  get (): T | undefined {
+    if (isCurrentDraftScope(this.scope)) {
+      return readScopedDraft(this.scope.prefix + this.id) as T | undefined
+    }
+  }
+
+  save (object: T, emptyObj?: Partial<T>): void {
+    if (!isCurrentDraftScope(this.scope)) return
+    if (emptyObj !== undefined && isEmptyDraft(object, emptyObj)) {
+      this.remove()
+      return
+    }
+    const value = JSON.stringify(object)
+    localStorage.setItem(this.scope.prefix + this.id, value)
+    updateScopedDraft(this.id, JSON.parse(value))
+  }
+
+  remove (): void {
+    if (!isCurrentDraftScope(this.scope)) return
+    localStorage.removeItem(this.scope.prefix + this.id)
+    updateScopedDraft(this.id, undefined)
+  }
 }
 
 function removeDraft (id: string, parentId: string | undefined = undefined): void {

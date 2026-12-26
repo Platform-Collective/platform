@@ -5,6 +5,7 @@
     "Draft": "Draft",
     "DraftsLocal": "Unsent messages saved in this browser only. Drafts for unavailable conversations are not shown.",
     "NoDrafts": "No unsent drafts",
+    "RetryDrafts": "Could not load drafts. Try again",
     "LeftComment": "left a comment",
     "Channels": "Channels",
     "DirectMessages": "Direct messages",

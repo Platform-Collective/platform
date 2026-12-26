@@ -1,10 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "Chat",
-    "Drafts": "Drafts",
-    "Draft": "Draft",
-    "DraftsLocal": "Unsent messages saved in this browser only. Drafts for unavailable conversations are not shown.",
-    "NoDrafts": "No unsent drafts",
+    "Drafts": "Borradores",
+    "Draft": "Borrador",
+    "DraftsLocal": "Mensajes sin enviar guardados solo en este navegador. No se muestran los borradores de conversaciones no disponibles.",
+    "NoDrafts": "No hay borradores sin enviar",
+    "RetryDrafts": "No se pudieron cargar los borradores. Volver a intentar",
     "LeftComment": "dejó un comentario",
     "Channels": "Canales",
     "DirectMessages": "Mensajes directos",

@@ -1,6 +1,30 @@
 // SPDX-License-Identifier: EPL-2.0
-import { getChatDrafts } from '../chat-drafts'
+import type { Doc, Hierarchy } from '@hcengineering/core'
+import { scopedDraftsStore } from '@hcengineering/presentation'
+import { get, type Writable } from 'svelte/store'
+import { chatDraftTargetsStore, getChatDrafts, isChatDraftObject } from '../chat-drafts'
 
+jest.mock('@hcengineering/presentation', () => {
+  let drafts: Record<string, unknown> = {}
+  const subscribers = new Set<(value: Record<string, unknown>) => void>()
+  return {
+    scopedDraftsStore: {
+      subscribe: (run: (value: Record<string, unknown>) => void): (() => void) => {
+        subscribers.add(run)
+        run(drafts)
+        return () => subscribers.delete(run)
+      },
+      set: (value: Record<string, unknown>): void => {
+        drafts = value
+        subscribers.forEach((run) => {
+          run(drafts)
+        })
+      }
+    }
+  }
+})
+
+const draftSource = scopedDraftsStore as Writable<Record<string, unknown>>
 const chat = 'chunter:class:ChatMessage'
 const thread = 'chunter:class:ThreadMessage'
 const text = JSON.stringify({
@@ -10,6 +34,10 @@ const text = JSON.stringify({
 const empty = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] })
 
 describe('chat draft discovery', () => {
+  beforeEach(() => {
+    draftSource.set({})
+  })
+
   it('finds channel and thread drafts, preserving underscores in target IDs', () => {
     expect(
       getChatDrafts({
@@ -66,5 +94,44 @@ describe('chat draft discovery', () => {
     expect(getChatDrafts(Object.freeze(store))).toHaveLength(1)
     expect(getChatDrafts({})).toEqual([])
     expect(draft.message).toBe(text)
+  })
+
+  it('scans drafts once per update for a shared set of non-thread targets', () => {
+    let scans = 0
+    const drafts = new Proxy(
+      {
+        [`channel_${chat}`]: { message: text, attachments: 0 },
+        [`parent_${thread}`]: { message: text, attachments: 0 }
+      },
+      {
+        ownKeys: (target): string[] => {
+          scans++
+          return Reflect.ownKeys(target) as string[]
+        }
+      }
+    )
+    const unsubscribeFirst = chatDraftTargetsStore.subscribe(() => {})
+    const unsubscribeSecond = chatDraftTargetsStore.subscribe(() => {})
+    try {
+      draftSource.set(drafts)
+      expect(scans).toBe(1)
+      expect(get(chatDraftTargetsStore)).toEqual(new Set(['channel']))
+    } finally {
+      unsubscribeFirst()
+      unsubscribeSecond()
+    }
+  })
+
+  it('rejects drafts whose resolved object is not a chat space', () => {
+    const isDerived = jest.fn(
+      (objectClass: string, baseClass: string) =>
+        objectClass === 'chunter:class:Channel' && baseClass === 'chunter:class:ChunterSpace'
+    )
+    const hierarchy = { isDerived } as unknown as Hierarchy
+    const channel = { _class: 'chunter:class:Channel' } as unknown as Doc
+    const issue = { _class: 'tracker:class:Issue' } as unknown as Doc
+
+    expect(isChatDraftObject(channel, hierarchy)).toBe(true)
+    expect(isChatDraftObject(issue, hierarchy)).toBe(false)
   })
 })

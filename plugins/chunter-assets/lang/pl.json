@@ -1,10 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "Rozmowa",
-    "Drafts": "Drafts",
-    "Draft": "Draft",
-    "DraftsLocal": "Unsent messages saved in this browser only. Drafts for unavailable conversations are not shown.",
-    "NoDrafts": "No unsent drafts",
+    "Drafts": "Wersje robocze",
+    "Draft": "Wersja robocza",
+    "DraftsLocal": "Niewysłane wiadomości są zapisywane tylko w tej przeglądarce. Wersje robocze niedostępnych rozmów nie są wyświetlane.",
+    "NoDrafts": "Brak niewysłanych wersji roboczych",
+    "RetryDrafts": "Nie udało się wczytać wersji roboczych. Spróbuj ponownie",
     "LeftComment": "zostawił komentarz",
     "Channels": "Kanały",
     "DirectMessages": "Wiadomości bezpośrednie",

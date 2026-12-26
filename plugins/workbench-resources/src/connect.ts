@@ -45,6 +45,7 @@ import presentation, {
   refreshCommunicationClient,
   setClient,
   setCommunicationClient,
+  setDraftScope,
   setPresentationCookie,
   uiContext,
   upgradeDownloadProgress
@@ -98,6 +99,7 @@ let _clientSet: boolean = false
 let cancelPendingEndpointCheck: (() => void) | undefined
 
 export async function disconnect (): Promise<void> {
+  setDraftScope()
   clearOidcSessionExpiryWarning()
   cancelPendingEndpointCheck?.()
   if (_client !== undefined) {
@@ -189,6 +191,8 @@ export async function connect (title: string): Promise<Client | undefined> {
   }
 
   const token = workspaceLoginInfo.token
+  const workspaceUuid = workspaceLoginInfo.workspace
+  if (_token !== token) setDraftScope()
 
   setMetadata(presentation.metadata.Token, workspaceLoginInfo.token)
   setMetadata(presentation.metadata.WorkspaceUuid, workspaceLoginInfo.workspace)
@@ -275,6 +279,7 @@ export async function connect (title: string): Promise<Client | undefined> {
   let lastOnConnectAt = 0
 
   if (_token !== token && _client !== undefined) {
+    _clientSet = false
     clearOidcSessionExpiryWarning()
     cancelPendingEndpointCheck?.()
     // We need to flush all data from memory
@@ -289,6 +294,7 @@ export async function connect (title: string): Promise<Client | undefined> {
     tokenChanged = true
   }
   if (_client !== undefined) {
+    if (_clientSet) setDraftScope(account, workspaceUuid)
     return _client
   }
   _token = token
@@ -704,6 +710,9 @@ export async function connect (title: string): Promise<Client | undefined> {
   _clientSet = true
   await ctx.with('set-client', {}, async () => {
     await setClient(newClient)
+    if (_client === newClient && getMetadata(presentation.metadata.Token) === token) {
+      setDraftScope(me.uuid, workspaceUuid)
+    }
     await setCommunicationClient(newClient)
   })
   scheduleOidcSessionExpiryWarning(decodeTokenPayload(token), showOidcSessionExpiryWarning)

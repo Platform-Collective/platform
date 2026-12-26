@@ -76,6 +76,7 @@ export default mergeIds(chunterId, chunter, {
     Draft: '' as IntlString,
     DraftsLocal: '' as IntlString,
     NoDrafts: '' as IntlString,
+    RetryDrafts: '' as IntlString,
     In: '' as IntlString,
     Replies: '' as IntlString,
     Topic: '' as IntlString,

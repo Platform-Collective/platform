@@ -34,6 +34,7 @@ import presentation, {
   closeClient,
   decodeTokenPayload,
   getClient,
+  setDraftScope,
   setPresentationCookie
 } from '@hcengineering/presentation'
 import {
@@ -304,6 +305,7 @@ export async function logOut (options: LogoutOptions = {}): Promise<void> {
     setPresentationCookie('', currentWorkspace)
   }
 
+  setDraftScope()
   setMetadata(presentation.metadata.Token, null)
   setMetadata(presentation.metadata.WorkspaceUuid, null)
   setMetadata(presentation.metadata.WorkspaceDataId, null)

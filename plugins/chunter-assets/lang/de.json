@@ -5,6 +5,7 @@
     "Draft": "Entwurf",
     "DraftsLocal": "Ungesendete Nachrichten, die nur in diesem Browser gespeichert sind. Entwürfe für nicht verfügbare Unterhaltungen werden nicht angezeigt.",
     "NoDrafts": "Keine ungesendeten Entwürfe",
+    "RetryDrafts": "Entwürfe konnten nicht geladen werden. Erneut versuchen",
     "LeftComment": "hat einen Kommentar hinterlassen",
     "Channels": "Kanäle",
     "DirectMessages": "Direktnachrichten",

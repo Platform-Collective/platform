@@ -19,6 +19,7 @@ import presentation, {
   refreshClient,
   setClient,
   setCommunicationClient,
+  setDraftScope,
   setPresentationCookie,
   upgradeDownloadProgress
 } from '@hcengineering/presentation'
@@ -74,6 +75,7 @@ export async function connect (title: string): Promise<Client | undefined> {
     break
   }
 
+  if (_token !== exchangedToken) setDraftScope()
   setPresentationCookie(exchangedToken, workspaceLoginInfo.workspace)
 
   setMetadata(presentation.metadata.Token, exchangedToken)
@@ -253,8 +255,12 @@ export async function connect (title: string): Promise<Client | undefined> {
   // Update window title
   document.title = [wsUrl, title].filter((it) => it).join(' - ')
   _clientSet = true
-  await setClient(_client)
-  await setCommunicationClient(_client)
+  const connected = _client
+  await setClient(connected)
+  if (_client === connected && getMetadata(presentation.metadata.Token) === exchangedToken) {
+    setDraftScope(account, workspaceLoginInfo.workspace)
+  }
+  await setCommunicationClient(connected)
 
   return _client
 }
