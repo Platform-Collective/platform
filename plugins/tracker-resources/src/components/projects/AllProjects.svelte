@@ -627,6 +627,7 @@
     border-bottom: 1px solid var(--theme-divider-color);
   }
   .card-details {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     justify-content: space-between;
