@@ -44,8 +44,11 @@
   <SelectPopup
     value={modes.map((it) => ({ ...it, id: it._id }))}
     on:close={(evt) => {
-      filter.mode = evt.detail
-      onChange(filter)
+      const mode = modes.find((mode) => mode._id === evt.detail)
+      if (mode !== undefined) {
+        filter.mode = mode._id
+        onChange(filter)
+      }
       dispatch('close')
     }}
   />
