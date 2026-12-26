@@ -16,7 +16,7 @@
 
   let ranks: DropdownTextItem[] = []
   const tasksQuery = createQuery()
-  tasksQuery.query(
+  $: tasksQuery.query(
     board.class.Card,
     { space, status: state, isArchived: { $nin: [true] } },
     async (result) => {
