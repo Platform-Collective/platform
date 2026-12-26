@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
+/** @jest-environment jsdom */
+
 import { type Editor } from '@tiptap/core'
 import { DOMParser as ProseMirrorDOMParser, Schema, Slice } from '@tiptap/pm/model'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
