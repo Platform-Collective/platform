@@ -71,11 +71,13 @@
   import {
     addNotification,
     Button,
+    Chip,
     Component,
     createFocusManager,
     DatePresenter,
     EditBox,
     FocusHandler,
+    getPlatformColorDef,
     IconAttachment,
     Label,
     showPopup,
@@ -738,6 +740,11 @@
   function addTagRef(tag: TagElement): void {
     object.labels = [...object.labels, tagAsRef(tag)]
   }
+
+  function removeTagRef(tag: Ref<TagElement>): void {
+    object.labels = object.labels.filter((label) => label.tag !== tag)
+  }
+
   function handleTemplateChange(evt: CustomEvent<Ref<IssueTemplate>>): void {
     if (templateId == null) {
       templateId = evt.detail
@@ -1095,7 +1102,7 @@
         addTagRef(evt.detail)
       }}
       on:delete={(evt) => {
-        object.labels = object.labels.filter((it) => it.tag !== evt.detail._id)
+        removeTagRef(evt.detail._id)
       }}
     />
     <ComponentSelector
@@ -1143,6 +1150,18 @@
       />
     </div>
     <DocCreateExtComponent manager={docCreateManager} kind={'pool'} space={currentProject} props={extraProps} />
+    {#if object.labels.length > 0}
+      <div class="new-line flex-row-center flex-wrap gap-1" data-id="create-issue-selected-labels">
+        {#each object.labels as label (label._id)}
+          <Chip
+            label={label.title}
+            backgroundColor={getPlatformColorDef(label.color ?? 0, $themeStore.dark).color}
+            isRemovable
+            on:remove={() => removeTagRef(label.tag)}
+          />
+        {/each}
+      </div>
+    {/if}
   </svelte:fragment>
   <svelte:fragment slot="attachments">
     {#each messageAttachments as file}
