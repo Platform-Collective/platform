@@ -25,6 +25,7 @@
   import { Component } from '@hcengineering/ui'
   import { getEmbeddedLabel } from '@hcengineering/platform'
   import { Person } from '@hcengineering/contact'
+  import { inboxSenderFallback } from '@hcengineering/notification-resources'
 
   import PreviewTemplate from '../preview/PreviewTemplate.svelte'
 
@@ -90,6 +91,7 @@
     kind="default"
     color="primary"
     bind:person
+    senderFallback={inboxSenderFallback(value, displayMessage)}
     socialId={displayMessage.createdBy ?? displayMessage.modifiedBy}
     date={new Date(displayMessage.createdOn ?? displayMessage.modifiedOn)}
     fixHeight={true}

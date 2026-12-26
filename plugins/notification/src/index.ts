@@ -508,6 +508,7 @@ const notification = plugin(notificationId, {
     Notifications: '' as IntlString,
     DontTrack: '' as IntlString,
     Inbox: '' as IntlString,
+    UnknownSender: '' as IntlString,
     CommonNotificationTitle: '' as IntlString,
     CommonNotificationBody: '' as IntlString,
     CommonNotificationChanged: '' as IntlString,
