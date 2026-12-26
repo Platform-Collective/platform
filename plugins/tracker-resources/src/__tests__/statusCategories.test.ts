@@ -57,7 +57,7 @@ describe('groupStatusesByCategory', () => {
       status('u3', 'unstarted')
     ]
     expect(statuses.length).toBe(statusGroupingThreshold)
-    expect(names(statuses)).toEqual([
+    expect(names([...statuses, status('x2', 'unknown-category')])).toEqual([
       'b1:backlog',
       'b2:backlog',
       'b3:backlog',
@@ -67,7 +67,8 @@ describe('groupStatusesByCategory', () => {
       's1:started',
       's2:started',
       's3:started',
-      'x1:-'
+      'x1:-',
+      'x2:-'
     ])
   })
 })

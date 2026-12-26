@@ -21,17 +21,18 @@
     RateLimiter,
     Ref,
     Space,
+    Status,
     mergeQueries
   } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
-  import task from '@hcengineering/task'
+  import task, { type Project, type ProjectType, type TaskType } from '@hcengineering/task'
   import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import { SelectionFocusProvider } from '../../selection'
-  import { claimResultCountOwner, releaseResultCountOwner, setResultCount } from '../../stores'
   import { statusStore } from '../../status'
+  import { claimResultCountOwner, releaseResultCountOwner, setResultCount } from '../../stores'
   import { buildConfigLookup } from '../../utils'
   import { getResultOptions, getResultQuery } from '../../viewOptions'
   import ListCategories from './ListCategories.svelte'
@@ -108,37 +109,83 @@
   let configOptions: FindOptions<Doc> | undefined
   $: lookup = buildConfigLookup(client.getHierarchy(), _class, config, options?.lookup)
   $: configOptions = options
-  // Workflows of all task types rank statuses when the list is ordered by status.
+  const projectTypeQuery = createQuery()
+  let projectType: ProjectType | undefined
+  let projectTypeReady = false
+  $: if (orderBy?.[0] === 'status' && space !== undefined) {
+    if (
+      projectTypeQuery.query(
+        task.class.Project,
+        { _id: space as Ref<Project> },
+        (res) => {
+          projectType = res[0]?.$lookup?.type
+          projectTypeReady = true
+        },
+        { lookup: { type: task.class.ProjectType } }
+      )
+    ) {
+      projectTypeReady = false
+    }
+  } else {
+    projectTypeQuery.unsubscribe()
+    projectType = undefined
+    projectTypeReady = true
+  }
+
   const workflowQuery = createQuery()
-  let workflows: StatusSortModel['workflows'] = []
-  $: sortByStatus = orderBy?.[0] === 'status'
-  $: if (sortByStatus) {
+  let workflows: StatusSortModel['workflows'] | undefined
+  $: if (orderBy?.[0] === 'status' && space === undefined) {
     workflowQuery.query(task.class.TaskType, {}, (res) => {
       workflows = res.map((it) => it.statuses)
     })
   } else {
     workflowQuery.unsubscribe()
-    workflows = []
+    workflows = undefined
   }
-  let statusSortModel: StatusSortModel | undefined
-  $: statusSortModel = sortByStatus
-    ? {
-        statuses: $statusStore.array,
-        categories: client.getModel().findAllSync(core.class.StatusCategory, {}),
-        workflows
-      }
-    : undefined
 
-  $: resultOptions = getListSortOptions(
-    hierarchy,
-    _class,
-    {
-      ...configOptions,
-      ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
-      ...(orderBy !== undefined ? { sort: getListSorting(hierarchy, _class, orderBy) } : {})
-    },
-    statusSortModel
-  )
+  function getProjectWorkflows(projectType: ProjectType): StatusSortModel['workflows'] {
+    const workflows = new Map<Ref<TaskType>, Array<Ref<Status>>>()
+    for (const status of projectType.statuses) {
+      const workflow = workflows.get(status.taskType) ?? []
+      workflow.push(status._id)
+      workflows.set(status.taskType, workflow)
+    }
+    return [...workflows.values()]
+  }
+
+  $: projectStatusIds = new Set((projectType?.statuses ?? []).map((status) => status._id))
+  let statusSortModel: StatusSortModel | undefined
+  $: statusSortModel =
+    orderBy?.[0] === 'status' &&
+    $statusStore.ready &&
+    (space === undefined ? workflows !== undefined : projectTypeReady)
+      ? {
+          statuses:
+            space !== undefined && projectType === undefined
+              ? []
+              : projectType === undefined
+                ? $statusStore.array
+                : $statusStore.array.filter((status) => projectStatusIds.has(status._id)),
+          categories: client.getModel().findAllSync(core.class.StatusCategory, {}),
+          workflows:
+            space === undefined ? (workflows ?? []) : projectType === undefined ? [] : getProjectWorkflows(projectType)
+        }
+      : undefined
+
+  $: sortReady = orderBy?.[0] !== 'status' || statusSortModel !== undefined
+  let resultOptions: FindOptions<Doc> | undefined
+  $: if (sortReady) {
+    resultOptions = getListSortOptions(
+      hierarchy,
+      _class,
+      {
+        ...configOptions,
+        ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
+        ...(orderBy !== undefined ? { sort: getListSorting(hierarchy, _class, orderBy) } : {})
+      },
+      statusSortModel
+    )
+  }
 
   const updateOptions = reduceCalls(async function (options: FindOptions<Doc> | undefined, viewOptions: ViewOptions) {
     configOptions = await getResultOptions(options, viewOptionsConfig, viewOptions)
@@ -175,16 +222,17 @@
 
   let categoryQueryOptions: Partial<FindOptions<Doc>>
   $: categoryQueryOptions = {
-    ...getCategoryReadOptions(queryNoLookup, resultOptions),
+    ...getCategoryReadOptions(queryNoLookup, resultOptions ?? {}),
     projection: {
-      ...resultOptions.projection,
+      ...resultOptions?.projection,
       _id: 1,
       _class: 1,
       ...getProjection(viewOptions.groupBy, queryNoLookup, _class)
     }
   }
 
-  $: docsQuery.query(
+  $: readyDocsQuery = sortReady ? docsQuery : undefined
+  $: readyDocsQuery?.query(
     _class,
     queryNoLookup,
     (res) => {
@@ -196,14 +244,16 @@
   )
 
   $: if (fastDocs.length === 1000 && queryNoLookup.$search == null) {
-    docsQuerySlow.query(
-      _class,
-      queryNoLookup,
-      (res) => {
-        slowDocs = res
-      },
-      categoryQueryOptions
-    )
+    if (sortReady) {
+      docsQuerySlow.query(
+        _class,
+        queryNoLookup,
+        (res) => {
+          slowDocs = res
+        },
+        categoryQueryOptions
+      )
+    }
   } else {
     slowDocs = []
   }
@@ -260,6 +310,11 @@
     }
   }
 
+  const selectOnEvent =
+    (offset: 0 | 2 | -2) =>
+    (event: CustomEvent<Doc>): void =>
+      select(offset, event.detail)
+
   let dragItem: {
     doc?: Doc
     revert?: () => void
@@ -270,7 +325,8 @@
 </script>
 
 <div class="list-container" bind:this={listDiv}>
-  <ListCategories
+  <svelte:component
+    this={resultOptions === undefined ? undefined : ListCategories}
     bind:this={listCategories}
     newObjectProps={() => (space != null ? { space } : {})}
     {docs}
@@ -303,18 +359,12 @@
     {listDiv}
     {compactMode}
     bind:dragItem
-    on:select={(evt) => {
-      select(0, evt.detail)
-    }}
-    on:select-next={(evt) => {
-      select(2, evt.detail)
-    }}
-    on:select-prev={(evt) => {
-      select(-2, evt.detail)
-    }}
+    on:select={selectOnEvent(0)}
+    on:select-next={selectOnEvent(2)}
+    on:select-prev={selectOnEvent(-2)}
     on:collapsed
     {resultQuery}
-    {resultOptions}
+    resultOptions={resultOptions ?? {}}
     {readonly}
   />
 </div>
