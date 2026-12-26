@@ -62,6 +62,7 @@ import {
 import { get, writable } from 'svelte/store'
 
 import plugin from './plugin'
+import { withWorkbenchSession } from './session'
 import { clearOidcSessionExpiryWarning, scheduleOidcSessionExpiryWarning } from './session-expiry'
 import { logOut, workspaceCreating } from './utils'
 import { WorkbenchEvents } from '@hcengineering/workbench'
@@ -459,7 +460,7 @@ export async function connect (title: string): Promise<Client | undefined> {
           }
         },
         // We need to refresh all active live queries and clear old queries.
-        onConnect: async (event: ClientConnectEvent, data: any): Promise<void> => {
+        onConnect: withWorkbenchSession(async (event, _lastTx, data): Promise<void> => {
           console.log('WorkbenchClient: onConnect', event)
           if (event === ClientConnectEvent.Maintenance) {
             if (data != null && data.total !== 0) {
@@ -483,9 +484,6 @@ export async function connect (title: string): Promise<Client | undefined> {
               event === ClientConnectEvent.Refresh
             ) {
               recheckEndpoint()
-            }
-            if (event === ClientConnectEvent.Connected || event === ClientConnectEvent.Reconnected) {
-              setMetadata(presentation.metadata.SessionId, data)
             }
             const gapMs = lastOnConnectAt === 0 ? 0 : platformNow() - lastOnConnectAt
             lastOnConnectAt = platformNow()
@@ -566,7 +564,7 @@ export async function connect (title: string): Promise<Client | undefined> {
           } catch (err) {
             console.error(err)
           }
-        },
+        }),
         ctx,
         onDialTimeout: async () => {
           const newLoginInfo = await ctx.with(

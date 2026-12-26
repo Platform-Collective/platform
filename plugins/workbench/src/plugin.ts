@@ -97,7 +97,7 @@ export const workbenchPlugin = plugin(workbenchId, {
     HandleMissingTabDocument: '' as Resource<(objectId: Ref<Doc>) => boolean>,
     LogIn: '' as Resource<(loginInfo: { account: string, token?: string }) => Promise<void>>,
     LogOut: '' as Resource<() => Promise<void>>,
-    OpenInNewTab: '' as Resource<(loc: Location) => Promise<void>>
+    OpenInNewTab: '' as Resource<(loc: Location) => Promise<boolean>>
   },
   actionImpl: {
     Navigate: '' as ViewAction<{
