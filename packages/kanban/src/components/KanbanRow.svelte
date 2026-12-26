@@ -47,10 +47,10 @@
   export let limiter: RateLimiter
 
   export let cardDragOver: (evt: CardDragEvent, object: Item) => void
-  export let onDragStart: (object: Item, state: CategoryType) => void
+  export let onDragStart: (object: Item, state: CategoryType, event: DragEvent) => void
   export let showMenu: (evt: MouseEvent, object: Item) => void
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ 'obj-focus': Item }>()
 
   function toAny(object: any): any {
     return object
@@ -125,11 +125,8 @@
         on:dragstart
         on:dragend
         class:dragged
-        on:dragstart={() => {
-          onDragStart(object, state)
-        }}
-        on:dragend={() => {
-          isDragging = false
+        on:dragstart={(event) => {
+          onDragStart(object, state, event)
         }}
       >
         <Lazy>
@@ -144,7 +141,7 @@
     <div class="card-container flex-between p-4">
       <span class="caption-color">{limitedObjects.size}</span> / {stateObjects.length}
       <Button
-        size={'small'}
+        size="small"
         icon={IconMoreH}
         label={ui.string.ShowMore}
         on:click={() => {
