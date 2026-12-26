@@ -79,7 +79,6 @@
     language: string
   ): Promise<void> {
     const request = ++translationRequest
-    translations = undefined
     const keys = new Set([...main, ...workspace].flatMap(({ label, keywords }) => [label, ...(keywords ?? [])]))
     const labels = await Promise.all(
       Array.from(keys, async (key) => [key, await translate(key, {}, language)] as const)
@@ -240,7 +239,9 @@
                 props={{
                   kind: 'navigation',
                   categoryName: _category.name,
-                  ...(_category._id === setting.ids.Setting ? { matchingCategoryNames: workspaceMatches } : {})
+                  ...(_category._id === setting.ids.Setting
+                    ? { matchingCategoryNames: workspaceMatches, categories: workspacePages }
+                    : {})
                 }}
               />
               {#if _category._id === setting.ids.Setting && workspaceCategories.length > 0}
@@ -329,7 +330,13 @@
   style:flex-direction={'row'}
 >
   {#if category}
-    <Component is={category.component} props={{ kind: 'content' }} />
+    <Component
+      is={category.component}
+      props={{
+        kind: 'content',
+        ...(category._id === setting.ids.Setting ? { categories: workspacePages } : {})
+      }}
+    />
   {/if}
 </div>
 {#if asideComponent != null && !moveASide}

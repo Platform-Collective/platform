@@ -1034,7 +1034,7 @@ export class LiveQuery implements WithTx, Client {
   }
 
   private async refresh (q: Query): Promise<void> {
-    this.queriesToUpdate.delete(q.id)
+    // A change that waits to be reported stays, because the same result read again is not reported by itself.
     await q.refresh()
   }
 

@@ -48,6 +48,12 @@ interface QueryLog {
   readonly issueQueries: QueryCall[]
 }
 
+interface QueryContext {
+  readonly results: Map<string, LiveDocument[]>
+  readonly log: QueryLog
+  readonly withheld: boolean
+}
+
 interface Store<T> {
   set: (value: T) => void
 }
@@ -243,25 +249,18 @@ function liveQuery (results: Map<string, LiveDocument[]>, log: QueryLog, withhel
   return { query: run, unsubscribe: (): void => {} }
 }
 
-/** One browser runtime with the services of the application replaced by fixed values. */
-function createView (children: readonly LiveDocument[], fixture: Fixture = {}): View {
-  const runtime = componentRuntime()
-  const { modules, evaluate, tick } = runtime
-  const target = document.createElement('div')
-  document.body.appendChild(target)
-  targetsToRemove.push(target)
-  const project = fixture.project ?? OPEN_PROJECT
-  const log: QueryLog = { queriedClasses: [], issueQueries: [] }
-  const navigate = jest.fn()
+let runtime: ComponentRuntime
+let currentQuery: QueryContext
+let viewResources: Record<string, unknown>
+const navigate = jest.fn()
+const rowsFixture: { rows: unknown[] } = { rows: [] }
+const viewletFixture: { viewlet: unknown } = { viewlet: undefined }
+
+beforeAll(() => {
+  runtime = componentRuntime()
+  const { modules, evaluate } = runtime
   const { empty, button, circle, label } = createUiKit(runtime)
   const writable = createStore(evaluate)
-
-  const results = new Map<string, LiveDocument[]>([
-    [ISSUE, children.map((child) => ({ space: project, ...child }))],
-    [PROJECT, [workflowProject]],
-    [VIEWLET, []],
-    [VIEWLET_PREFERENCE, []]
-  ])
   const toIdMap = (docs: Array<{ _id: string }>): Map<string, unknown> =>
     new Map(docs.map((doc): [string, unknown] => [doc._id, doc]))
   const client = {
@@ -280,7 +279,11 @@ function createView (children: readonly LiveDocument[], fixture: Fixture = {}): 
     },
     viewlet: { SubIssues: 'tracker:viewlet:SubIssues' }
   }
-  const viewResources: Record<string, unknown> = {
+  modules.set('rows-fixture', rowsFixture)
+  modules.set('viewlet-fixture', viewletFixture)
+  viewResources = {
+    List: compile(evaluate, LIST_SOURCE),
+    ViewletsSettingButton: compile(evaluate, SETTINGS_SOURCE),
     ListSelectionProvider: class {
       readonly selection = writable<unknown[]>([])
 
@@ -312,7 +315,7 @@ function createView (children: readonly LiveDocument[], fixture: Fixture = {}): 
   })
   modules.set('@hcengineering/presentation', {
     ActionContext: empty,
-    createQuery: (): LiveQuery => liveQuery(results, log, fixture.withhold === true),
+    createQuery: (): LiveQuery => liveQuery(currentQuery.results, currentQuery.log, currentQuery.withheld),
     getClient: (): object => client
   })
   modules.set('@hcengineering/task', {
@@ -354,12 +357,31 @@ function createView (children: readonly LiveDocument[], fixture: Fixture = {}): 
     modules.set(file, { default: empty })
   }
 
+  runtime.load(resolvePath(edit, 'SubIssues.svelte'))
+  runtime.load(resolvePath(edit, 'SubIssuesSelector.svelte'))
+}, 120000)
+
+/** One view with independent queries in the browser runtime shared by this file. */
+function createView (children: readonly LiveDocument[], fixture: Fixture = {}): View {
+  const target = document.createElement('div')
+  document.body.appendChild(target)
+  targetsToRemove.push(target)
+  const project = fixture.project ?? OPEN_PROJECT
+  const log: QueryLog = { queriedClasses: [], issueQueries: [] }
+  const results = new Map<string, LiveDocument[]>([
+    [ISSUE, children.map((child) => ({ space: project, ...child }))],
+    [PROJECT, [workflowProject]],
+    [VIEWLET, []],
+    [VIEWLET_PREFERENCE, []]
+  ])
+  currentQuery = { results, log, withheld: fixture.withhold === true }
+
   const settle = async (): Promise<void> => {
     for (let round = 0; round < 2; round++) {
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 0)
       })
-      await tick()
+      await runtime.tick()
     }
   }
   return { runtime, target, ...log, navigate, viewResources, settle }
@@ -378,13 +400,13 @@ function mountDetails (
   fixture: Fixture = {}
 ): DetailsView {
   const view = createView(children, fixture)
-  const { runtime, target, viewResources } = view
-  const { evaluate: compiler } = runtime
-  const viewlet = { _id: 'tracker:viewlet:SubIssues', attachTo: ISSUE, descriptor: 'view:descriptor:List' }
-  runtime.modules.set('rows-fixture', { rows: listed })
-  runtime.modules.set('viewlet-fixture', { viewlet })
-  viewResources.List = compile(compiler, LIST_SOURCE)
-  viewResources.ViewletsSettingButton = compile(compiler, SETTINGS_SOURCE)
+  const { target } = view
+  rowsFixture.rows = listed
+  viewletFixture.viewlet = {
+    _id: 'tracker:viewlet:SubIssues',
+    attachTo: ISSUE,
+    descriptor: 'view:descriptor:List'
+  }
   mount(view, resolvePath(edit, 'SubIssues.svelte'), {
     issue: { _id: 'parent', _class: ISSUE, space: fixture.project ?? OPEN_PROJECT, subIssues: count }
   })
@@ -414,6 +436,7 @@ function mountColumn (children: readonly LiveDocument[], fixture: ColumnFixture 
 }
 
 afterEach(() => {
+  jest.clearAllMocks()
   for (const component of componentsToDestroy.splice(0)) {
     component.$destroy()
   }
