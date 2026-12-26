@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import core, { IdMap, Ref, SortingOrder, StatusCategory, WithLookup, toIdMap } from '@hcengineering/core'
-  import { createQuery, getClient } from '@hcengineering/presentation'
+  import { NavLink, createQuery, getClient } from '@hcengineering/presentation'
   import task from '@hcengineering/task'
   import { Issue, IssueStatus } from '@hcengineering/tracker'
   import {
@@ -23,24 +23,29 @@
     IconForward,
     SelectPopup,
     Spinner,
-    closeTooltip,
     getPlatformColorDef,
     navigate,
     themeStore,
     tooltip
   } from '@hcengineering/ui'
-  import { statusStore } from '@hcengineering/view-resources'
-  import { issueLinkFragmentProvider } from '../../../issues'
+  import { restrictionStore, statusStore } from '@hcengineering/view-resources'
+  import { generateIssueShortLink, issueLinkFragmentProvider } from '../../../issues'
   import tracker from '../../../plugin'
   import { listIssueStatusOrder } from '../../../utils'
   import IssueStatusIcon from '../IssueStatusIcon.svelte'
 
   export let issue: WithLookup<Issue>
+  export let showAncestors: boolean = true
   $: parentIssueId = issue.attachedTo !== tracker.ids.NoParent ? issue.attachedTo : undefined
-  let parentIssue: Issue | undefined = undefined
-  const parentQuery = createQuery()
+  $: parentIds = getParentIds(issue, showAncestors)
+  let loadedParents: IdMap<Issue> = new Map()
+  $: parentIssue = parentIssueId !== undefined ? loadedParents.get(parentIssueId) : undefined
+  // The current chain selects the links, so parents loaded for a previous chain stay hidden.
+  $: parentIssues = parentIds.flatMap((id) => loadedParents.get(id) ?? []).reverse()
 
   const subIssuesQuery = createQuery()
+  const parentsQuery = createQuery()
+  const client = getClient()
 
   let subIssues: WithLookup<Issue>[] | undefined
   let subIssuesElement: Element
@@ -55,15 +60,19 @@
   function openSubIssue(target: Ref<Issue>) {
     const subIssue = subIssues?.find((p) => p._id === target)
     if (subIssue !== undefined) {
-      openIssue(subIssue)
+      void openIssue(subIssue)
     }
   }
 
-  function openParentIssue() {
-    if (parentIssue) {
-      closeTooltip()
-      openIssue(parentIssue)
-    }
+  // Nearest parent first, as in `Issue.parents`.
+  function getParentIds(currentIssue: Issue, includeAncestors: boolean): Array<Ref<Issue>> {
+    const directParent = currentIssue.attachedTo
+    if (directParent === tracker.ids.NoParent) return []
+
+    const chain = (currentIssue.parents ?? []).map((parent) => parent.parentId)
+    // The server refreshes `parents` after a move. Until then it describes the previous parent.
+    if (!includeAncestors || chain[0] !== directParent) return [directParent]
+    return Array.from(new Set(chain)).filter((id) => id !== currentIssue._id)
   }
 
   $: areSubIssuesLoading = !subIssues
@@ -81,20 +90,13 @@
         }
       }
     )
-    parentQuery.query(
-      tracker.class.Issue,
-      { _id: parentIssueId },
-      (res) => {
-        parentIssue = res[0]
-      },
-      {
-        limit: 1
-      }
-    )
+    parentsQuery.query(tracker.class.Issue, { _id: { $in: parentIds } }, (res) => {
+      loadedParents = toIdMap(res)
+    })
   } else {
     subIssuesQuery.unsubscribe()
-    parentQuery.unsubscribe()
-    parentIssue = undefined
+    parentsQuery.unsubscribe()
+    loadedParents = new Map()
     subIssues = []
   }
 
@@ -102,11 +104,9 @@
 
   let categories: IdMap<StatusCategory> = new Map()
 
-  getClient()
-    .findAll(core.class.StatusCategory, {})
-    .then((res) => {
-      categories = toIdMap(res)
-    })
+  client.findAll(core.class.StatusCategory, {}).then((res) => {
+    categories = toIdMap(res)
+  })
 
   let sortedSubIssues: WithLookup<Issue>[] = []
 
@@ -151,23 +151,27 @@
 
 {#if parentIssue}
   <div class="flex root">
-    <div class="item clear-mins">
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <div
-        class="flex-center parent-issue cursor-pointer"
-        use:tooltip={{ label: tracker.string.OpenParent, direction: 'bottom' }}
-        on:click={openParentIssue}
-      >
-        {#if parentStatus}
-          <div class="pr-2">
-            <IssueStatusIcon space={parentIssue.space} taskType={parentIssue.kind} value={parentStatus} size="small" />
-          </div>
-        {/if}
-        <span class="overflow-label flex-no-shrink mr-2">{parentIssue.identifier}</span>
-        <span class="overflow-label issue-title">{parentIssue.title}</span>
+    {#each parentIssues as parent (parent._id)}
+      <div class="item parent" use:tooltip={{ label: tracker.string.OpenParent, direction: 'bottom' }}>
+        <NavLink
+          href={generateIssueShortLink(parent.identifier)}
+          disabled={$restrictionStore.disableNavigation}
+          inline
+          noUnderline
+          colorInherit
+        >
+          <span class="flex-center parent-issue">
+            {#if parent._id === parentIssue._id && parentStatus}
+              <div class="pr-2">
+                <IssueStatusIcon space={parent.space} taskType={parent.kind} value={parentStatus} size="small" />
+              </div>
+            {/if}
+            <span class="overflow-label flex-no-shrink mr-2">{parent.identifier}</span>
+            <span class="overflow-label issue-title">{parent.title}</span>
+          </span>
+        </NavLink>
       </div>
-    </div>
+    {/each}
 
     <div class="item">
       {#if areSubIssuesLoading}
@@ -208,7 +212,11 @@
   $border: 1px solid var(--button-border-color);
 
   .root {
+    flex-wrap: wrap;
+    min-width: 0;
     max-width: fit-content;
+    // Hides the separator of the first link on a wrapped line.
+    overflow: hidden;
     line-height: 150%;
     border: $border;
     border-radius: 0.25rem;
@@ -221,7 +229,20 @@
         position: absolute;
         content: '';
         border-left: $border;
-        inset: 0.375rem auto;
+        inset: 0.375rem auto 0.375rem -1px;
+      }
+    }
+
+    // Long titles are shortened first. The links wrap once a line has no room for this width.
+    .parent {
+      flex: 1 1 9rem;
+      min-width: 0;
+      max-width: max-content;
+
+      // The row clips an outline that is drawn outside the link.
+      :global(a:focus-visible) {
+        outline: 2px solid var(--global-focus-BorderColor);
+        outline-offset: -2px;
       }
     }
   }
@@ -232,6 +253,7 @@
   }
 
   .parent-issue {
+    min-width: 0;
     padding: $padding;
 
     .issue-title {
