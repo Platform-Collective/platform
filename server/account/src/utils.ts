@@ -21,6 +21,7 @@ import {
   groupByArray,
   isActiveMode,
   type MeasureContext,
+  normalizeExternalAvatarUrl,
   type Person,
   type PersonId,
   type PersonUuid,
@@ -1863,7 +1864,8 @@ export async function loginOrSignUpWithProvider (
   last: string,
   socialId: SocialKey,
   signUpDisabled = false,
-  sessionOptions?: ProviderSessionOptions
+  sessionOptions?: ProviderSessionOptions,
+  avatarUrl?: string
 ): Promise<LoginInfo | null> {
   try {
     const normalizedEmail = email != null ? cleanEmail(email) : ''
@@ -1921,6 +1923,14 @@ export async function loginOrSignUpWithProvider (
 
       await createAccount(db, personUuid, true)
       await db.person.update({ uuid: personUuid }, { firstName: first, lastName: last })
+    }
+
+    // Keep the provider avatar URL up to date, and clear it when the provider no longer sends a
+    // usable one. It is only stored as a link and never fetched here; workspaces decide whether
+    // to show it (see ensureEmployee in @hcengineering/contact).
+    const providerAvatarUrl = normalizeExternalAvatarUrl(avatarUrl)
+    if ((person.avatarUrl ?? undefined) !== providerAvatarUrl) {
+      await db.person.update({ uuid: personUuid }, { avatarUrl: providerAvatarUrl })
     }
 
     // We should check and reset password if there's an account with password but no social ids have been
@@ -1992,7 +2002,8 @@ export async function joinWithProvider (
   inviteId: string,
   socialId: SocialKey,
   signUpDisabled = false,
-  sessionOptions?: ProviderSessionOptions
+  sessionOptions?: ProviderSessionOptions,
+  avatarUrl?: string
 ): Promise<WorkspaceLoginInfo | LoginInfo | null> {
   const normalizedEmail = email != null ? cleanEmail(email) : ''
   const invite = await getWorkspaceInvite(db, inviteId)
@@ -2016,7 +2027,8 @@ export async function joinWithProvider (
     last,
     socialId,
     signUpDisabled,
-    sessionOptions
+    sessionOptions,
+    avatarUrl
   )
 
   if (loginInfo == null) {
