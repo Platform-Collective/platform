@@ -56,6 +56,24 @@ export default mergeIds(trackerId, tracker, {
     MilestoneCategory: '' as Ref<ObjectSearchCategory>
   },
   string: {
+    CreateSharedProjectFolder: '' as IntlString,
+    EditSharedProjectFolder: '' as IntlString,
+    DeleteSharedProjectFolder: '' as IntlString,
+    DeleteSharedProjectFolderConfirm: '' as IntlString,
+    ProjectFolderName: '' as IntlString,
+    ParentProjectFolder: '' as IntlString,
+    WorkspaceFolderRoot: '' as IntlString,
+    ProjectFolderPosition: '' as IntlString,
+    MoveProjectToFolder: '' as IntlString,
+    AddProjectFolderShortcut: '' as IntlString,
+    RemoveProjectFolderShortcut: '' as IntlString,
+    ProjectActionFailed: '' as IntlString,
+    ProjectFolderChanged: '' as IntlString,
+    ProjectFolderHomeChanged: '' as IntlString,
+    ProjectFolderHomeUnassigned: '' as IntlString,
+    ProjectFolderDestinationNowPublic: '' as IntlString,
+    ProjectFolderDestinationNowPrivate: '' as IntlString,
+    PrivateProjectFolder: '' as IntlString,
     CreateIssueFromMessage: '' as IntlString,
     SourceMessage: '' as IntlString,
     CopyingAttachments: '' as IntlString,
@@ -587,6 +605,8 @@ export default mergeIds(trackerId, tracker, {
     GanttShowSubIssueProgress: '' as IntlString
   },
   component: {
+    EditProjectFolder: '' as AnyComponent,
+    MoveProjectToFolder: '' as AnyComponent,
     NopeComponent: '' as AnyComponent,
     MyIssues: '' as AnyComponent,
     Views: '' as AnyComponent,

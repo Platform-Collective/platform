@@ -75,6 +75,7 @@ import {
 import { generateToken } from '@hcengineering/server-token'
 import { createStorageDataAdapter } from './blobStorage'
 import { CommunicationMiddleware, type CommunicationApiFactory } from './communication'
+import { ProjectFoldersMiddleware } from './project-folders'
 
 /**
  * @public
@@ -146,6 +147,7 @@ export function createServerPipeline (
       NormalizeTxMiddleware.create,
       IdentityMiddleware.create,
       ModifiedMiddleware.create,
+      ProjectFoldersMiddleware.create,
       RankMiddleware.create,
       FindSecurityMiddleware.create,
       PluginConfigurationMiddleware.create,

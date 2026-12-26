@@ -33,6 +33,8 @@
     "Widget": "Widget",
     "WidgetPreferences": "Préférences du widget",
     "OpenInSidebar": "Ouvrir dans la barre latérale",
+    "SharedProjectFolders": "Dossiers de projets",
+    "UnassignedProjects": "Non classé",
     "OpenInSidebarNewTab": "Ouvrir dans un nouvel onglet de la barre latérale",
     "ConfigureWidgets": "Configurer les widgets",
     "Tab": "Onglet",

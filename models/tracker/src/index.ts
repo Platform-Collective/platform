@@ -460,6 +460,13 @@ function defineApplication (
             spaceClass: tracker.class.Project,
             addSpaceLabel: tracker.string.CreateProject,
             createComponent: tracker.component.CreateProject,
+            projectFolders: {
+              editor: tracker.component.EditProjectFolder,
+              placement: tracker.component.MoveProjectToFolder,
+              createLabel: tracker.string.CreateSharedProjectFolder,
+              editLabel: tracker.string.EditSharedProjectFolder,
+              placementLabel: tracker.string.MoveProjectToFolder
+            },
             visibleIf: tracker.function.IsProjectJoined,
             icon: tracker.icon.Home,
             specials: [

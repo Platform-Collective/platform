@@ -156,7 +156,7 @@ test.describe('Tracker tests', () => {
     const issuesPage = new IssuesPage(page)
     const issueName = 'Draft issue'
     await navigate(page)
-    await issuesPage.clickIssuesIndex(2)
+    await new TrackerNavigationMenuPage(page).openIssuesForProject('Default')
     await issuesPage.clickNewIssue()
     await issuesPage.clickAndFillIssueName(issueName)
     await issuesPage.clickAndFillIssueDescription(issueName)
