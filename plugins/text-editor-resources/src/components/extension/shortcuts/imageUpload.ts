@@ -46,7 +46,7 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
     const attachFile = this.options.attachFile
     const getFileUrl = this.options.getFileUrl
 
-    const replacePendingInlineImage = (view: EditorView, placeholder: string, node: Node): void => {
+    const replacePendingInlineImage = (view: EditorView, placeholder: string, node?: Node): void => {
       let imagePosition: number | undefined
 
       view.state.doc.descendants((currentNode, position) => {
@@ -60,7 +60,13 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
       })
 
       if (imagePosition !== undefined) {
-        view.dispatch(view.state.tr.replaceWith(imagePosition, imagePosition + placeholder.length, node))
+        const transaction = view.state.tr
+        if (node === undefined) {
+          transaction.delete(imagePosition, imagePosition + placeholder.length)
+        } else {
+          transaction.replaceWith(imagePosition, imagePosition + placeholder.length, node)
+        }
+        view.dispatch(transaction)
       }
     }
 
@@ -72,6 +78,7 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
     ): Promise<void> => {
       if (attachFile === undefined) return
 
+      let replaced = false
       try {
         const response = await fetch(source)
         const blob = await response.blob()
@@ -92,8 +99,11 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
         })
 
         replacePendingInlineImage(view, placeholder, node)
+        replaced = true
       } catch (err) {
         void setPlatformStatus(unknownError(err))
+      } finally {
+        if (!replaced) replacePendingInlineImage(view, placeholder)
       }
     }
 
