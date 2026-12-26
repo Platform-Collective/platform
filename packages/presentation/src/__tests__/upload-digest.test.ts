@@ -2,7 +2,7 @@
 
 import type { WorkspaceUuid } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
-import { getFileStorage, uploadFile } from '../file'
+import { type getFileStorage, uploadFile } from '../file'
 import plugin from '../plugin'
 
 jest.mock('../filetypes', () => ({ getFileMetadata: async () => ({ preview: 'available' }) }))

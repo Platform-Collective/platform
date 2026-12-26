@@ -67,7 +67,10 @@ const COMPARISON_TIMEOUT_MS = 5000
 
 function bytesMatch (expected: Uint8Array, actual: Uint8Array, offset = 0): boolean {
   if (actual.length > expected.length - offset) return false
-  return actual.every((value, index) => value === expected[offset + index])
+  for (let index = 0; index < actual.length; index++) {
+    if (actual[index] !== expected[offset + index]) return false
+  }
+  return true
 }
 
 async function matchesStoredFile (file: Ref<Blob>, expected: Uint8Array, signal: AbortSignal): Promise<boolean> {

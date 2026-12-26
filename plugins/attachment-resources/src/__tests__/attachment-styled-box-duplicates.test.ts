@@ -54,8 +54,12 @@ let mockId = 0
 async function readBytes (file: Blob): Promise<ArrayBuffer> {
   return await new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as ArrayBuffer)
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read the test file'))
+    reader.onload = () => {
+      resolve(reader.result as ArrayBuffer)
+    }
+    reader.onerror = () => {
+      reject(reader.error ?? new Error('Failed to read the test file'))
+    }
     reader.readAsArrayBuffer(file)
   })
 }
@@ -323,10 +327,10 @@ test('clears a submitted draft and retains files that were already staged', asyn
   }
 })
 
-function inlineUpload (file: File): Promise<unknown> {
+async function inlineUpload (file: File): Promise<unknown> {
   const editors = document.querySelectorAll('[data-testid="attachment-editor"]')
   const editor = editors[editors.length - 1]
-  return new Promise((resolve) => {
+  return await new Promise((resolve) => {
     editor.dispatchEvent(new CustomEvent('fixture-attach', { detail: { file, complete: resolve } }))
   })
 }
@@ -380,7 +384,7 @@ test.each([
     expect(
       attachmentsOf(reopened)
         .map(({ name }) => name)
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
     ).toEqual(discard ? ['new.txt'] : ['late.txt', 'new.txt'])
     expect(mockDeleteFile).toHaveBeenCalledTimes(discard ? 1 : 0)
   } finally {
