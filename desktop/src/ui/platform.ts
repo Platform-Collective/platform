@@ -223,7 +223,7 @@ import print, { printId } from '@hcengineering/print'
 import sign from '@hcengineering/sign'
 import textEditor, { textEditorId } from '@hcengineering/text-editor'
 
-import { initThemeStore, setDefaultLanguage } from '@hcengineering/theme'
+import { DEFAULT_LANGUAGES, initializeLanguage, initThemeStore, setDefaultLanguage } from '@hcengineering/theme'
 import { configureNotifications } from './notifications'
 import { configureExtraDesktopPlugins } from './extra'
 import { configureAnalyticsProviders } from '@hcengineering/analytics-providers'
@@ -422,7 +422,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
   const languages =
     myBranding.languages !== undefined && myBranding.languages !== ''
       ? myBranding.languages.split(',').map((l) => l.trim())
-      : ['en', 'ru', 'es', 'pl', 'pt', 'pt-br', 'zh', 'fr', 'cs', 'it', 'de', 'ja', 'ko', 'tr']
+      : [...DEFAULT_LANGUAGES]
 
   setMetadata(uiPlugin.metadata.Languages, languages)
 
@@ -541,7 +541,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
 
   setMetadata(uiPlugin.metadata.PlatformTitle, title)
   setMetadata(workbench.metadata.PlatformTitle, title)
-  setDefaultLanguage(myBranding.defaultLanguage ?? 'en')
+  setDefaultLanguage(myBranding.defaultLanguage ?? 'en', languages)
   setMetadata(workbench.metadata.DefaultApplication, myBranding.defaultApplication ?? 'tracker')
   setMetadata(workbench.metadata.DefaultSpace, myBranding.defaultSpace ?? tracker.project.DefaultProject)
   setMetadata(workbench.metadata.DefaultSpecial, myBranding.defaultSpecial ?? 'issues')
@@ -556,6 +556,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
     setMetadata(workbench.metadata.ExcludedApplicationsForAnonymous, [])
   }
 
+  await initializeLanguage()
   initThemeStore()
 
   addEventListener(workbench.event.NotifyConnection, async () => {
@@ -577,6 +578,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
 
   const last = localStorage.getItem(locationStorageKeyId)
 
+  // Replace the initial history entry: it has no platform location to go back to
   if (config.INITIAL_URL !== '') {
     console.log('NAVIGATE', config.INITIAL_URL, getCurrentLocation())
     // NavigationExpandedDefault=false fills buggy:
@@ -585,13 +587,11 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
     // navigator is looks like something is broken
     // Should consifer if we want to fix this
     // setMetadata(workbench.metadata.NavigationExpandedDefault, false)
-    navigate({
-      path: config.INITIAL_URL.split('/')
-    })
+    navigate({ path: config.INITIAL_URL.split('/') }, true)
   } else if (last !== null) {
-    navigate(JSON.parse(last))
+    navigate(JSON.parse(last), true)
   } else {
-    navigate({ path: [] })
+    navigate({ path: [] }, true)
   }
 
   console.log('Initial location is: ', getCurrentLocation())

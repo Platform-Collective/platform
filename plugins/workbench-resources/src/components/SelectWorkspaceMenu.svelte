@@ -145,7 +145,7 @@
         } catch (err: any) {
           // Ignore
         }
-        if (last != null && isSameSegments(last, current, 2)) {
+        if (last != null && isSameSegments(last, { path: [workbenchId, wsUrl] }, 2)) {
           navigate(last)
         } else {
           navigate({ path: [workbenchId, wsUrl] })

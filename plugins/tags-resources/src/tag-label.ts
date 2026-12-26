@@ -23,5 +23,6 @@ export function getTagLabel (hierarchy: Hierarchy, targetClass: Ref<Class<Doc>>)
 }
 
 export function getTagDialogLabel (label: string, language: string): string {
+  // English dialog phrases need lowercase standalone labels; other locales keep their language-specific catalog casing.
   return language === 'en' ? label.toLowerCase() : label
 }
