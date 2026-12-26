@@ -1,6 +1,11 @@
 {
     "string": {
         "ApplicationLabelChunter": "채팅",
+        "Drafts": "임시 저장",
+        "Draft": "임시 저장",
+        "DraftsLocal": "보내지 않은 메시지는 이 브라우저에만 저장됩니다. 사용할 수 없는 대화의 임시 저장 메시지는 표시되지 않습니다.",
+        "NoDrafts": "보내지 않은 임시 저장 메시지가 없습니다",
+    "RetryDrafts": "임시 저장 메시지를 불러오지 못했습니다. 다시 시도",
         "LeftComment": "님이 댓글을 남겼습니다",
         "Channels": "채널",
         "DirectMessages": "다이렉트 메시지",

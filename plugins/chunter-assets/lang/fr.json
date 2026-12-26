@@ -1,6 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "Chat",
+    "Drafts": "Brouillons",
+    "Draft": "Brouillon",
+    "DraftsLocal": "Messages non envoyés enregistrés uniquement dans ce navigateur. Les brouillons des conversations indisponibles ne sont pas affichés.",
+    "NoDrafts": "Aucun brouillon non envoyé",
+    "RetryDrafts": "Impossible de charger les brouillons. Réessayer",
     "LeftComment": "a laissé un commentaire",
     "Channels": "Canaux",
     "DirectMessages": "Messages directs",

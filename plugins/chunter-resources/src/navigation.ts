@@ -338,13 +338,19 @@ export async function closeThreadInSidebarChannel (widget: Widget, tab: ChatWidg
   }, 100)
 }
 
+interface ThreadSidebarOptions {
+  canOpen?: () => boolean
+  keepSpecial?: boolean
+}
+
 export async function openThreadInSidebar (
   _id: Ref<ActivityMessage>,
   msg?: ActivityMessage,
   doc?: Doc,
   selectedMessageId?: Ref<ActivityMessage>,
   props?: Record<string, any>,
-  force: boolean = true
+  force: boolean = true,
+  options?: ThreadSidebarOptions
 ): Promise<void> {
   const sidebar = get(sidebarStore)
   if (!force && sidebar.widget != null && sidebar.widget !== chunter.ids.ChatWidget) {
@@ -386,7 +392,7 @@ export async function openThreadInSidebar (
     // In chat specials (threads, saved, ...) the thread is opened on top of the special,
     // see buildThreadLink, so keep the special in the allowed path.
     const isSpecial = appComponent === chunterId && chatSpecials.some(({ id }) => id === loc.path[3])
-    if (!isSpecial) {
+    if (!isSpecial || options?.keepSpecial === false) {
       pathCopy[3] = targetDocUri
     }
     pathCopy[4] = message._id
@@ -398,6 +404,8 @@ export async function openThreadInSidebar (
     }
     allowedPath = loc.path.join('/')
   }
+
+  if (options?.canOpen?.() === false) return
 
   const tabsToClose = currentTabs.filter((t) => t.isPinned !== true && t.allowedPath === allowedPath).map((t) => t.id)
 
@@ -464,6 +472,10 @@ export async function locationDataResolver (loc: Location): Promise<LocationData
       icon: Asset
     }
   > = {
+    drafts: {
+      label: chunter.string.Drafts,
+      icon: chunter.icon.Chunter
+    },
     threads: {
       label: chunter.string.Threads,
       icon: chunter.icon.Chunter

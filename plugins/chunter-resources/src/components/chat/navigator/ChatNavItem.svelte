@@ -33,6 +33,7 @@
   import { ChatNavItemModel } from '../types'
   import { openChannel } from '../../../navigation'
   import chunter from '../../../plugin'
+  import { chatDraftTargetsStore, isChatDraftObject } from '../../../chat-drafts'
 
   export let context: DocNotifyContext | undefined
   export let item: ChatNavItemModel
@@ -129,6 +130,7 @@
   {isSelected}
   iconProps={{ ...item.iconProps, value: item.object }}
   {count}
+  hasDraft={isChatDraftObject(item.object, hierarchy) && $chatDraftTargetsStore.has(item.object._id)}
   title={item.title}
   description={item.description}
   secondaryNotifyMarker={context === undefined

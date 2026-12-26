@@ -51,22 +51,41 @@ export function readable<T> (initialValue: T): Readable<T> {
 }
 
 export function derived<T> (stores: Readable<any> | Array<Readable<any>>, fn: (values: any) => T): Readable<T> {
+  const inputs = Array.isArray(stores) ? stores : [stores]
+  const subscribers = new Set<Subscriber<T>>()
   const compute = (): T => (Array.isArray(stores) ? fn(stores.map((s) => get(s))) : fn(get(stores)))
+  let value: T
+  let unsubscribers: Unsubscriber[] = []
+
+  const update = (): void => {
+    value = compute()
+    subscribers.forEach((run) => {
+      run(value)
+    })
+  }
+
   return {
     subscribe: (run) => {
-      const inputs = Array.isArray(stores) ? stores : [stores]
-      let ready = false
-      const unsubscribers = inputs.map((s) =>
-        s.subscribe(() => {
-          if (ready) run(compute())
-        })
-      )
-      ready = true
-      run(compute())
+      if (subscribers.size === 0) {
+        value = compute()
+        let ready = false
+        unsubscribers = inputs.map((s) =>
+          s.subscribe(() => {
+            if (ready) update()
+          })
+        )
+        ready = true
+      }
+      subscribers.add(run)
+      run(value)
       return () => {
-        unsubscribers.forEach((u) => {
-          u()
-        })
+        subscribers.delete(run)
+        if (subscribers.size === 0) {
+          unsubscribers.forEach((unsubscribe) => {
+            unsubscribe()
+          })
+          unsubscribers = []
+        }
       }
     }
   }
