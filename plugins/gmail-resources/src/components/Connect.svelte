@@ -16,23 +16,29 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { getMetadata, translate } from '@hcengineering/platform'
-  import { Button, Html, IconClose, Label, themeStore, IconError } from '@hcengineering/ui'
+  import { Button, desktopPlatform, Html, IconClose, IconError, Label, themeStore } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import gmail from '../plugin'
   import { concatLink } from '@hcengineering/core'
   import presentation from '@hcengineering/presentation'
   import { getGmailAuthUrl } from '../connect'
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: void }>()
+
+  function close(): void {
+    dispatch('close')
+  }
 
   let connecting = false
   const gmailUrl = getMetadata(gmail.metadata.GmailURL) ?? ''
   let error = false
+  let browserOpened = false
 
   async function sendRequest(): Promise<void> {
     try {
       connecting = true
       error = false
+      browserOpened = false
       const link = concatLink(gmailUrl, '/signin')
       const url = new URL(link)
       url.search = new URLSearchParams({
@@ -40,10 +46,16 @@
       }).toString()
 
       const redirectTo = await getGmailAuthUrl(url.toString(), getMetadata(presentation.metadata.Token))
-      window.open(redirectTo)
-      dispatch('close')
-    } catch (e: any) {
-      Analytics.handleError(e)
+      const authWindow = window.open(redirectTo)
+      if (desktopPlatform) {
+        browserOpened = true
+      } else if (authWindow === null) {
+        error = true
+      } else {
+        close()
+      }
+    } catch (err) {
+      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
       error = true
     } finally {
       connecting = false
@@ -52,9 +64,11 @@
 
   let label = ''
 
-  $: translate(gmail.string.GooglePrivacy, {}, $themeStore.language).then((res) => {
-    label = res
-  })
+  async function updateLabel(language: string): Promise<void> {
+    label = await translate(gmail.string.GooglePrivacy, {}, language)
+  }
+
+  $: updateLabel($themeStore.language).catch(Analytics.handleError)
 </script>
 
 <div class="card">
@@ -62,30 +76,30 @@
     <div class="overflow-label fs-title"><Label label={gmail.string.ConnectGmail} /></div>
     <!-- svelte-ignore a11y-click-events-have-key-events -->
     <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div
-      class="tool"
-      on:click={() => {
-        dispatch('close')
-      }}
-    >
-      <IconClose size={'small'} />
+    <div class="tool" on:click={close}>
+      <IconClose size="small" />
     </div>
   </div>
   <div class="content">
+    {#if desktopPlatform}
+      <div><Label label={gmail.string.ContinueInBrowser} /></div>
+    {/if}
     <Label label={gmail.string.RedirectGoogle} />
     <div class="mt-2">
       <Html value={label} />
     </div>
 
     {#if error}
-      <div class="flex-row-center gap-2 pt-2">
-        <IconError size={'medium'} />
-        <Label label={gmail.string.FailedToConnect} />
+      <div class="flex-row-center gap-2 pt-2" role="alert">
+        <IconError size="medium" />
+        <Label label={gmail.string.ConnectFailed} />
       </div>
+    {:else if browserOpened}
+      <div class="mt-2" role="status"><Label label={gmail.string.FinishInBrowser} /></div>
     {/if}
 
     <div class="footer">
-      <Button label={gmail.string.Connect} kind={'primary'} disabled={connecting} on:click={sendRequest} />
+      <Button label={gmail.string.Connect} kind="primary" disabled={connecting} on:click={sendRequest} />
     </div>
   </div>
 </div>
