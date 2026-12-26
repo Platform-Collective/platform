@@ -60,6 +60,8 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
   private groupsPromise: Promise<MessagesGroup[]> | undefined
 
   private initialized = false
+  private firstPage: 'loading' | 'loaded' | 'failed' = 'loading'
+  private refreshFailed = false
 
   nexLoadedPagesCount = 0
   prevLoadedPagesCount = 0
@@ -118,18 +120,38 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
       }
 
       this.initialized = true
+      this.firstPage = 'loaded'
       void this.notify()
     } else {
       this.result = new QueryResult([] as Message[], (x) => x.id)
 
       if (this.isInitLoadingForward()) {
         this.result.setHead(this.params.from == null)
-        void this.requestLoadNextPage()
       } else {
         this.result.setTail(this.params.from == null)
-        void this.requestLoadPrevPage()
       }
+      void this.loadFirstPage()
     }
+  }
+
+  private async loadFirstPage (): Promise<void> {
+    this.firstPage = 'loading'
+    try {
+      await (this.isInitLoadingForward() ? this.requestLoadNextPage() : this.requestLoadPrevPage())
+    } catch (err) {
+      console.error(err)
+      this.firstPage = 'failed'
+      this.callback?.(new WindowImpl<Message>([], 0, false, false, this, true))
+    }
+  }
+
+  /** Whoever waits for the page continues with the messages loaded before when it fails. */
+  private async startPage (direction: Direction, result: QueryResult<Message>): Promise<QueryResult<Message>> {
+    const page = this.loadPage(direction, result)
+    this.result = page.catch(() => result)
+    await page
+    this.firstPage = 'loaded'
+    return result
   }
 
   private findGroupIndex (groups: MessagesGroup[], from: Date): number {
@@ -358,11 +380,8 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
 
     if (this.result.isTail()) return { isDone: true }
 
-    const pagePromise = this.loadPage(Direction.Forward, this.result)
     this.nexLoadedPagesCount++
-    this.result = pagePromise
-
-    const r = await pagePromise
+    const r = await this.startPage(Direction.Forward, this.result)
 
     if (notify) {
       await this.notify()
@@ -376,10 +395,8 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
     if (this.result instanceof Promise) this.result = await this.result
     if (this.result.isHead()) return { isDone: true }
 
-    const pagePromise = this.loadPage(Direction.Backward, this.result)
     this.prevLoadedPagesCount++
-    this.result = pagePromise
-    const r = await pagePromise
+    const r = await this.startPage(Direction.Backward, this.result)
 
     if (notify) {
       await this.notify()
@@ -423,11 +440,19 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
 
   setCallback (callback: PagedQueryCallback<Message>): void {
     this.callback = callback
-    void this.notify()
+    if (this.firstPage === 'failed') {
+      void this.loadFirstPage()
+    } else {
+      void this.notify()
+    }
+  }
+
+  isRefreshFailed (): boolean {
+    return this.refreshFailed
   }
 
   copyResult (): QueryResult<Message> | undefined {
-    if (this.result instanceof Promise) {
+    if (this.result instanceof Promise || this.firstPage !== 'loaded') {
       return undefined
     }
 
@@ -450,8 +475,18 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
     }
 
     const limit = this.getLimit()
-    const messages =
-      direction === Direction.Forward ? await this.loadNextMessages(result) : await this.loadPrevMessages(result)
+    const next = { ...this.next, buffer: [...this.next.buffer] }
+    const prev = { ...this.prev, buffer: [...this.prev.buffer] }
+    let messages: Message[]
+    try {
+      messages =
+        direction === Direction.Forward ? await this.loadNextMessages(result) : await this.loadPrevMessages(result)
+    } catch (err) {
+      // The next attempt has to load the same groups again.
+      Object.assign(this.next, next)
+      Object.assign(this.prev, prev)
+      throw err
+    }
 
     if (!result.isHead() && direction === Direction.Backward) {
       result.setHead(messages.length < limit)
@@ -660,9 +695,10 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
   }
 
   private async notify (): Promise<void> {
+    if (this.result instanceof Promise) this.result = await this.result
+    if (this.firstPage !== 'loaded' && !this.isCardRemoved) return
     this.initialized = true
     if (this.callback == null) return
-    if (this.result instanceof Promise) this.result = await this.result
     const result = this.result.getResult()
     this.callback(new WindowImpl(result, this.result.getTotal(), this.result.isTail(), this.result.isHead(), this))
   }
@@ -876,6 +912,7 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
 
     this.result = new QueryResult([] as Message[], (x) => x.id)
     this.initialized = false
+    this.firstPage = 'loading'
 
     void this.subscribe()
 
@@ -885,18 +922,26 @@ export class MessagesQuery implements PagedQuery<Message, MessageQueryParams> {
       this.result.setTail(this.params.from == null)
     }
 
-    for (let i = 0; i < nextPagesCount; i++) {
-      const { isDone } = await this.requestLoadNextPage(false)
-      this.initialized = true
-      if (!isDone) break
+    try {
+      for (let i = 0; i < nextPagesCount; i++) {
+        const { isDone } = await this.requestLoadNextPage(false)
+        this.initialized = true
+        if (!isDone) break
+      }
+
+      for (let i = 0; i < prevPagesCount; i++) {
+        const { isDone } = await this.requestLoadPrevPage(false)
+        this.initialized = true
+        if (!isDone) break
+      }
+    } catch (err) {
+      this.firstPage = 'failed'
+      this.refreshFailed = true
+      throw err
     }
 
-    for (let i = 0; i < prevPagesCount; i++) {
-      const { isDone } = await this.requestLoadPrevPage(false)
-      this.initialized = true
-      if (!isDone) break
-    }
-
+    this.refreshFailed = false
+    this.firstPage = 'loaded'
     await this.notify()
   }
 }
