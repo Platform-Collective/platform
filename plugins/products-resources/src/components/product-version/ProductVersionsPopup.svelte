@@ -71,7 +71,7 @@
       config={preference?.config ?? viewlet.config}
       query={{ attachedTo: value._id }}
       {options}
-      loadingProps={{ length: value.versions ?? 0 }}
+      loadingProps={{ length: 0 }}
     />
   {:else}
     <Loading />

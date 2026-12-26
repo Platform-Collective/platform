@@ -5,6 +5,8 @@
   "author": "Hardcore Engineering Inc.",
   "scripts": {
     "build": "compile ui",
+    "svelte-check": "do-svelte-check",
+    "_phase:svelte-check": "do-svelte-check",
     "build:docs": "api-extractor run --local",
     "format": "format src",
     "build:watch": "compile ui",

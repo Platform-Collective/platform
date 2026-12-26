@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { AvatarType } from '@hcengineering/contact'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { createFocusManager, EditBox, FocusHandler } from '@hcengineering/ui'
 
@@ -78,7 +79,11 @@
     <div class="mr-8">
       {#key object}
         <EditableAvatar
-          person={object}
+          person={{
+            avatarType: object.avatarType ?? AvatarType.COLOR,
+            avatar: object.avatar,
+            avatarProps: object.avatarProps
+          }}
           size={'x-large'}
           icon={hr.icon.Department}
           bind:this={avatarEditor}
