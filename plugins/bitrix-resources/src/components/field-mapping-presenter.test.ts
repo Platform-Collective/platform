@@ -14,10 +14,7 @@ interface ComponentRuntime {
   tick: () => Promise<void>
 }
 
-type PresenterConstructor = new (options: {
-  target: HTMLElement
-  props?: Record<string, unknown>
-}) => MountedComponent
+type PresenterConstructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => MountedComponent
 
 const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
   '../../../../packages/ui/src/__test__/svelte-component'

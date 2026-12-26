@@ -24,10 +24,7 @@ interface ShownPopup {
   props: PopupProps
 }
 
-type ComponentConstructor = new (options: {
-  target: HTMLElement
-  props?: Record<string, unknown>
-}) => MountedComponent
+type ComponentConstructor = new (options: { target: HTMLElement, props?: Record<string, unknown> }) => MountedComponent
 
 const { componentRuntime } = jest.requireActual<{ componentRuntime: () => ComponentRuntime }>(
   '../../../../packages/ui/src/__test__/svelte-component'
@@ -156,10 +153,8 @@ test('the HR mapping editor filters templates by vacancy descriptor', async () =
   modules.set('@hcengineering/task', { default: { class: { ProjectType: 'project-type' } } })
   modules.set('@hcengineering/ui', {
     Button: empty,
-    DropdownLabels: evaluate(
-      '<script>export let selected</script>',
-      resolve(__dirname, 'test-dropdown.svelte')
-    ).default,
+    DropdownLabels: evaluate('<script>export let selected</script>', resolve(__dirname, 'test-dropdown.svelte'))
+      .default,
     DropdownLabelsIntl: empty,
     IconAdd: {}
   })
@@ -259,11 +254,9 @@ test('the import client rejects when its queue drops an operation', async () => 
     }
   })
   modules.set('@hcengineering/bitrix', {
-    BitrixClient: class {
-      constructor (_url: string, schedule: (operation: () => Promise<object>) => Promise<unknown>) {
-        schedulers.push(async () => await schedule(async () => ({})))
-      }
-    }
+    BitrixClient: jest.fn((_url: string, schedule: (operation: () => Promise<object>) => Promise<unknown>): void => {
+      schedulers.push(async () => await schedule(async () => ({})))
+    })
   })
   modules.set('@hcengineering/platform', { getEmbeddedLabel: (label: string) => label })
   modules.set('@hcengineering/presentation', {
