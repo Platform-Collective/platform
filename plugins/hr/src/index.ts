@@ -13,8 +13,8 @@
 // limitations under the License.
 //
 
-import type { Contact, Employee } from '@hcengineering/contact'
-import type { Arr, AttachedDoc, Class, Doc, Markup, Mixin, Ref, Type } from '@hcengineering/core'
+import type { AvatarInfo, AvatarType, Contact, Employee } from '@hcengineering/contact'
+import type { Arr, AttachedDoc, Blob, Class, Doc, Markup, Mixin, Ref, Type } from '@hcengineering/core'
 import { NotificationType } from '@hcengineering/notification'
 import type { Asset, IntlString, Plugin } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
@@ -27,7 +27,9 @@ export interface Department extends Doc {
   name: string
   description: string
   parent?: Ref<Department>
-  avatar?: string | null
+  avatar?: Ref<Blob> | null
+  avatarType?: AvatarType
+  avatarProps?: AvatarInfo['avatarProps']
   teamLead: Ref<Employee> | null
   attachments?: number
   comments?: number
