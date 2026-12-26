@@ -233,6 +233,7 @@
     "TimeSpendReportDate": "Fecha",
     "TimeSpendReportValue": "Tiempo empleado",
     "TimeSpendReportValueTooltip": "Tiempo empleado en horas",
+    "TimeSpendReportValuePlaceholder": "p. ej. 1h 30m",
     "TimeSpendReportDescription": "Descripción",
     "StartTimer": "Iniciar temporizador",
     "StopTimer": "Detener temporizador",

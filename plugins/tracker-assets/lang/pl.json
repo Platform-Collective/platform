@@ -243,6 +243,7 @@
     "TimeSpendReportDate": "Data",
     "TimeSpendReportValue": "Poświęcony czas",
     "TimeSpendReportValueTooltip": "Poświęcony czas (w godzinach)",
+    "TimeSpendReportValuePlaceholder": "np. 1h 30m",
     "TimeSpendReportDescription": "Opis",
     "StartTimer": "Uruchom licznik",
     "StopTimer": "Zatrzymaj licznik",

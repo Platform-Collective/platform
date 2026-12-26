@@ -83,16 +83,22 @@ jest.mock(
     EditBox: mockComponent(`
     <script>
       export let value
-      export let format
+      export let placeholder
     </script>
-    {#if format === 'number'}
-      <input data-testid="time-report-value" type="number" bind:value />
+    {#if placeholder === 'Value placeholder'}
+      <input data-testid="time-report-value" type="text" bind:value on:input />
     {:else}
       <input data-testid="time-report-description" type="text" bind:value />
     {/if}
   `),
     Label: mockComponent('<span></span>'),
-    NotificationSeverity: { Info: 'info', Error: 'error' }
+    NotificationSeverity: { Info: 'info', Error: 'error' },
+    themeStore: {
+      subscribe: (run: (value: { language: string }) => void) => {
+        run({ language: 'en' })
+        return () => {}
+      }
+    }
   }),
   { virtual: true }
 )
@@ -103,6 +109,7 @@ jest.mock('../../../../plugin', () => {
     string: {
       TimeSpendReportAdd: 'Add',
       TimeSpendReportValue: 'Value',
+      TimeSpendReportValuePlaceholder: 'Value placeholder',
       TimeSpendReportDescription: 'Description',
       TimeReportAlreadySaved: 'Already saved',
       TimeReportSaveFailed: 'Save failed',

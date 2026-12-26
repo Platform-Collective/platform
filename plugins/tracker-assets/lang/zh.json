@@ -246,6 +246,7 @@
     "TimeSpendReportDate": "日期",
     "TimeSpendReportValue": "花费时间",
     "TimeSpendReportValueTooltip": "花费时间（小时）",
+    "TimeSpendReportValuePlaceholder": "例如 1h 30m",
     "TimeSpendReportDescription": "描述",
     "StartTimer": "开始计时",
     "StopTimer": "停止计时",

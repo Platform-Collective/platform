@@ -236,6 +236,7 @@
     "TimeSpendReportDate": "Datum",
     "TimeSpendReportValue": "Strávený čas",
     "TimeSpendReportValueTooltip": "Strávený čas v hodinách",
+    "TimeSpendReportValuePlaceholder": "např. 1h 30m",
     "TimeSpendReportDescription": "Popis",
     "StartTimer": "Spustit časovač",
     "StopTimer": "Zastavit časovač",
