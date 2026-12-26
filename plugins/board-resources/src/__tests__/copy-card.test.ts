@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { readFileSync } from 'fs'
-import { join } from 'path'
-import { runInNewContext } from 'vm'
 import { compile, preprocess } from 'svelte/compiler'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
+const { readFileSync } = jest.requireActual<{ readFileSync: (filename: string, encoding: 'utf8') => string }>('node:fs')
+const { runInNewContext } = jest.requireActual<{
+  runInNewContext: (source: string, context: Record<string, unknown>) => unknown
+}>('node:vm')
+
 it('creates a card with the new sequence number and the source card kind', async () => {
-  const filename = join(__dirname, '../components/popups/CopyCard.svelte')
+  const filename = 'src/components/popups/CopyCard.svelte'
   const processed = await preprocess(readFileSync(filename, 'utf8'), {
     script: ({ content }) => ({
       code: transpileModule(content, {
