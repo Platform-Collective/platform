@@ -25,14 +25,16 @@ interface Issue {
 const issue: Issue = { _id: 'issue-1', _class: 'issue', status: 'todo' }
 const backlogIssue: Issue = { _id: 'issue-2', _class: 'issue', status: 'backlog' }
 
-function pendingWrite (): { response: Promise<object>, complete: () => void } {
+function pendingWrite (): { response: Promise<object>, complete: () => void, fail: (error: Error) => void } {
   let complete = (): void => {}
-  const response = new Promise<object>((resolve) => {
+  let fail = (_error: Error): void => {}
+  const response = new Promise<object>((resolve, reject) => {
     complete = () => {
       resolve({})
     }
+    fail = reject
   })
-  return { response, complete }
+  return { response, complete, fail }
 }
 
 let list: SvelteComponent | undefined
@@ -42,21 +44,34 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function mountList (update: (doc: Issue, changes: Partial<Issue>) => Promise<object>): Promise<ComponentRuntime> {
+type Write = (doc: Issue, changes: Partial<Issue>) => Promise<object>
+
+interface MountOptions {
+  strictUpdate?: Write
+  setPlatformStatus?: (error: unknown) => void
+  ordered?: boolean
+}
+
+async function mountList (update: Write, options: MountOptions = {}): Promise<ComponentRuntime> {
   const runtime = componentRuntime()
   const { evaluate, modules } = runtime
   const fixture = (name: string, code: string): unknown => evaluate(code, resolve(source, `${name}.svelte`)).default
   const empty = fixture('empty-fixture', '')
   const slot = fixture('slot-fixture', '<slot />')
   const rows = [issue, backlogIssue]
+  if (options.ordered === true) rows.push({ _id: 'issue-3', _class: 'issue', status: 'todo' })
   modules.set('@hcengineering/core', {
     Hierarchy: { mixinOrClass: (doc: Issue) => doc._class },
     shouldShowArchived: () => false
   })
   modules.set('@hcengineering/analytics', { Analytics: { handleError: jest.fn() } })
-  modules.set('@hcengineering/platform', { setPlatformStatus: jest.fn(), unknownError: (error: unknown) => error })
+  modules.set('@hcengineering/platform', {
+    setPlatformStatus: options.setPlatformStatus ?? jest.fn(),
+    unknownError: (error: unknown) => error
+  })
   modules.set('@hcengineering/presentation', {
     getClient: () => ({ update, findAll: async () => [issue], getHierarchy: () => ({}) }),
+    getClientWithTxErrors: () => ({ update: options.strictUpdate ?? update }),
     createQuery: () => {
       let subscribedStatus: string | undefined
       return {
@@ -71,7 +86,7 @@ async function mountList (update: (doc: Issue, changes: Partial<Issue>) => Promi
       }
     }
   })
-  modules.set('@hcengineering/task', {})
+  modules.set('@hcengineering/task', { makeRank: () => 'new-rank' })
   modules.set('@hcengineering/ui', {
     default: { string: {} },
     Button: empty,
@@ -97,7 +112,7 @@ async function mountList (update: (doc: Issue, changes: Partial<Issue>) => Promi
   modules.set(resolve(source, 'components/list/ListItem.svelte'), {
     default: fixture(
       'row-fixture',
-      '<script>export let docObject; export let dragHidden;</script><div data-issue={docObject._id} hidden={dragHidden} on:dragstart />'
+      '<script>export let docObject; export let dragHidden;</script><div data-issue={docObject._id} hidden={dragHidden} on:dragstart on:dragover />'
     )
   })
   modules.set('fixture-data', {
@@ -107,12 +122,13 @@ async function mountList (update: (doc: Issue, changes: Partial<Issue>) => Promi
         await run()
       }
     },
-    listProvider: {}
+    listProvider: {},
+    viewOptions: { groupBy: ['status'], orderBy: options.ordered === true ? ['rank'] : undefined }
   })
   const Fixture = evaluate(
     `<script>
       import ListCategory from './components/list/ListCategory.svelte'
-      import { rows, limiter, listProvider } from 'fixture-data'
+      import { rows, limiter, listProvider, viewOptions } from 'fixture-data'
       let dragItem = {}
       let listDiv
     </script>
@@ -124,7 +140,7 @@ async function mountList (update: (doc: Issue, changes: Partial<Issue>) => Promi
             _class="issue" groupByKey="status" level={0} disableHeader
             groupPersistKey={category} newObjectProps={() => ({})}
             itemProj={rows.filter((row) => row.status === category)} docKeys={{ status: category }}
-            viewOptions={{ groupBy: ['status'] }} itemModels={new Map([['issue', []]])}
+            {viewOptions} itemModels={new Map([['issue', []]])}
             selectedObjectIds={[]} resultQuery={{}} resultOptions={{}}
           />
         </section>
@@ -153,15 +169,24 @@ async function drag (runtime: ComponentRuntime, from: string, to: string): Promi
   const sourceRow = row(from)
   const target = group(to)
   const dataTransfer = { dropEffect: 'move', effectAllowed: 'move' }
-  const fire = (node: HTMLElement, type: string): void => {
+  const fire = (node: HTMLElement, type: string, offsetY = 0): void => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true })
-    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+    Object.defineProperties(event, {
+      dataTransfer: { value: dataTransfer },
+      offsetY: { value: offsetY }
+    })
     node.dispatchEvent(event)
   }
   fire(sourceRow, 'dragstart')
   await runtime.tick()
-  fire(sourceRow, 'dragleave')
-  fire(target, 'dragenter')
+  if (from === to) {
+    const next = target.querySelector<HTMLElement>('[data-issue="issue-3"]')
+    if (next === null) throw new Error('Missing second row for reordering')
+    fire(next, 'dragover', 1)
+  } else {
+    fire(sourceRow, 'dragleave')
+    fire(target, 'dragenter')
+  }
   await runtime.tick()
   fire(target, 'drop')
   fire(sourceRow, 'dragend')
@@ -186,4 +211,37 @@ it('writes the original status when the drop preview is dragged back before the 
     firstWrite.complete()
     await runtime.tick()
   }
+})
+
+it.each([
+  { description: 'the server rejects a group change', to: 'backlog', ordered: false },
+  { description: 'the connection closes during a reorder', to: 'todo', ordered: true }
+])('restores the original position and shows an error when $description', async ({ to, ordered }) => {
+  const error = new Error(ordered ? 'Connection closed' : 'Move rejected')
+  const setPlatformStatus = jest.fn()
+  const pending = pendingWrite()
+  const strictUpdate = jest.fn().mockReturnValue(pending.response)
+  // The default transaction API resolves to an empty result on failure.
+  const runtime = await mountList(async () => await pending.response.catch(() => ({})), {
+    strictUpdate,
+    setPlatformStatus,
+    ordered
+  })
+  const visibleTodoIds = (): Array<string | null> =>
+    Array.from(group('todo').querySelectorAll('[data-issue]:not([hidden])'), (el) => el.getAttribute('data-issue'))
+
+  await drag(runtime, 'todo', to)
+  if (ordered) {
+    expect(visibleTodoIds()).toEqual(['issue-3', 'issue-1'])
+  } else {
+    expect(row('backlog')).toBeDefined()
+  }
+  pending.fail(error)
+  await pending.response.catch(() => {})
+  await runtime.tick()
+
+  expect(visibleTodoIds()).toEqual(ordered ? ['issue-1', 'issue-3'] : ['issue-1'])
+  expect(group('backlog').querySelector('[data-issue="issue-1"]')).toBeNull()
+  expect(setPlatformStatus).toHaveBeenCalledTimes(1)
+  expect(setPlatformStatus).toHaveBeenCalledWith(error)
 })
