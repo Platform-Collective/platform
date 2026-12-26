@@ -16,6 +16,7 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { Ref } from '@hcengineering/core'
+  import { PlatformError, Severity, Status } from '@hcengineering/platform'
   import { Card, SpaceSelector, createQuery, getClient } from '@hcengineering/presentation'
   import { Component, Issue, Milestone, Project } from '@hcengineering/tracker'
   import ui, { Button, IconForward, Label, Spinner, Toggle, tooltip } from '@hcengineering/ui'
@@ -27,6 +28,7 @@
   import {
     ComponentToUpdate,
     IssueToUpdate,
+    collectIssueMove,
     collectIssues,
     moveIssueToSpace,
     validateIssueMoveAssignees
@@ -36,7 +38,14 @@
   import PriorityEditor from './PriorityEditor.svelte'
   import TitlePresenter from './TitlePresenter.svelte'
   import ComponentMovePresenter from './move/ComponentMovePresenter.svelte'
+  import MilestoneMovePresenter from './move/MilestoneMovePresenter.svelte'
   import SelectReplacement from './move/SelectReplacement.svelte'
+  import {
+    getMilestoneMoveUpdate,
+    getMissingMoveReplacements,
+    type IssueMilestoneChoices,
+    type MilestoneChoices
+  } from './move/replacement'
 
   export let selected: Issue | Issue[]
   $: docs = Array.isArray(selected) ? selected : [selected]
@@ -67,17 +76,13 @@
 
   let processing = false
 
-  async function createMissingComponent(c: Ref<Component>): Promise<void> {
+  async function createMissingComponent(c: Ref<Component>, project: Project): Promise<void> {
     const cur = $componentStore.get(c)
-    const components = $componentStore.filter((it) => it.space === targetProject?._id)
-    if (
-      cur === undefined ||
-      targetProject === undefined ||
-      components.find((c) => c.label === cur.label) !== undefined
-    ) {
+    const components = $componentStore.filter((it) => it.space === project._id)
+    if (cur === undefined || components.find((c) => c.label === cur.label) !== undefined) {
       return
     }
-    await client.createDoc(cur._class, targetProject._id, {
+    await client.createDoc(cur._class, project._id, {
       label: cur.label,
       attachments: 0,
       description: cur.description,
@@ -86,34 +91,97 @@
     })
   }
 
+  /** The milestone in the target project, or null, for every issue that has a milestone. */
+  async function resolveMilestones(
+    issues: Issue[],
+    project: Project,
+    choices: MilestoneChoices,
+    issueChoices: IssueMilestoneChoices
+  ): Promise<Map<Ref<Issue>, Ref<Milestone> | null>> {
+    const result = new Map<Ref<Issue>, Ref<Milestone> | null>()
+    const references = Array.from(new Set(issues.flatMap((it) => it.milestone ?? [])))
+    if (references.length === 0) return result
+    const [target, sources] = await Promise.all([
+      client.findAll(tracker.class.Milestone, { space: project._id }),
+      client.findAll(tracker.class.Milestone, { _id: { $in: references } })
+    ])
+    const current = [...target, ...sources.filter((it) => it.space !== project._id)]
+    for (const issue of issues) {
+      if (issue.milestone == null) continue
+      const manual = issueChoices[issue._id]
+      const choice = manual?.source === issue.milestone ? manual.value : choices[issue.milestone]
+      const update = getMilestoneMoveUpdate(current, issue.milestone, project._id, choice)
+      if (update === undefined) {
+        throw new PlatformError(new Status(Severity.ERROR, tracker.string.SelectReplacement, {}))
+      }
+      result.set(issue._id, update.milestone)
+    }
+    return result
+  }
+
+  /** Show the issues that are about to be moved and prepare their attributes. */
+  function refreshIssues(issues: Issue[], project: Project): void {
+    const shown = new Map(toMove.map((it) => [it._id, it]))
+    for (const issue of issues) {
+      // A replacement chosen for another component no longer applies.
+      if (shown.get(issue._id)?.component !== issue.component) issueToUpdate.delete(issue._id)
+    }
+    toMove = issues
+    if (keepOriginalAttribytes) {
+      setOriginalAttributes()
+    } else {
+      setReplacementAttributres(project)
+    }
+  }
+
   const moveAll = async () => {
-    if (targetProject === undefined) {
+    // The dialog stays reactive while the move is prepared, so work on what was confirmed.
+    const project = targetProject
+    if (project === undefined) {
       return
     }
+    const milestoneChoices = { ...milestoneToUpdate }
+    const issueChoices = { ...issueMilestoneChoices }
     processing = true
     try {
-      validateIssueMoveAssignees(targetProject, toMove, issueToUpdate)
-      for (const issue of toMove) {
-        const upd = issueToUpdate.get(issue._id) ?? {}
+      const collected = await collectIssueMove(client, docs)
+      refreshIssues(collected.issues, project)
+      const componentChoices = { ...componentToUpdate }
+      const updates = new Map(collected.issues.map((it) => [it._id, { ...issueToUpdate.get(it._id) }]))
+      validateIssueMoveAssignees(project, collected.issues, updates)
+      const newMilestones = await resolveMilestones(collected.issues, project, milestoneChoices, issueChoices)
+      if (space !== project._id) {
+        throw new PlatformError(new Status(Severity.ERROR, tracker.string.MoveIssuesFailed, {}))
+      }
+      for (const issue of collected.issues) {
+        const upd: IssueToUpdate = updates.get(issue._id) ?? {}
+
+        // A parent that stays behind is dropped, one that moves along is kept.
+        if (issue.attachedTo !== tracker.ids.NoParent && !updates.has(issue.attachedTo)) {
+          upd.attachedTo = tracker.ids.NoParent
+          upd.attachedToClass = tracker.class.Issue
+        }
 
         if (issue.component !== undefined && issue.component !== null) {
           if (!upd.useComponent) {
-            const newComponent = componentToUpdate[issue.component]
+            const newComponent = componentChoices[issue.component]
             if (newComponent !== undefined) {
               if (newComponent.create) {
-                await createMissingComponent(newComponent.ref)
+                await createMissingComponent(newComponent.ref, project)
               }
               upd.component = newComponent.ref
             }
           } else if (upd.createComponent) {
-            await createMissingComponent(issue.component)
+            await createMissingComponent(issue.component, project)
           }
         }
 
-        issueToUpdate.set(issue._id, upd)
+        const milestone = newMilestones.get(issue._id)
+        if (milestone !== undefined) upd.milestone = milestone
+        updates.set(issue._id, upd)
       }
 
-      await moveIssueToSpace(client, docs, targetProject, issueToUpdate)
+      await moveIssueToSpace(client, docs, project, updates, collected)
       dispatch('close')
     } finally {
       processing = false
@@ -125,6 +193,18 @@
 
   let issueToUpdate = new Map<Ref<Issue>, IssueToUpdate>()
   let componentToUpdate: Record<Ref<Component>, ComponentToUpdate | undefined> = {}
+  let milestoneToUpdate: MilestoneChoices = {}
+  let issueMilestoneChoices: IssueMilestoneChoices = {}
+
+  // The choices are milestones of the selected project.
+  $: if (space !== undefined) {
+    resetMilestoneChoices()
+  }
+
+  function resetMilestoneChoices(): void {
+    milestoneToUpdate = {}
+    issueMilestoneChoices = {}
+  }
 
   $: targetSpaceQuery.query(tracker.class.Project, { _id: space }, (res) => {
     ;[targetProject] = res
@@ -160,9 +240,53 @@
   $: milestoneQuery.query(tracker.class.Milestone, {}, (res) => {
     milestones = res
   })
+  $: if (targetProject !== undefined) {
+    const projectId = targetProject._id
+    const available = new Set(milestones.filter((it) => it.space === projectId).map((it) => it._id))
+    let changed = false
+    for (const [source, choice] of Object.entries(milestoneToUpdate)) {
+      if (choice != null && !available.has(choice)) {
+        delete milestoneToUpdate[source as Ref<Milestone>]
+        changed = true
+      }
+    }
+    for (const [issue, choice] of Object.entries(issueMilestoneChoices)) {
+      if (choice?.value != null && !available.has(choice.value)) {
+        delete issueMilestoneChoices[issue as Ref<Issue>]
+        changed = true
+      }
+    }
+    if (changed) {
+      milestoneToUpdate = { ...milestoneToUpdate }
+      issueMilestoneChoices = { ...issueMilestoneChoices }
+    }
+  }
+  $: missingMilestones =
+    targetProject !== undefined
+      ? getMissingMoveReplacements(
+          toMove.flatMap((it) => it.milestone ?? []),
+          milestones,
+          targetProject._id
+        )
+      : []
 
   let keepOriginalAttribytes: boolean = false
   let showManageAttributes: boolean = false
+  let canMove = false
+  $: {
+    const project = targetProject
+    canMove =
+      !loading &&
+      project !== undefined &&
+      project._id === space &&
+      docs[0]?.space !== space &&
+      toMove.every((issue) => {
+        if (issue.milestone == null) return true
+        const manual = issueMilestoneChoices[issue._id]
+        const choice = manual?.source === issue.milestone ? manual.value : milestoneToUpdate[issue.milestone]
+        return getMilestoneMoveUpdate(milestones, issue.milestone, project._id, choice) !== undefined
+      })
+  }
   $: isManageAttributesAvailable = issueToUpdate.size > 0 && docs[0]?.space !== targetProject?._id
 
   function setOriginalAttributes() {
@@ -209,21 +333,6 @@
         }
       }
 
-      if (issue.milestone != null) {
-        const currentMilestone = milestones.find((it) => it._id === issue.milestone)
-        if (currentMilestone !== undefined) {
-          if (upd.milestone === undefined) {
-            upd.milestone = milestones.find(
-              (it) => it.space === currentSpace?._id && it.label === currentMilestone.label
-            )?._id
-          }
-        }
-      }
-
-      if (issue.attachedTo !== tracker.ids.NoParent && toMove.find((it) => it._id === issue.attachedTo) === undefined) {
-        upd.attachedTo = tracker.ids.NoParent
-        upd.attachedToClass = tracker.class.Issue
-      }
       issueToUpdate.set(issue._id, upd)
     }
   }
@@ -235,7 +344,8 @@
   label={showManageAttributes ? tracker.string.ManageAttributes : tracker.string.MoveIssues}
   okLabel={view.string.Move}
   okAction={moveAll}
-  canSave={docs[0]?.space !== targetProject?._id}
+  canSave={canMove}
+  clearActionError={(status) => status.code === tracker.string.SelectReplacement}
   onCancel={() => dispatch('close')}
   backAction={() => {
     showManageAttributes = !showManageAttributes
@@ -248,7 +358,9 @@
   hideAttachments
   numberOfBlocks={showManageAttributes
     ? toMove.length
-    : targetProject !== undefined && !keepOriginalAttribytes && docs[0]?.space !== targetProject?._id
+    : targetProject !== undefined &&
+        (!keepOriginalAttribytes || missingMilestones.length > 0) &&
+        docs[0]?.space !== targetProject?._id
       ? 1
       : 0}
   on:changeContent
@@ -290,6 +402,7 @@
           size={'large'}
           component={ProjectPresenter}
           defaultIcon={tracker.icon.Home}
+          readonly={processing}
         />
         <Button
           label={tracker.string.ManageAttributes}
@@ -311,8 +424,17 @@
 
   <svelte:fragment slot="blocks" let:block>
     {#if !showManageAttributes}
-      {#if targetProject !== undefined && !keepOriginalAttribytes}
-        <SelectReplacement {components} {targetProject} issues={toMove} bind:componentToUpdate />
+      {#if targetProject !== undefined}
+        <SelectReplacement
+          {components}
+          {milestones}
+          {targetProject}
+          issues={toMove}
+          showComponents={!keepOriginalAttribytes}
+          disabled={processing}
+          bind:componentToUpdate
+          bind:milestoneToUpdate
+        />
       {/if}
     {:else if toMove.length > 0 && targetProject}
       {@const issue = toMove[block]}
@@ -321,17 +443,28 @@
       {@const targetComponent = components.find(
         (it) => it.space === targetProject?._id && it.label === originalComponent?.label
       )}
+      {@const milestoneMissing = missingMilestones.some((it) => it.ref === issue.milestone)}
       {#key keepOriginalAttribytes}
-        {#if issue.space !== targetProject._id && upd.component !== undefined}
+        {#if issue.space !== targetProject._id && (upd.component !== undefined || milestoneMissing)}
           <div class="flex-row-center min-h-9 gap-1-5 content-color">
             <PriorityEditor value={issue} isEditable={false} kind={'list'} size={'small'} shouldShowLabel={false} />
             <IssuePresenter value={issue} disabled kind={'list'} />
             <TitlePresenter disabled value={issue} showParent={false} maxWidth={'7.5rem'} />
           </div>
-          {#if targetComponent === undefined}
+          {#if upd.component !== undefined && targetComponent === undefined}
             {#key upd.component}
-              <ComponentMovePresenter {issue} bind:issueToUpdate {targetProject} {components} />
+              <ComponentMovePresenter {issue} bind:issueToUpdate {targetProject} {components} disabled={processing} />
             {/key}
+          {/if}
+          {#if milestoneMissing && issue.milestone != null}
+            <MilestoneMovePresenter
+              {issue}
+              bind:issueMilestoneChoices
+              fallback={milestoneToUpdate[issue.milestone]}
+              {targetProject}
+              {milestones}
+              disabled={processing}
+            />
           {/if}
         {/if}
       {/key}
@@ -347,7 +480,7 @@
       }}
     >
       <Toggle
-        disabled={!isManageAttributesAvailable}
+        disabled={!isManageAttributesAvailable || processing}
         on:change={() => {
           keepOriginalAttribytes = !keepOriginalAttribytes
           if (!keepOriginalAttribytes) {

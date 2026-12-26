@@ -120,8 +120,10 @@ function renderMove (
       })
     },
     '../../moveMapping': {},
+    './move/replacement': { getMissingMoveReplacements: () => [], getMilestoneMoveUpdate: jest.fn() },
     '../../utils': {
       collectIssues: async () => [],
+      collectIssueMove: async () => ({ documents: [], issues: [] }),
       moveIssueToSpace: jest.fn(async () => {
         if (moveError !== undefined) throw moveError
       }),

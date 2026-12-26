@@ -2,8 +2,10 @@
 
 import type { Person } from '@hcengineering/contact'
 import core, { type Doc, type Ref, type TxOperations } from '@hcengineering/core'
-import tracker, { type Issue, type Project } from '@hcengineering/tracker'
-import { collectIssues, moveIssueToSpace } from '../utils'
+import tracker, { type Issue, type Milestone, type Project } from '@hcengineering/tracker'
+import * as utils from '../utils'
+
+const { collectIssues, moveIssueToSpace } = utils
 
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: jest.fn(),
@@ -94,6 +96,26 @@ describe('moveIssueToSpace assignment requirements', () => {
     expect(commit).toHaveBeenCalledTimes(1)
   })
 
+  it('moves milestones into a project that requires an assignee without touching the dates', async () => {
+    const assignedChild: Issue = { ...child, assignee: 'employee' as Ref<Person>, startDate: 1000, dueDate: 2000 }
+    const { client, update, commit } = setup({ [parent._id]: [assignedChild] })
+    const milestone = 'target-milestone' as Ref<Milestone>
+    const updates = new Map<Ref<Issue>, { milestone: Ref<Milestone> | null }>([
+      [parent._id, { milestone: null }],
+      [assignedChild._id, { milestone }]
+    ])
+
+    await moveIssueToSpace(client, [parent], project, updates)
+
+    expect(update).toHaveBeenCalledWith(parent, expect.objectContaining({ space: project._id, milestone: null }))
+    expect(update).toHaveBeenCalledWith(assignedChild, expect.objectContaining({ space: project._id, milestone }))
+    for (const [, operations] of update.mock.calls) {
+      expect(operations).not.toHaveProperty('startDate')
+      expect(operations).not.toHaveProperty('dueDate')
+    }
+    expect(commit).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['missing', legacyProject],
     ['false', optionalProject]
@@ -167,5 +189,40 @@ describe('moveIssueToSpace assignment requirements', () => {
     expect(updateDoc).toHaveBeenCalledTimes(2)
     expect(update.mock.calls.map(([doc]) => doc._id)).toEqual([assignedChild._id, parent._id])
     expect(commit).toHaveBeenCalledTimes(1)
+  })
+})
+
+it('moves the collected issues without reading them again', async () => {
+  const { client, findAll, update } = setup()
+  const assignedChild: Issue = { ...child, assignee: 'employee' as Ref<Person> }
+  const issues = [assignedChild, parent]
+
+  await moveIssueToSpace(client, [parent], project, new Map(), { documents: issues, issues })
+
+  expect(findAll).not.toHaveBeenCalled()
+  expect(update.mock.calls.map(([doc]) => doc._id)).toEqual([assignedChild._id, parent._id])
+})
+
+describe('collectIssueMove', () => {
+  it('returns the stored state of the selected issues', async () => {
+    const { client, findAll } = setup()
+    const stored = { ...parent, milestone: 'new-milestone' }
+    findAll.mockImplementation(async (_class: unknown, query: { _id?: unknown }) =>
+      query._id === undefined ? [] : [stored]
+    )
+
+    expect((await utils.collectIssueMove(client, [parent])).issues).toEqual([stored])
+  })
+
+  it.each([
+    ['removed', []],
+    ['moved', [{ ...parent, space: 'elsewhere' }]]
+  ])('rejects a selected issue that was %s', async (_name, stored) => {
+    const { client, findAll } = setup()
+    findAll.mockResolvedValue(stored)
+
+    await expect(utils.collectIssueMove(client, [parent])).rejects.toMatchObject({
+      status: { code: 'tracker:string:MoveIssuesFailed' }
+    })
   })
 })
