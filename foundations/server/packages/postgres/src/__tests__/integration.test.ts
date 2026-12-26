@@ -31,6 +31,7 @@ import core, {
   SortingOrder,
   type Space,
   TxFactory,
+  type TxUpdateDoc,
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
@@ -2034,6 +2035,26 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
       }
     })
 
+    it('applies repeated IDs in a bulk request in order', async () => {
+      const ctx = new MeasureMetricsContext('duplicate-bulk-test', {})
+      const first = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+        name: 'first',
+        description: 'initial'
+      })
+      const other = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+        name: 'other',
+        description: 'initial'
+      })
+      const factory = new TxFactory(core.account.System)
+      const update = (id: Ref<Task>, description: string): TxUpdateDoc<Task> =>
+        factory.createTxUpdateDoc(taskPlugin.class.Task, '' as Ref<Space>, id, { description })
+
+      await serverStorage.tx(ctx, update(first, 'first'), update(other, 'other'), update(first, 'second'))
+      const stored = await client.findAll<Task>(taskPlugin.class.Task, { _id: { $in: [first, other] } })
+      expect(stored.find((task) => task._id === first)?.description).toBe('second')
+      expect(stored.find((task) => task._id === other)?.description).toBe('other')
+    })
+
     // A third session holds one gate row per writer until both writes are waiting. Upload can deadlock
     // on the shared rows; bulk updates can wait behind each other when they lock rows in the same order.
     it.each(['bulk update', 'upload'])(
@@ -2111,7 +2132,11 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
           expect({ gate1: description(gate1), gate2: description(gate2) }).toEqual({ gate1: 'first', gate2: 'second' })
           // Committed row events expose missing or duplicate writes even when final values are overwritten.
           const commits = await sql`SELECT id, description FROM retry_audit`
-          expect(commits.map(({ id, description }) => [id, description]).sort()).toEqual(
+          expect(
+            commits
+              .map(({ id, description }) => [id, description])
+              .sort((a, b) => a.join(':').localeCompare(b.join(':')))
+          ).toEqual(
             [
               [a, 'first'],
               [b, 'first'],
@@ -2119,7 +2144,7 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
               [a, 'second'],
               [b, 'second'],
               [gate2, 'second']
-            ].sort()
+            ].sort((a, b) => a.join(':').localeCompare(b.join(':')))
           )
           // Each write is atomic: the last one determines both shared rows.
           expect(description(a)).toBe(description(b))

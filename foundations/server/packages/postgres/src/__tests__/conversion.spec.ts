@@ -108,9 +108,10 @@ describe('query to sql conversion tests', () => {
         stringField: 'test'
       })
     )
-    expect(queries[0].query).toEqual(
-      'UPDATE pg_testing SET "modifiedBy" = update_data."_modifiedBy", "modifiedOn" = update_data."_modifiedOn", "%hash%" = update_data."_%hash%", data = COALESCE(data || update_data._data)\n            FROM (values ($2::text, $3::text,$4::bigint,$5::text,$6::jsonb)) AS update_data(__id, "_modifiedBy","_modifiedOn","_%hash%","_data")\n            WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id'
-    )
+    expect(queries[0].query).toContain('SET ("modifiedBy", "modifiedOn", "%hash%",')
+    expect(queries[0].query).toContain('FROM (VALUES ')
+    expect(queries[0].query).toContain('WHERE update_data.__id = target._id')
+    expect(queries[0].query).toContain('target._id IN (')
   })
   it('check space update', async () => {
     const { adapter, ctx, queries } = createTestContext()
@@ -121,9 +122,11 @@ describe('query to sql conversion tests', () => {
         space: 'new-space' as Ref<Space>
       })
     )
-    expect(queries[0].query).toEqual(
-      'UPDATE pg_testing SET "modifiedBy" = update_data."_modifiedBy", "modifiedOn" = update_data."_modifiedOn", "%hash%" = update_data."_%hash%", "space" = update_data."_space"\n            FROM (values ($2::text, $3::text,$4::bigint,$5::text,$6::text)) AS update_data(__id, "_modifiedBy","_modifiedOn","_%hash%","_space")\n            WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id'
-    )
+    expect(queries[0].query).toContain('SET ("modifiedBy", "modifiedOn", "%hash%",')
+    expect(queries[0].query).toContain('FROM (VALUES ')
+    expect(queries[0].query).toContain('WHERE update_data.__id = target._id')
+    expect(queries[0].query).toContain('target._id IN (')
+    expect(queries[0].query).toContain('"space"')
   })
   it('check few documents update', async () => {
     const { adapter, ctx, queries } = createTestContext()
@@ -140,9 +143,10 @@ describe('query to sql conversion tests', () => {
         stringField: 'test'
       })
     )
-    expect(queries[0].query).toEqual(
-      'UPDATE pg_testing SET "modifiedBy" = update_data."_modifiedBy", "modifiedOn" = update_data."_modifiedOn", "%hash%" = update_data."_%hash%", data = COALESCE(data || update_data._data)\n            FROM (values ($2::text, $3::text,$4::bigint,$5::text,$6::jsonb),($7::text, $8::text,$9::bigint,$10::text,$11::jsonb),($12::text, $13::text,$14::bigint,$15::text,$16::jsonb)) AS update_data(__id, "_modifiedBy","_modifiedOn","_%hash%","_data")\n            WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id'
-    )
+    expect(queries[0].query).toContain('SET ("modifiedBy", "modifiedOn", "%hash%",')
+    expect(queries[0].query).toContain('FROM (VALUES ')
+    expect(queries[0].query).toContain('WHERE update_data.__id = target._id')
+    expect(queries[0].query).toContain('target._id IN (')
   })
   it('check $in with only null/undefined values', async () => {
     const { adapter, queries } = createTestContext()

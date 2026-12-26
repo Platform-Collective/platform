@@ -1922,6 +1922,8 @@ function hasOperator (operations: DocumentUpdate<Doc>): boolean {
 const initRateLimit = new RateLimiter(1)
 
 export class PostgresAdapter extends PostgresAdapterBase {
+  private isCockroachDB = false
+
   async init (
     ctx: MeasureContext,
     contextVars: Record<string, any>,
@@ -1936,6 +1938,8 @@ export class PostgresAdapter extends PostgresAdapterBase {
     await initRateLimit.exec(async () => {
       await createTables(ctx, this.client.raw(), url, resultDomains)
     })
+    const [server] = await this.client.execute('SELECT version() AS version')
+    this.isCockroachDB = String(server?.version).startsWith('CockroachDB')
     this._helper.domains = new Set(resultDomains as Domain[])
   }
 
@@ -2209,16 +2213,30 @@ export class PostgresAdapter extends PostgresAdapterBase {
         const part = groupedOps.slice(i, i + 200)
         let idx = 1
         const indexes: string[] = []
+        const ids: string[] = []
         const params: any[] = [this.workspaceId]
         for (const op of part) {
+          const id = `$${++idx}::${schema._id.type ?? 'text'}`
+          ids.push(id)
           indexes.push(
-            `($${++idx}::${schema._id.type ?? 'text'}, ${op.fields.map((it) => (it === 'data' ? `$${++idx}::jsonb` : `$${++idx}::${schema[it].type ?? 'text'}`)).join(',')})`
+            `(${id}, ${op.fields.map((it) => (it === 'data' ? `$${++idx}::jsonb` : `$${++idx}::${schema[it].type ?? 'text'}`)).join(',')})`
           )
           params.push(op.objectId, ...op.params)
         }
-        const query = `UPDATE ${translateDomain(domain)} SET ${part[0].fields.map((it) => (it === 'data' ? 'data = COALESCE(data || update_data._data)' : `"${it}" = update_data."_${it}"`)).join(', ')}
-            FROM (values ${indexes.join(',')}) AS update_data(__id, ${part[0].fields.map((it) => `"_${it}"`).join(',')})
+        const fields = part[0].fields
+        // PostgreSQL 18.0 and 18.1 can silently skip rows when VALUES is joined by UPDATE.
+        // CockroachDB needs the join for large concurrent batches.
+        const query = this.isCockroachDB
+          ? `UPDATE ${translateDomain(domain)} SET ${fields.map((it) => (it === 'data' ? 'data = COALESCE(data || update_data._data)' : `"${it}" = update_data."_${it}"`)).join(', ')}
+            FROM (VALUES ${indexes.join(',')}) AS update_data(__id, ${fields.map((it) => `"_${it}"`).join(',')})
             WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id`
+          : `UPDATE ${translateDomain(domain)} AS target
+            SET (${fields.map((it) => `"${it}"`).join(', ')}) = (
+              SELECT ${fields.map((it) => (it === 'data' ? 'COALESCE(target.data || update_data._data)' : `update_data."_${it}"`)).join(', ')}
+              FROM (VALUES ${indexes.join(',')}) AS update_data(__id, ${fields.map((it) => `"_${it}"`).join(',')})
+              WHERE update_data.__id = target._id
+            )
+            WHERE target."workspaceId" = $1::uuid AND target._id IN (${ids.join(', ')})`
         result.push({ query, params })
       }
     }
