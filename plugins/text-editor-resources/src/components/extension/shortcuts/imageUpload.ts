@@ -56,6 +56,17 @@ function getBinding (state: EditorState): ProsemirrorBinding | undefined {
   return syncState?.binding
 }
 
+function resolveRemoteAnchor (binding: ProsemirrorBinding, relative: RelativePosition): number | null {
+  try {
+    const absolute = createAbsolutePositionFromRelativePosition(relative, binding.doc)
+    if (absolute === null || absolute.type._item?.deleted === true) return null
+    return relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
+  } catch {
+    // A peer can remove the container while the upload is pending.
+    return null
+  }
+}
+
 function canInsertInline (tr: Transaction, position: number): boolean {
   if (position < 0 || position > tr.doc.content.size) return false
   const $position = tr.doc.resolve(position)
@@ -110,10 +121,14 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
       relativeAnchors.clear()
       if (binding.type.length === 0) return
       for (const { id, position, assoc } of inlineImageKey.getState(view.state) ?? []) {
-        const relative = absolutePositionToRelativePosition(position, binding.type, binding.mapping)
-        const absolute = createAbsolutePositionFromRelativePosition(relative, binding.doc)
-        if (absolute !== null) {
-          relativeAnchors.set(id, createRelativePositionFromTypeIndex(absolute.type, absolute.index, assoc))
+        try {
+          const relative = absolutePositionToRelativePosition(position, binding.type, binding.mapping)
+          const absolute = createAbsolutePositionFromRelativePosition(relative, binding.doc)
+          if (absolute !== null) {
+            relativeAnchors.set(id, createRelativePositionFromTypeIndex(absolute.type, absolute.index, assoc))
+          }
+        } catch {
+          // Keep the locally mapped position until the collaboration binding can resolve it.
         }
       }
     }
@@ -250,7 +265,11 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
             if (!tr.docChanged && update === undefined) return anchors
             const sync = tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean, isUndoRedoOperation?: boolean } | undefined
             const binding = sync?.isChangeOrigin === true ? getBinding(oldState) : undefined
-            const undone = sync?.isUndoRedoOperation === true ? getChangedRange(tr.doc, oldState.doc) : null
+            const undone =
+              sync?.isUndoRedoOperation === true &&
+              (tr.doc.content.size !== oldState.doc.content.size || tr.doc.textContent !== oldState.doc.textContent)
+                ? getChangedRange(tr.doc, oldState.doc)
+                : null
             const finished = anchors.find(({ id }) => id === update?.finish)
             const mapped: InlineImageAnchor[] = []
             for (const anchor of anchors) {
@@ -262,7 +281,7 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
                 if (undone !== null && anchor.position >= undone.from && anchor.position <= undone.to) continue
                 const relative = relativeAnchors.get(anchor.id)
                 position = relative !== undefined
-                  ? relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
+                  ? resolveRemoteAnchor(binding, relative)
                   : (oldState.doc.textContent === '' ? anchor.position : null)
               } else {
                 // If adjacent images share an anchor, keep their original order as each upload completes.
