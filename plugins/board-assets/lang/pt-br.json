@@ -101,7 +101,7 @@
     "DeleteChecklist": "Apagar lista de verificação",
     "DeleteChecklistConfirm": "Apagar uma lista de verificação é permanente e não há forma de a recuperar.",
     "ConvertToCard": "Converter para cartão",
-    "ConfigLabel": "Quadro",
+    "ConfigLabel": "Quadros",
     "ConfigDescription": "Extensão para gerir quadros Kanban."
   }
 }

@@ -300,7 +300,7 @@
     "DeleteDocumentCategoryPermission": "Dokumentenkategorie löschen",
     "DeleteDocumentCategoryDescription": "Gewährt Benutzern die Möglichkeit, eine Dokumentenkategorie zu löschen",
     "ConfigLabel": "Kontrollierte Dokumente",
-    "ConfigDescription": "Erweiterung zur Verwaltung kontrollierter Dokumente",
+    "ConfigDescription": "Kontrollierte Dokumente verwalten.",
 
     "Transfer": "Übertragung",
     "TransferWarning": "Einige Teammitglieder können dieses Dokument nach dieser Aktion möglicherweise nicht mehr anzeigen oder bearbeiten.",

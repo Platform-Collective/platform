@@ -101,7 +101,7 @@
     "DeleteChecklist": "Eliminar lista de verificación",
     "DeleteChecklistConfirm": "Eliminar una lista de verificación es permanente y no se puede recuperar.",
     "ConvertToCard": "Convertir a tarjeta",
-    "ConfigLabel": "Tablero",
+    "ConfigLabel": "Tableros",
     "ConfigDescription": "Extensión para gestionar tableros Kanban."
   }
 }
