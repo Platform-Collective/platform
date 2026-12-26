@@ -243,15 +243,17 @@
     { ...categoryQueryOptions, limit: 1000 }
   )
 
-  $: if (sortReady && fastDocs.length === 1000 && queryNoLookup.$search == null) {
-    docsQuerySlow.query(
-      _class,
-      queryNoLookup,
-      (res) => {
-        slowDocs = res
-      },
-      categoryQueryOptions
-    )
+  $: if (fastDocs.length === 1000 && queryNoLookup.$search == null) {
+    if (sortReady) {
+      docsQuerySlow.query(
+        _class,
+        queryNoLookup,
+        (res) => {
+          slowDocs = res
+        },
+        categoryQueryOptions
+      )
+    }
   } else {
     slowDocs = []
   }
