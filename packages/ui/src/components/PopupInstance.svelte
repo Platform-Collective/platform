@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { deviceOptionsStore as deviceInfo, resizeObserver, testing, checkAdaptiveMatching } from '..'
   import { CompAndProps, fitPopupElement, pin } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupAlignment, PopupOptions, PopupPositionElement } from '../types'
@@ -36,9 +36,10 @@
   // So special update callback should be used.
   let initialProps: Record<string, any> = props
 
-  $: popup.update = (props) => {
+  function updateProps(props: Record<string, unknown>): void {
     initialProps = Object.assign(initialProps, props)
   }
+  $: popup.update = updateProps
   const WINDOW_PADDING = 1
   const ALLOW_ANIMATION = false // Fullsize animation
 
@@ -255,6 +256,15 @@
     }
   }
 
+  onDestroy(() => {
+    const trigger = popup.trigger
+    if (componentInstance?.restoreFocusOnClose !== true || trigger == null) return
+    // A close callback or a replacement popup may have already claimed focus.
+    queueMicrotask(() => {
+      if (trigger.isConnected && document.activeElement === document.body) trigger.focus()
+    })
+  })
+
   onMount(() => {
     windowSize.width = $deviceInfo.docWidth
     windowSize.height = $deviceInfo.docHeight
@@ -314,6 +324,7 @@
     on:update={(ev) => {
       _update(ev.detail)
     }}
+    on:dismiss={escapeClose}
     on:close={(ev) => {
       _close(ev?.detail)
     }}

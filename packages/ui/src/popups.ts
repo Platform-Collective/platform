@@ -22,6 +22,7 @@ export interface CompAndProps {
   is: AnySvelteComponent | ComponentType
   props: any
   element?: PopupAlignment
+  trigger?: HTMLElement
   onClose?: (result: any) => void
   onUpdate?: (result: any) => void
   close: () => void
@@ -90,7 +91,7 @@ function wrapPopupCallback (
 
   return (result) => {
     void Promise.resolve()
-      .then(() => callback(result))
+      .then((): void | Promise<void> => callback(result))
       .catch((err) => {
         Analytics.handleError(err)
         console.error(err)
@@ -137,6 +138,7 @@ export function showPopup (
     id,
     props,
     element: _element,
+    trigger: anchor,
     onClose: wrapPopupCallback(onClose),
     onUpdate: wrapPopupCallback(onUpdate),
     close: closePopupOp,

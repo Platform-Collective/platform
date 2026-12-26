@@ -15,20 +15,21 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { Contact, getCurrentEmployee, getFieldSearch, Person } from '@hcengineering/contact'
-  import { DocumentQuery, FindOptions, getObjectValue, Ref } from '@hcengineering/core'
-  import type { Asset, IntlString } from '@hcengineering/platform'
+  import { DocumentQuery, FindOptions, FindResult, getObjectValue, Ref } from '@hcengineering/core'
+  import { translateCB, type Asset, type IntlString } from '@hcengineering/platform'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
-  import {
+  import { themeStore } from '@hcengineering/theme'
+  import ui, {
     AnySvelteComponent,
+    Button,
     EditWithIcon,
-    FocusHandler,
     Icon,
     IconCheck,
     IconSearch,
     Label,
     ListView,
     Spinner,
-    createFocusManager,
+    checkAdaptiveMatching,
     deviceOptionsStore,
     resizeObserver,
     tooltip
@@ -53,46 +54,77 @@
   export let searchField: string = 'name'
   export let icon: Asset | AnySvelteComponent | undefined = undefined
   export let loading = false
+  export const restoreFocusOnClose = true
 
   $: showCategories = categories !== undefined && categories.length > 0
 
+  let dialogLabel = ''
+  $: translateCB(placeholder, placeholderParam ?? {}, $themeStore.language, (text) => {
+    dialogLabel = text
+  })
+
   let search: string = ''
-  let objects: Contact[] = []
-  let queryResult: Contact[] = []
   let contacts: Contact[] = []
+  let dataLoading = true
+  let loadFailed = false
+  let categoriesRun = 0
+  let resultVersion = 0
+  let queryResult: FindResult<Contact> | undefined
+  let activeRequest: { filter: DocumentQuery<Contact>, options: FindOptions<Contact> } | undefined
+  let popupElement: HTMLDivElement
+  let cancelFooter: HTMLDivElement
+  let searchInput: EditWithIcon
+  let selection = 0
+  let list: ListView
 
   // Label of the group each listed person is shown in
   let personGroups = new Map<Ref<Person>, IntlString>()
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: Contact | null | undefined, dismiss: void, changeContent: void }>()
+  const client = getClient()
   const query = createQuery()
+  $: compact = checkAdaptiveMatching($deviceOptionsStore.size, 'sm')
+  $: if (!compact && cancelFooter?.contains(document.activeElement) === true) {
+    searchInput.focus()
+  }
+  $: nameSearch = getFieldSearch(client.getHierarchy(), contact.mixin.Employee, searchField, search)
+  $: watchContacts(
+    {
+      ...(docQuery ?? {}),
+      [searchField]: { $like: nameSearch.like },
+      _id: { ...(typeof docQuery?._id === 'object' ? docQuery._id : {}), $nin: ignoreUsers }
+    },
+    { ...(options ?? {}), limit: 200, sort: { name: 1 }, total: true }
+  )
 
-  $: nameSearch = getFieldSearch(getClient().getHierarchy(), contact.mixin.Employee, searchField, search)
   // True until the query has answered for the current search
   let queryPending = false
-  $: if (
-    query.query<Contact>(
-      contact.mixin.Employee,
-      {
-        ...(docQuery ?? {}),
-        [searchField]: { $like: nameSearch.like },
-        _id: {
-          ...(typeof docQuery?._id === 'object' ? docQuery._id : {}),
-          $nin: ignoreUsers
-        }
-      },
-      (result) => {
-        queryPending = false
-        queryResult = result
-      },
-      { ...(options ?? {}), limit: 200, sort: { name: 1 } }
-    )
-  ) {
-    queryPending = true
+
+  function watchContacts(filter: DocumentQuery<Contact>, options: FindOptions<Contact>): void {
+    const request = { filter, options }
+    const hadFailed = loadFailed || (queryResult?.total ?? 0) < 0
+    if (
+      query.query<Contact>(
+        contact.mixin.Employee,
+        filter,
+        (result) => {
+          if (activeRequest !== request) return
+          resultVersion++
+          queryPending = false
+          queryResult = result
+        },
+        options
+      )
+    ) {
+      activeRequest = request
+      queryPending = true
+      loadFailed = false
+      if (hadFailed) queryResult = undefined
+    }
   }
 
   // Filter outside of the query callback: the live query is not re-run when only the client side part changes
-  $: objects = queryResult.filter((it) => {
+  $: objects = (queryResult ?? []).filter((it) => {
     const value = getObjectValue(searchField, it)
     return nameSearch.matches(value) && (!queryPending || includesText(value, nameSearch.like.slice(1, -1)))
   })
@@ -104,13 +136,8 @@
       .includes(text.toLowerCase())
   }
 
-  let dataLoading = false
-  let selection = 0
-  let list: ListView
-
-  // Only the latest run may publish its groups, an older one can finish later
-  let categoriesRun = 0
   onDestroy(() => {
+    activeRequest = undefined
     categoriesRun++
   })
 
@@ -124,16 +151,37 @@
     keepOrder = true
   }
 
-  $: void updateCategories(objects, categories)
+  $: void updateCategories(queryResult, objects, categories, queryPending)
 
-  async function updateCategories(objects: Contact[], categories: AssigneeCategory[] | undefined): Promise<void> {
+  async function updateCategories(
+    result: FindResult<Contact> | undefined,
+    objects: Contact[],
+    categories: AssigneeCategory[] | undefined,
+    pending: boolean
+  ): Promise<void> {
     const run = ++categoriesRun
+    if (result !== undefined) loadFailed = false
+
+    // Both request paths ask for a total. A negative total therefore signals a failed read.
+    if (result !== undefined && result.total < 0) {
+      showContacts([], [])
+      loadFailed = true
+      dataLoading = false
+      return
+    }
+    if (result === undefined && loadFailed && !pending) {
+      showContacts([], [])
+      dataLoading = false
+      return
+    }
+
     const refs = objects.map((e) => e._id)
     const suggestions: Array<[IntlString, Ref<Person>[]]> = []
 
     // Suggestions can take a while, people matching the search have to be selectable right away
     showContacts(objects, suggestions)
     dataLoading = true
+    if (pending && objects.length === 0) return
     for (const category of categories ?? []) {
       try {
         suggestions.push([category.label, await category.func(refs)])
@@ -143,7 +191,7 @@
       if (run !== categoriesRun) return
     }
     showContacts(objects, suggestions)
-    dataLoading = false
+    dataLoading = pending
   }
 
   function showContacts(objects: Contact[], suggestions: Array<[IntlString, Ref<Person>[]]>): void {
@@ -168,8 +216,11 @@
     }
 
     const highlighted = contacts[selection]?._id
+    const focusedOption = popupElement?.querySelector<HTMLButtonElement>('.menu-item:focus')
+    const focusedId = focusedOption?.dataset.assignee
     personGroups = groups
     contacts = order.flatMap((ref) => byId.get(ref) ?? [])
+    if (focusedId !== undefined && !contacts.some((person) => person._id === focusedId)) searchInput.focus()
 
     // Keep the highlighted person, not the row number
     const index = Math.max(
@@ -184,44 +235,68 @@
     }
   }
 
-  async function handleSelection(evt: Event | undefined, selection: number): Promise<void> {
+  async function retry(): Promise<void> {
+    const request = activeRequest
+    if (request === undefined) return
+    searchInput.focus()
+    const version = resultVersion
+    queryPending = true
+    loadFailed = false
+    queryResult = undefined
+    try {
+      // The live query can still cache the failed result. Bypass that cache for the retry
+      // while keeping the subscription for changes to eligible employees.
+      const result = await client.client.findAll(contact.mixin.Employee, request.filter, request.options)
+      if (request === activeRequest && version === resultVersion) {
+        queryPending = false
+        queryResult = result
+      }
+    } catch (error) {
+      if (request !== activeRequest || version !== resultVersion) return
+      queryPending = false
+      dataLoading = false
+      loadFailed = true
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+    }
+  }
+
+  function handleSelection(index: number): void {
+    if (loading || (queryPending && contacts[index] === undefined)) return
     // null clears the assignee, undefined means "cancelled"
-    const result = resolveAssigneeSelection(contacts[selection], selected, allowDeselect)
-    selected = result?._id
+    const result = resolveAssigneeSelection(contacts[index], selected, allowDeselect)
     dispatch('close', result)
   }
 
   function onKeydown(key: KeyboardEvent): void {
-    if (key.code === 'ArrowUp') {
+    if (key.code === 'Tab') {
+      key.stopPropagation()
+      return
+    }
+    if (key.isComposing || key.keyCode === 229) return
+    const option = key.target instanceof Element ? key.target.closest('button') : null
+    if (option !== null && !option.classList.contains('menu-item')) return
+    if (key.code === 'ArrowUp' || key.code === 'ArrowDown') {
       key.stopPropagation()
       key.preventDefault()
-      list.select(selection - 1)
-    }
-    if (key.code === 'ArrowDown') {
-      key.stopPropagation()
-      key.preventDefault()
-      list.select(selection + 1)
-    }
-    if (key.code === 'Enter') {
+      if (contacts.length === 0) return
+      selection = Math.max(0, Math.min(contacts.length - 1, selection + (key.code === 'ArrowUp' ? -1 : 1)))
+      list.select(selection)
+      if (option !== null) popupElement.querySelectorAll<HTMLButtonElement>('.menu-item')[selection]?.focus()
+    } else if (key.code === 'Enter' && option === null) {
       key.preventDefault()
       key.stopPropagation()
-      // Nobody matches yet, but the search is still running
-      if (queryPending && contacts[selection] === undefined) return
-      handleSelection(key, selection)
+      handleSelection(selection)
     }
-  }
-  const manager = createFocusManager()
-
-  function toAny(obj: any): any {
-    return obj
   }
 </script>
 
-<FocusHandler {manager} />
-
-<!-- svelte-ignore a11y-no-static-element-interactions -->
+<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <div
   class="selectPopup"
+  bind:this={popupElement}
+  class:compact
+  role="dialog"
+  aria-label={dialogLabel}
   class:full-width={width === 'full'}
   class:plainContainer={!shadows}
   class:width-40={width === 'large'}
@@ -232,9 +307,10 @@
 >
   <div class="header">
     <EditWithIcon
+      bind:this={searchInput}
       icon={IconSearch}
-      size={'large'}
-      width={'100%'}
+      size="large"
+      width="100%"
       autoFocus={!$deviceOptionsStore.isMobile}
       bind:value={search}
       {placeholder}
@@ -255,9 +331,7 @@
       >
         <svelte:fragment slot="category" let:item>
           {#if showCategories}
-            {@const obj = toAny(contacts[item])}
-            {@const group = personGroups.get(obj._id)}
-            <!-- {@const cl = hierarchy.getClass(contacts[item]._class)} -->
+            {@const group = personGroups.get(contacts[item]._id)}
             {#if group !== undefined && (item === 0 || personGroups.get(contacts[item - 1]._id) !== group)}
               <!--Category for first item-->
               {#if item > 0}<div class="menu-separator" />{/if}
@@ -272,23 +346,28 @@
         <svelte:fragment slot="item" let:item>
           {@const obj = contacts[item]}
           <button
-            class="menu-item withList no-focus w-full"
+            type="button"
+            class="menu-item withList w-full"
             class:selected={obj._id === selected}
-            on:click={() => {
-              handleSelection(undefined, item)
+            aria-pressed={obj._id === selected}
+            data-assignee={obj._id}
+            disabled={loading}
+            on:focus={() => {
+              selection = item
             }}
+            on:click={() => handleSelection(item)}
           >
             <div class="flex-grow clear-mins">
-              <UserInfo size={'smaller'} value={obj} {icon} />
+              <UserInfo size="smaller" value={obj} {icon} wrap={compact} />
             </div>
             {#if allowDeselect && selected}
               {#if loading && obj._id === selected}
-                <Spinner size={'small'} />
+                <Spinner size="small" />
               {:else}
                 <div class="check">
                   {#if obj._id === selected}
                     <div use:tooltip={{ label: titleDeselect ?? presentation.string.Deselect }}>
-                      <Icon icon={IconCheck} size={'small'} />
+                      <Icon icon={IconCheck} size="small" />
                     </div>
                   {/if}
                 </div>
@@ -299,10 +378,58 @@
       </ListView>
     </div>
   </div>
-  <div class="menu-space" />
+  {#if loadFailed}
+    <div class="footer" role="alert">
+      <Label label={contact.string.AssigneeLoadFailed} />
+      <Button label={contact.string.RetryAssigneeLoad} on:click={retry} />
+    </div>
+  {/if}
+  {#if compact}
+    <div class="footer" bind:this={cancelFooter}>
+      <Button label={ui.string.Cancel} disabled={loading} on:click={() => dispatch('dismiss')} />
+    </div>
+  {:else}
+    <div class="menu-space" />
+  {/if}
 </div>
 
 <style lang="scss">
+  .selectPopup {
+    min-height: 0;
+
+    &.compact {
+      max-height: min(22rem, 80dvh);
+      min-width: 0;
+      max-width: min(17rem, calc(100vw - 2rem));
+
+      &.width-40 {
+        width: min(40rem, calc(100vw - 2rem)) !important;
+      }
+
+      :global(input) {
+        font-size: 16px;
+      }
+
+      :global(button) {
+        min-height: 44px;
+      }
+
+      .menu-item {
+        height: auto;
+      }
+    }
+  }
+
+  .menu-item:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  .footer {
+    flex-shrink: 0;
+    padding: 0.5rem;
+  }
+
   .plainContainer {
     color: var(--caption-color);
     background-color: var(--theme-bg-color);

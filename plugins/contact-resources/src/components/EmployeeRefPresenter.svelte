@@ -8,7 +8,7 @@
   export let value: Ref<Employee> | Ref<Employee>[] | null | undefined
   export let kind: ButtonKind = 'link'
   export let tooltipLabels: PersonLabelTooltip | undefined = undefined
-  export let onChange: ((value: Ref<Employee>) => void) | undefined = undefined
+  export let onChange: ((value: Ref<Employee> | null) => void) | undefined = undefined
   export let colorInherit: boolean = false
   export let accent: boolean = false
   export let inline: boolean = false
@@ -21,7 +21,7 @@
 
 {#if Array.isArray(value)}
   <div class="inline-content">
-    {#each value as employee}
+    {#each value as employee, index (index)}
       <EmployeeAttributePresenter
         value={employee}
         {kind}

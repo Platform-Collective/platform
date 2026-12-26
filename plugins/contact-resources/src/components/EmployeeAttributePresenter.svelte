@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Employee } from '@hcengineering/contact'
+  import { Employee, Person } from '@hcengineering/contact'
   import core, { AccountUuid, AnyAttribute, DocumentQuery, notEmpty, Ref, Space } from '@hcengineering/core'
   import { ButtonKind, IconSize } from '@hcengineering/ui'
   import { employeeRefByAccountUuidStore, PersonLabelTooltip } from '..'
@@ -12,7 +12,7 @@
   export let value: Ref<Employee> | null | undefined
   export let kind: ButtonKind = 'link'
   export let tooltipLabels: PersonLabelTooltip | undefined = undefined
-  export let onChange: ((value: Ref<Employee>) => void) | undefined = undefined
+  export let onChange: ((value: Ref<Employee> | null) => void) | undefined = undefined
   export let colorInherit: boolean = false
   export let accent: boolean = false
   export let inline: boolean = false
@@ -32,6 +32,10 @@
       return value
     }
     return employee
+  }
+
+  function handleAssigneeChange(event: CustomEvent<Ref<Person> | null>): void {
+    onChange?.(event.detail as Ref<Employee> | null)
   }
 
   let query: DocumentQuery<Employee> = {
@@ -85,14 +89,14 @@
     label={contact.string.Employee}
     {readonly}
     {value}
-    size={'medium'}
-    kind={'link'}
+    size="medium"
+    kind="link"
     docQuery={query}
     showNavigate={false}
-    justify={'left'}
+    justify="left"
     {shouldShowName}
     {avatarSize}
-    on:change={({ detail }) => onChange?.(detail)}
+    on:change={handleAssigneeChange}
     on:accent-color
   />
 {:else}

@@ -174,6 +174,12 @@
 
   let activeAction: Action | undefined
 
+  async function closeAction(): Promise<void> {
+    activeAction = undefined
+    await tick()
+    textHTML?.focus()
+  }
+
   function getPopupValue(action: Action, focus: FocusSelection, selection: SelectionStore): Doc | Doc[] | undefined {
     const docs = getSelection(focus, selection)
     return action.input === 'focus' ? normalizeActionContext(docs) : docs
@@ -223,6 +229,8 @@
   }
 
   function onKeydown(key: KeyboardEvent): void {
+    if (activeAction?.actionPopup !== undefined) return
+
     if (key.code === 'ArrowUp') {
       key.stopPropagation()
       key.preventDefault()
@@ -362,9 +370,7 @@
             label={ui.string.Back}
             kind={'ghost'}
             size={'small'}
-            on:click={() => {
-              activeAction = undefined
-            }}
+            on:click={closeAction}
             width={'fit-content'}
           />
         </div>
@@ -381,11 +387,7 @@
         size: 'medium',
         embedded: true
       }}
-      on:close={async () => {
-        activeAction = undefined
-        await tick()
-        textHTML?.focus()
-      }}
+      on:close={closeAction}
     />
   {:else}
     <div class="header actionsHeader">
