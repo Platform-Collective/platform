@@ -29,6 +29,8 @@ const rawLocation = writable(route('A'))
 const tabIdStore = writable(active._id)
 const tabsStore = writable([active, background])
 const languageStore = writable('en')
+const commit = jest.fn(async () => {})
+const diffUpdate = jest.fn(async () => {})
 const getTabDataByLocation = jest.fn(async (location: Location) => {
   const page = location.path[3]
   return { label: page, icon: `${page}-icon` }
@@ -43,8 +45,8 @@ jest.mock('@hcengineering/platform', () => ({
 jest.mock('@hcengineering/presentation', () => ({
   ComponentExtensions: jest.requireActual('./SlotStub.svelte').default,
   getClient: () => ({
-    apply: () => ({ commit: jest.fn().mockResolvedValue(undefined) }),
-    diffUpdate: jest.fn().mockResolvedValue(undefined)
+    apply: () => ({ commit }),
+    diffUpdate
   }),
   reduceCalls: jest.requireActual<{ reduceCalls: typeof reduceCalls }>('@hcengineering/core').reduceCalls
 }))
@@ -101,6 +103,8 @@ function expectTab (target: HTMLElement, label: string, icon: string): void {
 
 beforeEach(() => {
   getTabDataByLocation.mockClear()
+  commit.mockClear()
+  diffUpdate.mockClear()
   rawLocation.set(route('A'))
   tabIdStore.set(active._id)
   languageStore.set('en')
@@ -166,4 +170,21 @@ test('ignores a stale result and resolves the latest route and language after a 
   latest.resolve({ label: 'C', icon: 'C-icon' })
   await flush()
   expectTab(target, 'C (de)', 'C-icon')
+})
+
+test('does not persist a delayed title after switching workspaces', async () => {
+  const title = Promise.withResolvers<{ label: string, icon: string }>()
+  getTabDataByLocation.mockReturnValueOnce(title.promise)
+  render(active)
+  await flush()
+
+  tabIdStore.set(background._id)
+  rawLocation.set({ path: ['workbench', 'other-workspace', 'tracker', 'Saved'] })
+  await flush()
+  diffUpdate.mockClear()
+
+  title.resolve({ label: 'A', icon: 'A-icon' })
+  await flush()
+
+  expect(diffUpdate).not.toHaveBeenCalledWith(active, { name: 'A' })
 })
