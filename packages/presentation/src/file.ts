@@ -14,7 +14,13 @@
 // limitations under the License.
 //
 
-import { type Blob as PlatformBlob, type BlobMetadata, concatLink, type Ref, type WorkspaceUuid } from '@hcengineering/core'
+import {
+  type Blob as PlatformBlob,
+  type BlobMetadata,
+  concatLink,
+  type Ref,
+  type WorkspaceUuid
+} from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import { type FileStorage, createFileStorage as createStorageClient } from '@hcengineering/storage-client'
 import { v4 as uuid } from 'uuid'
@@ -174,13 +180,13 @@ export interface UploadedFile {
 }
 
 /** @public */
-export async function uploadFile (file: File, uuid?: Ref<PlatformBlob>): Promise<UploadedFile>
+export async function uploadFile(file: File, uuid?: Ref<PlatformBlob>): Promise<UploadedFile>
 /**
  * Upload under a fresh ID. Return true from claim once the upload may be referenced, including after an ambiguous write.
  * A declined or failed claim leaves the unpublished upload eligible for deletion.
  * @public
  */
-export async function uploadFile (
+export async function uploadFile(
   file: File,
   uuid: undefined,
   claim: (upload: UploadedFile) => Promise<boolean>

@@ -80,10 +80,10 @@
   $: draftKey = objectId ? `${objectId}_attachments` : undefined
 
   const dispatch = createEventDispatcher<{
-    attach: { action: 'saved'; value: number }
+    attach: { action: 'saved', value: number }
     attached: Ref<Attachment>
     detached: Ref<Attachment>
-    attachments: { size: number; values: true | Map<Ref<Attachment>, Attachment> }
+    attachments: { size: number, values: true | Map<Ref<Attachment>, Attachment> }
   }>()
 
   export function focus(): void {

@@ -148,10 +148,15 @@ test('finishes a Drive-style upload without hashing its contents', async () => {
   jest.useFakeTimers()
   jest.mocked(generateFileId).mockReturnValueOnce('batch').mockReturnValueOnce('file-id')
   const storeFile = jest.fn<ReturnType<StorageUpload>, Parameters<StorageUpload>>(async () => {})
-  mockStorage(storeFile, jest.fn(async () => {}))
+  mockStorage(
+    storeFile,
+    jest.fn(async () => {})
+  )
   const file = new File(['content'], 'file.txt', { type: 'text/plain' })
   const onFileUploaded = jest.fn(async () => {})
-  const { calculateContentSha256 } = jest.requireMock<{ calculateContentSha256: jest.Mock }>('@hcengineering/presentation')
+  const { calculateContentSha256 } = jest.requireMock<{ calculateContentSha256: jest.Mock }>(
+    '@hcengineering/presentation'
+  )
 
   try {
     await uploadFiles([file], { onFileUploaded })
