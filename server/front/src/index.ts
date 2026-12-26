@@ -256,18 +256,22 @@ async function getFile (
 
 /**
  * @public
- * @param port -
  */
 export function resolveBrandingPathname (rawUrl: string | undefined): string | undefined {
   if (rawUrl === undefined || rawUrl.trim() === '') return undefined
   try {
-    return new URL(rawUrl.trim(), 'http://localhost').pathname.toLowerCase()
+    const pathname = new URL(rawUrl.trim(), 'http://localhost').pathname.toLowerCase()
+    return pathname === '/' ? undefined : pathname
   } catch (error) {
     console.error('Invalid branding URL.', getSafeErrorDetails(error))
     return undefined
   }
 }
 
+/**
+ * @public
+ * @param port -
+ */
 export function start (
   ctx: MeasureContext,
   config: {
