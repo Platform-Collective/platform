@@ -21,7 +21,7 @@ import textEditor from '@hcengineering/text-editor'
 import { getEventPositionElement, SelectPopup, showPopup } from '@hcengineering/ui'
 import { type Editor, mergeAttributes, nodeInputRule } from '@tiptap/core'
 import { type Node, type ResolvedPos } from '@tiptap/pm/model'
-import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state'
+import { type EditorState, NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import {
   CursorSource,
   getToolbarCursor,
@@ -115,6 +115,26 @@ export const ImageExtension = ImageNode.extend<ImageOptions>({
         }
       })
     ]
+  },
+
+  addKeyboardShortcuts () {
+    return {
+      End: () => {
+        const { state, view } = this.editor
+        const { selection } = state
+        if (
+          !(selection instanceof NodeSelection) ||
+          selection.node.type !== this.type ||
+          !selection.$to.parent.isTextblock
+        ) {
+          return false
+        }
+
+        // Some browsers leave the image selected on End, so typing would replace it.
+        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, selection.$to.end())).scrollIntoView())
+        return true
+      }
+    }
   },
 
   addProseMirrorPlugins () {
@@ -260,7 +280,6 @@ function ImageToolbarPlugin (): Plugin {
   })
 }
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface ImageToolbarCursorProps {}
 
 function resolveCursorChildNode ($pos?: ResolvedPos): { node: Node | null, index: number, offset: number } | null {
