@@ -28,7 +28,9 @@ const backlogIssue: Issue = { _id: 'issue-2', _class: 'issue', status: 'backlog'
 function pendingWrite (): { response: Promise<object>, complete: () => void } {
   let complete = (): void => {}
   const response = new Promise<object>((resolve) => {
-    complete = () => resolve({})
+    complete = () => {
+      resolve({})
+    }
   })
   return { response, complete }
 }
@@ -100,7 +102,11 @@ async function mountList (update: (doc: Issue, changes: Partial<Issue>) => Promi
   })
   modules.set('fixture-data', {
     rows,
-    limiter: { add: async (run: () => Promise<void>) => await run() },
+    limiter: {
+      add: async (run: () => Promise<void>) => {
+        await run()
+      }
+    },
     listProvider: {}
   })
   const Fixture = evaluate(
