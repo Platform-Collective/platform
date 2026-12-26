@@ -28,7 +28,7 @@
     Space
   } from '@hcengineering/core'
   import { IntlString, setPlatformStatus, unknownError } from '@hcengineering/platform'
-  import { createQuery, getClient } from '@hcengineering/presentation'
+  import { createQuery, getClient, getClientWithTxErrors } from '@hcengineering/presentation'
   import { DocWithRank, makeRank } from '@hcengineering/task'
   import ui, {
     AnyComponent,
@@ -330,12 +330,22 @@
       } catch {}
     }
     const previewId = dragPreviewId
-    const revert = dragItem.revert
-    dragItem.completing = drop(update)
-    void dragItem.completing.catch((error) => {
-      items = rollbackCategoryDrop(items, previewId, revert)
-      if (dragPreviewId === previewId) dragPreviewId = undefined
-      dragItemIndex = undefined
+    const drag = dragItem
+    const revert = drag.revert
+    const completion = drop(update)
+    dragItem.completing = completion
+    const preview = previewId === undefined ? undefined : items.find((item) => item._id === previewId)
+    void completion.catch((error) => {
+      // A live query may already have replaced the optimistic row while the write was pending.
+      if (preview !== undefined && items.includes(preview) && dragSourceId !== previewId) {
+        items = rollbackCategoryDrop(items, previewId, revert)
+      } else {
+        revert?.()
+      }
+      if (dragItem === drag) {
+        if (dragPreviewId === previewId) dragPreviewId = undefined
+        dragItemIndex = undefined
+      }
       Analytics.handleError(error)
       void setPlatformStatus(unknownError(error))
     })
@@ -360,7 +370,7 @@
                 // A new drag can pick up this preview before the live query supplies the updated row.
                 items = items.map((item) => (item._id === doc._id ? { ...item, ...update } : item))
               }
-              await client.update(doc, update)
+              await getClientWithTxErrors().update(doc, update)
             }
           } else {
             dragItem.revert?.()
@@ -458,17 +468,22 @@
     ev.target?.addEventListener('dragend', (e) => dragEndListener(e, i))
     dragSourceId = docObject._id
     dragHiddenId = undefined
-    dragItem = {
+    const sourceItems = items
+    const sourceOrder = byRank ? [...items] : undefined
+    const drag = {
       doc: docObject,
-      revert: () => {
+      revert: (): void => {
+        if (dragItem !== drag) return
         dragHiddenId = undefined
-        const d = items.find((it) => it._id === docObject._id)
-        if (d === undefined) {
+        if (sourceOrder !== undefined && items === sourceItems) {
+          items = sourceOrder
+        } else if (!items.some((item) => item._id === docObject._id)) {
           items.splice(i, 0, docObject)
           items = items
         }
       }
     }
+    dragItem = drag
     dragItemIndex = i
     listenForWindowDragEnd()
     dispatch('dragstart', {
