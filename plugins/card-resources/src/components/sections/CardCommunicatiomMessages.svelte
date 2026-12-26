@@ -15,7 +15,7 @@
 
 <script lang="ts">
   import { Card } from '@hcengineering/card'
-  import { MessagesSection } from '@hcengineering/communication-resources'
+  import { MessagesSection, type MessageTarget } from '@hcengineering/communication-resources'
   import { NotificationContext } from '@hcengineering/communication-types'
 
   export let doc: Card
@@ -26,6 +26,7 @@
   export let isContextLoaded: boolean = false
   export let active: boolean = false
   export let isDefault: boolean = false
+  export let messageTarget: MessageTarget | undefined = undefined
   export let onRenderTopChange: (active: boolean) => void
 
   let messagesSection: MessagesSection | undefined
@@ -33,6 +34,10 @@
   // Expose scrolling/editing helpers so the parent TOC component can control this section.
   export function scrollDown(): void {
     messagesSection?.scrollDown()
+  }
+
+  export function scrollToEnd(): void {
+    messagesSection?.scrollToEnd()
   }
 
   export function canScrollDown(): boolean {
@@ -54,6 +59,7 @@
   {contentDiv}
   {active}
   {isDefault}
+  target={messageTarget}
   on:top-loaded={() => {
     onRenderTopChange(true)
   }}

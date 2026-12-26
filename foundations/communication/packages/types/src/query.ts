@@ -36,6 +36,9 @@ export interface Window<T> {
   hasNextPage: () => boolean
 
   hasPrevPage: () => boolean
+
+  /** The first page could not be loaded, so the result is empty and incomplete. */
+  hasError: () => boolean
 }
 
 interface FindParams {

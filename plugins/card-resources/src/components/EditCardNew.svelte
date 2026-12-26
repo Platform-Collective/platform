@@ -16,6 +16,7 @@
 -->
 <script lang="ts">
   import { Card } from '@hcengineering/card'
+  import type { MessageTarget } from '@hcengineering/communication-resources'
   import { NotificationContext } from '@hcengineering/communication-types'
   import { Ref, WithLookup } from '@hcengineering/core'
   import presence from '@hcengineering/presence'
@@ -62,6 +63,7 @@
   export let readonly: boolean = false
   export let embedded: boolean = false
   export let allowClose: boolean = true
+  export let messageTarget: MessageTarget | undefined = undefined
 
   const DROPDOWN_POINT = 1024
   const NO_PARENTS_POINT = 800
@@ -222,7 +224,7 @@
     on:close
   >
     <div class="main-content clear-mins">
-      <EditCardNewContent {_id} {doc} readonly={_readonly} {context} {isContextLoaded} />
+      <EditCardNewContent {_id} {doc} readonly={_readonly} {context} {isContextLoaded} {messageTarget} />
     </div>
 
     <svelte:fragment slot="beforeTitle">

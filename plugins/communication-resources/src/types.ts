@@ -15,7 +15,12 @@
 
 import { type IntlString } from '@hcengineering/platform'
 import { type TextEditorHandler } from '@hcengineering/text-editor'
-import { type LinkPreviewParams, type BlobParams, type AppletType } from '@hcengineering/communication-types'
+import {
+  type LinkPreviewParams,
+  type BlobParams,
+  type AppletType,
+  type MessageID
+} from '@hcengineering/communication-types'
 import type { Markup, Ref } from '@hcengineering/core'
 import type { IconComponent } from '@hcengineering/ui'
 import { type Applet } from '@hcengineering/communication'
@@ -44,6 +49,13 @@ export interface AppletDraft {
   mimeType: AppletType
   appletId: Ref<Applet>
   params: Record<string, any>
+}
+
+/** A linked message to scroll to. A new request number scrolls to the same message again. */
+export interface MessageTarget {
+  id: MessageID
+  date: Date
+  request: number
 }
 
 export type LinkPreviewDraft = LinkPreviewParams

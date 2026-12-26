@@ -36,6 +36,7 @@
   import MessagesGroupPresenter from './message/MessagesGroupPresenter.svelte'
   import MessagesLoading from './message/MessagesLoading.svelte'
   import { messageEditingStore } from '../stores'
+  import type { MessageTarget } from '../types'
 
   export let card: Card
   export let context: NotificationContext | undefined = undefined
@@ -43,6 +44,8 @@
   export let scrollDiv: HTMLDivElement
   export let contentDiv: HTMLDivElement
   export let position: 'start' | 'end'
+  // Set by the owner until the message was shown or is no longer wanted.
+  export let target: MessageTarget | undefined = undefined
 
   const dispatch = createEventDispatcher()
   const me = getCurrentAccount()
@@ -71,9 +74,12 @@
   let isPageLoading = false
   let shouldScrollToNew = false
   let atBottom = false
+  // New messages keep the end in view. Off after opening a linked message until the user scrolls to the end.
+  let isFollowingEnd = true
   let restore: { scrollHeight: number } | undefined = undefined
 
   let prevPosition: 'start' | 'end' = position
+  let prevRequest = target?.request
   let isTopLoaded: boolean | null = null
   let isTailLoaded = false
 
@@ -82,11 +88,16 @@
 
   const limit = $deviceInfo.isMobile ? 20 : 50
   let queryDef = getBaseQuery()
+  let failedQuery: MessageQueryParams | undefined = undefined
 
-  export function scrollDown(): void {
+  export function scrollToEnd(): void {
     shouldScrollToEnd = true
     position = 'end'
     reinit(position, true)
+  }
+
+  export function scrollDown(): void {
+    scrollToEnd()
     readAllReactions()
   }
 
@@ -106,10 +117,16 @@
   $: translation = $translationStore
 
   $: reinit(position)
+  $: openTarget(target)
 
   $: query.query(
     queryDef,
     (res: Window<Message>) => {
+      if (res.hasError()) {
+        if (target !== undefined) reportTarget(target, false)
+        return
+      }
+
       if (shouldRestoreScrollTop) {
         restore = {
           scrollHeight: scrollDiv.scrollHeight
@@ -120,9 +137,16 @@
       messages = queryDef.order === SortingOrder.Ascending ? res.getResult() : res.getResult().reverse()
 
       if (messages.length < limit && res.hasNextPage()) {
-        void window.loadNextPage()
+        fillPage(res.loadNextPage())
       } else if (messages.length < limit && res.hasPrevPage()) {
-        void window.loadPrevPage()
+        fillPage(res.loadPrevPage())
+      }
+
+      // Load a page before the linked message as well, so that there is something to scroll up to.
+      const isContextMissing =
+        target !== undefined && messages.length >= limit && messages[0].created >= target.date && res.hasPrevPage()
+      if (isContextMissing) {
+        fillPage(res.loadPrevPage())
       }
 
       if (isTopLoaded !== true && !window.hasPrevPage()) {
@@ -136,7 +160,7 @@
       isTailLoaded = !window.hasNextPage()
 
       groups = groupMessagesByDay(messages)
-      isLoading = messages.length < limit && (res.hasNextPage() || res.hasPrevPage())
+      isLoading = isContextMissing || (messages.length < limit && (res.hasNextPage() || res.hasPrevPage()))
 
       void onMessagesReceive(messages)
     },
@@ -178,6 +202,10 @@
         if (!isScrollInitialized) return
         const diff = node.clientHeight - prev
         prev = node.clientHeight
+        if (!isFollowingEnd) {
+          updateOffsets()
+          return
+        }
         if (diff < 0 || window?.hasNextPage()) return
 
         if (atBottom || bottomOffset - diff < 30) {
@@ -205,22 +233,90 @@
     if (position === 'start' && isTopLoaded) return
 
     if (position === 'end' && isTailLoaded) {
+      isFollowingEnd = true
       scrollToBottom(true)
+      updateOffsets()
     } else {
-      window = undefined
-      isPageLoading = false
-      isTailLoaded = false
-      isTopLoaded = null
-      restore = undefined
-      messages = []
-      groups = []
-      isLoading = true
-      isScrollInitialized = false
-      queryDef = getBaseQuery()
+      reload()
     }
   }
 
+  function reload(): void {
+    window = undefined
+    isPageLoading = false
+    isTailLoaded = false
+    isTopLoaded = null
+    restore = undefined
+    shouldRestoreScrollTop = false
+    shouldScrollToNew = false
+    atBottom = false
+    isFollowingEnd = true
+    messages = []
+    groups = []
+    isLoading = true
+    isScrollInitialized = false
+    // An equal query is ignored while it is active, but the emptied list needs its result again.
+    query.unsubscribe()
+    queryDef = getBaseQuery()
+  }
+
+  // Without the additional page the loaded messages are still usable.
+  function fillPage(page: Promise<void>): void {
+    const requestedQuery = queryDef
+    page.catch((err) => {
+      console.error(err)
+      failedQuery = requestedQuery
+    })
+  }
+
+  function reportTarget(target: MessageTarget, shown: boolean): void {
+    dispatch('action', { id: 'messageTarget', request: target.request, shown })
+  }
+
+  function openTarget(target: MessageTarget | undefined): void {
+    if (target?.request === prevRequest) return
+    prevRequest = target?.request
+
+    if (target === undefined) {
+      // Keep the messages around a shown target, otherwise replace the page that was loaded for it.
+      if (!isScrollInitialized) reload()
+    } else if (!isScrollInitialized || !showTarget(target)) {
+      reload()
+    }
+  }
+
+  function findMessageElement(id: MessageTarget['id']): HTMLElement | undefined {
+    // Merged activity messages are rendered as the first one of them.
+    for (let i = messages.findIndex((it) => it.id === id); i >= 0; i--) {
+      const element = contentDiv.querySelector<HTMLElement>(`[id="${messages[i].id}"]`)
+      if (element != null) return element
+    }
+  }
+
+  function showTarget(target: MessageTarget): boolean {
+    const element = findMessageElement(target.id)
+    if (element === undefined) return false
+
+    isFollowingEnd = false
+    scrollToWithOffset(scrollDiv, element, 80)
+    updateOffsets()
+    element.animate([{}, { backgroundColor: 'var(--global-ui-hover-highlight-BackgroundColor)' }, {}], {
+      duration: 3000,
+      easing: 'ease-in-out'
+    })
+    reportTarget(target, true)
+    return true
+  }
+
   function getBaseQuery(): MessageQueryParams {
+    if (target !== undefined) {
+      return {
+        cardId: card._id,
+        order: SortingOrder.Ascending,
+        limit,
+        from: target.date
+      }
+    }
     if (position === 'start') {
       return {
         cardId: card._id,
@@ -249,6 +345,12 @@
     return Math.floor(scrollDiv.scrollTop - contentDiv.offsetTop)
   }
 
+  function updateOffsets(): void {
+    bottomOffset = getBottomOffset()
+    topOffset = getTopOffset()
+    updateShouldScrollToNew()
+  }
+
   function updateShouldScrollToNew(): void {
     if (window === undefined || window.hasNextPage()) {
       shouldScrollToNew = false
@@ -256,7 +358,7 @@
       return
     }
 
-    shouldScrollToNew = bottomOffset <= scrollToNewThreshold
+    shouldScrollToNew = isFollowingEnd && bottomOffset <= scrollToNewThreshold
     atBottom = bottomOffset < 10
   }
 
@@ -289,7 +391,10 @@
       atBottom = false
       shouldRestoreScrollTop = true
       await window.loadPrevPage()
+    } catch (err) {
+      console.error(err)
     } finally {
+      shouldRestoreScrollTop = false
       isPageLoading = false
     }
   }
@@ -303,6 +408,8 @@
       shouldScrollToNew = false
       atBottom = false
       await window.loadNextPage()
+    } catch (err) {
+      console.error(err)
     } finally {
       isPageLoading = false
     }
@@ -330,10 +437,14 @@
       const top = scrollDiv.scrollTop
       const direction = top > lastScrollTop ? 'down' : 'up'
 
+      const wasAtBottom = bottomOffset < 10
+
       lastScrollTop = top
-      bottomOffset = getBottomOffset()
-      topOffset = getTopOffset()
-      updateShouldScrollToNew()
+      updateOffsets()
+      if (!wasAtBottom && atBottom && !isFollowingEnd) {
+        isFollowingEnd = true
+        updateShouldScrollToNew()
+      }
       loadMore(direction)
       void readAll()
       rafId = null
@@ -518,7 +629,7 @@
     })
   }
 
-  $: void initializeScroll(isLoading, separatorDiv)
+  $: void initializeScroll(isLoading && failedQuery !== queryDef, separatorDiv)
 
   function scrollToWithOffset(container: HTMLElement, target: HTMLElement, offset: number): void {
     const containerTop = container.getBoundingClientRect().top
@@ -535,6 +646,19 @@
   }
   async function initializeScroll(isLoading: boolean, separatorDiv?: HTMLDivElement | null): Promise<void> {
     if (isLoading || isScrollInitialized) return
+    const initializedQuery = queryDef
+
+    if (target !== undefined) {
+      await tick() // Wait for the DOM to update
+      if (initializedQuery !== queryDef || isScrollInitialized || target === undefined) return
+      if (showTarget(target)) {
+        isScrollInitialized = true
+      } else {
+        // The message was removed or is not accessible.
+        reportTarget(target, false)
+      }
+      return
+    }
 
     if (position === 'start') {
       isScrollInitialized = true
@@ -556,6 +680,7 @@
 
     if (separatorIndex === -1 || shouldScrollToEnd) {
       await tick() // Wait for the DOM to update
+      if (initializedQuery !== queryDef) return
       shouldScrollToEnd = false
       scrollToBottom(true)
       shouldScrollToNew = true
@@ -571,11 +696,13 @@
     separatorDate = messages[separatorIndex].created
     if (separatorDiv != null) {
       await tick() // Wait for the DOM to update
+      if (initializedQuery !== queryDef) return
       scrollToWithOffset(scrollDiv, separatorDiv, 80)
       updateShouldScrollToNew()
       bottomOffset = getBottomOffset()
       topOffset = getTopOffset()
       setTimeout(() => {
+        if (initializedQuery !== queryDef) return
         isScrollInitialized = true
       }, 10)
       dispatch('loaded')
