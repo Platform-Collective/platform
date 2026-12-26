@@ -4,7 +4,7 @@
 //
 
 import type { Class, Doc, Ref } from '@hcengineering/core'
-import type { Issue, IssueRelation } from '@hcengineering/tracker'
+import { issueDependencyCollection, type Issue, type IssueRelation } from '@hcengineering/tracker'
 
 /**
  * Minimal projection of the DocUpdateMessage shape this migration touches.
@@ -56,8 +56,7 @@ const TRACKER_ISSUE_CLASS = 'tracker:class:Issue' as Ref<Class<Doc>>
 export function isBrokenRelationDum(msg: RelationDum): boolean {
   if (msg.action !== 'remove') return false
   if (msg.attachedToClass !== TRACKER_ISSUE_CLASS) return true
-  if (msg.updateCollection !== 'relations') return true
-  return false
+  return msg.updateCollection !== 'relations' && msg.updateCollection !== issueDependencyCollection
 }
 
 /**
