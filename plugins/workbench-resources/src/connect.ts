@@ -39,6 +39,7 @@ import platform, {
 import presentation, {
   decodeTokenPayload,
   loadServerConfig,
+  notifyClientReconnected,
   purgeClient,
   purgeCommunicationClient,
   refreshClient,
@@ -482,6 +483,7 @@ export async function connect (title: string): Promise<Client | undefined> {
               event === ClientConnectEvent.Reconnected ||
               event === ClientConnectEvent.Refresh
             ) {
+              notifyClientReconnected()
               recheckEndpoint()
             }
             if (event === ClientConnectEvent.Connected || event === ClientConnectEvent.Reconnected) {

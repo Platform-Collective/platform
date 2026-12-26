@@ -16,6 +16,7 @@ import login, { type WorkspaceLoginInfo } from '@hcengineering/login'
 import { getMetadata, getResource, setMetadata } from '@hcengineering/platform'
 import presentation, {
   loadServerConfig,
+  notifyClientReconnected,
   refreshClient,
   setClient,
   setCommunicationClient,
@@ -148,6 +149,13 @@ export async function connect (title: string): Promise<Client | undefined> {
       try {
         if (event === ClientConnectEvent.Connected) {
           setMetadata(presentation.metadata.SessionId, data)
+        }
+        if (
+          (_clientSet && event === ClientConnectEvent.Connected) ||
+          event === ClientConnectEvent.Reconnected ||
+          event === ClientConnectEvent.Refresh
+        ) {
+          notifyClientReconnected()
         }
         if ((_clientSet && event === ClientConnectEvent.Connected) || event === ClientConnectEvent.Refresh) {
           void refreshClient(true)

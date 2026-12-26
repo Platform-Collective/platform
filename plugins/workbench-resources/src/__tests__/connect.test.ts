@@ -4,7 +4,11 @@ import type { ClientFactoryOptions } from '@hcengineering/client'
 import { ClientConnectEvent } from '@hcengineering/core'
 import login from '@hcengineering/login'
 import { getResource, setMetadata, type Resource } from '@hcengineering/platform'
-import presentation, { refreshClient, refreshCommunicationClient } from '@hcengineering/presentation'
+import presentation, {
+  notifyClientReconnected,
+  refreshClient,
+  refreshCommunicationClient
+} from '@hcengineering/presentation'
 
 import { connect, disconnect } from '../connect'
 
@@ -98,6 +102,7 @@ jest.mock(
       })
     },
     decodeTokenPayload: jest.fn(() => ({})),
+    notifyClientReconnected: jest.fn(),
     refreshClient: jest.fn(),
     refreshCommunicationClient: jest.fn(),
     setPresentationCookie: jest.fn(),
@@ -192,6 +197,7 @@ describe('workspace endpoint revalidation', () => {
     await flush()
     expect(selectWorkspace).toHaveBeenCalledTimes(1)
     expect(mockAccountSelectWorkspace).not.toHaveBeenCalled()
+    expect(notifyClientReconnected).not.toHaveBeenCalled()
     expect(reload).not.toHaveBeenCalled()
   })
 
@@ -203,6 +209,7 @@ describe('workspace endpoint revalidation', () => {
     const result = await Promise.race([handled?.then(() => 'done'), sleep(200).then(() => 'blocked')])
 
     expect(result).toBe('done')
+    expect(notifyClientReconnected).toHaveBeenCalledTimes(1)
     expect(refreshCommunicationClient).toHaveBeenCalledTimes(1)
     expect(refreshClient).toHaveBeenCalledTimes(event === ClientConnectEvent.Reconnected ? 0 : 1)
     // Let the background check start here, so it cannot leak into the next test.

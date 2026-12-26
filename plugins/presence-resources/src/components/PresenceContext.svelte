@@ -14,11 +14,11 @@
 -->
 
 <script lang="ts">
-  import { type Doc, reduceCalls } from '@hcengineering/core'
+  import { type Doc } from '@hcengineering/core'
   import { getCurrentEmployee } from '@hcengineering/contact'
   import { onMount } from 'svelte'
 
-  import { updatePresence, deletePresence } from '../presence'
+  import { updatePresence, deletePresence, type PresenceInfo } from '../presence'
 
   export let object: Doc
   export let presenceId: string | undefined = undefined
@@ -27,32 +27,33 @@
 
   const personId = getCurrentEmployee()
 
-  const doUpdatePresence = reduceCalls(async (): Promise<void> => {
-    const presence = {
-      personId,
-      objectId: presenceId ?? object._id,
-      objectClass: object._class,
-      space: object.space
-    }
-    await updatePresence(presence)
-  })
+  function getPresenceInfo(doc: Doc, id?: string): PresenceInfo {
+    return { personId, objectId: id ?? doc._id, objectClass: doc._class, space: doc.space }
+  }
 
-  const doDeletePresence = reduceCalls(async (object: Doc, presenceId?: string): Promise<void> => {
-    const presence = {
-      personId,
-      objectId: presenceId ?? object._id,
-      objectClass: object._class,
-      space: object.space
-    }
-    await deletePresence(presence)
-  })
+  let info = getPresenceInfo(object, presenceId)
+  let heartbeat: Promise<void> | undefined
+
+  function doUpdatePresence(): void {
+    if (heartbeat !== undefined) return
+    info.space = object.space
+    const active = info
+    heartbeat = updatePresence(active).finally(() => {
+      if (info === active) heartbeat = undefined
+    })
+  }
+
+  async function stopPresence(active: PresenceInfo, pending: Promise<void> | undefined): Promise<void> {
+    await pending
+    await deletePresence(active)
+  }
 
   onMount(() => {
-    void doUpdatePresence()
+    doUpdatePresence()
     const interval = setInterval(doUpdatePresence, presenceUpdateSeconds * 1000)
-    return () => {
+    return (): void => {
       clearInterval(interval)
-      void doDeletePresence(object, presenceId)
+      void stopPresence(info, heartbeat)
     }
   })
 
@@ -63,10 +64,12 @@
     object !== undefined &&
     (object._id !== previousObject._id || object._class !== previousObject._class || presenceId !== prevPresenceId)
   ) {
-    void doDeletePresence(previousObject, prevPresenceId)
+    void stopPresence(info, heartbeat)
+    info = getPresenceInfo(object, presenceId)
+    heartbeat = undefined
     previousObject = object
     prevPresenceId = presenceId
-    void doUpdatePresence()
+    doUpdatePresence()
   }
 </script>
 

@@ -80,6 +80,17 @@ let rawLiveQuery: LQ
 let client: TxOperations & Client
 let clientWithTxErrors: TxOperations & Client
 let pipeline: PresentationPipelineImpl
+let clientConnectionGeneration = 0
+
+/** Returns a marker that changes whenever the presentation client connects again. */
+export function getClientConnectionGeneration (): number {
+  return clientConnectionGeneration
+}
+
+/** Signals a new transport connection on the existing presentation client. */
+export function notifyClientReconnected (): void {
+  clientConnectionGeneration++
+}
 
 export type TxListener = (tx: Tx[]) => void
 const txListeners: TxListener[] = []
@@ -426,6 +437,7 @@ export async function setClient (_client: Client): Promise<void> {
 
   client = uiClient
   clientWithTxErrors = new UIClient(pipeline, liveQuery, true)
+  clientConnectionGeneration++
 
   const notifyCaller = reduceCalls(async () => {
     const t = txQueue
