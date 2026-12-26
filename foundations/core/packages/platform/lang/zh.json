@@ -5,6 +5,7 @@
     "InvalidId": "无效的 Id: {id}",
     "BadRequest": "错误的请求",
     "Forbidden": "禁止访问",
+    "AccessLinkAccountRequired": "此访问链接会创建新账户，而在邀请或 SSO 模式下已禁用此操作。",
     "Conflict": "冲突",
     "ExpiredLink": "此邀请链接已过期",
     "Unauthorized": "未授权",

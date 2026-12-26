@@ -5,6 +5,7 @@
     "InvalidId": "Neplatné ID: {id}",
     "BadRequest": "Špatný požadavek",
     "Forbidden": "Zakázáno",
+    "AccessLinkAccountRequired": "Tento přístupový odkaz by vytvořil nový účet, což je v režimu pozvánky nebo SSO zakázáno.",
     "Conflict": "Konflikt",
     "ExpiredLink": "Tento odkaz na pozvánku vypršel",
     "Unauthorized": "Neoprávněný přístup",

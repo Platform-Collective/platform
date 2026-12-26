@@ -82,6 +82,10 @@ async function CopyTextToClipboard (
   await copyText(text, 'text/plain')
 }
 
+function isAbortError (error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+}
+
 export async function copyText (text: any, contentType: string = 'text/plain'): Promise<void> {
   try {
     // Check if ClipboardItem is available
@@ -101,6 +105,13 @@ export async function copyText (text: any, contentType: string = 'text/plain'): 
       }
     }
   } catch (error) {
+    if (text instanceof Promise) {
+      try {
+        await text
+      } catch (textError) {
+        if (isAbortError(textError)) return
+      }
+    }
     // Log error and fallback: only copy main content
     console.error('Failed to copy to clipboard, falling back to plain text:', error)
     if (navigator.clipboard != null && typeof navigator.clipboard.writeText === 'function') {

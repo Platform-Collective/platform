@@ -5,6 +5,7 @@
     "InvalidId": "Invalid Id: {id}",
     "BadRequest": "Bad request",
     "Forbidden": "Forbidden",
+    "AccessLinkAccountRequired": "This access link would create a new account, which is disabled in invite-or-SSO mode.",
     "Conflict": "Conflict",
     "ExpiredLink": "This invite link is expired",
     "Unauthorized": "Unauthorized",

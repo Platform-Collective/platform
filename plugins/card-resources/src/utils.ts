@@ -42,7 +42,7 @@ import core, {
   type WithLookup
 } from '@hcengineering/core'
 import login from '@hcengineering/login'
-import { getMetadata, translate } from '@hcengineering/platform'
+import platform, { getMetadata, PlatformError, setPlatformStatus, translate } from '@hcengineering/platform'
 import presentation, {
   createMarkup,
   getClient,
@@ -818,16 +818,24 @@ export async function getSpaceAccessPublicLink (doc?: Doc | Doc[]): Promise<stri
     return ''
   }
 
-  const accountClient = getAccountClient()
-  const navigateUrl = getCurrentLocation()
-  navigateUrl.path[2] = cardId
-  navigateUrl.path.length = 3
-  const accessLink = await accountClient.createAccessLink(AccountRole.Guest, {
-    spaces: [doc._id],
-    navigateUrl: JSON.stringify(navigateUrl)
-  })
+  try {
+    const accountClient = getAccountClient()
+    const navigateUrl = getCurrentLocation()
+    navigateUrl.path[2] = cardId
+    navigateUrl.path.length = 3
+    const accessLink = await accountClient.createAccessLink(AccountRole.Guest, {
+      spaces: [doc._id],
+      navigateUrl: JSON.stringify(navigateUrl)
+    })
 
-  return accessLink
+    return accessLink
+  } catch (err) {
+    if (err instanceof PlatformError && err.status.code === platform.status.AccessLinkAccountRequired) {
+      await setPlatformStatus(err.status)
+      throw new DOMException('Access link creation cancelled', 'AbortError')
+    }
+    throw err
+  }
 }
 
 export async function canGetSpaceAccessPublicLink (doc?: Doc | Doc[]): Promise<boolean> {
