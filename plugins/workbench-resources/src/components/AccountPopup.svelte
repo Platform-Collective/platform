@@ -43,7 +43,7 @@
   } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import workbench from '../plugin'
-  import { logOut } from '../utils'
+  import { logOut } from '@hcengineering/workbench'
   import HelpAndSupport from './HelpAndSupport.svelte'
   import { Analytics } from '@hcengineering/analytics'
   import { allowGuestSignUpStore } from '@hcengineering/view-resources'
@@ -226,8 +226,7 @@
       icon: setting.icon.Signout,
       label: hasAccountRole(account, AccountRole.DocGuest) ? setting.string.Signout : login.string.LogIn,
       action: async () => {
-        const fn = (await getResource(workbench.function.LogOut).catch(() => undefined)) ?? logOut
-        await fn()
+        await logOut()
         navigate({ path: [loginId] })
         Analytics.handleEvent('workbench.SignOut')
         Analytics.logout()
