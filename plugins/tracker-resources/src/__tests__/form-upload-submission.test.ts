@@ -1,7 +1,11 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
+import SHA256 from 'crypto-js/sha256'
 import { resolve } from 'node:path'
+import { TextEncoder } from 'node:util'
+
+globalThis.TextEncoder = TextEncoder
 
 interface MountedForm {
   $destroy: () => void
@@ -61,6 +65,9 @@ function mountForm (form: string): {
   const project = { _id: 'space', identifier: 'TEST', defaultIssueStatus: 'open' }
   const issueClass = 'tracker.class.Issue'
   const operations = {
+    notMatch () {
+      return this
+    },
     addCollection: create,
     getModel: () => ({ findObject: () => undefined }),
     commit: async () => ({ result: true })
@@ -83,6 +90,8 @@ function mountForm (form: string): {
       export async function finishPendingAttachments() { await beginWaiting() }
       export function createAttachments(target = objectId) { saveFile(target) }
       export function removeDraft() {}
+      export function completeAttachments() {}
+      export function getAttachments() { return [] }
     </script>
     <slot name="actions" />
   `
@@ -96,7 +105,12 @@ function mountForm (form: string): {
     getCurrentAccount: () => ({ uuid: 'account', role: 'guest' })
   })
   modules.set('@hcengineering/text', { EmptyMarkup: '', isEmptyMarkup: (value: string) => value === '' })
-  modules.set('@hcengineering/platform', { translate: async () => 'Created' })
+  modules.set('crypto-js/sha256', { default: SHA256 })
+  modules.set('@hcengineering/platform', {
+    translate: async () => 'Created',
+    setPlatformStatus: async () => {},
+    unknownError: (error: unknown) => error
+  })
   modules.set('@hcengineering/presentation', {
     Card: component(
       'Dialog',
@@ -168,7 +182,7 @@ function mountForm (form: string): {
     },
     themeStore: store({ language: 'en' })
   })
-  modules.set('@hcengineering/analytics', { Analytics: { handleEvent: jest.fn() } })
+  modules.set('@hcengineering/analytics', { Analytics: { handleEvent: jest.fn(), handleError: jest.fn() } })
   modules.set('@hcengineering/task-resources', {
     TaskKindSelector: component('TaskKindSelector', '<script>export let value = "task"</script>')
   })
@@ -220,7 +234,19 @@ function mountForm (form: string): {
     })
     fromForm('../utils', { createIssueTypeMixinDefaults: jest.fn() })
     fromForm('./duplicate-issue', { getDuplicateIssueCustomFields: () => ({ mixins: new Map() }) })
-    fromForm('./SubIssues.svelte', defaultValue(component('SubIssues', '<script>export function save() {}</script>')))
+    fromForm(
+      './SubIssues.svelte',
+      defaultValue(
+        component(
+          'SubIssues',
+          `<script>
+        export function save() {}
+        export function complete() {}
+        export function getAttachments() { return [] }
+      </script>`
+        )
+      )
+    )
     for (const path of [
       './SetParentIssueActionPopup.svelte',
       './components/ComponentSelector.svelte',
