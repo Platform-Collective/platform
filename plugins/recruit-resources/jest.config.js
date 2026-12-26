@@ -4,11 +4,7 @@ module.exports = {
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
   transform: {
     '^.+\\.ts$': 'ts-jest',
-    // Svelte is published as ES modules only
-    '^.+\\.js$': [
-      'ts-jest',
-      { isolatedModules: true, tsconfig: { allowJs: true, module: 'commonjs', target: 'es2022' } }
-    ]
+    '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'
   },
   transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
 }
