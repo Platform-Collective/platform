@@ -266,6 +266,21 @@ test.each([
   const blobId = 'saved-blob' as Ref<PlatformBlob>
   if (!warning) mockStoredFiles.set(blobId, new File(['one'], 'original.txt'))
   mockExisting = [{ file: blobId, size: 3 }]
+  const descriptionLabel = 'description' as IntlString
+  const description: KeyedAttribute['attr'] = {
+    _id: 'description-attribute' as KeyedAttribute['attr']['_id'],
+    _class: 'attribute-class' as KeyedAttribute['attr']['_class'],
+    space: 'model-space' as Ref<Space>,
+    modifiedOn: 0,
+    modifiedBy: 'person' as Doc['modifiedBy'],
+    name: 'description',
+    attributeOf: 'issue-class' as KeyedAttribute['attr']['attributeOf'],
+    label: descriptionLabel,
+    type: {
+      _class: 'markup-type' as KeyedAttribute['attr']['type']['_class'],
+      label: descriptionLabel
+    }
+  }
   const target = document.createElement('div')
   document.body.append(target)
   const editor = new AttachmentStyleBoxCollabEditor({
@@ -279,8 +294,8 @@ test.each([
         modifiedBy: 'person' as Doc['modifiedBy']
       },
       identifier: 'TEST-1',
-      key: { key: 'description', attr: {} as KeyedAttribute['attr'] },
-      placeholder: 'description' as IntlString
+      key: { key: 'description', attr: description },
+      placeholder: descriptionLabel
     }
   })
   try {
