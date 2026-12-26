@@ -37,6 +37,10 @@ function request (overrides: Partial<ActionRequest> = {}): ActionRequest {
 }
 
 describe('action request reminder schedule', () => {
+  it('requires an opt-in before scheduling reminders', () => {
+    expect(getActionRequestReminderSchedule(request(), undefined, 0)).toEqual([])
+  })
+
   it('schedules exactly three reminders two days apart without a due date', () => {
     expect(getActionRequestReminderSchedule(request(), settings, 0)).toEqual([
       { sequence: 1, targetDate: 2 * day },
