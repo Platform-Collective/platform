@@ -12,15 +12,69 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { generateId, type Blob, type Ref } from '@hcengineering/core'
+import { type Blob, type Ref } from '@hcengineering/core'
 import { setPlatformStatus, unknownError } from '@hcengineering/platform'
 import { imageSizeToRatio, getImageSize } from '@hcengineering/presentation'
 import { Extension } from '@tiptap/core'
-import { type Node } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { type EditorView } from '@tiptap/pm/view'
+import { type Slice } from '@tiptap/pm/model'
+import { type EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import { dropPoint } from '@tiptap/pm/transform'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import {
+  absolutePositionToRelativePosition,
+  type ProsemirrorBinding,
+  relativePositionToAbsolutePosition,
+  ySyncPluginKey
+} from 'y-prosemirror'
+import { createAbsolutePositionFromRelativePosition, createRelativePositionFromTypeIndex, type RelativePosition } from 'yjs'
 
+import { getChangedRange } from '../collaboration'
 import { type FileAttachFunction } from '../types'
+
+interface InlineImageAnchor {
+  id: number
+  position: number
+  assoc: -1 | 1
+}
+
+interface InlineImageUpdate {
+  add?: InlineImageAnchor[]
+  finish?: number
+}
+
+interface PastedImage {
+  from: number
+  to: number
+  source: string
+  alt: string
+}
+
+const inlineImageKey = new PluginKey<InlineImageAnchor[]>('handle-image-paste')
+
+function getBinding (state: EditorState): ProsemirrorBinding | undefined {
+  const syncState = ySyncPluginKey.getState(state) as { binding: ProsemirrorBinding } | undefined
+  return syncState?.binding
+}
+
+function canInsertInline (tr: Transaction, position: number): boolean {
+  if (position < 0 || position > tr.doc.content.size) return false
+  const $position = tr.doc.resolve(position)
+  const index = $position.index()
+  return $position.parent.inlineContent && $position.parent.canReplaceWith(index, index, tr.doc.type.schema.nodes.image)
+}
+
+function readDataImage (attrs: Record<string, unknown>): string | undefined {
+  return typeof attrs.src === 'string' && attrs.src.startsWith('data:image/') ? attrs.src : undefined
+}
+
+function containsDataImage (slice: Slice): boolean {
+  let found = false
+  slice.content.descendants((node) => {
+    if (node.type.name === 'image' && readDataImage(node.attrs) !== undefined) found = true
+    return !found
+  })
+  return found
+}
 
 /**
  * @public
@@ -46,88 +100,105 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
     const attachFile = this.options.attachFile
     const getFileUrl = this.options.getFileUrl
 
-    const replacePendingInlineImage = (view: EditorView, placeholder: string, node?: Node): void => {
-      let imagePosition: number | undefined
+    const relativeAnchors = new Map<number, RelativePosition>()
+    let nextImageId = 0
 
-      view.state.doc.descendants((currentNode, position) => {
-        if (!currentNode.isText || currentNode.text === undefined) return
+    const rememberAnchors = (view: EditorView): void => {
+      const binding = getBinding(view.state)
+      if (binding === undefined) return
 
-        const offset = currentNode.text.indexOf(placeholder)
-        if (offset !== -1) {
-          imagePosition = position + offset
-          return false
+      relativeAnchors.clear()
+      if (binding.type.length === 0) return
+      for (const { id, position, assoc } of inlineImageKey.getState(view.state) ?? []) {
+        const relative = absolutePositionToRelativePosition(position, binding.type, binding.mapping)
+        const absolute = createAbsolutePositionFromRelativePosition(relative, binding.doc)
+        if (absolute !== null) {
+          relativeAnchors.set(id, createRelativePositionFromTypeIndex(absolute.type, absolute.index, assoc))
         }
-      })
-
-      if (imagePosition !== undefined) {
-        const transaction = view.state.tr
-        if (node === undefined) {
-          transaction.delete(imagePosition, imagePosition + placeholder.length)
-        } else {
-          transaction.replaceWith(imagePosition, imagePosition + placeholder.length, node)
-        }
-        view.dispatch(transaction)
       }
     }
 
-    const uploadInlineImage = async (
-      view: EditorView,
-      source: string,
-      placeholder: string,
-      alt: string
-    ): Promise<void> => {
+    const uploadInlineImage = async (view: EditorView, image: PastedImage, id: number): Promise<void> => {
       if (attachFile === undefined) return
 
-      let replaced = false
       try {
-        const response = await fetch(source)
+        const response = await fetch(image.source)
         const blob = await response.blob()
         if (!blob.type.startsWith('image/')) return
 
-        const file = new File([blob], getInlineImageName(blob.type, alt), { type: blob.type })
+        const file = new File([blob], getInlineImageName(blob.type, image.alt), { type: blob.type })
         const attached = await attachFile(file)
         if (attached === undefined) return
 
         const size = await getImageSize(file)
+        if (view.isDestroyed) return
+        const anchor = inlineImageKey.getState(view.state)?.find((item) => item.id === id)
+        if (anchor === undefined) return
+
         const node = view.state.schema.nodes.image.create({
           'file-id': attached.file,
           'data-file-type': file.type,
           src: getFileUrl(attached.file),
-          alt: alt || file.name,
-          title: alt || file.name,
+          alt: image.alt || file.name,
+          title: image.alt || file.name,
           width: imageSizeToRatio(size.width, size.pixelRatio)
         })
-
-        replacePendingInlineImage(view, placeholder, node)
-        replaced = true
+        view.dispatch(view.state.tr.insert(anchor.position, node).setMeta(inlineImageKey, { finish: id }))
       } catch (err) {
         void setPlatformStatus(unknownError(err))
       } finally {
-        if (!replaced) replacePendingInlineImage(view, placeholder)
+        if (!view.isDestroyed && inlineImageKey.getState(view.state)?.some((item) => item.id === id) === true) {
+          view.dispatch(view.state.tr.setMeta(inlineImageKey, { finish: id }))
+        }
       }
     }
 
-    const transformPastedHTML = (html: string, view: EditorView): string => {
-      if (attachFile === undefined || !html.includes('data:image/')) return html
+    const insertPastedImages = (view: EditorView, tr: Transaction): boolean => {
+      const images = new Map<number, PastedImage>()
+      // Inspect only the inserted part of the parsed slice. The data URLs never enter the editor state.
+      for (const [index, map] of tr.mapping.maps.entries()) {
+        const remaining = tr.mapping.slice(index + 1)
+        map.forEach((_oldStart, _oldEnd, from, to) => {
+          tr.doc.nodesBetween(remaining.map(from, 1), remaining.map(to, -1), (node, position) => {
+            if (node.type.name !== 'image') return
+            const source = readDataImage(node.attrs)
+            if (source !== undefined) {
+              images.set(position, {
+                from: position,
+                to: position + node.nodeSize,
+                source,
+                alt: typeof node.attrs.alt === 'string' ? node.attrs.alt : ''
+              })
+            }
+          })
+        })
+      }
+      const orderedImages = Array.from(images.values()).sort((a, b) => a.from - b.from)
+      if (orderedImages.length === 0) return false
 
-      const document = new DOMParser().parseFromString(html, 'text/html')
-      document.querySelectorAll('img[src^="data:image/"]').forEach((image) => {
-        const source = image.getAttribute('src')
-        if (source !== null) {
-          const placeholder = `[Uploading image ${generateId()}]`
-          image.replaceWith(document.createTextNode(placeholder))
-          void uploadInlineImage(view, source, placeholder, image.getAttribute('alt') ?? '')
-        }
+      const pasteStepCount = tr.steps.length
+      for (const image of [...orderedImages].reverse()) {
+        tr.delete(image.from, image.to)
+      }
+      const anchors = orderedImages.map(({ from }) => {
+        const position = tr.mapping.slice(pasteStepCount).map(from)
+        const $position = tr.doc.resolve(position)
+        const assoc = $position.parentOffset === 0 && $position.parent.content.size > 0 ? 1 : -1
+        return { id: ++nextImageId, position, assoc } satisfies InlineImageAnchor
       })
-
-      return document.body.innerHTML
+      view.dispatch(tr.setMeta(inlineImageKey, { add: anchors }).scrollIntoView())
+      rememberAnchors(view)
+      for (const [index, anchor] of anchors.entries()) {
+        void uploadInlineImage(view, orderedImages[index], anchor.id)
+      }
+      return true
     }
 
     function handleDrop (
       view: EditorView,
       pos: { pos: number, inside: number } | null,
       dataTransfer: DataTransfer
-    ): any {
+    ): boolean {
       const uris = (dataTransfer.getData('text/uri-list') ?? '').split('\r\n').filter((it) => !it.startsWith('#'))
       let result = false
       for (const uri of uris) {
@@ -170,11 +241,67 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
     }
 
     return [
-      new Plugin({
-        key: new PluginKey('handle-image-paste'),
+      new Plugin<InlineImageAnchor[]>({
+        key: inlineImageKey,
+        state: {
+          init: () => [],
+          apply (tr, anchors, oldState) {
+            const update = tr.getMeta(inlineImageKey) as InlineImageUpdate | undefined
+            if (!tr.docChanged && update === undefined) return anchors
+            const sync = tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean, isUndoRedoOperation?: boolean } | undefined
+            const binding = sync?.isChangeOrigin === true ? getBinding(oldState) : undefined
+            const undone = sync?.isUndoRedoOperation === true ? getChangedRange(tr.doc, oldState.doc) : null
+            const finished = anchors.find(({ id }) => id === update?.finish)
+            const mapped: InlineImageAnchor[] = []
+            for (const anchor of anchors) {
+              if (anchor.id === update?.finish) continue
+
+              let position: number | null
+              if (binding !== undefined) {
+                // Yjs replaces the entire ProseMirror document for peer edits.
+                if (undone !== null && anchor.position >= undone.from && anchor.position <= undone.to) continue
+                const relative = relativeAnchors.get(anchor.id)
+                position = relative !== undefined
+                  ? relativePositionToAbsolutePosition(binding.doc, binding.type, relative, binding.mapping)
+                  : (oldState.doc.textContent === '' ? anchor.position : null)
+              } else {
+                // If adjacent images share an anchor, keep their original order as each upload completes.
+                const assoc = anchor.position === finished?.position ? (anchor.id < finished.id ? -1 : 1) : anchor.assoc
+                const result = tr.mapping.mapResult(anchor.position, assoc)
+                if (result.deleted) continue
+                position = result.pos
+              }
+              if (position !== null && canInsertInline(tr, position)) mapped.push({ ...anchor, position })
+            }
+            return mapped.concat(update?.add ?? [])
+          }
+        },
+        view (view) {
+          const binding = getBinding(view.state)
+          // Capture after y-prosemirror has written local changes, regardless of editor plugin order.
+          const capture = (): void => {
+            rememberAnchors(view)
+          }
+          binding?.doc.on('afterTransaction', capture)
+          return { destroy: () => binding?.doc.off('afterTransaction', capture) }
+        },
         props: {
-          transformPastedHTML,
-          handlePaste (view, event) {
+          decorations (state) {
+            const anchors = inlineImageKey.getState(state) ?? []
+            return DecorationSet.create(state.doc, anchors.map(({ id, position }) =>
+              Decoration.widget(position, () => {
+                const label = document.createElement('span')
+                label.textContent = '[Uploading image …]'
+                return label
+              }, { key: String(id), side: id })
+            ))
+          },
+          handlePaste (view, event, slice) {
+            if (attachFile !== undefined && containsDataImage(slice)) {
+              if (insertPastedImages(view, view.state.tr.replaceSelection(slice).setMeta('paste', true).setMeta('uiEvent', 'paste'))) {
+                return true
+              }
+            }
             const dataTransfer = event.clipboardData
             if (dataTransfer !== null) {
               const res = handleDrop(view, { pos: view.state.selection.$from.pos, inside: 0 }, dataTransfer)
@@ -185,8 +312,18 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
               return res
             }
           },
-          handleDrop (view, event, _slice, moved) {
+          handleDrop (view, event, slice, moved) {
             if (moved) return false
+
+            if (attachFile !== undefined && containsDataImage(slice)) {
+              const location = view.posAtCoords({ left: event.x, top: event.y })
+              if (location !== null) {
+                const position = dropPoint(view.state.doc, location.pos, slice) ?? location.pos
+                if (insertPastedImages(view, view.state.tr.replaceRange(position, position, slice).setMeta('uiEvent', 'drop'))) {
+                  return true
+                }
+              }
+            }
 
             const dataTransfer = event.dataTransfer
             if (dataTransfer !== null) {
