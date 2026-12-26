@@ -357,9 +357,13 @@
 
   $: hiddenRows = objects.length > 0 && (total !== gtotal || objects.length < total)
 
-  $: tableMinWidth = (model ?? [])
-    .filter((attribute) => !attribute.displayProps?.grow)
-    .reduce((width, attribute) => width + (columnWidth(attribute) || 232), 0)
+  $: visibleColumns = (model ?? []).filter((attribute) => !attribute.displayProps?.grow)
+  $: tableMinWidth = visibleColumns.reduce((width, attribute) => width + (columnWidth(attribute) || 232), 0)
+  $: fillRemainingWidth =
+    resizable &&
+    !hiddenHeader &&
+    visibleColumns.length > 0 &&
+    visibleColumns.every((attribute) => columnWidth(attribute) > 0)
 
   function renderedColumnWidth(event: Event, attribute: AttributeModel): number {
     return (event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().width ?? columnWidth(attribute)
@@ -387,14 +391,15 @@
     stopResize?.()
     const startX = event.clientX
     const startWidth = renderedColumnWidth(event, attribute)
-    let finalWidth = startWidth
+    const initialWidth = Math.round(startWidth)
+    let finalWidth = initialWidth
     const move = (moveEvent: PointerEvent): void => {
-      finalWidth = Math.max(80, startWidth + moveEvent.clientX - startX)
+      finalWidth = Math.max(80, Math.round(startWidth + moveEvent.clientX - startX))
       updateRenderedColumn(attribute, finalWidth)
     }
     const up = (): void => {
       stopResize?.()
-      if (finalWidth !== startWidth) saveColumnWidth(attribute, finalWidth)
+      if (finalWidth !== initialWidth) saveColumnWidth(attribute, finalWidth)
     }
     stopResize = () => {
       window.removeEventListener('pointermove', move)
@@ -411,7 +416,8 @@
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
     event.stopPropagation()
-    const width = Math.max(80, renderedColumnWidth(event, attribute) + (event.key === 'ArrowRight' ? 16 : -16))
+    const startWidth = Math.round(renderedColumnWidth(event, attribute))
+    const width = Math.max(80, startWidth + (event.key === 'ArrowRight' ? 16 : -16))
     updateRenderedColumn(attribute, width)
     saveColumnWidth(attribute, width)
   }
@@ -514,6 +520,13 @@
     style:min-width={resizable ? `max(100%, ${tableMinWidth}px)` : undefined}
     aria-label={tableAriaLabel}
   >
+    {#if fillRemainingWidth}
+      <!-- Give surplus width to an empty track when all header widths are explicit. -->
+      <colgroup>
+        <col span={visibleColumns.length + (enableChecking || showNotification ? 1 : 0)} />
+        <col />
+      </colgroup>
+    {/if}
     {#if !hiddenHeader}
       <thead class="scroller-thead">
         <tr class="scroller-thead__tr">
