@@ -54,8 +54,8 @@
     "RemovedAttachment": "Adjunto eliminado",
     "ContentType": "Tipo de contenido",
     "OpenInWindow": "Abrir en ventana",
-    "Embeddings": "Incrustaciones",
     "FileAlreadyAttached": "Este archivo ya está adjunto aquí",
-    "AttachAnyway": "Adjuntar de todos modos"
+    "AttachAnyway": "Adjuntar de todos modos",
+    "Embeddings": "Incrustaciones"
   }
 }

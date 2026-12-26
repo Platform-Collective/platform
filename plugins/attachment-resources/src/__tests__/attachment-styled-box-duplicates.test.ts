@@ -5,6 +5,7 @@ import type { Attachment } from '@hcengineering/attachment'
 import type { Blob as PlatformBlob, Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import { draftsStore } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
+import { ReadableStream } from 'node:stream/web'
 import type { writable } from 'svelte/store'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 
@@ -13,19 +14,21 @@ interface Choice {
   close: jest.Mock
 }
 
-const mockFindAll = jest.fn(async () => [] as unknown[])
-async function uploadInline (file: File): Promise<{ uuid: string, metadata: { sha256: string } }> {
-  return {
-    uuid: 'inline-' + ++mockId,
-    metadata: { sha256: await mockDigest(file) }
-  }
+const mockStoredFiles = new Map<string, Blob>()
+const mockReadBytes = jest.fn(readBytes)
+const originalFileBuffer = Object.getOwnPropertyDescriptor(Blob.prototype, 'arrayBuffer')
+const originalFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch')
+async function uploadInline (file: File): Promise<{ uuid: string, metadata: Record<string, unknown> }> {
+  const uuid = 'inline-' + ++mockId
+  mockStoredFiles.set(uuid, file)
+  return { uuid, metadata: {} }
 }
 const mockInline = jest.fn(uploadInline)
 let mockBeforeCompletion = async (_file: File): Promise<void> => {}
 const mockChoices: Choice[] = []
 const mockDeleteFile = jest.fn(async (_id: string) => {})
-const mockAddCollection = jest.fn(async () => {})
-const mockClient = { addCollection: mockAddCollection, findAll: mockFindAll }
+const mockAddCollection = jest.fn(async (..._args: unknown[]) => {})
+const mockClient = { addCollection: mockAddCollection }
 const mockSaveDraft = jest.fn((_key: string, _attachments: unknown): void => {})
 const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions) => {
   for (const file of files) {
@@ -36,8 +39,9 @@ const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions
       type: file.type,
       file,
       path: undefined,
-      metadata: { sha256: await mockDigest(file) }
+      metadata: {}
     }
+    mockStoredFiles.set(params.uuid, file)
     if (options.confirmFileUploaded !== undefined) {
       if (!(await options.confirmFileUploaded(params, new AbortController().signal))) await mockDeleteFile(params.uuid)
     } else {
@@ -47,28 +51,32 @@ const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions
 })
 let mockId = 0
 
-async function mockDigest (file: Blob): Promise<string> {
-  const blobText = await new Promise<string>((resolve, reject) => {
+async function readBytes (file: Blob): Promise<ArrayBuffer> {
+  return await new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => {
-      resolve(String(reader.result))
-    }
-    reader.onerror = () => {
-      reject(reader.error ?? new Error('Failed to read the test file'))
-    }
-    reader.readAsText(file)
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read the test file'))
+    reader.readAsArrayBuffer(file)
   })
-  const { createHash } = jest.requireActual<{
-    createHash: (name: string) => { update: (data: string) => { digest: (encoding: 'hex') => string } }
-  }>('node:crypto')
-  return createHash('sha256').update(blobText).digest('hex')
 }
 
-const mockCompareDigest = jest.fn(mockDigest)
+const mockFetch = jest.fn(async (id: string) => {
+  const file = mockStoredFiles.get(id)
+  if (file === undefined) return { ok: false, body: null }
+  const bytes = new Uint8Array(await readBytes(file))
+  return {
+    ok: true,
+    body: new ReadableStream<Uint8Array>({
+      start (controller) {
+        controller.enqueue(bytes)
+        controller.close()
+      }
+    })
+  }
+})
 
 jest.mock('@hcengineering/core', () => ({
   __esModule: true,
-  default: { class: { Blob: 'Blob' } },
   generateId: () => 'attachment-' + ++mockId,
   toIdMap: () => new Map()
 }))
@@ -79,13 +87,19 @@ jest.mock('@hcengineering/platform', () => ({
 jest.mock('@hcengineering/presentation', () => {
   const store = jest.requireActual<{ writable: typeof writable }>('svelte/store').writable<Record<string, unknown>>({})
   return {
-    calculateContentSha256: (file: Blob) => mockCompareDigest(file),
     getClient: () => mockClient,
-    uploadFile: async (file: File) => await mockInline(file),
-    createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
-    deleteFile: async (id: string) => {
-      await mockDeleteFile(id)
+    getFileUrl: (id: string) => id,
+    uploadFile: async (
+      file: File,
+      _id: undefined,
+      claim: (upload: Awaited<ReturnType<typeof uploadInline>>) => Promise<boolean>
+    ) => {
+      const upload = await mockInline(file)
+      if (await claim(upload)) return upload
+      await mockDeleteFile(upload.uuid)
+      return undefined
     },
+    createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
     draftsStore: store,
     DraftController: {
       save: (key: string, attachments: unknown) => {
@@ -166,12 +180,29 @@ async function waitForChoice (): Promise<Choice> {
   return mockChoices[0]
 }
 
+beforeAll(() => {
+  Object.defineProperty(Blob.prototype, 'arrayBuffer', {
+    configurable: true,
+    value: async function (this: Blob) {
+      return await mockReadBytes(this)
+    }
+  })
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, value: mockFetch })
+})
+
+afterAll(() => {
+  if (originalFileBuffer === undefined) Reflect.deleteProperty(Blob.prototype, 'arrayBuffer')
+  else Object.defineProperty(Blob.prototype, 'arrayBuffer', originalFileBuffer)
+  if (originalFetch === undefined) Reflect.deleteProperty(globalThis, 'fetch')
+  else Object.defineProperty(globalThis, 'fetch', originalFetch)
+})
+
 beforeEach(() => {
   draftsStore.set({})
+  mockStoredFiles.clear()
   jest.clearAllMocks()
   mockChoices.length = 0
   mockInline.mockReset().mockImplementation(uploadInline)
-  mockFindAll.mockResolvedValue([])
   mockBeforeCompletion = async () => {}
 })
 
@@ -222,7 +253,7 @@ test('closing a draft dismisses a pending duplicate choice and retains the origi
   }
 })
 
-test('disposes of a removed provisional attachment without trying to save it', async () => {
+test('detaches a staged attachment and retains its file without trying to save it', async () => {
   const box = mountBox()
   try {
     await drop(box, [new File(['one'], 'removed.txt')])
@@ -231,8 +262,7 @@ test('disposes of a removed provisional attachment without trying to save it', a
     await box.createAttachments()
 
     expect(attachmentsOf(box)).toEqual([])
-    expect(mockDeleteFile).toHaveBeenCalledTimes(1)
-    expect(mockDeleteFile).toHaveBeenCalledWith(file.file)
+    expect(mockDeleteFile).not.toHaveBeenCalled()
     expect(mockAddCollection).not.toHaveBeenCalled()
   } finally {
     box.$destroy()
@@ -272,7 +302,7 @@ test('retains a late upload when the live editor saves during its transfer', asy
   }
 })
 
-test('discards only the uploads that missed a deferred submission when the parent clears the draft', async () => {
+test('clears a submitted draft and retains files that were already staged', async () => {
   const box = mountBox(true)
   try {
     await drop(box, [new File(['one'], 'submitted.txt')])
@@ -286,9 +316,8 @@ test('discards only the uploads that missed a deferred submission when the paren
 
     expect(mockAddCollection).toHaveBeenCalledTimes(1)
     expect(late).toBeDefined()
-    expect(mockDeleteFile).toHaveBeenCalledTimes(1)
-    expect(mockDeleteFile).toHaveBeenCalledWith(late?.file)
-    expect(mockDeleteFile).not.toHaveBeenCalledWith(submitted.file)
+    expect(mockAddCollection.mock.calls[0]).toContain(submitted._id)
+    expect(mockDeleteFile).not.toHaveBeenCalled()
   } finally {
     box.$destroy()
   }
@@ -353,7 +382,7 @@ test.each([
         .map(({ name }) => name)
         .sort()
     ).toEqual(discard ? ['new.txt'] : ['late.txt', 'new.txt'])
-    expect(mockDeleteFile).toHaveBeenCalledTimes(discard ? 2 : 1)
+    expect(mockDeleteFile).toHaveBeenCalledTimes(discard ? 1 : 0)
   } finally {
     release()
     await pending
@@ -392,15 +421,10 @@ test.each(['inline', 'queue'])('disposes of a late %s upload after a transient b
   if (kind === 'inline') expect(mockDeleteFile).toHaveBeenCalledWith('late-inline')
 })
 
-test.each([true, false])('compares a legacy attachment by content (match %s)', async (match) => {
+test.each([true, false])('compares a restored attachment by content (match %s)', async (match) => {
   const initial = mountBox(true)
   await drop(initial, [new File(['one'], 'same.txt')])
-  const [existing] = attachmentsOf(initial)
   initial.$destroy()
-  const digest = await mockDigest(new File(['one'], 'same.txt'))
-  draftsStore.set({ draft_attachments: { [existing._id]: { ...existing, metadata: {} } } })
-  mockFindAll.mockResolvedValue([{ _id: existing.file, size: 3, etag: '"7692c3ad-3540-bb80-3c02-0b3aee66cd88"' }])
-  expect(digest.startsWith('7692c3ad3540bb803c020b3aee66cd88')).toBe(true)
   const reopened = mountBox(true)
   try {
     const pending = drop(reopened, [new File([match ? 'one' : 'two'], match ? 'renamed.txt' : 'same.txt')])
@@ -460,7 +484,8 @@ test('uploads a file with no same-size candidate without reading a checksum', as
     await drop(box, [new File(['longer'], 'other.txt')])
 
     expect(attachmentsOf(box)).toHaveLength(2)
-    expect(mockCompareDigest).not.toHaveBeenCalled()
+    expect(mockReadBytes).not.toHaveBeenCalled()
+    expect(mockFetch).not.toHaveBeenCalled()
   } finally {
     box.$destroy()
   }
@@ -480,5 +505,20 @@ test('keeps restored file content when discarding its draft', async () => {
     expect(mockDeleteFile).not.toHaveBeenCalled()
   } finally {
     reopened.$destroy()
+  }
+})
+
+test('skips comparison for a same-size file above the byte cap', async () => {
+  const box = mountBox()
+  const chunk = new Uint8Array(1024 * 1024)
+  const data = [...Array<Uint8Array<ArrayBuffer>>(32).fill(chunk), 'x']
+  try {
+    await drop(box, [new File(data, 'original.bin'), new File(data, 'copy.bin')])
+
+    expect(attachmentsOf(box)).toHaveLength(2)
+    expect(mockReadBytes).not.toHaveBeenCalled()
+    expect(mockFetch).not.toHaveBeenCalled()
+  } finally {
+    box.$destroy()
   }
 })

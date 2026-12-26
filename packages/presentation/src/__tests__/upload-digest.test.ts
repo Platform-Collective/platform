@@ -1,95 +1,55 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { resolveObjectURL } from 'node:buffer'
-import { createHash } from 'node:crypto'
-import { runInNewContext } from 'node:vm'
-import { calculateContentSha256, MAX_HASHED_UPLOAD_SIZE } from '../file'
+import type { WorkspaceUuid } from '@hcengineering/core'
+import { setMetadata } from '@hcengineering/platform'
+import { getFileStorage, uploadFile } from '../file'
+import plugin from '../plugin'
 
-jest.mock('../filetypes', () => ({}))
+jest.mock('../filetypes', () => ({ getFileMetadata: async () => ({ preview: 'available' }) }))
 
-const mockTerminate = jest.fn()
-const mockPostMessage = jest.fn()
-let runWorker: boolean
+type Storage = ReturnType<typeof getFileStorage>
 
-class TestWorker {
-  onmessage?: (event: { data: unknown }) => void
-  onerror?: (event: { message: string }) => void
-
-  constructor (private readonly url: string) {}
-
-  postMessage (data: { file: Blob }): void {
-    mockPostMessage(data)
-    if (!runWorker) return
-    const workerSource = resolveObjectURL(this.url)
-    if (workerSource === undefined) throw new Error('Missing worker source')
-    void workerSource
-      .text()
-      .then((source) => {
-        const self = {
-          onmessage: (_event: { data: { file: Blob } }): void => {},
-          postMessage: (data: unknown): void => this.onmessage?.({ data }),
-          close: (): void => {}
-        }
-        runInNewContext(source, { self })
-        self.onmessage({ data })
-      })
-      .catch((error: unknown) => this.onerror?.({ message: String(error) }))
-  }
-
-  terminate (): void {
-    mockTerminate()
-  }
-}
-
-const workerProperty = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
+const store = jest.fn<ReturnType<Storage['uploadFile']>, Parameters<Storage['uploadFile']>>(async () => {})
+const remove = jest.fn<ReturnType<Storage['deleteFile']>, Parameters<Storage['deleteFile']>>(async () => {})
 
 beforeEach(() => {
-  runWorker = true
-  mockTerminate.mockClear()
-  mockPostMessage.mockClear()
-  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: TestWorker })
+  jest.clearAllMocks()
+  setMetadata(plugin.metadata.Token, 'original-token')
+  setMetadata(plugin.metadata.WorkspaceUuid, 'original-workspace' as WorkspaceUuid)
+  setMetadata(plugin.metadata.FileStorage, {
+    getFileUrl: () => '',
+    getCookiePath: () => '',
+    getFileMeta: async () => ({}),
+    uploadFile: store,
+    deleteFile: remove
+  })
 })
 
-afterAll(() => {
-  if (workerProperty === undefined) Reflect.deleteProperty(globalThis, 'Worker')
-  else Object.defineProperty(globalThis, 'Worker', workerProperty)
-})
-
-test('reuses a digest for the same file and compares bytes independently of file names', async () => {
-  const file = new File(['one'], 'same.txt')
-  const sameBytes = new File(['one'], 'renamed.txt')
-  const sameName = new File(['two'], 'same.txt')
+test('returns preview metadata without reading file contents after upload', async () => {
+  const file = new File(['content'], 'file.txt', { type: 'text/plain' })
   const read = jest.spyOn(file, 'arrayBuffer')
 
-  const digest = await calculateContentSha256(file)
+  const result = await uploadFile(file)
 
-  expect(digest).toBe(createHash('sha256').update('one').digest('hex'))
-  expect(await calculateContentSha256(sameBytes)).toBe(digest)
-  expect(await calculateContentSha256(sameName)).not.toBe(digest)
-  expect(await calculateContentSha256(file)).toBe(digest)
-  expect(read).toHaveBeenCalledTimes(1)
-})
-
-test('hashes a large file in a worker and terminates canceled work without caching it', async () => {
-  const block = new Uint8Array(1024 * 1024).fill(17)
-  const file = new File([...Array<Uint8Array<ArrayBuffer>>(32).fill(block), new Uint8Array(65).fill(1)], 'large.bin')
-  expect(file.size).toBeGreaterThan(MAX_HASHED_UPLOAD_SIZE)
-  const read = jest.spyOn(file, 'arrayBuffer')
-  const controller = new AbortController()
-
-  runWorker = false
-  const pending = calculateContentSha256(file, controller.signal)
-  expect(mockPostMessage).toHaveBeenCalledTimes(1)
-  controller.abort()
-
-  await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-  expect(mockTerminate).toHaveBeenCalledTimes(1)
-
-  runWorker = true
-  const expected = createHash('sha256')
-  for (let count = 0; count < 32; count++) expected.update(block)
-  expected.update(new Uint8Array(65).fill(1))
-  await expect(calculateContentSha256(file)).resolves.toBe(expected.digest('hex'))
+  expect(result.metadata).toEqual({ preview: 'available' })
   expect(read).not.toHaveBeenCalled()
-  expect(mockTerminate).toHaveBeenCalledTimes(2)
+  expect(remove).not.toHaveBeenCalled()
+})
+
+test.each([true, false])('only deletes an unclaimed inline upload (claimed %s)', async (claimed) => {
+  const file = new File(['content'], 'file.txt', { type: 'text/plain' })
+
+  const result = await uploadFile(file, undefined, async () => {
+    setMetadata(plugin.metadata.Token, 'changed-token')
+    setMetadata(plugin.metadata.WorkspaceUuid, 'changed-workspace' as WorkspaceUuid)
+    return claimed
+  })
+
+  if (claimed) {
+    expect(result?.uuid).toBe(store.mock.calls[0][2])
+    expect(remove).not.toHaveBeenCalled()
+  } else {
+    expect(result).toBeUndefined()
+    expect(remove).toHaveBeenCalledWith('original-token', 'original-workspace', store.mock.calls[0][2])
+  }
 })

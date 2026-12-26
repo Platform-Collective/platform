@@ -16,12 +16,7 @@
 import { type FileUploadOptions, type FileUploadPopupOptions, toFileWithPath } from '@hcengineering/uploader'
 import { type Ref, type Blob, RateLimiter } from '@hcengineering/core'
 import { getMetadata, setPlatformStatus, unknownError } from '@hcengineering/platform'
-import presentation, {
-  calculateContentSha256,
-  generateFileId,
-  getFileMetadata,
-  getFileStorage
-} from '@hcengineering/presentation'
+import presentation, { generateFileId, getFileMetadata, getFileStorage } from '@hcengineering/presentation'
 import { type FileUpload, type FileUploadInfo, type Upload, trackUpload, untrackUpload } from './store'
 
 const DEFAULT_MAX_PARALLEL_UPLOADS = 10
@@ -185,9 +180,7 @@ async function uploadFile (info: FileUploadInfo, upload: Upload, options: FileUp
   let failed = false
   let failure: unknown
   try {
-    // The storage name is unique to this attempt. Hash the original file so its cached digest can be reused.
-    const storedFile = new File([file], uuid, { type })
-    await storage.uploadFile(token, workspace, uuid, storedFile, {
+    await storage.uploadFile(token, workspace, uuid, file, {
       signal: controller.signal,
       onProgress: (progress) => {
         if (controller.signal.aborted) return
@@ -202,15 +195,13 @@ async function uploadFile (info: FileUploadInfo, upload: Upload, options: FileUp
     provisional = true
     if (controller.signal.aborted) return
 
-    const metadata = { ...((await getFileMetadata(storedFile, uuid as Ref<Blob>)) ?? {}) }
-    const sha256 = await calculateContentSha256(file, controller.signal)
-    if (sha256 !== undefined) metadata.sha256 = sha256
+    const metadata = (await getFileMetadata(file, uuid as Ref<Blob>)) ?? {}
     if (controller.signal.aborted) return
 
     const { confirmFileUploaded, onFileUploaded } = options
     await callbackLimiter.exec(async () => {
       if (controller.signal.aborted) return
-      const params = { uuid: uuid as Ref<Blob>, file: storedFile, name, type, path, metadata }
+      const params = { uuid: uuid as Ref<Blob>, file, name, type, path, metadata }
       if (confirmFileUploaded !== undefined) {
         provisional = !(await confirmFileUploaded(params, controller.signal))
       } else {

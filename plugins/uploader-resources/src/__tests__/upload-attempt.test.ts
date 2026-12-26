@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { calculateContentSha256, generateFileId, getFileStorage } from '@hcengineering/presentation'
+import { generateFileId, getFileStorage } from '@hcengineering/presentation'
 import { trackUpload } from '../store'
 import { uploadFiles } from '../utils'
 
@@ -151,6 +151,7 @@ test('finishes a Drive-style upload without hashing its contents', async () => {
   mockStorage(storeFile, jest.fn(async () => {}))
   const file = new File(['content'], 'file.txt', { type: 'text/plain' })
   const onFileUploaded = jest.fn(async () => {})
+  const { calculateContentSha256 } = jest.requireMock<{ calculateContentSha256: jest.Mock }>('@hcengineering/presentation')
 
   try {
     await uploadFiles([file], { onFileUploaded })

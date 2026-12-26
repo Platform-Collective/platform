@@ -15,7 +15,7 @@
 //
 
 import { type Attachment } from '@hcengineering/attachment'
-import core, {
+import {
   type BlobMetadata,
   type Blob,
   type Class,
@@ -29,9 +29,9 @@ import core, {
 } from '@hcengineering/core'
 import { getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
 import {
-  calculateContentSha256,
   type FileOrBlob,
   getClient,
+  getFileUrl,
   getPreviewAlignment,
   MessageBox,
   uploadFile,
@@ -61,50 +61,90 @@ export async function handleUploadError (err: unknown): Promise<void> {
   await setPlatformStatus(unknownError(err))
 }
 
-function normalizeContentIdentifier (value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim().toLowerCase().replace(/^w\//, '').replace(/^"|"$/g, '') : undefined
+const MAX_COMPARISON_BYTES = 32 * 1024 * 1024
+const MAX_COMPARISON_CANDIDATES = 4
+const COMPARISON_TIMEOUT_MS = 5000
+
+function bytesMatch (expected: Uint8Array, actual: Uint8Array, offset = 0): boolean {
+  if (actual.length > expected.length - offset) return false
+  return actual.every((value, index) => value === expected[offset + index])
+}
+
+async function matchesStoredFile (file: Ref<Blob>, expected: Uint8Array, signal: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(getFileUrl(file), { credentials: 'include', signal })
+    const reader = response.body?.getReader()
+    if (reader === undefined) return false
+    let offset = 0
+    try {
+      if (!response.ok) return false
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) return offset === expected.length
+        if (!bytesMatch(expected, value, offset)) return false
+        offset += value.length
+      }
+    } finally {
+      await reader.cancel().catch(() => {})
+    }
+  } catch {
+    return false
+  }
+}
+
+async function isDuplicateAttachment (
+  file: File,
+  existing: Iterable<Pick<Attachment, 'file' | 'size' | 'metadata'>>,
+  pending: Iterable<File>,
+  signal: AbortSignal
+): Promise<boolean> {
+  if (file.size > MAX_COMPARISON_BYTES) return false
+
+  const limit = Math.min(MAX_COMPARISON_CANDIDATES, Math.floor(MAX_COMPARISON_BYTES / Math.max(1, file.size)))
+  const queued: File[] = []
+  for (const other of pending) {
+    if (other.size === file.size) queued.push(other)
+    if (queued.length === limit) break
+  }
+  const stored = new Map<Ref<Blob>, Pick<Attachment, 'file' | 'size' | 'metadata'>>()
+  for (const item of existing) {
+    if (queued.length + stored.size === limit) break
+    // A reference can also be an external link. Only request workspace file IDs here.
+    if (item.size === file.size && item.file !== '' && !item.file.includes('://')) stored.set(item.file, item)
+  }
+  if (queued.length === 0 && stored.size === 0) return false
+
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  for (const other of queued) {
+    signal.throwIfAborted()
+    const candidate = new Uint8Array(await other.arrayBuffer())
+    if (candidate.length === bytes.length && bytesMatch(bytes, candidate)) return true
+  }
+  let digest: string | undefined
+  for (const item of stored.values()) {
+    signal.throwIfAborted()
+    const checksum = item.metadata?.sha256
+    if (typeof checksum === 'string' && /^[a-f0-9]{64}$/i.test(checksum) && globalThis.crypto?.subtle !== undefined) {
+      digest ??= Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)), (byte) =>
+        byte.toString(16).padStart(2, '0')
+      ).join('')
+      if (checksum.toLowerCase() === digest) return true
+    } else if (await matchesStoredFile(item.file, bytes, signal)) {
+      return true
+    }
+  }
+  return false
 }
 
 export async function confirmAttachmentUpload (
-  client: Pick<Client, 'findAll'>,
   file: File,
   existing: Iterable<Pick<Attachment, 'file' | 'size' | 'metadata'>>,
   pending: Iterable<File>,
   signal: AbortSignal
 ): Promise<boolean> {
   try {
-    // Cache the digest on the original File even when there are no other candidates.
-    const digest = await calculateContentSha256(file, signal)
-    signal.throwIfAborted()
-    if (digest === undefined) return true
-
-    const candidates = Array.from(existing).filter((item) => item.size === file.size)
-    let duplicate = candidates.some((item) => normalizeContentIdentifier(item.metadata?.sha256) === digest)
-    if (!duplicate) {
-      for (const other of pending) {
-        if (other.size === file.size && (await calculateContentSha256(other, signal)) === digest) {
-          duplicate = true
-          break
-        }
-      }
-    }
-    if (!duplicate) {
-      const legacy = candidates.filter((item) => item.file.length > 0 && item.metadata?.sha256 === undefined)
-      if (legacy.length > 0) {
-        // Datalake derives its blob ETag from the first sixteen bytes of the SHA-256 digest.
-        const etag = digest.slice(0, 32).replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5')
-        const matches = (value: unknown): boolean => {
-          const identifier = normalizeContentIdentifier(value)
-          return identifier === digest || identifier === etag
-        }
-        duplicate = legacy.some((item) => matches(item.metadata?.etag))
-        if (!duplicate) {
-          const ids = [...new Set(legacy.map(({ file }) => file))]
-          const blobs = await client.findAll(core.class.Blob, { _id: { $in: ids } })
-          duplicate = blobs.some((blob) => blob.size === file.size && matches(blob.etag))
-        }
-      }
-    }
+    const comparisonSignal = AbortSignal.any([signal, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)])
+    const duplicate = await isDuplicateAttachment(file, existing, pending, comparisonSignal).catch(() => false)
     signal.throwIfAborted()
     if (!duplicate) return true
 

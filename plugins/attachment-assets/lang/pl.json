@@ -54,8 +54,8 @@
     "RemovedAttachment": "Usunięty załącznik",
     "ContentType": "Typ zawartości",
     "OpenInWindow": "Otwórz w oknie",
-    "Embeddings": "Osadzenia",
     "FileAlreadyAttached": "Ten plik jest już tutaj dołączony",
-    "AttachAnyway": "Dołącz mimo to"
+    "AttachAnyway": "Dołącz mimo to",
+    "Embeddings": "Osadzenia"
   }
 }
