@@ -395,6 +395,7 @@
       disabled={effectiveReadonly}
       placeholder={tracker.string.IssueTitlePlaceholder}
       format="text-multiline"
+      allowNewlines={false}
       kind="large-style"
       on:keydown={handleIssueTitleKeyDown}
       on:blur={save}
