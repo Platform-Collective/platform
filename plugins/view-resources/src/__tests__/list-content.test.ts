@@ -25,7 +25,7 @@ jest.mock('@hcengineering/presentation', () => ({
   reduceCalls: (callback: unknown) => callback
 }))
 jest.mock('../status', () => ({
-  statusStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').readable({ ready: true, array: [] })
+  statusStore: writable({ ready: true, array: [] })
 }))
 jest.mock('../utils', () => ({ buildConfigLookup: () => ({}) }))
 jest.mock('../viewOptions', () => ({
@@ -50,24 +50,26 @@ function createLiveQuery (): {
   query: (
     _class: Ref<Class<Doc>>,
     query: DocumentQuery<Doc>,
-    callback: (docs: Doc[]) => void,
+    onResult: (docs: Doc[]) => void,
     options?: FindOptions<Doc>
   ) => boolean
   unsubscribe: () => void
 } {
   let request: unknown
   return {
-    query (_class, query, callback, options) {
+    query (_class, query, onResult, options) {
       // LiveQuery retains its subscription and does not deliver another result for an equivalent request.
-      const next = { _class, query, callback: callback.toString(), options }
+      const next = { _class, query, callback: onResult.toString(), options }
       if (deepEqual(next, request)) return false
       request = next
       if (_class === task.class.Project || _class === task.class.TaskType) {
-        resolveWorkflow = () => callback([])
+        resolveWorkflow = () => {
+          onResult([])
+        }
       } else {
         void Promise.resolve().then(() => {
           if (options?.limit === undefined) slowResults++
-          callback(DOCUMENTS.slice(0, options?.limit ?? DOCUMENTS.length))
+          onResult(DOCUMENTS.slice(0, options?.limit ?? DOCUMENTS.length))
         })
       }
       return true
