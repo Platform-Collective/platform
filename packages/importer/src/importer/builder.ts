@@ -16,6 +16,8 @@ import documents, { type ControlledDocument, DocumentState } from '@hcengineerin
 import { type DocumentQuery, type Ref, type Status, type TxOperations } from '@hcengineering/core'
 import document from '@hcengineering/document'
 import tracker, { IssuePriority, type IssueStatus } from '@hcengineering/tracker'
+import { basename } from 'path'
+import { ImportError } from './errors'
 import {
   type ImportControlledDocument,
   type ImportControlledDocumentTemplate,
@@ -105,7 +107,7 @@ export class ImportWorkspaceBuilder {
 
     const projectIssues = this.issuesByProject.get(projectPath)
     if (projectIssues === undefined) {
-      throw new Error(`Project ${projectPath} not found`)
+      throw new ImportError(`Project ${basename(projectPath)} not found`)
     }
 
     const duplicateIssue = Array.from(projectIssues.values()).find(
@@ -113,7 +115,7 @@ export class ImportWorkspaceBuilder {
     )
 
     if (duplicateIssue !== undefined) {
-      this.addError(issuePath, `Duplicate issue number ${issue.number} in project ${projectPath}`)
+      this.addError(issuePath, `Duplicate issue number ${issue.number} in project ${basename(projectPath)}`)
     } else {
       this.validateAndAdd('issue', issuePath, issue, (i) => this.validateIssue(i), projectIssues, issuePath)
 
@@ -131,7 +133,7 @@ export class ImportWorkspaceBuilder {
 
     const docs = this.documentsByTeamspace.get(teamspacePath)
     if (docs === undefined) {
-      throw new Error(`Teamspace ${teamspacePath} not found`)
+      throw new ImportError(`Teamspace ${basename(teamspacePath)} not found`)
     }
 
     this.validateAndAdd('document', docPath, doc, (d) => this.validateDocument(d), docs, docPath)
@@ -160,7 +162,7 @@ export class ImportWorkspaceBuilder {
 
     const docs = this.qmsDocsBySpace.get(spacePath)
     if (docs === undefined) {
-      throw new Error(`Document space ${spacePath} not found`)
+      throw new ImportError(`Document space ${basename(spacePath)} not found`)
     }
 
     this.validateAndAdd(
@@ -191,7 +193,7 @@ export class ImportWorkspaceBuilder {
 
     const qmsDocs = this.qmsDocsBySpace.get(spacePath)
     if (qmsDocs === undefined) {
-      throw new Error(`Document space ${spacePath} not found`)
+      throw new ImportError(`Document space ${basename(spacePath)} not found`)
     }
 
     this.validateAndAdd(
@@ -228,10 +230,10 @@ export class ImportWorkspaceBuilder {
   build (): ImportWorkspace {
     const validation = this.validate()
     if (this.strictMode && !validation.isValid) {
-      throw new Error(
+      throw new ImportError(
         'Invalid workspace: \n' +
           Array.from(validation.errors.values())
-            .map((e) => `    * ${e.path}: ${e.error}`)
+            .map((e) => `    * ${basename(e.path)}: ${e.error}`)
             .join(';\n')
       )
     }
@@ -323,9 +325,10 @@ export class ImportWorkspaceBuilder {
   ): void {
     const errors = validator(item)
     if (errors.length > 0) {
-      this.addError(path, `Invalid ${type} at ${path}: \n${errors.map((e) => `    * ${e}`).join('\n')}`)
+      const message = `Invalid ${type} at ${basename(path)}: \n${errors.map((e) => `    * ${e}`).join('\n')}`
+      this.addError(path, message)
       if (this.strictMode) {
-        throw new Error(`Invalid ${type} at ${path}: \n${errors.map((e) => `    * ${e}`).join('\n')}`)
+        throw new ImportError(message)
       }
     } else {
       collection.set((key ?? path) as K, item)
@@ -372,11 +375,11 @@ export class ImportWorkspaceBuilder {
     }
 
     if (project.class !== tracker.class.Project) {
-      errors.push('invalid class: ' + project.class)
+      errors.push('invalid class')
     }
 
     if (project.defaultIssueStatus !== undefined && !this.issueStatusCache.has(project.defaultIssueStatus.name)) {
-      errors.push('defaultIssueStatus not found: ' + project.defaultIssueStatus.name)
+      errors.push('defaultIssueStatus not found')
     }
 
     if (project.id !== undefined && project.id !== tracker.project.DefaultProject) {
@@ -455,7 +458,7 @@ export class ImportWorkspaceBuilder {
     }
 
     if (teamspace.class !== document.class.Teamspace) {
-      errors.push('invalid class: ' + teamspace.class)
+      errors.push('invalid class')
     }
     return errors
   }
@@ -489,22 +492,22 @@ export class ImportWorkspaceBuilder {
     if (issue.status == null) {
       errors.push('status is required: ')
     } else if (!this.issueStatusCache.has(issue.status.name)) {
-      errors.push('status not found: ' + issue.status.name)
+      errors.push('status not found')
     }
     if (issue.priority != null && IssuePriority[issue.priority as keyof typeof IssuePriority] === undefined) {
-      errors.push('priority not found: ' + issue.priority)
+      errors.push('priority not found')
     }
     if (issue.class !== tracker.class.Issue) {
-      errors.push('invalid class: ' + issue.class)
+      errors.push('invalid class')
     }
     if (issue.number !== undefined && !this.validatePossitiveNumber(issue.number)) {
-      errors.push('invalid issue number: ' + issue.number)
+      errors.push('invalid issue number')
     }
     if (issue.estimation != null && !this.validatePossitiveNumber(issue.estimation)) {
-      errors.push('invalid estimation: ' + issue.estimation)
+      errors.push('invalid estimation')
     }
     if (issue.remainingTime != null && !this.validatePossitiveNumber(issue.remainingTime)) {
-      errors.push('invalid remaining time: ' + issue.remainingTime)
+      errors.push('invalid remaining time')
     }
     if (issue.comments != null && issue.comments.length > 0) {
       for (const comment of issue.comments) {
@@ -533,7 +536,7 @@ export class ImportWorkspaceBuilder {
       errors.push('title is required')
     }
     if (doc.class !== document.class.Document) {
-      errors.push('invalid class: ' + doc.class)
+      errors.push('invalid class')
     }
     return errors
   }
@@ -628,7 +631,7 @@ export class ImportWorkspaceBuilder {
   private validateEmoji (emoji: string): string[] {
     const errors: string[] = []
     if (typeof emoji === 'string' && emoji.codePointAt(0) == null) {
-      errors.push('Invalid emoji: ' + emoji)
+      errors.push('Invalid emoji')
     }
     return errors
   }
@@ -688,7 +691,7 @@ export class ImportWorkspaceBuilder {
     const errors: string[] = []
 
     if (space.class !== documents.class.OrgSpace) {
-      errors.push('Invalid space class: ' + space.class)
+      errors.push('Invalid space class')
     }
 
     errors.push(...this.validateType(space.title, 'string', 'title'))
@@ -768,12 +771,12 @@ export class ImportWorkspaceBuilder {
 
     // Validate class
     if (doc.class !== documents.class.ControlledDocument) {
-      errors.push('invalid class: ' + doc.class)
+      errors.push('invalid class')
     }
 
     // Validate state values
     if (doc.state !== DocumentState.Draft) {
-      errors.push('invalid state: ' + doc.state)
+      errors.push('invalid state')
     }
 
     return errors
@@ -850,12 +853,12 @@ export class ImportWorkspaceBuilder {
 
     // Validate class
     if (template.class !== documents.mixin.DocumentTemplate) {
-      errors.push('invalid class: ' + template.class)
+      errors.push('invalid class')
     }
 
     // Validate state values
     if (template.state !== DocumentState.Draft) {
-      errors.push('invalid state: ' + template.state)
+      errors.push('invalid state')
     }
 
     return errors

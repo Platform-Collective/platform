@@ -32,8 +32,6 @@ interface FileUploadSuccess {
   id: string
 }
 
-type FileUploadResult = FileUploadSuccess | FileUploadError
-
 export class FrontFileUploader implements FileUploader {
   constructor (
     private readonly frontUrl: string,
@@ -57,22 +55,27 @@ export class FrontFileUploader implements FileUploader {
     })
 
     if (response.status !== 200) {
-      return { success: false, error: response.statusText }
+      return { success: false, error: `HTTP ${response.status}` }
     }
 
-    const responseText = await response.text()
-    if (responseText === undefined) {
-      return { success: false, error: response.statusText }
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      return { success: false, error: 'Invalid upload response' }
     }
-
-    const uploadResult = JSON.parse(responseText) as FileUploadResult[]
-    if (!Array.isArray(uploadResult) || uploadResult.length === 0) {
-      return { success: false, error: response.statusText }
+    const result: Partial<FileUploadSuccess & FileUploadError> | null | undefined = Array.isArray(body)
+      ? body[0]
+      : undefined
+    if (typeof result !== 'object' || result === null) {
+      return { success: false, error: 'Invalid upload response' }
     }
-
-    const result = uploadResult[0]
+    // The error text of the server is not part of the result because it can contain anything
     if ('error' in result) {
-      return { success: false, error: result.error }
+      return { success: false, error: 'Rejected by the server' }
+    }
+    if (typeof result.id !== 'string' || result.id === '') {
+      return { success: false, error: 'Invalid upload response' }
     }
 
     return { success: true, id: result.id as Ref<PlatformBlob> }

@@ -22,6 +22,7 @@ import {
   type WorkspaceIds
 } from '@hcengineering/core'
 import type { StorageAdapter } from '@hcengineering/server-core'
+import { describeImportError } from './errors'
 import { type FileUploader, type UploadResult } from './uploader'
 
 export class StorageFileUploader implements FileUploader {
@@ -41,7 +42,7 @@ export class StorageFileUploader implements FileUploader {
       await this.storageAdapter.put(this.ctx, this.wsIds, id, buffer, blob.type, buffer.byteLength)
       return { success: true, id: id as Ref<PlatformBlob> }
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : String(error) }
+      return { success: false, error: describeImportError(error) }
     }
   }
 
@@ -50,7 +51,7 @@ export class StorageFileUploader implements FileUploader {
       const blobId = await saveCollabJson(this.ctx, this.storageAdapter, this.wsIds, collabId, content)
       return { success: true, id: blobId }
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : String(error) }
+      return { success: false, error: describeImportError(error) }
     }
   }
 

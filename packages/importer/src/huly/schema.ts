@@ -56,7 +56,7 @@ export class OneOfFieldType implements BaseFieldType {
   value: unknown[]
 
   constructor (value: unknown[]) {
-    this.name = 'one of ' + value.join(', ')
+    this.name = 'one of the allowed values'
     this.value = value
   }
 

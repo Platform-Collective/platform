@@ -19,6 +19,7 @@ export * from './notion/notion'
 export * from './docx/docx'
 export * from './docx/preprocessors'
 
+export { describeImportError, ImportError, type ImportOptions, toImportError } from './importer/errors'
 export type * from './importer/uploader'
 export * from './importer/storageUploader'
 export * from './importer/frontUploader'

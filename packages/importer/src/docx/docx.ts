@@ -19,6 +19,7 @@ import { mkdir, readdir, readFile, writeFile } from 'fs/promises'
 import * as yaml from 'js-yaml'
 import { basename, dirname, extname, join, relative } from 'path'
 import { type HulyControlledDocumentHeader, type HulyDocumentTemplateHeader } from '../huly/huly'
+import { ImportError } from '../importer/errors'
 
 export interface DocumentConverterOptions {
   outputPath: string
@@ -57,7 +58,7 @@ export class DocumentConverter {
     for (const step of options.steps) {
       const spec = specs[step.name]
       if (spec === undefined) {
-        throw new Error(`Unknown step: ${step.name}`)
+        throw new ImportError(`Unknown step: ${step.name}`)
       }
       this.preprocessors.push(spec(this, step.options))
     }
