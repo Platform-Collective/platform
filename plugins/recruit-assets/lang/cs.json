@@ -131,6 +131,7 @@
   "status": {
     "ApplicationExists": "Přihláška již existuje",
     "TalentRequired": "Vyberte talent",
+    "TalentAlreadySaved": "Z tohoto konceptu již byl uložen talent. Otevřete talent a zkontrolujte ho, poté koncept zahoďte.",
     "VacancyRequired": "Vyberte pozici"
   }
 }

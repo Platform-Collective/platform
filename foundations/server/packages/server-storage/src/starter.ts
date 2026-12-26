@@ -41,9 +41,11 @@ export function storageConfigFromEnv (configEnv?: string): StorageConfiguration 
 
 export function parseStorageEnv (storageEnv: string, storageConfig: StorageConfiguration): void {
   const storages = storageEnv.split(';')
-  for (const st of storages) {
+  for (const [index, st] of storages.entries()) {
     if (st.trim().length === 0 || !st.includes('|')) {
-      throw new Error('Invalid storage config:' + st)
+      throw Object.assign(new Error(`Invalid storage configuration at entry ${index + 1}`), {
+        code: 'ERR_STORAGE_CONFIG'
+      })
     }
     let [kindName, url] = st.split('|')
     let [kind, name] = kindName.split(',')
@@ -56,7 +58,14 @@ export function parseStorageEnv (storageEnv: string, storageConfig: StorageConfi
       url = 'empty://' + url
       hasProtocol = false
     }
-    const uri = new URL(url)
+    let uri: URL
+    try {
+      uri = new URL(url)
+    } catch {
+      throw Object.assign(new Error(`Invalid storage endpoint at entry ${index + 1}`), {
+        code: 'ERR_STORAGE_ENDPOINT'
+      })
+    }
     const config: StorageConfig = {
       kind,
       name,
@@ -70,7 +79,9 @@ export function parseStorageEnv (storageEnv: string, storageConfig: StorageConfi
     })
 
     if (storageConfig.storages.find((it) => it.name === config.name) !== undefined) {
-      throw new Error(`Duplicated storage name ${config.name}, skipping config:${st}`)
+      throw Object.assign(new Error(`Duplicate storage name at entry ${index + 1}`), {
+        code: 'ERR_STORAGE_DUPLICATE'
+      })
     }
     storageConfig.storages.push(config)
     storageConfig.default = config.name
@@ -105,7 +116,7 @@ export function createStorageFromConfig (config: StorageConfig): StorageAdapter 
     }
     adapter = new HulylakeService(c)
   } else {
-    throw new Error('Unsupported storage kind:' + kind)
+    throw Object.assign(new Error('Unsupported storage kind'), { code: 'ERR_STORAGE_KIND' })
   }
 
   if (config.readonly === 'true') {

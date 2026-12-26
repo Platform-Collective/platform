@@ -15,7 +15,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import { configureAnalytics, createOpenTelemetryMetricsContext, SplitLogger } from '@hcengineering/analytics-service'
-import { newMetrics } from '@hcengineering/core'
+import { getSafeErrorDetails, newMetrics } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import { initStatisticsContext } from '@hcengineering/server-core'
 import serverToken from '@hcengineering/server-token'
@@ -77,6 +77,6 @@ async function main (): Promise<void> {
   })
 }
 
-void main().catch((err) => {
-  console.error(err)
+void main().catch((error) => {
+  console.error('Link preview startup failed', getSafeErrorDetails(error))
 })
