@@ -23,6 +23,7 @@ jest.mock('@hcengineering/platform', () => ({
 }))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({ query: jest.fn() }),
+  onClient: jest.fn(),
   getClient: () => ({ createDoc })
 }))
 jest.mock('@hcengineering/ui', () => ({

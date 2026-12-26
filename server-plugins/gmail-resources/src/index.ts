@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import contact, { Channel, formatName, Person, SocialIdentity } from '@hcengineering/contact'
 import core, {
   PersonId,
@@ -42,7 +41,11 @@ import notification, {
   ActivityInboxNotification,
   MentionInboxNotification
 } from '@hcengineering/notification'
-import serverNotification from '@hcengineering/server-notification'
+import serverNotification, {
+  EMAIL_NOTIFICATION_FALLBACKS,
+  type EmailNotificationFallbacks,
+  isMailServiceConfigured
+} from '@hcengineering/server-notification'
 import {
   AvailableProvidersCache,
   AvailableProvidersCacheKey,
@@ -53,7 +56,7 @@ import {
   NotificationProviderControl
 } from '@hcengineering/server-notification-resources'
 import { getMetadata } from '@hcengineering/platform'
-import activity, { ActivityMessage } from '@hcengineering/activity'
+import activity, { ActivityMessage, type DocUpdateMessage } from '@hcengineering/activity'
 import { getEmployeeByAcc, getPerson } from '@hcengineering/server-contact'
 
 /**
@@ -163,22 +166,23 @@ async function notifyByEmail (
   email: string,
   data: InboxNotification,
   message?: ActivityMessage
-): Promise<void> {
+): Promise<boolean> {
   let senderName = sender !== undefined ? formatName(sender.name, control.branding?.lastNameFirst) : ''
   if (senderName === '' && senderSocialId === core.account.System) {
     senderName = 'System'
   }
   const content = await getContentByTemplate(doc, senderName, type, control, '', data, message)
 
-  if (content !== undefined) {
-    await sendEmailNotification(control.ctx, content.text, content.html, content.subject, email)
-  } else {
+  if (content === undefined) {
     control.ctx.info('notifyByEmail: getContentByTemplate returned undefined, email not sent', {
       notificationId: data._id,
       type,
       docClass: doc._class
     })
+    return false
   }
+  await sendEmailNotification(control.ctx, content.text, content.html, content.subject, email)
+  return true
 }
 
 async function getNotificationMessages (
@@ -204,7 +208,11 @@ async function getNotificationMessages (
   return await control.findAll(control.ctx, activity.class.ActivityMessage, { _id: { $in: ids } })
 }
 
-async function processEmailNotifications (control: TriggerControl, notifications: InboxNotification[]): Promise<void> {
+async function processEmailNotifications (
+  control: TriggerControl,
+  notifications: InboxNotification[],
+  fallbacks: EmailNotificationFallbacks | undefined
+): Promise<void> {
   if (notifications.length === 0) return
   const docId = notifications[0].objectId
   const docClass = notifications[0].objectClass
@@ -287,7 +295,18 @@ async function processEmailNotifications (control: TriggerControl, notifications
       type,
       notificationClass: n._class
     })
-    await notifyByEmail(control, type, doc, sender, senderSocialId, emails[0].value, n, message)
+    const eligible = await notifyByEmail(control, type, doc, sender, senderSocialId, emails[0].value, n, message)
+    if (
+      eligible &&
+      fallbacks !== undefined &&
+      n._class === notification.class.ActivityInboxNotification &&
+      message?._class === activity.class.DocUpdateMessage
+    ) {
+      const update = message as DocUpdateMessage
+      if (update.action === 'update' && update.objectId === n.objectId && update.txId !== undefined) {
+        fallbacks.recipientsByUpdate.get(update.txId)?.add(n.user)
+      }
+    }
   }
 }
 
@@ -296,7 +315,18 @@ function hasEmailProvider (n: InboxNotification, availableProviders: AvailablePr
   return providers?.find((p) => p === gmail.providers.EmailNotificationProvider) !== undefined
 }
 
+let missingMailServiceReported = false
+
 async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], control: TriggerControl): Promise<Tx[]> {
+  if (!isMailServiceConfigured()) {
+    // One note per process: preparing emails that cannot be sent would cost work and an error for each of them.
+    if (!missingMailServiceReported) {
+      missingMailServiceReported = true
+      control.ctx.warn('Email notifications are not sent because no mail service URL is configured')
+    }
+    return []
+  }
+
   control.ctx.info('NotificationsHandler: received InboxNotification txes', {
     count: txes.length,
     workspace: control.workspace?.url,
@@ -311,11 +341,15 @@ async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], con
   const suppressed: NotificationProviderSuppressions | undefined = control.contextCache.get(
     NOTIFICATION_PROVIDER_SUPPRESSIONS
   )
+  const fallbacks: EmailNotificationFallbacks | undefined = control.contextCache.get(EMAIL_NOTIFICATION_FALLBACKS)
   const notificationsWithEmail: InboxNotification[] = []
   for (const tx of txes) {
     const n = TxProcessor.createDoc2Doc(tx)
     // Notifications covered by a summary must not get an email, even if the settings fallback would enable it
     if (suppressed?.get(n._id)?.includes(gmail.providers.EmailNotificationProvider) === true) continue
+    // Activity inbox mail is processed before the Planner notification emitted by the To-do create trigger.
+    const updateId = fallbacks?.updateByNotification.get(n._id)
+    if (updateId !== undefined && fallbacks?.recipientsByUpdate.get(updateId)?.has(n.user) === true) continue
     const receiver = receiverByAccount.get(n.user)
     if (receiver === undefined) {
       control.ctx.info('NotificationsHandler: no receiver info for user', {
@@ -366,7 +400,7 @@ async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], con
 
   await Promise.all(
     Array.from(notificationsByDocId.entries()).map(([docId, notifications]) =>
-      processEmailNotifications(control, notifications)
+      processEmailNotifications(control, notifications, fallbacks)
     )
   )
 

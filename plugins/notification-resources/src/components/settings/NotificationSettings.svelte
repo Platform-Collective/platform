@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { AccountRole, getCurrentAccount, hasAccountRole, Ref } from '@hcengineering/core'
   import type {
     NotificationType,
@@ -42,6 +42,7 @@
   } from '@hcengineering/ui'
 
   import notification from '../../plugin'
+  import { refreshMailServiceState } from '../../mail-service'
   import NotificationGroupSetting from './NotificationGroupSetting.svelte'
   import { providersSettings, typesSettings, workspaceTypesSettings } from '../../utils'
 
@@ -121,6 +122,11 @@
       group = loc.path[4] as Ref<NotificationGroup>
       currentPreferenceGroup = undefined
     })(loc)
+  })
+
+  // Retries a failed request and picks up a mail service that was configured since the client connected
+  onMount(() => {
+    void refreshMailServiceState(client)
   })
 
   onDestroy(() => {

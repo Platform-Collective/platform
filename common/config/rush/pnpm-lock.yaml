@@ -35743,9 +35743,18 @@ importers:
         specifier: workspace:^0.7.0
         version: link:../../plugins/tracker
     devDependencies:
+      '@hcengineering/activity':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/activity
+      '@hcengineering/gmail':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/gmail
       '@hcengineering/platform-rig':
         specifier: workspace:^0.7.21
         version: link:../../foundations/utils/packages/platform-rig
+      '@hcengineering/server-gmail-resources':
+        specifier: workspace:^0.7.0
+        version: link:../gmail-resources
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0

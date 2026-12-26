@@ -35,6 +35,7 @@ import { translate } from '@hcengineering/platform'
 import { TriggerControl } from '@hcengineering/server-core'
 import { getEmployee, getSocialStrings } from '@hcengineering/server-contact'
 import { sendEmailNotification } from '@hcengineering/server-gmail-resources'
+import { isMailServiceConfigured } from '@hcengineering/server-notification'
 import {
   getContentByTemplate,
   getNotificationProviderControl,
@@ -340,6 +341,7 @@ async function sendEmailNotifications (
   space: Ref<Department>,
   typeId: Ref<NotificationType>
 ): Promise<void> {
+  if (!isMailServiceConfigured()) return
   const contacts = new Set<Ref<Contact>>()
   const departments = await buildHierarchy(space, control)
   for (const department of departments) {

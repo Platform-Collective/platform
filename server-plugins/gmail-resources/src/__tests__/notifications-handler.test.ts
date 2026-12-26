@@ -34,10 +34,11 @@ const mockGetNotificationProviderControl = jest.fn()
 const mockGetReceiversInfo = jest.fn()
 const mockGetEmployeeByAcc = jest.fn()
 const mockGetPerson = jest.fn()
+let mockMailUrl: string | undefined
 
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getMetadata: () => 'http://mail.test'
+  getMetadata: () => mockMailUrl
 }))
 
 jest.mock('@hcengineering/server-contact', () => ({
@@ -84,6 +85,7 @@ describe('NotificationsHandler', () => {
   const originalFetch = globalThis.fetch
 
   beforeEach(() => {
+    mockMailUrl = 'http://mail.test'
     mockGetAllowedProviders.mockReset().mockReturnValue([gmail.providers.EmailNotificationProvider])
     mockGetContentByTemplate.mockReset().mockImplementation(async (_doc: unknown, _sender: unknown, type: string) => ({
       text: `email for ${type}`,
@@ -193,6 +195,33 @@ describe('NotificationsHandler', () => {
     } as unknown as TriggerControl
     const resources = await gmailResources()
     await resources.trigger.NotificationsHandler([tx], control)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, ''])('skips all email work without an error when the mail service URL is %p', async (url) => {
+    mockMailUrl = url
+    const tx = makeNotification('no-mail', 'tracker:notification:Issue_assignee')
+    const fetchMock = jest.fn()
+    globalThis.fetch = fetchMock
+    const ctx = { error: jest.fn(), info: jest.fn(), warn: jest.fn() }
+    const control = {
+      ctx,
+      contextCache: new Map([[CACHE_KEY, new Map([[tx.objectId, [gmail.providers.EmailNotificationProvider]]])]]),
+      lowLevel: { rawFindAll: jest.fn().mockResolvedValue([{ value: EMAIL }]) },
+      findAll: jest.fn().mockResolvedValue([{ _id: ISSUE, _class: core.class.Doc }]),
+      hierarchy: { isDerived: (clazz: unknown, parent: unknown) => clazz === parent },
+      modelDb: { getObject: jest.fn() }
+    } as unknown as TriggerControl
+
+    const resources = await gmailResources()
+    await resources.trigger.NotificationsHandler([tx], control)
+    await resources.trigger.NotificationsHandler([tx], control)
+
+    expect(ctx.error).not.toHaveBeenCalled()
+    expect(ctx.warn.mock.calls.length).toBeLessThanOrEqual(1)
+    expect(mockGetReceiversInfo).not.toHaveBeenCalled()
+    expect(mockGetContentByTemplate).not.toHaveBeenCalled()
+    expect(control.findAll).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
