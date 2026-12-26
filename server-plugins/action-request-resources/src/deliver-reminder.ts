@@ -34,11 +34,12 @@ interface ReminderRecipient {
 }
 
 async function resolveRecipient (client: TxOperations, request: ActionRequest): Promise<ReminderRecipient | undefined> {
+  const projectId = request.space as Ref<Project>
   const [employee, requester, project, issue] = await Promise.all([
     client.findOne(contact.mixin.Employee, { _id: request.assignee as Ref<Employee>, active: true }),
     client.findOne(contact.mixin.Employee, { _id: request.requester as Ref<Employee>, active: true }),
-    client.findOne(tracker.class.Project, { _id: request.space as Ref<Project> }),
-    client.findOne(tracker.class.Issue, { _id: request.attachedTo as Ref<Issue>, space: request.space })
+    client.findOne(tracker.class.Project, { _id: projectId }),
+    client.findOne(tracker.class.Issue, { _id: request.attachedTo as Ref<Issue>, space: projectId })
   ])
   const account = employee?.personUuid
   const requesterAccount = requester?.personUuid
