@@ -16,10 +16,11 @@
 <script lang="ts">
   import type { IntlString } from '@hcengineering/platform'
   import type { Project } from '@hcengineering/tracker'
-  import type { ToDo } from '@hcengineering/time'
+  import type { ToDo, ToDoPriority } from '@hcengineering/time'
   import type { Ref } from '@hcengineering/core'
   import type { ToDosMode } from '..'
   import type { IssuePlanningConstraints } from '../issue-planning'
+  import type { ToDoPlanningValues } from '../todo-view'
   import { AccordionItem, getPlatformColorDef, getPlatformColorForTextDef, themeStore } from '@hcengineering/ui'
   import { IconWithEmoji, getClient } from '@hcengineering/presentation'
   import { makeRank } from '@hcengineering/task'
@@ -29,23 +30,36 @@
   import ToDoElement from './ToDoElement.svelte'
   import time from '../plugin'
   import { dragging } from '../dragging'
+  import { todoPriorities } from '../types'
+  import Priority from './icons/Priority.svelte'
 
   export let todos: ToDo[]
   export let project: Project | false | undefined = undefined
+  /** Set for a group of ToDos with the same priority instead of the same project. */
+  export let priority: ToDoPriority | undefined = undefined
   export let mode: ToDosMode
   export let groupName: IntlString
   export let planningConstraints: Map<Ref<ToDo>, IssuePlanningConstraints> = new Map()
+  export let planningValues: Map<Ref<ToDo>, ToDoPlanningValues> = new Map()
+  export let reorderable: boolean = true
 
   const client = getClient()
 
   let projectId: string | false
 
-  $: id = project === undefined ? groupName : `group:${groupName}_project:${project === false ? 'none' : project?._id}`
+  $: id =
+    priority !== undefined
+      ? `group:${groupName}_priority:${priority}`
+      : project === undefined
+        ? groupName
+        : `group:${groupName}_project:${project === false ? 'none' : project?._id}`
   $: icon = project
     ? project.icon === view.ids.IconWithEmoji
       ? IconWithEmoji
       : (project.icon ?? tracker.icon.Home)
-    : undefined
+    : priority !== undefined
+      ? Priority
+      : undefined
   $: iconProps = project
     ? project.icon === view.ids.IconWithEmoji
       ? { icon: project.color }
@@ -55,9 +69,11 @@
               ? getPlatformColorDef(project.color, $themeStore.dark).icon
               : getPlatformColorForTextDef(project.name, $themeStore.dark).icon
         }
-    : undefined
+    : priority !== undefined
+      ? { value: priority }
+      : undefined
   $: title = project ? project.name : undefined
-  $: label = title ? undefined : time.string.WithoutProject
+  $: label = title ? undefined : priority !== undefined ? todoPriorities[priority].label : time.string.WithoutProject
   $: projectId = project ? project._id : false
 
   $: draggingItem = $dragging.item
@@ -79,9 +95,14 @@
 </script>
 
 <AccordionItem {id} {icon} {iconProps} {title} {label} size={'medium'} nested hiddenHeader={project === false}>
-  {#each todos as todo, index}
-    <ToDoDraggable {todo} {index} {groupName} {projectId} on:drop={handleDrop}>
-      <ToDoElement {todo} planned={mode !== 'unplanned'} constraints={planningConstraints.get(todo._id)} />
+  {#each todos as todo, index (todo._id)}
+    <ToDoDraggable {todo} {index} {groupName} {projectId} {reorderable} on:drop={handleDrop}>
+      <ToDoElement
+        {todo}
+        planned={mode !== 'unplanned'}
+        constraints={planningConstraints.get(todo._id)}
+        planningValues={planningValues.get(todo._id)}
+      />
     </ToDoDraggable>
   {/each}
 </AccordionItem>
