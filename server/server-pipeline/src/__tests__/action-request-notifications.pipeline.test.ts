@@ -805,6 +805,17 @@ describe('action request notifications through the production pipeline', () => {
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
   })
 
+  it('keeps the original time of the next slot after a missed reminder', async () => {
+    const [first, second] = await upcomingTimers()
+    expect(second).toBeDefined()
+    await deliverAt(first, first.targetDate + 3 * 60_000)
+    expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
+    await deliverAt(second)
+
+    const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
+    expect(reminders.map(({ _id }) => _id)).toEqual([`actionRequestReminderInbox:${second.id}`])
+  })
+
   it.each([requesterAccount, assigneeAccount])('never delivers after project member %s leaves', async (leaver) => {
     const [first, second] = await upcomingTimers()
     expect(second).toBeDefined()
