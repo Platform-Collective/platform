@@ -67,6 +67,7 @@ function render (
     viaMention: false,
     status: ActionRequestStatus.Pending,
     modifiedOn: 1,
+    reminderEnabled: true,
     reminderLimit: limit,
     reminderAttempts: attempts,
     remindersSent: sent

@@ -828,24 +828,43 @@ describe('action request notifications through the production pipeline', () => {
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
   })
 
+  it.each([ActionRequestStatus.Completed, ActionRequestStatus.Cancelled])(
+    'suppresses an already queued reminder after the request is %s',
+    async (status) => {
+      const [first] = await upcomingTimers()
+      expect(first).toBeDefined()
+      const actor = ctxFor(account(requesterAccount, AccountRole.User))
+      const edit = new TxFactory(social(requesterAccount))
+      await current().tx(actor, [
+        edit.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, first.requestId, { status })
+      ])
+      await drain(actor)
+      await deliverAt(first)
+
+      expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
+    }
+  )
+
   it('suppresses queued reminders when the module is disabled and after it is enabled again', async () => {
     const [first, second] = await upcomingTimers()
     expect(second).toBeDefined()
-    const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
+    const owner = ctxFor(account(requesterAccount, AccountRole.Owner))
     const configId = `plugin-configuration-${actionRequestId}` as Ref<PluginConfiguration>
-    const factory = new TxFactory(core.account.System)
+    const factory = new TxFactory(social(requesterAccount))
     for (const enabled of [false, true]) {
       const message = enabled ? second : first
-      await current().tx(system, [
+      await current().tx(owner, [
         factory.createTxUpdateDoc(
           core.class.PluginConfiguration,
           core.space.Model,
           configId,
           { enabled },
+          undefined,
           message.targetDate
         )
       ])
-      await drain(system)
+      await drain(owner)
+      expect(current().context.modelDb.findObject(configId)).toMatchObject({ enabled })
       await deliverAt(message)
     }
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
