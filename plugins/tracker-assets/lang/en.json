@@ -612,6 +612,12 @@
     "SourceMessage": "Source message",
     "CopyingAttachments": "Copying attachments… {current}/{total}",
     "MessageAttachmentsTooLarge": "Attachments larger than {limit} MB were not included.",
+    "CopySelectedMessage": "Only this message",
+    "CopyMessageWithReplies": "With replies",
+    "MessageRepliesUnavailable": "Replies could not be included because access could not be verified or the replies could not be loaded.",
+    "MessageRepliesIncomplete": "Some replies were left out. A maximum of 50 messages is read across up to 10 threads.",
+    "MessageIssueFilesOmitted": "Some source attachments could not be included.",
+    "MessageIssueReplyVisibility": "Anyone who can read the selected project will be able to read the copied replies and attachments.",
     "MessageAttachmentsNotCopied": "Some attachments could not be copied and were not included: {names}."
   },
   "status": {}

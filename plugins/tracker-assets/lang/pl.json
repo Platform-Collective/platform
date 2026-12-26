@@ -342,6 +342,12 @@
     "SourceMessage": "Wiadomość źródłowa",
     "CopyingAttachments": "Kopiowanie załączników… {current}/{total}",
     "MessageAttachmentsTooLarge": "Załączniki większe niż {limit} MB nie zostały dołączone.",
+    "CopySelectedMessage": "Tylko ta wiadomość",
+    "CopyMessageWithReplies": "Z odpowiedziami",
+    "MessageRepliesUnavailable": "Nie można uwzględnić odpowiedzi, ponieważ nie udało się sprawdzić dostępu lub ich wczytać.",
+    "MessageRepliesIncomplete": "Pominięto niektóre odpowiedzi. Odczytywanych jest do 50 wiadomości z maksymalnie 10 wątków.",
+    "MessageIssueFilesOmitted": "Nie udało się uwzględnić niektórych załączników ze źródła.",
+    "MessageIssueReplyVisibility": "Każda osoba z dostępem do odczytu wybranego projektu będzie mogła zobaczyć skopiowane odpowiedzi i załączniki.",
     "MessageAttachmentsNotCopied": "Niektórych załączników nie udało się skopiować i nie zostały dołączone: {names}."
   },
   "status": {}

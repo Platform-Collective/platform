@@ -612,6 +612,12 @@
     "SourceMessage": "Ursprüngliche Nachricht",
     "CopyingAttachments": "Anhänge werden kopiert… {current}/{total}",
     "MessageAttachmentsTooLarge": "Anhänge größer als {limit} MB wurden nicht übernommen.",
+    "CopySelectedMessage": "Nur diese Nachricht",
+    "CopyMessageWithReplies": "Mit Antworten",
+    "MessageRepliesUnavailable": "Antworten konnten nicht übernommen werden, weil der Zugriff nicht geprüft werden konnte oder das Laden fehlgeschlagen ist.",
+    "MessageRepliesIncomplete": "Einige Antworten wurden ausgelassen. Es werden höchstens 50 Nachrichten aus bis zu 10 Diskussionen gelesen.",
+    "MessageIssueFilesOmitted": "Einige Anhänge der Quelle konnten nicht übernommen werden.",
+    "MessageIssueReplyVisibility": "Alle, die das ausgewählte Projekt lesen können, können auch die kopierten Antworten und Anhänge sehen.",
     "MessageAttachmentsNotCopied": "Einige Anhänge konnten nicht kopiert werden und wurden nicht übernommen: {names}."
   },
   "status": {}

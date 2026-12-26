@@ -358,6 +358,12 @@
     "SourceMessage": "元のメッセージ",
     "CopyingAttachments": "添付ファイルをコピーしています… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit} MB を超える添付ファイルは含まれませんでした。",
+    "CopySelectedMessage": "このメッセージのみ",
+    "CopyMessageWithReplies": "返信を含める",
+    "MessageRepliesUnavailable": "アクセス権を確認できなかったか、返信を読み込めなかったため、返信を含められませんでした。",
+    "MessageRepliesIncomplete": "一部の返信は省略されました。最大10件のスレッドから合計50件まで読み込みます。",
+    "MessageIssueFilesOmitted": "元のメッセージの添付ファイルの一部を含められませんでした。",
+    "MessageIssueReplyVisibility": "選択したプロジェクトを閲覧できる全員が、コピーされた返信と添付ファイルを閲覧できます。",
     "MessageAttachmentsNotCopied": "一部の添付ファイルをコピーできなかったため、含まれませんでした: {names}。"
   },
   "status": {}

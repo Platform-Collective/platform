@@ -375,6 +375,12 @@
     "SourceMessage": "源消息",
     "CopyingAttachments": "正在复制附件… {current}/{total}",
     "MessageAttachmentsTooLarge": "未包含大于 {limit} MB 的附件。",
+    "CopySelectedMessage": "仅复制此消息",
+    "CopyMessageWithReplies": "包含回复",
+    "MessageRepliesUnavailable": "无法验证访问权限或加载回复，未能复制回复。",
+    "MessageRepliesIncomplete": "部分回复已省略。最多从 10 个讨论串读取共 50 条消息。",
+    "MessageIssueFilesOmitted": "部分源附件未能复制。",
+    "MessageIssueReplyVisibility": "所有可以查看所选项目的人都可以查看复制的回复和附件。",
     "MessageAttachmentsNotCopied": "部分附件无法复制，未包含：{names}。"
   },
   "status": {}

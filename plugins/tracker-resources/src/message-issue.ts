@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Attachment } from '@hcengineering/attachment'
-import type { AttachedData, Blob, Markup, Ref } from '@hcengineering/core'
+import type { AttachedData, Blob, Markup, Ref, Timestamp } from '@hcengineering/core'
 import { getMetadata, setPlatformStatus, Severity, Status } from '@hcengineering/platform'
 import presentation, {
   authorizationHeaders,
@@ -30,6 +30,20 @@ export interface MessageIssueData {
   title: string
   description: Markup
   sourceAttachments: MessageAttachment[]
+}
+
+export interface MessageIssueReplies {
+  markup: Markup
+  count: number
+  verifyAccess?: () => Promise<boolean>
+  sourceAttachments: MessageAttachment[]
+  incomplete: boolean
+  omittedFiles: boolean
+}
+
+export interface MessageIssueSource {
+  omittedFiles?: boolean
+  loadReplies: (language: string, signal: AbortSignal) => Promise<MessageIssueReplies | undefined>
 }
 
 interface SavedMessageAttachment extends MessageAttachment {
@@ -74,10 +88,10 @@ function referencesToText (node: MarkupNode): MarkupNode[] {
 function updateAttachmentReferences (
   node: MarkupNode,
   copies: ReadonlyMap<Ref<Blob>, Ref<Blob>>,
-  omittedFiles: ReadonlySet<Ref<Blob>>
+  omittedFiles: ReadonlySet<string>
 ): MarkupNode | undefined {
   const fileId = node.attrs?.['file-id']
-  if (typeof fileId === 'string' && omittedFiles.has(fileId as Ref<Blob>)) return undefined
+  if (typeof fileId === 'string' && omittedFiles.has(fileId)) return undefined
 
   const file = typeof fileId === 'string' ? copies.get(fileId as Ref<Blob>) : undefined
   if (file !== undefined && node.attrs !== undefined) {
@@ -89,6 +103,35 @@ function updateAttachmentReferences (
     ?.map((child) => updateAttachmentReferences(child, copies, omittedFiles))
     .filter((child): child is MarkupNode => child !== undefined)
   return node
+}
+
+export function removeMessageAttachmentReferences (description: Markup, excludedFiles: ReadonlySet<Ref<Blob>>): Markup {
+  if (excludedFiles.size === 0) return description
+  const doc = markupToJSON(description)
+  updateAttachmentReferences(doc, new Map(), excludedFiles)
+  return jsonToMarkup(doc)
+}
+
+export interface MessageIssueQuote {
+  message: Markup
+  author: string
+  createdOn?: Timestamp
+}
+
+function quoteMessage ({ message, author, createdOn }: MessageIssueQuote, formatter: Intl.DateTimeFormat): MarkupNode {
+  const date = createdOn !== undefined ? formatter.format(createdOn) : ''
+  const heading = [author, date].filter(Boolean).join(' • ')
+  const content = markupToJSON(message).content?.flatMap(referencesToText) ?? []
+  if (heading !== '') {
+    content.unshift({
+      type: MarkupNodeType.paragraph,
+      content: [{ type: MarkupNodeType.text, text: heading }]
+    })
+  }
+  return {
+    type: MarkupNodeType.blockquote,
+    content: content.length > 0 ? content : [{ type: MarkupNodeType.paragraph }]
+  }
 }
 
 /** Prepare an issue from message markup, preserving its content and a link to the source. */
@@ -107,7 +150,6 @@ export function getMessageIssueData (
       omission !== undefined ? [file] : []
     )
   )
-  updateAttachmentReferences(doc, new Map<Ref<Blob>, Ref<Blob>>(), omittedFiles)
   const firstLine =
     messageText(doc)
       .split(/\r?\n/)
@@ -119,13 +161,16 @@ export function getMessageIssueData (
       ? characters.slice(0, MESSAGE_ISSUE_TITLE_LIMIT - 1).join('') + '…'
       : firstLine
 
+  const description: MarkupNode = { ...doc, content: doc.content ?? [] }
+  updateAttachmentReferences(description, new Map<Ref<Blob>, Ref<Blob>>(), omittedFiles)
+
   return {
     title,
     sourceAttachments,
     description: jsonToMarkup({
-      ...doc,
+      ...description,
       content: [
-        ...(doc.content ?? []),
+        ...(description.content ?? []),
         {
           type: MarkupNodeType.paragraph,
           content: [
@@ -139,6 +184,47 @@ export function getMessageIssueData (
       ]
     })
   }
+}
+
+function formatMessageQuotes (quotes: MessageIssueQuote[], language: string): MarkupNode[] {
+  const formatter = new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'medium' })
+  return quotes.map((quote) => quoteMessage(quote, formatter))
+}
+
+export function getMessageIssueReplies (
+  quotes: MessageIssueQuote[],
+  attachments: Array<AttachedData<Attachment>>,
+  language: string,
+  incomplete: boolean,
+  omittedFiles: boolean
+): MessageIssueReplies {
+  const sourceAttachments = classifyMessageAttachments(attachments)
+  const copyableFiles = new Set(getCopyableMessageAttachments(sourceAttachments).map(({ file }) => file))
+  const uncopyableInlineFiles = new Set<string>()
+  const doc = { type: MarkupNodeType.doc, content: formatMessageQuotes(quotes, language) }
+  function collectUncopyableFiles (node: MarkupNode): void {
+    const file = node.attrs?.['file-id']
+    if (typeof file === 'string' && (!isMessageBlobId(file) || !copyableFiles.has(file))) {
+      uncopyableInlineFiles.add(file)
+    }
+    node.content?.forEach(collectUncopyableFiles)
+  }
+  collectUncopyableFiles(doc)
+  updateAttachmentReferences(doc, new Map(), uncopyableInlineFiles)
+  return {
+    markup: jsonToMarkup(doc),
+    count: quotes.length,
+    sourceAttachments,
+    incomplete,
+    omittedFiles:
+      omittedFiles || uncopyableInlineFiles.size > 0 || sourceAttachments.some(({ omission }) => omission != null)
+  }
+}
+
+export function appendMessageIssueReplies (description: Markup, replies: MessageIssueReplies | undefined): Markup {
+  if (replies === undefined) return description
+  const doc = markupToJSON(description)
+  return jsonToMarkup({ ...doc, content: [...(doc.content ?? []), ...(markupToJSON(replies.markup).content ?? [])] })
 }
 
 /** Prepare source attachment data without ownership or document identity. Blobs are copied on save. */
@@ -226,9 +312,16 @@ export async function copyMessageAttachments (
   sourceAttachments: readonly MessageAttachment[],
   selectedAttachments: ReadonlyArray<AttachedData<Attachment>>,
   description: Markup,
-  onProgress?: (copied: number, total: number) => void
+  onProgress?: (copied: number, total: number) => void,
+  excludedFiles: ReadonlySet<Ref<Blob>> = new Set()
 ): Promise<MessageAttachmentCopy> {
-  if (sourceAttachments.length === 0) return { attachments: [], description, sizeOmissions: [] }
+  if (sourceAttachments.length === 0) {
+    return {
+      attachments: [],
+      description: removeMessageAttachmentReferences(description, excludedFiles),
+      sizeOmissions: []
+    }
+  }
 
   const doc = markupToJSON(description)
   const selected = new Set(selectedAttachments.map(({ file }) => file))
@@ -242,7 +335,9 @@ export async function copyMessageAttachments (
   const decisions = messageAttachmentsByFile(sourceAttachments)
   const files = Array.from(selected).flatMap((file) => {
     const decision = decisions.get(file)
-    return decision !== undefined && decision.omission === undefined ? [decision.attachment] : []
+    return decision !== undefined && decision.omission === undefined && !excludedFiles.has(file)
+      ? [decision.attachment]
+      : []
   })
 
   if (files.length > 0) onProgress?.(0, files.length)
@@ -284,7 +379,7 @@ export async function copyMessageAttachments (
     const attachments: Array<AttachedData<Attachment>> = []
     const sizeOmissions: MessageAttachmentSizeOmission[] = []
     const copiedIds = new Map<Ref<Blob>, Ref<Blob>>()
-    const omittedFiles = new Set<Ref<Blob>>()
+    const omittedFiles = new Set(excludedFiles)
     const failedNames: string[] = []
     for (const [file, { attachment, copy, omission }] of decisions) {
       if (copy !== undefined) {
@@ -293,7 +388,7 @@ export async function copyMessageAttachments (
       } else if (omission !== undefined) {
         omittedFiles.add(file)
         if (isSizeOmission(omission)) sizeOmissions.push({ attachment, omission })
-        if (omission === 'copy-failed') failedNames.push(attachment.name)
+        if (omission === 'copy-failed' || omission === 'invalid-url') failedNames.push(attachment.name)
       }
     }
     updateAttachmentReferences(doc, copiedIds, omittedFiles)
