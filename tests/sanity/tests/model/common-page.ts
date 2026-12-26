@@ -58,7 +58,7 @@ export class CommonPage {
   menuPopupItemButton = (itemText: string): Locator =>
     this.page.locator('div.selectPopup button.menu-item', { hasText: itemText })
 
-  buttonFilter = (): Locator => this.page.getByRole('button', { name: 'Filter' })
+  buttonFilter = (): Locator => this.page.getByRole('button', { name: /^(Filter|Add filter)$/i })
   inputFilterTitle = (): Locator => this.page.locator('div.selectPopup input[placeholder="Title"]')
   inputFilterName = (): Locator => this.page.locator('div.selectPopup input[placeholder="Name"]')
   inputSearch = (): Locator => this.page.locator('div.selectPopup input[placeholder="Search..."]')

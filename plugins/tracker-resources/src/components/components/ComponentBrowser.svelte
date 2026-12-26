@@ -64,7 +64,12 @@
 
   <svelte:fragment slot="search">
     <SearchInput bind:value={search} collapsed />
-    <FilterButton _class={tracker.class.Component} {space} />
+    <FilterButton
+      _class={tracker.class.Component}
+      {space}
+      draftView={filterMode}
+      migrateLegacyDraft={filterMode === 'all'}
+    />
   </svelte:fragment>
   <svelte:fragment slot="actions">
     {#if project !== undefined && isCreateAllowed(tracker.class.Component, project)}

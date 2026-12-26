@@ -140,7 +140,7 @@ export class IssuesPage extends CommonTrackerPage {
 
   totalFooter = (): Locator => this.page.locator('.antiCard-content >> .footer')
   reportsPopupButton = (): Locator => this.page.locator('#ReportsPopupAddButton')
-  createButton = (): Locator => this.page.locator('button:has-text("Create")')
+  createButton = (): Locator => this.page.getByRole('button', { name: 'Create', exact: true })
   spentTimeInput = (): Locator => this.page.locator('[placeholder="Spent time"]')
 
   timeSpentReports = (): Locator => this.page.locator('.antiCard-header__title', { hasText: /^Time spent reports$/ })
@@ -181,6 +181,32 @@ export class IssuesPage extends CommonTrackerPage {
   async navigateToIssues (): Promise<void> {
     await this.page.click('text="Issues"')
     await this.page.keyboard.press('Escape')
+  }
+
+  /**
+   * Filters are saved per view for the account, so a filter left behind by one test
+   * would be restored in later tests. Clears the filters of the current view and
+   * reloads to confirm the cleared state was saved.
+   */
+  async clearSavedFilters (): Promise<void> {
+    const clear = this.buttonClearFilers()
+    await expect(this.buttonFilter()).toBeEnabled()
+    if (!(await clear.isVisible())) return
+    const view = this.page.url()
+    await clear.click()
+    await expect(clear).toBeHidden()
+
+    // Clearing is written immediately. Revisit the view before reloading to verify that it stays empty.
+    await this.openNavigator()
+    await this.clickLinkSidebarMyIssue()
+    await expect(this.page).toHaveURL(/\/my-issues(?:[?#]|$)/)
+    await this.page.goBack()
+    await expect(this.page).toHaveURL(view)
+    await expect(this.buttonFilter()).toBeEnabled()
+    await expect(clear).toBeHidden()
+    await this.page.reload()
+    await expect(this.buttonFilter()).toBeEnabled()
+    await expect(clear).toBeHidden()
   }
 
   async createAndOpenIssue (name: string, assignee: string, status: string, taskType?: string): Promise<void> {

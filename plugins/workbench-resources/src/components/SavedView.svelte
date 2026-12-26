@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Analytics } from '@hcengineering/analytics'
   import contact from '@hcengineering/contact'
   import core, { AccountRole, Ref, Space, getCurrentAccount, toIdMap } from '@hcengineering/core'
   import { copyTextToClipboard, createQuery, getClient } from '@hcengineering/presentation'
@@ -36,13 +37,15 @@
     viewOptionStore
   } from '@hcengineering/view-resources'
   import copy from 'fast-copy'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { get } from 'svelte/store'
   import { canOverwriteFilteredView } from '../savedView'
   import { getFilteredViewSpaceId, getFilteredViewSpaceIds, getSpaceShortLabel } from '../savedViewSpace'
   import TodoCheck from './icons/TodoCheck.svelte'
   import TodoUncheck from './icons/TodoUncheck.svelte'
 
   export let alias: string | undefined
+  export let showMenu = true
 
   const dispatch = createEventDispatcher()
   const client = getClient()
@@ -50,31 +53,26 @@
   const canUseFilteredViews = myAcc.role !== AccountRole.ReadOnlyGuest && myAcc.role !== AccountRole.DocGuest
 
   const filteredViewsQuery = createQuery()
-  let availableFilteredViews: FilteredView[] = []
-  let myFilteredViews: FilteredView[] = []
-  $: if (alias !== undefined && canUseFilteredViews) {
-    filteredViewsQuery.query<FilteredView>(view.class.FilteredView, { attachedTo: alias }, (result) => {
-      myFilteredViews = result.filter((p) => p.users.includes(myAcc.uuid))
-      availableFilteredViews = result.filter((p) => p.sharable && !p.users.includes(myAcc.uuid))
-
-      const location = getLocation()
-      if (location.query?.filterViewId) {
-        const targetView = result.find((view) => view._id === location.query?.filterViewId)
-        if (targetView) {
-          load(targetView)
-        }
-      }
-    })
-  } else {
-    filteredViewsQuery.unsubscribe()
-    myFilteredViews = []
-    availableFilteredViews = []
+  let filteredViews: FilteredView[] | undefined
+  $: needsQuery = showMenu || $location.query?.filterViewId !== undefined
+  $: {
+    filteredViews = undefined
+    if (needsQuery && alias !== undefined && canUseFilteredViews) {
+      const queryAlias = alias
+      filteredViewsQuery.query<FilteredView>(view.class.FilteredView, { attachedTo: queryAlias }, (result) => {
+        if (alias === queryAlias) filteredViews = result
+      })
+    } else {
+      filteredViewsQuery.unsubscribe()
+    }
   }
+  $: myFilteredViews = filteredViews?.filter((p) => p.users.includes(myAcc.uuid)) ?? []
+  $: availableFilteredViews = filteredViews?.filter((p) => p.sharable && !p.users.includes(myAcc.uuid)) ?? []
 
   const spacesQuery = createQuery()
   let spaceLabels = new Map<Ref<Space>, string>()
   $: spaceIds = getFilteredViewSpaceIds([...myFilteredViews, ...availableFilteredViews])
-  $: if (spaceIds.length > 0) {
+  $: if (showMenu && spaceIds.length > 0) {
     spacesQuery.query(core.class.Space, { _id: { $in: spaceIds } }, (res) => {
       spaceLabels = new Map(res.map((s) => [s._id, getSpaceShortLabel(s)]))
     })
@@ -154,6 +152,14 @@
     ]
   }
 
+  function savedViewLocation(fv: FilteredView): Location {
+    return {
+      path: fv.location.path,
+      query: { ...fv.location.query, filterViewId: fv._id },
+      fragment: fv.location.fragment ?? undefined
+    }
+  }
+
   async function copyUrlAction(filteredView: FilteredView): Promise<Action[]> {
     return [
       {
@@ -163,14 +169,7 @@
         action: async (ctx: any, evt: Event) => {
           const { protocol, hostname, port } = window.location
           const baseUrl = `${protocol}//${hostname}${port ? `:${port}` : ''}`
-          const query = filteredView.location.query || {}
-          query.filterViewId = filteredView._id
-
-          const targetUrl = locationToUrl({
-            path: filteredView.location.path,
-            query,
-            fragment: filteredView.location.fragment ?? undefined
-          })
+          const targetUrl = locationToUrl(savedViewLocation(filteredView))
           copyTextToClipboard(baseUrl + targetUrl)
         }
       }
@@ -204,11 +203,11 @@
   }
 
   let selectedId: Ref<FilteredView> | undefined = undefined
-  // Number of load() calls still applying a saved view. Between navigate()
-  // and setFilters() the previous page's filters are still in place, and
-  // checkSelected() must not clear the view that is being opened. A counter,
-  // so an earlier load() finishing doesn't lift the guard for a later one.
-  let loading = 0
+  let requestedView: Ref<FilteredView> | undefined
+  let request = 0
+  onDestroy(() => {
+    request++
+  })
 
   // The saved view this tab last opened. After a reload only this view is
   // put back into selectedFilterStore when the filters match it; a view the
@@ -224,36 +223,71 @@
     }
   }
 
-  function setLastOpened(id: Ref<FilteredView>): void {
+  function setLastOpened(id: Ref<FilteredView> | undefined): void {
     try {
-      sessionStorage.setItem(LAST_OPENED_KEY, id)
+      if (id === undefined) sessionStorage.removeItem(LAST_OPENED_KEY)
+      else sessionStorage.setItem(LAST_OPENED_KEY, id)
     } catch {
       // Storage unavailable: the view is still selected until the next reload.
     }
   }
 
-  async function load(fv: FilteredView): Promise<void> {
-    loading++
-    setLastOpened(fv._id)
-    try {
-      selectedFilterStore.set(fv)
-      navigate({
-        path: fv.location.path,
-        query: fv.location.query ?? undefined,
-        fragment: fv.location.fragment ?? undefined
-      })
-      if (fv.viewletId !== undefined && fv.viewletId !== null) {
-        const viewlet = await client.findOne<Viewlet>(view.class.Viewlet, { _id: fv.viewletId })
-        setActiveViewletId(fv.viewletId, fv.location)
-        if (viewlet !== undefined && fv.viewOptions !== undefined) {
-          setViewOptions(viewlet, copy(fv.viewOptions))
-        }
-      }
-      setFilters(JSON.parse(fv.filters))
-    } finally {
-      loading--
+  function syncSavedView(
+    loc: Location,
+    appAlias: string | undefined,
+    loaded: boolean,
+    personal: FilteredView[],
+    shared: FilteredView[]
+  ): void {
+    const id = loc.query?.filterViewId
+    const ready = appAlias !== undefined && appAlias === loc.path[2] && loaded
+    const target =
+      id == null || !ready ? undefined : [...personal, ...shared].find((fv) => fv._id === id && samePath(fv, loc))
+    const fallback = id !== undefined && ready && target === undefined
+    if (target?._id !== requestedView || fallback) {
+      requestedView = target?._id
+      const currentRequest = ++request
+      const selected = get(selectedFilterStore)
+      // The menu can remount while the same saved view and its edits are already active.
+      if (target !== undefined && selected?._id === target._id && samePath(selected, loc)) return
+      selectedFilterStore.set(undefined)
+      if (target !== undefined) void load(target, currentRequest).catch(Analytics.handleError)
+    }
+    if (fallback) {
+      setLastOpened(undefined)
+      // Changing the route lets FilterButton restore and edit the ordinary draft.
+      const query = { ...loc.query }
+      delete query.filterViewId
+      navigate({ ...loc, query: Object.keys(query).length > 0 ? query : undefined }, true)
     }
   }
+
+  function samePath(fv: FilteredView, loc: Location): boolean {
+    return JSON.stringify(fv.location.path) === JSON.stringify(loc.path)
+  }
+
+  async function load(fv: FilteredView, currentRequest: number): Promise<void> {
+    if (fv.viewletId !== undefined && fv.viewletId !== null) {
+      const viewlet = await client.findOne<Viewlet>(view.class.Viewlet, { _id: fv.viewletId })
+      const loc = getLocation()
+      if (currentRequest !== request || loc.query?.filterViewId !== fv._id || !samePath(fv, loc)) return
+      setActiveViewletId(fv.viewletId, fv.location)
+      if (viewlet !== undefined && fv.viewOptions !== undefined) {
+        setViewOptions(viewlet, copy(fv.viewOptions))
+      }
+    }
+    setLastOpened(fv._id)
+    setFilters(JSON.parse(fv.filters))
+    selectedFilterStore.set(fv)
+  }
+
+  $: syncSavedView(
+    $location,
+    alias,
+    filteredViews !== undefined || !canUseFilteredViews,
+    myFilteredViews,
+    availableFilteredViews
+  )
 
   const clearSelection = (): void => {
     selectedFilterStore.set(undefined)
@@ -296,14 +330,20 @@
     fs: Filter[],
     loc: Location,
     filteredViews: FilteredView[] | undefined,
-    viewOptionStore: Map<string, ViewOptions>
+    viewOptionStore: Map<string, ViewOptions>,
+    selected: FilteredView | undefined
   ): void {
-    if (loading > 0) return
+    const savedViewId = loc.query?.filterViewId
+    if (savedViewId != null) {
+      selectedId = selected?._id === savedViewId && fs.length > 0 ? selected._id : undefined
+      dispatch('select', selectedId !== undefined)
+      return
+    }
     const filters = filtersKey(fs)
     if (loc && Array.isArray(fs) && fs.length > 0 && Array.isArray(filteredViews)) {
-      if ($selectedFilterStore !== undefined) {
-        if ($selectedFilterStore.location.path.join() === loc.path.join()) {
-          selectedId = $selectedFilterStore._id
+      if (selected !== undefined) {
+        if (samePath(selected, loc)) {
+          selectedId = selected._id
           dispatch('select', true)
           return
         }
@@ -324,7 +364,7 @@
     }
   }
 
-  $: checkSelected($filterStore, $location, myFilteredViews, $viewOptionStore)
+  $: checkSelected($filterStore, $location, myFilteredViews, $viewOptionStore, $selectedFilterStore)
 
   $: shown = myFilteredViews.length > 0 || availableFilteredViews.length > 0
   $: dispatch('shown', shown)
@@ -367,7 +407,7 @@
   $: visibleFilter = myFilteredViews.find((fv) => fv._id === selectedId)
 </script>
 
-{#if shown}
+{#if showMenu && shown}
   <TreeNode
     _id={'tree-saved'}
     label={view.string.FilteredViews}
@@ -382,9 +422,7 @@
         _id={fv._id}
         title={fv.name}
         selected={selectedId === fv._id}
-        on:click={async () => {
-          await load(fv)
-        }}
+        on:click={() => navigate(savedViewLocation(fv))}
         actions={async (ov) => await viewAction(fv, ov)}
       >
         <svelte:fragment slot="extra">

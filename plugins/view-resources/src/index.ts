@@ -197,6 +197,9 @@ export { canArchiveSpace, canDeleteObject, canDeleteSpace, canEditSpace } from '
 export * from './filter'
 export { makeFilterQuery } from './filter/query-builder'
 export { filtersKey, sameFilters } from './filter/compare'
+export { viewFilterKey } from './view-filter-draft'
+export type { ViewFilterScope } from './view-filter-draft'
+export { createViewFilterStorage } from './view-filter-preference'
 export {
   resultIssueCountStore,
   rawSearchTextStore,
