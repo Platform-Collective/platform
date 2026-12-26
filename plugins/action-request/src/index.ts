@@ -30,6 +30,9 @@ export interface ActionRequestReminderSettings {
 
 export interface WorkspaceActionRequestSettings extends Configuration, ActionRequestReminderSettings {}
 
+export const MAX_ACTION_REQUEST_REMINDERS = 100
+export const MAX_ACTION_REQUEST_REMINDER_INTERVAL = 10000
+
 export const DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS: Required<ActionRequestReminderSettings> = {
   reminderEnabled: false,
   reminderInterval: 2,

@@ -4,6 +4,8 @@ import type { Ref } from '@hcengineering/core'
 import {
   ActionRequestStatus,
   DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS,
+  MAX_ACTION_REQUEST_REMINDERS,
+  MAX_ACTION_REQUEST_REMINDER_INTERVAL,
   type ActionRequest,
   type ActionRequestReminderSettings
 } from './index'
@@ -106,7 +108,16 @@ export function getActionRequestReminderSchedule (
 ): ActionRequestReminderSlot[] {
   if (request.status !== ActionRequestStatus.Pending) return []
   const settings = resolveActionRequestReminderSettings(request, workspace)
-  if (!settings.reminderEnabled || settings.reminderInterval <= 0 || settings.reminderLimit <= 0) return []
+  if (
+    !settings.reminderEnabled ||
+    !Number.isSafeInteger(settings.reminderInterval) ||
+    settings.reminderInterval <= 0 ||
+    settings.reminderInterval > MAX_ACTION_REQUEST_REMINDER_INTERVAL ||
+    !Number.isSafeInteger(settings.reminderLimit) ||
+    settings.reminderLimit > MAX_ACTION_REQUEST_REMINDERS
+  ) {
+    return []
+  }
 
   const attempts = getActionRequestReminderAttemptCount(request)
   if (attempts >= settings.reminderLimit) return []
@@ -120,7 +131,9 @@ export function getActionRequestReminderSchedule (
 
   const result: ActionRequestReminderSlot[] = []
   for (let sequence = attempts + 1; sequence <= settings.reminderLimit; sequence++) {
-    result.push({ sequence, targetDate: firstTarget + (sequence - attempts - 1) * interval })
+    const targetDate = firstTarget + (sequence - attempts - 1) * interval
+    if (!Number.isFinite(new Date(targetDate).getTime())) break
+    result.push({ sequence, targetDate })
   }
   return result
 }

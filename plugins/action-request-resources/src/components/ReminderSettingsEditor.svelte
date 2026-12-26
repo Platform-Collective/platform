@@ -2,6 +2,8 @@
 <script lang="ts">
   import actionRequest, {
     DEFAULT_ACTION_REQUEST_REMINDER_SETTINGS,
+    MAX_ACTION_REQUEST_REMINDERS,
+    MAX_ACTION_REQUEST_REMINDER_INTERVAL,
     type ActionRequestReminderUnit
   } from '@hcengineering/action-request'
   import { DropdownLabelsIntl, Label, NumberInput, ToggleWithLabel, type DropdownIntlItem } from '@hcengineering/ui'
@@ -37,7 +39,7 @@
         <NumberInput
           bind:value={interval}
           minValue={1}
-          maxValue={10000}
+          maxValue={MAX_ACTION_REQUEST_REMINDER_INTERVAL}
           maxDigitsAfterPoint={0}
           {disabled}
           on:change={changed}
@@ -49,7 +51,7 @@
         <NumberInput
           bind:value={limit}
           minValue={1}
-          maxValue={100}
+          maxValue={MAX_ACTION_REQUEST_REMINDERS}
           maxDigitsAfterPoint={0}
           {disabled}
           on:change={changed}

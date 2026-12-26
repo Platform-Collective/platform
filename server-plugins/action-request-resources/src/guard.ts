@@ -4,6 +4,8 @@ import actionRequest, {
   actionRequestId,
   ActionRequestStatus,
   getActionRequestReminderAttemptCount,
+  MAX_ACTION_REQUEST_REMINDERS,
+  MAX_ACTION_REQUEST_REMINDER_INTERVAL,
   resolveActionRequestReminderSettings,
   type ActionRequest,
   type ActionRequestReminderSettings
@@ -55,10 +57,10 @@ function validReminderSettings (
     (request.reminderInterval === undefined ||
       (Number.isSafeInteger(request.reminderInterval) &&
         request.reminderInterval > 0 &&
-        request.reminderInterval <= 10000)) &&
+        request.reminderInterval <= MAX_ACTION_REQUEST_REMINDER_INTERVAL)) &&
     (request.reminderIntervalUnit === undefined || ['hours', 'days'].includes(request.reminderIntervalUnit)) &&
     (request.reminderLimit === undefined ||
-      (Number.isSafeInteger(request.reminderLimit) && request.reminderLimit >= 0 && request.reminderLimit <= 100)) &&
+      (Number.isSafeInteger(request.reminderLimit) && request.reminderLimit >= 0 && request.reminderLimit <= MAX_ACTION_REQUEST_REMINDERS)) &&
     (request.reminderRequestedOn === undefined ||
       request.reminderRequestedOn === null ||
       Number.isFinite(request.reminderRequestedOn))
