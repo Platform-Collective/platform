@@ -25,6 +25,8 @@
   export let index: number
   export let groupName: IntlString | null
   export let projectId: string | false | null
+  /** Without it the ToDo can still be dragged, for example to the calendar, but not within the list. */
+  export let reorderable: boolean = true
 
   const dispatch = createEventDispatcher()
 
@@ -38,7 +40,7 @@
   $: draggingOverGroupName = $dragging.overGroupName
   $: draggingOverProjectId = $dragging.overProjectId
 
-  $: isDraggable = groupName !== time.string.Done
+  $: isDraggable = reorderable && groupName !== time.string.Done
 
   $: {
     if (
