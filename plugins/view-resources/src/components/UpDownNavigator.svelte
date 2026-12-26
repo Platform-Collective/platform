@@ -2,7 +2,7 @@
   import { Doc } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import { Button, IconDownOutline, IconUpOutline, panelstore, popupstore } from '@hcengineering/ui'
-  import { tick } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { get } from 'svelte/store'
   import view from '../plugin'
   import { ListSelectionProvider, focusStore } from '../selection'
@@ -25,23 +25,71 @@
 
   $: isActivePanel = isActiveUpDownNavigationPanel(element, $panelstore.panel?._id, $popupstore.length > 0)
 
-  let navigating = false
+  // A neighbour is being opened; the panel shows the same document until the new one is there.
+  let opening = false
+  let navigationElement: Doc | undefined
+  let cancelNavigationWait: (() => void) | undefined
+  // The request that counts: a newer one supersedes the wait of an older one.
+  let navigationRequest = 0
+  let alive = true
+
+  onDestroy(() => {
+    alive = false
+    cancelNavigationWait?.()
+  })
+
+  $: if (navigationElement !== undefined && (element !== navigationElement || !isActivePanel)) {
+    cancelNavigationWait?.()
+  }
+
+  function waitForFocus(listProvider: ListSelectionProvider, current: Doc): Promise<Doc | undefined> {
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const finish = (focus?: Doc): void => {
+        if (timer !== undefined) clearTimeout(timer)
+        unsubscribe()
+        if (cancelNavigationWait === cancel) cancelNavigationWait = undefined
+        resolve(focus)
+      }
+      const cancel = (): void => finish()
+      const unsubscribe = focusStore.subscribe(({ focus, provider }) => {
+        if (provider === listProvider && focus !== undefined && focus._id !== current._id) finish(focus)
+      })
+      cancelNavigationWait = cancel
+      timer = setTimeout(cancel, 2000)
+    })
+  }
 
   async function next(offset: 1 | -1): Promise<void> {
     const current = element
     const listProvider = ListSelectionProvider.Find(current._id)
-    if (navigating || listProvider === undefined) return
-    navigating = true
+    if (opening || listProvider === undefined) return
+    cancelNavigationWait?.()
+    const request = ++navigationRequest
+    navigationElement = current
     try {
-      // Let the list resolve the neighbour, so grouping and sorting are respected.
-      listProvider.select(offset, current, 'vertical')
+      // Let the list resolve the neighbour, so grouping and sorting are respected. It tells whether that neighbour
+      // is still being loaded.
+      const loading = listProvider.select(offset, current, 'vertical')
       await tick()
-      const { focus, provider: focusProvider } = get(focusStore)
+      let { focus, provider: focusProvider } = get(focusStore)
+      if (request !== navigationRequest) return
+      if (focusProvider === listProvider && focus?._id === current._id) {
+        if (loading !== true) return
+        focus = await waitForFocus(listProvider, current)
+      }
+      if (request !== navigationRequest || !alive || element !== current || !isActivePanel) return
       if (focus === undefined || focus._id === current._id || focusProvider !== listProvider) return
       if (!listProvider.docs().some((it) => it._id === focus._id)) return
-      await openDoc(client.getHierarchy(), focus)
+      // A further request must not open the same neighbour twice.
+      opening = true
+      try {
+        await openDoc(client.getHierarchy(), focus)
+      } finally {
+        opening = false
+      }
     } finally {
-      navigating = false
+      if (request === navigationRequest) navigationElement = undefined
     }
   }
 

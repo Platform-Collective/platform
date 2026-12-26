@@ -36,8 +36,9 @@
     ViewOptionModel,
     ViewOptions
   } from '@hcengineering/view'
-  import { createEventDispatcher, onDestroy, SvelteComponentTyped } from 'svelte'
-  import { SelectionFocusProvider } from '../../selection'
+  import { createEventDispatcher, onDestroy, tick, type SvelteComponent } from 'svelte'
+  import { get } from 'svelte/store'
+  import { focusStore, type FocusSelection, type SelectDirection, type SelectionFocusProvider } from '../../selection'
   import {
     buildModel,
     concatCategories,
@@ -194,7 +195,11 @@
 
   $: extraHeaders = getAdditionalHeader(client, _class)
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    'row-focus': Doc
+    boundary: { offset: 1 | -1, noScroll?: boolean }
+    dragstart: { target: EventTarget | null, index: number }
+  }>()
 
   function getState(doc: Doc): number {
     let pos = 0
@@ -208,162 +213,127 @@
     return -1
   }
 
-  export function select(
-    offset: 2 | 1 | -2 | -1 | 0,
-    of?: Doc,
-    dir?: 'vertical' | 'horizontal',
-    noScroll?: boolean
-  ): void {
-    let pos = (of != null ? docs.findIndex((it) => it._id === of._id) : selection) ?? -1
-    if (pos === -1) {
-      for (const st of categories) {
-        const stateObjs = getGroupByValues(groupByDocs, st) ?? []
-        if (stateObjs.length > 0) {
-          pos = docs.findIndex((it) => it._id === stateObjs[0]._id)
-          break
-        }
-      }
+  type Move = 'moved' | 'pending' | 'beyond'
+
+  interface NestedSelection {
+    selectRow: (offset: 1 | -1 | 0, doc: Doc, noScroll?: boolean) => Move
+    selectEdge: (offset: 1 | -1, noScroll?: boolean) => Move
+  }
+  const listCategory: SvelteComponent[] = []
+  const listListCategory: ListCategory[] = []
+
+  function nestedSelection(index: number): NestedSelection | undefined {
+    // Svelte types a binding to svelte:self as the base component.
+    return listCategory[index] as (SvelteComponent & NestedSelection) | undefined
+  }
+
+  export function select(offset: 1 | -1 | 0, of?: Doc, dir?: SelectDirection, noScroll?: boolean): boolean {
+    if (dir === 'horizontal' && offset !== 0) return false
+    const doc = of ?? (selection === undefined ? undefined : docs[selection])
+    return (doc === undefined ? selectEdge(1, noScroll) : selectRow(offset, doc, noScroll)) === 'pending'
+  }
+
+  export function selectRow(offset: 1 | -1 | 0, doc: Doc, noScroll?: boolean): Move {
+    const index = getState(doc)
+    if (index < 0) return 'beyond'
+    const group = listListCategory[index]
+    if (group === undefined) return 'beyond'
+    if (level + 1 < viewOptions.groupBy.length) {
+      const moved = nestedSelection(index)?.selectRow(offset, doc, noScroll) ?? 'beyond'
+      return moved === 'beyond' && offset !== 0 ? selectFrom(index + offset, offset, noScroll) : moved
     }
-    if (offset === -2 || offset === 2) {
-      if (level + 1 >= viewOptions.groupBy.length) {
-        if (offset === -2) {
-          if (listListCategory?.[0] == null) {
-            return
+
+    const rows = group.getLimited()
+    const position = rows.findIndex((row) => row._id === doc._id)
+    const next = position < 0 ? (offset === 0 ? doc : undefined) : rows[position + offset]
+    if (next !== undefined) {
+      focusRow(group, next, noScroll)
+      return 'moved'
+    }
+    if (offset === 0) return 'beyond'
+    if (offset === 1 && position >= 0) {
+      const category = categories[index]
+      const active = get(focusStore)
+      if (
+        group.requestNextPage(doc, (row) => {
+          if (listListCategory[index] !== group || categories[index] !== category || !sameFocus(active)) return
+          if (row !== undefined) {
+            focusRow(group, row, noScroll)
+          } else {
+            continueFrom(index, offset, noScroll)
           }
-          const obj = listListCategory[0]?.getLimited()?.[0]
-          if (obj !== undefined) {
-            listListCategory[0]?.expand()
-            select(0, obj)
-          }
-          return
+        })
+      )
+        return 'pending'
+    }
+    return selectFrom(index + offset, offset, noScroll)
+  }
+
+  export function selectEdge(offset: 1 | -1, noScroll?: boolean): Move {
+    return selectFrom(offset === 1 ? 0 : categories.length - 1, offset, noScroll)
+  }
+
+  function focusRow(group: ListCategory, row: Doc, noScroll?: boolean): void {
+    if (!noScroll) group.scroll(row)
+    dispatch('row-focus', row)
+  }
+
+  function sameFocus(previous: FocusSelection): boolean {
+    const current = get(focusStore)
+    return current.focus?._id === previous.focus?._id && current.provider === previous.provider
+  }
+
+  function continueFrom(index: number, offset: 1 | -1, noScroll?: boolean): void {
+    if (selectFrom(index + offset, offset, noScroll) === 'beyond' && level !== 0) {
+      dispatch('boundary', { offset, noScroll })
+    }
+  }
+
+  function selectFrom(start: number, offset: 1 | -1, noScroll?: boolean): Move {
+    for (let index = start; index >= 0 && index < categories.length; index += offset) {
+      const category = categories[index]
+      const group = listListCategory[index]
+      if (group === undefined || getGroupByValues(groupByDocs, category).length === 0) continue
+      group.expand()
+      if (level + 1 < viewOptions.groupBy.length) {
+        const child = nestedSelection(index)
+        if (child !== undefined) {
+          const moved = child.selectEdge(offset, noScroll)
+          if (moved !== 'beyond') return moved
         } else {
-          if (listListCategory?.[0] == null) {
-            return
-          }
-          const g = listListCategory[categories.length - 1]?.getLimited() ?? []
-          if (g.length > 0) {
-            listListCategory[categories.length - 1].expand()
-            const obj = g[g.length - 1]
-            select(0, obj)
-          }
-          return
+          const active = get(focusStore)
+          void tick().then(() => {
+            if (categories[index] !== category || listListCategory[index] !== group || !sameFocus(active)) return
+            if ((nestedSelection(index)?.selectEdge(offset, noScroll) ?? 'beyond') === 'beyond') {
+              continueFrom(index, offset, noScroll)
+            }
+          })
+          return 'pending'
         }
       } else {
-        if (level === 0) {
-          let ci = 0
-          for (const c of categories) {
-            const docs = getGroupByValues(groupByDocs, c)
-            if (docs.findIndex((it) => it._id === of?._id) !== -1) {
-              // We need to  take next
-              listListCategory[ci + offset / 2]?.expand()
-              listCategory[ci + offset / 2]?.select(offset)
-            }
-            ci++
-          }
-        } else {
-          if (offset === 2) {
-            listListCategory[0].expand()
-            listCategory[0]?.select(offset, of, dir)
-          } else {
-            listListCategory[listCategory.length - 1].expand()
-            listCategory[listCategory.length - 1]?.select(offset, of, dir)
-          }
+        const rows = group.getLimited()
+        const row = rows[offset === 1 ? 0 : rows.length - 1]
+        if (row !== undefined) {
+          focusRow(group, row, noScroll)
+          return 'moved'
         }
-      }
-      return
-    }
-
-    if (pos < 0) {
-      pos = 0
-    }
-    if (pos >= docs.length) {
-      pos = docs.length - 1
-    }
-
-    const obj = docs[pos]
-    if (obj === undefined) {
-      return
-    }
-
-    // We found group
-    const objState = getState(obj)
-    if (objState === -1) {
-      return
-    }
-
-    if (level + 1 >= viewOptions.groupBy.length) {
-      const stateObjs: Doc[] = getGroupByValues(groupByDocs, categories[objState]) ?? []
-
-      const statePos = stateObjs.findIndex((it) => it._id === obj._id)
-      if (statePos === undefined) {
-        return
-      }
-
-      if (offset === -1) {
-        if (dir === undefined || dir === 'vertical') {
-          if (statePos - 1 < 0 && objState >= 0) {
-            if (objState !== 0) {
-              const pstateObjs = listListCategory[objState - 1]?.getLimited()
-              if (pstateObjs !== undefined) {
-                dispatch('select', pstateObjs[pstateObjs.length - 1])
-              }
+        const active = get(focusStore)
+        if (
+          group.requestEdge(offset, (row) => {
+            if (categories[index] !== category || listListCategory[index] !== group || !sameFocus(active)) return
+            if (row !== undefined) {
+              focusRow(group, row, noScroll)
             } else {
-              dispatch('select-prev', stateObjs[statePos])
+              continueFrom(index, offset, noScroll)
             }
-          } else {
-            const obj = stateObjs[statePos - 1]
-            if (obj !== undefined) {
-              const focusDoc = listListCategory[objState]?.getLimited()?.find((it) => it._id === obj._id) ?? obj
-              if (focusDoc !== undefined) {
-                if (!noScroll) scrollInto(objState, focusDoc)
-                dispatch('row-focus', focusDoc)
-              }
-            }
-          }
-          return
-        }
+          })
+        )
+          return 'pending'
       }
-      if (offset === 1) {
-        if (dir === undefined || dir === 'vertical') {
-          const limited = listListCategory[objState]?.getLimited() ?? []
-          if (statePos + 1 >= limited.length && objState < categories.length) {
-            if (objState + 1 !== categories.length) {
-              const pstateObjs = getGroupByValues(groupByDocs, categories[objState + 1])
-              dispatch('select', pstateObjs[0])
-            } else {
-              dispatch('select-next', stateObjs[statePos])
-            }
-          } else {
-            const obj = stateObjs[statePos + 1]
-            if (obj !== undefined) {
-              const focusDoc = listListCategory[objState]?.getLimited()?.find((it) => it._id === obj._id) ?? obj
-              if (focusDoc !== undefined) {
-                if (!noScroll) scrollInto(objState, focusDoc)
-                dispatch('row-focus', focusDoc)
-              }
-            }
-          }
-          return
-        }
-      }
-      if (offset === 0) {
-        const focusDoc = listListCategory[objState]?.getLimited()?.find((it) => it._id === obj._id) ?? obj
-        if (focusDoc !== undefined) {
-          if (!noScroll) scrollInto(objState, focusDoc)
-          dispatch('row-focus', focusDoc)
-        }
-      }
-    } else {
-      listCategory[objState]?.select(offset, of, dir, noScroll)
     }
-  }
-  function scrollInto(statePos: number, obj: Doc): void {
-    listListCategory[statePos]?.scroll(obj)
-    listCategory[statePos]?.scroll(obj)
+    return 'beyond'
   }
 
-  const listCategory: SvelteComponentTyped[] = []
-  const listListCategory: ListCategory[] = []
   function getGroupByKey(
     docKeys: Partial<DocumentQuery<Doc<Space>>>,
     category: CategoryType,
@@ -491,22 +461,8 @@
         on:uncheckAll
         on:row-focus
         on:dragstart={dragstart}
-        on:select={(evt) => {
-          select(0, evt.detail)
-        }}
-        on:select-next={(evt) => {
-          if (level !== 0) {
-            dispatch('select-next', evt.detail)
-          } else {
-            select(2, evt.detail)
-          }
-        }}
-        on:select-prev={(evt) => {
-          if (level !== 0) {
-            dispatch('select-prev', evt.detail)
-          } else {
-            select(-2, evt.detail)
-          }
+        on:boundary={(event) => {
+          continueFrom(i, event.detail.offset, event.detail.noScroll)
         }}
       />
     </svelte:fragment>
