@@ -43,6 +43,8 @@
     "MarkUnreadAll": "Označit vše jako nepřečtené",
     "ArchiveAllConfirmationTitle": "Archivovat všechna oznámení?",
     "ArchiveAllConfirmationMessage": "Opravdu chcete archivovat všechna oznámení? Tuto operaci nelze vrátit zpět.",
+    "ArchiveFilteredConfirmationTitle": "Archivovat {count, plural, one {# konverzaci} few {# konverzace} many {# konverzace} other {# konverzací}}?",
+    "ArchiveFilteredConfirmationMessage": "Všechna oznámení v konverzacích zobrazených aktuálním filtrem budou archivována, včetně přečtených. Ostatní konverzace se nezmění. Tuto operaci nelze vrátit zpět.",
     "StarDocument": "Přidat dokument do oblíbených",
     "UnstarDocument": "Odebrat dokument z oblíbených",
     "Unsubscribe": "Odhlásit odběr",

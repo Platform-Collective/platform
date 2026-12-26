@@ -43,6 +43,8 @@
     "MarkUnreadAll": "Mark all as unread",
     "ArchiveAllConfirmationTitle": "Archive all notifications?",
     "ArchiveAllConfirmationMessage": "Are you sure you want to archive all notifications? This operation cannot be undone.",
+    "ArchiveFilteredConfirmationTitle": "Archive {count, plural, one {# conversation} other {# conversations}}?",
+    "ArchiveFilteredConfirmationMessage": "All notifications in the conversations shown by the current filter will be archived, including read ones. Other conversations are not affected. This operation cannot be undone.",
     "StarDocument": "Star document",
     "UnstarDocument": "Unstar document",
     "Unsubscribe": "Unsubscribe",
