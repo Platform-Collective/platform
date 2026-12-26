@@ -128,6 +128,7 @@
   "status": {
     "ApplicationExists": "A candidatura já existe",
     "TalentRequired": "Selecione um talento",
+    "TalentAlreadySaved": "Já foi guardado um talento a partir deste rascunho. Abra o talento e verifique-o; depois, elimine o rascunho.",
     "VacancyRequired": "Selecione uma vaga"
   }
 }

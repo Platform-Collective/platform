@@ -131,6 +131,7 @@
   "status": {
     "ApplicationExists": "Bewerbung existiert bereits",
     "TalentRequired": "Bitte Talent auswählen",
+    "TalentAlreadySaved": "Aus diesem Entwurf wurde bereits ein Talent gespeichert. Öffnen und prüfen Sie das Talent, verwerfen Sie dann den Entwurf.",
     "VacancyRequired": "Bitte Stelle auswählen"
   }
 }

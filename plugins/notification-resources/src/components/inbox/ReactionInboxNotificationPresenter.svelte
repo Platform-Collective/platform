@@ -14,11 +14,10 @@
 -->
 <script lang="ts">
   import { ActivityMessagePreview, BasePreview } from '@hcengineering/activity-resources'
-  import { ReactionInboxNotification } from '@hcengineering/notification'
+  import notification, { ReactionInboxNotification } from '@hcengineering/notification'
   import { createQuery } from '@hcengineering/presentation'
   import { ActivityMessage } from '@hcengineering/activity'
   import { Doc } from '@hcengineering/core'
-  import { getEmbeddedLabel } from '@hcengineering/platform'
   import { EmojiPresenter } from '@hcengineering/emoji-resources'
 
   export let object: Doc | undefined
@@ -37,9 +36,8 @@
 
 <div class="reaction-notification" on:click>
   <BasePreview
-    intlLabel={getEmbeddedLabel('Reacted to your message')}
+    intlLabel={notification.string.ReactedToYourMessage}
     color="secondary"
-    lower
     account={socialId}
     timestamp={date.getTime()}
   />

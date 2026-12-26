@@ -65,13 +65,18 @@ export function getMessageInfoFromLocation (loc: Location):
   if (loc.path[2] !== inboxId) return undefined
   if (loc.query?.message == null || loc.query.message === '') return undefined
 
-  const [id, date] = decodeURIComponent(loc.query.message).split(':')
+  // The ISO time contains colons as well, so only the first one separates it from the message id.
+  const message = decodeURIComponent(loc.query.message)
+  const separator = message.indexOf(':')
+  const id = separator === -1 ? message : message.slice(0, separator)
 
-  if (id == null || id === '') return undefined
+  if (id === '') return undefined
+
+  const date = separator === -1 ? undefined : new Date(message.slice(separator + 1))
 
   return {
     id: id as any,
-    date: date != null ? new Date(date) : undefined
+    date: date !== undefined && !Number.isNaN(date.getTime()) ? date : undefined
   }
 }
 
