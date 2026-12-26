@@ -14,20 +14,18 @@ const project = (isPrivate: boolean, members: AccountUuid[] = []): Pick<Project,
 })
 
 describe('hasProjectAccess', () => {
-  it('allows active users in public projects and project members who are guests', () => {
-    expect(hasProjectAccess(project(false), employee())).toBe(true)
-    expect(hasProjectAccess(project(false), employee({ role: AccountRole.Guest }))).toBe(false)
-    expect(hasProjectAccess(project(false, [account]), employee({ role: AccountRole.Guest }))).toBe(true)
+  it.each([
+    ['public', false],
+    ['private', true]
+  ] as const)('allows only active project members, including guests, in %s projects', (_visibility, isPrivate) => {
+    expect(hasProjectAccess(project(isPrivate), employee())).toBe(false)
+    expect(hasProjectAccess(project(isPrivate), employee({ role: AccountRole.Guest }))).toBe(false)
+    expect(hasProjectAccess(project(isPrivate, [account]), employee())).toBe(true)
+    expect(hasProjectAccess(project(isPrivate, [account]), employee({ role: AccountRole.Guest }))).toBe(true)
   })
 
-  it('requires membership in private projects for users and guests', () => {
-    expect(hasProjectAccess(project(true), employee())).toBe(false)
-    expect(hasProjectAccess(project(true, [account]), employee())).toBe(true)
-    expect(hasProjectAccess(project(true, [account]), employee({ role: AccountRole.Guest }))).toBe(true)
-  })
-
-  it('rejects inactive employees and missing account identities', () => {
-    expect(hasProjectAccess(project(false), employee({ active: false }))).toBe(false)
+  it('rejects inactive members and missing account identities', () => {
+    expect(hasProjectAccess(project(false, [account]), employee({ active: false }))).toBe(false)
     expect(hasProjectAccess(project(false, [account]), employee({ personUuid: undefined }))).toBe(false)
   })
 })

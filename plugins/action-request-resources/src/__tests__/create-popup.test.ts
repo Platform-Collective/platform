@@ -24,7 +24,7 @@ const client = {
   findOne: jest.fn(async (cls: string) => {
     if (cls === contact.class.Person) return { _id: 'requester' }
     if (cls === tracker.class.Issue) return { _id: 'issue', _class: cls, space: 'project' }
-    return { _id: 'project', private: false, members: [] }
+    return { _id: 'project', private: false, members: ['account'] }
   }),
   findAll: jest.fn(async (cls: string) =>
     cls === contact.mixin.Employee ? [{ _id: 'assignee', active: true, personUuid: 'account' }] : []

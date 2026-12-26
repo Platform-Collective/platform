@@ -42,7 +42,7 @@ import rating, { ratingId, createModel as ratingModel } from '@hcengineering/mod
 import { recorderId, createModel as recorderModel } from '@hcengineering/model-recorder'
 import recruit, { recruitId, createModel as recruitModel } from '@hcengineering/model-recruit'
 import { requestId, createModel as requestModel } from '@hcengineering/model-request'
-import { actionRequestId, createModel as actionRequestModel } from '@hcengineering/model-action-request'
+import actionRequest, { actionRequestId, createModel as actionRequestModel } from '@hcengineering/model-action-request'
 import {
   serverActionRequestId,
   createModel as serverActionRequestModel
@@ -68,6 +68,7 @@ import { serverLeadId, createModel as serverLeadModel } from '@hcengineering/mod
 import { serverNotificationId, createModel as serverNotificationModel } from '@hcengineering/model-server-notification'
 import { serverRecruitId, createModel as serverRecruitModel } from '@hcengineering/model-server-recruit'
 import { serverRequestId, createModel as serverRequestModel } from '@hcengineering/model-server-request'
+import { serverRatingId, createModel as serverRatingModel } from '@hcengineering/model-server-rating'
 import { serverSettingId, createModel as serveSettingModel } from '@hcengineering/model-server-setting'
 import { serverTagsId, createModel as serverTagsModel } from '@hcengineering/model-server-tags'
 import { serverTaskId, createModel as serverTaskModel } from '@hcengineering/model-server-task'
@@ -373,7 +374,18 @@ export default function buildModel (): Builder {
       }
     ],
     [timeModel, timeId],
-    [actionRequestModel, actionRequestId],
+    [
+      actionRequestModel,
+      actionRequestId,
+      {
+        label: actionRequest.string.ActionRequests,
+        enabled: false,
+        beta: false,
+        hidden: false,
+        icon: actionRequest.icon.ActionRequests,
+        classFilter: [...defaultFilter, workbench.class.ApplicationNavModel]
+      }
+    ],
     [supportModel, supportId],
     [desktopPreferencesModel, desktopPreferencesId],
     [desktopDownloadsModel, desktopDownloadsId],
@@ -562,6 +574,7 @@ export default function buildModel (): Builder {
     [serverNotificationModel, serverNotificationId],
     [serverRequestModel, serverRequestId],
     [serverActionRequestModel, serverActionRequestId],
+    [serverRatingModel, serverRatingId],
     [serverViewModel, serverViewId],
     [serverActivityModel, serverActivityId],
     [serverDocumentModel, serverDocumentId],

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { ActionRequest } from '@hcengineering/action-request'
-import actionRequest from '@hcengineering/action-request'
+import actionRequest, { actionRequestId } from '@hcengineering/action-request'
 import type { Person } from '@hcengineering/contact'
 import { getCurrentAccount, type Ref } from '@hcengineering/core'
-import { createQuery, onClient } from '@hcengineering/presentation'
+import { createQuery, onClient, pluginConfigurationStore } from '@hcengineering/presentation'
 import { workspaceId } from '@hcengineering/ui'
 import { get, writable } from 'svelte/store'
 import { buildMyOpenActionRequestsQueries, mergeMyOpenActionRequests } from './queries'
@@ -30,37 +30,57 @@ workspaceId.subscribe(() => {
   currentPersonRefStore.set(undefined)
 })
 
-onClient((client, account) => {
-  const workspace = get(workspaceId)
-  const generation = ++requestGeneration
-  const isCurrent = (): boolean =>
-    workspace !== undefined &&
-    generation === requestGeneration &&
-    getCurrentAccount()?.uuid === account.uuid &&
-    get(workspaceId) === workspace
+let reconnect: (() => void) | undefined
 
-  if (!isCurrent()) return
+pluginConfigurationStore.subscribe((configs) => {
+  requestGeneration++
   clearRequests()
-  if (!isCurrent()) return
-  void getCurrentPersonRef(client)
-    .then((person) => {
-      if (!isCurrent()) return
-      currentPersonRefStore.set(person)
-      if (!isCurrent() || person === undefined) return
-      const requestBranches: ActionRequest[][] = [[], []]
-      buildMyOpenActionRequestsQueries(person).forEach((query, index) => {
-        requestsQueries[index].query(actionRequest.class.ActionRequest, query, (result) => {
-          if (!isCurrent()) return
-          requestBranches[index] = result
-          myOpenActionRequestsStore.set(mergeMyOpenActionRequests(requestBranches))
+  currentPersonRefStore.set(undefined)
+  if (configs.has(actionRequestId)) reconnect?.()
+})
+
+onClient((client, account) => {
+  reconnect = () => {
+    const workspace = get(workspaceId)
+    const generation = ++requestGeneration
+    const isCurrent = (): boolean =>
+      workspace !== undefined &&
+      generation === requestGeneration &&
+      getCurrentAccount()?.uuid === account.uuid &&
+      get(workspaceId) === workspace
+
+    if (!isCurrent()) return
+    clearRequests()
+    currentPersonRefStore.set(undefined)
+    if (!isCurrent()) return
+    void getCurrentPersonRef(client)
+      .then((person) => {
+        if (!isCurrent()) return
+        currentPersonRefStore.set(person)
+        if (!isCurrent() || person === undefined) return
+        const requestBranches: ActionRequest[][] = [[], []]
+        buildMyOpenActionRequestsQueries(person).forEach((query, index) => {
+          requestsQueries[index].query(actionRequest.class.ActionRequest, query, (result) => {
+            if (!isCurrent()) return
+            requestBranches[index] = result
+            myOpenActionRequestsStore.set(mergeMyOpenActionRequests(requestBranches))
+          })
         })
       })
-    })
-    .catch((error: unknown) => {
-      if (!isCurrent()) return
-      clearRequests()
-      if (!isCurrent()) return
-      currentPersonRefStore.set(null)
-      if (isCurrent()) void showActionRequestError(actionRequest.string.LoadFailed, error, isCurrent)
-    })
+      .catch((error: unknown) => {
+        if (!isCurrent()) return
+        clearRequests()
+        if (!isCurrent()) return
+        currentPersonRefStore.set(null)
+        if (isCurrent()) void showActionRequestError(actionRequest.string.LoadFailed, error, isCurrent)
+      })
+  }
+
+  if (get(pluginConfigurationStore).has(actionRequestId)) {
+    reconnect()
+  } else {
+    requestGeneration++
+    clearRequests()
+    currentPersonRefStore.set(undefined)
+  }
 })

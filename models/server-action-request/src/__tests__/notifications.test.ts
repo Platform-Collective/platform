@@ -10,7 +10,7 @@ import { createModel } from '../index'
 
 describe('action request notification model', () => {
   it('suppresses both types in the generic collaborator notification pipeline', () => {
-    const builder = { createDoc: jest.fn(), mixin: jest.fn() }
+    const builder = { createDoc: jest.fn(), mixin: jest.fn(), hierarchy: { getDomain: () => 'task' } }
     createModel(builder as unknown as Builder)
 
     for (const type of [actionRequest.ids.ResponseRequested, actionRequest.ids.ResponseGiven]) {

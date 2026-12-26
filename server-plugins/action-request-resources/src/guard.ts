@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import actionRequest, { ActionRequestStatus, type ActionRequest } from '@hcengineering/action-request'
-import { getClient } from '@hcengineering/account-client'
+import actionRequest, { actionRequestId, ActionRequestStatus, type ActionRequest } from '@hcengineering/action-request'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person } from '@hcengineering/contact'
 import core, {
-  AccountRole,
-  roleOrder,
   systemAccountUuid,
   TxProcessor,
   type AccountUuid,
@@ -17,22 +14,13 @@ import core, {
   type Ref,
   type SessionData,
   type Space,
-  type Tx,
-  type TxApplyIf,
   type TxCreateDoc,
   type TxCUD,
   type TxMixin,
   type TxUpdateDoc
 } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
-import process from 'node:process'
-import {
-  BaseMiddleware,
-  type Middleware,
-  type PipelineContext,
-  type TxMiddlewareResult
-} from '@hcengineering/server-core'
-import { generateToken } from '@hcengineering/server-token'
+import type { TxValidatorControl } from '@hcengineering/server-core'
 import tracker, { type Issue } from '@hcengineering/tracker'
 
 const createFields = new Set(['kind', 'requester', 'assignee', 'status', 'message', 'viaMention', 'dueDate'])
@@ -62,127 +50,84 @@ function containsCounterWrite (value: unknown): boolean {
   })
 }
 
-interface RoleCacheEntry {
-  expiresOn: number
-  roles: Promise<Map<AccountUuid, AccountRole> | undefined>
-}
-
-const roleCacheTtl = 30000
-const roleCacheMaxEntries = 500
-const roleCache = new Map<string, RoleCacheEntry>()
-
-export function clearWorkspaceRoleCache (): void {
-  roleCache.clear()
-}
-
-function trimRoleCache (now: number): void {
-  for (const [key, entry] of roleCache) {
-    if (entry.expiresOn <= now) roleCache.delete(key)
-  }
-  while (roleCache.size >= roleCacheMaxEntries) {
-    const oldest = roleCache.keys().next()
-    if (oldest.done === true) break
-    roleCache.delete(oldest.value)
-  }
-}
-
-/**
- * Resolves the workspace role of an account.
- * Fails closed: when the lookup is unavailable the most restricted role (Guest) is returned and nothing is cached.
- * Returns undefined only when the lookup succeeded and the account is not a workspace member.
- */
-async function workspaceRole (ctx: MeasureContext<SessionData>, account: AccountUuid): Promise<AccountRole | undefined> {
-  if (ctx.contextData.account.uuid === account) return ctx.contextData.account.role
-  for (const entry of ctx.contextData.socialStringsToUsers.values()) {
-    if (entry.accontUuid === account) return entry.role
-  }
-
-  const accountsUrl = process.env.ACCOUNTS_URL
-  if (accountsUrl === undefined) return AccountRole.Guest
-  const workspace = ctx.contextData.workspace.uuid
-  const now = Date.now()
-  const cached = roleCache.get(workspace)
-  if (cached !== undefined && cached.expiresOn > now) {
-    roleCache.delete(workspace)
-    roleCache.set(workspace, cached)
-    const members = await cached.roles
-    return members === undefined ? AccountRole.Guest : members.get(account)
-  }
-
-  const roles = (async (): Promise<Map<AccountUuid, AccountRole> | undefined> => {
-    try {
-      const client = getClient(accountsUrl, generateToken(systemAccountUuid, workspace, { service: 'action-request' }))
-      const members = await client.getWorkspaceMembers()
-      return new Map(members.map((member) => [member.person, member.role]))
-    } catch {
-      return undefined
-    }
-  })()
-  roleCache.delete(workspace)
-  trimRoleCache(now)
-  const entry: RoleCacheEntry = { roles, expiresOn: now + roleCacheTtl }
-  roleCache.set(workspace, entry)
-  const members = await roles
-  if (members === undefined) {
-    if (roleCache.get(workspace) === entry) roleCache.delete(workspace)
-    return AccountRole.Guest
-  }
-  return members.get(account)
-}
-
-export async function hasWorkspaceProjectAccess (
-  ctx: MeasureContext<SessionData>,
-  space: Space,
-  account: AccountUuid | undefined
-): Promise<boolean> {
-  if (account === undefined) return false
-  const role = await workspaceRole(ctx, account)
-  if (role === undefined) return false
-  if (roleOrder[role] < roleOrder[AccountRole.User] && !space.members.includes(account)) return false
-  return !space.private || space.members.includes(account)
+export function hasWorkspaceProjectAccess (space: Space, account: AccountUuid | undefined): boolean {
+  return account !== undefined && space.members.includes(account)
 }
 
 interface RequestLocks {
   release: () => void
 }
 
-export class ActionRequestGuardMiddleware extends BaseMiddleware {
-  private readonly locks = new Map<string, Promise<void>>()
+const requestLocks = new Map<string, Promise<void>>()
 
-  static async create (ctx: MeasureContext, context: PipelineContext, next?: Middleware): Promise<Middleware> {
-    return new ActionRequestGuardMiddleware(context, next)
+async function acquire (ctx: MeasureContext<SessionData>, objectIds: Ref<Doc>[]): Promise<RequestLocks> {
+  const workspace = ctx.contextData.workspace.uuid
+  const ids = [...new Set(objectIds as string[])].sort().map((id) => `${workspace}:${id}`)
+  const previous: Promise<void>[] = []
+  const tails: Array<Promise<void> | undefined> = []
+  const releases: Array<() => void> = []
+
+  for (const id of ids) {
+    const predecessor = requestLocks.get(id)
+    let release = (): void => {}
+    const own = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tail = predecessor?.then(() => own) ?? own
+    if (predecessor !== undefined) previous.push(predecessor)
+    tails.push(tail)
+    releases.push(release)
+    requestLocks.set(id, tail)
   }
 
-  async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
-    if (ctx.contextData.account.uuid === systemAccountUuid) {
-      return await this.provideTx(ctx, txes)
+  await Promise.all(previous)
+  return {
+    release: () => {
+      for (let index = 0; index < ids.length; index++) {
+        releases[index]()
+        if (requestLocks.get(ids[index]) === tails[index]) requestLocks.delete(ids[index])
+      }
     }
+  }
+}
 
-    const transactions = this.flatten(txes)
+export function isActionRequestEnabled (control: Pick<TxValidatorControl, 'modelDb'>): boolean {
+  return control.modelDb.findAllSync(core.class.PluginConfiguration, { pluginId: actionRequestId })[0]?.enabled
+}
+
+class ActionRequestGuard {
+  constructor (private readonly control: TxValidatorControl) {}
+
+  checkCounters (ctx: MeasureContext<SessionData>, transactions: TxCUD<Doc>[]): void {
+    if (ctx.contextData.account.uuid === systemAccountUuid) return
+
     for (const tx of transactions) {
-      if (TxProcessor.isExtendsCUD(tx._class)) this.validateCounterAccess(ctx, tx as TxCUD<Doc>)
+      this.validateCounterAccess(ctx, tx)
     }
-    const requests = transactions.filter(
-      (tx): tx is TxCUD<Doc> =>
-        TxProcessor.isExtendsCUD(tx._class) &&
-        this.context.hierarchy.isDerived((tx as TxCUD<Doc>).objectClass, actionRequest.class.ActionRequest)
-    )
-    if (requests.length === 0) return await this.provideTx(ctx, txes)
+  }
 
-    const locks = await this.acquire(requests.map((tx) => tx.objectId))
+  async checkRequests (ctx: MeasureContext<SessionData>, requests: TxCUD<Doc>[]): Promise<() => void> {
+    if (ctx.contextData.account.uuid === systemAccountUuid) return () => {}
+    if (!isActionRequestEnabled(this.control)) this.forbidden(ctx, 'Action requests are disabled for this workspace')
+
+    const locks = await acquire(
+      ctx,
+      requests.map((tx) => tx.objectId)
+    )
     try {
       const current = new Map<Ref<ActionRequest>, ActionRequest>()
       for (const tx of requests) {
         await this.validate(ctx, tx as TxCUD<ActionRequest>, current)
       }
-      return await this.provideTx(ctx, txes)
-    } finally {
+      return locks.release
+    } catch (err) {
       locks.release()
+      throw err
     }
   }
 
   private validateCounterAccess (ctx: MeasureContext<SessionData>, tx: TxCUD<Doc>): void {
-    if (this.context.hierarchy.isDerived(tx.objectClass, actionRequest.class.ActionRequest)) return
+    if (this.control.hierarchy.isDerived(tx.objectClass, actionRequest.class.ActionRequest)) return
 
     if (
       tx._class === core.class.TxMixin &&
@@ -192,11 +137,11 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
     }
     if (
       tx.attachedToClass !== undefined &&
-      this.context.hierarchy.isDerived(tx.attachedToClass, actionRequest.mixin.ActionRequestTarget)
+      this.control.hierarchy.isDerived(tx.attachedToClass, actionRequest.mixin.ActionRequestTarget)
     ) {
       this.forbidden(ctx, 'Foreign documents cannot use the action request attachment')
     }
-    if (tx.collection === 'actionRequests' || tx.collection === 'openActionRequests') {
+    if (tx.collection !== undefined && isCounterKey(tx.collection)) {
       this.forbidden(ctx, 'Foreign documents cannot use action request collections')
     }
     if (tx._class === core.class.TxCreateDoc || tx._class === core.class.TxMixin) {
@@ -212,49 +157,15 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
     }
     if (
       typeof operations.attachedToClass === 'string' &&
-      this.context.hierarchy.isDerived(
+      this.control.hierarchy.isDerived(
         operations.attachedToClass as Ref<Class<Doc>>,
         actionRequest.mixin.ActionRequestTarget
       )
     ) {
       this.forbidden(ctx, 'Foreign documents cannot use the action request attachment')
     }
-    if (operations.collection === 'actionRequests' || operations.collection === 'openActionRequests') {
+    if (typeof operations.collection === 'string' && isCounterKey(operations.collection)) {
       this.forbidden(ctx, 'Foreign documents cannot use action request collections')
-    }
-  }
-
-  private flatten (txes: Tx[]): Tx[] {
-    return txes.flatMap((tx) => (tx._class === core.class.TxApplyIf ? (tx as TxApplyIf).txes : [tx]))
-  }
-
-  private async acquire (objectIds: Ref<Doc>[]): Promise<RequestLocks> {
-    const ids = [...new Set(objectIds as string[])].sort()
-    const previous: Promise<void>[] = []
-    const tails: Array<Promise<void> | undefined> = []
-    const releases: Array<() => void> = []
-
-    for (const id of ids) {
-      const predecessor = this.locks.get(id)
-      let release = (): void => {}
-      const own = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      const tail = predecessor?.then(() => own) ?? own
-      if (predecessor !== undefined) previous.push(predecessor)
-      tails.push(tail)
-      releases.push(release)
-      this.locks.set(id, tail)
-    }
-
-    await Promise.all(previous)
-    return {
-      release: () => {
-        for (let index = 0; index < ids.length; index++) {
-          releases[index]()
-          if (this.locks.get(ids[index]) === tails[index]) this.locks.delete(ids[index])
-        }
-      }
     }
   }
 
@@ -318,17 +229,17 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
     if (space === undefined) this.forbidden(ctx, 'Action request project not found')
 
     const requester = await this.findEmployee(ctx, request.requester)
-    if (!(await hasWorkspaceProjectAccess(ctx, space, requester?.personUuid))) {
+    if (!hasWorkspaceProjectAccess(space, requester?.personUuid)) {
       this.forbidden(ctx, 'The requester has no access to the issue project')
     }
     const assignee = await this.findEmployee(ctx, request.assignee)
-    if (!(await hasWorkspaceProjectAccess(ctx, space, assignee?.personUuid))) {
+    if (!hasWorkspaceProjectAccess(space, assignee?.personUuid)) {
       this.forbidden(ctx, 'The assignee has no access to the issue project')
     }
 
     if (request.message !== undefined) {
       const message = (
-        await this.provideFindAll<ChatMessage>(
+        await this.control.findAllUnfiltered<ChatMessage>(
           ctx,
           chunter.class.ChatMessage,
           { _id: request.message as Ref<ChatMessage> },
@@ -371,7 +282,7 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
     const actor = await this.personFor(ctx, tx.modifiedBy)
     if (actor === undefined) this.forbidden(ctx, 'Acting person not found')
     const space = await this.findSpace(ctx, request.space)
-    if (space === undefined || !(await hasWorkspaceProjectAccess(ctx, space, ctx.contextData.account.uuid))) {
+    if (space === undefined || !hasWorkspaceProjectAccess(space, ctx.contextData.account.uuid)) {
       this.forbidden(ctx, 'The actor has no access to the issue project')
     }
     const isRequester = actor._id === request.requester
@@ -388,6 +299,13 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
       }
       if (!this.transitionAllowed(request, status, actor._id)) {
         this.forbidden(ctx, 'Action request status transition is not allowed for this party')
+      }
+      // Reopening asks the recipient again, so the same access rule as on creation applies.
+      if (status === ActionRequestStatus.Pending) {
+        const assignee = await this.findEmployee(ctx, request.assignee)
+        if (!hasWorkspaceProjectAccess(space, assignee?.personUuid)) {
+          this.forbidden(ctx, 'The assignee has no access to the issue project')
+        }
       }
     }
 
@@ -421,21 +339,31 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
     objectId: Ref<ActionRequest>
   ): Promise<ActionRequest | undefined> {
     return (
-      await this.provideFindAll<ActionRequest>(ctx, actionRequest.class.ActionRequest, { _id: objectId }, { limit: 1 })
+      await this.control.findAllUnfiltered<ActionRequest>(
+        ctx,
+        actionRequest.class.ActionRequest,
+        { _id: objectId },
+        { limit: 1 }
+      )
     )[0]
   }
 
   private async findIssue (ctx: MeasureContext<SessionData>, objectId: Ref<Issue>): Promise<Issue | undefined> {
-    return (await this.provideFindAll<Issue>(ctx, tracker.class.Issue, { _id: objectId }, { limit: 1 }))[0]
+    return (await this.control.findAllUnfiltered<Issue>(ctx, tracker.class.Issue, { _id: objectId }, { limit: 1 }))[0]
   }
 
   private async findSpace (ctx: MeasureContext<SessionData>, objectId: Ref<Space>): Promise<Space | undefined> {
-    return (await this.provideFindAll<Space>(ctx, core.class.Space, { _id: objectId }, { limit: 1 }))[0]
+    return (await this.control.findAllUnfiltered<Space>(ctx, core.class.Space, { _id: objectId }, { limit: 1 }))[0]
   }
 
   private async findEmployee (ctx: MeasureContext<SessionData>, objectId: Ref<Person>): Promise<Employee | undefined> {
     return (
-      await this.provideFindAll<Employee>(ctx, contact.mixin.Employee, { _id: objectId as Ref<Employee> }, { limit: 1 })
+      await this.control.findAllUnfiltered<Employee>(
+        ctx,
+        contact.mixin.Employee,
+        { _id: objectId as Ref<Employee> },
+        { limit: 1 }
+      )
     )[0]
   }
 
@@ -444,11 +372,27 @@ export class ActionRequestGuardMiddleware extends BaseMiddleware {
     if (!account.socialIds.includes(socialId)) {
       this.forbidden(ctx, 'The transaction author must belong to the authenticated account')
     }
-    return (await this.provideFindAll<Person>(ctx, contact.class.Person, { personUuid: account.uuid }, { limit: 1 }))[0]
+    return (
+      await this.control.findAllUnfiltered<Person>(
+        ctx,
+        contact.class.Person,
+        { personUuid: account.uuid },
+        { limit: 1 }
+      )
+    )[0]
   }
 
   private forbidden (ctx: MeasureContext<SessionData>, reason: string): never {
     ctx.warn('Action request rejected', { reason })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
+}
+
+export async function validateActionRequests (txes: TxCUD<Doc>[], control: TxValidatorControl): Promise<() => void> {
+  return await new ActionRequestGuard(control).checkRequests(control.ctx, txes)
+}
+
+/** Kept apart from the request validator, which holds a lock and must see each transaction only once. */
+export async function validateActionRequestCounters (txes: TxCUD<Doc>[], control: TxValidatorControl): Promise<void> {
+  new ActionRequestGuard(control).checkCounters(control.ctx, txes)
 }

@@ -346,6 +346,35 @@ describe('checkUpdateEvents', () => {
     expect(findAllCalls()).toBeGreaterThan(before)
     expect(q2.last().length).toBe(2)
   })
+
+  it('reports a pending change once when a refresh follows in the same package', async () => {
+    const { liveQuery, factory, setNotify } = await getClient()
+    const space = await createSpace(factory, 'bulk-pending')
+    const add = async (message: string): Promise<Ref<any>> =>
+      await factory.addCollection(test.class.TestComment, space, space, core.class.Space, 'comments', { message })
+    const first = await add('first')
+    const second = await add('second')
+    await settle()
+
+    const results: Array<Ref<Doc>[]> = []
+    const unsubscribe = liveQuery.query<Doc>(test.class.TestComment, {}, (res) => {
+      results.push(res.map(({ _id }) => _id))
+    })
+    await settle()
+    expect(results).toHaveLength(1)
+    expect(results[0]).toHaveLength(2)
+
+    // The change is already stored when the refresh reads the query, so both lead to the same result.
+    const removal = factory.txFactory.createTxRemoveDoc<Doc>(test.class.TestComment, space, second)
+    setNotify(false)
+    await factory.tx(removal)
+    await liveQuery.tx(removal, bulkEvent(space, [test.class.TestComment]))
+    await settle()
+
+    expect(results.slice(1)).toEqual([[first]])
+
+    unsubscribe()
+  })
 })
 
 describe('changePrivateHandler', () => {

@@ -17,6 +17,7 @@
   export let issue: Issue
   export let currentPerson: Person['_id'] | undefined
   export let showIssue = false
+  export let recipientIsMember = true
 
   const client = getClient()
   const dispatch = createEventDispatcher<{ navigate: undefined }>()
@@ -117,12 +118,16 @@
       />
     {/if}
     {#if actions.canReopen}
-      <Button
-        label={actionRequest.string.Reopen}
-        kind="secondary"
-        size="small"
-        on:click={() => void setStatus(ActionRequestStatus.Pending)}
-      />
+      {#if recipientIsMember}
+        <Button
+          label={actionRequest.string.Reopen}
+          kind="secondary"
+          size="small"
+          on:click={() => void setStatus(ActionRequestStatus.Pending)}
+        />
+      {:else}
+        <span class="no-access"><Label label={actionRequest.string.NoAccess} /></span>
+      {/if}
     {/if}
     {#if actions.canWithdraw}
       <Button
@@ -182,6 +187,7 @@
   }
 
   .cancel-reason,
+  .no-access,
   .status-detail {
     color: var(--theme-dark-color);
     font-size: 0.8125rem;

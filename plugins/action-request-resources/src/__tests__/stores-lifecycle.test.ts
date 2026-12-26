@@ -12,6 +12,7 @@ import type * as storesModule from '../stores'
 
 jest.mock('@hcengineering/action-request', () => ({
   __esModule: true,
+  actionRequestId: 'action-request',
   ActionRequestStatus: { Pending: 'pending', Responded: 'responded' },
   default: { class: { ActionRequest: 'ActionRequest' }, string: { ActionRequest: 'Title', LoadFailed: 'LoadFailed' } }
 }))
@@ -24,10 +25,14 @@ jest.mock('@hcengineering/ui', () => {
     NotificationSeverity: { Error: 'error' }
   }
 })
-jest.mock('@hcengineering/presentation', () => ({
-  createQuery: jest.fn(() => ({ query: jest.fn(), unsubscribe: jest.fn() })),
-  onClient: jest.fn()
-}))
+jest.mock('@hcengineering/presentation', () => {
+  const { writable } = jest.requireActual<typeof svelteStore>('svelte/store')
+  return {
+    createQuery: jest.fn(() => ({ query: jest.fn(), unsubscribe: jest.fn() })),
+    onClient: jest.fn(),
+    pluginConfigurationStore: writable({ has: jest.fn(() => true) })
+  }
+})
 jest.mock('../utils', () => ({ getCurrentPersonRef: jest.fn((client: { lookup: unknown }) => client.lookup) }))
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleError: jest.fn() } }))
 jest.mock('@hcengineering/platform', () => ({ translate: jest.fn(async (label: string) => label) }))

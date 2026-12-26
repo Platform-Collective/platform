@@ -18,3 +18,10 @@ export async function showActionRequestError (
     addNotification(title, message, SimpleNotification, undefined, NotificationSeverity.Error)
   }
 }
+
+/** Tells the author of a sent comment that some mentioned people were not asked for a response. */
+export async function showExcludedRecipients (): Promise<void> {
+  const title = await translate(actionRequest.string.ActionRequest, {})
+  const message = await translate(actionRequest.string.RecipientsWithoutAccess, {})
+  addNotification(title, message, SimpleNotification, undefined, NotificationSeverity.Warning)
+}

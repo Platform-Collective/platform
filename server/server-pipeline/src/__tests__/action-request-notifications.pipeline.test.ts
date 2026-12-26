@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import actionRequest, { ActionRequestStatus, type ActionRequest } from '@hcengineering/action-request'
+import actionRequest, { actionRequestId, ActionRequestStatus, type ActionRequest } from '@hcengineering/action-request'
 import chunter, { type ChatMessage, type ThreadMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type Person, type SocialIdentity } from '@hcengineering/contact'
 import core, {
@@ -24,6 +24,7 @@ import core, {
   type Hierarchy,
   type MeasureContext,
   type PersonId,
+  type PluginConfiguration,
   type Ref,
   type SessionData,
   type SpaceType,
@@ -68,17 +69,6 @@ const kind = 'action-request-test:kind' as Issue['kind']
 const status = 'action-request-test:status' as Ref<IssueStatus>
 
 const roles = new Map<AccountUuid, AccountRole>()
-
-jest.mock(
-  '@hcengineering/account-client',
-  () => ({
-    getClient: () => ({
-      getWorkspaceMembers: async () => Array.from(roles, ([person, role]) => ({ person, role }))
-    })
-  }),
-  { virtual: true }
-)
-jest.mock('@hcengineering/server-token', () => ({ generateToken: () => 'synthetic' }))
 
 function cast<T> (value: unknown): T {
   return value as T
@@ -269,10 +259,19 @@ describe('action request notifications through the production pipeline', () => {
         }
       }
     }
+    const model = buildModel().getTxes()
+    model.push(
+      new TxFactory(core.account.System).createTxUpdateDoc(
+        core.class.PluginConfiguration,
+        core.space.Model,
+        `plugin-configuration-${actionRequestId}` as Ref<PluginConfiguration>,
+        { enabled: true }
+      )
+    )
     pipeline = await createServerPipeline(
       ctx,
       dbUrl,
-      buildModel().getTxes(),
+      model,
       { usePassedCtx: true, externalStorage: new DummyStorageAdapter() },
       {
         adapters: {
@@ -455,14 +454,20 @@ describe('action request notifications through the production pipeline', () => {
     expect(ctx.contextData.asyncRequests ?? []).toHaveLength(0)
   }
 
-  function createRequest (recipient: Ref<Person>, id = 'action-request-test:request'): TxCUD<ActionRequest> {
-    const factory = new TxFactory(social(requesterAccount))
+  function createRequest (
+    recipient: Ref<Person>,
+    id = 'action-request-test:request',
+    requesterPerson: Ref<Person> = requester
+  ): TxCUD<ActionRequest> {
+    const requestingAccount =
+      requesterPerson === requester ? requesterAccount : requesterPerson === assignee ? assigneeAccount : guestAccount
+    const factory = new TxFactory(social(requestingAccount))
     const created = factory.createTxCreateDoc(
       actionRequest.class.ActionRequest,
       projectId,
       {
         kind: 'response',
-        requester,
+        requester: requesterPerson,
         assignee: recipient,
         status: ActionRequestStatus.Pending,
         message: commentId,
@@ -571,6 +576,36 @@ describe('action request notifications through the production pipeline', () => {
     })
   })
 
+  it.each(['create', 'update'] as const)(
+    'rejects read-only guest project members before request %s',
+    async (operation) => {
+      const readonly = ctxFor(account(guestAccount, AccountRole.ReadOnlyGuest))
+      const requesterContext = ctxFor(account(requesterAccount, AccountRole.User))
+      const tx =
+        operation === 'create'
+          ? createRequest(assignee, 'action-request-test:readonly-create', guest)
+          : new TxFactory(social(guestAccount)).createTxUpdateDoc(
+              actionRequest.class.ActionRequest,
+              projectId,
+              'action-request-test:request' as Ref<ActionRequest>,
+              { status: ActionRequestStatus.Responded }
+            )
+      if (operation === 'update') await current().tx(requesterContext, [createRequest(guest)])
+
+      await expect(current().tx(readonly, [tx])).rejects.toMatchObject({
+        status: { code: platform.status.Forbidden }
+      })
+
+      const requests = await current().findAll(
+        ctxFor(account(systemAccountUuid, AccountRole.Owner)),
+        actionRequest.class.ActionRequest,
+        {}
+      )
+      if (operation === 'create') expect(requests).toHaveLength(0)
+      else expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Pending })
+    }
+  )
+
   it('delivers exactly one creation notification to the recipient and none to the requester', async () => {
     const actor = ctxFor(account(requesterAccount, AccountRole.User))
     expect(current().context.hierarchy.findDomain(actionRequest.mixin.ActionRequestTarget)).toBe('task')
@@ -589,6 +624,49 @@ describe('action request notifications through the production pipeline', () => {
     })
     expect(notifications.filter((entry) => entry.user === requesterAccount)).toHaveLength(0)
     expect(notifications.filter((entry) => entry.user === guestAccount)).toHaveLength(0)
+  })
+
+  it('notifies an offline project member without withdrawing the request', async () => {
+    roles.delete(assigneeAccount)
+    const actor = ctxFor(account(requesterAccount, AccountRole.User))
+
+    await current().tx(actor, [createRequest(assignee)])
+    await drain(actor)
+
+    const notifications = await inbox()
+    expect(notifications).toHaveLength(1)
+    expect(notifications[0]).toMatchObject({
+      user: assigneeAccount,
+      types: [actionRequest.ids.ResponseRequested],
+      message: actionRequest.string.ResponseRequested
+    })
+    const requests = await current().findAll(
+      ctxFor(account(systemAccountUuid, AccountRole.Owner)),
+      actionRequest.class.ActionRequest,
+      {}
+    )
+    expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Pending })
+  })
+
+  it('withdraws an open request when the recipient loses project membership', async () => {
+    const actor = ctxFor(account(requesterAccount, AccountRole.User))
+    await current().tx(actor, [createRequest(assignee)])
+    await drain(actor)
+    const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
+
+    await current().tx(system, [
+      new TxFactory(core.account.System).createTxUpdateDoc(tracker.class.Project, core.space.Space, projectId, {
+        members: [requesterAccount, guestAccount]
+      })
+    ])
+    await drain(system)
+
+    const requests = await current().findAll(system, actionRequest.class.ActionRequest, {})
+    expect(requests[0]).toMatchObject({
+      status: ActionRequestStatus.Cancelled,
+      cancelReason: 'noAccess',
+      resolvedOn: expect.any(Number)
+    })
   })
 
   it('notifies the requester exactly once when the recipient answers in the thread', async () => {
@@ -629,7 +707,7 @@ describe('action request notifications through the production pipeline', () => {
     expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Responded })
   })
 
-  it('keeps a reply out of the former requester’s inbox after project access is revoked', async () => {
+  it('cancels the request and keeps a reply out of the former requester’s inbox after membership removal', async () => {
     const actor = ctxFor(account(requesterAccount, AccountRole.User))
     await current().tx(actor, [createRequest(assignee)])
     await drain(actor)
@@ -673,7 +751,7 @@ describe('action request notifications through the production pipeline', () => {
       actionRequest.class.ActionRequest,
       { _id: 'action-request-test:request' as Ref<ActionRequest> }
     )
-    expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Responded })
+    expect(requests[0]).toMatchObject({ status: ActionRequestStatus.Cancelled, cancelReason: 'noAccess' })
   })
 
   it('does not notify a guest without project access', async () => {
