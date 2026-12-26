@@ -3,7 +3,11 @@
 import type { MeasureContext, WorkspaceUuid } from '@hcengineering/core'
 import type { PlatformQueue } from '@hcengineering/server-core'
 import { Kafka, type Producer } from 'kafkajs'
+import { AsyncResource } from 'node:async_hooks'
+import { EventEmitter } from 'node:events'
+import * as tls from 'node:tls'
 import { createPlatformQueue } from '..'
+import { QueueSendNotSentError, QueueSendUnconfirmedError } from '../producer'
 
 jest.mock('@hcengineering/server-core', () => ({
   QueueTopic: { WorkspaceMemberUnread: 'workspace-member-unread' }
@@ -15,13 +19,20 @@ jest.mock('kafkajs', () => ({
   CompressionTypes: { GZIP: 1 }
 }))
 
+jest.mock('node:tls', () => ({
+  ...jest.requireActual<typeof tls>('node:tls'),
+  connect: jest.fn()
+}))
+
 const workspace = 'workspace' as WorkspaceUuid
+const REQUEST_QUEUE_SIZE = 'producer.network.request_queue_size'
 
 /**
  * Behaves like a kafkajs producer: `send` is rejected until `connect` has succeeded once.
  */
 function createBrokerStub (): {
   producer: Producer
+  queueSize: (broker: string, queueSize: number) => void
   connect: jest.Mock<Promise<void>, []>
   send: jest.Mock<Promise<unknown>, [unknown]>
   disconnect: jest.Mock<Promise<void>, []>
@@ -37,7 +48,21 @@ function createBrokerStub (): {
   const disconnect = jest.fn<Promise<void>, []>(async () => {
     connected = false
   })
-  return { producer: { connect, send, disconnect } as unknown as Producer, connect, send, disconnect }
+  const events = new EventEmitter()
+  const queueSize = (broker: string, queueSize: number): void => {
+    events.emit(REQUEST_QUEUE_SIZE, { payload: { broker, queueSize } })
+  }
+  const producer = {
+    connect,
+    send,
+    disconnect,
+    events: { REQUEST_QUEUE_SIZE, REQUEST_TIMEOUT: 'producer.network.request_timeout' },
+    on: (event: string, listener: (...args: unknown[]) => void) => {
+      events.on(event, listener)
+      return () => events.off(event, listener)
+    }
+  } as unknown as Producer
+  return { producer, queueSize, connect, send, disconnect }
 }
 
 describe('producer connection', () => {
@@ -117,16 +142,16 @@ describe('producer connection', () => {
     for (const delay of [1000, 2000, 4000, 8000, 10000, 10000]) {
       // Inside the backoff window a send is rejected without another connection attempt.
       await jest.advanceTimersByTimeAsync(delay - 1)
-      await expect(producer.send(ctx as unknown as MeasureContext, workspace, [{}])).rejects.toThrow(
-        'broker unavailable'
-      )
+      await expect(producer.send(ctx as unknown as MeasureContext, workspace, [{}])).rejects.toMatchObject({
+        cause: expect.objectContaining({ message: 'broker unavailable' })
+      })
       expect(broker.connect).toHaveBeenCalledTimes(attempts)
 
       // After the backoff the next send tries to connect again.
       await jest.advanceTimersByTimeAsync(1)
-      await expect(producer.send(ctx as unknown as MeasureContext, workspace, [{}])).rejects.toThrow(
-        'broker unavailable'
-      )
+      await expect(producer.send(ctx as unknown as MeasureContext, workspace, [{}])).rejects.toMatchObject({
+        cause: expect.objectContaining({ message: 'broker unavailable' })
+      })
       expect(broker.connect).toHaveBeenCalledTimes(++attempts)
     }
     expect(broker.send).not.toHaveBeenCalled()
@@ -171,5 +196,133 @@ describe('producer connection', () => {
     await expect(producer.send(ctx as unknown as MeasureContext, workspace, [{}])).rejects.toThrow()
     expect(broker.connect).toHaveBeenCalledTimes(1)
     expect(broker.disconnect).toHaveBeenCalledTimes(1)
+  })
+
+  it('disconnects after a late connect and never publishes through it', async () => {
+    let finish = (): void => {}
+    broker.connect.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    })
+    const producer = getProducer()
+    const sending = expect(producer.send(ctx as unknown as MeasureContext, workspace, [{}])).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: 'Kafka connect exceeded its deadline' })
+    })
+    await jest.advanceTimersByTimeAsync(75_000)
+    await sending
+    expect(broker.disconnect).not.toHaveBeenCalled()
+    const closing = producer.close()
+    finish()
+    await closing
+    expect(broker.disconnect).toHaveBeenCalledTimes(1)
+    expect(broker.send).not.toHaveBeenCalled()
+  })
+
+  it('reconnects before retrying a refused connection', async () => {
+    const refused = Object.assign(new Error('Connection refused'), {
+      name: 'KafkaJSConnectionError',
+      code: 'ECONNREFUSED'
+    })
+    const wrapped = Object.assign(new Error('Kafka retry failed', { cause: refused }), {
+      name: 'KafkaJSNonRetriableError'
+    })
+    broker.send.mockRejectedValueOnce(wrapped)
+    const producer = getProducer()
+    const sending = producer.send(ctx as unknown as MeasureContext, workspace, [{}])
+
+    await jest.advanceTimersByTimeAsync(500)
+    await sending
+    expect(broker.connect).toHaveBeenCalledTimes(2)
+    expect(broker.disconnect).toHaveBeenCalledTimes(1)
+    expect(broker.send).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops retrying refused connections after thirty seconds', async () => {
+    const refused = Object.assign(new Error('Connection refused'), {
+      name: 'KafkaJSConnectionError',
+      code: 'ECONNREFUSED'
+    })
+    broker.connect.mockRejectedValue(refused)
+    const producer = getProducer()
+    const rejected = expect(producer.send(ctx as unknown as MeasureContext, workspace, [{}])).rejects.toBeInstanceOf(
+      QueueSendNotSentError
+    )
+    await jest.advanceTimersByTimeAsync(30_000)
+    await rejected
+    expect(broker.connect).toHaveBeenCalledTimes(6)
+    expect(broker.send).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { throttled: false, sends: 3 },
+    { throttled: true, sends: 2 }
+  ])('classifies overlapping failed sends with throttling set to $throttled', async ({ throttled, sends }) => {
+    const writeToSocket = jest.fn()
+    const socket = { setKeepAlive: jest.fn(), write: writeToSocket }
+    jest.mocked(tls.connect).mockReturnValue(socket as unknown as tls.TLSSocket)
+    const refused = Object.assign(new Error('Connection refused'), {
+      name: 'KafkaJSConnectionError',
+      code: 'ECONNREFUSED'
+    })
+    // A scheduled KafkaJS queue flush can run outside either send's context.
+    const flush = AsyncResource.bind(() => {
+      socket.write(Buffer.alloc(12))
+      broker.queueSize('broker-a:9092', 0)
+    })
+    let finish = (): void => {}
+    broker.send
+      .mockImplementationOnce(async () => {
+        if (throttled) {
+          broker.queueSize('broker-a:9092', 1)
+          broker.queueSize('broker-b:9092', 0)
+        }
+        await new Promise<void>((resolve) => {
+          finish = resolve
+        })
+        if (!throttled) socket.write(Buffer.alloc(12))
+        throw refused
+      })
+      .mockImplementationOnce(async () => {
+        if (throttled) flush()
+        finish()
+        throw refused
+      })
+
+    const producer = getProducer()
+    const factory = jest.mocked(Kafka).mock.calls.at(-1)?.[0].socketFactory
+    if (factory === undefined) throw new Error('Kafka producer socket factory was not installed')
+    factory({ host: 'localhost', port: 9092, ssl: {}, onConnect: () => {} })
+    const first = Promise.allSettled([producer.send(ctx as unknown as MeasureContext, workspace, [{}])])
+    await jest.advanceTimersByTimeAsync(0)
+    const second = Promise.allSettled([producer.send(ctx as unknown as MeasureContext, workspace, [{}])])
+    await jest.advanceTimersByTimeAsync(500)
+    const unconfirmed = { status: 'rejected', reason: { name: QueueSendUnconfirmedError.name } }
+    expect(await first).toMatchObject([unconfirmed])
+    expect(await second).toMatchObject([throttled ? unconfirmed : { status: 'fulfilled' }])
+    expect(writeToSocket).toHaveBeenCalledTimes(1)
+    expect(broker.send).toHaveBeenCalledTimes(sends)
+  })
+
+  it('does not resubmit an unconfirmed write or interrupt another send while retiring', async () => {
+    let finish = (): void => {}
+    broker.send.mockRejectedValueOnce(new Error('Lost produce response')).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      return []
+    })
+    const producer = getProducer()
+    const failed = producer.send(ctx as unknown as MeasureContext, workspace, [{ id: 'unconfirmed' }])
+    const concurrent = producer.send(ctx as unknown as MeasureContext, workspace, [{ id: 'concurrent' }])
+    await expect(failed).rejects.toBeInstanceOf(QueueSendUnconfirmedError)
+    expect(broker.send).toHaveBeenCalledTimes(2)
+    expect(broker.disconnect).not.toHaveBeenCalled()
+    finish()
+    await concurrent
+    await jest.advanceTimersByTimeAsync(0)
+    expect(broker.disconnect).toHaveBeenCalledTimes(1)
+    await producer.send(ctx as unknown as MeasureContext, workspace, [{ id: 'next' }])
+    expect(broker.send).toHaveBeenCalledTimes(3)
   })
 })
