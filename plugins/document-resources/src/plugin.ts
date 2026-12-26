@@ -79,6 +79,7 @@ export default mergeIds(documentId, document, {
     Lock: '' as IntlString,
     Unlock: '' as IntlString,
     Locked: '' as IntlString,
+    DeleteDocumentConfirm: '' as IntlString,
 
     ViewMode: '' as IntlString,
     EditMode: '' as IntlString,

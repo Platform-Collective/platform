@@ -324,6 +324,27 @@ function defineDocument (builder: Builder): void {
     override: [view.action.Open]
   })
 
+  createAction(
+    builder,
+    {
+      action: document.actionImpl.DeleteDocument,
+      label: workbench.string.Delete,
+      icon: view.icon.Delete,
+      keyBinding: ['Meta + Backspace'],
+      checkedShortcut: true,
+      input: 'any',
+      category: document.category.Document,
+      target: document.class.Document,
+      context: {
+        mode: ['context', 'browser'],
+        group: 'remove'
+      },
+      visibilityTester: view.function.CanDeleteObject,
+      override: [view.action.Delete]
+    },
+    document.action.DeleteDocument
+  )
+
   createAction(builder, {
     ...actionTemplates.move,
     action: view.actionImpl.ShowPopup,

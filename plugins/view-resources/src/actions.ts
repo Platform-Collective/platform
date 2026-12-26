@@ -207,7 +207,8 @@ function filterAvailableActionsSync (
 
   const result: Action[] = []
   for (const action of actions) {
-    if (action.visibilityTester == null) {
+    // The caller runs the tester of a checked shortcut before the action.
+    if (action.visibilityTester == null || action.checkedShortcut === true) {
       result.push(action)
     }
   }
