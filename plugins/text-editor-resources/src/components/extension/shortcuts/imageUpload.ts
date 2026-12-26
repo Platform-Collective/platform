@@ -324,7 +324,7 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
             const dataTransfer = event.clipboardData
             if (dataTransfer !== null) {
               const res = handleDrop(view, { pos: view.state.selection.$from.pos, inside: 0 }, dataTransfer)
-              if (res === true) {
+              if (res) {
                 event.preventDefault()
                 event.stopPropagation()
               }
@@ -347,7 +347,7 @@ export const ImageUploadExtension = Extension.create<ImageUploadExtensionOptions
             const dataTransfer = event.dataTransfer
             if (dataTransfer !== null) {
               const res = handleDrop(view, view.posAtCoords({ left: event.x, top: event.y }), dataTransfer)
-              if (res === true) {
+              if (res) {
                 event.preventDefault()
                 event.stopPropagation()
               }

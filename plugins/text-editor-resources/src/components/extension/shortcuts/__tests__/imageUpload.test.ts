@@ -139,7 +139,7 @@ async function settle (): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0))
 }
 
-const attached = { type: 'image/png', file: 'attached' } as AttachedFile
+const attached: AttachedFile = { type: 'image/png', file: 'attached' as AttachedFile['file'] }
 
 describe('ImageUploadExtension pasted inline images', () => {
   const originalFetch = global.fetch
@@ -207,7 +207,7 @@ describe('ImageUploadExtension pasted inline images', () => {
 
   it('keeps ordinary text that matches a pending upload label', async () => {
     const pending = pendingUpload()
-    const view = makeView([imageUploadPlugin(() => pending.result), history()])
+    const view = makeView([imageUploadPlugin(async () => await pending.result), history()])
     try {
       paste(view, `<p>Before${image}after</p>`)
       await settle()
@@ -230,7 +230,7 @@ describe('ImageUploadExtension pasted inline images', () => {
     const ydoc = new Doc()
     const view = makeView([
       ...(collaborative ? [ySyncPlugin(ydoc.getXmlFragment('document')), yUndoPlugin()] : [history()]),
-      imageUploadPlugin(() => pending.result)
+      imageUploadPlugin(async () => await pending.result)
     ])
     try {
       paste(view, `<p><strong>Before</strong>${image}after</p>`)
@@ -254,9 +254,13 @@ describe('ImageUploadExtension pasted inline images', () => {
     const pending = pendingUpload()
     const localDoc = new Doc()
     const peerDoc = new Doc()
-    localDoc.on('update', (update: Uint8Array) => applyUpdate(peerDoc, update, localDoc))
-    peerDoc.on('update', (update: Uint8Array) => applyUpdate(localDoc, update, peerDoc))
-    const local = makeView([ySyncPlugin(localDoc.getXmlFragment('document')), imageUploadPlugin(() => pending.result)])
+    localDoc.on('update', (update: Uint8Array) => {
+      applyUpdate(peerDoc, update, localDoc)
+    })
+    peerDoc.on('update', (update: Uint8Array) => {
+      applyUpdate(localDoc, update, peerDoc)
+    })
+    const local = makeView([ySyncPlugin(localDoc.getXmlFragment('document')), imageUploadPlugin(async () => await pending.result)])
     const peer = makeView([ySyncPlugin(peerDoc.getXmlFragment('document'))])
     try {
       paste(local, `<p><strong>Before</strong>${image}after</p>`)
