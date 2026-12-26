@@ -36,7 +36,7 @@
     "eslint-plugin-svelte": "^3.23.0",
     "eslint-config-love": "^157.0.0",
     "@hcengineering/account-client": "workspace:^0.7.25",
-    "@hcengineering/api-client": "workspace:^0.7.0",
+    "@hcengineering/api-client": "workspace:^0.7.25",
     "@hcengineering/mongo": "workspace:^0.7.16",
     "@hcengineering/model": "workspace:^0.7.17",
     "@hcengineering/model-all": "workspace:^0.7.0",
