@@ -3,8 +3,8 @@
 
 import type { Attachment } from '@hcengineering/attachment'
 import type { Blob as PlatformBlob, Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
-import type { IntlString } from '@hcengineering/platform'
-import { draftsStore } from '@hcengineering/presentation'
+import { setPlatformStatus, type IntlString } from '@hcengineering/platform'
+import { draftsStore, type KeyedAttribute } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
 import type { writable } from 'svelte/store'
 import { tick } from 'svelte'
@@ -71,7 +71,7 @@ async function readBytes (file: Blob): Promise<ArrayBuffer> {
 }
 
 const mockFetch = jest.fn(async (id: string, _request: RequestInit) => {
-  const file = mockStoredFiles.get(id)
+  const file = mockStoredFiles.get(new URL(id).pathname.split('/').pop() ?? '')
   if (file === undefined) return { ok: false, body: null }
   const bytes = new Uint8Array(await readBytes(file))
   const chunks = [bytes.subarray(0, 1), bytes.subarray(1)]
@@ -98,6 +98,8 @@ jest.mock('@hcengineering/core', () => ({
 jest.mock('@hcengineering/platform', () => ({
   getResource: async () => undefined,
   getMetadata: () => 'test-token',
+  Severity: { WARNING: 'warning' },
+  Status: jest.fn().mockImplementation((_severity, code) => ({ code })),
   plugin: (_id: string, value: unknown) => value,
   setPlatformStatus: jest.fn(async () => {}),
   unknownError: jest.fn()
@@ -109,7 +111,7 @@ jest.mock('@hcengineering/presentation', () => {
     default: { metadata: { Token: 'Token' } },
     authorizationHeaders: jest.requireActual('@hcengineering/presentation/src/file-blob').authorizationHeaders,
     getClient: () => mockClient,
-    getFileUrl: (id: string) => id,
+    getFileUrl: (id: string) => 'https://storage.example.test/files/' + id,
     uploadFile: async (
       file: File,
       _id: undefined,
@@ -182,7 +184,12 @@ jest.mock('../plugin', () => ({
   __esModule: true,
   default: {
     class: { Attachment: 'Attachment' },
-    string: { Attachments: 'Attachments', FileAlreadyAttached: 'FileAlreadyAttached', AttachAnyway: 'AttachAnyway' }
+    string: {
+      Attachments: 'Attachments',
+      FileAlreadyAttached: 'FileAlreadyAttached',
+      AttachAnyway: 'AttachAnyway',
+      AttachmentComparisonUnavailable: 'AttachmentComparisonUnavailable'
+    }
   }
 }))
 jest.mock('../components/AttachmentsGrid.svelte', () =>
@@ -247,9 +254,17 @@ beforeEach(() => {
   mockBeforeCompletion = async () => {}
 })
 
-test('checks a renamed copy selected in the saved issue file picker', async () => {
+test.each([
+  { content: 'one', warning: false, duplicate: true },
+  { content: 'two', warning: false, duplicate: false },
+  { content: 'one', warning: true, duplicate: false }
+])('checks saved issue file selection with $content bytes and unavailable storage $warning', async ({
+  content,
+  warning,
+  duplicate
+}) => {
   const blobId = 'saved-blob' as Ref<PlatformBlob>
-  mockStoredFiles.set(blobId, new File(['one'], 'original.txt'))
+  if (!warning) mockStoredFiles.set(blobId, new File(['one'], 'original.txt'))
   mockExisting = [{ file: blobId, size: 3 }]
   const target = document.createElement('div')
   document.body.append(target)
@@ -264,7 +279,7 @@ test('checks a renamed copy selected in the saved issue file picker', async () =
         modifiedBy: 'person' as Doc['modifiedBy']
       },
       identifier: 'TEST-1',
-      key: { key: 'description' },
+      key: { key: 'description', attr: {} as KeyedAttribute['attr'] },
       placeholder: 'description' as IntlString
     }
   })
@@ -272,14 +287,29 @@ test('checks a renamed copy selected in the saved issue file picker', async () =
     await tick()
     const input = target.querySelector('input[type=file]')
     if (input === null) throw new Error('Saved issue file input is missing')
-    const file = new File(['one'], 'renamed.txt')
+    const file = new File([content], 'renamed.txt')
     Object.defineProperty(input, 'files', { value: [file] })
     input.dispatchEvent(new Event('change'))
-    const choice = await waitForChoice()
-    expect(mockUploadFiles).not.toHaveBeenCalled()
-    choice.answer(false)
+    if (duplicate) {
+      const choice = await waitForChoice()
+      expect(mockUploadFiles).not.toHaveBeenCalled()
+      choice.answer(false)
+    } else {
+      for (let turn = 0; turn < 30 && mockAddCollection.mock.calls.length === 0; turn++) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 5))
+      }
+    }
     await tick()
-    expect(mockAddCollection).not.toHaveBeenCalled()
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://storage.example.test/files/saved-blob',
+      expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } })
+    )
+    expect(mockAddCollection).toHaveBeenCalledTimes(duplicate ? 0 : 1)
+    if (warning) {
+      expect(setPlatformStatus).toHaveBeenCalledWith({ code: 'AttachmentComparisonUnavailable' })
+    } else {
+      expect(setPlatformStatus).not.toHaveBeenCalled()
+    }
   } finally {
     mockChoices[0]?.answer(false)
     editor.$destroy()
