@@ -31,7 +31,7 @@ import {
   MessageType
 } from '@hcengineering/communication-types'
 import cardPlugin, { type Card, type MasterTag } from '@hcengineering/card'
-import { addRefreshListener, deleteFile, getClient, getCommunicationClient } from '@hcengineering/presentation'
+import { addRefreshListener, getClient, getCommunicationClient } from '@hcengineering/presentation'
 import {
   AccountRole,
   fillDefaults,
@@ -392,9 +392,7 @@ export async function updateMessage (
     (it) => isBlobAttachment(it) && !blobs.some((b) => b.blobId === it.params.blobId)
   ) as BlobAttachment[]
   if (detachBlobs.length > 0) {
-    detachBlobs.forEach((it) => {
-      void deleteFile(it.params.blobId)
-    })
+    // The files are kept: a thread started from this message has its own reference to them
     void communicationClient.attachmentPatch(card._id, message.id, {
       remove: detachBlobs.map((it) => it.id)
     })

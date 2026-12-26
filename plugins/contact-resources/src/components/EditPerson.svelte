@@ -78,9 +78,7 @@
   onMount(sendOpen)
 
   async function onAvatarDone(): Promise<void> {
-    if (object.avatar != null) {
-      await avatarEditor.removeAvatar(object.avatar)
-    }
+    // The previous file is kept: another record may use it, and the client cannot rule that out
     const avatar = await avatarEditor.createAvatar()
     await client.diffUpdate(object, avatar)
   }
