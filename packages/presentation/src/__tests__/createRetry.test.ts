@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
 import type { Blob, Ref } from '@hcengineering/core'
+import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import {
   createMarkupPersistence,
   createTransactionState,
@@ -65,14 +66,15 @@ describe('create transaction lifecycle', () => {
     expect(state.creationCommitted).toBe(true)
   })
 
-  it('blocks replay after an ambiguous commit outcome', async () => {
+  const missingResult: unknown = {}
+  it.each([
+    ['lost response', async () => await Promise.reject(new Error('response lost'))],
+    ['timeout', async () => await Promise.reject(new Error('request timed out'))],
+    ['missing result', async () => await Promise.resolve(missingResult as { result: boolean })]
+  ] as const)('blocks replay after an ambiguous commit outcome (%s)', async (_label, commit) => {
     const state = createTransactionState()
     const finalize = finalizer()
-    const prepare = jest.fn(async () => ({
-      context: undefined,
-      finalize,
-      commit: jest.fn().mockRejectedValue(new Error('response lost'))
-    }))
+    const prepare = jest.fn(async () => ({ context: undefined, finalize, commit }))
     const execute = async (): Promise<void> => {
       await runCreateTransaction({
         state,
@@ -82,7 +84,9 @@ describe('create transaction lifecycle', () => {
       })
     }
 
-    await expect(execute()).rejects.toThrow('response lost')
+    await expect(execute()).rejects.toMatchObject({
+      status: { code: presentation.status.CreateOutcomeUnknown }
+    })
     expect(state.commitUncertain).toBe(true)
     expect(finalize.markCommitUncertain).toHaveBeenCalledTimes(1)
     await expect(execute()).rejects.toMatchObject({
@@ -90,6 +94,30 @@ describe('create transaction lifecycle', () => {
     })
     expect(prepare).toHaveBeenCalledTimes(1)
   })
+
+  it.each([platform.status.Forbidden, platform.status.Unauthorized, platform.status.BadRequest])(
+    'preserves the server rejection %s and permits another attempt',
+    async (code) => {
+      const state = createTransactionState()
+      const finalize = finalizer()
+      const rejection = new PlatformError(new Status(Severity.ERROR, code, {}))
+      const commit = jest.fn().mockRejectedValueOnce(rejection).mockResolvedValueOnce({ result: true })
+      const execute = async (): Promise<void> => {
+        await runCreateTransaction({
+          state,
+          prepare: async () => ({ context: undefined, finalize, commit }),
+          extend: jest.fn().mockResolvedValue(undefined),
+          committed: jest.fn()
+        })
+      }
+
+      await expect(execute()).rejects.toBe(rejection)
+      expect(finalize.cancelBeforeCommit).toHaveBeenCalledTimes(1)
+      expect(finalize.markCommitUncertain).not.toHaveBeenCalled()
+      await expect(execute()).resolves.toBeUndefined()
+      expect(commit).toHaveBeenCalledTimes(2)
+    }
+  )
 
   it('latches successful persistence before finalization', async () => {
     const state = createTransactionState()

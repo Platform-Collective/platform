@@ -129,6 +129,7 @@
     "ApplicationExists": "La candidatura esiste già",
     "TalentRequired": "Seleziona un candidato",
     "TalentAlreadySaved": "Da questa bozza è già stato salvato un candidato. Apri il candidato e controllalo, poi elimina la bozza.",
+    "VacancySetupIncomplete": "La posizione è stata creata, ma non è stato possibile salvare tutti i ruoli o le attività del modello.",
     "VacancyRequired": "Seleziona una posizione aperta"
   }
 }
