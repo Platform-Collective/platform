@@ -13,6 +13,7 @@ import task from '@hcengineering/task'
 import type { ViewOptions } from '@hcengineering/view'
 import { deepEqual } from 'fast-equals'
 import { tick } from 'svelte'
+import { writable } from 'svelte/store'
 import List from '../components/list/List.svelte'
 
 jest.mock('@hcengineering/presentation', () => ({
@@ -98,7 +99,21 @@ it.each([
   const viewOptions: ViewOptions = { groupBy, orderBy: ['modifiedOn', SortingOrder.Descending] }
   list = new List({
     target: document.createElement('div'),
-    props: { _class: task.class.Task, space, config: [], configurations: undefined, viewOptions }
+    props: {
+      _class: task.class.Task,
+      space,
+      config: [],
+      configurations: undefined,
+      viewOptions,
+      listProvider: {
+        update: jest.fn(),
+        current: () => undefined,
+        updateFocus: jest.fn(),
+        updateSelection: jest.fn(),
+        docs: () => [],
+        selection: writable<Doc[]>([])
+      }
+    }
   })
   let content: Doc[] = []
   list.$on('content', (event: CustomEvent<Doc[]>) => {
