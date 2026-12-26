@@ -115,6 +115,7 @@ async function mountAllProjects (total = 1, orderBy = ['members', -1]): Promise<
       callback(label)
     }
   })
+  runtime.modules.set('@hcengineering/tracker', jest.requireActual('@hcengineering/tracker'))
   runtime.modules.set('@hcengineering/preference', {
     default: { class: { SpacePreference: 'class:SpacePreference' } }
   })
@@ -132,7 +133,10 @@ async function mountAllProjects (total = 1, orderBy = ['members', -1]): Promise<
       queries.push(value)
       return value
     },
-    getClient: () => ({ getHierarchy: () => ({}) }),
+    getClient: () => ({
+      getHierarchy: () => ({}),
+      domainRequest: async () => ({ value: [] })
+    }),
     getCurrentWorkspaceUuid: () => 'workspace-1',
     MessageBox: empty
   })
@@ -177,7 +181,12 @@ async function mountAllProjects (total = 1, orderBy = ['members', -1]): Promise<
     }
   })
   runtime.modules.set(resolve(__dirname, '../../projectPermissions'), { canCreateProject: async () => false })
-  for (const filename of ['AllProjectsMembersPresenter.svelte', 'AllProjectsMembershipPresenter.svelte']) {
+  for (const filename of [
+    'AllProjectsMembersPresenter.svelte',
+    'AllProjectsMembershipPresenter.svelte',
+    'AllProjectsTotalIssuesPresenter.svelte',
+    'AllProjectsActivityPresenter.svelte'
+  ]) {
     runtime.modules.set(resolve(__dirname, filename), { default: empty })
   }
   const ProjectName = runtime.evaluate(
