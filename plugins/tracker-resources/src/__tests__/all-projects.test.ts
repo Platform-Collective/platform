@@ -174,6 +174,16 @@ describe('project column preference migration', () => {
     ])
   })
 
+  it.each(['totalIssues', 'lastActivity'])('keeps an enabled %s column visible when restoring its presenter', (key) => {
+    const presenter = anyComponent(key + '-presenter')
+    const defaults: ProjectColumn[] = [{ key: '', presenter, displayProps: { key, defaultHidden: true } }]
+    const enabled: ProjectColumn[] = [{ key: '', presenter, displayProps: { key, columnWidth: 160 } }]
+    const saved = serializeProjectColumns(enabled, defaults)
+
+    expect(normalizeProjectColumns(saved, defaults)).toEqual(enabled)
+    expect(normalizeProjectColumns(defaults, defaults)).toBe(defaults)
+  })
+
   it('serializes custom presenters portably and restores them in memory', () => {
     const defaults: ProjectColumn[] = [
       { key: '', presenter: anyComponent('project-presenter'), displayProps: { key: 'project', columnWidth: 0 } },
