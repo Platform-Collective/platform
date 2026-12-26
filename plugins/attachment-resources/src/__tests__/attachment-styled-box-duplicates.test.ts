@@ -258,79 +258,78 @@ test.each([
   { content: 'one', warning: false, duplicate: true },
   { content: 'two', warning: false, duplicate: false },
   { content: 'one', warning: true, duplicate: false }
-])('checks saved issue file selection with $content bytes and unavailable storage $warning', async ({
-  content,
-  warning,
-  duplicate
-}) => {
-  const blobId = 'saved-blob' as Ref<PlatformBlob>
-  if (!warning) mockStoredFiles.set(blobId, new File(['one'], 'original.txt'))
-  mockExisting = [{ file: blobId, size: 3 }]
-  const descriptionLabel = 'description' as IntlString
-  const description: KeyedAttribute['attr'] = {
-    _id: 'description-attribute' as KeyedAttribute['attr']['_id'],
-    _class: 'attribute-class' as KeyedAttribute['attr']['_class'],
-    space: 'model-space' as Ref<Space>,
-    modifiedOn: 0,
-    modifiedBy: 'person' as Doc['modifiedBy'],
-    name: 'description',
-    attributeOf: 'issue-class' as KeyedAttribute['attr']['attributeOf'],
-    label: descriptionLabel,
-    type: {
-      _class: 'markup-type' as KeyedAttribute['attr']['type']['_class'],
-      label: descriptionLabel
-    }
-  }
-  const target = document.createElement('div')
-  document.body.append(target)
-  const editor = new AttachmentStyleBoxCollabEditor({
-    target,
-    props: {
-      object: {
-        _id: 'issue-1' as Ref<Doc>,
-        _class: 'issue-class' as Ref<Class<Doc>>,
-        space: 'space' as Ref<Space>,
-        modifiedOn: 0,
-        modifiedBy: 'person' as Doc['modifiedBy']
-      },
-      identifier: 'TEST-1',
-      key: { key: 'description', attr: description },
-      placeholder: descriptionLabel
-    }
-  })
-  try {
-    await tick()
-    const input = target.querySelector('input[type=file]')
-    if (input === null) throw new Error('Saved issue file input is missing')
-    const file = new File([content], 'renamed.txt')
-    Object.defineProperty(input, 'files', { value: [file] })
-    input.dispatchEvent(new Event('change'))
-    if (duplicate) {
-      const choice = await waitForChoice()
-      expect(mockUploadFiles).not.toHaveBeenCalled()
-      choice.answer(false)
-    } else {
-      for (let turn = 0; turn < 30 && mockAddCollection.mock.calls.length === 0; turn++) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 5))
+])(
+  'checks saved issue file selection with $content bytes and unavailable storage $warning',
+  async ({ content, warning, duplicate }) => {
+    const blobId = 'saved-blob' as Ref<PlatformBlob>
+    if (!warning) mockStoredFiles.set(blobId, new File(['one'], 'original.txt'))
+    mockExisting = [{ file: blobId, size: 3 }]
+    const descriptionLabel = 'description' as IntlString
+    const description: KeyedAttribute['attr'] = {
+      _id: 'description-attribute' as KeyedAttribute['attr']['_id'],
+      _class: 'attribute-class' as KeyedAttribute['attr']['_class'],
+      space: 'model-space' as Ref<Space>,
+      modifiedOn: 0,
+      modifiedBy: 'person' as Doc['modifiedBy'],
+      name: 'description',
+      attributeOf: 'issue-class' as KeyedAttribute['attr']['attributeOf'],
+      label: descriptionLabel,
+      type: {
+        _class: 'markup-type' as KeyedAttribute['attr']['type']['_class'],
+        label: descriptionLabel
       }
     }
-    await tick()
-    expect(mockFetch).toHaveBeenCalledWith(
-      'https://storage.example.test/files/saved-blob',
-      expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } })
-    )
-    expect(mockAddCollection).toHaveBeenCalledTimes(duplicate ? 0 : 1)
-    if (warning) {
-      expect(setPlatformStatus).toHaveBeenCalledWith({ code: 'AttachmentComparisonUnavailable' })
-    } else {
-      expect(setPlatformStatus).not.toHaveBeenCalled()
+    const target = document.createElement('div')
+    document.body.append(target)
+    const editor = new AttachmentStyleBoxCollabEditor({
+      target,
+      props: {
+        object: {
+          _id: 'issue-1' as Ref<Doc>,
+          _class: 'issue-class' as Ref<Class<Doc>>,
+          space: 'space' as Ref<Space>,
+          modifiedOn: 0,
+          modifiedBy: 'person' as Doc['modifiedBy']
+        },
+        identifier: 'TEST-1',
+        key: { key: 'description', attr: description },
+        placeholder: descriptionLabel
+      }
+    })
+    try {
+      await tick()
+      const input = target.querySelector('input[type=file]')
+      if (input === null) throw new Error('Saved issue file input is missing')
+      const file = new File([content], 'renamed.txt')
+      Object.defineProperty(input, 'files', { value: [file] })
+      input.dispatchEvent(new Event('change'))
+      if (duplicate) {
+        const choice = await waitForChoice()
+        expect(mockUploadFiles).not.toHaveBeenCalled()
+        choice.answer(false)
+      } else {
+        for (let turn = 0; turn < 30 && mockAddCollection.mock.calls.length === 0; turn++) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 5))
+        }
+      }
+      await tick()
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://storage.example.test/files/saved-blob',
+        expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } })
+      )
+      expect(mockAddCollection).toHaveBeenCalledTimes(duplicate ? 0 : 1)
+      if (warning) {
+        expect(setPlatformStatus).toHaveBeenCalledWith({ code: 'AttachmentComparisonUnavailable' })
+      } else {
+        expect(setPlatformStatus).not.toHaveBeenCalled()
+      }
+    } finally {
+      mockChoices[0]?.answer(false)
+      editor.$destroy()
+      target.remove()
     }
-  } finally {
-    mockChoices[0]?.answer(false)
-    editor.$destroy()
-    target.remove()
   }
-})
+)
 
 test('asks about identical bytes under another name and accepts different bytes under the same name', async () => {
   const box = mountBox()
