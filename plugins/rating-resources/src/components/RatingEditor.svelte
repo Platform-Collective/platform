@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Class, Doc, Ref } from '@hcengineering/core'
+  import type { Class, Doc, PersonId, Ref } from '@hcengineering/core'
   import core, { getCurrentAccount, groupByArray } from '@hcengineering/core'
   import emojiPlugin from '@hcengineering/emoji'
   import { translateCB, getEmbeddedLabel } from '@hcengineering/platform'
@@ -29,6 +29,15 @@
 
   const socialIds = new Set(account.fullSocialIds.map((it) => it._id))
 
+  // The author stays the same when somebody else modifies the reaction later.
+  function getAuthor(reaction: DocReaction): PersonId {
+    return reaction.createdBy ?? reaction.modifiedBy
+  }
+
+  function isMine(reaction: DocReaction): boolean {
+    return socialIds.has(getAuthor(reaction))
+  }
+
   const client = getClient()
   let loading = true
   let operating = false
@@ -55,7 +64,7 @@
             attachedToClass: _class,
             reactionType: ReactionKind.Star
           })
-      const existing = r.filter((it) => it.reactionType === ReactionKind.Star && socialIds.has(it.modifiedBy))
+      const existing = r.filter((it) => it.reactionType === ReactionKind.Star && isMine(it))
       if (existing.length > 0) {
         for (const e of existing) {
           if (e.value === 0) {
@@ -87,11 +96,11 @@
               attachedTo: _id,
               attachedToClass: _class,
               reactionType: ReactionKind.Emoji,
-              text: emoji.text
+              emoji: emoji.text
             })
 
         const existing = r.filter(
-          (it) => it.reactionType === ReactionKind.Emoji && it.emoji === emoji.text && socialIds.has(it.modifiedBy)
+          (it) => it.reactionType === ReactionKind.Emoji && it.emoji === emoji.text && isMine(it)
         )
         if (existing.length > 0) {
           for (const e of existing) {
@@ -114,7 +123,7 @@
   async function existingReactionClick(reactions: DocReaction[]): Promise<void> {
     let removed = false
     for (const reaction of reactions) {
-      if (account.fullSocialIds.some((it) => it._id === reaction.modifiedBy)) {
+      if (isMine(reaction)) {
         await client.removeDoc(reaction._class, reaction.space, reaction._id)
         removed = true
       }
@@ -130,9 +139,7 @@
     }
   }
 
-  $: hasSelectedStar = _reactions.some(
-    (it) => it.reactionType === ReactionKind.Star && socialIds.has(it.createdBy ?? it.modifiedBy) && it.value === 1
-  )
+  $: hasSelectedStar = _reactions.some((it) => it.reactionType === ReactionKind.Star && isMine(it) && it.value === 1)
 
   let addStarAria: string | undefined = undefined
   $: translateCB(ratingPlugin.string.AddStarAria, {}, undefined, (r) => (addStarAria = r))
@@ -158,8 +165,8 @@
 
       <ReactionPresenter
         {emoji}
-        selected={showMy && data.some((it) => socialIds.has(it.modifiedBy))}
-        socialIds={data.map((it) => it.modifiedBy)}
+        selected={showMy && data.some(isMine)}
+        socialIds={data.map(getAuthor)}
         count={showMy ? data.length : 0}
         on:click={() => existingReactionClick(oreact[1])}
       />

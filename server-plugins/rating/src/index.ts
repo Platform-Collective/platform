@@ -14,8 +14,24 @@
 // limitations under the License.
 //
 
-import core, { type TxCreateDoc, type TxUpdateDoc } from '@hcengineering/core'
-import { PlatformError, plugin, unknownStatus, type Plugin, type Resource } from '@hcengineering/platform'
+import core, {
+  clone,
+  systemAccountUuid,
+  TxProcessor,
+  type Ref,
+  type TxCreateDoc,
+  type TxCUD,
+  type TxUpdateDoc
+} from '@hcengineering/core'
+import platform, {
+  PlatformError,
+  plugin,
+  Severity,
+  Status,
+  unknownStatus,
+  type Plugin,
+  type Resource
+} from '@hcengineering/platform'
 import rating, { ReactionKind, type DocReaction } from '@hcengineering/rating'
 import type { TxValidatorControl, TxValidatorFunc } from '@hcengineering/server-core'
 
@@ -28,60 +44,129 @@ function reject (message: string): never {
   throw new PlatformError(unknownStatus(message))
 }
 
+/**
+ * Reactions as they will be after the already checked part of a batch, null for removed ones.
+ */
+type PendingReactions = Map<Ref<DocReaction>, DocReaction | null>
+
+/**
+ * Protects calculated ratings and keeps reactions unique per person.
+ *
+ * A person may have one reaction of each kind on a document, and one of each emoji. Only the
+ * person who added a reaction may change or remove it. The system account is not restricted.
+ */
 export async function validateRatings (
   txes: Parameters<TxValidatorFunc>[0],
   control: TxValidatorControl
 ): Promise<void> {
+  const pending: PendingReactions = new Map()
   for (const tx of txes) {
     if (tx.objectClass === rating.class.DocRating || tx.objectClass === rating.class.PersonRating) {
       reject('Direct modifications of ratings are not allowed.')
     }
     if (tx.objectClass !== rating.class.DocReaction) continue
 
-    switch (tx._class) {
-      case core.class.TxCreateDoc:
-        await validateNewReaction(tx as TxCreateDoc<DocReaction>, control)
-        break
-      case core.class.TxUpdateDoc:
-        await validateReactionUpdate(tx as TxUpdateDoc<DocReaction>, control)
-        break
+    await validateReaction(tx as TxCUD<DocReaction>, control, pending)
+  }
+}
+
+async function validateReaction (
+  cud: TxCUD<DocReaction>,
+  control: TxValidatorControl,
+  pending: PendingReactions
+): Promise<void> {
+  if (cud._class === core.class.TxCreateDoc) {
+    const reaction = TxProcessor.createDoc2Doc(cud as TxCreateDoc<DocReaction>)
+    checkOwn(reaction, control)
+    await checkUnique(reaction, control, pending)
+    pending.set(reaction._id, reaction)
+    return
+  }
+
+  const current = await findReaction(cud, control)
+  if (current !== undefined) {
+    checkOwn(current, control)
+  }
+  if (cud._class === core.class.TxUpdateDoc) {
+    const updated = validateReactionUpdate(cud as TxUpdateDoc<DocReaction>, current)
+    checkOwn(updated, control)
+    // Existing duplicates stay editable, only a change into a duplicate is rejected.
+    if (current === undefined || !isSameReaction(current, updated)) {
+      await checkUnique(updated, control, pending)
     }
+    pending.set(updated._id, updated)
+  } else if (cud._class === core.class.TxRemoveDoc) {
+    // No error for a missing reaction, it is already removed.
+    pending.set(cud.objectId, null)
   }
 }
 
-async function validateNewReaction (create: TxCreateDoc<DocReaction>, control: TxValidatorControl): Promise<void> {
-  const current = await control.findAllUnfiltered(control.ctx, rating.class.DocReaction, {
-    attachedTo: create.attachedTo,
-    attachedToClass: create.objectClass
-  })
-  if (
-    current.some(
-      (it) =>
-        it.reactionType === create.attributes.reactionType &&
-        (it.value === create.attributes.value ||
-          (create.attributes.reactionType === ReactionKind.Emoji && it.emoji === create.attributes.emoji))
-    )
-  ) {
-    reject('Duplicate emoji reaction is not allowed.')
-  }
-}
-
-async function validateReactionUpdate (update: TxUpdateDoc<DocReaction>, control: TxValidatorControl): Promise<void> {
+function validateReactionUpdate (update: TxUpdateDoc<DocReaction>, current: DocReaction | undefined): DocReaction {
   if (update.operations.reactionType !== undefined) {
     reject('Modifications of reaction type are not allowed.')
   }
-  const current = (
-    await control.findAllUnfiltered(control.ctx, rating.class.DocReaction, {
-      _id: update.objectId,
-      _class: update.objectClass
-    })
-  ).shift()
   if (current === undefined) {
     reject('Reaction not found.')
   }
   if (update.operations.value === undefined || update.operations.value < 0 || update.operations.value > 10) {
     reject('Reaction value modification is required.')
   }
+  return TxProcessor.updateDoc2Doc(clone(current), update)
+}
+
+async function findReaction (cud: TxCUD<DocReaction>, control: TxValidatorControl): Promise<DocReaction | undefined> {
+  return (await control.current(cud)) as DocReaction | undefined
+}
+
+async function checkUnique (
+  reaction: DocReaction,
+  control: TxValidatorControl,
+  pending: PendingReactions
+): Promise<void> {
+  if (isSystem(control)) return
+  const stored = await control.findAllUnfiltered(control.ctx, rating.class.DocReaction, {
+    attachedTo: reaction.attachedTo,
+    attachedToClass: reaction.attachedToClass,
+    reactionType: reaction.reactionType,
+    ...(reaction.reactionType === ReactionKind.Emoji ? { emoji: reaction.emoji } : {})
+  })
+  // The batch overrides the stored state, so a removed reaction can be added again.
+  const others = [...stored.filter((it) => !pending.has(it._id)), ...pending.values()]
+  if (
+    others.some((it) => it !== null && it._id !== reaction._id && isSameReaction(it, reaction) && isOwn(it, control))
+  ) {
+    reject('Duplicate reaction is not allowed.')
+  }
+}
+
+function checkOwn (reaction: DocReaction, control: TxValidatorControl): void {
+  if (!isSystem(control) && !isOwn(reaction, control)) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+  }
+}
+
+function isSystem (control: TxValidatorControl): boolean {
+  return control.account.uuid === systemAccountUuid
+}
+
+/**
+ * A person can act with any of their social ids. Older reactions may have no createdBy.
+ */
+function isOwn (reaction: DocReaction, control: TxValidatorControl): boolean {
+  return control.account.socialIds.includes(reaction.createdBy ?? reaction.modifiedBy)
+}
+
+/**
+ * Same kind on the same document. The value is not compared: it is 0 for every emoji, and a star is
+ * switched on and off by its value.
+ */
+function isSameReaction (a: DocReaction, b: DocReaction): boolean {
+  return (
+    a.attachedTo === b.attachedTo &&
+    a.attachedToClass === b.attachedToClass &&
+    a.reactionType === b.reactionType &&
+    (a.reactionType !== ReactionKind.Emoji || a.emoji === b.emoji)
+  )
 }
 
 /**
