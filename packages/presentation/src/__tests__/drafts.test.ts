@@ -11,7 +11,8 @@ interface TestDraft {
 
 interface TestDraftController<T> {
   get: () => T | undefined
-  save: (object: T) => void
+  save: (object: T, emptyObj?: Partial<T>) => void
+  destroy: () => void
   removeIfUnchanged: (isUnchanged: (value: T | undefined) => boolean) => boolean
 }
 
@@ -78,6 +79,24 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks()
+})
+
+describe('DraftController', () => {
+  it('removes a draft after a nested attribute is edited and cleared', () => {
+    const draftWindow = openDraftWindow()
+    const controller = new draftWindow.drafts.DraftController<Record<string, unknown>>('test-draft')
+    const empty = { issueType: { withDefault: 'default' } }
+
+    try {
+      controller.save({ issueType: { withDefault: 'default', explicit: 'value' } }, empty)
+      expect(controller.get()).toBeDefined()
+
+      controller.save({ issueType: { withDefault: 'default', explicit: undefined } }, empty)
+      expect(controller.get()).toBeUndefined()
+    } finally {
+      controller.destroy()
+    }
+  })
 })
 
 it('keeps a newer draft and foreign entries when a late save succeeds before the storage event', () => {
