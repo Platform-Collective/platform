@@ -26,6 +26,7 @@
    * EditIssue panel. Otherwise close is dispatched without payload.
    */
   export let issue: Issue
+  export let editable: boolean = false
 
   // StartDateEditor / DueDateEditor expect WithLookup<Issue>; cast once here
   // rather than using `as` inside template expressions (not supported in Svelte 4).
@@ -42,27 +43,27 @@
 
   <div class="quick-info__row">
     <span class="label"><Label label={tracker.string.Status} /></span>
-    <StatusEditor value={issue} kind="link" isEditable={true} />
+    <StatusEditor value={issue} kind="link" isEditable={editable} />
   </div>
 
   <div class="quick-info__row">
     <span class="label"><Label label={tracker.string.Priority} /></span>
-    <PriorityEditor value={issue} kind="link" isEditable={true} />
+    <PriorityEditor value={issue} kind="link" isEditable={editable} />
   </div>
 
   <div class="quick-info__row">
     <span class="label"><Label label={tracker.string.Assignee} /></span>
-    <AssigneeEditor object={issue} kind="link" width="100%" />
+    <AssigneeEditor object={issue} kind="link" width="100%" readonly={!editable} />
   </div>
 
   <div class="quick-info__row">
     <span class="label"><Label label={tracker.string.IssueStartDate} /></span>
-    <StartDateEditor value={issueWithLookup} width="100%" editable={true} />
+    <StartDateEditor value={issueWithLookup} width="100%" {editable} />
   </div>
 
   <div class="quick-info__row">
     <span class="label"><Label label={tracker.string.DueDate} /></span>
-    <DueDateEditor value={issueWithLookup} width="100%" editable={true} />
+    <DueDateEditor value={issueWithLookup} width="100%" {editable} />
   </div>
 
   <!-- The quick-info popover surfaces Status / Priority / Assignee /
@@ -71,7 +72,7 @@
        editor, so update semantics stay identical. -->
   <div class="quick-info__row">
     <span class="label"><Label label={tracker.string.Estimation} /></span>
-    <EstimationEditor value={issue} kind="link" width="100%" isEditable={true} />
+    <EstimationEditor value={issue} kind="link" width="100%" isEditable={editable} />
   </div>
 
   <footer class="quick-info__footer">

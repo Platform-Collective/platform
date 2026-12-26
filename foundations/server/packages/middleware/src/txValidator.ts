@@ -215,6 +215,14 @@ export class TxValidatorMiddleware extends BaseMiddleware implements Middleware 
     )
   }
 
+  /** An id is unique within its domain only. */
+  private isSameObject (a: TxCUD<Doc>, b: TxCUD<Doc>): boolean {
+    if (a.objectId !== b.objectId) return false
+    if (a.objectClass === b.objectClass) return true
+    const domain = this.context.hierarchy.findDomain(a.objectClass)
+    return domain !== undefined && domain === this.context.hierarchy.findDomain(b.objectClass)
+  }
+
   private async current (
     ctx: MeasureContext<SessionData>,
     txes: TxCUD<Doc>[],
@@ -224,7 +232,7 @@ export class TxValidatorMiddleware extends BaseMiddleware implements Middleware 
     let loaded = false
     const index = txes.indexOf(tx)
     for (const previous of index < 0 ? txes : txes.slice(0, index)) {
-      if (previous.objectId !== tx.objectId) continue
+      if (!this.isSameObject(previous, tx)) continue
       if (previous._class === core.class.TxCreateDoc) {
         current = TxProcessor.createDoc2Doc(previous as TxCreateDoc<Doc>)
         loaded = true

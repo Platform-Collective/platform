@@ -23,12 +23,14 @@
 import core, {
   type Client,
   createClient,
+  type Doc,
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
   type Ref,
   SortingOrder,
   type Space,
+  TxFactory,
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
@@ -43,6 +45,7 @@ import {
   shutdownPostgres,
   type PostgresClientReference
 } from '..'
+import { translateDomain } from '../schemas'
 import { genMinModel } from './minmodel'
 import { createTaskModel, TaskReproduce, TaskStatus, type Task, type TaskComment, taskPlugin } from './tasks'
 import { withDatabase } from './utils'
@@ -2030,6 +2033,118 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
         ref.close()
       }
     })
+
+    // Two writers lock the same rows in opposite order. A third session holds one gate row per writer until both
+    // wait, so each of them already owns the row the other one needs next.
+    it.each(['bulk update', 'upload'])(
+      'completes both writers after a deadlock: %s',
+      async (kind) => {
+        const sql = postgres(dbUri, { max: 2 })
+        try {
+          const [{ version }] = await sql`SELECT version()`
+          if (!String(version).startsWith('PostgreSQL')) return // CockroachDB reports a deadlock as 40001.
+
+          const ctx = new MeasureMetricsContext('deadlock-test', {})
+          const domain = hierarchy.getDomain(taskPlugin.class.Task)
+          const create = async (name: string): Promise<Ref<Task>> =>
+            await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, { name, description: 'initial' })
+          const [a, b, gate1, gate2] = [await create('a'), await create('b'), await create('g1'), await create('g2')]
+          // With enough rows the planner looks the updated rows up one by one, in the order of the request.
+          const [template] = await serverStorage.load(ctx, domain, [a])
+          const others = Array.from({ length: 2000 }, (_, i) => ({ ...template, _id: `other-${i}` as Ref<Doc> }))
+          await serverStorage.upload(ctx, domain, others)
+          await sql.unsafe(`ANALYZE "${translateDomain(domain)}"`)
+
+          const write = async (description: string, ids: Ref<Task>[]): Promise<void> => {
+            if (kind === 'upload') {
+              const docs = await serverStorage.load(ctx, domain, ids)
+              const ordered = ids.map((id) =>
+                Object.assign(
+                  {},
+                  docs.find((doc) => doc._id === id),
+                  { description }
+                )
+              )
+              await serverStorage.upload(ctx, domain, ordered)
+            } else {
+              const factory = new TxFactory(core.account.System)
+              await serverStorage.tx(
+                ctx,
+                ...ids.map((id) =>
+                  factory.createTxUpdateDoc(taskPlugin.class.Task, '' as Ref<Space>, id, { description })
+                )
+              )
+            }
+          }
+
+          let writers: Promise<PromiseSettledResult<void>[]> | undefined
+          await sql.begin(async (blocker) => {
+            await blocker.unsafe(`SELECT 1 FROM "${translateDomain(domain)}" WHERE _id = ANY($1::text[]) FOR UPDATE`, [
+              [gate1, gate2]
+            ])
+            writers = Promise.allSettled([write('first', [a, gate1, b]), write('second', [b, gate2, a])])
+            for (let i = 0; ; i++) {
+              const [{ waiting }] = await sql`
+              SELECT count(*)::int AS waiting FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`
+              if (waiting === 2) break
+              if (i === 100) throw new Error('The writers did not reach their gate rows')
+              await new Promise((resolve) => setTimeout(resolve, 50))
+            }
+          })
+
+          expect(await writers).toEqual([
+            { status: 'fulfilled', value: undefined },
+            { status: 'fulfilled', value: undefined }
+          ])
+          const stored = await client.findAll<Task>(taskPlugin.class.Task, { _id: { $in: [a, b, gate1, gate2] } })
+          const description = (id: Ref<Task>): string | undefined => stored.find((task) => task._id === id)?.description
+          expect({ gate1: description(gate1), gate2: description(gate2) }).toEqual({ gate1: 'first', gate2: 'second' })
+          // Each write is atomic: the last one determines both shared rows.
+          expect(description(a)).toBe(description(b))
+          expect(['first', 'second']).toContain(description(a))
+        } finally {
+          await sql.end({ timeout: 0 })
+        }
+      },
+      30000
+    )
+
+    it('repeats the whole transaction, not its last statement, after a deadlock', async () => {
+      const ref = getDBClient(dbUri)
+      const sql = await ref.getClient()
+      try {
+        await sql`CREATE TABLE deadlock_test (id INT PRIMARY KEY, value INT NOT NULL)`
+        await sql`INSERT INTO deadlock_test VALUES (1, 0), (2, 0)`
+        let holding = 0
+        let bothHold = (): void => {}
+        const ready = new Promise<void>((resolve) => {
+          bothHold = resolve
+        })
+        let attempts = 0
+        const write = async (first: number, second: number): Promise<void> => {
+          await ref.mgr.write(undefined, 'deadlock-test', async (conn) => {
+            attempts++
+            await conn.execute('UPDATE deadlock_test SET value = value + 1 WHERE id = $1', [first])
+            if (++holding === 2) bothHold()
+            await ready
+            await conn.execute('UPDATE deadlock_test SET value = value + 1 WHERE id = $1', [second])
+          })
+        }
+
+        const outcomes = await Promise.allSettled([write(1, 2), write(2, 1)])
+
+        expect(outcomes.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled'])
+        expect(attempts).toBeGreaterThan(2)
+        const rows = await sql`SELECT id, value FROM deadlock_test ORDER BY id`
+        expect(rows.map(({ id, value }) => [Number(id), Number(value)])).toEqual([
+          [1, 2],
+          [2, 2]
+        ])
+      } finally {
+        ref.close()
+      }
+    }, 30000)
 
     // More request contexts than pool connections (10): each must hold at most one, or they deadlock.
     it('does not deadlock when concurrent request contexts exceed the pool size', async () => {

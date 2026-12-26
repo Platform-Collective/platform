@@ -149,9 +149,13 @@ if (!desktopPlatform) {
     locationWritable.set(getRawCurrentLocation())
   })
 } else {
-  window.addEventListener('popstate', (state) => {
-    if (state.state.location !== undefined) {
-      locationWritable.set(state.state.location)
+  window.addEventListener('popstate', (event) => {
+    // Entries that were not created by navigate() have no state
+    const location: PlatformLocation | undefined = event.state?.location
+    if (location !== undefined) {
+      // The last location is opened on startup and reload, so it must follow the history
+      saveLastLocation(location)
+      locationWritable.set(location)
     }
   })
 }
@@ -196,6 +200,16 @@ export function setLocationStorageKey (storageKey: string): void {
   locationStorageKeyId = storageKey
 }
 
+function saveLastLocation (location: PlatformLocation): void {
+  // Login pages receive auth tokens in the query, they must not be persisted
+  const { token, ...query } = location.query ?? {}
+  const value = JSON.stringify(token === undefined ? location : { ...location, query })
+  localStorage.setItem(locationStorageKeyId, value)
+  if (location.path[1] !== undefined) {
+    localStorage.setItem(`${locationStorageKeyId}_${location.path[1]}`, value)
+  }
+}
+
 export function navigate (location: PlatformLocation, replace = false): boolean {
   closePopup()
   const cur = locationToUrl(getCurrentLocation())
@@ -208,10 +222,7 @@ export function navigate (location: PlatformLocation, replace = false): boolean 
     } else {
       history.pushState(data, '', _url)
     }
-    localStorage.setItem(locationStorageKeyId, JSON.stringify(location))
-    if (location.path[1] !== undefined) {
-      localStorage.setItem(`${locationStorageKeyId}_${location.path[1]}`, JSON.stringify(location))
-    }
+    saveLastLocation(location)
     locationWritable.set(location)
     Analytics.navigate(url)
     return true
@@ -253,7 +264,8 @@ export function restoreLocation (loc: PlatformLocation, app: Plugin): void {
         loc.path.length = 5
       }
 
-      navigate(loc)
+      // Replace the incomplete location, otherwise going back to it would redirect forward again
+      navigate(loc, true)
     }
   }
 }

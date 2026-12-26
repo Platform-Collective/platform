@@ -43,6 +43,8 @@
     "MarkUnreadAll": "Alle als ungelesen markieren",
     "ArchiveAllConfirmationTitle": "Alle Benachrichtigungen archivieren?",
     "ArchiveAllConfirmationMessage": "Sind Sie sicher, dass Sie alle Benachrichtigungen archivieren möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
+    "ArchiveFilteredConfirmationTitle": "{count, plural, one {# Gespräch} other {# Gespräche}} archivieren?",
+    "ArchiveFilteredConfirmationMessage": "Alle Benachrichtigungen in den vom aktuellen Filter angezeigten Gesprächen werden archiviert, auch bereits gelesene. Andere Gespräche bleiben unverändert. Diese Aktion kann nicht rückgängig gemacht werden.",
     "StarDocument": "Dokument mit Stern markieren",
     "UnstarDocument": "Stern vom Dokument entfernen",
     "Unsubscribe": "Abmelden",

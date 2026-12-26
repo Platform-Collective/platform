@@ -30,6 +30,7 @@
     operation: '$push' | '$pull',
     _: IntlString
   ) {
+    if (value._id === undefined) throw new Error('A relation needs an issue')
     const prop = type === 'isBlocking' ? 'blockedBy' : type
     if (type !== 'isBlocking') {
       await updateIssueRelation(client, value, refDocument, prop, operation)

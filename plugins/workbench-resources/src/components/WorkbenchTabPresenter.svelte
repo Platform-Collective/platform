@@ -60,7 +60,7 @@
     icon = resolvedIcon
     iconProps = data.iconProps
 
-    if (tab.name !== name && tab.location === url) {
+    if (tab.name !== name && tab.location === url && tabLoc.path[1] === getCurrentLocation().path[1]) {
       const op = client.apply(undefined, undefined, true)
       await client.diffUpdate(tab, { name })
       await op.commit()

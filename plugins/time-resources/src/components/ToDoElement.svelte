@@ -36,20 +36,18 @@
   import ToDoPriorityPresenter from './ToDoPriorityPresenter.svelte'
   import IssuePlanningTooltip from './IssuePlanningTooltip.svelte'
   import type { IssuePlanningConstraints } from '../issue-planning'
+  import type { ToDoPlanningValues } from '../todo-view'
 
   export let todo: WithLookup<ToDo>
   export let planned: boolean = true
   export let isNew: boolean = false
   /** Advisory blockers and start date of the attached issue, computed once for the whole list. */
   export let constraints: IssuePlanningConstraints | undefined = undefined
+  /** Values the list is arranged by, shown instead of the own ones when they come from the issue. */
+  export let planningValues: ToDoPlanningValues | undefined = undefined
 
   const client = getClient()
   $: isUnavailable = constraints !== undefined
-  let dueDateLabel = ''
-  $: {
-    void $workspaceDateNotationStore
-    dueDateLabel = todo.dueDate === undefined ? '' : getFormattedDate(todo.dueDate, { month: 'short', day: 'numeric' })
-  }
 
   let updating: Promise<any> | undefined = undefined
 
@@ -75,6 +73,13 @@
   }
 
   $: isDone = todo.doneOn != null
+  $: priority = planningValues?.priority ?? todo.priority
+  $: dueDate = planningValues?.dueDate ?? todo.dueDate
+  let dueDateLabel = ''
+  $: {
+    void $workspaceDateNotationStore
+    dueDateLabel = dueDate == null ? '' : getFormattedDate(dueDate, { month: 'short', day: 'numeric' })
+  }
 
   function onContextMenu(e: MouseEvent): void {
     showMenu(e, { object: todo })
@@ -98,7 +103,7 @@
         <button class="hulyToDoLine-dragbox" on:contextmenu={onMenuClick}>
           <Icon icon={IconMoreV2} size={'small'} />
         </button>
-        <ToDoPriorityPresenter value={todo.priority} muted={isDone} />
+        <ToDoPriorityPresenter value={priority} muted={isDone} />
       {/if}
     </div>
     <WorkItemPresenter {todo} kind={'todo-line'} withoutSpace />
@@ -125,13 +130,13 @@
         <ToDoDuration {events} />
       </span>
     {/if}
-    {#if todo.dueDate}
+    {#if dueDate}
       <span class="font-regular-12 secondary-textColor">
         {dueDateLabel}
       </span>
     {/if}
   </div>
   <div class="hulyToDoLine-checkbox" class:updating>
-    <ToDoCheckbox checked={isDone} priority={todo.priority} on:value={markDone} />
+    <ToDoCheckbox checked={isDone} {priority} on:value={markDone} />
   </div>
 </button>
