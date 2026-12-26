@@ -887,7 +887,9 @@ describe('action request notifications through the production pipeline', () => {
     const clock = jest.spyOn(Date, 'now').mockReturnValue(message.targetDate + delay)
     try {
       const client = await createRestTxOperations('http://workspace.test', p.context.workspace.uuid, 'test')
-      const deliver = async (): Promise<void> => await deliverActionRequestReminder(client, message, async () => {})
+      const deliver = async (): Promise<void> => {
+        await deliverActionRequestReminder(client, message, async () => {})
+      }
       await expect(deliver()).rejects.toBeInstanceOf(PlatformError)
       expect(results).toHaveLength(3)
       expect(
