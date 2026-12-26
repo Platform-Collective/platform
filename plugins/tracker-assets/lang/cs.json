@@ -144,6 +144,9 @@
     "ComponentMembersSearchPlaceholder": "Změnit členy komponenty…",
     "MoveToProject": "Přesunout do projektu",
     "Duplicate": "Duplikovat",
+    "MenuPlanning": "Plánování",
+    "MenuRelations": "Vztahy",
+    "MenuCopy": "Kopírovat",
 
     "GotoIssues": "Přejít na úkoly",
     "GotoActive": "Přejít na aktivní úkoly",

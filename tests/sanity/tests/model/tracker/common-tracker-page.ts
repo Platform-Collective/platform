@@ -29,6 +29,13 @@ export class CommonTrackerPage extends CalendarPage {
   buttonMoreActions = (): Locator =>
     this.page.locator('.popupPanel > .hulyHeader-container button[data-id="btnMoreActions"]')
 
+  readonly currentIssueMenuItem = (label: string): Locator =>
+    this.page
+      .locator('div.popup .antiPopup .ap-box')
+      .last()
+      .locator('button.ap-menuItem')
+      .filter({ has: this.page.getByText(label, { exact: true }) })
+
   textActivityContent = (): Locator => this.page.locator('div.activityMessage div.content')
   linkInActivity = (): Locator => this.page.locator('div[id="activity:string:Activity"] a')
   inputCommentFile = (): Locator => this.page.locator('input#file')

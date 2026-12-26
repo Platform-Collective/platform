@@ -109,10 +109,7 @@ export async function filterAvailableActions (
   doc: Doc | Doc[],
   derived: Ref<Class<Doc>> = core.class.Doc
 ): Promise<Action[]> {
-  actions = (Array.isArray(doc) ? doc : [doc]).reduce(
-    (actions, doc) => filterActions(client, doc, actions, derived),
-    actions
-  )
+  actions = filterActions(client, doc, actions, derived)
 
   const input = (['none'] as ViewActionInput[])
     .concat(Array.isArray(doc) && doc.length > 0 ? ['selection', 'any'] : [])
@@ -195,10 +192,7 @@ function filterAvailableActionsSync (
   doc: Doc | Doc[],
   derived: Ref<Class<Doc>> = core.class.Doc
 ): Action[] {
-  actions = (Array.isArray(doc) ? doc : [doc]).reduce(
-    (actions, doc) => filterActions(client, doc, actions, derived),
-    actions
-  )
+  actions = filterActions(client, doc, actions, derived)
 
   const input = (['none'] as ViewActionInput[])
     .concat(Array.isArray(doc) && doc.length > 0 ? ['selection', 'any'] : [])
@@ -251,9 +245,25 @@ function getIgnoreActions (ignoreActions: Array<Ref<Action> | ActionIgnore>, doc
  */
 export function filterActions (
   client: Client,
-  doc: Doc,
+  doc: Doc | Doc[],
   actions: Array<WithLookup<Action>>,
   derived: Ref<Class<Doc>> = core.class.Doc
+): Array<WithLookup<Action>> {
+  const docs = Array.isArray(doc) ? doc : [doc]
+  if (docs.length === 0) return actions
+
+  const applicable = docs.reduce((available, item) => filterActionsForDoc(client, item, available, derived), actions)
+  const overridden = new Set(
+    applicable.flatMap((action) => (action.overrideForSelection === true ? (action.override ?? []) : []))
+  )
+  return overridden.size > 0 ? applicable.filter((action) => !overridden.has(action._id)) : applicable
+}
+
+function filterActionsForDoc (
+  client: Client,
+  doc: Doc,
+  actions: Array<WithLookup<Action>>,
+  derived: Ref<Class<Doc>>
 ): Array<WithLookup<Action>> {
   let result: Array<WithLookup<Action>> = []
   const hierarchy = client.getHierarchy()
@@ -291,7 +301,7 @@ export function filterActions (
       (hierarchy.isDerived(doc._class, action.target) && client.getHierarchy().isDerived(action.target, derived)) ||
       (hierarchy.isMixin(action.target) && hierarchy.hasMixin(doc, action.target))
     ) {
-      if (action.override !== undefined) {
+      if (action.override !== undefined && action.overrideForSelection !== true) {
         overrideRemove.push(...action.override)
       }
       if (action.query !== undefined) {

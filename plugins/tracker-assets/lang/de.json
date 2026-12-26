@@ -187,6 +187,9 @@
     "ComponentMembersSearchPlaceholder": "Komponentenmitglieder ändern...",
     "MoveToProject": "Zu Projekt verschieben",
     "Duplicate": "Duplizieren",
+    "MenuPlanning": "Planung",
+    "MenuRelations": "Beziehungen",
+    "MenuCopy": "Kopieren",
 
     "GotoIssues": "Zu Aufgaben",
     "GotoActive": "Zu aktiven Aufgaben",

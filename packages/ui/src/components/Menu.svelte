@@ -32,8 +32,14 @@
   const btns: HTMLElement[] = []
   let activeElement: HTMLElement
   let popup: HTMLElement
+  let actionPopupTarget: HTMLElement | undefined
   const category = popupCategory || generateId()
   const nextCategory = generateId()
+
+  function closeActionPopup(): void {
+    actionPopupTarget = undefined
+    closePopup(category)
+  }
 
   const keyDown = (ev: KeyboardEvent): void => {
     if (ev.key === 'Tab') {
@@ -59,7 +65,7 @@
     }
     if (ev.key === 'ArrowLeft') {
       dispatch('update', 'left')
-      closePopup(category)
+      closeActionPopup()
       ev.preventDefault()
       ev.stopPropagation()
     }
@@ -76,18 +82,21 @@
   onMount(() => {
     dispatch('update')
     if (btns[0]) {
+      activeElement = btns[0]
       btns[0].focus()
     }
   })
   onDestroy(() => {
-    closePopup(category)
+    closeActionPopup()
   })
 
   function showActionPopup(action: Action, target: HTMLElement, isPopupHidden?: boolean): void {
-    closePopup(category)
+    if (actionPopupTarget === target && action.component !== undefined && !isPopupHidden) return
+    closeActionPopup()
     closePopup(nextCategory)
 
     if (action.component !== undefined && !isPopupHidden) {
+      actionPopupTarget = target
       showPopup(
         action.component,
         { ...action.props, popupCategory: nextCategory },
@@ -95,7 +104,12 @@
         (evt) => {
           dispatch('close')
         },
-        undefined,
+        (update) => {
+          if (update === 'left') {
+            closeActionPopup()
+            target.focus()
+          }
+        },
         { category, overlay: false }
       )
     }
@@ -112,12 +126,13 @@
     if (focused !== target && btns.some((button) => button === focused)) {
       target.focus({ preventScroll: true })
     }
-    if (target !== activeElement) {
+    const canOpenSubmenu = action.component !== undefined && !isPopupHidden && actionPopupTarget !== target
+    if (target !== activeElement || canOpenSubmenu) {
       activateTarget(action, target, isPopupHidden)
     }
   }
   export function clearFocus(): void {
-    closePopup(category)
+    closeActionPopup()
     activeElement = popup
   }
 

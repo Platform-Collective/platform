@@ -14,11 +14,11 @@
 -->
 <script lang="ts">
   import { Class, Doc, Ref } from '@hcengineering/core'
-  import { Asset } from '@hcengineering/platform'
+  import { Asset, IntlString } from '@hcengineering/platform'
   import { getClient } from '@hcengineering/presentation'
   import { Action, Menu } from '@hcengineering/ui'
-  import { ActionGroup, Action as ViewAction, ViewContextType } from '@hcengineering/view'
-  import { getActions, invokeAction } from '../actions'
+  import { ActionGroup, Action as ViewAction, ActionMenu, ViewContext, ViewContextType } from '@hcengineering/view'
+  import { getActions, invokeAction, normalizeActionContext } from '../actions'
 
   export let object: Doc | Doc[]
   export let baseMenuClass: Ref<Class<Doc>> | undefined = undefined
@@ -32,18 +32,63 @@
 
   let loaded = false
 
-  const order: Record<ActionGroup | 'primary', number> = {
+  // The submenus follow the edit group: actions that stay on the top level keep their place.
+  const order: Record<ActionGroup | 'primary' | 'submenu', number> = {
     primary: 0,
     create: 1,
     edit: 2,
-    copy: 3,
-    associate: 4,
-    tools: 5,
-    other: 6,
-    remove: 7
+    submenu: 3,
+    copy: 4,
+    associate: 5,
+    tools: 6,
+    other: 7,
+    remove: 8
   }
 
-  void getActions(getClient(), object, baseMenuClass, mode).then((result) => {
+  interface ResolvedMenuAction {
+    id: Ref<ViewAction>
+    context: ViewContext
+    action: Action
+  }
+
+  function appliesToMenuTarget(menu: ActionMenu): boolean {
+    const target = menu.target
+    if (target === undefined) return true
+    const objects = Array.isArray(object) ? object : [object]
+    return objects.every((item) => getClient().getHierarchy().isDerived(item._class, target))
+  }
+
+  function submenuActions(resolved: ResolvedMenuAction[]): Action[] {
+    const submenus = new Map<IntlString, { menu: ActionMenu, entries: ResolvedMenuAction[] }>()
+    for (const entry of resolved) {
+      const menu = entry.context.menu
+      if (menu !== undefined) {
+        const submenu = submenus.get(menu.label)
+        if (submenu === undefined) {
+          submenus.set(menu.label, { menu, entries: [entry] })
+        } else {
+          submenu.entries.push(entry)
+        }
+      }
+    }
+    return [...submenus.values()]
+      .sort((a, b) => a.menu.order - b.menu.order)
+      .map(({ menu, entries }) => {
+        if (entries.length === 1) return entries[0].action
+        const host = entries.find((entry) => entry.id === menu.componentAction)
+        const actions = entries.filter((entry) => entry !== host).map((entry) => entry.action)
+        return {
+          label: menu.label,
+          icon: menu.icon,
+          group: 'submenu',
+          action: async (): Promise<void> => {},
+          component: host !== undefined && menu.component !== undefined ? menu.component : Menu,
+          props: { ...(host?.action.props ?? {}), actions }
+        }
+      })
+  }
+
+  function setActions(result: ViewAction[]): void {
     const filtered = result.filter((a) => {
       if (excludedActions.includes(a._id)) {
         return false
@@ -57,31 +102,51 @@
       return true
     })
     filtered.sort((a, b) => (a.context.menuOrder ?? Infinity) - (b.context.menuOrder ?? Infinity))
-    const newActions: Action[] = filtered.map((a) => ({
-      label: a.label,
-      icon: a.icon as Asset,
-      inline: a.inline,
-      group: a.context.menuOrder !== undefined ? 'primary' : (a.context.group ?? 'other'),
-      action: async (_: any, evt: Event) => {
-        if (overrides?.has(a._id)) {
-          overrides.get(a._id)?.(object, evt)
-          return
-        }
-        invokeAction(object, evt, a)
-      },
-      component: a.actionPopup,
-      props: { ...a.actionProps, value: object }
+    const resolved: ResolvedMenuAction[] = filtered.map((a) => ({
+      id: a._id,
+      context: a.context,
+      action: {
+        label: a.label,
+        icon: a.icon as Asset,
+        inline: a.inline,
+        group: a.context.menuOrder !== undefined ? 'primary' : (a.context.group ?? 'other'),
+        action: async (_: any, evt: Event) => {
+          if (overrides?.has(a._id)) {
+            overrides.get(a._id)?.(object, evt)
+            return
+          }
+          invokeAction(object, evt, a)
+        },
+        component: a.actionPopup,
+        props: { ...a.actionProps, value: a.input === 'focus' ? normalizeActionContext(object) : object }
+      }
     }))
 
-    resActions = [...newActions, ...actions].sort(
-      (a, b) => (order as any)[a.group ?? 'other'] - (order as any)[b.group ?? 'other']
-    )
+    const grouped = resolved.filter(({ context }) => context.menu !== undefined && appliesToMenuTarget(context.menu))
+    const groupSizes = new Map<IntlString, number>()
+    for (const { context } of grouped) {
+      const label = context.menu?.label
+      if (label !== undefined) groupSizes.set(label, (groupSizes.get(label) ?? 0) + 1)
+    }
+    const isSingleton = (context: ViewContext): boolean =>
+      context.menu !== undefined && groupSizes.get(context.menu.label) === 1
+    resActions = [
+      ...resolved
+        .filter(
+          ({ context }) => context.menu === undefined || !appliesToMenuTarget(context.menu) || isSingleton(context)
+        )
+        .map(({ action }) => action),
+      ...submenuActions(grouped.filter(({ context }) => !isSingleton(context))),
+      ...actions
+    ].sort((a, b) => (order as any)[a.group ?? 'other'] - (order as any)[b.group ?? 'other'])
     if (resActions.length > 0) {
       loaded = true
     }
-  })
+  }
+
+  void getActions(getClient(), object, baseMenuClass, mode).then(setActions)
 </script>
 
 {#if loaded}
-  <Menu actions={resActions} on:close on:changeContent />
+  <Menu actions={resActions} on:close on:update on:changeContent />
 {/if}
