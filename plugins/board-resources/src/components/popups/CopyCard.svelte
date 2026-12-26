@@ -20,13 +20,15 @@
   let inputRef: TextArea
   let title = value.title
   let status: Status = OK
+  let selectedStatus: Card['status'] | undefined = value.status
   const selected = {
     space: value.space,
-    status: value.status,
     rank: value.rank
   }
 
   async function copyCard(): Promise<void> {
+    if (selectedStatus === undefined) return
+
     const newCardId = generateId<Card>()
 
     const sequence = await client.findOne(core.class.Sequence, { attachedTo: board.class.Card })
@@ -38,7 +40,7 @@
     const number = (incResult as { object: Sequence }).object.sequence
 
     const copy: AttachedData<Card> = {
-      status: selected.status,
+      status: selectedStatus,
       number,
       identifier: `CARD-${number}`,
       kind: value.kind,
@@ -84,14 +86,14 @@
     }
   }
 
-  $: validate({ ...value, ...selected }, value._class)
+  $: if (selectedStatus !== undefined) validate({ ...value, ...selected, status: selectedStatus }, value._class)
 
   onMount(() => inputRef.focus())
 </script>
 
 <Popup
   label={board.string.CopyCard}
-  canSave={status === OK}
+  canSave={status === OK && selectedStatus !== undefined}
   okAction={copyCard}
   okLabel={board.string.CreateCard}
   on:close={() => {
@@ -119,21 +121,24 @@
       <Label label={board.string.List} />
     </div>
     {#key selected.space}
-      <StateSelect label={board.string.List} object={value} space={selected.space} bind:selected={selected.status} />
+      <StateSelect label={board.string.List} object={value} space={selected.space} bind:selected={selectedStatus} />
     {/key}
   </div>
   <div class="w-full flex ml-2">
     <div style:flex-basis="10%" class="text-md">
       <Label label={board.string.Position} />
     </div>
-    {#key selected.status}
-      <RankSelect
-        label={board.string.Position}
-        object={value}
-        state={selected.status}
-        bind:selected={selected.rank}
-        isCopying={true}
-      />
-    {/key}
+    {#if selectedStatus !== undefined}
+      {#key selectedStatus}
+        <RankSelect
+          label={board.string.Position}
+          object={value}
+          state={selectedStatus}
+          space={selected.space}
+          bind:selected={selected.rank}
+          isCopying={true}
+        />
+      {/key}
+    {/if}
   </div>
 </Popup>

@@ -19,6 +19,8 @@
   import { CheckBox, Label } from '@hcengineering/ui'
   import { statusStore } from '@hcengineering/view-resources'
   import core, { Status, TxProcessor } from '@hcengineering/core'
+  import { getTaskTypeStates } from '@hcengineering/task'
+  import { taskTypeStore } from '@hcengineering/task-resources'
   import board from '../../plugin'
 
   export let value: Card
@@ -26,14 +28,12 @@
 
   $: currentState = $statusStore.byId.get(value.status)
 
-  $: store = $statusStore
-
   async function updateState(e: CustomEvent<boolean>): Promise<void> {
     if (currentState !== undefined) {
       if (e.detail) {
-        const targetState = store.byType
-          .get(currentState.space)
-          ?.find((s) => s.category === board.statusCategory.Completed)
+        const targetState = getTaskTypeStates(value.kind, $taskTypeStore, $statusStore.byId).find(
+          (state) => state.category === board.statusCategory.Completed
+        )
         if (targetState) {
           await client.update(value, { status: targetState._id })
         }
@@ -45,7 +45,7 @@
           if (doc == null) {
             break
           }
-          targetState = store.byId.get(doc.status)
+          targetState = $statusStore.byId.get(doc.status)
           if (targetState !== undefined && targetState.category !== board.statusCategory.Completed) {
             await client.update(value, { status: targetState._id })
             return

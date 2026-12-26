@@ -14,8 +14,10 @@
   const spacesQuery = createQuery()
   spacesQuery.query(board.class.Board, {}, async (result) => {
     spaces = result.map(({ _id, name }) => ({ id: _id, label: name }))
-    const index = spaces.findIndex(({ id }) => id === object.space)
-    spaces[index].label = await translate(board.string.Current, { label: spaces[index].label }, $themeStore.language)
+    const current = spaces.find(({ id }) => id === object.space)
+    if (current !== undefined) {
+      current.label = await translate(board.string.Current, { label: current.label }, $themeStore.language)
+    }
   })
 </script>
 
