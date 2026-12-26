@@ -18,7 +18,7 @@ const parent = {
   _id: 'parent',
   space: 'origin',
   attachedTo: 'no-parent',
-  component: null,
+  component: null as string | null,
   milestone: 'origin-release',
   startDate: 1000,
   dueDate: 2000
@@ -49,6 +49,7 @@ async function openMove (
   options: {
     validate?: () => void
     collect?: () => Array<typeof parent>
+    components?: TestDoc[]
     read?: () => Promise<void>
     load?: () => Promise<void>
     selected?: typeof parent
@@ -79,13 +80,19 @@ async function openMove (
   })
   const popups: Popup[] = []
   const move = jest.fn(async (..._args: unknown[]) => {})
-  const createDoc = jest.fn()
+  const components = options.components ?? []
+  const createDoc = jest.fn(async (_class: string, space: string, attributes: Record<string, unknown>) => {
+    const component = { ...attributes, _id: 'created-component', _class, space }
+    components.push(component)
+    return component._id
+  })
   const card: { okAction?: () => Promise<void>, canSave?: boolean } = {}
   const selector: { readonly?: boolean } = {}
   let selectSpace: (id: string) => void = () => {}
   let publishMilestones: (milestones: TestDoc[]) => void = () => {}
   const select = (clazz: string, query: { _id?: string | { $in: string[] }, space?: string }): TestDoc[] => {
-    const docs: TestDoc[] = clazz === 'Project' ? projects : clazz === 'Milestone' ? milestones : []
+    const docs: TestDoc[] =
+      clazz === 'Project' ? projects : clazz === 'Milestone' ? milestones : clazz === 'Component' ? components : []
     return docs.filter(
       (it) =>
         (query.space === undefined || it.space === query.space) &&
@@ -212,7 +219,12 @@ async function openMove (
     ).default
   }
   modules.set('@hcengineering/view', { default: { string: { Move: 'Move' } } })
-  modules.set('../../component', { componentStore: store({ get: () => undefined, filter: () => [] }) })
+  modules.set('../../component', {
+    componentStore: store({
+      get: (id: string) => components.find((it) => it._id === id),
+      filter: (predicate: (component: TestDoc) => boolean) => components.filter(predicate)
+    })
+  })
   const plugin = {
     default: {
       class: { Project: 'Project', Component: 'Component', Milestone: 'Milestone', Issue: 'Issue' },
@@ -243,7 +255,6 @@ async function openMove (
     './IssuePresenter.svelte',
     './PriorityEditor.svelte',
     './TitlePresenter.svelte',
-    './move/ComponentMovePresenter.svelte',
     '../../components/ComponentPresenter.svelte',
     '../../components/ComponentRefPresenter.svelte',
     './ComponentReplacementPopup.svelte',
@@ -319,6 +330,152 @@ async function openMove (
     })
   }
 }
+
+const sourceComponent = {
+  _id: 'source-component',
+  _class: 'Component',
+  space: 'origin',
+  label: 'Shared component',
+  description: 'Component description',
+  lead: null
+}
+const targetComponent = { ...sourceComponent, _id: 'target-component', space: 'first' }
+const selectedComponent = { ...targetComponent, _id: 'selected-component', label: 'Selected component' }
+
+it('creates one missing component for multiple issues and their sub-issues when keeping original attributes', async () => {
+  const root = { ...parent, component: sourceComponent._id }
+  const subIssue = { ...child, component: sourceComponent._id }
+  const dialog = await openMove([release, firstRelease], {
+    components: [sourceComponent],
+    collect: () => [subIssue, root]
+  })
+  await dialog.selectProject('first')
+  await dialog.click('.keep-original')
+
+  expect(await dialog.submit()).toBeUndefined()
+
+  expect(dialog.createDoc).toHaveBeenCalledTimes(1)
+  expect(dialog.createDoc).toHaveBeenCalledWith('Component', 'first', {
+    label: sourceComponent.label,
+    attachments: 0,
+    description: sourceComponent.description,
+    comments: 0,
+    lead: null
+  })
+  expect(dialog.moved()).toEqual({
+    parent: {
+      component: 'created-component',
+      createComponent: false,
+      useComponent: false,
+      milestone: 'first-release'
+    },
+    child: {
+      component: 'created-component',
+      createComponent: false,
+      useComponent: false,
+      milestone: 'first-release'
+    }
+  })
+})
+
+it('uses an existing target component with the same name when keeping original attributes', async () => {
+  const root = { ...parent, component: sourceComponent._id }
+  const dialog = await openMove([release, firstRelease], {
+    components: [sourceComponent, targetComponent],
+    collect: () => [root]
+  })
+  await dialog.selectProject('first')
+  await dialog.click('.keep-original')
+
+  expect(await dialog.submit()).toBeUndefined()
+
+  expect(dialog.createDoc).not.toHaveBeenCalled()
+  expect(dialog.moved()).toEqual({
+    parent: {
+      component: targetComponent._id,
+      createComponent: false,
+      useComponent: false,
+      milestone: 'first-release'
+    }
+  })
+})
+
+it('uses the created component when creation is chosen in Manage attributes', async () => {
+  const root = { ...parent, component: sourceComponent._id }
+  const dialog = await openMove([release, firstRelease], {
+    components: [sourceComponent],
+    collect: () => [root]
+  })
+  await dialog.selectProject('first')
+  await dialog.click('.keep-original')
+  await dialog.click('.manage')
+  await dialog.click('.choice')
+  expect(dialog.popups).toHaveLength(1)
+  dialog.popups[0].close({ create: sourceComponent._id })
+  await settle()
+
+  expect(await dialog.submit()).toBeUndefined()
+
+  expect(dialog.createDoc).toHaveBeenCalledTimes(1)
+  expect(dialog.moved()).toEqual({
+    parent: {
+      component: 'created-component',
+      createComponent: true,
+      useComponent: true,
+      milestone: 'first-release'
+    }
+  })
+})
+
+it('keeps an individually chosen target component when keeping original attributes', async () => {
+  const root = { ...parent, component: sourceComponent._id }
+  const dialog = await openMove([release, firstRelease], {
+    components: [sourceComponent, selectedComponent],
+    collect: () => [root]
+  })
+  await dialog.selectProject('first')
+  await dialog.click('.keep-original')
+  await dialog.click('.manage')
+  await dialog.click('.choice')
+  dialog.popups[0].close(selectedComponent._id)
+  await settle()
+
+  expect(await dialog.submit()).toBeUndefined()
+  expect(dialog.moved()?.parent.component).toBe(selectedComponent._id)
+})
+
+it('discards an individual component choice after changing target project', async () => {
+  const root = { ...parent, component: sourceComponent._id }
+  const secondComponent = { ...sourceComponent, _id: 'second-component', space: 'second' }
+  const dialog = await openMove([release, firstRelease, secondRelease], {
+    components: [sourceComponent, selectedComponent, secondComponent],
+    collect: () => [root]
+  })
+  await dialog.selectProject('first')
+  await dialog.click('.keep-original')
+  await dialog.click('.manage')
+  await dialog.click('.choice')
+  dialog.popups[0].close(selectedComponent._id)
+  await settle()
+  await dialog.selectProject('second')
+
+  expect(await dialog.submit()).toBeUndefined()
+  expect(dialog.moved()?.parent.component).toBe(secondComponent._id)
+})
+
+it('clears a component that no longer exists when keeping original attributes', async () => {
+  const root = { ...parent, component: 'deleted-component' }
+  const dialog = await openMove([release, firstRelease], { collect: () => [root] })
+  await dialog.selectProject('first')
+  await dialog.click('.keep-original')
+
+  expect(await dialog.submit()).toBeUndefined()
+
+  expect(dialog.createDoc).not.toHaveBeenCalled()
+  expect(dialog.moved()).toEqual({
+    parent: { component: null, createComponent: false, useComponent: false, milestone: 'first-release' }
+  })
+})
 
 it('moves the issue and its sub-issue to the milestone with the same name and leaves the dates alone', async () => {
   const dialog = await openMove([release, firstRelease])

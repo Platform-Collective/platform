@@ -76,13 +76,17 @@
 
   let processing = false
 
-  async function createMissingComponent(c: Ref<Component>, project: Project): Promise<void> {
+  async function createMissingComponent(c: Ref<Component>, project: Project): Promise<Ref<Component> | undefined> {
     const cur = $componentStore.get(c)
-    const components = $componentStore.filter((it) => it.space === project._id)
-    if (cur === undefined || components.find((c) => c.label === cur.label) !== undefined) {
-      return
+    if (cur === undefined) {
+      return undefined
     }
-    await client.createDoc(cur._class, project._id, {
+    const components = $componentStore.filter((it) => it.space === project._id)
+    const existing = components.find((c) => c.label === cur.label)
+    if (existing !== undefined) {
+      return existing._id
+    }
+    return await client.createDoc(cur._class, project._id, {
       label: cur.label,
       attachments: 0,
       description: cur.description,
@@ -147,6 +151,13 @@
       const collected = await collectIssueMove(client, docs)
       refreshIssues(collected.issues, project)
       const componentChoices = { ...componentToUpdate }
+      const resolvedComponents = new Map<Ref<Component>, Ref<Component> | undefined>()
+      const resolveComponent = async (ref: Ref<Component>): Promise<Ref<Component> | undefined> => {
+        if (!resolvedComponents.has(ref)) {
+          resolvedComponents.set(ref, await createMissingComponent(ref, project))
+        }
+        return resolvedComponents.get(ref)
+      }
       const updates = new Map(collected.issues.map((it) => [it._id, { ...issueToUpdate.get(it._id) }]))
       validateIssueMoveAssignees(project, collected.issues, updates)
       const newMilestones = await resolveMilestones(collected.issues, project, milestoneChoices, issueChoices)
@@ -167,12 +178,13 @@
             const newComponent = componentChoices[issue.component]
             if (newComponent !== undefined) {
               if (newComponent.create) {
-                await createMissingComponent(newComponent.ref, project)
+                upd.component = (await resolveComponent(newComponent.ref)) ?? null
+              } else {
+                upd.component = newComponent.ref
               }
-              upd.component = newComponent.ref
             }
           } else if (upd.createComponent) {
-            await createMissingComponent(issue.component, project)
+            upd.component = (await resolveComponent(issue.component)) ?? null
           }
         }
 
@@ -292,18 +304,25 @@
   function setOriginalAttributes() {
     for (const issue of toMove) {
       const upd = issueToUpdate.get(issue._id) ?? {}
-      upd.createComponent = false
-      upd.useComponent = false
+      const validChoice =
+        upd.useComponent === true &&
+        (upd.createComponent === true || components.some((it) => it._id === upd.component && it.space === space))
+      if (!validChoice) {
+        upd.createComponent = false
+        upd.useComponent = false
+      }
       issueToUpdate.set(issue._id, upd)
     }
-    for (const component of Object.keys(componentToUpdate)) {
-      componentToUpdate[component as Ref<Component>] = { ref: component as Ref<Component>, create: true }
+    for (const issue of toMove) {
+      if (issue.component != null) {
+        componentToUpdate[issue.component] = { ref: issue.component, create: true }
+      }
     }
 
     for (const issue of toMove) {
       let upd = issueToUpdate.get(issue._id) ?? {}
 
-      if (issue.component !== undefined && issue.component !== null) {
+      if (issue.component != null && upd.useComponent !== true) {
         upd = {
           ...upd,
           component: issue.component
