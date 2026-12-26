@@ -33,6 +33,7 @@
     "Selected": "Ausgewählt",
     "NoResults": "Keine Ergebnisse gefunden",
     "Next": "Weiter",
+    "Previous": "Zurück",
     "FailedToPreview": "Vorschau fehlgeschlagen",
     "ContentType": "Inhaltstyp",
     "ContentTypeNotSupported": "Vorschau ist für diesen Inhaltstyp nicht verfügbar",

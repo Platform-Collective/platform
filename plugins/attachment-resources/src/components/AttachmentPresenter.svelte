@@ -33,14 +33,23 @@
   import { createEventDispatcher, onMount } from 'svelte'
   import { getResource } from '@hcengineering/platform'
   import { Readable } from 'svelte/store'
-  import { getType, isAttachment, openAttachmentInSidebar, showAttachmentPreviewPopup } from '../utils'
+  import {
+    getType,
+    isAttachment,
+    isSupportedImage,
+    normalizeImageContentType,
+    openAttachmentInSidebar,
+    showAttachmentPreviewPopup
+  } from '../utils'
   import AttachmentName from './AttachmentName.svelte'
 
   export let value: WithLookup<Attachment> | BlobType | undefined
+  export let images: Array<WithLookup<Attachment> | BlobType> | undefined = undefined
   export let removable: boolean = false
   export let showPreview = false
   export let preview = false
 
+  // eslint-disable-next-line svelte/require-event-dispatcher-types
   const dispatch = createEventDispatcher()
   let permissionsStore: Readable<PermissionsStore> | undefined = undefined
 
@@ -76,11 +85,12 @@
     return ext.substring(0, 4).toUpperCase()
   }
 
-  function isImage(contentType: string): boolean {
-    return getType(contentType) === 'image'
-  }
-
-  $: canShowImage = value?.type?.startsWith('image/') === true || value?.metadata?.thumbnail !== undefined
+  let failedPreview: typeof value
+  $: canShowImage =
+    failedPreview !== value &&
+    (value?.metadata?.thumbnail !== undefined ||
+      isSupportedImage(value?.type ?? '') ||
+      (showPreview && getType(value?.type ?? '') === 'image'))
 
   let canPreview = false
   let useDefaultIcon = false
@@ -100,7 +110,7 @@
     }
   }
 
-  $: contentType = value?.type
+  $: contentType = value === undefined ? undefined : normalizeImageContentType(value.type)
   $: void updatePreview(contentType, $previewTypes)
 
   async function clickHandler(e: MouseEvent): Promise<void> {
@@ -116,13 +126,15 @@
     // files like pptx) opens in the preview popup which shows the thumbnail.
     if (
       canPreview &&
-      !value.type.startsWith('image/') &&
+      !normalizeImageContentType(value.type).startsWith('image/') &&
       !value.type.startsWith('video/') &&
       !value.type.startsWith('audio/')
     ) {
       await openAttachmentInSidebar(value)
     } else {
-      const popup = showAttachmentPreviewPopup(value)
+      const imageIndex = images?.indexOf(value) ?? -1
+      const popup =
+        imageIndex < 0 ? showAttachmentPreviewPopup(value) : showAttachmentPreviewPopup(value, true, images, imageIndex)
       dispatch('open', popup.id)
     }
   }
@@ -217,6 +229,7 @@
                 class="flex-center icon image"
                 class:svg={value.type === 'image/svg+xml'}
                 alt={value.name}
+                on:error={() => (failedPreview = value)}
               />
             {:else}
               <div class="flex-center icon">

@@ -33,6 +33,7 @@
     "Selected": "Seleccionado",
     "NoResults": "No hay resultados para mostrar",
     "Next": "Siguiente",
+    "Previous": "Anterior",
     "FailedToPreview": "Error al previsualizar",
     "ContentType": "Tipo de contenido",
     "ContentTypeNotSupported": "La vista previa no está disponible para este tipo de contenido",
