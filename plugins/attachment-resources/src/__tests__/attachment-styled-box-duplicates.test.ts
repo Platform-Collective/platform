@@ -3,9 +3,12 @@
 
 import type { Attachment } from '@hcengineering/attachment'
 import type { Blob as PlatformBlob, Class, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
+import type { IntlString } from '@hcengineering/platform'
 import { draftsStore } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
 import type { writable } from 'svelte/store'
+import { tick } from 'svelte'
+import AttachmentStyleBoxCollabEditor from '../components/AttachmentStyleBoxCollabEditor.svelte'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 
 interface Choice {
@@ -27,7 +30,11 @@ let mockBeforeCompletion = async (_file: File): Promise<void> => {}
 const mockChoices: Choice[] = []
 const mockDeleteFile = jest.fn(async (_id: string) => {})
 const mockAddCollection = jest.fn(async (..._args: unknown[]) => {})
-const mockClient = { addCollection: mockAddCollection }
+const mockClient = {
+  addCollection: mockAddCollection,
+  getHierarchy: () => ({ isDerived: () => false })
+}
+let mockExisting: Array<Pick<Attachment, 'file' | 'size'>> = []
 const mockSaveDraft = jest.fn((_key: string, _attachments: unknown): void => {})
 const mockUploadFiles = jest.fn(async (files: File[], options: FileUploadOptions) => {
   for (const file of files) {
@@ -84,10 +91,12 @@ const mockFetch = jest.fn(async (id: string, _request: RequestInit) => {
 
 jest.mock('@hcengineering/core', () => ({
   __esModule: true,
+  default: { class: { Space: 'space-class' } },
   generateId: () => 'attachment-' + ++mockId,
   toIdMap: () => new Map()
 }))
 jest.mock('@hcengineering/platform', () => ({
+  getResource: async () => undefined,
   getMetadata: () => 'test-token',
   plugin: (_id: string, value: unknown) => value,
   setPlatformStatus: jest.fn(async () => {}),
@@ -111,7 +120,12 @@ jest.mock('@hcengineering/presentation', () => {
       await mockDeleteFile(upload.uuid)
       return undefined
     },
-    createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
+    createQuery: () => ({
+      query: jest.fn((_class: string, _filter: unknown, update: (items: typeof mockExisting) => void) => {
+        update(mockExisting)
+      }),
+      unsubscribe: jest.fn()
+    }),
     draftsStore: store,
     DraftController: {
       save: (key: string, attachments: unknown) => {
@@ -125,8 +139,18 @@ jest.mock('@hcengineering/presentation', () => {
     MessageBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
   }
 })
-jest.mock('@hcengineering/analytics', () => ({}))
+jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleEvent: jest.fn() } }))
+jest.mock('@hcengineering/attachment', () => ({
+  __esModule: true,
+  default: { class: { Attachment: 'Attachment' } },
+  AttachmentsEvents: { FilesAttached: 'FilesAttached' }
+}))
+jest.mock('@hcengineering/contact', () => ({
+  __esModule: true,
+  default: { component: { CollaborationUserAvatar: 'avatar' } }
+}))
 jest.mock('@hcengineering/view', () => ({}))
+jest.mock('@hcengineering/view-resources', () => ({ getCollaborationUser: jest.fn() }))
 jest.mock('@hcengineering/workbench', () => ({}))
 jest.mock('../image', () => ({}))
 jest.mock('../components/AttachmentPreviewPopup.svelte', () =>
@@ -136,9 +160,13 @@ jest.mock('@hcengineering/text', () => ({ EmptyMarkup: '' }))
 jest.mock('@hcengineering/text-editor', () => ({ __esModule: true, default: { string: { Attach: 'Attach' } } }))
 jest.mock('@hcengineering/text-editor-resources', () => ({
   AttachIcon: {},
+  CollaborativeAttributeBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default,
+  defaultRefActions: [],
+  getModelRefActions: async () => [],
   StyledTextBox: jest.requireActual('./fixtures/attachment-upload-editor.svelte').default
 }))
 jest.mock('@hcengineering/uploader', () => ({
+  getUploadHandlers: () => [],
   uploadFiles: async (files: File[], options: FileUploadOptions) => {
     await mockUploadFiles(files, options)
   }
@@ -212,10 +240,51 @@ afterAll(() => {
 beforeEach(() => {
   draftsStore.set({})
   mockStoredFiles.clear()
+  mockExisting = []
   jest.clearAllMocks()
   mockChoices.length = 0
   mockInline.mockReset().mockImplementation(uploadInline)
   mockBeforeCompletion = async () => {}
+})
+
+test('checks a renamed copy selected in the saved issue file picker', async () => {
+  const blobId = 'saved-blob' as Ref<PlatformBlob>
+  mockStoredFiles.set(blobId, new File(['one'], 'original.txt'))
+  mockExisting = [{ file: blobId, size: 3 }]
+  const target = document.createElement('div')
+  document.body.append(target)
+  const editor = new AttachmentStyleBoxCollabEditor({
+    target,
+    props: {
+      object: {
+        _id: 'issue-1' as Ref<Doc>,
+        _class: 'issue-class' as Ref<Class<Doc>>,
+        space: 'space' as Ref<Space>,
+        modifiedOn: 0,
+        modifiedBy: 'person' as Doc['modifiedBy']
+      },
+      identifier: 'TEST-1',
+      key: { key: 'description' },
+      placeholder: 'description' as IntlString
+    }
+  })
+  try {
+    await tick()
+    const input = target.querySelector('input[type=file]')
+    if (input === null) throw new Error('Saved issue file input is missing')
+    const file = new File(['one'], 'renamed.txt')
+    Object.defineProperty(input, 'files', { value: [file] })
+    input.dispatchEvent(new Event('change'))
+    const choice = await waitForChoice()
+    expect(mockUploadFiles).not.toHaveBeenCalled()
+    choice.answer(false)
+    await tick()
+    expect(mockAddCollection).not.toHaveBeenCalled()
+  } finally {
+    mockChoices[0]?.answer(false)
+    editor.$destroy()
+    target.remove()
+  }
 })
 
 test('asks about identical bytes under another name and accepts different bytes under the same name', async () => {
