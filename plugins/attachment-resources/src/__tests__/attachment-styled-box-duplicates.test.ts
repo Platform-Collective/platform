@@ -124,7 +124,7 @@ jest.mock('@hcengineering/presentation', () => {
     },
     createQuery: () => ({
       query: jest.fn((_class: string, _filter: unknown, update: (items: typeof mockExisting) => void) => {
-        update(mockExisting)
+        if (mockExisting.length > 0) update(mockExisting)
       }),
       unsubscribe: jest.fn()
     }),

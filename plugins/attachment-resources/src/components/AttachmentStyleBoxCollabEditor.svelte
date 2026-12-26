@@ -152,13 +152,14 @@
   async function fileSelected(): Promise<void> {
     if (readonly) return
 
-    const list = inputFile.files
+    const input = inputFile
+    const list = input.files
     if (list === null || list.length === 0) return
 
     try {
       await attachFiles(list)
     } finally {
-      inputFile.value = ''
+      input.value = ''
     }
   }
 
