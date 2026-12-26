@@ -34,16 +34,16 @@ interface Column {
 }
 
 describe('table presenter updates', () => {
-  interface Column {
-    key: string
-    displayProps?: { key?: string, columnWidth?: number }
-  }
-
   // Rows in database order, with the empty value first.
   const row = { _id: 'project-1', _class: 'class:Project', space: 'project-1' }
   const assignedRow = { _id: 'project-2', _class: 'class:Project', space: 'project-2', defaultAssignee: 'person' }
 
-  function createTableFixture () {
+  function createTableFixture (): {
+    Table: TableConstructor
+    flush: () => Promise<void>
+    queries: jest.Mock[]
+    setTotal: (value: number) => void
+  } {
     const runtime = componentRuntime()
     const empty = runtime.evaluate('<span />', resolve(__dirname, 'TableTestEmpty.svelte')).default
     const presenter = runtime.evaluate(
@@ -121,8 +121,8 @@ describe('table presenter updates', () => {
     runtime.modules.set(resolve(__dirname, '../../../../view-resources/src/utils'), {
       buildConfigAssociation: () => undefined,
       buildConfigLookup: () => ({}),
-      buildModel: async ({ keys }: { keys: Column[] }) =>
-        keys.map(({ key, displayProps }) => ({ ...attribute, key, displayProps })),
+      buildModel: async ({ keys }: { keys: Array<Column | string> }) =>
+        keys.map((key) => ({ ...attribute, ...(typeof key === 'string' ? { key } : key) })),
       restrictionStore: readable({ readonly: false })
     })
     runtime.modules.set(resolve(__dirname, '../../../../view-resources/src/viewOptions'), {
@@ -176,7 +176,7 @@ describe('table presenter updates', () => {
       props: {
         _class: 'class:Project',
         query: {},
-        config: [{ key: '' }],
+        config: [''],
         passRowObject: true,
         readOnlyCells: true,
         presenterProps: { favoriteIds: new Set() }
@@ -202,7 +202,7 @@ describe('table presenter updates', () => {
         props: {
           _class: 'class:Project',
           query: {},
-          config: [{ key: '' }],
+          config: [''],
           passRowObject: true,
           presenterProps: { favoriteIds: new Set() },
           getServerSortKey: (key: string) => (key === 'members' ? 'members.length' : key),
@@ -229,7 +229,7 @@ describe('table presenter updates', () => {
         props: {
           _class: 'class:Project',
           query: {},
-          config: [{ key: '' }],
+          config: [''],
           passRowObject: true,
           presenterProps: { favoriteIds: new Set() },
           sortsEmptyLast: (key: string) => key === 'defaultAssignee',
@@ -256,7 +256,7 @@ describe('table presenter updates', () => {
           props: {
             _class: 'class:Project',
             query: {},
-            config: [{ key: '' }],
+            config: [''],
             passRowObject: true,
             presenterProps: { favoriteIds: new Set() },
             showFooter: true,
@@ -288,8 +288,11 @@ describe('table presenter updates', () => {
     const automatic = { ...project, displayProps: { ...project.displayProps, columnWidth: 0 } }
     const createdBy = { key: 'createdBy', displayProps: { columnWidth: 160 } }
     const members = { key: 'members', displayProps: { columnWidth: 144 } }
-    const mount = (config: Column[]): MountedTable =>
-      new Table({ target, props: { _class: 'class:Project', query: {}, config, resizable: true } })
+    const mount = (config: Column[], resizable = true): MountedTable =>
+      new Table({
+        target,
+        props: { _class: 'class:Project', query: {}, config, resizable, presenterProps: { favoriteIds: new Set() } }
+      })
     const checkFixedColumns = async (count: number): Promise<void> => {
       await flush()
       expect(target.querySelector<HTMLTableCellElement>('th[data-column-key="project"]')?.style.width).toBe('249px')
@@ -316,6 +319,11 @@ describe('table presenter updates', () => {
       component.$set({ config: [project, createdBy, members] })
       await checkFixedColumns(3)
       component.$set({ config: [automatic, createdBy, members] })
+      await flush()
+      expect(target.querySelector('colgroup')).toBeNull()
+
+      component.$destroy()
+      component = mount([project, createdBy, members], false)
       await flush()
       expect(target.querySelector('colgroup')).toBeNull()
     } finally {
