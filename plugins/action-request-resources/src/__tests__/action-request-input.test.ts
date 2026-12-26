@@ -49,9 +49,15 @@ jest.mock('@hcengineering/presentation', () => ({ getClient: () => client }))
 jest.mock('../errors', () => ({ showActionRequestError: jest.fn(), showExcludedRecipients: jest.fn() }))
 jest.mock('@hcengineering/ui', () => ({
   tooltip: () => ({ destroy: () => {} }),
-  DropdownLabelsIntl: Frame,
-  NumberInput: Frame,
-  ToggleWithLabel: Frame,
+  get DropdownLabelsIntl () {
+    return Frame
+  },
+  get NumberInput () {
+    return Frame
+  },
+  get ToggleWithLabel () {
+    return Frame
+  },
   deviceOptionsStore: jest.requireActual('svelte/store').writable({ minWidth: false }),
   get Toggle () {
     return jest.requireActual<{ default: typeof ui.Toggle }>('../../../../packages/ui/src/components/Toggle.svelte')
