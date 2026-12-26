@@ -60,7 +60,9 @@ function validReminderSettings (
         request.reminderInterval <= MAX_ACTION_REQUEST_REMINDER_INTERVAL)) &&
     (request.reminderIntervalUnit === undefined || ['hours', 'days'].includes(request.reminderIntervalUnit)) &&
     (request.reminderLimit === undefined ||
-      (Number.isSafeInteger(request.reminderLimit) && request.reminderLimit >= 0 && request.reminderLimit <= MAX_ACTION_REQUEST_REMINDERS)) &&
+      (Number.isSafeInteger(request.reminderLimit) &&
+        request.reminderLimit >= 0 &&
+        request.reminderLimit <= MAX_ACTION_REQUEST_REMINDERS)) &&
     (request.reminderRequestedOn === undefined ||
       request.reminderRequestedOn === null ||
       Number.isFinite(request.reminderRequestedOn))

@@ -9,11 +9,7 @@ import actionRequest, {
 } from '@hcengineering/action-request'
 import chunter, { type ChatMessage } from '@hcengineering/chunter'
 import contact, { type Employee, type PersonSpace } from '@hcengineering/contact'
-import core, {
-  type AccountUuid,
-  type Ref,
-  type TxOperations
-} from '@hcengineering/core'
+import core, { type AccountUuid, type Ref, type TxOperations } from '@hcengineering/core'
 import notification, { type CommonInboxNotification, type DocNotifyContext } from '@hcengineering/notification'
 import {
   extractReferences,
@@ -96,7 +92,9 @@ export async function deliverActionRequestReminder (
   const now = Date.now()
   if (message.targetDate > now) return
   const schedule = getActionRequestReminderSchedule(request, undefined, now, request.nextReminderOn)
-  const index = schedule.findIndex(({ sequence, targetDate }) => sequence === message.sequence && targetDate === message.targetDate)
+  const index = schedule.findIndex(
+    ({ sequence, targetDate }) => sequence === message.sequence && targetDate === message.targetDate
+  )
   if (index < 0) return
   const slot = schedule[index]
   // A later slot can arrive first after an outage. Its earlier slots have already expired.

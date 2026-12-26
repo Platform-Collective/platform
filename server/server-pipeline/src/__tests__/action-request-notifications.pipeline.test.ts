@@ -680,7 +680,11 @@ describe('action request notifications through the production pipeline', () => {
   async function deliverAt (message: ActionRequestReminderMessage, at = message.targetDate): Promise<void> {
     const clock = jest.spyOn(Date, 'now').mockReturnValue(at)
     try {
-      await deliverActionRequestReminder(operationsFor(account(systemAccountUuid, AccountRole.Owner)), message, async () => {})
+      await deliverActionRequestReminder(
+        operationsFor(account(systemAccountUuid, AccountRole.Owner)),
+        message,
+        async () => {}
+      )
     } finally {
       clock.mockRestore()
     }
@@ -696,7 +700,9 @@ describe('action request notifications through the production pipeline', () => {
     })
     await current().tx(actor, [tx])
     await drain(actor)
-    return sendTimers.mock.calls.flatMap(([, , messages]) => messages.flatMap(({ data }) => data === undefined ? [] : [data]))
+    return sendTimers.mock.calls.flatMap(([, , messages]) =>
+      messages.flatMap(({ data }) => (data === undefined ? [] : [data]))
+    )
   }
 
   it('delivers one scheduled inbox reminder across redelivery and cancels the next slot when disabled', async () => {
@@ -735,8 +741,16 @@ describe('action request notifications through the production pipeline', () => {
     const clock = jest.spyOn(Date, 'now').mockReturnValue(first.targetDate)
     try {
       await Promise.all([
-        deliverActionRequestReminder(operationsFor(account(systemAccountUuid, AccountRole.Owner)), first, async () => {}),
-        deliverActionRequestReminder(operationsFor(account(systemAccountUuid, AccountRole.Owner)), first, async () => {})
+        deliverActionRequestReminder(
+          operationsFor(account(systemAccountUuid, AccountRole.Owner)),
+          first,
+          async () => {}
+        ),
+        deliverActionRequestReminder(
+          operationsFor(account(systemAccountUuid, AccountRole.Owner)),
+          first,
+          async () => {}
+        )
       ])
     } finally {
       clock.mockRestore()
@@ -806,7 +820,11 @@ describe('action request notifications through the production pipeline', () => {
     }
 
     const [request] = await current().findAll(system, actionRequest.class.ActionRequest, {})
-    expect(request).toMatchObject({ status: ActionRequestStatus.Cancelled, cancelReason: 'noAccess', nextReminderOn: null })
+    expect(request).toMatchObject({
+      status: ActionRequestStatus.Cancelled,
+      cancelReason: 'noAccess',
+      nextReminderOn: null
+    })
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
   })
 
@@ -819,7 +837,13 @@ describe('action request notifications through the production pipeline', () => {
     for (const enabled of [false, true]) {
       const message = enabled ? second : first
       await current().tx(system, [
-        factory.createTxUpdateDoc(core.class.PluginConfiguration, core.space.Model, configId, { enabled }, message.targetDate)
+        factory.createTxUpdateDoc(
+          core.class.PluginConfiguration,
+          core.space.Model,
+          configId,
+          { enabled },
+          message.targetDate
+        )
       ])
       await drain(system)
       await deliverAt(message)
