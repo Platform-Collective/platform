@@ -132,6 +132,7 @@
     "ApplicationExists": "Aplikacja już istnieje",
     "TalentRequired": "Wybierz talent",
     "TalentAlreadySaved": "Z tego szkicu zapisano już talent. Otwórz talent i sprawdź go, a następnie odrzuć szkic.",
+    "VacancySetupIncomplete": "Wakat został utworzony, ale nie udało się zapisać wszystkich ról lub zadań z szablonu.",
     "VacancyRequired": "Wybierz wolne stanowisko"
   }
 }

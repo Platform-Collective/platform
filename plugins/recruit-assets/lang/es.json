@@ -129,6 +129,7 @@
     "ApplicationExists": "La solicitud ya existe",
     "TalentRequired": "Seleccione un talento",
     "TalentAlreadySaved": "Ya se guardó un talento a partir de este borrador. Abra el talento y revíselo; después, descarte el borrador.",
+    "VacancySetupIncomplete": "La vacante se creó, pero no se pudieron guardar todos los roles o las tareas de la plantilla.",
     "VacancyRequired": "Seleccione una vacante"
   }
 }

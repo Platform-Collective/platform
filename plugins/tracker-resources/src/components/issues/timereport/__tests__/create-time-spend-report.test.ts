@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import core, { Hierarchy, TxOperations } from '@hcengineering/core'
-import type { AttachedData, Client, Ref, Space } from '@hcengineering/core'
+import type { AttachedData, Client, Ref, Space, TxResult } from '@hcengineering/core'
+import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import type { Issue, TimeSpendReport } from '@hcengineering/tracker'
 import tracker from '../../../../plugin'
 import {
@@ -98,9 +99,7 @@ describe('conditional time report creation', () => {
 
 describe('time report write failures', () => {
   const offline = new Error('Offline')
-  const tx = jest.fn(async () => {
-    throw offline
-  })
+  const tx = jest.fn<Promise<TxResult>, []>()
   const findOne = jest.fn(async () => undefined)
   const hierarchy = new Hierarchy()
   const transport: Partial<Client> = { tx, findOne, getHierarchy: () => hierarchy }
@@ -111,6 +110,18 @@ describe('time report write failures', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    tx.mockReset().mockRejectedValue(offline)
+  })
+
+  it('passes a permission denial to the dialog and lets the user retry a manual create', async () => {
+    const forbidden = new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    tx.mockRejectedValueOnce(forbidden).mockResolvedValueOnce({})
+
+    await expect(saveTimeSpendReport(client, options)).rejects.toBe(forbidden)
+    expect(onSaveFailed).not.toHaveBeenCalled()
+    await saveTimeSpendReport(client, options)
+    expect(tx).toHaveBeenCalledTimes(2)
+    expect(onSaveFailed).not.toHaveBeenCalled()
   })
 
   it('handles a manual create failure without repeating the write', async () => {

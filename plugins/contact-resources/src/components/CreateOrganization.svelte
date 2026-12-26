@@ -31,6 +31,7 @@
     createMarkupPersistence,
     createTransactionState,
     getClient,
+    getClientWithTxErrors,
     InlineAttributeBar,
     runCreateTransaction,
     updateMarkup
@@ -83,7 +84,7 @@
             descriptionMarkup.reference !== null || !isEmptyMarkup(description)
               ? await descriptionMarkup.save(description)
               : null
-          const op = client.apply()
+          const op = getClientWithTxErrors().apply()
           await op.createDoc(contact.class.Organization, contact.space.Contacts, object, id)
           const finalize = await descriptionBox.prepareAttachments(op, id)
           return { context: op, finalize, commit: async () => await op.commit() }

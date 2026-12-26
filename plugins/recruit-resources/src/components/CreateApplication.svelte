@@ -40,7 +40,10 @@
     InlineAttributeBar,
     SpaceSelect,
     createQuery,
-    getClient
+    createTransactionState,
+    getClient,
+    getClientWithTxErrors,
+    runCreateTransaction
   } from '@hcengineering/presentation'
   import { recruitId, type Applicant, type Candidate, type Vacancy, RecruitEvents } from '@hcengineering/recruit'
   import { TaskType, getStates } from '@hcengineering/task'
@@ -110,74 +113,90 @@
   const hierarchy = client.getHierarchy()
   fillDefaults(hierarchy, doc, recruit.class.Applicant)
 
+  let creation = createTransactionState()
+
   export function canClose(): boolean {
-    return (preserveCandidate || _candidate === undefined) && assignee === undefined
+    return !creation.creating && (preserveCandidate || _candidate === undefined) && assignee === undefined
   }
 
   async function createApplication(): Promise<void> {
-    if (selectedState === undefined) {
-      throw new Error(`Please select initial state:${_space}`)
-    }
-    const sequence = await client.findOne(core.class.Sequence, { attachedTo: recruit.class.Applicant })
-    if (sequence === undefined) {
-      throw new Error('sequence object not found')
-    }
-    if (kind === undefined) {
-      throw new Error('kind is not specified')
-    }
+    let created: { number: number, candidateId: Ref<Person> } | undefined
+    try {
+      await runCreateTransaction({
+        state: creation,
+        prepare: async () => {
+          if (selectedState === undefined) {
+            throw new Error(`Please select initial state:${_space}`)
+          }
+          const sequence = await client.findOne(core.class.Sequence, { attachedTo: recruit.class.Applicant })
+          if (sequence === undefined) {
+            throw new Error('sequence object not found')
+          }
+          if (kind === undefined) {
+            throw new Error('kind is not specified')
+          }
 
-    const incResult = await client.update(sequence, { $inc: { sequence: 1 } }, true)
+          const writer = getClientWithTxErrors()
+          const incResult = await writer.update(sequence, { $inc: { sequence: 1 } }, true)
 
-    const candidateInstance = await client.findOne(contact.class.Person, { _id: _candidate })
-    if (candidateInstance === undefined) {
-      throw new Error('contact not found')
-    }
+          const candidateInstance = await client.findOne(contact.class.Person, { _id: _candidate })
+          if (candidateInstance === undefined) {
+            throw new Error('contact not found')
+          }
 
-    const ops = client.apply(undefined, recruitId + '.Create.CreateApplication')
+          const ops = writer.apply(undefined, recruitId + '.Create.CreateApplication')
 
-    if (!client.getHierarchy().hasMixin(candidateInstance, recruit.mixin.Candidate)) {
-      await ops.createMixin<Contact, Candidate>(
-        candidateInstance._id,
-        candidateInstance._class,
-        candidateInstance.space,
-        recruit.mixin.Candidate,
-        {}
-      )
-    }
+          if (!client.getHierarchy().hasMixin(candidateInstance, recruit.mixin.Candidate)) {
+            await ops.createMixin<Contact, Candidate>(
+              candidateInstance._id,
+              candidateInstance._class,
+              candidateInstance.space,
+              recruit.mixin.Candidate,
+              {}
+            )
+          }
 
-    const number = (incResult as any).object.sequence
+          const number = (incResult as { object: { sequence: number } }).object.sequence
 
-    await ops.addCollection(
-      recruit.class.Applicant,
-      _space,
-      candidateInstance._id,
-      recruit.mixin.Candidate,
-      'applications',
-      {
-        ...doc,
-        status: selectedState._id,
-        number,
-        identifier: `APP-${number}`,
-        rank: '',
-        kind
-      },
-      doc._id
-    )
-
-    await descriptionBox.createAttachments(undefined, ops)
-
-    if (_comment.trim().length > 0 && !isEmptyMarkup(_comment)) {
-      await ops.addCollection(chunter.class.ChatMessage, _space, doc._id, recruit.class.Applicant, 'comments', {
-        message: _comment
+          await ops.addCollection(
+            recruit.class.Applicant,
+            _space,
+            candidateInstance._id,
+            recruit.mixin.Candidate,
+            'applications',
+            {
+              ...doc,
+              status: selectedState._id,
+              number,
+              identifier: `APP-${number}`,
+              rank: '',
+              kind
+            },
+            doc._id
+          )
+          const finalize = await descriptionBox.prepareAttachments(ops, doc._id)
+          created = { number, candidateId: candidateInstance._id }
+          return { context: ops, finalize, commit: async () => await ops.commit() }
+        },
+        extend: async (ops) => {
+          if (_comment.trim().length > 0 && !isEmptyMarkup(_comment)) {
+            await ops.addCollection(chunter.class.ChatMessage, _space, doc._id, recruit.class.Applicant, 'comments', {
+              message: _comment
+            })
+          }
+        },
+        committed: () => {
+          if (created === undefined) return
+          Analytics.handleEvent(RecruitEvents.ApplicationCreated, {
+            id: `APP-${created.number}`,
+            talent: getCandidateIdentifier(created.candidateId),
+            vacancy: vacancy ? getSequenceId(vacancy) : ''
+          })
+        }
       })
+    } finally {
+      creation = creation
     }
-    await ops.commit()
-
-    Analytics.handleEvent(RecruitEvents.ApplicationCreated, {
-      id: `APP-${number}`,
-      talent: getCandidateIdentifier(candidateInstance._id),
-      vacancy: vacancy ? getSequenceId(vacancy) : ''
-    })
   }
 
   async function invokeValidate(
@@ -274,7 +293,7 @@
 
   let descriptionBox: AttachmentStyledBox
 
-  const assignAttr = getClient().getHierarchy().getAttribute(recruit.class.Applicant, 'assignee')
+  const assignAttr = hierarchy.getAttribute(recruit.class.Applicant, 'assignee')
 </script>
 
 <FocusHandler {manager} />
@@ -282,7 +301,8 @@
 <Card
   label={recruit.string.CreateApplication}
   okAction={createApplication}
-  canSave={status.severity === Severity.OK}
+  preventCloseWhileProcessing
+  canSave={status.severity === Severity.OK && !creation.commitUncertain && !creation.creationCommitted}
   gap={'gapV-4'}
   on:close={() => {
     dispatch('close')

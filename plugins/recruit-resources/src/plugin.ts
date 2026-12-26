@@ -31,6 +31,7 @@ export default mergeIds(recruitId, recruit, {
     ApplicationExists: '' as StatusCode,
     TalentRequired: '' as StatusCode,
     TalentAlreadySaved: '' as StatusCode,
+    VacancySetupIncomplete: '' as StatusCode,
     VacancyRequired: '' as StatusCode
   },
   string: {

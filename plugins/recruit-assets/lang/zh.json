@@ -132,6 +132,7 @@
     "ApplicationExists": "申请已存在",
     "TalentRequired": "请选择人才",
     "TalentAlreadySaved": "已根据此草稿保存过人才。请打开该人才进行检查，然后放弃此草稿。",
+    "VacancySetupIncomplete": "职位已创建，但部分角色或模板任务未能保存。",
     "VacancyRequired": "请选择职位"
   }
 }

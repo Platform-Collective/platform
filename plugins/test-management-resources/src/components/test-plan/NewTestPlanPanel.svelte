@@ -17,8 +17,16 @@
 
   import { Analytics } from '@hcengineering/analytics'
   import { AttachmentStyledBox } from '@hcengineering/attachment-resources'
-  import { ActionContext, getClient } from '@hcengineering/presentation'
-  import core, { Data, Ref, generateId, getCurrentAccount } from '@hcengineering/core'
+  import {
+    ActionContext,
+    createMarkup,
+    createMarkupPersistence,
+    createTransactionState,
+    getClientWithTxErrors,
+    runCreateTransaction,
+    updateMarkup
+  } from '@hcengineering/presentation'
+  import core, { Data, Ref, generateId, getCurrentAccount, makeCollabId } from '@hcengineering/core'
   import testManagement, {
     TestProject,
     TestPlan,
@@ -28,8 +36,8 @@
   } from '@hcengineering/test-management'
   import { Panel } from '@hcengineering/panel'
   import { ModernButton, EditBox, Label } from '@hcengineering/ui'
-  import { EmptyMarkup } from '@hcengineering/text'
-  import { IntlString } from '@hcengineering/platform'
+  import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
+  import { IntlString, setPlatformStatus, unknownError } from '@hcengineering/platform'
   import { Attachment } from '@hcengineering/attachment'
   import { Employee } from '@hcengineering/contact'
 
@@ -42,6 +50,11 @@
 
   const id: Ref<TestPlan> = generateId()
   const me = getCurrentAccount()
+  const descriptionTarget = makeCollabId(testManagement.class.TestPlan, id, 'description')
+  const descriptionMarkup = createMarkupPersistence(
+    async (markup) => await createMarkup(descriptionTarget, markup),
+    async (markup) => await updateMarkup(descriptionTarget, markup)
+  )
 
   const object: Data<TestPlan> = {
     name: '' as IntlString,
@@ -58,50 +71,64 @@
   let defaultAssignee: Ref<Employee> | undefined = undefined
 
   const dispatch = createEventDispatcher()
-  const client = getClient()
+  const client = getClientWithTxErrors()
 
   let description = EmptyMarkup
   let descriptionBox: AttachmentStyledBox
+  let creation = createTransactionState()
   let attachments: Map<Ref<Attachment>, Attachment> = new Map<Ref<Attachment>, Attachment>()
 
   async function onSave(): Promise<void> {
     try {
-      const applyOp = client.apply()
-      await applyOp.createDoc(testManagement.class.TestPlan, space, object, id)
-      await descriptionBox.createAttachments(id, applyOp)
-      const testCasesArray = testCases instanceof Array ? testCases : [testCases]
-      const createPromises = testCasesArray.map(async (testCase) => {
-        const testPlanItemId: Ref<TestPlanItem> = generateId()
-        const testPlanItemData: Data<TestPlanItem> = {
-          attachedTo: id,
-          attachedToClass: testManagement.class.TestPlan,
-          testCase: testCase._id,
-          testSuite: testCase.attachedTo,
-          assignee: defaultAssignee,
-          collection: 'items'
-        }
+      const transaction = runCreateTransaction({
+        state: creation,
+        prepare: async () => {
+          const applyOp = client.apply()
+          const descriptionRef =
+            descriptionMarkup.reference !== null || !isEmptyMarkup(description)
+              ? await descriptionMarkup.save(description)
+              : null
+          await applyOp.createDoc(testManagement.class.TestPlan, space, { ...object, description: descriptionRef }, id)
+          const finalize = await descriptionBox.prepareAttachments(applyOp, id)
+          return { context: applyOp, finalize, commit: async () => await applyOp.commit() }
+        },
+        extend: async (applyOp) => {
+          const testCasesArray = testCases instanceof Array ? testCases : [testCases]
+          const createPromises = testCasesArray.map(async (testCase) => {
+            const testPlanItemId: Ref<TestPlanItem> = generateId()
+            const testPlanItemData: Data<TestPlanItem> = {
+              attachedTo: id,
+              attachedToClass: testManagement.class.TestPlan,
+              testCase: testCase._id,
+              testSuite: testCase.attachedTo,
+              assignee: defaultAssignee,
+              collection: 'items'
+            }
 
-        return await applyOp.addCollection(
-          testManagement.class.TestPlanItem,
-          space,
-          id,
-          testManagement.class.TestPlan,
-          'items',
-          testPlanItemData,
-          testPlanItemId
-        )
+            return await applyOp.addCollection(
+              testManagement.class.TestPlanItem,
+              space,
+              id,
+              testManagement.class.TestPlan,
+              'items',
+              testPlanItemData,
+              testPlanItemId
+            )
+          })
+          await Promise.all(createPromises)
+        },
+        committed: () => {
+          Analytics.handleEvent(TestManagementEvents.TestPlanCreated, { id })
+          dispatch('close')
+        }
       })
-      await Promise.all(createPromises)
-      const opResult = await applyOp.commit()
-      if (!opResult.result) {
-        throw new Error('Failed to create test plan')
-      } else {
-        Analytics.handleEvent(TestManagementEvents.TestPlanCreated, { id })
-        dispatch('close')
-      }
-    } catch (err: any) {
-      console.error(err)
-      Analytics.handleError(err)
+      creation = creation
+      await transaction
+    } catch (err) {
+      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+      await setPlatformStatus(unknownError(err))
+    } finally {
+      creation = creation
     }
   }
 
@@ -161,7 +188,11 @@
         label={testManagement.string.Save}
         size="medium"
         kind={'primary'}
-        disabled={object?.name.trim().length === 0 || testCases?.length === 0}
+        disabled={object?.name.trim().length === 0 ||
+          testCases?.length === 0 ||
+          creation.creating ||
+          creation.commitUncertain ||
+          creation.creationCommitted}
         on:click={onSave}
       />
     </div>

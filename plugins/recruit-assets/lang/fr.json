@@ -129,6 +129,7 @@
     "ApplicationExists": "La candidature existe déjà",
     "TalentRequired": "Veuillez sélectionner un talent",
     "TalentAlreadySaved": "Un talent a déjà été enregistré à partir de ce brouillon. Ouvrez le talent et vérifiez-le, puis supprimez le brouillon.",
+    "VacancySetupIncomplete": "Le poste a été créé, mais certains rôles ou certaines tâches du modèle n’ont pas pu être enregistrés.",
     "VacancyRequired": "Veuillez sélectionner un poste vacant"
   }
 }

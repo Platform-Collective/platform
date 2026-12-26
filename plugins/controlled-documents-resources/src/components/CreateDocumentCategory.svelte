@@ -19,7 +19,12 @@
   import { Attachment } from '@hcengineering/attachment'
   import { AttachmentPresenter, AttachmentStyledBox } from '@hcengineering/attachment-resources'
   import { generateId, Ref, Space } from '@hcengineering/core'
-  import { Card, getClient } from '@hcengineering/presentation'
+  import {
+    Card,
+    createTransactionState,
+    getClientWithTxErrors,
+    runCreateTransaction
+  } from '@hcengineering/presentation'
   import { Button, EditBox, IconAttachment, tooltip } from '@hcengineering/ui'
   import { DocumentCategory } from '@hcengineering/controlled-documents'
 
@@ -35,28 +40,43 @@
   let description: string = ''
 
   const dispatch = createEventDispatcher()
-  const client = getClient()
+  const client = getClientWithTxErrors()
   let descriptionBox: AttachmentStyledBox
+  let creation = createTransactionState()
+
+  export function canClose(): boolean {
+    return !creation.creating
+  }
 
   async function handleOkAction(): Promise<void> {
     if (isCodeWrong || isTitleWrong) {
       return
     }
-    const op = client.apply()
-    await op.createDoc(
-      documents.class.DocumentCategory,
-      space,
-      {
-        title,
-        code,
-        description,
-        attachments: 0
-      },
-      _id
-    )
-    await descriptionBox.createAttachments(_id, op)
-    await op.commit()
-    dispatch('close', _id)
+    try {
+      await runCreateTransaction({
+        state: creation,
+        prepare: async () => {
+          const op = client.apply()
+          await op.createDoc(
+            documents.class.DocumentCategory,
+            space,
+            {
+              title,
+              code,
+              description,
+              attachments: 0
+            },
+            _id
+          )
+          const finalize = await descriptionBox.prepareAttachments(op, _id)
+          return { context: op, finalize, commit: async () => await op.commit() }
+        },
+        extend: async () => {},
+        committed: () => dispatch('close', _id)
+      })
+    } finally {
+      creation = creation
+    }
   }
 
   let existingCategories: string[] = []
@@ -82,7 +102,8 @@
 <Card
   label={documents.string.CreateDocumentCategory}
   okAction={handleOkAction}
-  canSave={!isCodeWrong && !isTitleWrong}
+  preventCloseWhileProcessing
+  canSave={!isCodeWrong && !isTitleWrong && !creation.commitUncertain && !creation.creationCommitted}
   hideAttachments={attachments.size === 0}
   on:close={() => {
     dispatch('close')
