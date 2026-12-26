@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Details",
+    "PanelSectionPlanning": "Planning",
+    "PanelSectionDates": "Dates",
+    "PanelSectionAttributes": "Attributes",
     "Calendar": "Calendar",
     "ProjectsApplication": "Projects",
     "GotoProjectsApplication": "Switch to Projects",
