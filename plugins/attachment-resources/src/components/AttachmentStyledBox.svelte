@@ -42,7 +42,7 @@
   import { AttachIcon, EditorKitOptions, StyledTextBox } from '@hcengineering/text-editor-resources'
   import { ButtonSize } from '@hcengineering/ui'
   import { type FileUploadCallbackParams, uploadFiles } from '@hcengineering/uploader'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte'
 
   import attachment from '../plugin'
   import { prepareAttachmentTransaction } from '../attachmentTransactions'
@@ -70,6 +70,8 @@
   export let fullWidth = false
 
   export let useDirectAttachDelete = false
+  export let retainDraftUploads = false
+  export let deferAttachmentCompletion = false
   export let boundary: HTMLElement | undefined = undefined
 
   let progress = false
@@ -216,9 +218,14 @@
     }
   }
 
-  async function saveAttachment(doc: Attachment, objectId: Ref<Doc> | undefined, op?: TxOperations): Promise<void> {
+  async function saveAttachment(
+    doc: Attachment,
+    objectId: Ref<Doc> | undefined,
+    op?: TxOperations,
+    deferCompletion = false
+  ): Promise<void> {
     if (space === undefined || objectId === undefined || _class === undefined) return
-    newAttachments.delete(doc._id)
+    if (!deferCompletion) newAttachments.delete(doc._id)
     await (op ?? client).addCollection(
       attachment.class.Attachment,
       space,
@@ -275,7 +282,7 @@
         'attachments'
       )
       dispatch('detached', attachment._id)
-    } else {
+    } else if (!retainDraftUploads) {
       await deleteFile(attachment.file)
     }
   }
@@ -297,7 +304,7 @@
     if (draftKey) {
       DraftController.remove(draftKey)
     }
-    if (removeFiles) {
+    if (removeFiles && !retainDraftUploads) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
         if (attachment !== undefined) {
@@ -368,18 +375,35 @@
     if (saved) {
       return
     }
-    saved = true
-    const promises: Promise<any>[] = []
+    if (!deferAttachmentCompletion) saved = true
+    const promises: Promise<void>[] = []
     newAttachments.forEach((p) => {
       const attachment = attachments.get(p)
       if (attachment !== undefined) {
-        promises.push(saveAttachment(attachment, _id, op))
+        promises.push(saveAttachment(attachment, _id, op, deferAttachmentCompletion))
       }
     })
     removedAttachments.forEach((p) => {
       promises.push(deleteAttachment(p))
     })
     await Promise.all(promises)
+    if (!deferAttachmentCompletion) completeAttachments()
+  }
+
+  /** Replace the staged files with independent copies for a new submission. */
+  export function replaceDraftAttachments(files: Attachment[]): void {
+    attachments = toIdMap(files)
+    originalAttachments.clear()
+    removedAttachments.clear()
+    newAttachments.clear()
+    for (const file of files) newAttachments.add(file._id)
+    saved = false
+    void saveDraft()
+  }
+
+  /** Release the draft after its attachment records are confirmed. */
+  export function completeAttachments(): void {
+    saved = true
     removeDraft(false)
     newAttachments.clear()
     removedAttachments.clear()
@@ -428,10 +452,17 @@
     return Array.from(attachments.values())
   }
 
-  $: dispatch('attachments', {
-    size: attachments.size,
-    values: attachments.size === 0 ? true : attachments
+  let mounted = false
+  onMount(() => {
+    mounted = true
   })
+
+  $: if (mounted) {
+    dispatch('attachments', {
+      size: attachments.size,
+      values: attachments.size === 0 ? true : attachments
+    })
+  }
 
   $: if (enableAttachments) {
     extraActions = [

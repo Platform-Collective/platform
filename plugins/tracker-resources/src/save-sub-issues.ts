@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import core, { makeCollabId, RateLimiter } from '@hcengineering/core'
-import type { AttachedData, Doc, Ref, Status, TxOperations } from '@hcengineering/core'
+import type { ApplyOperations, AttachedData, Doc, Ref, Status, TxOperations } from '@hcengineering/core'
 import { createMarkup } from '@hcengineering/presentation'
 import tags from '@hcengineering/tags'
 import { isEmptyMarkup } from '@hcengineering/text'
@@ -12,9 +12,13 @@ import { createIssueTypeMixinDefaults } from './utils'
 
 const MAX_PARALLEL_DESCRIPTION_UPLOADS = 4
 
-/** Save template children while retaining their draft IDs and displayed order. */
-export async function saveSubIssues (
+/**
+ * Add draft children to the transaction that creates their parent, so both are stored or neither is.
+ * Draft IDs and the displayed order are retained.
+ */
+export async function addSubIssues (
   client: TxOperations,
+  operations: ApplyOperations,
   project: Project,
   subIssues: IssueDraft[],
   parents: IssueParentInfo[],
@@ -44,7 +48,6 @@ export async function saveSubIssues (
   )
 
   const hierarchy = client.getHierarchy()
-  const operations = client.apply()
   for (const [index, subIssue] of subIssues.entries()) {
     const number = firstNumber + index
     const childId = subIssue._id
@@ -93,9 +96,5 @@ export async function saveSubIssues (
         })
       }
     }
-  }
-  const result = await operations.commit()
-  if (!result.result) {
-    throw new Error('Failed to save sub-issues')
   }
 }

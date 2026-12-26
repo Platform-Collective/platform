@@ -42,6 +42,7 @@
   export let component: Ref<ComponentType> | null = null
   export let childIssue: IssueDraft | undefined = undefined
   export let assigneeRequired = false
+  export let retainDraftUploads = false
   export let showBorder = false
   export let shouldSaveDraft: boolean = false
 
@@ -186,6 +187,7 @@
           showButtons={false}
           alwaysEdit
           shouldSaveDraft
+          {retainDraftUploads}
           maxHeight={'limited'}
           on:changeContent
         />
