@@ -237,8 +237,8 @@ it.each([
     expect(row('backlog')).toBeDefined()
   }
   pending.fail(error)
-  await pending.response.catch(() => {})
-  await runtime.tick()
+  // Let the completion handler and the Svelte update both run after the transport settles.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
 
   expect(visibleTodoIds()).toEqual(ordered ? ['issue-1', 'issue-3'] : ['issue-1'])
   expect(group('backlog').querySelector('[data-issue="issue-1"]')).toBeNull()
