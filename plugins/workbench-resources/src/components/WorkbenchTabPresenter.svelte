@@ -21,9 +21,11 @@
     getCurrentLocation,
     Icon,
     languageStore,
+    type Location,
     locationToUrl,
     ModernTab,
-    navigate
+    navigate,
+    rawLocation
   } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { showMenu } from '@hcengineering/view-resources'
@@ -42,38 +44,32 @@
 
   let lastLocUrl: string | undefined = undefined
   let lastLang: string | undefined = undefined
+  let tabUrl: string
 
-  async function updateTabData(tab: WorkbenchTab, lang: string): Promise<void> {
-    const tabLoc = $tabIdStore === tab._id ? getCurrentLocation() : getTabLocation(tab)
-    const url = locationToUrl(tabLoc)
-
+  const update = reduceCalls(async (tab: WorkbenchTab, lang: string, loc: Location, url: string): Promise<void> => {
     if (lastLocUrl === url && lastLang === lang) return
+
+    const data = await getTabDataByLocation(loc)
+    const resolvedName = data.name ?? (await translate(data.label, {}, lang))
+    const resolvedIcon = data.iconComponent === undefined ? data.icon : await getResource(data.iconComponent)
+    if (url !== tabUrl || lang !== $languageStore) return
 
     lastLocUrl = url
     lastLang = lang
-
-    const data = await getTabDataByLocation(tabLoc)
-
-    name = data.name ?? (await translate(data.label, {}, lang))
-    if (data.iconComponent !== undefined) {
-      icon = await getResource(data.iconComponent)
-    } else {
-      icon = data.icon
-    }
+    name = resolvedName
+    icon = resolvedIcon
     iconProps = data.iconProps
 
-    if (tab.name !== name && tab.location === locationToUrl(tabLoc)) {
+    if (tab.name !== name && tab.location === url && tabLoc.path[1] === getCurrentLocation().path[1]) {
       const op = client.apply(undefined, undefined, true)
       await client.diffUpdate(tab, { name })
       await op.commit()
     }
-  }
-
-  const update = reduceCalls(async function (tab: WorkbenchTab, lang: string): Promise<void> {
-    await updateTabData(tab, lang)
   })
 
-  $: void update(tab, $languageStore)
+  $: tabLoc = $tabIdStore === tab._id ? $rawLocation : getTabLocation(tab)
+  $: tabUrl = locationToUrl(tabLoc)
+  $: void update(tab, $languageStore, tabLoc, tabUrl)
 
   function handleClickTab(): void {
     selectTab(tab._id)

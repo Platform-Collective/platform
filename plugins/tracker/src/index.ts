@@ -117,6 +117,9 @@ export interface Project extends TaskProject, IconProps {
   sequence: number
   defaultIssueStatus?: Ref<IssueStatus>
   defaultAssignee?: Ref<Employee>
+
+  /** Optional per-field requirements for new and moved issues. Only an explicit true enables a requirement. */
+  issueFieldRequirements?: Record<string, boolean>
   defaultTimeReportDay: TimeReportDayType
   /**
    * Optional Gantt working-days calendar. See {@link WorkingDaysConfig}.

@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { type AccountUuid } from '@hcengineering/core'
-import { decodeToken, generateToken } from '@hcengineering/server-token'
+import { setMetadata } from '@hcengineering/platform'
+import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
 import { isExpiredOidcTokenError } from '../token-expiry'
+
+beforeEach(() => {
+  setMetadata(serverToken.metadata.Secret, 'test-secret')
+})
 
 const account = '11111111-1111-4111-8111-111111111111' as AccountUuid
 

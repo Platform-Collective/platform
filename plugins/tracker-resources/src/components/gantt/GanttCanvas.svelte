@@ -172,7 +172,7 @@
   // only re-evaluated when `isEditable` or `row.issue._id` changed, never
   // when the underlying `editableIssueIds` Set mutated. Result: bars stayed
   // editable=false even after the async canEditIssue loop populated the Set,
-  // so click/drag/resize all silently failed because GanttBar.onBarDown
+  // so drag/resize silently failed because GanttBar.onBarDown
   // early-returns on `!editable`. Reactive `$:` declarations make the deps
   // explicit; closures stay closures, but template re-runs when the inputs
   // change.

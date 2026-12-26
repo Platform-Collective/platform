@@ -95,6 +95,7 @@
     "OpenParent": "打开父问题",
     "SubIssues": "子问题",
     "SubIssuesList": "子问题 ({subIssues})",
+    "SubIssuesListProgress": "子问题 ({completed}/{total})",
     "OpenSubIssues": "打开子问题",
     "AddSubIssues": "添加子问题",
     "BlockedBy": "被阻塞",
@@ -291,6 +292,10 @@
     "PreviousWorkDay": "前一个工作日",
     "TimeReportDayTypeLabel": "选择时间报告日类型",
     "DefaultAssignee": "默认问题受理人",
+    "RequireAssignee": "必须指定负责人",
+    "AssigneeRequired": "必须指定负责人。",
+    "AssigneeRequiredForIssue": "请为 {issue} 指定负责人。",
+    "MoveIssuesFailed": "无法移动问题。项目设置可能已更改，请重试。",
 
     "SevenHoursLength": "七小时",
     "EightHoursLength": "八小时",

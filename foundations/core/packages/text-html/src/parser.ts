@@ -535,7 +535,7 @@ export class HtmlParser {
 
     let rawPos: number | undefined
     let rawDepth: number | undefined
-    let rawTag: string | undefined
+    let skipRawClosingText = false
 
     const parser = new Parser(
       {
@@ -559,13 +559,12 @@ export class HtmlParser {
             handler.handleOpenTag(state, tag, attributes)
           } else {
             rawPos = parser.startIndex
-            rawDepth = isPlainDiv ? 1 : 0
-            rawTag = tag
+            rawDepth = 1
           }
         },
 
         ontext (text: string) {
-          if (rawDepth !== undefined) {
+          if (rawDepth !== undefined || skipRawClosingText) {
             return
           }
 
@@ -596,18 +595,29 @@ export class HtmlParser {
           state.closeNode(MarkupNodeType.comment)
         },
 
-        onclosetag (tag: string) {
+        onclosetag (tag: string, isImplied: boolean) {
           if (rawDepth !== undefined) {
             rawDepth -= 1
 
             if (rawDepth === 0) {
               const start = rawPos ?? 0
-              const end = parser.endIndex + (rawTag === 'div' ? 1 : 0)
-              const text = html.substring(start, end)
-              state.addText(text)
+              const { startIndex, endIndex } = parser
+              let end = endIndex + 1
+              if (isImplied) {
+                // htmlparser2 gives EOF closures equal indices. Void and self-closing tags close at their own start.
+                if (startIndex === endIndex) {
+                  end = html.length
+                } else if (startIndex !== start) {
+                  end = startIndex
+                }
+              } else {
+                const closeEnd = html.indexOf('>', endIndex)
+                end = closeEnd === -1 ? html.length : closeEnd + 1
+                skipRawClosingText = closeEnd === -1
+              }
+              state.addText(html.substring(start, end))
               rawPos = undefined
               rawDepth = undefined
-              rawTag = undefined
             }
             return
           }

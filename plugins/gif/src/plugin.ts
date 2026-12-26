@@ -14,8 +14,8 @@
 //
 import { type Asset, type IntlString, type Metadata, plugin, type Plugin } from '@hcengineering/platform'
 import { type AnyComponent } from '@hcengineering/ui'
-import type { Class, Doc, Ref } from '@hcengineering/core'
-import type { GifSettings, WorkspaceGif } from './types'
+import type { Class, Doc, Mixin, Ref } from '@hcengineering/core'
+import type { ClassGifSettings, GifSettings, WorkspaceGif } from './types'
 
 /** @public */
 export const gifId = 'gif' as Plugin
@@ -29,6 +29,9 @@ export const gifPlugin = plugin(gifId, {
   class: {
     WorkspaceGif: '' as Ref<Class<WorkspaceGif>>,
     GifSettings: '' as Ref<Class<GifSettings>>
+  },
+  mixin: {
+    ClassGifSettings: '' as Ref<Mixin<ClassGifSettings>>
   },
   component: {
     GifPickerPopup: '' as AnyComponent,
