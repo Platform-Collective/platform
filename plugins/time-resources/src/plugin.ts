@@ -48,6 +48,7 @@ export default mergeIds(timeId, time, {
     StartsOn: '' as IntlString,
     Planned: '' as IntlString,
     AddSlot: '' as IntlString,
+    Priority: '' as IntlString,
     SetPriority: '' as IntlString,
     NoPriority: '' as IntlString,
     LowPriority: '' as IntlString,
