@@ -690,13 +690,14 @@ describe('action request notifications through the production pipeline', () => {
     }
   }
 
-  async function upcomingTimers (): Promise<ActionRequestReminderMessage[]> {
+  async function upcomingTimers (settings: ActionRequestReminderSettings = {}): Promise<ActionRequestReminderMessage[]> {
     const actor = ctxFor(account(requesterAccount, AccountRole.User))
     const tx = createRequest(assignee, undefined, requester, {
       reminderEnabled: true,
       reminderInterval: 1,
       reminderIntervalUnit: 'hours',
-      reminderLimit: 2
+      reminderLimit: 2,
+      ...settings
     })
     await current().tx(actor, [tx])
     await drain(actor)
@@ -791,24 +792,107 @@ describe('action request notifications through the production pipeline', () => {
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(1)
   })
 
-  it('skips overdue slots when queued reminders arrive after an outage', async () => {
-    const [first, second] = await upcomingTimers()
-    expect(first).toBeDefined()
-    expect(second).toBeDefined()
-    const afterOutage = second.targetDate + 3 * 60_000
-    await deliverAt(second, afterOutage)
+  it.each([
+    { outage: '3 minutes', late: 3 * 60_000, interval: 1, delivered: 1 },
+    { outage: '6 hours at half the interval', late: 6 * 3_600_000, interval: 12, delivered: 1 },
+    { outage: '6 hours past half the interval', late: 6 * 3_600_000, interval: 8, delivered: 0 },
+    { outage: '13 hours past the grace cap', late: 13 * 3_600_000, interval: 48, delivered: 0 },
+    { outage: '3 days', late: 72 * 3_600_000, interval: 168, delivered: 0 }
+  ])('delivers $delivered reminders after $outage', async ({ late, interval, delivered }) => {
+    const [first, second] = await upcomingTimers({ reminderInterval: interval })
+    const afterOutage = second.targetDate + late
     await deliverAt(first, afterOutage)
+    await deliverAt(second, afterOutage)
 
     const system = ctxFor(account(systemAccountUuid, AccountRole.Owner))
     const [request] = await current().findAll(system, actionRequest.class.ActionRequest, {})
-    expect(request).toMatchObject({ reminderAttempts: 2, nextReminderOn: null })
+    expect(request).toMatchObject({
+      reminderAttempts: 2,
+      lastReminderAttemptOn: second.targetDate,
+      nextReminderOn: null
+    })
+    expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(delivered)
+  })
+
+  async function followUpTimers (): Promise<ActionRequestReminderMessage[]> {
+    const [first] = await upcomingTimers()
+    const actor = ctxFor(account(requesterAccount, AccountRole.User))
+    const edit = new TxFactory(social(requesterAccount))
+    sendTimers.mockClear()
+    await current().tx(actor, [
+      edit.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, first.requestId, {
+        reminderRequestedOn: Date.now()
+      })
+    ])
+    await drain(actor)
+    return sendTimers.mock.calls.flatMap(([, , messages]) =>
+      messages.flatMap(({ data }) => (data === undefined ? [] : [data]))
+    )
+  }
+
+  it('delivers Follow up now after a 10-minute delay', async () => {
+    const [manual] = await followUpTimers()
+    await deliverAt(manual, manual.targetDate + 10 * 60_000)
+
+    const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
+    expect(reminders.map(({ _id }) => _id)).toEqual([`actionRequestReminderInbox:${manual.id}`])
+  })
+
+  it('recovers the manual follow-up when a later timer reaches a second worker first', async () => {
+    const [manual, automatic] = await followUpTimers()
+    const at = automatic.targetDate + 10 * 60_000
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(at)
+    try {
+      await Promise.all(
+        [automatic, manual].map(async (message) => {
+          await deliverActionRequestReminder(
+            operationsFor(account(systemAccountUuid, AccountRole.Owner)),
+            message,
+            async () => {}
+          )
+        })
+      )
+    } finally {
+      clock.mockRestore()
+    }
+    await deliverAt(automatic, at)
+    const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
+    expect(reminders.map(({ _id }) => _id)).toEqual([`actionRequestReminderInbox:${manual.id}`])
+  })
+
+  it('retries the eligible slot when another worker records an earlier expired slot first', async () => {
+    const [first, second] = await upcomingTimers()
+    const system = account(systemAccountUuid, AccountRole.Owner)
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(second.targetDate)
+    let heartbeats = 0
+    try {
+      await expect(
+        deliverActionRequestReminder(operationsFor(system), second, async () => {
+          if (++heartbeats === 3) {
+            await deliverActionRequestReminder(operationsFor(system), first, async () => {})
+          }
+        })
+      ).rejects.toThrow()
+    } finally {
+      clock.mockRestore()
+    }
+    await deliverAt(second)
+    const reminders = (await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))
+    expect(reminders.map(({ _id }) => _id)).toEqual([`actionRequestReminderInbox:${second.id}`])
+  })
+
+  it('requests a retry if the event processor clock is 90 seconds behind', async () => {
+    const [first] = await upcomingTimers()
+    await expect(deliverAt(first, first.targetDate - 90_000)).rejects.toThrow()
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
+    await deliverAt(first)
+    expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(1)
   })
 
   it('keeps the original time of the next slot after a missed reminder', async () => {
     const [first, second] = await upcomingTimers()
     expect(second).toBeDefined()
-    await deliverAt(first, first.targetDate + 3 * 60_000)
+    await deliverAt(first, first.targetDate + 31 * 60_000)
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
     await deliverAt(second)
 
@@ -879,6 +963,41 @@ describe('action request notifications through the production pipeline', () => {
       await deliverAt(message)
     }
     expect((await inbox()).filter(({ _id }) => _id.startsWith('actionRequestReminderInbox:'))).toHaveLength(0)
+  })
+
+  it('keeps old reminders disabled after a due-date edit following a module toggle', async () => {
+    const [first] = await upcomingTimers()
+    const owner = ctxFor(account(requesterAccount, AccountRole.Owner))
+    const factory = new TxFactory(social(requesterAccount))
+    const configId = `plugin-configuration-${actionRequestId}` as Ref<PluginConfiguration>
+    for (const enabled of [false, true]) {
+      await current().tx(owner, [
+        factory.createTxUpdateDoc(
+          core.class.PluginConfiguration,
+          core.space.Model,
+          configId,
+          { enabled },
+          undefined,
+          first.targetDate + Number(enabled)
+        )
+      ])
+      await drain(owner)
+    }
+    await current().tx(owner, [
+      factory.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, first.requestId, {
+        dueDate: first.targetDate + 3_600_000
+      })
+    ])
+    await drain(owner)
+    const [updated] = await current().findAll(owner, actionRequest.class.ActionRequest, { _id: first.requestId })
+    expect(updated).toMatchObject({ reminderEnabled: false, nextReminderOn: null })
+
+    await current().tx(owner, [
+      factory.createTxUpdateDoc(actionRequest.class.ActionRequest, projectId, first.requestId, { reminderEnabled: true })
+    ])
+    await drain(owner)
+    const [enabled] = await current().findAll(owner, actionRequest.class.ActionRequest, { _id: first.requestId })
+    expect(enabled).toMatchObject({ reminderEnabled: true, nextReminderOn: first.targetDate + 3_600_000 })
   })
 
   it('notifies an offline project member without withdrawing the request', async () => {

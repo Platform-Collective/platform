@@ -2,19 +2,26 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import actionRequest, {
+  actionRequestId,
   ActionRequestStatus,
   getActionRequestReminderSchedule,
   type ActionRequest
 } from '@hcengineering/action-request'
 import type { Person } from '@hcengineering/contact'
-import core, { type Ref } from '@hcengineering/core'
+import core, { type PluginConfiguration, type Ref } from '@hcengineering/core'
+import type { Plugin } from '@hcengineering/platform'
+import { pluginConfigurationStore } from '@hcengineering/presentation'
 import tracker, { type Issue } from '@hcengineering/tracker'
+import type { Writable } from 'svelte/store'
 
 import ActionRequestRow from '../components/ActionRequestRow.svelte'
 import Frame from './PopupFrame.svelte'
 import Control from './ReminderControlStub.svelte'
 
-jest.mock('@hcengineering/presentation', () => ({ getClient: () => ({}) }))
+jest.mock('@hcengineering/presentation', () => ({
+  getClient: () => ({}),
+  pluginConfigurationStore: jest.requireActual('svelte/store').writable({ configuration: new Map() })
+}))
 jest.mock('@hcengineering/contact-resources', () => ({
   get PersonRefPresenter () {
     return Frame
@@ -43,14 +50,21 @@ jest.mock('../components/ReminderSettingsEditor.svelte', () => ({
 jest.mock('../errors', () => ({ showActionRequestError: jest.fn() }))
 jest.mock('../request-navigation', () => ({ navigateToRequestComment: jest.fn(), replyToRequestComment: jest.fn() }))
 
+const moduleStore = pluginConfigurationStore as unknown as Writable<{
+  configuration: Map<Plugin, Pick<PluginConfiguration, 'enabled' | 'modifiedOn'>>
+}>
+
 function render (
   limit: number,
   attempts: number | undefined,
-  sent: number
+  sent: number,
+  options: { request?: Partial<ActionRequest>, recipient?: boolean, moduleRevision?: number } = {}
 ): {
   remaining: string | null | undefined
   followUp: boolean
   slots: number
+  disabled: boolean
+  skipped: boolean
 } {
   const issue = { _id: 'issue', identifier: 'TEST-1', title: 'Example issue' } as unknown as Issue
   const request: ActionRequest = {
@@ -70,18 +84,25 @@ function render (
     reminderEnabled: true,
     reminderLimit: limit,
     reminderAttempts: attempts,
-    remindersSent: sent
+    remindersSent: sent,
+    reminderModuleModifiedOn: 1,
+    ...options.request
   }
+  moduleStore.set({
+    configuration: new Map([[actionRequestId, { enabled: true, modifiedOn: options.moduleRevision ?? 1 }]])
+  })
   const target = document.createElement('div')
   const row = new ActionRequestRow({
     target,
-    props: { request, issue, currentPerson: request.requester }
+    props: { request, issue, currentPerson: options.recipient === true ? request.assignee : request.requester }
   })
   try {
     const control = (label: string): Element | null => target.querySelector(`[data-label="${label}"]`)
     return {
       remaining: control(actionRequest.string.RemindersRemaining)?.textContent,
       followUp: control(actionRequest.string.RemindNow) !== null,
+      disabled: control(actionRequest.string.ReminderDisabled) !== null,
+      skipped: control(`${actionRequestId}:string:LastReminderSkipped`) !== null,
       slots: getActionRequestReminderSchedule(request, undefined, 1).length
     }
   } finally {
@@ -106,4 +127,22 @@ it.each([
 
 it('hides immediate follow-up after the final attempt was skipped', () => {
   expect(render(1, 1, 0).followUp).toBe(false)
+})
+
+it('shows the last skipped attempt to the requester', () => {
+  const request = { lastReminderOn: 1, lastReminderAttemptOn: 2 }
+  expect(render(3, 2, 1, { request }).skipped).toBe(true)
+  expect(render(3, 2, 1, { request, recipient: true }).skipped).toBe(false)
+})
+
+it('shows a schedule invalidated by a module toggle as disabled', () => {
+  const result = render(3, 0, 0, { moduleRevision: 2 })
+  expect(result.disabled).toBe(true)
+  expect(result.remaining).toBeUndefined()
+  expect(result.followUp).toBe(false)
+})
+
+it('hides the disabled label on completed rows and for recipients', () => {
+  expect(render(3, 0, 0, { request: { status: ActionRequestStatus.Completed } }).disabled).toBe(false)
+  expect(render(3, 0, 0, { request: { reminderEnabled: false }, recipient: true }).disabled).toBe(false)
 })
