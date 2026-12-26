@@ -31,13 +31,13 @@ export function normalizeProjectColumns (config: ProjectColumn[], defaults: Proj
     if (!legacyProject && !missingPresenter) return entry
 
     changed = true
+    const savedDisplayProps = typeof entry === 'string' ? undefined : entry.displayProps
+    const displayProps = { ...replacement.displayProps, ...savedDisplayProps }
+    if (savedDisplayProps?.defaultHidden === undefined) delete displayProps.defaultHidden
     return {
       ...replacement,
       ...(typeof entry === 'string' || legacyProject ? {} : entry),
-      displayProps: {
-        ...replacement.displayProps,
-        ...(typeof entry === 'string' ? undefined : entry.displayProps)
-      }
+      displayProps
     }
   })
   return changed ? normalized : config
