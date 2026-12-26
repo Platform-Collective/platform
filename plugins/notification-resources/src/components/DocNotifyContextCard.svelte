@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { Analytics } from '@hcengineering/analytics'
   import {
     ButtonIcon,
     CheckBox,
@@ -32,7 +33,7 @@
   } from '@hcengineering/notification'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { getDocTitle, getDocIdentifier, Menu } from '@hcengineering/view-resources'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
   import { AccountRole, Class, Doc, getCurrentAccount, Ref, WithLookup } from '@hcengineering/core'
   import chunter from '@hcengineering/chunter'
   import { getPersonRefsByPersonIds } from '@hcengineering/contact-resources'
@@ -54,7 +55,10 @@
   const account = getCurrentAccount()
   const client = getClient()
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    archive: undefined
+    click: { context: DocNotifyContext, object: Doc | undefined, notification?: InboxNotification }
+  }>()
   const query = createQuery()
 
   let object: Doc | undefined = undefined
@@ -83,23 +87,53 @@
   let idTitle: string | undefined
   let title: string | undefined
 
-  $: object &&
-    getDocIdentifier(client, object._id, object._class, object).then((res) => {
-      idTitle = res
-    })
+  // Only the latest run may write its result, a slower older one is ignored.
+  let titleRun = 0
+  let groupRun = 0
 
-  $: object &&
-    getDocTitle(client, object._id, object._class, object).then((res) => {
-      title = res
-    })
+  onDestroy(() => {
+    titleRun++
+    groupRun++
+  })
+
+  $: void updateTitles(object)
 
   $: presenterMixin = hierarchy.classHierarchyMixin(value.objectClass, notification.mixin.NotificationContextPresenter)
 
   let groupedNotifications: Array<InboxNotification[]> = []
 
-  $: void groupNotificationsByUser(notifications).then((res) => {
-    groupedNotifications = res
-  })
+  $: void updateGroups(notifications)
+
+  async function updateTitles(doc: Doc | undefined): Promise<void> {
+    const run = ++titleRun
+    if (doc === undefined) {
+      idTitle = undefined
+      title = undefined
+      return
+    }
+
+    try {
+      const [newIdTitle, newTitle] = await Promise.all([
+        getDocIdentifier(client, doc._id, doc._class, doc),
+        getDocTitle(client, doc._id, doc._class, doc)
+      ])
+      if (run !== titleRun) return
+      idTitle = newIdTitle
+      title = newTitle
+    } catch (err) {
+      if (run === titleRun) Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+    }
+  }
+
+  async function updateGroups(items: WithLookup<DisplayInboxNotification>[]): Promise<void> {
+    const run = ++groupRun
+    try {
+      const groups = await groupNotificationsByUser(items)
+      if (run === groupRun) groupedNotifications = groups
+    } catch (err) {
+      if (run === groupRun) Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+    }
+  }
 
   function isTextMessage(_class: Ref<Class<Doc>>): boolean {
     return hierarchy.isDerived(_class, chunter.class.ChatMessage)
