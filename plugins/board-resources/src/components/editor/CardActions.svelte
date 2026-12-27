@@ -14,46 +14,70 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Card } from '@hcengineering/board'
-  import { getClient } from '@hcengineering/presentation'
+  import type { Board, Card } from '@hcengineering/board'
+  import core, { type Ref, TxProcessor } from '@hcengineering/core'
+  import { createQuery, getClient } from '@hcengineering/presentation'
+  import task from '@hcengineering/task'
+  import { taskTypeStore, typeStore } from '@hcengineering/task-resources'
   import { CheckBox, Label } from '@hcengineering/ui'
   import { statusStore } from '@hcengineering/view-resources'
-  import core, { Status, TxProcessor } from '@hcengineering/core'
-  import task, { getTaskTypeStates } from '@hcengineering/task'
-  import { taskTypeStore } from '@hcengineering/task-resources'
   import board from '../../plugin'
+  import { showNoOpenList } from '../../utils/ListActionUtils'
+  import { boardListsLoaded, getBoardLists } from '../../utils/ListUtils'
 
   export let value: Card
-  const client = getClient()
 
-  $: currentState = $statusStore.byId.get(value.status)
+  const client = getClient()
+  const boardQuery = createQuery()
+  let currentBoard: Board | undefined
+  $: boardQuery.query(board.class.Board, { _id: value.space as Ref<Board> }, (result) => {
+    currentBoard = result[0]
+  })
+
+  $: completed = $statusStore.byId.get(value.status)?.category === task.statusCategory.Won
+  $: noDestination =
+    boardListsLoaded(currentBoard, $typeStore, $statusStore.byId) &&
+    $taskTypeStore.has(value.kind) &&
+    destinations(currentBoard, completed, value.kind, $typeStore, $statusStore.byId, $taskTypeStore).length === 0
+
+  function destinations(
+    target: Board | undefined,
+    completed: boolean,
+    kind: Card['kind'],
+    types = $typeStore,
+    statuses = $statusStore.byId,
+    taskTypes = $taskTypeStore
+  ) {
+    const kindStatuses = taskTypes.get(kind)?.statuses ?? []
+    return getBoardLists(target, types, statuses).filter(
+      (state) => kindStatuses.includes(state._id) && (state.category === task.statusCategory.Won) !== completed
+    )
+  }
 
   async function updateState(e: CustomEvent<boolean>): Promise<void> {
-    if (currentState !== undefined) {
-      if (e.detail) {
-        const targetState = getTaskTypeStates(value.kind, $taskTypeStore, $statusStore.byId).find(
-          (state) => state.category === task.statusCategory.Won
-        )
-        if (targetState) {
-          await client.update(value, { status: targetState._id })
-        }
-      } else {
-        let targetState: Status | undefined = undefined
-        const txes = await client.findAll(core.class.Tx, { objectId: value._id })
-        while (txes.length) {
-          const doc = TxProcessor.buildDoc2Doc<Card>(txes)
-          if (doc == null) {
-            break
-          }
-          targetState = $statusStore.byId.get(doc.status)
-          if (targetState !== undefined && targetState.category !== task.statusCategory.Won) {
-            await client.update(value, { status: targetState._id })
-            return
-          }
-          txes.pop()
-        }
+    const card = value
+    const complete = e.detail
+    const txes = complete ? [] : await client.findAll(core.class.Tx, { objectId: card._id })
+    const target = await client.findOne(board.class.Board, { _id: card.space as Ref<Board> })
+    const open = destinations(target, !complete, card.kind)
+    let targetState = open[0]
+
+    while (!complete && txes.length > 0) {
+      const doc = TxProcessor.buildDoc2Doc<Card>(txes)
+      if (doc == null) break
+      const previous = open.find(({ _id }) => _id === doc.status)
+      if (previous !== undefined) {
+        targetState = previous
+        break
       }
+      txes.pop()
     }
+
+    if (targetState === undefined) {
+      showNoOpenList(board.string.Completed)
+      return
+    }
+    await client.update(card, { status: targetState._id })
   }
 </script>
 
@@ -63,7 +87,10 @@
       <Label label={board.string.Completed} />
     </div>
     <div class="ml-4">
-      <CheckBox checked={currentState?.category === task.statusCategory.Won} on:value={updateState} />
+      <CheckBox checked={completed} disabled={currentBoard === undefined || noDestination} on:value={updateState} />
+      {#if noDestination}
+        <p role="status"><Label label={board.string.NoOpenList} /></p>
+      {/if}
     </div>
   </div>
 {/if}

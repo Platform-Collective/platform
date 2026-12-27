@@ -8,12 +8,15 @@ const { runInNewContext } = jest.requireActual<{
   runInNewContext: (source: string, context: Record<string, unknown>) => unknown
 }>('node:vm')
 
+jest.mock('@hcengineering/view-resources', () => ({ canEditSpace: async () => true }), { virtual: true })
+
 interface RenderProps {
   object?: typeof source
   space?: string
   value?: typeof source
   kind?: string
   selected?: string
+  items?: Array<{ id: string, label: string }>
   okAction?: () => Promise<void>
   canSave?: boolean
 }
@@ -90,7 +93,7 @@ interface Fixture {
   renderSelector: (selected: string) => Promise<RenderProps>
 }
 
-function setup (destination: string, kind: string | undefined): Fixture {
+function setup (destination: string, kind: string | undefined, archivedStatuses: string[] = []): Fixture {
   const client = {
     getHierarchy: () => ({ getClass: () => ({}), as: () => undefined }),
     findOne: jest.fn(async () => sequence),
@@ -125,7 +128,7 @@ function setup (destination: string, kind: string | undefined): Fixture {
       getClient: () => ({ ...client, apply }),
       createQuery: () => ({
         query: (_class: string, _filter: object, publish: (result: object[]) => void) => {
-          publish([{ type: 'workflow' }])
+          publish([{ type: 'workflow', archivedStatuses }])
         }
       }),
       Card: emptyComponent
@@ -143,7 +146,14 @@ function setup (destination: string, kind: string | undefined): Fixture {
     '@hcengineering/view-resources': { statusStore: store(statusStore) },
     '@hcengineering/tags': { class: { TagReference: 'TagReference' } },
     '@hcengineering/view': { mixin: { ObjectValidator: 'ObjectValidator' } },
-    '../../plugin': { class: { Board: 'Board', Card: 'Card' }, string: { NoDestinationCardType: 'No card type' } }
+    '../../plugin': {
+      class: { Board: 'Board', Card: 'Card' },
+      string: { NoDestinationCardType: 'No card type', NoOpenList: 'No open list' }
+    },
+    get '../../utils/ListUtils' () {
+      return jest.requireActual('../utils/ListUtils')
+    },
+    '../../utils/ListActionUtils': { ensureOpenDestination: async () => true }
   }
 
   async function renderSelector (selected: string | undefined): Promise<RenderProps> {
@@ -256,4 +266,18 @@ it('preserves the selected list when rebuilding the available options', async ()
   const { renderSelector } = setup('target-board', 'target-type')
   expect((await renderSelector('second-list')).selected).toBe('second-list')
   expect((await renderSelector('removed-list')).selected).toBe('first-list')
+})
+
+it('excludes lists archived on the destination board and selects the first open list', async () => {
+  const { renderSelector } = setup('target-board', 'target-type', ['first-list'])
+  const dropdown = await renderSelector('first-list')
+  expect(dropdown.items?.map(({ id }) => id)).toEqual(['second-list'])
+  expect(dropdown.selected).toBe('second-list')
+})
+
+it('clears the selection when every destination list is archived', async () => {
+  const { renderSelector } = setup('target-board', 'target-type', ['first-list', 'second-list'])
+  const dropdown = await renderSelector('first-list')
+  expect(dropdown.items).toEqual([])
+  expect(dropdown.selected).toBeUndefined()
 })

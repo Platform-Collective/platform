@@ -30,6 +30,12 @@ import { Action, ActionCategory } from '@hcengineering/view'
 export interface Board extends Project {
   color?: number
   background?: string
+
+  /**
+   * The lists (statuses of the board type) archived on this board only. The other boards of the type keep
+   * showing them, and the cards of an archived list keep their status.
+   */
+  archivedStatuses?: Ref<Status>[]
 }
 
 /**

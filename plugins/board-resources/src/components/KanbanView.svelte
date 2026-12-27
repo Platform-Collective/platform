@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Card } from '@hcengineering/board'
+  import board, { type Board, Card } from '@hcengineering/board'
   import {
     CategoryType,
     Class,
@@ -29,7 +29,6 @@
   import { Kanban as KanbanUI } from '@hcengineering/kanban'
   import { ActionContext, createQuery } from '@hcengineering/presentation'
   import type { DocWithRank, Project } from '@hcengineering/task'
-  import task, { getStates } from '@hcengineering/task'
   import { typeStore } from '@hcengineering/task-resources'
   import {
     ListSelectionProvider,
@@ -46,21 +45,24 @@
   import KanbanCard from './KanbanCard.svelte'
   import ListHeader from './ListHeader.svelte'
   import AddCard from './add-card/AddCard.svelte'
+  import { canEditBoardLists, getBoardLists } from '../utils/ListUtils'
 
   export let _class: Ref<Class<Card>>
   export let space: Ref<Project>
   export let query: DocumentQuery<Card>
   export let options: FindOptions<Card> | undefined
 
-  let _space: Project
+  let _space: Board | undefined
   let states: Status[] = []
 
   const spaceQuery = createQuery()
-  $: spaceQuery.query(task.class.Project, { _id: space }, (result) => {
+  $: spaceQuery.query(board.class.Board, { _id: space }, (result) => {
     _space = result[0]
   })
 
-  $: states = getStates(_space, $typeStore, $statusStore.byId)
+  // The lists archived on this board stay out of the board.
+  $: states = getBoardLists(_space, $typeStore, $statusStore.byId)
+  $: canArchive = _space === undefined ? Promise.resolve(false) : canEditBoardLists(_space)
 
   function castObject(object: any): WithLookup<Card> {
     return object as WithLookup<Card>
@@ -93,13 +95,15 @@
       ...options
     }
   )
-  $: listProvider.update(cards)
-  $: groupByDocs = groupBy(cards, 'status')
+  $: visibleStatuses = new Set(states.map(({ _id }) => _id))
+  $: visibleCards = cards.filter(({ status }) => visibleStatuses.has(status))
+  $: listProvider.update(visibleCards)
+  $: groupByDocs = groupBy(visibleCards, 'status')
 
   const getUpdateProps = (doc: Doc, category: CategoryType): DocumentUpdate<DocWithRank> | undefined => {
     const groupValue =
       typeof category === 'object' ? category.values.find((it) => it.space === doc.space)?._id : category
-    if (groupValue === undefined) {
+    if (typeof groupValue !== 'string' || !visibleStatuses.has(groupValue as Ref<Status>)) {
       return undefined
     }
     return {
@@ -114,10 +118,9 @@
     mode: 'browser'
   }}
 />
-{states.length}
 <KanbanUI
   bind:this={kanbanUI}
-  objects={cards}
+  objects={visibleCards}
   getGroupByValues={(groupByDocs, category) => getGroupByValues(groupByDocs, category)}
   {setGroupByValues}
   categories={states.map((it) => it._id)}
@@ -146,7 +149,7 @@
   <svelte:fragment slot="header" let:state>
     {@const st = states.find((it) => it._id === state)}
     {#if st}
-      <ListHeader state={st} />
+      <ListHeader state={st} currentBoard={_space} {canArchive} />
     {/if}
   </svelte:fragment>
 

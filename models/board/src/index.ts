@@ -52,7 +52,7 @@ import tags from '@hcengineering/model-tags'
 import task, { actionTemplates as taskActionTemplates, TProject, TTask } from '@hcengineering/model-task'
 import view, { actionTemplates, createAction, actionTemplates as viewTemplates } from '@hcengineering/model-view'
 import workbench, { type Application } from '@hcengineering/model-workbench'
-import { type IntlString } from '@hcengineering/platform'
+import type { IntlString } from '@hcengineering/platform'
 import type { AnyComponent } from '@hcengineering/ui/src/types'
 import board from './plugin'
 
@@ -65,6 +65,9 @@ export { default } from './plugin'
 export class TBoard extends TProject implements Board {
   color!: number
   background!: string
+
+  @Prop(ArrOf(TypeRef(core.class.Status)), board.string.ArchivedLists)
+  archivedStatuses?: Ref<Status>[]
 }
 
 function TypeCardCover (): Type<CardCover> {
@@ -177,8 +180,7 @@ export function createModel (builder: Builder): void {
             createItemLabel: board.string.Labels,
             position: 'bottom'
           }
-        ],
-        aside: board.component.BoardMenu
+        ]
       }
     },
     board.app.Board
@@ -444,11 +446,7 @@ export function createModel (builder: Builder): void {
   createAction(
     builder,
     {
-      action: view.actionImpl.UpdateDocument,
-      actionProps: {
-        key: 'isArchived',
-        value: false
-      },
+      action: board.actionImpl.RestoreCard,
       query: {
         isArchived: true
       },

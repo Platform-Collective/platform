@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "La suppression d'une liste de contrôle est permanente et il n'y a aucun moyen de la récupérer.",
     "ConvertToCard": "Convertir en carte",
     "ConfigLabel": "Tableau",
-    "ConfigDescription": "Extension pour gérer les tableaux Kanban."
+    "ConfigDescription": "Extension pour gérer les tableaux Kanban.",
+    "ListChangeFailed": "La liste n’a pas pu être modifiée. Vous n’avez peut-être pas l’autorisation de modifier les listes.",
+    "ArchivedLists": "Listes archivées",
+    "ConfirmArchiveList": "Cette liste contient {count, plural, one {# carte} other {# cartes}}. Après l’archivage, vous pourrez les ouvrir depuis les listes archivées.",
+    "ListCardCount": "Cartes : {count}",
+    "ListCardsLoadFailed": "Impossible de charger les cartes.",
+    "CardsInArchivedLists": "Cartes dans les listes archivées : {count}",
+    "NoOpenList": "Aucune liste ouverte n’est disponible pour cette action. Restaurez une liste ou choisissez une autre destination.",
+    "ArchivedDestination": "Cette liste est indisponible. Restaurez-la ou choisissez une liste ouverte.",
+    "ShowCards": "Afficher les cartes",
+    "HideCards": "Masquer les cartes"
   }
 }

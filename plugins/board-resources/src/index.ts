@@ -37,7 +37,12 @@ import DateRangePicker from './components/popups/DateRangePicker.svelte'
 import MoveCard from './components/popups/MoveCard.svelte'
 import CardCoverPresenter from './components/presenters/CardCoverPresenter.svelte'
 
+import { restoreCards } from './utils/CardActionUtils'
+
 export default async (): Promise<Resources> => ({
+  actionImpl: {
+    RestoreCard: restoreCards
+  },
   component: {
     CreateBoard,
     CreateCard,

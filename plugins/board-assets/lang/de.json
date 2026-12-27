@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "Das Löschen einer Checkliste ist endgültig und kann nicht rückgängig gemacht werden.",
     "ConvertToCard": "In Karte umwandeln",
     "ConfigLabel": "Board",
-    "ConfigDescription": "Erweiterung zur Verwaltung von Kanban-Boards."
+    "ConfigDescription": "Erweiterung zur Verwaltung von Kanban-Boards.",
+    "ListChangeFailed": "Die Liste konnte nicht geändert werden. Möglicherweise haben Sie nicht das Recht, Listen zu bearbeiten.",
+    "ArchivedLists": "Archivierte Listen",
+    "ConfirmArchiveList": "Diese Liste enthält {count, plural, one {# Karte} other {# Karten}}. Nach dem Archivieren können Sie sie unter „Archivierte Listen“ öffnen.",
+    "ListCardCount": "Karten: {count}",
+    "ListCardsLoadFailed": "Die Karten konnten nicht geladen werden.",
+    "CardsInArchivedLists": "{count, plural, one {# Karte in archivierten Listen} other {# Karten in archivierten Listen}}",
+    "NoOpenList": "Für diese Aktion ist keine offene Liste verfügbar. Stellen Sie eine Liste wieder her oder wählen Sie ein anderes Ziel.",
+    "ArchivedDestination": "Diese Liste ist nicht verfügbar. Stellen Sie sie wieder her oder wählen Sie eine offene Liste.",
+    "ShowCards": "Karten anzeigen",
+    "HideCards": "Karten ausblenden"
   }
 }

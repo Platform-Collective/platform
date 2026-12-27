@@ -17,8 +17,12 @@ import board, { boardId } from '@hcengineering/board'
 import { type Ref, type StatusCategory } from '@hcengineering/core'
 import { type IntlString, mergeIds } from '@hcengineering/platform'
 import type { AnyComponent } from '@hcengineering/ui/src/types'
+import type { ViewAction } from '@hcengineering/view'
 
 export default mergeIds(boardId, board, {
+  actionImpl: {
+    RestoreCard: '' as ViewAction
+  },
   string: {
     Completed: '' as IntlString,
     Name: '' as IntlString,
@@ -115,7 +119,17 @@ export default mergeIds(boardId, board, {
     SwitchToCards: '' as IntlString,
     SearchArchive: '' as IntlString,
     Size: '' as IntlString,
-    RemoveCover: '' as IntlString
+    RemoveCover: '' as IntlString,
+    ListChangeFailed: '' as IntlString,
+    ArchivedLists: '' as IntlString,
+    ConfirmArchiveList: '' as IntlString,
+    ListCardCount: '' as IntlString,
+    ListCardsLoadFailed: '' as IntlString,
+    CardsInArchivedLists: '' as IntlString,
+    NoOpenList: '' as IntlString,
+    ArchivedDestination: '' as IntlString,
+    ShowCards: '' as IntlString,
+    HideCards: '' as IntlString
   },
   statusCategory: {
     Completed: '' as Ref<StatusCategory>

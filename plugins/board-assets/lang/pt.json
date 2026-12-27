@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "Apagar uma lista de verificação é permanente e não há forma de a recuperar.",
     "ConvertToCard": "Converter para cartão",
     "ConfigLabel": "Quadro",
-    "ConfigDescription": "Extensão para gerir quadros Kanban."
+    "ConfigDescription": "Extensão para gerir quadros Kanban.",
+    "ListChangeFailed": "Não foi possível alterar a lista. Pode não ter permissão para editar listas.",
+    "ArchivedLists": "Listas arquivadas",
+    "ConfirmArchiveList": "Cartões nesta lista: {count}. Após arquivar a lista, pode abri-los em Listas arquivadas.",
+    "ListCardCount": "Cartões: {count}",
+    "ListCardsLoadFailed": "Não foi possível carregar os cartões.",
+    "CardsInArchivedLists": "Cartões em listas arquivadas: {count}",
+    "NoOpenList": "Não há uma lista aberta para esta ação. Restaure uma lista ou escolha outro destino.",
+    "ArchivedDestination": "Esta lista não está disponível. Restaure-a ou escolha uma lista aberta.",
+    "ShowCards": "Mostrar cartões",
+    "HideCards": "Ocultar cartões"
   }
 }

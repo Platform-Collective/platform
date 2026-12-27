@@ -11,6 +11,7 @@
   import SpaceSelect from '../selectors/SpaceSelect.svelte'
   import StateSelect from '../selectors/StateSelect.svelte'
   import RankSelect from '../selectors/RankSelect.svelte'
+  import { ensureOpenDestination } from '../../utils/ListActionUtils'
 
   export let value: Card
   const client = getClient()
@@ -35,6 +36,7 @@
     const cardStatus = selectedStatus
     const kind = selectedKind
     const cardTitle = title
+    if (!(await ensureOpenDestination(client, space, cardStatus, board.string.CopyCard))) return
     const newCardId = generateId<Card>()
     const labels = await client.findAll(tags.class.TagReference, { attachedTo: value._id, collection: 'labels' })
 
