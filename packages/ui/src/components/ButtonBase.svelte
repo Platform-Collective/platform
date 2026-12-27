@@ -44,6 +44,8 @@
   export let tooltip: LabelAndProps | undefined = undefined
   // Names an icon-only button that shows no tooltip.
   export let ariaLabel: IntlString | undefined = undefined
+  // Already translated accessible name, used as is and ahead of the tooltip.
+  export let accessibleLabel: string | undefined = undefined
   export let element: HTMLButtonElement | undefined = undefined
   export let shape: 'rectangle' | 'round' = 'rectangle'
   export let id: string | undefined = undefined
@@ -79,7 +81,10 @@
     !(hasSlottedContent ?? $$slots.default !== undefined) &&
     icon !== undefined
   $: accessibleName = ariaLabel !== undefined ? { label: ariaLabel } : tooltip
-  $: translateTooltip(hasIconOnlyName ? accessibleName : undefined, $themeStore.language)
+  $: translateTooltip(
+    hasIconOnlyName && accessibleLabel === undefined ? accessibleName : undefined,
+    $themeStore.language
+  )
 
   export function focus() {
     element?.focus()
@@ -130,7 +135,7 @@
   class:no-focus={noFocus}
   disabled={loading || disabled}
   data-id={dataId}
-  aria-label={translatedTooltip || undefined}
+  aria-label={accessibleLabel || translatedTooltip || undefined}
   use:tp={tooltip}
   on:click|stopPropagation|preventDefault
   on:keydown

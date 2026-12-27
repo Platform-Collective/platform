@@ -4,7 +4,11 @@ import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const ui = resolve(__dirname, '..')
 
-function fixture (): ReturnType<typeof componentRuntime> & { icon: unknown, translateCB: jest.Mock } {
+function fixture (): ReturnType<typeof componentRuntime> & {
+  icon: unknown
+  translateCB: jest.Mock
+  tooltipAction: jest.Mock
+} {
   const runtime = componentRuntime()
   const empty = runtime.evaluate('', resolve(ui, 'button-base-empty.svelte')).default
   runtime.modules.set('@hcengineering/theme', {
@@ -16,7 +20,8 @@ function fixture (): ReturnType<typeof componentRuntime> & { icon: unknown, tran
     }
   })
   runtime.modules.set(resolve(ui, 'focus'), { registerFocus: () => ({ idx: -1, focusManager: undefined }) })
-  runtime.modules.set(resolve(ui, 'tooltips'), { tooltip: () => ({ destroy: () => {} }) })
+  const tooltipAction = jest.fn((): { destroy: () => void } => ({ destroy: () => {} }))
+  runtime.modules.set(resolve(ui, 'tooltips'), { tooltip: tooltipAction })
   const translateCB = jest.fn(
     (
       _label: string,
@@ -31,7 +36,7 @@ function fixture (): ReturnType<typeof componentRuntime> & { icon: unknown, tran
   for (const component of ['Icon.svelte', 'Label.svelte', 'Spinner.svelte']) {
     runtime.modules.set(resolve(ui, 'components', component), { default: empty })
   }
-  return { ...runtime, icon: empty, translateCB }
+  return { ...runtime, icon: empty, translateCB, tooltipAction }
 }
 
 afterEach(() => {
@@ -81,4 +86,50 @@ test('ModernButton leaves accessible naming to visible slot text', async () => {
   expect(button?.getAttribute('aria-label')).toBeNull()
   expect(runtime.translateCB).not.toHaveBeenCalled()
   component.$destroy()
+})
+
+test('ButtonBase uses an already translated label as accessible name without translating it', async () => {
+  const runtime = fixture()
+  const Button = runtime.load(resolve(ui, 'components', 'ButtonBase.svelte')).default as ComponentConstructor
+  const button = new Button({
+    target: document.body,
+    props: {
+      kind: 'secondary',
+      size: 'large',
+      type: 'type-button-icon',
+      icon: runtime.icon,
+      accessibleLabel: 'Copy workspace ID'
+    }
+  })
+  await runtime.tick()
+  const element = document.querySelector('button')
+  expect(element?.getAttribute('aria-label')).toBe('Copy workspace ID')
+  expect(runtime.translateCB).not.toHaveBeenCalled()
+  expect(runtime.tooltipAction).toHaveBeenCalledTimes(1)
+  expect(runtime.tooltipAction).toHaveBeenCalledWith(element, undefined)
+  button.$destroy()
+})
+
+test('ButtonBase keeps an already translated label when a tooltip is passed', async () => {
+  const runtime = fixture()
+  const Button = runtime.load(resolve(ui, 'components', 'ButtonBase.svelte')).default as ComponentConstructor
+  const tooltip = { label: 'open', props: { name: 'issue' } }
+  const button = new Button({
+    target: document.body,
+    props: {
+      kind: 'secondary',
+      size: 'large',
+      type: 'type-button-icon',
+      icon: runtime.icon,
+      accessibleLabel: 'Copy workspace ID',
+      tooltip
+    }
+  })
+  await runtime.tick()
+  const element = document.querySelector('button')
+  expect(element?.getAttribute('aria-label')).toBe('Copy workspace ID')
+  expect(runtime.translateCB).not.toHaveBeenCalled()
+  expect(runtime.tooltipAction).toHaveBeenCalledTimes(1)
+  expect(runtime.tooltipAction).toHaveBeenCalledWith(element, tooltip)
+  button.$destroy()
 })
