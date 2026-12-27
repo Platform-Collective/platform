@@ -147,9 +147,9 @@ export class CommonPage {
     await this.selectPopupSpanLines(point).first().click()
   }
 
-  async pressYesDeletePopup (page: Page): Promise<void> {
+  async pressYesDeletePopup (page: Page, timeout = 1000): Promise<void> {
     await this.viewStringDeleteObjectButtonPrimary().click()
-    await expect(this.viewStringDeleteObjectButtonPrimary()).not.toBeVisible({ timeout: 1000 })
+    await expect(this.viewStringDeleteObjectButtonPrimary()).toBeHidden({ timeout })
   }
 
   async addNewTagPopup (page: Page, title: string, description: string): Promise<void> {

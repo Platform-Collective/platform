@@ -14,7 +14,8 @@ export class ComponentsPage extends CommonTrackerPage {
   buttonNewComponentModalComponentCreate = (): Locator =>
     this.page.locator('form[id="tracker:string:NewComponent"] button[type="submit"]')
 
-  componentLink = (componentName: string): Locator => this.page.locator('div.row a', { hasText: componentName })
+  componentLink = (componentName: string): Locator =>
+    this.page.locator('div.row a').filter({ has: this.page.getByText(componentName, { exact: true }) })
 
   async createNewComponent (data: NewComponent): Promise<void> {
     await this.buttonNewComponent().click()
