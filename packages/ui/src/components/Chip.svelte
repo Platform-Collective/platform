@@ -14,6 +14,8 @@
 -->
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
+  import { translateCB, type IntlString } from '@hcengineering/platform'
+  import { themeStore } from '@hcengineering/theme'
   import { IconClose, ButtonIcon, LabelAndProps, tooltip as tp } from '..'
   import ui from '../plugin'
 
@@ -26,6 +28,19 @@
   const dispatch = createEventDispatcher()
 
   let buttonRef: ButtonIcon | undefined
+  let removeText: string | undefined = undefined
+  let translationRequest = 0
+
+  function translateRemove(value: IntlString, language: string): void {
+    const request = ++translationRequest
+    translateCB(value, {}, language, (result) => {
+      if (request === translationRequest) removeText = result
+    })
+  }
+
+  // Names the remove button with the chip value, e.g. "Remove: Docs".
+  $: translateRemove(ui.string.Remove, $themeStore.language)
+  $: removeName = removeText === undefined ? undefined : `${removeText}: ${label}`
 
   function handleBackspace(event: KeyboardEvent) {
     if (event.key === 'Backspace') {
@@ -52,7 +67,7 @@
       size="min"
       icon={IconClose}
       inheritColor={true}
-      ariaLabel={ui.string.Remove}
+      accessibleLabel={removeName}
       on:click={() => dispatch('remove')}
       on:keydown={handleBackspace}
     />

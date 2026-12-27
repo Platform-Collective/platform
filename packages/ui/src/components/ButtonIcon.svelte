@@ -31,6 +31,8 @@
   export let inheritColor: boolean = false
   export let tooltip: LabelAndProps | undefined = undefined
   export let ariaLabel: IntlString | undefined = undefined
+  // Already translated accessible name, used as is and ahead of the tooltip.
+  export let accessibleLabel: string | undefined = undefined
   export let focusIndex = -1
   export let id: string | undefined = undefined
   export let dataId: string | undefined = undefined
@@ -57,6 +59,7 @@
   {noPrint}
   {tooltip}
   {ariaLabel}
+  {accessibleLabel}
   {focusIndex}
   {id}
   {dataId}
