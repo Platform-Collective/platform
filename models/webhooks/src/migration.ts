@@ -103,13 +103,12 @@ export class WebhooksMigrationIncompleteError extends Error {
  * state key unset and the next upgrade retries.
  */
 async function seedWebhooksSpaceMembers (client: MigrationClient): Promise<void> {
-  // Create the dedicated space row in DOMAIN_SPACE if it does not
-  // exist yet, then seed its members in the same pass. The model
-  // builder at `models/webhooks/src/index.ts` writes the space to
-  // `core.space.Model` (DOMAIN_MODEL_TX), which is NOT where runtime
-  // Space rows live; on a fresh workspace, DOMAIN_SPACE has no entry
-  // for `webhooks.space.Webhooks` until this migration creates it
-  // (Michael, Nov 25 review).
+  // Create the dedicated space row in DOMAIN_SPACE if it does not exist
+  // yet, then seed its members in the same pass. Nothing else creates it:
+  // the model used to declare the space as well, but a DOMAIN_SPACE doc
+  // declared in the model never reaches the space table, so on a fresh
+  // workspace DOMAIN_SPACE has no entry for `webhooks.space.Webhooks`
+  // until this migration creates it (Michael, Nov 25; Artyom, Dec 22).
   const current = await ensureWebhooksSpaceExists(client)
 
   let members: WorkspaceMemberInfo[]
@@ -149,13 +148,12 @@ interface WebhooksSpaceSnapshot {
 
 /**
  * Idempotent create-or-read of the dedicated webhooks space row in
- * `DOMAIN_SPACE`. The model declaration at
- * `models/webhooks/src/index.ts:316-327` writes the space to
- * `core.space.Model` (DOMAIN_MODEL_TX), but runtime Space rows live
- * in DOMAIN_SPACE. On a fresh workspace, the migration must create
- * the DOMAIN_SPACE row itself; on an existing workspace, this returns
- * the persisted row unchanged. Writes to disk only when the row is
- * actually missing, so re-running the migration is a no-op.
+ * `DOMAIN_SPACE`, and the only place it is created. `SpaceSecurityMiddleware`
+ * loads spaces through the DOMAIN_SPACE adapter, so a model-declared Space
+ * doc is invisible to it; the model no longer declares one. On a fresh
+ * workspace this creates the row; on an existing workspace it returns the
+ * persisted row unchanged. Writes only when the row is actually missing, so
+ * re-running the migration is a no-op.
  *
  * Propagates `WebhooksMigrationIncompleteError('dedicated-space-collides')`
  * if the persisted state contains more than one row for the same `_id`:
@@ -167,16 +165,20 @@ async function ensureWebhooksSpaceExists (client: MigrationClient): Promise<Webh
   const current = await readWebhooksSpace(client)
   if (current !== undefined) return current
 
-  // Shape mirrors the model declaration at
-  // `models/webhooks/src/index.ts:316-327` so the runtime row matches
-  // what the model intends. `members: []` on first create; the seed
-  // step below adds Owners in the same pass. `core.account.System` is
-  // the only principal available to a migration.
+  // This is the ONLY creator of the row. The model used to declare it with
+  // `builder.createDoc` as well, but a DOMAIN_SPACE doc declared in the model
+  // never reaches the space table, so that declaration was removed.
+  //
+  // `space: core.space.Space` matches what `createDefaultSpace` writes for
+  // every other plugin's dedicated space; the earlier `core.space.Model` came
+  // from mirroring the model declaration and marked the row as model-owned.
+  // `members: []` on first create; the seed step below adds Owners in the
+  // same pass. `core.account.System` is the only principal a migration has.
   const now = Date.now()
   await client.create<Space>(DOMAIN_SPACE, {
     _id: webhooks.space.Webhooks,
     _class: core.class.Space,
-    space: core.space.Model,
+    space: core.space.Space,
     modifiedBy: core.account.System,
     modifiedOn: now,
     createdBy: core.account.System,

@@ -6,7 +6,13 @@
 // you may not use this file except in compliance with the License. You may
 // obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
 
-import { AccountRole, DOMAIN_SPACE, type AccountUuid, type Space, type WorkspaceMemberInfo } from '@hcengineering/core'
+import core, {
+  AccountRole,
+  DOMAIN_SPACE,
+  type AccountUuid,
+  type Space,
+  type WorkspaceMemberInfo
+} from '@hcengineering/core'
 import { type MigrationClient } from '@hcengineering/model'
 import webhooks, { webhooksId } from '@hcengineering/webhooks'
 import { migrationInternal, webhooksOperation, WebhooksMigrationIncompleteError } from '../migration'
@@ -265,6 +271,12 @@ describe('webhooksOperation.migrate (fresh install)', () => {
     const createdSpaceDoc = createdSpace as Partial<Space>
     expect(createdSpaceDoc).toMatchObject({
       _id: webhooks.space.Webhooks,
+      _class: core.class.Space,
+      // `core.space.Space`, the same home `createDefaultSpace` gives every
+      // other plugin's dedicated space. `core.space.Model` would mark the row
+      // as model-owned; it only ever appeared here because the row shape was
+      // copied from a model declaration that never reached the space table.
+      space: core.space.Space,
       name: 'Webhooks',
       description: 'Dedicated private space for webhook subscriptions',
       private: true,

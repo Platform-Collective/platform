@@ -313,18 +313,15 @@ export function createModel (builder: Builder): void {
   //      PR): a periodic sweep inside the webhooks pod removes
   //      AccountUuids whose role is no longer Owner so a demoted
   //      Owner stops receiving the space's broadcast.
-  builder.createDoc(
-    core.class.Space,
-    core.space.Model,
-    {
-      name: 'Webhooks',
-      description: 'Dedicated private space for webhook subscriptions',
-      private: true,
-      archived: false,
-      members: []
-    },
-    webhooks.space.Webhooks
-  )
+  //
+  // The space ROW itself is not declared here. `core.class.Space` lives in
+  // DOMAIN_SPACE, and `SpaceSecurityMiddleware` loads spaces with
+  // `next.findAll(core.class.Space, {})`, which goes to the DOMAIN_SPACE
+  // adapter and never sees a model doc; nothing in the server reads spaces
+  // out of `modelDb`. A `builder.createDoc` here therefore produced a row
+  // that no runtime code could observe, which is why the migration had to
+  // create the real one. `ensureWebhooksSpaceExists` in `src/migration.ts`
+  // is the single creator (Artyom, Dec 22).
 
   // Workspace Settings navigator entry. Only workspace Owners see
   // it; the permission middleware refuses writes below Owner
