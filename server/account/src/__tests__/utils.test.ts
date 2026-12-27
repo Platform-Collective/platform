@@ -2395,7 +2395,7 @@ describe('account utils', () => {
     })
   })
 
-  describe('getSesUrl', () => {
+  describe('getMailUrl', () => {
     beforeEach(() => {
       ;(getMetadata as jest.Mock).mockImplementation((key) => {
         switch (key) {
@@ -2413,7 +2413,7 @@ describe('account utils', () => {
       ;(getMetadata as jest.Mock).mockReset()
     })
 
-    test('should return SES URL and auth token when configured', () => {
+    test('should return mail URL and auth token when configured', () => {
       const result = getMailUrl()
       expect(result).toEqual({
         mailURL: 'https://ses.example.com',
@@ -2421,10 +2421,12 @@ describe('account utils', () => {
       })
     })
 
-    test('should throw error when SES URL not configured', () => {
-      ;(getMetadata as jest.Mock).mockReturnValue(undefined)
+    test.each([undefined, ''])('should report delivery failure when the mail URL is %s', (mailURL) => {
+      ;(getMetadata as jest.Mock).mockReturnValue(mailURL)
 
-      expect(() => getMailUrl()).toThrow('Please provide email service url')
+      expect(() => getMailUrl()).toThrow(
+        expect.objectContaining({ status: expect.objectContaining({ code: platform.status.MailDeliveryFailed }) })
+      )
     })
   })
 

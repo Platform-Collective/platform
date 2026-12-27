@@ -1750,7 +1750,7 @@ export function getMailUrl (): { mailURL: string, mailAuth: string | undefined }
   const mailURL = getMetadata(accountPlugin.metadata.MAIL_URL)
 
   if (mailURL === undefined || mailURL === '') {
-    throw new Error('Please provide email service url')
+    throw mailDeliveryError()
   }
   const mailAuth = getMetadata(accountPlugin.metadata.MAIL_AUTH_TOKEN)
 
