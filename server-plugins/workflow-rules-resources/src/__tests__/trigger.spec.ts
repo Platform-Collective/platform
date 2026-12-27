@@ -10,9 +10,17 @@
 // authorization gate, and PluginConfiguration kill switch.
 
 import contact from '@hcengineering/contact'
-import core, { AccountRole, TxFactory, type AccountUuid, type PersonId, type Ref } from '@hcengineering/core'
+import core, {
+  AccountRole,
+  SortingOrder,
+  TxFactory,
+  type AccountUuid,
+  type PersonId,
+  type Ref
+} from '@hcengineering/core'
 import { MeasureMetricsContext } from '@hcengineering/measurements'
-import { ApplyTxMiddleware } from '@hcengineering/middleware'
+import { ApplyTxMiddleware, TriggersMiddleware } from '@hcengineering/middleware'
+import { makeRank } from '@hcengineering/rank'
 import task from '@hcengineering/task'
 import tracker, { IssuePriority } from '@hcengineering/tracker'
 import workflowRules, { workflowRulesId } from '@hcengineering/workflow-rules'
@@ -1975,5 +1983,338 @@ describe('auto-create', () => {
       control
     )
     expect(emitted).toHaveLength(1)
+  })
+})
+
+/**
+ * Rev-9: the two findings from Artyom's review of the auto-create PR.
+ *
+ *  1. The emitted create (and, for `parentIssue`, the source update) must be
+ *     built with `createTxCollectionCUD`, because `TriggersMiddleware` reads
+ *     `attachedTo` / `attachedToClass` / `collection` off the TRANSACTION to
+ *     decide whether a parent's collection counter moved. The same fields in
+ *     the document attributes are invisible to it. The review asked for the
+ *     counter to be tested "through the real middleware", so these tests run
+ *     a real `TriggersMiddleware` over the emitted txes and assert on the
+ *     derived txes it produces, with a control case that degrades the tx back
+ *     to the pre-fix shape and shows the counter never moves.
+ *
+ *  2. The rank must be computed in the trigger. `RankMiddleware` sits at
+ *     `pipeline.ts:148` and `TriggersMiddleware` at `pipeline.ts:169`, so a
+ *     `RANK_AUTO` ('') emitted by a trigger is never filled in and the
+ *     counterpart is stuck at the top of every rank-sorted view forever.
+ */
+
+/**
+ * Build a real `TriggersMiddleware` over an in-memory `docs` array.
+ *
+ * `next` owns the array: it serves `findAll` for the parent lookups and
+ * applies `TxCreateDoc` by appending the new row, so a create and the update
+ * that references it can travel in the same batch the way they do in the real
+ * pipeline (`TriggersMiddleware.tx` calls `provideTx` before `processDerived`,
+ * so the row exists by the time the counter logic looks for it).
+ *
+ * `context.derived.tx` is the sink the middleware pushes its derived txes
+ * into; the returned `derived` array is what the assertions read.
+ */
+// Every middleware built here owns a 30-minute cache-clear interval; jest
+// never exits while one is live, so the describe block closes them.
+const openTriggerMws: Any[] = []
+
+async function makeRealTriggersMw (docs: Any[]): Promise<{ mw: Any, ctx: Any, derived: Any[] }> {
+  const ctx: Any = new MeasureMetricsContext('workflow-rules-test', {})
+  ctx.contextData = {
+    removedMap: new Map(),
+    contextCache: new Map(),
+    socialStringsToUsers: new Map(),
+    asyncRequests: [],
+    isAsyncContext: false
+  }
+  const derived: Any[] = []
+
+  const next: Any = {
+    findAll: async (_c: Any, _class: string, query: Any) => {
+      const res = docs.filter((d) => {
+        if (d._class !== _class) return false
+        for (const [k, v] of Object.entries(query)) {
+          if (d[k] !== v) return false
+        }
+        return true
+      })
+      return Object.assign([...res], { total: res.length })
+    },
+    tx: async (_c: Any, txes: Any[]) => {
+      for (const t of txes) {
+        if (t._class === core.class.TxCreateDoc) {
+          docs.push({ _id: t.objectId, _class: t.objectClass, space: t.objectSpace, ...t.attributes })
+        }
+      }
+      return {}
+    },
+    groupBy: async () => new Map(),
+    searchFulltext: async () => ({ docs: [] }),
+    handleBroadcast: async () => {},
+    loadModel: async () => [],
+    domainRequest: async (_c: Any, d: Any) => ({ domain: d, value: null }),
+    closeSession: async () => {},
+    close: async () => {}
+  }
+
+  // Minimal hierarchy: every class is its own base class, nothing is a mixin,
+  // and `subIssues` is the only collection attribute. `isDerived` by equality
+  // keeps `processRemove` / `processMove` out of the way for our tx shapes.
+  const hierarchy: Any = {
+    isDerived: (a: string, b: string) => a === b,
+    getDomain: () => 'tracker',
+    findDomain: () => 'tracker',
+    getBaseClass: (c: string) => c,
+    getClass: (c: string) => ({ _id: c }),
+    findClass: (c: string) => ({ _id: c }),
+    hasMixin: () => false,
+    getClassifierProp: () => undefined,
+    setClassifierProp: () => {},
+    findAttribute: (_c: string, name: string) => (name === 'subIssues' ? {} : undefined),
+    getAllAttributes: () => new Map(),
+    getDescendants: () => [],
+    updateLookupMixin: (_c: string, v: Any) => v
+  }
+
+  const context: Any = {
+    workspace: {},
+    hierarchy,
+    modelDb: { findAllSync: () => [] },
+    branding: null,
+    contextVars: {},
+    storageAdapter: {},
+    lowLevelStorage: {},
+    derived: {
+      tx: async (_c: Any, txes: Any[]) => {
+        derived.push(...txes)
+        return {}
+      }
+    },
+    head: { handleBroadcast: async () => {} }
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mw = await TriggersMiddleware.create(ctx as any, context as any, next as any)
+  openTriggerMws.push(mw)
+  return { mw, ctx, derived }
+}
+
+/** Pick the `$inc` counter txes out of what the middleware derived. */
+function counterTxes (derived: Any[]): Any[] {
+  return derived.filter((t) => t._class === core.class.TxUpdateDoc && t.operations?.$inc !== undefined)
+}
+
+/**
+ * `makeAutoControl` plus generic store semantics for `sort` and `limit`.
+ * `allocateRank` asks for the last issue by rank; the plain fixture store
+ * ignores both options and would hand back an arbitrary row. This adds only
+ * what any real store does, no knowledge of what the query means.
+ */
+function makeRankControl (opts: AutoWorldOptions = {}): any {
+  const control = makeAutoControl(opts)
+  const inner = control.findAll.getMockImplementation()
+  control.findAll.mockImplementation(async (c: unknown, _class: Ref<any>, q: any, o?: any) => {
+    let res: any[] = [...(await inner(c, _class, q, o))]
+    if (o?.sort != null) {
+      const fields = Object.entries<number>(o.sort)
+      res.sort((a, b) => {
+        for (const [field, dir] of fields) {
+          const av = a[field] ?? ''
+          const bv = b[field] ?? ''
+          if (av === bv) continue
+          return (av > bv ? 1 : -1) * (dir === SortingOrder.Descending ? -1 : 1)
+        }
+        return 0
+      })
+    }
+    if (typeof o?.limit === 'number') res = res.slice(0, o.limit)
+    return res
+  })
+  return control
+}
+
+describe('rev-9: collection counter through the real TriggersMiddleware', () => {
+  afterEach(async () => {
+    for (const mw of openTriggerMws.splice(0)) {
+      await mw.close()
+    }
+  })
+
+  it('subIssue create moves the source parent counter', async () => {
+    const source = sourceIssue()
+    const control = makeAutoControl({ issues: [source], rules: [autoRule()] })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create } = unwrapAutoApplyIf(emitted[0])
+
+    // The collection fields must sit on the TRANSACTION, not only in
+    // `create.attributes`. This is the shape `processCollection` reads.
+    expect(create.attachedTo).toBe('issue:a-source')
+    expect(create.attachedToClass).toBe(tracker.class.Issue)
+    expect(create.collection).toBe('subIssues')
+
+    const docs: Any[] = [{ ...source }]
+    const { mw, ctx, derived } = await makeRealTriggersMw(docs)
+    await mw.tx(ctx, [create])
+
+    const counters = counterTxes(derived)
+    expect(counters).toHaveLength(1)
+    expect(counters[0].objectId).toBe('issue:a-source')
+    expect(counters[0].operations.$inc).toEqual({ subIssues: 1 })
+  })
+
+  it('control: collection fields only in attributes leave the counter untouched (pre-fix shape)', async () => {
+    // Rev-8 shipped a bare `createTxCreateDoc`: `attachedTo` lived in the
+    // document attributes, where `processCollection` never looks. Degrade the
+    // emitted tx back to that shape and the parent counter never moves, which
+    // is exactly the bug Artyom flagged.
+    const source = sourceIssue()
+    const control = makeAutoControl({ issues: [source], rules: [autoRule()] })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create } = unwrapAutoApplyIf(emitted[0])
+    const degraded: Any = { ...create }
+    delete degraded.attachedTo
+    delete degraded.attachedToClass
+    delete degraded.collection
+
+    const docs: Any[] = [{ ...source }]
+    const { mw, ctx, derived } = await makeRealTriggersMw(docs)
+    await mw.tx(ctx, [degraded])
+
+    expect(counterTxes(derived)).toHaveLength(0)
+  })
+
+  it('parentIssue source update moves the counter onto the new counterpart', async () => {
+    const source = sourceIssue({ attachedTo: tracker.ids.NoParent })
+    const control = makeAutoControl({ issues: [source], rules: [autoRule({ linkKind: 'parentIssue' })] })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create, update } = unwrapAutoApplyIf(emitted[0])
+
+    // The wrapper names the source's CURRENT parent, the way
+    // `TxOperations.update` does for an AttachedDoc; `updateCollection` bails
+    // out when the tx's `attachedTo` equals `operations.attachedTo`.
+    expect(update.attachedTo).toBe(tracker.ids.NoParent)
+    expect(update.collection).toBe('subIssues')
+    expect(update.operations.attachedTo).toBe(create.objectId)
+
+    const docs: Any[] = [{ ...source }]
+    const { mw, ctx, derived } = await makeRealTriggersMw(docs)
+    // Both txes in one batch: the create lands in the store before the
+    // counter logic looks for the new parent, as in the real pipeline.
+    await mw.tx(ctx, [create, update])
+
+    const counters = counterTxes(derived)
+    // Old side is NoParent and resolves to nothing, so only the +1 survives.
+    expect(counters).toHaveLength(1)
+    expect(counters[0].objectId).toBe(create.objectId)
+    expect(counters[0].operations.$inc).toEqual({ subIssues: 1 })
+  })
+
+  it('control: naming the new parent on both sides of the update emits no counter tx', async () => {
+    // Guard for the first attempt at this fix: wrapping the source update
+    // with `attachedTo: newId` makes `operations.attachedTo === colTx.attachedTo`,
+    // and `updateCollection` returns early. The counter silently never moves.
+    const source = sourceIssue({ attachedTo: tracker.ids.NoParent })
+    const control = makeAutoControl({ issues: [source], rules: [autoRule({ linkKind: 'parentIssue' })] })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create, update } = unwrapAutoApplyIf(emitted[0])
+    const degraded: Any = { ...update, attachedTo: create.objectId }
+
+    const docs: Any[] = [{ ...source }]
+    const { mw, ctx, derived } = await makeRealTriggersMw(docs)
+    await mw.tx(ctx, [create, degraded])
+
+    expect(counterTxes(derived)).toHaveLength(0)
+  })
+})
+
+describe('rev-9: rank is computed in the trigger', () => {
+  it('never emits RANK_AUTO', async () => {
+    const control = makeRankControl({ issues: [sourceIssue()], rules: [autoRule()] })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create } = unwrapAutoApplyIf(emitted[0])
+    // RankMiddleware (pipeline.ts:148) runs BEFORE TriggersMiddleware
+    // (pipeline.ts:169), so an empty rank emitted here is never filled in.
+    expect(typeof create.attributes.rank).toBe('string')
+    expect(create.attributes.rank).not.toBe('')
+  })
+
+  it('first issue in an empty target project gets the middle rank', async () => {
+    const control = makeRankControl({ issues: [sourceIssue()], rules: [autoRule()] })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create } = unwrapAutoApplyIf(emitted[0])
+    expect(create.attributes.rank).toBe(makeRank(undefined, undefined))
+  })
+
+  it('sorts after the last existing issue in the target project', async () => {
+    const r1 = makeRank(undefined, undefined)
+    const r2 = makeRank(r1, undefined)
+    const control = makeRankControl({
+      issues: [
+        sourceIssue(),
+        issue({ _id: 'issue:b-old1', space: PROJ_B, rank: r1 }),
+        issue({ _id: 'issue:b-old2', space: PROJ_B, rank: r2 })
+      ],
+      rules: [autoRule()]
+    })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create } = unwrapAutoApplyIf(emitted[0])
+    // Ranks are compared as plain strings by the store, so this is the same
+    // ordering a rank-sorted query would see.
+    expect(create.attributes.rank > r2).toBe(true)
+    expect(create.attributes.rank).toBe(makeRank(r2, undefined))
+  })
+
+  it('ignores ranks from other projects', async () => {
+    // A high rank in the SOURCE project must not be mistaken for the target
+    // project's last rank. The query is scoped to `rule.linkedProject`.
+    const r1 = makeRank(undefined, undefined)
+    const far = makeRank(makeRank(makeRank(r1, undefined), undefined), undefined)
+    const control = makeRankControl({
+      issues: [sourceIssue({ rank: far }), issue({ _id: 'issue:a-other', space: PROJ_A, rank: far })],
+      rules: [autoRule()]
+    })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create } = unwrapAutoApplyIf(emitted[0])
+    expect(create.attributes.rank).toBe(makeRank(undefined, undefined))
+    expect(create.attributes.rank < far).toBe(true)
+  })
+
+  it('asks the store for the last rank in the target project only', async () => {
+    const control = makeRankControl({ issues: [sourceIssue()], rules: [autoRule()] })
+    await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const rankCall = control.findAll.mock.calls.find(
+      (c: any[]) => c[1] === tracker.class.Issue && c[3]?.sort?.rank !== undefined
+    )
+    expect(rankCall).toBeDefined()
+    expect(rankCall[2]).toEqual({ space: PROJ_B })
+    expect(rankCall[3].sort).toEqual({ rank: SortingOrder.Descending })
+    expect(rankCall[3].limit).toBe(1)
+  })
+
+  it('falls back to a first-in-space rank when the last rank is unparsable', async () => {
+    // One corrupt row must not take the whole transaction down with it.
+    const control = makeRankControl({
+      issues: [sourceIssue(), issue({ _id: 'issue:b-corrupt', space: PROJ_B, rank: 'not-a-lexorank' })],
+      rules: [autoRule()]
+    })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    expect(emitted).toHaveLength(1)
+    const { create } = unwrapAutoApplyIf(emitted[0])
+    expect(create.attributes.rank).toBe(makeRank(undefined, undefined))
+    expect(control.ctx.warn).toHaveBeenCalledWith(expect.stringContaining('unparsable last rank'), expect.any(Object))
+  })
+
+  it('treats an empty stored rank as no rank at all', async () => {
+    // A row still carrying RANK_AUTO must not be parsed as a predecessor.
+    const control = makeRankControl({
+      issues: [sourceIssue(), issue({ _id: 'issue:b-auto', space: PROJ_B, rank: '' })],
+      rules: [autoRule()]
+    })
+    const emitted = await rawEmit([updateTx(S.inProgress, { objectId: 'issue:a-source' })], control)
+    const { create } = unwrapAutoApplyIf(emitted[0])
+    expect(create.attributes.rank).toBe(makeRank(undefined, undefined))
   })
 })

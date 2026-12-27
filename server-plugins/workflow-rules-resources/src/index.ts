@@ -11,12 +11,14 @@ import core, {
   AccountRole,
   generateId,
   roleOrder,
+  SortingOrder,
   systemAccountUuid,
   type AccountUuid,
   type Data,
   type DocumentClassQuery,
   type Doc,
   type PersonId,
+  type Rank,
   type Ref,
   type Space,
   type Tx,
@@ -25,6 +27,7 @@ import core, {
   type TxResult,
   type TxUpdateDoc
 } from '@hcengineering/core'
+import { makeRank } from '@hcengineering/rank'
 import type { TriggerControl } from '@hcengineering/server-core'
 import task, { type ProjectType, type TaskType } from '@hcengineering/task'
 import tracker, {
@@ -860,6 +863,48 @@ export async function resolveInheritedFields (
 }
 
 /**
+ * Allocate the rank for an issue this trigger is about to create in `space`.
+ *
+ * `RankMiddleware` normally fills a `RANK_AUTO` (`''`) rank, but it sits at
+ * position 148 of the server pipeline while `TriggersMiddleware` sits at 169,
+ * so transactions emitted *by* a trigger enter the pipeline after the rank
+ * middleware has already run and would keep an empty rank forever. Mirror what
+ * `RankMiddleware.setRank` does for the default `pos: 'end'` case: take the
+ * current last rank in the space and append after it.
+ *
+ * Fails open to `makeRank(undefined, undefined)` (a first-in-space rank) when
+ * the lookup returns nothing, which is correct for an empty project.
+ *
+ * @public
+ */
+export async function allocateRank (control: TriggerControl, space: Ref<Project>): Promise<Rank> {
+  // limit: 1 is correct here: this is "the last document by rank", not an
+  // at-most-one invariant, so it is outside the limit:1 rule of thumb.
+  const last = await control.findAll(
+    control.ctx,
+    tracker.class.Issue,
+    { space },
+    { sort: { rank: SortingOrder.Descending }, projection: { rank: 1 }, limit: 1 }
+  )
+  const lastRank = last.length > 0 ? last[0].rank : undefined
+  const prev = typeof lastRank === 'string' && lastRank.trim().length > 0 ? lastRank : undefined
+  try {
+    return makeRank(prev, undefined)
+  } catch (err: any) {
+    // `makeRank` throws on a rank it cannot parse. A single corrupt row in
+    // the project must not kill the whole transaction, so fall back to a
+    // first-in-space rank: the counterpart may sort in the wrong place, but
+    // it is created and remains draggable.
+    control.ctx.warn('workflow-rules: unparsable last rank, falling back to a first-in-space rank', {
+      space,
+      lastRank,
+      err: err?.message
+    })
+    return makeRank(undefined, undefined)
+  }
+}
+
+/**
  * Emit the tx sequence that creates a counterpart under `rule.autoCreate`
  * for a source issue whose status just entered one of `triggerStatuses`.
  *
@@ -975,7 +1020,7 @@ export async function tryEmitAutoCreate (
   // linkKind-specific preconditions and attachment shape.
   let attachedTo: Ref<Issue>
   let counterpartParents: IssueParentInfo[] = []
-  let sourceUpdateTx: TxUpdateDoc<Issue> | undefined
+  let sourceUpdateTx: TxCUD<Doc> | undefined
   const newId = generateId<Issue>()
   if (rule.linkKind === 'subIssue') {
     attachedTo = source._id
@@ -1040,7 +1085,7 @@ export async function tryEmitAutoCreate (
       },
       ...(Array.isArray(source.parents) ? source.parents : [])
     ]
-    sourceUpdateTx = control.txFactory.createTxUpdateDoc(
+    const innerSourceUpdateTx = control.txFactory.createTxUpdateDoc(
       tracker.class.Issue,
       source.space,
       source._id,
@@ -1054,12 +1099,37 @@ export async function tryEmitAutoCreate (
       sourceTx.modifiedOn,
       sourceTx.modifiedBy
     )
+    // Same counter problem as the create: the source becomes a child of the
+    // new counterpart, so the counterpart's `subIssues` must be incremented,
+    // and that only happens when the collection fields sit on the tx itself.
+    //
+    // The wrapper carries the source's CURRENT parent, not the new one, the
+    // way `TxOperations.update` does for an AttachedDoc. `updateCollection`
+    // bails out when `operations.attachedTo` equals the tx's `attachedTo`,
+    // so naming the new parent on both sides would emit no counter tx at
+    // all. With the old parent here it emits -1 on the old parent and +1 on
+    // the counterpart. The parentIssue precondition already refuses when the
+    // source has a real parent, so the old side is `NoParent` and resolves
+    // to nothing: only the +1 survives.
+    sourceUpdateTx = control.txFactory.createTxCollectionCUD(
+      typeof source.attachedToClass === 'string' ? source.attachedToClass : tracker.class.Issue,
+      source.attachedTo ?? tracker.ids.NoParent,
+      source.space,
+      typeof source.collection === 'string' && source.collection.length > 0 ? source.collection : 'subIssues',
+      innerSourceUpdateTx,
+      sourceTx.modifiedOn,
+      sourceTx.modifiedBy
+    )
     // Mark the source update as derived (invariant: every tx we emit is
     // DerivedTx). The source update here does not change status, so the
     // cascade guard would not fire anyway; the mark keeps the invariant
     // visible.
     ;(sourceUpdateTx as unknown as { space: unknown }).space = core.space.DerivedTx
   }
+
+  // Rank must be computed here: RankMiddleware runs before TriggersMiddleware,
+  // so a RANK_AUTO ('') on a trigger-emitted tx is never filled in.
+  const rank = await allocateRank(control, rule.linkedProject)
 
   const attrs: Data<Issue> = {
     attachedTo,
@@ -1084,10 +1154,10 @@ export async function tryEmitAutoCreate (
     kind: taskType._id,
     number,
     identifier,
-    rank: ''
+    rank
   }
 
-  const createTx = control.txFactory.createTxCreateDoc<Issue>(
+  const innerCreateTx = control.txFactory.createTxCreateDoc<Issue>(
     tracker.class.Issue,
     rule.linkedProject,
     attrs,
@@ -1095,6 +1165,24 @@ export async function tryEmitAutoCreate (
     sourceTx.modifiedOn,
     sourceTx.modifiedBy
   )
+  // `TriggersMiddleware` counts a collection change only when `attachedTo`,
+  // `attachedToClass` and `collection` are on the TRANSACTION, not merely in
+  // the document attributes. Without the collection wrapper the parent's
+  // `subIssues` counter is never incremented. Only wrap when there really is
+  // a parent: for `parentIssue` the counterpart IS the parent, so it attaches
+  // to NoParent and there is no counter to move.
+  const createTx: TxCUD<Doc> =
+    attachedTo !== tracker.ids.NoParent
+      ? control.txFactory.createTxCollectionCUD(
+          tracker.class.Issue,
+          attachedTo,
+          rule.linkedProject,
+          'subIssues',
+          innerCreateTx,
+          sourceTx.modifiedOn,
+          sourceTx.modifiedBy
+        )
+      : innerCreateTx
   // Mark the create as derived explicitly (txFactory is already in derived
   // mode in the server path, but keep the invariant visible to readers).
   ;(createTx as unknown as { space: unknown }).space = core.space.DerivedTx

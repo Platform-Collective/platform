@@ -35998,6 +35998,9 @@ importers:
       '@hcengineering/platform':
         specifier: workspace:^0.7.20
         version: link:../../foundations/core/packages/platform
+      '@hcengineering/rank':
+        specifier: workspace:^0.7.18
+        version: link:../../foundations/core/packages/rank
       '@hcengineering/server-core':
         specifier: workspace:^0.7.19
         version: link:../../foundations/server/packages/core
