@@ -31,6 +31,7 @@
 
     if (selected.space !== value.space) {
       update.space = selected.space
+      update.attachedTo = selected.space
     }
 
     if (selectedKind !== value.kind) update.kind = selectedKind

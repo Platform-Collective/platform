@@ -31,6 +31,7 @@ const source = {
   title: 'Source card',
   kind: 'source-type',
   space: 'source-board',
+  attachedTo: 'source-board',
   status: 'source-list',
   rank: 'a',
   labels: 1
@@ -220,8 +221,12 @@ it.each(['CopyCard', 'MoveCard'] as const)('uses the destination workflow for %s
   if (action === 'CopyCard') {
     expect(client.addCollection).toHaveBeenCalledWith('Card', 'target-board', 'target-board', 'Board', 'cards', workflow, 'new-card')
   } else {
-    expect(client.update).toHaveBeenCalledWith(source, expect.objectContaining({ space: 'target-board' }))
-    expect(client.update).toHaveBeenCalledWith(source, workflow)
+    expect(client.update).toHaveBeenCalledWith(source, {
+      space: 'target-board',
+      attachedTo: 'target-board',
+      kind: 'target-type',
+      status: 'first-list'
+    })
   }
 })
 
