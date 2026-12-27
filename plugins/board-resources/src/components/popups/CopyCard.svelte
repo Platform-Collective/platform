@@ -5,6 +5,7 @@
   import { getResource, OK, Resource, Status } from '@hcengineering/platform'
   import { Card as Popup, getClient } from '@hcengineering/presentation'
   import { Card } from '@hcengineering/board'
+  import tags from '@hcengineering/tags'
   import view from '@hcengineering/view'
   import board from '../../plugin'
   import SpaceSelect from '../selectors/SpaceSelect.svelte'
@@ -30,6 +31,7 @@
     if (selectedStatus === undefined) return
 
     const newCardId = generateId<Card>()
+    const labels = await client.findAll(tags.class.TagReference, { attachedTo: value._id, collection: 'labels' })
 
     const sequence = await client.findOne(core.class.Sequence, { attachedTo: board.class.Card })
     if (sequence === undefined) {
@@ -50,12 +52,12 @@
       description: '',
       members: [],
       location: '',
-      labels: value.labels,
       startDate: value.startDate,
       dueDate: value.dueDate
     }
 
-    await client.addCollection(
+    const operations = client.apply(newCardId)
+    await operations.addCollection(
       board.class.Card,
       selected.space,
       selected.space,
@@ -64,6 +66,15 @@
       copy,
       newCardId
     )
+    for (const { title, color, tag } of labels) {
+      await operations.addCollection(tags.class.TagReference, selected.space, newCardId, board.class.Card, 'labels', {
+        title,
+        color,
+        tag
+      })
+    }
+    const result = await operations.commit()
+    if (!result.result) throw new Error('Could not copy card')
     dispatch('close')
   }
 
