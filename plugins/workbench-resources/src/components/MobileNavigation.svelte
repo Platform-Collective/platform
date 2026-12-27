@@ -13,6 +13,9 @@
   export let unread: boolean
   export let moreOpen: boolean
   export let hidden: boolean
+  export let concealed = false
+
+  let navigationHeight = 56
 
   const dispatch = createEventDispatcher<{ more: MouseEvent, search: MouseEvent }>()
 
@@ -23,7 +26,15 @@
   $: moreActive = moreOpen || (activeAlias !== issues?.alias && activeAlias !== inbox?.alias)
 </script>
 
-<nav aria-label={navigationLabel} {hidden}>
+<nav
+  aria-label={navigationLabel}
+  {hidden}
+  class:concealed
+  aria-hidden={concealed || undefined}
+  inert={concealed}
+  bind:offsetHeight={navigationHeight}
+  style:--navigation-height={`${navigationHeight}px`}
+>
   {#each [issues, inbox] as app, index (index)}
     {#if app !== undefined}
       <a
@@ -56,12 +67,26 @@
 
 <style lang="scss">
   nav {
+    transition: margin-bottom 0.2s ease-out;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     flex-shrink: 0;
     width: 100%;
     border-top: 1px solid var(--global-ui-BorderColor);
     background: var(--global-surface-01-BackgroundColor);
+  }
+  nav.concealed {
+    margin-bottom: calc(-1 * var(--navigation-height, 56px));
+    visibility: hidden;
+    transition:
+      margin-bottom 0.2s ease-out,
+      visibility 0s 0.2s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    nav,
+    nav.concealed {
+      transition: none;
+    }
   }
   nav[hidden] {
     display: none;

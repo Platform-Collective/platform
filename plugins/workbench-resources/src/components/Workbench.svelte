@@ -72,6 +72,7 @@
     mainSeparators,
     navigate,
     PanelInstance,
+    panelstore,
     Popup,
     PopupAlignment,
     PopupPosAlignment,
@@ -132,7 +133,7 @@
   import NavigatorContent from './NavigatorContent.svelte'
   import MobileMore from './MobileMore.svelte'
   import MobileNavigation from './MobileNavigation.svelte'
-  import { isCompactLayout, compactChromeHeld } from '../compact-chrome'
+  import { compactChromeHeld, createScrollChrome, isCompactLayout } from '../compact-chrome'
   import SelectWorkspaceMenu from './SelectWorkspaceMenu.svelte'
   import SpaceView from './SpaceView.svelte'
   import TopMenu from './icons/TopMenu.svelte'
@@ -196,6 +197,101 @@
   let editorPointer: number | undefined
   let morePopupId: string | undefined
   $: moreOpen = morePopupId !== undefined && $popupstore.some(({ id }) => id === morePopupId)
+
+  let panelRoot: HTMLElement
+  let compactHeaderHeight = 44
+  let chromeScrolledAway = false
+  const scrollChrome = createScrollChrome({
+    onChange: (hidden) => {
+      chromeScrolledAway = hidden
+    }
+  })
+  $: chromeHidden = mobileAdaptive && ($compactChromeHeld || chromeScrolledAway)
+  $: if (!mobileAdaptive || $popupstore.length > 0) scrollChrome.reset()
+
+  onMount(() => {
+    let gesture: { target: Element, direction: -1 | 1, time: number } | undefined
+    let touch: { x: number, y: number } | undefined
+    const intents = ['touchstart', 'touchmove', 'wheel', 'keydown'] as const
+
+    function isContent(target: EventTarget | null): target is Element {
+      return (
+        target instanceof Element &&
+        target.closest('.popup') === null &&
+        (contentPanel?.contains(target) || ($panelstore.panel?.element === 'content' && panelRoot?.contains(target)))
+      )
+    }
+
+    function canScrollChrome(): boolean {
+      const focusedControl =
+        document.activeElement?.matches('.compact-header :focus-visible, .compact-shell > nav :focus-visible') === true
+      // Keep the header in place for the whole focus session, including keyboard viewport resizes.
+      return mobileAdaptive && !inputFocused && !focusedControl && !$compactChromeHeld && $popupstore.length === 0
+    }
+
+    function onUserScroll(event: Event): void {
+      const target = event.target
+      if (event.type === 'touchstart') {
+        gesture = undefined
+        touch = undefined
+      }
+      if (!canScrollChrome() || !isContent(target)) return
+      let direction: -1 | 1
+      if (event instanceof WheelEvent) {
+        if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+        direction = event.deltaY > 0 ? 1 : -1
+      } else if (event.type === 'touchstart' || event.type === 'touchmove') {
+        const previous = touch
+        const { touches } = event as TouchEvent
+        const point = touches.length === 1 ? touches[0] : undefined
+        touch = point === undefined ? undefined : { x: point.clientX, y: point.clientY }
+        if (touch === undefined || previous === undefined) return
+        const deltaY = previous.y - touch.y
+        if (Math.abs(deltaY) <= Math.abs(touch.x - previous.x)) return
+        direction = deltaY > 0 ? 1 : -1
+      } else if (event instanceof KeyboardEvent && !event.defaultPrevented) {
+        if (['ArrowDown', 'PageDown', 'End'].includes(event.key)) direction = 1
+        else if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) direction = -1
+        else if (event.key === ' ') direction = event.shiftKey ? -1 : 1
+        else return
+      } else {
+        return
+      }
+
+      gesture = { target, direction, time: performance.now() }
+      if (direction === -1) scrollChrome.onReverseIntent(target)
+    }
+
+    function onScroll(event: Event): void {
+      const target = event.target
+      if (!mobileAdaptive || !isContent(target)) return
+      const activeGesture =
+        canScrollChrome() &&
+        gesture !== undefined &&
+        target.contains(gesture.target) &&
+        performance.now() - gesture.time <= 1000
+          ? gesture.direction
+          : 0
+      scrollChrome.onScroll(target, activeGesture)
+    }
+
+    for (const name of intents) {
+      document.addEventListener(name, onUserScroll, { capture: true, passive: true })
+    }
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    const unsubscribe = location.subscribe(() => {
+      gesture = undefined
+      touch = undefined
+      scrollChrome.reset()
+    })
+    return (): void => {
+      for (const name of intents) {
+        document.removeEventListener(name, onUserScroll, true)
+      }
+      document.removeEventListener('scroll', onScroll, true)
+      unsubscribe()
+    }
+  })
 
   const compactInbox = client
     .getModel()
@@ -1131,9 +1227,20 @@
       <path d="M15.8,17.5h1.8v-0.4C17,17.4,16.4,17.5,15.8,17.5z" />
     </clipPath>
   </svg>
-  <div class="workbench-container apps-{$deviceInfo.navigator.direction}" class:compact-shell={mobileAdaptive}>
+  <div
+    class="workbench-container apps-{$deviceInfo.navigator.direction}"
+    class:compact-shell={mobileAdaptive}
+    class:chrome-hidden={chromeHidden}
+    class:chrome-held={$compactChromeHeld}
+    style:--compact-header-height={`${compactHeaderHeight}px`}
+  >
     {#if mobileAdaptive}
-      <header class="compact-header">
+      <header
+        class="compact-header"
+        bind:offsetHeight={compactHeaderHeight}
+        aria-hidden={chromeHidden || undefined}
+        inert={chromeHidden}
+      >
         {#if currentApplication !== undefined && currentAppAlias !== activeInboxId}
           {@const menuLabel =
             navigatorModel === undefined && $deviceInfo.navigator.visible
@@ -1401,6 +1508,7 @@
         activeAlias={currentAppAlias ?? ''}
         unread={hasInboxNotifications || (isCommunicationEnabled && hasNewInboxNotifications)}
         {moreOpen}
+        concealed={chromeScrolledAway}
         hidden={inputFocused || editorPointer !== undefined || $compactChromeHeld}
         on:more={(event) => showMore(event.detail)}
         on:search={(event) => showSearch(event.detail)}
@@ -1410,11 +1518,13 @@
   <Dock />
   <div bind:this={cover} class="cover" />
   <TooltipInstance />
-  <PanelInstance bind:this={panelInstance} contentPanel={elementPanel} readonly={$printModeStore}>
-    <svelte:fragment slot="panel-header">
-      <ActionContext context={{ mode: 'panel' }} />
-    </svelte:fragment>
-  </PanelInstance>
+  <div class="workbench-panel" bind:this={panelRoot}>
+    <PanelInstance bind:this={panelInstance} contentPanel={elementPanel} readonly={$printModeStore}>
+      <svelte:fragment slot="panel-header">
+        <ActionContext context={{ mode: 'panel' }} />
+      </svelte:fragment>
+    </PanelInstance>
+  </div>
   <Popup bind:this={popupInstance} contentPanel={elementPanel}>
     <svelte:fragment slot="popup-header">
       <ActionContext context={{ mode: 'popup' }} />
@@ -1447,13 +1557,33 @@
       min-width: 0 !important;
     }
   }
+  .workbench-panel {
+    display: contents;
+  }
   .compact-header {
     display: flex;
+    transition: margin-top 0.2s ease-out;
     align-items: center;
     flex-shrink: 0;
     min-height: 44px;
     padding: 0 8px;
     background: var(--global-surface-01-BackgroundColor);
+  }
+  .chrome-hidden > .compact-header {
+    margin-top: calc(-1 * var(--compact-header-height, 44px));
+    visibility: hidden;
+    transition:
+      margin-top 0.2s ease-out,
+      visibility 0s 0.2s;
+  }
+  .chrome-held > .compact-header {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .compact-header,
+    .chrome-hidden > .compact-header {
+      transition: none;
+    }
   }
   .compact-title {
     flex: 1;
@@ -1649,7 +1779,7 @@
   }
 
   @media print {
-    .workbench-container:has(~ .panel-instance) {
+    .workbench-container:has(~ .workbench-panel > :global(.panel-instance)) {
       display: none;
     }
   }

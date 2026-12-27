@@ -54,3 +54,13 @@ describe('Workbench navigator cover', () => {
     expect(declarations(body ?? '')).toMatchObject({ position: 'fixed' })
   })
 })
+
+describe('Workbench compact header layout', () => {
+  it('gives its space back to the content when compact chrome is hidden', () => {
+    const body = ruleBody(css, '.chrome-hidden > .compact-header')
+    expect(declarations(body ?? '')).toMatchObject({
+      'margin-top': 'calc(-1 * var(--compact-header-height, 44px))',
+      visibility: 'hidden'
+    })
+  })
+})
