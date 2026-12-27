@@ -24,7 +24,9 @@
 
   function setOptions(options: Status[], language: string): void {
     const current = object.space === space ? options.find(({ _id }) => _id === object.status) : undefined
-    selected = current?._id ?? options[0]?._id
+    if (!options.some(({ _id }) => _id === selected)) {
+      selected = current?._id ?? options[0]?._id
+    }
     const items = options.map(({ _id, name }) => ({ id: _id, label: name }))
     states = items
     if (current !== undefined) {
