@@ -37,7 +37,7 @@
 
 <div class="flex-row-center">
   <span>{displayName}</span>
-  {#if spaceName.trim().length > 0}
+  {#if spaceName?.trim()}
     <span class="p-1">·</span>
     <span class="text-sm">{spaceName}</span>
   {/if}
