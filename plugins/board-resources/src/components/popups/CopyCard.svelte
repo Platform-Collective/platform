@@ -16,7 +16,7 @@
   const client = getClient()
 
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: undefined }>()
 
   let inputRef: TextArea
   let title = value.title

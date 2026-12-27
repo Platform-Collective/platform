@@ -75,7 +75,18 @@ function store<T> (value: T): { subscribe: (run: (value: T) => void) => () => vo
   }
 }
 
-async function setup (destination: string, kind: string | undefined) {
+interface Fixture {
+  client: {
+    findOne: jest.Mock
+    update: jest.Mock
+    addCollection: jest.Mock<Promise<string>, unknown[]>
+  }
+  dispatch: jest.Mock
+  renderPopup: (name: 'CopyCard' | 'MoveCard') => Promise<RenderProps>
+  renderSelector: (selected: string) => Promise<RenderProps>
+}
+
+function setup (destination: string, kind: string | undefined): Fixture {
   const client = {
     getHierarchy: () => ({ getClass: () => ({}), as: () => undefined }),
     findOne: jest.fn(async () => sequence),
@@ -107,8 +118,8 @@ async function setup (destination: string, kind: string | undefined) {
     '@hcengineering/presentation': {
       getClient: () => ({ ...client, apply }),
       createQuery: () => ({
-        query: (_class: string, _filter: object, callback: (result: object[]) => void) => {
-          callback([{ type: 'workflow' }])
+        query: (_class: string, _filter: object, publish: (result: object[]) => void) => {
+          publish([{ type: 'workflow' }])
         }
       }),
       Card: emptyComponent
@@ -177,7 +188,7 @@ async function setup (destination: string, kind: string | undefined) {
 }
 
 it('creates a card with a new identifier and copies its label reference', async () => {
-  const { client, dispatch, renderPopup } = await setup(source.space, source.kind)
+  const { client, dispatch, renderPopup } = setup(source.space, source.kind)
   const { okAction } = await renderPopup('CopyCard')
   if (okAction === undefined) throw new Error('Copy card action was not rendered')
 
@@ -199,7 +210,7 @@ it('creates a card with a new identifier and copies its label reference', async 
 })
 
 it.each(['CopyCard', 'MoveCard'] as const)('uses the destination workflow for %s', async (action) => {
-  const { client, renderPopup } = await setup('target-board', 'target-type')
+  const { client, renderPopup } = setup('target-board', 'target-type')
   const { canSave, okAction } = await renderPopup(action)
   expect(canSave).toBe(true)
   if (okAction === undefined) throw new Error('Card action was not rendered')
@@ -215,7 +226,7 @@ it.each(['CopyCard', 'MoveCard'] as const)('uses the destination workflow for %s
 })
 
 it.each(['CopyCard', 'MoveCard'] as const)('blocks %s if no destination card type matches', async (action) => {
-  const { client, renderPopup } = await setup('target-board', undefined)
+  const { client, renderPopup } = setup('target-board', undefined)
   const { canSave, okAction } = await renderPopup(action)
   expect(canSave).toBe(false)
   await okAction?.()
@@ -224,7 +235,7 @@ it.each(['CopyCard', 'MoveCard'] as const)('blocks %s if no destination card typ
 })
 
 it('preserves the selected list when rebuilding the available options', async () => {
-  const { renderSelector } = await setup('target-board', 'target-type')
+  const { renderSelector } = setup('target-board', 'target-type')
   expect((await renderSelector('second-list')).selected).toBe('second-list')
   expect((await renderSelector('removed-list')).selected).toBe('first-list')
 })

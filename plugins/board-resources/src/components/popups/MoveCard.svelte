@@ -15,7 +15,7 @@
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: undefined }>()
   let status: Status = OK
   let selectedStatus: Card['status'] | undefined = value.status
   let selectedKind: Card['kind'] | undefined
