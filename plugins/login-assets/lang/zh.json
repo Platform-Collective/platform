@@ -34,6 +34,8 @@
     "Copied": "已复制",
     "Close": "关闭",
     "InviteDescription": "分享此链接以邀请其他用户",
+    "InvitationNotSent": "邀请未发送",
+    "InvitationEmailFailed": "联系人已添加，但邀请邮件未能发送。",
     "WantAnotherWorkspace": "想要创建另一个工作区？",
     "ChangeAccount": "更换账户",
     "NotSeeingWorkspace": "没有看到你的工作区？",

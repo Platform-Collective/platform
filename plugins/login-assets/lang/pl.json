@@ -39,6 +39,8 @@
     "Copied": "Skopiowane",
     "Close": "Zamknij",
     "InviteDescription": "Udostępnij ten link, aby zaprosić innych użytkowników",
+    "InvitationNotSent": "Zaproszenie nie zostało wysłane",
+    "InvitationEmailFailed": "Osoba została dodana, ale nie udało się wysłać wiadomości e-mail z zaproszeniem.",
     "WantAnotherWorkspace": "Chcesz utworzyć inną przestrzeń roboczą?",
     "ChangeAccount": "Zmień konto",
     "NotSeeingWorkspace": "Nie widzisz swojej przestrzeni roboczej?",

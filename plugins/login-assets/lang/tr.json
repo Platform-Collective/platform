@@ -37,6 +37,8 @@
     "Copied": "Kopyalandı",
     "Close": "Kapat",
     "InviteDescription": "Diğer kullanıcıları davet etmek için bu bağlantıyı paylaşın",
+    "InvitationNotSent": "Davet gönderilmedi",
+    "InvitationEmailFailed": "Kişi eklendi ancak davet e-postası gönderilemedi.",
     "WantAnotherWorkspace": "Başka bir çalışma alanı oluşturmak ister misiniz?",
     "ChangeAccount": "Hesabı değiştir",
     "NotSeeingWorkspace": "Çalışma alanınızı görmüyor musunuz?",

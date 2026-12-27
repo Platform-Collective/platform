@@ -39,6 +39,8 @@
         "Copied": "복사됨",
         "Close": "닫기",
         "InviteDescription": "이 링크를 공유해 다른 사용자를 초대하세요",
+        "InvitationNotSent": "초대를 보내지 못했습니다",
+        "InvitationEmailFailed": "연락처는 추가되었지만 초대 이메일을 보내지 못했습니다.",
         "WantAnotherWorkspace": "다른 워크스페이스를 만드시겠습니까?",
         "ChangeAccount": "계정 변경",
         "NotSeeingWorkspace": "워크스페이스가 보이지 않나요?",

@@ -27,6 +27,8 @@
     "Copied": "コピーしました",
     "Close": "閉じる",
     "InviteDescription": "他のユーザーを招待するには、このリンクを共有してください",
+    "InvitationNotSent": "招待を送信できませんでした",
+    "InvitationEmailFailed": "連絡先は追加されましたが、招待メールは送信できませんでした。",
     "WantAnotherWorkspace": "別のワークスペースを作成しますか？",
     "ChangeAccount": "アカウントを変更",
     "NotSeeingWorkspace": "ワークスペースが見つかりませんか？",

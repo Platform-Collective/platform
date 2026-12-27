@@ -43,6 +43,8 @@ export default mergeIds(loginId, login, {
     Copied: '' as IntlString,
     Close: '' as IntlString,
     InviteDescription: '' as IntlString,
+    InvitationNotSent: '' as IntlString,
+    InvitationEmailFailed: '' as IntlString,
     WantAnotherWorkspace: '' as IntlString,
     NotSeeingWorkspace: '' as IntlString,
     ChangeAccount: '' as IntlString,

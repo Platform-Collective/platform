@@ -84,7 +84,11 @@ test.describe('contact tests', () => {
     await contractPage.clickCreateButton()
     await contractPage.waitForFormAntiCardDetached()
     const mailWarning = page.locator('.msgbox-container')
-    await expect(mailWarning.locator('.message')).toHaveText('The email could not be sent right now.')
+    await expect(mailWarning.getByText('Invitation not sent', { exact: true })).toBeVisible()
+    await expect(mailWarning.locator('.message')).toHaveText(
+      'The person was added, but the invitation email could not be sent.'
+    )
+    await expect(mailWarning.getByRole('button')).toHaveCount(1)
     await mailWarning.getByRole('button', { name: 'Ok', exact: true }).click()
     await contractPage.kickEmployee(first, last)
     // After kick, employee is inactive and hidden by default. Toggle off to see it.

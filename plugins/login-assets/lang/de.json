@@ -37,6 +37,8 @@
     "Copied": "Kopiert",
     "Close": "Schließen",
     "InviteDescription": "Teilen Sie diesen Link, um andere Benutzer einzuladen",
+    "InvitationNotSent": "Einladung nicht gesendet",
+    "InvitationEmailFailed": "Die Person wurde hinzugefügt, aber die Einladungs-E-Mail konnte nicht gesendet werden.",
     "WantAnotherWorkspace": "Möchten Sie einen weiteren Arbeitsbereich erstellen?",
     "ChangeAccount": "Konto wechseln",
     "NotSeeingWorkspace": "Sehen Sie Ihren Arbeitsbereich nicht?",

@@ -39,6 +39,8 @@
     "Copied": "Copied",
     "Close": "Close",
     "InviteDescription": "Share this link to invite other users",
+    "InvitationNotSent": "Invitation not sent",
+    "InvitationEmailFailed": "The person was added, but the invitation email could not be sent.",
     "WantAnotherWorkspace": "Want to create another workspace?",
     "ChangeAccount": "Change account",
     "NotSeeingWorkspace": "Not seeing your workspace?",

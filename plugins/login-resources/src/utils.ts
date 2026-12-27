@@ -821,7 +821,12 @@ export async function sendInvite (email: string, role: AccountRole): Promise<voi
   } catch (e) {
     const { code, params } =
       e instanceof PlatformError ? e.status : { code: platform.status.MailDeliveryFailed, params: {} }
-    showPopup(MessageBox, { label: platform.status.MailDeliveryFailed, message: code, params })
+    showPopup(MessageBox, {
+      label: login.string.InvitationNotSent,
+      message: code === platform.status.MailDeliveryFailed ? login.string.InvitationEmailFailed : code,
+      params,
+      canSubmit: false
+    })
   }
 }
 

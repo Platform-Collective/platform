@@ -37,6 +37,8 @@
     "Copied": "Zkopírováno",
     "Close": "Zavřít",
     "InviteDescription": "Sdílejte tento odkaz pro pozvání dalších uživatelů",
+    "InvitationNotSent": "Pozvánka nebyla odeslána",
+    "InvitationEmailFailed": "Osoba byla přidána, ale e-mail s pozvánkou se nepodařilo odeslat.",
     "WantAnotherWorkspace": "Chcete vytvořit další pracovní prostor?",
     "ChangeAccount": "Změnit účet",
     "NotSeeingWorkspace": "Nevidíte svůj pracovní prostor?",
