@@ -62,15 +62,7 @@
     }
 
     const operations = client.apply(newCardId)
-    await operations.addCollection(
-      board.class.Card,
-      space,
-      space,
-      board.class.Board,
-      'cards',
-      copy,
-      newCardId
-    )
+    await operations.addCollection(board.class.Card, space, space, board.class.Board, 'cards', copy, newCardId)
     for (const { title, color, tag } of labels) {
       await operations.addCollection(tags.class.TagReference, space, newCardId, board.class.Card, 'labels', {
         title,

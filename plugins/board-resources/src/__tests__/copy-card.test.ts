@@ -43,7 +43,10 @@ const lists = [
   { _id: 'second-list', name: 'Second list' }
 ]
 
-async function compileComponent (filename: string, dependencies: Record<string, unknown>): Promise<{ $$render: Render }> {
+async function compileComponent (
+  filename: string,
+  dependencies: Record<string, unknown>
+): Promise<{ $$render: Render }> {
   const processed = await preprocess(readFileSync(filename, 'utf8'), {
     script: ({ content }) => ({
       code: transpileModule(content, {
@@ -108,8 +111,10 @@ function setup (destination: string, kind: string | undefined): Fixture {
   const dependencies: Record<string, unknown> = {
     'svelte/internal': {
       add_styles: () => '',
-      subscribe: (store: { subscribe: (callback: (value: unknown) => void) => () => void }, callback: (value: unknown) => void) =>
-        store.subscribe(callback),
+      subscribe: (
+        store: { subscribe: (callback: (value: unknown) => void) => () => void },
+        callback: (value: unknown) => void
+      ) => store.subscribe(callback),
       validate_component: (component: unknown) => component,
       create_ssr_component: (render: Render) => ({ $$render: render })
     },
@@ -219,7 +224,15 @@ it.each(['CopyCard', 'MoveCard'] as const)('uses the destination workflow for %s
   await okAction()
   const workflow = expect.objectContaining({ kind: 'target-type', status: 'first-list' })
   if (action === 'CopyCard') {
-    expect(client.addCollection).toHaveBeenCalledWith('Card', 'target-board', 'target-board', 'Board', 'cards', workflow, 'new-card')
+    expect(client.addCollection).toHaveBeenCalledWith(
+      'Card',
+      'target-board',
+      'target-board',
+      'Board',
+      'cards',
+      workflow,
+      'new-card'
+    )
   } else {
     expect(client.update).toHaveBeenCalledWith(source, {
       space: 'target-board',
