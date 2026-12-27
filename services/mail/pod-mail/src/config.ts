@@ -42,7 +42,6 @@ export interface SmtpConfig {
   Username: string | undefined
   Password: string | undefined
   TlsMode: TlsOptions
-  DebugLog?: boolean
   AllowSelfSigned?: boolean
 }
 
@@ -80,7 +79,6 @@ const envMap = {
   SmtpUsername: 'SMTP_USERNAME',
   SmtpPassword: 'SMTP_PASSWORD',
   SmtpTlsMode: 'SMTP_TLS_MODE', // TLS mode, see TlsOptions for possible values
-  SmtpDebugLog: 'SMTP_DEBUG_LOG', // Enable debug logging for SMTP
   SmtpAllowSelfSigned: 'SMTP_ALLOW_SELF_SIGNED' // Allow self-signed certificates (not recommended for production use)
 }
 
@@ -124,7 +122,6 @@ const buildSmtpConfig = (): SmtpConfig => {
   const username = process.env[envMap.SmtpUsername]
   const password = process.env[envMap.SmtpPassword]
   const tlsMode = normalizeTlsMode(process.env[envMap.SmtpTlsMode])
-  const debugLog = process.env[envMap.SmtpDebugLog]?.toLowerCase() === 'true'
   const allowSelfSigned = process.env[envMap.SmtpAllowSelfSigned]?.toLowerCase() === 'true'
 
   if (isEmpty(host) || port === undefined) {
@@ -138,7 +135,6 @@ const buildSmtpConfig = (): SmtpConfig => {
     Username: username,
     Password: password,
     TlsMode: tlsMode ?? TlsOptions.UPGRADE,
-    DebugLog: debugLog,
     AllowSelfSigned: allowSelfSigned
   }
 }

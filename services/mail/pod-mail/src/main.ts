@@ -25,6 +25,7 @@ import { initStatisticsContext } from '@hcengineering/server-core'
 
 import config from './config'
 import { MailClient } from './mail'
+import { errorKind, ProviderNonAcceptance } from './provider-failure'
 import { createServer, listen } from './server'
 import { Endpoint } from './types'
 
@@ -52,8 +53,7 @@ export const main = async (): Promise<void> => {
       endpoint: '/send',
       type: 'post',
       handler: async (req, res) => {
-        const { to } = req.body
-        await measureCtx.with('send email', {}, (ctx) => handleSendMail(client, req, res, ctx), { to })
+        await measureCtx.with('send email', {}, (ctx) => handleSendMail(client, req, res, ctx))
       }
     }
   ]
@@ -68,11 +68,11 @@ export const main = async (): Promise<void> => {
 
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
-  process.on('uncaughtException', (e: any) => {
-    measureCtx.error(e.message)
+  process.on('uncaughtException', (error: unknown) => {
+    measureCtx.error('Uncaught mail service exception', { kind: errorKind(error) })
   })
-  process.on('unhandledRejection', (e: any) => {
-    measureCtx.error(e.message)
+  process.on('unhandledRejection', (error: unknown) => {
+    measureCtx.error('Unhandled mail service rejection', { kind: errorKind(error) })
   })
 }
 
@@ -83,32 +83,33 @@ export async function handleSendMail (
   ctx: MeasureContext
 ): Promise<void> {
   const { from, to, subject, text, html, attachments, headers, apiKey, password } = req.body
-  if (process.env.API_KEY !== undefined && process.env.API_KEY !== apiKey) {
-    ctx.warn('Unauthorized access attempt to send email', {
-      from,
-      to
-    })
+  if (
+    process.env.API_KEY !== undefined &&
+    process.env.API_KEY !== apiKey &&
+    req.headers?.authorization !== `Bearer ${process.env.API_KEY}`
+  ) {
+    ctx.warn('Unauthorized access attempt to send email')
     res.status(401).send({ err: 'Unauthorized' })
     return
   }
   const fromAddress = from ?? config.source
   if (text === undefined && html === undefined) {
-    ctx.warn('Text and html are missing in email request', { from, to })
+    ctx.warn('Text and html are missing in email request')
     res.status(400).send({ err: "'text' and 'html' are missing" })
     return
   }
   if (subject === undefined) {
-    ctx.warn('Subject is missing in email request', { from, to })
+    ctx.warn('Subject is missing in email request')
     res.status(400).send({ err: "'subject' is missing" })
     return
   }
   if (to === undefined) {
-    ctx.warn('To address is missing in email request', { from })
+    ctx.warn('To address is missing in email request')
     res.status(400).send({ err: "'to' is missing" })
     return
   }
   if (fromAddress === undefined) {
-    ctx.warn('From address is missing in email request', { to })
+    ctx.warn('From address is missing in email request')
     res.status(400).send({ err: "'from' is missing" })
     return
   }
@@ -132,12 +133,22 @@ export async function handleSendMail (
     message.attachments = getAttachments(attachments)
   }
   try {
-    await client.sendMessage(message, ctx, password)
-  } catch (err: any) {
-    ctx.error(err.message)
+    const partial = await client.sendMessage(message, ctx, password)
+    if (partial) {
+      ctx.warn('Mail accepted for only some recipients')
+      res.status(202).send({ status: 'partial', reason: 'smtp_partial_acceptance' })
+      return
+    }
+    res.send()
+  } catch (error) {
+    if (error instanceof ProviderNonAcceptance) {
+      ctx.warn('Mail provider did not accept the message', { reason: error.reason })
+      res.status(error.status).send({ status: 'not_accepted', reason: error.reason })
+    } else {
+      ctx.warn('Mail provider acceptance is unknown', { kind: errorKind(error) })
+      res.status(202).send({ status: 'unknown' })
+    }
   }
-
-  res.send()
 }
 
 function getAttachments (attachments: any): Mail.Attachment[] | undefined {

@@ -755,6 +755,7 @@ describe('account utils', () => {
     const mockFetch = jest.fn(() => Promise.resolve({ ok: true }))
 
     beforeEach(() => {
+      mockFetch.mockReset().mockResolvedValue({ ok: true })
       jest.clearAllMocks()
       global.fetch = mockFetch as any
     })
@@ -778,6 +779,7 @@ describe('account utils', () => {
           findOne: jest.fn(),
           find: jest.fn(),
           insertOne: jest.fn(),
+          deleteMany: jest.fn(),
           update: jest.fn()
         }
       } as unknown as AccountDB
@@ -882,6 +884,99 @@ describe('account utils', () => {
           })
         })
 
+        test('replaces a normally expired code even when retry delay is longer', async () => {
+          const now = Date.now()
+          const expired = { code: '123456', createdOn: now - 90_000, expiresOn: now - 1 }
+          jest.mocked(getMetadata).mockImplementation((key) => {
+            if (key === accountPlugin.metadata.OtpRetryDelaySec) return 120
+            if (key === accountPlugin.metadata.OtpTimeToLiveSec) return 60
+            if (key === accountPlugin.metadata.MAIL_URL) return sesUrl
+            return undefined
+          })
+          jest.mocked(mockDb.otp.find).mockResolvedValue([expired] as Awaited<ReturnType<AccountDB['otp']['find']>>)
+          jest.mocked(mockDb.otp.findOne).mockResolvedValue(null)
+
+          await expect(sendOtp(mockCtx, mockDb, mockBranding, mockSocialId)).resolves.toMatchObject({ sent: true })
+          expect(global.fetch).toHaveBeenCalledTimes(1)
+        })
+
+        test('waits for the first instance to store its code after a lock collision', async () => {
+          const now = Date.now()
+          const code = { code: '123456', createdOn: now, expiresOn: now + 60_000 }
+          jest
+            .mocked(mockDb.otp.find)
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([code] as Awaited<ReturnType<AccountDB['otp']['find']>>)
+          jest.mocked(mockDb.otp.insertOne).mockRejectedValueOnce(new Error('duplicate key'))
+          jest.mocked(mockDb.otp.findOne).mockResolvedValue({
+            socialId: mockSocialId._id,
+            code: '!send-lock',
+            createdOn: now,
+            expiresOn: 0
+          })
+
+          await expect(sendOtp(mockCtx, mockDb, mockBranding, mockSocialId)).resolves.toEqual({
+            sent: true,
+            retryOn: now + 30_000
+          })
+          expect(global.fetch).not.toHaveBeenCalled()
+        })
+
+        test('persists the code and coalesces parallel requests while sending', async () => {
+          jest.mocked(mockDb.otp.find).mockResolvedValue([])
+          jest.mocked(mockDb.otp.findOne).mockResolvedValue(null)
+          let release = (): void => {}
+          let started = (): void => {}
+          const sending = new Promise<void>((resolve) => {
+            started = resolve
+          })
+          const response = new Promise<Response>((resolve) => {
+            release = () => {
+              resolve(new Response())
+            }
+          })
+          jest.mocked(global.fetch).mockImplementation(async () => {
+            started()
+            return await response
+          })
+          const first = sendOtp(mockCtx, mockDb, mockBranding, mockSocialId)
+          const second = sendOtp(mockCtx, mockDb, mockBranding, mockSocialId)
+          await sending
+          try {
+            expect(
+              jest.mocked(mockDb.otp.insertOne).mock.calls.filter(([record]) => /^\d{6}$/.test(record.code ?? ''))
+            ).toHaveLength(1)
+            expect(global.fetch).toHaveBeenCalledTimes(1)
+          } finally {
+            release()
+            await Promise.allSettled([first, second])
+          }
+          await expect(Promise.all([first, second])).resolves.toEqual([
+            { sent: true, retryOn: expect.any(Number) },
+            { sent: true, retryOn: expect.any(Number) }
+          ])
+        })
+
+        test('invalidates a refused OTP and retains the cooldown', async () => {
+          jest.mocked(mockDb.otp.find).mockResolvedValue([])
+          jest.mocked(mockDb.otp.findOne).mockResolvedValue(null)
+          jest.mocked(global.fetch).mockResolvedValueOnce(Response.json({ status: 'not_accepted' }, { status: 503 }))
+          await expect(sendOtp(mockCtx, mockDb, mockBranding, mockSocialId)).rejects.toBeInstanceOf(PlatformError)
+          expect(mockDb.otp.update).toHaveBeenCalledWith(
+            { socialId: mockSocialId._id, code: expect.any(String) },
+            { expiresOn: 0 }
+          )
+          const record = jest
+            .mocked(mockDb.otp.insertOne)
+            .mock.calls.find(([row]) => /^\d{6}$/.test(row.code ?? ''))?.[0]
+          jest
+            .mocked(mockDb.otp.find)
+            .mockResolvedValue([{ ...record, expiresOn: 0 }] as Awaited<ReturnType<AccountDB['otp']['find']>>)
+          await expect(sendOtp(mockCtx, mockDb, mockBranding, mockSocialId)).rejects.toBeInstanceOf(PlatformError)
+          expect(global.fetch).toHaveBeenCalledTimes(1)
+        })
+
         test('should throw error for unsupported social id type', async () => {
           const invalidSocialId = {
             _id: '999888777' as PersonId,
@@ -909,6 +1004,7 @@ describe('account utils', () => {
 
           expect(global.fetch).toHaveBeenCalledWith(`${sesUrl}/send`, {
             method: 'POST',
+            signal: expect.any(AbortSignal),
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${sesAuth}`
@@ -920,7 +1016,9 @@ describe('account utils', () => {
         test('should handle missing SES URL', async () => {
           ;(getMetadata as jest.Mock).mockReturnValue(undefined)
 
-          await sendOtpEmail(mockCtx, mockBranding, '123456', 'test@example.com')
+          await expect(sendOtpEmail(mockCtx, mockBranding, '123456', 'test@example.com')).rejects.toBeInstanceOf(
+            PlatformError
+          )
 
           expect(mockCtx.error).toHaveBeenCalledWith('Please provide email service url to enable email otp')
           expect(global.fetch).not.toHaveBeenCalled()
@@ -1146,7 +1244,8 @@ describe('account utils', () => {
           expect(mockFetch).toHaveBeenCalledWith(
             'https://ses.example.com/send',
             expect.objectContaining({
-              method: 'post',
+              method: 'POST',
+              signal: expect.any(AbortSignal),
               headers: {
                 'Content-Type': 'application/json',
                 Authorization: 'Bearer test-auth-token'
@@ -1310,7 +1409,8 @@ describe('account utils', () => {
         await sendEmail(emailInfo, mockCtx)
 
         expect(mockFetch).toHaveBeenCalledWith('https://ses.example.com/send', {
-          method: 'post',
+          method: 'POST',
+          signal: expect.any(AbortSignal),
           headers: {
             'Content-Type': 'application/json',
             Authorization: 'Bearer test-token'
@@ -1857,7 +1957,8 @@ describe('account utils', () => {
       await cleanExpiredOtp(mockDb)
 
       expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({
-        expiresOn: { $lte: expect.any(Number) }
+        expiresOn: { $lte: expect.any(Number) },
+        createdOn: { $lte: expect.any(Number) }
       })
     })
   })

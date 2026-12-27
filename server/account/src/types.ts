@@ -130,6 +130,8 @@ export interface Workspace {
   pendingConfiguration?: WorkspaceConfiguration | null
 }
 
+export const OTP_SEND_LOCK = '!send-lock'
+
 export interface OTP {
   socialId: PersonId
   code: string

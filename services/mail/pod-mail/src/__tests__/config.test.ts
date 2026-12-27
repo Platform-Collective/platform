@@ -37,7 +37,6 @@ describe('Config', () => {
     process.env.SMTP_USERNAME = 'user'
     process.env.SMTP_PASSWORD = undefined
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const loadedConfig = require('../config').default
 
     expect(loadedConfig.port).toBe(1025)
@@ -47,7 +46,6 @@ describe('Config', () => {
       Username: 'user',
       Password: undefined,
       TlsMode: 'upgrade',
-      DebugLog: false,
       AllowSelfSigned: false
     })
   })
@@ -58,7 +56,6 @@ describe('Config', () => {
     process.env.SMTP_PORT = '587'
     process.env.SMTP_TLS_MODE = 'secure'
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { default: config, getTlsSettings } = require('../config')
     const tlsSettings = getTlsSettings(config.smtpConfig)
 
@@ -68,18 +65,15 @@ describe('Config', () => {
     })
   })
 
-  test('should handle debug and self-signed certificate settings', () => {
+  test('should handle self-signed certificate settings', () => {
     process.env.PORT = '1025'
     process.env.SMTP_HOST = 'smtp.example.com'
     process.env.SMTP_PORT = '587'
-    process.env.SMTP_DEBUG_LOG = 'true'
     process.env.SMTP_ALLOW_SELF_SIGNED = 'true'
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { default: config, getTlsSettings } = require('../config')
 
     expect(config.smtpConfig).toMatchObject({
-      DebugLog: true,
       AllowSelfSigned: true
     })
     const tlsSettings = getTlsSettings(config.smtpConfig)
@@ -99,7 +93,6 @@ describe('Config', () => {
     process.env.SES_SECRET_KEY = 'secret_key'
     process.env.SES_REGION = 'us-west-2'
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const loadedConfig = require('../config').default
 
     expect(loadedConfig.sesConfig).toEqual({

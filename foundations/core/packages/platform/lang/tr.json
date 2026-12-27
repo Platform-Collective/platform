@@ -10,6 +10,7 @@
     "Unauthorized": "Yetkisiz",
     "UnknownMethod": "Bilinmeyen metod: {method}",
     "InternalServerError": "Dahili sunucu hatası",
+    "MailDeliveryFailed": "E-posta şu anda gönderilemedi.",
     "MaintenanceWarning": "Bakım Planlandı:",
     "MaintenanceWarningTime": "{time, plural, =1 {bir dakikadan az} other {# dakika}}",
     "AccountNotFound": "Hesap bulunamadı veya girilen kimlik bilgileri yanlış",

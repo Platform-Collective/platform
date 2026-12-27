@@ -62,6 +62,7 @@ import type {
   WorkspacePermission,
   ApiToken
 } from '../types'
+import { OTP_SEND_LOCK } from '../types'
 import { isShallowEqual } from '../utils'
 
 interface MongoIndex {
@@ -393,6 +394,14 @@ interface MigrationInfo {
   lastProcessedTime: number
 }
 
+class OtpMongoCollection extends MongoDbCollection<OTP> {
+  override async insertOne (data: Partial<OTP>): Promise<undefined> {
+    // Match the SQL unique (socialId, code) key for the send lock.
+    const record = data.code === OTP_SEND_LOCK ? { ...data, _id: `${OTP_SEND_LOCK}:${String(data.socialId)}` } : data
+    await super.insertOne(record)
+  }
+}
+
 export class MongoAccountDB implements AccountDB {
   migration: MongoDbCollection<MigrationInfo, 'key'>
   person: MongoDbCollection<Person, 'uuid'>
@@ -422,7 +431,7 @@ export class MongoAccountDB implements AccountDB {
     this.workspaceStatus = new WorkspaceStatusMongoDbCollection(this.workspace)
     this.account = new AccountMongoDbCollection(db)
     this.accountEvent = new MongoDbCollection<AccountEvent>('accountEvent', db)
-    this.otp = new MongoDbCollection<OTP>('otp', db)
+    this.otp = new OtpMongoCollection('otp', db)
     this.invite = new MongoDbCollection<WorkspaceInvite, 'id'>('invite', db, 'id')
     this.mailbox = new MongoDbCollection<Mailbox, 'mailbox'>('mailbox', db)
     this.mailboxSecret = new MongoDbCollection<MailboxSecret>('mailboxSecrets', db)

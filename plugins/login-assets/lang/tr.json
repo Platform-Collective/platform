@@ -44,7 +44,7 @@
     "KnowPassword": "Şifrenizi biliyor musunuz?",
     "Recover": "Kurtar",
     "PasswordRecovery": "Şifre kurtarma",
-    "RecoveryLinkSent": "Şifre kurtarma bağlantısı e-postaya gönderildi",
+    "RecoveryLinkSent": "Hesap varsa ve e-posta gönderilebildiyse, e-postada parola sıfırlama bağlantısı yer alır.",
     "UseWorkspaceInviteSettings": "Çalışma alanı davet ayarlarını kullan",
     "LinkValidHours": "Bağlantı geçerlilik süresi (saat):",
     "EmailMask": "E-posta maskesi:",

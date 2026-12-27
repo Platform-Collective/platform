@@ -34,7 +34,7 @@
     "KnowPassword": "パスワードを知っていますか？",
     "Recover": "復旧",
     "PasswordRecovery": "パスワードの復旧",
-    "RecoveryLinkSent": "パスワードの復旧リンクをメールで送信しました",
+    "RecoveryLinkSent": "アカウントが存在し、メールを送信できた場合は、メールにパスワード再設定用のリンクが記載されています。",
     "UseWorkspaceInviteSettings": "ワークスペースの招待設定を使用",
     "LinkValidHours": "リンクの有効時間（時間）:",
     "EmailMask": "メールマスク：",

@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import contact, { Channel, formatName, Person, SocialIdentity } from '@hcengineering/contact'
 import core, {
   PersonId,
@@ -134,7 +133,7 @@ export async function sendEmailNotification (
     const mailAuth: string | undefined = getMetadata(serverNotification.metadata.MailAuthToken)
     const response = await fetch(concatLink(mailURL, '/send'), {
       method: 'post',
-      keepalive: true,
+      signal: AbortSignal.timeout(25_000),
       headers: {
         'Content-Type': 'application/json',
         ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
@@ -146,11 +145,11 @@ export async function sendEmailNotification (
         to: [receiver]
       })
     })
-    if (!response.ok) {
-      ctx.error(`Failed to send email notification: ${response.statusText}`)
+    if (!response.ok || response.status === 202) {
+      ctx.warn('Email notification acceptance was not confirmed', { status: response.status })
     }
-  } catch (err) {
-    ctx.error('Could not send email notification', { err, receiver })
+  } catch (error) {
+    ctx.error('Could not send email notification', { reason: error instanceof Error ? error.name : 'UnknownError' })
   }
 }
 
@@ -171,7 +170,7 @@ async function notifyByEmail (
   const content = await getContentByTemplate(doc, senderName, type, control, '', data, message)
 
   if (content !== undefined) {
-    await sendEmailNotification(control.ctx, content.text, content.html, content.subject, email)
+    void sendEmailNotification(control.ctx, content.text, content.html, content.subject, email)
   } else {
     control.ctx.info('notifyByEmail: getContentByTemplate returned undefined, email not sent', {
       notificationId: data._id,

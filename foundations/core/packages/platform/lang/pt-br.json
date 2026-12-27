@@ -10,6 +10,7 @@
     "Unauthorized": "Não autorizado",
     "UnknownMethod": "Método desconhecido: {method}",
     "InternalServerError": "Erro interno do servidor",
+    "MailDeliveryFailed": "Não foi possível enviar o e-mail neste momento.",
     "MaintenanceWarning": "Manutenção programada dentro de",
     "MaintenanceWarningTime": "{time, plural, =1 {menos de um minuto} other {# minutos}}",
     "AccountNotFound": "Conta não encontrada",

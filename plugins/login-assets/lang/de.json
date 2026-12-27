@@ -44,7 +44,7 @@
     "KnowPassword": "Kennen Sie Ihr Passwort?",
     "Recover": "Wiederherstellen",
     "PasswordRecovery": "Passwort-Wiederherstellung",
-    "RecoveryLinkSent": "Link zur Passwort-Wiederherstellung wurde per E-Mail gesendet",
+    "RecoveryLinkSent": "Falls ein Konto besteht und die E-Mail verschickt werden konnte, enthält sie einen Link zum Zurücksetzen des Passworts.",
     "UseWorkspaceInviteSettings": "Einladungseinstellungen des Arbeitsbereichs verwenden",
     "LinkValidHours": "Link gültig (Stunden):",
     "EmailMask": "E-Mail-Maske:",

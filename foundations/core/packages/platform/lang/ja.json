@@ -10,6 +10,7 @@
     "Unauthorized": "認証されていません",
     "UnknownMethod": "不明なメソッド: {method}",
     "InternalServerError": "サーバー内部エラー",
+    "MailDeliveryFailed": "現在、メールを送信できません。",
     "MaintenanceWarning": "メンテナンスが予定されています",
     "MaintenanceWarningTime": "{time, plural, =1 {1分以内に} other {#分後に}}",
     "AccountNotFound": "アカウントが見つからないか、認証情報が間違っています",

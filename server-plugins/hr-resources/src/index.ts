@@ -381,7 +381,7 @@ async function sendEmailNotifications (
   if (content === undefined) return
 
   for (const channel of channels) {
-    await sendEmailNotification(control.ctx, content.text, content.html, content.subject, channel.value)
+    void sendEmailNotification(control.ctx, content.text, content.html, content.subject, channel.value)
   }
 }
 

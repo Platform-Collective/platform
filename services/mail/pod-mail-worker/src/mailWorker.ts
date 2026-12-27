@@ -133,7 +133,7 @@ export class MailWorker {
         this.ctx,
         QueueTopic.Tx,
         this.queue.getClientId(),
-        async (ctx, msg) => {
+        async (ctx, msg, control) => {
           const workspaceUuid = msg.workspace
           const tx = msg.value
 
@@ -145,7 +145,26 @@ export class MailWorker {
           // Check for message events
           const messageEvent = toMessageEvent(tx)
           if (messageEvent !== undefined) {
-            await this.handleNewMessage(workspaceUuid, messageEvent)
+            let pending = false
+            const heartbeat = setInterval(() => {
+              if (pending) return
+              pending = true
+              void control
+                .heartbeat()
+                .catch((error: unknown) => {
+                  ctx.warn('Mail worker heartbeat failed', {
+                    reason: error instanceof Error ? error.name : 'UnknownError'
+                  })
+                })
+                .finally(() => {
+                  pending = false
+                })
+            }, 3000)
+            try {
+              await this.handleNewMessage(workspaceUuid, messageEvent)
+            } finally {
+              clearInterval(heartbeat)
+            }
           }
         },
         {
@@ -286,11 +305,11 @@ export class MailWorker {
         headers: getMailHeadersRecord(HulyMessageType, message._id, email)
       }
 
-      await sendEmail(this.ctx, mailMessage, secret)
-
       if (message._id !== undefined) {
+        if (this.sentMessagesCache.has(message._id)) return
         this.sentMessagesCache.set(message._id, Date.now())
       }
+      await sendEmail(this.ctx, mailMessage, secret)
     } catch (err: any) {
       this.ctx.error('Failed to send message as email', {
         messageId: message.messageId,

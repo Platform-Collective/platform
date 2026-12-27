@@ -11,23 +11,28 @@ export async function sendEmail (ctx: MeasureContext, message: MailMessage, secr
   }
   const mailAuth = config.mailAuth
 
-  const response = await fetch(concatLink(mailURL, '/send'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
-    },
-    body: JSON.stringify({
-      ...message,
-      password: secret,
-      apiKey: mailAuth
+  let response: Response
+  try {
+    response = await fetch(concatLink(mailURL, '/send'), {
+      method: 'POST',
+      signal: AbortSignal.timeout(25_000),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
+      },
+      body: JSON.stringify({
+        ...message,
+        password: secret,
+        apiKey: mailAuth
+      })
     })
-  })
-  if (!response.ok) {
-    const responseBody = await response.text()
-    ctx.error(`Failed to send email: ${response.status} ${response.statusText}. Response body: ${responseBody}`, {
-      to: message.to,
-      from: message.from
-    })
+  } catch (error) {
+    ctx.error('Email delivery outcome is unknown', { reason: error instanceof Error ? error.name : 'UnknownError' })
+    return
+  }
+  if (response.status === 202) {
+    ctx.warn('Email delivery was not fully confirmed', { status: response.status })
+  } else if (!response.ok) {
+    ctx.error('Email request failed', { status: response.status })
   }
 }

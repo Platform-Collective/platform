@@ -41,7 +41,7 @@
     "KnowPassword": "知道密码？",
     "Recover": "恢复",
     "PasswordRecovery": "密码恢复",
-    "RecoveryLinkSent": "密码恢复链接已发送到电子邮件",
+    "RecoveryLinkSent": "如果账户存在且电子邮件发送成功，邮件中会包含密码重置链接。",
     "UseWorkspaceInviteSettings": "使用工作区邀请设置",
     "LinkValidHours": "链接有效期（小时）：",
     "EmailMask": "电子邮件掩码：",

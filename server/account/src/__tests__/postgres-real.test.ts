@@ -2,11 +2,18 @@
  * A set of tests against a real PostgreSQL database, for both CorockachDB and pure.
  */
 
-import { generateUuid, SocialIdType, type AccountUuid, type PersonId } from '@hcengineering/core'
+import { generateUuid, MeasureMetricsContext, SocialIdType, type AccountUuid, type PersonId } from '@hcengineering/core'
 import { getDBClient, shutdownPostgres, type PostgresClientReference } from '@hcengineering/postgres'
+import { setMetadata } from '@hcengineering/platform'
 import { PostgresAccountDB } from '../collections/postgres/postgres'
-import { type SocialId } from '../types'
-import { createAccount, getDbFlavor, normalizeValue, verifyOtpAttempt } from '../utils'
+import { accountPlugin } from '../plugin'
+import { OTP_SEND_LOCK, type SocialId } from '../types'
+import { createAccount, getDbFlavor, normalizeValue, sendOtp, verifyOtpAttempt } from '../utils'
+
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  translate: jest.fn(async () => 'test message')
+}))
 
 jest.setTimeout(90000)
 
@@ -195,6 +202,30 @@ describe('real-account', () => {
       await getAccount().otp.insertOne({ socialId: socialId._id, code, expiresOn: now + 60000, createdOn: now })
       return socialId._id
     }
+
+    it('sends one mail and leaves one valid code for parallel requests from separate instances', async () => {
+      const account = getAccount()
+      const second = new PostgresAccountDB(account.client, account.ns, account.dbFlavor)
+      const socialId = (await account.socialId.find({ personUuid: users[0].uuid })).find(
+        (it) => it.type === SocialIdType.EMAIL
+      ) as SocialId
+      setMetadata(accountPlugin.metadata.MAIL_URL, 'http://mail.test')
+      const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(new Response())
+      try {
+        const ctx = new MeasureMetricsContext('otp-real', {})
+        await expect(
+          Promise.all([sendOtp(ctx, account, null, socialId), sendOtp(ctx, second, null, socialId)])
+        ).resolves.toEqual([
+          { sent: true, retryOn: expect.any(Number) },
+          { sent: true, retryOn: expect.any(Number) }
+        ])
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        const codes = await account.otp.find({ socialId: socialId._id, code: { $ne: OTP_SEND_LOCK } })
+        expect(codes.filter((it) => it.expiresOn > Date.now())).toHaveLength(1)
+      } finally {
+        fetchMock.mockRestore()
+      }
+    })
 
     it('deleteMany lets exactly one of many concurrent consumers delete the code', async () => {
       const socialId = await createOtp()

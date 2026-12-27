@@ -44,7 +44,7 @@
     "KnowPassword": "Vous connaissez votre mot de passe ?",
     "Recover": "Récupérer",
     "PasswordRecovery": "Récupération de mot de passe",
-    "RecoveryLinkSent": "Lien de récupération de mot de passe envoyé par e-mail",
+    "RecoveryLinkSent": "Si un compte existe et que l’e-mail a pu être envoyé, celui-ci contiendra un lien de réinitialisation du mot de passe.",
     "UseWorkspaceInviteSettings": "Utiliser les paramètres d'invitation de l'espace de travail",
     "LinkValidHours": "Lien valide (heures) :",
     "EmailMask": "Masque de l'e-mail :",

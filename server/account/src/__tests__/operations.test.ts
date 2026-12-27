@@ -628,7 +628,8 @@ describe('account operations', () => {
       })
 
       expect(global.fetch).toHaveBeenCalledWith(`${sesUrl}/send`, {
-        method: 'post',
+        method: 'POST',
+        signal: expect.any(AbortSignal),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${sesAuth}`
@@ -2703,7 +2704,7 @@ describe('account operations', () => {
           tfaRequired: false
         })
 
-        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id })
+        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id, code: { $ne: '!send-lock' } })
         expect(mockDb.socialId.update).toHaveBeenCalledWith(
           { _id: mockSocialId._id },
           { verifiedOn: expect.any(Number) }
@@ -2750,7 +2751,7 @@ describe('account operations', () => {
           tfaRequired: false
         })
 
-        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id })
+        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id, code: { $ne: '!send-lock' } })
         expect(utils.setPassword).not.toHaveBeenCalled()
       })
 
@@ -2792,7 +2793,7 @@ describe('account operations', () => {
           tfaRequired: false
         })
 
-        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id })
+        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id, code: { $ne: '!send-lock' } })
         expect(mockDb.socialId.update).toHaveBeenCalledWith(
           { _id: mockSocialId._id },
           { verifiedOn: expect.any(Number) }
@@ -2848,7 +2849,7 @@ describe('account operations', () => {
           tfaRequired: false
         })
 
-        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id })
+        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id, code: { $ne: '!send-lock' } })
         expect(utils.doMergePersons).toHaveBeenCalledWith(mockDb, callerAccountId, targetPersonId)
         expect(mockDb.socialId.update).toHaveBeenCalledWith(
           { _id: mockSocialId._id },
@@ -2896,7 +2897,7 @@ describe('account operations', () => {
           tfaRequired: false
         })
 
-        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id })
+        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ socialId: mockSocialId._id, code: { $ne: '!send-lock' } })
         expect(mockDb.socialId.update).toHaveBeenCalledWith(
           { _id: mockSocialId._id },
           { personUuid: callerAccountId, verifiedOn: expect.any(Number) }
@@ -3280,8 +3281,12 @@ describe('account operations', () => {
           email: mockEmail
         })
 
+        await new Promise<void>((resolve) => {
+          setImmediate(resolve)
+        })
         expect(global.fetch).toHaveBeenCalledWith(`${mailUrl}/send`, {
-          method: 'post',
+          method: 'POST',
+          signal: expect.any(AbortSignal),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${mailAuth}`
@@ -3290,26 +3295,22 @@ describe('account operations', () => {
         })
       })
 
-      test('should fail if email not found', async () => {
+      test('returns the same response if the email is missing', async () => {
         jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(null)
 
         await expect(
           requestPasswordReset(mockCtx, mockDb, mockBranding, mockToken, {
             email: mockEmail
           })
-        ).rejects.toThrow(
-          new PlatformError(
-            new Status(Severity.ERROR, platform.status.SocialIdNotFound, {
-              value: mockEmail,
-              type: SocialIdType.EMAIL
-            })
-          )
-        )
+        ).resolves.toBeUndefined()
+        await new Promise<void>((resolve) => {
+          setImmediate(resolve)
+        })
 
         expect(global.fetch).not.toHaveBeenCalled()
       })
 
-      test('should fail if account not found', async () => {
+      test('returns the same response if the account is missing', async () => {
         const mockSocialId = {
           _id: 'social-id' as PersonId,
           personUuid: mockAccountId,
@@ -3325,13 +3326,10 @@ describe('account operations', () => {
           requestPasswordReset(mockCtx, mockDb, mockBranding, mockToken, {
             email: mockEmail
           })
-        ).rejects.toThrow(
-          new PlatformError(
-            new Status(Severity.ERROR, platform.status.AccountNotFound, {
-              account: mockAccountId
-            })
-          )
-        )
+        ).resolves.toBeUndefined()
+        await new Promise<void>((resolve) => {
+          setImmediate(resolve)
+        })
 
         expect(global.fetch).not.toHaveBeenCalled()
       })

@@ -41,7 +41,7 @@
     "KnowPassword": "Sabe a sua senha?",
     "Recover": "Recuperar",
     "PasswordRecovery": "Recuperação da senha",
-    "RecoveryLinkSent": "Link de recuperação de senha enviado para o email",
+    "RecoveryLinkSent": "Se a conta existir e o e-mail puder ser enviado, ele conterá um link para redefinir a senha.",
     "UseWorkspaceInviteSettings": "Utilizar definições de convite para o espaço de trabalho",
     "LinkValidHours": "Link válido (horas):",
     "EmailMask": "Máscara de email:",
