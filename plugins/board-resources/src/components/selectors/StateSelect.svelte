@@ -16,10 +16,12 @@
   export let kind: Card['kind'] | undefined = undefined
 
   let project: Project | undefined
+  let loaded = false
   let states: DropdownTextItem[] = []
   const spaceQuery = createQuery()
   $: spaceQuery.query(task.class.Project, { _id: space as Ref<Project> }, (result) => {
     project = result[0]
+    loaded = true
   })
 
   function setOptions(options: Status[], language: string): void {
@@ -39,11 +41,11 @@
   }
 
   $: workflow = project === undefined ? undefined : $typeStore.get(project.type)
-  $: destinations = workflow?.statuses.filter(({ taskType }) => workflow?.tasks.includes(taskType) === true) ?? []
+  $: destinations = workflow?.statuses?.filter(({ taskType }) => workflow?.tasks?.includes(taskType) === true) ?? []
   $: options = getStates(project, $typeStore, $statusStore.byId).filter(({ _id }) =>
     destinations.some((destination) => destination._id === _id)
   )
-  $: if (project !== undefined) setOptions(options, $themeStore.language)
+  $: if (loaded) setOptions(options, $themeStore.language)
   $: kind = options.some(({ _id }) => _id === selected)
     ? (destinations.find(({ _id, taskType }) => _id === selected && taskType === object.kind)?.taskType ??
       destinations.find(({ _id }) => _id === selected)?.taskType)
@@ -51,6 +53,6 @@
 </script>
 
 <DropdownLabels items={states} {label} bind:selected />
-{#if project !== undefined && options.length === 0}
+{#if loaded && options.length === 0}
   <p role="status"><Label label={board.string.NoDestinationCardType} /></p>
 {/if}
