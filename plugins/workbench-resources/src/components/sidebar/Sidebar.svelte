@@ -14,15 +14,17 @@
 -->
 <script lang="ts">
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { panelstore } from '@hcengineering/ui'
+  import ui, { Button, panelstore } from '@hcengineering/ui'
   import { Widget, WidgetPreference } from '@hcengineering/workbench'
 
   import workbench from '../../plugin'
-  import { sidebarStore, SidebarVariant } from '../../sidebar'
+  import { minimizeSidebar, sidebarStore, SidebarVariant } from '../../sidebar'
   import SidebarExpanded from './SidebarExpanded.svelte'
   import SidebarMini from './SidebarMini.svelte'
   import { isAllowedToRole } from '../../utils'
   import { getCurrentAccount } from '@hcengineering/core'
+
+  export let compact = false
 
   const account = getCurrentAccount()
   const client = getClient()
@@ -42,11 +44,19 @@
   $: if ((!mini || mini) && $panelstore.panel?.refit !== undefined) $panelstore.panel.refit()
 </script>
 
-<div id="sidebar" class="antiPanel-application vertical sidebar-container" class:mini={mini || $sidebarStore.float}>
+<div
+  id="sidebar"
+  class="antiPanel-application vertical sidebar-container"
+  class:compact
+  class:mini={!compact && (mini || $sidebarStore.float)}
+>
   {#if mini}
     <SidebarMini {widgets} {preferences} />
   {:else if $sidebarStore.variant === SidebarVariant.EXPANDED}
-    <SidebarExpanded {widgets} {preferences} />
+    {#if compact}
+      <Button label={ui.string.Back} height="44px" on:click={() => minimizeSidebar()} />
+    {/if}
+    <SidebarExpanded {widgets} {preferences} {compact} />
   {/if}
 </div>
 
@@ -64,6 +74,13 @@
       min-width: calc(3.5rem + 1px) !important;
       max-width: calc(3.5rem + 1px) !important;
     }
+  }
+  .sidebar-container.compact {
+    position: static;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
   }
   @media (max-width: 1024px) {
     .sidebar-container {

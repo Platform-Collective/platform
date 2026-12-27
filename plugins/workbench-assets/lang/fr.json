@@ -39,6 +39,13 @@
     "WorkspaceIsArchived": "L'espace de travail est archivé en raison de son inactivité, veuillez nous contacter pour le restaurer...",
     "WorkspaceIsMigrating": "L'espace de travail est en cours de mise à jour. Veuillez patienter...",
     "FailedToLoadWorkspaces": "Échec du chargement des espaces de travail",
-    "NoWorkspacesFound": "Aucun espace de travail trouvé"
+    "NoWorkspacesFound": "Aucun espace de travail trouvé",
+    "Account": "Compte",
+    "Applications": "Applications",
+    "Issues": "Tâches",
+    "MobileMore": "Plus",
+    "Navigation": "Navigation",
+    "SwitchWorkspace": "Changer d’espace de travail",
+    "Tabs": "Onglets"
   }
 }

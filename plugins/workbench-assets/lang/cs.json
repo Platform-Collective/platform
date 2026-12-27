@@ -39,6 +39,13 @@
     "WorkspaceIsArchived": "Pracovní prostor je archivován kvůli nečinnosti. Kontaktujte nás prosím pro obnovení...",
     "WorkspaceIsMigrating": "Pracovní prostor je aktualizován. Prosím čekejte...",
     "FailedToLoadWorkspaces": "Nepodařilo se načíst pracovní prostory",
-    "NoWorkspacesFound": "Nebyly nalezeny žádné pracovní prostory"
+    "NoWorkspacesFound": "Nebyly nalezeny žádné pracovní prostory",
+    "Account": "Účet",
+    "Applications": "Aplikace",
+    "Issues": "Úkoly",
+    "MobileMore": "Další",
+    "Navigation": "Navigace",
+    "SwitchWorkspace": "Přepnout pracovní prostor",
+    "Tabs": "Karty"
   }
 }
