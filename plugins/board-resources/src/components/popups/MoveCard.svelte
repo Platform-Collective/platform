@@ -18,13 +18,14 @@
   const dispatch = createEventDispatcher()
   let status: Status = OK
   let selectedStatus: Card['status'] | undefined = value.status
+  let selectedKind: Card['kind'] | undefined
   const selected = {
     space: value.space,
     rank: value.rank
   }
 
   async function move(): Promise<void> {
-    if (selectedStatus === undefined) return
+    if (selectedStatus === undefined || selectedKind === undefined) return
 
     const update: DocumentUpdate<Card> = {}
 
@@ -32,6 +33,7 @@
       update.space = selected.space
     }
 
+    if (selectedKind !== value.kind) update.kind = selectedKind
     if (selectedStatus !== value.status) update.status = selectedStatus
     if (selected.rank !== value.rank) update.rank = selected.rank
     await client.update(value, update)
@@ -64,7 +66,11 @@
   label={board.string.MoveCard}
   canSave={status === OK &&
     selectedStatus !== undefined &&
-    (value.space !== selected.space || value.status !== selectedStatus || value.rank !== selected.rank)}
+    selectedKind !== undefined &&
+    (value.space !== selected.space ||
+      value.kind !== selectedKind ||
+      value.status !== selectedStatus ||
+      value.rank !== selected.rank)}
   okAction={move}
   okLabel={board.string.Move}
   on:close={() => {
@@ -86,7 +92,13 @@
       <Label label={board.string.List} />
     </div>
     {#key selected.space}
-      <StateSelect label={board.string.List} object={value} space={selected.space} bind:selected={selectedStatus} />
+      <StateSelect
+        label={board.string.List}
+        object={value}
+        space={selected.space}
+        bind:selected={selectedStatus}
+        bind:kind={selectedKind}
+      />
     {/key}
   </div>
   <div class="w-full flex ml-2">

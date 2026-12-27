@@ -22,14 +22,19 @@
   let title = value.title
   let status: Status = OK
   let selectedStatus: Card['status'] | undefined = value.status
+  let selectedKind: Card['kind'] | undefined
   const selected = {
     space: value.space,
     rank: value.rank
   }
 
   async function copyCard(): Promise<void> {
-    if (selectedStatus === undefined) return
+    if (selectedStatus === undefined || selectedKind === undefined) return
 
+    const { space, rank } = selected
+    const cardStatus = selectedStatus
+    const kind = selectedKind
+    const cardTitle = title
     const newCardId = generateId<Card>()
     const labels = await client.findAll(tags.class.TagReference, { attachedTo: value._id, collection: 'labels' })
 
@@ -42,12 +47,12 @@
     const number = (incResult as { object: Sequence }).object.sequence
 
     const copy: AttachedData<Card> = {
-      status: selectedStatus,
+      status: cardStatus,
       number,
       identifier: `CARD-${number}`,
-      kind: value.kind,
-      title,
-      rank: selected.rank,
+      kind,
+      title: cardTitle,
+      rank,
       assignee: null,
       description: '',
       members: [],
@@ -59,15 +64,15 @@
     const operations = client.apply(newCardId)
     await operations.addCollection(
       board.class.Card,
-      selected.space,
-      selected.space,
+      space,
+      space,
       board.class.Board,
       'cards',
       copy,
       newCardId
     )
     for (const { title, color, tag } of labels) {
-      await operations.addCollection(tags.class.TagReference, selected.space, newCardId, board.class.Card, 'labels', {
+      await operations.addCollection(tags.class.TagReference, space, newCardId, board.class.Card, 'labels', {
         title,
         color,
         tag
@@ -104,7 +109,7 @@
 
 <Popup
   label={board.string.CopyCard}
-  canSave={status === OK && selectedStatus !== undefined}
+  canSave={status === OK && selectedStatus !== undefined && selectedKind !== undefined}
   okAction={copyCard}
   okLabel={board.string.CreateCard}
   on:close={() => {
@@ -132,7 +137,13 @@
       <Label label={board.string.List} />
     </div>
     {#key selected.space}
-      <StateSelect label={board.string.List} object={value} space={selected.space} bind:selected={selectedStatus} />
+      <StateSelect
+        label={board.string.List}
+        object={value}
+        space={selected.space}
+        bind:selected={selectedStatus}
+        bind:kind={selectedKind}
+      />
     {/key}
   </div>
   <div class="w-full flex ml-2">

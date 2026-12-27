@@ -5,7 +5,7 @@
   import { createQuery } from '@hcengineering/presentation'
   import task, { getStates, Project } from '@hcengineering/task'
   import { typeStore } from '@hcengineering/task-resources'
-  import { DropdownLabels, DropdownTextItem, themeStore } from '@hcengineering/ui'
+  import { DropdownLabels, DropdownTextItem, Label, themeStore } from '@hcengineering/ui'
   import { statusStore } from '@hcengineering/view-resources'
   import board from '../../plugin'
 
@@ -13,6 +13,7 @@
   export let label: IntlString
   export let selected: Ref<Status> | undefined
   export let space: Ref<Space>
+  export let kind: Card['kind'] | undefined = undefined
 
   let project: Project | undefined
   let states: DropdownTextItem[] = []
@@ -35,7 +36,19 @@
     }
   }
 
-  $: setOptions(getStates(project, $typeStore, $statusStore.byId), $themeStore.language)
+  $: workflow = project === undefined ? undefined : $typeStore.get(project.type)
+  $: destinations = workflow?.statuses.filter(({ taskType }) => workflow?.tasks.includes(taskType) === true) ?? []
+  $: options = getStates(project, $typeStore, $statusStore.byId).filter(({ _id }) =>
+    destinations.some((destination) => destination._id === _id)
+  )
+  $: if (project !== undefined) setOptions(options, $themeStore.language)
+  $: kind = options.some(({ _id }) => _id === selected)
+    ? (destinations.find(({ _id, taskType }) => _id === selected && taskType === object.kind)?.taskType ??
+      destinations.find(({ _id }) => _id === selected)?.taskType)
+    : undefined
 </script>
 
 <DropdownLabels items={states} {label} bind:selected />
+{#if project !== undefined && options.length === 0}
+  <p role="status"><Label label={board.string.NoDestinationCardType} /></p>
+{/if}

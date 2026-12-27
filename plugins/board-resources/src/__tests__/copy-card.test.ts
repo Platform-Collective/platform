@@ -83,11 +83,12 @@ async function setup (destination: string, kind: string | undefined) {
     update: jest.fn(async () => ({ object: { sequence: 11 } })),
     addCollection: jest.fn(async (..._args: unknown[]) => 'new-card')
   }
-  const commit = jest.fn(async () => {})
+  const commit = jest.fn(async () => ({ result: true }))
   const apply = jest.fn(() => ({ addCollection: client.addCollection, commit }))
   const dispatch = jest.fn()
   const emptyComponent = { $$render: () => '' }
   const projectType = {
+    tasks: kind === undefined ? [] : [kind],
     statuses: kind === undefined ? [] : lists.map(({ _id }) => ({ _id, taskType: kind }))
   }
   const statusStore = { byId: new Map(lists.map((list) => [list._id, list])) }
