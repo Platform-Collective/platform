@@ -131,9 +131,9 @@ export class TWebhookSecret extends TDoc implements WebhookSecret {
   name!: string
   masterKeyId!: string
   dekVersion!: number
-  ciphertext!: Buffer
-  nonce!: Buffer
-  tag!: Buffer
+  ciphertext!: Uint8Array
+  nonce!: Uint8Array
+  tag!: Uint8Array
   lastRotatedAt!: Timestamp
 }
 
@@ -225,8 +225,8 @@ export class TWebhookAuditBlob extends TDoc implements WebhookAuditBlob {
   blobBytes!: number
   masterKeyId!: string
   dekVersion!: number
-  nonce!: Buffer
-  tag!: Buffer
+  nonce!: Uint8Array
+  tag!: Uint8Array
   at!: Timestamp
 }
 

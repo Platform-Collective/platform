@@ -6,18 +6,7 @@
 // you may not use this file except in compliance with the License. You may
 // obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
 
-import type {
-  AccountUuid,
-  Class,
-  Doc,
-  Mixin,
-  PersonId,
-  Ref,
-  Space,
-  Timestamp,
-  Tx,
-  TxCUD
-} from '@hcengineering/core'
+import type { AccountUuid, Class, Doc, Mixin, PersonId, Ref, Space, Timestamp, Tx, TxCUD } from '@hcengineering/core'
 import type { Asset, IntlString, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
 import type { AnyComponent } from '@hcengineering/ui'
@@ -144,10 +133,7 @@ export interface WebhookMatchContext {
 }
 
 /** @public */
-export type WebhookVariablesFn = (
-  ctx: WebhookRenderContext,
-  sourceDoc: Doc
-) => Promise<Record<string, unknown>>
+export type WebhookVariablesFn = (ctx: WebhookRenderContext, sourceDoc: Doc) => Promise<Record<string, unknown>>
 
 /** @public */
 export type WebhookRenderBodyFn = (
@@ -192,9 +178,7 @@ export interface WebhookTrigger {
   // source is registered at delivery time, the trigger is treated
   // as if disabled and audited as `skipped`.
   eventKind: Ref<WebhookEventSource>
-  scope:
-  | { kind: 'space', space: Ref<Space> }
-  | { kind: 'allSpaces' }
+  scope: { kind: 'space', space: Ref<Space> } | { kind: 'allSpaces' }
   // Narrow the source class to this subclass or mixin. Hierarchy
   // and mixins are honoured by the match step. For a `WebhookEventSource`
   // without `sourceClass` (generic CUD), the save step validates
@@ -355,15 +339,19 @@ export interface WebhookSubscription extends Doc {
  *
  * Named secret stored for a subscription. Service-write only.
  */
+// Binary fields below are `Uint8Array`, not node's `Buffer`: this package is
+// the shared contract and compiles for the browser as well, where `Buffer` has
+// no declaration. `Buffer` extends `Uint8Array`, so service code that writes
+// Buffers still satisfies these types.
 export interface WebhookSecret extends Doc {
   space: Ref<Space>
   subscription: Ref<WebhookSubscription>
   name: string
   masterKeyId: string
   dekVersion: number
-  ciphertext: Buffer
-  nonce: Buffer
-  tag: Buffer
+  ciphertext: Uint8Array
+  nonce: Uint8Array
+  tag: Uint8Array
   lastRotatedAt: Timestamp
 }
 
@@ -422,7 +410,7 @@ export interface WebhookOutboxJob extends Doc {
     // `[SECRET:<name>]` placeholder, substituted at send time.
     url: string
     headers: Array<{ name: string, value: string }>
-    bodyBytes: Buffer
+    bodyBytes: Uint8Array
     configDigestAtRealize: string
     renderedAt: Timestamp
     // Capture-time sequence number. Outbox ordering reads this, NOT
@@ -485,8 +473,8 @@ export interface WebhookAuditBlob extends Doc {
   blobBytes: number
   masterKeyId: string
   dekVersion: number
-  nonce: Buffer
-  tag: Buffer
+  nonce: Uint8Array
+  tag: Uint8Array
   at: Timestamp
 }
 

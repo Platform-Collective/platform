@@ -30,6 +30,7 @@
     "@typescript-eslint/parser": "^8.67.0",
     "prettier": "^3.6.2",
     "typescript": "^5.9.3",
+    "@types/node": "^24.13.3",
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
     "@types/jest": "^30.0.0",
@@ -38,7 +39,7 @@
   },
   "dependencies": {
     "@hcengineering/core": "workspace:^0.7.26",
-    "@hcengineering/model": "workspace:^0.7.0",
+    "@hcengineering/model": "workspace:^0.7.17",
     "@hcengineering/model-core": "workspace:^0.7.0",
     "@hcengineering/model-setting": "workspace:^0.7.0",
     "@hcengineering/platform": "workspace:^0.7.20",
