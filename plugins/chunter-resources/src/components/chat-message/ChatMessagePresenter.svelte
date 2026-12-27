@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
   import activity, { ActivityMessage, ActivityMessageViewType, DisplayActivityMessage } from '@hcengineering/activity'
+  import { holdCompactChrome } from '@hcengineering/workbench-resources'
   import {
     ActivityDocLink,
     ActivityMessageTemplate,
@@ -300,13 +301,12 @@
           chatMessage={value}
           shouldSaveDraft={false}
           focusIndex={1000}
-          autofocus
           {object}
           on:submit={() => {
             editingMessageStore.set(undefined)
           }}
         />
-        <div class="flex-row-center gap-2 justify-end mt-2">
+        <div class="flex-row-center gap-2 justify-end mt-2" use:holdCompactChrome>
           <Button
             label={view.string.Cancel}
             on:click={() => {

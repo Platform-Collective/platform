@@ -32,7 +32,7 @@
     emojiAction?.action(e.currentTarget, inputSpy.editorHandler)
   }
 
-  inputSpy.mounted.push({ emojiAction, _class })
+  inputSpy.mounted.push({ emojiAction, _class, autofocus })
 </script>
 
 <!-- The toolbar emoji button of the real input: it runs the action it was given. -->

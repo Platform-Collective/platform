@@ -79,6 +79,12 @@ describe.each([
   ['classic channel', channel, chunter.class.ChatMessage],
   ['thread reply', threadParent, chunter.class.ThreadMessage]
 ])('ChatMessageInput toolbar in a %s', (_name, object, messageClass) => {
+  it('requests focus for an existing message and leaves a new draft unfocused by default', async () => {
+    await mount(object)
+    await mount(object, { chatMessage: { _id: 'sent-message', message: '{}', attachments: 1 }, shouldSaveDraft: false })
+    expect(inputSpy.mounted.map(({ autofocus }) => autofocus)).toEqual([false, true])
+  })
+
   it('gives the input the emoji/GIF picker action', async () => {
     await mount(object)
     expect(inputSpy.mounted).toHaveLength(1)
