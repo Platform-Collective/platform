@@ -10,9 +10,14 @@ const mockMessages = [{ _id: 'comment', _class: 'comment' }]
 
 jest.mock('@hcengineering/activity', () => ({
   __esModule: true,
+  activityId: 'activity',
   default: { class: { ActivityExtension: 'extension', ActivityMessage: 'activity' }, icon: {}, string: {} }
 }))
-jest.mock('@hcengineering/core', () => ({ SortingOrder: { Ascending: 1, Descending: -1 } }))
+jest.mock('@hcengineering/core', () => ({
+  SortingOrder: { Ascending: 1, Descending: -1 },
+  generateId: () => 'activity-run',
+  getCurrentAccount: () => ({ uuid: 'account' })
+}))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
     query: (_class: unknown, _query: unknown, callback: (result: typeof mockMessages) => void) => {
@@ -34,6 +39,7 @@ jest.mock('@hcengineering/ui', () => {
   const location = writable({ path: [] })
   return {
     Grid: layout,
+    Label: layout,
     Lazy: layout,
     Section: layout,
     Spinner: layout,
@@ -92,6 +98,7 @@ it('keeps following a linked comment as its highlight ends and stops when the re
     await tick()
     expect(boundary.querySelector('#comment')).not.toBeNull()
     navigate({ path, query: { message: 'comment' } })
+    await tick()
     await tick()
     expect(scrollIntoView).toHaveBeenCalled()
 
