@@ -57,6 +57,10 @@
     }
   }
 
+  function priorityLabel(value: number): IntlString | undefined {
+    return issuePriorityLabels[value as IssuePriority]
+  }
+
   function onToggle(event: Event): void {
     if (event.currentTarget instanceof HTMLDetailsElement && event.currentTarget.open && (!loaded || unavailable)) {
       void loadPage(nextCursor)
@@ -98,8 +102,9 @@
           {:else if entry.current === undefined && entry.delta === undefined}
             —
           {:else if entry.field === 'priority' && typeof entry.current === 'number'}
-            {#if issuePriorityLabels[entry.current as IssuePriority] !== undefined}
-              <Label label={issuePriorityLabels[entry.current as IssuePriority]} />
+            {@const label = priorityLabel(entry.current)}
+            {#if label !== undefined}
+              <Label {label} />
             {/if}
           {:else if entry.field === 'estimation'}
             {#if entry.delta !== undefined && entry.delta > 0}+{/if}<Label
