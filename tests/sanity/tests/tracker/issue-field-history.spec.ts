@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import { expect, test } from '@playwright/test'
+import { IssuesDetailsPage } from '../model/tracker/issues-details-page'
+import { IssuesPage } from '../model/tracker/issues-page'
+import { NewProjectPage } from '../model/tracker/new-project-page'
+import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
+import { PlatformSetting, PlatformURI } from '../utils'
+import { generateProjectId } from './tracker.utils'
+
+test.use({ storageState: PlatformSetting, locale: 'en-US', viewport: { width: 1440, height: 900 } })
+
+test('shows priority and estimate history in the issue editor', async ({ page }) => {
+  const identifier = generateProjectId()
+  const project = `Field history ${identifier}`
+  const title = `Issue ${identifier}`
+  const navigation = new TrackerNavigationMenuPage(page)
+  const issues = new IssuesPage(page)
+  const details = new IssuesDetailsPage(page)
+  const newProject = new NewProjectPage(page)
+
+  await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker/all-projects`)
+  await navigation.pressCreateProjectButton()
+  await expect(newProject.popupHeader()).toBeVisible()
+  await newProject.inputTitle().fill(project)
+  await newProject.inputIdentifier().fill(identifier)
+  await newProject.buttonMakePrivate().click()
+  await newProject.buttonCreateProject().click()
+  await navigation.openProject(project)
+  await issues.createNewIssue({ title, description: 'History fixture', priority: 'High', estimation: '2' })
+  await issues.openIssueByName(title)
+  await details.editIssue({ priority: 'Urgent', estimation: '3' })
+
+  const history = page.locator('[data-id="issue-field-history"]')
+  await history.getByText('Field history', { exact: true }).click()
+  const events = history.getByRole('listitem')
+  await expect(events.filter({ hasText: /Priority.*Urgent/ })).toHaveCount(1)
+  await expect(events.filter({ hasText: /Estimation.*3/ })).toHaveCount(1)
+})
