@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { TimeScale } from '@hcengineering/gantt'
+import type * as SvelteStore from 'svelte/store'
 import GanttBar from '../GanttBar.svelte'
 
 jest.mock('@hcengineering/ui', () => ({
   getPlatformColor: () => '',
   PaletteColorIndexes: [],
-  themeStore: jest.requireActual<typeof import('svelte/store')>('svelte/store').readable({ dark: false })
+  themeStore: jest.requireActual<typeof SvelteStore>('svelte/store').readable({ dark: false })
 }))
 
 jest.mock('@hcengineering/gantt', () => ({
