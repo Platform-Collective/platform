@@ -401,6 +401,7 @@
                   message={row.latest}
                   {object}
                   grouped={false}
+                  eager={selectedMessageId !== undefined}
                   highlighted={highlightedId === row.latest._id}
                 />
                 {#each row.messages as message, index (message._id)}
@@ -408,6 +409,7 @@
                     {message}
                     {object}
                     grouped={canGroupMessages(message, row.messages[index - 1])}
+                    eager={selectedMessageId !== undefined}
                     highlighted={highlightedId === message._id}
                   />
                 {/each}
@@ -417,6 +419,7 @@
                 message={row.message}
                 {object}
                 grouped={canGroupMessages(row.message, previousMessages.get(row.message._id))}
+                eager={selectedMessageId !== undefined}
                 highlighted={highlightedId === row.message._id}
               />
             {/if}

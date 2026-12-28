@@ -10,15 +10,16 @@
   export let object: Doc
   export let grouped: boolean
   export let highlighted: boolean
+  export let eager = false
 </script>
 
-{#if highlighted}
+{#if highlighted || eager}
   <ActivityMessagePresenter
     value={message}
     doc={object}
     hideLink
     type={grouped ? 'short' : 'default'}
-    isHighlighted
+    isHighlighted={highlighted}
     withShowMore
   />
 {:else}
