@@ -35,6 +35,7 @@
     draftsStore,
     FileOrBlob,
     getClient,
+    getContentType,
     uploadFile
   } from '@hcengineering/presentation'
   import { EmptyMarkup } from '@hcengineering/text'
@@ -164,7 +165,7 @@
     try {
       const { uuid, metadata } = await uploadFile(file)
       await createAttachment(uuid, file.name, file, metadata)
-      return { file: uuid, type: file.type }
+      return { file: uuid, type: getContentType(file.name, file.type) }
     } catch (err: any) {
       await setPlatformStatus(unknownError(err))
     }
@@ -195,7 +196,7 @@
         attachedToClass: _class,
         name,
         file: uuid,
-        type: file.type,
+        type: getContentType(file instanceof File ? file.name : name, file.type),
         size: file.size,
         lastModified: file instanceof File ? file.lastModified : Date.now(),
         metadata
