@@ -201,7 +201,8 @@
 
     if (
       container.clientHeight !== prevContainerHeight &&
-      (clearedLinkTarget !== undefined || (selectedMessageId !== undefined && container.clientHeight > prevContainerHeight))
+      (clearedLinkTarget !== undefined ||
+        (selectedMessageId !== undefined && container.clientHeight > prevContainerHeight))
     ) {
       // A little delay to avoid a lot of jumping/twitching
       tryScrollToMessage(300)

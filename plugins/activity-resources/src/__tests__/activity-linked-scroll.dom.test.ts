@@ -59,7 +59,8 @@ jest.mock('../utils', () => ({
   getMessageFromLoc: (loc: Location) => loc.query?.message,
   getSpace: () => 'space',
   isClearedMessageTarget: (previous: Location | undefined, current: Location) =>
-    previous?.query?.message !== undefined && current.query?.message === undefined &&
+    previous?.query?.message !== undefined &&
+    current.query?.message === undefined &&
     previous.path.join('/') === current.path.join('/')
 }))
 jest.mock('../components/ActivityFilter.svelte', () => jest.requireActual('./fixtures/ActivityTestFilter.svelte'))
