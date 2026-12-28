@@ -1,0 +1,103 @@
+/** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
+
+import type { ActivityMessage, WithReferences } from '@hcengineering/activity'
+import type { Doc } from '@hcengineering/core'
+import { tick } from 'svelte'
+import Activity from '../components/Activity.svelte'
+import { messageInFocus } from '../activity'
+
+const mockMessages = [
+  { _id: 'older-change', _class: 'change', action: 'update' },
+  { _id: 'latest-change', _class: 'change', action: 'update' },
+  { _id: 'comment', _class: 'comment' },
+  { _id: 'change-with-reply', _class: 'change', action: 'update', replies: 1 }
+]
+
+jest.mock(
+  '@hcengineering/activity',
+  () => ({ __esModule: true, default: { class: { DocUpdateMessage: 'change' }, icon: {}, string: {} } })
+)
+jest.mock('@hcengineering/core', () => ({ SortingOrder: { Ascending: 1, Descending: -1 } }))
+jest.mock('@hcengineering/presentation', () => ({
+  createQuery: () => ({
+    query: (_class: unknown, _query: unknown, callback: (result: typeof mockMessages) => void) => {
+      callback(mockMessages)
+      return true
+    },
+    unsubscribe: jest.fn()
+  }),
+  getClient: () => ({
+    getHierarchy: () => ({ getClass: () => ({}) }),
+    getModel: () => ({ findAllSync: () => [] })
+  })
+}))
+jest.mock('@hcengineering/ui', () => {
+  const layout = jest.requireActual('./fixtures/ActivityTestLayout.svelte').default
+  const { writable } = jest.requireActual('svelte/store')
+  return { Grid: layout, Lazy: layout, Section: layout, Spinner: layout, Label: layout, location: writable({}) }
+})
+jest.mock('../plugin', () => ({
+  __esModule: true,
+  default: { class: { ActivityExtension: 'extension', ActivityMessage: 'activity' }, icon: {}, string: {} }
+}))
+jest.mock('../activity', () => {
+  const { writable } = jest.requireActual('svelte/store')
+  return { editingMessageStore: writable(undefined), messageInFocus: writable(undefined) }
+})
+jest.mock('../activityMessagesUtils', () => ({
+  combineActivityMessages: (messages: unknown) => messages,
+  sortActivityMessages: (messages: unknown) => messages
+}))
+jest.mock('../utils', () => ({
+  canGroupMessages: () => false,
+  getActivityNewestFirst: () => false,
+  getMessageFromLoc: () => undefined,
+  getSpace: () => 'space'
+}))
+jest.mock('../components/ActivityFilter.svelte', () => jest.requireActual('./fixtures/ActivityTestFilter.svelte'))
+jest.mock('../components/ActivityExtension.svelte', () => jest.requireActual('./fixtures/ActivityTestLayout.svelte'))
+jest.mock('../components/activity-message/ActivityMessagePresenter.svelte', () =>
+  jest.requireActual('./fixtures/ActivityTestMessage.svelte')
+)
+
+it('keeps the latest change visible and reveals earlier changes by choice or link', async () => {
+  const target = document.createElement('div')
+  const boundary = document.createElement('div')
+  boundary.scrollTo = jest.fn()
+  target.appendChild(boundary)
+  document.body.appendChild(target)
+  const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() })
+  const component = new Activity({
+    target: boundary,
+    props: { object: { _id: 'issue', _class: 'issue' } as WithReferences<Doc>, boundary, showCommenInput: false }
+  })
+  const toggle = (): HTMLButtonElement | null => target.querySelector('[data-id="activity-change-run-toggle"]')
+  try {
+    await tick()
+    expect(toggle()).not.toBeNull()
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
+    expect(target.querySelector('#older-change')).toBeNull()
+    expect(target.querySelector('#latest-change')).not.toBeNull()
+    expect(target.querySelector('#comment')).not.toBeNull()
+    expect(target.querySelector('#change-with-reply')).not.toBeNull()
+
+    toggle()?.click()
+    await tick()
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
+    expect(target.querySelector('#older-change')).not.toBeNull()
+
+    toggle()?.click()
+    await tick()
+    messageInFocus.set('older-change' as ActivityMessage['_id'])
+    await tick()
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
+    expect(target.querySelector('#older-change')).not.toBeNull()
+  } finally {
+    component.$destroy()
+    target.remove()
+    if (scrollIntoView === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView)
+  }
+})
