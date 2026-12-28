@@ -72,24 +72,6 @@
   }
 </script>
 
-<style>
-  details {
-    margin-block-start: 1rem;
-  }
-
-  summary {
-    cursor: pointer;
-  }
-
-  ul {
-    padding-inline-start: 1.25rem;
-  }
-
-  li {
-    margin-block: 0.25rem;
-  }
-</style>
-
 <details data-id="issue-field-history" on:toggle={onToggle}>
   <summary><Label label={tracker.string.IssueFieldHistory} /></summary>
   {#if unavailable}
@@ -132,3 +114,21 @@
     <Button label={ui.string.ShowMore} kind="ghost" on:click={loadNextPage} />
   {/if}
 </details>
+
+<style>
+  details {
+    margin-block-start: 1rem;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+
+  ul {
+    padding-inline-start: 1.25rem;
+  }
+
+  li {
+    margin-block: 0.25rem;
+  }
+</style>
